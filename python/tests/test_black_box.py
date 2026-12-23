@@ -594,6 +594,31 @@ def test_the_327_laws_prove_contracts(query, ensures, semantics):
     assert any("domain" in str(e) for e in report.errors), report
 
 
+def test_a_law_of_a_black_box_is_no_proof_for_an_engines_value():
+    """The report gives the column an error of 0 that is not proved, so no engine is one
+    where the postcondition is a theorem (#5205)."""
+    report = sv.verify(
+        "SELECT array_cosine_similarity(a, b) AS s FROM v",
+        tables=_VEC_SCHEMAS,
+        ensures=["s IS NULL OR s >= -1", "s IS NULL OR s >= -2"],
+        counterexamples=0,
+    )
+    assert all(c.proved and c.robust_on == () for c in report.ensures), report
+
+
+@pytest.mark.parametrize("value", ["list_distance(a, b) / 3::DOUBLE", "sum(list_distance(a, b))"])
+def test_what_is_computed_from_a_black_box_names_no_engine_as_proved(value):
+    """A black box's error of 0 is not proved, also where the engine then divides exactly or adds
+    values of one sign (#5233)."""
+    report = sv.verify(
+        f"SELECT {value} AS q FROM v",
+        tables=_VEC_SCHEMAS,
+        ensures=["q IS NULL OR q >= 0"],
+        counterexamples=0,
+    )
+    assert report.ensures[0].proved and report.ensures[0].robust_on == (), report
+
+
 def test_what_the_327_laws_do_not_say_stays_unproved():
     # A similarity may be NaN (above 1) and is NULL for empty lists.
     for query, ensures in [

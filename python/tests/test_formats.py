@@ -649,25 +649,31 @@ def _unchecked(caught) -> list[str]:
 
 
 @pytest.mark.parametrize("version", RESTARTS)
-def test_final_buckets_of_an_earlier_release_are_kept_and_said_unchecked(version, tmp_path):
+@pytest.mark.parametrize("name", ["hourly", "hourly_having", "hourly_having_beside"])
+def test_final_buckets_of_an_earlier_release_are_kept_and_said_unchecked(version, name, tmp_path):
     """Ruling 518, amendment B: no change of meaning touches the plan, so the
     node resumes on the rows as they are. It says so in a warning at each
-    refresh, in the report, and in the record, which keeps it."""
+    refresh, in the report, and in the record, which keeps it. Of a node with
+    double sums it says that they may be rounded, and that a filter on one was
+    not checked (#5207)."""
     formats = pytest.importorskip("sverify_dev.formats")
     from deltalake import write_deltalake
 
-    folder, job, stored = _restart(version, "hourly", tmp_path)
+    folder, job, stored = _restart(version, name, tmp_path)
     before, record = stored()
     assert len(before) == 6 and record.retention is None
     node = job()
     for minute in (None, 310, 311):
         if minute is not None:
-            write_deltalake(str(folder / "samples"), formats.samples([minute]), mode="append")
+            rows = formats.samples([minute], name in formats.LOADED)
+            write_deltalake(str(folder / "samples"), rows, mode="append")
         with warnings.catch_warnings(record=True) as caught:
             (entry,) = node.refresh().nodes
-        assert len(_unchecked(caught)) == 1, (minute, caught)
+        (said,) = _unchecked(caught)
+        assert ("a filter on one was not checked" in said) == (name != "hourly"), said
         (retention,) = entry.retention
         assert retention.unchecked_since == version and "upgrading page" in str(retention)
+        assert ("may be rounded" in str(retention)) == (name != "hourly")
         if minute is None:
             assert entry.started.startswith("resumed from"), entry.started
             assert stored() == (before, record)
@@ -684,6 +690,194 @@ def test_final_buckets_of_an_earlier_release_are_kept_and_said_unchecked(version
     with pytest.raises(ValueError, match="the sources may have expired some of their rows"):
         job(formats.totals).refresh()
     assert stored() == (rows, now)
+
+
+@sv.transform()
+def _passed(stored):
+    """The last step of a node that its user has split."""
+    return stored.filter(stored.n > 0)
+
+
+@pytest.mark.parametrize("version", RESTARTS)
+@pytest.mark.parametrize(
+    ("name", "arrived", "kept"),
+    [
+        ("hourly", False, True),
+        ("stopped", False, True),
+        ("by_hour", False, False),
+        ("totals", False, False),
+        ("totals", True, True),  # a stored total is another now, which looks the same
+    ],
+)
+def test_a_split_node_does_not_replace_rows_only_its_sink_has(
+    version, name, arrived, kept, tmp_path
+):
+    """The aggregate goes to a sink of its own, and the last step into the
+    sink of the earlier release (#5247). It is replaced only where every
+    stored row comes back: the source lost nothing that the sink has, and
+    nothing arrived since."""
+    formats = pytest.importorskip("sverify_dev.formats")
+    from deltalake import write_deltalake
+
+    from sverify._retention import SinkKept
+    from sverify.io import DeltaSink, DeltaSource
+
+    nodes = {**formats.RESTART, **formats.PLAIN, "stopped": formats.by_hour_bare}
+    folder, _job, stored = _restart(version, name, tmp_path, name="hourly")
+    before = stored()
+    if arrived:
+        write_deltalake(str(folder / "samples"), formats.samples([306]), mode="append")
+    inner = nodes[name](_source(folder)).write(DeltaSink(str(folder / "inner")))
+    node = _passed(inner).write(DeltaSink(str(folder / "stored")))
+    if not kept:
+        assert node.refresh().nodes[-1].write.mode == "overwrite"
+        assert stored()[0] == before[0]
+        return
+    for _i in range(2):
+        with pytest.raises(SinkKept, match="may hold rows that the source no longer has") as e:
+            node.refresh()
+        assert "Write this node to a new sink" in str(e.value)
+        assert e.value.rows is not None and e.value.rows.num_rows
+        assert stored() == before
+    # The way on at the same place: the old table is moved, and stays readable.
+    (folder / "stored").rename(folder / "stored_0_11")
+    assert node.refresh().nodes[-1].write.mode == "created"
+    old = DeltaSource(str(folder / "stored_0_11"))
+    assert sorted(map(str, old.snapshot().table.to_pylist())) == before[0]
+    assert set(stored()[0]) != set(before[0])
+
+
+@pytest.mark.parametrize("version", RESTARTS)
+@pytest.mark.parametrize("change", ["moved", "created again"])
+def test_a_source_of_the_same_name_does_not_replace_them_either(version, change, tmp_path):
+    """The source's rows are in a table of the same name in another folder, at
+    a lower version than recorded, or in one created again at its place. The
+    node declares no `arrives_within`, so only the comparison tells."""
+    formats = pytest.importorskip("sverify_dev.formats")
+    from deltalake import DeltaTable, write_deltalake
+
+    from sverify.io import DeltaSink, DeltaSource
+
+    folder, _job, stored = _restart(version, "stopped", tmp_path, name="hourly")
+    before = stored()
+    old = DeltaTable(str(folder / "samples"))
+    rows, versions = old.to_pyarrow_table(), old.version()
+    path = folder / "moved" / "samples" if change == "moved" else folder / "samples"
+    if change == "created again":
+        shutil.rmtree(path)
+    path.parent.mkdir(exist_ok=True)
+    feed = {"delta.enableChangeDataFeed": "true"}
+    write_deltalake(str(path), rows, configuration=feed)
+    if change == "created again":
+        for _i in range(versions + 1):  # not below the recorded version
+            write_deltalake(str(path), rows.slice(0, 0), mode="append")
+    node = formats.by_hour_bare(DeltaSource(str(path))).write(DeltaSink(str(folder / "stored")))
+    why = "is at v0" if change == "moved" else "dropped and created again"
+    with pytest.raises(ValueError, match=f"{why}. Nothing was written: the old table may hold"):
+        node.refresh()
+    assert stored() == before
+
+
+@pytest.mark.parametrize("version", RESTARTS)
+@pytest.mark.parametrize("inner", ["new/inner", "inner2", "inner"])
+def test_a_node_over_a_moved_one_keeps_its_rows(version, inner, tmp_path):
+    """Two stored nodes, and only the first has an `arrives_within`. Its user
+    moves it to a new sink, as sverify advises, or moves its table away and
+    lets it be written again. The second one's sink still has the hours that
+    the first one can't compute any more."""
+    formats = pytest.importorskip("sverify_dev.formats")
+    from sverify.io import DeltaSource
+
+    folder = tmp_path / "chain"
+    shutil.copytree(FORMATS / version / "restart" / "chain", folder)
+
+    def hours(name):
+        return DeltaSource(str(folder / name)).snapshot().table.num_rows
+
+    if inner == "inner":
+        (folder / "inner").rename(folder / "inner_0_11")
+    with pytest.raises(ValueError, match="may hold rows that the source no longer has"):
+        formats.chain(folder, inner).refresh()
+    assert (hours(inner), hours("stored")) == (4, 6)
+
+
+@pytest.mark.parametrize("version", RESTARTS)
+@pytest.mark.parametrize("made", ["StaticSource", "from_frame"])
+def test_a_table_in_memory_may_change_between_restarts(version, made, tmp_path):
+    """Its versions start over in each process, which is no loss of rows: the
+    sink is replaced, as before (#5247)."""
+    formats = pytest.importorskip("sverify_dev.formats")
+    from sverify.io import DeltaSink, DeltaSource, StaticSource, from_frame
+
+    folder = tmp_path / "static"
+    shutil.copytree(FORMATS / version / "restart" / "static", folder)
+    table = pa.table({"id": pa.array([7], pa.int64())})
+    if made == "StaticSource":
+        node = formats.parity(StaticSource(table, name="events"))
+    else:
+        node = formats.parity(from_frame(lambda: table, name="events"))
+    node = node.write(DeltaSink(str(folder / "stored")))
+    assert node.refresh().nodes[-1].write.mode == "overwrite"
+    rows = DeltaSource(str(folder / "stored")).snapshot().table.to_pylist()
+    assert rows == [{"odd": 1, "n": 1}]
+
+
+@pytest.mark.parametrize("version", RESTARTS)
+def test_a_split_node_keeps_what_its_query_forgot(version, tmp_path):
+    """The same for a source with a cursor, whose query no longer returns the
+    ids 1 and 2 that the sink holds."""
+    formats = pytest.importorskip("sverify_dev.formats")
+    from sverify.io import DeltaSink, DeltaSource
+
+    folder = tmp_path / "ids"
+    shutil.copytree(FORMATS / version / "restart" / "ids", folder)
+
+    def stored():
+        return sorted(DeltaSource(str(folder / "stored")).snapshot().table["id"].to_pylist())
+
+    before = stored()
+    inner = formats.ids(formats.query([3, 4])).write(DeltaSink(str(folder / "inner")))
+    node = sv.transform()(lambda i: i.filter(i.id > 0))(inner)
+    with pytest.raises(ValueError, match="may hold rows that the source no longer has"):
+        node.write(DeltaSink(str(folder / "stored"))).refresh()
+    assert stored() == before and 1 in before
+
+
+@pytest.mark.parametrize("change", ["split", "another source"])
+def test_a_sink_of_this_release_keeps_its_final_buckets_too(change, tmp_path):
+    """Its record names them, whatever the node reads now."""
+    formats = pytest.importorskip("sverify_dev.formats")
+    from datetime import timedelta
+
+    from deltalake import DeltaTable, write_deltalake
+
+    from sverify.io import DeltaSink, DeltaSource
+
+    def put(name, minutes):
+        feed = {"delta.enableChangeDataFeed": "true"}
+        rows = formats.samples(minutes)
+        write_deltalake(str(tmp_path / name), rows, mode="append", configuration=feed)
+
+    def node(split=False, name="samples"):
+        hours = formats.hourly(DeltaSource(str(tmp_path / name)))
+        hours = hours.write(DeltaSink(str(tmp_path / "inner"))) if split else hours
+        return _passed(hours).write(DeltaSink(str(tmp_path / "stored")))
+
+    put("samples", range(0, 300, 30))
+    running = node()
+    running.refresh()
+    put("samples", [305])
+    running.refresh()
+    until = formats.START + timedelta(hours=2)
+    DeltaTable(str(tmp_path / "samples")).delete(f"ts < '{until}'")
+    running.refresh()
+    table = DeltaTable(str(tmp_path / "stored"))
+    assert table.to_pyarrow_table().num_rows == 6
+    put("other", range(0, 300, 30))
+    changed = node(split=True) if change == "split" else node(name="other")
+    with pytest.raises(ValueError, match="holds final buckets of bucket"):
+        changed.refresh()
+    assert DeltaTable(str(tmp_path / "stored")).version() == table.version()
 
 
 @pytest.mark.parametrize("version", RESTARTS)

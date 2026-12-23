@@ -165,6 +165,34 @@ def test_a_source_rolled_back_rewrites_the_sink(lake, restart):
     assert ids(cat) == [1, 2, 3, 6]
 
 
+@pytest.mark.parametrize("kept", [True, False])
+def test_a_record_of_0_11_stops_once_at_a_rolled_back_source(lake, kept, tmp_path, monkeypatch):
+    """#5247: the sink is a DeltaSink, which may hold rows that no source has
+    any more, and a record of 0.11 doesn't say. The rows of the versions that
+    were rolled back look the same. Written by this release, the sink follows
+    its source as ruling 515 has it."""
+    pytest.importorskip("deltalake")
+    from sverify import nodes
+    from sverify.io import DeltaSink, DeltaSource
+
+    cat, _node = lake
+    path = str(tmp_path / "paid")
+
+    def delta():
+        return paid(IcebergSource(cat, ORDERS, name="orders")).write(DeltaSink(path))
+
+    delta().refresh()
+    rollback(cat, 2)  # ids 1-3
+    if kept:
+        monkeypatch.setattr(nodes, "_before_retention", lambda stored: stored.retention is None)
+        with pytest.raises(ValueError, match="and orders is at v2. Nothing was written"):
+            delta().refresh()
+    else:
+        delta().refresh()
+    left = sorted(DeltaSource(path).snapshot().table["id"].to_pylist())
+    assert left == ([1, 2, 3, 4, 5] if kept else [1, 2, 3])
+
+
 def test_a_commit_after_a_rollback_is_written_on(lake):
     """Ruling 515: rolled back, then committed to: the new version is above
     the recorded one, and the sink takes the rows of the new history."""

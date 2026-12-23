@@ -6008,9 +6008,20 @@ class _Writer:
                 if m.fn == "corr" and d.finite:
                     # Where the reference has a number, an engine's NULL is the
                     # statistic of finite values underflowing (#5117), which the clamp
-                    # would turn into `-1` (`GREATEST` skips NULL): raise, as for NaN.
+                    # would turn into `-1` (`GREATEST` skips NULL), and a spread or the
+                    # product of the two outside `[CORR_SPREAD_MIN, CORR_SPREAD_MAX]` has the
+                    # engine's own sums of squares lose their digits or overflow (ruling 520,
+                    # #5191): raise, as for NaN, from the data alone.
+                    sx, sy = (f"(MAX({z}) - MIN({z}))" for z in (x, y))
+                    lo, hi = (
+                        d.float_lit(_support.CORR_SPREAD_MIN),
+                        d.float_lit(_support.CORR_SPREAD_MAX),
+                    )
+                    inside = " AND ".join(
+                        f"({z} >= {lo} AND {z} <= {hi})" for z in (sx, sy, f"({sx} * {sy})")
+                    )
                     value = d.case_when(
-                        f"(NOT {none} AND {clean} AND {d.is_null(engine)})",
+                        f"(NOT {none} AND {clean} AND ({d.is_null(engine)} OR NOT ({inside})))",
                         d.raise_("overflow to infinity", f"MIN({x})", "float", "infinite"),
                         value,
                     )

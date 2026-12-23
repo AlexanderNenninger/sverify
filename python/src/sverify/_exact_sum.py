@@ -308,7 +308,8 @@ def limbs(
         pieces.append((i, ibis.literal(BROKEN, "int64"), zero, ibis.ifelse(ok, bad, 0)))
     # One row per (row, piece): a cross join with the piece numbers, so the
     # split runs once per row.
-    nums = ibis.memtable({"__k": list(range(len(pieces)))}, schema={"__k": "int64"})
+    # An Arrow table: Ibis reads a dict through pandas, which not every install has.
+    nums = ibis.memtable(pa.table({"__k": pa.array(range(len(pieces)), pa.int64())}))
     j: Any = rows.cross_join(nums)
     n: Any = j["__k"]
 

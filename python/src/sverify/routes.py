@@ -67,6 +67,7 @@ from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 
+from sverify import _plan_read
 from sverify._engines import translations
 from sverify._lean_tables import checker_engines
 from sverify._unsupported import SverifyError, SverifyWarning
@@ -730,6 +731,89 @@ _THRESHOLD = (
 )
 
 
+#: The functions with a domain an engine's rounding may leave (`DoubleUse.partialIn` in
+#: `SubstraitLean/Epsilon.lean`), by their Substrait names, as the message writes them.
+_WITH_DOMAIN = {
+    "sqrt": "sqrt",
+    "ln": "ln",
+    "log10": "log10",
+    "log2": "log2",
+    "logb": "log",
+    "asin": "asin",
+    "acos": "acos",
+    "exp": "exp",
+    "power": "pow",
+}
+
+#: The threshold rule's other causes (#5204): a function with a domain over an aggregate, and
+#: arithmetic over one where the plan has nothing else the rule refuses.
+_DOMAIN = (
+    "{calls} of a value computed from a sum, mean or statistic of doubles may fail on {engine}: "
+    "{engine} rounds such a value in its own way, which may take the argument out of the "
+    "function's domain or the result past the largest double, although the exact value stays "
+    "inside; state bounds in `requires` that keep the argument clear of the edge, or clamp it, "
+    "as in `greatest(0.1 - m, 0)` under a sqrt. If the plan also filters, groups, sorts, rounds, "
+    "casts or compares by such a double, that may be the cause: do it on exact columns, such as "
+    "a sum of decimals or integers"
+)
+_OVERFLOW = (
+    "arithmetic on a sum, mean or statistic of doubles may overflow on {engine}: {engine} rounds "
+    "such a value in its own way, which may take the result past the largest double, about "
+    "1.8e308, although the exact result stays below; state tighter bounds on the columns in "
+    "`requires`"
+)
+_DIVISOR = (
+    "a division by a sum, mean or statistic of doubles, or by a value computed from one, may "
+    "fail on {engine}: {engine} rounds such a value in its own way, which may take the divisor "
+    "to 0 or the quotient past the largest double, about 1.8e308, although the exact divisor "
+    "isn't 0 and the exact quotient stays below; state bounds in `requires` that keep the "
+    "divisor away from 0 and the quotient below that"
+)
+
+
+def _over_aggregates(plan: Mapping[str, Any]) -> tuple[set[str], set[str]]:
+    """The relations above an aggregate or a window function of `plan`, by kind, and what their
+    expressions call: base names, with `cast` for a cast to another type than a double and
+    `window` for a window function, which may rank by one."""
+    fns = _plan_read.function_names(plan)
+    kinds: set[str] = set()
+    calls: set[str] = set()
+
+    def walk(node: Mapping[str, Any]) -> bool:
+        ((kind, rel),) = node.items()
+        inputs = [rel[k] for k in ("input", "left", "right") if k in rel] + rel.get("inputs", [])
+        above = any([walk(n) for n in inputs])
+        own = {k: v for k, v in rel.items() if k not in ("input", "left", "right", "inputs")}
+        found = _plan_read.objects(own)
+        if above:
+            kinds.add(kind)
+            for o in found:
+                if "scalarFunction" in o:
+                    f = o["scalarFunction"].get("functionReference", 0)
+                    calls.add(_plan_read.base_name(fns.get(f, "?")))
+                elif "cast" in o and "fp64" not in o["cast"].get("type", {}):
+                    calls.add("cast")
+                elif "windowFunction" in o:
+                    calls.add("window")
+        return above or kind == "aggregate" or any("windowFunction" in o for o in found)
+
+    for r in plan["relations"]:
+        walk(r["root"]["input"])
+    return kinds, calls
+
+
+def _threshold(engine: str, report: Report) -> str:
+    """Why the threshold rule refuses the plan on `engine`. The checker gives one code for all
+    its causes, so what the plan calls over an aggregate picks the words."""
+    if report.internal_plan is not None:
+        kinds, calls = _over_aggregates(json.loads(report.internal_plan))
+        if partial := [shown for name, shown in _WITH_DOMAIN.items() if name in calls]:
+            return _DOMAIN.format(engine=engine, calls=" and ".join(partial))
+        if kinds == {"project"} and calls and calls <= {"add", "subtract", "multiply", "divide"}:
+            return (_DIVISOR if "divide" in calls else _OVERFLOW).format(engine=engine)
+    return _THRESHOLD.format(engine=engine)
+
+
 #: Why a `%` or `//` of doubles is refused on an engine that divides by a constant through
 #: its reciprocal (ruling 441): the floor of that quotient may land one below the
 #: reference's.
@@ -834,7 +918,7 @@ def _problem(engine: str, p: Mapping[str, Any], report: Report) -> str:
         where = _where(p.get("group"), p["option"])
         return f"{where} is refused on {engine}{_cited(p.get('facts'))}"
     if code == "threshold":
-        return _THRESHOLD.format(engine=engine)
+        return _threshold(engine, report)
     if code == "scalar_divisor":
         return _SCALAR_DIVISOR.format(engine=engine)
     if code not in ("observation_missed", "unbounded", "held", "held_unbounded", "not_met"):
@@ -1301,6 +1385,12 @@ def _rerun_problem(engine: str, p: Mapping[str, Any], report: Report, required: 
             + ("; ".join(map(str, picks)) or "a place the report does not name")
             + f", which the portable semantics leaves open: {CLASS_PICKS}"
         )
+    if code == "threshold":
+        return (
+            f"the plan decides rows, their order or a rounding on a double that {engine} "
+            "computes within a bound, so a rerun may keep, order or number other rows; "
+            "decide on exact columns, such as a sum of decimals or integers"
+        )
     if code == "rerun_unknown" and p.get("profile") is False:
         return (
             f"sverify has no profile of {engine}, so nothing states what two runs on it give; "
@@ -1361,6 +1451,17 @@ def verified(report: Report) -> bool:
     return report._verified
 
 
+def decides_on_rounded(report: Report, engine: str) -> bool:
+    """Whether the checker refuses the plan on `engine` by the threshold rule
+    (#568): a filter, key, sort, join or rounding reads a double that the
+    engine rounds, so it may keep other rows. True too where the checker gives
+    no answer for `engine`."""
+    of = (report._engines or {}).get(engine)
+    if of is None:
+        return True
+    return any(p.get("code") in ("threshold", "scalar_divisor") for p in of.get("problems") or ())
+
+
 def not_verified(report: Report) -> str:
     """Why a plan is not verified, in the user's terms: each runtime error
     that may happen and each postcondition that is not proved, with where
@@ -1404,15 +1505,29 @@ def not_verified(report: Report) -> str:
 
 
 def refuse_unreproducible(
-    report: Report, engine: str, needed: Lenses | None, where: str = ""
+    report: Report,
+    engine: str,
+    needed: Lenses | None,
+    where: str = "",
+    *,
+    checks_margins: bool,
 ) -> Evidence | None:
     """Raise `RouteError` where a rerun of the plan on `engine` need not
     reproduce what `needed` asks: an unverified run keeps the ask (#4502
     Z16), and a stored node meets a refresh's beside its sink's (ruling
-    499). Else the rerun evidence, None where nothing is asked."""
+    499). A run without a proof makes no margin check (`checks_margins`
+    False), so a plan that has one is refused too. Else the rerun evidence,
+    None where nothing is asked."""
     if needed is None:
         return None
     problems, evidence = reproducibility(report, engine, needed)
+    if not checks_margins and any(
+        engine in (c.get("engines") or {}) for c in report._margin_checks
+    ):
+        problems.append(
+            "a filter compares a double sum or mean with a threshold, and an unverified run "
+            "does not check that every group is away from it, so a rerun may keep other groups"
+        )
     if problems:
         hint = "" if report.deterministic else f"; {ties_fix(report)}"
         why = f"{where}a rerun must give the same result: " + "; ".join(problems) + hint
@@ -1422,7 +1537,7 @@ def refuse_unreproducible(
                 None,
                 report.semantics,
                 why,
-                report.deterministic,
+                report._engine_deterministic,
                 cls="refused",
                 reproducible=needed,
             )
@@ -1437,7 +1552,7 @@ def unverified(report: Report, engine: Any, reason: str | None = None) -> Route:
     e = engine_name(engine)
     if reason is None:
         reason = not_verified(report).removesuffix("; run(..., unverified=True) runs it anyway")
-    return Route(e, "unverified", report.semantics, reason, report.deterministic)
+    return Route(e, "unverified", report.semantics, reason, report._engine_deterministic)
 
 
 def _cited_profile(kind: RouteKind, engine: str, source: str) -> str:
@@ -1528,7 +1643,7 @@ def choose(
     source = report.semantics
     # The reference's determinism stands for the engine's own profile only
     # where that profile leaves no option open (ruling 375 S5).
-    det = report.deterministic and not report._own_open
+    det = report._engine_deterministic
 
     def refuse(reason: str, failures: Sequence[dict] = ()) -> Route:
         return Route(

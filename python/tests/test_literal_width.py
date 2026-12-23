@@ -94,3 +94,67 @@ def test_an_int64_literal_column_passes_32_bits(engine):
     report = sv.verify(q)
     assert report.issues == [], report.issues
     assert run(report, engine) == [2**31, 2**31]
+
+
+NUMBERS = {"t": {"a": "int32", "b": "boolean", "l": "array<int32>"}}
+MAX = 2147483647
+
+
+@pytest.mark.parametrize("semantics", ["duckdb", "portable"])
+@pytest.mark.parametrize(
+    "query",
+    [
+        f"SELECT {MAX} + CASE WHEN TRUE THEN 1 ELSE 0 END AS y FROM t",
+        f"SELECT {MAX} + CASE WHEN TRUE THEN 1 END AS y FROM t",
+        f"SELECT {MAX} + if(TRUE, 1, 0) AS y FROM t",
+        f"SELECT {MAX} + l[1] AS y FROM t",
+        f"SELECT any_value(a) + {MAX} AS y FROM t",
+        f"SELECT MAX(greatest(a, 0)) + {MAX} AS y FROM t",
+        f"SELECT x + {MAX} AS y FROM (SELECT greatest(a, 0) AS x FROM t)",
+        f"SELECT x + {MAX} AS y FROM (SELECT unnest(l) AS x FROM t)",
+    ],
+)
+def test_integer_arithmetic_overflows_at_its_declared_width(query, semantics):
+    """Each adds two INTEGERs past 2147483647, which DuckDB raises; the operand's width
+    was read as 64 bits, and the plan proved (#5257)."""
+    con = duckdb.connect()
+    con.sql("CREATE TABLE t AS SELECT 5::INTEGER AS a, TRUE AS b, [5, 6]::INTEGER[] AS l")
+    with pytest.raises(duckdb.Error, match="Overflow in addition of INT32"):
+        con.sql(query).fetchall()
+    report = sv.verify(query, tables=NUMBERS, semantics=semantics)
+    kinds = [i.kind for i in report.issues] + [n.issue.kind for n in report.needs if n.issue]
+    assert "overflow" in kinds
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        f"SELECT {MAX - 1} + CASE WHEN TRUE THEN 1 ELSE 0 END AS y FROM t",
+        "SELECT a + CASE WHEN TRUE THEN 3000000000 ELSE 0 END AS y FROM t",
+        f"SELECT CAST(any_value(a) AS BIGINT) + {MAX} AS y FROM t",
+    ],
+)
+def test_integer_arithmetic_in_range_is_proved(query):
+    """The declared width refuses nothing that fits it, a BIGINT operand's included."""
+    assert sv.verify(query, tables=NUMBERS).verdict == sv.Verdict.PROVED
+
+
+@pytest.mark.parametrize(
+    ("query", "value"),
+    [
+        ("SELECT 4 + NULL AS y FROM t", None),
+        ("SELECT NULL + NULL AS y FROM t", None),
+        ("SELECT CASE WHEN a < 0 THEN NULL ELSE 5 END + 1 AS y FROM t", 6),
+        ("SELECT nullif(5, a) + 1 AS y FROM t", None),
+        ("SELECT coalesce(NULL, 1) + 1 AS y FROM t", 2),
+    ],
+)
+def test_arithmetic_on_a_null_literal_runs(query, value):
+    """An operand that is NULL, or a `CASE` of a NULL and a literal, can still be written
+    and run beside a declared INTEGER."""
+    con = sv.connect()
+    t = {"a": pa.array([5], pa.int32()), "b": [True], "l": pa.array([[5]], pa.list_(pa.int32()))}
+    con.put("t", pa.table(t))
+    report = sv.verify(query, tables=NUMBERS)
+    assert report.verdict == sv.Verdict.PROVED
+    assert report.run(con, "duckdb").column("y").to_pylist() == [value]
