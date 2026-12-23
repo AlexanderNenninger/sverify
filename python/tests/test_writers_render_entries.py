@@ -1,8 +1,9 @@
 """The writers render the checker's templates and build none of their own (#2721).
 
 A template is the lowering table's (`--lowering-table`), or a case of one of its families with
-its holes filled (`sverify.sql.lowering.entry`), proved in Lean; a writer that wrote one as a Python literal would hold a second copy
-that no proof covers. This scans every writer module for a template node built in
+its holes filled (`sverify.sql.lowering.entry`), proved in Lean. A writer that wrote one as a
+Python literal would hold a second copy that no proof covers. This scans every writer module for
+a template node built in
 place: a dict display with the keys of a call (`"fn"` and `"args"`) or of a `CASE`
 (`"if"` and `"then"`)."""
 
