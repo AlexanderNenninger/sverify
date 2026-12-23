@@ -91,8 +91,10 @@ def builtinManifests (b : Manifest.Build) : List Manifest :=
 private def noBuild : Manifest.Build :=
   { model := none, toolchain := none, generatedProofs := false }
 
--- One manifest for each engine, in the registry's order.
-#guard (builtinManifests noBuild).map (·.header.engine) == builtinEntries.map (·.name)
+-- One manifest for each engine. `builtinManifests` gives the entries their lowerings and axioms by
+-- position, so the names are written out: a registry in another order fails here.
+#guard (builtinManifests noBuild).map (·.header.engine) == ["duckdb", "polars", "spark"]
+#guard builtinEntries.map (·.name) == ["duckdb", "polars", "spark"]
 
 -- Printed and read back, each is itself, and gives the rows the reports read.
 #guard (builtinManifests noBuild).all (·.roundTrips)
