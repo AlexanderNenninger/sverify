@@ -779,6 +779,45 @@ def test_a_source_of_the_same_name_does_not_replace_them_either(version, change,
 
 
 @pytest.mark.parametrize("version", RESTARTS)
+@pytest.mark.parametrize("inner", ["new/inner", "inner2", "inner"])
+def test_a_node_over_a_moved_one_keeps_its_rows(version, inner, tmp_path):
+    """Two stored nodes, and only the first has an `arrives_within`. Its user
+    moves it to a new sink, as sverify advises, or moves its table away and
+    lets it be written again. The second one's sink still has the hours that
+    the first one can't compute any more."""
+    formats = pytest.importorskip("sverify_dev.formats")
+    from sverify.io import DeltaSource
+
+    folder = tmp_path / "chain"
+    shutil.copytree(FORMATS / version / "restart" / "chain", folder)
+
+    def hours(name):
+        return DeltaSource(str(folder / name)).snapshot().table.num_rows
+
+    if inner == "inner":
+        (folder / "inner").rename(folder / "inner_0_11")
+    with pytest.raises(ValueError, match="may hold rows that the source no longer has"):
+        formats.chain(folder, inner).refresh()
+    assert (hours(inner), hours("stored")) == (4, 6)
+
+
+@pytest.mark.parametrize("version", RESTARTS)
+def test_a_table_in_memory_may_change_between_restarts(version, tmp_path):
+    """Its versions start over in each process, which is no loss of rows: the
+    sink is replaced, as before (#5247)."""
+    formats = pytest.importorskip("sverify_dev.formats")
+    from sverify.io import DeltaSink, DeltaSource, StaticSource
+
+    folder = tmp_path / "static"
+    shutil.copytree(FORMATS / version / "restart" / "static", folder)
+    source = StaticSource(pa.table({"id": pa.array([7], pa.int64())}), name="events")
+    node = formats.parity(source).write(DeltaSink(str(folder / "stored")))
+    assert node.refresh().nodes[-1].write.mode == "overwrite"
+    rows = DeltaSource(str(folder / "stored")).snapshot().table.to_pylist()
+    assert rows == [{"odd": 1, "n": 1}]
+
+
+@pytest.mark.parametrize("version", RESTARTS)
 def test_a_split_node_keeps_what_its_query_forgot(version, tmp_path):
     """The same for a source with a cursor, whose query no longer returns the
     ids 1 and 2 that the sink holds."""

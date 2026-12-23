@@ -987,9 +987,13 @@ def _check_set_aside(view: IncrementalView, sink: Sink, stored: Stored, why: str
     ruling 518, amendment H). Nothing tells then of rows that 0.11 kept in the
     sink alone: the final buckets of an `arrives_within`, or those a source
     with a cursor has forgotten. A stored row that isn't in the result refuses
-    the refresh. The result is of the sources as they are now, so a row that
-    new data changed since stops it too."""
+    the refresh. Sources that don't outlive the process, such as a table in
+    memory, are numbered anew by each restart and may hold other rows: a node
+    over those alone is replaced, as by every restart. The result is of the
+    sources as they are now, so a row that new data changed since stops it too."""
     if not _before_retention(stored):
+        return
+    if not any(getattr(s, "_durable", lambda: True)() for s in view.pipeline.sources.values()):
         return
     record = sink.contract()
     if not sink.keeps_retired and not (record is not None and record.cursors):
