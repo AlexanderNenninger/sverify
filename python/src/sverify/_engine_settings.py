@@ -75,7 +75,7 @@ def current(engine: str, session: Any = None) -> dict[str, Any]:
 def _current(engine: str, session: Any) -> dict[str, Any]:
     p = _plugins.find(engine)
     settings = settings_of(engine)
-    read = p.runtime.read_settings if p is not None and p.runtime else None
+    read = p.runner.read_settings if p is not None and p.runner else None
     if not settings or read is None:
         return {}
     return dict(read([s.name for s in settings], session))
@@ -103,8 +103,8 @@ def relies(setting: Setting, depends: list[dict] | None) -> bool:
 def restore(engine: str, setting: Setting) -> str:
     """How the user puts a setting back."""
     p = _plugins.find(engine)
-    if p is not None and p.runtime is not None and p.runtime.restore is not None:
-        return p.runtime.restore(setting)
+    if p is not None and p.runner is not None and p.runner.restore is not None:
+        return p.runner.restore(setting)
     return f"set {setting.name} back to {setting.expected[0]!r}"
 
 

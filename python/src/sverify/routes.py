@@ -380,21 +380,21 @@ def installed_version(engine: str) -> str | None:
 def run_version(engine: Any) -> str | None:
     """The version of the engine a run on `engine` (a name or a caller's
     session) reaches, read on the connection the run uses
-    (`Runtime.run_version`), for `choose` to check before the run; None
-    where the runtime reads none that way. Writing SQL reads none: it opens
+    (`Runner.run_version`), for `choose` to check before the run; None
+    where the runner reads none that way. Writing SQL reads none: it opens
     no connection.
 
     Raises:
         EngineVersionError: No version can be known for an engine whose
-            profile states the versions its facts were probed at: the runtime
+            profile states the versions its facts were probed at: the runner
             reads none on the connection, the session has none and none is
             installed. D70's check would be skipped (#4992)."""
     from sverify import _plugins as plugged
 
     p = plugged.find(engine)
-    if p is None or p.runtime is None:
+    if p is None or p.runner is None:
         return None
-    rt = p.runtime
+    rt = p.runner
     found = (
         None
         if rt.run_version is None
@@ -408,7 +408,7 @@ def run_version(engine: Any) -> str | None:
         raise EngineVersionError(
             f"{e}'s version is unknown before the run, so it cannot be checked against "
             f'semantics="{e}", whose facts were probed at {", ".join(prof.versions)}: '
-            f"its runtime reads no version on the run's connection (`Runtime.run_version`); "
+            f"its runner reads no version on the run's connection (`Runner.run_version`); "
             "upgrade the engine's package, or run with `unverified=True`"
         )
     return None
@@ -1294,7 +1294,7 @@ TIES = (
 
 def engine_name(engine: Any) -> str:
     """An engine's name: a string as given, lower case; a session, the
-    engine's that recognises it (`Runtime.session`: a Spark session).
+    engine's that recognises it (`Runner.session`: a Spark session).
 
     Raises:
         ValueError: No installed engine recognises the session.

@@ -318,12 +318,13 @@ reference:
     desc: >
       Engines from outside (`sverify.engines`): a package registers an
       `EnginePlugin` under the entry-point group `sverify.engines`, and
-      sverify finds its profile, runtime and dialect there. Outside the 1.x
+      sverify finds its profile, runner, store and dialect there. Outside the 1.x
       promise; a plugin states the `PLUGIN_API` it is built for.
     contents:
       - engines.EnginePlugin
       - engines.Profile
-      - engines.Runtime
+      - engines.Runner
+      - engines.Store
       - engines.Setting
       - engines.SQLFrontEnd
       - engines.Lifted

@@ -39,7 +39,7 @@ ENGINELESS = frozenset(
         "IcebergSource.snapshot",
         "snapshot_diff",
         "_apply_change",
-        "default_runtime",
+        "default_store",
     }
 )
 

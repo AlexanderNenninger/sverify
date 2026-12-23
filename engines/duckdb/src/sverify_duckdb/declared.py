@@ -104,7 +104,7 @@ def refuse_unmodelled(columns: Iterable[str], types: Iterable[Any], where: str =
 
 
 def refuse_base_table(backend: Any, op: Any) -> None:
-    """`Runtime.refuse_declared_types`: raise `Unsupported` for a base
+    """`Runner.refuse_declared_types`: raise `Unsupported` for a base
     table of an Ibis DuckDB `backend` with a column of an unmodelled declared
     type. Ibis types an ENUM as `string` and so hides it from the producer."""
     from sverify.errors import UnsupportedError as Unsupported

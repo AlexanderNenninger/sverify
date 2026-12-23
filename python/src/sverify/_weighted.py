@@ -10,7 +10,7 @@ their elements.
 
 The operations here compare no rows, or compare them only through
 `canonical_key` (ruling 403, amendment C, C-1). Those that group rows or
-match whole rows are the engine's (`Runtime.consolidated` and the others,
+match whole rows are the engine's (`Store.consolidated` and the others,
 C-2): pyarrow's `group_by` keeps `-0.0` apart and refuses list keys, so they
 are not written a second time here.
 """

@@ -28,9 +28,9 @@ PROTOCOL = 12
 #: conservative reading. A member whose absence would weaken a check, or a
 #: change to what an existing member means, bumps it. The changes between two
 #: releases share one bump.
-#: 19: `Runtime.run_version`, without which a run on an engine whose version
+#: 19: `Runner.run_version`, without which a run on an engine whose version
 #: only a connection tells skipped D70's check (#4992), and
-#: `EnginePlugin.built_for` (#5001). `Runtime.refuse_plan` is additive: a
+#: `EnginePlugin.built_for` (#5001). `Runner.refuse_plan` is additive: a
 #: runtime without it is refused nothing at the route, as before (#4359).
 #: 20: `ProfilePlugin.default` is gone; `SVERIFY_ENGINE` names the default
 #: engine (#5003). The record is `EnginePlugin`, keyword-only, registered

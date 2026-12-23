@@ -138,7 +138,7 @@ def duckdb_rows(plan_json: str, tables: Mapping[str, pa.Table] | None = None) ->
     from sverify.engine import writer_plan
 
     plugin = _plugins.find("duckdb")
-    run = plugin.runtime.run_tables if plugin is not None and plugin.runtime else None
+    run = plugin.runner.run_tables if plugin is not None and plugin.runner else None
     if plugin is None or run is None:
         raise _plugins.not_installed("duckdb") or EngineMissingError(
             "engine 'duckdb' is not installed: pip install 'sverify[duckdb]'"

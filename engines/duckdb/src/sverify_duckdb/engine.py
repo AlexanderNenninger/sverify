@@ -264,7 +264,7 @@ def _check_calendar(db: Any, name: str, columns: Sequence[tuple[str, str]]) -> N
 
 
 class IbisTables:
-    """A connection's tables in an Ibis DuckDB backend (`Runtime.ibis`): the
+    """A connection's tables in an Ibis DuckDB backend (`Store.ibis`): the
     backend its own Ibis queries and the pipelines' state tables run on, on a
     cursor of its own to the process's database (`sverify._duckdb`), where
     the tables DuckDB holds live too. The backend is made on first need, with
@@ -326,7 +326,7 @@ class IbisTables:
 
 
 def ibis_tables() -> IbisTables | None:
-    """A connection's tables in Ibis's DuckDB backend (`Runtime.ibis`), or
+    """A connection's tables in Ibis's DuckDB backend (`Store.ibis`), or
     None where DuckDB is not installed: the connection then holds its tables
     alone, and its Ibis queries refuse to run."""
     try:
