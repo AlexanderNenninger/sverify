@@ -166,6 +166,10 @@ def _decorrelated(op: Any) -> Any | None:
     for n, (sq, (f, agg)) in enumerate(found):
         if subqueries[sq]:
             raise _unlifted("inside an aggregate or a window")
+        if _window_functions(f.predicates):
+            # Ibis numbers the rows of one key, which the join below would
+            # read only after the window (`WHERE`, then `QUALIFY`).
+            raise _unlifted("with a window function in its filter")
         (metric,) = agg.metrics.values()
         reductions = _reductions([metric])
         if not reductions or any(type(r) not in _AS_SQL for r in reductions):
