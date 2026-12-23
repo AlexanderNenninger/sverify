@@ -298,6 +298,10 @@ def litKind : Value → Kind
   | .list (v :: _) => .list (litKind v)
   | .struct vs => .struct (vs.attach.map fun ⟨v, _⟩ => litKind v)
 
+/-- The kind of a value that is one of two: `a`'s, or `b`'s where `a` says
+nothing, as a NULL and a `CASE` of NULLs do (#5262). -/
+def orKind (a b : Kind) : Kind := if a == .other then b else a
+
 /-- A black box's type as a kind (#325). -/
 def bbKind : BlackBox.Ty → Kind
   | .int => .int | .double => .float | .str => .str | .bool => .bool | .date => .date
@@ -390,23 +394,24 @@ def _root_.Substrait.Expr.kind (cols : List Kind) : Expr → Kind
     | k => k
   | .bin (.listFn .position) _ _ => .int
   -- One of the two values; a literal (`GREATEST(x, 0)`'s `0`) says less than
-  -- the other one.
+  -- the other one, unless that has no kind (`orKind`).
   | .bin .greatest a b | .bin .least a b =>
       match a with
-      | .lit _ => b.kind cols
-      | _ => a.kind cols
+      | .lit _ => orKind (b.kind cols) (a.kind cols)
+      | _ => orKind (a.kind cols) (b.kind cols)
   | .bin _ _ _ => .bool
   -- A literal branch (`NULLIF`'s `NULL`, `GREATEST(x, 0)`'s `0`) says less
-  -- than the other one.
+  -- than the other one, unless that has no kind (`orKind`).
   | .ifThen _ (.lit v) e => match e with
-    | .lit _ => litKind v
-    | _ => e.kind cols
+    | .lit w => orKind (litKind v) (litKind w)
+    | _ => orKind (e.kind cols) (litKind v)
   -- Decimal branches of one scale may have other integer digits (the Ibis
   -- producer brings each to the common scale only): the widest (#2693).
   | .ifThen _ t e => match t.kind cols with
     | .dec p s => match e.kind cols with
       | .dec p' s' => if s == s' then .dec (max p p') s else .dec p s
       | _ => .dec p s
+    | .other => e.kind cols
     | k => k
   | .hof .anyMatch _ _ | .hof .allMatch _ _ => .bool
   | .hof .filter l _ => l.kind cols
@@ -728,6 +733,25 @@ def bbTakes (t : BlackBox.Ty) (k : Kind) (e : Expr) : Bool :=
   takes .ints [.null, .int 1] && takes .ints [] && takes .doubles [.null] &&
     !takes .ints [.int 1, .float 0] && !takes .ints [.null, .float 0] && !takes .int []
 
+/-- The widest integer literal among the branches of the `CASE` `j`, by its type,
+and 8 without one. `Expr.bits` counts a literal as 8 bits, so `CASE WHEN b THEN
+5000000000 ELSE 1 END + a` would be 32-bit arithmetic for an INTEGER `a`. -/
+partial def branchBits (j : Json) : Nat :=
+  match field? j "literal", field? j "ifThen" with
+  | some l, _ => (intTagBits? l).getD 8
+  | none, some c =>
+    let ifs := ((field? c "ifs").bind (·.getArr? |>.toOption)).getD #[]
+    (ifs.toList.filterMap (field? · "then") ++ (field? c "else").toList).foldl
+      (fun n b => max n (branchBits b)) 8
+  | none, none => 8
+
+-- Integers only: a `CASE` of a `FLOAT` and a literal stays a `FLOAT` for `argBits`.
+#guard
+  let case_ (t : String) (v : Json) := Json.mkObj [("ifThen", Json.mkObj
+    [("ifs", Json.arr #[Json.mkObj [("then", Json.mkObj [("literal", Json.mkObj [(t, v)])])]])])]
+  branchBits (case_ "i64" "5") == 64 && branchBits (case_ "i32" 5) == 32 &&
+    branchBits (case_ "fp64" 5) == 8 && branchBits (case_ "null" (Json.mkObj [])) == 8
+
 /-- The width of an argument: a literal's own type, or the expression's. -/
 def argBits (cols : List Nat) (j : Json) (e : Expr) : Nat :=
   match field? j "literal", field? j "cast" with
@@ -744,7 +768,7 @@ def argBits (cols : List Nat) (j : Json) (e : Expr) : Nat :=
     match (field? j "scalarFunction").bind (field? · "outputType") with
     | some ty => if (narrowIntBits? ty).isSome
         then intBits ty else if e.readsField then e.bits cols else 64
-    | none => if e.readsField then e.bits cols else 64
+    | none => if e.readsField then max (e.bits cols) (branchBits j) else 64
 
 /-- Is the double `f` halfway between two adjacent singles? A value rounded
 to `f` and then to a single rounds twice there, and may land on the other
@@ -1322,9 +1346,14 @@ def optionGroup (base : String) (float : Bool) : Option String :=
   | b => if doubleFns.contains b then (Functions.all.find? (·.name == b)).map (·.group) else none
 
 /-- The preferences an option of `base` may list (`none`: any), and whether
-the option is known at all. `float` says the call is on doubles. -/
+the option is known at all. `float` says the call is on doubles. The reference's table also
+answers a division of doubles at `on_domain_error` = `NAN`, which only the constructor of IEEE
+division asks for (`Ctor.asks`): stated on a `divide` it would say nothing of the other mode,
+whose domain error raises, so a plan cannot state it. -/
 def optionAccepts (base : String) (float : Bool) (opt : String) : Option (Option (List String)) :=
-  (optionGroup base float).bind (Profile.reference.table.accepts · opt)
+  (optionGroup base float).bind fun g =>
+    if g == "fp.div" && opt == "on_domain_error" then some (some ["ERROR"])
+    else Profile.reference.table.accepts g opt
 
 /-- The names the parser reads options of: the function tables' and the parser's own. -/
 private def optionNames : List String :=
@@ -1375,6 +1404,12 @@ def checkOptions (name : String) (float : Bool) (opts : List Json) : J (List Jso
   ("preference", Json.arr #["LIMIT"])]]).toBool
 #guard (checkOptions "divide" false [Json.mkObj [("name", "on_division_by_zero"),
   ("preference", Json.arr #["IEEE"])]]).toBool == false
+#guard (checkOptions "divide" true [Json.mkObj [("name", "on_domain_error"),
+  ("preference", Json.arr #["NAN"])]]).toBool == false
+#guard (checkOptions "divide" true [Json.mkObj [("name", "on_domain_error"),
+  ("preference", Json.arr #["ERROR"])]]).toBool
+#guard [("nan_creation", "NAN"), ("float_overflow", "INFINITY")].all fun (o, b) =>
+  !(checkOptions "divide" true [Json.mkObj [("name", o), ("preference", Json.arr #[b])]]).toBool
 #guard (checkOptions "add" true [Json.mkObj [("name", "rounding"),
   ("preference", Json.arr #["TIE_AWAY_FROM_ZERO"])]]).toBool == false
 #guard (checkOptions "like:str_str" false [Json.mkObj [("name", "case_sensitivity"),

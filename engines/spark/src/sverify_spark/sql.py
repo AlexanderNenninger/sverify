@@ -198,7 +198,7 @@ RULES: Mapping[str, str] = {
     # (`_check_windows`), and an aggregate over a window is read only as
     # `WINDOW_AGGREGATES` lists it.
     "Window": "spark-window-values",
-    "WindowSpec": "spark-window-values",
+    "WindowSpec": "spark-window-values",  # its RANGE offsets: spark-window-range
     "IgnoreNulls": "spark-window-values",
     **dict.fromkeys(("Lag", "Lead", "NthValue", "FirstValue", "LastValue"), "spark-window-values"),
     # The ranking functions; past 2^31 - 1 rows in a partition Spark raises where
@@ -313,7 +313,7 @@ def _check_windows(tree: Any) -> Any:
     """Refuse the window queries Spark rejects at analysis, where the shared
     rule builds a plan (spark-window-analysis, ruling 481 L4 and N6), a
     function over a window the lift does not read on Spark (`WINDOW_AGGREGATES`,
-    G2), and a RANGE frame with an offset (S1). Read the ranking functions
+    G2). Read the ranking functions
     Spark types INT under a `CAST` to INT (ruling 481 amendment F): the cast
     raises where Spark's counter does, past 2^31 - 1 rows."""
     ints: dict[int, sge.Window] = {}
@@ -383,15 +383,21 @@ def _check_windows(tree: Any) -> Any:
                     "swap the two bounds",
                     construct="WINDOW FRAME",
                 )
-            kind = str(spec.args.get("kind") or "").upper()
+            # A RANGE offset needs one ORDER BY key. The shared rule reads it over
+            # an integer key, with the raise of a bound past the key's type
+            # (spark-range-offset-cast, spark-window-range).
             offsets = [spec.args.get("start"), spec.args.get("end")]
-            if kind == "RANGE" and any(isinstance(b, sge.Expression) for b in offsets):
-                raise SqlUnsupported(
-                    "a RANGE frame with an offset is not read in Spark SQL yet; use a ROWS "
-                    "frame, or UNBOUNDED and CURRENT ROW bounds",
-                    issue=ISSUE,
-                    construct="WINDOW FRAME",
-                )
+            if str(spec.args.get("kind") or "").upper() == "RANGE" and any(
+                isinstance(b, sge.Expression) for b in offsets
+            ):
+                keys = full.args.get("order")
+                n = len(keys.expressions) if keys is not None else 0
+                if n != 1:
+                    raise _rejects(
+                        f"a RANGE frame with an offset has {n} ORDER BY keys",
+                        "order the window by one integer key",
+                        construct="WINDOW FRAME",
+                    )
     for w in ints.values():
         # Wrapped in place, not copied, so a rank inside another window keeps its cast.
         cast = sge.Cast(to=sge.DataType.build("INT"))

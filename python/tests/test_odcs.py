@@ -1122,6 +1122,41 @@ def test_names_given_twice_and_quoted_flags_raise(objects, match):
         odcs.read(_object_doc(*objects))
 
 
+@pytest.mark.parametrize(
+    ("where", "condition"),
+    [
+        (
+            "e < d + INTERVAL '1 day ago'",
+            "NOT COALESCE((e < d + INTERVAL '1 day ago'), FALSE)",
+        ),
+        ("not coalesce(e > d, false)", "e > d"),
+        ("NOT COALESCE(e > d -- late\n, FALSE)", "e > d -- late\n"),
+        ("e < d -- late", "NOT COALESCE((e < d -- late\n), FALSE)"),
+        # Two predicates, not one `NOT COALESCE(…, FALSE)`.
+        (
+            "NOT COALESCE(e > d, FALSE) OR COALESCE(e < d, FALSE)",
+            "NOT COALESCE((NOT COALESCE(e > d, FALSE) OR COALESCE(e < d, FALSE)), FALSE)",
+        ),
+    ],
+)
+def test_a_sql_rule_is_read_as_written(where, condition):
+    """#5295: SQL written back from SQLGlot's tree read `'1 day ago'` as a day
+    later, which the lift refuses in the text."""
+    rule = {"type": "sql", "query": f"SELECT COUNT(*) FROM {{object}} WHERE {where}", "mustBe": 0}
+    props = [
+        {"name": n, "logicalType": "date", "physicalType": "TIMESTAMP", "quality": q}
+        for n, q in (("d", []), ("e", [rule]))
+    ]
+    c = odcs.read(_object_doc({"name": "t", "properties": props}), strict=True)
+    assert c.conditions() == [condition]
+
+
+def test_a_users_condition_is_exported_as_written():
+    assert odcs._sql_rule("e < d + INTERVAL '1 day ago'", written=True) == (
+        "SELECT COUNT(*) FROM {object} WHERE NOT COALESCE(e < d + INTERVAL '1 day ago', FALSE)"
+    )
+
+
 def test_a_placeholder_inside_a_string_value_stays_as_written():
     """`{object}` and `{property}` stand for names in the query's code, not in
     a quoted value (#4354)."""

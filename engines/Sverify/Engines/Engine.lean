@@ -27,21 +27,11 @@ namespace Substrait
 
 /-! ## A table's allowance, decidably -/
 
-/-- Does `t` allow `c`'s group, at its option `o` (one the aggregate semantics
-does not interpret), a behaviour the reference's table does not? -/
-def extraAtB (t : ProfileTable) (c : Functions.Ctor) (o : String) : Bool :=
-  match Functions.rowOf c with
-  | some r => match Functions.groups.lookup r.group with
-    | some os => os.contains o && !aggInterpreted.contains o &&
-        (t.allows r.group o []).any fun b => !(Profile.reference.table.allows r.group o []).contains b
-    | none => false
-  | none => false
-
-/-- Does the reference raise at option `o` of `group` (`ERROR`,
-`THROW_EXCEPTION`)? An engine's other behaviour there fills only where the
+/-- Does the reference raise at option `o` of `group` (`ERROR`, `THROW_EXCEPTION`), asked for
+the behaviours `ps` (`Ctor.asks`)? An engine's other behaviour there fills only where the
 reference raises, which its profile may keep (ruling 255). -/
-def refRaisesAt (group o : String) : Bool :=
-  (Profile.reference.table.allows group o []).all (["ERROR", "THROW_EXCEPTION"].contains ·)
+def refRaisesAt (group o : String) (ps : List Behaviour := []) : Bool :=
+  (Profile.reference.table.allows group o ps).all behaviourRaises
 
 /-- Does the reference allow any behaviour at option `o` of `group` (`ANY`, the
 zero sign of a rounding)? Then no engine's behaviour there is another. -/
@@ -65,10 +55,11 @@ def looseAtReference (t : ProfileTable) (group o : String) : Bool :=
   | some (.loose (b :: _)) => Profile.reference.table.allows group o [] == [b]
   | _ => false
 
-/-- The functions with a row (`Functions.all`, `Functions.casts`) that `un` and
-`bin` hold. -/
+/-- The functions with a row (`Functions.all`, `Functions.casts`), and those that share one
+(`Ctor.sharing`), that `un` and `bin` hold. A function without a row reads no option
+(`Functions.Ctor.covered`). -/
 def nativeFns (un : UnFn → Bool) (bin : BinFn → Bool) : List Functions.Ctor :=
-  ((Functions.all ++ Functions.casts).filterMap (·.ctor)).filter fun
+  ((Functions.all ++ Functions.casts).filterMap (·.ctor) ++ Functions.Ctor.sharing).filter fun
     | .un f => un f
     | .bin f => bin f
     | .agg _ | .hof _ => false
@@ -95,7 +86,7 @@ def nativeOffReference (t : ProfileTable) (obs : ObsTable) (un : UnFn → Bool) 
   (nativeFns un bin).flatMap fun c =>
     match Functions.rowOf c with
     | some r => (((Functions.groups.lookup r.group).getD []).filter (optionApplies · c)).filterMap fun o =>
-      if extraAtB t c o && !refRaisesAt r.group o && !refAnyAt r.group o &&
+      if extraAtB t c o && !refRaisesAt r.group o (c.asks o) && !refAnyAt r.group o &&
           !looseAtReference t r.group o && !obsAbsorbs obs r.group o &&
           !asks.any (fun (c', o', _) => c' == c && o' == o) then some (c, o)
       else none
@@ -134,19 +125,8 @@ theorem extraAt_of_all {t : ProfileTable} {ps : List (Functions.Ctor × String)}
 variable [Boxes.Ambient]
 /-- `CallExtra` at the option `o`, from the table and the call's scope (D34). -/
 theorem callExtra_of_at {t : ProfileTable} {c : Functions.Ctor} {o : String} {args : List Value}
-    (h : extraAtB t c o = true) (hs : optionScope o c args = true) : CallExtra t c args := by
-  unfold extraAtB at h
-  split at h
-  · rename_i r hr
-    split at h
-    · rename_i os hos
-      simp only [Bool.and_eq_true] at h
-      obtain ⟨⟨hmem, hagg⟩, hb⟩ := h
-      obtain ⟨b, hb, hnb⟩ := List.any_eq_true.1 hb
-      exact ⟨r, hr, os, hos, o, by simpa using hmem, by simpa using hagg,
-        ⟨b, hb, by simpa using hnb⟩, hs⟩
-    · cases h
-  · cases h
+    (h : extraAtB t c o = true) (hs : optionScope o c args = true) : CallExtra t c args :=
+  ⟨o, extraAtB_iff.mp h, hs⟩
 
 /-! ## Functions within a table, where they do not raise -/
 

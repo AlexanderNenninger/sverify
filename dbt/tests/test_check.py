@@ -7,7 +7,6 @@ import json
 from pathlib import Path
 
 import pytest
-import sqlglot as sg
 import sverify
 import yaml
 
@@ -1042,7 +1041,7 @@ def test_current_timestamp_points_to_run_started_at(make_project) -> None:
     assert "gives another value on every run" in why and "run_started_at" in why
     assert "pass the value in" not in why
     assert res["started"].refused is None
-    assert "CAST('" in (res["started"].sql or "")
+    assert "'::timestamptz as t" in (res["started"].sql or "")
     assert statuses(res["started"]) == {"not_null(id)": "proved"}
     assert statuses(res["started_date"]) == {"not_null(id)": "proved"}
     assert "run_started_at.date()" in why
@@ -2210,7 +2209,7 @@ def test_a_snapshots_yaml_does_not_list_the_columns_dbt_adds(make_project) -> No
 
 
 def _rewritten(sql: str, inputs: dict[str, str]) -> str:
-    return _rewrite(sg.parse_one(sql, read="duckdb"), inputs, dialect="duckdb")
+    return _rewrite(sql, inputs, dialect="duckdb")
 
 
 def test_an_unqualified_read_is_no_qualified_input() -> None:
@@ -2227,7 +2226,7 @@ def test_a_cte_is_read_whatever_the_case_of_its_name() -> None:
     sql = _rewritten(
         'with T as (select id from "wh"."raw"."t") select id from t', {'"wh"."raw"."t"': "t"}
     )
-    assert sql == 'WITH T__cte AS (SELECT id FROM "t") SELECT id FROM T__cte AS t'
+    assert sql == 'with "T__cte" as (select id from "t") select id from "T__cte" AS t'
 
 
 def test_a_key_names_its_columns_in_any_case(make_project) -> None:

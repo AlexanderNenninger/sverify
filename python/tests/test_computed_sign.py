@@ -76,10 +76,8 @@ def test_a_sign_the_operands_give_is_kept(name):
     report = report_of(KEPT, name)
     [post] = report.ensures
     assert post.proved and post.robust
-    # No theorem is about Spark's variance (ruling 522, amendment A).
-    own = {"s": ("duckdb", "polars", "spark"), "sd": ("duckdb", "polars")}
-    own |= {"a": own["s"], "var": own["sd"]}
-    assert post.robust_on == own.get(name, ())
+    own = {"s", "a", "sd", "var"}
+    assert post.robust_on == (("duckdb", "polars", "spark") if name in own else ())
 
 
 @pytest.mark.parametrize(("name", "caps"), [("s", [CAP]), ("a", [CAP]), ("a", [])])
@@ -122,6 +120,35 @@ def test_a_bound_that_is_not_proved_names_no_engine(name):
     bound, sign = report.ensures
     assert bound.proved and bound.robust and bound.robust_on == bounded
     assert sign.proved and sign.robust and sign.robust_on == signed
+
+
+COLS = {"k": "int64", "ts": "int64", "x": "float64", "y": "float64"}
+FIRST = "(SELECT x, y, row_number() OVER (PARTITION BY k ORDER BY ts) AS rn FROM t)"
+
+
+@pytest.mark.parametrize(
+    ("query", "engines"),
+    [
+        (f"SELECT sum(x) AS s FROM {FIRST} WHERE rn = 1", ALL),
+        (f"SELECT sum(x) AS s FROM {FIRST} WHERE rn = 1 AND x > 1", ALL),
+        (f"SELECT sum(x * y) AS s FROM {FIRST} WHERE rn = 1", ()),
+        # `z` takes its range from the engine's own steps, and `x` from `z`.
+        ("SELECT sum(x) AS s FROM (SELECT x, abs(ln(y)) AS z FROM u) WHERE x = z", ()),
+        ("SELECT sum(v) AS s FROM (SELECT k, sum(x) AS v FROM t GROUP BY k)", ALL),
+    ],
+)
+def test_a_sum_keeps_its_sign_whichever_rows_are_kept(query, engines):
+    """The sign needs each value's alone (#5255, ruling 521, amendment X). A computed value's
+    sign behind such a filter rests on the engine's own steps."""
+    report = sv.verify(
+        query,
+        tables={t: COLS for t in ("t", "u")},
+        requires={"t": ["x >= 0 AND x <= 100 AND y >= 0"], "u": ["y >= 1 AND y <= 100"]},
+        ensures=["s IS NULL OR s >= 0"],
+        counterexamples=0,
+    )
+    [post] = report.ensures
+    assert post.proved and post.robust_on == engines
 
 
 @pytest.mark.parametrize("engine", ["duckdb", "polars"])

@@ -1,0 +1,87 @@
+{
+  "id": "spark-window-range",
+  "engine": "spark",
+  "engine_version": "4.3.0",
+  "title": "RANGE frames with an offset: the rows whose key is within the offset; a NULL key's frame holds its peers",
+  "verdict": "As SQL's over one integer, decimal, double or timestamp key; over a DATE a bound wraps around silently; a NULL key's offset bound is its peers",
+  "area": "windows",
+  "constructs": [
+    "OVER",
+    "RANGE"
+  ],
+  "settings": {
+    "spark.sql.ansi.enabled": "true",
+    "spark.sql.session.timeZone": "UTC"
+  },
+  "description": [
+    "Over one integer key, `RANGE BETWEEN n PRECEDING AND m FOLLOWING` holds the rows whose key is from `k - n` to `k + m` (ascending; from `k + n` down to `k - m` descending), ties included. For a row whose key is NULL, a bound with an offset is the NULL rows, in either direction and NULL order: `1 PRECEDING AND CURRENT ROW` holds the NULL rows, `UNBOUNDED PRECEDING AND 1 FOLLOWING` every row up to them. So `CURRENT ROW AND 1 PRECEDING` and `1 FOLLOWING AND CURRENT ROW` are empty on the other keys and hold the peers on a NULL one.",
+    "Two offsets on one side in the wrong order (`1 PRECEDING AND 2 PRECEDING`), or `1 FOLLOWING AND 1 PRECEDING`, are rejected at analysis (SPECIFIED_WINDOW_FRAME_WRONG_COMPARISON), and so is an offset with no ORDER BY key (RANGE_FRAME_WITHOUT_ORDER) or with two (spark-window-analysis).",
+    "The offset's type: an integer, a decimal or a double over a numeric key, cast to the key's type (`1.5` over an INT key is 1; spark-range-offset-cast); an INT or a day interval over a DATE; a day-time or month interval over a TIMESTAMP or TIMESTAMP_NTZ. Over a timestamp a number, and over a DATE a BIGINT, SMALLINT, decimal or hour interval, is rejected (RANGE_FRAME_INVALID_TYPE).",
+    "Over a DATE key the bound wraps around without an error: `2147483647 PRECEDING` leaves the row of 0001-01-01 out of its own frame."
+  ],
+  "reference": "The same rows over an integer key, NULL keys included; a bound past the key's type is spark-range-offset-cast's. The checker takes an offset over an integer, date or timestamp key only; Spark's SQL lift reads integer keys, the ones it sorts by.",
+  "status": "no-finding",
+  "evidence": "probe",
+  "issues": [
+    4637
+  ],
+  "provenance": [
+    {
+      "checked_at": "2026-12-23",
+      "method": "probe",
+      "checked_by": "Claude session for #4637 (pyspark 4.3.0, Python 3.12, macOS arm64, local[2], ANSI on)",
+      "evidence": [
+        {
+          "file": "engines/spark/probes/window_s2.py",
+          "note": "python engines/spark/probes/window_s2.py; ids 1 to 7 have the keys 1, 2, 2, 4, NULL, NULL, 7"
+        },
+        {
+          "sql": "sort_array(collect_list(id) OVER (ORDER BY i RANGE BETWEEN 1 PRECEDING AND CURRENT ROW))",
+          "observed": "[1], [1, 2, 3], [1, 2, 3], [4], [5, 6], [5, 6], [7]"
+        },
+        {
+          "sql": "sort_array(collect_list(id) OVER (ORDER BY i DESC RANGE BETWEEN 2 PRECEDING AND 1 PRECEDING))",
+          "observed": "[2, 3], [4], [4], [], [5, 6], [5, 6], []"
+        },
+        {
+          "sql": "sort_array(collect_list(id) OVER (ORDER BY i RANGE BETWEEN CURRENT ROW AND 1 PRECEDING))",
+          "observed": "[], [], [], [], [5, 6], [5, 6], []"
+        },
+        {
+          "sql": "count(*) OVER (ORDER BY i RANGE BETWEEN 1 PRECEDING AND 2 PRECEDING)",
+          "observed": "raises DATATYPE_MISMATCH.SPECIFIED_WINDOW_FRAME_WRONG_COMPARISON"
+        },
+        {
+          "sql": "count(*) OVER (RANGE BETWEEN 1 PRECEDING AND 1 FOLLOWING)",
+          "observed": "raises DATATYPE_MISMATCH.RANGE_FRAME_WITHOUT_ORDER"
+        },
+        {
+          "sql": "SELECT k, count(*) OVER (ORDER BY k RANGE BETWEEN 2147483647 PRECEDING AND CURRENT ROW) FROM VALUES (DATE '0001-01-01'), (DATE '2024-01-01'), (DATE '9999-12-31') AS v(k)",
+          "observed": "0, 1, 2"
+        }
+      ]
+    },
+    {
+      "checked_at": "2026-12-23",
+      "method": "probe",
+      "checked_by": "engines/spark/tests/test_sql_lift_spark.py against pyspark 4.3.0",
+      "evidence": [
+        {
+          "file": "engines/spark/tests/test_sql_lift_spark.py",
+          "note": "test_a_range_offset_over_integers_is_sparks: the plan's rows are Spark's in each direction and NULL order; test_the_plan_raises_wherever_a_range_bound_raises_in_spark: at both ends of each integer type, the plan raises wherever Spark does"
+        }
+      ]
+    },
+    {
+      "checked_at": "2026-12-23",
+      "method": "engine-test",
+      "checked_by": "sverify_dev.spark_tests (golden files at v4.3.0)",
+      "evidence": [
+        {
+          "url": "https://github.com/apache/spark/blob/v4.3.0/sql/core/src/test/resources/sql-tests/results/typeCoercion/native/windowFrameCoercion.sql.out#L106",
+          "note": "integer keys with `DESC RANGE BETWEEN CURRENT ROW AND 1 FOLLOWING` (lines 106 to 130); a string, binary, boolean or timestamp key is rejected (lines 162 to 236)"
+        }
+      ]
+    }
+  ]
+}

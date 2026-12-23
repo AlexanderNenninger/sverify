@@ -422,6 +422,303 @@ theorem margin_sum {b₁ b₂ bA : Behaviour} {cs : List Int} {v₁ v₂ a t : I
   · exact .inl ⟨lt_of_scaled_lt k1, lt_of_scaled_lt k2⟩
   · exact .inr ⟨lt_of_scaled_lt k1, lt_of_scaled_lt k2⟩
 
+/-! ## Sums of sums (#5223)
+
+A `SUM` over double sums, to any depth. `Near w B S v` is `SumOrder.near`'s bound for a value
+`v` of weight `w`, against the exact sum `S` of the innermost values and the sum `B` of their
+magnitudes. A plain sum has its count for weight (`SumOrder.near`); a sum of values `vᵢ` of
+weights `wᵢ` has any weight from `Σ (wᵢ + 3)` on (`Nest.near`). `check_sum` holds at every
+weight, so the check of a plain sum decides a nest too, with the weight in the count's place
+(`margin_nest`, ruling 524). -/
+
+/-- `v` is finite and within `2(w + 1) · (B + w · 2⁻¹⁰²²) · 2⁻⁵³` of `S`. -/
+def Near (w B : Nat) (S v : Int) : Prop :=
+  IsFin v ∧ (scaled v - S).natAbs * 2 ^ 53 ≤ 2 * ((w + 1) * (B + w * 2 ^ 52))
+
+theorem Near.mono {w w' B : Nat} {S v : Int} (h : Near w B S v) (hw : w ≤ w') : Near w' B S v :=
+  ⟨h.1, Nat.le_trans h.2 (Nat.mul_le_mul_left 2 (Nat.mul_le_mul (Nat.succ_le_succ hw)
+    (Nat.add_le_add_left (Nat.mul_le_mul_right _ hw) _)))⟩
+
+/-- Two errors add up. -/
+theorem natAbs_tri_mul {x y z : Int} {c p q r : Nat} (h1 : (x - y).natAbs * c ≤ p)
+    (h2 : (y - z).natAbs * c ≤ q) (h : p + q ≤ r) : (x - z).natAbs * c ≤ r := by
+  have : (x - z).natAbs ≤ (x - y).natAbs + (y - z).natAbs := by omega
+  have := Nat.mul_le_mul_right c this
+  rw [Nat.add_mul] at this
+  omega
+
+/-- The sums a nested `SUM` adds: doubles, or sums of the same kind. -/
+inductive Nest where
+  | leaves (cs : List Int)
+  | sums (ns : List Nest)
+
+mutual
+/-- The innermost values. -/
+def Nest.vals : Nest → List Int
+  | .leaves cs => cs
+  | .sums ns => Nest.valsL ns
+def Nest.valsL : List Nest → List Int
+  | [] => []
+  | n :: ns => n.vals ++ Nest.valsL ns
+end
+
+mutual
+/-- The weight the check counts: a plain sum's count, and `Σ (wᵢ + 3)` of a sum of sums. -/
+def Nest.weight : Nest → Nat
+  | .leaves cs => cs.length
+  | .sums ns => Nest.weightL ns
+def Nest.weightL : List Nest → Nat
+  | [] => 0
+  | n :: ns => n.weight + 3 + Nest.weightL ns
+end
+
+mutual
+/-- The nest of the magnitudes, which the check's third column sums. -/
+def Nest.abs : Nest → Nest
+  | .leaves cs => .leaves (cs.map absCode)
+  | .sums ns => .sums (Nest.absL ns)
+def Nest.absL : List Nest → List Nest
+  | [] => []
+  | n :: ns => n.abs :: Nest.absL ns
+end
+
+mutual
+/-- The reference's value: each sum correctly rounded. -/
+def Nest.ref : Nest → Int
+  | .leaves cs => floatSumCR (cs.map .float)
+  | .sums ns => floatSumCR ((Nest.refL ns).map .float)
+def Nest.refL : List Nest → List Int
+  | [] => []
+  | n :: ns => n.ref :: Nest.refL ns
+end
+
+mutual
+/-- The values an engine may give: each sum in an order `SumOrder` allows, another in each
+place, and any nest also as one sum of its innermost values, as an engine that merges the
+aggregates adds them. -/
+inductive Nest.Allowed : Nest → Int → Prop
+  | flat {n : Nest} {b : Behaviour} {v : Int} : SumOrder b (n.vals.map .float) v → Nest.Allowed n v
+  | sums {ns : List Nest} {vs : List Int} {b : Behaviour} {v : Int} :
+    Nest.AllowedL ns vs → SumOrder b (vs.map .float) v → Nest.Allowed (.sums ns) v
+inductive Nest.AllowedL : List Nest → List Int → Prop
+  | nil : Nest.AllowedL [] []
+  | cons {n : Nest} {ns : List Nest} {v : Int} {vs : List Int} :
+    Nest.Allowed n v → Nest.AllowedL ns vs → Nest.AllowedL (n :: ns) (v :: vs)
+end
+
+theorem scaledAbsSum_app (as bs : List Int) : scaledAbsSum ((as ++ bs).map .float) =
+    scaledAbsSum (as.map .float) + scaledAbsSum (bs.map .float) := by
+  induction as with
+  | nil => simp [scaledAbsSum]
+  | cons c as ih => simp only [List.cons_append, List.map_cons, scaledAbsSum, ih]; omega
+
+theorem exactSum_app (as bs : List Int) : exactSum ((as ++ bs).map .float) =
+    exactSum (as.map .float) + exactSum (bs.map .float) := by
+  induction as with
+  | nil => simp [exactSum]
+  | cons c as ih => simp only [List.cons_append, List.map_cons, exactSum, ih]; omega
+
+mutual
+theorem Nest.length_le : ∀ n : Nest, n.vals.length ≤ n.weight
+  | .leaves cs => by simp [Nest.vals, Nest.weight]
+  | .sums ns => by simpa [Nest.vals, Nest.weight] using Nest.lengthL_le ns
+theorem Nest.lengthL_le : ∀ ns : List Nest, (Nest.valsL ns).length ≤ Nest.weightL ns
+  | [] => by simp [Nest.valsL, Nest.weightL]
+  | n :: ns => by
+    have := Nest.length_le n; have := Nest.lengthL_le ns
+    simp only [Nest.valsL, Nest.weightL, List.length_append]; omega
+end
+
+theorem Nest.three_length_le : ∀ ns : List Nest, 3 * ns.length ≤ Nest.weightL ns
+  | [] => by simp
+  | n :: ns => by
+    have := Nest.three_length_le ns
+    simp only [Nest.weightL, List.length_cons]; omega
+
+/-- The outer additions on top of the inner errors, in numbers: `k` values whose magnitudes come
+to `Q`, of weight `w` and magnitudes `T` in all. -/
+theorem nest_arith {k w Q T : Nat} (hk : 1 ≤ k) (hw : 3 * k ≤ w)
+    (hQ : 2 ^ 19 * Q ≤ (2 ^ 19 + 1) * T) :
+    2 * ((k + 1) * Q) + 2 * ((w - 3 * k + 1) * T) ≤ 2 * ((w + 1) * T) := by
+  have f1 : 2 ^ 19 * ((k + 1) * Q) ≤ (2 ^ 19 + 1) * ((k + 1) * T) := by
+    have := Nat.mul_le_mul_left (k + 1) hQ
+    calc 2 ^ 19 * ((k + 1) * Q) = (k + 1) * (2 ^ 19 * Q) := by ac_rfl
+      _ ≤ (k + 1) * ((2 ^ 19 + 1) * T) := this
+      _ = _ := by ac_rfl
+  have f3 : (w - 3 * k + 1) * T + (3 * k) * T = (w + 1) * T := by
+    rw [← Nat.add_mul]; congr 1; omega
+  have f4 : (k + 1) * T = k * T + T := by rw [Nat.add_mul, Nat.one_mul]
+  have f5 : (3 * k) * T = 3 * (k * T) := Nat.mul_assoc _ _ _
+  have f6 : T ≤ k * T := Nat.le_mul_of_pos_left _ hk
+  rw [f5] at f3
+  generalize (w - 3 * k + 1) * T = x1 at *
+  generalize (w + 1) * T = x2 at *
+  generalize (k + 1) * T = x3 at *
+  generalize (k + 1) * Q = x4 at *
+  generalize k * T = x5 at *
+  omega
+
+mutual
+/-- **A nested sum is near the exact sum of its innermost values**, at its weight. -/
+theorem Nest.near : ∀ (n : Nest) {v : Int}, n.Allowed v → (∀ c ∈ n.vals, IsFin c) →
+    n.weight ≤ 2 ^ 32 → 4 * (scaledAbsSum (n.vals.map .float) + n.weight * 2 ^ 52) ≤ maxMag →
+    Near n.weight (scaledAbsSum (n.vals.map .float)) (exactSum (n.vals.map .float)) v
+  | n, v, .flat h, hf, hw, hov => by
+    have hl := Nest.length_le n
+    have hl2 := Nat.mul_le_mul_right (2 ^ 52) hl
+    obtain ⟨f, e⟩ := SumOrder.near h hf (by omega) (by omega)
+    refine Near.mono ⟨f, ?_⟩ hl
+    rw [Nat.add_mul, Nat.one_mul, Nat.mul_add 2]
+    exact e
+  | .sums ns, v, .sums (vs := vs) hvs h, hf, hw, hov => by
+    simp only [Nest.vals, Nest.weight] at hf hw hov ⊢
+    have h3 := Nest.three_length_le ns
+    obtain ⟨hlen, hfv, herr, hmag⟩ := Nest.nearL ns (m := Nest.weightL ns - 3 * ns.length)
+      hvs hf hw hov (by omega)
+    generalize scaledAbsSum ((Nest.valsL ns).map .float) = B at hov herr hmag ⊢
+    generalize exactSum ((Nest.valsL ns).map .float) = S at herr ⊢
+    generalize Nest.weightL ns = w at *
+    generalize hT : B + w * 2 ^ 52 = T at hov herr hmag ⊢
+    generalize hQ : scaledAbsSum (vs.map .float) + vs.length * 2 ^ 52 = Q at hmag
+    obtain ⟨f, e⟩ := SumOrder.near h hfv (by omega) (by omega)
+    rw [hQ, ← Nat.mul_add 2] at e
+    have e' : (scaled v - exactSum (vs.map .float)).natAbs * 2 ^ 53 ≤ 2 * ((vs.length + 1) * Q) := by
+      rw [Nat.add_mul, Nat.one_mul]; exact e
+    refine ⟨f, ?_⟩
+    rw [hT]
+    by_cases hk : vs.length = 0
+    · have h0 : vs = [] := List.length_eq_zero_iff.1 hk
+      subst h0
+      have hw0 : ns = [] := List.length_eq_zero_iff.1 (by rw [← hlen]; rfl)
+      refine natAbs_tri_mul e' herr ?_
+      have : Q = 0 := by rw [← hQ]; simp [scaledAbsSum]
+      subst this; subst hw0; simp
+    · refine natAbs_tri_mul e' herr ?_
+      rw [← hlen] at h3 ⊢
+      exact nest_arith (Nat.one_le_iff_ne_zero.2 hk) h3 hmag
+theorem Nest.nearL : ∀ (ns : List Nest) {vs : List Int} {m : Nat}, Nest.AllowedL ns vs →
+    (∀ c ∈ Nest.valsL ns, IsFin c) → Nest.weightL ns ≤ 2 ^ 32 →
+    4 * (scaledAbsSum ((Nest.valsL ns).map .float) + Nest.weightL ns * 2 ^ 52) ≤ maxMag →
+    Nest.weightL ns ≤ m + 3 * ns.length →
+    vs.length = ns.length ∧ (∀ c ∈ vs, IsFin c) ∧
+      (exactSum (vs.map .float) - exactSum ((Nest.valsL ns).map .float)).natAbs * 2 ^ 53 ≤
+        2 * ((m + 1) * (scaledAbsSum ((Nest.valsL ns).map .float) + Nest.weightL ns * 2 ^ 52)) ∧
+      2 ^ 19 * (scaledAbsSum (vs.map .float) + vs.length * 2 ^ 52) ≤
+        (2 ^ 19 + 1) * (scaledAbsSum ((Nest.valsL ns).map .float) + Nest.weightL ns * 2 ^ 52)
+  | [], _, _, .nil, _, _, _, _ => by simp [Nest.valsL, exactSum, scaledAbsSum]
+  | n :: ns, _, m, .cons (v := v) (vs := vs) hv hvs, hf, hw, hov, hm => by
+    simp only [Nest.valsL, Nest.weightL, List.length_cons, scaledAbsSum_app, exactSum_app] at *
+    have hfn : ∀ c ∈ n.vals, IsFin c := fun c hc => hf c (List.mem_append_left _ hc)
+    have hfs : ∀ c ∈ Nest.valsL ns, IsFin c := fun c hc => hf c (List.mem_append_right _ hc)
+    have h3 := Nest.three_length_le ns
+    have hS := natAbs_exactSum_le hfn
+    obtain ⟨fv, ev⟩ := Nest.near n hv hfn (by omega) (by omega)
+    obtain ⟨hlen, hfv, herr, hmag⟩ := Nest.nearL ns (m := m) hvs hfs (by omega) (by omega) (by omega)
+    simp only [List.map_cons, exactSum, scaledAbsSum, exact]
+    rw [fin_canon fv]
+    generalize scaledAbsSum (n.vals.map .float) = b at *
+    generalize exactSum (n.vals.map .float) = s at *
+    generalize scaledAbsSum ((Nest.valsL ns).map .float) = B at *
+    generalize exactSum ((Nest.valsL ns).map .float) = S at *
+    generalize exactSum (vs.map .float) = X at *
+    generalize scaledAbsSum (vs.map .float) = A at *
+    generalize Nest.weightL ns = W at *
+    generalize n.weight = w at *
+    generalize scaled v = x at *
+    refine ⟨by omega, ?_, ?_, ?_⟩
+    · intro c hc
+      rcases List.mem_cons.1 hc with rfl | hc
+      · exact fv
+      · exact hfv c hc
+    · have hwm : w ≤ m := by omega
+      clear hmag hov hm hS hfv hfs hfn hf hv hvs fv
+      have k1 : (w + 1) * (b + w * 2 ^ 52) ≤ (m + 1) * (b + (w + 3) * 2 ^ 52) :=
+        Nat.mul_le_mul (Nat.succ_le_succ hwm) (by omega)
+      have e : (m + 1) * (b + B + (w + 3 + W) * 2 ^ 52) =
+          (m + 1) * (b + (w + 3) * 2 ^ 52) + (m + 1) * (B + W * 2 ^ 52) := by
+        rw [← Nat.mul_add]; congr 1; omega
+      rw [e]
+      refine natAbs_tri_mul (y := s + X) (p := 2 * ((w + 1) * (b + w * 2 ^ 52))) ?_
+        (q := 2 * ((m + 1) * (B + W * 2 ^ 52))) ?_ ?_
+      · rw [Int.add_sub_add_right]; exact ev
+      · rw [Int.add_sub_add_left]; exact herr
+      · rw [Nat.mul_add 2]; exact Nat.add_le_add_right (Nat.mul_le_mul_left 2 k1) _
+    · have k2 : (w + 1) * (b + w * 2 ^ 52) ≤ (2 ^ 32 + 1) * (b + w * 2 ^ 52) :=
+        Nat.mul_le_mul_right _ (by omega)
+      clear herr hov hm hfv hfs hfn hf hv hvs fv
+      generalize (w + 1) * (b + w * 2 ^ 52) = P at ev k2
+      omega
+end
+
+mutual
+theorem Nest.vals_abs : ∀ n : Nest, n.abs.vals = n.vals.map absCode
+  | .leaves cs => rfl
+  | .sums ns => by simpa [Nest.abs, Nest.vals] using Nest.valsL_abs ns
+theorem Nest.valsL_abs : ∀ ns : List Nest, Nest.valsL (Nest.absL ns) = (Nest.valsL ns).map absCode
+  | [] => rfl
+  | n :: ns => by simp [Nest.absL, Nest.valsL, Nest.vals_abs n, Nest.valsL_abs ns]
+end
+
+mutual
+theorem Nest.weight_abs : ∀ n : Nest, n.abs.weight = n.weight
+  | .leaves cs => by simp [Nest.abs, Nest.weight]
+  | .sums ns => by simpa [Nest.abs, Nest.weight] using Nest.weightL_abs ns
+theorem Nest.weightL_abs : ∀ ns : List Nest, Nest.weightL (Nest.absL ns) = Nest.weightL ns
+  | [] => rfl
+  | n :: ns => by simp [Nest.absL, Nest.weightL, Nest.weight_abs n, Nest.weightL_abs ns]
+end
+
+mutual
+/-- The reference's value is one an engine may give (`EXACT` in every place). -/
+theorem Nest.ref_allowed : ∀ n : Nest, n.Allowed n.ref
+  | .leaves cs => .flat (b := "EXACT") (by simp [SumOrder, Nest.ref, Nest.vals])
+  | .sums ns => .sums (b := "EXACT") (Nest.refL_allowed ns) (by simp [SumOrder, Nest.ref])
+theorem Nest.refL_allowed : ∀ ns : List Nest, Nest.AllowedL ns (Nest.refL ns)
+  | [] => .nil
+  | n :: ns => .cons (Nest.ref_allowed n) (Nest.refL_allowed ns)
+end
+
+/-- **The margin check of a sum of sums, end to end, in codes** (#5223): `margin_sum` for a
+nest, whose check reads any weight `w` from the nest's own on (`Nest.weight`) in the count's
+place: an inner group without values adds to the weight and to nothing else. If the check
+passes on one value `v₁` of the nest, with `a` the engine's nested sum of the magnitudes,
+every value `v₂` an engine may give and the reference's lie strictly on one side of `t`. -/
+theorem margin_nest {n : Nest} {w : Nat} {v₁ v₂ a t : Int} (hf : ∀ c ∈ n.vals, IsFin c)
+    (hw1 : 1 ≤ w) (hnw : n.weight ≤ w) (hw : w ≤ 2 ^ 32)
+    (hov : 4 * (scaledAbsSum (n.vals.map .float) + w * 2 ^ 52) ≤ maxMag)
+    (h₁ : n.Allowed v₁) (h₂ : n.Allowed v₂) (hA : n.abs.Allowed a) (ht : IsFin t)
+    (hpass : marginPass false w a v₁ t) :
+    (t < v₂ ∧ t < n.ref) ∨ (v₂ < t ∧ n.ref < t) := by
+  have hnw2 := Nat.mul_le_mul_right (2 ^ 52) hnw
+  have hov' : 4 * (scaledAbsSum (n.vals.map .float) + n.weight * 2 ^ 52) ≤ maxMag :=
+    Nat.le_trans (Nat.mul_le_mul_left 4 (Nat.add_le_add_left hnw2 _)) hov
+  have near {v : Int} (h : n.Allowed v) := (Nest.near n h hf (Nat.le_trans hnw hw) hov').mono hnw
+  obtain ⟨f1, e1⟩ := near h₁
+  obtain ⟨-, e2⟩ := near h₂
+  obtain ⟨-, er⟩ := near n.ref_allowed
+  have hfa : ∀ c ∈ n.abs.vals, IsFin c := by
+    rw [Nest.vals_abs]
+    intro c hc
+    obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hc
+    exact absCode_fin (hf x hx)
+  obtain ⟨fa, ea⟩ := (Nest.near n.abs hA hfa (by rw [Nest.weight_abs]; exact Nat.le_trans hnw hw)
+    (by rw [Nest.weight_abs, Nest.vals_abs, scaledAbsSum_abs]; exact hov')).mono
+      (by rw [Nest.weight_abs]; exact hnw)
+  rw [Nest.vals_abs, scaledAbsSum_abs, exactSum_abs hf] at ea
+  generalize scaledAbsSum (n.vals.map .float) = B at *
+  generalize exactSum (n.vals.map .float) = S at *
+  have split (T : Nat) : 2 * ((w + 1) * T) = 2 * (w * T) + 2 * T := by
+    rw [Nat.add_mul, Nat.one_mul, Nat.mul_add]
+  rw [split] at e1 e2 er ea
+  have hX := check_sum f1 ht fa hw1 hw hov ea hpass
+  generalize B + w * 2 ^ 52 = T at e1 e2 er hX
+  generalize w * T = W at e1 e2 er hX
+  have key : (scaled t < scaled v₂ ∧ scaled t < scaled n.ref) ∨
+      (scaled v₂ < scaled t ∧ scaled n.ref < scaled t) := by omega
+  rcases key with ⟨k1, k2⟩ | ⟨k1, k2⟩
+  · exact .inl ⟨lt_of_scaled_lt k1, lt_of_scaled_lt k2⟩
+  · exact .inr ⟨lt_of_scaled_lt k1, lt_of_scaled_lt k2⟩
+
 /-! ## `AVG` -/
 
 /-- Dividing by a count `1 ≤ n ≤ 2⁵³`, rounded once: `n · y` within

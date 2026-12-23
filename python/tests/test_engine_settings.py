@@ -65,6 +65,7 @@ def test_the_defaults_are_the_profiles() -> None:
     [
         ("integer_division", "true", "integer_division is True"),
         ("error_on_division_by_zero", "false", "error_on_division_by_zero is False"),
+        ("ieee_floating_point_ops", "false", "ieee_floating_point_ops is False"),
         ("default_collation", "'nocase'", "default_collation is 'nocase'"),
         (
             "scalar_subquery_error_on_multiple_rows",
@@ -81,7 +82,9 @@ def test_a_duckdb_setting_a_choice_depends_on_refuses(
     t = con.table("t")
     report = sv.verify(t.select("k", j=t.i // 2), requires={"t": [_.i.between(-100, 100)]})
     duckdb_global(name, value)
-    with pytest.raises(EngineSettingsError, match=f"{named}.*which this plan relies on"):
+    [setting] = [s for s in _engine_settings.settings_of("duckdb") if s.name == name]
+    why = "which this plan relies on" if setting.options else "sverify refuses every run"
+    with pytest.raises(EngineSettingsError, match=f"{named}.*{why}"):
         report.run(con, "duckdb", route="auto")
     # #655: the message says how to restore it.
     with pytest.raises(EngineSettingsError, match=f"restore it with `SET GLOBAL {name} = "):
@@ -109,6 +112,29 @@ def test_a_setting_the_plan_does_not_rely_on_warns(
     with pytest.warns(EngineSettingsWarning, match=f"{named}.*this plan does not rely on it"):
         report.run(con, "duckdb")
     assert report.routes["duckdb"].taken == "translated"
+
+
+@pytest.mark.parametrize("semantics", ["duckdb", "portable"])
+def test_a_power_is_refused_without_ieee_operations(duckdb_global, semantics: str) -> None:
+    """With `ieee_floating_point_ops` off DuckDB raises on a zero to a negative power, where a
+    proof says that the plan doesn't raise (#5171). No option of `pow` names the setting, so
+    every run is refused while it is off."""
+    con = sv.connect()
+    con.put("t", pa.table({"x": [0.0], "y": [-1.0], "i": [0]}))
+    report = sv.verify(
+        "SELECT i, pow(x, y) AS q FROM t",
+        tables={"t": {"x": "DOUBLE NOT NULL", "y": "DOUBLE NOT NULL", "i": "BIGINT NOT NULL"}},
+        ensures=["i IS NOT NULL"],
+        semantics=semantics,
+        on_inferred="warn",
+    )
+    if semantics == "duckdb":
+        assert report.run(con, "duckdb").to_pylist() == [{"i": 0, "q": float("inf")}]
+    duckdb_global("ieee_floating_point_ops", "false")
+    with pytest.raises(
+        EngineSettingsError, match="restore it with `SET GLOBAL ieee_floating_point_ops = "
+    ):
+        report.run(con, "duckdb")
 
 
 def test_a_session_set_on_another_cursor_is_not_seen(con) -> None:

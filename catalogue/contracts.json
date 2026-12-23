@@ -855,9 +855,7 @@
       "spark": {
         "causes": [
           "no bound on the doubles (a SUM or AVG without sv.max_rows)",
-          "robust only by the engine's facts (#1045)",
-          "row tested: agg.var's float_overflow (#2544)",
-          "row tested: agg.var's stat_algo (#5240)"
+          "row tested: agg.var's float_overflow (#2544)"
         ],
         "class": "observed",
         "outcome": "tested"
@@ -894,8 +892,7 @@
       "spark": {
         "causes": [
           "no bound on the doubles (a SUM or AVG without sv.max_rows)",
-          "row tested: agg.var's float_overflow (#2544)",
-          "row tested: agg.var's stat_algo (#5240)"
+          "row tested: agg.var's float_overflow (#2544)"
         ],
         "class": "observed",
         "outcome": "tested"
@@ -1285,9 +1282,7 @@
       "spark": {
         "causes": [
           "no bound on the doubles (a SUM or AVG without sv.max_rows)",
-          "robust only by the engine's facts (#1045)",
-          "row tested: agg.var's float_overflow (#2544)",
-          "row tested: agg.var's stat_algo (#5240)"
+          "row tested: agg.var's float_overflow (#2544)"
         ],
         "class": "observed",
         "outcome": "tested"

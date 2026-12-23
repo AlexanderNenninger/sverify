@@ -26,6 +26,7 @@ on:
       - python/tools/sverify_dev/fuzz_nightly.py
       - python/tools/sverify_dev/fuzz.py
       - python/tools/sverify_dev/duckdb_fuzz.py
+      - python/tools/sverify_dev/decision_fuzz.py
       - python/tests/_suite.py
   workflow_dispatch:
     inputs:
@@ -66,8 +67,8 @@ jobs:
         suite:
           - core
           - core
-          - core
           - core:spark
+          - decisions
           - duckdb:int_overflow
           - duckdb:int_division
           - duckdb:float_arith

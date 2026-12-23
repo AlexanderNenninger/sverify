@@ -4790,6 +4790,29 @@
    },
    {
     "choice": {
+     "behaviours": [
+      "ERROR",
+      "NAN"
+     ],
+     "default": [
+      "ERROR"
+     ],
+     "kind": "asked"
+    },
+    "class": "refines",
+    "evidence": "proved",
+    "facts": [],
+    "group": "fp.div",
+    "option": "on_domain_error",
+    "precondition": "every argument is in its function's domain",
+    "q": {},
+    "shim": null,
+    "theorem": "Rel.allowedP_reference",
+    "tool": "raise",
+    "version": ""
+   },
+   {
+    "choice": {
      "kind": "any"
     },
     "class": "refines",
@@ -4853,6 +4876,29 @@
     "evidence": "proved",
     "facts": [],
     "group": null,
+    "option": "nan_creation",
+    "precondition": "no operation makes a NaN of non-NaN values (∞ − ∞, 0 · ∞, ∞ / ∞, #257)",
+    "q": {},
+    "shim": null,
+    "theorem": "Rel.allowedP_reference",
+    "tool": "raise",
+    "version": ""
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "ERROR",
+      "NAN"
+     ],
+     "default": [
+      "ERROR"
+     ],
+     "kind": "asked"
+    },
+    "class": "refines",
+    "evidence": "proved",
+    "facts": [],
+    "group": "fp.div",
     "option": "nan_creation",
     "precondition": "no operation makes a NaN of non-NaN values (∞ − ∞, 0 · ∞, ∞ / ∞, #257)",
     "q": {},
@@ -5490,6 +5536,29 @@
     "evidence": "proved",
     "facts": [],
     "group": null,
+    "option": "float_overflow",
+    "precondition": "no finite double operation overflows to ±∞: proved from the bounds, or checked on the data (#575)",
+    "q": {},
+    "shim": null,
+    "theorem": "Rel.allowedP_reference",
+    "tool": "raise",
+    "version": ""
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "ERROR",
+      "INFINITY"
+     ],
+     "default": [
+      "ERROR"
+     ],
+     "kind": "asked"
+    },
+    "class": "refines",
+    "evidence": "proved",
+    "facts": [],
+    "group": "fp.div",
     "option": "float_overflow",
     "precondition": "no finite double operation overflows to ±∞: proved from the bounds, or checked on the data (#575)",
     "q": {},
@@ -6284,15 +6353,15 @@
     },
     "class": "approx",
     "deterministic": false,
-    "evidence": "tested",
+    "evidence": "proved",
     "facts": [
-     "spark-var-stddev",
      "spark-covar",
      "spark-covar-zero-sign",
-     "spark-corr"
+     "spark-corr",
+     "spark-stat-merge-depth"
     ],
     "group": null,
-    "issue": 5240,
+    "note": "Welford's update and Spark's merge of partitions, `ck.l + ck.r + dx * dyN * n1 * n2`. The theorem covers merges nested at most 59 deep, and Spark nests them at most 7 deep (spark-stat-merge-depth).",
     "option": "stat_algo",
     "q": {
      "floats": {
@@ -6306,13 +6375,14 @@
     },
     "rerun_evidence": "tested",
     "rerun_facts": [
-     "spark-var-stddev",
      "spark-covar",
      "spark-covar-zero-sign",
-     "spark-corr"
+     "spark-corr",
+     "spark-stat-merge-depth"
     ],
-    "rerun_issue": 5240,
+    "rerun_issue": 3638,
     "shim": null,
+    "theorem": "FloatBounds.StdModel.core_cov_spark",
     "version": "4.3.0"
    },
    {
@@ -6562,6 +6632,32 @@
     "rerun_issue": 3638,
     "shim": "agg_nulls",
     "theorem": "Rel.AllowedI.aggShims",
+    "version": "4.3.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "SKIP"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "deterministic": true,
+    "evidence": "tested",
+    "facts": [
+     "spark-collect-empty"
+    ],
+    "group": "agg.list",
+    "issue": 2544,
+    "option": "agg_nulls",
+    "q": {},
+    "rerun": {},
+    "rerun_evidence": "tested",
+    "rerun_facts": [
+     "spark-collect-empty"
+    ],
+    "rerun_issue": 2544,
+    "shim": null,
     "version": "4.3.0"
    },
    {
@@ -7478,14 +7574,13 @@
     },
     "class": "approx",
     "deterministic": false,
-    "evidence": "tested",
+    "evidence": "proved",
     "facts": [
      "spark-var-stddev",
      "spark-var-pop-one-nan"
     ],
     "group": "agg.var",
-    "issue": 5240,
-    "note": "Welford's update with a merge of partitions, in Spark's own form of the step (`delta * (delta - deltaN)`), is not the step `StatProps` is proved for (#5240); a NaN among the values gives NaN, one NaN included (spark-var-pop-one-nan), so the written plan carries no NaN guard; an infinity raises first (#257).",
+    "note": "Welford's update and the merge of partitions, each in Spark's own form (`delta * (delta - deltaN)`, `delta * deltaN * n1 * n2`), over any tree of merges; a NaN among the values gives NaN, one NaN included (spark-var-pop-one-nan), so the written plan carries no NaN guard; an infinity raises first (#257).",
     "option": "stat_algo",
     "q": {
      "floats": {
@@ -7502,8 +7597,9 @@
      "spark-var-stddev",
      "spark-var-pop-one-nan"
     ],
-    "rerun_issue": 5240,
+    "rerun_issue": 3638,
     "shim": null,
+    "theorem": "FloatBounds.StdModel.core_var_spark",
     "version": "4.3.0"
    }
   ],
@@ -13539,6 +13635,30 @@
     }
    },
    {
+    "group": "agg.list",
+    "option": "agg_nulls",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "issue": 2544,
+      "tested": [
+       "spark-collect-empty"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
     "group": null,
     "option": "null_order",
     "row": {
@@ -13820,13 +13940,13 @@
     "row": {
      "class": "approx",
      "evidence": {
-      "issue": 5240,
-      "tested": [
-       "spark-var-stddev",
+      "facts": [
        "spark-covar",
        "spark-covar-zero-sign",
-       "spark-corr"
-      ]
+       "spark-corr",
+       "spark-stat-merge-depth"
+      ],
+      "proved": "FloatBounds.StdModel.core_cov_spark"
      },
      "q": {
       "decimals": "exact",
@@ -13849,11 +13969,11 @@
     "row": {
      "class": "approx",
      "evidence": {
-      "issue": 5240,
-      "tested": [
+      "facts": [
        "spark-var-stddev",
        "spark-var-pop-one-nan"
-      ]
+      ],
+      "proved": "FloatBounds.StdModel.core_var_spark"
      },
      "q": {
       "decimals": "exact",
