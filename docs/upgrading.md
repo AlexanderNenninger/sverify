@@ -581,9 +581,12 @@ that reads no column. Such a query is no longer proved unless a bound in `requir
 the overflow out. State the bound, or cast the operand to BIGINT:
 `CAST(any_value(a) AS BIGINT) + 1` ([#5257](https://github.com/AlexanderNenninger/sverify/issues/5257)).
 A `CASE` of literals whose last `THEN` is NULL, a `nullif` of a literal, `coalesce(NULL, 2147483647)`,
-and a `greatest` or `least` of a literal and NULL are still computed at 64 bits. Cast the
-literal to BIGINT, as in `ELSE CAST(2147483647 AS BIGINT)`, or make the last `THEN` a
-literal, and `verify` reports the overflow
+and a `greatest` or `least` of a literal and NULL are still computed at 64 bits, so
+`verify` can prove arithmetic on them that overflows. DuckDB stops the original SQL
+there; sverify's own run returns the exact number or, in a few forms, stops too. No
+wrong rows are known. To avoid the overflow, cast the literal: `CAST(2147483647 AS BIGINT)`.
+To keep the type and have `verify` report the overflow, reorder the `CASE` so that its
+last `THEN` is a literal. A cast to INTEGER doesn't help
 ([#5262](https://github.com/AlexanderNenninger/sverify/issues/5262)).
 
 ### Three exit codes change
