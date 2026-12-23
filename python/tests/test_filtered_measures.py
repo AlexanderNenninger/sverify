@@ -58,8 +58,8 @@ def test_only_an_unfiltered_argument_is_bound_below_the_aggregate() -> None:
     """A projection evaluates its expressions on every row, so a filtered measure keeps its
     long argument, beside one without a filter whose argument is bound (#5315)."""
 
-    def bound(*measures: ibis.Value) -> bool:
-        _, plan = written(TABLES, T.aggregate([m.name(f"m{i}") for i, m in enumerate(measures)]))
+    def bound(measure: ibis.Scalar) -> bool:
+        _, plan = written(TABLES, T.aggregate(m=measure))
         return '"project"' in plan
 
     free = ((T.o // 2 + 1) * 3 - 2) * 5 + 7
