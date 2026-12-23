@@ -9,7 +9,7 @@ Each case holds for a range of the parameter and gives the engine's own function
 refusal. A template may have holes, and a hole is `p + c` or `c - p` for the parameter `p` and a
 constant `c`. That is the whole language: what it can't express is a `Rendering`.
 
-`Family.tmplAt` picks the case and fills the holes. Each engine proves that this is the entry its
+`Family.entryAt` picks the case and fills the holes. Each engine proves that this is the entry its
 lowering uses, for every function with a parameter (`Lowering.polars_families`). The writers get
 the cases as JSON (`Family.json`) and fill the holes with one function,
 `sverify.sql.lowering.entry`.
@@ -119,11 +119,14 @@ structure Family where
   cases : List Family.Case
   deriving Repr, DecidableEq
 
-/-- The template of the call `native` at the parameter `p`, or none where the engine refuses it. -/
-def Family.tmplAt (F : Family) (native : Expr) (p : Option Int) : Option Expr :=
+/-- An entry as the manifest states it: its template, `exact` and `onDbl` (`UnEntry`). -/
+abbrev Family.Stated := Expr × Bool × Bool
+
+/-- The entry of the call `native` at the parameter `p`, or none where the engine refuses it. -/
+def Family.entryAt (F : Family) (native : Expr) (p : Option Int) : Option Family.Stated :=
   match F.cases.find? (·.values.has p) with
-  | some ⟨_, .native ..⟩ => some native
-  | some ⟨_, .template t ..⟩ => some (t.fill (p.getD 0))
+  | some ⟨_, .native exact onDbl⟩ => some (native, exact, onDbl)
+  | some ⟨_, .template t exact onDbl⟩ => some (t.fill (p.getD 0), exact, onDbl)
   | some ⟨_, .refused _⟩ | none => none
 
 /-- The cases of a family share no value, and a natural parameter is one over each case. -/
@@ -212,28 +215,29 @@ def Family.all (special : List Family) : List Family :=
     | [] => [.native fn]
     | Fs => Fs
 
-/-- What the families `Fs` say of `f`: nothing where `f` has no parameter, else its template, or
+/-- What the families `Fs` say of `f`: nothing where `f` has no parameter, else its entry, or
 none where the engine refuses it. -/
-def Family.un (Fs : List Family) (f : UnFn) : Option (Option Expr) :=
+def Family.un (Fs : List Family) (f : UnFn) : Option (Option Family.Stated) :=
   f.family?.map fun (fn, p) =>
-    (Fs.find? (·.fn == fn)).bind (·.tmplAt (.un f (.field 0)) p)
+    (Fs.find? (·.fn == fn)).bind (·.entryAt (.un f (.field 0)) p)
 
 @[inherit_doc Family.un]
-def Family.bin (Fs : List Family) (f : BinFn) : Option (Option Expr) :=
+def Family.bin (Fs : List Family) (f : BinFn) : Option (Option Family.Stated) :=
   f.family?.map fun (fn, w, p) =>
     (Fs.find? fun F => F.fn == fn && (F.wrap.isNone || F.wrap == w)).bind
-      (·.tmplAt (.bin f (.field 0) (.field 1)) p)
+      (·.entryAt (.bin f (.field 0) (.field 1)) p)
 
 /-- The most digits of a decimal, so the largest scale a decimal cast drops. -/
 def Family.maxScale : Nat := 38
 
 variable [Boxes.Ambient] in
 /-- **The families are the lowering's entries**: of every function with a parameter, up to the
-scales a decimal has, the case at its value, filled in, is the template `L` uses. -/
+scales a decimal has, the case at its value, filled in, is the entry `L` has: its template, whether
+it is exact, and whether it holds on doubles alone. -/
 structure Family.Of {p : Profile} (Fs : List Family) (L : Lowering p) : Prop where
   un : ∀ f t, (∀ k, f = .dtrunc k ∨ f = .dround k → k ≤ Family.maxScale) →
-    Family.un Fs f = some t → (L.un f).map (·.tmpl) = t
-  bin : ∀ f t, Family.bin Fs f = some t → (L.bin f).map (·.tmpl) = t
+    Family.un Fs f = some t → (L.un f).map (fun e => (e.tmpl, e.exact, e.onDbl)) = t
+  bin : ∀ f t, Family.bin Fs f = some t → (L.bin f).map (fun e => (e.tmpl, e.exact, e.onDbl)) = t
 
 /-! ## For the writers -/
 
@@ -266,21 +270,34 @@ def Family.own? (F : Family) : Option Template :=
   | "Substrait.BinFn.substr" => some (.substr .p (F.wrap.getD true) x (.expr (.field 1)))
   | _ => none
 
+/-- The engine's own function called without its parameter, where that is a call: `substring`
+without a length. -/
+def Family.ownAbsent? (F : Family) : Option Template :=
+  if F.fn == "Substrait.BinFn.substr" then
+    some (.expr (.bin (.substr none (F.wrap.getD true)) (.field 0) (.field 1)))
+  else none
+
 /-- The families a writer fills in, as JSON: the function, its start rule, and per case the values
-and the template, null where the engine refuses them. `mark` adds an engine's own data to a
-template (`Lowering.dtruncMark`). -/
+and the template, null where the engine refuses them. A case for every value of a function that may
+be called without one is written as two, since a hole needs a value. `mark` adds an engine's own
+data to a template (`Lowering.dtruncMark`). -/
 def Family.json (Fs : List Family) (mark : Family → Json → Json := fun _ => id) : Json :=
   Json.arr (Fs.filterMap fun F => F.own?.map fun own =>
+    let absent := ("absent", toJson true)
+    let case (c : Family.Case) : List Json :=
+      let (values, form) := (c.values, c.form)
+      let write (own : Template) (vs : List (String × Json)) : Json := Json.mkObj (("template",
+        match form with
+        | .native .. => mark F own.json
+        | .template t .. => mark F t.json
+        | .refused _ => Json.null) :: vs)
+      match values, F.ownAbsent? with
+      | .any, some own' => [write own' [absent], write own []]
+      | .any, none => [write own []]
+      | .absent, own' => [write (own'.getD own) [absent]]
+      | .range lo hi, _ => [write own [("from", toJson lo), ("to", toJson hi)]]
     Json.mkObj [("fn", toJson F.fn), ("wrap", toJson F.wrap),
-      ("cases", Json.arr (F.cases.map fun c => Json.mkObj ([
-        ("template", match c.form with
-          | .native .. => mark F own.json
-          | .template t .. => mark F t.json
-          | .refused _ => Json.null)] ++
-        match c.values with
-        | .any => []
-        | .absent => [("absent", toJson true)]
-        | .range lo hi => [("from", toJson lo), ("to", toJson hi)])).toArray)]).toArray
+      ("cases", Json.arr (F.cases.flatMap case).toArray)]).toArray
 
 variable [Boxes.Ambient] in
 /-- For sverify's tests: the entries `L` itself has for the families a writer fills in, at the ends
@@ -298,7 +315,7 @@ def Family.samplesJson {p : Profile} (Fs : List Family) (L : Lowering p) : Json 
           LoweringExport.exprJson e.tmpl).getD Json.null)
     | _ => none
   let values : Values → List (Option Int)
-    | .any => [some (-1), some 0, some 7]
+    | .any => [none, some (-1), some 0, some 7]
     | .absent => [none]
     | .range lo hi =>
       let top := hi.getD (lo + 1000)

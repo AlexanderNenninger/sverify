@@ -188,9 +188,10 @@ def Lowering.duckdbFamilies : List Family := Family.all [
 #guard Lowering.duckdbFamilies.all Family.wf
 
 omit [Boxes.Ambient] in
-theorem Lowering.dtruncFamily_tmplAt : ∀ k < Family.maxScale + 1,
+theorem Lowering.dtruncFamily_entryAt : ∀ k < Family.maxScale + 1,
     ((Lowering.duckdbFamilies.find? (·.fn == "Substrait.UnFn.dtrunc")).bind
-      (·.tmplAt (.un (.dtrunc k) (.field 0)) (some (k : Int)))) = some (Lowering.dtruncTemplate k) := by
+      (·.entryAt (.un (.dtrunc k) (.field 0)) (some (k : Int)))) =
+        some (Lowering.dtruncTemplate k, true, false) := by
   decide +kernel
 
 /-- **The families are the entries of DuckDB's lowering** (`Family.Of`). -/
@@ -200,7 +201,7 @@ theorem Lowering.duckdb_families : Family.Of Lowering.duckdbFamilies Lowering.du
       cases h
     all_goals first | rfl | skip
     case dtrunc.refl k =>
-      exact (Lowering.dtruncFamily_tmplAt k (Nat.lt_succ_of_le (hk k (.inl rfl)))).symm
+      exact (Lowering.dtruncFamily_entryAt k (Nat.lt_succ_of_le (hk k (.inl rfl)))).symm
   bin f t h := by
     cases f <;> simp only [Family.bin, BinFn.family?, Option.map_none, Option.map_some, reduceCtorEq] at h <;>
       cases h

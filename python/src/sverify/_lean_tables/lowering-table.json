@@ -1223,6 +1223,21 @@
   {
    "cases": [
     {
+     "absent": true,
+     "template": {
+      "args": [
+       {
+        "field": 0
+       },
+       {
+        "field": 1
+       }
+      ],
+      "fn": "Substrait.BinFn.substr",
+      "n": null
+     }
+    },
+    {
      "template": {
       "args": [
        {
@@ -12117,6 +12132,21 @@
   },
   {
    "cases": [
+    {
+     "absent": true,
+     "template": {
+      "args": [
+       {
+        "field": 0
+       },
+       {
+        "field": 1
+       }
+      ],
+      "fn": "Substrait.BinFn.substr",
+      "n": null
+     }
+    },
     {
      "template": {
       "args": [

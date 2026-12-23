@@ -53,6 +53,13 @@ def test_a_value_in_no_case_is_refused(fn, wrap, p):
     assert lowering.entry("polars", fn, p, wrap=wrap) is None
 
 
+@pytest.mark.parametrize("engine", ["duckdb", "spark"])
+def test_a_call_without_a_length_is_the_engines_own(engine):
+    """A case for every value holds a hole, which a call without a value can't fill."""
+    template = lowering.entry(engine, SUBSTR, None, wrap=True)
+    assert template == {"fn": SUBSTR, "args": [{"field": 0}, {"field": 1}], "n": None}
+
+
 def test_the_digits_an_engine_rounds_to_are_its_cases_end():
     assert lowering.round_digits("polars") == 22
     assert lowering.round_digits("duckdb") is None

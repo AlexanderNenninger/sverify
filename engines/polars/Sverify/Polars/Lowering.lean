@@ -257,16 +257,16 @@ def Lowering.polarsFamilies : List Family := Family.all [
 #guard Lowering.polarsFamilies.all Family.wf
 
 omit [Boxes.Ambient] in
-theorem Polars.froundToFamily_tmplAt (d : Int) (e : Expr) :
-    Polars.froundToFamily.tmplAt e (some d) =
-      if 0 ≤ d ∧ d ≤ Polars.roundDigitsMax then some e else none := by
+theorem Polars.froundToFamily_entryAt (d : Int) (e : Expr) :
+    Polars.froundToFamily.entryAt e (some d) =
+      if 0 ≤ d ∧ d ≤ Polars.roundDigitsMax then some (e, true, false) else none := by
   by_cases h : 0 ≤ d ∧ d ≤ Polars.roundDigitsMax <;>
-    simp [Family.tmplAt, Polars.froundToFamily, Values.has, h]
+    simp [Family.entryAt, Polars.froundToFamily, Values.has, h]
 
 omit [Boxes.Ambient] in
-theorem Polars.droundFamily_tmplAt : ∀ k < Family.maxScale + 1,
-    Polars.droundFamily.tmplAt (.un (.dround k) (.field 0)) (some (k : Int)) =
-      some (Polars.droundAwayT k) := by
+theorem Polars.droundFamily_entryAt : ∀ k < Family.maxScale + 1,
+    Polars.droundFamily.entryAt (.un (.dround k) (.field 0)) (some (k : Int)) =
+      some (Polars.droundAwayT k, true, false) := by
   decide +kernel
 
 omit [Boxes.Ambient] in
@@ -290,10 +290,10 @@ theorem Polars.substrInRange_zero (n : Nat) :
   rw [h]; unfold Text.substrMax; omega
 
 omit [Boxes.Ambient] in
-theorem Polars.substrWrapFamily_tmplAt (n : Option Nat) (e : Expr) :
-    Polars.substrWrapFamily.tmplAt e (n.map Int.ofNat) =
+theorem Polars.substrWrapFamily_entryAt (n : Option Nat) (e : Expr) :
+    Polars.substrWrapFamily.entryAt e (n.map Int.ofNat) =
       if Text.substrInRange 0 n = true ∧ Text.substrInRange 0 (n.map (· - 1)) = true then
-        some (Polars.substrWrapT n) else none := by
+        some (Polars.substrWrapT n, true, false) else none := by
   rcases n with _ | n
   · rfl
   rcases Nat.eq_zero_or_pos n with rfl | hn
@@ -305,17 +305,17 @@ theorem Polars.substrWrapFamily_tmplAt (n : Option Nat) (e : Expr) :
   have hr : (Text.substrInRange 0 (some n) = true ∧ Text.substrInRange 0 (some (n - 1)) = true) ↔
       (n : Int) ≤ 2 ^ 32 - 1 := by
     rw [Polars.substrInRange_zero, Polars.substrInRange_zero]; omega
-  simp only [Option.map_some, Int.ofNat_eq_natCast, hr, Family.tmplAt, Polars.substrWrapFamily,
+  simp only [Option.map_some, Int.ofNat_eq_natCast, hr, Family.entryAt, Polars.substrWrapFamily,
     List.find?, ha, h0, h1]
   by_cases h : (n : Int) ≤ 2 ^ 32 - 1
   · simp only [h, decide_true, ↓reduceIte, Option.getD_some, Polars.substrWrapH_fill hn]
   · simp only [h, decide_false, ↓reduceIte]
 
 omit [Boxes.Ambient] in
-theorem Polars.substrLeftFamily_tmplAt (n : Option Nat) (e : Expr) :
-    Polars.substrLeftFamily.tmplAt e (n.map Int.ofNat) =
+theorem Polars.substrLeftFamily_entryAt (n : Option Nat) (e : Expr) :
+    Polars.substrLeftFamily.entryAt e (n.map Int.ofNat) =
       if Text.substrInRange 0 n = true ∧ n.all (· ≤ 2 ^ 31) = true then
-        some (Polars.substrLeftT n) else none := by
+        some (Polars.substrLeftT n, true, false) else none := by
   rcases n with _ | n
   · rfl
   have ha : Values.absent.has (some (n : Int)) = false := rfl
@@ -323,7 +323,7 @@ theorem Polars.substrLeftFamily_tmplAt (n : Option Nat) (e : Expr) :
   have hr : (Text.substrInRange 0 (some n) = true ∧ (some n).all (· ≤ 2 ^ 31) = true) ↔
       (n : Int) ≤ 2 ^ 31 := by
     rw [Polars.substrInRange_zero, Option.all_some, decide_eq_true_eq]; omega
-  simp only [Option.map_some, Int.ofNat_eq_natCast, hr, Family.tmplAt, Polars.substrLeftFamily,
+  simp only [Option.map_some, Int.ofNat_eq_natCast, hr, Family.entryAt, Polars.substrLeftFamily,
     List.find?, ha, h1]
   by_cases h : (n : Int) ≤ 2 ^ 31
   · simp only [h, decide_true, ↓reduceIte, Option.getD_some, Polars.substrLeftH_fill]
@@ -336,24 +336,24 @@ theorem Lowering.polars_families : Family.Of Lowering.polarsFamilies Lowering.po
       cases h
     all_goals first | rfl | skip
     case froundTo.refl d =>
-      refine Eq.trans ?_ (Polars.froundToFamily_tmplAt d _).symm
-      show (Polars.froundToEntry d).map (·.tmpl) = _
+      refine Eq.trans ?_ (Polars.froundToFamily_entryAt d _).symm
+      show (Polars.froundToEntry d).map (fun e => (e.tmpl, e.exact, e.onDbl)) = _
       unfold Polars.froundToEntry
       split <;> rfl
     case dround.refl k =>
-      exact (Polars.droundFamily_tmplAt k (Nat.lt_succ_of_le (hk k (.inr rfl)))).symm
+      exact (Polars.droundFamily_entryAt k (Nat.lt_succ_of_le (hk k (.inr rfl)))).symm
   bin f t h := by
     cases f <;> simp only [Family.bin, BinFn.family?, Option.map_none, Option.map_some, reduceCtorEq] at h <;>
       cases h
     all_goals first | rfl | skip
     case substr.refl n w =>
       cases w
-      · refine Eq.trans ?_ (Polars.substrLeftFamily_tmplAt n _).symm
-        show (Polars.substrEntry n false).map (·.tmpl) = _
+      · refine Eq.trans ?_ (Polars.substrLeftFamily_entryAt n _).symm
+        show (Polars.substrEntry n false).map (fun e => (e.tmpl, e.exact, e.onDbl)) = _
         simp only [Polars.substrEntry]
         split <;> rfl
-      · refine Eq.trans ?_ (Polars.substrWrapFamily_tmplAt n _).symm
-        show (Polars.substrEntry n true).map (·.tmpl) = _
+      · refine Eq.trans ?_ (Polars.substrWrapFamily_entryAt n _).symm
+        show (Polars.substrEntry n true).map (fun e => (e.tmpl, e.exact, e.onDbl)) = _
         simp only [Polars.substrEntry]
         split <;> rfl
 
