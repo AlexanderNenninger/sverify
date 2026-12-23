@@ -1152,18 +1152,36 @@ theorem contract_sound_profile {cat : Catalog} (hcat : cat.WF) {S : String → L
 /-- **Keys under the engine's own profile**: a key the reference's analysis derives
 is a key of every result the engine's table `u` allows for `r`, where every option
 `r` reads that `u` moves off the reference has a basis and `r` has no open measure
-(`Rel.closedB`, so every allowed result is one of an order). -/
+(`Rel.closedB`, so every allowed result is one of an order). The analysis reads
+`r` with its reads capped (`Rel.capReads`), on tables within the caps `hcaps`, as
+`check_keys_sound` has it; without caps that is `r` itself. -/
 theorem keys_sound_profile {cat : Catalog} (hcat : cat.WF) {A : String → List AVal}
     {F : String → List Fact}
     (hA : ∀ t, ∀ row ∈ (cat t).rows, EnvMem (A t) row)
     (hF : ∀ t, ∀ row ∈ (cat t).rows, FactsHold (F t) row) {K : TableCond} (hK : K.Hold cat)
     {T' : WindowKeys} (hT' : T'.SoundAll cat) {tk : String → List Kind} (hk : cat.HasKinds tk)
     {u : ProfileTable} {r : Rel} (hwf : r.WF cat) (hsm : r.SmallAll cat) (hc : r.closedB = true)
+    {caps : String → Option Nat} (hcaps : ∀ t n, caps t = some n → (cat t).rows.length ≤ n)
     (hb : (r.untransferred u).all (fun o =>
       ((r.absorbers cat A F T' tk u (r.untransferred u)).basis o).isSome) = true)
-    {out : Relation} (h : r.AllowedP u cat out) : ∀ k ∈ r.keys cat A F K, KeyOn k out :=
-  fun k hkey => Rel.keys_sound_all hcat hA hF hK hwf k hkey
-    (Rel.allowed_orderAllowed hc (Rel.allowed_of_basis hcat hA hF hT' hk hwf hsm hb h))
+    {out : Relation} (h : r.AllowedP u cat out) :
+    ∀ k ∈ (r.capReads caps).keys cat A F K, KeyOn k out :=
+  fun k hkey => Rel.keys_sound_all hcat hA hF hK (Rel.capReads_wf hwf) k hkey
+    (Rel.orderAllowed_capReads hcaps
+      (Rel.allowed_orderAllowed hc (Rel.allowed_of_basis hcat hA hF hT' hk hwf hsm hb h)))
+
+-- Without caps it is the statement over the keys of `r` itself (ruling 528).
+example {cat : Catalog} (hcat : cat.WF) {A : String → List AVal} {F : String → List Fact}
+    (hA : ∀ t, ∀ row ∈ (cat t).rows, EnvMem (A t) row)
+    (hF : ∀ t, ∀ row ∈ (cat t).rows, FactsHold (F t) row) {K : TableCond} (hK : K.Hold cat)
+    {T' : WindowKeys} (hT' : T'.SoundAll cat) {tk : String → List Kind} (hk : cat.HasKinds tk)
+    {u : ProfileTable} {r : Rel} (hwf : r.WF cat) (hsm : r.SmallAll cat) (hc : r.closedB = true)
+    (hb : (r.untransferred u).all (fun o =>
+      ((r.absorbers cat A F T' tk u (r.untransferred u)).basis o).isSome) = true)
+    {out : Relation} (h : r.AllowedP u cat out) : ∀ k ∈ r.keys cat A F K, KeyOn k out := by
+  have := keys_sound_profile hcat hA hF hK hT' hk hwf hsm hc (caps := fun _ => none)
+    (by simp) hb h
+  rwa [Rel.capReads_none] at this
 
 /-! ## Per condition (ruling 384)
 
@@ -1421,16 +1439,19 @@ theorem keys_sound_profile_reset {cat : Catalog} (hcat : cat.WF) {A : String →
     (hF : ∀ t, ∀ row ∈ (cat t).rows, FactsHold (F t) row) {K : TableCond} (hK : K.Hold cat)
     {T' : WindowKeys} (hT' : T'.SoundAll cat) {tk : String → List Kind} (hk : cat.HasKinds tk)
     {u : ProfileTable} {r : Rel} (hwf : r.WF cat) (hsm : r.SmallAll cat) (hc : r.closedB = true)
+    {caps : String → Option Nat} (hcaps : ∀ t n, caps t = some n → (cat t).rows.length ≤ n)
     {X : List String}
     (hb : ∀ o ∈ r.untransferred u,
       o ∈ X ∨ ((r.absorbers cat A F T' tk u (r.untransferred u)).basis o).isSome = true)
     (htot : r.resetTotal cat u X = true)
     {out : Relation} (h : r.AllowedP u cat out) :
-    ∀ k ∈ r.keys cat A F K, (r.taint (.ofReset u X) cat).cleanFor k = true → KeyOn k out := by
+    ∀ k ∈ (r.capReads caps).keys cat A F K,
+      (r.taint (.ofReset u X) cat).cleanFor k = true → KeyOn k out := by
   intro k hkey hck
   simp only [Taint.cleanFor, Bool.and_eq_true, Bool.not_eq_true'] at hck
   obtain ⟨t', ht', o, hop, hf, -⟩ := Rel.allowed_of_reset hcat hA hF hT' hk hwf hsm hb htot hck.1 h
-  have hk' := Rel.keys_sound_all hcat hA hF hK hwf k hkey (Rel.allowed_orderAllowed hc ht')
+  have hk' := Rel.keys_sound_all hcat hA hF hK (Rel.capReads_wf hwf) k hkey
+    (Rel.orderAllowed_capReads hcaps (Rel.allowed_orderAllowed hc ht'))
   have hkey : ∀ {x y : Row}, ColsAgree (r.taint (.ofReset u X) cat).cols x y → keyOf k x = keyOf k y :=
     fun hxy => by
       simp only [keyOf]

@@ -1199,8 +1199,9 @@ theorem StdModel.core_cov_polars {ps : List (ℝ × ℝ)} {s : WState} (h : M.PC
       * √((ps.map fun p => (|p.2| + tiny) ^ 2).sum) ≤ rq) :
     |M.fl (s.c / d) - comoment ps / d| ≤ covTolK 107 ps.length d r1 r2 rs rq := by
   have hc := M.core_cov_of (k := 106) (by norm_num) (by norm_num) h.count.2 hN hB
-    (M.plCov_rel h hN (fun p hp => ⟨le_trans (hB p hp).1 (by norm_num),
-      le_trans (hB p hp).2 (by norm_num)⟩)) hd1 hdn h1 h2 hs hq
+    (.of (G := 0) (by have := u_pos; have := tiny_pos; positivity) (by
+      simpa using M.plCov_rel h hN fun p hp => ⟨le_trans (hB p hp).1 (by norm_num),
+        le_trans (hB p hp).2 (by norm_num)⟩)) hd1 hdn h1 h2 hs hq
   have e : (106 : ℝ) + 1 = 107 := by norm_num
   rw [e] at hc
   exact hc

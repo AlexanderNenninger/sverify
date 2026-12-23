@@ -1596,11 +1596,17 @@ def wantedKeys : List (List Nat) :=
 def perKeyOf : String → List (List Nat × Nat) :=
   rowsPer ((R.input.getObjVal? "rows_per").toOption.getD (.obj {}))
 
-/-- Each requested output key, and whether it contains a key the analysis
-derives under `K` (`check_keys_sound`). -/
+/-- The keys the analysis derives under `K` for the plan `p` with its reads capped
+(`Rel.capReads`): a row cap bounds a `ROW_NUMBER()`, so a cast to `INT` keeps it
+(#5299). -/
+def derivedKeys (K : KnowledgeEnv) (p : Plan) : List (List Nat) :=
+  (p.root.capReads R.caps).keys R.cat K.cols K.facts K.keys
+
+/-- Each requested output key, and whether it contains a derived one
+(`derivedKeys`, `check_keys_sound`). -/
 def keysIn (K : KnowledgeEnv) : List (List Nat × Bool) := match R.transform with
   | some p =>
-    let derived := p.root.keys R.cat K.cols K.facts K.keys
+    let derived := R.derivedKeys K p
     R.wantedKeys.map fun k => (k, derived.any fun k' => k'.all (k.contains ·))
   | none => R.wantedKeys.map (·, false)
 
@@ -2784,13 +2790,14 @@ theorem check_keys_sound {input : Json} {R : Request} {rep : Report}
     ∀ {out : Relation}, T.root.OrderAllowed data out → KeyOn k out := by
   intro out ho
   rw [(Request.check_ok (check_parse hR hc)).keys] at hk
-  simp only [Request.keysIn, hT, List.mem_map, Prod.mk.injEq] at hk
+  simp only [Request.keysIn, Request.derivedKeys, hT, List.mem_map, Prod.mk.injEq] at hk
   obtain ⟨k0, -, rfl, hany⟩ := hk
   obtain ⟨k', hk', hsub⟩ := List.any_eq_true.mp hany
   have hK : R.kenv.Sound data := R.kenv_eq ▸ KnowledgeEnv.ofSpec_sound hD.schemas hD.pre hD.keys hD.ranges hD.minRows
   rw [← Rel.keys_congr hD.arity] at hk'
-  exact (Rel.keys_sound_all hD.wf hK.cols hK.facts hK.keys (check_transform_wf hR hc hD hT) k' hk'
-    ho).superset (by simpa [List.all_eq_true] using hsub)
+  exact (Rel.keys_sound_all hD.wf hK.cols hK.facts hK.keys
+    (Rel.capReads_wf (check_transform_wf hR hc hD hT)) k' hk'
+    (Rel.orderAllowed_capReads hD.caps ho)).superset (by simpa [List.all_eq_true] using hsub)
 
 /-- **A key the checker reports proved is a key of every result the reference
 allows** for the transformation, whichever values its open measures take
@@ -2803,13 +2810,14 @@ theorem check_keys_sound_allowed {input : Json} {R : Request} {rep : Report}
     ∀ {out : Relation}, T.root.Allowed data out → KeyOn k out := by
   intro out ho
   rw [(Request.check_ok (check_parse hR hc)).keys] at hk
-  simp only [Request.keysIn, hT, List.mem_map, Prod.mk.injEq] at hk
+  simp only [Request.keysIn, Request.derivedKeys, hT, List.mem_map, Prod.mk.injEq] at hk
   obtain ⟨k0, -, rfl, hany⟩ := hk
   obtain ⟨k', hk', hsub⟩ := List.any_eq_true.mp hany
   have hK : R.kenv.Sound data := R.kenv_eq ▸ KnowledgeEnv.ofSpec_sound hD.schemas hD.pre hD.keys hD.ranges hD.minRows
   rw [← Rel.keys_congr hD.arity] at hk'
-  exact (Rel.keys_sound_allowed hD.wf hK.cols hK.facts hK.keys (check_transform_wf hR hc hD hT) k' hk'
-    ho).superset (by simpa [List.all_eq_true] using hsub)
+  exact (Rel.keys_sound_allowed hD.wf hK.cols hK.facts hK.keys
+    (Rel.capReads_wf (check_transform_wf hR hc hD hT)) k' hk'
+    (Rel.allowed_capReads hD.caps ho)).superset (by simpa [List.all_eq_true] using hsub)
 
 /-- **Every issue that can happen is reported** (`Rel.issuesCapped_sound`):
 on data that meets the request and its bounds per key (`rows_per`), and whose

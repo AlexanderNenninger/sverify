@@ -49,7 +49,7 @@ Rows per evidence level:
 |---|---|---|---|---|---|---|---|
 | DuckDB | 34 | 2 | 21 | 0 | 0 | 0 | 17 |
 | Polars | 47 | 1 | 16 | 0 | 0 | 0 | 16 |
-| Spark | 39 | 14 | 10 | 0 | 0 | 0 | 16 |
+| Spark | 41 | 12 | 10 | 0 | 0 | 0 | 16 |
 
 ## Shims
 
@@ -332,8 +332,8 @@ Refused on Polars, with no expression there:
 | every | `list_null_order` | choose | `NULL` | `NULL`, `GREATEST`, `LEAST` | not characterized | missing |  |
 | agg.order | `list_null_order` | choose | `GREATEST` | `NULL`, `GREATEST`, `LEAST` | not characterized | missing |  |
 | every | `sum_order` | choose | `EXACT` | `ANY` | observed: within the plan's bound | proof | proved `FloatBounds.StdModel.epsilon_sum_cr`; [spark-sum-double](../engines/spark/facts/spark-sum-double.json), [spark-avg-double](../engines/spark/facts/spark-avg-double.json) |
-| every | `stat_algo` | choose | `EXACT` | `WELFORD_CHAN` | observed: within the plan's bound | fuzz | tested: [spark-var-stddev](../engines/spark/facts/spark-var-stddev.json), [spark-covar](../engines/spark/facts/spark-covar.json), [spark-covar-zero-sign](../engines/spark/facts/spark-covar-zero-sign.json), [spark-corr](../engines/spark/facts/spark-corr.json) |
-| agg.var | `stat_algo` | choose | `EXACT` | `WELFORD_CHAN` | observed: within the plan's bound | fuzz | tested: [spark-var-stddev](../engines/spark/facts/spark-var-stddev.json), [spark-var-pop-one-nan](../engines/spark/facts/spark-var-pop-one-nan.json) |
+| every | `stat_algo` | choose | `EXACT` | `WELFORD_CHAN` | observed: within the plan's bound | proof | proved `FloatBounds.StdModel.core_cov_spark`; [spark-covar](../engines/spark/facts/spark-covar.json), [spark-covar-zero-sign](../engines/spark/facts/spark-covar-zero-sign.json), [spark-corr](../engines/spark/facts/spark-corr.json), [spark-stat-merge-depth](../engines/spark/facts/spark-stat-merge-depth.json) |
+| agg.var | `stat_algo` | choose | `EXACT` | `WELFORD_CHAN` | observed: within the plan's bound | proof | proved `FloatBounds.StdModel.core_var_spark`; [spark-var-stddev](../engines/spark/facts/spark-var-stddev.json), [spark-var-pop-one-nan](../engines/spark/facts/spark-var-pop-one-nan.json) |
 | every | `window_sum_algo` | choose | `RECOMPUTE` | `RECOMPUTE`, `RUNNING_ADD`, `TREE` | observed: within the plan's bound | probe | tested: [spark-window-agg](../engines/spark/facts/spark-window-agg.json) |
 | every | `stat_degenerate` | choose | `NULL` | `NULL`, `NAN`, `ERROR` | not characterized | missing |  |
 | every | `avg_int_result` | choose | `DECLARED_TYPE` | `FP64` | shim `int_avg_decimal` (expression) | proof | proved `Shim.avg_trunc`; [spark-avg-int](../engines/spark/facts/spark-avg-int.json) |
