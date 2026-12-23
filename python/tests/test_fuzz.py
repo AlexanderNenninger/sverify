@@ -202,6 +202,7 @@ def test_a_sum_agrees_up_to_the_order_of_its_terms(monkeypatch):
     [kept] = fuzz.HELD
     assert (kept["engine"], kept["sql"], kept["blind"]) == ("polars", sql, True)
     assert kept["rule"] == "order" and kept["cells"] == [[4.0, 2.0]]
+    assert kept["columns"] == ["SUM"]
     assert kept["tables"]["t"][0][2] == -huge
     # The integers stay exact, and a NULL, an infinity or a NaN is no small error.
     assert not agree(cancel, 4.0, 4.0, i=3)
@@ -214,6 +215,34 @@ def test_a_sum_agrees_up_to_the_order_of_its_terms(monkeypatch):
     counted = len(fuzz.ADDED)
     assert not agree(cancel, 4.0, 2.0, Query("SELECT i AS c0, d AS c1 FROM t AS q", q.out))
     assert len(fuzz.ADDED) == counted
+
+
+@pytest.mark.parametrize(
+    "sql, lean, got",
+    [
+        ("SELECT i, MIN(d) AS lo, SUM(d) AS s FROM t GROUP BY i", (2, 1.5, 4.0), (2, -3.25, 4.0)),
+        ("SELECT d, SUM(d) AS s FROM t GROUP BY d", (1.5, 1.5), (-3.25, 1.5)),
+        ("SELECT AVG(i) AS a, SUM(d) AS s FROM t", (2.0, 4.0), (1.5, 4.0)),
+        ("SELECT i, SUM(d) * 2 AS s FROM t GROUP BY i", (2, 4.0), (2, 2.0)),
+        (
+            "SELECT first(lo ORDER BY s, i) AS c0 FROM "
+            "(SELECT i, MIN(d) AS lo, SUM(d) AS s FROM t GROUP BY i) AS q",
+            (0.5,),
+            (1.5,),
+        ),
+    ],
+    ids=["minimum beside it", "key beside it", "integer mean", "computed from it", "picked by it"],
+)
+def test_only_a_sums_own_column_has_the_bound(monkeypatch, sql, lean, got):
+    # The bound of a cancelling sum is larger than any other double of the row
+    # (ruling 236, amendment G); so is a sum that may overflow part-way.
+    choices = frozenset({"sum_order", "float_overflow", "nan_creation"})
+    monkeypatch.setattr(fuzz, "open_choices", lambda _sql: choices)
+    rows = [(2, None, d, None, None, None) for d in (-1.7e308, 1.7e308, 2.0, 2.0)]
+    for own in (False, True):
+        wrong = [got, tuple(math.inf if a != b else b for a, b in zip(lean, got, strict=True))]
+        for engine_row in wrong:
+            assert not fuzz.rows_agree("d", Query(sql, {}), {"t": rows}, [lean], [engine_row], own)
 
 
 def test_a_sum_that_overflows_part_way_agrees_in_duckdbs_own_sql_only(monkeypatch):

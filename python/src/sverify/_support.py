@@ -209,3 +209,11 @@ def check(plan: Any, engine: str, err: type[Exception] = ValueError) -> None:
                     # A guard no engine lists is a function like any other.
                 if name is not None and not ok(name, engine):
                     raise err(refusal(_plan_read.base_name(name), engine, window))
+
+
+#: The range a `CORR`'s spreads (`MAX - MIN` of each side, and their product) must lie in
+#: for an engine's value to be the correlation (ruling 520, #5191): their squares'
+#: sums then stay normal doubles for up to 2**32 pairs (`S_xx` in `[s_x^2 / 2, n s_x^2]`,
+#: so `S_xx * S_yy` in `[2^-962, 2^1000]`). Outside it the written query raises.
+CORR_SPREAD_MIN = 2.0**-480
+CORR_SPREAD_MAX = 2.0**468
