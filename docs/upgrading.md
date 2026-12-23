@@ -29,7 +29,13 @@ have checked the first refresh. A sink with `vacuum_retention` (Delta) or
 Keep the engine's version and your nodes as they are during the upgrade. Refresh once,
 check the result, and change them afterwards: a node that loses its `arrives_within` and
 is rewritten in the same step loses its final time buckets without a message
-([#5250](https://github.com/AlexanderNenninger/sverify/issues/5250)). If two jobs may have refreshed one node at once, look for
+([#5250](https://github.com/AlexanderNenninger/sverify/issues/5250)). A job that stores several nodes over one `from_query` or `from_files` source, where a node after
+the first keeps final time buckets (`arrives_within`), and that is started again for each run,
+can stop after the upgrade although the source has every row, and although it ran under 0.11
+([#5356](https://github.com/AlexanderNenninger/sverify/issues/5356)). The error's advice, to
+bring back a version or write the node to a new sink, doesn't help there. Give each node a
+source object of its own. Over `from_query`, write the node with final time buckets to a new
+sink too, and keep the old one as the record; over `from_files` it goes on with its sink. If two jobs may have refreshed one node at once, look for
 [doubled rows](#tables-that-two-jobs-refreshed-at-once-may-hold-rows-twice) first.
 
 If rows are missing afterwards, copy the old version into a table of its own. For a
@@ -976,6 +982,22 @@ plugin](build-an-engine-plugin.md) builds one for 19.
   quick build may leave the generated proofs of sverify's engines unchecked ([a
   profile's Lean side](engine-profiles.md#a-profiles-lean-side),
   [#5008](https://github.com/AlexanderNenninger/sverify/issues/5008)).
+
+### QUALIFY in a CTE, and other clauses that 0.11 ignored
+
+0.11 dropped or misread some clauses of a SQL query, among them a `QUALIFY` in a CTE or a
+derived table and a `LIMIT` after a query in parentheses, so a proved plan could return other
+rows than its SQL. The rows of these fixes are in the table of soundness fixes below, under
+Checker, from "A nested `QUALIFY` keeps its filter" on. Rows that a plan with one of these
+returned or stored under 0.11.0 can be wrong. Run the plan again with 0.12.0 and compare. Where
+0.12.0 refuses the query now, rewrite it first. Otherwise, the first refresh with 0.12.0
+computes the stored node again and replaces its table. It stops with a `ValueError` and writes
+nothing for a node with an `arrives_within` on a `DeltaSink`, and for one over `from_query` or
+`from_files` if a stored row isn't in the new result. Write such a node to a new sink and
+compare, or stay at the same place: move the old table away and refresh. The old table keeps its
+rows; the new table, as with a new sink, holds only what the source still has. A node that keeps
+final time buckets and reads a corrected table keeps the wrong values in those buckets, with
+only a general warning: write it to a new sink too.
 
 <a id="soundness-fixes-and-their-evidence-0-12"></a>
 ### Soundness fixes and their evidence
