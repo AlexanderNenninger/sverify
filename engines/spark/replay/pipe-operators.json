@@ -68,7 +68,7 @@
    "line": 338,
    "query": "03b30a2b2fada742",
    "cls": "refused",
-   "construct": "VALUES",
+   "construct": "PIPE SYNTAX",
    "issue": 3499
   },
   {
@@ -171,7 +171,7 @@
    "line": 498,
    "query": "4ca441b05c20dbf7",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "PIPE SYNTAX",
    "issue": 3499
   },
   {
@@ -547,7 +547,7 @@
    "line": 1178,
    "query": "a03d6bf70c888d72",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "PIPE SYNTAX",
    "issue": 3499
   },
   {
@@ -974,7 +974,7 @@
    "line": 2166,
    "query": "e54364b1e3ad42a7",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "PIPE SYNTAX",
    "issue": 3499
   },
   {
@@ -1357,14 +1357,14 @@
    "line": 2871,
    "query": "1aafe50e85db2b11",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "PIPE SYNTAX",
    "issue": 3499
   },
   {
    "line": 2880,
    "query": "7e96c40d5378bb3f",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "PIPE SYNTAX",
    "issue": 3499
   },
   {
@@ -1385,56 +1385,56 @@
    "line": 2908,
    "query": "ccb9ceedfa3ec9c3",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "PIPE SYNTAX",
    "issue": 3499
   },
   {
    "line": 2917,
    "query": "56594003d8454b8c",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "PIPE SYNTAX",
    "issue": 3499
   },
   {
    "line": 2926,
    "query": "0970335583ddd295",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "PIPE SYNTAX",
    "issue": 3499
   },
   {
    "line": 2935,
    "query": "0c7f59d970e11b56",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "PIPE SYNTAX",
    "issue": 3499
   },
   {
    "line": 2944,
    "query": "34e9d183fa77da9e",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "PIPE SYNTAX",
    "issue": 3499
   },
   {
    "line": 2953,
    "query": "2d474e793e9df21b",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "PIPE SYNTAX",
    "issue": 3499
   },
   {
    "line": 2962,
    "query": "e66369f08bb151ed",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "PIPE SYNTAX",
    "issue": 3499
   },
   {
    "line": 2971,
    "query": "e610089c4f4b59da",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "PIPE SYNTAX",
    "issue": 3499
   },
   {
@@ -1462,35 +1462,35 @@
    "line": 3008,
    "query": "5f6f933ffb324a79",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "PIPE SYNTAX",
    "issue": 3499
   },
   {
    "line": 3017,
    "query": "cb8fcc2cda868338",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "PIPE SYNTAX",
    "issue": 3499
   },
   {
    "line": 3026,
    "query": "e3a285d181365b83",
    "cls": "refused",
-   "construct": "DOT",
+   "construct": "PIPE SYNTAX",
    "issue": 3499
   },
   {
    "line": 3035,
    "query": "d3c3e5bab088bc33",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "PIPE SYNTAX",
    "issue": 3499
   },
   {
    "line": 3046,
    "query": "ae7e30747d97c925",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "PIPE SYNTAX",
    "issue": 3499
   },
   {
@@ -1511,21 +1511,21 @@
    "line": 3089,
    "query": "f951be3566ba17fa",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "PIPE SYNTAX",
    "issue": 3499
   },
   {
    "line": 3112,
    "query": "0f92e0c1aae48504",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "PIPE SYNTAX",
    "issue": 3499
   },
   {
    "line": 3136,
    "query": "10dff6d9e6114504",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "PIPE SYNTAX",
    "issue": 3499
   },
   {
@@ -1567,7 +1567,7 @@
    "line": 3282,
    "query": "c3f933056a4ca982",
    "cls": "refused",
-   "construct": "TUPLE",
+   "construct": "PIPE SYNTAX",
    "issue": 3499
   },
   {
@@ -1609,7 +1609,7 @@
    "line": 3408,
    "query": "be1faf18b6b07af8",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "PIPE SYNTAX",
    "issue": 3499
   },
   {
@@ -1910,7 +1910,7 @@
    "line": 4486,
    "query": "b0476fe79c35a883",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "PIPE SYNTAX",
    "issue": 3499
   },
   {
@@ -1931,7 +1931,7 @@
    "line": 4516,
    "query": "fda90092741755d8",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "PIPE SYNTAX",
    "issue": 3499
   },
   {
