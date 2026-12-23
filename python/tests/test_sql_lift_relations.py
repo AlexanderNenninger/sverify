@@ -736,6 +736,48 @@ def test_series_outside_the_subset_are_refused(query):
         lift(query, SCHEMAS)
 
 
+@pytest.mark.parametrize(
+    "query",
+    [
+        "SELECT id FROM ((SELECT id FROM orders) {}) s",
+        "SELECT c.name FROM customers c JOIN ((SELECT customer FROM orders) {}) o"
+        " ON c.name = o.customer",
+        "SELECT name FROM customers UNION ALL ((SELECT customer FROM orders) {})",
+        "((SELECT customer FROM orders) {}) EXCEPT SELECT name FROM customers",
+        "WITH q AS ((SELECT id FROM orders) {}) SELECT id FROM q",
+        "SELECT id FROM orders WHERE customer IN ((SELECT name FROM customers) {})",
+        "SELECT ((SELECT max(id) FROM orders) {}) AS m",
+        "(SELECT id FROM orders) {}",
+    ],
+)
+@pytest.mark.parametrize("clause", ["LIMIT 0", "OFFSET 1", "ORDER BY 1", "FETCH FIRST 1 ROW ONLY"])
+def test_a_clause_after_a_query_in_parentheses_is_refused(query: str, clause: str) -> None:
+    """#5329: SQLGlot keeps it on the parentheses, where the lift read only the
+    query inside, so the plan gave every row."""
+    with pytest.raises(Refused, match=r"after a query in parentheses is not supported"):
+        lift(query.format(clause), SCHEMAS)
+    with pytest.raises(Refused):  # the parentheses of EXISTS are its own
+        lift(f"SELECT id FROM orders WHERE EXISTS ((SELECT id FROM orders) {clause})", SCHEMAS)
+
+
+def test_a_clause_inside_the_parentheses_or_on_a_select_around_them_is_read() -> None:
+    for query in (
+        "SELECT id FROM (SELECT id FROM orders ORDER BY id LIMIT 1) s",
+        "SELECT id FROM (SELECT * FROM (SELECT id FROM orders) q ORDER BY id LIMIT 1) s",
+        "SELECT s.id FROM ((SELECT id FROM orders) x JOIN (SELECT 1 AS id) y USING (id)) s",
+    ):
+        result = check(query, TABLES)
+        assert result.ok, result
+
+
+@pytest.mark.parametrize("arg", ["DISTINCT *", "* EXCLUDE (id)", "* REPLACE (NULL AS id)"])
+@pytest.mark.parametrize("over", ["", " OVER ()"])
+def test_a_count_of_a_star_that_does_not_count_every_row_is_refused(arg: str, over: str) -> None:
+    """#5329: they were read as `count(*)`. DuckDB rejects them."""
+    with pytest.raises(Refused, match=r"doesn't count every row"):
+        lift(f"SELECT count({arg}){over} AS n FROM orders", SCHEMAS)
+
+
 def test_a_column_qualified_by_schema_and_table_still_resolves():
     """#706: `main.orders.id` after the table is pointed at its key."""
     for query in (

@@ -1308,6 +1308,21 @@ def test_pipe_syntax_is_refused(query: str) -> None:
     assert e.value.construct == "PIPE SYNTAX"
 
 
+@pytest.mark.parametrize(("arg", "want"), [("* EXCEPT (b)", 3), ("DISTINCT *", 2)])
+def test_a_count_of_a_star_spark_reads_as_its_columns_is_refused(
+    spark, arg: str, want: int
+) -> None:
+    """#5329: Spark counts the rows, or the distinct rows, whose columns hold no
+    NULL; the lift read `count(*)`."""
+    tables = {
+        "t": pa.table({"a": pa.array([1, 2, 2, None]), "b": pa.array([1, 2, 2, 3])}),
+    }
+    query = f"SELECT count({arg}) AS n FROM t"
+    assert _spark_rows(spark, query, tables) == [(want,)]
+    with pytest.raises(Unsupported, match="doesn't count every row"):
+        _lean_rows(query, tables)
+
+
 @pytest.mark.parametrize("name", ["row_number", "rank", "dense_rank", "ntile"])
 def test_int_ranks_are_read_under_a_cast_to_int(name: str) -> None:
     """spark-rank: Spark types them INT and raises past 2^31 - 1 rows in a
