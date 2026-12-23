@@ -4,9 +4,9 @@
  "license": "Apache-2.0",
  "file": "results/predicate-functions.sql.out",
  "summary": {
-  "agree": 26,
+  "agree": 33,
   "disagree": 0,
-  "refused": 65,
+  "refused": 58,
   "skipped": 2
  },
  "agree_ambiguous": 0,
@@ -500,36 +500,30 @@
   {
    "line": 785,
    "query": "17eed183fa6698a6",
-   "cls": "refused",
-   "construct": "BETWEEN",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 793,
    "query": "7256d1be33101686",
-   "cls": "refused",
-   "construct": "BETWEEN",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 801,
    "query": "78b185719050e3e1",
    "cls": "refused",
    "construct": "BETWEEN",
-   "issue": 3499
+   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
   },
   {
    "line": 809,
    "query": "6f7596442987e8b7",
-   "cls": "refused",
-   "construct": "BETWEEN",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 817,
    "query": "59f5f1a5b9fa806b",
    "cls": "refused",
-   "construct": "BETWEEN",
+   "construct": "function ts_or_ds_to_date",
    "issue": 3499
   },
   {
@@ -541,36 +535,30 @@
   {
    "line": 833,
    "query": "04b9d555ede04ab2",
-   "cls": "refused",
-   "construct": "BETWEEN",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 841,
    "query": "acfa8fee96fd214a",
-   "cls": "refused",
-   "construct": "BETWEEN",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 849,
    "query": "2d81011dab88ac20",
    "cls": "refused",
    "construct": "BETWEEN",
-   "issue": 3499
+   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
   },
   {
    "line": 857,
    "query": "2aa173282b1ee079",
-   "cls": "refused",
-   "construct": "BETWEEN",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 865,
    "query": "53852e2d3fd8d482",
    "cls": "refused",
-   "construct": "BETWEEN",
+   "construct": "function ts_or_ds_to_date",
    "issue": 3499
   },
   {
@@ -582,9 +570,7 @@
   {
    "line": 889,
    "query": "61e35db25440911c",
-   "cls": "refused",
-   "construct": "BETWEEN",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 897,
