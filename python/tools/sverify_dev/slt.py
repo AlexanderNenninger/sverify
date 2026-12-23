@@ -616,7 +616,7 @@ class Replay:
         self.rel = rel
         self.db = duckdb.connect()
         self.fmt = Formatter()
-        self.con = connect()
+        self.con = connect("duckdb")
         self.con.put(ONE, pa.table({"__x": pa.array([0], pa.int64())}))
         self.version = 0
         self.synced: dict[str, int] = {}

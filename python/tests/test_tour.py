@@ -10,6 +10,7 @@ schemas.
 import datetime as dt
 import functools
 import importlib.util
+import re
 import warnings
 from pathlib import Path
 from typing import Any
@@ -33,8 +34,10 @@ def notebook(name: str) -> dict[str, Any]:
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    with warnings.catch_warnings():
+    # A notebook sets SVERIFY_ENGINE where it is unset: here only for its own run.
+    with warnings.catch_warnings(), pytest.MonkeyPatch.context() as patch:
         warnings.simplefilter("ignore")
+        patch.setenv("SVERIFY_ENGINE", "duckdb")
         _, defs = module.app.run()
     return dict(defs)
 
@@ -153,3 +156,16 @@ def test_daily_city_revenue(sv_source):
     assert_contract(
         node, data=data, expected=[("unknown", may(1, 0) - dt.timedelta(days=1), 1, 10)]
     )
+
+
+@pytest.mark.parametrize("name", sorted(p.stem for p in NOTEBOOKS.glob("0*.py")))
+def test_a_notebook_that_installs_several_engines_names_its_default(name: str) -> None:
+    """A reader opens a notebook in an environment of its own, from its
+    header. With DuckDB and Polars there, a call that names no engine refuses
+    unless `SVERIFY_ENGINE` is set (#5003); the suite and `poe test-notebooks`
+    set it, which would hide a notebook that does not."""
+    text = (NOTEBOOKS / f"{name}.py").read_text("utf-8")
+    extras = re.search(r'"sverify\[([\w,]+)\]', text.split("# ///", 2)[1])
+    local = {"duckdb", "polars"} & set(extras[1].split(",") if extras else ())
+    names_it = 'os.environ.setdefault("SVERIFY_ENGINE", "duckdb")' in text
+    assert names_it == (len(local) > 1)

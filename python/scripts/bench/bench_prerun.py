@@ -36,7 +36,7 @@ schemas = catalogue.load_schemas()
 requires, ensures = catalogue.contract(q, schemas, "native")
 report = sv.verify(catalogue.build(q, schemas, "native"), requires=requires, ensures=ensures)
 data = catalogue.synthetic(schemas, q.dataset, "native", rows=ROWS)
-con = connect()
+con = connect("duckdb")
 for t, table in data.items():
     put_table(con, t, table)
 print(

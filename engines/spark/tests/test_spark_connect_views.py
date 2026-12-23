@@ -23,7 +23,7 @@ SCRIPT = textwrap.dedent(
         builder = builder.config(key, value)
     spark = builder.getOrCreate()
     T = ibis.table({"i": "!int64"}, name="t")
-    con = connect()
+    con = connect("duckdb")
     put_table(con, "t", pa.table({"i": [0]}))
     plan = written_plan(plan_json(con, T.select("i")))
 

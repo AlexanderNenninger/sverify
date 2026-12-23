@@ -51,18 +51,24 @@ def _indices(n: int) -> pa.Array:
     return _call("subtract", _call("cumulative_sum", ones), 1)
 
 
-def weighted(rows: pa.Table, weight: int) -> pa.Table:
-    """`rows` with the weight `weight` on every row.
+def weightless(rows: pa.Table) -> pa.Table:
+    """`rows`, which have no column of the weight's name.
 
     Raises:
-        ValueError: `rows` has a column of the weight's name (#4319).
+        ValueError: They have one (#4319).
     """
     if WEIGHT in rows.column_names:
         raise ValueError(
             f"a table has a column named {WEIGHT!r}, which sverify reserves for the weight of "
             "a row in a change: rename it"
         )
-    return rows.append_column(WEIGHT, pa.repeat(pa.scalar(weight, pa.int64()), rows.num_rows))
+    return rows
+
+
+def weighted(rows: pa.Table, weight: int) -> pa.Table:
+    """`rows` with the weight `weight` on every row; refuses as `weightless`."""
+    weights = pa.repeat(pa.scalar(weight, pa.int64()), rows.num_rows)
+    return weightless(rows).append_column(WEIGHT, weights)
 
 
 def rows_of(z: pa.Table) -> pa.Table:
