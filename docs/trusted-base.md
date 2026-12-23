@@ -920,6 +920,8 @@ Sverify's words claim no more than these theorems give
   `float-bounds`' `StdModel.margin_check` is the same argument over the
   reals. For a sum of double sums, `margin_nest` proves the same in codes
   against the innermost values, with a weight in the count's place. The
+  second claim is then about them too: their `Σ|xᵢ| + w · 2⁻¹⁰²²`, at the
+  weight `w`, stays below a quarter of the largest double. The
   check's plan is then built by a rewrite that adds two columns at every
   level (`Rel.nestSum`), and no theorem leads from that plan to the rows the
   filter keeps. `python/tests/test_margin.py` compares its columns with a
