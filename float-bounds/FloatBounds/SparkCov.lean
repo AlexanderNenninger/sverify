@@ -560,6 +560,231 @@ inductive StdModel.SCRun (M : StdModel) : ℕ → List (ℝ × ℝ) → WState �
   | merge {d : ℕ} {ps qs : List (ℝ × ℝ)} {t s : WState} : StdModel.SCRun M (d + 1) ps t →
       StdModel.SCRun M d qs s → StdModel.SCRun M (d + 1) (ps ++ qs) (M.sCov t s)
 
+variable {M} in
+theorem StdModel.SCRun.empty {d : ℕ} {ps : List (ℝ × ℝ)} {s : WState} (h : M.SCRun d ps s) :
+    ps = [] → s = .empty := by
+  induction h with
+  | nil => intro _; rfl
+  | snoc x _ _ => intro h; simp at h
+  | start d => intro _; rfl
+  | merge _ _ iht ihs =>
+    intro h
+    obtain ⟨h1, h2⟩ := List.append_eq_nil_iff.mp h
+    rw [iht h1, ihs h2]; simp [StdModel.sCov, WState.empty]
+
+variable {M} in
+/-- **Every run of at most 59 stages keeps the invariant**, for `n ≤ 2³²` pairs of doubles at most
+`2³⁹⁹` in magnitude. -/
+theorem StdModel.SCRun.inv (hg : M.Grid) {d : ℕ} {ps : List (ℝ × ℝ)} {s : WState}
+    (h : M.SCRun d ps s) :
+    d ≤ 59 → ps ≠ [] → ps.length ≤ 2 ^ 32 → Bounded (2 ^ 399) ps →
+      (∀ p ∈ ps, (OnGrid p.1 ∧ M.fl p.1 = p.1) ∧ OnGrid p.2 ∧ M.fl p.2 = p.2) →
+      (d = 0 → CInv ps s) ∧ SCov ((d : ℝ) + 1) ps s := by
+  induction h with
+  | nil => intro _ hne; exact absurd rfl hne
+  | start d => intro _ hne; exact absurd rfl hne
+  | @snoc qs s p hs ih =>
+    intro _ _ hN hB hx
+    obtain ⟨⟨hxg, hxf⟩, hyg, hyf⟩ := hx p (by simp)
+    obtain ⟨x, y⟩ := p
+    simp only at hxg hxf hyg hyf
+    have hN' := hN
+    simp only [List.length_append, List.length_singleton] at hN
+    have hBq := (Bounded.append.mp hB).1
+    have hBp := (Bounded.append.mp hB).2 (x, y) (by simp)
+    rcases eq_or_ne qs [] with rfl | hqs
+    · rw [hs.empty rfl, show M.welfordStep .empty (x, y) = ⟨1, x, y, 0⟩ from
+        M.welfordStep_first M.termRound_fl hxf hyf]
+      have hw : CInv [(x, y)] ⟨1, x, y, 0⟩ := by
+        have := M.cInv_one M.termRound_fl hxf hyf
+        rwa [M.welfordStep_first M.termRound_fl hxf hyf] at this
+      exact ⟨fun _ => hw, sCov_of_cInv (by norm_num) hw (sMean_one hxg (by norm_num))
+        (sMean_one hyg (by norm_num))⟩
+    · obtain ⟨hw, -, hmx, hmy, -⟩ := ih (by norm_num) hqs (by omega) hBq
+        fun y hy => hx y (by simp [hy])
+      have hw' : CInv (qs ++ [(x, y)]) (M.welfordStep s (x, y)) :=
+        M.cInv_snoc M.termRound_fl hqs hN hB (hw rfl)
+      have bx : ∀ g : ℝ × ℝ → ℝ, (∀ p ∈ qs, |g p| ≤ 2 ^ 399) → ∀ x ∈ qs.map g, |x| ≤ 2 ^ 399 := by
+        intro g hg x hx; obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hx; exact hg p hp
+      refine ⟨fun _ => hw', sCov_of_cInv hN' hw' ?_ ?_⟩
+      · have := M.sMean_snoc hg (by simpa using hqs) (by simpa using hN)
+          (bx Prod.fst fun p hp => (hBq p hp).1) hBp.1 hxg (by simpa using hmx)
+        simpa [StdModel.welfordStep, (hw rfl).1] using this
+      · have := M.sMean_snoc hg (by simpa using hqs) (by simpa using hN)
+          (bx Prod.snd fun p hp => (hBq p hp).2) hBp.2 hyg (by simpa using hmy)
+        simpa [StdModel.welfordStep, (hw rfl).1] using this
+  | @merge d a b t s ht hs iht ihs =>
+    intro hd hne hN hB hx
+    refine ⟨fun h => absurd h (by omega), ?_⟩
+    simp only [List.length_append, List.mem_append] at hN hx
+    have hBa := (Bounded.append.mp hB).1
+    have hBb := (Bounded.append.mp hB).2
+    have hd59 : (d : ℝ) + 1 ≤ 59 := by exact_mod_cast hd
+    rcases eq_or_ne a [] with rfl | ha
+    · have hb : b ≠ [] := by simpa using hne
+      obtain ⟨-, h1, h2, h3, h4⟩ := ihs (by omega) hb (by omega) hBb fun y hy => hx y (Or.inr hy)
+      rw [ht.empty rfl, show M.sCov .empty s = s by simp [StdModel.sCov, WState.empty],
+        List.nil_append]
+      exact ⟨h1, h2.mono (by push_cast; linarith), h3.mono (by push_cast; linarith), h4⟩
+    obtain ⟨-, hA⟩ := iht hd ha (by omega) hBa fun y hy => hx y (Or.inl hy)
+    rcases eq_or_ne b [] with rfl | hb
+    · have hta : t.n ≠ 0 := by
+        have := List.length_pos_iff.mpr ha; rw [hA.1]; omega
+      rw [hs.empty rfl, show M.sCov t .empty = t by simp [StdModel.sCov, WState.empty, hta],
+        List.append_nil]
+      exact hA
+    obtain ⟨-, hS⟩ := ihs (by omega) hb (by omega) hBb fun y hy => hx y (Or.inr hy)
+    push_cast at hA ⊢
+    exact M.sCov_merge hg (by positivity) hd59 ha hb hN hBa hBb hA hS
+
+variable {M} in
+/-- **Spark's co-moment of pairs, to first order in the spread**, with DuckDB's constant. -/
+theorem StdModel.SCRun.near (hg : M.Grid) {k : ℕ} (hk : k ≤ 59) {ps : List (ℝ × ℝ)} {s : WState}
+    (h : M.SCRun k ps s) (hne : ps ≠ []) (hN : ps.length ≤ 2 ^ 32) (hB : Bounded (2 ^ 398) ps)
+    (hx : ∀ p ∈ ps, (OnGrid p.1 ∧ M.fl p.1 = p.1) ∧ OnGrid p.2 ∧ M.fl p.2 = p.2) :
+    CovNear 70 ps s.c :=
+  (h.inv hg hk hne hN (fun p hp => ⟨le_trans (hB p hp).1 (by norm_num),
+    le_trans (hB p hp).2 (by norm_num)⟩) hx).2.near hne hN
+
+/-- **Spark's `COVAR_*`** (`covOf_props` of the reference, for Spark's algorithm): a run of at most
+59 stages, `fl(C / d)`, is within `covTol` of `C / d`, as DuckDB's is (`core_cov_chan`). -/
+theorem StdModel.core_cov_spark (hg : M.Grid) {k : ℕ} (hk : k ≤ 59) {ps : List (ℝ × ℝ)} {s : WState}
+    (h : M.SCRun k ps s) (hne : ps ≠ []) (hN : ps.length ≤ 2 ^ 32) (hB : Bounded (2 ^ 398) ps)
+    (hx : ∀ p ∈ ps, (OnGrid p.1 ∧ M.fl p.1 = p.1) ∧ OnGrid p.2 ∧ M.fl p.2 = p.2)
+    {d : ℕ} (hd1 : 1 ≤ d) (hdn : d ≤ ps.length) {r1 r2 rs rq : ℝ}
+    (h1 : √((ps.map fun p => (|p.1| + tiny) ^ 2).sum)
+      * √(comoment (ps.map fun p => (p.2, p.2))) ≤ r1)
+    (h2 : √((ps.map fun p => (|p.2| + tiny) ^ 2).sum)
+      * √(comoment (ps.map fun p => (p.1, p.1))) ≤ r2)
+    (hs : √(comoment (ps.map fun p => (p.1, p.1)))
+      * √(comoment (ps.map fun p => (p.2, p.2))) ≤ rs)
+    (hq : √((ps.map fun p => (|p.1| + tiny) ^ 2).sum)
+      * √((ps.map fun p => (|p.2| + tiny) ^ 2).sum) ≤ rq) :
+    |M.fl (s.c / d) - comoment ps / d| ≤ covTol ps.length d r1 r2 rs rq := by
+  have hc := M.core_cov_of (k := 70) (by norm_num) (by norm_num) hne hN hB
+    (h.near hg hk hne hN hB hx) hd1 hdn h1 h2 hs hq
+  rwa [show (70 : ℝ) + 1 = 71 by norm_num] at hc
+
+/-- **`"abs"` of Spark's `COVAR_*` against the reference (D30)** (`epsilon_cov_cr`). -/
+theorem StdModel.epsilon_cov_spark (hg : M.Grid) {k : ℕ} (hk : k ≤ 59) {ps : List (ℝ × ℝ)}
+    {s : WState} (h : M.SCRun k ps s) (hne : ps ≠ []) (hN : ps.length ≤ 2 ^ 32)
+    (hB : Bounded (2 ^ 398) ps)
+    (hx : ∀ p ∈ ps, (OnGrid p.1 ∧ M.fl p.1 = p.1) ∧ OnGrid p.2 ∧ M.fl p.2 = p.2)
+    {d : ℕ} (hd1 : 1 ≤ d) (hdn : d ≤ ps.length) {r1 r2 rs rq : ℝ}
+    (h1 : √((ps.map fun p => (|p.1| + tiny) ^ 2).sum)
+      * √(comoment (ps.map fun p => (p.2, p.2))) ≤ r1)
+    (h2 : √((ps.map fun p => (|p.2| + tiny) ^ 2).sum)
+      * √(comoment (ps.map fun p => (p.1, p.1))) ≤ r2)
+    (hs : √(comoment (ps.map fun p => (p.1, p.1)))
+      * √(comoment (ps.map fun p => (p.2, p.2))) ≤ rs)
+    (hq : √((ps.map fun p => (|p.1| + tiny) ^ 2).sum)
+      * √((ps.map fun p => (|p.2| + tiny) ^ 2).sum) ≤ rq)
+    {v : ℝ} (hv : |v - comoment ps / d| ≤ u * |comoment ps / d|) :
+    |M.fl (s.c / d) - v| ≤ covTol ps.length d r1 r2 rs rq + u * |comoment ps / d| :=
+  near_ref (M.core_cov_spark hg hk h hne hN hB hx hd1 hdn h1 h2 hs hq) hv
+
+/-! ## Spark's `CORR` -/
+
+/-- **Spark's runs of a `CORR`** over the pairs `ps`, with `d` nested stages, on one shared state
+(`PearsonCorrelation`: `ck`, `xMk`, `yMk`). Its update is DuckDB's for each co-moment, and its
+merge is the variance's and the covariance's, term for term. -/
+inductive StdModel.SPRun (M : StdModel) : ℕ → List (ℝ × ℝ) → PState → Prop
+  | nil : StdModel.SPRun M 0 [] ⟨0, 0, 0, 0, 0, 0⟩
+  | snoc {ps : List (ℝ × ℝ)} {s : PState} (p : ℝ × ℝ) : StdModel.SPRun M 0 ps s →
+      StdModel.SPRun M 0 (ps ++ [p]) ⟨s.n + 1, (M.wStep s.xs p.1).2.1, (M.wStep s.ys p.2).2.1,
+        (M.wStep s.xs p.1).2.2, (M.welfordStep s.cov p).c, (M.wStep s.ys p.2).2.2⟩
+  | start (d : ℕ) : StdModel.SPRun M (d + 1) [] ⟨0, 0, 0, 0, 0, 0⟩
+  | merge {d : ℕ} {ps qs : List (ℝ × ℝ)} {t s : PState} : StdModel.SPRun M (d + 1) ps t →
+      StdModel.SPRun M d qs s → StdModel.SPRun M (d + 1) (ps ++ qs)
+        (if t.n = 0 then s else if s.n = 0 then t else
+          ⟨t.n + s.n, M.sMean t.n s.n t.mx s.mx, M.sMean t.n s.n t.my s.my,
+            (M.sMerge t.xs s.xs).2.2, (M.sCov t.cov s.cov).c, (M.sMerge t.ys s.ys).2.2⟩)
+
+variable {M} in
+/-- A state of Spark's `CORR` is a variance's on each side, by plans of the update `wStep`, and a
+covariance's. -/
+theorem StdModel.SPRun.proj {d : ℕ} {ps : List (ℝ × ℝ)} {s : PState} (h : M.SPRun d ps s) :
+    (∃ p : VPlan, p.vals = ps.map Prod.fst ∧ M.sEval M.wStep p = s.xs ∧
+      (d = 0 → p = .leaf (ps.map Prod.fst))) ∧
+    (∃ p : VPlan, p.vals = ps.map Prod.snd ∧ M.sEval M.wStep p = s.ys ∧
+      (d = 0 → p = .leaf (ps.map Prod.snd))) ∧ M.SCRun d ps s.cov := by
+  induction h with
+  | nil => exact ⟨⟨.leaf [], rfl, rfl, fun _ => rfl⟩, ⟨.leaf [], rfl, rfl, fun _ => rfl⟩, .nil⟩
+  | start d => exact ⟨⟨.leaf [], rfl, rfl, fun _ => rfl⟩, ⟨.leaf [], rfl, rfl, fun _ => rfl⟩,
+      .start d⟩
+  | @snoc ps s p _ ih =>
+    obtain ⟨⟨px, -, ex, hx⟩, ⟨py, -, ey, hy⟩, hc⟩ := ih
+    rw [hx rfl, StdModel.sEval] at ex
+    rw [hy rfl, StdModel.sEval] at ey
+    refine ⟨⟨.leaf _, rfl, ?_, fun _ => rfl⟩, ⟨.leaf _, rfl, ?_, fun _ => rfl⟩, .snoc p hc⟩
+    · rw [StdModel.sEval, List.map_append, List.foldl_append, ex]; rfl
+    · rw [StdModel.sEval, List.map_append, List.foldl_append, ey]; rfl
+  | @merge d ps qs t s _ _ iht ihs =>
+    obtain ⟨⟨px, vx, ex, -⟩, ⟨py, vy, ey, -⟩, hc⟩ := iht
+    obtain ⟨⟨qx, wx, fx, -⟩, ⟨qy, wy, fy, -⟩, hc'⟩ := ihs
+    have h3 := StdModel.SCRun.merge hc hc'
+    refine ⟨⟨.merge px qx, by simp [VPlan.vals, vx, wx], ?_, fun h => absurd h (by omega)⟩,
+      ⟨.merge py qy, by simp [VPlan.vals, vy, wy], ?_, fun h => absurd h (by omega)⟩, ?_⟩
+    · rw [StdModel.sEval, ex, fx]
+      by_cases ht : t.n = 0 <;> by_cases hs : s.n = 0 <;>
+        simp [StdModel.sMerge, PState.xs, ht, hs]
+    · rw [StdModel.sEval, ey, fy]
+      by_cases ht : t.n = 0 <;> by_cases hs : s.n = 0 <;>
+        simp [StdModel.sMerge, PState.ys, ht, hs]
+    · by_cases ht : t.n = 0 <;> by_cases hs : s.n = 0 <;>
+        simpa [StdModel.sCov, PState.cov, ht, hs] using h3
+
+/-- **Spark's `CORR`** (`corrOf_props` of the reference, for Spark's algorithm): a run of at most 59
+stages, `ck / √(xMk · yMk)`, takes the root of a positive product and is at most
+`1 + 3 corrErr / L + 8u` in magnitude, under the hypotheses of Polars's (`core_corr_polars`). -/
+theorem StdModel.core_corr_spark (hg : M.Grid) {k : ℕ} (hk : k ≤ 59) {ps : List (ℝ × ℝ)} {s : PState}
+    (h : M.SPRun k ps s) (hne : ps ≠ []) (hN : ps.length ≤ 2 ^ 32) (hB : Bounded (2 ^ 398) ps)
+    (hx : ∀ p ∈ ps, (OnGrid p.1 ∧ M.fl p.1 = p.1) ∧ OnGrid p.2 ∧ M.fl p.2 = p.2)
+    {R L : ℝ}
+    (hR : ∀ a ∈ [(ps.map fun p => (|p.1| + tiny) ^ 2).sum,
+        (ps.map fun p => (|p.2| + tiny) ^ 2).sum,
+        comoment (ps.map fun p => (p.1, p.1))],
+      ∀ b ∈ [comoment (ps.map fun p => (p.1, p.1)), comoment (ps.map fun p => (p.2, p.2))],
+        √a * √b ≤ R)
+    (hL : 8 * corrErr ps.length R ((ps.map fun p => (|p.1| + tiny) ^ 2).sum
+      + (ps.map fun p => (|p.2| + tiny) ^ 2).sum) ≤ L)
+    (hLt : (2 : ℝ)⁻¹ ^ 500 ≤ L)
+    (hSx : L ≤ comoment (ps.map fun p => (p.1, p.1)))
+    (hSy : L ≤ comoment (ps.map fun p => (p.2, p.2)))
+    (hSS : comoment (ps.map fun p => (p.1, p.1)) * comoment (ps.map fun p => (p.2, p.2))
+      ≤ 2 ^ 1000) :
+    0 < M.fl (s.sxx * s.syy) ∧
+      |M.fl (s.sxy / M.fl √(M.fl (s.sxx * s.syy)))|
+        ≤ 1 + 3 * corrErr ps.length R ((ps.map fun p => (|p.1| + tiny) ^ 2).sum
+          + (ps.map fun p => (|p.2| + tiny) ^ 2).sum) / L + 8 * u := by
+  obtain ⟨⟨px, vx, ex, -⟩, ⟨py, vy, ey, -⟩, hc⟩ := h.proj
+  have side : ∀ {g : ℝ × ℝ → ℝ} {p : VPlan}, p.vals = ps.map g →
+      (∀ q ∈ ps, |g q| ≤ 2 ^ 398 ∧ OnGrid (g q) ∧ M.fl (g q) = g q) →
+      VarNear (ps.map g) (M.sEval M.wStep p).2.2 := by
+    intro g p hv hg'
+    rw [← hv]
+    refine M.sEval_near hg (.inr rfl) (by rw [hv]; simpa using hne) (by rw [hv]; simpa using hN)
+      ?_ ?_ <;> intro x hx <;> rw [hv] at hx <;> obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hx
+    · exact (hg' q hq).1
+    · exact (hg' q hq).2
+  have hxs := side vx fun p hp => ⟨(hB p hp).1, (hx p hp).1⟩
+  have hys := side vy fun p hp => ⟨(hB p hp).2, (hx p hp).2⟩
+  rw [ex] at hxs
+  rw [ey] at hys
+  obtain ⟨hEc, hEx, hEy⟩ := corr_errs (k := 70) (by norm_num) hN hB hR (hc.near hg hk hne hN hB hx)
+    hxs hys
+  exact M.corr_pl_le (sq_comoment_le ps) hEc hEx hEy (le_trans (abs_nonneg _) hEc) hL hSx hSy hLt
+    hSS
+
 end FloatBounds
 
 end
+
+/-! The theorems the core's Spark rows name (`floatBoundsTheorems` in
+`engines/Sverify/Engines/Tables.lean`) are these. -/
+open Lean in
+run_cmd do
+  for thm in ["FloatBounds.StdModel.core_cov_spark", "FloatBounds.StdModel.core_corr_spark",
+      "FloatBounds.StdModel.epsilon_cov_spark"] do
+    unless (← getEnv).contains thm.toName do
+      throwError "no theorem {thm}"

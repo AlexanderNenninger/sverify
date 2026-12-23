@@ -784,19 +784,28 @@ theorem StdModel.sdev_step {K : ℕ} (hK1 : 1 ≤ K) (hK : K + 1 ≤ 2 ^ 32) {m 
   have s8 : 0 ≤ u * (w * A') := by positivity
   linarith
 
-theorem StdModel.sStep_wInv {xs : List ℝ} {x : ℝ} (hne : xs ≠ []) (hN : xs.length + 1 ≤ 2 ^ 32)
-    (hB : ∀ y ∈ xs, |y| ≤ 2 ^ 399) (hx : |x| ≤ 2 ^ 399) {s : ℕ × ℝ × ℝ} (hs : WInv xs s) :
-    WInv (xs ++ [x]) (M.sStep s x) := by
-  refine M.wInv_snoc_of M.termRound_fl hne hN hB hx hs ?_
-  rw [hs.1]
-  exact M.sdev_step (List.length_pos_iff.mpr hne) hN (abs_mx_dupL xs)
-    (length_mul_tiny_le_mag xs) (mag_le_432 (by omega) hB) hx hs.2.1
+/-- Spark's updates of a variance: `VAR_*`'s own (`sStep`), and `CORR`'s of each side, which is
+DuckDB's `d · (x − m')` (`wStep`). -/
+def StdModel.SStep (st : ℕ × ℝ × ℝ → ℝ → ℕ × ℝ × ℝ) : Prop := st = M.sStep ∨ st = M.wStep
 
-/-- **The state Spark computes for a variance** by a plan: a run of updates on each leaf, and any
-tree of merges. A side without values is allowed, as the empty state a merge starts from is. -/
-noncomputable def StdModel.sEval : VPlan → ℕ × ℝ × ℝ
-  | .leaf xs => xs.foldl M.sStep (0, 0, 0)
-  | .merge t s => M.sMerge (StdModel.sEval t) (StdModel.sEval s)
+variable {M} in
+theorem StdModel.SStep.wInv_snoc {st : ℕ × ℝ × ℝ → ℝ → ℕ × ℝ × ℝ} (hst : M.SStep st)
+    {xs : List ℝ} {x : ℝ} (hne : xs ≠ []) (hN : xs.length + 1 ≤ 2 ^ 32)
+    (hB : ∀ y ∈ xs, |y| ≤ 2 ^ 399) (hx : |x| ≤ 2 ^ 399) {s : ℕ × ℝ × ℝ} (hs : WInv xs s) :
+    WInv (xs ++ [x]) (st s x) := by
+  rcases hst with rfl | rfl
+  · refine M.wInv_snoc_of M.termRound_fl hne hN hB hx hs ?_
+    rw [hs.1]
+    exact M.sdev_step (List.length_pos_iff.mpr hne) hN (abs_mx_dupL xs)
+      (length_mul_tiny_le_mag xs) (mag_le_432 (by omega) hB) hx hs.2.1
+  · exact M.wInv_snoc M.termRound_fl hne hN hB hx hs
+
+/-- **The state Spark computes for a variance** by a plan: a run of the updates `st` on each leaf,
+and any tree of merges. A side without values is allowed, as the empty state a merge starts from
+is. -/
+noncomputable def StdModel.sEval (st : ℕ × ℝ × ℝ → ℝ → ℕ × ℝ × ℝ) : VPlan → ℕ × ℝ × ℝ
+  | .leaf xs => xs.foldl st (0, 0, 0)
+  | .merge t s => M.sMerge (StdModel.sEval st t) (StdModel.sEval st s)
 
 /-- The underflow of the merges' products by two counts, over a run of `n` values. -/
 noncomputable def sG (n : ℕ) : ℝ := 2 * (n : ℝ) ^ 2 * u * tiny
@@ -847,9 +856,11 @@ theorem sG_merge {a b : ℕ} (ha : 1 ≤ a) (hb : 1 ≤ b) (hN : a + b ≤ 2 ^ 3
     positivity
   linarith
 
-theorem StdModel.sLeaf_inv (hg : M.Grid) (xs : List ℝ) : xs ≠ [] → xs.length ≤ 2 ^ 32 →
+variable {M} in
+theorem StdModel.SStep.leaf_inv (hg : M.Grid) {st : ℕ × ℝ × ℝ → ℝ → ℕ × ℝ × ℝ} (hst : M.SStep st)
+    (xs : List ℝ) : xs ≠ [] → xs.length ≤ 2 ^ 32 →
     (∀ x ∈ xs, |x| ≤ 2 ^ 399) → (∀ x ∈ xs, OnGrid x ∧ M.fl x = x) →
-    WInv xs (xs.foldl M.sStep (0, 0, 0)) ∧ SMean 1 xs (xs.foldl M.sStep (0, 0, 0)).2.1 := by
+    WInv xs (xs.foldl st (0, 0, 0)) ∧ SMean 1 xs (xs.foldl st (0, 0, 0)).2.1 := by
   induction xs using List.reverseRecOn with
   | nil => intro h; exact absurd rfl h
   | append_singleton ys x ih =>
@@ -858,28 +869,32 @@ theorem StdModel.sLeaf_inv (hg : M.Grid) (xs : List ℝ) : xs ≠ [] → xs.leng
     simp only [List.length_append, List.length_singleton] at hN
     rw [List.foldl_append, List.foldl_cons, List.foldl_nil]
     rcases eq_or_ne ys [] with rfl | hys
-    · have e : M.sStep (0, 0, 0) x = M.wStepBy M.fl (0, 0, 0) x := by
-        rw [M.wStep_first M.termRound_fl hxf]; simp [StdModel.sStep, hxf, M.zero]
+    · have e : st (0, 0, 0) x = M.wStepBy M.fl (0, 0, 0) x := by
+        rcases hst with rfl | rfl
+        · rw [M.wStep_first M.termRound_fl hxf]; simp [StdModel.sStep, hxf, M.zero]
+        · rfl
       rw [List.foldl_nil, e]
       refine ⟨M.wInv_one M.termRound_fl hxf, ?_⟩
       rw [M.wStep_first M.termRound_fl hxf]
       exact sMean_one hxg (by norm_num)
     · have hBy : ∀ y ∈ ys, |y| ≤ 2 ^ 399 := fun y hy => hB y (by simp [hy])
       obtain ⟨hw, hm⟩ := ih hys (by omega) hBy fun y hy => hx y (by simp [hy])
-      refine ⟨M.sStep_wInv hys hN hBy (hB x (by simp)) hw, ?_⟩
+      refine ⟨hst.wInv_snoc hys hN hBy (hB x (by simp)) hw, ?_⟩
       have := M.sMean_snoc hg hys hN hBy (hB x (by simp)) hxg hm
-      rwa [← hw.1] at this
+      rw [← hw.1] at this
+      rcases hst with rfl | rfl <;> exact this
 
 /-- **Every plan keeps the tree invariant**, for `n ≤ 2³²` doubles at most `2³⁹⁹` in magnitude. -/
-theorem StdModel.sEval_inv (hg : M.Grid) : ∀ p : VPlan, p.vals.length ≤ 2 ^ 32 →
+theorem StdModel.sEval_inv (hg : M.Grid) {st : ℕ × ℝ × ℝ → ℝ → ℕ × ℝ × ℝ} (hst : M.SStep st) :
+    ∀ p : VPlan, p.vals.length ≤ 2 ^ 32 →
     (∀ x ∈ p.vals, |x| ≤ 2 ^ 399) → (∀ x ∈ p.vals, OnGrid x ∧ M.fl x = x) →
-    (p.vals = [] → M.sEval p = (0, 0, 0)) ∧ (p.vals ≠ [] →
-      TInvG (sPad p.vals.length) (sG p.vals.length) p.vals (M.sEval p) ∧
-        SMean p.vals.length p.vals (M.sEval p).2.1)
+    (p.vals = [] → M.sEval st p = (0, 0, 0)) ∧ (p.vals ≠ [] →
+      TInvG (sPad p.vals.length) (sG p.vals.length) p.vals (M.sEval st p) ∧
+        SMean p.vals.length p.vals (M.sEval st p).2.1)
   | .leaf xs => by
     intro hN hB hx
     refine ⟨fun h => by simp only [VPlan.vals] at h; subst h; rfl, fun hne => ?_⟩
-    obtain ⟨hw, hm⟩ := M.sLeaf_inv hg xs hne hN hB hx
+    obtain ⟨hw, hm⟩ := hst.leaf_inv hg xs hne hN hB hx
     replace hm := hm.mono (by exact_mod_cast List.length_pos_iff.mpr hne : (1 : ℝ) ≤ xs.length)
     refine ⟨?_, hm⟩
     obtain ⟨h1, -, D, h3, h4, h5⟩ := tInv_of_wInv hw
@@ -892,22 +907,22 @@ theorem StdModel.sEval_inv (hg : M.Grid) : ∀ p : VPlan, p.vals.length ≤ 2 ^ 
     simp only [VPlan.vals, List.length_append, List.mem_append] at hN hB hx ⊢
     have hBa : ∀ y ∈ p.vals, |y| ≤ 2 ^ 399 := fun y hy => hB y (Or.inl hy)
     have hBb : ∀ y ∈ q.vals, |y| ≤ 2 ^ 399 := fun y hy => hB y (Or.inr hy)
-    obtain ⟨a0, a1⟩ := StdModel.sEval_inv hg p (by omega) hBa fun y hy => hx y (Or.inl hy)
-    obtain ⟨b0, b1⟩ := StdModel.sEval_inv hg q (by omega) hBb fun y hy => hx y (Or.inr hy)
+    obtain ⟨a0, a1⟩ := StdModel.sEval_inv hg hst p (by omega) hBa fun y hy => hx y (Or.inl hy)
+    obtain ⟨b0, b1⟩ := StdModel.sEval_inv hg hst q (by omega) hBb fun y hy => hx y (Or.inr hy)
     simp only [StdModel.sEval]
     rcases eq_or_ne p.vals [] with ha | ha
-    · rw [a0 ha, ha, show M.sMerge (0, 0, 0) (M.sEval q) = M.sEval q by simp [StdModel.sMerge]]
+    · rw [a0 ha, ha, show M.sMerge (0, 0, 0) (M.sEval st q) = M.sEval st q by simp [StdModel.sMerge]]
       simpa using And.intro b0 b1
     obtain ⟨a1, a2⟩ := a1 ha
     have hla : 1 ≤ p.vals.length := List.length_pos_iff.mpr ha
-    have hta : (M.sEval p).1 ≠ 0 := by rw [a1.1]; omega
+    have hta : (M.sEval st p).1 ≠ 0 := by rw [a1.1]; omega
     rcases eq_or_ne q.vals [] with hb | hb
-    · rw [b0 hb, hb, show M.sMerge (M.sEval p) (0, 0, 0) = M.sEval p by
+    · rw [b0 hb, hb, show M.sMerge (M.sEval st p) (0, 0, 0) = M.sEval st p by
         simp [StdModel.sMerge, hta]]
       simpa [ha] using And.intro a1 a2
     obtain ⟨b1, b2⟩ := b1 hb
     have hlb : 1 ≤ q.vals.length := List.length_pos_iff.mpr hb
-    have hsb : (M.sEval q).1 ≠ 0 := by rw [b1.1]; omega
+    have hsb : (M.sEval st q).1 ≠ 0 := by rw [b1.1]; omega
     refine ⟨fun h => absurd (List.append_eq_nil_iff.mp h).1 ha, fun _ => ?_⟩
     have ha1 : (1 : ℝ) ≤ p.vals.length := by exact_mod_cast hla
     have hb1 : (1 : ℝ) ≤ q.vals.length := by exact_mod_cast hlb
@@ -923,8 +938,8 @@ theorem StdModel.sEval_inv (hg : M.Grid) : ∀ p : VPlan, p.vals.length ≤ 2 ^ 
       (sG_le_one (by omega)) (sG_merge hla hlb hN) ha hb hN hBa hBb (sum_abs_facts (by omega) hBa).2
       (sum_abs_facts (by omega) hBb).2 a1 b1 rfl hmm fun ea eb => M.sMerge_com hN ea eb
 
-/-- **Every plan's co-moment is `≥ 0`**: `d` and `d − d/n` have one sign, as rounding is monotone. -/
-theorem StdModel.sEval_nonneg (hmo : M.Mono) : ∀ p : VPlan, 0 ≤ (M.sEval p).2.2
+/-- **Every plan's co-moment of a `VAR_*` is `≥ 0`**: `d` and `d − d/n` have one sign, as rounding is monotone. -/
+theorem StdModel.sEval_nonneg (hmo : M.Mono) : ∀ p : VPlan, 0 ≤ (M.sEval M.sStep p).2.2
   | .leaf xs => by
     unfold StdModel.sEval
     induction xs using List.reverseRecOn with
@@ -1050,11 +1065,12 @@ theorem TInvG.near {xs : List ℝ} {s : ℕ × ℝ × ℝ} (hne : xs ≠ []) (hN
   linarith
 
 /-- **Spark's co-moment of a variance, to first order in the spread**, over any tree of merges. -/
-theorem StdModel.sEval_near (hg : M.Grid) {p : VPlan} (hne : p.vals ≠ [])
+theorem StdModel.sEval_near (hg : M.Grid) {st : ℕ × ℝ × ℝ → ℝ → ℕ × ℝ × ℝ} (hst : M.SStep st)
+    {p : VPlan} (hne : p.vals ≠ [])
     (hN : p.vals.length ≤ 2 ^ 32) (hB : ∀ x ∈ p.vals, |x| ≤ 2 ^ 398)
-    (hx : ∀ x ∈ p.vals, OnGrid x ∧ M.fl x = x) : VarNear p.vals (M.sEval p).2.2 :=
+    (hx : ∀ x ∈ p.vals, OnGrid x ∧ M.fl x = x) : VarNear p.vals (M.sEval st p).2.2 :=
   TInvG.near hne hN
-    ((M.sEval_inv hg p hN (fun x h => le_trans (hB x h) (by norm_num)) hx).2 hne).1
+    ((M.sEval_inv hg hst p hN (fun x h => le_trans (hB x h) (by norm_num)) hx).2 hne).1
 
 /-- An engine's `a` within `T` of the exact `e`, against the reference's `v`, which rounds `e`. -/
 theorem near_ref {a e v T : ℝ} (h : |a - e| ≤ T) (hv : |v - e| ≤ u * |e|) :
@@ -1068,11 +1084,11 @@ theorem StdModel.core_var_spark (hg : M.Grid) (hmo : M.Mono) {p : VPlan} (hne : 
     (hB : ∀ x ∈ p.vals, |x| ≤ 2 ^ 398) (hx : ∀ x ∈ p.vals, OnGrid x ∧ M.fl x = x)
     {d : ℕ} (hd1 : 1 ≤ d) (hdn : d ≤ p.vals.length)
     {r : ℝ} (hr : √((p.vals.map fun x => (|x| + tiny) ^ 2).sum) * √(comoment (dupL p.vals)) ≤ r) :
-    0 ≤ M.fl ((M.sEval p).2.2 / d) ∧
-      |M.fl ((M.sEval p).2.2 / d) - comoment (dupL p.vals) / d|
+    0 ≤ M.fl ((M.sEval M.sStep p).2.2 / d) ∧
+      |M.fl ((M.sEval M.sStep p).2.2 / d) - comoment (dupL p.vals) / d|
         ≤ varTol p.vals.length d r (p.vals.map fun x => (|x| + tiny) ^ 2).sum :=
   ⟨M.nonneg _ (div_nonneg (M.sEval_nonneg hmo p) (by positivity)),
-    M.var_of_rel hne hN hB (M.sEval_near hg hne hN hB hx) hd1 hdn hr⟩
+    M.var_of_rel hne hN hB (M.sEval_near hg (.inl rfl) hne hN hB hx) hd1 hdn hr⟩
 
 /-- **`"abs"` of Spark's `VAR_*` against the reference (D30)** (`epsilon_var_cr`). -/
 theorem StdModel.epsilon_var_spark (hg : M.Grid) (hmo : M.Mono) {p : VPlan} (hne : p.vals ≠ []) (hN : p.vals.length ≤ 2 ^ 32)
@@ -1080,7 +1096,7 @@ theorem StdModel.epsilon_var_spark (hg : M.Grid) (hmo : M.Mono) {p : VPlan} (hne
     {d : ℕ} (hd1 : 1 ≤ d) (hdn : d ≤ p.vals.length)
     {r : ℝ} (hr : √((p.vals.map fun x => (|x| + tiny) ^ 2).sum) * √(comoment (dupL p.vals)) ≤ r)
     {v : ℝ} (hv : |v - comoment (dupL p.vals) / d| ≤ u * |comoment (dupL p.vals) / d|) :
-    |M.fl ((M.sEval p).2.2 / d) - v|
+    |M.fl ((M.sEval M.sStep p).2.2 / d) - v|
       ≤ varTol p.vals.length d r (p.vals.map fun x => (|x| + tiny) ^ 2).sum
         + u * |comoment (dupL p.vals) / d| :=
   near_ref (M.core_var_spark hg hmo hne hN hB hx hd1 hdn hr).2 hv
@@ -1091,7 +1107,7 @@ theorem StdModel.epsilon_stddev_spark (hg : M.Grid) (hmo : M.Mono) {p : VPlan} (
     (hx : ∀ x ∈ p.vals, OnGrid x ∧ M.fl x = x) {d : ℕ} (hd1 : 1 ≤ d) (hdn : d ≤ p.vals.length)
     {r : ℝ} (hr : √((p.vals.map fun x => (|x| + tiny) ^ 2).sum) * √(comoment (dupL p.vals)) ≤ r)
     {w : ℝ} (hw : |w - √(comoment (dupL p.vals) / d)| ≤ u * (√(comoment (dupL p.vals) / d) + tiny)) :
-    |M.fl √(M.fl ((M.sEval p).2.2 / d)) - w|
+    |M.fl √(M.fl ((M.sEval M.sStep p).2.2 / d)) - w|
       ≤ √(varTol p.vals.length d r (p.vals.map fun x => (|x| + tiny) ^ 2).sum)
         + u * (√(comoment (dupL p.vals) / d)
           + √(varTol p.vals.length d r (p.vals.map fun x => (|x| + tiny) ^ 2).sum))
