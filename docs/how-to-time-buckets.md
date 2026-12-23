@@ -163,13 +163,18 @@ readers are replaced, with the count and the warning.
 A final bucket may exist in the sink alone, so rows in it can only be deleted
 there. Delete them between two refreshes of one process: a job that starts on a
 sink that someone else changed stops, since it can't tell what changed
-([#4595](https://github.com/AlexanderNenninger/sverify/issues/4595)).
+([#4595](https://github.com/AlexanderNenninger/sverify/issues/4595)). This
+deletes host `b` of the first example:
 
 ```python
-node.refresh()
-DeltaTable("lake/events").delete("person = 'b'")  # as far as the source still has them
-DeltaTable("lake/hourly").delete("person = 'b'")  # the sink
-node.refresh()  # the same node object
+from deltalake import DeltaTable
+
+rollup.refresh()
+DeltaTable("lake/samples").delete("host = 'b'")  # as far as the source still has them
+DeltaTable("lake/hourly").delete("host = 'b'")  # the sink
+rollup.refresh()  # the same node object
+print(set(DeltaTable("lake/hourly").to_pyarrow_table()["host"].to_pylist()))
+# {'a'}
 ```
 
 The second refresh records the new state, and later jobs resume from it. The
