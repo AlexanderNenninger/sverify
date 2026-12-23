@@ -389,11 +389,11 @@ theorem checked_deterministic {input : Json} {R : Request} {rep : Report} {T : P
   check_deterministic_sound h.parsed h.checked hD h.transform hd
 
 /-- **A key the report marks proved is a key of every allowed result**
-(`check_keys_sound`). -/
+(`check_keys_sound_allowed`). -/
 theorem checked_keys {input : Json} {R : Request} {rep : Report} {T : Plan}
     (h : Checked input R rep T) {k : List Nat} (hk : (k, true) ∈ rep.keys) {data : Catalog}
-    (hD : DataMeets R data) : ∀ {out : Relation}, T.root.OrderAllowed data out → KeyOn k out :=
-  check_keys_sound h.parsed h.checked hD h.transform hk
+    (hD : DataMeets R data) : ∀ {out : Relation}, T.root.Allowed data out → KeyOn k out :=
+  check_keys_sound_allowed h.parsed h.checked hD h.transform hk
 
 /-- **Every issue that can happen on any order is reported**
 (`check_issues_sound_all`), on the views of a join's inputs included (an
