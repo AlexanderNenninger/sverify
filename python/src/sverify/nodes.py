@@ -1154,6 +1154,7 @@ class _Stage:
             found = replace(found, keeps_retired=sink.keeps_retired)
         stored = found
         why: str | None = None
+        apart: str | None = None
         if stored is not None:
             ahead = [t for t, n in versions.items() if stored.sources.get(t, -1) > n]
             if set(stored.sources) != set(versions):
@@ -1165,6 +1166,7 @@ class _Stage:
                 why = "a source table was dropped and created again"
             elif sink is not None and (t := _read_apart(sink, leaves, stored)) is not None:
                 why = f"it was stored from another read of {t}, by another job"
+                apart = why
             if why is not None:
                 stored = None
         failed: str | None = None
@@ -1200,6 +1202,11 @@ class _Stage:
             _refuse_over_final(stage.view, sink, found, why or failed or "")
             if why is not None:
                 _check_set_aside(stage.view, sink, found, why)
+        if apart is not None and found is not None:
+            stage.view.resumed = (
+                f"computed: started over, as another job wrote the sink: {apart} "
+                f"(stored at {found.location})"
+            )
         if failed is not None and found is not None:
             stage.view.resumed = failed
             if sink is not None:
@@ -2024,6 +2031,27 @@ def _restarts(leaves: Sequence[Node]) -> dict[str, int]:
     }
 
 
+def _may_hold_more(node: Node) -> bool:
+    """Whether the sink of `node` may hold rows that can't be computed again:
+    the node drops final buckets, or did, or a source of it forgets rows, or
+    a stored node it reads may hold more in the same way (ruling 525, R2)."""
+    if node._stage is not None:
+        view = node._stage.view
+        if view._retires() or view.past_retention is not None:
+            return True
+    for leaf in node._leaves():
+        if isinstance(leaf, _Stored):
+            record = leaf.sink.contract()
+            if (record is not None and record.retention is not None) or _may_hold_more(leaf):
+                return True
+        elif isinstance(leaf, _Source):
+            src = leaf.source
+            # Without `restore`, each restart reads the source whole anyway.
+            if getattr(src, "_forgets", True) and getattr(src, "_durable", lambda: True)():
+                return True
+    return False
+
+
 def _start_over(order: Sequence[Node]) -> bool:
     """Drop the state of every node of `order` that must start over, as a new
     process would, and say whether there is one (#4315, ruling 526).
@@ -2036,9 +2064,9 @@ def _start_over(order: Sequence[Node]) -> bool:
     no row that either job read is lost.
 
     Raises:
-        ConcurrentWriteError: The sink keeps final time buckets and can't be
-            read back, so nothing can start from it, and a replacement would
-            drop them.
+        ConcurrentWriteError: The sink keeps retired rows and can't be read
+            back, so nothing can start from it, and a replacement would drop
+            those that the sources no longer have (`_may_hold_more`).
     """
     from sverify.io._common import ConcurrentWriteError
     from sverify.io._source import Source
@@ -2054,13 +2082,13 @@ def _start_over(order: Sequence[Node]) -> bool:
         ]
         if not sources or not sink._other_job(view):
             continue
-        if not sink._reads_back() and (view._retires() or view.past_retention is not None):
+        if sink.keeps_retired and not sink._reads_back() and _may_hold_more(n):
             raise ConcurrentWriteError(
                 f"{n.name}: another job wrote the sink {sink.location}, from another read of "
                 f"{', '.join(sorted(s.name for s in sources))}. Nothing was written: the sink "
-                "keeps final time buckets and can't be read back, so this job can't go on from "
-                "its rows. Let one job alone write such a sink, or implement source() and set "
-                "writes_atomically = True on its class"
+                "keeps retired rows that the sources may no longer have, and can't be read back, "
+                "so this job can't go on from it. Let one job alone write such a sink, or "
+                "implement source() and set writes_atomically = True on its class"
             )
         for src in sources:
             src._start_over()

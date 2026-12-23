@@ -35,7 +35,7 @@ from sverify.incremental import (
     content_digest,
     snapshot_diff,
 )
-from sverify.io._common import UNRECORDED, cursor_value
+from sverify.io._common import UNRECORDED, cursor_json, cursor_value
 from sverify.io._credentials import Credentials, declared
 from sverify.io._secrets import Secret
 from sverify.io._storage import Storage
@@ -530,6 +530,16 @@ class Source(Pipeable, ABC):
         """Whether the source's cursors last across processes (`restore`)."""
         return type(self).restore is not Source.restore
 
+    def _by_cursor(self) -> bool:
+        """Whether the cursor names what was read, for a sink to record. Else
+        the content digest does, as for a source that can't restore: a cursor
+        of None names nothing, and one without a JSON form (a NaN, a duration)
+        can't be recorded (ruling 526, amendment A)."""
+        if not self._durable():
+            return False
+        cursor = None if self._state is None else cursor_json(self._state.cursor)
+        return self._state is None or (cursor is not None and cursor is not UNRECORDED)
+
     def _cursor_at(self, version: int) -> Any:
         """The cursor read at `version`, for a sink to record, or
         `UNRECORDED` (the cursors do not last, or `version` is not kept)."""
@@ -556,10 +566,10 @@ class Source(Pipeable, ABC):
         """The content digest of the table as of the latest version, for a
         source whose cursors do not last (`restore`): its versions count
         this process's reads, so a sink records the digest with the version
-        and tells other contents at the same version. None for a
-        source that restores, whose versions last."""
+        and tells other contents at the same version. None where the cursor
+        does (`_by_cursor`)."""
         st = self._state
-        if st is None or self._durable():
+        if st is None or self._by_cursor():
             return None
         if st.digest is None or st.digest[0] != st.version:
             st.digest = (st.version, content_digest(st.table))
@@ -577,12 +587,13 @@ class Source(Pipeable, ABC):
         read made only for the schema is dropped. Else number the versions
         of this process above `version`, so that they keep growing: the
         table read so far (or the first read) becomes version `version +
-        1`. Of several sinks' records, only the greatest version restores.
+        1`. Of several sinks' records, only the greatest version restores,
+        and of equal versions the first in the run's order.
 
         A source that cannot restore restores by `digest`, the content digest
         the sink recorded: if its first read has it, that read is the table
         at `version`, and the node resumes from its sink (#889)."""
-        if digest is not None and not self._durable() and self._digest_restores(version, digest):
+        if digest is not None and cursor is UNRECORDED and self._digest_restores(version, digest):
             return
         st = self._state
         if st is not None and not st.fresh:

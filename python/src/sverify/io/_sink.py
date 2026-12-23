@@ -1067,13 +1067,13 @@ def _gone(view: IncrementalView, rolled: list[str]) -> Callable[[str, int], bool
 
 
 def _snapshot_sources(view: IncrementalView) -> dict[str, Any]:
-    """The sources of `view` that cannot restore (`Source` without
-    `restore`): their versions count this process's reads."""
+    """The sources of `view` whose versions count this process's reads, and
+    whose digest names what they read: those that can't restore (`Source`
+    without `restore`), or whose cursor can't be recorded."""
     from sverify.io._source import Source
 
-    return {
-        t: s for t, s in view.pipeline.sources.items() if isinstance(s, Source) and not s._durable()
-    }
+    sources = view.pipeline.sources.items()
+    return {t: s for t, s in sources if isinstance(s, Source) and not s._by_cursor()}
 
 
 def _at_cursor(view: IncrementalView, done: Contract | None, contract: Contract) -> set[str]:
@@ -1150,7 +1150,7 @@ def _align(view: IncrementalView, done: Contract, contract: Contract, *, kept: b
             continue
         digest = contract.digests.get(t)
         same = digest is not None and digest == done.digests.get(t)
-        if src._durable():
+        if src._by_cursor():
             same = t in at_cursor
             if not same:  # the numbers are this process's (`Sink._read_apart`)
                 continue

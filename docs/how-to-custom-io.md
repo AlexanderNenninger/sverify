@@ -215,9 +215,9 @@ The restarted job computed the node from the restored table, at the version the 
 
 Two jobs that read the same source each number their own reads, so version 2 of one can hold other rows than version 2 of the other. The cursor tells them apart. If a job finds that another one wrote its sink from a different read, it starts over from the sink, as after a restart, and reads on from the recorded cursor. The refresh report says so (`started over, as another job wrote a sink of its source`). No row that either job read is lost.
 
-This needs a cursor that sverify can record as JSON: a number that is finite, a text, a boolean, a date or time, a decimal, bytes, or a list, tuple or dict of these. With any other cursor, let one job alone write a sink.
+Sverify records the cursor as JSON: a number that is finite, a text, a boolean, a date or time, a decimal, bytes, or a list, tuple or dict of these. For any other cursor, such as a duration, it compares the table's contents instead, which reads the whole table at each write.
 
-If the other job writes while a refresh is running, the refresh raises `ConcurrentWriteError` and writes nothing. Refresh again. A sink of your own that keeps final time buckets (`keeps_retired = True`) and can't be read back takes one job only: a second one gets the same error at every refresh.
+If the other job writes while a refresh is running, the refresh raises `ConcurrentWriteError` and writes nothing. Refresh again. A sink of your own that keeps retired rows (`keeps_retired = True`) and can't be read back takes one job only, unless everything its node reads can be read again in full: a second job gets the same error at every refresh.
 
 A recompute reads only what the sources still return. After a change of the node's plan, the sink is written from those rows, so rows that a `from_query` query or a source of your own has dropped since are gone from the sink too. To keep them, write the changed node to a new sink. Where a new version of sverify asks for the recompute, it first compares: if the sink holds a row the result lacks, the refresh raises a `ValueError` and writes nothing ([#5137](https://github.com/AlexanderNenninger/sverify/issues/5137)).
 

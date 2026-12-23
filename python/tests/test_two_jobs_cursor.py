@@ -37,6 +37,8 @@ class Shelf(Source):
     """Batches by name, shared by the jobs. A job reads those in `sees`; its
     cursor is their names."""
 
+    _forgets = False  # the shelf keeps every batch
+
     def __init__(self, shelf: dict[str, Any], sees=(), to_table=ints, restores=True):
         super().__init__("events", schema=to_table([]).schema)
         self.shelf, self.sees, self.to_table = shelf, set(sees), to_table
@@ -226,6 +228,7 @@ def test_a_restart_over_two_sinks_of_different_reads(tmp_path):
         for names in sees:
             source.sees = set(names)
             node.refresh()
+    before = DeltaTable(str(tmp_path / "beside")).version()
     source = Shelf(SHELF, "abc")
     both = sv.group(
         source.pipe(keep).write(DeltaSink(str(tmp_path / "out"))),
@@ -233,7 +236,9 @@ def test_a_restart_over_two_sinks_of_different_reads(tmp_path):
     )
     first, second = both.refresh().nodes
     assert str(first.started).startswith("resumed from")
-    assert str(second.started).startswith("computed")
+    assert "started over, as another job wrote the sink" in str(second.started)
+    # One commit, which has the rows of c, that only its own record covered.
+    assert DeltaTable(str(tmp_path / "beside")).version() == before + 1
     assert held(tmp_path / "out") == [(1,), (2,), (4,)]
     assert held(tmp_path / "beside") == [(0, 6, 2), (1, 1, 1)]
 
@@ -325,3 +330,47 @@ def test_an_empty_batch_is_no_other_job(tmp_path):
     again = Shelf({**shelf, "f": []}, "abef").pipe(keep).write(DeltaSink(str(tmp_path / "out")))
     assert str(again.refresh().nodes[0].started).startswith("resumed from")
     assert held(tmp_path / "out") == [(1,), (2,)]
+
+
+def test_a_source_that_forgets_leaves_such_a_sink_to_one_job(tmp_path):
+    """Its node drops no bucket, but rows the source has forgotten since are
+    in the sink alone."""
+    table: dict[str, Any] = {}
+    ps, p, qs, q = _two(tmp_path, lambda: Keeping(table))
+    ps._forgets = qs._forgets = True
+    p.refresh()
+    q.refresh()
+    ps.sees, qs.sees = {"a", "b"}, {"a", "c"}
+    p.refresh()
+    with pytest.raises(ConcurrentWriteError, match="Let one job alone write such a sink"):
+        q.refresh()
+    assert sorted(r["k"] for r in table["rows"]) == [1, 2]
+
+
+class Unwritten(Shelf):
+    """Its cursor has no JSON form, so no sink records it."""
+
+    def read(self, since):
+        batch = super().read(since)
+        return None if batch is None else Batch(table=batch.table, cursor=frozenset(batch.cursor))
+
+
+def test_contents_decide_where_the_cursor_cannot_be_recorded(tmp_path):
+    """The digest is recorded in its place, as for a source that can't
+    restore: Q numbers its read above P's and writes it."""
+    sources = [Unwritten(SHELF, "a"), Unwritten(SHELF, "a")]
+    ps, qs = sources
+    p, q = (s.pipe(keep).write(DeltaSink(str(tmp_path / "out"))) for s in sources)
+    p.refresh()
+    q.refresh()
+    ps.sees, qs.sees = {"a", "b"}, {"a", "b", "c"}
+    p.refresh()
+    q.refresh()
+    assert held(tmp_path / "out") == [(1,), (2,), (4,)]
+    ps.sees = {"a", "b", "c"}
+    [w] = p.refresh().writes
+    assert w.mode == "skipped"
+    record = q.sink.contract()  # type: ignore[attr-defined]
+    assert record.cursors == {} and set(record.digests) == {"events"}
+    again = Unwritten(SHELF, "abc").pipe(keep).write(DeltaSink(str(tmp_path / "out")))
+    assert str(again.refresh().nodes[0].started).startswith("resumed from")

@@ -26,9 +26,10 @@ assumes that the rows up to a cursor do not change, which is what such a source
 assumes. Sverify differs from `next` in one decision. Where the record clashes
 (`clashOf`), it doesn't write above it: the process starts over from that
 record, a `crash` and then a `start`. A running process may crash at any point,
-so the theorems cover it. A source that could
-not restore its table at the cursor is numbered above the record, and its
-cursor names nothing.
+so the theorems cover it. Outside this model is a source that couldn't restore
+its table at the record's cursor: the rows up to it have changed, so the cursor
+names no state, and the source is numbered above the record. A cursor that
+can't be recorded is replaced by the digest itself, for that commit.
 
 The view a process computes is left out, and that is sound. In the TLA+ model a
 process's view is `rows plan c` of the contents `c` it read, except on its first

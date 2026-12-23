@@ -9,7 +9,7 @@ in its sink starts over from the sink and reads on from there, and the refresh r
 ([#4315](https://github.com/AlexanderNenninger/sverify/issues/4315)).
 
 - If the other job writes during a refresh, the refresh raises `ConcurrentWriteError` and writes
-  nothing; the next one starts over.
+  nothing, where 0.12.0 skipped its write without a message. The next refresh starts over.
 - A sink of your own with `keeps_retired = True` that can't be read back takes one job only. A
   second job's refresh raises `ConcurrentWriteError`.
 

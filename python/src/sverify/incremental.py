@@ -3338,6 +3338,8 @@ class Pipeline:
         """Pin source `t`'s content digest to the version just taken."""
         if (digest := getattr(self.sources[t], "digest", None)) is not None:
             self.digested[t] = digest
+        else:
+            self.digested.pop(t, None)
 
     def digests(self, name: str) -> dict[str, str]:
         """The content digest of every source with one (`StaticSource`)
