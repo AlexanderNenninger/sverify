@@ -217,6 +217,20 @@ A source without `restore` has its sink record a digest of its contents instead.
 
 Either way, a restarted job computes the node again from its sources: the sink's `contract()` only decides whether a write is skipped. After a skipped write the job doesn't know which rows the sink holds, since another job may have written them, so its next write sets `replace`, unless the sink keeps retired rows. To resume from the rows the sink holds instead, as `DeltaSink` and `IcebergSink` do, implement `source()` to read them and set `writes_atomically = True` on the class. That promises two things: every write commits its rows and its contract together, and nothing else writes the table. Sverify reads the contract before and after the rows and resumes only when the two agree, but it can't check the promises themselves. If either is false, the node's state is wrong and no error says so.
 
+### Sources whose old rows are purged
+
+A query over a table whose owner deletes old rows no longer returns every row that the sink was computed from. An aggregate, a `DISTINCT`, a window or a join over it is right after a restart only where each group, partition or key that can still change keeps all its rows in the source. Rows that nothing changes any more stay in the sink as they are, so daily totals over a query of the last 30 days go on at each start.
+
+The first refresh after a restart that brings new rows compares the stored rows with what the view gives on the restored table. If the new rows would replace a stored row that the view no longer gives, the refresh raises `SinkKept` and writes nothing; its `rows` has some of them. Have the source return every row of a group that can still change, or declare [`arrives_within`](how-to-time-buckets.md) on it if only recent time buckets change. A total over all time needs all its rows, so its only other way on is a new sink, computed from what is left.
+
+The comparison doesn't see each purge:
+
+- An average, a median or a statistical aggregate can stay the same without some of its rows: 2, 4 and 6 average 4, and so does 4 alone. The next average is then wrong.
+- A group that a filter hid from the sink before the purge and after it isn't in either.
+- An aggregate over a join is compared by its groups. A new row whose partner was purged is in no group.
+- A join whose key isn't among the node's columns, or that another step reads, can't be compared by key. The refresh goes on, and the report says that stored rows differ.
+- Where the plan leaves a value open, such as a tie, nothing is compared, and the report says so.
+
 ## Passing credentials
 
 Name the secrets a source or sink uses, and read their values where you open the connection. Reports, contracts and logs then show the names only. The helpers, `Source` and `Sink` take `credentials=`. Read the value inside the function with `Secret(name).value()`:
