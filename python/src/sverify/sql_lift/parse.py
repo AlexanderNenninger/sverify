@@ -159,7 +159,8 @@ def _check_dropped(tree: sge.Expr) -> None:
     """Refuse the parts of a query SQLGlot keeps where the lift doesn't look, so
     that it would read the query without them (#5329): a clause after a query in
     parentheses, `(SELECT …) LIMIT 1`, and what `count` takes from a `*`,
-    `count(* EXCEPT (b))` or `count(DISTINCT *)`, which it read as `count(*)`."""
+    `count(* EXCEPT (b))`, `count(DISTINCT *)` or `count(*, a)`, which it read
+    as `count(*)`."""
     for node in tree.find_all(sge.Subquery, sge.Count):
         if isinstance(node, sge.Subquery):
             # The lift reads a PIVOT's refusal only off a source of FROM, and takes
@@ -184,7 +185,7 @@ def _check_dropped(tree: sge.Expr) -> None:
         distinct = isinstance(star, sge.Distinct)
         if distinct:
             star = next(iter(star.expressions), None)
-        if isinstance(star, sge.Star) and (distinct or any(star.args.values())):
+        if isinstance(star, sge.Star) and (distinct or node.expressions or any(star.args.values())):
             raise SqlUnsupported(
                 f"{_shown(node)} is not supported yet; it doesn't count every row, as "
                 "count(*) does",
