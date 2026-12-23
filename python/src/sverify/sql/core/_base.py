@@ -1332,6 +1332,10 @@ class Dialect:
             parts.append(f"OFFSET {offset}")
         return " ".join(parts)
 
+    def bare_limit(self, count: int) -> str:
+        """A `LIMIT` with no `ORDER BY` and no `OFFSET`."""
+        return self.limit_offset(0, count)
+
     def cross_join(self, left: str, right: str) -> str:
         return f"{left} CROSS JOIN {right}"
 
@@ -5584,7 +5588,8 @@ class _Writer:
                 rest = (
                     f"ORDER BY {self.asc(self.ordinal(a))}" if self.seq or chain_orders(i) else ""
                 )
-                if lo := d.limit_offset(off, cnt):
+                bare = cnt is not None and not off and not rest
+                if lo := d.bare_limit(cnt) if bare else d.limit_offset(off, cnt):
                     rest = f"{rest} {lo}".strip()
                 return self.select(
                     self.passthrough(a, n, ordered, keep=self.keep(r)),

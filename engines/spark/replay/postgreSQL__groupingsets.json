@@ -118,7 +118,7 @@
    "line": 291,
    "query": "04efeea2ddb4971f",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "GROUPING SETS",
    "issue": 3499
   },
   {

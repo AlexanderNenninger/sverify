@@ -499,6 +499,30 @@ every group, but each group has its own bound. `"epsilon"` reports that
 bound as `"per_group"`, in place of a missing `"abs"`
 (`StdModel.epsilon_group`).
 
+An `AVG` with no row cap still has a bound on its size
+([`MeanSize.lean`](../float-bounds/FloatBounds/MeanSize.lean)):
+
+| Theorem | Bound, for doubles of magnitude at most `B` and no addition that overflows |
+|---|---|
+| `FitSum.size` | a `SUM` of `n` values: `3 · n · B` |
+| `FitSum.mean_size` | an `AVG`: `3 · B + 2⁻¹⁰⁷⁵` |
+
+They say nothing of the distance to the exact value, of its sign or of a lower end.
+They hold for every tree of additions of up to 2⁶⁴ values, as `TreeSum.avg_away` does:
+these theorems about an engine's aggregate speak of no more rows than its 64-bit
+counter holds. The checker doesn't use them yet
+([#5230](https://github.com/AlexanderNenninger/sverify/issues/5230)).
+
+They need rounding to nearest itself (`StdModel.Nearest`): no double is nearer to an
+exact sum than the rounded one. So a sum of two doubles errs by at most the smaller of
+them. The standard model allows a rounding that always goes up, and under it a long
+sum can grow without limit. The engines' facts state rounding to nearest for an addition:
+[DuckDB](../engines/duckdb/facts/duckdb-float-ieee.json),
+[Polars](../engines/polars/facts/polars-fp-ieee.json) and
+[Spark](../engines/spark/facts/spark-double-arith.json). For Polars that is `+` on two
+columns; the fact on the additions inside its sum and its mean comes with
+[#5375](https://github.com/AlexanderNenninger/sverify/pull/5375).
+
 Each column whose range leaves out zero also has a relative bound: `ε` over
 the least magnitude of the portable profile's value. A difference of nearly equal
 values has a range that reaches zero and gets no relative bound:
@@ -511,6 +535,11 @@ On multiples of `2⁻¹⁰⁷⁴`, the values the core adds, that model's roundi
 `ofExact` (`model_fl_grid`). So the theorems here about `StdModel.fl` hold of
 the core's codes with no trusted link. `NativeLink` remains the link for
 Lean's `Float`.
+
+[`FloatBridge/Nearest.lean`](../float-bounds/FloatBridge/Nearest.lean) proves that the
+model also meets `Grid`, `Mono`, `ExactInts` and `Nearest`, what the theorems here ask
+beyond the standard model. So these hypotheses can hold together
+([the list](proofs.md#float-bounds)).
 
 `float-bounds/FloatBridge/Sums.lean` carries the model to the core's sums. A
 `FloatSums` sum (`ANY`, `PAIRWISE`, `SEQUENTIAL`) of finite doubles is a

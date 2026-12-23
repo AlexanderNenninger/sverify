@@ -17,6 +17,23 @@ The node's rows are `Tbl.rows plan c`; a commit's key is the plan, the
 process's version and the digest, so the key names the table it wrote
 (`Key.tbl`).
 
+A source with a cursor that lasts (`from_files`, `from_query`, #4315) runs this
+protocol with the cursor in the digest's place (`Contract.cursors`, ruling
+526): `c` is the cursor a process has read up to, the key is the plan, the
+process's version and the cursor, and a restart restores the source to the
+record's cursor, so `same` holds when it resumes. `Tbl.rows plan c` then
+assumes that the rows up to a cursor do not change, which is what such a source
+assumes. Sverify differs from `next` in one decision. Where the record is of
+another read than the one the process knows, `next` writes, above the record
+where it clashes (`clashOf`) and over it where its version is lower. Sverify
+writes nothing and starts over from that record, a `crash` and then a `start`.
+A running process may crash at any point, so the safety theorems cover it (with
+the plan deployed; a job of an older plan starts over with its own, which the
+model leaves out). Outside this model is a source that couldn't restore
+its table at the record's cursor: the rows up to it have changed, so the cursor
+names no state, and the source is numbered above the record. A cursor that
+can't be recorded is replaced by the digest itself, for that commit.
+
 The view a process computes is left out, and that is sound. In the TLA+ model a
 process's view is `rows plan c` of the contents `c` it read, except on its first
 refresh when it resumes: there the view is `rows plan c` only if the table it

@@ -1938,7 +1938,17 @@ class IncrementalView:
         if self._differs(self.state, {}):
             raise AuditError(self._unmatched(at))
         self._uncompared = None
-        return "audit: matches recomputation"
+        return "audit: matches recomputation" + self._audit_leaves_out()
+
+    def _audit_leaves_out(self) -> str:
+        """What an audit of the stored rows says it didn't compare: the final
+        buckets, which only the sink holds (`_differs`)."""
+        past = self.past_retention
+        if past is None or not self._retires():
+            return ""
+        if past["final_through"] is not None:
+            return f"; final buckets through {past['final_through']} not compared"
+        return "" if past["expired"] == 0 else "; final buckets not compared"
 
     def _lost_at(self, location: str) -> str | None:
         """Where the rows are stored that this view compares before a batch
@@ -3569,6 +3579,8 @@ class Pipeline:
         """Pin source `t`'s content digest to the version just taken."""
         if (digest := getattr(self.sources[t], "digest", None)) is not None:
             self.digested[t] = digest
+        else:
+            self.digested.pop(t, None)
 
     def digests(self, name: str) -> dict[str, str]:
         """The content digest of every source with one (`StaticSource`)
