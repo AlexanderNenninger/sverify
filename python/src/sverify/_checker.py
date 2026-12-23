@@ -130,9 +130,9 @@ def checker_record() -> dict[str, Any]:
     `"env"` (`SVERIFY_CHECKER`), the package (`name==version`) of the
     installed engine profile that names it, or `"bundled"`, in that order of
     precedence (`"bundled"` also says that Lean's tables were read from the
-    snapshot in the package, `lean_table`); and the host it runs on (#3794): its `platform` and `libm`
-    (`_proof_cache.host_record`). No path: a report reads the same on every machine that
-    ran the same checker on the same platform and libm."""
+    snapshot in the package, `lean_table`); and the host it runs on (#3794): its
+    `platform` and `libm` (`_proof_cache.host_record`). No path: a report reads the
+    same on every machine that ran the same checker on the same platform and libm."""
     path, source = _checker_source()
     if source not in ("env", "bundled"):  # an engine's name: its package names it
         from sverify import profiles
