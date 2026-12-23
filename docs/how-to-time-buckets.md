@@ -164,18 +164,24 @@ A final bucket may exist in the sink alone, so rows in it can only be deleted
 there. Delete them between two refreshes of one process: a job that starts on a
 sink that someone else changed stops, since it can't tell what changed
 ([#4595](https://github.com/AlexanderNenninger/sverify/issues/4595)). This
-deletes host `b` of the first example:
+deletes host `b` of the first example up to 2:00, the end of the final buckets:
 
 ```python
 from deltalake import DeltaTable
 
 rollup.refresh()
-DeltaTable("lake/samples").delete("host = 'b'")  # as far as the source still has them
-DeltaTable("lake/hourly").delete("host = 'b'")  # the sink
+DeltaTable("lake/samples").delete("host = 'b' and ts < '2026-11-03 02:00:00'")
+DeltaTable("lake/hourly").delete("host = 'b' and hour < '2026-11-03 02:00:00'")
 rollup.refresh()  # the same node object
-print(set(DeltaTable("lake/hourly").to_pyarrow_table()["host"].to_pylist()))
-# {'a'}
+left = DeltaTable("lake/hourly").to_pyarrow_table().to_pylist()
+print(sorted(r["hour"].hour for r in left if r["host"] == "b"))
+# [2, 3, 4]
 ```
+
+A row at or after the watermark can be deleted from the source at any time, and
+the refresh takes it out of its bucket. A row before the watermark whose bucket
+is still open can't: the refresh raises `PreconditionError` and applies nothing.
+Delete it once its bucket is final. Here those are the rows of host `b` from 2:00 to 2:40.
 
 The second refresh records the new state, and later jobs resume from it. The
 rows don't come back, and the other rows in the final buckets stay. In a bucket
