@@ -1,0 +1,47 @@
+{
+  "id": "duckdb-filter-argument",
+  "engine": "duckdb",
+  "engine_version": "2.0.1",
+  "title": "An aggregate's argument is evaluated on rows its `FILTER` rejects",
+  "verdict": "A rejected row's argument raises; a `CASE` on the filter's condition inside the argument does not",
+  "area": "aggregates",
+  "constructs": [
+    "FILTER"
+  ],
+  "settings": {},
+  "description": [
+    "`agg(x) FILTER (WHERE c)` evaluates `x` on every row, so an argument that raises on a rejected row raises for the query: a division by zero, a failed cast, an `error(…)`. It is so for `sum`, `max`, `count`, `first` and `list`, grouped and not.",
+    "`agg(CASE WHEN c THEN x END)` evaluates `x` only where `c` holds (duckdb-exec-short-circuit). `list` keeps the NULL that gives (duckdb-agg-keeps-nulls)."
+  ],
+  "reference": "A measure reads its argument only on the rows its filter keeps (`Measure.kept`, `Measure.inputs`), so a rejected row gives it no value. sverify's analysis of what may raise still counts every row (`Rel.HasIssue`).",
+  "status": "shimmed",
+  "evidence": "probe",
+  "provenance": [
+    {
+      "checked_at": "2026-12-22",
+      "method": "probe",
+      "checked_by": "#5105 (Claude Code session)",
+      "evidence": [
+        {
+          "sql": "SELECT sum(x // y) FILTER (WHERE y <> 0) FROM t",
+          "observed": "Invalid Input Error: Division by zero in expression (x // y)",
+          "note": "t(k, x, y, s): (1, 10, 2, '1'), (1, 7, 0, 'a'), (2, 9, 3, '2')"
+        },
+        {
+          "sql": "SELECT first(CAST(s AS BIGINT)) FILTER (WHERE y <> 0) FROM t",
+          "observed": "Conversion Error: Could not convert string 'a' to INT64",
+          "note": "the same table"
+        },
+        {
+          "sql": "SELECT sum(CASE WHEN y <> 0 THEN x // y END) FROM t",
+          "observed": "8",
+          "note": "the same table"
+        }
+      ],
+      "notes": "One run each on macOS arm64. Not probed: windows and DISTINCT."
+    }
+  ],
+  "issues": [
+    5105
+  ]
+}

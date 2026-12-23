@@ -1228,52 +1228,124 @@ noncomputable def StdModel.vEval : VPlan → ℕ × ℝ × ℝ
   | .leaf xs => M.wState xs
   | .merge t s => M.dMerge (StdModel.vEval t) (StdModel.vEval s)
 
+/-- The states a plan may compute, the product of each update rounded or fused. The merged mean
+is a fused multiply-add in DuckDB's source, and `dMerge` has it so. -/
+inductive StdModel.VComputes : VPlan → ℕ × ℝ × ℝ → Prop
+  | nil : StdModel.VComputes (.leaf []) (0, 0, 0)
+  | snoc {xs : List ℝ} {s : ℕ × ℝ × ℝ} {x : ℝ} {f : ℝ → ℝ} : M.TermRound f →
+      StdModel.VComputes (.leaf xs) s → StdModel.VComputes (.leaf (xs ++ [x])) (M.wStepBy f s x)
+  | merge {p q : VPlan} {t s : ℕ × ℝ × ℝ} : StdModel.VComputes p t → StdModel.VComputes q s →
+      StdModel.VComputes (.merge p q) (M.dMerge t s)
+
+/-- The state a plan computes with every update's product computed by `f`. -/
+noncomputable def StdModel.vEvalBy (f : ℝ → ℝ) : VPlan → ℕ × ℝ × ℝ
+  | .leaf xs => xs.foldl (M.wStepBy f) (0, 0, 0)
+  | .merge t s => M.dMerge (StdModel.vEvalBy f t) (StdModel.vEvalBy f s)
+
+theorem StdModel.vEvalBy_computes {f : ℝ → ℝ} (hf : M.TermRound f) :
+    ∀ p : VPlan, M.VComputes p (M.vEvalBy f p)
+  | .leaf xs => by
+    unfold StdModel.vEvalBy
+    induction xs using List.reverseRecOn with
+    | nil => exact .nil
+    | append_singleton xs x ih =>
+      rw [List.foldl_append, List.foldl_cons, List.foldl_nil]
+      exact .snoc hf ih
+  | .merge t s => .merge (StdModel.vEvalBy_computes hf t) (StdModel.vEvalBy_computes hf s)
+
+theorem StdModel.vEvalBy_fl : ∀ p : VPlan, M.vEvalBy M.fl p = M.vEval p
+  | .leaf _ => rfl
+  | .merge t s => by
+    unfold StdModel.vEvalBy StdModel.vEval
+    rw [StdModel.vEvalBy_fl t, StdModel.vEvalBy_fl s]
+
+/-- **Every product rounded first**, as DuckDB's wheels have it: `vEval` is a state the plan may
+compute. -/
+theorem StdModel.vEval_computes (p : VPlan) : M.VComputes p (M.vEval p) :=
+  M.vEvalBy_fl p ▸ M.vEvalBy_computes M.termRound_fl p
+
+/-- **A fused multiply-add in every update.** -/
+theorem StdModel.vEvalFused_computes (p : VPlan) : M.VComputes p (M.vEvalBy id p) :=
+  M.vEvalBy_computes M.termRound_id p
+
 theorem StdModel.foldl_wStep_count (xs : List ℝ) (s : ℕ × ℝ × ℝ) :
     (xs.foldl M.wStep s).1 = s.1 + xs.length := by
   induction xs generalizing s with
   | nil => simp
-  | cons x xs ih => simp only [List.foldl_cons, ih, StdModel.wStep, List.length_cons]; omega
+  | cons x xs ih =>
+    rw [List.foldl_cons, ih, List.length_cons]
+    show s.1 + 1 + xs.length = _
+    omega
 
-theorem StdModel.vEval_count : ∀ p : VPlan, (M.vEval p).1 = p.vals.length
-  | .leaf xs => by simp [StdModel.vEval, VPlan.vals, StdModel.wState, M.foldl_wStep_count]
-  | .merge t s => by
-    have ht := StdModel.vEval_count t
-    have hs := StdModel.vEval_count s
-    simp only [StdModel.vEval, VPlan.vals, List.length_append, StdModel.dMerge]
+variable {M} in
+theorem StdModel.VComputes.count {p : VPlan} {s : ℕ × ℝ × ℝ} (h : M.VComputes p s) :
+    s.1 = p.vals.length := by
+  induction h with
+  | nil => rfl
+  | snoc _ _ ih => simpa [StdModel.wStepBy, VPlan.vals] using ih
+  | merge _ _ iht ihs =>
+    simp only [VPlan.vals, List.length_append, StdModel.dMerge]
     split_ifs with h1 h2
     · omega
     · omega
-    · simp [ht, hs]
+    · simp [iht, ihs]
 
-/-- **Every plan keeps the tree invariant**, for `n ≤ 2³²` doubles at most
+variable {M} in
+theorem StdModel.VComputes.empty {p : VPlan} {s : ℕ × ℝ × ℝ} (h : M.VComputes p s) :
+    p = .leaf [] → s = (0, 0, 0) := by
+  cases h with
+  | nil => intro _; rfl
+  | snoc _ _ => intro h; simp at h
+  | merge _ _ => intro h; cases h
+
+variable {M} in
+/-- **Every state a plan may compute keeps the tree invariant**, for `n ≤ 2³²` doubles at most
 `2³⁹⁹` in magnitude. -/
-theorem StdModel.tInv_plan : ∀ p : VPlan, p.vals ≠ [] → p.vals.length ≤ 2 ^ 32 →
-    (∀ x ∈ p.vals, |x| ≤ 2 ^ 399) → (∀ x ∈ p.vals, M.fl x = x) → TInv p.vals (M.vEval p)
-  | .leaf xs, hne, hN, hB, hrep => tInv_of_wInv (M.wInv_all hne hN hB hrep)
-  | .merge t s, hne, hN, hB, hrep => by
+theorem StdModel.VComputes.tInv {p : VPlan} {s : ℕ × ℝ × ℝ} (h : M.VComputes p s) :
+    p.vals ≠ [] → p.vals.length ≤ 2 ^ 32 → (∀ x ∈ p.vals, |x| ≤ 2 ^ 399) →
+      (∀ x ∈ p.vals, M.fl x = x) → TInv p.vals s := by
+  -- Over a leaf the finer invariant holds.
+  have leaf : ∀ {p : VPlan} {s : ℕ × ℝ × ℝ}, M.VComputes p s → ∀ xs, p = .leaf xs → xs ≠ [] →
+      xs.length ≤ 2 ^ 32 → (∀ x ∈ xs, |x| ≤ 2 ^ 399) → (∀ x ∈ xs, M.fl x = x) → WInv xs s := by
+    intro p s h
+    induction h with
+    | nil => intro xs he hne; cases he; exact absurd rfl hne
+    | @snoc ys s y f hf hs ih =>
+      intro xs he _ hN hB hrep
+      cases he
+      simp only [List.length_append, List.length_singleton] at hN
+      rcases eq_or_ne ys [] with rfl | hys
+      · simpa [hs.empty rfl] using M.wInv_one hf (hrep y (by simp))
+      · exact M.wInv_snoc hf hys hN (fun x hx => hB x (by simp [hx])) (hB y (by simp))
+          (ih ys rfl hys (by omega) (fun x hx => hB x (by simp [hx]))
+            fun x hx => hrep x (by simp [hx]))
+    | merge _ _ _ _ => intro xs he; cases he
+  induction h with
+  | nil => intro hne; exact absurd rfl hne
+  | snoc hf hs _ => exact fun hne hN hB hrep => tInv_of_wInv (leaf (.snoc hf hs) _ rfl hne hN hB hrep)
+  | @merge p q t s hp hq iht ihs =>
+    intro hne hN hB hrep
     simp only [VPlan.vals, List.length_append, List.mem_append] at hne hN hB hrep ⊢
-    have hct := M.vEval_count t
-    have hcs := M.vEval_count s
-    rcases eq_or_ne t.vals [] with ht | ht
-    · have : M.dMerge (M.vEval t) (M.vEval s) = M.vEval s := by
-        simp [StdModel.dMerge, hct, ht]
-      rw [StdModel.vEval, this, ht, List.nil_append]
+    have hct := hp.count
+    have hcs := hq.count
+    rcases eq_or_ne p.vals [] with ht | ht
+    · have : M.dMerge t s = s := by simp [StdModel.dMerge, hct, ht]
+      rw [this, ht, List.nil_append]
       rw [ht] at hN
-      exact StdModel.tInv_plan s (by simpa [ht] using hne) (by simpa using hN)
-        (fun x hx => hB x (Or.inr hx)) (fun x hx => hrep x (Or.inr hx))
-    rcases eq_or_ne s.vals [] with hs | hs
-    · have : M.dMerge (M.vEval t) (M.vEval s) = M.vEval t := by
-        have : t.vals.length ≠ 0 := by simpa using ht
+      exact ihs (by simpa [ht] using hne) (by simpa using hN)
+        (fun x hx => hB x (Or.inr hx)) fun x hx => hrep x (Or.inr hx)
+    rcases eq_or_ne q.vals [] with hs | hs
+    · have : M.dMerge t s = t := by
+        have : p.vals.length ≠ 0 := by simpa using ht
         simp [StdModel.dMerge, hct, hcs, hs, this]
-      rw [StdModel.vEval, this, hs, List.append_nil]
+      rw [this, hs, List.append_nil]
       rw [hs] at hN
-      exact StdModel.tInv_plan t ht (by simpa using hN)
-        (fun x hx => hB x (Or.inl hx)) (fun x hx => hrep x (Or.inl hx))
-    have hlt : 1 ≤ s.vals.length := List.length_pos_iff.mpr hs
-    have hls : 1 ≤ t.vals.length := List.length_pos_iff.mpr ht
+      exact iht ht (by simpa using hN) (fun x hx => hB x (Or.inl hx)) fun x hx => hrep x (Or.inl hx)
+    have hlt : 1 ≤ q.vals.length := List.length_pos_iff.mpr hs
+    have hls : 1 ≤ p.vals.length := List.length_pos_iff.mpr ht
     exact M.tInv_merge ht hs hN (fun x hx => hB x (Or.inl hx)) (fun x hx => hB x (Or.inr hx))
-      (StdModel.tInv_plan t ht (by omega) (fun x hx => hB x (Or.inl hx)) (fun x hx => hrep x (Or.inl hx)))
-      (StdModel.tInv_plan s hs (by omega) (fun x hx => hB x (Or.inr hx)) (fun x hx => hrep x (Or.inr hx)))
+      (iht ht (by omega) (fun x hx => hB x (Or.inl hx)) fun x hx => hrep x (Or.inl hx))
+      (ihs hs (by omega) (fun x hx => hB x (Or.inr hx)) fun x hx => hrep x (Or.inr hx))
 
 /-- **The tree invariant's bound, to first order in the spread**: a state
 meeting `TInv` over `n ≤ 2³²` values has its co-moment `Ŝ` within
@@ -1371,17 +1443,18 @@ theorem TInv.rel {xs : List ℝ} {s : ℕ × ℝ × ℝ} (hne : xs ≠ []) (hN :
 
 /-- **DuckDB's parallel variance, to first order in the spread**: for any
 plan of Welford's updates and Chan's merges over `n ≤ 2³²` doubles at most
-`2³⁹⁹` in magnitude, the computed co-moment `Ŝ` is within
-`148 n u √(Q' S) + 3961 n² u² Q' + 793 n u · tiny` of `S = Σ (x − x̄)²`,
+`2³⁹⁹` in magnitude, each update's product rounded or fused (`VComputes`), the computed
+co-moment `Ŝ` is within `148 n u √(Q' S) + 3961 n² u² Q' + 793 n u · tiny` of `S = Σ (x − x̄)²`,
 where `Q' = Σ (|x| + tiny)²` (`TInv.rel`). -/
-theorem StdModel.chanVar_rel (p : VPlan) (hne : p.vals ≠ []) (hN : p.vals.length ≤ 2 ^ 32)
+theorem StdModel.chanVar_rel {p : VPlan} {s : ℕ × ℝ × ℝ} (hc : M.VComputes p s)
+    (hne : p.vals ≠ []) (hN : p.vals.length ≤ 2 ^ 32)
     (hB : ∀ x ∈ p.vals, |x| ≤ 2 ^ 399) (hrep : ∀ x ∈ p.vals, M.fl x = x) :
-    |(M.vEval p).2.2 - comoment (dupL p.vals)|
+    |s.2.2 - comoment (dupL p.vals)|
       ≤ 148 * p.vals.length * u
           * √((p.vals.map fun x => (|x| + tiny) ^ 2).sum * comoment (dupL p.vals))
         + 3961 * p.vals.length ^ 2 * u ^ 2 * (p.vals.map fun x => (|x| + tiny) ^ 2).sum
         + 793 * p.vals.length * u * tiny :=
-  (M.tInv_plan p hne hN hB hrep).rel hne hN
+  (hc.tInv hne hN hB hrep).rel hne hN
 
 end FloatBounds
 
