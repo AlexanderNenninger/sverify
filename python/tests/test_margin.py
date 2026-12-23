@@ -543,8 +543,9 @@ def test_a_comment_stays_one_line_whatever_the_column_is_called():
     note, sql = report.to_sql("duckdb").split("\n", 1)
     assert note.startswith("-- ") and note.endswith("on DuckDB, Polars, Spark)")
     assert sql.startswith(("SELECT", "WITH"))
-    assert not any(x.startswith("DROP") for x in str(report).splitlines())
-    assert not any(x.startswith("DROP") for x in report._repr_markdown_().splitlines())
+    whole = " ".join(report._margin_checks[0]["label"].split())
+    assert f"  before it runs: {whole}" in str(report).splitlines()
+    assert f"> ℹ️ checked before each run: {whole}" in report._repr_markdown_().splitlines()
 
 
 @sv.transform(requires={"t": [_.amount.between(-1e6, 1e6)]})
