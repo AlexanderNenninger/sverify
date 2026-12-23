@@ -520,7 +520,8 @@ sum can grow without limit. The engines' facts state rounding to nearest for an 
 [DuckDB](../engines/duckdb/facts/duckdb-float-ieee.json),
 [Polars](../engines/polars/facts/polars-fp-ieee.json) and
 [Spark](../engines/spark/facts/spark-double-arith.json). For Polars that is `+` on two
-columns; its ungrouped sum and its mean have no fact on their rounding yet.
+columns; the fact on the additions inside its sum and its mean comes with
+[#5375](https://github.com/AlexanderNenninger/sverify/pull/5375).
 
 Each column whose range leaves out zero also has a relative bound: `ε` over
 the least magnitude of the portable profile's value. A difference of nearly equal
