@@ -81,6 +81,16 @@ def test_one_changed_field_proves_nothing(monkeypatch, change):
         sv.Report.from_substrait(exported)
 
 
+@pytest.mark.parametrize("found", [None, "x", [2], [-1], [True], ["0"], {"0": 1}])
+def test_the_entries_an_answer_names_are_entries_asked_about(found):
+    """What a rewrite reads is named in its SQL's comment, so a lost entry would be a condition
+    nobody is told of."""
+    out = {"ensures": [], "keys": [], "run_plan_reads": found}
+    with pytest.raises(CheckerVersionError, match="run_plan_reads is .* not positions below 2"):
+        _reply.entries({}, out, "run_plan_reads", 2)
+    assert _reply.entries({}, {**out, "run_plan_reads": [1, 0]}, "run_plan_reads", 2) == [1, 0]
+
+
 def test_a_field_the_checker_may_leave_out_is_a_no(monkeypatch):
     """Without `allowed` a proof covers one result only."""
 

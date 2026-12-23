@@ -1443,7 +1443,11 @@ class Report:
         request = {**base, "rewrite_reads": [list(key) for key, _ in entries]}
         code, out, _ = run_checker(("--contract",), json.dumps(request))
         # A checker that fails reads every entry: none is known to be spare.
-        kept = json.loads(out)["run_plan_reads"] if code in (0, 4) else range(len(entries))
+        kept = (
+            _reply.entries(request, json.loads(out), "run_plan_reads", len(entries))
+            if code in (0, 4)
+            else range(len(entries))
+        )
         return list(dict.fromkeys(lab for i in kept for lab in entries[i][1]))
 
     @property
