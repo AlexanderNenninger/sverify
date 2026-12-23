@@ -100,5 +100,6 @@ CASES: list[Case] = [
 ]
 
 REFUSED: dict[str, dict[str, str]] = {
+    "asof_join": {"snowflake": "does not write an as-of join"},
     "non-equi join": {"snowflake": "ordering comparisons of str values"},
 }

@@ -273,6 +273,7 @@ TIES_OPEN = {
     "limit with offset",
     "order_by + limit",
     "row_number",
+    "asof_join",
     "filter on a window",
     "filter on a window and a column",
     "lag",

@@ -8,6 +8,7 @@ import pytest
 from ibis import _
 
 import sverify as sv
+from sverify.engine import written_plan
 from sverify.ibis_substrait import to_substrait_json
 from sverify.plan_json import ProducerUnsupported
 
@@ -124,8 +125,10 @@ QUOTES = pa.table(
         # A further condition leaves right rows out before the latest is picked.
         lambda x, q: x.asof_join(q, x.t >= q.t, predicates=[x.k == q.k, q.y != 11]),
         # Between other joins, and read on by the ones after it.
-        lambda x, q: x.asof_join(q, "t", predicates="k").left_join(q.view(), "k"),
-        lambda x, q: x.inner_join(q.view(), "k").asof_join(q, x.t >= q.t, predicates=x.k == q.k),
+        lambda x, q: x.asof_join(q, "t", predicates="k").left_join(q.view(), "k", rname="{name}_2"),
+        lambda x, q: x.inner_join(q.view(), "k").asof_join(
+            q, x.t >= q.t, predicates=x.k == q.k, rname="{name}_2"
+        ),
     ],
 )
 def test_asof_join_gives_ibis_rows(build, engine):
@@ -158,7 +161,7 @@ def test_asof_join_is_the_plan_of_its_sql():
         tables={"x": X, "q": Q},
     )
     ours = to_substrait_json(X.asof_join(Q, "t", predicates="k"))
-    assert ours == to_substrait_json(sql)
+    assert written_plan(ours) == written_plan(to_substrait_json(sql))
 
 
 def test_an_asof_match_is_open_until_the_right_key_is_unique():
