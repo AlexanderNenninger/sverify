@@ -958,14 +958,14 @@ def plugins() -> dict[str, EnginePlugin]:
     whose local runtime has no `run`. The first use of an engine checks the
     names its record states, and one sverify does not know raises
     `sverify.errors.PluginConflictError` wherever the engine is used
-    (#5002). A use by name checks (`plugins()[e]`, `.get`, `find`);
+    (#5002). A use by name checks (`plugins()[e]`, `.get`);
     iterating the mapping does not, so a lookup by name comes before a
     record is trusted. The mapping is read-only. An installed
     package's record replaces a built-in one of the same engine. An engine
     two installed records claim, or whose record does not load, warns here
     and raises `sverify.errors.PluginConflictError` wherever its name is
     used: neither record is registered (ruling 403, amendment B). So does a
-    SQL dialect two engines read, wherever it is read (`sql_front_end`)."""
+    SQL dialect two engines read, wherever it is read."""
     found: dict[str, EnginePlugin] = {}
     source: dict[str, Any] = {}
     blocked: dict[str, str] = {}
