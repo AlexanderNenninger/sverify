@@ -1982,9 +1982,26 @@ class IncrementalView:
         533, R7). None where nothing is compared (`_lost_at`)."""
         if self._lost_from is None:
             return None
-        if self._differing is None:
-            self._differing = self._difference(self._finished_on({}), self.state)
         rows = self._differing
+        if rows is None:
+            if self.linear is not None:
+                rows = self._difference(self._finished_on({}), self.state)
+            else:
+                # On the engine: only the rows that differ come to the process.
+                given = self.store.weighted(
+                    run_plan_on(
+                        self.con,
+                        self.plan,
+                        self.engine,
+                        {},
+                        self.tables,
+                        rows=self.lens_rows,
+                        keep=self.store.keep,
+                    )
+                )
+                stored = self.store.negated(self._kept(self.state))
+                rows = arrow_of(self._merge(self._kept(given), stored))
+            self._differing = rows
         if self._returned is not None:
             rows = pa.concat_tables([rows, self._returned])
         return rows if rows.num_rows else None
