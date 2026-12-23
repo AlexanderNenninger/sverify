@@ -171,8 +171,8 @@
    "line": 803,
    "query": "228f0455b72f5f4d",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "NAME RESOLUTION",
+   "design": "a name the declared schemas lack"
   },
   {
    "line": 825,
@@ -185,15 +185,15 @@
    "line": 842,
    "query": "3c2d08882389aeb3",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "WITH RECURSIVE",
+   "issue": 320
   },
   {
    "line": 875,
    "query": "ffb7115b10df9947",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "WITH RECURSIVE",
+   "issue": 320
   },
   {
    "line": 905,
@@ -329,7 +329,7 @@
    "line": 1433,
    "query": "09120f2f8db095a7",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "VALUES",
    "issue": 3499
   },
   {
@@ -378,7 +378,7 @@
    "line": 1684,
    "query": "699aefee64435924",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "VALUES",
    "issue": 3499
   },
   {
@@ -520,8 +520,8 @@
    "line": 2159,
    "query": "1eeb71f9a1511b77",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "WITH RECURSIVE",
+   "issue": 320
   },
   {
    "line": 2176,
@@ -555,8 +555,8 @@
    "line": 2242,
    "query": "bfac38cc192b62df",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "WITH RECURSIVE",
+   "issue": 320
   }
  ]
 }

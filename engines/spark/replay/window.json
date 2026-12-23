@@ -382,8 +382,8 @@
    "line": 1464,
    "query": "45648831854e51ca",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "NAME RESOLUTION",
+   "design": "a name the declared schemas lack"
   },
   {
    "line": 1475,

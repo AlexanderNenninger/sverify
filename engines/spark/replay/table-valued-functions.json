@@ -92,7 +92,7 @@
    "line": 194,
    "query": "5051c0eb4f421fe7",
    "cls": "refused",
-   "construct": "function range",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {

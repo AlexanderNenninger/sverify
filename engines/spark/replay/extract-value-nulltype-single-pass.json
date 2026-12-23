@@ -15,8 +15,8 @@
    "line": 2,
    "query": "723b0aad2ad54bd0",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "DOT",
+   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
   }
  ]
 }

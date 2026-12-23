@@ -43,14 +43,14 @@
    "line": 70,
    "query": "c2d9931585e98fc5",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "DUPLICATE OUTPUT COLUMN",
+   "design": "an ambiguous output name the user renames"
   },
   {
    "line": 113,
    "query": "20c03392fde73ade",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "JOIN",
    "issue": 3499
   },
   {

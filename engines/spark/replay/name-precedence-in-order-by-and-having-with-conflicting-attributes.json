@@ -4,9 +4,9 @@
  "license": "Apache-2.0",
  "file": "results/name-precedence-in-order-by-and-having-with-conflicting-attributes.sql.out",
  "summary": {
-  "agree": 0,
+  "agree": 1,
   "disagree": 0,
-  "refused": 12,
+  "refused": 11,
   "skipped": 30
  },
  "agree_ambiguous": 0,
@@ -104,44 +104,40 @@
   {
    "line": 287,
    "query": "9e3ad396cecb8034",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 295,
    "query": "fa26046231486caf",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "GROUP BY ALL"
   },
   {
    "line": 303,
    "query": "43c9dcdbf60e11ab",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "GROUP BY ALL"
   },
   {
    "line": 311,
    "query": "7c0fec9c374c4d6b",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "COLUMN",
+   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
   },
   {
    "line": 334,
    "query": "621ccc1ec8e8578a",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "GROUP",
+   "design": "an ambiguous output name the user renames"
   },
   {
    "line": 357,
    "query": "2a6b56571a1089e7",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "GROUP",
+   "design": "an ambiguous output name the user renames"
   },
   {
    "line": 380,
@@ -237,43 +233,41 @@
    "line": 658,
    "query": "5f71cb4292a28ec2",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "COLUMN",
+   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
   },
   {
    "line": 666,
    "query": "e31d7715a5b0001b",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "GROUP BY ALL"
   },
   {
    "line": 674,
    "query": "974b206e341bc091",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "GROUP BY ALL"
   },
   {
    "line": 682,
    "query": "14af3bb7b2cf1793",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "COLUMN",
+   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
   },
   {
    "line": 705,
    "query": "f484988e6704defd",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "COLUMN",
+   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
   },
   {
    "line": 728,
    "query": "8e6adce52fa77f07",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "COLUMN",
+   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
   }
  ]
 }

@@ -4,9 +4,9 @@
  "license": "Apache-2.0",
  "file": "results/postgreSQL/with.sql.out",
  "summary": {
-  "agree": 6,
+  "agree": 8,
   "disagree": 0,
-  "refused": 38,
+  "refused": 36,
   "skipped": 21
  },
  "agree_ambiguous": 0,
@@ -312,7 +312,7 @@
    "line": 1084,
    "query": "8e63edf61c985b66",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "VALUES",
    "issue": 3499
   },
   {
@@ -326,14 +326,14 @@
    "line": 1333,
    "query": "fa574283f07b6c9f",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "VALUES",
    "issue": 3499
   },
   {
    "line": 1347,
    "query": "25b9923b97771bee",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "VALUES",
    "issue": 3499
   },
   {
@@ -345,9 +345,7 @@
   {
    "line": 1385,
    "query": "f8a6a3981ff3a38e",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 1393,
@@ -359,23 +357,21 @@
   {
    "line": 1465,
    "query": "90af5f26b52da1a0",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 1481,
    "query": "9b03515b00855bdc",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "FROM",
+   "design": "a name the declared schemas lack"
   },
   {
    "line": 1510,
    "query": "f7dbdb8dbf7e55f7",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "WITH RECURSIVE",
+   "issue": 320
   },
   {
    "line": 1535,

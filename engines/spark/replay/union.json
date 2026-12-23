@@ -4,9 +4,9 @@
  "license": "Apache-2.0",
  "file": "results/union.sql.out",
  "summary": {
-  "agree": 0,
+  "agree": 2,
   "disagree": 0,
-  "refused": 6,
+  "refused": 4,
   "skipped": 3
  },
  "agree_ambiguous": 0,
@@ -14,23 +14,19 @@
   {
    "line": 26,
    "query": "b90e6b68f3e5fabf",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 40,
    "query": "cc6d80d1dbe81bc1",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "UNION",
+   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
   },
   {
    "line": 70,
    "query": "6f491a7aaff48001",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 108,

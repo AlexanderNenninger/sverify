@@ -4,9 +4,9 @@
  "license": "Apache-2.0",
  "file": "results/group-by-all-duckdb.sql.out",
  "summary": {
-  "agree": 5,
+  "agree": 6,
   "disagree": 0,
-  "refused": 4,
+  "refused": 3,
   "skipped": 0
  },
  "agree_ambiguous": 0,
@@ -46,9 +46,7 @@
   {
    "line": 83,
    "query": "d4aeae94117af3b9",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 91,
