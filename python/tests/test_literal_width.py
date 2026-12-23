@@ -114,27 +114,6 @@ MAX = 2147483647
         f"SELECT MAX(greatest(a, 0)) + {MAX} AS y FROM t",
         f"SELECT x + {MAX} AS y FROM (SELECT greatest(a, 0) AS x FROM t)",
         f"SELECT x + {MAX} AS y FROM (SELECT unnest(l) AS x FROM t)",
-        # A NULL and a literal: the literal's kind (#5262).
-        f"SELECT CASE WHEN a < 0 THEN NULL ELSE {MAX} END + a AS y FROM t",
-        f"SELECT CASE WHEN a < 0 THEN NULL WHEN a < 1 THEN NULL ELSE {MAX} END + 1 AS y FROM t",
-        f"SELECT CAST(CASE WHEN a < 0 THEN NULL ELSE {MAX} END + a AS INTEGER) AS y FROM t",
-        f"SELECT {MAX} + nullif(1, 0) AS y FROM t",
-        f"SELECT nullif({MAX}, a) + 1 AS y FROM t",
-        f"SELECT {MAX} + coalesce(NULL, 1) AS y FROM t",
-        f"SELECT {MAX} + greatest(1, NULL) AS y FROM t",
-        # A branch that is itself a CASE of NULLs.
-        *(
-            f"SELECT {sum_} AS y FROM t"
-            for case in (
-                f"CASE WHEN a > 1 THEN {MAX} WHEN a > 0 THEN NULL END",
-                f"CASE WHEN a > 1 THEN {MAX} WHEN a > 0 THEN NULL ELSE NULL END",
-                f"CASE WHEN a < 0 THEN NULL WHEN a > 1 THEN {MAX} WHEN a > 0 THEN NULL END",
-                f"CASE WHEN a < 1 THEN (CASE WHEN b THEN NULL END) ELSE {MAX} END",
-                f"coalesce(CASE WHEN b THEN NULL END, {MAX})",
-                f"greatest(CASE WHEN b THEN NULL END, {MAX})",
-            )
-            for sum_ in (f"{case} + a", f"a + {case}")
-        ),
     ],
 )
 def test_integer_arithmetic_overflows_at_its_declared_width(query, semantics):
@@ -147,6 +126,83 @@ def test_integer_arithmetic_overflows_at_its_declared_width(query, semantics):
     report = sv.verify(query, tables=NUMBERS, semantics=semantics)
     kinds = [i.kind for i in report.issues] + [n.issue.kind for n in report.needs if n.issue]
     assert "overflow" in kinds
+
+
+#: Literals and NULLs, `{m}` being the type's largest value: whatever the order, the
+#: value is an integer of the literals' width (#5262).
+NULLS = "CASE WHEN b THEN NULL END"
+LITERALS_AND_NULLS = [
+    "CASE WHEN a < 0 THEN NULL ELSE {m} END",
+    "CASE WHEN a < -1 THEN NULL WHEN a < 0 THEN NULL ELSE {m} END",
+    "CASE WHEN a > 1 THEN {m} END",
+    "CASE WHEN a > 1 THEN {m} ELSE NULL END",
+    "CASE WHEN a > 1 THEN {m} WHEN a > 0 THEN NULL END",
+    "CASE WHEN a > 1 THEN {m} WHEN a > 0 THEN NULL ELSE NULL END",
+    "CASE WHEN a > 1 THEN {m} WHEN a > 0 THEN NULL WHEN a > -1 THEN NULL END",
+    "CASE WHEN a > 1 THEN {m} WHEN a > 0 THEN NULL ELSE {one} END",
+    "CASE WHEN a > 1 THEN {m} WHEN a > 0 THEN {one} WHEN a > -1 THEN NULL END",
+    "CASE WHEN a > 1 THEN {m} WHEN a > 0 THEN NULL WHEN a > -1 THEN {one} END",
+    "CASE WHEN a < 0 THEN NULL WHEN a > 1 THEN {m} END",
+    "CASE WHEN a < 0 THEN NULL WHEN a > 1 THEN {m} ELSE {one} END",
+    "CASE WHEN a < 0 THEN NULL WHEN a > 1 THEN {m} WHEN a > 0 THEN NULL END",
+    "CASE a WHEN 0 THEN NULL ELSE {m} END",
+    "CASE a WHEN 5 THEN {m} WHEN 0 THEN NULL END",
+    "if(a < 1, NULL, {m})",
+    "if(a > 1, {m}, NULL)",
+    f"CASE WHEN a < 1 THEN ({NULLS}) ELSE {{m}} END",
+    f"CASE WHEN a > 1 THEN {{m}} ELSE ({NULLS}) END",
+    "CASE WHEN a > 1 THEN (CASE WHEN a > 0 THEN {m} END) END",
+    "CASE WHEN a < 0 THEN NULL ELSE (CASE WHEN a > 0 THEN {m} END) END",
+    "CASE WHEN a < 0 THEN NULL ELSE (CASE WHEN a < 1 THEN NULL ELSE {m} END) END",
+    "nullif({m}, 0)",
+    "nullif({m}, a)",
+    "ifnull(NULL, {m})",
+    "coalesce(NULL, {m})",
+    "coalesce({m}, NULL)",
+    "coalesce(NULL, NULL, {m})",
+    f"coalesce({NULLS}, {{m}})",
+    *(
+        f"{f}({x}, {y})"
+        for f in ("greatest", "least")
+        for x, y in [("NULL", "{m}"), ("{m}", "NULL"), (NULLS, "{m}"), ("{m}", NULLS)]
+    ),
+]
+WIDTHS = {"TINYINT": ("int8", 127), "SMALLINT": ("int16", 32767), "INTEGER": ("int32", MAX)}
+
+
+@pytest.mark.parametrize("ty", WIDTHS)
+@pytest.mark.parametrize("form", LITERALS_AND_NULLS)
+def test_a_literal_beside_nulls_overflows_at_its_width(form, ty):
+    """DuckDB raises, and `verify` names the overflow or refuses the query; it proved
+    these where the last `THEN` is NULL (#5262)."""
+    dtype, top = WIDTHS[ty]
+    x = form.format(m=f"CAST({top} AS {ty})", one=f"CAST(1 AS {ty})")
+    con = duckdb.connect()
+    con.sql(f"CREATE TABLE t AS SELECT 5::{ty} AS a, TRUE AS b")
+    tables = {"t": {"a": dtype, "b": "boolean"}}
+    for total in (f"{x} + a", f"a + {x}", f"{x} + CAST(5 AS {ty})"):
+        query = f"SELECT {total} AS y FROM t"
+        with pytest.raises(duckdb.Error, match="Overflow in addition"):
+            con.sql(query).fetchall()
+        report = sv.verify(query, tables=tables)
+        assert report.verdict == sv.Verdict.UNPROVED, query
+        kinds = [i.kind for i in report.issues] + [n.issue.kind for n in report.needs if n.issue]
+        assert "overflow" in kinds, query
+
+
+@pytest.mark.parametrize("form", LITERALS_AND_NULLS)
+def test_a_bigint_literal_beside_nulls_does_not_overflow(form):
+    """The way around that 0.12's known issue names: the literal as a BIGINT."""
+    x = form.format(m=f"CAST({MAX} AS BIGINT)", one="1")
+    query = f"SELECT {x} + a AS y FROM t"
+    t = pa.table({"a": pa.array([5, 0, None], pa.int32()), "b": [True, False, True]})
+    con, raw = sv.connect(), duckdb.connect()
+    con.put("t", t)
+    raw.register("t", t)
+    report = sv.verify(query, tables={"t": {"a": "int32", "b": "boolean"}})
+    assert report.verdict == sv.Verdict.PROVED
+    got = report.run(con, "duckdb").column("y").to_pylist()
+    assert sorted(map(str, got)) == sorted(str(r[0]) for r in raw.sql(query).fetchall())
 
 
 @pytest.mark.parametrize(
