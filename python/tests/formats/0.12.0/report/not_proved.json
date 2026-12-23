@@ -1,0 +1,508 @@
+{
+  "assumed": [],
+  "black_boxes": [],
+  "checker": {
+    "generated_proofs": true,
+    "libm": "glibc 2.39",
+    "platform": "Linux-x86_64",
+    "sha256": "8b33da171394c02bc8d873ff7113bbc8fe75cb0eb847e6f87fd5f13e16ae17e5",
+    "source": "bundled",
+    "sverify": "0.12.0"
+  },
+  "class_places": [],
+  "context": null,
+  "depends": [
+    {
+      "behaviours": [
+        "ERROR"
+      ],
+      "group": "int.arith",
+      "option": "overflow",
+      "stated": false
+    }
+  ],
+  "deterministic": true,
+  "deterministic_exact": true,
+  "dialect": "ibis",
+  "dialect_differences": [],
+  "engine_version": null,
+  "engines": {
+    "duckdb": {
+      "class": "exact",
+      "class_basis": "computed",
+      "epsilon": {},
+      "evidence": "proved",
+      "facts": [],
+      "floats_added": [],
+      "guard_free_theorem": null,
+      "issues": [],
+      "marks_theorem": "Rel.duckdb_marks_written",
+      "observed": [],
+      "problems": [],
+      "profile": true,
+      "proved_facts": [],
+      "realized": {
+        "bound_proved": null,
+        "class": "exact",
+        "evidence": "proved",
+        "observation": null,
+        "problems": [],
+        "shims": []
+      },
+      "rerun": {
+        "evidence": "tested",
+        "problems": []
+      },
+      "rows": 0,
+      "shims": [],
+      "tested_because": [],
+      "theorems": [
+        "Rel.allowed_of_basisOn"
+      ],
+      "transfer": {
+        "polars": {
+          "failures": [
+            {
+              "facts": [
+                "duckdb-R1",
+                "duckdb-R15-int-arith",
+                "duckdb-R1-min",
+                "duckdb-R15-int-modulus"
+              ],
+              "from": [
+                "SILENT"
+              ],
+              "group": "int.arith",
+              "option": "overflow",
+              "preferences": [],
+              "to": [
+                "ERROR"
+              ]
+            }
+          ],
+          "ok": false
+        },
+        "spark": {
+          "failures": [],
+          "ok": true
+        },
+        "substrait": {
+          "failures": [],
+          "ok": true
+        }
+      },
+      "translated_evidence": "proved",
+      "unreached": [
+        {
+          "basis": "unreached: issue",
+          "group": "int.arith",
+          "kept": null,
+          "option": "overflow"
+        }
+      ],
+      "version": "2.0.0",
+      "without_row": []
+    },
+    "polars": {
+      "class": "exact",
+      "class_basis": "computed",
+      "epsilon": {},
+      "evidence": "proved",
+      "facts": [],
+      "floats_added": [],
+      "guard_free_theorem": "Rel.polars_sound_divided",
+      "issues": [],
+      "marks_theorem": null,
+      "observed": [],
+      "problems": [],
+      "profile": true,
+      "proved_facts": [],
+      "realized": {
+        "bound_proved": null,
+        "class": "exact",
+        "evidence": "proved",
+        "observation": null,
+        "problems": [],
+        "shims": []
+      },
+      "rerun": {
+        "evidence": "tested",
+        "problems": []
+      },
+      "rows": 0,
+      "shims": [],
+      "tested_because": [],
+      "theorems": [
+        "Rel.allowed_of_basisOn"
+      ],
+      "transfer": {
+        "duckdb": {
+          "failures": [
+            {
+              "facts": [
+                "polars-int-arith",
+                "polars-int-divide",
+                "polars-int-abs",
+                "polars-int-mod-overflow"
+              ],
+              "from": [
+                "ERROR"
+              ],
+              "group": "int.arith",
+              "option": "overflow",
+              "preferences": [],
+              "to": [
+                "SILENT"
+              ]
+            }
+          ],
+          "ok": false
+        },
+        "spark": {
+          "failures": [
+            {
+              "facts": [
+                "polars-int-arith",
+                "polars-int-divide",
+                "polars-int-abs",
+                "polars-int-mod-overflow"
+              ],
+              "from": [
+                "ERROR"
+              ],
+              "group": "int.arith",
+              "option": "overflow",
+              "preferences": [],
+              "to": [
+                "SILENT"
+              ]
+            }
+          ],
+          "ok": false
+        },
+        "substrait": {
+          "failures": [],
+          "ok": true
+        }
+      },
+      "translated_evidence": "proved",
+      "unreached": [
+        {
+          "basis": "unreached: issue",
+          "group": "int.arith",
+          "kept": null,
+          "option": "overflow"
+        }
+      ],
+      "version": "2.2.0",
+      "without_row": []
+    },
+    "snowflake": {
+      "class": "exact",
+      "class_basis": "computed",
+      "epsilon": {},
+      "evidence": "tested",
+      "facts": [],
+      "guard_free_theorem": null,
+      "issues": [],
+      "observed": [],
+      "problems": [],
+      "profile": false,
+      "proved_facts": [],
+      "rerun": {
+        "evidence": "tested",
+        "problems": [
+          {
+            "code": "rerun_unknown",
+            "profile": false
+          }
+        ]
+      },
+      "rows": 0,
+      "shims": [],
+      "tested_because": [
+        "no_profile"
+      ],
+      "theorems": [],
+      "transfer": {},
+      "translated_evidence": "tested",
+      "version": null,
+      "without_row": []
+    },
+    "spark": {
+      "class": "exact",
+      "class_basis": "computed",
+      "epsilon": {},
+      "evidence": "proved",
+      "facts": [],
+      "floats_added": [],
+      "guard_free_theorem": null,
+      "issues": [],
+      "marks_theorem": null,
+      "observed": [],
+      "problems": [],
+      "profile": true,
+      "proved_facts": [],
+      "realized": {
+        "bound_proved": null,
+        "class": "exact",
+        "evidence": "proved",
+        "observation": null,
+        "problems": [],
+        "shims": []
+      },
+      "rerun": {
+        "evidence": "tested",
+        "problems": []
+      },
+      "rows": 0,
+      "shims": [],
+      "tested_because": [],
+      "theorems": [
+        "Rel.allowed_of_basisOn"
+      ],
+      "transfer": {
+        "duckdb": {
+          "failures": [],
+          "ok": true
+        },
+        "polars": {
+          "failures": [
+            {
+              "facts": [
+                "spark-int-arith",
+                "spark-int-abs",
+                "spark-int-modulus",
+                "spark-int-pow"
+              ],
+              "from": [
+                "SILENT"
+              ],
+              "group": "int.arith",
+              "option": "overflow",
+              "preferences": [],
+              "to": [
+                "ERROR"
+              ]
+            }
+          ],
+          "ok": false
+        },
+        "substrait": {
+          "failures": [],
+          "ok": true
+        }
+      },
+      "translated_evidence": "proved",
+      "unreached": [
+        {
+          "basis": "unreached: issue",
+          "group": "int.arith",
+          "kept": null,
+          "option": "overflow"
+        }
+      ],
+      "version": "4.3.0",
+      "without_row": []
+    }
+  },
+  "ensures": [
+    {
+      "kind": "fail",
+      "level": "error",
+      "message": {
+        "text": "NOT proved: it may be FALSE on some rows"
+      },
+      "properties": {
+        "approx": false,
+        "checked": false,
+        "counterexample": {
+          "columns": {
+            "": [
+              "id",
+              "d"
+            ],
+            "orders": [
+              "id",
+              "qty",
+              "total"
+            ]
+          },
+          "output": [
+            [
+              0,
+              -5
+            ]
+          ],
+          "tables": {
+            "orders": [
+              [
+                0,
+                0,
+                0
+              ]
+            ]
+          },
+          "text": "orders(id, qty, total) = [(0, 0, 0)] gives (id, d) = [(0, -5)]"
+        },
+        "detail": null,
+        "ignores": [],
+        "label": "(_.d >= 0)",
+        "needs": [
+          {
+            "code": "_.total.isnull() | (_.total >= 5)",
+            "column": "total",
+            "issue": null,
+            "label": "_.total.isnull() | (_.total >= 5)",
+            "op": ">=",
+            "sql": "\"total\" IS NULL OR \"total\" >= 5",
+            "table": "orders",
+            "value": "5"
+          }
+        ],
+        "nullable": [],
+        "reads": [
+          "d"
+        ],
+        "value": "TRUE or FALSE"
+      },
+      "ruleId": "may_be_false"
+    },
+    {
+      "kind": "fail",
+      "level": "error",
+      "message": {
+        "text": "NOT proved: the preconditions do not make it a key: `id` comes from orders.id: declare `sv.unique('id')` in the requires of 'orders'"
+      },
+      "properties": {
+        "approx": false,
+        "checked": false,
+        "counterexample": {
+          "columns": {
+            "": [
+              "id",
+              "d"
+            ],
+            "orders": [
+              "id",
+              "qty",
+              "total"
+            ]
+          },
+          "output": [
+            [
+              2,
+              -5
+            ],
+            [
+              2,
+              -5
+            ]
+          ],
+          "tables": {
+            "orders": [
+              [
+                2,
+                0,
+                0
+              ],
+              [
+                2,
+                0,
+                0
+              ]
+            ]
+          },
+          "text": "orders(id, qty, total) = [(2, 0, 0), (2, 0, 0)] gives (id, d) = [(2, -5), (2, -5)]"
+        },
+        "detail": "the preconditions do not make it a key: `id` comes from orders.id: declare `sv.unique('id')` in the requires of 'orders'",
+        "ignores": [],
+        "label": "unique(id)",
+        "needs": [],
+        "nullable": [
+          "id"
+        ],
+        "reads": [
+          "id"
+        ],
+        "value": "not shown to be a key"
+      },
+      "ruleId": "not_a_key"
+    }
+  ],
+  "facts": {
+    "d": {
+      "lower": -5,
+      "nullable": false,
+      "text": "an integer in [-5, 994]",
+      "upper": 994
+    },
+    "id": {
+      "lower": null,
+      "nullable": true,
+      "text": "any integer or NULL",
+      "upper": null
+    }
+  },
+  "fk_joins": [],
+  "floats_on": {},
+  "format": 7,
+  "implied": {},
+  "inferred": {},
+  "issues": [],
+  "lenses": {
+    "components": {
+      "decimals": "exact",
+      "elements": "multiset",
+      "errors": "exact",
+      "floats": "plan",
+      "rows": "multiset",
+      "strings": "exact",
+      "timestamps": "ns",
+      "zeros": "canon"
+    },
+    "text": "equivalent(elements='multiset', floats=plan, zeros='canon')"
+  },
+  "needs": [],
+  "no_facts": null,
+  "not_null": [
+    "d"
+  ],
+  "on_inferred": "error",
+  "output": {
+    "d": "!int64",
+    "id": "int64"
+  },
+  "params": [],
+  "proved": false,
+  "requires": {
+    "orders": [
+      "(_.total >= 0)",
+      "(_.total < 1000)"
+    ]
+  },
+  "rewrites": {
+    "gate": "no_rewrite",
+    "rules": [],
+    "runs": {}
+  },
+  "routes": {},
+  "rows": null,
+  "run_checks": {
+    "asof": [],
+    "asof_max_pairs": null,
+    "margin": []
+  },
+  "semantics": "portable",
+  "sequence_determined": false,
+  "sorted": false,
+  "sql_front_ends": [],
+  "summary": "NOT proved: 2 of 2 postconditions not proved",
+  "sverify": "0.12.0",
+  "ties": {
+    "needs": [],
+    "places": []
+  },
+  "transfer": null,
+  "verdict": "unproved"
+}

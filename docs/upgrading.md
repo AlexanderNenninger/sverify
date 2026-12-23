@@ -1041,6 +1041,8 @@ The tables below list the other fixes, by area.
 | Rewritten plans read back (#4260) | misread | an emptied `UNION ALL` branch became integer, so a double `SUM` above it ran as integers |
 | A cast of a window's average reads its result type (#4439) | value | `CAST(AVG(d) OVER () AS BIGINT)` of a decimal gave 1.50000 for 1.5, where it should give 1 |
 | Narrow integer arithmetic overflows at its declared width (#5257) | proof | `any_value(a) + 1` with an INTEGER `a` was proved free of overflow and computed at 64 bits, where DuckDB raises past 2147483647 |
+| Pipe syntax is refused (#5276) | misread | `FROM t \|> ORDER BY x \|> LIMIT 1 \|> WHERE x > 1` was read with its steps in another order and filtered before the limit, so a proved plan could return other rows than Spark; write each step as a CTE |
+| Runs of one Spark session read their own tables (#4499) | value | runs in several threads that each had a table of the same name registered it under that name, and could read each other's rows; compute again what 0.11 computed that way |
 
 #### Contracts and reports
 
