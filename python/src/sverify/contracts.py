@@ -260,14 +260,14 @@ def _own_value_raises(
     from sverify.routes import own_raise_text
 
     engine = _engines.title(semantics)
+
+    def where(row: Mapping[str, Any]) -> str:
+        # The lift's own guards make the checker's text long: the call's name then says enough.
+        named = shown(row["expr"])
+        return f"{named}, in {row['at']}" if named and len(named) <= 80 else f"in {row['at']}"
+
     return [
-        _Issue(
-            OWN_RAISE,
-            row["expr"],
-            True,
-            shown=f"{shown(row['expr']) or row['expr']}, in {row['at']}: "
-            + own_raise_text(engine, row),
-        )
+        _Issue(OWN_RAISE, row["expr"], True, shown=f"{where(row)}: {own_raise_text(engine, row)}")
         for row in out["meaning"]["raises"]
     ]
 

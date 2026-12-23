@@ -64,6 +64,15 @@ def describedOptions : List String :=
     "on_domain_error", "on_log_zero", "on_division_by_zero", "overflow", "zero_sign",
     "round_zero_sign", "null_order", "clustered", "tie_order", "tie_pick"]
 
+/-- The conditions the rows of `r` passed. -/
+def conditions : Rel → List Expr
+  | .read _ | .values _ _ => []
+  | .filter r c => c :: conditions r
+  | .project r _ | .emit r _ | .fetch r _ _ | .orderBy r _ | .distinct r | .unnest r _
+  | .window r _ _ _ | .aggregate r _ _ => conditions r
+  | .cross a b | .unionAll a b => conditions a ++ conditions b
+  | .join a b _ on | .semi a b _ on => on :: (conditions a ++ conditions b)
+
 /-- What `ownIssues` finds: the issues, each with its position, and whether a function with
 a domain was cleared by a step of `engineAbs` that no theorem of a measure covers (`ownCols`;
 ruling 527, R7). -/
@@ -83,19 +92,23 @@ def ownIssues (es : List EngineProfile) (E : EngineProfile) (cat : Catalog) (A :
   let found : List (List (Issue × Expr × String) × Bool) := (raiseSites false root).map fun s =>
     let t := s.input.taint S cat
     let t' := s.input.taint S' cat
+    -- `engineEnv` narrows the rows by a condition as the reference computes it.
+    let undescribed := (conditions s.input).any (·.ctors.any S'.call)
     let exact (y : Expr) : Bool := !t.rows && !y.tainted S t
     if s.exprs.all exact then ([], false) else
-      let known (y : Expr) : Bool := !t'.rows && !y.tainted S' t'
+      let known (y : Expr) : Bool := !undescribed && !y.tainted S' t'
       let env := s.input.aeval cat A F T
       let eenv := engineEnv es E.name cat A F T s.input
       let own := ownCols es E.name cat A F T s.input
       let byRule (y : Expr) : Bool :=
         !exact y && !(match y with | .field k => own.getD k false | _ => false)
-      let issues := (s.exprs.flatMap (engineIssues recip exact eenv env true known)).filter
+      let issues := (s.exprs.flatMap (engineIssues recip exact eenv env true known [])).filter
         (·.1 != .infinite)
       (issues.map fun (i, e) => (i, e, s.what),
         s.exprs.any (fun x => (subExprs x).any fun
           | .un f a => UnFn.onDouble f == .partialIn && byRule a
+          -- Of a quotient of finite doubles only the divisor decides whether it raises.
+          | .bin .fdiv _ b | .bin .fdivIeee _ b => byRule b
           | .bin f a b => BinFn.onDouble f == .partialIn && (byRule a || byRule b)
           | _ => false))
   ⟨(found.flatMap (·.1)).eraseDups, found.any (·.2)⟩
@@ -145,6 +158,13 @@ private def raisesOn (r : Rel) (X : List String := ["sum_order"]) : List Issue :
   [.divByZero]
 -- The clamp keeps the argument inside.
 #guard raisesOn (.project means [.un (.fmath .sqrt) (.bin .greatest overMean (dbl 0))]) == []
+-- So does a `CASE` that asks first, and a divisor that is NULL where it would be zero.
+#guard raisesOn (.project means [.ifThen (.bin .lt overMean (dbl 0)) (.lit .null)
+  (.un (.fmath .sqrt) overMean)]) == []
+#guard raisesOn (.project means [.bin .fdiv (dbl 1)
+  (.ifThen (.bin .eq overMean (dbl 0)) (.lit .null) overMean)]) == []
+#guard raisesOn (.project means [.ifThen (.un .not (.bin .eq overMean (dbl 0)))
+  (.bin .fdiv (dbl 1) overMean) (.lit .null)]) == []
 -- A filter's condition is asked too.
 #guard raisesOn (.filter means (.bin .lt (.un (.fmath .sqrt) overMean) (dbl 0.1))) == [.domain]
 -- Nothing moves the values: the report's issues are the plan's.

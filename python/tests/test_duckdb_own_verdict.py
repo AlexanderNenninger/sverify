@@ -12,6 +12,7 @@ import re
 import warnings
 from dataclasses import replace
 
+import ibis
 import pyarrow as pa
 import pytest
 
@@ -265,7 +266,6 @@ def test_a_limit_by_a_double_sum_is_open_on_duckdb_and_its_rows_are_not_exact():
     flag is true; DuckDB's profile leaves the order of additions open, and the checker says
     that DuckDB's rows may differ. Two gates of a run rest on that (`_open_margin_checks`,
     `_assumed_choices`)."""
-    import ibis
 
     t = ibis.table({"g": "!int64", "x": "!float64", "n": "!int64"}, name="t")
     least = t.group_by("g").aggregate(s=t.x.sum()).order_by(["s", "g"]).limit(1)
@@ -287,7 +287,6 @@ def test_a_raise_duckdbs_profile_adds_is_an_error():
     on DuckDB and is 0 under the reference. A plan lifted from DuckDB's SQL
     carries the raise as a guard already (D54), which a literal divisor
     discharges; a literal divisor other than -1 is a basis on any plan."""
-    import ibis
 
     t = ibis.table({"a": "int64", "b": "int64"}, name="t")
     with warnings.catch_warnings():
@@ -335,9 +334,9 @@ ROUNDED = {
     "sqrt": ("sqrt(0.1 - a)", "sqrt of", "sqrt(greatest(0.1 - a, 0))"),
     "ln": ("ln(0.1 - a + 1e-18)", "ln of", "ln(greatest(0.1 - a, 1e-300))"),
     "log with a base": (
-        "log(2, 0.1 - a + 1e-18)",
+        "log(3, 0.1 - a + 1e-18)",
         "log of",
-        "log(2, greatest(0.1 - a, 1e-300))",
+        "log(3, greatest(0.1 - a, 1e-300))",
     ),
     "acos": ("acos(a * 10)", "acos of", "acos(least(a * 10, 1))"),
     "pow": ("pow(0.1 - a, 0.5)", "pow of", "pow(greatest(0.1 - a, 0), 0.5)"),
@@ -347,6 +346,7 @@ ROUNDED = {
         "1.0 / greatest(0.1 - a, 1e-300)",
     ),
 }
+TABLE = ibis.table({"g": "!int32", "x": "!float64"}, name="t")
 CAPPED = {"t": ["x >= 0", "x <= 0.1", sv.max_rows(1000)]}
 
 
@@ -370,7 +370,7 @@ def test_a_domain_the_engines_rounding_may_leave_is_an_error(name):
     assert report.verdict == sv.Verdict.UNPROVED
     [e] = report.errors
     assert e.kind == "own_raise" and "in a computed column" in str(e) and call in str(e)
-    assert "duckdb rounds such a value in its own way" in str(e)
+    assert "DuckDB rounds such a value in its own way" in str(e)
     kept = _over_a_mean(clamped)
     assert kept.verdict == sv.Verdict.PROVED and not kept.errors
     assert len(_run(kept)) == 1
@@ -401,7 +401,25 @@ def test_a_domain_kept_by_a_step_without_a_theorem_makes_the_native_route_tested
     """The clamp's argument is DuckDB's rounded double, so what keeps it in the domain is a step
     of the engine's description (ruling 527, R7). The mean's own column rests on theorems."""
     assert _over_a_mean("sqrt(greatest(0.1 - a, 0))").route("duckdb").evidence == "tested"
-    assert _over_a_mean("sqrt(a)").route("duckdb").evidence is None
+    mean = TABLE.group_by("g").aggregate(a=TABLE.x.mean())
+    own = sv.verify(mean.mutate(q=mean.a.sqrt()), requires=CAPPED, semantics="duckdb")
+    assert own.verdict == sv.Verdict.PROVED and own.route("duckdb").evidence is None
+
+
+@pytest.mark.parametrize(
+    "what",
+    [
+        "CASE WHEN 0.1 - a >= 0 THEN sqrt(0.1 - a) END",
+        "1.0 / NULLIF(0.1 - a, 0)",
+        "CASE WHEN 0.1 - a <> 0 THEN 1.0 / (0.1 - a) END",
+    ],
+)
+def test_a_guard_on_the_same_value_keeps_the_proof(what):
+    """The engine computes the guarded value once more from the same column, so what the
+    condition says of it holds in the branch."""
+    report = _over_a_mean(what)
+    assert report.verdict == sv.Verdict.PROVED and not report.errors
+    assert len(_run(report)) == 1
 
 
 @pytest.mark.parametrize("what", ["a * 1e300", "a / 1e-300", "exp(a)", "pow(a, 2)", "a + 1e308"])
