@@ -3655,11 +3655,11 @@
    "source": "ibis",
    "portable": {
     "stage": "lift",
-    "error": "Unsupported: {'quarter': 'q1', 'sales': \"t0\".\"q1\"} is not supported yet; write this step in Ibis"
+    "error": "Unsupported: {'quarter': 'q1', 'sales': t0.q1} is not supported yet; write this step in Ibis"
    },
    "duckdb": {
     "stage": "lift",
-    "error": "Unsupported: {'quarter': 'q1', 'sales': \"t0\".\"q1\"} is not supported yet; write this step in Ibis"
+    "error": "Unsupported: {'quarter': 'q1', 'sales': t0.q1} is not supported yet; write this step in Ibis"
    }
   },
   "routes": {
@@ -9351,11 +9351,11 @@
    "source": "ibis",
    "portable": {
     "stage": "lift",
-    "error": "Unsupported: TO_DAYS(\"t2\".\"rn\") is not supported yet; write this step in Ibis"
+    "error": "Unsupported: TO_DAYS(t2.rn) is not supported yet; write this step in Ibis"
    },
    "duckdb": {
     "stage": "lift",
-    "error": "Unsupported: TO_DAYS(\"t2\".\"rn\") is not supported yet; write this step in Ibis"
+    "error": "Unsupported: TO_DAYS(t2.rn) is not supported yet; write this step in Ibis"
    }
   },
   "routes": {
