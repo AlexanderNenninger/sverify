@@ -194,7 +194,7 @@ theorem StdModel.VComputes.nonneg (hg : M.Grid) (hmo : M.Mono) {B : ℝ} (hB0 : 
     exact mul_self_nonneg _
 
 /-- `C` is a variance's co-moment of `xs` to first order in the spread: what every engine's
-algorithm meets (`chanVar_rel`, `plVar_rel`, `sparkVar_rel`) and `VAR_*`'s tolerance takes. -/
+algorithm meets (`chanVar_rel`, `plVar_rel`, `sEval_near`) and `VAR_*`'s tolerance takes. -/
 def VarNear (xs : List ℝ) (C : ℝ) : Prop :=
   |C - comoment (dupL xs)|
       ≤ 149 * xs.length * u * √((xs.map fun x => (|x| + tiny) ^ 2).sum * comoment (dupL xs))
@@ -202,7 +202,7 @@ def VarNear (xs : List ℝ) (C : ℝ) : Prop :=
         + 796 * xs.length ^ 2 * u * tiny
 
 /-- `c` is a co-moment of the pairs `ps` to first order in the spread, with the leading constant
-`k` (`chanCov_rel`, `plCov_rel`, `sparkCov_rel`). -/
+`k` (`chanCov_rel`, `plCov_rel`, `SCRun.near`). -/
 def CovNear (k : ℝ) (ps : List (ℝ × ℝ)) (c : ℝ) : Prop :=
   |c - comoment ps|
       ≤ k * ps.length * u
