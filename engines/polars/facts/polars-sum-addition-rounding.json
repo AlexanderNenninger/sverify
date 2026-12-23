@@ -1,0 +1,75 @@
+{
+  "id": "polars-sum-addition-rounding",
+  "engine": "polars",
+  "engine_version": "2.2.0",
+  "title": "Every addition of `sum` and `mean` of `Float64` is one binary64 addition, rounded to nearest even",
+  "verdict": "The kernels `sum` and `mean` of Float64 use, in memory and streaming, add with the plain `+` of binary64 (SIMD lanes of the same width): no wider accumulator, no compensation, no fused operation; the order of the additions is the engine's (`sum_order`)",
+  "area": "aggregates",
+  "options": [
+    "rounding"
+  ],
+  "rows": [],
+  "constructs": [
+    "sum",
+    "mean"
+  ],
+  "settings": {
+    "engine": "streaming",
+    "POLARS_MAX_THREADS": [
+      "1"
+    ],
+    "POLARS_IDEAL_MORSEL_SIZE": [
+      "1000"
+    ]
+  },
+  "description": [
+    "Cited by ruling 532 (#5230): an engine's `AVG` of doubles of magnitude at most B is at most 3B, without a row cap, when each addition goes to the nearest double. This fact says that each addition in the Polars kernels is one such addition, in the order the kernels choose.",
+    "The kernel of an array (`FloatSum::sum` and `sum_with_mask` in `polars-compute/src/float_sum.rs`, called by `Series.sum`, by the streaming ungrouped reducer through `reduce_ca`, and by the grouped one through `reduce_range` via `float_sum_range`) cuts the values into blocks of 128 and sums each in 16 lanes with `Simd<f64, 16>` `+`, folds the lanes onto themselves in halves down to four (`vector_horizontal_sum`), adds the blocks pairwise, adds the remaining values (those before the blocks) one at a time with `Iterator::sum`, and adds the two parts. Every step is the `+` of `f64` or of `Simd<f64, 16>`. The three files read for this fact use no `mul_add`, `fadd_fast` or fast-math flag. (`polars-utils/src/algebraic_ops.rs` has algebraic operations that allow reordering and fusing; the variance kernels use them, the sum and mean do not.) A null is replaced by 0.0 with a select, which adds an exact zero.",
+    "The streaming reducers add a kernel's sum to the running sum of their state with `+=` (`NumSumReducer::reduce_ca`, `reduce_range`), add a value to its group's state with `+=` (`reduce_one`), and add two states with `+=` (`combine`). `mean` keeps a pair of an `f64` sum and a count in the same way (`NumMeanReducer`), and the result is the sum divided by the count as `f64`. Everything is binary64.",
+    "Probe, Polars 2.2.0 on one thread: a model of the kernel with numpy's `float64` scalars, whose `+` is IEEE 754 addition to nearest even, gives the same bits as Polars on 440 inputs of 1 to 20,000 values, all with a finite sum (magnitudes over 40 orders, cancelling terms of 1e16, small integers, subnormals), for the in-memory `sum`, the streaming ungrouped `sum` and `mean`, and the streaming `sum` of one group. The streaming frame is cut into `max(1, n // 1000)` equal morsels, each summed by the kernel and added in turn to the running sum (`POLARS_IDEAL_MORSEL_SIZE` is 1000 here). The order of the additions of a grouped sum with interleaved groups is not modelled by this probe, and nothing here says more of it than that it adds with `+=` (`reduce_one`, `combine`).",
+    "Not covered: in-memory `group_by` sums (a different kernel; `polars-sum-float` records a compensated sum there), `Float32` (the kernel adds in `f32`), rolling and cumulative sums (`polars-rolling-sum-float`, `polars-cum-sum-float`), and windows, which sverify's translation builds from `cum_sum` and elementwise `+` (`polars-window-agg`)."
+  ],
+  "reference": "`AggFn.fsum` is `floatSumCR` (D25): the exact sum rounded once. An engine's additions are within the plan's bound (`sum_order`, `StdModel.epsilon_sum_cr`); this fact adds that each of them rounds to nearest even.",
+  "status": "no-finding",
+  "evidence": "probe",
+  "issues": [
+    5230
+  ],
+  "provenance": [
+    {
+      "checked_at": "2026-12-23",
+      "method": "source-reading",
+      "checked_by": "duckdb-names session, #5230",
+      "evidence": [
+        {
+          "url": "https://github.com/pola-rs/polars/blob/py-2.2.0/crates/polars-compute/src/float_sum.rs",
+          "note": "`pairwise_sum`, `sum_block_vectorized`, `vector_horizontal_sum`: only `+` of `f64` and `Simd<f64, 16>`"
+        },
+        {
+          "url": "https://github.com/pola-rs/polars/blob/py-2.2.0/crates/polars-expr/src/reduce/sum.rs",
+          "note": "`NumSumReducer`: `reduce_one`, `reduce_ca`, `reduce_range`, `combine` add with `+=`"
+        },
+        {
+          "url": "https://github.com/pola-rs/polars/blob/py-2.2.0/crates/polars-expr/src/reduce/mean.rs",
+          "note": "`NumMeanReducer`: a sum and a count; the mean is the sum over the count as `f64`"
+        },
+        {
+          "url": "https://github.com/pola-rs/polars/blob/py-2.2.0/crates/polars-expr/src/reduce/mod.rs",
+          "note": "`float_sum_range` calls `FloatSum::sum` or `sum_with_mask`"
+        }
+      ]
+    },
+    {
+      "checked_at": "2026-12-23",
+      "method": "probe",
+      "checked_by": "duckdb-names session, #5230",
+      "evidence": [
+        {
+          "file": "engines/polars/probes/sum_rounding.py",
+          "sql": "pl.LazyFrame({'x': x}).select(pl.col('x').sum()).collect(engine='streaming')",
+          "observed": "0 of 440 inputs differ from the model, all with a finite sum, for the in-memory sum, the streaming sum and mean, and the streaming sum of one group"
+        }
+      ]
+    }
+  ]
+}
