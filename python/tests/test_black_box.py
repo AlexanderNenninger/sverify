@@ -607,11 +607,12 @@ def test_a_law_of_a_black_box_is_no_proof_for_an_engines_value():
 
 
 @pytest.mark.parametrize("semantics", ["duckdb", "portable"])
-def test_a_quotient_of_a_black_box_is_no_proof_on_an_engine_that_divides_exactly(semantics):
-    """Only Polars may err in the division, so DuckDB's error of 0 is the black box's own, which
-    is not proved (#5233)."""
+@pytest.mark.parametrize("value", ["list_distance(a, b) / 3::DOUBLE", "sum(list_distance(a, b))"])
+def test_what_is_computed_from_a_black_box_names_no_engine_as_proved(value, semantics):
+    """A black box's error of 0 is not proved, also where the engine then divides exactly or adds
+    values of one sign (#5233)."""
     report = sv.verify(
-        "SELECT list_distance(a, b) / CAST(3 AS DOUBLE) AS q FROM v",
+        f"SELECT {value} AS q FROM v",
         tables=_VEC_SCHEMAS,
         ensures=["q IS NULL OR q >= 0"],
         counterexamples=0,

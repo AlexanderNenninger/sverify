@@ -99,17 +99,20 @@ def test_a_sum_of_values_away_from_zero_is_away_from_zero(name, caps):
 
 
 D = ibis.table({"g": "!int64", "x": "!float64", "d": "!decimal(10, 2)"}, name="t")
+ALL = ("duckdb", "polars", "spark")
+# The mean, and the engines where its error bound and its sign are theorems. The cast's own
+# error of 0 is not proved, so neither is the sign of its values.
 MEANS = {
-    "cast decimal": (lambda t: t.d.cast("float64").mean(), ()),
-    "filter by ln": (lambda t: t.x.mean(where=t.x.ln() > 1), ()),
-    "plain": (lambda t: t.x.mean(), ("duckdb", "polars", "spark")),
+    "cast decimal": (lambda t: t.d.cast("float64").mean(), (), ()),
+    "filter by ln": (lambda t: t.x.mean(where=t.x.ln() > 1), (), ALL),
+    "plain": (lambda t: t.x.mean(), ALL, ALL),
 }
 
 
 @pytest.mark.parametrize("name", MEANS)
 def test_a_bound_that_is_not_proved_names_no_engine(name):
     """`v <= 101` rests on the mean's error bound, and `v >= 0` on its sign alone (#5233)."""
-    value, engines = MEANS[name]
+    value, bounded, signed = MEANS[name]
     report = sv.verify(
         D.group_by("g").aggregate(v=value(D)),
         requires={"t": [_.x.between(1, 100), _.d.between(1, 100), CAP]},
@@ -117,8 +120,8 @@ def test_a_bound_that_is_not_proved_names_no_engine(name):
         counterexamples=0,
     )
     bound, sign = report.ensures
-    assert bound.proved and bound.robust and bound.robust_on == engines
-    assert sign.proved and sign.robust and sign.robust_on == ("duckdb", "polars", "spark")
+    assert bound.proved and bound.robust and bound.robust_on == bounded
+    assert sign.proved and sign.robust and sign.robust_on == signed
 
 
 @pytest.mark.parametrize("engine", ["duckdb", "polars"])

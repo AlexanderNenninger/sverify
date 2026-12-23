@@ -956,10 +956,15 @@ where
   not proved, such as a black box's, is none. -/
   exact (n : Rel) : List Bool :=
     ((colEps es engine cat A F T n).getD ((List.range (n.arity cat)).map fun _ => none)).map exactP
+  /-- Is `e` over the rows of `r` the reference's on `engine`, by proof? -/
+  exactOn (r : Rel) (e : Expr) : Bool :=
+    match colEps es engine cat A F T r with
+    | some cs => exactP (exprEps es engine (r.aeval cat A F T) cs e (r.polarsHeldOver cat))
+    | none => false
   own (r : Rel) (m : Measure) : Bool :=
     ((m.fn matches .fsum | .avg) ||
       (m.fn matches .var _ _) && (statsProvedOn (statGroup m) es).contains engine) &&
-        engineDesc.zeroOn es engine cat A F T r m.arg
+        exactOn r m.arg
 
 /-! What the engines' own values keep over `SUM(x)`, `AVG(x)`, `VAR_POP(x)` and `COUNT(*)` per
 group (columns 1 to 4), for `x` in `[0, 0.1]` (#5205). -/
@@ -1022,6 +1027,15 @@ private def positive (e : Expr) (rows : Option Nat := none) : Bool :=
       (.project (.read "t") [.bin .fdiv e (.lit (.float (FloatCode.ofFloat 3)))])).getLastD false)
   owns (.field 0) == [true, false, true] &&
     owns (.un (.bbox "entropy") (.field 0)) == [false, false, false]
+-- Nor is the sum of a black box, or of a decimal cast to a double, a measure's own by proof.
+#guard letI := Boxes.Ambient.none
+  let x : AVal := { int := some ⟨some 0, some FloatCode.one⟩, nk := some .float }
+  let sums (e : Expr) := builtinEngines.map fun ep =>
+    ownCols builtinEngines ep.name (fun _ => ⟨1, []⟩) (fun _ => [x]) (fun _ => []) WindowKeys.none
+      (.aggregate (.read "t") [] [{ fn := .fsum, arg := e }])
+  sums (.field 0) == [[true], [true], [true]] &&
+    sums (.un (.bbox "entropy") (.field 0)) == [[false], [false], [false]] &&
+    sums (.un (.dtof 2) (.field 0)) == [[false], [false], [false]]
 -- A quotient under the `CASE` that keeps its divisor from `0`, also inside another call, where
 -- Polars may divide by the reciprocal; and a lifted mean, which carries a mark (D52).
 private def perCount (f : Expr → Expr := id) : Expr :=
