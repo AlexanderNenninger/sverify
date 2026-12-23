@@ -1487,6 +1487,9 @@ class IncrementalView:
         still gives them (`_lost_at`)."""
         self._differing: pa.Table | None = None
         """The rows by which they differ, once compared (`_unlike`)."""
+        self._returned: pa.Table | None = None
+        """The values of a `DISTINCT` that were stored and no longer given when
+        a batch inserted them again (`_refuse_lost_groups`)."""
         self.differs: str | None = None
         """That they differ where no batch can be refused for it, until a
         refresh report has said so (`_refuse_lost_joined`)."""
@@ -1968,10 +1971,36 @@ class IncrementalView:
         if self._lost_from is None:
             return None
         if self._differing is None:
-            by_group = self.linear is not None and self.groups is not None
-            want = self._finished_from(self.groups) if by_group else self._result_on({})
-            self._differing = self._difference(want, self.state)
-        return self._differing if self._differing.num_rows else None
+            self._differing = self._difference(self._finished_on({}), self.state)
+        rows = self._differing
+        if self._returned is not None:
+            rows = pa.concat_tables([rows, self._returned])
+        return rows if rows.num_rows else None
+
+    def _refuse_lost_groups(self, before: pa.Table, old: pa.Table, contrib: pa.Table) -> None:
+        """`_refuse_lost` for a view with a state per group: of the groups a
+        batch touches, `before` is the state, `old` the stored rows and
+        `contrib` what the batch adds, so no other group is computed.
+
+        Inserting a value that a `DISTINCT` stores leaves the sink as it is, and
+        right, so only a delete of it is refused, then and later (ruling 533,
+        amendment A)."""
+        spec = self.linear
+        assert spec is not None
+        if self._lost_from is None:
+            return
+        rows = self._difference(self._finished(before, self.schema), old)
+        if spec.what != "distinct":
+            self._refuse_rows(rows)
+            return
+        returned = negative(rows)
+        if self._returned is not None:
+            returned = pa.concat_tables([self._returned, returned])
+        weight = contrib.column(_linear.COUNT)
+        gone = contrib.filter(_call("less", weight, pa.scalar(0))).select(spec.keys)
+        lost = by_keys(returned, spec.columns, gone)
+        self._refuse_rows(pa.concat_tables([positive(rows), lost]))
+        self._returned = returned
 
     def _refuse_lost(
         self,
@@ -1979,20 +2008,16 @@ class IncrementalView:
         keys: pa.Table | None = None,
         *,
         times: tuple[str, Any, Any] | None = None,
-        only_given: bool = False,
     ) -> None:
         """Refuse a change that is computed from rows of which the view no
         longer gives the stored result: a source no longer returns what they
         came from, and what is left would be written over them (#5369, ruling
         533). The change touches the rows whose `columns` equal a row of
         `keys`, all without them, and of those only the ones whose `times`
-        column lies between two values. With `only_given`, a row that is
-        stored and no longer given refuses nothing."""
+        column lies between two values."""
         rows = self._unlike()
         if rows is None:
             return
-        if only_given:
-            rows = positive(rows)
         if keys is not None:
             assert columns is not None
             rows = by_keys(rows, columns, keys)
@@ -2005,6 +2030,11 @@ class IncrementalView:
                 _call("less_equal", c, pa.scalar(hi, c.type)),
             )
             rows = rows.filter(_call("coalesce", inside, pa.scalar(False)))
+        self._refuse_rows(rows)
+
+    def _refuse_rows(self, rows: pa.Table) -> None:
+        """Refuse a change that touches the stored rows `rows`, which differ
+        from what the view gives (`_difference`), if there are any."""
         if not rows.num_rows:
             return
         stored = rows_of(positive(negated(rows)))
@@ -2634,15 +2664,18 @@ class IncrementalView:
 
     def _finished_from(self, groups: State) -> pa.Table:
         """The view's rows, finished from its whole state per group."""
-        spec = self.linear
-        assert spec is not None
         # The schema the engine gives the view, from a run on no rows.
         empty = {t: self.con.schema(t).empty_table() for t in self.tables}
         schema = self._result_on(empty).schema
-        state = f"{self.name}$state"
-        # Every group's `__s` finished from its limbs: the first build
-        # touches all of them.
         rows = rows_of(self.store.consolidated(arrow_of(groups))).cast(self._group_schema)
+        return self._finished(rows, schema)
+
+    def _finished(self, rows: pa.Table, schema: pa.Schema) -> pa.Table:
+        """The view's rows of the groups whose state is `rows`. Each `__s` is
+        finished from its limbs."""
+        spec = self.linear
+        assert spec is not None
+        state = f"{self.name}$state"
         put_table(
             self.con,
             state,
@@ -2742,16 +2775,9 @@ class IncrementalView:
             # expiry deletes only their rows (`Retention.expiry_sound`).
             contrib = self._kept_groups(contrib)
             keys = contrib.select(spec.keys)
-            if spec.what == "distinct":
-                # Inserting a value that is stored leaves the sink as it is,
-                # and right, so only a delete of it is refused.
-                weight = contrib.column(_linear.COUNT)
-                gone = contrib.filter(_call("less", weight, pa.scalar(0))).select(spec.keys)
-                self._refuse_lost(spec.columns, gone)
-                self._refuse_lost(spec.columns, keys, only_given=True)
-            else:
-                self._refuse_lost(spec.columns, keys)
+            old = arrow_of(self.store.with_keys(self.state, spec.columns, keys))
             before = self._groups_of(full, keys)
+            self._refuse_lost_groups(before, old, contrib)
             put_table(con, tables["old"], before)
             put_table(con, tables["contrib"], contrib)
             with _sums_checked(spec):
@@ -2787,7 +2813,6 @@ class IncrementalView:
             for t in tables.values():
                 con.drop(t)
         out = self._kept(out.rename_columns(self.schema.names).cast(self.schema))
-        old = arrow_of(self.store.with_keys(self.state, spec.columns, keys))
         change = self._merge(weighted(out, 1), self.store.negated(self._kept(old)))
         live = _call("not_equal", new.column(_linear.COUNT), pa.scalar(0))
         if spec.exact:
