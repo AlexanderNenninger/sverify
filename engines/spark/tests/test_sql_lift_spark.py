@@ -1567,6 +1567,14 @@ def test_temporal_columns_are_sparks(spark, column: str, query: str) -> None:
         "SELECT d < n AS r FROM t",
         "SELECT n = z AS r FROM t",
         "SELECT d < '2024-01-01' AS r FROM t",
+        "SELECT d = '2024-02-29' AS r FROM t",
+        "SELECT '2024-02-29' <=> d AS r FROM t",
+        "SELECT n IN ('2024-03-10 02:30:00') AS r FROM t",
+        "SELECT d BETWEEN '2024-01-01' AND d AS r FROM t",
+        "SELECT coalesce(d, '2024-02-29') AS r FROM t",
+        "SELECT CASE WHEN id > 3 THEN z ELSE '2024-02-29' END AS r FROM t",
+        "SELECT d FROM t UNION ALL SELECT '2024-02-29' FROM t",
+        "SELECT t.id FROM t JOIN (SELECT '2024-02-29' AS d) u USING (d)",
         "SELECT coalesce(d, n) AS r FROM t",
         "SELECT d FROM t UNION ALL SELECT n FROM t",
         "SELECT d + 1 AS r FROM t",
@@ -1581,6 +1589,13 @@ def test_temporal_values_beside_another_type_are_refused(query: str) -> None:
     schema = ibis.Schema.from_pyarrow(_temporal_table().schema)
     with pytest.raises(Unsupported):
         lift_spark(query, {"t": schema})
+
+
+@pytest.mark.parametrize("bounds", ["b BETWEEN 'a' AND 'b'", "p BETWEEN false AND true"])
+def test_between_waits_for_an_order_as_a_comparison_does(bounds: str) -> None:
+    """No fact states Spark's order of strings (#2629) or booleans."""
+    with pytest.raises(Unsupported, match="an order Spark SQL is not read with yet"):
+        lift_spark(f"SELECT {bounds} AS r FROM t", SCHEMAS)
 
 
 @pytest.mark.parametrize("name", ["row_number", "rank", "dense_rank", "ntile"])
@@ -1791,6 +1806,9 @@ def test_a_join_key_the_sides_spell_differently_is_refused(join) -> None:
         ("SELECT 1E309 AS r", "past the range of a DOUBLE"),
         ("SELECT 1234567890123456789012345678901234567890.0 AS r", "more than 38 digits"),
         ("SELECT a FROM t WHERE a IN ()", "IN \\(\\) with no values"),
+        ("SELECT a BETWEEN ASYMMETRIC 1 AND 3 AS r FROM t", "BETWEEN ASYMMETRIC"),
+        ("SELECT a BETWEEN 1 AND 2 IS NULL AS r FROM t", "a predicate on another"),
+        ("SELECT a IS NULL IN (true) AS r FROM t", "a predicate on another"),
         ("WITH r1 AS (SELECT * FROM r2), r2 AS (SELECT 1 AS x) SELECT 2 AS y", "defines after it"),
         ("SELECT * FROM u GROUP BY k, v, 1", "grouped by a position"),
         ("SELECT a AS l, l + 1 AS m FROM t GROUP BY a, m", "reads another alias"),

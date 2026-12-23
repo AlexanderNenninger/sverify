@@ -705,6 +705,10 @@ def _check_spark_rejects(tree: Any) -> Any:
     rule reads (#4667):
 
     - `IN ()` with no values (INVALID_SQL_SYNTAX.EMPTY_IN_PREDICATE);
+    - `BETWEEN ASYMMETRIC`, and a predicate on another without parentheses,
+      `a IN (1) IS NULL` (PARSE_SYNTAX_ERROR). SQLGlot puts parentheses of its
+      own around a negated one, `a NOT IN (1) IS NULL`, and one before `=`,
+      which are read;
     - a CTE that reads a CTE defined after it in the same WITH
       (TABLE_OR_VIEW_NOT_FOUND: Spark binds every CTE, read or not), unless
       an input table has that name, which the CTE then reads;
@@ -728,6 +732,20 @@ def _check_spark_rejects(tree: Any) -> Any:
                 "IN () with no values, which Spark rejects",
                 hint="write at least one value, or drop the predicate",
                 construct="IN",
+            )
+    for node in tree.find_all(sge.Is, sge.In, sge.Between):
+        if isinstance(node, sge.Between) and node.args.get("symmetric") is False:
+            raise SqlUnsupported(
+                "BETWEEN ASYMMETRIC, which Spark rejects",
+                hint="drop ASYMMETRIC: BETWEEN means the same",
+                construct="BETWEEN",
+            )
+        if type(node.this).__name__ in LOOSE:
+            raise SqlUnsupported(
+                f"{node.sql(dialect='spark')}: a predicate on another without parentheses, "
+                "which Spark rejects",
+                hint="write the inner predicate in parentheses",
+                construct="PREDICATE",
             )
     for with_ in tree.find_all(sge.With):
         names = [c.alias.lower() for c in with_.expressions]
@@ -1006,7 +1024,8 @@ def values(construct: str, operands: Sequence[Any], result: Any) -> bool:
     if any(t.is_float64() for t in types):
         return construct in DOUBLES
     if any(t.is_date() or t.is_timestamp() for t in types):
-        return construct in TEMPORAL
+        # Spark converts a string beside one, which waits for a fact.
+        return construct in TEMPORAL and not any(t.is_string() for t in types)
     return _plain(result)
 
 
