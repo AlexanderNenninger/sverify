@@ -14,7 +14,7 @@ An engine adds doubles in an order of its own, so a `SUM`, an `AVG` or a statist
 - A difference computed from the value under a proved sign: `0.1 - avg_x >= 0` ([#5205](https://github.com/AlexanderNenninger/sverify/issues/5205)).
 - With `reproducible=` or a sink's default: a ranking, limit or grouping on the value ([#5201](https://github.com/AlexanderNenninger/sverify/issues/5201)). The verdict was right, but two runs could return different rows.
 
-The first two cases hold for a plan verified under the portable semantics, `semantics="polars"` and `semantics="spark"` included. A plan verified under `semantics="duckdb"` still runs on DuckDB, by a verdict about DuckDB's own values. A postcondition that the rounding can change is not proved there, and a run with `reproducible=`, or a sink, is refused.
+The first four cases hold for a plan verified under the portable semantics, `semantics="polars"` and `semantics="spark"` included. A plan verified under `semantics="duckdb"` still runs on DuckDB, by a verdict about DuckDB's own values. A postcondition that the rounding can change is not proved there, and a run with `reproducible=`, or a sink, is refused.
 
 To keep such a plan, decide on an exact value: sum decimals or integers, for example `_.amount.cast("decimal(18, 2)").sum()`, or store the aggregate in a node of its own and rank or filter what it stored.
 
