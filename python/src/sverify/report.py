@@ -33,7 +33,7 @@ import pyarrow as pa
 import pyarrow.compute as pc
 from ibis.common.deferred import Deferred
 
-from sverify import _context, _decimals, _duckdb, _engines, _hooks
+from sverify import _context, _decimals, _duckdb, _engines, _hooks, _reply
 from sverify import observation as _observation
 from sverify._checker import decode_double, run_checker
 from sverify._dialect import DialectDifference
@@ -168,20 +168,24 @@ class Meaning:
     (`verify(semantics="polars")`). The proof under the portable semantics
     carries over where every option the plan reads is within it on that
     engine, or is one where the engine's value never matters for this plan
-    (`bases`). Under `semantics="polars"` or `"spark"` the report's other
-    verdicts, and every run, rest on the portable route. Under
-    `semantics="duckdb"` this is the report's verdict, the one its native run
-    on DuckDB cites, and the portable route's is shown beside it
+    (`bases`). So `verdict` says whether the whole plan means under the engine
+    what it means under the portable semantics, and one option without a
+    reason (`open`) makes it UNPROVED, also where every postcondition keeps
+    its proof. No run cites it: under `semantics="polars"` or `"spark"` every
+    run rests on the portable route, and under `semantics="duckdb"` a native
+    run cites `Report.verdict`, which judges each postcondition under DuckDB's
+    profile by the options that reach it. A rank by a sum of doubles, with no
+    postcondition, is proved there and UNPROVED here
     ([engine profiles](https://github.com/AlexanderNenninger/sverify/blob/main/docs/engine-profiles.md))."""
 
     semantics: str
     """The engine whose profile the plan's meaning is under."""
     verdict: Verdict
-    """The verdict under that profile, as `Report.verdict` gives the report's:
-    PROVED where every postcondition holds on every result the profile
-    allows; PROVED_WITH_CHECKS where that rests on the issues the report
-    assumes (`Report.assumed`), which the job checks on the data before it
-    uses the result; UNPROVED otherwise (#4949)."""
+    """The verdict under that profile: PROVED where no option is `open` and
+    every postcondition holds on every result the profile allows;
+    PROVED_WITH_CHECKS where that rests on the issues the report assumes
+    (`Report.assumed`), which the job checks on the data before it uses the
+    result; UNPROVED otherwise (#4949)."""
     bases: dict[str, str]
     """Each option where the profile allows more than the portable semantics, and why
     it does not change the verdict: `"unreached: issue"` (the plan raises
@@ -194,7 +198,7 @@ class Meaning:
     `Verdict.PROVED_WITH_CHECKS`)."""
     open: tuple[str, ...]
     """The options where the profile allows more and no reason applies: each
-    leaves the postconditions unproved under the profile."""
+    leaves the postconditions it can reach unproved under the profile."""
     _any_value: tuple[str, ...] = field(default=(), repr=False)
     """The open options whose every call is any value under the profile (ruling 295 W)."""
     _any_value_label: str = field(default="", repr=False)
@@ -488,6 +492,11 @@ def _rows_open(target: str) -> bool:
 
     runner = profiles.find(target)
     return runner is not None and _engines.rows(runner) == "multiset"
+
+
+def _margin_label(check: Mapping[str, Any]) -> str:
+    """What a margin check decides, in words, on one line whatever its column is called."""
+    return " ".join(check["label"].split())
 
 
 def _assumption(issue: Issue) -> str:
@@ -1292,7 +1301,11 @@ class Report:
 
         Returns:
             One SQL query, reading the plan's tables by the names it was
-            verified with.
+            verified with. It starts with a comment for each condition that
+            `run` checks on the data before the plan and that this SQL leaves
+            to you: a `HAVING` on a `SUM` or `AVG` of doubles keeps the
+            proved rows only where no group lies within its bound of the
+            threshold (`docs/float-bounds.md`).
 
         Raises:
             ValueError: The report has no plan (it was not made by
@@ -1333,7 +1346,7 @@ class Report:
         plan = self._plan_to_run(kind, checked=optimize, engine="to_sql", runs_on=d.name)
         # The checker wrote the plan with its sorts stated. A dialect that
         # refuses the rewrite refuses this call: it asked for the rewrite.
-        sql = self._write(plan, d, finite, stated=True)
+        sql = self._write(plan, d, finite, stated=True, checks=self._margin_checks)
         reads = self._rewrite_reads() if plan != written_plan(internal) else []
         if not reads:
             return sql
@@ -1342,25 +1355,44 @@ class Report:
         head = ["-- sverify rewrote this query; it gives the plan's rows on data that meets:"]
         return "\n".join([*head, *(f"--   {r}" for r in reads), sql])
 
-    def _written(self, plan: str, dialect: Any, *, stated: bool) -> str:
+    def _written(
+        self, plan: str, dialect: Any, *, stated: bool, checks: Sequence[Mapping[str, Any]]
+    ) -> str:
         """`plan`, this report's plan or one that runs it (a node's), as SQL
         in `dialect` by the report's route: the engine's own doubles where
         the route keeps them (`finite`), windows without a row-order
         tiebreak where the report is tie-free, and the context bound where
         the plan reads it. A dialect that takes the engine plan gets the
         shims where its table opens one (#2902); `stated`: the plan states
-        its sorts."""
+        its sorts; `checks`: the margin checks of `plan`."""
         d, finite, _ = self._sql_route(dialect)
-        return self._write(plan, d, finite, stated=stated)
+        return self._write(plan, d, finite, stated=stated, checks=checks)
 
-    def _write(self, plan: str, d: Any, finite: Finite, *, stated: bool) -> str:
+    def _write(
+        self,
+        plan: str,
+        d: Any,
+        finite: Finite,
+        *,
+        stated: bool,
+        checks: Sequence[Mapping[str, Any]],
+    ) -> str:
         """`plan` as SQL in the dialect `d` on a route `_sql_route` chose."""
         from sverify.engine import write_sql
 
         sql = write_sql(
             plan, d, stated=stated, deterministic=self._tie_free, finite=finite, rows=self._rows
         )
-        return self._bind_context(sql, d) if self._context is not None else sql
+        sql = self._bind_context(sql, d) if self._context is not None else sql
+        # Nothing checks the data this SQL runs on, so it says what `run` would check (#5208).
+        notes = []
+        for c in checks:
+            on = ", ".join(_engines.title(e) for e in sorted(c["engines"]))
+            notes.append(
+                f"-- the proof holds where {_margin_label(c)}; this query doesn't check it "
+                f"(report.run and node.refresh do, on {on})"
+            )
+        return "\n".join([*notes, sql])
 
     def _bind_context(self, sql: str, d: Any) -> str:
         """`sql`, which reads the context source `sverify_context` (D80), with
@@ -1558,7 +1590,15 @@ class Report:
 
     def _open_margin_checks(self, target: str) -> list[tuple[dict[str, Any], list[str]]]:
         """The margin checks that run on `target` with open choices below their
-        sums (`open_choices`), each with them; none for a deterministic report."""
+        sums (`open_choices`), each with them; none for a deterministic report.
+
+        That holds under an engine's own verdict too, though the flag is the
+        portable semantics' (ruling 521 W1). A check's outcome backs two
+        things there: a statement about the portable rows, which that verdict
+        doesn't make, and the answer that a rerun gives the same rows. The
+        second needs every row decision exact on the engine (`_rows_exact`).
+        Where they are, the engine's rows are the portable ones and the flag
+        speaks for them; where not, the rerun check refuses."""
         from sverify.sql import parse_plan
         from sverify.sql.core import open_choices
 
@@ -1717,7 +1757,7 @@ class Report:
             exact = self._run_exact_lowering
         else:
             exact = self._exact_lowering
-        return bool(exact) and exact.get(engine, True)
+        return _reply.is_yes(exact, engine)
 
     def _with_plan(
         self,
@@ -2670,6 +2710,14 @@ class Report:
         gives the report's one result, so a check that passes on one such choice
         backs the run's (ruling 480, amendment B).
 
+        Both speak of the portable semantics, and this gate reads them under an
+        engine's own verdict too: the one exception to ruling 375 S5 (ruling
+        521 W2). Where a filter, key or sort reads a double that the engine's
+        profile leaves open, the check and the run may decide it differently.
+        A value the run reads is backed by the run's own guard, which raises.
+        What is left is an assumed issue in a value nothing reads, on rows the
+        run takes and the check did not.
+
         Otherwise the walk (`open_choices`) words them, and tells a window whose
         value is only a value, which warns, from a choice that changes a site's
         rows, which refuses (ruling 463, amendment A). The checker judges the
@@ -2765,15 +2813,6 @@ class Report:
             return Verdict.UNPROVED
         return Verdict.PROVED_WITH_CHECKS if self.assumed else Verdict.PROVED
 
-    @property
-    def _reference_only(self) -> bool:
-        """The verdict is an engine's own (`semantics="duckdb"`) and its
-        profile leaves open an option no basis absorbs: what the portable profile's
-        evaluation fills in (determinism, the output's facts) speaks for the
-        portable semantics alone, and no run reads it (ruling 375 S5)."""
-        m = self.meaning
-        return m is not None and m._portable is not None and m.verdict == Verdict.UNPROVED
-
     @staticmethod
     def _holds(c: Postcondition) -> bool:
         """Whether postcondition `c` is a guarantee: proved, and not resting
@@ -2806,9 +2845,10 @@ class Report:
     @property
     def _own_open(self) -> tuple[str, ...]:
         """Under an engine's own verdict, the options its profile leaves open
-        (`Meaning.open`): the report's determinism is the portable profile's, and a
-        native run reads it only where none is open (ruling 375 S5). Empty
-        under the portable profile's verdict."""
+        (`Meaning.open`). What the portable profile's evaluation fills in (the
+        determinism, the output's facts) then speaks for the portable semantics
+        alone, and no run reads it (ruling 375 S5). Empty under the portable
+        profile's verdict."""
         if self._profile in (None, "reference") or self.meaning is None:
             return ()
         return self.meaning.open
@@ -3177,7 +3217,7 @@ class Report:
         if self.facts or self.rows is not None:
             # Under an engine's own verdict with an option open, the facts are the
             # reference's evaluation's (ruling 375 S5).
-            under = " under the portable semantics" if self._reference_only else ""
+            under = " under the portable semantics" if self._own_open else ""
             lines.append(f"Known about the output{under}:")
             if self.rows is not None:
                 lines.append(f"  {self._rows_line()}")
@@ -3229,9 +3269,9 @@ class Report:
         * `guarantees`: what every output row (or the output) meets, proved;
         * `checks`: what each run checks on the data before it writes (the
           preconditions on the sources, postconditions checked on the output,
-          sums assumed to fit). With `sources`, only the preconditions on
-          those tables: the others follow from what the transforms feeding
-          them guarantee;
+          thresholds on sums of doubles, sums assumed to fit). With
+          `sources`, only the preconditions on those tables: the others follow
+          from what the transforms feeding them guarantee;
         * `not_proved`: what is not proved, and the runtime errors it may raise.
         """
         from sverify._user_text import plain
@@ -3252,6 +3292,7 @@ class Report:
                 if c not in needed.get(table, ())
             ]
         checks += [f"output: {plain(c.label)}" for c in self.ensures if c.checked]
+        checks += [f"before it runs: {_margin_label(c)}" for c in self._margin_checks]
         checks += [f"while it runs: {i.assumption}" for i in self.assumed]
         not_proved = [head for head, _ in self._not_proved()]
         return {"guarantees": guarantees, "checks": checks, "not_proved": not_proved}
@@ -3313,7 +3354,7 @@ class Report:
                 lines.append(f"  {w}")
         lines += [f"assumes: {i.assumption}" for i in self._assumed()]
         lines += self._trusts_lines()
-        lines += [f"checks at run time: {c['label']}" for c in self._margin_checks]
+        lines += [f"checks at run time: {_margin_label(c)}" for c in self._margin_checks]
         for i in self.errors:
             lines.append(f"may fail: {i.message}")
             if i.hint:
@@ -3331,7 +3372,7 @@ class Report:
             lines += [f"  reads {line}" for line in r.read_lines()]
             lines += [f"  {w}" for w in r.warnings if w.startswith(_GUARD_FREE_RUN)]
         if self.facts or self.rows is not None:
-            under = " under the portable semantics" if self._reference_only else ""
+            under = " under the portable semantics" if self._own_open else ""
             lines.append(f"known about the output{under}:")
             if self.rows is not None:
                 lines.append(f"  {self._rows_line()}")
@@ -3388,6 +3429,8 @@ class Report:
             note += [f"> ℹ️ {PARAMS_NOTE}: {', '.join(self._params)}", ""]
         if inferred:
             note += [f"> ℹ️ assumed (inferred): {', '.join(inferred)}", ""]
+        for c in self._margin_checks:
+            note += [f"> ℹ️ checked before each run: {_margin_label(c)}", ""]
         note += [f"> semantics: {self.semantics}", ""]
         return "\n".join(
             [

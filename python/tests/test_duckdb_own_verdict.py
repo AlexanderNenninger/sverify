@@ -260,6 +260,27 @@ def test_an_open_option_leaves_the_native_run_undetermined():
     assert not routes.choose(back, "duckdb", route="native").deterministic
 
 
+def test_a_limit_by_a_double_sum_is_open_on_duckdb_and_its_rows_are_not_exact():
+    """Ruling 521 W5: the portable semantics fixes which group has the smallest sum, so the
+    flag is true; DuckDB's profile leaves the order of additions open, and the checker says
+    that DuckDB's rows may differ. Two gates of a run rest on that (`_open_margin_checks`,
+    `_assumed_choices`)."""
+    import ibis
+
+    t = ibis.table({"g": "!int64", "x": "!float64", "n": "!int64"}, name="t")
+    least = t.group_by("g").aggregate(s=t.x.sum()).order_by(["s", "g"]).limit(1)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        duck = sv.verify(
+            t.semi_join(least, "g").aggregate(m=t.n.sum()),
+            requires={"t": [ibis._.x.between(-10, 10)]},
+            semantics="duckdb",
+            counterexamples=0,
+        )
+    assert duck.deterministic and "sum_order" in duck._own_open
+    assert duck._rows_exact is not None and duck._rows_exact["duckdb"] is False
+
+
 def test_a_raise_duckdbs_profile_adds_is_an_error():
     """Where DuckDB's profile allows a raise the reference's does not, with no
     basis, the report lists it as an error (ruling 378 R1): `MIN % -1` raises

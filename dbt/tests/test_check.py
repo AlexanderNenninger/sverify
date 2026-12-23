@@ -1315,6 +1315,8 @@ def test_an_avg_range_is_checked_by_dbt(shop: Path, tmp_path: Path) -> None:
     res = sverify_dbt.check(root, counterexamples=0)
     assert statuses(res["means"]) == {"dbt_utils.accepted_range(a)": "not_proved"}
     assert res["means"].tests[0].reason == "profile_open"
+    # DuckDB's order of additions is open, so two runs may give two means (#5203).
+    assert not res["means"].deterministic
     assert res.skippable == []
 
 
@@ -1631,6 +1633,7 @@ def test_a_verdict_under_another_profile_is_open() -> None:
     from sverify_dbt.check import _Checker
 
     me = cast(Any, SimpleNamespace(engine=SimpleNamespace(semantics="spark", title="Spark")))
+    me._profile_open = lambda r: _Checker._profile_open(me, r)
 
     def report(meaning: Any) -> Any:
         return SimpleNamespace(semantics="portable", meaning=meaning)
@@ -1643,8 +1646,47 @@ def test_a_verdict_under_another_profile_is_open() -> None:
         )
     opened = SimpleNamespace(semantics="spark", open=("sum_order",))
     assert "(sum_order)" in (_Checker._engine_open(me, report(opened)) or "")
+    # What `deterministic` asks too: only a verdict under this profile with nothing open (#5203).
+    opens = [_Checker._profile_open(me, report(m)) for m in (spark, None, opened)]
+    assert opens == [(), None, ("sum_order",)]
     me.engine.semantics = "duckdb"
     assert _Checker._engine_open(me, SimpleNamespace(semantics="duckdb", meaning=None)) is None
+
+
+def test_a_model_is_deterministic_only_by_a_verdict_under_its_engines_profile() -> None:
+    """The portable flag alone says nothing of a native run: no verdict under the adapter's
+    engine, or one that leaves an option open, makes the field false (#5203)."""
+    from types import SimpleNamespace
+    from typing import Any, cast
+
+    from sverify_dbt.check import _Checker
+    from sverify_dbt.result import ModelResult
+
+    me = cast(Any, _Checker.__new__(_Checker))
+    me.engine = SimpleNamespace(semantics="spark", title="Spark")
+
+    def deterministic(meaning: Any, portable: bool = True) -> bool:
+        report = SimpleNamespace(
+            semantics="spark",
+            meaning=meaning,
+            deterministic=portable,
+            ensures=[],
+            needs=[],
+            errors=[],
+            assumed=[],
+        )
+        res = ModelResult(name="m", unique_id="model.p.m", path=None, ref="ref('m')")
+        me._read(report, cast(Any, SimpleNamespace(contract=False)), res, [])
+        return res.deterministic
+
+    closed = SimpleNamespace(semantics="spark", open=())
+    assert deterministic(closed) and not deterministic(closed, portable=False)
+    for meaning in (
+        None,
+        SimpleNamespace(semantics="polars", open=()),
+        SimpleNamespace(semantics="spark", open=("sum_order",)),
+    ):
+        assert not deterministic(meaning)
 
 
 def test_a_python_model_is_refused_and_its_tests_left_to_dbt(make_project) -> None:
