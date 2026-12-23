@@ -413,7 +413,7 @@ argument inside by a margin, for example `ibis.greatest(0.1 - mean, 0.0).sqrt()`
 from exact values such as decimals. 0.11 proved such plans, and DuckDB
 could return NaN and Polars NULL ([#5204](https://github.com/AlexanderNenninger/sverify/issues/5204)).
 Under `semantics="duckdb"` such a plan is not refused, and its run on DuckDB can stop with a
-domain error.
+domain error or a division by zero.
 
 An operation that may overflow on the engine alone is refused as well, which concerns only
 values close to the largest double, about 1.8e308. State a tighter bound on the column in
