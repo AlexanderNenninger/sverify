@@ -277,7 +277,7 @@ inductive StdModel.PRRun (M : StdModel) : List (ℝ × ℝ) → PState → Prop
 
 /-- One value's Welford state is `(1, x, 0)`. -/
 theorem StdModel.wState_one {x : ℝ} (hx : M.fl x = x) : M.wState [x] = (1, x, 0) := by
-  simp [StdModel.wState, StdModel.wStep, hx, M.zero]
+  simp [StdModel.wState, StdModel.wStep, StdModel.wStepBy, hx, M.zero]
 
 /-- **A `PearsonState` is the variance's on each side and the covariance's**:
 for values that are doubles, its sides are states of `PRun` and its

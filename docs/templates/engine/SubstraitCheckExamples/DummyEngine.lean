@@ -120,6 +120,6 @@ def has (j : Json) (path : List String) : Bool :=
 -- `dummy` takes Spark's rows, and Spark's statistics are tested, not proved (#5240), so it is
 -- no engine whose statistics a theorem bounds.
 #guard Epsilon.statsProvedOn "agg.var" engines == ["duckdb", "polars"]
-#guard Epsilon.statsProvedOn "agg.stat" engines == ["polars"]
+#guard Epsilon.statsProvedOn "agg.stat" engines == ["duckdb", "polars"]
 
 end Substrait.DummyEngine

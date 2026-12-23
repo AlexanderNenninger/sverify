@@ -630,6 +630,12 @@ Bounds that scale with the spread are proved for three of the algorithms:
   ([`MergeRel.lean`](../float-bounds/FloatBounds/MergeRel.lean),
   `chanVar_rel`): `|Ŝ − S| ≤ 148 n u √(Q' S) + 3961 n² u² Q' + 793 n u · tiny`.
   DuckDB's merge computes the mean with a fused multiply-add (`dmean_spec`).
+  Where a product feeds a sum in one expression, DuckDB's source leaves it to the compiler to
+  round the product first or to fuse the two. The probed wheels fuse it in the covariance's
+  update and not in the variance's. The theorems hold for either, chosen anew at each step: such
+  a product is any value between the exact one and the rounded one (`StdModel.TermRound`), at the
+  update of both states and at the two products of a covariance's merged mean
+  (`StdModel.Computes`, `StdModel.VComputes`).
   A merge of `a` and `b` values adds `2 min(a, b)` to a weight that stays
   below `2 n (⌈log₂ n⌉ + 1)` (`Lw_merge`). The constants take
   `⌈log₂ n⌉ ≤ 32`.
@@ -660,7 +666,7 @@ Welford's update with Chan's merge in any tree, as DuckDB computes them:
 
 | Theorem | Property |
 |---|---|
-| `vEval_nonneg` | the co-moment is `≥ 0` |
+| `VComputes.nonneg` | the co-moment is `≥ 0` |
 | `core_var_chan` | `VAR_*` is `≥ 0` and within `varTol` (`STDDEV_*` follows by `core_stddev`) |
 | `core_cov_chan` | `COVAR_*` is within `covTol` |
 | `corr_duck_le`, `core_corr_chan` | DuckDB's `CORR`, `COVAR_POP / (STDDEV_POP_x · STDDEV_POP_y)` from three states, is at most `1 + 3E/L + 8u` |
@@ -668,21 +674,15 @@ Welford's update with Chan's merge in any tree, as DuckDB computes them:
 | `epsilon_stddev_cr` | `"abs"` of a `STDDEV_*` against the portable semantics: `√τ + u (√V + √τ) + 2u · tiny + u √V`, `τ = varTol`, `V = S / d` |
 | `epsilon_cov_cr` | `"abs"` of a `COVAR_*` against the portable semantics: `covTol + u · abs(C / d)` |
 
-`vEval_nonneg` needs two facts of IEEE rounding beyond the standard model.
+`VComputes.nonneg` needs two facts of IEEE rounding beyond the standard model.
 Rounding is monotone (`StdModel.Mono`), and doubles are multiples of
 `2⁻¹⁰⁷⁴` that round relatively (`Grid`). With them, Welford's new mean lies
 between the old one and the value. So the two differences that Welford's
-update multiplies have one sign. DuckDB's `stat_algo` row for `VAR_*` and
-`STDDEV_*` cites `core_var_chan` ([realizability](realizability.md)).
+update multiplies have one sign. DuckDB's `stat_algo` rows are proved by them: `core_cov_chan`
+and `core_corr_chan` for `COVAR_*` and `CORR`, `core_var_chan` for `VAR_*` and `STDDEV_*`
+([realizability](realizability.md)).
 
-DuckDB's `COVAR_*` and `CORR` rows are tested, not proved
-([#5236](https://github.com/AlexanderNenninger/sverify/issues/5236)). The proofs
-are about an update that rounds the product and then the sum, and DuckDB 2.0.1
-rounds the covariance update once ([duckdb-covar](../engines/duckdb/facts/duckdb-covar.json)).
-No wrong result is known. The rows return to proved with the theorem about the
-step with one rounding.
-
-Spark's rows are tested too ([#5240](https://github.com/AlexanderNenninger/sverify/issues/5240)).
+Spark's rows are tested, not proved ([#5240](https://github.com/AlexanderNenninger/sverify/issues/5240)).
 Its variance update is `m2 += delta * (delta - deltaN)`, which matches the model's step
 `d * (z - m')` in 28 of 300 random groups, and the merge of its partitions is not one the
 theorem is about.
