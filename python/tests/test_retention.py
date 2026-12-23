@@ -961,16 +961,18 @@ def test_a_job_resumes_past_an_outside_commit_that_changes_no_row(tmp_path, chan
     """#4595's check doesn't stop maintenance by another writer."""
     out = str(tmp_path / "rollup")
     rows, version = _expired_sink(out)
+    src = StaticSource(rows, name="samples", version=version)
+    src.apply(Changes(inserts=samples([("a", 300, 1)])))
+    _hourly_job(src, out).refresh()  # a second file
     table = DeltaTable(out)
     if change == "optimize":
         assert table.optimize.compact()["numFilesRemoved"] > 1
     else:
         table.alter.set_table_properties({"delta.logRetentionDuration": "interval 40 days"})
     held = sorted(map(str, DeltaSource(out).snapshot().table.to_pylist()))
-    src = StaticSource(rows, name="samples", version=version)
     node = _hourly_job(src, out)
     assert str(node.refresh().nodes[-1].started).startswith("resumed from")
-    src.apply(Changes(inserts=samples([("a", 300, 1)])))
+    src.apply(Changes(inserts=samples([("a", 360, 1)])))
     node.refresh()
     now = sorted(map(str, DeltaSource(out).snapshot().table.to_pylist()))
     assert set(held) < set(now) and len(now) == len(held) + 1
