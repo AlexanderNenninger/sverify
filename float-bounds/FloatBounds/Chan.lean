@@ -197,9 +197,9 @@ theorem StdModel.VComputes.nonneg (hg : M.Grid) (hmo : M.Mono) {B : ℝ} (hB0 : 
 algorithm meets (`chanVar_rel`, `plVar_rel`, `sparkVar_rel`) and `VAR_*`'s tolerance takes. -/
 def VarNear (xs : List ℝ) (C : ℝ) : Prop :=
   |C - comoment (dupL xs)|
-      ≤ 148 * xs.length * u * √((xs.map fun x => (|x| + tiny) ^ 2).sum * comoment (dupL xs))
-        + 3961 * xs.length ^ 2 * u ^ 2 * (xs.map fun x => (|x| + tiny) ^ 2).sum
-        + 795 * xs.length ^ 2 * u * tiny
+      ≤ 149 * xs.length * u * √((xs.map fun x => (|x| + tiny) ^ 2).sum * comoment (dupL xs))
+        + 3962 * xs.length ^ 2 * u ^ 2 * (xs.map fun x => (|x| + tiny) ^ 2).sum
+        + 796 * xs.length ^ 2 * u * tiny
 
 /-- `c` is a co-moment of the pairs `ps` to first order in the spread, with the leading constant
 `k` (`chanCov_rel`, `plCov_rel`, `sparkCov_rel`). -/
@@ -226,7 +226,16 @@ theorem VarNear.of {xs : List ℝ} {C G : ℝ} (hG : G ≤ 2 * xs.length ^ 2 * u
       ≤ 148 * xs.length * u * √((xs.map fun x => (|x| + tiny) ^ 2).sum * comoment (dupL xs))
         + 3961 * xs.length ^ 2 * u ^ 2 * (xs.map fun x => (|x| + tiny) ^ 2).sum
         + 793 * xs.length * u * tiny + G) : VarNear xs C := by
-  have := underflow_le xs.length hG
+  have h1 := underflow_le xs.length hG
+  have hu := u_pos
+  have ht := tiny_pos
+  have hQ : 0 ≤ (xs.map fun x => (|x| + tiny) ^ 2).sum :=
+    List.sum_nonneg (fun y hy => by obtain ⟨x, -, rfl⟩ := List.mem_map.mp hy; positivity)
+  have p1 : 0 ≤ xs.length * u * √((xs.map fun x => (|x| + tiny) ^ 2).sum * comoment (dupL xs)) := by
+    positivity
+  have p2 : 0 ≤ (xs.length : ℝ) ^ 2 * u ^ 2 * (xs.map fun x => (|x| + tiny) ^ 2).sum := by
+    positivity
+  have p3 : 0 ≤ (xs.length : ℝ) ^ 2 * u * tiny := by positivity
   unfold VarNear; linarith
 
 theorem CovNear.of {k : ℝ} {ps : List (ℝ × ℝ)} {c G : ℝ} (hG : G ≤ 2 * ps.length ^ 2 * u * tiny)
@@ -282,7 +291,7 @@ theorem StdModel.var_of_rel {xs : List ℝ} (hne : xs ≠ []) (hN : xs.length �
     have : √Q * √Q = Q := Real.mul_self_sqrt hQ0
     have := mul_le_mul_of_nonneg_left hsS (Real.sqrt_nonneg Q)
     linarith
-  set E := 148 * n * u * R + 3961 * n ^ 2 * u ^ 2 * Q + 795 * n ^ 2 * u * tiny with hE_def
+  set E := 149 * n * u * R + 3962 * n ^ 2 * u ^ 2 * Q + 796 * n ^ 2 * u * tiny with hE_def
   have hE0 : 0 ≤ E := by positivity
   -- far from overflow
   have hbig : R + E + n * tiny ≤ 2 ^ 999 := by
@@ -290,15 +299,15 @@ theorem StdModel.var_of_rel {xs : List ℝ} (hne : xs ≠ []) (hN : xs.length �
       calc (n : ℝ) * u ≤ 2 ^ 32 * (1 / 2 ^ 53) := mul_le_mul hnN hu1 hu.le (by norm_num)
         _ = 1 / 2 ^ 21 := by norm_num
     have htiny : tiny ≤ 1 := by unfold tiny; exact pow_le_one₀ (by norm_num) (by norm_num)
-    have h1 : 148 * n * u * R ≤ R := by nlinarith
+    have h1 : 149 * n * u * R ≤ R := by nlinarith
     have hnu0 : 0 ≤ (n : ℝ) * u := by positivity
-    have h2 : 3961 * n ^ 2 * u ^ 2 * Q ≤ Q := by
+    have h2 : 3962 * n ^ 2 * u ^ 2 * Q ≤ Q := by
       have hsq : ((n : ℝ) * u) * ((n : ℝ) * u) ≤ (1 / 2 ^ 21) * (1 / 2 ^ 21) :=
         mul_le_mul hnu hnu hnu0 (by norm_num)
       have := mul_le_mul_of_nonneg_right hsq hQ0
-      have : (3961 : ℝ) * ((1 / 2 ^ 21) * (1 / 2 ^ 21)) ≤ 1 := by norm_num
+      have : (3962 : ℝ) * ((1 / 2 ^ 21) * (1 / 2 ^ 21)) ≤ 1 := by norm_num
       nlinarith
-    have h3 : 795 * n ^ 2 * u * tiny ≤ 2 ^ 32 := by
+    have h3 : 796 * n ^ 2 * u * tiny ≤ 2 ^ 32 := by
       have := mul_le_mul hnu hnN (Nat.cast_nonneg n) (by norm_num : (0 : ℝ) ≤ 1 / 2 ^ 21)
       have := mul_le_mul_of_nonneg_left htiny (by positivity : 0 ≤ (n : ℝ) * u * n)
       linarith
@@ -314,14 +323,16 @@ theorem StdModel.var_of_rel {xs : List ℝ} (hne : xs ≠ []) (hN : xs.length �
   have hu3 : 3 * u ≤ 1 / 2 ^ 50 := by
     calc 3 * u ≤ 3 * (1 / 2 ^ 53) := by linarith
       _ ≤ 1 / 2 ^ 50 := by norm_num
-  have a1 : 148 * n * u * R ≤ 148 * n * u * r := by gcongr
+  have a1 : 149 * n * u * R ≤ 149 * n * u * r := by gcongr
   have a2 : 3 * u * R ≤ 3 * n * u * r := by
     have := mul_le_mul_of_nonneg_left hRr (by positivity : (0 : ℝ) ≤ 3 * u)
     nlinarith [mul_nonneg (sub_nonneg.mpr hn1) (mul_nonneg hu.le hr0)]
   have hnut : 0 ≤ (n : ℝ) * u * tiny := by positivity
   have a3 : (n : ℝ) * u * tiny ≤ n ^ 2 * u * tiny := by nlinarith
   have hEu : 3 * u * E ≤ 1 / 2 ^ 50 * E := mul_le_mul_of_nonneg_right hu3 hE0
-  nlinarith
+  have a4 : 0 ≤ (n : ℝ) * u * r := by positivity
+  have a5 : 0 ≤ (n : ℝ) ^ 2 * u ^ 2 * Q := by positivity
+  linarith
 
 /-- **DuckDB's `VAR_*`** (`varOf_props` of the reference, for DuckDB's
 algorithm): `fl(M₂ / d)` is `≥ 0` and within `varTol` of `S / d`, for every
