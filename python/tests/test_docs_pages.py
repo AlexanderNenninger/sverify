@@ -341,3 +341,17 @@ def test_every_action_input_and_output_is_on_the_site(pages, path):
         assert any(marker in p.read_text(encoding="utf-8") for p in ROOT.glob("docs/*.md")), marker
         for name in action[kind]:
             assert any(f"| `{name}` |" in text for text in pages.values()), (kind, name)
+
+
+def test_a_link_to_a_pages_title_lands_on_the_page(pages):
+    """`strip_title` removes a copied page's `# ` heading, so a link to its anchor
+    points at the page (#5282)."""
+    module = sys.modules["docs_pages"]
+    source = ROOT / "docs/how-to-dbt.md"
+    text = (
+        "[a](how-to-contracts.md#contracts) [b](how-to-quarantine.md#bad-rows-quarantine-and-hold)"
+    )
+    out = module.rewrite_links(text, source, "how-to")
+    assert "#" not in out, out
+    kept = module.rewrite_links("[c](how-to-contracts.md#some-section)", source, "how-to")
+    assert "#some-section" in kept, kept
