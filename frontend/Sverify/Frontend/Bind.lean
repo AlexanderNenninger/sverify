@@ -368,14 +368,23 @@ def Expr.bindIn (masked : Bool) (ss : List Expr) (base : Nat) (e : Expr) : Expr 
     .mask (c.bindTo ss base) (x.bindTo (ss.map (Expr.partUnder c)) base)
   | _, e => e.bindTo ss base
 
-/-- What one step binds in `es`: the arguments their functions copy, the repeated terms and,
-with `masked`, for the arguments of measures (`Rel.pullArgs`), the parts of masked expressions.
-Those wait until no repeated term is left: a long mask becomes a column before its parts are
-written with it. -/
+/-- The mask of a masked expression. -/
+def Expr.maskOf : Expr → List Expr
+  | .ifThen c _ (.lit .null) => [c]
+  | _ => []
+
+/-- What one step binds in `es`: the arguments their functions copy and the repeated terms.
+With `masked`, for the arguments of measures (`Rel.pullArgs`), also the parts of masked
+expressions, once their masks bind nothing more: a long mask becomes a column before its parts
+are written with it. The repeated terms then wait for the arguments, which may hold them. -/
 def Rel.bindTerms (masked : Bool) (es : List Expr) : List Expr :=
-  let repeated := Expr.repeated (if masked then es.map Expr.maskOnly else es)
-  let parts := if masked && repeated.isEmpty then es.flatMap Expr.partsToBind else []
-  (es.flatMap Expr.toBind ++ repeated ++ parts).eraseDups
+  let args := es.flatMap Expr.toBind
+  if masked then
+    let repeated := Expr.repeated (es.map Expr.maskOnly)
+    let maskBinds := !((es.flatMap Expr.maskOf).flatMap Expr.toBind).isEmpty || !repeated.isEmpty
+    (args ++ (if args.isEmpty then repeated else []) ++
+      (if maskBinds then [] else es.flatMap Expr.partsToBind)).eraseDups
+  else (args ++ Expr.repeated es).eraseDups
 
 /-- One step of the pass on a projection of `es` over rows of `n` columns:
 the arguments to bind, `ss`, and the expressions reading them as columns

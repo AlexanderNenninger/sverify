@@ -11,6 +11,7 @@ import pytest
 from _repo import needs_repo
 from sverify.engine import connect, plan_json, written_plan
 from sverify.sql import to_sql
+from sverify.sql.core import Aggregate, expr_kind, kinds, parse_plan
 from sverify_dev.plan_size import BOUND, over, plan_nodes, plan_windows, sizes, sql_size, sql_sorts
 
 
@@ -74,6 +75,14 @@ def _measure(plan: dict) -> tuple[dict, dict]:
     return rel["aggregate"], rel["aggregate"]["measures"][0]
 
 
+def _arg_kind(plan: dict) -> Any:
+    """The kind of the one measure's argument, over the columns below the aggregate."""
+    node: Any = parse_plan(plan).root
+    while not isinstance(node, Aggregate):
+        node = node.input
+    return expr_kind(node.measures[0].arg, kinds(node.input))
+
+
 @pytest.mark.parametrize("case", FILTERED)
 def test_a_filtered_argument_is_bound_under_its_filter(case: str) -> None:
     """Binding moves a long argument of a filtered measure below the aggregate, under the
@@ -94,11 +103,7 @@ def test_a_filtered_argument_is_bound_under_its_filter(case: str) -> None:
     assert ("selection" in call["arguments"][0]["value"]) == bound
     if bound:
         assert "selection" in measure["filter"] and "ifThen" in json.dumps(aggregate["input"])
-    # The measure is the unfiltered one's: its function and its types.
-    free = _measure(plans[False])[1]["measure"]
-    assert (call["functionReference"], call["outputType"]) == (
-        free["functionReference"],
-        free["outputType"],
-    )
+    # The argument has the kind it has without the filter.
+    assert _arg_kind(plans[True]) == _arg_kind(plans[False])
     sizes = {d: len(to_sql(plans[True], dialect=d)) for d in ("duckdb", "spark")}
     assert sizes["duckdb"] <= duckdb and sizes["spark"] <= spark, sizes
