@@ -70,7 +70,10 @@ def test_a_sign_the_operands_give_is_kept(name):
     report = report_of(KEPT, name)
     [post] = report.ensures
     assert post.proved and post.robust
-    assert post.robust_on == (("duckdb", "polars", "spark") if name in ("s", "a", "sd") else ())
+    # No theorem is about Spark's variance (ruling 522, amendment A).
+    own = {"s": ("duckdb", "polars", "spark"), "sd": ("duckdb", "polars")}
+    own["a"] = own["s"]
+    assert post.robust_on == own.get(name, ())
 
 
 @pytest.mark.parametrize(("name", "caps"), [("s", [CAP]), ("a", [CAP]), ("a", [])])
@@ -87,6 +90,29 @@ def test_a_sum_of_values_away_from_zero_is_away_from_zero(name, caps):
     [post] = report.ensures
     assert post.proved and post.robust
     assert post.robust_on == ("duckdb", "polars", "spark")
+
+
+D = ibis.table({"g": "!int64", "x": "!float64", "d": "!decimal(10, 2)"}, name="t")
+MEANS = {
+    "cast decimal": (lambda t: t.d.cast("float64").mean(), ()),
+    "filter by ln": (lambda t: t.x.mean(where=t.x.ln() > 1), ()),
+    "plain": (lambda t: t.x.mean(), ("duckdb", "polars", "spark")),
+}
+
+
+@pytest.mark.parametrize("name", MEANS)
+def test_a_bound_that_is_not_proved_names_no_engine(name):
+    """`v <= 101` rests on the mean's error bound, and `v >= 0` on its sign alone (#5233)."""
+    value, engines = MEANS[name]
+    report = sv.verify(
+        D.group_by("g").aggregate(v=value(D)),
+        requires={"t": [_.x.between(1, 100), _.d.between(1, 100), CAP]},
+        ensures=["v IS NULL OR v <= 101", "v IS NULL OR v >= 0"],
+        counterexamples=0,
+    )
+    bound, sign = report.ensures
+    assert bound.proved and bound.robust and bound.robust_on == engines
+    assert sign.proved and sign.robust and sign.robust_on == ("duckdb", "polars", "spark")
 
 
 @pytest.mark.parametrize("engine", ["duckdb", "polars"])

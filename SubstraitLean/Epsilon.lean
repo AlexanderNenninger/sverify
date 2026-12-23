@@ -927,7 +927,8 @@ def engineEnv (es : List EngineProfile) (engine : String) (cat : Catalog) (A : S
   (engineDesc es engine cat A F T r).getD (r.aeval cat A F T)
 
 /-- Is each column the reference's on `engine`, or a measure's own `SUM`, `AVG` or variance of
-such values, copied at most? What `engineEnv` says of these rests on the theorems of the
+such values, copied at most, a variance only where a theorem covers the engine's
+(`statsProvedOn`)? What `engineEnv` says of these rests on the theorems of the
 measure alone, and of any other column on its steps as well (ruling 521, amendment J). -/
 def ownCols (es : List EngineProfile) (engine : String) (cat : Catalog) (A : String → List AVal)
     (F : String → List Fact) (T : WindowKeys) : Rel → List Bool
@@ -952,7 +953,9 @@ def ownCols (es : List EngineProfile) (engine : String) (cat : Catalog) (A : Str
   | n => engineDesc.zeros es engine cat A F T n
 where
   own (r : Rel) (m : Measure) : Bool :=
-    (m.fn matches .fsum | .avg | .var _ _) && engineDesc.zeroOn es engine cat A F T r m.arg
+    ((m.fn matches .fsum | .avg) ||
+      (m.fn matches .var _ _) && (statsProvedOn (statGroup m) es).contains engine) &&
+        engineDesc.zeroOn es engine cat A F T r m.arg
 
 /-! What the engines' own values keep over `SUM(x)`, `AVG(x)`, `VAR_POP(x)` and `COUNT(*)` per
 group (columns 1 to 4), for `x` in `[0, 0.1]` (#5205). -/
@@ -997,6 +1000,14 @@ private def positive (e : Expr) (rows : Option Nat := none) : Bool :=
 #guard least0 (.ifThen (.bin .lt gap (flt 0)) (.un .fneg gap) gap)
 #guard least0 (.ifThen (.un .isNull (.field 1)) (flt 0) (.field 1))
 #guard least0 (.bin .greatest gap (flt 0)) && least0 (.bin .least (.field 1) (.field 2))
+-- The sum, the mean and the variance as the measure's own column, engine by engine: no theorem
+-- is about Spark's variance (ruling 522, amendment A).
+#guard (builtinEngines.map fun ep => (ep.name, ownCols builtinEngines ep.name (fun _ => ⟨2, []⟩)
+    (fun _ => [AVal.top, { int := some ⟨some 0, some FloatCode.one⟩, nk := some .float }])
+    (fun _ => []) WindowKeys.none (.aggregate (.read "t") [.field 0]
+      ([AggFn.fsum, .avg, .var true false].map fun f => { fn := f, arg := .field 1 })))) ==
+  [("duckdb", [true, true, true, true]), ("polars", [true, true, true, true]),
+    ("spark", [true, true, true, false])]
 -- A quotient under the `CASE` that keeps its divisor from `0`, also inside another call, where
 -- Polars may divide by the reciprocal; and a lifted mean, which carries a mark (D52).
 private def perCount (f : Expr → Expr := id) : Expr :=
