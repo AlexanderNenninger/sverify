@@ -13,7 +13,12 @@ from sverify import routes
 
 T = ibis.table({"g": "!int64", "x": "!float64"}, name="t")
 SUMS = T.group_by("g").aggregate(
-    s=_.x.sum(), a=_.x.mean(), n=_.count(), sd=_.x.std(how="pop"), sq=(_.x * _.x).sum()
+    s=_.x.sum(),
+    a=_.x.mean(),
+    n=_.count(),
+    sd=_.x.std(how="pop"),
+    var=_.x.var(how="pop"),
+    sq=(_.x * _.x).sum(),
 )
 CAP = sv.max_rows(1000)
 REQUIRES = {"t": [_.x.between(0, 0.1), CAP]}
@@ -27,6 +32,7 @@ KEPT = {
     "s": (lambda t: t.s, "v >= 0"),
     "a": (lambda t: t.a, "v >= 0"),
     "sd": (lambda t: t.sd, "v IS NULL OR v >= 0"),
+    "var": (lambda t: t["var"], "v IS NULL OR v >= 0"),
     "s * 2": (lambda t: t.s * 2.0, "v >= 0"),
     "-s": (lambda t: -t.s, "v <= 0"),
     "sq / n": (lambda t: t.sq / t.n, "v >= 0"),
@@ -72,7 +78,7 @@ def test_a_sign_the_operands_give_is_kept(name):
     assert post.proved and post.robust
     # No theorem is about Spark's variance (ruling 522, amendment A).
     own = {"s": ("duckdb", "polars", "spark"), "sd": ("duckdb", "polars")}
-    own["a"] = own["s"]
+    own |= {"a": own["s"], "var": own["sd"]}
     assert post.robust_on == own.get(name, ())
 
 
