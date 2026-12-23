@@ -1195,7 +1195,11 @@ def _select(sql: str, dialect: str | None) -> tuple[str, list[str]] | None:
     except sg.errors.SqlglotError:
         return None
     body = tree.expression if isinstance(tree, sge.Create) else tree
-    while isinstance(body, sge.Subquery):
+    # Only bare parentheses come off: the lift refuses a clause after them, which
+    # it could no longer see (#5332).
+    while isinstance(body, sge.Subquery) and not any(
+        v for k, v in body.args.items() if k != "this"
+    ):
         body = body.this
     if not isinstance(body, sge.Query):
         return None
