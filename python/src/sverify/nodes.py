@@ -74,6 +74,7 @@ from sverify.incremental import (
     Stored,
     VersionedSource,
     _checked_text,
+    forgets,
     joined_report,
 )
 from sverify.io._credentials import CredentialUse
@@ -2111,11 +2112,8 @@ def _may_hold_more(node: Node) -> bool:
             record = leaf.sink.contract()
             if (record is not None and record.retention is not None) or _may_hold_more(leaf):
                 return True
-        elif isinstance(leaf, _Source):
-            src = leaf.source
-            # Without `restore`, each restart reads the source whole anyway.
-            if getattr(src, "_forgets", True) and getattr(src, "_durable", lambda: True)():
-                return True
+        elif isinstance(leaf, _Source) and forgets(leaf.source):
+            return True
     return False
 
 
