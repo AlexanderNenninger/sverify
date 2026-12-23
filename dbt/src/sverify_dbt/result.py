@@ -122,6 +122,10 @@ class ModelResult:
     a `HUGEINT` (engine fact `duckdb-R6`), so only the data keeps a `SUM`
     within 64 bits."""
     deterministic: bool = True
+    """Two runs on dbt's engine give the same result up to row order, as far as
+    sverify proves it: no rows tie in an `ORDER BY` that picks among them, and
+    the engine's own profile leaves no option of the model open
+    (`Report.meaning`). A sum of doubles leaves the order of its additions open."""
     not_assumed: list[str] = field(default_factory=list)
     """Tests on the inputs left out of the preconditions, and why."""
     notes: list[str] = field(default_factory=list)

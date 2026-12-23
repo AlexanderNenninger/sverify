@@ -396,3 +396,26 @@ def test_a_projection_over_a_stored_choice_stays_determined(tmp_path):
     stored = _amounts().pipe(_top).write(DeltaSink(str(tmp_path / "top")))
     node = stored.pipe(_ids)
     assert node.report is not None and node.report.deterministic
+
+
+@pytest.mark.parametrize(("semantics", "same"), [("portable", True), ("duckdb", False)])
+def test_a_projection_over_an_engines_open_option_is_not_determined(semantics, same):
+    """#5203: the portable semantics fixes which group has the smallest sum of
+    doubles; DuckDB's profile leaves the order of the additions open, and so
+    the group. The view over both says so, though the last step reads one
+    fixed table."""
+    import pyarrow as pa
+
+    from sverify.contracts import view_contract
+
+    @sv.transform(on_unproved="warn", semantics=semantics)
+    def smallest(t):
+        return t.group_by("id").agg(s=_.x.sum()).order_by(["s", "id"]).limit(1)
+
+    @sv.transform(on_unproved="warn", semantics=semantics)
+    def ids(u):
+        return u.select("id")
+
+    result = ids(smallest(ibis.memtable(pa.table({"id": [1, 2], "x": [0.5, 1.5]}))))
+    assert ids.report is not None and ids.report.deterministic and not ids.report._own_open
+    assert view_contract(result).deterministic is same

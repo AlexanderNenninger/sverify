@@ -168,18 +168,21 @@ class Meaning:
     (`verify(semantics="polars")`). The proof under the portable semantics
     carries over where every option the plan reads is within it on that
     engine, or is one where the engine's value never matters for this plan
-    (`bases`). Under `semantics="polars"` or `"spark"` the report's other
-    verdicts, and every run, rest on the portable route. Under
-    `semantics="duckdb"` this is the report's verdict, the one its native run
-    on DuckDB cites, and the portable route's is shown beside it
+    (`bases`). So `verdict` says whether the whole plan means under the engine
+    what it means under the portable semantics, and one option without a
+    reason (`open`) makes it UNPROVED, also where every postcondition keeps
+    its proof. No run cites it: under `semantics="polars"` or `"spark"` every
+    run rests on the portable route, and under `semantics="duckdb"` a native
+    run cites `Report.verdict`, which judges each postcondition under DuckDB's
+    profile by the options that reach it. A rank by a sum of doubles, with no
+    postcondition, is proved there and UNPROVED here
     ([engine profiles](https://github.com/AlexanderNenninger/sverify/blob/main/docs/engine-profiles.md))."""
 
     semantics: str
     """The engine whose profile the plan's meaning is under."""
     verdict: Verdict
-    """The verdict under that profile, as `Report.verdict` gives the report's:
-    PROVED where every postcondition holds on every result the profile
-    allows; PROVED_WITH_CHECKS where that rests on the issues the report
+    """The verdict under that profile: PROVED where no option is `open` and
+    every postcondition holds on every result the profile allows; PROVED_WITH_CHECKS where that rests on the issues the report
     assumes (`Report.assumed`), which the job checks on the data before it
     uses the result; UNPROVED otherwise (#4949)."""
     bases: dict[str, str]
@@ -193,7 +196,7 @@ class Meaning:
     the assumed checks, `Verdict.PROVED_WITH_CHECKS`)."""
     open: tuple[str, ...]
     """The options where the profile allows more and no reason applies: each
-    leaves the postconditions unproved under the profile."""
+    leaves the postconditions it can reach unproved under the profile."""
     _any_value: tuple[str, ...] = field(default=(), repr=False)
     """The open options whose every call is any value under the profile (ruling 295 W)."""
     _any_value_label: str = field(default="", repr=False)
@@ -2764,15 +2767,6 @@ class Report:
             return Verdict.UNPROVED
         return Verdict.PROVED_WITH_CHECKS if self.assumed else Verdict.PROVED
 
-    @property
-    def _reference_only(self) -> bool:
-        """The verdict is an engine's own (`semantics="duckdb"`) and its
-        profile leaves open an option no basis absorbs: what the portable profile's
-        evaluation fills in (determinism, the output's facts) speaks for the
-        portable semantics alone, and no run reads it (ruling 375 S5)."""
-        m = self.meaning
-        return m is not None and m._portable is not None and m.verdict == Verdict.UNPROVED
-
     @staticmethod
     def _holds(c: Postcondition) -> bool:
         """Whether postcondition `c` is a guarantee: proved, and not resting
@@ -2805,9 +2799,10 @@ class Report:
     @property
     def _own_open(self) -> tuple[str, ...]:
         """Under an engine's own verdict, the options its profile leaves open
-        (`Meaning.open`): the report's determinism is the portable profile's, and a
-        native run reads it only where none is open (ruling 375 S5). Empty
-        under the portable profile's verdict."""
+        (`Meaning.open`). What the portable profile's evaluation fills in (the
+        determinism, the output's facts) then speaks for the portable semantics
+        alone, and no run reads it (ruling 375 S5). Empty under the portable
+        profile's verdict."""
         if self._profile in (None, "reference") or self.meaning is None:
             return ()
         return self.meaning.open
@@ -3176,7 +3171,7 @@ class Report:
         if self.facts or self.rows is not None:
             # Under an engine's own verdict with an option open, the facts are the
             # reference's evaluation's (ruling 375 S5).
-            under = " under the portable semantics" if self._reference_only else ""
+            under = " under the portable semantics" if self._own_open else ""
             lines.append(f"Known about the output{under}:")
             if self.rows is not None:
                 lines.append(f"  {self._rows_line()}")
@@ -3330,7 +3325,7 @@ class Report:
             lines += [f"  reads {line}" for line in r.read_lines()]
             lines += [f"  {w}" for w in r.warnings if w.startswith(_GUARD_FREE_RUN)]
         if self.facts or self.rows is not None:
-            under = " under the portable semantics" if self._reference_only else ""
+            under = " under the portable semantics" if self._own_open else ""
             lines.append(f"known about the output{under}:")
             if self.rows is not None:
                 lines.append(f"  {self._rows_line()}")

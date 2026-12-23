@@ -1315,6 +1315,8 @@ def test_an_avg_range_is_checked_by_dbt(shop: Path, tmp_path: Path) -> None:
     res = sverify_dbt.check(root, counterexamples=0)
     assert statuses(res["means"]) == {"dbt_utils.accepted_range(a)": "not_proved"}
     assert res["means"].tests[0].reason == "profile_open"
+    # DuckDB's order of additions is open, so two runs may give two means (#5203).
+    assert not res["means"].deterministic
     assert res.skippable == []
 
 

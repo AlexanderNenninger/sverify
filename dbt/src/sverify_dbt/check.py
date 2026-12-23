@@ -793,7 +793,9 @@ class _Checker:
         needed = report.needs
         res.needed = _needed(report, self, m)
         res.may_fail = [str(i) for i in report.errors]
-        res.deterministic = report.deterministic
+        # dbt runs the SQL on its own engine, whose profile may leave a value open
+        # (a double sum's order of additions) that the portable semantics fixes.
+        res.deterministic = report.deterministic and not (report.meaning and report.meaning.open)
         if not report.deterministic:
             res.notes.append(
                 "rows may tie in an ORDER BY of a window or ordered aggregate, so "
