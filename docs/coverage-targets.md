@@ -227,7 +227,7 @@ is what the probe gives.
 | approximate aggregates | after 1.0 | — | catalogue approx_distinct; Ibis approx_nunique, approx_median | [#469](https://github.com/AlexanderNenninger/sverify/issues/469) |
 | statistics as black boxes: mad, entropy, kurtosis, sem, product | in | covered | metrics rollups; replay ~100 |  |
 | histogram and other MAP results | after 1.0 | — | replay ~80 | [#326](https://github.com/AlexanderNenninger/sverify/issues/326) |
-| collect with NULLs kept | after 1.0 | — | Ibis collect include_null | [#505](https://github.com/AlexanderNenninger/sverify/issues/505) |
+| collect with NULLs kept | after 1.0 | covered | Ibis collect include_null | [#505](https://github.com/AlexanderNenninger/sverify/issues/505) |
 
 ### Windows
 

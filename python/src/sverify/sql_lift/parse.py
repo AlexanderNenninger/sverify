@@ -523,6 +523,7 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
         ) from e
     if not isinstance(tree, sge.Select | sge.SetOperation):
         raise Unsupported(_ONLY_SELECT.format(type(tree).__name__), construct=_keywords(tree))
+    _one_spelling(tree)
     _own_keys(s, tree)
     _decorrelate(tree, catalog, s.read)
     return tree
@@ -530,6 +531,16 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
 
 #: The mark on a `COALESCE` the query writes, before `qualify` adds its own.
 _WRITTEN = "sverify_written"
+
+
+def _one_spelling(tree: sge.Expr) -> None:
+    """Quote a column's name only where the name needs it. `qualify` has settled
+    the case, and quotes say nothing more, but SQLGlot takes `"a"` and `a` for two
+    expressions, so a grouping key was not found under the other (#5382)."""
+    for col in tree.find_all(sge.Column):
+        for part in col.parts:
+            if isinstance(part, sge.Identifier):
+                part.set("quoted", sge.SAFE_IDENTIFIER_RE.match(part.name) is None)
 
 
 def _own_keys(s: Surface, tree: sge.Expr) -> None:

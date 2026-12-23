@@ -25,7 +25,7 @@ of the already rewritten inputs, so one rewrite can enable the next.
 * **Filters the contract implies** (#78). If the abstract evaluation shows
   the condition certainly TRUE on the input (`Expr.absD`, as for a
   postcondition), the filter keeps every row and goes. If it shows the
-  condition never TRUE, no row passes, and the plan is an empty `VALUES`.
+  condition never TRUE, no row passes, and the condition becomes FALSE.
   This removes CHECK constraints the engine does not enforce, and re-checks
   of an upstream guarantee in a composed pipeline.
 
@@ -332,7 +332,11 @@ def Rel.rule (cat : Catalog) (A : String → List AVal) (F : String → List Fac
     -- Only a condition that cannot raise goes (`condSafe`).
     let safe := r.condSafe cat A F K c
     if a.certainlyTrue && safe then some (.filterImplied, r)
-    else if !a.tt && safe then some (.filterRuledOut, .values (r.arity cat) [])
+    -- The input stays under the filter: it gives the empty result its column types,
+    -- which an empty `VALUES` doesn't have (#5339).
+    else if !a.tt && safe then
+      if c == .lit (.bool false) then none
+      else some (.filterRuledOut, .filter r (.lit (.bool false)))
     else match r with
       | .join x y .left on =>
         let pad := x.aeval cat A F (Rel.keyedWindows cat A F K) ++ nullRow (y.arity cat)
@@ -1507,15 +1511,17 @@ theorem Rel.rule_sound {r s : Rel} {name : Rule} (hwf : r.WF cat)
       · rename_i hn
         simp only [Bool.and_eq_true] at hn
         obtain ⟨hn, -⟩ := hn
+        split at h
+        · simp at h
         simp only [Option.some.injEq, Prod.mk.injEq] at h
         obtain ⟨-, rfl⟩ := h
-        refine ⟨by simp [WF], rfl, ?_⟩
+        refine ⟨⟨hwf.1, by simp [Expr.refsLt]⟩, rfl, ?_⟩
         simp only [eval]
-        refine (List.filter_eq_nil_iff.2 fun row hrow => ?_).symm
+        refine List.filter_congr fun row hrow => ?_
         have hm := cond hwf.1 c row hrow
         cases hv : c.eval row with
-        | bool b => cases b <;> simp_all [AVal.Mem, Value.isTrue]
-        | _ => simp [Value.isTrue]
+        | bool b => cases b <;> simp_all [AVal.Mem, Value.isTrue, Expr.eval]
+        | _ => simp [Value.isTrue, Expr.eval]
       · split at h
         · rename_i x y on _ _
           split at h
