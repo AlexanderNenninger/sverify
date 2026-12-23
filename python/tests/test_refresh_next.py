@@ -246,10 +246,12 @@ def test_a_cursor_decides_as_the_digest(case, version, cursor, kept, want, takes
 
 @pytest.mark.parametrize("version", [1, 2, 7])
 def test_a_clashing_cursor_takes_a_restart_in_place_of_the_write(version):
-    """`clashOf`: the record is of another read. `next` would write above it;
+    """The record is of another read. `next` would write, above it where it
+    clashes (`clashOf`, at 2 and 7) and over it where its version is lower (1).
     `_commit` writes nothing, and the next refresh starts over at the record's
     cursor, as a process that goes down and comes up does. That is the one
-    decision that differs, and a restart is a step of the model at any point."""
+    decision that differs, and a running process of the model may crash at any
+    point."""
     source, sink = Shelf([1]), Scripted()
     node = paid(source).write(sink)
     node.refresh()

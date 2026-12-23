@@ -23,10 +23,13 @@ protocol with the cursor in the digest's place (`Contract.cursors`, ruling
 process's version and the cursor, and a restart restores the source to the
 record's cursor, so `same` holds when it resumes. `Tbl.rows plan c` then
 assumes that the rows up to a cursor do not change, which is what such a source
-assumes. Sverify differs from `next` in one decision. Where the record clashes
-(`clashOf`), it doesn't write above it: the process starts over from that
-record, a `crash` and then a `start`. A running process may crash at any point,
-so the theorems cover it. Outside this model is a source that couldn't restore
+assumes. Sverify differs from `next` in one decision. Where the record is of
+another read than the one the process knows, `next` writes, above the record
+where it clashes (`clashOf`) and over it where its version is lower. Sverify
+writes nothing and starts over from that record, a `crash` and then a `start`.
+A running process may crash at any point, so the safety theorems cover it (with
+the plan deployed; a job of an older plan starts over with its own, which the
+model leaves out). Outside this model is a source that couldn't restore
 its table at the record's cursor: the rows up to it have changed, so the cursor
 names no state, and the source is numbered above the record. A cursor that
 can't be recorded is replaced by the digest itself, for that commit.
