@@ -1268,17 +1268,17 @@ def _margin_reads(report: Report) -> set[str]:
     return {t for chk in report._margin_checks for t in read_tables(chk["plan"])}
 
 
-def _computes_doubles(query: ir.Table, aggregates: bool = True) -> bool:
-    """Whether `query` may compute a double, in place of only reading some;
-    without `aggregates`, one other than an aggregate's value. True with a step
-    in SQL (`sverify.sql`), which the expression holds as text."""
+def _computed_doubles(query: ir.Table, aggregates: bool = True) -> int:
+    """How many doubles `query` computes, in place of only reading them;
+    without `aggregates`, those other than an aggregate's value. A step in SQL
+    (`sverify.sql`), which the expression holds as text, counts as one."""
     from sverify.ibis_substrait.relations import SQLModel
 
-    if query.op().find(SQLModel):
-        return True
     known = (ops.Field, ops.Literal) if aggregates else (ops.Field, ops.Literal, ops.Reduction)
     values: Any = query.op().find(ops.Value)
-    return any(v.dtype.is_floating() and not isinstance(v, known) for v in values)
+    return len(query.op().find(SQLModel)) + sum(
+        v.dtype.is_floating() and not isinstance(v, known) for v in values
+    )
 
 
 def _sums_doubles(query: ir.Table | str) -> bool:
@@ -2019,30 +2019,40 @@ class IncrementalView:
         """The reports whose margin checks guard the view's rows, each with
         the tables it reads by their names here; none where `_reads_exact`.
 
-        A node of several transforms is judged by the report of its whole
-        query (`_joined_report`): each step's own report takes a double that
-        an earlier step computes for an exact column (ruling 521, H1).
+        A node of several steps is judged by the report of its whole query
+        (`_joined_report`) where the last step's own report doesn't see every
+        double (`_sees_all`): it takes one that an earlier step computes for an
+        exact column (ruling 521, H1).
 
         Raises:
             UnsupportedError: A check reads a table the view doesn't.
         """
-        if prov is None or self._reads_exact(prov):
+        if prov is None or not isinstance(self.query, ir.Table):
             return []
-        if not prov.upstream:
-            found: tuple[Report, Mapping[str, str]] = (prov.report, prov.inputs)
-        elif isinstance(self.query, ir.Table) and _computes_doubles(self.query):
-            found = (self._joined_report(), {})
-        else:
+        if not _computed_doubles(self.query) or self._reads_exact(prov):
             return []
-        report, renamed = found
-        reads = {renamed.get(t, t) for t in _margin_reads(report)}
-        if other := sorted(reads - {*self.tables, _context.CONTEXT}):
+        inputs = {*self.tables, _context.CONTEXT}
+        if self._sees_all(prov):
+            own = {prov.inputs.get(t, t) for t in _margin_reads(prov.report)}
+            if own <= inputs:
+                return [(prov.report, prov.inputs)] if own else []
+        report = self._joined_report()
+        reads = _margin_reads(report)
+        if other := sorted(reads - inputs):
             raise Unsupported(
                 f"cannot maintain {self.name!r}: the check that each double sum is away from its "
                 f"filter's threshold reads {', '.join(other)}, which the node doesn't read; "
                 "write the step before the filter to a sink of its own (`.write(...)`)"
             )
-        return [found] if reads else []
+        return [(report, {})] if reads else []
+
+    def _sees_all(self, prov: Provenance, aggregates: bool = True) -> bool:
+        """Whether the report of the last step, `prov`, sees each double that
+        the view's query computes (`_computed_doubles`): no earlier step
+        computes one, whether it has a contract or is a plain function."""
+        assert isinstance(self.query, ir.Table)
+        whole = _computed_doubles(self.query, aggregates)
+        return whole <= _computed_doubles(prov.body, aggregates)
 
     def _reads_exact(self, prov: Provenance) -> bool:
         """Whether each step of the view reads exact values, so that its own
@@ -2050,27 +2060,20 @@ class IncrementalView:
         exactly (`Linear.exact`), and no step hands on another double that
         the engine may round, such as `x / 49` or `s / 49`. The last step may
         compute one: its report sees that, over the exact sum."""
-        if self.linear is None or not self.linear.exact:
-            return False
-        earlier = [*prov.upstream]
-        for p in earlier:
-            earlier += [u for u in p.upstream if all(u is not c for c in earlier)]
-        return not any(_computes_doubles(p.body, aggregates=False) for p in earlier)
+        return self.linear is not None and bool(self.linear.exact) and self._sees_all(prov, False)
 
     def _refuse_rounded(self, target: str) -> None:
-        """Refuse a node of several transforms in which a step decides on a
-        double that `target` rounds in an earlier one: the route's threshold
-        rule, asked of the whole query. A stage whose reports aren't all
-        proved runs because its user allowed that (`refresh(unverified=True)`),
-        and an engine's own semantics makes no claim about the portable value."""
+        """Refuse a node of several steps in which one decides on a double
+        that `target` rounds in an earlier one: the route's threshold rule,
+        asked of the whole query. A stage whose reports aren't all proved runs
+        because its user allowed that (`refresh(unverified=True)`), and an
+        engine's own semantics makes no claim about the portable value."""
         from sverify.routes import decides_on_rounded, verified
 
         prov = self._prov
-        if prov is None or not prov.upstream or self.semantics != "portable":
+        if prov is None or self.semantics != "portable" or not isinstance(self.query, ir.Table):
             return
-        if not isinstance(self.query, ir.Table) or not _computes_doubles(self.query):
-            return
-        if self._reads_exact(prov):
+        if self._sees_all(prov) or self._reads_exact(prov):
             return
         chain = [prov]
         for p in chain:

@@ -201,17 +201,17 @@ def test_a_later_step_does_not_read_a_rounded_sum_as_exact(tmp_path, step, sink,
     assert not (tmp_path / "out").exists()
 
 
-def test_an_exact_sum_of_rounded_values_is_judged_by_the_whole_query():
-    """The state adds `x / 49` up exactly, but an engine may round each value."""
+def test_the_doubles_a_query_computes_are_counted():
+    """A step in SQL counts as one; a column that is only read doesn't."""
     t = ibis.table(ibis.Schema.from_pyarrow(SCHEMA), name="t")
+    count = incremental._computed_doubles
     plain = _sums(t).filter(_.s > 0.5).select("g")
-    assert incremental._computes_doubles(plain)
-    assert not incremental._computes_doubles(plain, aggregates=False)
-    for rounded in (
-        t.group_by("g").aggregate(s=(t.x / 49).sum()).filter(_.s > 0.5),
-        _sums(t).filter(_.s / 49 > 0.5),
-    ):
-        assert incremental._computes_doubles(rounded, aggregates=False)
+    assert (count(plain), count(plain, aggregates=False)) == (1, 0)
+    assert count(_halves(t), aggregates=False) == 1
+    assert count(_scaled(_sums(t)), aggregates=False) == 1
+    in_sql = sv.sql("SELECT g, sum(r) AS s FROM t GROUP BY g", tables={"t": t})
+    assert count(in_sql, aggregates=False) == 1
+    assert count(t.filter(t.x > 1)) == 0
 
 
 def _halves(t: ibis.Table) -> ibis.Table:
@@ -222,13 +222,13 @@ def _scaled(s: ibis.Table) -> ibis.Table:
     return s.mutate(s=s.s / 49)
 
 
-def _steps(tmp_path, *steps):
-    first, *rest = steps
-    node = DeltaSource(str(tmp_path / "t"), name="t").pipe(
-        sv.transform(requires=REQUIRES, ensures=[sv.unique("g")])(first)
-    )
-    for step in rest:
-        node = node.pipe(sv.transform()(step))
+def _steps(tmp_path, *steps, plain=()):
+    """The steps in one node, each a transform but for those in `plain`."""
+    node: Any = DeltaSource(str(tmp_path / "t"), name="t")
+    for i, step in enumerate(steps):
+        requires, ensures = (REQUIRES, [sv.unique("g")]) if i == 0 else ([], [])
+        contract = sv.transform(requires=requires, ensures=ensures)
+        node = node.pipe(step if step in plain else contract(step))
     return node
 
 
@@ -255,6 +255,7 @@ def test_a_later_step_reads_an_exact_sum(tmp_path, last, engine):
 
 
 @pytest.mark.parametrize("engine", ["duckdb", "polars"])
+@pytest.mark.parametrize("plain", [(), (_scaled,)], ids=["transforms", "a plain function"])
 @pytest.mark.parametrize(
     "steps",
     [
@@ -263,12 +264,12 @@ def test_a_later_step_reads_an_exact_sum(tmp_path, last, engine):
     ],
     ids=["sum(x / 49)", "s / 49 between"],
 )
-def test_the_first_build_refuses_a_double_an_earlier_step_rounds(tmp_path, steps, engine):
+def test_the_first_build_refuses_a_double_an_earlier_step_rounds(tmp_path, steps, plain, engine):
     """The state keeps the sum exactly, but not what an engine rounds before it
     or between two steps. The first build says so, as a later batch would."""
     _put(str(tmp_path / "t"), FAR)
     with pytest.raises(UnsupportedError, match="a double that an earlier step computes"):
-        _steps(tmp_path, *steps).refresh(engine=engine)
+        _steps(tmp_path, *steps, plain=plain).refresh(engine=engine)
 
 
 def test_exact_sums_need_no_check(tmp_path):
