@@ -639,3 +639,46 @@ def test_a_threshold_on_the_inner_sums_needs_its_own_check():
     by_sum = INNER.group_by("s").aggregate(v=INNER.s.sum())
     keyed = sv.verify(by_sum.filter(by_sum.v > 1e6), requires=NESTED_REQUIRES)
     assert keyed.route("duckdb").refused
+
+
+SQL_NEST = (
+    "SELECT g FROM (SELECT r, g, SUM(x) AS s FROM t GROUP BY r, g) GROUP BY g HAVING SUM(s) > 0.5"
+)
+SQL_TABLES = {"t": {"r": "BIGINT NOT NULL", "g": "BIGINT NOT NULL", "x": "DOUBLE NOT NULL"}}
+SQL_REQUIRES = {"t": ["x BETWEEN -1e17 AND 1e17", sv.max_rows(1000)]}
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_a_having_on_subtotals_in_sql_runs(engine):
+    """The portable lift writes each `SUM` as one measure, so the check reaches the leaves."""
+    pytest.importorskip(f"sverify_{engine}")
+    report = sv.verify(SQL_NEST, tables=SQL_TABLES, requires=SQL_REQUIRES)
+    [chk] = report._margin_checks
+    assert "weight" in chk["label"] and not report.route(engine).refused
+    with pytest.raises(PreconditionError, match="a weight above 2³²"):
+        report.run(_nested_connection(), engine)
+
+
+def test_a_having_on_subtotals_under_duckdbs_semantics_claims_no_portable_rows():
+    """DuckDB's lift finishes each `SUM` with a `CASE` on its extremes (#341), which the nested
+    check does not read. The native run rests on DuckDB's own profile and needs no check to
+    clear the filter; a run that must reproduce is refused, since the sums round."""
+    report = sv.verify(SQL_NEST, tables=SQL_TABLES, requires=SQL_REQUIRES, semantics="duckdb")
+    assert report.route("duckdb").taken == "native"
+    assert report._rows_exact is not None and report._rows_exact["duckdb"] is False
+    assert not any("weight" in c["label"] for c in report._margin_checks)
+    assert report.route("duckdb", reproducible=sv.equivalent()).refused
+
+
+def test_a_nest_is_labelled_as_a_plain_sum():
+    """What the check clears has no stronger label than the same plan over one sum."""
+
+    def labels(q):
+        report = sv.verify(q.filter(q.v > 1e6), requires=LEAF_REQUIRES)
+        routed = report.route("duckdb")
+        return routed.cls, routed.evidence, routed.bound_proved
+
+    plain, nested = labels(_levels(1)), labels(_levels(2))
+    order = {None: 0, "tested": 1, "proved": 2}
+    assert plain[0] == nested[0]
+    assert order[nested[1]] <= order[plain[1]] and bool(nested[2]) <= bool(plain[2])
