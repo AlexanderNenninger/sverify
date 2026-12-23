@@ -1426,9 +1426,9 @@ def overflowRange (eng ref : AVal) : AVal :=
 
 /-- What the engine's value of `e` may be, where only the expressions `known` accepts are described
 (`Expr.engineAbs`, or `Expr.absD` under the conditions `ks` that hold of the engine's own
-values): any other may be anything, but a `greatest` or `least` keeps the bound of a
+values, where `plain` says that the engine computes `e` as the reference does): any other may be anything, but a `greatest` or `least` keeps the bound of a
 side that is described. Its two sides are of one type, so the other is a number of that kind. -/
-def engineValue (recip : Bool) (eenv : List AVal) (known : Expr → Bool) (ks : Assumptions)
+def engineValue (recip : Bool) (eenv : List AVal) (known plain : Expr → Bool) (ks : Assumptions)
     (e : Expr) : AVal :=
   if known e then described e else
     match e with
@@ -1443,7 +1443,7 @@ where
       if v.nk.isNone && w.nk.isSome then { null := true, int := some Bound.top, nk := w.nk } else v
     (Expr.bin f (.field 0) (.field 1)).engineAbs recip [side a b, side b a]
   described (x : Expr) : AVal :=
-    if (x.calls recip).isEmpty then x.absD eenv [] ks else x.engineAbs recip eenv
+    if plain x then x.absD eenv [] ks else x.engineAbs recip eenv
 
 /-- The issues the engine's own operands may raise in `e`: those of a function with a domain
 (`DoubleUse.partialIn`) whose argument the engine computes only near the reference's, and the
@@ -1460,27 +1460,28 @@ With `native`, for the engine's own verdict (`ownIssues`), no operand is the ref
 branch whose condition the engine may decide otherwise; a plan verified under the reference is
 refused for such a condition (`jumpsExact`). A branch then knows its condition of the engine's own
 values (`ks`), as `CASE WHEN d <> 0 THEN x / d END` needs. An operand that isn't `known`, whose
-value the engine makes in a way `engineAbs` doesn't describe, may be anything. -/
+value the engine makes in a way `engineAbs` doesn't describe, may be anything. `plain` says which
+expressions the engine computes from its own columns as the reference does from them. -/
 def engineIssues (recip : Bool) (exact : Expr → Bool) (eenv env : List AVal) (native : Bool)
-    (known : Expr → Bool) (ks : Assumptions) : Expr → List (Issue × Expr)
+    (known plain : Expr → Bool) (ks : Assumptions) : Expr → List (Issue × Expr)
   | .lit _ | .field _ => []
   | .un f a =>
-    let aa := engineValue recip eenv known ks a
+    let aa := engineValue recip eenv known plain ks a
     let fa := aa.finitePart
     let oa := if known a then overflowRange aa (a.absD env []) else aa
-    engineIssues recip exact eenv env native known ks a ++
+    engineIssues recip exact eenv env native known plain ks a ++
       if exact a || UnFn.onDouble f != .partialIn then []
       else (f.mayIssue fa (f.abs fa) ++ if oa.finiteEnds then f.mayInf oa else []).map (·, .un f a)
   | .bin f a b =>
-    let aa := engineValue recip eenv known ks a
-    let ab := engineValue recip eenv known ks b
+    let aa := engineValue recip eenv known plain ks a
+    let ab := engineValue recip eenv known plain ks b
     let oa := overflowRange aa (a.absD env [])
     -- How small a divisor may be is not known where the engine's has no end: left to #5230.
     let ob := if f matches .fdiv | .fdivIeee then ab else overflowRange ab (b.absD env [])
     -- An exact divisor is the reference's, whose zero the report lists.
     let nz := exact b || ab.int.all (!·.has0) ||
-      native && known b && (b.calls recip).isEmpty && b.nonZero eenv [] ks f.divKind
-    engineIssues recip exact eenv env native known ks a ++ engineIssues recip exact eenv env native known ks b ++
+      native && known b && plain b && b.nonZero eenv [] ks f.divKind
+    engineIssues recip exact eenv env native known plain ks a ++ engineIssues recip exact eenv env native known plain ks b ++
       if (exact a && exact b) || BinFn.onDouble f == .jumps then []
       else ((if BinFn.onDouble f == .partialIn
           then f.mayIssue aa.finitePart ab.finitePart AVal.top nz none else []) ++
@@ -1489,16 +1490,16 @@ def engineIssues (recip : Bool) (exact : Expr → Bool) (eenv env : List AVal) (
   | .ifThen c t e =>
     -- `refine` reads the condition with the reference's functions, as `engineDesc.narrow` does.
     -- A condition the engine may decide otherwise is refused already (`jumpsExact`).
-    let own := (c.calls recip).isEmpty && known c
+    let own := plain c && known c
     let under (pos : Bool) : Assumptions := if native && own then c.cstrs pos ++ ks else ks
     let exact' := if native && !exact c then fun _ => false else exact
-    engineIssues recip exact eenv env native known ks c ++
-      engineIssues recip exact' (if own then c.refine eenv else eenv) (c.refine env) native known (under true) t ++
-      engineIssues recip exact' (if own then c.refineNeg eenv else eenv) (c.refineNeg env) native known (under false) e
+    engineIssues recip exact eenv env native known plain ks c ++
+      engineIssues recip exact' (if own then c.refine eenv else eenv) (c.refine env) native known plain (under true) t ++
+      engineIssues recip exact' (if own then c.refineNeg eenv else eenv) (c.refineNeg env) native known plain (under false) e
   | .hof _ l b =>
-    engineIssues recip exact eenv env native known ks l ++
+    engineIssues recip exact eenv env native known plain ks l ++
       engineIssues recip (fun _ => false) (AVal.top :: eenv) (AVal.top :: env) native
-        (if native then fun _ => false else known) [] b
+        (if native then fun _ => false else known) plain [] b
 
 /-- Every expression that computes a value of the plan, with its input columns'
 kinds, description, errors on `engine` and the flags of the columns Polars holds at the
@@ -1541,7 +1542,8 @@ def valuesExact (es : List EngineProfile) (engine : String) (schemas : Write.Sch
         | some cs => jumpsExact es engine kinds env cs x held
         | none => !(subExprs x).any (jumps kinds)) &&
       -- An issue the engine's own operands add to those the report lists (#5204).
-      match engineIssues (divRecip es engine) exact eenv env false (fun _ => true) [] x with
+      match engineIssues (divRecip es engine) exact eenv env false (fun _ => true)
+          (fun y => (y.calls (divRecip es engine)).isEmpty) [] x with
       | [] => true
       | new =>
         -- The report's own description of the rows, with the size of a table (`Rel.mayIssues`):

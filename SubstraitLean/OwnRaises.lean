@@ -61,8 +61,8 @@ operation gives where the reference raises (the report lists that issue), and wh
 first. -/
 def describedOptions : List String :=
   ["sum_order", "window_sum_algo", "stat_algo", "nan_creation", "float_overflow",
-    "on_domain_error", "on_log_zero", "on_division_by_zero", "overflow", "zero_sign",
-    "round_zero_sign", "null_order", "clustered", "tie_order", "tie_pick"]
+    "on_domain_error", "on_log_zero", "on_division_by_zero", "date_range", "overflow",
+    "zero_sign", "round_zero_sign", "null_order", "clustered", "tie_order", "tie_pick"]
 
 /-- `r` without the conditions the sources `S` can move, a call or a column of theirs: `engineEnv`
 narrows the rows by a condition as the reference computes it. More rows pass, so what holds of
@@ -133,6 +133,12 @@ def ownIssues (es : List EngineProfile) (E : EngineProfile) (cat : Catalog) (A :
     let exact (y : Expr) : Bool := (!t.rows || y.cols.isEmpty) && !y.tainted S t
     if s.exprs.all exact then {} else
       let known (y : Expr) : Bool := !y.ctors.any S'.call
+      -- A call `engineAbs` doesn't follow is the reference's function, unless a source moves it.
+      let plain (y : Expr) : Bool := (subExprs y).all fun
+        | .un f a => !(Expr.un f a).opaqueCall recip || !S.call (.un f)
+        | .bin f a b => !(Expr.bin f a b).opaqueCall recip || !S.call (.bin f)
+        | .hof _ _ _ => false
+        | _ => true
       let env := s.input.aeval cat A F T
       let eenv := (engineEnv es E.name cat A F T (describedRows S' cat s.input)).zipIdx.map fun
         | (a, k) => if t'.col k then anyOfKind (env.getD k AVal.top) else a
@@ -142,7 +148,7 @@ def ownIssues (es : List EngineProfile) (E : EngineProfile) (cat : Catalog) (A :
       let moved : List (Expr × List Expr) :=
         s.exprs.map fun x => (x, ((subExprs x).flatMap domainArgs).filter fun d => !exact d)
       let all : List (Issue × Expr × Bool) := moved.flatMap fun (x, ds) =>
-        (engineIssues recip exact eenv env true known [] x).map fun (i, e) =>
+        (engineIssues recip exact eenv env true known plain [] x).map fun (i, e) =>
           (i, e, i != Issue.infinite || ds.any fun d => (subExprs d).contains e)
       { issues := (all.filter fun f => f.2.2).map fun (i, e, _) => (i, e, s.what)
         overflows := (all.filter fun f => !f.2.2).map fun (i, e, _) => (i, e, s.what)
