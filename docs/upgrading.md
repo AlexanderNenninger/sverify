@@ -290,9 +290,11 @@ writes nothing, and the sink keeps its rows
 If the source still has every row at the upgrade, the sink is replaced as usual, and
 buckets whose rows the source deletes afterwards leave it.
 
-The second is a restart that could not resume. It rebuilt the sink from the current
-source, without the buckets whose rows the source had expired
-([#4303](https://github.com/AlexanderNenninger/sverify/issues/4303)).
+The second is a restart that could not resume, for example after someone else changed
+rows of the sink. It rebuilt the sink from the current source, without the buckets whose
+rows the source had expired
+([#4303](https://github.com/AlexanderNenninger/sverify/issues/4303),
+[#4595](https://github.com/AlexanderNenninger/sverify/issues/4595)).
 
 A `DeltaSink` that lost buckets still has them in its earlier table versions, until a
 `VACUUM` removes their files. Copy the version from before the loss into a table of
@@ -1144,6 +1146,7 @@ The tables below list the other fixes, by area.
 | A view with a scalar subquery (#4322) | value | it stayed stale after a refresh |
 | A metric over the whole table (#4465) | value | untouched groups kept stale values |
 | A restart that cannot resume keeps the final time buckets (#4303) | value | it rebuilt the sink from the current source, which lost buckets whose rows the source had expired |
+| A restart after someone else changed rows of a sink with final time buckets (#4595) | value | it rebuilt the sink from the current source, with the same loss; it now raises a `ValueError` and writes nothing |
 | A refresh's `reproducible=` adds to each sink's (#4937) | proof | a looser value let a rerun through that the sink refused |
 | A refresh narrows doubles exactly (#4319) | value | a double was rounded to the pipeline's `float32` column without a warning |
 | Iceberg rollbacks (#4320) | value | a sink kept the rows of a snapshot its source had given up, and a rolled-back sink table was read under a later write's contract |
