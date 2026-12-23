@@ -255,7 +255,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="2"></div>
     </span>
   </li>  
 </ul>
@@ -1544,8 +1544,26 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.installed.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.installed</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.dialect_tables.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.dialect_tables</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/profiles.PLUGIN_API.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">profiles.PLUGIN_API</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.PLUGIN_API_OLDEST.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.PLUGIN_API_OLDEST</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1692,6 +1710,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../reference/errors.ConditionError.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">errors.ConditionError</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.ConditionFailure.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.ConditionFailure</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.ConditionTypeError.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.ConditionTypeError</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1900,7 +1930,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/incremental.py#L763-L948" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/incremental.py#L868-L1055" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.CLASS">
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="sig-class">io</span><span class="op">.</span><span class="sig-name">StaticSource</span>(
@@ -2045,7 +2075,7 @@ The current table, as a refresh reads it.
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/incremental.py#L835-L883" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/incremental.py#L942-L990" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb2"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="bu">apply</span>(changes, version<span class="op">=</span><span class="va">None</span>)</span></code></pre></div>
@@ -2113,7 +2143,7 @@ The new version, above the current one. Default: one above the current one.
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/incremental.py#L914-L948" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/incremental.py#L1021-L1055" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb4"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>changes(since, until<span class="op">=</span><span class="va">None</span>)</span></code></pre></div>
@@ -2168,7 +2198,7 @@ The current version, or None for it.
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/incremental.py#L885-L887" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/incremental.py#L992-L994" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb5"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>consumed(reader, version)</span></code></pre></div>
@@ -2182,7 +2212,7 @@ The current version, or None for it.
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/incremental.py#L893-L895" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/incremental.py#L1000-L1002" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb6"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>latest()</span></code></pre></div>
@@ -2196,7 +2226,7 @@ The current version, or None for it.
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/incremental.py#L815-L833" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/incremental.py#L922-L940" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb7"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a>replace(table, version)</span></code></pre></div>
@@ -2240,7 +2270,7 @@ Their version, above the current one.
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/incremental.py#L889-L891" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/incremental.py#L996-L998" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb8"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a>schema()</span></code></pre></div>
@@ -2254,7 +2284,7 @@ Their version, above the current one.
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/incremental.py#L897-L912" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/incremental.py#L1004-L1019" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb9"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a>snapshot(version<span class="op">=</span><span class="va">None</span>)</span></code></pre></div>

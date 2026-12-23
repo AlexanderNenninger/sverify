@@ -230,7 +230,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="2"></div>
     </span>
   </li>  
 </ul>
@@ -454,7 +454,7 @@ main section.level2 {
 <span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a><span class="cf">except</span> VerificationError <span class="im">as</span> e:</span>
 <span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(e)</span>
 <span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a><span class="co"># 1 precondition needed (e.report has the details)</span></span>
-<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a><span class="co">#   needs: (_.amount &lt; 2**62) on orders, inferred from `amount * 2` (overflow otherwise): declare it in requires ...</span></span></code></pre></div>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a><span class="co">#   needs: _.amount.isnull() | (_.amount &lt; 2**62) on orders, inferred from `amount * 2` (overflow otherwise): declare it in requires ...</span></span></code></pre></div>
 <p>To fix the plan, declare <code>_.amount &lt; 2**62</code> or a tighter bound your data keeps, or filter the rows out first.</p>
 <p>A tool can phrase the fix in its own terms, such as a dbt test or an editor’s quick fix. Such a tool reads <a href="../reference/Report.needs.html#sverify.Report.needs" class="gdls-link gdls-code">Report.needs</a>, which holds one <a href="../reference/types.Needed.html#sverify.types.Needed" class="gdls-link gdls-code">Needed</a> per precondition. Each <a href="../reference/types.Needed.html#sverify.types.Needed" class="gdls-link gdls-code">Needed</a> has the table, column, comparison, bound and SQL, and the runtime error it rules out. For an unproved postcondition, <a href="../reference/types.Postcondition.html#sverify.types.Postcondition.reason" class="gdls-link gdls-code">Postcondition.reason</a> gives the same as a code (<code>"not_a_key"</code>, <code>"may_be_false"</code>, <code>"may_be_null"</code>, …).</p>
 <p><a href="../reference/ContractedTransform.html#sverify.ContractedTransform.on_inferred" class="gdls-link gdls-code">on_inferred</a> takes four values:</p>
@@ -476,9 +476,9 @@ main section.level2 {
 <span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a><span class="co">#   twice ≥ 0</span></span>
 <span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a><span class="co"># Each run checks on the data:</span></span>
 <span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a><span class="co">#   orders: amount ≥ 0</span></span>
-<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a><span class="co">#   orders: amount &lt; 2**62 (inferred from amount * 2)</span></span>
+<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a><span class="co">#   orders: amount is NULL or (amount &lt; 2**62) (inferred from amount * 2)</span></span>
 <span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a><span class="co"># ...</span></span></code></pre></div>
-<p>An assumed bound is a precondition like the rest. It is checked on the data at call time and on every refresh, or proved from Delta and Iceberg file statistics. Refresh reports list it as <code>orders: (_.amount &lt; 2**62) (inferred, checked on data)</code>. Downstream nodes build on it like on any other precondition of a source.</p>
+<p>An assumed bound is a precondition like the rest. It is checked on the data at call time and on every refresh, or proved from Delta and Iceberg file statistics. Refresh reports list it as <code>orders: _.amount.isnull() | (_.amount &lt; 2**62) (inferred, checked on data)</code>. Downstream nodes build on it like on any other precondition of a source.</p>
 <ul>
 <li><p>The inference is untrusted: the checker proves the contract again with the inferred bounds added, so a wrong bound makes the proof fail (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/analysis/Sverify/Analysis/Infer.lean">analysis/Sverify/Analysis/Infer.lean</a>).</p></li>
 <li><p>Bounds are rounded inward to round numbers (<code>3 * 10**18</code>, <code>2**62</code>), and timestamp bounds to whole years. For example, <code>(ts + ibis.interval(days=1)).truncate("M")</code> needs <code>_.ts &lt; datetime(9999, 1, 1)</code>. A DATE or TIMESTAMP column lies in 0001-01-01 to 9999-12-31 by its type, and reading one outside fails (<a href="../semantics/portable-semantics.html#temporal">calendar functions</a>). So a column read needs no bound.</p></li>

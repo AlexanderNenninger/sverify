@@ -255,7 +255,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="2"></div>
     </span>
   </li>  
 </ul>
@@ -1544,8 +1544,26 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.installed.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.installed</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.dialect_tables.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.dialect_tables</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/profiles.PLUGIN_API.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">profiles.PLUGIN_API</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.PLUGIN_API_OLDEST.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.PLUGIN_API_OLDEST</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1692,6 +1710,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../reference/errors.ConditionError.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">errors.ConditionError</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.ConditionFailure.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.ConditionFailure</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.ConditionTypeError.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.ConditionTypeError</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1891,16 +1921,16 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/partition.py#L546-L667" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/partition.py#L544-L682" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
-<div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="sig-class">engines</span><span class="op">.</span><span class="sig-name">run_sharded</span>(<span class="va">plan</span>: <span class="bu">str</span> <span class="op">|</span> <span class="bu">dict</span>, <span class="va">shards</span>: <span class="va">Sequence</span>[<span class="va">Mapping</span>[<span class="bu">str</span>, <span class="va">pa</span><span class="op">.</span><span class="va">Table</span>]], <span class="va">sharded</span>: <span class="va">Sequence</span>[<span class="bu">str</span>], <span class="va">broadcast</span>: <span class="va">Mapping</span>[<span class="bu">str</span>, <span class="va">pa</span><span class="op">.</span><span class="va">Table</span>] <span class="op">|</span> <span class="cn-none">None</span> <span class="op">=</span> <span class="cn-none">None</span>, <span class="va">keys</span>: <span class="va">Mapping</span>[<span class="bu">str</span>, <span class="va">Sequence</span>[<span class="bu">str</span>]] <span class="op">|</span> <span class="cn-none">None</span> <span class="op">=</span> <span class="cn-none">None</span>, <span class="va">unique</span>: <span class="va">Mapping</span>[<span class="bu">str</span>, <span class="va">Sequence</span>[<span class="va">Sequence</span>[<span class="bu">str</span>]]] <span class="op">|</span> <span class="cn-none">None</span> <span class="op">=</span> <span class="cn-none">None</span>, <span class="va">reproducible</span>: <span class="va">Lenses</span> <span class="op">|</span> <span class="cn-none">None</span> <span class="op">=</span> <span class="cn-none">None</span>, <span class="va">max_workers</span>: <span class="bu">int</span> <span class="op">|</span> <span class="cn-none">None</span> <span class="op">=</span> <span class="cn-none">None</span>, <span class="va">tolerance</span>: <span class="va">Literal</span>[<span class="cn-bool">False</span>] <span class="op">=</span> <span class="cn-bool">False</span>) <span class="op">-&gt;</span> <span class="va">pa</span><span class="op">.</span><span class="va">Table</span></span>
+<div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="sig-class">engines</span><span class="op">.</span><span class="sig-name">run_sharded</span>(<span class="va">plan</span>: <span class="bu">str</span> <span class="op">|</span> <span class="bu">dict</span>, <span class="va">shards</span>: <span class="va">Sequence</span>[<span class="va">Mapping</span>[<span class="bu">str</span>, <span class="va">pa</span><span class="op">.</span><span class="va">Table</span>]], <span class="va">broadcast</span>: <span class="va">Mapping</span>[<span class="bu">str</span>, <span class="va">pa</span><span class="op">.</span><span class="va">Table</span>] <span class="op">|</span> <span class="cn-none">None</span> <span class="op">=</span> <span class="cn-none">None</span>, <span class="va">keys</span>: <span class="va">Mapping</span>[<span class="bu">str</span>, <span class="va">Sequence</span>[<span class="bu">str</span>]] <span class="op">|</span> <span class="cn-none">None</span> <span class="op">=</span> <span class="cn-none">None</span>, <span class="va">unique</span>: <span class="va">Mapping</span>[<span class="bu">str</span>, <span class="va">Sequence</span>[<span class="va">Sequence</span>[<span class="bu">str</span>]]] <span class="op">|</span> <span class="cn-none">None</span> <span class="op">=</span> <span class="cn-none">None</span>, <span class="va">reproducible</span>: <span class="va">Lenses</span> <span class="op">|</span> <span class="cn-none">None</span> <span class="op">=</span> <span class="cn-none">None</span>, <span class="va">max_workers</span>: <span class="bu">int</span> <span class="op">|</span> <span class="cn-none">None</span> <span class="op">=</span> <span class="cn-none">None</span>, <span class="va">tolerance</span>: <span class="va">Literal</span>[<span class="cn-bool">False</span>] <span class="op">=</span> <span class="cn-bool">False</span>) <span class="op">-&gt;</span> <span class="va">pa</span><span class="op">.</span><span class="va">Table</span></span>
 <span id="cb1-2" class="overload-spacer"> </span>
-<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="sig-class">engines</span><span class="op">.</span><span class="sig-name">run_sharded</span>(<span class="va">plan</span>: <span class="bu">str</span> <span class="op">|</span> <span class="bu">dict</span>, <span class="va">shards</span>: <span class="va">Sequence</span>[<span class="va">Mapping</span>[<span class="bu">str</span>, <span class="va">pa</span><span class="op">.</span><span class="va">Table</span>]], <span class="va">sharded</span>: <span class="va">Sequence</span>[<span class="bu">str</span>], <span class="va">broadcast</span>: <span class="va">Mapping</span>[<span class="bu">str</span>, <span class="va">pa</span><span class="op">.</span><span class="va">Table</span>] <span class="op">|</span> <span class="cn-none">None</span> <span class="op">=</span> <span class="cn-none">None</span>, <span class="va">keys</span>: <span class="va">Mapping</span>[<span class="bu">str</span>, <span class="va">Sequence</span>[<span class="bu">str</span>]] <span class="op">|</span> <span class="cn-none">None</span> <span class="op">=</span> <span class="cn-none">None</span>, <span class="va">unique</span>: <span class="va">Mapping</span>[<span class="bu">str</span>, <span class="va">Sequence</span>[<span class="va">Sequence</span>[<span class="bu">str</span>]]] <span class="op">|</span> <span class="cn-none">None</span> <span class="op">=</span> <span class="cn-none">None</span>, <span class="va">reproducible</span>: <span class="va">Lenses</span> <span class="op">|</span> <span class="cn-none">None</span> <span class="op">=</span> <span class="cn-none">None</span>, <span class="va">max_workers</span>: <span class="bu">int</span> <span class="op">|</span> <span class="cn-none">None</span> <span class="op">=</span> <span class="cn-none">None</span>, <span class="va">tolerance</span>: <span class="va">Literal</span>[<span class="cn-bool">True</span>]) <span class="op">-&gt;</span> <span class="va">Sharded</span></span></code></pre></div>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="sig-class">engines</span><span class="op">.</span><span class="sig-name">run_sharded</span>(<span class="va">plan</span>: <span class="bu">str</span> <span class="op">|</span> <span class="bu">dict</span>, <span class="va">shards</span>: <span class="va">Sequence</span>[<span class="va">Mapping</span>[<span class="bu">str</span>, <span class="va">pa</span><span class="op">.</span><span class="va">Table</span>]], <span class="va">broadcast</span>: <span class="va">Mapping</span>[<span class="bu">str</span>, <span class="va">pa</span><span class="op">.</span><span class="va">Table</span>] <span class="op">|</span> <span class="cn-none">None</span> <span class="op">=</span> <span class="cn-none">None</span>, <span class="va">keys</span>: <span class="va">Mapping</span>[<span class="bu">str</span>, <span class="va">Sequence</span>[<span class="bu">str</span>]] <span class="op">|</span> <span class="cn-none">None</span> <span class="op">=</span> <span class="cn-none">None</span>, <span class="va">unique</span>: <span class="va">Mapping</span>[<span class="bu">str</span>, <span class="va">Sequence</span>[<span class="va">Sequence</span>[<span class="bu">str</span>]]] <span class="op">|</span> <span class="cn-none">None</span> <span class="op">=</span> <span class="cn-none">None</span>, <span class="va">reproducible</span>: <span class="va">Lenses</span> <span class="op">|</span> <span class="cn-none">None</span> <span class="op">=</span> <span class="cn-none">None</span>, <span class="va">max_workers</span>: <span class="bu">int</span> <span class="op">|</span> <span class="cn-none">None</span> <span class="op">=</span> <span class="cn-none">None</span>, <span class="va">tolerance</span>: <span class="va">Literal</span>[<span class="cn-bool">True</span>]) <span class="op">-&gt;</span> <span class="va">Sharded</span></span></code></pre></div>
 </div>
 <div class="doc-text">
 <p>This is <a href="engines.run_sharded.html#sverify.engines.run_sharded" class="gdls-link gdls-code">sverify.engines.run_sharded</a>.</p>
-<p>Each shard maps every table of <code>sharded</code> to its rows on that shard; <code>broadcast</code> holds the other tables. The result equals the plan’s on the concatenated shards, as a bag (row order is not kept). <code>SUM</code> and <code>AVG</code> of doubles round as the split makes them, so they are split only where <a href="types.Route.html#sverify.types.Route.reproducible" class="gdls-link gdls-code">reproducible</a> accepts doubles within a tolerance: within the proved bound τ, which <code>tolerance=True</code> reports, or within a stated tolerance that every row’s τ meets.</p>
+<p>Each shard maps the split tables, the same ones on every shard, to its rows on that shard; <code>broadcast</code> holds the other tables. The result equals the plan’s on the concatenated shards, as a bag (row order is not kept). <code>SUM</code> and <code>AVG</code> of doubles round as the split makes them, so they are split only where <a href="types.Route.html#sverify.types.Route.reproducible" class="gdls-link gdls-code">reproducible</a> accepts doubles within a tolerance: within the proved bound τ, which <code>tolerance=True</code> reports, or within a stated tolerance that every row’s τ meets.</p>
 <p>Before running, the split keys and <a href="unique.html#sverify.unique" class="gdls-link gdls-code">unique</a> column sets are checked on the data.</p>
 </div>
 <section id="parameters" class="level2 doc-parameters">
@@ -1913,11 +1943,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">shards</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">Sequence[Mapping[str, pa.Table]]</span></code></dt>
 <dd>
-<p>One mapping per shard, from each table of <code>sharded</code> to its rows on that shard.</p>
-</dd>
-<dt><code><span class="doc-parameter-name">sharded</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">Sequence[str]</span></code></dt>
-<dd>
-<p>The names of the tables split across shards.</p>
+<p>One mapping per shard, from each split table to its rows on that shard. The tables are the mappings’ keys, the same on every shard.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">broadcast</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">Mapping[str, pa.Table] | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
@@ -1933,7 +1959,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">reproducible</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">Lenses | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
-<p>What the result must match, as <code>sv.equivalent(...)</code> states it, the type <a href="Report.run.html#sverify.Report.run" class="gdls-link gdls-code">Report.run</a> and the sinks take. Its <a href="types.Lenses.html#sverify.types.Lenses.floats" class="gdls-link gdls-code">floats</a> decides the doubles: <code>"exact"</code> refuses <code>SUM</code> and <code>AVG</code> of doubles; <code>"plan"</code> splits them within the proved bound τ; <code>sv.within(...)</code> splits them and raises where a row’s τ exceeds the tolerance. Default None: exact.</p>
+<p>What the result must match, as <code>sv.equivalent(...)</code> states it, the type <a href="Report.run.html#sverify.Report.run" class="gdls-link gdls-code">Report.run</a> and the sinks take. Its <a href="types.Lenses.html#sverify.types.Lenses.floats" class="gdls-link gdls-code">floats</a> decides the doubles: <code>"exact"</code> refuses <code>SUM</code> and <code>AVG</code> of doubles; <code>"plan"</code> splits them within the proved bound τ; <code>sv.within(...)</code> splits them and raises where a row’s τ exceeds the tolerance. The result is a bag with the other components at their defaults, so a lens that asks for more (<code>rows="sequence"</code>, say) is refused. Default None: exact.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">max_workers</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">int | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
@@ -1964,7 +1990,7 @@ Return a <a href="engines.Sharded.html#sverify.engines.Sharded" class="gdls-link
 <dl>
 <dt><code> <span class="doc-parameter-annotation">ValueError</span></code></dt>
 <dd>
-The plan’s result would depend on how the rows are split (<a href="errors.NotShardable.html#sverify.errors.NotShardable" class="gdls-link gdls-code">sverify.errors.NotShardable</a>, a <code>ValueError</code>, saying why); there are no shards; a shard’s tables are not exactly <code>sharded</code>; rows with equal split keys are on two shards; a <a href="unique.html#sverify.unique" class="gdls-link gdls-code">unique</a> column set has two equal rows; <code>keys</code> or <a href="unique.html#sverify.unique" class="gdls-link gdls-code">unique</a> name unknown columns; or a row’s τ exceeds the tolerance <a href="types.Route.html#sverify.types.Route.reproducible" class="gdls-link gdls-code">reproducible</a> states; a table differs from the schema the plan was verified for (a NULL in a non-null column, a changed type, an integer outside its declared width).
+The plan’s result would depend on how the rows are split (<a href="errors.NotShardable.html#sverify.errors.NotShardable" class="gdls-link gdls-code">sverify.errors.NotShardable</a>, a <code>ValueError</code>, saying why); there are no shards; the shards’ tables differ; <a href="types.Route.html#sverify.types.Route.reproducible" class="gdls-link gdls-code">reproducible</a> asks for more than a bag of rows; rows with equal split keys are on two shards; a <a href="unique.html#sverify.unique" class="gdls-link gdls-code">unique</a> column set has two equal rows; <code>keys</code> or <a href="unique.html#sverify.unique" class="gdls-link gdls-code">unique</a> name unknown columns; or a row’s τ exceeds the tolerance <a href="types.Route.html#sverify.types.Route.reproducible" class="gdls-link gdls-code">reproducible</a> states; a table differs from the schema the plan was verified for (a NULL in a non-null column, a changed type, an integer outside its declared width).
 </dd>
 </dl>
 </div>

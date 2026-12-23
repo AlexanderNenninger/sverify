@@ -229,7 +229,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="2"></div>
     </span>
   </li>  
 </ul>
@@ -379,7 +379,7 @@ orders_with_city (models/marts/orders_with_city.sql)
     unique(order_id)
 
 org_depth (models/marts/org_depth.sql)
-  refused: sverify cannot read WITH RECURSIVE yet (#320)
+  refused: sverify cannot check it: WITH RECURSIVE is not supported yet (#320)
 
 subscription_arr (models/marts/subscription_arr.sql)
   proved before the model runs (dbt build may skip them):
@@ -525,7 +525,7 @@ subscription_arr (models/marts/subscription_arr.sql)
 <tr class="even">
 <td>A test on the model</td>
 <td>A postcondition, <code>ensures</code></td>
-<td><a href="../reference/types.Meaning.html#sverify.types.Meaning.proved" class="gdls-link gdls-code">proved</a>, <code>not_proved</code> or <code>not_checked</code></td>
+<td><a href="../reference/types.Postcondition.html#sverify.types.Postcondition.proved" class="gdls-link gdls-code">proved</a>, <code>not_proved</code> or <code>not_checked</code></td>
 </tr>
 <tr class="odd">
 <td>An enforced contract’s columns and types</td>
@@ -535,13 +535,13 @@ subscription_arr (models/marts/subscription_arr.sql)
 <tr class="even">
 <td>An enforced contract’s constraints (<code>not_null</code>, <a href="../reference/unique.html#sverify.unique" class="gdls-link gdls-code">unique</a>, <code>primary_key</code>, <code>check</code>)</td>
 <td>Postconditions</td>
-<td><a href="../reference/types.Meaning.html#sverify.types.Meaning.proved" class="gdls-link gdls-code">proved</a>, <code>not_proved</code> or <code>not_checked</code></td>
+<td><a href="../reference/types.Postcondition.html#sverify.types.Postcondition.proved" class="gdls-link gdls-code">proved</a>, <code>not_proved</code> or <code>not_checked</code></td>
 </tr>
 </tbody>
 </table>
 <p>The verdicts of a test (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/dbt/src/sverify_dbt/result.py"><code>result.py</code></a>):</p>
 <ul>
-<li><a href="../reference/types.Meaning.html#sverify.types.Meaning.proved" class="gdls-link gdls-code">proved</a>: the test holds on every run whose inputs pass their tests, and <code>dbt build</code> may skip it. Where the table dbt builds may hold rows the SELECT does not give, the report lists the test as proved of its SELECT, and <code>dbt build</code> still runs it: on an incremental model, on a model with another materialization than table, view or ephemeral, and in a project with a pre-hook or post-hook (<a href="../dbt/dbt-reference.html#materializations">materializations</a>).</li>
+<li><a href="../reference/types.Postcondition.html#sverify.types.Postcondition.proved" class="gdls-link gdls-code">proved</a>: the test holds on every run whose inputs pass their tests, and <code>dbt build</code> may skip it. Where the table dbt builds may hold rows the SELECT does not give, the report lists the test as proved of its SELECT, and <code>dbt build</code> still runs it: on an incremental model, on a model with another materialization than table, view or ephemeral, and in a project with a pre-hook or post-hook (<a href="../dbt/dbt-reference.html#materializations">materializations</a>).</li>
 <li><code>not_proved</code>: it may fail, or sverify lacks a precondition. The report gives the reason, a counterexample where the search finds one, and the tests on the inputs under which it would hold. <code>dbt build</code> still runs it.</li>
 <li><code>not_checked</code>: sverify-dbt leaves the test to dbt. Examples are a singular test, a unit test, a test of the model as a whole, or a regex test with flags.</li>
 <li>Refused: sverify-dbt does not read the model at all, and names the construct that stops it. Examples are <code>WITH RECURSIVE</code>, a Python model, or a table that is no <a href="../reference/io.Secret.html#sverify.io.Secret.ref" class="gdls-link gdls-code">ref</a> or <a href="../reference/io.Sink.html#sverify.io.Sink.source" class="gdls-link gdls-code">source</a>. Its tests are not checked.</li>

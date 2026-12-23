@@ -195,7 +195,7 @@ ul.task-list li input[type="checkbox"] {
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="2"></div>
     </span>
   </li>  
 </ul>
@@ -479,10 +479,10 @@ main section.level2 {
 <h1>Reading a refusal</h1>
 <p>A report that is not proved names what is missing, and how to add it:</p>
 <pre class="text"><code>1 precondition needed (e.report has the details)
-  needs: (_.amount &lt; 2**62) on orders, inferred from `amount * 2` (overflow otherwise): declare it in requires ...</code></pre>
+  needs: _.amount.isnull() | (_.amount &lt; 2**62) on orders, inferred from `amount * 2` (overflow otherwise): declare it in requires ...</code></pre>
 <pre class="text"><code>1 possible runtime error (e.report has the details)
   may fail: division by zero: amount // (amount - 30)
-    hint: state `(_.amount != 30)` in the requires of 'orders'</code></pre>
+    hint: state `_.amount.isnull() | (_.amount != 30)` in the requires of 'orders'</code></pre>
 <p>State the precondition, or rewrite the plan so no row needs it. Sverify refuses a batch that breaks a stated precondition before anything runs. The error is a <a href="../reference/errors.PreconditionError.html#sverify.errors.PreconditionError" class="gdls-link gdls-code">PreconditionError</a>, with the rows that break the precondition.</p>
 
 

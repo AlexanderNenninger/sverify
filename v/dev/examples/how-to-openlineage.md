@@ -75,7 +75,7 @@ The run's inputs are the node's sources and the stored nodes it reads, at their 
 The run's output is the node's sink. It carries [schema](../reference/Node.schema.md#sverify.Node.schema), `dataSource`, [version](../reference/types.Reading.md#sverify.types.Reading.version) and `outputStatistics`, the postconditions checked on the data as `dataQualityAssertions`, and two more facets:
 
 - `columnLineage`, from the plan the checker proved: each output column with the input columns it is copied (`IDENTITY`), computed (`TRANSFORMATION`) or aggregated (`AGGREGATION`) from, and the columns that pick the rows (`FILTER`, `JOIN`, `GROUP_BY`, `SORT`, `WINDOW`).
-- `sverify_contract`, a custom facet. It holds the node, the sha256 of its plan, each postcondition with its status ([proved](../reference/types.Meaning.md#sverify.types.Meaning.proved), [checked](../reference/types.Postcondition.md#sverify.types.Postcondition.checked), `not_proved`), the preconditions, the route and class, the outcome, quarantined rows, and the proved plan exported to Substrait ([Exporting to Substrait](how-to-export.md#exporting-to-substrait)). `Lineage(plan=False)` leaves the plan out. The facet has a JSON schema, format 3 ([openlineage-contract-facet.schema.json](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/schemas/openlineage-contract-facet.schema.json)), served on the docs site at `https://alexandernenninger.github.io/sverify/schemas/openlineage-contract-facet/<format>.json`.
+- `sverify_contract`, a custom facet. It holds the node, the sha256 of its plan, each postcondition with its status ([proved](../reference/types.Postcondition.md#sverify.types.Postcondition.proved), [checked](../reference/types.Postcondition.md#sverify.types.Postcondition.checked), `not_proved`), the preconditions, the route and class, the outcome, quarantined rows, and the proved plan exported to Substrait ([Exporting to Substrait](how-to-export.md#exporting-to-substrait)). `Lineage(plan=False)` leaves the plan out. The facet has a JSON schema, format 3 ([openlineage-contract-facet.schema.json](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/schemas/openlineage-contract-facet.schema.json)), served on the docs site at `https://alexandernenninger.github.io/sverify/schemas/openlineage-contract-facet/<format>.json`.
 
 A COMPLETE run, and the FAIL run of a held node, also carry OpenLineage's standard `test` facet ([TestRunFacet](https://openlineage.io/docs/spec/facets/run-facets/test_run)), the shape dbt's integration uses for its tests. The facet holds one test per postcondition, named by its label. A proved postcondition passes. One checked on the data passes or fails with the run, and one neither proved nor checked is skipped. A key is a [unique](../reference/unique.md#sverify.unique) test and a row bound a [row_count](../reference/profiles.Runtime.md#sverify.profiles.Runtime.row_count) test. A row condition is a `custom_sql` test whose content is its SQL.
 
@@ -109,7 +109,7 @@ upstream = openlineage.read("events.jsonl").dataset(paid_sink)
 def doubled_paid(paid):
     return paid.select(paid.id, doubled=paid.amount * 2)
 
-print(upstream.verified, doubled_paid.verify(paid=upstream.schema).verdict)
+print(upstream.verified, doubled_paid.verify(tables={"paid": upstream.schema}).verdict)
 # True proved
 ```
 

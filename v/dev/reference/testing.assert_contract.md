@@ -15,7 +15,7 @@ testing.assert_contract(node: Node | ir.Table, data: Mapping[str, Rows], expecte
 
 Every contracted transform the node is built from must have its postconditions proved and every precondition on another node's result proved from that node's guarantees. A transform with `on_unproved="error"` (the default) already raises when the node is built; this catches `"warn"` and `"check"`, which let an unproved contract through.
 
-With `data`, the node runs on those rows: they must meet the preconditions (a violation is a mistake in the test data, and is reported with the offending rows), and the output must meet the postconditions on [engine](io.Stored.md#sverify.io.Stored.engine). With [expected](profiles.Setting.md#sverify.profiles.Setting.expected), the output must also be those rows, compared as bags (doubles to 12 significant digits), with the missing and unexpected rows listed when it is not.
+With `data`, the node runs on those rows: they must meet the preconditions (a violation is a mistake in the test data, and is reported with the offending rows), and the output must meet the postconditions on [engine](io.Stored.md#sverify.io.Stored.engine). With [expected](profiles.Setting.md#sverify.profiles.Setting.expected), the output must also be those rows. Where the contract states an observation (`sv.equivalent(...)` in `ensures`), they are compared under it, with doubles within the plan's bound where the observation's doubles are the plan's (`Report.lenses`), and in order where it observes a sequence. The bound is the contract's own plan's: an error its inputs carry from earlier transforms is not in it. Where the report has none, as for a double `SUM` of any number of rows, doubles are compared exactly. An expected value the output's type does not hold is a difference, and an Arrow table is compared with its types. Where it states none, the fallback compares them as bags, doubles to 12 significant digits, and lists the missing and unexpected rows.
 
 
 ## Parameters
@@ -45,7 +45,7 @@ The node's output on `data`, or None without `data`.
 
 
 `AssertionError`  
-The contract is not proved, the data violates a precondition, or the output violates a postcondition or differs from [expected](profiles.Setting.md#sverify.profiles.Setting.expected).
+The contract is not proved, the data violates a precondition, or the output violates a postcondition or differs from [expected](profiles.Setting.md#sverify.profiles.Setting.expected); or the contract observes the rows as a sequence and the plan does not fix their order.
 
 `ValueError`  
 `data` misses a table the node reads, or has one it does not read.

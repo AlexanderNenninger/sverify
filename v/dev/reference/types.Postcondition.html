@@ -255,7 +255,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="2"></div>
     </span>
   </li>  
 </ul>
@@ -1544,8 +1544,26 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.installed.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.installed</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.dialect_tables.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.dialect_tables</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/profiles.PLUGIN_API.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">profiles.PLUGIN_API</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.PLUGIN_API_OLDEST.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.PLUGIN_API_OLDEST</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1692,6 +1710,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../reference/errors.ConditionError.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">errors.ConditionError</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.ConditionFailure.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.ConditionFailure</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.ConditionTypeError.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.ConditionTypeError</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1896,7 +1926,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/conditions.py#L1219-L1446" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/conditions.py#L1265-L1495" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.CLASS">
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="sig-class">types</span><span class="op">.</span><span class="sig-name">Postcondition</span>(</span>
@@ -1978,7 +2008,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">allowed</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">bool</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default"><span class="va">False</span></span></code></dt>
 <dd>
-<p>Proved on every result the portable semantics allows, whichever values the plan’s open measures take (<code>QUANTILE_CONT</code>, a black box). The checker’s proofs cover them all (<code>check_proved_allowed</code>, <code>check_keys_sound_allowed</code>), so it equals <a href="types.Meaning.html#sverify.types.Meaning.proved" class="gdls-link gdls-code">proved</a>; an answer that does not say so leaves it false, and the condition then fails closed (<code>open_measure</code>).</p>
+<p>Proved on every result the portable semantics allows, whichever values the plan’s open measures take (<code>QUANTILE_CONT</code>, a black box). The checker’s proofs cover them all (<code>check_proved_allowed</code>, <code>check_keys_sound_allowed</code>), so it equals <a href="types.Postcondition.html#sverify.types.Postcondition.proved" class="gdls-link gdls-code">proved</a>; an answer that does not say so leaves it false, and the condition then fails closed (<code>open_measure</code>).</p>
 </dd>
 <dt><code><span class="doc-parameter-name">depends</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">tuple[str, …] | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
@@ -2070,7 +2100,7 @@ Why it is not proved, as a code a tool can act on; None when it
 <a href="#why" class="doc-attribute doc-label doc-label-property">why</a>
 </td>
 <td>
-Why it is not proved, in words: what the checker found the condition may
+Why it does not hold, in words: what the checker found the condition
 </td>
 </tr>
 </tbody>
@@ -2129,13 +2159,13 @@ Why it is not proved, in words: what the checker found the condition may
 <section id="why" class="level3">
 <h4 class="anchored" data-anchor-id="why"><span class="doc-object-name doc-attribute doc-label doc-label-property">why</span></h4>
 <div class="doc-subject">
-<p>Why it is not proved, in words: what the checker found the condition may</p>
+<p>Why it does not hold, in words: what the checker found the condition</p>
 </div>
 <div class="doc-signature doc-attribute">
 <p><code><span class="doc-parameter-name">why</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">str</span></code></p>
 </div>
 <div class="doc-text">
-<p>be on a row that meets the preconditions, and, where it may be NULL, how to rule that out.</p>
+<p>may be on a row that meets the preconditions, and, where it may be NULL, how to rule that out; for one proved that rests on what the lenses ignore, what that is (#4936).</p>
 </div>
 
 

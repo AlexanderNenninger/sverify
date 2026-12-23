@@ -8,11 +8,7 @@ Usage
 
 ``` python
 errors.UnsupportedError(
-    *args,
-    construct=None,
-    sql=None,
-    issue=None,
-    hint=None,
+    *args, construct=None, sql=None, issue=None, hint=None, why=None
 )
 ```
 
@@ -31,6 +27,7 @@ The SQL lift, the Ibis producer, the SQL writer and the Polars translator raise 
 | [issue](#issue) | The open issue whose work would lift the refusal, as its number (`866` for |
 | [reads_clock](#reads_clock) | Whether the refused construct reads the clock, as `CURRENT_TIMESTAMP` |
 | [sql](#sql) | The SQL fragment the SQL lift refused, as the lift writes it (shortened): the |
+| [why](#why) | Why it is refused, in words, as the site that refused it says it: |
 
 ------------------------------------------------------------------------
 
@@ -59,7 +56,7 @@ What to do instead, as the end of the message says it (a rewrite sverify
 `hint=hint`
 
 
-reads, or the reason a construct stays refused); None where the refusal gives none.
+reads, the general exit, as writing the step in Ibis, or the reason a construct stays refused); None where the refusal gives none.
 
 
 ------------------------------------------------------------------------
@@ -105,3 +102,18 @@ The SQL fragment the SQL lift refused, as the lift writes it (shortened): the
 
 
 innermost node being read, or the node a whole-query check found. None for the Ibis producer, and for a refusal about the query as a whole (its syntax, a clause).
+
+
+------------------------------------------------------------------------
+
+
+#### why
+
+
+Why it is refused, in words, as the site that refused it says it:
+
+
+`why=why if why is not None else str(args[0]) if args else ``""`
+
+
+the message without its [hint](types.Issue.md#sverify.types.Issue.hint) (#4945). A reader that words a refusal its own way reads this, [hint](types.Issue.md#sverify.types.Issue.hint) and [construct](types.DialectDifference.md#sverify.types.DialectDifference.construct), never the message.

@@ -67,7 +67,7 @@ orders_with_city (models/marts/orders_with_city.sql)
     unique(order_id)
 
 org_depth (models/marts/org_depth.sql)
-  refused: sverify cannot read WITH RECURSIVE yet (#320)
+  refused: sverify cannot check it: WITH RECURSIVE is not supported yet (#320)
 
 subscription_arr (models/marts/subscription_arr.sql)
   proved before the model runs (dbt build may skip them):
@@ -159,13 +159,13 @@ Sverify-dbt checks each model on its own, the way dbt builds it, under DuckDB's 
 | In dbt | In sverify | Verdicts |
 |----|----|----|
 | A test on what a model reads (a [ref](../reference/io.Secret.md#sverify.io.Secret.ref) or a [source](../reference/io.Sink.md#sverify.io.Sink.source)) | A precondition, [requires](../reference/ContractedTransform.md#sverify.ContractedTransform.requires) | Not reported: `dbt build` runs it first and skips the models downstream of a failure |
-| A test on the model | A postcondition, `ensures` | [proved](../reference/types.Meaning.md#sverify.types.Meaning.proved), `not_proved` or `not_checked` |
+| A test on the model | A postcondition, `ensures` | [proved](../reference/types.Postcondition.md#sverify.types.Postcondition.proved), `not_proved` or `not_checked` |
 | An enforced contract's columns and types | Compared with the model's result | `columns and types match`, or each mismatch |
-| An enforced contract's constraints (`not_null`, [unique](../reference/unique.md#sverify.unique), `primary_key`, `check`) | Postconditions | [proved](../reference/types.Meaning.md#sverify.types.Meaning.proved), `not_proved` or `not_checked` |
+| An enforced contract's constraints (`not_null`, [unique](../reference/unique.md#sverify.unique), `primary_key`, `check`) | Postconditions | [proved](../reference/types.Postcondition.md#sverify.types.Postcondition.proved), `not_proved` or `not_checked` |
 
 The verdicts of a test ([`result.py`](https://github.com/AlexanderNenninger/sverify/blob/main/dbt/src/sverify_dbt/result.py)):
 
-- [proved](../reference/types.Meaning.md#sverify.types.Meaning.proved): the test holds on every run whose inputs pass their tests, and `dbt build` may skip it. Where the table dbt builds may hold rows the SELECT does not give, the report lists the test as proved of its SELECT, and `dbt build` still runs it: on an incremental model, on a model with another materialization than table, view or ephemeral, and in a project with a pre-hook or post-hook ([materializations](dbt-reference.md#materializations)).
+- [proved](../reference/types.Postcondition.md#sverify.types.Postcondition.proved): the test holds on every run whose inputs pass their tests, and `dbt build` may skip it. Where the table dbt builds may hold rows the SELECT does not give, the report lists the test as proved of its SELECT, and `dbt build` still runs it: on an incremental model, on a model with another materialization than table, view or ephemeral, and in a project with a pre-hook or post-hook ([materializations](dbt-reference.md#materializations)).
 - `not_proved`: it may fail, or sverify lacks a precondition. The report gives the reason, a counterexample where the search finds one, and the tests on the inputs under which it would hold. `dbt build` still runs it.
 - `not_checked`: sverify-dbt leaves the test to dbt. Examples are a singular test, a unit test, a test of the model as a whole, or a regex test with flags.
 - Refused: sverify-dbt does not read the model at all, and names the construct that stops it. Examples are `WITH RECURSIVE`, a Python model, or a table that is no [ref](../reference/io.Secret.md#sverify.io.Secret.ref) or [source](../reference/io.Sink.md#sverify.io.Sink.source). Its tests are not checked.

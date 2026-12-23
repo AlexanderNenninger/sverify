@@ -208,7 +208,7 @@ ul.task-list li input[type="checkbox"] {
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="2"></div>
     </span>
   </li>  
 </ul>
@@ -1497,8 +1497,26 @@ ul.task-list li input[type="checkbox"] {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.installed.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.installed</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.dialect_tables.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.dialect_tables</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/profiles.PLUGIN_API.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">profiles.PLUGIN_API</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.PLUGIN_API_OLDEST.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.PLUGIN_API_OLDEST</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1645,6 +1663,18 @@ ul.task-list li input[type="checkbox"] {
   <div class="sidebar-item-container"> 
   <a href="../reference/errors.ConditionError.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">errors.ConditionError</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.ConditionFailure.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.ConditionFailure</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.ConditionTypeError.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.ConditionTypeError</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -2042,7 +2072,7 @@ ul.task-list li input[type="checkbox"] {
 </dd>
 <dt><a href="../reference/Report.unproved.html#sverify.Report.unproved" class="doc-attribute doc-label doc-label-property">Report.unproved</a></dt>
 <dd>
-<p>The postconditions in <code>ensures</code> that were not proved.</p>
+<p>The postconditions in <code>ensures</code> that do not hold for the verdict:</p>
 </dd>
 <dt><a href="../reference/Report.notes.html#sverify.Report.notes" class="doc-attribute doc-label doc-label-property">Report.notes</a></dt>
 <dd>
@@ -2701,7 +2731,7 @@ ul.task-list li input[type="checkbox"] {
 <section id="plugin-api" class="level2 doc-group">
 <h2 class="doc-group">Plugin API</h2>
 <div class="doc-description">
-<p>Engines from outside (<code>sverify.profiles</code>): a package registers a <code>ProfilePlugin</code> under the entry-point group <code>sverify.profiles</code>, and sverify finds its profile, runtime and dialect there. Outside the 1.x promise; a plugin checks <code>PLUGIN_API</code>.</p>
+<p>Engines from outside (<code>sverify.profiles</code>): a package registers a <code>ProfilePlugin</code> under the entry-point group <code>sverify.profiles</code>, and sverify finds its profile, runtime and dialect there. Outside the 1.x promise; a plugin states the <code>PLUGIN_API</code> it is built for.</p>
 </div>
 <dl>
 <dt><a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin" class="doc-class doc-label doc-label-dataclass">profiles.ProfilePlugin</a></dt>
@@ -2732,7 +2762,19 @@ ul.task-list li input[type="checkbox"] {
 <dd>
 <p>The installed engines, by name, sverify’s own among them. An entry</p>
 </dd>
+<dt><a href="../reference/profiles.installed.html#sverify.profiles.installed" class="doc-function doc-label doc-label-function">profiles.installed()</a></dt>
+<dd>
+<p>Register <code>records</code> as installed engines until the block ends, as an</p>
+</dd>
+<dt><a href="../reference/profiles.dialect_tables.html#sverify.profiles.dialect_tables" class="doc-function doc-label doc-label-function">profiles.dialect_tables()</a></dt>
+<dd>
+<p>The input tables of a query in <code>dialect</code>, unbound, by name. Each value</p>
+</dd>
 <dt><a href="../reference/profiles.PLUGIN_API.html#sverify.profiles.PLUGIN_API" class="doc-attribute doc-label doc-label-constant">profiles.PLUGIN_API</a></dt>
+<dd>
+
+</dd>
+<dt><a href="../reference/profiles.PLUGIN_API_OLDEST.html#sverify.profiles.PLUGIN_API_OLDEST" class="doc-attribute doc-label doc-label-constant">profiles.PLUGIN_API_OLDEST</a></dt>
 <dd>
 
 </dd>
@@ -2835,6 +2877,14 @@ ul.task-list li input[type="checkbox"] {
 <dt><a href="../reference/errors.ConditionError.html#sverify.errors.ConditionError" class="doc-class doc-label doc-label-class">errors.ConditionError</a></dt>
 <dd>
 <p>Conditions of <code>requires</code> or <code>ensures</code> that sverify cannot read: a</p>
+</dd>
+<dt><a href="../reference/errors.ConditionFailure.html#sverify.errors.ConditionFailure" class="doc-class doc-label doc-label-dataclass">errors.ConditionFailure</a></dt>
+<dd>
+<p>One condition <code>verify</code> cannot read (<code>ConditionError.failures</code>), by</p>
+</dd>
+<dt><a href="../reference/errors.ConditionTypeError.html#sverify.errors.ConditionTypeError" class="doc-class doc-label doc-label-exception">errors.ConditionTypeError</a></dt>
+<dd>
+<p>A condition over columns whose types do not compare, such as a</p>
 </dd>
 <dt><a href="../reference/errors.SchemaError.html#sverify.errors.SchemaError" class="doc-class doc-label doc-label-class">errors.SchemaError</a></dt>
 <dd>

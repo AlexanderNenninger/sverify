@@ -28,6 +28,7 @@ types.Route(
     suggested=dict(),
     engine_facts=(),
     theorems=(),
+    exact_run=(),
     probed_version=None,
     unprobed_version=None,
     issues=(),
@@ -47,7 +48,7 @@ The engine, by name.
 The route taken; `"unverified"` for a plan that is not proved, run with `unverified=True`; None when the plan is refused.
 
 `semantics: str`  
-The profile the run is evaluated under: the engine's own for `"native"`, `"transfer"` and `"recheck"`, `"portable"` for `"translated"`; for a refusal, the profile the plan was verified under. A transfer's proof is under the profile it transfers from, the plan's own [semantics](io.Stored.md#sverify.io.Stored.semantics).
+The profile the run is evaluated under: the engine's own for `"native"` and `"transfer"`, `"portable"` for `"translated"`; for a refusal, the profile the plan was verified under. A transfer's proof is under the profile it transfers from, the plan's own [semantics](io.Stored.md#sverify.io.Stored.semantics).
 
 `why: str`  
 Why this route, or why none, in words: [Postcondition.reason](types.Postcondition.md#sverify.types.Postcondition.reason) is a code, [why](types.Route.md#sverify.types.Route.why) is words.
@@ -99,6 +100,9 @@ The engine facts behind the choices the class rests on (`engines/<engine>/facts/
 
 `theorems: tuple[str, …] = ()`  
 The Lean theorems that prove those choices, where they are proved.
+
+`exact_run: tuple[str, …] = ()`  
+The theorems that cover this run end to end, for a plan on the engine's exact route (`with_exact_run`); also among [theorems](types.Route.md#sverify.types.Route.theorems).
 
 `probed_version: str | None = None`  
 The engine version the facts were probed at.

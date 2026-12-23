@@ -76,7 +76,7 @@ The contract travels in the plan's `advanced_extensions.optimization` as an `io.
 | `extension_urns` | the YAMLs the plan's calls come from |
 | [semantics](../reference/io.Stored.md#sverify.io.Stored.semantics) | the semantics the plan was proved under |
 | `class` | `exact`, `observed` (equal up to [lenses](../reference/types.Route.md#sverify.types.Route.lenses)) or [assumed](../reference/types.Issue.md#sverify.types.Issue.assumed) (with annotated choices) |
-| [evidence](../reference/types.Route.md#sverify.types.Route.evidence) | [proved](../reference/types.Meaning.md#sverify.types.Meaning.proved), or `tested` where IEEE 754's default rounding stands in for an option |
+| [evidence](../reference/types.Route.md#sverify.types.Route.evidence) | [proved](../reference/types.Postcondition.md#sverify.types.Postcondition.proved), or `tested` where IEEE 754's default rounding stands in for an option |
 | [lenses](../reference/types.Route.md#sverify.types.Route.lenses), `lenses_components` | what the postconditions tell apart (`Report.lenses`, `sv.equivalent`) |
 | `pinned` | each pinned option, its values and the calls that state it |
 | `shims_mode` | the [shims](../reference/types.Route.md#sverify.types.Route.shims) value of the export |
@@ -124,7 +124,7 @@ paid_contract = odcs.read("paid.odcs.yaml")
 def doubled_paid(paid):
     return paid.select(paid.id, doubled=paid.amount * 2)
 
-print(doubled_paid.verify(paid=paid_contract.schema()).verdict)
+print(doubled_paid.verify(tables={"paid": paid_contract.schema()}).verdict)
 # proved
 ```
 
@@ -150,7 +150,7 @@ The export is one schema object named after the node, with a property per column
 
 Every flag and rule carries a custom property [sverify](../reference/io.Stored.md#sverify.io.Stored.sverify) (vendor [sverify](../reference/io.Stored.md#sverify.io.Stored.sverify)) with its [status](../reference/Node.status.md#sverify.Node.status):
 
-- [proved](../reference/types.Meaning.md#sverify.types.Meaning.proved) by the checker;
+- [proved](../reference/types.Postcondition.md#sverify.types.Postcondition.proved) by the checker;
 - [checked](../reference/types.Postcondition.md#sverify.types.Postcondition.checked) on the data at every refresh (`on_unproved="check"`);
 - `declared`, neither proved nor checked.
 

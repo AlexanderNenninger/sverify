@@ -15,7 +15,7 @@ io.Source(
 
 `read(since)` returns what is new since the cursor of the last read (a [Batch](io.Batch.md#sverify.io.Batch)), or None if nothing is. The first read gets `since=None` and returns the whole table. Each batch that changes something is a new version of the source (1, 2, …), and a refresh hands the nodes reading it exactly the change between their version and the latest:
 
-- `kind="append"` batches are the rows added. That rests on an assumption, such as "rows are only ever appended, in order of `ts`": state it as [assumes](types.Reading.md#sverify.types.Reading.assumes), and the refresh report repeats it. `refresh(audit=True)` reads the whole table again ([reread](io.Source.md#sverify.io.Source.reread)) and raises [AuditError](errors.AuditError.md#sverify.errors.AuditError) where the assumption broke.
+- `kind="append"` batches are the rows added. That rests on an assumption, such as "rows are only ever appended, in order of `ts`": state it as [assumes](types.Reading.md#sverify.types.Reading.assumes), and the refresh report repeats it. `refresh(audit=True)` reads the whole table again ([reread](io.Source.md#sverify.io.Source.reread)) and raises [AuditError](errors.AuditError.md#sverify.errors.AuditError) where the assumption broke. A restarted job's first audited refresh also compares the rows its sink stored with the nodes' recomputation on the restored table, over the buckets a node still maintains: a row that changed at or below the cursor shows there. A row that arrived late into a final bucket is not found.
 - `kind="snapshot"` batches are the whole table. The source diffs each against the last, so the change is exact and nothing is assumed.
 - `kind="changes"` batches are rows added and removed, trusted as read.
 
@@ -304,7 +304,7 @@ restore(cursor)
 
 an earlier process, so a restarted job resumes from its sinks. Override it for a source whose cursors last: a log's sequence number, a high-water mark, the files read. Then `read(cursor)` must return what is new since, and the next refresh is incremental. A sink records the cursor if it has a JSON form (see `Batch.cursor`). It stores it in clear, in the table's own metadata, where every reader of the table can read it: a cursor must not be a credential, a signed URL or a token that grants access.
 
-The restored table is trusted to be the table the stored nodes were computed from; `refresh(audit=True)` reads the whole table again on later batches.
+The restored table is trusted to be the table the stored nodes were computed from. `refresh(audit=True)` reads the whole table again on later batches, and compares the rows a restarted job's sink stored with the recomputation ([AuditError](errors.AuditError.md#sverify.errors.AuditError)).
 
 
 ##### Parameters

@@ -61,7 +61,7 @@ For a node over a source with [arrives_within](arrives_within.md#sverify.arrives
 On the first refresh: the postconditions the node's transform did not prove and checks on its output (`on_unproved="check"`), checked on the full result (later batches: `report.postconditions`).
 
 `route: Route | None = None`  
-With `refresh(route=...)`: how the node's proof reached the engine, with its class; None without a route or a contract.
+With `refresh(route=...)`: how the node's proof reached the engine, with its class; None without a route or a contract. Where nodes are fused into the node's plan, the class is the worst over their proofs, each step against the values it reads: no bound on the result against the portable value of the whole pipeline.
 
 `transform: str | None = None`  
 For a stored node, the transform that made it, where its name differs from the node's (the sink's): the entry is headed `daily_revenue → daily:`.

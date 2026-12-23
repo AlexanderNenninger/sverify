@@ -255,7 +255,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="2"></div>
     </span>
   </li>  
 </ul>
@@ -1544,8 +1544,26 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.installed.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.installed</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.dialect_tables.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.dialect_tables</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/profiles.PLUGIN_API.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">profiles.PLUGIN_API</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.PLUGIN_API_OLDEST.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.PLUGIN_API_OLDEST</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1692,6 +1710,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../reference/errors.ConditionError.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">errors.ConditionError</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.ConditionFailure.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.ConditionFailure</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.ConditionTypeError.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.ConditionTypeError</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1889,7 +1919,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L638-L707" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L656-L732" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.CLASS">
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="sig-class">profiles</span><span class="op">.</span><span class="sig-name">ProfilePlugin</span>(</span>
@@ -1904,11 +1934,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>    <span class="va">window_functions</span><span class="op">=</span><span class="bu">frozenset</span>(),</span>
 <span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>    <span class="va">refuses</span><span class="op">=</span><span class="bu">dict</span>(),</span>
 <span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a>    <span class="va">guards</span><span class="op">=</span>(),</span>
-<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>    <span class="va">fired_check</span><span class="op">=</span><span class="cn-none">None</span></span>
-<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>    <span class="va">fired_check</span><span class="op">=</span><span class="cn-none">None</span>,</span>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>    <span class="va">built_for</span><span class="op">=</span><span class="cn-none">None</span></span>
+<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div>
 </div>
 <div class="doc-text">
-<p>(<code>sverify.profiles</code>). This is the plugin interface; sverify’s own engines use it as a package from outside does. A package registers its plugin under the entry-point group <code>sverify.profiles</code>, and <code>docs/build-an-engine-plugin.md</code> builds one. Only <a href="io.Stored.html#sverify.io.Stored.engine" class="gdls-link gdls-code">engine</a> is required.</p>
+<p>(<code>sverify.profiles</code>). This is the plugin interface; sverify’s own engines use it as a package from outside does. A package registers its plugin under the entry-point group <code>sverify.profiles</code>, and <code>docs/build-an-engine-plugin.md</code> builds one. A record needs only <a href="io.Stored.html#sverify.io.Stored.engine" class="gdls-link gdls-code">engine</a>, but sverify skips one without <a href="profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin.built_for" class="gdls-link gdls-code">built_for</a>.</p>
 <p>An engine has one plugin. An installed package’s plugin replaces a built-in plugin of the same engine whole, so it names every part, its dialect too. Where two installed packages register one engine, or its plugin does not load, sverify warns (<a href="errors.ProfilePluginWarning.html#sverify.errors.ProfilePluginWarning" class="gdls-link gdls-code">ProfilePluginWarning</a>) when it reads its plugins, and any use of the engine’s name raises <a href="errors.PluginConflictError.html#sverify.errors.PluginConflictError" class="gdls-link gdls-code">PluginConflictError</a>. The portable semantics and the other engines keep working.</p>
 </div>
 <section id="parameter-attributes" class="level2 doc-parameter-attributes">
@@ -1961,7 +1992,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">fired_check</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">Callable[[BaseException], str | None] | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
-Whether an error is one of the engine’s run-time checks firing (ruling 258, <code>sverify._fired.fired_check</code>): the guard’s message as the guard wrote it, without the value it fired on, or None. It is given one exception; the core follows <code>__cause__</code> and skips sverify’s own errors. It recognises only its own engine’s errors, by their type or by a pattern anchored at the start of their text, never by a search: another error may quote the SQL or the data that holds a guard’s literal. None: no run-time check of this engine holds a node (ruling 408).
+<p>Whether an error is one of the engine’s run-time checks firing (ruling 258, <code>sverify._fired.fired_check</code>): the guard’s message as the guard wrote it, without the value it fired on, or None. It is given one exception; the core follows <code>__cause__</code> and skips sverify’s own errors. It recognises only its own engine’s errors, by their type or by a pattern anchored at the start of their text, never by a search: another error may quote the SQL or the data that holds a guard’s literal. None: no run-time check of this engine holds a node (ruling 408).</p>
+</dd>
+<dt><code><span class="doc-parameter-name">built_for</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">int | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
+<dd>
+The plugin interface revision the plugin is built for: <a href="profiles.PLUGIN_API.html#sverify.profiles.PLUGIN_API" class="gdls-link gdls-code">PLUGIN_API</a> of the sverify it was written against, as a number in its source. sverify loads it where <code>PLUGIN_API_OLDEST &lt;= built_for &lt;= PLUGIN_API</code>, and skips it otherwise, or where it is missing, with a warning that names the plugin, its revision and the range.
 </dd>
 </dl>
 </div>

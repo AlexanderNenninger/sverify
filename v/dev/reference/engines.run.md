@@ -7,9 +7,9 @@ Run a plan in Lean's written form on [engine](io.Stored.md#sverify.io.Stored.eng
 Usage
 
 ``` python
-engines.run(con: Connection, plan: str, engine: Engine | Any = None, keep: Literal[False] = False, finite: Finite = True, tie_free: bool = False, credentials: Mapping[str, Any] | None = None) -> pa.Table
- 
-engines.run(con: Connection, plan: str, engine: Engine | Any = None, keep: bool, finite: Finite = True, tie_free: bool = False, credentials: Mapping[str, Any] | None = None) -> Any
+engines.run(
+    con, plan, engine=None, *, finite=True, tie_free=False, credentials=None
+)
 ```
 
 
@@ -30,9 +30,6 @@ A plan in Lean's written form (a node's [plan](io.Stored.md#sverify.io.Stored.pl
 `engine: Engine | Any = None`  
 `"duckdb"`, `"polars"`, `"spark"`, a Spark session, or the name or a session of an engine a plugin package registers. Default: the connection's engine.
 
-`keep: bool = ``False`  
-Leave the result in the engine, for an incremental view's state: on DuckDB a `Resident` table, on Polars and Spark a lazy handle that the state's merge writes, not a table to read. Default: False.
-
 `finite: Finite = ``True`  
 On DuckDB, Polars and Spark, check that no operation on finite doubles gives `±∞` (`Issue.infinite`), the portable profile's precondition. Default: True; [Report.run](Report.run.md#sverify.Report.run) passes `"aggregates"` for a plan verified with `semantics="duckdb"`, which allows an operation's `±∞` but not an aggregate's (ruling 200 A4(2)); False writes no check.
 
@@ -46,10 +43,8 @@ For an engine whose runner takes secrets (`Runtime.credentials`): a secret's nam
 ## Returns
 
 
-`Any`  
-The result as an Arrow table, with the plan's output names; with
-
-`keep`, what `keep` says.
+`pa.Table`  
+The result as an Arrow table, with the plan's output names.
 
 
 ## Raises

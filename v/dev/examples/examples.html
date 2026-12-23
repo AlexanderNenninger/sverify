@@ -229,7 +229,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="2"></div>
     </span>
   </li>  
 </ul>
@@ -526,7 +526,7 @@ main section.level2 {
 <span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a><span class="co"># unproved</span></span>
 <span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(undeclared)</span>
 <span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a><span class="co"># Not proved:</span></span>
-<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a><span class="co">#   (_.total &gt;= -9 * 10**18) and (_.qty != 0) on orders, inferred from `total // qty` (overflow or division by zero otherwise): declare them in requires ...</span></span>
+<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a><span class="co">#   _.total.isnull() | (_.total &gt;= -9 * 10**18) and _.qty.isnull() | (_.qty != 0) on orders, inferred from `total // qty` (overflow or division by zero otherwise): declare them in requires ...</span></span>
 <span id="cb4-10"><a href="#cb4-10" aria-hidden="true" tabindex="-1"></a><span class="co"># ...</span></span></code></pre></div>
 <p>Declare them, here as <code>qty != 0</code> and <code>total &gt;= 0</code>, and the plan is proved. <code>report.run</code> checks the declared preconditions on the data first. It refuses a batch that breaks one before anything runs:</p>
 <div class="sourceCode" id="cb5"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>declared <span class="op">=</span> sv.verify(</span>
@@ -557,7 +557,7 @@ main section.level2 {
 <span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(declared.run(con, <span class="st">"polars"</span>, route<span class="op">=</span><span class="st">"auto"</span>).to_pylist())</span>
 <span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a><span class="co"># [{'id': 1, 'unit': 25}, {'id': 2, 'unit': 50}, {'id': 3, 'unit': 15}]</span></span>
 <span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(declared.routes[<span class="st">"polars"</span>])</span>
-<span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a><span class="co"># shim (integer division rewritten to truncate); evidence proved by Rel.polars_sound, Lowering.polars_exact on polars's model ...</span></span></code></pre></div>
+<span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a><span class="co"># shim (integer division rewritten to truncate); evidence proved by Rel.polars_sound, Lowering.polars_exact, Rel.allowed_of_basisOn on polars's model ...</span></span></code></pre></div>
 <p>SQL’s <code>//</code> truncates under the portable semantics, and Polars’s integer division floors. The translation therefore writes a shim, proved in Lean on a model of Polars’s functions (<code>engines/polars/Sverify/Polars/Shims.lean</code>; <a href="../design/trusted-base.html#what-a-proved-engine-run-covers">what a proved run covers</a>). In Ibis, <code>//</code> is <code>FloorDivide</code> and floors under every semantics, and <code>%</code> truncates under the portable semantics (<a href="../examples/how-to-engines-and-sql.html#integer-division-in-ibis-and-sql">the table</a>). The <a href="../ledgers/realizability.html">realizability table</a> lists every option’s class on each engine.</p>
 </section>
 <section id="5-doubles-within-the-plans-bound" class="level1">
@@ -685,8 +685,8 @@ main section.level2 {
 <span id="cb12-8"><a href="#cb12-8" aria-hidden="true" tabindex="-1"></a><span class="co"># portable</span></span>
 <span id="cb12-9"><a href="#cb12-9" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(parity.verdict)</span>
 <span id="cb12-10"><a href="#cb12-10" aria-hidden="true" tabindex="-1"></a><span class="co"># proved</span></span>
-<span id="cb12-11"><a href="#cb12-11" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(parity.meaning.proved, parity.meaning.<span class="bu">open</span>)</span>
-<span id="cb12-12"><a href="#cb12-12" aria-hidden="true" tabindex="-1"></a><span class="co"># False ('division_type',)</span></span>
+<span id="cb12-11"><a href="#cb12-11" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(parity.meaning.verdict, parity.meaning.<span class="bu">open</span>)</span>
+<span id="cb12-12"><a href="#cb12-12" aria-hidden="true" tabindex="-1"></a><span class="co"># unproved ('division_type',)</span></span>
 <span id="cb12-13"><a href="#cb12-13" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(parity.run(con, <span class="st">"polars"</span>, route<span class="op">=</span><span class="st">"auto"</span>).column(<span class="st">"odd"</span>).to_pylist())</span>
 <span id="cb12-14"><a href="#cb12-14" aria-hidden="true" tabindex="-1"></a><span class="co"># [1, 0, 1, 0]</span></span>
 <span id="cb12-15"><a href="#cb12-15" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(parity.routes[<span class="st">"polars"</span>].taken)</span>

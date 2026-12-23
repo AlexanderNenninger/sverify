@@ -34,4 +34,4 @@ The report.
 
 
 `ValueError`  
-The document's [format](io.Contract.md#sverify.io.Contract.format) is newer than this version reads.
+The document's [format](io.Contract.md#sverify.io.Contract.format) is newer than this version reads, or older than format 2 (sverify 0.6 and 0.7 wrote format 1).

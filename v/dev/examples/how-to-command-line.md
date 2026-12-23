@@ -41,9 +41,9 @@ def unit_price(orders):
     return orders.select(orders.id, unit=orders.amount // orders.qty)
 
 
-report = unit_price.verify(orders={"id": "int64", "amount": "int64", "qty": "int64"})
+report = unit_price.verify(tables={"orders": {"id": "int64", "amount": "int64", "qty": "int64"}})
 print(report.verdict == sv.Verdict.PROVED, [n.label for n in report.needs])
-# False ['(_.qty != 0)']
+# False ['_.qty.isnull() | (_.qty != 0)']
 print(report.ensures[0].message)
 # NOT proved: it may be FALSE or NULL on some rows
 print(report.route("duckdb").cls)
@@ -98,7 +98,7 @@ sverify explain may_be_false                 # what a [code] of check's output m
 
 Several targets are checked in turn, each with its own time budget, and the command exits with the worst of their codes. Among several targets, a `.py` file that defines no contracted transform is skipped (exit 0, with a note in the text). So a glob or a pre-commit hook can pass every module. Alone, such a file is a usage error (exit 2).
 
-With `--format json` each target's document is one line (JSON Lines), and with `--format sarif` the targets share one run. `--fix`, `--diff` and `--against-sink` take one target.
+With `--format json` each target's document is one compact line, and one target is one line too, and with `--format sarif` the targets share one run. `--fix`, `--diff` and `--against-sink` take one target.
 
 A `.sql` file holds one query, and a second statement is a usage error (exit 2). A comment may follow the final semicolon. The query must read at least one input table. `--schema FILE` gives the types of the tables it reads, as YAML or JSON in the shape `{table: {column: type}}`. Each type is written as the file's dialect names it (`BIGINT`, `VARCHAR NOT NULL`): in DuckDB's SQL `INT8` is BIGINT and `FLOAT` is REAL. Among several targets, `--schema`, `--dialect` and `--semantics` apply to the `.sql` ones, and a batch without a `.sql` target rejects them.
 

@@ -242,7 +242,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="2"></div>
     </span>
   </li>  
 </ul>
@@ -371,7 +371,7 @@ at GitHub. -->
 </div>
 <div class="svl-panel">
 <p><span class="svl-step">3</span> The verdict</p>
-<div class="svl-verdict"><div class="svl-head">NOT proved: 1 of 3 postconditions not proved</div><div class="svl-post svl-post-proved"><span class="svl-dot"></span><span>ensures (_.doubled &gt;= 22): <span class="svl-proved">proved</span></span></div><div class="svl-post svl-post-open"><span class="svl-dot"></span><span>ensures (_.doubled &gt; 25): NOT proved: it may be FALSE on some rows</span></div><div class="svl-counter"><span class="svl-counter-label">Counterexample</span><span>orders(id, customer, amount) = [(0, '', 11)]</span><span>gives (id, doubled) = [(0, 22)]</span></div><div class="svl-note">would hold with `(_.amount &gt;= 13)` in the requires of 'orders'</div><div class="svl-post svl-post-proved"><span class="svl-dot"></span><span>ensures unique(id): <span class="svl-proved">proved</span></span></div></div>
+<div class="svl-verdict"><div class="svl-head">NOT proved: 1 of 3 postconditions not proved</div><div class="svl-post svl-post-proved"><span class="svl-dot"></span><span>ensures (_.doubled &gt;= 22): <span class="svl-proved">proved</span></span></div><div class="svl-post svl-post-open"><span class="svl-dot"></span><span>ensures (_.doubled &gt; 25): NOT proved: it may be FALSE on some rows</span></div><div class="svl-counter"><span class="svl-counter-label">Counterexample</span><span>orders(id, customer, amount) = [(0, '', 11)]</span><span>gives (id, doubled) = [(0, 22)]</span></div><div class="svl-note">would hold with `_.amount.isnull() | (_.amount &gt;= 13)` in the requires of 'orders'</div><div class="svl-post svl-post-proved"><span class="svl-dot"></span><span>ensures unique(id): <span class="svl-proved">proved</span></span></div></div>
 </div>
 </div>
 <div class="svl-small">
@@ -483,7 +483,7 @@ at GitHub. -->
 </div>
 <div class="svl-row">
 <p><a href="ledgers/" class="svl-row-name svl-arrow">The ledgers</a></p>
-<p>155 upstream bugs and spec gaps, and 492 engine facts, each with its evidence.</p>
+<p>156 upstream bugs and spec gaps, and 500 engine facts, each with its evidence.</p>
 </div>
 </div>
 </div>

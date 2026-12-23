@@ -30,8 +30,8 @@ The engine to write SQL for, by name (`"duckdb"`, `"snowflake"`, `"spark"`), or 
 `deterministic: bool = ``False`  
 Promise that no two rows tie on any sort's keys or any window's PARTITION BY and ORDER BY columns (`Report.deterministic`). Default: False.
 
-`finite: bool = ``True`  
-Write the check that finite doubles do not overflow to `±∞`, the portable profile's precondition (#575). Default: True; False for a plan verified with `semantics="duckdb"`.
+`finite: bool | Literal[``"aggregates"]`` = ``True`  
+Write the check that finite doubles do not overflow to `±∞`, the portable profile's precondition (#575). Default: True. `"aggregates"` for a plan verified with `semantics="duckdb"`: an operation's `±∞` is DuckDB's value there, and an aggregate's sum, which can overflow where the exact sum does not, keeps the check, as a run of such a plan does. False writes no check.
 
 `rows: Literal[``"sequence", `<span class="st">`"multiset"``] | None`</span>` = None`  
 `"multiset"` leaves the order of rows open where the portable semantics does; `"sequence"` writes the portable profile's order. Default: what the engine's runner writes.

@@ -97,7 +97,7 @@ for `n ≤ 2³²` pairs, all at most `B` in magnitude, with `2⁻⁵⁰⁰ ≤ B
 
 - `VAR_*` and `COVAR_*` divide by `d = n` or `n − 1`. The result is within `E / d + 3u · Cm / d` of `C / d`, where `|C| ≤ Cm` (`covar_error`).
 - `STDDEV_*` is the square root of a variance within `E`. It is within `√E + u · (√V + √E + tiny)`, and at most `(1 + u)·√W + u · tiny` for any upper bound `W` of the variance (`stddev_error`, `stddev_le`).
-- `CORR` is at most `1 + 3E/L + 8u` in magnitude when the co-moments of both sides are at least `L ≥ 8E` (`corr_le`; Cauchy-Schwarz, `sq_comoment_le`). Without such a lower bound, `CORR` can be any double. With `Sxx` or `Syy` near `0`, `C / √(Sxx · Syy)` divides rounding errors by almost nothing.
+- `CORR` is at most `1 + 3E/L + 8u` in magnitude when the co-moments of both sides are at least `L ≥ 8E` (`corr_le`; Cauchy-Schwarz, `sq_comoment_le`). Without such a lower bound, `CORR` can be any double. With `Sxx` or `Syy` near `0`, `C / √(Sxx · Syy)` divides rounding errors by almost nothing. The written query raises "overflow to infinity" where an engine's sums of squares can lose their digits or overflow: where a side is not constant and its spread (the largest value minus the smallest), or the product of the two spreads, is below 2⁻⁴⁸⁰ (about 3e-145) or above 2⁴⁶⁸ (about 8e140), or a spread overflows. For two sides of equal spread that is below about 6e-73 or above about 3e70. The spreads are read from the data, never from the engine's value, so the query raises near the edges also where an engine would have been right. Inside the range the value can still lose digits where the values are large next to their spread (about 1e16 beside a spread of 4), and the model then allows any double: the bound above decides how close the value is. For a constant side the value is NULL ([\#5191](https://github.com/AlexanderNenninger/sverify/issues/5191)).
 
 
 # In contracts
@@ -139,11 +139,23 @@ A route to an engine checks each postcondition that reads a double against the b
 
 - The column has no bound: a double `SUM` without a row cap, a value computed from one, or a window aggregate of doubles. The checker then knows only the sign of the engine's value. A sum of values of one sign keeps that sign in every order the engines use (`signKeptOn`: DuckDB, Polars and Spark). A postcondition that reads only the sign (`_.total >= 0`) runs.
 
+- A sum of values that are all at least `m`, with `m ≥ 0`, is at least `m` in each of these orders (`TreeSum.bound`), and an average of values at least `2⁻⁹⁰⁰` is above 0 (`TreeSum.avg_away`). So with `x` at least 0.01, `_.avg > 0` runs with a row cap or without one, and `_.total > 0` with one: without a cap the portable semantics proves only `_.total >= 0`.
+
+- A double computed from a sum, an average or a variance keeps a sign only where its operands give it one: a negation, a product or quotient with a value of known sign, a sum of terms of one sign, and `COALESCE` (`Expr.engineAbs_mem`, `EngineSign.lean`). `ABS` of such a double is refused by another rule, since the `CASE` it is written as compares a rounded value. `_.total * 2 >= 0` runs, with the evidence `tested`. With `x` at most 0.1, `0.1 - _.x.mean() >= 0` holds of the exact mean, and DuckDB and Polars give -1.4e-17 for three values of 0.1: the route refuses it ([\#5205](https://github.com/AlexanderNenninger/sverify/issues/5205)).
+
   A postcondition that reads more (`_.avg <= 100`, proved of the exact mean) is refused as for a column with a bound. Its exits are `sv.approx(...)` for the claim, or `sv.max_rows(n)` in [requires](../reference/ContractedTransform.md#sverify.ContractedTransform.requires) and a tolerance in `ensures`. A tolerance stated with `sv.within` finds nothing to meet and refuses the whole plan. The refusal names the column and its exits: `sv.max_rows(n)` in [requires](../reference/ContractedTransform.md#sverify.ContractedTransform.requires), `sv.equivalent(floats="plan")`, or no tolerance.
 
-- A filter, grouping key or sort on a double may keep other rows on an engine than on the portable semantics. That happens where its threshold lies within the bound of the doubles' range (#568's threshold rule). The route refuses the whole plan, whether or not a postcondition reads the double. For a constant threshold, state a precondition that keeps the values away from it. For a threshold computed from the data, compare exact columns: for a mean of integers, `x * COUNT(y) > SUM(y)`.
+- A filter, grouping key or sort on a double may keep other rows on an engine than on the portable semantics. That happens where its threshold lies within the bound of the doubles' range (#568's threshold rule). An aggregate's own `ORDER BY`, `FILTER` and `DISTINCT` count too, as in `first(x ORDER BY total)` and `COUNT(DISTINCT total)`. The route refuses the whole plan, whether or not a postcondition reads the double. For a constant threshold, state a precondition that keeps the values away from it. For a threshold computed from the data, compare exact columns: for a mean of integers, `x * COUNT(y) > SUM(y)`.
 
   The same holds for a projection that rounds, casts or compares such a double (`floor`, `round`, a cast to an integer, a decimal or text, `=`, ruling 275, [\#1849](https://github.com/AlexanderNenninger/sverify/issues/1849)). For example, `floor(x / 49.0)` is `0` on Polars, whose quotient by a constant lands one ulp below `1`. `CAST(SUM(x) AS BIGINT)` may round to another integer on an engine that sums in another order. An engine where the double is exact runs the plan, and `route="auto"` picks one.
+
+  A function with a domain is refused where the engine's argument may leave it, as in `sqrt(0.1 - AVG(x))` with `x` up to 0.1. So is an operation that may overflow on the engine and not for the exact value, such as a mean times a constant close to the largest double ([\#5204](https://github.com/AlexanderNenninger/sverify/issues/5204)).
+
+  One corner stays open. An engine's `AVG` without a row cap (`sv.max_rows`), or of values past about 2.6e120, has no proved upper end. There an operation is refused only where it would overflow with a value 0.1 % larger than the exact range allows, which is a precaution and not a proof. Past that, or where such a mean divides and comes out far too small, the operation may overflow on the engine although the exact result is finite, and give an infinity, or a NaN where that infinity meets a zero or an opposite infinity ([\#5230](https://github.com/AlexanderNenninger/sverify/issues/5230)).
+
+  A `HAVING` on a `SUM` or `AVG` of doubles runs with a check on the data: `report.run` refuses the batch where a group's sum lies within its bound of the threshold. Only `report.run` makes this check. The SQL of [to_sql](../reference/sql.to_sql.md#sverify.sql.to_sql), the plan of [to_substrait](../reference/Node.to_substrait.md#sverify.Node.to_substrait) and a transform's Ibis expression run without it, and don't mention it; `report.details()` names it.
+
+  A plan verified under an engine's own semantics runs there, since the engine may decide on its own rounded value. Two runs may then decide differently, so a run that must reproduce (`reproducible=`, a sink's default included) is refused.
 
 [Notebook 05](https://github.com/AlexanderNenninger/sverify/blob/main/docs/notebooks/05_pipelines_and_engines.py) ("Averages round") runs both.
 
@@ -183,7 +195,7 @@ The checker marks a bound `"proved"` where these theorems cover it. That takes t
 - the plan has no `fp32` column (Polars sums `Float32` in single precision);
 - the measure's argument, filter and groups are the same values on every engine.
 
-A route that rests on a proved bound has evidence [proved](../reference/types.Meaning.md#sverify.types.Meaning.proved). The `sum_order` rows of DuckDB and Polars cite `StdModel.epsilon_sum` ([realizability](../ledgers/realizability.md)).
+A route that rests on a proved bound has evidence [proved](../reference/types.Postcondition.md#sverify.types.Postcondition.proved). The `sum_order` rows of DuckDB and Polars cite `StdModel.epsilon_sum` ([realizability](../ledgers/realizability.md)).
 
 
 ## Against the correctly rounded sum
@@ -228,6 +240,8 @@ An `AVG`'s threshold has the same check over `n`. The engine's mean is within `(
 A row's value against its partition's window `SUM` or `AVG` over the whole partition (`x > AVG(x) OVER (PARTITION BY k)`) has the same check per row. The bound comes from the partition's count and `Σ|x|`, and the threshold is the row's own value. The check plan computes `v − t` and the margin once each in a projection, so that an engine's SQL does not repeat a window's aggregate.
 
 The checker writes the check as a plan of its own (`Rel.marginCheck`, `"margin_checks"` of `--contract`). Given the check, the threshold filter it covers keeps the portable profile's rows. [Report.run](../reference/Report.run.md#sverify.Report.run) runs the check on the engine before the plan. A flagged group refuses the run with a [PreconditionError](../reference/errors.PreconditionError.md#sverify.errors.PreconditionError) that counts the flagged groups. Verified with `on_inferred="warn"`, the run gives a warning that counts them, and the flagged groups are kept up to the bound.
+
+A refresh of a node runs the check too, on the rows it reads and before it stores any. A flagged group raises there also under `on_inferred="warn"`, and leaves the sink as it was. Where a node has several transforms, the check and the threshold rule are those of its whole query, since a later step may filter on a double that an earlier one computes. A node whose store keeps the sums exactly ([proofs](https://github.com/AlexanderNenninger/sverify/blob/main/docs/proofs.md)) needs no check: its filter reads the portable profile's sum.
 
 A double `SUM` of exact values with no row cap has no number that bounds every group, but each group has its own bound. `"epsilon"` reports that bound as `"per_group"`, in place of a missing `"abs"` (`StdModel.epsilon_group`).
 
@@ -311,7 +325,11 @@ DuckDB's own results have the properties the portable semantics allows. [`Chan.l
 | `epsilon_stddev_cr` | `"abs"` of a `STDDEV_*` against the portable semantics: `√τ + u (√V + √τ) + 2u · tiny + u √V`, `τ = varTol`, `V = S / d` |
 | `epsilon_cov_cr` | `"abs"` of a `COVAR_*` against the portable semantics: `covTol + u · abs(C / d)` |
 
-`vEval_nonneg` needs two facts of IEEE rounding beyond the standard model. Rounding is monotone (`StdModel.Mono`), and doubles are multiples of `2⁻¹⁰⁷⁴` that round relatively (`Grid`). With them, Welford's new mean lies between the old one and the value. So the two differences that Welford's update multiplies have one sign. DuckDB's and Spark's `stat_algo` rows cite `core_var_chan` ([realizability](../ledgers/realizability.md)).
+`vEval_nonneg` needs two facts of IEEE rounding beyond the standard model. Rounding is monotone (`StdModel.Mono`), and doubles are multiples of `2⁻¹⁰⁷⁴` that round relatively (`Grid`). With them, Welford's new mean lies between the old one and the value. So the two differences that Welford's update multiplies have one sign. DuckDB's `stat_algo` row for `VAR_*` and `STDDEV_*` cites `core_var_chan` ([realizability](../ledgers/realizability.md)).
+
+DuckDB's `COVAR_*` and `CORR` rows are tested, not proved ([\#5236](https://github.com/AlexanderNenninger/sverify/issues/5236)). The proofs are about an update that rounds the product and then the sum, and DuckDB 2.0.1 rounds the covariance update once ([duckdb-covar](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-covar.json)). No wrong result is known. The rows return to proved with the theorem about the step with one rounding.
+
+Spark's rows are tested too ([\#5240](https://github.com/AlexanderNenninger/sverify/issues/5240)). Its variance update is `m2 += delta * (delta - deltaN)`, which matches the model's step `d * (z - m')` in 28 of 300 random groups, and the merge of its partitions is not one the theorem is about.
 
 Polars computes the same state with other kernels ([`SchubertGertz.lean`](https://github.com/AlexanderNenninger/sverify/blob/main/float-bounds/FloatBounds/SchubertGertz.lean)):
 

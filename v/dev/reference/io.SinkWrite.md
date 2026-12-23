@@ -8,7 +8,14 @@ Usage
 
 ``` python
 io.SinkWrite(
-    *, mode, version, contract, inserts=0, deletes=0, constraints=dict()
+    *,
+    mode,
+    version,
+    contract,
+    inserts=0,
+    deletes=0,
+    constraints=dict(),
+    cause=None
 )
 ```
 
@@ -38,3 +45,6 @@ Rows deleted.
 
 `constraints: dict[str, str]`  
 The table's CHECK constraints from the node's guarantees, by name (Delta; empty for Iceberg).
+
+`cause: str | None`  
+Why the table's rows were replaced rather than changed or skipped: another plan's or other conditions' rows, rows of another table or of a version the source no longer holds, rows another writer changed, or a view that reads the context. None for a write that replaced nothing for such a reason.

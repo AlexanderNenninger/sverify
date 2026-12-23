@@ -97,7 +97,6 @@ Whether this observation reads the members of a class of doubles
 | Name | Description |
 |----|----|
 | [canonical()](#canonical) | [table](Node.table.md#sverify.Node.table)'s canonical representative under this observation: zeros |
-| [checker_json()](#checker_json) | These lenses as the checker reads them (`Realize.Seen.ofJson?`): each |
 | [coarser_than()](#coarser_than) | The components on which `self` is not as fine as `other`: what |
 | [difference()](#difference) | Where two results differ up to this observation, in words; None |
 | [equal()](#equal) | Whether two results are equal up to this observation. Under |
@@ -121,25 +120,6 @@ canonical(table)
 
 
 and NaNs made one (`zeros="canon"`), timestamps truncated, strings normalised, and, for a multiset, the rows sorted. Doubles with a tolerance are kept as they are; [equal](types.Lenses.md#sverify.types.Lenses.equal) compares them.
-
-
-------------------------------------------------------------------------
-
-
-#### checker_json()
-
-
-These lenses as the checker reads them (`Realize.Seen.ofJson?`): each
-
-
-Usage
-
-``` python
-checker_json()
-```
-
-
-component by name, a tolerance on doubles as the exact decimal of each double the run compares with.
 
 
 ------------------------------------------------------------------------

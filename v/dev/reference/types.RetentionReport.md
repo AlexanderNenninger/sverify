@@ -16,7 +16,9 @@ types.RetentionReport(
     watermark,
     rows=0,
     waiting=None,
-    off=None
+    off=None,
+    unchecked_since=None,
+    _rounded=False
 )
 ```
 
@@ -50,3 +52,9 @@ Why final buckets were kept this time (a sink has not written them).
 
 `off: str | None = None`  
 Why the node keeps every bucket, if it does.
+
+`unchecked_since: str | None = None`  
+The release that computed the rows the sink keeps, where the node resumed on them and they weren't checked against later fixes.
+
+`_rounded: bool = ``False`  
+The node adds doubles up, which those rows may hold rounded (#5207).

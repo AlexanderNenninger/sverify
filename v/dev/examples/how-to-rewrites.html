@@ -230,7 +230,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="2"></div>
     </span>
   </li>  
 </ul>
@@ -544,7 +544,7 @@ main section.level2 {
 <td>the rewrite, where the run checks the preconditions</td>
 </tr>
 <tr class="even">
-<td><a href="../reference/Report.run.html#sverify.Report.run" class="gdls-link gdls-code">run</a> on the native or recheck route</td>
+<td><a href="../reference/Report.run.html#sverify.Report.run" class="gdls-link gdls-code">run</a> on the native route</td>
 <td>as written</td>
 </tr>
 <tr class="odd">
@@ -638,10 +638,14 @@ main section.level2 {
 <td>it did not check the preconditions on its data (<code>check_requires=False</code>, or <a href="../reference/sql.to_sql.html#sverify.sql.to_sql" class="gdls-link gdls-code">to_sql</a> without <code>optimize=True</code>)</td>
 </tr>
 <tr class="odd">
+<td><code>"near"</code></td>
+<td>the verdict rests on doubles within a bound and the engine’s own table leaves the portable profile where the rewrite reads, or sverify has no profile for the engine</td>
+</tr>
+<tr class="even">
 <td><code>"optimize"</code></td>
 <td>you passed <code>optimize=False</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>"writer"</code></td>
 <td>the engine’s SQL writer cannot write the rewrite</td>
 </tr>

@@ -55,7 +55,7 @@ What a precondition sverify infers does, as [verify](verify.md#sverify.verify)'s
 What a refresh does with a batch of a source that breaks one of these preconditions, inferred ones included: `"error"` raises [PreconditionError](errors.PreconditionError.md#sverify.errors.PreconditionError); `"quarantine"` sets the offending rows aside with the reason, in the node's quarantine table, and the rest flows (of a key on two different rows, both go; rows identical in every column count once, so a redelivered duplicate is set aside and the kept row stays); `"hold"` commits nothing for the batch and holds the node at its versions until a later version of the source meets the preconditions. Default None: the source's [on_violation](ContractedTransform.md#sverify.ContractedTransform.on_violation), else `"error"`. Where two transforms state the same condition, the stricter holds.
 
 `schemas: Mapping[str, Any] | None = None`  
-The schema of each input, by parameter name, as an `ibis.Schema` or a mapping from column name to type (`{"orders": {"id": "int64", "total": "int64"}}`). They let `sverify check file.py` prove the contract of a transform the file never applies, which is `fn.verify(**schemas)`. Calls ignore them. Default: none.
+The schema of each input, by parameter name, as an `ibis.Schema` or a mapping from column name to type (`{"orders": {"id": "int64", "total": "int64"}}`). They let `sverify check file.py` prove the contract of a transform the file never applies, which is `fn.verify()`. Calls ignore them. Default: none.
 
 
 ## Returns

@@ -230,7 +230,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="2"></div>
     </span>
   </li>  
 </ul>
@@ -529,7 +529,7 @@ main section.level2 {
 </tr>
 <tr class="odd">
 <td><a href="../reference/types.Route.html#sverify.types.Route.evidence" class="gdls-link gdls-code">evidence</a></td>
-<td><a href="../reference/types.Meaning.html#sverify.types.Meaning.proved" class="gdls-link gdls-code">proved</a>, or <code>tested</code> where IEEE 754’s default rounding stands in for an option</td>
+<td><a href="../reference/types.Postcondition.html#sverify.types.Postcondition.proved" class="gdls-link gdls-code">proved</a>, or <code>tested</code> where IEEE 754’s default rounding stands in for an option</td>
 </tr>
 <tr class="even">
 <td><a href="../reference/types.Route.html#sverify.types.Route.lenses" class="gdls-link gdls-code">lenses</a>, <code>lenses_components</code></td>
@@ -598,7 +598,7 @@ main section.level2 {
 <span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> doubled_paid(paid):</span>
 <span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> paid.select(paid.<span class="bu">id</span>, doubled<span class="op">=</span>paid.amount <span class="op">*</span> <span class="dv">2</span>)</span>
 <span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(doubled_paid.verify(paid<span class="op">=</span>paid_contract.schema()).verdict)</span>
+<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(doubled_paid.verify(tables<span class="op">=</span>{<span class="st">"paid"</span>: paid_contract.schema()}).verdict)</span>
 <span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a><span class="co"># proved</span></span></code></pre></div>
 <div class="sourceCode" id="cb2"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="co"># skip: runs on pipelines/orders.py, the reader's file</span></span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="ex">sverify</span> contract export pipelines/orders.py:paid <span class="at">-o</span> paid.odcs.yaml</span></code></pre></div>
@@ -655,7 +655,7 @@ main section.level2 {
 </table>
 <p>Every flag and rule carries a custom property <a href="../reference/io.Stored.html#sverify.io.Stored.sverify" class="gdls-link gdls-code">sverify</a> (vendor <a href="../reference/io.Stored.html#sverify.io.Stored.sverify" class="gdls-link gdls-code">sverify</a>) with its <a href="../reference/Node.status.html#sverify.Node.status" class="gdls-link gdls-code">status</a>:</p>
 <ul>
-<li><a href="../reference/types.Meaning.html#sverify.types.Meaning.proved" class="gdls-link gdls-code">proved</a> by the checker;</li>
+<li><a href="../reference/types.Postcondition.html#sverify.types.Postcondition.proved" class="gdls-link gdls-code">proved</a> by the checker;</li>
 <li><a href="../reference/types.Postcondition.html#sverify.types.Postcondition.checked" class="gdls-link gdls-code">checked</a> on the data at every refresh (<code>on_unproved="check"</code>);</li>
 <li><code>declared</code>, neither proved nor checked.</li>
 </ul>

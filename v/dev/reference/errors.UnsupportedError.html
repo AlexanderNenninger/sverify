@@ -255,7 +255,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="2"></div>
     </span>
   </li>  
 </ul>
@@ -1544,8 +1544,26 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.installed.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.installed</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.dialect_tables.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.dialect_tables</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/profiles.PLUGIN_API.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">profiles.PLUGIN_API</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.PLUGIN_API_OLDEST.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.PLUGIN_API_OLDEST</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1692,6 +1710,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../reference/errors.ConditionError.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">errors.ConditionError</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.ConditionFailure.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.ConditionFailure</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.ConditionTypeError.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.ConditionTypeError</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1865,6 +1895,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#issue" id="toc-issue" class="nav-link" data-scroll-target="#issue"><span class="doc-object-name doc-attribute doc-label doc-label-constant">issue</span></a></li>
   <li><a href="#reads_clock" id="toc-reads_clock" class="nav-link" data-scroll-target="#reads_clock"><span class="doc-object-name doc-attribute doc-label doc-label-property">reads_clock</span></a></li>
   <li><a href="#sql" id="toc-sql" class="nav-link" data-scroll-target="#sql"><span class="doc-object-name doc-attribute doc-label doc-label-constant">sql</span></a></li>
+  <li><a href="#why" id="toc-why" class="nav-link" data-scroll-target="#why"><span class="doc-object-name doc-attribute doc-label doc-label-constant">why</span></a></li>
   </ul></li>
   </ul>
 </nav>
@@ -1896,16 +1927,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/_unsupported.py#L133-L176" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/_unsupported.py#L141-L189" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.CLASS">
-<div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="sig-class">errors</span><span class="op">.</span><span class="sig-name">UnsupportedError</span>(
-    <span class="op">*</span><span class="va">args</span>,
-    <span class="va">construct</span><span class="op">=</span><span class="cn-none">None</span>,
-    <span class="va">sql</span><span class="op">=</span><span class="cn-none">None</span>,
-    <span class="va">issue</span><span class="op">=</span><span class="cn-none">None</span>,
-    <span class="va">hint</span><span class="op">=</span><span class="cn-none">None</span>,
-)</span></code></pre></div>
+<div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="sig-class">errors</span><span class="op">.</span><span class="sig-name">UnsupportedError</span>(</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>    <span class="op">*</span><span class="va">args</span>, <span class="va">construct</span><span class="op">=</span><span class="cn-none">None</span>, <span class="va">sql</span><span class="op">=</span><span class="cn-none">None</span>, <span class="va">issue</span><span class="op">=</span><span class="cn-none">None</span>, <span class="va">hint</span><span class="op">=</span><span class="cn-none">None</span>, <span class="va">why</span><span class="op">=</span><span class="cn-none">None</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div>
 </div>
 <div class="doc-text">
 <p>read it, Lean’s model does not cover it, or an engine or SQL dialect cannot run it. The message says which construct, and why.</p>
@@ -1965,6 +1992,14 @@ Whether the refused construct reads the clock, as <code>CURRENT_TIMESTAMP</code>
 The SQL fragment the SQL lift refused, as the lift writes it (shortened): the
 </td>
 </tr>
+<tr>
+<td>
+<a href="#why" class="doc-attribute doc-label doc-label-constant">why</a>
+</td>
+<td>
+Why it is refused, in words, as the site that refused it says it:
+</td>
+</tr>
 </tbody>
 </table>
 <hr style="border: none; border-top: 2px solid #c5c8cd; margin: 1.5rem 0 1rem 0;">
@@ -1990,7 +2025,7 @@ The SQL fragment the SQL lift refused, as the lift writes it (shortened): the
 <p><code><span class="doc-parameter-name">hint</span><span class="doc-parameter-default-sep op">=</span><span class="doc-parameter-default">hint</span></code></p>
 </div>
 <div class="doc-text">
-<p>reads, or the reason a construct stays refused); None where the refusal gives none.</p>
+<p>reads, the general exit, as writing the step in Ibis, or the reason a construct stays refused); None where the refusal gives none.</p>
 </div>
 </section>
 <hr style="border: none; border-top: 2px dotted #b0b4ba; margin: 1.5rem 0 1rem 0;">
@@ -2030,6 +2065,19 @@ The SQL fragment the SQL lift refused, as the lift writes it (shortened): the
 </div>
 <div class="doc-text">
 <p>innermost node being read, or the node a whole-query check found. None for the Ibis producer, and for a refusal about the query as a whole (its syntax, a clause).</p>
+</div>
+</section>
+<hr style="border: none; border-top: 2px dotted #b0b4ba; margin: 1.5rem 0 1rem 0;">
+<section id="why" class="level3">
+<h4 class="anchored" data-anchor-id="why"><span class="doc-object-name doc-attribute doc-label doc-label-constant">why</span></h4>
+<div class="doc-subject">
+<p>Why it is refused, in words, as the site that refused it says it:</p>
+</div>
+<div class="doc-signature doc-attribute">
+<p><code><span class="doc-parameter-name">why</span><span class="doc-parameter-default-sep op">=</span><span class="doc-parameter-default">why if why is not None else str(args[0]) if args else <span class="st">""</span></span></code></p>
+</div>
+<div class="doc-text">
+<p>the message without its <a href="types.Issue.html#sverify.types.Issue.hint" class="gdls-link gdls-code">hint</a> (#4945). A reader that words a refusal its own way reads this, <a href="types.Issue.html#sverify.types.Issue.hint" class="gdls-link gdls-code">hint</a> and <a href="types.DialectDifference.html#sverify.types.DialectDifference.construct" class="gdls-link gdls-code">construct</a>, never the message.</p>
 </div>
 
 

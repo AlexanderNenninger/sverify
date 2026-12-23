@@ -14,6 +14,7 @@ verify(
     requires=None,
     ensures=(),
     tables=None,
+    dialect=SQL_DIALECT,
     counterexamples=None,
     params=None,
     semantics=None,
@@ -26,9 +27,11 @@ SQL query) from [requires](ContractedTransform.md#sverify.ContractedTransform.re
 
 [tables](types.Counterexample.md#sverify.types.Counterexample.tables) gives the input schemas; it is only needed for SQL transforms. For each unproved postcondition, up to `counterexamples` small inputs are tried for one that breaks it (`sverify.counterexample`); 0 skips that.
 
-A proof is about the plan [transform](transform.md#sverify.transform) compiles to, under `Rel.eval`. An Ibis expression compiles with sverify's own producer, so it means what `docs/portable-semantics.md` ("The Ibis frontend") says, whichever Ibis backend it came from; where Ibis backends disagree (`%` on Polars, `-0.0 == 0.0` on some backends, …), no backend's `execute` is guaranteed to match. [sverify.engines.run](engines.run.md#sverify.engines.run) runs the verified plan with that meaning (or fails) on DuckDB and Polars. A SQL string, and a SQL condition, is DuckDB's SQL, lifted by `sverify.sql_lift` with [semantics](io.Stored.md#sverify.io.Stored.semantics): the portable semantics by default, or what DuckDB computes with `semantics="duckdb"`. The report says which (`Report.semantics`). Where the portable semantics reads the SQL differently from DuckDB on a value, the lift refuses it with a hint (`CAST(x AS BIGINT)` of a double: write `CAST(round(x) AS BIGINT)`) or the report lists it (`Report.dialect_differences`).
+A proof is about the plan [transform](transform.md#sverify.transform) compiles to, under `Rel.eval`. An Ibis expression compiles with sverify's own producer, so it means what `docs/portable-semantics.md` ("The Ibis frontend") says, whichever Ibis backend it came from; where Ibis backends disagree (`%` on Polars, `-0.0 == 0.0` on some backends, …), no backend's `execute` is guaranteed to match. [sverify.engines.run](engines.run.md#sverify.engines.run) runs the verified plan with that meaning (or fails) on DuckDB and Polars. A SQL string is SQL in [dialect](types.Reading.md#sverify.types.Reading.dialect), DuckDB's by default, and a SQL condition is DuckDB's SQL whatever the dialect. Both are lifted by `sverify.sql_lift` with [semantics](io.Stored.md#sverify.io.Stored.semantics): the portable semantics by default, or what DuckDB computes with `semantics="duckdb"`. The report says which (`Report.semantics`). Where the portable semantics reads the SQL differently from DuckDB on a value, the lift refuses it with a hint (`CAST(x AS BIGINT)` of a double: write `CAST(round(x) AS BIGINT)`) or the report lists it (`Report.dialect_differences`).
 
 Unlike [transform](transform.md#sverify.transform), [verify](verify.md#sverify.verify) checks nothing on data and raises nothing when a postcondition is unproved: it returns the report.
+
+To get the rows that were proved, run the report ([Report.run](Report.run.md#sverify.Report.run)), not the expression: Ibis on DuckDB rounds a `Decimal` with more than three decimals, so its own `execute` can give rows that break a postcondition (#5149).
 
 
 ## Parameters
@@ -44,7 +47,10 @@ Preconditions, as a mapping from input table name to its conditions (Ibis expres
 Postconditions on the output to prove, including [unique](unique.md#sverify.unique) keys. Default: none, which still reports the facts and possible runtime errors.
 
 `tables: Mapping[str, Any] | None = None`  
-Input schemas by table name, as Ibis schemas, anything `ibis.schema` accepts, Ibis tables, or mappings of column names to type names (`{"id": "BIGINT", "name": "VARCHAR NOT NULL"}`), read as DuckDB's for a SQL query, so `"INT8"` is BIGINT and `"FLOAT"` is REAL (`input_schema`). Needed for SQL transforms; an Ibis expression's own tables are found from it.
+Input schemas by table name, as Ibis schemas, anything `ibis.schema` accepts, Ibis tables, or mappings of column names to type names (`{"id": "BIGINT", "name": "VARCHAR NOT NULL"}`), read as [dialect](types.Reading.md#sverify.types.Reading.dialect) names them for a SQL query, so in DuckDB's `"INT8"` is BIGINT and `"FLOAT"` is REAL. Needed for SQL transforms; an Ibis expression's own tables are found from it.
+
+`dialect: str = SQL_DIALECT`  
+The dialect of a SQL query, and of the type names in its [tables](types.Counterexample.md#sverify.types.Counterexample.tables), as `sverify.sql(dialect=)` takes it: `"duckdb"` (the default), or `"spark"` with sverify-spark. The report is the one `sv.sql(query, dialect=..., tables=...)` gives over those tables. A SQL condition in [requires](ContractedTransform.md#sverify.ContractedTransform.requires) or `ensures` stays DuckDB's SQL: it states a fact about data, and means the same beside any query.
 
 `counterexamples: int | None = None`  
 How many small inputs to try per unproved postcondition when searching for one that breaks it; 0 skips the search. Default: the `SVERIFY_COUNTEREXAMPLES` environment variable, else 200 (`default_counterexamples`).
@@ -71,8 +77,11 @@ runtime errors, and what is known about each output column.
 ## Raises
 
 
+`TypeError`  
+[dialect](types.Reading.md#sverify.types.Reading.dialect) is given with an Ibis expression or a [Query](openlineage.Query.md#sverify.openlineage.Query), or `params` with a SQL query.
+
 `ValueError`  
-[requires](ContractedTransform.md#sverify.ContractedTransform.requires) names an unknown table, [unique](unique.md#sverify.unique) or [references](references.md#sverify.references) names an unknown column or table, a parameter's condition is refused (`_context.stated`), a condition on a table or a postcondition reads an unbound parameter, or the checker fails on the request (for example on a plan outside the Lean model).
+[dialect](types.Reading.md#sverify.types.Reading.dialect) is not one an installed package reads, [requires](ContractedTransform.md#sverify.ContractedTransform.requires) names an unknown table, [unique](unique.md#sverify.unique) or [references](references.md#sverify.references) names an unknown column or table, a parameter's condition is refused (`_context.stated`), a condition on a table or a postcondition reads an unbound parameter, or the checker fails on the request (for example on a plan outside the Lean model).
 
 
 ## Examples

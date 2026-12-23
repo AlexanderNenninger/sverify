@@ -229,7 +229,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="2"></div>
     </span>
   </li>  
 </ul>
@@ -398,7 +398,7 @@ main section.level2 {
 <td><a href="../reference/types.Reading.html#sverify.types.Reading.version" class="gdls-link gdls-code">version</a></td>
 <td></td>
 <td>empty</td>
-<td>The sverify version to install from PyPI, 0.10.0 or later (default, the latest).</td>
+<td>The sverify version to install from PyPI, 0.10.0 or later. At a release tag the default is that release, so a workflow pinned to the tag gets one fixed pair of sverify and sverify-dbt; <a href="../reference/io.Source.html#sverify.io.Source.latest" class="gdls-link gdls-code">latest</a> installs the newest release; on a branch the default is <a href="../reference/io.Source.html#sverify.io.Source.latest" class="gdls-link gdls-code">latest</a>.</td>
 </tr>
 <tr class="odd">
 <td><a href="../reference/io.Sink.html#sverify.io.Sink.source" class="gdls-link gdls-code">source</a></td>
@@ -502,13 +502,13 @@ main section.level2 {
 <section id="versions-and-pinning" class="level1">
 <h1>Versions and pinning</h1>
 <p>The action lives in the sverify repository, so each release tag holds the action as released with that version: the tag <code>v&lt;version&gt;</code> holds the action of sverify <code>&lt;version&gt;</code>. The repository has the fixed tags of <a href="https://github.com/AlexanderNenninger/sverify/tags">its releases</a> and no moving tag such as <code>v0</code> or <code>v0.10</code>. A workflow that pins a release tag gets the same action each run. A full commit SHA pins it as tightly as GitHub allows. The action pins its own steps, <code>actions/setup-python</code> and <code>github/codeql-action/upload-sarif</code>, to commit SHAs.</p>
-<p>The <a href="../reference/types.Reading.html#sverify.types.Reading.version" class="gdls-link gdls-code">version</a> input is separate. Left empty, the action installs the latest sverify from PyPI, whichever tag the workflow names; set it to the tag’s version to freeze both. The action needs sverify 0.10.0 or later and sverify-dbt at the same version for a dbt project. It checks the installed version first, fails once and names the minimum. A project on sverify below 0.10.0 uses the action at that release’s own tag.</p>
+<p>The <a href="../reference/types.Reading.html#sverify.types.Reading.version" class="gdls-link gdls-code">version</a> input names the sverify and sverify-dbt to install. Its default at a release tag is that release, so a workflow pinned to <code>v&lt;version&gt;</code> runs one fixed pair, and the action’s scripts read the formats that release wrote. <code>version: latest</code> installs the newest release instead, and a version number installs that one. On a branch such as <a href="../reference/cli.main.html#sverify.cli.main" class="gdls-link gdls-code">main</a>, which names no release, the default is the latest release. The release script writes the default into <code>action.yml</code> on the release branch. A tag cannot change once it is released: <code>@v0.11.0</code> and earlier install the latest unless <code>version:</code> is set, so set it to freeze their pair. The action needs sverify 0.10.0 or later and sverify-dbt at the same version for a dbt project. It checks the installed version first, fails once and names the minimum. A project on sverify below 0.10.0 uses the action at that release’s own tag.</p>
 <p><a href="../reference/io.Sink.html#sverify.io.Sink.source" class="gdls-link gdls-code">source</a> installs something else in place of sverify (a wheel or a checkout, for testing a build) and leaves <a href="../reference/types.Reading.html#sverify.types.Reading.version" class="gdls-link gdls-code">version</a> and <code>extras</code> unused.</p>
 </section>
 <section id="permissions-and-forks" class="level1">
 <h1>Permissions and forks</h1>
 <p>The job needs <code>contents: read</code> to check out the repository and <code>security-events: write</code> to upload. A pull request from a fork has a read-only token and cannot upload: set <code>upload: "false"</code> for it. Run the action under <code>pull_request</code>, never <code>pull_request_target</code>: it imports the target files, which on a fork are untrusted code.</p>
-<p>A dbt project’s <code>dbt compile</code> connects to the warehouse with the project’s profile, so a warehouse adapter needs its credentials in the job’s environment.</p>
+<p>The action compiles into a directory of its own and copies the project’s <code>target/catalog.json</code> there, so run <code>dbt docs generate</code> before the action if seeds or sources take their column types from it. A dbt project’s <code>dbt compile</code> connects to the warehouse with the project’s profile, so a warehouse adapter needs its credentials in the job’s environment.</p>
 </section>
 <section id="where-next" class="level1">
 <h1>Where next</h1>

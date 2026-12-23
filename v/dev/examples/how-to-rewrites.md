@@ -124,7 +124,7 @@ The route a run takes ([Routes](how-to-engines-and-sql.md#routes-classes-and-pro
 | Run | Plan by default |
 |----|----|
 | [run](../reference/Report.run.md#sverify.Report.run) on the translated or transfer route | the rewrite, where the run checks the preconditions |
-| [run](../reference/Report.run.md#sverify.Report.run) on the native or recheck route | as written |
+| [run](../reference/Report.run.md#sverify.Report.run) on the native route | as written |
 | `run(unverified=True)` | as written |
 | [to_sql](../reference/sql.to_sql.md#sverify.sql.to_sql) | as written; the rewrite with `optimize=True` |
 | a node's [refresh](../reference/Node.refresh.md#sverify.Node.refresh) and [to_sql](../reference/sql.to_sql.md#sverify.sql.to_sql), and the command line | as written; they have no `optimize` option |
@@ -165,6 +165,7 @@ Where [gate](../reference/types.Rewrites.md#sverify.types.Rewrites.gate) is None
 |----|----|
 | `"route"` | its route does not run the rewrite (the table of defaults) |
 | `"unchecked"` | it did not check the preconditions on its data (`check_requires=False`, or [to_sql](../reference/sql.to_sql.md#sverify.sql.to_sql) without `optimize=True`) |
+| `"near"` | the verdict rests on doubles within a bound and the engine's own table leaves the portable profile where the rewrite reads, or sverify has no profile for the engine |
 | `"optimize"` | you passed `optimize=False` |
 | `"writer"` | the engine's SQL writer cannot write the rewrite |
 

@@ -255,7 +255,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="2"></div>
     </span>
   </li>  
 </ul>
@@ -1544,8 +1544,26 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.installed.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.installed</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.dialect_tables.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.dialect_tables</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/profiles.PLUGIN_API.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">profiles.PLUGIN_API</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.PLUGIN_API_OLDEST.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.PLUGIN_API_OLDEST</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1692,6 +1710,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../reference/errors.ConditionError.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">errors.ConditionError</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.ConditionFailure.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.ConditionFailure</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.ConditionTypeError.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.ConditionTypeError</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1883,17 +1913,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/observation.py#L150-L158" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/observation.py#L156-L167" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="sig-name">within</span>(
+    <span class="op">*</span>,
     <span class="bu">abs</span><span class="op">=</span><span class="cn-none">None</span>,
     <span class="va">rel</span><span class="op">=</span><span class="cn-none">None</span>,
     <span class="va">ulps</span><span class="op">=</span><span class="cn-none">None</span>,
 )</span></code></pre></div>
 </div>
 <div class="doc-text">
-<p>they are at most <a href="types.Within.html#sverify.types.Within.abs" class="gdls-link gdls-code">abs</a> apart, at most <code>rel · max(|x|, |y|)</code> apart, or at most <a href="types.Within.html#sverify.types.Within.ulps" class="gdls-link gdls-code">ulps</a> units in the last place apart (any one suffices).</p>
+<p>they are at most <a href="types.Within.html#sverify.types.Within.abs" class="gdls-link gdls-code">abs</a> apart, at most <code>rel · max(|x|, |y|)</code> apart, or at most <a href="types.Within.html#sverify.types.Within.ulps" class="gdls-link gdls-code">ulps</a> units in the last place apart (any one suffices). Each is named, as in <a href="approx.html#sverify.approx" class="gdls-link gdls-code">approx</a>: <code>within(abs=0.01)</code>.</p>
 <p>A tolerance with smaller bounds refines one with larger bounds; tolerances on different bounds (<a href="types.Within.html#sverify.types.Within.abs" class="gdls-link gdls-code">abs</a> and <a href="types.Within.html#sverify.types.Within.rel" class="gdls-link gdls-code">rel</a>) are incomparable.</p>
 </div>
 

@@ -144,7 +144,7 @@ The `requires=` mapping that states every precondition the proof
 The `issues` an engine fails on at run time (`Issue.error` is true).
 
 [Report.unproved](Report.unproved.md#sverify.Report.unproved)  
-The postconditions in `ensures` that were not proved.
+The postconditions in `ensures` that do not hold for the verdict:
 
 [Report.notes](Report.notes.md#sverify.Report.notes)  
 What the report notes about the result as a whole, as `str(report)`
@@ -648,7 +648,7 @@ An event could not be sent (the server is down, the file is not
 ## Plugin API
 
 
-Engines from outside (`sverify.profiles`): a package registers a `ProfilePlugin` under the entry-point group `sverify.profiles`, and sverify finds its profile, runtime and dialect there. Outside the 1.x promise; a plugin checks `PLUGIN_API`.
+Engines from outside (`sverify.profiles`): a package registers a `ProfilePlugin` under the entry-point group `sverify.profiles`, and sverify finds its profile, runtime and dialect there. Outside the 1.x promise; a plugin states the `PLUGIN_API` it is built for.
 
 
 [profiles.ProfilePlugin](profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin)  
@@ -672,7 +672,15 @@ A query its front-end lifted (`SQLFrontEnd.lift`): its plan and output
 [profiles.plugins()](profiles.plugins.md#sverify.profiles.plugins)  
 The installed engines, by name, sverify's own among them. An entry
 
+[profiles.installed()](profiles.installed.md#sverify.profiles.installed)  
+Register `records` as installed engines until the block ends, as an
+
+[profiles.dialect_tables()](profiles.dialect_tables.md#sverify.profiles.dialect_tables)  
+The input tables of a query in `dialect`, unbound, by name. Each value
+
 [profiles.PLUGIN_API](profiles.PLUGIN_API.md#sverify.profiles.PLUGIN_API)  
+
+[profiles.PLUGIN_API_OLDEST](profiles.PLUGIN_API_OLDEST.md#sverify.profiles.PLUGIN_API_OLDEST)  
 
 [profiles.Finite](profiles.Finite.md#sverify.profiles.Finite)  
 Which overflows to ±∞ a run checks: all, none, or only an aggregate's.
@@ -743,6 +751,12 @@ Output data violates a postcondition (only raised by runtime checks).
 
 [errors.ConditionError](errors.ConditionError.md#sverify.errors.ConditionError)  
 Conditions of `requires` or `ensures` that sverify cannot read: a
+
+[errors.ConditionFailure](errors.ConditionFailure.md#sverify.errors.ConditionFailure)  
+One condition `verify` cannot read (`ConditionError.failures`), by
+
+[errors.ConditionTypeError](errors.ConditionTypeError.md#sverify.errors.ConditionTypeError)  
+A condition over columns whose types do not compare, such as a
 
 [errors.SchemaError](errors.SchemaError.md#sverify.errors.SchemaError)  
 A source's new schema cannot be read in the old one, and a node

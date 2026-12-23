@@ -26,6 +26,7 @@ io.Contract(
     sverify=None,
     semantics=None,
     package=None,
+    retention=None,
     writes=None,
     format=CONTRACT_FORMAT
 )
@@ -106,7 +107,7 @@ The contract.
 
 
 `ValueError`  
-The record's [format](io.Contract.md#sverify.io.Contract.format) is newer than this version reads. A record of an earlier format reads as this one.
+The record's [format](io.Contract.md#sverify.io.Contract.format) is not a whole number of 1 or more (#4354, T35), or is newer than this version reads. A record of an earlier format reads as this one.
 
 
 ------------------------------------------------------------------------

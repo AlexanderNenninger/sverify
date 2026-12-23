@@ -255,7 +255,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="2"></div>
     </span>
   </li>  
 </ul>
@@ -1544,8 +1544,26 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.installed.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.installed</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.dialect_tables.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.dialect_tables</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/profiles.PLUGIN_API.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">profiles.PLUGIN_API</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.PLUGIN_API_OLDEST.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.PLUGIN_API_OLDEST</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1692,6 +1710,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../reference/errors.ConditionError.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">errors.ConditionError</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.ConditionFailure.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.ConditionFailure</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.ConditionTypeError.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.ConditionTypeError</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1867,7 +1897,6 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#methods" id="toc-methods" class="nav-link" data-scroll-target="#methods">Methods</a>
   <ul class="collapse">
   <li><a href="#canonical" id="toc-canonical" class="nav-link" data-scroll-target="#canonical"><span class="doc-object-name doc-function doc-label doc-label-method">canonical()</span></a></li>
-  <li><a href="#checker_json" id="toc-checker_json" class="nav-link" data-scroll-target="#checker_json"><span class="doc-object-name doc-function doc-label doc-label-method">checker_json()</span></a></li>
   <li><a href="#coarser_than" id="toc-coarser_than" class="nav-link" data-scroll-target="#coarser_than"><span class="doc-object-name doc-function doc-label doc-label-method">coarser_than()</span></a></li>
   <li><a href="#difference" id="toc-difference" class="nav-link" data-scroll-target="#difference"><span class="doc-object-name doc-function doc-label doc-label-method">difference()</span></a></li>
   <li><a href="#equal" id="toc-equal" class="nav-link" data-scroll-target="#equal"><span class="doc-object-name doc-function doc-label doc-label-method">equal()</span></a></li>
@@ -1904,7 +1933,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/observation.py#L164-L487" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/observation.py#L173-L496" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.CLASS">
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="sig-class">types</span><span class="op">.</span><span class="sig-name">Lenses</span>(</span>
@@ -2048,14 +2077,6 @@ Description
 </tr>
 <tr>
 <td>
-<a href="#checker_json" class="doc-function doc-label doc-label-method">checker_json()</a>
-</td>
-<td>
-These lenses as the checker reads them (<code>Realize.Seen.ofJson?</code>): each
-</td>
-</tr>
-<tr>
-<td>
 <a href="#coarser_than" class="doc-function doc-label doc-label-method">coarser_than()</a>
 </td>
 <td>
@@ -2104,30 +2125,13 @@ The components this observation ignores: where it is coarser
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/observation.py#L293-L314" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/observation.py#L302-L323" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb2"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>canonical(table)</span></code></pre></div>
 </div>
 <div class="doc-text">
 <p>and NaNs made one (<code>zeros="canon"</code>), timestamps truncated, strings normalised, and, for a multiset, the rows sorted. Doubles with a tolerance are kept as they are; <a href="types.Lenses.html#sverify.types.Lenses.equal" class="gdls-link gdls-code">equal</a> compares them.</p>
-</div>
-</section>
-<hr style="border: none; border-top: 2px dotted #b0b4ba; margin: 1.5rem 0 1rem 0;">
-<section id="checker_json" class="level3">
-<h4 class="anchored" data-anchor-id="checker_json"><span class="doc-object-name doc-function doc-label doc-label-method">checker_json()</span></h4>
-<div class="doc-subject">
-<p>These lenses as the checker reads them (<code>Realize.Seen.ofJson?</code>): each</p>
-</div>
-<div class="doc-usage-source">
-<p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/observation.py#L271-L284" target="_blank" rel="noopener">Source</a></p>
-</div>
-<div class="doc-signature doc-Kind.FUNCTION">
-<div class="sourceCode" id="cb3"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>checker_json()</span></code></pre></div>
-</div>
-<div class="doc-text">
-<p>component by name, a tolerance on doubles as the exact decimal of each double the run compares with.</p>
 </div>
 </section>
 <hr style="border: none; border-top: 2px dotted #b0b4ba; margin: 1.5rem 0 1rem 0;">
@@ -2138,10 +2142,10 @@ The components this observation ignores: where it is coarser
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/observation.py#L234-L255" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/observation.py#L243-L264" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
-<div class="sourceCode" id="cb4"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>coarser_than(other)</span></code></pre></div>
+<div class="sourceCode" id="cb3"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>coarser_than(other)</span></code></pre></div>
 </div>
 <div class="doc-text">
 <p><code>self</code> ignores that <code>other</code> observes. Empty when <code>self</code> refines <code>other</code>.</p>
@@ -2155,10 +2159,10 @@ The components this observation ignores: where it is coarser
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/observation.py#L361-L394" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/observation.py#L370-L403" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
-<div class="sourceCode" id="cb5"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>difference(a, b)</span></code></pre></div>
+<div class="sourceCode" id="cb4"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>difference(a, b)</span></code></pre></div>
 </div>
 <div class="doc-text">
 <p>when they are equal.</p>
@@ -2172,10 +2176,10 @@ The components this observation ignores: where it is coarser
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/observation.py#L355-L359" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/observation.py#L364-L368" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
-<div class="sourceCode" id="cb6"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>equal(a, b)</span></code></pre></div>
+<div class="sourceCode" id="cb5"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>equal(a, b)</span></code></pre></div>
 </div>
 <div class="doc-text">
 <p><code>floats="plan"</code> without a <a href="types.Lenses.html#sverify.types.Lenses.bound" class="gdls-link gdls-code">bound</a>, doubles compare exactly, which is stricter than the level.</p>
@@ -2189,10 +2193,10 @@ The components this observation ignores: where it is coarser
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/observation.py#L286-L289" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/observation.py#L295-L298" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
-<div class="sourceCode" id="cb7"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a>ignored()</span></code></pre></div>
+<div class="sourceCode" id="cb6"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>ignored()</span></code></pre></div>
 </div>
 <div class="doc-text">
 <p>than the identity, the finest observation.</p>
@@ -2206,10 +2210,10 @@ The components this observation ignores: where it is coarser
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/observation.py#L226-L232" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/observation.py#L235-L241" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
-<div class="sourceCode" id="cb8"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a>refines(other)</span></code></pre></div>
+<div class="sourceCode" id="cb7"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a>refines(other)</span></code></pre></div>
 </div>
 <div class="doc-text">
 <p>equality up to <code>self</code> implies equality up to <code>other</code>. Under <code>floats="plan"</code> it compares levels of one plan and <a href="types.Lenses.html#sverify.types.Lenses.bound" class="gdls-link gdls-code">bound</a> plays no part, so its law holds for lenses of one plan. Compare two plans’ bounds with <code>a.bound.refines(b.bound)</code>.</p>

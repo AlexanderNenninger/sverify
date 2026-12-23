@@ -16,7 +16,7 @@ testing.assert_engines_agree(
 ```
 
 
-The outputs must have the same columns, and their rows are compared as bags (doubles to 12 significant digits). The data must meet the node's preconditions: outside them the engines may rightly disagree. Each output is also checked against the node's postconditions.
+The outputs must have the same columns. Their rows are compared under the observation the contract states, where it states one: doubles the plan's are within twice the plan's bound of each other, since each run is within it of the portable value (F281), and a stated tolerance is itself. Where the report has no such bound, doubles are compared exactly. Where the contract states no observation, the fallback compares the rows as bags, doubles to 12 significant digits. The data must meet the node's preconditions: outside them the engines may rightly disagree. Each output is also checked against the node's postconditions.
 
 
 ## Parameters
@@ -43,7 +43,7 @@ The first engine's output.
 
 
 `AssertionError`  
-The data violates a precondition, an engine fails or violates a postcondition, or two engines give different rows (the message lists the rows that differ from the first engine's).
+The data violates a precondition, an engine fails or violates a postcondition, two engines give different rows (the message says where they differ from the first engine's), or the contract observes the rows as a sequence and the plan does not fix their order.
 
 `ValueError`  
 Fewer than two engines, a repeated engine, or `data` does not match the tables the node reads.

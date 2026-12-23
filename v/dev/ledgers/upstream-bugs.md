@@ -2517,6 +2517,37 @@ Found by The SQL-lift lane, comparing a lifted `LAST_VALUE` with Ibis on DuckDB 
 - Checked 2026-12-19 against ibis-framework 12.0.0, ibis main faa3de85, duckdb 2.0.1: the repro above (test_ibis_d74_rows.py::test_first_and_last_over_a_window_keep_nulls); ibis/backends/sql/rewrites.py on main drops include_null in first_to_firstvalue. Issues searched for include_null, first_value and IGNORE NULLS.
 
 
+## IB-25: A Python `Decimal` literal has the type `decimal` without a precision, and the SQL backends write it at …
+
+
+<span class="lg-dot lg-dot-closed">unverified</span> Ibis 12.0.0 bug
+
+
+A Python `Decimal` literal has the type `decimal` without a precision, and the SQL backends write it at the dialect's default: `t.h >= Decimal('1.1234')` is `CAST(1.1234 AS DECIMAL(18, 3))` on DuckDB and Trino, `DECIMAL(10, 0)` on MySQL and `DECIMAL(38, 9)` on Snowflake, which round the number, so the comparison is another one. A literal with its type (`ibis.literal(v, type='decimal(5,4)')`) is written exactly, but a comparison with a column of fewer decimal places then raises `IbisTypeError`.
+
+Reproduction:
+
+- ``` python
+  import ibis, pyarrow as pa
+  from decimal import Decimal as D
+  t = ibis.memtable(pa.table({'h': pa.array([D('1.1231')], pa.decimal128(12, 4))}))
+  t.filter(t.h >= D('1.1234')).count().execute()   # 1; 1.1231 is less
+  print(ibis.to_sql(t.filter(t.h >= D('1.1234'))))  # ... >= CAST(1.1234 AS DECIMAL(18, 3))
+  ```
+
+How sverify handles it:
+
+- `ibis_substrait.numbers` gives each number of a condition that Ibis runs or writes a type that holds it, and widens the value a finer number is compared with, by the plan's exact type. Plans sverify writes read the value itself.
+
+Status: Seen on Ibis 12.0.0, the latest release sverify allows, with DuckDB 2.0.1. Not yet searched upstream.
+
+See: issues [\#5146](https://github.com/AlexanderNenninger/sverify/issues/5146); files [`python/src/sverify/ibis_substrait/numbers.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/ibis_substrait/numbers.py), [`python/tests/test_exact_decimals.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_exact_decimals.py).
+
+Found by the check of the paths beside \#5144 (#5146).
+
+- Checked 2026-12-22 against ibis-framework 12.0.0, duckdb 2.0.1: the repro above; the SQL text for MySQL, Trino, Postgres and Snowflake
+
+
 # Polars
 
 
@@ -3554,7 +3585,7 @@ Reproduction:
 
 How sverify handles it:
 
-- The lift refuses an unquoted alias named EXPORT_STATE (`sql_lift.parse._check_export_state`).
+- The lift refuses an unquoted alias named EXPORT_STATE that follows a closing parenthesis without AS (`sql_lift.parse._check_export_state`).
 
 Status: Reproduces on 30.30.0, the latest release; main (b99f5d58b1, 2026-11-07) has no `EXPORT_STATE` in the DuckDB dialect or the parser, read in the source. No upstream issue found.
 
@@ -3877,7 +3908,7 @@ Reproduction:
 
 How sverify handles it:
 
-- The Spark profile (#739) writes [negate](../reference/engines.parts.Backend.md#sverify.engines.parts.Backend.negate) of a `DECIMAL(p,s)` as `-x` up to 34 digits and as `0 - x` past them, with `0` a `DECIMAL(1,0)`, where its type keeps the scale: up to 37 digits, or 38 at a scale of 6 or less (`SparkDialect.decimal_neg`); [abs](../reference/types.Within.md#sverify.types.Within.abs) as `CASE WHEN x < 0 THEN <that> ELSE x END`. A `DECIMAL(38,s)` with `s > 6` is refused, naming SP-1: with precision loss on (the default, which the profile requires) `0 - x` needs 39 digits and drops one of scale. `Spark.decimal_negate_sub` (engines/spark/Sverify/Spark/Shims.lean) proves the choice. The fix upstream is to negate the Java `BigDecimal` (`decimalVal.underlying.negate()`), which is exact.
+- The Spark profile (#739) writes [negate](../reference/engines.parts.Backend.md#sverify.engines.parts.Backend.negate) of a `DECIMAL(p,s)` as `-x` up to 34 digits and as `0 - x` past them, with `0` a `DECIMAL(p,s)` too, where its type keeps the scale: up to 37 digits, or 38 at a scale of 6 or less (`SparkDialect.decimal_neg`); [abs](../reference/types.Within.md#sverify.types.Within.abs) as `CASE WHEN x < 0 THEN <that> ELSE x END`. A `DECIMAL(38,s)` with `s > 6` is refused, naming SP-1: with precision loss on (the default, which the profile requires) `0 - x` needs 39 digits and drops one of scale. `Spark.decimal_negate_sub` (engines/spark/Sverify/Spark/Shims.lean) proves the choice. The fix upstream is to negate the Java `BigDecimal` (`decimalVal.underlying.negate()`), which is exact.
 
 Status: Reproduces on Spark 4.3.0 in both ANSI modes, interpreted and codegen. SPARK-45438 (open since 2023, Scala 2.13 builds) reports the raise for `-x` and `abs(x)` at the largest 38-digit decimal; the silent rounding of any decimal past 34 significant digits is the same cause and is not in it. Source at v4.3.0 (98bc0212): `Decimal.unary_-` still negates the Scala `BigDecimal`, whose `MathContext` is `DECIMAL128`.
 

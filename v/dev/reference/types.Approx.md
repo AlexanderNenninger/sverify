@@ -74,4 +74,4 @@ slack(k)
 ```
 
 
-`rel · max(1, |k|)` and [ulps](types.Within.md#sverify.types.Within.ulps) units in the last place of `k`.
+`rel · max(1, |k|)` and [ulps](types.Within.md#sverify.types.Within.ulps) units in the last place of `k`. In doubles for a double `k`, else exact, from the tolerances as written.

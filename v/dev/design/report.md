@@ -35,7 +35,7 @@ Sverify refuses a transform whose contract is not proved when the transform is a
 
 # What a report holds
 
-- The verdict. `report.verdict` is a [sverify.Verdict](../reference/Verdict.md#sverify.Verdict) with three values. It is [proved](../reference/types.Meaning.md#sverify.types.Meaning.proved) when all of these hold:
+- The verdict. `report.verdict` is a [sverify.Verdict](../reference/Verdict.md#sverify.Verdict) with three values. It is [proved](../reference/types.Postcondition.md#sverify.types.Postcondition.proved) when all of these hold:
   - every postcondition holds, under the observation where `ensures` states one;
   - no runtime error is possible;
   - no needed precondition is missing;
@@ -43,7 +43,7 @@ Sverify refuses a transform whose contract is not proved when the transform is a
   - under `semantics="substrait"`, Substrait allows nothing more than the portable semantics at any option the plan reads, so the proof holds under Substrait's profile;
   - the report assumes nothing that a run checks on the data.
 
-  `proved_with_checks` is the same with `report.assumed` non-empty. Every run that finishes satisfies the postconditions, and a run stops where a check fails on the data. Anything else is [unproved](../reference/Report.unproved.md#sverify.Report.unproved). `bool(report.verdict)` raises `TypeError`, so compare the value you expect. `str(report)` starts with the verdict in words: [proved](../reference/types.Meaning.md#sverify.types.Meaning.proved), `proved with checks:` and the number of assumptions a run checks, or `NOT proved:` and what is missing, counted.
+  `proved_with_checks` is the same with `report.assumed` non-empty. Every run that finishes satisfies the postconditions, and a run stops where a check fails on the data. Anything else is [unproved](../reference/Report.unproved.md#sverify.Report.unproved). `bool(report.verdict)` raises `TypeError`, so compare the value you expect. `str(report)` starts with the verdict in words: [proved](../reference/types.Postcondition.md#sverify.types.Postcondition.proved), `proved with checks:` and the number of assumptions a run checks, or `NOT proved:` and what is missing, counted.
 - The assumptions. `report.requires` lists the preconditions per input table: the ones you stated and the ones sverify inferred and assumed. `report.assumed` lists the `SUM`s assumed to fit their type and the operations on finite doubles assumed to stay finite, which the run checks on the data. `report.needs` lists the preconditions the proof needs and you have not stated, each with the condition ready for `requires=`.
 - The postconditions. `report.ensures` has one entry per postcondition: its label, whether it is proved, what the checker found, a counterexample where one was found, and the preconditions that would prove it ([needs](../reference/Report.needs.md#sverify.Report.needs)).
 - The runtime errors. `report.issues` lists the errors the checker could not rule out (division by zero, overflow, a bad cast), each with the operation and its fix. `report.errors` lists those an engine fails on.

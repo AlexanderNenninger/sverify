@@ -92,14 +92,15 @@ A plan that splits milliseconds into seconds and a remainder with `t.ms // 1000`
 
 A proof is about the plan under one semantics, called a profile. The profile is the portable profile by default. `semantics="duckdb"` is what DuckDB does, and `semantics="substrait"` is Substrait's extension YAMLs, open wherever they say nothing. Each profile narrows one core, which leaves open every point where engines or Substrait differ ([core, profiles and engines](../design/core-and-profiles.md)).
 
-An engine computes its own semantics, so running a proved plan raises a question: does the proof hold for what the engine computes? A route answers it. `report.run(con, engine, route="auto")` and `node.refresh(engine=..., route="auto")` pick one of four routes, and run the plan only if one applies:
+An engine computes its own semantics, so running a proved plan raises a question: does the proof hold for what the engine computes? A route answers it. `report.run(con, engine, route="auto")` and `node.refresh(engine=..., route="auto")` pick one of three routes, and run the plan only if one applies:
 
 | Route | When |
 |----|----|
 | `native` | the plan was proved under the engine's own profile (`semantics="duckdb"` on DuckDB; under `"polars"` and `"spark"` the verdict on the profile is `Report.meaning`, and runs take the portable route) |
 | `translated` | the plan was proved under the portable semantics, and sverify's translation to the engine writes the portable profile's choices (the expression lowering and its shims proved against each engine's model, the writer tested: [what a proved run covers](../design/trusted-base.md#what-a-proved-engine-run-covers)). Before 0.6 this route was [reference](../reference/io.Resolver.md#sverify.io.Resolver.reference); that spelling raises `ValueError` |
 | `transfer` | the plan was proved under another profile, and at every option the plan reads, the engine's choices are within that profile's (the checker's transfer check) |
-| `recheck` | the checker would prove the plan again under the engine's profile; off for every engine for now, so it never applies ([`routes.recheck`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/routes.py); a native Polars run under `semantics="polars"` is [\#3811](https://github.com/AlexanderNenninger/sverify/issues/3811)) |
+
+A run on Polars of a plan on its exact route, as written, over inputs that [can't change between the check of the preconditions and the run](../design/trusted-base.md#the-trusted-parts-in-detail), is covered end to end by a theorem, which the route names ([\#3811](https://github.com/AlexanderNenninger/sverify/issues/3811)); a request with `semantics="polars"` runs through the portable route, with Polars's verdict beside it as [meaning](../reference/cli.ExitCode.md#sverify.cli.ExitCode.meaning).
 
 `report.routes[engine]` records the route with its class. The class says what you can rely on. A route prints its class first, then the evidence, and the route where it is not `translated`: `shim (integer division rewritten to truncate); evidence proved by Rel.polars_sound, Lowering.polars_exact`, or `exact; transfer: verified under semantics="duckdb"; …`.
 
@@ -110,7 +111,7 @@ An engine computes its own semantics, so running a proved plan raises a question
 | `shim` | either of the above after the translation adds a small fix (a truncating division, a NULL placement); it costs an expression per row or a sort |
 | [refused](../reference/types.Route.md#sverify.types.Route.refused) | none of the above: the run raises [sverify.errors.RouteError](../reference/errors.RouteError.md#sverify.errors.RouteError) and nothing runs; for a plan that is not proved, [sverify.errors.UnverifiedRunError](../reference/errors.UnverifiedRunError.md#sverify.errors.UnverifiedRunError), a [VerificationError](../reference/errors.VerificationError.md#sverify.errors.VerificationError) |
 
-`route.evidence` says what the options the plan reads on that engine rest on. It is [proved](../reference/types.Meaning.md#sverify.types.Meaning.proved) for a Lean proof about the engine's model, and `tested` for anything else, tests and probes among them. The writer that prints the lowered plan is tested on every route, whatever the evidence ([what a proved run covers](../design/trusted-base.md#what-a-proved-engine-run-covers)).
+`route.evidence` says what the options the plan reads on that engine rest on. It is [proved](../reference/types.Postcondition.md#sverify.types.Postcondition.proved) for a Lean proof about the engine's model, and `tested` for anything else, tests and probes among them. The writer that prints the lowered plan is tested on every route, whatever the evidence ([what a proved run covers](../design/trusted-base.md#what-a-proved-engine-run-covers)).
 
 `route.theorems` names the proofs. `route.engine_facts` and `route.probed_version` name the engine facts and the engine version they were probed at. `print(report.details())` shows the same before any run, one `evidence:` line per engine: `evidence: polars shim, proved by Rel.polars_sound, Lowering.polars_exact on polars's model (facts …)` or `evidence: spark exact, tested at 4.3.0 (facts spark-int-arith, …; #…)`.
 

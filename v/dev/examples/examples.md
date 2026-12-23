@@ -123,7 +123,7 @@ print(undeclared.verdict)
 # unproved
 print(undeclared)
 # Not proved:
-#   (_.total >= -9 * 10**18) and (_.qty != 0) on orders, inferred from `total // qty` (overflow or division by zero otherwise): declare them in requires ...
+#   _.total.isnull() | (_.total >= -9 * 10**18) and _.qty.isnull() | (_.qty != 0) on orders, inferred from `total // qty` (overflow or division by zero otherwise): declare them in requires ...
 # ...
 ```
 
@@ -163,7 +163,7 @@ con.put("orders", pa.table({"id": [1, 2, 3], "qty": [4, 5, 2], "total": [100, 25
 print(declared.run(con, "polars", route="auto").to_pylist())
 # [{'id': 1, 'unit': 25}, {'id': 2, 'unit': 50}, {'id': 3, 'unit': 15}]
 print(declared.routes["polars"])
-# shim (integer division rewritten to truncate); evidence proved by Rel.polars_sound, Lowering.polars_exact on polars's model ...
+# shim (integer division rewritten to truncate); evidence proved by Rel.polars_sound, Lowering.polars_exact, Rel.allowed_of_basisOn on polars's model ...
 ```
 
 SQL's `//` truncates under the portable semantics, and Polars's integer division floors. The translation therefore writes a shim, proved in Lean on a model of Polars's functions (`engines/polars/Sverify/Polars/Shims.lean`; [what a proved run covers](../design/trusted-base.md#what-a-proved-engine-run-covers)). In Ibis, `//` is `FloorDivide` and floors under every semantics, and `%` truncates under the portable semantics ([the table](how-to-engines-and-sql.md#integer-division-in-ibis-and-sql)). The [realizability table](../ledgers/realizability.md) lists every option's class on each engine.
@@ -322,8 +322,8 @@ print(parity.semantics)
 # portable
 print(parity.verdict)
 # proved
-print(parity.meaning.proved, parity.meaning.open)
-# False ('division_type',)
+print(parity.meaning.verdict, parity.meaning.open)
+# unproved ('division_type',)
 print(parity.run(con, "polars", route="auto").column("odd").to_pylist())
 # [1, 0, 1, 0]
 print(parity.routes["polars"].taken)

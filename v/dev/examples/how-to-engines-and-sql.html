@@ -230,7 +230,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="2"></div>
     </span>
   </li>  
 </ul>
@@ -511,7 +511,7 @@ main section.level2 {
 <section id="routes-classes-and-profiles" class="level1">
 <h1>Routes, classes and profiles</h1>
 <p>A proof is about the plan under one semantics, called a profile. The profile is the portable profile by default. <code>semantics="duckdb"</code> is what DuckDB does, and <code>semantics="substrait"</code> is Substrait’s extension YAMLs, open wherever they say nothing. Each profile narrows one core, which leaves open every point where engines or Substrait differ (<a href="../design/core-and-profiles.html">core, profiles and engines</a>).</p>
-<p>An engine computes its own semantics, so running a proved plan raises a question: does the proof hold for what the engine computes? A route answers it. <code>report.run(con, engine, route="auto")</code> and <code>node.refresh(engine=..., route="auto")</code> pick one of four routes, and run the plan only if one applies:</p>
+<p>An engine computes its own semantics, so running a proved plan raises a question: does the proof hold for what the engine computes? A route answers it. <code>report.run(con, engine, route="auto")</code> and <code>node.refresh(engine=..., route="auto")</code> pick one of three routes, and run the plan only if one applies:</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -532,12 +532,9 @@ main section.level2 {
 <td><code>transfer</code></td>
 <td>the plan was proved under another profile, and at every option the plan reads, the engine’s choices are within that profile’s (the checker’s transfer check)</td>
 </tr>
-<tr class="even">
-<td><code>recheck</code></td>
-<td>the checker would prove the plan again under the engine’s profile; off for every engine for now, so it never applies (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/routes.py"><code>routes.recheck</code></a>; a native Polars run under <code>semantics="polars"</code> is <a href="https://github.com/AlexanderNenninger/sverify/issues/3811">#3811</a>)</td>
-</tr>
 </tbody>
 </table>
+<p>A run on Polars of a plan on its exact route, as written, over inputs that <a href="../design/trusted-base.html#the-trusted-parts-in-detail">can’t change between the check of the preconditions and the run</a>, is covered end to end by a theorem, which the route names (<a href="https://github.com/AlexanderNenninger/sverify/issues/3811">#3811</a>); a request with <code>semantics="polars"</code> runs through the portable route, with Polars’s verdict beside it as <a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.meaning" class="gdls-link gdls-code">meaning</a>.</p>
 <p><code>report.routes[engine]</code> records the route with its class. The class says what you can rely on. A route prints its class first, then the evidence, and the route where it is not <code>translated</code>: <code>shim (integer division rewritten to truncate); evidence proved by Rel.polars_sound, Lowering.polars_exact</code>, or <code>exact; transfer: verified under semantics="duckdb"; …</code>.</p>
 <table class="caption-top table">
 <thead>
@@ -565,7 +562,7 @@ main section.level2 {
 </tr>
 </tbody>
 </table>
-<p><code>route.evidence</code> says what the options the plan reads on that engine rest on. It is <a href="../reference/types.Meaning.html#sverify.types.Meaning.proved" class="gdls-link gdls-code">proved</a> for a Lean proof about the engine’s model, and <code>tested</code> for anything else, tests and probes among them. The writer that prints the lowered plan is tested on every route, whatever the evidence (<a href="../design/trusted-base.html#what-a-proved-engine-run-covers">what a proved run covers</a>).</p>
+<p><code>route.evidence</code> says what the options the plan reads on that engine rest on. It is <a href="../reference/types.Postcondition.html#sverify.types.Postcondition.proved" class="gdls-link gdls-code">proved</a> for a Lean proof about the engine’s model, and <code>tested</code> for anything else, tests and probes among them. The writer that prints the lowered plan is tested on every route, whatever the evidence (<a href="../design/trusted-base.html#what-a-proved-engine-run-covers">what a proved run covers</a>).</p>
 <p><code>route.theorems</code> names the proofs. <code>route.engine_facts</code> and <code>route.probed_version</code> name the engine facts and the engine version they were probed at. <code>print(report.details())</code> shows the same before any run, one <code>evidence:</code> line per engine: <code>evidence: polars shim, proved by Rel.polars_sound, Lowering.polars_exact on polars's model (facts …)</code> or <code>evidence: spark exact, tested at 4.3.0 (facts spark-int-arith, …; #…)</code>.</p>
 <p>A proof “on the engine’s model” proves the model the engine’s facts describe, and those facts say the engine is that model. Before the plan runs, its preconditions, the inferred bounds and the assumed <code>SUM</code>s are checked on the data. A batch that breaks one raises <a href="../reference/errors.PreconditionError.html#sverify.errors.PreconditionError" class="gdls-link gdls-code">PreconditionError</a>.</p>
 <p>A refusal names its reason: the options where the engine’s choices differ, with the facts that record them (the <a href="../ledgers/">ledgers</a> list every fact). To get past a refusal, do one of these:</p>

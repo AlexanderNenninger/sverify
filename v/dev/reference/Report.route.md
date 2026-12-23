@@ -26,7 +26,7 @@ plan's class there, without running it: the route `report.routes` records after 
 The engine's name (`"duckdb"`, `"polars"`, …) or a Spark session. Default: the default engine (`sv.connect()`'s).
 
 `route: RouteKind | Literal[``"auto"]`` = ``"auto"`  
-`"auto"` (the default) tries the routes in turn; a route by name (`"native"`, `"translated"`, `"transfer"`, `"recheck"`) is taken or refused.
+`"auto"` (the default) tries the routes in turn; a route by name (`"native"`, `"translated"`, `"transfer"`) is taken or refused.
 
 `reproducible: Lenses | None = None`  
 What a rerun must reproduce, as [run](Report.run.md#sverify.Report.run) takes it.

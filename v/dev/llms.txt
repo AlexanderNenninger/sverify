@@ -260,7 +260,7 @@
 - [openlineage.LineageWarning](https://alexandernenninger.github.io/sverify/reference/openlineage.LineageWarning.html)
 
 #### Plugin API
-> Engines from outside (`sverify.profiles`): a package registers a `ProfilePlugin` under the entry-point group `sverify.profiles`, and sverify finds its profile, runtime and dialect there. Outside the 1.x promise; a plugin checks `PLUGIN_API`.
+> Engines from outside (`sverify.profiles`): a package registers a `ProfilePlugin` under the entry-point group `sverify.profiles`, and sverify finds its profile, runtime and dialect there. Outside the 1.x promise; a plugin states the `PLUGIN_API` it is built for.
 
 
 - [profiles.ProfilePlugin](https://alexandernenninger.github.io/sverify/reference/profiles.ProfilePlugin.html)
@@ -270,7 +270,10 @@
 - [profiles.SQLFrontEnd](https://alexandernenninger.github.io/sverify/reference/profiles.SQLFrontEnd.html)
 - [profiles.Lifted](https://alexandernenninger.github.io/sverify/reference/profiles.Lifted.html)
 - [profiles.plugins](https://alexandernenninger.github.io/sverify/reference/profiles.plugins.html)
+- [profiles.installed](https://alexandernenninger.github.io/sverify/reference/profiles.installed.html)
+- [profiles.dialect_tables](https://alexandernenninger.github.io/sverify/reference/profiles.dialect_tables.html)
 - [profiles.PLUGIN_API](https://alexandernenninger.github.io/sverify/reference/profiles.PLUGIN_API.html)
+- [profiles.PLUGIN_API_OLDEST](https://alexandernenninger.github.io/sverify/reference/profiles.PLUGIN_API_OLDEST.html)
 - [profiles.Finite](https://alexandernenninger.github.io/sverify/reference/profiles.Finite.html)
 - [profiles.probed_footer_type](https://alexandernenninger.github.io/sverify/reference/profiles.probed_footer_type.html)
 - [engines.parts.PartsStore](https://alexandernenninger.github.io/sverify/reference/engines.parts.PartsStore.html)
@@ -299,6 +302,8 @@
 - [errors.PreconditionError](https://alexandernenninger.github.io/sverify/reference/errors.PreconditionError.html)
 - [errors.PostconditionError](https://alexandernenninger.github.io/sverify/reference/errors.PostconditionError.html)
 - [errors.ConditionError](https://alexandernenninger.github.io/sverify/reference/errors.ConditionError.html)
+- [errors.ConditionFailure](https://alexandernenninger.github.io/sverify/reference/errors.ConditionFailure.html)
+- [errors.ConditionTypeError](https://alexandernenninger.github.io/sverify/reference/errors.ConditionTypeError.html)
 - [errors.SchemaError](https://alexandernenninger.github.io/sverify/reference/errors.SchemaError.html)
 - [errors.AuditError](https://alexandernenninger.github.io/sverify/reference/errors.AuditError.html)
 - [errors.RouteError](https://alexandernenninger.github.io/sverify/reference/errors.RouteError.html)

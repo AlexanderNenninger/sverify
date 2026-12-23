@@ -104,7 +104,7 @@ The tests proved before any model runs. Not all of them may be skipped: an incre
 skippable
 ```
 
-The proved tests `dbt build` may skip ([proved](../reference/types.Meaning.md#sverify.types.Meaning.proved) less an incremental model's tests that its incremental runs can still break).
+The proved tests `dbt build` may skip ([proved](../reference/types.Postcondition.md#sverify.types.Postcondition.proved) less an incremental model's tests that its incremental runs can still break).
 
 
 ## `CheckResult.refused_contracts`

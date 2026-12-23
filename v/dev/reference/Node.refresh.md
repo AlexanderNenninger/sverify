@@ -21,7 +21,7 @@ Node.refresh(
 
 stored ones. [engine](io.Stored.md#sverify.io.Stored.engine) runs the plans: `"duckdb"` (in memory, the default), `"polars"`, `"spark"` or a Spark session. With `audit`, every batch is compared with recomputation before it is applied ([AuditError](errors.AuditError.md#sverify.errors.AuditError)).
 
-A stored node's sink commits each state once, by its epoch, so a rerun must reproduce its rows up to the sink's [reproducible](types.Route.md#sverify.types.Route.reproducible) (by default rows and list elements as multisets, one zero and one NaN, doubles within the plan's bound and other values exact, `sverify.observation.PLAN_BOUND`): a node whose result is not determined up to row order, or whose engine varies between runs more than that, is refused before anything runs. Each node with a contract is refused unless its report is proved, or `unverified=True` ([Report.run](Report.run.md#sverify.Report.run)), or its transform says `on_unproved="warn"`; its proof is taken to [engine](io.Stored.md#sverify.io.Stored.engine) by a route (`sverify.routes.choose`), or the refresh is refused. [StageRefresh.route](types.StageRefresh.md#sverify.types.StageRefresh.route) records it.
+A stored node's sink commits each state once, by its epoch, so a rerun must reproduce its rows up to the sink's [reproducible](types.Route.md#sverify.types.Route.reproducible) (by default rows and list elements as multisets, one zero and one NaN, doubles within the plan's bound and other values exact, `sverify.observation.PLAN_BOUND`): a node whose result is not determined up to row order, or whose engine varies between runs more than that, is refused before anything runs. Each node with a contract is refused unless its report is proved, or `unverified=True` ([Report.run](Report.run.md#sverify.Report.run)), or its transform says `on_unproved="warn"`; its proof is taken to [engine](io.Stored.md#sverify.io.Stored.engine) by a route (`sverify.routes.choose`), or the refresh is refused. [StageRefresh.route](types.StageRefresh.md#sverify.types.StageRefresh.route) records it. A node fused into a later stage, one that is not written, is held to the same rule: storing it or not changes no refusal. Where that stage is stored, a rerun must reproduce the fused node's values exactly, as the stage's proof reads them as one fixed table; writing the node to a sink of its own fixes them.
 
 Each node is refreshed once per call, upstream first, against each source's latest version when the call starts, and every stored node is written once. The first refresh computes a node in full, or resumes a stored node from its table; later ones apply the changes to the sources with the delta plans Lean derives, or recompute and diff a node that has none ([status](Node.status.md#sverify.Node.status) says which).
 
@@ -36,13 +36,13 @@ What runs the plans: `"duckdb"`, `"polars"`, `"spark"` or a Spark session. It ma
 Whether to compare every batch with recomputation before applying it. Default False.
 
 `route: RouteKind | Literal[``"auto"]`` = ``"auto"`  
-`"auto"` (the default) chooses a route for each node with a contract; `"native"`, `"translated"`, `"transfer"` or `"recheck"` takes that one or refuses.
+`"auto"` (the default) chooses a route for each node with a contract; `"native"`, `"translated"` or `"transfer"` takes that one or refuses.
 
 `unverified: bool = ``False`  
 Refresh nodes whose contract is not proved anyway; their route is `"unverified"`, with what was not proved, and an [UnverifiedRunWarning](errors.UnverifiedRunWarning.md#sverify.errors.UnverifiedRunWarning) says so. Default False: such a node refuses the refresh, unless its transform says `on_unproved="warn"`.
 
 `reproducible: Lenses | None = None`  
-What a rerun must reproduce for every node (`sv.equivalent(...)`), over each sink's own. Default None: a stored node needs its sink's, another node nothing.
+What a rerun must reproduce for every node (`sv.equivalent(...)`), beside each sink's own: a stored node meets both, and the refusal names the one it misses. Default None: a stored node needs its sink's, another node nothing.
 
 `lineage: Any = None`  
 Where to send OpenLineage run events, one run per node ([sverify.openlineage.Lineage](openlineage.Lineage.md#sverify.openlineage.Lineage)): a [Lineage](openlineage.Lineage.md#sverify.openlineage.Lineage), or what `Lineage(...)` takes (a file, `"console"`, a URL), or True for the OpenLineage client's own configuration. Default None: no events, and no connection.

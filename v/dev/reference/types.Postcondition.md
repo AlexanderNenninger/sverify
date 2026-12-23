@@ -75,7 +75,7 @@ What the checker reports the condition ignores (#1071), the same components as [
 The engines where [robust](types.Postcondition.md#sverify.types.Postcondition.robust) is a theorem: their sums keep the sign (`FloatBounds.StdModel.TreeSum.sign`). On the others it rests on the engine's facts, and a route there is tested.
 
 `allowed: bool = ``False`  
-Proved on every result the portable semantics allows, whichever values the plan's open measures take (`QUANTILE_CONT`, a black box). The checker's proofs cover them all (`check_proved_allowed`, `check_keys_sound_allowed`), so it equals [proved](types.Meaning.md#sverify.types.Meaning.proved); an answer that does not say so leaves it false, and the condition then fails closed (`open_measure`).
+Proved on every result the portable semantics allows, whichever values the plan's open measures take (`QUANTILE_CONT`, a black box). The checker's proofs cover them all (`check_proved_allowed`, `check_keys_sound_allowed`), so it equals [proved](types.Postcondition.md#sverify.types.Postcondition.proved); an answer that does not say so leaves it false, and the condition then fails closed (`open_measure`).
 
 `depends: tuple[str, …] | None = None`  
 The components of an observation the condition's value depends on, as the checker computes them from the columns it reads (`Expr.depends`, `core/Sverify/Core/Robust.lean`): an observation that coarsens none of them keeps the condition TRUE (`Expr.robust_of_depends`). None where the checker does not know them.
@@ -118,7 +118,7 @@ Unproved only because rows may tie: the checker proves it where every window ord
 | [message](#message) | The condition's status in words, as `str(report)` prints it after |
 | [portable](#portable) | Proved, and independent of what the observation ignores. |
 | [reason](#reason) | Why it is not proved, as a code a tool can act on; None when it |
-| [why](#why) | Why it is not proved, in words: what the checker found the condition may |
+| [why](#why) | Why it does not hold, in words: what the checker found the condition |
 
 ------------------------------------------------------------------------
 
@@ -181,10 +181,10 @@ is proved and independent of the observation ([portable](types.Postcondition.md#
 #### why
 
 
-Why it is not proved, in words: what the checker found the condition may
+Why it does not hold, in words: what the checker found the condition
 
 
 `why: str`
 
 
-be on a row that meets the preconditions, and, where it may be NULL, how to rule that out.
+may be on a row that meets the preconditions, and, where it may be NULL, how to rule that out; for one proved that rests on what the lenses ignore, what that is (#4936).

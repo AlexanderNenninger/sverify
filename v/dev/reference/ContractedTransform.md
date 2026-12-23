@@ -282,26 +282,26 @@ Prove the contract for the input schemas, and return the report
 Usage
 
 ``` python
-verify(*args, counterexamples=None, **kwargs)
+verify(*inputs, tables=None, counterexamples=None, **named)
 ```
 
 
 without raising and without reading data.
 
-`doubled.verify(orders=schema)` is `doubled(orders)` on an unbound table of that schema: the postconditions are proved, the needed preconditions inferred, and the report kept in [report](Node.report.md#sverify.Node.report). An unproved contract does not raise [VerificationError](errors.VerificationError.md#sverify.errors.VerificationError), a bound table stands for its schema (its data is not read, so [requires](ContractedTransform.md#sverify.ContractedTransform.requires) is not checked on it), and `on_unproved` does not apply. An editor, a test or a CI step reads the report ([Report.verdict](Report.verdict.md#sverify.Report.verdict), [Report.needs](Report.needs.md#sverify.Report.needs)).
+`doubled.verify(tables={"orders": schema})` is `doubled(orders)` on an unbound table of that schema: the postconditions are proved, the needed preconditions inferred, and the report kept in [report](Node.report.md#sverify.Node.report). An unproved contract does not raise [VerificationError](errors.VerificationError.md#sverify.errors.VerificationError), a bound table stands for its schema (its data is not read, so [requires](ContractedTransform.md#sverify.ContractedTransform.requires) is not checked on it), and `on_unproved` does not apply. An editor, a test or a CI step reads the report ([Report.verdict](Report.verdict.md#sverify.Report.verdict), [Report.needs](Report.needs.md#sverify.Report.needs)). With no input, it proves the contract for the schemas the transform declares (`transform(schemas=)`), as `sverify check` does.
 
 
 ##### Parameters
 
 
-`*args: Any`  
+`*inputs: Any`  
 The inputs, positionally: Ibis tables, `ibis.Schema`s, or mappings from column name to type (`{"id": "int64"}`).
 
-`counterexamples: int | ir.Table | ibis.Schema | Mapping[str, Any] | None = None`  
-Inputs tried per unproved postcondition for one that breaks it (`sverify.counterexample`); 0 skips the search. Default: `default_counterexamples()`, as a call uses. A transform with an input of that name takes it as the input, and searches with the default, unless the input is given by position.
+`tables: Mapping[str, Any] | None = None`  
+The inputs by parameter name, likewise, as `sv.verify` and `sv.sql` take theirs (#4942). An input may be named `counterexamples` or [tables](types.Counterexample.md#sverify.types.Counterexample.tables).
 
-`**kwargs: Any`  
-The inputs by parameter name, likewise.
+`counterexamples: int | None = None`  
+Inputs tried per unproved postcondition for one that breaks it (`sverify.counterexample`); 0 skips the search. Default: `default_counterexamples()`, as a call uses.
 
 
 ##### Returns
@@ -315,4 +315,4 @@ The [Report](Report.md#sverify.Report) of the proof.
 
 
 `TypeError`  
-The inputs do not match the function's parameters, or one is no table or schema (a source or a node: check the transform on its [schema](Node.schema.md#sverify.Node.schema) instead).
+An input is given by keyword (pass `tables=`), the inputs do not match the function's parameters, one is no table or schema (a source or a node: check the transform on its [schema](Node.schema.md#sverify.Node.schema) instead), or, with no input, one has neither a declared schema nor a default.

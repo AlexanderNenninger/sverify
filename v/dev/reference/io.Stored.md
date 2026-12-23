@@ -21,7 +21,8 @@ io.Stored(
     semantics=None,
     package=None,
     conditions=None,
-    contract=None
+    contract=None,
+    keeps_retired=False
 )
 ```
 
@@ -73,6 +74,30 @@ The conditions that set rows aside, by source table ([Contract.conditions](io.Co
 
 `contract: Contract | None = None`  
 The record itself: what it promises of every row (`not_null`, [checks](io.Contract.md#sverify.io.Contract.checks), [unique](unique.md#sverify.unique)), which a resume checks a new guarantee against.
+
+`keeps_retired: bool = ``False`  
+Whether the sink keeps the final buckets a view drops ([Sink.keeps_retired](io.Sink.md#sverify.io.Sink.keeps_retired)), so that it may hold the only copy.
+
+
+## Attributes
+
+| Name | Description |
+|----|----|
+| [retention](#retention) | The bucket column and the last final bucket ([Contract.retention](io.Contract.md#sverify.io.Contract.retention)), |
+
+------------------------------------------------------------------------
+
+
+#### retention
+
+
+The bucket column and the last final bucket ([Contract.retention](io.Contract.md#sverify.io.Contract.retention)),
+
+
+`retention: dict[str, Any] | None`
+
+
+or None where the record does not say.
 
 
 ## Methods

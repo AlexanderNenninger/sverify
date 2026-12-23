@@ -322,6 +322,7 @@ stages (`SqlWriter.aggregate`), where it is measured to pay on the engine and ev
 | [not_distinct()](#not_distinct) | `a = b` with NULL equal to NULL, where the dialect has a form of |
 | [not_finite()](#not_finite) | TRUE for NaN and `±∞`, NULL for NULL: the condition a double |
 | [not_written()](#not_written) | The refusal of [what](types.Issue.md#sverify.types.Issue.what), a construct this dialect's writer does not |
+| [ntile()](#ntile) | `NTILE(n) over` for a positive constant `n` of 64 bits. |
 | [octet_length()](#octet_length) | The size of `s` in UTF-8 bytes. |
 | [over_frame()](#over_frame) | `OVER (PARTITION BY … ORDER BY … frame)`. |
 | [pair()](#pair) | `BinFn.pair`: the two doubles as a list, NULL if either is (#54). |
@@ -1985,6 +1986,22 @@ write yet ([to_duckdb](sql.Dialect.md#sverify.sql.Dialect.to_duckdb)).
 ------------------------------------------------------------------------
 
 
+#### ntile()
+
+
+`NTILE(n) over` for a positive constant `n` of 64 bits.
+
+
+Usage
+
+``` python
+ntile(n, over)
+```
+
+
+------------------------------------------------------------------------
+
+
 #### octet_length()
 
 
@@ -2157,7 +2174,9 @@ refuse_plan(plan)
 ```
 
 
-for its engine, which the route check reports before anything runs (`sverify.routes`). A plan the writer cannot read is not refused here. None by default; DuckDB's refuses a `DECIMAL(38, 38)` cast to a string (ruling 405).
+for its engine, which the route check reports before anything runs (`sverify.routes`, ruling 456 W1): a route that is not refused claims the plan can be written. The default writes it and turns the writer's [Unsupported](sql.Unsupported.md#sverify.sql.Unsupported) into the refusal (#4359). It refuses only what no run could write: a refusal that depends on the report (its checks, its ties, what its result observes) is [to_sql](sql.to_sql.md#sverify.sql.to_sql)'s. A plan the writer cannot read is not refused here.
+
+It writes a plain run's SQL first, which [to_sql](sql.to_sql.md#sverify.sql.to_sql) keeps for the run, and where that fails the other runs': the same without ties, and without checks, the rows as a multiset, with and without ties.
 
 
 ------------------------------------------------------------------------

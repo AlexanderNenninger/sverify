@@ -35,10 +35,10 @@ The bound, as a SQL literal (`9000000000000000000`, `TIMESTAMP '2000-01-01 00:00
 The whole condition as DuckDB's SQL, NULL passing where the column is nullable: `"qty" IS NULL OR "qty" < 9000000000000000000`.
 
 `label: str`  
-The condition as `str(report)` lists it: `(_.qty < 9 * 10**18)`.
+The condition as `str(report)` lists it: `(_.qty < 9 * 10**18)`, or `_.qty.isnull() | (_.qty < 9 * 10**18)` where [sql](types.Needed.md#sverify.types.Needed.sql) lets NULL pass.
 
 `code: str`  
-The condition as the Python a user writes in [requires](ContractedTransform.md#sverify.ContractedTransform.requires), for an editor's quick fix: `_.qty < 9 * 10**18`, `_.qty != 0`, `_.qty.notnull()`. [sql](types.Needed.md#sverify.types.Needed.sql) is the form for a SQL contract.
+The condition as the Python a user writes in [requires](ContractedTransform.md#sverify.ContractedTransform.requires), for an editor's quick fix: `_.qty < 9 * 10**18`, `_.qty != 0`, `_.qty.notnull()`, each as `_.qty.isnull() | (...)` where `qty` may be NULL and [sql](types.Needed.md#sverify.types.Needed.sql) lets it pass. [sql](types.Needed.md#sverify.types.Needed.sql) is the form for a SQL contract.
 
 `issue: Issue | None`  
 The runtime error it rules out, and where; None where it rules out none (a suggestion for a postcondition) or is the [Issue](types.Issue.md#sverify.types.Issue)'s own.

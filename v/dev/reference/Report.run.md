@@ -41,7 +41,7 @@ The connection whose tables the plan reads (`sv.connect()`).
 `"duckdb"`, `"polars"`, `"spark"`, or a Spark session. Default: the connection's engine.
 
 `route: RouteKind | Literal[``"auto"]`` = ``"auto"`  
-`"auto"` (the default) chooses a route; `"native"`, `"translated"`, `"transfer"` or `"recheck"` takes that one or refuses.
+`"auto"` (the default) chooses a route; `"native"`, `"translated"` or `"transfer"` takes that one or refuses.
 
 `unverified: bool = ``False`  
 Run a plan that is not proved, or an engine version outside its profile's range (D70), without a route. Default False: such a run is refused.

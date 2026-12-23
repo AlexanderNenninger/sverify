@@ -228,7 +228,7 @@ Exact semantics meets four catches when a plan is sharded. Sverify handles each 
 
 `substrait-check --shard {"plan", "sharded", "keys", "unique", "float_order"}` returns the partial and combining plans in Lean's written form. It also says whether the result is proved, and gives the split doubles where their bound is read (`float_bounds`). Otherwise it exits with code 5 and the reason. The schema of `__partials` is trusted.
 
-`sverify.partition.split` and `run_sharded(plan, shards, sharded=…, broadcast=…, keys=…, unique=…, reproducible=…)` run the shards on Polars in parallel threads. [run_sharded](../reference/engines.run_sharded.md#sverify.engines.run_sharded) checks split keys and [unique](../reference/unique.md#sverify.unique) columns on the data before relying on them (`check_keys`, `check_unique`). It compares doubles by their bits, as the checker does. `tests/test_partition.py` compares the sharded result with the whole on random data and random splits.
+`sverify.partition.split` and `run_sharded(plan, shards, broadcast=…, keys=…, unique=…, reproducible=…)` run the shards on Polars in parallel threads. [run_sharded](../reference/engines.run_sharded.md#sverify.engines.run_sharded) checks split keys and [unique](../reference/unique.md#sverify.unique) columns on the data before relying on them (`check_keys`, `check_unique`). It compares doubles by their bits, as the checker does. `tests/test_partition.py` compares the sharded result with the whole on random data and random splits.
 
 On one machine, a grouped aggregate over 10⁶ rows in 8 shards takes 157 ms against 112 ms in one Polars run (0.7×). Polars already parallelises a single query, and the threads share the GIL in the Python glue. Sharding pays off where the data already lives apart: Delta/Iceberg partitions processed where they are stored, several engines or warehouses, or incremental maintenance of one partition at a time.
 
@@ -252,7 +252,7 @@ Every rule above is proved for every plan (`Rel.optimize_sound`), and `report.re
 - [rows](../reference/io.Fact.md#sverify.io.Fact.rows): the rewrite refines the plan, up to the order of rows for a `multiset` observation, exactly under an `ORDER BY` otherwise;
 - [issues](../reference/types.Route.md#sverify.types.Route.issues): neither plan has an issue;
 - `guard_free`: the rewrite stays guard-free where the plan is;
-- `near`: no double occurs where the observation compares doubles within a bound;
+- `near`: no double or open measure occurs where the observation compares doubles within a bound; each engine also asks its own table, and runs the plan as written where that table leaves the portable profile (the run's `"near"`);
 - `closed`: the rewrite decomposes no measure the plan keeps whole;
 - [reads](../reference/io.Storage.md#sverify.io.Storage.reads) and [functions](../reference/profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin.functions): the rewrite reads no option and calls no function that the plan does not;
 - `written`: the rewrite reads back as itself from the JSON an engine runs (#4260).
@@ -261,7 +261,7 @@ Every rule above is proved for every plan (`Rel.optimize_sound`), and `report.re
 
 [Report.run](../reference/Report.run.md#sverify.Report.run) takes the rewrite on the translated and transfer routes (`routes.RUNS_REWRITE`). On those routes it checked the preconditions on its data (`check_requires=True`, the default), and every rewrite rests on them. So `run(check_requires=False)` takes the plan as written (ruling 150). So does [Report.to_sql](../reference/Report.to_sql.md#sverify.Report.to_sql), which cannot see the data its SQL runs on: a rewrite is taken by default exactly where its preconditions are checked on the data (ruling 426).
 
-The report says which plan an engine ran. `report.rewrites.gate` names the checker's gate (`rewrites.gate` in the report's JSON). `report.rewrites.runs` names the engine's own: `"route"`, `"unchecked"`, `"optimize"` or `"writer"`. [Proved rewrites](../examples/how-to-rewrites.md) shows how to read both and how to turn the rewrite off per run. A native route runs the plan as written, so that the SQL stays the user's: "No, we want to reproduce the user-written SQL closely" (maintainer, 2026-11-20, ruling 217).
+The report says which plan an engine ran. `report.rewrites.gate` names the checker's gate (`rewrites.gate` in the report's JSON). `report.rewrites.runs` names the engine's own: `"route"`, `"unchecked"`, `"near"`, `"optimize"` or `"writer"`. `"near"` is the per-engine half of the checker's `near` gate (ruling 494): an engine runs the rewrite only where its own table agrees with the portable profile at every option both plans read, besides those only doubles read. An engine without a profile runs the plan as written. [Proved rewrites](../examples/how-to-rewrites.md) shows how to read both and how to turn the rewrite off per run. A native route runs the plan as written, so that the SQL stays the user's: "No, we want to reproduce the user-written SQL closely" (maintainer, 2026-11-20, ruling 217).
 
 A rule is on by default only with a measured gain on one engine, in run time or written SQL, and no loss beyond the bench's run-to-run spread on DuckDB, Polars and Spark. Snowflake was not measured.
 

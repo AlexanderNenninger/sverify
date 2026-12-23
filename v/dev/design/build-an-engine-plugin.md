@@ -59,7 +59,7 @@ build-backend = "hatchling.build"
 packages = ["src/sverify_toysql"]
 ```
 
-The entry point's name, `toysql`, is the engine's name. Its value names the plugin object, `PLUGIN`, which you write in `__init__.py` after the dialect.
+The entry point's name, `toysql`, is the engine's name: sverify skips a record whose entry point has another name, with a [ProfilePluginWarning](../reference/errors.ProfilePluginWarning.md#sverify.errors.ProfilePluginWarning). Where the engine is first used, sverify checks the functions, guards, dialect and setting options the record names, and refuses one it does not know. Its value names the plugin object, `PLUGIN`, which you write in `__init__.py` after the dialect.
 
 
 # Reading the dialect
@@ -151,31 +151,29 @@ The plugin is a [ProfilePlugin](../reference/profiles.ProfilePlugin.md#sverify.p
 from sverify.profiles import PLUGIN_API
 
 print(PLUGIN_API)
-# 18
+# 19
 ```
 
-Write `src/sverify_toysql/__init__.py`. It checks the revision before it imports anything else from sverify, so that a mismatch fails at import with a message naming it:
+Write `src/sverify_toysql/__init__.py`. The record states that revision as a number of its own, [built_for](../reference/profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin.built_for):
 
 ``` python
 # src/sverify_toysql/__init__.py
-from sverify.profiles import PLUGIN_API
+from sverify.profiles import ProfilePlugin, SQLFrontEnd
+
+from sverify_toysql.dialect import lift_toysql
 
 #: `sverify.profiles.PLUGIN_API` in the release this package is built against.
-BUILT_FOR = 18
-
-if PLUGIN_API != BUILT_FOR:
-    raise ImportError("sverify-toysql needs the sverify it was built for")
-
-from sverify.profiles import ProfilePlugin, SQLFrontEnd  # noqa: E402
-
-from sverify_toysql.dialect import lift_toysql  # noqa: E402
+BUILT_FOR = 19
 
 PLUGIN = ProfilePlugin(
     "toysql",
     title="Toy SQL",
     sql=SQLFrontEnd("toysql", lift_toysql, assumes="Toy SQL 0.1.0"),
+    built_for=BUILT_FOR,
 )
 ```
+
+Sverify loads the plugin where [built_for](../reference/profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin.built_for) lies between [PLUGIN_API_OLDEST](../reference/profiles.PLUGIN_API_OLDEST.md#sverify.profiles.PLUGIN_API_OLDEST) and [PLUGIN_API](../reference/profiles.PLUGIN_API.md#sverify.profiles.PLUGIN_API). Outside that range, or without [built_for](../reference/profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin.built_for), it skips the plugin with a [ProfilePluginWarning](../reference/errors.ProfilePluginWarning.md#sverify.errors.ProfilePluginWarning) that names the plugin, its revision and the range sverify takes.
 
 [SQLFrontEnd](../reference/profiles.SQLFrontEnd.md#sverify.profiles.SQLFrontEnd)'s first argument is the dialect's SQLGlot name, which users pass as `dialect=`. [assumes](../reference/types.Reading.md#sverify.types.Reading.assumes) names the engine version the reading depends on. The interface changes with a minor release's notice ([stability](../semantics/stability.md#the-python-api)).
 
@@ -186,7 +184,7 @@ Install the package, in the environment you run sverify in:
 pip install -e .
 ```
 
-Sverify reads the entry points once per process. In a new Python process, check that it finds the plugin:
+Sverify reads the entry points once per process. To try a record in a running process, such as a notebook, register it for a block instead: inside `with profiles.installed(PLUGIN):` the record counts as installed, engine lists included. In a new Python process, check that sverify finds the plugin:
 
 ``` python
 from sverify import profiles
@@ -274,17 +272,18 @@ class ToysqlRuntime(DuckDBRuntime):
     credentials = MappingProxyType({"token": "toysql-token"})
 ```
 
-An engine of your own subclasses [sverify.profiles.Runtime](../reference/profiles.Runtime.md#sverify.profiles.Runtime) and implements its state operations; [`Runtime`](../reference/) lists each attribute and method with its default. In `__init__.py`, import the runtime and replace `PLUGIN` with one that names it:
+An engine of your own subclasses [sverify.profiles.Runtime](../reference/profiles.Runtime.md#sverify.profiles.Runtime) and implements its state operations; [`Runtime`](../reference/) lists each attribute and method with its default. Where only a connection tells the engine's version, as with a warehouse, set [run_version](../reference/profiles.Runtime.md#sverify.profiles.Runtime.run_version) to read it there: sverify refuses a verified run on an engine whose version it cannot read, since it checks the version against the profile's before the run. In `__init__.py`, import the runtime and replace `PLUGIN` with one that names it:
 
 ``` python
 # src/sverify_toysql/__init__.py
-from sverify_toysql.runtime import VERSION, ToysqlRuntime  # noqa: E402
+from sverify_toysql.runtime import VERSION, ToysqlRuntime
 
 PLUGIN = ProfilePlugin(
     "toysql",
     title="Toy SQL",
     sql=SQLFrontEnd("toysql", lift_toysql, assumes="Toy SQL 0.1.0"),
     runtime=ToysqlRuntime,
+    built_for=BUILT_FOR,
 )
 ```
 
@@ -340,14 +339,16 @@ cp .lake/build/bin/dummy-check ../src/sverify_toysql/toysql-check
 
 `$SVERIFY` is a checkout of sverify's repository. Pin the lakefile's requirement to the commit or tag your package builds against; the template says [main](../reference/cli.main.md#sverify.cli.main).
 
+This build takes sverify's generated proofs as checked, which keeps it quick. Build the checker you release with them checked ([a profile's Lean side](engine-profiles.md#a-profiles-lean-side) shows the option). A proof of your own that rests on `sorry` fails either build.
+
 Toy SQL's profile is DuckDB's under another name, with the checker you built. In `__init__.py`, import what the profile needs and replace `PLUGIN` once more:
 
 ``` python
 # src/sverify_toysql/__init__.py
-from dataclasses import replace  # noqa: E402
-from pathlib import Path  # noqa: E402
+from dataclasses import replace
+from pathlib import Path
 
-from sverify_duckdb import PLUGIN as DUCKDB  # noqa: E402
+from sverify_duckdb import PLUGIN as DUCKDB
 
 #: The checker over the built-in engines and `toysql`, beside this module:
 #: the Outside engine workflow copies it here.
@@ -358,6 +359,7 @@ PLUGIN = ProfilePlugin(
     title="Toy SQL",
     sql=SQLFrontEnd("toysql", lift_toysql, assumes="Toy SQL 0.1.0"),
     runtime=ToysqlRuntime,
+    built_for=BUILT_FOR,
     profile=replace(
         DUCKDB.profile,
         checker=CHECKER,
@@ -382,8 +384,8 @@ With the checker in place, verify under the engine's own semantics. CI runs this
 # skip: needs the checker the Lean package builds
 step = sv.sql(query, dialect="toysql", semantics="toysql", tables={"orders": orders})
 report = sv.verify(step, tables=schemas, semantics="toysql")
-print((report.meaning.semantics, report.meaning.proved))
-# ('toysql', True)
+print(report.meaning.semantics, report.meaning.verdict)
+# toysql proved
 ```
 
 An engine with behaviour of its own needs a profile resting on that engine's facts, the evidence of what it computes ([what a fact is](https://github.com/AlexanderNenninger/sverify/blob/main/engines/README.md#what-a-fact-is)).
@@ -449,7 +451,8 @@ tests/test_toysql.py .....s.sss                                          [100%]
 # Fixing common errors
 
 - `sverify.sql: dialect must be 'duckdb', ..., not 'toysql'`: no installed plugin reads the dialect. Install the package, and check that its entry point is in the group `sverify.profiles` and that [SQLFrontEnd](../reference/profiles.SQLFrontEnd.md#sverify.profiles.SQLFrontEnd)'s first argument is the name you pass.
-- A [ProfilePluginWarning](../reference/errors.ProfilePluginWarning.md#sverify.errors.ProfilePluginWarning) that the entry point did not load: the plugin raised on import, often in the [PLUGIN_API](../reference/profiles.PLUGIN_API.md#sverify.profiles.PLUGIN_API) check. Install sverify and your package from the same release.
+- A [ProfilePluginWarning](../reference/errors.ProfilePluginWarning.md#sverify.errors.ProfilePluginWarning) that the plugin is built for another plugin interface: its [built_for](../reference/profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin.built_for) lies outside the range this sverify takes. Install a sverify release that takes it, or build the package against this one.
+- A [ProfilePluginWarning](../reference/errors.ProfilePluginWarning.md#sverify.errors.ProfilePluginWarning) that the entry point did not load: the plugin raised on import. The warning names the error.
 - A [ProfilePluginWarning](../reference/errors.ProfilePluginWarning.md#sverify.errors.ProfilePluginWarning) that two packages both register the engine: uninstall one of them. Until then, sverify refuses the engine's name.
 - `sverify.sql: semantics must be 'portable', not 'toysql'; toysql's package brings no checker profile for it`: verify under `semantics="portable"`, or add a profile ([Adding a profile](#adding-a-profile)).
 - `Unknown dialect 'toysql'` from SQLGlot: the SQLGlot class is not imported. Import it in the module the entry point names.

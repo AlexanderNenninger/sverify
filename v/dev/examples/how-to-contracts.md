@@ -72,7 +72,7 @@ except VerificationError as e:
 # 1 of 1 postcondition not proved, 1 precondition needed (e.report has the details)
 #   ...
 #   not proved: (_.total > 5): it may be FALSE on some rows ...
-#     would hold with `(_.amount >= 5)` in the requires of 'orders'
+#     would hold with `_.amount.isnull() | (_.amount >= 5)` in the requires of 'orders'
 ```
 
 The `would hold with` line is a suggested precondition (`CheckedCondition.needs`). Sverify finds it by running the range analysis backwards, from the postcondition's comparison to the input columns. The analysis passes through filters, `+`, `-`, `*`, `MIN`, `MAX`, `SUM` and `COUNT`. A suggestion is never assumed, and it leaves the verdict as it was. Before the report shows a suggestion, sverify adds it to [requires](../reference/ContractedTransform.md#sverify.ContractedTransform.requires) and proves again. If the postcondition is still unproved, sverify drops the suggestion.

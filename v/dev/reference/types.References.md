@@ -53,4 +53,4 @@ check_types(t, schemas)
 ```
 
 
-check's join would fail.
+check's join would fail ([ConditionTypeError](errors.ConditionTypeError.md#sverify.errors.ConditionTypeError), a `TypeError`).
