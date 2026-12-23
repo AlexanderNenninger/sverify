@@ -720,7 +720,10 @@ class Verdict(StrEnum):
 
     PROVED = "proved"
     """Every postcondition holds on every result the portable semantics allows for the
-    transformation, and no run raises (`verdict_proved_sound`). On an engine
+    transformation, and no run raises (`verdict_proved_sound`), except on a check a
+    route lists (`Route.kept_checks`): an engine's own value of a double may overflow
+    where the portable semantics' does not, so a run may stop on it with the verdict
+    standing (ruling 521 T). On an engine
     they hold by its evidence line: that the model matches the engine, and
     that the writer computes the lowered plan, rest on tests
     (`docs/trusted-base.md`)."""
@@ -858,6 +861,12 @@ class Report:
     _run_unchecked: dict | None = field(default=None, repr=False)
     """`_unchecked` for `_run_plan`, as the checker writes it: the marks of
     its expressions (ruling 226)."""
+    _unchecked_on: dict | None = field(default=None, repr=False)
+    """For each of `_unchecked` (`"plan"`) and `_run_unchecked` (`"run"`),
+    the engines that read marks and keep a check the reference leaves out,
+    each with its `"marks"` and the checks it `"kept"`, by kind and operation:
+    where an operation on a double the engine rounds is not shown finite on
+    the engine, its check stays written (`Rel.marks` with `ok`, #5230)."""
     _exact_lowering: dict[str, bool] | None = field(default=None, repr=False)
     """Per engine whose generated table has a one-sided entry, whether the
     plan as written is lowered by exact entries (`Rel.ExactOnB`): Polars runs
@@ -1701,27 +1710,44 @@ class Report:
         self._run_gates.pop(engine, None)
         return json.dumps(self._run_plan)
 
-    def _marks_of(self, plan: str) -> dict | None:
-        """The checker's marks (`Rel.marks`) of `plan`, the plan a run runs:
-        `_run_unchecked` for the rewrite, `_unchecked` for the plan as
-        written (`_unchecked`), each the marks of the root the checker
-        writes (ruling 228); None where the checker gave none (ruling 223,
-        M2), and where they are of another shape than the plan the writer
-        reads, so every check stays (ruling 226, N1-N3)."""
+    def _marks_of(self, plan: str, engine: str = "") -> dict | None:
+        """The checker's marks (`Rel.marks`) of `plan`, the plan a run runs
+        on `engine`: `_run_unchecked` for the rewrite, `_unchecked` for the plan
+        as written (`_unchecked`), each the marks of the root the checker
+        writes (ruling 228), less the expressions that keep a check on
+        `engine` (`_unchecked_on`, #5230; none where `engine` is empty); None where the checker
+        gave none (ruling 223, M2), and where they are of another shape than the plan
+        the writer reads, so every check stays (ruling 226, N1-N3)."""
         from sverify.sql.core._base import WriterUnsupported, parse_plan, unchecked_slots
 
         marks = None
+        which = None
         if self._run_plan is not None and plan == json.dumps(self._run_plan):
-            marks = self._run_unchecked
+            marks, which = self._run_unchecked, "run"
         elif self.internal_plan is not None and plan == written_plan(self.internal_plan):
-            marks = self._unchecked
+            marks, which = self._unchecked, "plan"
         if marks is None:
             return None
+        marks = (((self._unchecked_on or {}).get(which) or {}).get(engine) or {}).get(
+            "marks", marks
+        )
         try:
             unchecked_slots(parse_plan(json.loads(plan)).root, marks)
         except WriterUnsupported:
             return None
         return marks
+
+    def _kept_checks(self, engine: str) -> tuple[str, ...]:
+        """The run-time checks `engine`'s run keeps although the reference
+        proves the operation finite, as the checker lists them (`_unchecked_on`),
+        each as "overflow to infinity (multiply)" (#5230, ruling 521 T1). The checks of the
+        plan as written and of its rewrite together: a run runs one of them, so a route
+        may list a check the rewrite has removed."""
+        kept = (
+            (((self._unchecked_on or {}).get(which) or {}).get(engine) or {}).get("kept", ())
+            for which in ("plan", "run")
+        )
+        return tuple(dict.fromkeys(f"{k['kind']} ({k['operation']})" for ks in kept for k in ks))
 
     def _note_guard_free(self, engine: str, theorem: str) -> None:
         """Say on `engine`'s route that the run drops its per-row checks under
@@ -2485,7 +2511,7 @@ class Report:
                 # A proved report's exact level justifies Spark's windows
                 # without a row-order tiebreak (`to_sql`'s `deterministic`).
                 tie_free=self._tie_free and kind != "unverified",
-                unchecked=self._marks_of(plan) if marked else None,
+                unchecked=self._marks_of(plan, name) if marked else None,
                 rows=rows,
                 # No runtime error is left in the plan, none is assumed (an
                 # assumed `SUM` or `±∞` keeps a live check), and its

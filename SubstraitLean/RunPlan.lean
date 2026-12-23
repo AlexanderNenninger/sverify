@@ -555,8 +555,9 @@ def _root_.Substrait.Rel.exactLoweringJson (r : Rel) (cat : Catalog) (A : String
 `run_engines` (per table of `ts`, the checker's entries, whether its engine runs
 `run_plan` past the `near` gate, `Request.nearAt`, ruling 494 R3; null where
 `run_plan` is), `run_unchecked` (the plan's per-expression marks, as `unchecked`)
-and `run_exact_lowering` (`Rel.exactLoweringJson`). -/
-def runPlanJson (ts : List ProfileTable) : Except String (List (String × Json)) :=
+and `run_exact_lowering` (`Rel.exactLoweringJson`), with the plan to run where `run_unchecked`
+marks it (`SubstraitCheck.contract` marks it per engine, #5230). -/
+def runPlanJson (ts : List ProfileTable) : Except String (List (String × Json) × Option Rel) :=
   -- Each table's knowledge once: `R.kenv` would compute it again at each read (#2873).
   let K := memoKnowledge R.knowsTable R.know
   match R.transform, R.runPlanLogIn K with
@@ -574,21 +575,22 @@ def runPlanJson (ts : List ProfileTable) : Except String (List (String × Json))
     -- (`Rel.eval_writeSorts`). The engine runs the JSON, so it must read back as
     -- the plan proved (#4260).
     match Write.writeReadBack (Write.planSchemas p) R.cat s.writeSorts p.names with
-    | none => .ok [("run_plan", .null), ("run_rules", Json.arr #[]),
+    | none => .ok ([("run_plan", .null), ("run_rules", Json.arr #[]),
         ("run_gate", RunGate.written.name), ("run_engines", .null), ("run_unchecked", .null),
-        ("run_exact_lowering", .null)]
+        ("run_exact_lowering", .null)], none)
     | some j =>
-    .ok [("run_plan", j),
+    .ok ([("run_plan", j),
       ("run_rules", Lean.toJson (log.map (·.name))),
       ("run_gate", .null),
       ("run_engines", Json.mkObj (ts.map fun t => (t.name, Lean.toJson (R.nearAt t p.root s)))),
       ("run_unchecked", if s.looseSub then s.marksJson (s.marks R.cat A F W R.caps false) else .null),
-      ("run_exact_lowering", s.exactLoweringJson R.cat A F W)]
-  | _, .error g => .ok [("run_plan", .null), ("run_rules", Json.arr #[]), ("run_gate", g.name),
-      ("run_engines", .null), ("run_unchecked", .null), ("run_exact_lowering", .null)]
-  | none, .ok _ => .ok [("run_plan", .null), ("run_rules", Json.arr #[]),
+      ("run_exact_lowering", s.exactLoweringJson R.cat A F W)],
+      if s.looseSub then some s else none)
+  | _, .error g => .ok ([("run_plan", .null), ("run_rules", Json.arr #[]), ("run_gate", g.name),
+      ("run_engines", .null), ("run_unchecked", .null), ("run_exact_lowering", .null)], none)
+  | none, .ok _ => .ok ([("run_plan", .null), ("run_rules", Json.arr #[]),
       ("run_gate", RunGate.noRewrite.name), ("run_engines", .null), ("run_unchecked", .null),
-      ("run_exact_lowering", .null)]
+      ("run_exact_lowering", .null)], none)
 
 /-- A precondition entry of a request, as its `"rewrite_reads"` names it
 (#3603): `["requires", i]` for the `i`-th precondition plan, `[kind, table, j]`

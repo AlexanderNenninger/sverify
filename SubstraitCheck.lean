@@ -33,9 +33,11 @@ per engine (#5007, ruling 494 R3). 9: an engine verdict's `unreached`, which a f
 stage's evidence reads (#4930, ruling 511). 10: `assumed_check.covered` (#3811,
 ruling 512). 11: the transfer check reads the options of an IEEE division and refuses an
 option the target has no answer at (#5114, ruling 517); it rules out the checkers from before
-#5118 too. 12: the lowering table's families (`polars_families`), which the writers fill in, in place
-of `--entry` (#5013). -/
-def protocol : Nat := 12
+#5118 too. 12: `unchecked_on`, the marks an engine runs with and the checks it keeps
+(#5230, ruling 521 R, T); a checker without it would leave the check out unseen. 13: the
+lowering table's families (`polars_families`), which the writers fill in, in place of `--entry`
+(#5013). -/
+def protocol : Nat := 13
 
 open Lean Elab in
 /-- The git blob id of each source a checker is built from, one `<blob> <path>`
@@ -656,7 +658,7 @@ def contract (es : List EngineProfile) (input : String) : IO UInt32 := do
           throw s!"internal error: a double constant that is not a double's code: {T.root.nonDblLit}"
       return (j, R, ← R.check, ← R.runPlanJson (es.map (·.table))) : Except String _) with
   | .error e => IO.eprintln s!"error: {e}"; return 1
-  | .ok (j, R, report, runPlan) =>
+  | .ok (j, R, report, runPlan, runRoot) =>
     let P := Epsilon.Parsed.of R
     -- The description of the inputs, each table's knowledge computed once: `R.kenv`
     -- would compute every table's again at each read (#825, #2873).
@@ -683,6 +685,18 @@ def contract (es : List EngineProfile) (input : String) : IO UInt32 := do
     -- The plan an engine runs, or the gate that keeps the plan as
     -- written (#1787, `SubstraitLean/RunPlan.lean`).
     let runPlan := runPlan ++ [("assumed_check", R.assumedCheckJson K)]
+    -- The marks of the two roots, as each engine that reads them keeps them (#5230).
+    let markEngines := (es.map (·.name)).filter fun n => (Realize.marksTheorems.lookup n).isSome
+    let uncheckedOn := Lean.Json.mkObj [
+      ("plan", match R.transform with
+        | some p => if report.unchecked == Lean.Json.null then Lean.Json.null else
+            Epsilon.uncheckedOnJson es markEngines R.cat K.cols K.facts (K.windows R.cat) R.caps
+              p.writtenRoot
+        | none => Lean.Json.null),
+      ("run", match runRoot with
+        | some s =>
+          Epsilon.uncheckedOnJson es markEngines R.cat K.cols K.facts (K.windows R.cat) R.caps s
+        | none => Lean.Json.null)]
     let withRun := runPlan.foldl (fun b (k, v) => b.setObjVal! k v) report.json
     -- A decision on a marked value (D52, ruling 104): an error issue.
     let source := (EngineRobust.sourceIssues es P).toOption.getD []
@@ -692,6 +706,7 @@ def contract (es : List EngineProfile) (input : String) : IO UInt32 := do
         |>.setObjVal! "depends" depends
         |>.setObjVal! "epsilon" eps |>.setObjVal! "epsilon_by_engine" byEngine
         |>.setObjVal! "rows_exact" rowsExact |>.setObjVal! "robust" robust
+        |>.setObjVal! "unchecked_on" uncheckedOn
         |>.setObjVal! "margin_checks" margins
         |>.setObjVal! "asof_checks" asofs
         -- Whether each generated table lowers the plan exactly (ruling 282 Q2).
