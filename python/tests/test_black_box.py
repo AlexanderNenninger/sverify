@@ -606,6 +606,20 @@ def test_a_law_of_a_black_box_is_no_proof_for_an_engines_value():
     assert all(c.proved and c.robust_on == () for c in report.ensures), report
 
 
+@pytest.mark.parametrize("semantics", ["duckdb", "portable"])
+def test_a_quotient_of_a_black_box_is_no_proof_on_an_engine_that_divides_exactly(semantics):
+    """Only Polars may err in the division, so DuckDB's error of 0 is the black box's own, which
+    is not proved (#5233)."""
+    report = sv.verify(
+        "SELECT list_distance(a, b) / CAST(3 AS DOUBLE) AS q FROM v",
+        tables=_VEC_SCHEMAS,
+        ensures=["q IS NULL OR q >= 0"],
+        counterexamples=0,
+        semantics=semantics,
+    )
+    assert report.ensures[0].proved and report.ensures[0].robust_on == (), report
+
+
 def test_what_the_327_laws_do_not_say_stays_unproved():
     # A similarity may be NaN (above 1) and is NULL for empty lists.
     for query, ensures in [
