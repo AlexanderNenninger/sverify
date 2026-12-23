@@ -133,6 +133,7 @@ from sverify.conditions import (
 )
 from sverify.contracts import (
     Fact,
+    _computes_doubles,
     _mentioned_names,
     audited,
     discharge,
@@ -1268,19 +1269,6 @@ def _margin_reads(report: Report) -> set[str]:
     return {t for chk in report._margin_checks for t in read_tables(chk["plan"])}
 
 
-def _computes_doubles(query: ir.Table, aggregates: bool = True) -> bool:
-    """Whether `query` may compute a double, in place of only reading some;
-    without `aggregates`, one other than an aggregate's value. True with a step
-    in SQL (`sverify.sql`), which the expression holds as text."""
-    from sverify.ibis_substrait.relations import SQLModel
-
-    if query.op().find(SQLModel):
-        return True
-    known = (ops.Field, ops.Literal) if aggregates else (ops.Field, ops.Literal, ops.Reduction)
-    values: Any = query.op().find(ops.Value)
-    return any(v.dtype.is_floating() and not isinstance(v, known) for v in values)
-
-
 def _sums_doubles(query: ir.Table | str) -> bool:
     """Whether `query` adds doubles up, in a sum, a mean or a statistic: what
     0.11 may have stored as the engine rounded it. A step in SQL counts where
@@ -2021,7 +2009,7 @@ class IncrementalView:
 
         A node of several steps is judged by the report of its whole query
         (`_joined_report`) where the last step's own report doesn't see every
-        double (`_sees_all`): it takes one that an earlier step computes for an
+        double (`Provenance.doubles_before`): it takes one that an earlier step computes for an
         exact column (ruling 521, H1).
 
         Raises:
@@ -2029,10 +2017,10 @@ class IncrementalView:
         """
         if prov is None or not isinstance(self.query, ir.Table):
             return []
-        if not _computes_doubles(self.query) or self._reads_exact(prov):
+        if not _computes_doubles(self.query.op()) or self._reads_exact(prov):
             return []
         inputs = {*self.tables, _context.CONTEXT}
-        if self._sees_all(prov):
+        if not prov.doubles_before:
             own = {prov.inputs.get(t, t) for t in _margin_reads(prov.report)}
             if own <= inputs:
                 return [(prov.report, prov.inputs)] if own else []
@@ -2046,20 +2034,13 @@ class IncrementalView:
             )
         return [(report, {})] if reads else []
 
-    def _sees_all(self, prov: Provenance, aggregates: bool = True) -> bool:
-        """Whether the report of the last step, `prov`, sees each double that
-        the view computes: no step before it computes one, whether it has a
-        contract or is a plain function (`Provenance.computed`)."""
-        steps: list[Any] = [*prov.computed]
-        return not any(_computes_doubles(op.to_expr(), aggregates) for op in steps)
-
     def _reads_exact(self, prov: Provenance) -> bool:
         """Whether each step of the view reads exact values, so that its own
         report judges what it decides: the state per group finishes the sums
         exactly (`Linear.exact`), and no step hands on another double that
         the engine may round, such as `x / 49` or `s / 49`. The last step may
         compute one: its report sees that, over the exact sum."""
-        return self.linear is not None and bool(self.linear.exact) and self._sees_all(prov, False)
+        return self.linear is not None and bool(self.linear.exact) and not prov.rounded_before
 
     def _refuse_rounded(self, target: str) -> None:
         """Refuse a node of several steps in which one decides on a double
@@ -2072,7 +2053,7 @@ class IncrementalView:
         prov = self._prov
         if prov is None or self.semantics != "portable" or not isinstance(self.query, ir.Table):
             return
-        if self._sees_all(prov) or self._reads_exact(prov):
+        if not prov.doubles_before or self._reads_exact(prov):
             return
         chain = [prov]
         for p in chain:

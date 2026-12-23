@@ -3386,10 +3386,14 @@ class Provenance:
     """The placeholders of `body` whose input is a table: by placeholder, the
     table's name. The report reads the placeholder; an incremental view reads
     the table (`IncrementalView.assumed`)."""
-    computed: tuple[Node, ...] = ()
-    """The operations `body` reads as placeholders that aren't tables: what the
-    steps before it compute in the same expression, contracted or plain. Its
-    report takes their columns as they are (`IncrementalView._sees_all`)."""
+    doubles_before: bool = False
+    """A step before this one, contracted or a plain function, may compute a
+    double in the same expression (`_computes_doubles`). The report takes its
+    columns for exact ones, as a table's are. Not the expression, which would
+    keep the registry's entry of a step that returns its input (#4352)."""
+    rounded_before: bool = False
+    """The same of a double other than an aggregate's value, which the store
+    may keep exactly."""
     upstream: tuple[Provenance, ...] = ()
     """The provenances of the contracted inputs computed in the same
     expression (not tables): an incremental view checks their reports too
@@ -3479,7 +3483,8 @@ class _Abstraction:
     schema: ibis.Schema | None = None
     """The input's schema for its placeholder, where `_link` proved it."""
     replaced: tuple[Node, ...] = ()
-    """The operations that `body` reads as placeholder tables."""
+    """The operations replaced by placeholder tables, also one that `body`
+    doesn't seem to read: a step in SQL may."""
 
 
 def _as_proved(schema: ibis.Schema, output: Mapping[str, Any]) -> ibis.Schema:
@@ -3531,8 +3536,7 @@ def _abstract(
     root = expr.op()
     body: ir.Table = (mapping[root] if root in mapping else root.replace(mapping)).to_expr()  # type: ignore[attr-defined]
     used = set(leaf_tables(body))
-    replaced = tuple(op for op, (name, _) in placeholders.items() if name in used)
-    out = _Abstraction(body, {}, {}, [], replaced=replaced)
+    out = _Abstraction(body, {}, {}, [], replaced=tuple(placeholders))
     for op, (name, conds) in placeholders.items():
         if name in used and conds:
             _merge(out.assumptions, {name: conds})
@@ -4296,6 +4300,7 @@ class ContractedTransform:
             policies,
             {t: {_label(c): {self.on_violation} for c in cs} for t, cs in base.items()},
         )
+        before = [op for op in abstraction.replaced if not isinstance(op, ops.PhysicalTable)]
         _register(
             result.op(),
             Provenance(
@@ -4315,9 +4320,8 @@ class ContractedTransform:
                     for op, (name, _) in placeholders.items()
                     if isinstance(op, ops.PhysicalTable)
                 },
-                computed=tuple(
-                    op for op in abstraction.replaced if not isinstance(op, ops.PhysicalTable)
-                ),
+                doubles_before=any(map(_computes_doubles, before)),
+                rounded_before=any(_computes_doubles(op, aggregates=False) for op in before),
                 upstream=tuple(
                     up
                     for op in placeholders
@@ -4326,6 +4330,19 @@ class ContractedTransform:
             ),
         )
         return result, report
+
+
+def _computes_doubles(query: Node, aggregates: bool = True) -> bool:
+    """Whether `query` may compute a double, in place of only reading some;
+    without `aggregates`, one other than an aggregate's value. True with a step
+    in SQL (`sverify.sql`), which the expression holds as text."""
+    from sverify.ibis_substrait.relations import SQLModel
+
+    if query.find(SQLModel):
+        return True
+    known = (ops.Field, ops.Literal) if aggregates else (ops.Field, ops.Literal, ops.Reduction)
+    values: Any = query.find(ops.Value)
+    return any(v.dtype.is_floating() and not isinstance(v, known) for v in values)
 
 
 def _with_upstream_choices(report: Report, result: ir.Table) -> Report:

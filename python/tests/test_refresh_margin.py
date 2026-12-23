@@ -19,6 +19,7 @@ import sverify as sv
 from _engines import PROFILED
 from sverify import _linear, incremental
 from sverify._retention import RetentionReport
+from sverify.contracts import _computes_doubles
 from sverify.errors import PreconditionError, UnsupportedError
 
 pytest.importorskip("deltalake")
@@ -204,7 +205,10 @@ def test_a_later_step_does_not_read_a_rounded_sum_as_exact(tmp_path, step, sink,
 def test_which_queries_compute_a_double():
     """A step in SQL may; a column that is only read doesn't count."""
     t = ibis.table(ibis.Schema.from_pyarrow(SCHEMA), name="t")
-    computes = incremental._computes_doubles
+
+    def computes(query, aggregates=True):
+        return _computes_doubles(query.op(), aggregates)
+
     plain = _sums(t).filter(_.s > 0.5).select("g")
     assert computes(plain) and not computes(plain, aggregates=False)
     in_sql = sv.sql("SELECT g, sum(r) AS s FROM t GROUP BY g", tables={"t": t})
@@ -231,6 +235,28 @@ def test_the_same_sum_in_two_steps_hides_no_rounding(tmp_path, engine):
     source = DeltaSource(str(tmp_path / "t"), name="t")
     with pytest.raises((PreconditionError, UnsupportedError), match="Nothing was stored"):
         large(source, sums(source)).refresh(engine=engine)
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+def test_the_same_quotient_in_two_steps_hides_no_rounding(tmp_path, engine):
+    """As above over exact sums: the last step adds up an earlier step's
+    `x / 49`, beside one of its own."""
+    rows, parts = [*REQUIRES, sv.unique("r")], [_.y.between(-1e17, 1e17), sv.unique("r")]
+
+    @sv.transform(requires={"t": rows}, ensures=parts)
+    def quotients(t):
+        return t.select("r", y=t.x / 49)
+
+    @sv.transform(requires={"t": rows, "q": parts})
+    def large(t, q):
+        both = t.join(q, "r")
+        sums = both.group_by("g").aggregate(s=both.y.sum(), own=(both.x / 49).sum())
+        return sums.filter(sums.s > 0.05).select("g")
+
+    _put(str(tmp_path / "t"), [(1, 1, 5.0), (2, 2, 0.25)])
+    source = DeltaSource(str(tmp_path / "t"), name="t")
+    with pytest.raises(UnsupportedError, match="a double that an earlier step computes"):
+        large(source, quotients(source)).refresh(engine=engine)
 
 
 def _halves(t: ibis.Table) -> ibis.Table:
@@ -280,8 +306,13 @@ def test_a_later_step_reads_an_exact_sum(tmp_path, last, engine):
     [
         (_halves, lambda s: s.filter(s.s > 0.05).select("g")),
         (_sums, _scaled, lambda s: s.filter(s.s > 0.05).select("g")),
+        (
+            _sums,
+            lambda s: s.mutate(q=s.s / 49),
+            lambda s: s.filter(s.q > 0.05).mutate(again=s.s / 49).select("g", "again"),
+        ),
     ],
-    ids=["sum(x / 49)", "s / 49 between"],
+    ids=["sum(x / 49)", "s / 49 between", "s / 49 in both"],
 )
 def test_the_first_build_refuses_a_double_an_earlier_step_rounds(tmp_path, steps, plain, engine):
     """The state keeps the sum exactly, but not what an engine rounds before it
