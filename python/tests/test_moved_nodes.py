@@ -139,8 +139,10 @@ def test_a_node_after_one_over_a_table_in_memory_is_replaced(tmp_path):
 
 def test_a_table_in_memory_may_change_at_each_restart_without_a_word(tmp_path):
     def job(table):
-        return StaticSource(table, name="samples").pipe(by_hour).write(
-            DeltaSink(str(tmp_path / "out"))
+        return (
+            StaticSource(table, name="samples")
+            .pipe(by_hour)
+            .write(DeltaSink(str(tmp_path / "out")))
         )
 
     source = StaticSource(at(range(6)), name="samples")

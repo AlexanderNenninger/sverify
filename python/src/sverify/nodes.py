@@ -1143,9 +1143,10 @@ def _check_forgotten(view: IncrementalView, sink: Sink, stored: Stored) -> None:
     have what some stored rows came from: one forgot it (#5137, ruling 518,
     amendment D), or expired it after an earlier version of the node dropped
     the final bucket into the sink (`_hides_dropped`, or a query rewritten
-    since, `_rewritten`, #5250). A resume would have kept the rows, and the recompute reads only what is left. Where another
-    release wrote the record, sverify may be the cause, so a stored row that
-    isn't in the result refuses the refresh; a row that a fix corrects looks
+    since, `_rewritten`, #5250). A resume would have kept the rows, and the
+    recompute reads only what is left. Where another release wrote the record,
+    sverify may be the cause, so a stored row that isn't in the result refuses
+    the refresh; a row that a fix corrects looks
     the same, and stops here too. Under one release the user asked for it:
     the report says what a source that forgets has it rebuilt from."""
     if view.resumed is None or not view.resumed.startswith("computed: "):
@@ -1188,8 +1189,8 @@ def _check_forgotten(view: IncrementalView, sink: Sink, stored: Stored) -> None:
     gone = (
         f"{names} no longer returns the rows they came from"
         if forgetful
-        else "an earlier version of the node may have had an `arrives_within` and dropped final time "
-        "buckets, whose rows the source has deleted since"
+        else "an earlier version of the node may have had an `arrives_within` and dropped final "
+        "time buckets, whose rows the source has deleted since"
     )
     open_value = (
         ""
