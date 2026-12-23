@@ -12,6 +12,7 @@ from ibis import _
 import sverify as sv
 from _engines import PROFILED
 from sverify.engine import run_plan, written_plan
+from sverify.errors import UnverifiedRunError
 from sverify.ibis_substrait import to_substrait_json
 from sverify.plan_json import ProducerUnsupported
 
@@ -445,6 +446,19 @@ def test_a_spine_gives_ibis_rows(name, engine, target):
         return
     got = run_plan(sv.connect(), written_plan(to_substrait_json(spine)), target).to_pylist()
     assert bag(got) == bag(ibis.duckdb.connect().to_pyarrow(spine).to_pylist())
+
+
+def test_arithmetic_over_a_spine_is_unproved():
+    """The checker knows no bounds for listed values (#5415), so it reports an
+    overflow that can't happen, and `run` needs `unverified=True`."""
+    con = sv.connect()
+    assert sv.verify(span(3).name("i").as_table()).verdict == sv.Verdict.PROVED
+    report = sv.verify((span(3) + 100).name("i").as_table())
+    assert report.verdict == sv.Verdict.UNPROVED
+    assert "overflow" in str(report.errors)
+    with pytest.raises(UnverifiedRunError):
+        report.run(con)
+    assert [r["i"] for r in report.run(con, unverified=True).to_pylist()] == [100, 101, 102]
 
 
 def test_a_spine_fills_the_gaps_of_a_join():

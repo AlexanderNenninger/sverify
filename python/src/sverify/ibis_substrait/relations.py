@@ -733,23 +733,23 @@ def _range_values(op: Any) -> list[Any]:
     """The values of `ibis.range(start, stop, step)` of constants, as DuckDB's
     `range` lists them: `stop` left out, months stepped one after another (31
     January, 29 February, 29 March), and none for a step of 0."""
-
-    def refused(what: str, hint: str) -> ProducerUnsupported:
-        return ProducerUnsupported(what, hint, construct="function range", issue=60)
-
     start, stop = _bound(op.start), _bound(op.stop)
     if start is None or stop is None:
-        raise refused(
+        raise ProducerUnsupported(
             "ibis.range() with bounds that are not constants is not supported",
             "write constant bounds: the relation's size cannot depend on the data",
+            construct="function range",
+            issue=60,
         )
     advance: Callable[[Any], Any]
     if isinstance(op, ops.TimestampRange):
         step = _const_interval(op.step)
         if step is None or all(step):
-            raise refused(
+            raise ProducerUnsupported(
                 "ibis.range() of timestamps needs a constant step in one unit",
                 "write the step as ibis.interval(days=1), or in another single unit",
+                construct="function range",
+                issue=60,
             )
         months, micros = step
         forward = (months or micros) > 0
@@ -760,16 +760,23 @@ def _range_values(op: Any) -> list[Any]:
     else:
         by = _bound(op.step)
         if by is None:
-            raise refused("ibis.range() needs a constant step", "write the step as a number")
+            raise ProducerUnsupported(
+                "ibis.range() needs a constant step",
+                "write the step as a number",
+                construct="function range",
+                issue=60,
+            )
         months, micros, forward = 0, by, by > 0
         advance = lambda at: at + by  # noqa: E731
     if not (months or micros):
         return []
     values = series(start, stop, advance, forward=forward)
     if values is None:
-        raise refused(
+        raise ProducerUnsupported(
             f"ibis.range() lists more than {SERIES_ROWS} rows, which is not supported",
             "read a longer range from a table",
+            construct="function range",
+            issue=60,
         )
     return values
 
