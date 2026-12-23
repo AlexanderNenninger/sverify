@@ -69,6 +69,17 @@ ROWS = {n: [tuple(r.values()) for r in t.to_pylist()] for n, t in TABLES.items()
 #: `z`'s zeros of either sign, NaN of either sign, an infinity and NULL. Each is the
 #: reference's comparison: NaN equals NaN and is the largest, `-0.0` equals `0.0`.
 DOUBLE_QUERIES = {
+    # Derived tables, and the operands of a set operation (spark-derived-table).
+    "Subquery": "SELECT s.a, s.m FROM (SELECT a, max(c) AS m FROM t GROUP BY a) s WHERE m > 2",
+    "Subquery column list": "SELECT x, y FROM (SELECT a, c FROM t) AS s(x, y)",
+    "Subquery top": "SELECT sum(c) AS n FROM (SELECT c FROM t ORDER BY a DESC LIMIT 3)",
+    "Subquery join": "SELECT s.a, r.v FROM (SELECT a FROM t WHERE p) s"
+    " LEFT JOIN (SELECT k, v FROM u) r ON s.a = r.k",
+    "Subquery with": "WITH q AS (SELECT 1 AS n) SELECT n FROM (WITH q AS (SELECT 2 AS n)"
+    " SELECT n FROM q) s",
+    "Subquery operand": "(SELECT a FROM t ORDER BY a DESC LIMIT 1) UNION ALL (SELECT k FROM u)",
+    "Subquery rank": "SELECT b, c FROM (SELECT b, c, row_number() OVER (PARTITION BY b"
+    " ORDER BY a DESC) AS r FROM t) s WHERE r = 1",
     "EQ": "SELECT k, x = y AS r, x = x AS s FROM z",
     "NEQ": "SELECT k, x <> y AS r FROM z",
     "NullSafeEQ": "SELECT k, x <=> y AS r FROM z",
@@ -1290,6 +1301,29 @@ def test_a_windowed_sum_of_doubles_is_read() -> None:
         SCHEMAS,
     )
     assert lifted.schema["s"].is_float64() and lifted.schema["v"].is_float64()
+
+
+@pytest.mark.parametrize(
+    ("query", "says"),
+    [
+        # Spark's ASSIGNMENT_ARITY_MISMATCH (spark-derived-table).
+        ("SELECT x FROM (SELECT a, c FROM t) s(x)", "names 1 columns of a query of 2"),
+        ("SELECT x FROM (SELECT a FROM t UNION SELECT k FROM u) s(x, y)", "names 2 columns"),
+        ("WITH s(x) AS (SELECT a, c FROM t) SELECT x FROM s", "names 1 columns of a query of 2"),
+        # Without LATERAL a derived table reads no column of its neighbour.
+        ("SELECT * FROM t, (SELECT v FROM u WHERE k = t.a) s", "cannot resolve"),
+        # In an expression, a subquery waits for its facts.
+        ("SELECT (SELECT max(k) FROM u) AS m FROM t", "in an expression"),
+        ("SELECT a FROM t WHERE a IN (SELECT k FROM u)", "in an expression"),
+        ("SELECT a FROM (t JOIN u ON t.a = u.k)", "a join in parentheses"),
+        # `b` is the alias, not a column of `s`: Spark's LATERAL_COLUMN_ALIAS_IN_GROUP_BY.
+        ("SELECT a + 1 AS b, b AS g FROM (SELECT a FROM t) s GROUP BY g", "reads another alias"),
+    ],
+)
+def test_a_subquery_spark_rejects_or_no_fact_covers_is_refused(query: str, says: str) -> None:
+    with pytest.raises(Unsupported) as e:
+        lift_spark(query, SCHEMAS)
+    assert says in str(e.value)
 
 
 @pytest.mark.parametrize("name", ["row_number", "rank", "dense_rank", "ntile"])

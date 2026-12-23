@@ -1,0 +1,67 @@
+{
+  "id": "spark-derived-table",
+  "engine": "spark",
+  "engine_version": "4.3.0",
+  "title": "A derived table, `FROM (SELECT …) s`, is its query's rows under its alias",
+  "verdict": "As SQL's: the query's rows, read by the alias; a column list names every column; no read of a sibling relation",
+  "area": "relations",
+  "constructs": [
+    "FROM",
+    "JOIN",
+    "SUBQUERY",
+    "WITH"
+  ],
+  "settings": {
+    "spark.sql.ansi.enabled": "true",
+    "spark.sql.caseSensitive": "true"
+  },
+  "description": [
+    "`FROM (SELECT …) s` gives the rows of its query, duplicates kept, as a CTE of the same query does (spark-exec-cte-inlined). The alias is optional, and only the alias qualifies its columns. ORDER BY with LIMIT inside picks the rows; ORDER BY alone orders nothing outside.",
+    "A column list `s(x, y)` renames every column. One of another length raises ASSIGNMENT_ARITY_MISMATCH at analysis, for a derived table and for a CTE.",
+    "A table name inside reads a CTE of that name in scope, the innermost first, else the input. Without LATERAL the query reads no column of a relation beside it: UNRESOLVED_COLUMN.WITH_SUGGESTION.",
+    "Parentheses around a query, in FROM or as an operand of UNION, EXCEPT or INTERSECT, change nothing but where its ORDER BY and LIMIT apply."
+  ],
+  "reference": "The same: the lift inlines the query, as it does a CTE's. A column list of another length is refused on Spark.",
+  "status": "no-finding",
+  "evidence": "probe",
+  "issues": [
+    3499
+  ],
+  "provenance": [
+    {
+      "checked_at": "2026-12-23",
+      "method": "probe",
+      "checked_by": "Claude session for #3499 (pyspark 4.3.0, Python 3.12, macOS arm64, local[2], ANSI on, case-sensitive)",
+      "evidence": [
+        {
+          "file": "engines/spark/probes/derived_table.py",
+          "note": "python engines/spark/probes/derived_table.py; t(a, b) holds (1, 10), (2, 20), (2, 30), u(a, c) holds (1, 100), (2, 200)"
+        },
+        {
+          "sql": "SELECT x, y FROM (SELECT a, b FROM t) s(x, y)",
+          "observed": "(1, 10), (2, 20), (2, 30)"
+        },
+        {
+          "sql": "SELECT x FROM (SELECT a, b FROM t) s(x); SELECT x FROM (SELECT a FROM t) s(x, y); WITH s(x) AS (SELECT a, b FROM t) SELECT x FROM s",
+          "observed": "each raises ASSIGNMENT_ARITY_MISMATCH"
+        },
+        {
+          "sql": "SELECT a, b FROM (SELECT a, b FROM t ORDER BY b DESC LIMIT 1) s",
+          "observed": "(2, 30)"
+        },
+        {
+          "sql": "WITH q AS (SELECT 1 AS a) SELECT a FROM (WITH q AS (SELECT 2 AS a) SELECT a FROM q) s",
+          "observed": "2"
+        },
+        {
+          "sql": "SELECT * FROM t, (SELECT max(c) AS m FROM u WHERE u.a = t.a) s",
+          "observed": "raises UNRESOLVED_COLUMN.WITH_SUGGESTION"
+        },
+        {
+          "sql": "(SELECT a FROM t ORDER BY a LIMIT 1) UNION ALL SELECT c FROM u",
+          "observed": "1, 100, 200"
+        }
+      ]
+    }
+  ]
+}

@@ -118,7 +118,9 @@ ISSUE = 3499
 #: The constructs the lift reads in Spark's SQL, by SQLGlot node class, each
 #: with the Spark fact (`engines/spark/facts/`) that states what Spark computes.
 RULES: Mapping[str, str] = {
-    # Relations
+    # Relations; a `Subquery` as one, in FROM, a join or a set operation
+    # (`_check_subqueries`)
+    "Subquery": "spark-derived-table",
     "Where": "spark-kleene",
     "Having": "spark-kleene",
     "Group": "spark-null-keys",
@@ -610,6 +612,49 @@ def _check_natural_having_order(select: Any, keys: Sequence[Any]) -> None:
         )
 
 
+def _width(query: Any) -> int | None:
+    """The number of columns a query gives, a set operation's its left side's;
+    None where a `*` hides it."""
+    while isinstance(query, sge.Subquery | sge.SetOperation):
+        query = query.this
+    if not isinstance(query, sge.Select) or query.is_star:
+        return None
+    return len(query.expressions)
+
+
+def _check_subqueries(tree: Any) -> Any:
+    """Read a subquery where it is a relation: a derived table, or an operand of a
+    set operation (spark-derived-table). One in an expression waits for its
+    facts: `IN`'s NULLs, and a scalar one of no row or of several. Refuse what
+    Spark rejects: a column list of another length than the query's columns
+    (ASSIGNMENT_ARITY_MISMATCH), of a derived table or a CTE."""
+    for node in tree.find_all(sge.Subquery):
+        if not isinstance(node.parent, sge.From | sge.Join | sge.SetOperation | sge.Subquery):
+            raise SqlUnsupported(
+                f"the subquery ({node.this.sql(dialect='spark')}) in an expression is not "
+                "read in Spark SQL yet; join its query, as a CTE or in FROM",
+                issue=ISSUE,
+                construct="SUBQUERY",
+            )
+        if not isinstance(node.this, sge.Query):
+            raise SqlUnsupported(
+                "a join in parentheses is not read in Spark SQL yet; write the joins "
+                "without them, or the inner one as a CTE",
+                issue=ISSUE,
+                construct="JOIN",
+            )
+    for node in tree.find_all(sge.Subquery, sge.CTE):
+        listed, width = node.alias_column_names, _width(node.this)
+        if listed and width is not None and len(listed) != width:
+            raise SqlUnsupported(
+                f"{node.alias}({', '.join(listed)}) names {len(listed)} columns of a query "
+                f"of {width}, which Spark rejects",
+                hint="name every column of the query, or none",
+                construct="TABLE ALIAS",
+            )
+    return tree
+
+
 def _check_spark_rejects(tree: Any) -> Any:
     """Refuse text Spark rejects when it analyses the query, which the shared
     rule reads (#4667):
@@ -670,8 +715,9 @@ def _check_spark_rejects(tree: Any) -> Any:
                 hint="group by the columns' names",
                 construct="GROUP BY",
             )
+        inputs = input_names(tree, select)
         read = {t.name.lower() for t in select.find_all(sge.Table)}
-        columns = {
+        columns = inputs or {
             str(c).lower()
             for name, schema in schemas.items()
             if name.lower() in read
@@ -688,7 +734,6 @@ def _check_spark_rejects(tree: Any) -> Any:
                     lateral.add(e.alias)
                 seen.add(e.alias.lower())
         if group.args.get("all"):
-            inputs = input_names(tree, select)
             if "all" in seen | (inputs or set()):
                 raise SqlUnsupported(
                     "GROUP BY ALL where a column or an output alias is named all, "
@@ -1179,6 +1224,7 @@ def spark_sql() -> Surface:
             _comparison_chain,
             _literal_sort_names,
             _lazy_coalesce,
+            _check_subqueries,
             _check_spark_rejects,
         ),
         checks=(_check_unary_plus, _check_two_argument_log, _check_literal_ranges),
