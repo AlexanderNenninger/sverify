@@ -580,9 +580,10 @@ for a list element, an unnested element, a column of `greatest` or `least`, and 
 that reads no column. Such a query is no longer proved unless a bound in `requires` rules
 the overflow out. State the bound, or cast the operand to BIGINT:
 `CAST(any_value(a) AS BIGINT) + 1` ([#5257](https://github.com/AlexanderNenninger/sverify/issues/5257)).
-A `CASE` that starts with NULL and ends in a literal, a `nullif` of a literal, and a
-`coalesce` of NULL and a literal are still computed at 64 bits. Cast the literal itself
-there, as in `ELSE CAST(2147483647 AS BIGINT)`
+A `CASE` of literals whose last `THEN` is NULL, a `nullif` of a literal, `coalesce(NULL, 2147483647)`,
+and a `greatest` or `least` of a literal and NULL are still computed at 64 bits. Cast the
+literal to BIGINT, as in `ELSE CAST(2147483647 AS BIGINT)`, or make the last `THEN` a
+literal, and `verify` reports the overflow
 ([#5262](https://github.com/AlexanderNenninger/sverify/issues/5262)).
 
 ### Three exit codes change
