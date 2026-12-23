@@ -683,15 +683,17 @@ class Sink:
     def _other_job(self, view: IncrementalView) -> bool:
         """Whether another job wrote the sink since this process did, from
         another read of a source with a cursor than the source stands at."""
+        from sverify.io._source import Source
+
         if self._seen is None or (done := self.contract()) is None:
             return False
         done = view._as_now(done, self.keeps_retired)
         if self._pending is not None and done.cursors == self._pending[1].cursors:
             return False  # the write that raised had landed
         now = {
-            t: cursor_json(src._state.cursor)
+            t: cursor_json(src._cursor_at(src._state.version))
             for t, src in view.pipeline.sources.items()
-            if t in done.cursors and getattr(src, "_state", None) is not None
+            if t in done.cursors and isinstance(src, Source) and src._state is not None
         }
         return self._read_apart(done, plan_digest(view.plan, semantics=view.semantics), now)
 

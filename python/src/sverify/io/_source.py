@@ -132,6 +132,10 @@ class _State:
     """The cursor `restore` was given, at version `oldest`."""
     restored_digest: str | None = None
     """The content digest at version `oldest`, if the source restored by it."""
+    named: Any = UNRECORDED
+    """The cursor the latest version was read at. `cursor` is past it once a
+    batch without rows came: that moves the cursor and not the version, and
+    the nodes of a job must record one cursor for one version."""
     fresh: bool = True
     """Nothing but the schema was handed out yet: no version was read."""
     digest: tuple[int, str] | None = None
@@ -535,7 +539,10 @@ class Source(Pipeable, ABC):
             table = self._changed(st.table, inserts, deletes)
         st.cursor = batch.cursor
         if not inserts.num_rows and not deletes.num_rows:
+            if st.named is UNRECORDED:
+                st.named = batch.cursor
             return
+        st.named = batch.cursor
         st.version += 1
         st.table = table
         st.log.add(st.version, _Entry(inserts, deletes, batch.kind, batch.cursor))
@@ -578,7 +585,7 @@ class Source(Pipeable, ABC):
         if st is None or not self._durable():
             return UNRECORDED
         if version == st.version:
-            return st.cursor
+            return st.named
         entry = st.log.at(version)
         return UNRECORDED if entry is None else entry.cursor
 
@@ -595,12 +602,11 @@ class Source(Pipeable, ABC):
         if version > st.version:
             return False
         if cursor is not UNRECORDED:
-            # A batch without rows moves the cursor and not the version, so
-            # the latest version may have been read at two.
             entry = st.log.at(version)
             read = [st.start if version == st.oldest else UNRECORDED]
             read += [] if entry is None else [entry.cursor]
-            read += [st.cursor] if version == st.version else []
+            # An earlier release recorded the cursor after batches without rows.
+            read += [st.named, st.cursor] if version == st.version else []
             return any(c is not UNRECORDED and cursor_json(c) == cursor for c in read)
         if digest is None:
             return False
@@ -655,11 +661,15 @@ class Source(Pipeable, ABC):
         st = self._state
         if st is not None and not st.fresh:
             if not self._stands_at(version, cursor, digest):
-                self._above(version)
+                self._above(version, keeps=st.restored)
             return
         highest = version >= self._base
         self._base = max(self._base, version)
-        if not highest or (st is not None and st.restored and st.version >= version):
+        if not highest or (st is not None and st.restored and st.oldest >= version):
+            if st is not None and st.restored and not self._stands_at(version, cursor, digest):
+                # The node is computed again: at the number its sink has, the
+                # write would be taken for the one it holds (#5368).
+                self._above(version, keeps=True)
             return
         restored = self._restored(version, cursor)
         self._unrestored = restored is None
@@ -690,6 +700,7 @@ class Source(Pipeable, ABC):
             oldest=version,
             restored=True,
             restored_digest=digest,
+            named=st.named,
             digest=(version, digest),
         )
         return True
@@ -703,7 +714,7 @@ class Source(Pipeable, ABC):
         if st.version <= version:
             st.version = version + 1
             empty = st.table.schema.empty_table()
-            st.log.add(st.version, _Entry(empty, empty, None, st.cursor))
+            st.log.add(st.version, _Entry(empty, empty, None, st.named))
             if not keeps:
                 st.oldest = st.version
 
@@ -719,7 +730,9 @@ class Source(Pipeable, ABC):
         schema = self._declared if self._declared is not None else table.schema
         rows = self._fit(table, plain_schema(schema))
         log: ChangeLog[_Entry] = ChangeLog(KEEP, floor=version)
-        return _State(version, rows, value, log, oldest=version, restored=True, start=value)
+        return _State(
+            version, rows, value, log, oldest=version, restored=True, start=value, named=value
+        )
 
     def _reread(self, version: int) -> pa.Table:
         """For an audit: the whole table at `version`, read again."""
@@ -796,6 +809,7 @@ class _Query(Source):
             if self.cursor_on in st.table.column_names:
                 value = pc.call_function("max", [st.table.column(self.cursor_on)]).as_py()
             st.cursor = {"on": self.cursor_on, "value": st.cursor if value is None else value}
+            st.named = st.cursor
             self._unnamed = True
         return st
 

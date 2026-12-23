@@ -193,6 +193,23 @@ def test_a_restart_without_new_rows_resumes_each_node(tmp_path: pathlib.Path, ki
     job.right()
 
 
+@KINDS
+def test_an_empty_batch_moves_no_node_apart(tmp_path: pathlib.Path, kind: str) -> None:
+    """It moves the cursor and not the version: both nodes record one read."""
+    job = Job(tmp_path, kind, ["keep", "hourly"])
+    job.add(1, 2)
+    job.start()
+    job.refresh()
+    job.add(3)
+    job.refresh("keep")
+    job.add()
+    job.refresh()
+    job.add(4)
+    job.start()
+    assert all(s.startswith("resumed") for s in job.refresh())
+    job.right()
+
+
 class Down(Exception):
     pass
 
@@ -253,7 +270,7 @@ def schedule(seed: int, tmp: pathlib.Path, patch: pytest.MonkeyPatch) -> None:
     job.right(*[n for n in names if at[n] == len(job.ks)])
 
 
-@pytest.mark.parametrize("seed", [24, 32, 34])
+@pytest.mark.parametrize("seed", [24, 32, 34, 133, 184])
 def test_random_schedules_of_one_job(
     tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, seed: int
 ) -> None:
