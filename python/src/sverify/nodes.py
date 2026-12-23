@@ -48,7 +48,7 @@ import ibis.expr.types as ir
 import pyarrow as pa
 
 from sverify import _duckdb, _engine_settings, _engines, _hooks, _quarantine, _stages
-from sverify._cursor import UNRECORDED, cursor_json
+from sverify._cursor import UNRECORDED
 from sverify._fired import fired_check
 from sverify._meta import fresh
 from sverify._quarantine import Held, Quarantined, QuarantineReport
@@ -874,20 +874,23 @@ class _Stored(Node):
 
 
 def _read_apart(sink: Sink, leaves: Sequence[Node], stored: Stored) -> str | None:
-    """A source that had read up to another cursor at the version of the state
-    `sink` stored than the sink recorded: another job numbered that read, so
-    the stored state is none of this source's (#4315). None without one."""
+    """A restored source that had read something else at the version of the
+    state `sink` stored than the sink recorded: another job numbered that read,
+    or another node of this one, refreshed apart. So the stored state is none
+    of this source's (#4315, #5368). None without one, and for a version that
+    the source no longer keeps, whose read fails by itself."""
     committed = sink.contract()
     if committed is None:
         return None
     for leaf in leaves:
-        at = getattr(leaf.source, "_started_at", None) if isinstance(leaf, _Source) else None
-        theirs = committed.cursors.get(leaf.name)
-        if at is None or theirs is None:
-            continue
-        ours = cursor_json(at(stored.sources[leaf.name]))
-        if ours is not UNRECORDED and ours != theirs:
-            return leaf.name
+        source, name = leaf.source if isinstance(leaf, _Source) else None, leaf.name
+        otherwise = getattr(source, "_read_otherwise", None)
+        if otherwise is not None and otherwise(
+            stored.sources[name],
+            committed.cursors.get(name, UNRECORDED),
+            committed.digests.get(name),
+        ):
+            return name
     return None
 
 
@@ -1220,7 +1223,7 @@ class _Stage:
             elif sink is not None and _recreated(sink, leaves, stored):
                 why = "a source table was dropped and created again"
             elif sink is not None and (t := _read_apart(sink, leaves, stored)) is not None:
-                why = f"it was stored from another read of {t}, by another job"
+                why = f"it was stored from another read of {t}, by another job or an earlier run"
                 apart = why
             if why is not None:
                 stored = None
@@ -1260,10 +1263,7 @@ class _Stage:
             if why is not None:
                 _check_set_aside(stage.view, sink, found, why)
         if apart is not None and found is not None:
-            stage.view.resumed = (
-                f"computed: started over, as another job wrote the sink: {apart} "
-                f"(stored at {found.location})"
-            )
+            stage.view.resumed = f"computed: started over: {apart} (stored at {found.location})"
         if failed is not None and found is not None:
             stage.view.resumed = failed
             if sink is not None:

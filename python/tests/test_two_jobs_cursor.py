@@ -236,7 +236,7 @@ def test_a_restart_over_two_sinks_of_different_reads(tmp_path):
     )
     first, second = both.refresh().nodes
     assert str(first.started).startswith("resumed from")
-    assert "started over, as another job wrote the sink" in str(second.started)
+    assert "started over: it was stored from another read of" in str(second.started)
     # One commit, which has the rows of c, that only its own record covered.
     assert DeltaTable(str(tmp_path / "beside")).version() == before + 1
     assert held(tmp_path / "out") == [(1,), (2,), (4,)]

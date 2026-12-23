@@ -1,0 +1,233 @@
+"""One job over one source with cursors, its nodes refreshed together, in
+parts or one by one, with restarts, failures and dropped states in between:
+no row is lost or written twice (#5356, #5368, ruling 530 amendment B)."""
+
+from __future__ import annotations
+
+import collections
+import pathlib
+import random
+from datetime import datetime, timedelta
+from typing import Any
+
+import pyarrow as pa
+import pyarrow.parquet as pq
+import pytest
+
+import sverify as sv
+from sverify import nodes as stages
+from sverify.io import DeltaSink, from_files, from_query
+
+pytest.importorskip("deltalake")
+from deltalake import DeltaTable  # noqa: E402
+
+DAY = datetime(2026, 11, 3)
+SCHEMA = pa.schema([("k", pa.int64()), ("ts", pa.timestamp("us"))])
+
+
+def tab(ks: Any) -> pa.Table:
+    ts = [DAY + timedelta(minutes=30 * k) for k in ks]
+    return pa.table({"k": list(ks), "ts": ts}, schema=SCHEMA)
+
+
+def keep(e: Any) -> Any:
+    return e.select("k")
+
+
+def totals(e: Any) -> Any:
+    return e.group_by(par=e.k % 2).aggregate(s=e.k.sum(), n=e.count())
+
+
+def evens(e: Any) -> Any:
+    return e.filter(e.k % 2 == 0).select("k")
+
+
+@sv.transform(requires={"events": [sv.arrives_within("ts", timedelta(hours=3))]})
+def hourly(events: Any) -> Any:
+    return events.group_by(events.ts.truncate("h").name("hour")).aggregate(n=events.count())
+
+
+NODES = {"keep": keep, "totals": totals, "evens": evens, "hourly": hourly}
+
+
+def truth(node: str, ks: list[int]) -> list[tuple[Any, ...]]:
+    if node == "keep":
+        return sorted((k,) for k in ks)
+    if node == "evens":
+        return sorted((k,) for k in ks if k % 2 == 0)
+    if node == "hourly":
+        return sorted(collections.Counter(DAY + timedelta(hours=k // 2) for k in ks).items())
+    return [(par, sum(of), len(of)) for par in (0, 1) if (of := [k for k in ks if k % 2 == par])]
+
+
+def held(path: pathlib.Path) -> list[tuple[Any, ...]]:
+    rows = DeltaTable(str(path)).to_pyarrow_table().to_pylist()
+    return sorted(tuple(r.values()) for r in rows)
+
+
+class Job:
+    """Its nodes' names, the rows that arrived, and a fresh process's nodes."""
+
+    def __init__(self, tmp: pathlib.Path, kind: str, names: list[str]) -> None:
+        self.tmp, self.kind, self.names, self.ks, self.files = tmp, kind, names, [], 0
+        (tmp / "in").mkdir()
+        self.nodes: dict[str, Any] = {}
+
+    def add(self, *new: int) -> None:
+        self.ks += new
+        if self.kind == "files":
+            pq.write_table(tab(new), self.tmp / "in" / f"f{self.files:03d}.parquet")
+            self.files += 1
+
+    def start(self) -> None:
+        if self.kind == "files":
+            source = from_files(str(self.tmp / "in"), name="events")
+        else:
+            source = from_query(
+                lambda c: tab([k for k in self.ks if c is None or k > c]),
+                cursor_on="k",
+                name="events",
+            )
+        self.nodes = {
+            n: source.pipe(NODES[n.split("-")[0]]).write(DeltaSink(str(self.tmp / n)))
+            for n in self.names
+        }
+
+    def refresh(self, *names: str) -> list[str]:
+        out = sv.group(*[self.nodes[n] for n in names or self.names]).refresh()
+        return [str(n.started) for n in out.nodes]
+
+    def right(self, *names: str) -> None:
+        for n in names or self.names:
+            assert held(self.tmp / n) == truth(n.split("-")[0], self.ks), n
+
+
+KINDS = pytest.mark.parametrize("kind", ["query", "files"])
+
+
+@KINDS
+@pytest.mark.parametrize("steps", [1, 2, 3])
+def test_a_node_that_lags_at_a_restart_gets_every_row(
+    tmp_path: pathlib.Path, kind: str, steps: int
+) -> None:
+    """The number its sink recorded is another read's in the new process."""
+    job = Job(tmp_path, kind, ["keep-0", "keep-1"])
+    job.add(1, 2)
+    job.start()
+    job.refresh()
+    job.add(3)
+    job.start()
+    job.refresh("keep-1")
+    job.add(4)
+    job.start()
+    job.refresh("keep-0")
+    for k in range(5, 4 + steps):
+        job.add(k)
+        job.refresh("keep-0")
+    job.refresh("keep-1")
+    job.right()
+    job.add(99)
+    job.refresh("keep-1")
+    job.right("keep-1")
+
+
+@KINDS
+@pytest.mark.parametrize("order", [("keep-0", "keep-1"), ("keep-1", "keep-0")])
+@pytest.mark.parametrize("new", [False, True])
+def test_two_sinks_at_one_number_with_other_reads(
+    tmp_path: pathlib.Path, kind: str, order: tuple[str, str], new: bool
+) -> None:
+    job = Job(tmp_path, kind, ["keep-0", "keep-1"])
+    job.add(1, 2)
+    job.start()
+    job.refresh()
+    job.add(3)
+    job.start()
+    job.refresh("keep-1")
+    job.add(4)
+    job.start()
+    job.refresh("keep-0")
+    if new:
+        job.add(5)
+    job.start()
+    job.refresh(*order)
+    job.right()
+
+
+@KINDS
+def test_a_restart_without_new_rows_resumes_each_node(tmp_path: pathlib.Path, kind: str) -> None:
+    """Refreshed one by one: the second has final buckets, and would stop."""
+    job = Job(tmp_path, kind, ["keep", "hourly"])
+    job.add(*range(1, 20))
+    job.start()
+    job.refresh("keep")
+    job.refresh("hourly")
+    for _ in range(2):
+        job.start()
+        for n in job.names:
+            assert job.refresh(n)[0].startswith("resumed")
+    job.right()
+
+
+class Down(Exception):
+    pass
+
+
+def schedule(seed: int, tmp: pathlib.Path, patch: pytest.MonkeyPatch) -> None:
+    """A random run of one job. Its nodes end with every row, and a node whose
+    record is the newest at a restart isn't computed again."""
+    r = random.Random(seed)
+    kind = r.choice(["query", "files"])
+    names = r.sample(list(NODES), r.choice([2, 3, 3, 4]))
+    job = Job(tmp, kind, names)
+    job.add(1, 2)
+    job.start()
+    job.refresh()
+    at = dict.fromkeys(names, 2)
+    fresh: set[str] = set()
+    lag: set[str] = set()
+    build = stages._Stage.build
+    for _ in range(r.randint(6, 16)):
+        a = r.random()
+        if a < 0.4:
+            n = r.choice([0, 1, 1, 2])
+            job.add(*range(len(job.ks) + 1, len(job.ks) + 1 + n))
+            continue
+        if a < 0.6:
+            job.start()
+            fresh, lag = set(names), {n for n in names if at[n] < max(at.values())}
+            continue
+        every = r.random() < 0.5
+        some = names if every else r.sample(names, r.randint(1, len(names)))
+        some = [n for n in names if n in some] if r.random() < 0.5 else list(some)
+        bad = r.choice(some) if r.random() < 0.2 else None
+
+        def down(node: Any, *args: Any, bad: str | None = bad, **kw: Any) -> Any:
+            if bad and node is job.nodes[bad]:
+                raise Down
+            return build(node, *args, **kw)
+
+        patch.setattr(stages._Stage, "build", staticmethod(down))
+        started: list[str] = []
+        try:
+            started, done = job.refresh(*some), some
+        except Down:
+            assert bad is not None
+            done = some[: some.index(bad)]
+        except stages.SinkKept:
+            assert "hourly" in lag & fresh
+            return
+        for n, how in zip(some, started, strict=False):
+            if n in fresh and how != "None" and not how.startswith("resumed"):
+                assert n in lag, f"seed {seed}: {n} {how}"
+        for n in done:
+            at[n] = len(job.ks)
+            fresh.discard(n)
+    job.right(*[n for n in names if at[n] == len(job.ks)])
+
+
+@pytest.mark.parametrize("seed", [24, 32, 34])
+def test_random_schedules_of_one_job(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, seed: int
+) -> None:
+    schedule(seed, tmp_path, monkeypatch)

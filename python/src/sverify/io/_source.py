@@ -130,6 +130,8 @@ class _State:
     """The table is what `restore` returned."""
     start: Any = UNRECORDED
     """The cursor `restore` was given, at version `oldest`."""
+    restored_digest: str | None = None
+    """The content digest at version `oldest`, if the source restored by it."""
     fresh: bool = True
     """Nothing but the schema was handed out yet: no version was read."""
     digest: tuple[int, str] | None = None
@@ -580,15 +582,40 @@ class Source(Pipeable, ABC):
         entry = st.log.at(version)
         return UNRECORDED if entry is None else entry.cursor
 
-    def _started_at(self, version: int) -> Any:
-        """The cursor the source stood at when `version` was new, or
-        `UNRECORDED`: the one it was restored at, where it was. A batch without
-        rows moves the cursor and not the version, so `_cursor_at` may give a
-        later one."""
+    def _stands_at(self, version: int, cursor: Any, digest: str | None) -> bool:
+        """Whether a sink's record is this source's state at `version`, for a
+        source this process restored: whether it had the `cursor` recorded (its
+        JSON form) there, or, for a source whose cursors don't last, contents
+        with the `digest`. The number alone says nothing: two processes, or two
+        nodes of one job refreshed apart, number their reads independently
+        (#4315, #5368). A record without either is no state of it."""
         st = self._state
-        if st is not None and st.restored and version == st.oldest and not st.log.at(version):
-            return st.start
-        return self._cursor_at(version)
+        if st is None or not st.restored or not max(st.log.floor, st.oldest) <= version:
+            return False
+        if version > st.version:
+            return False
+        if cursor is not UNRECORDED:
+            # A batch without rows moves the cursor and not the version, so
+            # the latest version may have been read at two.
+            entry = st.log.at(version)
+            read = [st.start if version == st.oldest else UNRECORDED]
+            read += [] if entry is None else [entry.cursor]
+            read += [st.cursor] if version == st.version else []
+            return any(c is not UNRECORDED and cursor_json(c) == cursor for c in read)
+        if digest is None:
+            return False
+        if version == st.oldest and st.restored_digest is not None:
+            return st.restored_digest == digest
+        return content_digest(self.snapshot(version).table) == digest
+
+    def _read_otherwise(self, version: int, cursor: Any, digest: str | None) -> bool:
+        """Whether a restored source has something else at `version` than a
+        sink's record says (`_stands_at`). False for a version it no longer
+        keeps: reading that fails by itself, and says so."""
+        st = self._state
+        if st is None or not st.restored or version < max(st.log.floor, st.oldest):
+            return False
+        return not self._stands_at(version, cursor, digest)
 
     @property
     def digest(self) -> str | None:
@@ -616,8 +643,9 @@ class Source(Pipeable, ABC):
         read made only for the schema is dropped. Else number the versions
         of this process above `version`, so that they keep growing: the
         table read so far (or the first read) becomes version `version +
-        1`. Of several sinks' records, only the greatest version restores,
-        and of equal versions the first in the run's order.
+        1`, unless the record is a state it has (`_stands_at`). Of several
+        sinks' records, only the greatest version restores, and of equal
+        versions the first in the run's order.
 
         A source that cannot restore restores by `digest`, the content digest
         the sink recorded: if its first read has it, that read is the table
@@ -626,7 +654,8 @@ class Source(Pipeable, ABC):
             return
         st = self._state
         if st is not None and not st.fresh:
-            self._above(version)
+            if not self._stands_at(version, cursor, digest):
+                self._above(version)
             return
         highest = version >= self._base
         self._base = max(self._base, version)
@@ -660,6 +689,7 @@ class Source(Pipeable, ABC):
             ChangeLog(KEEP, floor=version),
             oldest=version,
             restored=True,
+            restored_digest=digest,
             digest=(version, digest),
         )
         return True
