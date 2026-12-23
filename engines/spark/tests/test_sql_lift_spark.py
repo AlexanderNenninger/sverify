@@ -1591,6 +1591,19 @@ def test_temporal_values_beside_another_type_are_refused(query: str) -> None:
         lift_spark(query, {"t": schema})
 
 
+@pytest.mark.parametrize(
+    "query",
+    [
+        "SELECT a, 'from' AS r FROM t WHERE b IN ('to', 'from')",
+        "SELECT a, `from` FROM (SELECT a, b AS `from` FROM t) s",
+        "SELECT 2 * a AS r, t.* EXCEPT (a, b, d, e, p) FROM t",
+    ],
+)
+def test_text_like_a_select_lists_is_read(query: str) -> None:
+    """A string, a quoted name or a product is no clause (#5397)."""
+    lift_spark(query, SCHEMAS)
+
+
 @pytest.mark.parametrize("bounds", ["b BETWEEN 'a' AND 'b'", "p BETWEEN false AND true"])
 def test_between_waits_for_an_order_as_a_comparison_does(bounds: str) -> None:
     """No fact states Spark's order of strings (#2629) or booleans."""
@@ -1812,7 +1825,11 @@ def test_a_join_key_the_sides_spell_differently_is_refused(join) -> None:
         ("SELECT * REPLACE (a + 1 AS a) FROM t", "\\* REPLACE"),
         ("SELECT a, * RENAME (a AS z) FROM t", "\\* RENAME"),
         ("SELECT * ILIKE 'a%' FROM t", "\\* ILIKE"),
-        ("SELECT a, FROM t", "a comma before FROM"),
+        ("SELECT * EXCEPT `b` FROM t", "\\* EXCEPT without parentheses"),
+        ("SELECT * EXCEPT (b) REPLACE (a + 1 AS a) FROM t", "with a REPLACE or RENAME after it"),
+        ("SELECT a, FROM t", "a comma with nothing after it"),
+        ("SELECT a FROM t WHERE a IN (1, 2,)", "a comma with nothing after it"),
+        ("SELECT a FROM t GROUP BY a,", "a comma with nothing after it"),
         ("SELECT a BETWEEN ASYMMETRIC 1 AND 3 AS r FROM t", "BETWEEN ASYMMETRIC"),
         ("SELECT a BETWEEN 1 AND 2 IS NULL AS r FROM t", "a predicate on another"),
         ("SELECT a IS NULL IN (true) AS r FROM t", "a predicate on another"),
