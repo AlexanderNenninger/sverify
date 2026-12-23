@@ -18,7 +18,7 @@ DuckDB's merge (`dMerge`, `VarianceOperation::Combine`) computes the mean by
 a fused multiply-add (`dmean_spec`) and adds `Δ · Δ · n_s · n_t / n` to the
 co-moments (`T_chain`). Each thread's state meets the tree invariant
 (`tInv_of_wInv`), a merge keeps it (`tInv_merge`), and so does every plan
-(`tInv_plan`). For `n ≤ 2³²` doubles at most `2³⁹⁹` in magnitude, the
+(`VComputes.tInv`). For `n ≤ 2³²` doubles at most `2³⁹⁹` in magnitude, the
 co-moment any plan computes is within
 `148 n u √(Q' S) + 3961 n² u² Q' + 793 n u · tiny` of `S`, with
 `Q' = Σ (|x| + tiny)²` (`chanVar_rel`).
@@ -751,7 +751,7 @@ noncomputable def tBound (n A Ds S L : ℝ) : ℝ :=
 
 theorem tBound_le {K A Ds S L : ℝ} (hK1 : 1 ≤ K) (hK : K ≤ 2 ^ 32) (hA0 : 0 ≤ A)
     (hA : A ≤ 2 ^ 432) (hDs0 : 0 ≤ Ds) (hDs : Ds ≤ 2 ^ 436) (hS0 : 0 ≤ S) (hS : S ≤ 2 ^ 830)
-    (hL0 : 0 ≤ L) (hL : L ≤ 2 ^ 39) : tBound K A Ds S L ≤ 2 ^ 900 := by
+    (hL0 : 0 ≤ L) (hL : L ≤ 2 ^ 39) : tBound K A Ds S L ≤ 2 ^ 899 := by
   unfold tBound
   obtain ⟨hu, hu', ht, ht1, -⟩ := fpFacts
   have hKu : K * u ≤ 1 / 2 ^ 21 := by
@@ -784,6 +784,12 @@ theorem tBound_le {K A Ds S L : ℝ} (hK1 : 1 ≤ K) (hK : K ≤ 2 ^ 32) (hA0 : 
     positivity
   have := mul_le_mul c0 hsum h0 (by norm_num)
   linarith
+
+theorem tBound_mono {n A A' Ds S L : ℝ} (hn : 0 ≤ n) (hA : 0 ≤ A) (hAA : A ≤ A') (hDs : 0 ≤ Ds)
+    (hL : 0 ≤ L) : tBound n A Ds S L ≤ tBound n A' Ds S L := by
+  obtain ⟨hu, -, ht, -, -⟩ := fpFacts
+  unfold tBound
+  gcongr
 
 /-- `Ds ≤ 2⁴³⁶` from `Ds² ≤ L S`. -/
 theorem Ds_le {Ds L S : ℝ} (hDs0 : 0 ≤ Ds) (hS0 : 0 ≤ S) (hL : L ≤ 2 ^ 39) (hS : S ≤ 2 ^ 830)
@@ -828,6 +834,17 @@ def TInv (xs : List ℝ) (s : ℕ × ℝ × ℝ) : Prop :=
     ∃ Ds : ℝ, 0 ≤ Ds ∧ Ds ^ 2 ≤ Lw xs.length * comoment (dupL xs) ∧
       |s.2.2 - comoment (dupL xs)|
         ≤ tBound xs.length (mag xs) Ds (comoment (dupL xs)) (Lw xs.length)
+
+/-- `TInv` with a term `p` in the magnitude `A` and one, `G`, beside `tBound`, for the underflow
+of a merge that divides before it multiplies by the counts (Spark's). -/
+def TInvG (p G : ℝ) (xs : List ℝ) (s : ℕ × ℝ × ℝ) : Prop :=
+  s.1 = xs.length ∧ |s.2.1 - mx (dupL xs)| ≤ 6 * u * (mag xs + p) ∧
+    ∃ Ds : ℝ, 0 ≤ Ds ∧ Ds ^ 2 ≤ Lw xs.length * comoment (dupL xs) ∧
+      |s.2.2 - comoment (dupL xs)|
+        ≤ tBound xs.length (mag xs + p) Ds (comoment (dupL xs)) (Lw xs.length) + G
+
+theorem tInvG_zero {xs : List ℝ} {s : ℕ × ℝ × ℝ} : TInvG 0 0 xs s ↔ TInv xs s := by
+  simp only [TInvG, TInv, add_zero]
 
 theorem Lw_two (n : ℕ) : 2 * (n : ℝ) ≤ Lw n := by
   unfold Lw
@@ -995,45 +1012,62 @@ def MergeSpec (mg : ℕ × ℝ × ℝ → ℕ × ℝ × ℝ → ℕ × ℝ × �
           ((Mb - Ma) ^ 2 * ((na : ℝ) * nb / ((na : ℝ) + nb))) ((na : ℝ) * nb / ((na : ℝ) + nb))
 
 /-- The tree invariant gives one side of a merge. -/
-theorem TInv.side {xs : List ℝ} {s : ℕ × ℝ × ℝ} (hne : xs ≠ []) (hN : xs.length ≤ 2 ^ 32)
-    (hB : ∀ x ∈ xs, |x| ≤ 2 ^ 399) (h : TInv xs s) :
+theorem TInvG.side {p G : ℝ} (hp : 0 ≤ p) (hG : G ≤ 1) {xs : List ℝ} {s : ℕ × ℝ × ℝ} (hne : xs ≠ [])
+    (hN : xs.length ≤ 2 ^ 32) (hB : ∀ x ∈ xs, |x| ≤ 2 ^ 399) (hA : mag xs + p ≤ 2 ^ 432)
+    (h : TInvG p G xs s) :
     ∃ Ds, 0 ≤ Ds ∧ Ds ^ 2 ≤ Lw xs.length * comoment (dupL xs) ∧
-      MergeSide xs.length s.2.1 (mx (dupL xs)) (xs.map abs).sum (comoment (dupL xs)) s.2.2
-        (tBound xs.length (mag xs) Ds (comoment (dupL xs)) (Lw xs.length)) := by
+      MergeSide xs.length s.2.1 (mx (dupL xs)) ((xs.map abs).sum + p) (comoment (dupL xs)) s.2.2
+        (tBound xs.length (mag xs + p) Ds (comoment (dupL xs)) (Lw xs.length) + G) := by
   obtain ⟨-, hm, Ds, hDs0, hDs, hC⟩ := h
-  obtain ⟨hA0, hAb, -, -, hMb, hS0, hSb⟩ := list_facts hne hN hB
+  obtain ⟨hA0, -, -, -, hMb, hS0, hSb⟩ := list_facts hne hN hB
   have hmag := mag_eq_sum_abs xs
   have hn1 : (1 : ℝ) ≤ xs.length := by exact_mod_cast List.length_pos_iff.mpr hne
   have hnN : (xs.length : ℝ) ≤ 2 ^ 32 := by exact_mod_cast hN
   have hL : Lw xs.length ≤ 2 ^ 39 := by have := Lw_le hN; linarith
   have hP0 : 0 ≤ (xs.map abs).sum :=
     List.sum_nonneg fun y hy => by obtain ⟨x, -, rfl⟩ := List.mem_map.mp hy; exact abs_nonneg x
-  exact ⟨Ds, hDs0, hDs, List.length_pos_iff.mpr hne, hP0, by rw [← hmag]; exact hAb,
-    length_mul_abs_mx_le xs, hMb, by rw [← hmag]; exact hm, hS0, hSb, hC,
-    tBound_le hn1 hnN hA0 hAb hDs0 (Ds_le hDs0 hS0 hL hSb hDs) hS0 hSb (Lw_nonneg _) hL⟩
+  have hE := tBound_le hn1 hnN (add_nonneg hA0 hp) hA hDs0 (Ds_le hDs0 hS0 hL hSb hDs) hS0 hSb
+    (Lw_nonneg xs.length) hL
+  exact ⟨Ds, hDs0, hDs, List.length_pos_iff.mpr hne, add_nonneg hP0 hp, by linarith,
+    le_trans (length_mul_abs_mx_le xs) (le_add_of_nonneg_right hp), hMb,
+    by rw [add_right_comm, ← hmag]; exact hm, hS0, hSb, hC, by linarith⟩
 
 set_option maxHeartbeats 1000000 in
-/-- **A merge that meets `MergeSpec` keeps the tree invariant.** -/
-theorem tInv_merge_of {mg : ℕ × ℝ × ℝ → ℕ × ℝ × ℝ → ℕ × ℝ × ℝ} (hmg : MergeSpec mg)
-    {xa xb : List ℝ} (ha : xa ≠ []) (hb : xb ≠ [])
+/-- **A merge keeps the tree invariant** when its mean is within the invariant's bound and its
+co-moment within the sides' bounds, `mergeNew` and `T₀`, for `G` that takes `T₀` and the sides'
+own terms, and `p` at least the sides'. -/
+theorem tInvG_merge {p pa pb G Ga Gb T0 : ℝ} (hpa : 0 ≤ pa) (hpb : 0 ≤ pb)
+    (hp : pa + pb ≤ p) (hGa : Ga ≤ 1) (hGb : Gb ≤ 1) (hG : (1 + u) ^ 2 * (Ga + Gb) + T0 ≤ G) {xa xb : List ℝ} (ha : xa ≠ []) (hb : xb ≠ [])
     (hN : xa.length + xb.length ≤ 2 ^ 32) (hBa : ∀ x ∈ xa, |x| ≤ 2 ^ 399)
-    (hBb : ∀ x ∈ xb, |x| ≤ 2 ^ 399) {t s : ℕ × ℝ × ℝ} (ht : TInv xa t) (hs : TInv xb s) :
-    TInv (xa ++ xb) (mg t s) := by
-  obtain ⟨ct, ma, Sha⟩ := t
-  obtain ⟨cs, mb, Shb⟩ := s
-  have hct : ct = xa.length := ht.1
-  have hcs : cs = xb.length := hs.1
-  subst hct hcs
+    (hBb : ∀ x ∈ xb, |x| ≤ 2 ^ 399) {t s r : ℕ × ℝ × ℝ}
+    (hAa : mag xa + pa ≤ 2 ^ 432) (hAb : mag xb + pb ≤ 2 ^ 432) (ht : TInvG pa Ga xa t)
+    (hs : TInvG pb Gb xb s)
+    (hc : r.1 = xa.length + xb.length)
+    (hm : |r.2.1 - mx (dupL (xa ++ xb))| ≤ 6 * u * (mag (xa ++ xb) + p))
+    (hS : ∀ {Ea Eb : ℝ},
+      MergeSide xa.length t.2.1 (mx (dupL xa)) ((xa.map abs).sum + pa) (comoment (dupL xa)) t.2.2 Ea →
+      MergeSide xb.length s.2.1 (mx (dupL xb)) ((xb.map abs).sum + pb) (comoment (dupL xb)) s.2.2 Eb →
+      |r.2.2 - (comoment (dupL xa) + comoment (dupL xb) + (mx (dupL xb) - mx (dupL xa)) ^ 2
+          * ((xa.length : ℝ) * xb.length / ((xa.length : ℝ) + xb.length)))|
+        ≤ (1 + u) ^ 2 * (Ea + Eb) + mergeNew ((xa.length : ℝ) + xb.length)
+            ((xa.map abs).sum + pa + xa.length * tiny
+              + ((xb.map abs).sum + pb + xb.length * tiny))
+            ((xa.length : ℝ) * xb.length / ((xa.length : ℝ) + xb.length)
+              * |mx (dupL xb) - mx (dupL xa)|) (comoment (dupL xa) + comoment (dupL xb))
+            ((mx (dupL xb) - mx (dupL xa)) ^ 2
+              * ((xa.length : ℝ) * xb.length / ((xa.length : ℝ) + xb.length)))
+            ((xa.length : ℝ) * xb.length / ((xa.length : ℝ) + xb.length)) + T0) :
+    TInvG p G (xa ++ xb) r := by
   have hla : 1 ≤ xa.length := List.length_pos_iff.mpr ha
   have hlb : 1 ≤ xb.length := List.length_pos_iff.mpr hb
-  obtain ⟨Da, hDa0, hDa, sa⟩ := ht.side ha (by omega) hBa
-  obtain ⟨Db, hDb0, hDb, sb⟩ := hs.side hb (by omega) hBb
-  dsimp only at sa sb
-  obtain ⟨hc, hm, hS⟩ := hmg hN sa sb
+  obtain ⟨Da, hDa0, hDa, sa⟩ := ht.side hpa hGa ha (by omega) hBa hAa
+  obtain ⟨Db, hDb0, hDb, sb⟩ := hs.side hpb hGb hb (by omega) hBb hAb
+  have hS := hS sa sb
   obtain ⟨hme, hce⟩ := exact_merge ha hb
   have hAa := mag_eq_sum_abs xa
   have hAb := mag_eq_sum_abs xb
-  rw [← hAa, ← hAb] at hS
+  rw [show (xa.map abs).sum + pa + xa.length * tiny + ((xb.map abs).sum + pb + xb.length * tiny)
+    = mag xa + pa + (mag xb + pb) by rw [hAa, hAb]; ring] at hS
   have hna1 : (1 : ℝ) ≤ xa.length := by exact_mod_cast hla
   have hnb1 : (1 : ℝ) ≤ xb.length := by exact_mod_cast hlb
   have hnu : ((xa.length : ℝ) + xb.length) * u ≤ 1 / 2 ^ 21 := by
@@ -1055,12 +1089,8 @@ theorem tInv_merge_of {mg : ℕ × ℝ × ℝ → ℕ × ℝ × ℝ → ℕ × �
   have hhm : h ≤ m := by rw [hh, hm', hna, hnb]; exact h_le_min hla hlb
   have hLm := Lw_merge hla hlb
   rw [← hm'] at hLm
-  refine ⟨by rw [hc, List.length_append], ?_, Da + Db + h * |Mb - Ma|,
+  refine ⟨by rw [hc, List.length_append], hm, Da + Db + h * |Mb - Ma|,
     add_nonneg (add_nonneg hDa0 hDb0) hX0, ?_, ?_⟩
-  · -- the mean
-    rw [hme, mag_append, hAa, hAb]
-    exact merge_mean hna1 hnb1 (add_nonneg sa.P0 (mul_nonneg (by linarith) tiny_pos.le))
-      (add_nonneg sb.P0 (mul_nonneg (by linarith) tiny_pos.le)) sa.mean sb.mean hm
   · -- `Ds² ≤ L S`
     rw [List.length_append, hce]
     have hX2 : (h * |Mb - Ma|) ^ 2 ≤ (2 * m) * ((Mb - Ma) ^ 2 * h) := by
@@ -1074,9 +1104,43 @@ theorem tInv_merge_of {mg : ℕ × ℝ × ℝ → ℕ × ℝ × ℝ → ℕ × �
     linarith
   · -- the co-moment
     rw [List.length_append, hce, mag_append, Nat.cast_add]
-    refine le_trans hS ?_
-    exact merge_fold hna1 hnb1 hh0 hhm hnu (mag_nonneg xa) (mag_nonneg xb) hDa0 hDb0 hX0 sa.S0
+    have hA0 := add_nonneg (mag_nonneg xa) hpa
+    have hB0 := add_nonneg (mag_nonneg xb) hpb
+    have := merge_fold hna1 hnb1 hh0 hhm hnu hA0 hB0 hDa0 hDb0 hX0 sa.S0
       sb.S0 hΔS0 (Lw_nonneg _) (Lw_nonneg _) hLm le_rfl le_rfl
+    have hmo := tBound_mono (n := na + nb) (Ds := Da + Db + h * |Mb - Ma|)
+      (S := Sa + Sb + (Mb - Ma) ^ 2 * h) (L := Lw (xa.length + xb.length)) (by linarith)
+      (add_nonneg hA0 hB0) (by linarith : mag xa + pa + (mag xb + pb) ≤ mag xa + mag xb + p)
+      (add_nonneg (add_nonneg hDa0 hDb0) hX0) (Lw_nonneg _)
+    refine le_trans ?_ (add_le_add_left hmo G)
+    unfold tBound at hS ⊢
+    linarith
+
+/-- **A merge that meets `MergeSpec` keeps the tree invariant.** -/
+theorem tInv_merge_of {mg : ℕ × ℝ × ℝ → ℕ × ℝ × ℝ → ℕ × ℝ × ℝ} (hmg : MergeSpec mg)
+    {xa xb : List ℝ} (ha : xa ≠ []) (hb : xb ≠ [])
+    (hN : xa.length + xb.length ≤ 2 ^ 32) (hBa : ∀ x ∈ xa, |x| ≤ 2 ^ 399)
+    (hBb : ∀ x ∈ xb, |x| ≤ 2 ^ 399) {t s : ℕ × ℝ × ℝ} (ht : TInv xa t) (hs : TInv xb s) :
+    TInv (xa ++ xb) (mg t s) := by
+  obtain ⟨ct, ma, Sha⟩ := t
+  obtain ⟨cs, mb, Shb⟩ := s
+  have hct : ct = xa.length := ht.1
+  have hcs : cs = xb.length := hs.1
+  subst hct hcs
+  rw [← tInvG_zero] at ht hs ⊢
+  have hAa : mag xa + 0 ≤ 2 ^ 432 := by simpa using (list_facts ha (by omega) hBa).2.1
+  have hAb : mag xb + 0 ≤ 2 ^ 432 := by simpa using (list_facts hb (by omega) hBb).2.1
+  obtain ⟨_, _, _, sa⟩ := ht.side le_rfl (by norm_num) ha (by omega) hBa hAa
+  obtain ⟨_, _, _, sb⟩ := hs.side le_rfl (by norm_num) hb (by omega) hBb hAb
+  obtain ⟨hc, hm, -⟩ := hmg hN sa sb
+  refine tInvG_merge (T0 := 0) le_rfl le_rfl (by simp) (by norm_num) (by norm_num) (by simp) ha hb
+    hN hBa hBb hAa hAb ht hs hc ?_
+    fun ea eb => by have := (hmg hN ea eb).2.2; linarith
+  have hn (n : ℕ) : 0 ≤ (n : ℝ) * tiny := mul_nonneg (Nat.cast_nonneg n) tiny_pos.le
+  have := merge_mean (by exact_mod_cast sa.one) (by exact_mod_cast sb.one)
+    (add_nonneg sa.P0 (hn _)) (add_nonneg sb.P0 (hn _)) sa.mean sb.mean hm
+  rw [(exact_merge ha hb).1, mag_append, mag_eq_sum_abs xa, mag_eq_sum_abs xb]
+  linarith
 
 set_option maxHeartbeats 1000000 in
 /-- **DuckDB's merge meets `MergeSpec`**: the mean by `dmean_spec`, the
@@ -1228,52 +1292,124 @@ noncomputable def StdModel.vEval : VPlan → ℕ × ℝ × ℝ
   | .leaf xs => M.wState xs
   | .merge t s => M.dMerge (StdModel.vEval t) (StdModel.vEval s)
 
+/-- The states a plan may compute, the product of each update rounded or fused. The merged mean
+is a fused multiply-add in DuckDB's source, and `dMerge` has it so. -/
+inductive StdModel.VComputes : VPlan → ℕ × ℝ × ℝ → Prop
+  | nil : StdModel.VComputes (.leaf []) (0, 0, 0)
+  | snoc {xs : List ℝ} {s : ℕ × ℝ × ℝ} {x : ℝ} {f : ℝ → ℝ} : M.TermRound f →
+      StdModel.VComputes (.leaf xs) s → StdModel.VComputes (.leaf (xs ++ [x])) (M.wStepBy f s x)
+  | merge {p q : VPlan} {t s : ℕ × ℝ × ℝ} : StdModel.VComputes p t → StdModel.VComputes q s →
+      StdModel.VComputes (.merge p q) (M.dMerge t s)
+
+/-- The state a plan computes with every update's product computed by `f`. -/
+noncomputable def StdModel.vEvalBy (f : ℝ → ℝ) : VPlan → ℕ × ℝ × ℝ
+  | .leaf xs => xs.foldl (M.wStepBy f) (0, 0, 0)
+  | .merge t s => M.dMerge (StdModel.vEvalBy f t) (StdModel.vEvalBy f s)
+
+theorem StdModel.vEvalBy_computes {f : ℝ → ℝ} (hf : M.TermRound f) :
+    ∀ p : VPlan, M.VComputes p (M.vEvalBy f p)
+  | .leaf xs => by
+    unfold StdModel.vEvalBy
+    induction xs using List.reverseRecOn with
+    | nil => exact .nil
+    | append_singleton xs x ih =>
+      rw [List.foldl_append, List.foldl_cons, List.foldl_nil]
+      exact .snoc hf ih
+  | .merge t s => .merge (StdModel.vEvalBy_computes hf t) (StdModel.vEvalBy_computes hf s)
+
+theorem StdModel.vEvalBy_fl : ∀ p : VPlan, M.vEvalBy M.fl p = M.vEval p
+  | .leaf _ => rfl
+  | .merge t s => by
+    unfold StdModel.vEvalBy StdModel.vEval
+    rw [StdModel.vEvalBy_fl t, StdModel.vEvalBy_fl s]
+
+/-- **Every product rounded first**, as DuckDB's wheels have it: `vEval` is a state the plan may
+compute. -/
+theorem StdModel.vEval_computes (p : VPlan) : M.VComputes p (M.vEval p) :=
+  M.vEvalBy_fl p ▸ M.vEvalBy_computes M.termRound_fl p
+
+/-- **A fused multiply-add in every update.** -/
+theorem StdModel.vEvalFused_computes (p : VPlan) : M.VComputes p (M.vEvalBy id p) :=
+  M.vEvalBy_computes M.termRound_id p
+
 theorem StdModel.foldl_wStep_count (xs : List ℝ) (s : ℕ × ℝ × ℝ) :
     (xs.foldl M.wStep s).1 = s.1 + xs.length := by
   induction xs generalizing s with
   | nil => simp
-  | cons x xs ih => simp only [List.foldl_cons, ih, StdModel.wStep, List.length_cons]; omega
+  | cons x xs ih =>
+    rw [List.foldl_cons, ih, List.length_cons]
+    show s.1 + 1 + xs.length = _
+    omega
 
-theorem StdModel.vEval_count : ∀ p : VPlan, (M.vEval p).1 = p.vals.length
-  | .leaf xs => by simp [StdModel.vEval, VPlan.vals, StdModel.wState, M.foldl_wStep_count]
-  | .merge t s => by
-    have ht := StdModel.vEval_count t
-    have hs := StdModel.vEval_count s
-    simp only [StdModel.vEval, VPlan.vals, List.length_append, StdModel.dMerge]
+variable {M} in
+theorem StdModel.VComputes.count {p : VPlan} {s : ℕ × ℝ × ℝ} (h : M.VComputes p s) :
+    s.1 = p.vals.length := by
+  induction h with
+  | nil => rfl
+  | snoc _ _ ih => simpa [StdModel.wStepBy, VPlan.vals] using ih
+  | merge _ _ iht ihs =>
+    simp only [VPlan.vals, List.length_append, StdModel.dMerge]
     split_ifs with h1 h2
     · omega
     · omega
-    · simp [ht, hs]
+    · simp [iht, ihs]
 
-/-- **Every plan keeps the tree invariant**, for `n ≤ 2³²` doubles at most
+variable {M} in
+theorem StdModel.VComputes.empty {p : VPlan} {s : ℕ × ℝ × ℝ} (h : M.VComputes p s) :
+    p = .leaf [] → s = (0, 0, 0) := by
+  cases h with
+  | nil => intro _; rfl
+  | snoc _ _ => intro h; simp at h
+  | merge _ _ => intro h; cases h
+
+variable {M} in
+/-- **Every state a plan may compute keeps the tree invariant**, for `n ≤ 2³²` doubles at most
 `2³⁹⁹` in magnitude. -/
-theorem StdModel.tInv_plan : ∀ p : VPlan, p.vals ≠ [] → p.vals.length ≤ 2 ^ 32 →
-    (∀ x ∈ p.vals, |x| ≤ 2 ^ 399) → (∀ x ∈ p.vals, M.fl x = x) → TInv p.vals (M.vEval p)
-  | .leaf xs, hne, hN, hB, hrep => tInv_of_wInv (M.wInv_all hne hN hB hrep)
-  | .merge t s, hne, hN, hB, hrep => by
+theorem StdModel.VComputes.tInv {p : VPlan} {s : ℕ × ℝ × ℝ} (h : M.VComputes p s) :
+    p.vals ≠ [] → p.vals.length ≤ 2 ^ 32 → (∀ x ∈ p.vals, |x| ≤ 2 ^ 399) →
+      (∀ x ∈ p.vals, M.fl x = x) → TInv p.vals s := by
+  -- Over a leaf the finer invariant holds.
+  have leaf : ∀ {p : VPlan} {s : ℕ × ℝ × ℝ}, M.VComputes p s → ∀ xs, p = .leaf xs → xs ≠ [] →
+      xs.length ≤ 2 ^ 32 → (∀ x ∈ xs, |x| ≤ 2 ^ 399) → (∀ x ∈ xs, M.fl x = x) → WInv xs s := by
+    intro p s h
+    induction h with
+    | nil => intro xs he hne; cases he; exact absurd rfl hne
+    | @snoc ys s y f hf hs ih =>
+      intro xs he _ hN hB hrep
+      cases he
+      simp only [List.length_append, List.length_singleton] at hN
+      rcases eq_or_ne ys [] with rfl | hys
+      · simpa [hs.empty rfl] using M.wInv_one hf (hrep y (by simp))
+      · exact M.wInv_snoc hf hys hN (fun x hx => hB x (by simp [hx])) (hB y (by simp))
+          (ih ys rfl hys (by omega) (fun x hx => hB x (by simp [hx]))
+            fun x hx => hrep x (by simp [hx]))
+    | merge _ _ _ _ => intro xs he; cases he
+  induction h with
+  | nil => intro hne; exact absurd rfl hne
+  | snoc hf hs _ => exact fun hne hN hB hrep => tInv_of_wInv (leaf (.snoc hf hs) _ rfl hne hN hB hrep)
+  | @merge p q t s hp hq iht ihs =>
+    intro hne hN hB hrep
     simp only [VPlan.vals, List.length_append, List.mem_append] at hne hN hB hrep ⊢
-    have hct := M.vEval_count t
-    have hcs := M.vEval_count s
-    rcases eq_or_ne t.vals [] with ht | ht
-    · have : M.dMerge (M.vEval t) (M.vEval s) = M.vEval s := by
-        simp [StdModel.dMerge, hct, ht]
-      rw [StdModel.vEval, this, ht, List.nil_append]
+    have hct := hp.count
+    have hcs := hq.count
+    rcases eq_or_ne p.vals [] with ht | ht
+    · have : M.dMerge t s = s := by simp [StdModel.dMerge, hct, ht]
+      rw [this, ht, List.nil_append]
       rw [ht] at hN
-      exact StdModel.tInv_plan s (by simpa [ht] using hne) (by simpa using hN)
-        (fun x hx => hB x (Or.inr hx)) (fun x hx => hrep x (Or.inr hx))
-    rcases eq_or_ne s.vals [] with hs | hs
-    · have : M.dMerge (M.vEval t) (M.vEval s) = M.vEval t := by
-        have : t.vals.length ≠ 0 := by simpa using ht
+      exact ihs (by simpa [ht] using hne) (by simpa using hN)
+        (fun x hx => hB x (Or.inr hx)) fun x hx => hrep x (Or.inr hx)
+    rcases eq_or_ne q.vals [] with hs | hs
+    · have : M.dMerge t s = t := by
+        have : p.vals.length ≠ 0 := by simpa using ht
         simp [StdModel.dMerge, hct, hcs, hs, this]
-      rw [StdModel.vEval, this, hs, List.append_nil]
+      rw [this, hs, List.append_nil]
       rw [hs] at hN
-      exact StdModel.tInv_plan t ht (by simpa using hN)
-        (fun x hx => hB x (Or.inl hx)) (fun x hx => hrep x (Or.inl hx))
-    have hlt : 1 ≤ s.vals.length := List.length_pos_iff.mpr hs
-    have hls : 1 ≤ t.vals.length := List.length_pos_iff.mpr ht
+      exact iht ht (by simpa using hN) (fun x hx => hB x (Or.inl hx)) fun x hx => hrep x (Or.inl hx)
+    have hlt : 1 ≤ q.vals.length := List.length_pos_iff.mpr hs
+    have hls : 1 ≤ p.vals.length := List.length_pos_iff.mpr ht
     exact M.tInv_merge ht hs hN (fun x hx => hB x (Or.inl hx)) (fun x hx => hB x (Or.inr hx))
-      (StdModel.tInv_plan t ht (by omega) (fun x hx => hB x (Or.inl hx)) (fun x hx => hrep x (Or.inl hx)))
-      (StdModel.tInv_plan s hs (by omega) (fun x hx => hB x (Or.inr hx)) (fun x hx => hrep x (Or.inr hx)))
+      (iht ht (by omega) (fun x hx => hB x (Or.inl hx)) fun x hx => hrep x (Or.inl hx))
+      (ihs hs (by omega) (fun x hx => hB x (Or.inr hx)) fun x hx => hrep x (Or.inr hx))
 
 /-- **The tree invariant's bound, to first order in the spread**: a state
 meeting `TInv` over `n ≤ 2³²` values has its co-moment `Ŝ` within
@@ -1371,17 +1507,18 @@ theorem TInv.rel {xs : List ℝ} {s : ℕ × ℝ × ℝ} (hne : xs ≠ []) (hN :
 
 /-- **DuckDB's parallel variance, to first order in the spread**: for any
 plan of Welford's updates and Chan's merges over `n ≤ 2³²` doubles at most
-`2³⁹⁹` in magnitude, the computed co-moment `Ŝ` is within
-`148 n u √(Q' S) + 3961 n² u² Q' + 793 n u · tiny` of `S = Σ (x − x̄)²`,
+`2³⁹⁹` in magnitude, each update's product rounded or fused (`VComputes`), the computed
+co-moment `Ŝ` is within `148 n u √(Q' S) + 3961 n² u² Q' + 793 n u · tiny` of `S = Σ (x − x̄)²`,
 where `Q' = Σ (|x| + tiny)²` (`TInv.rel`). -/
-theorem StdModel.chanVar_rel (p : VPlan) (hne : p.vals ≠ []) (hN : p.vals.length ≤ 2 ^ 32)
+theorem StdModel.chanVar_rel {p : VPlan} {s : ℕ × ℝ × ℝ} (hc : M.VComputes p s)
+    (hne : p.vals ≠ []) (hN : p.vals.length ≤ 2 ^ 32)
     (hB : ∀ x ∈ p.vals, |x| ≤ 2 ^ 399) (hrep : ∀ x ∈ p.vals, M.fl x = x) :
-    |(M.vEval p).2.2 - comoment (dupL p.vals)|
+    |s.2.2 - comoment (dupL p.vals)|
       ≤ 148 * p.vals.length * u
           * √((p.vals.map fun x => (|x| + tiny) ^ 2).sum * comoment (dupL p.vals))
         + 3961 * p.vals.length ^ 2 * u ^ 2 * (p.vals.map fun x => (|x| + tiny) ^ 2).sum
         + 793 * p.vals.length * u * tiny :=
-  (M.tInv_plan p hne hN hB hrep).rel hne hN
+  (hc.tInv hne hN hB hrep).rel hne hN
 
 end FloatBounds
 

@@ -125,7 +125,7 @@ What a test checks and no proof does.
 | Native `Float` arithmetic agrees with the exact definition, the exact result rounded once | `python/tests/test_float_model.py` and the `float-bounds/` project's `NativeLink` |
 | DuckDB's black-box catalogue (`sverify.black_box`, `Boxes.duckdb` in `engines/duckdb/Sverify/DuckDB/Boxes.lean`), and its evaluators against DuckDB's values (`evaluated`) | Python reads `substrait-check --black-boxes` from the committed snapshot, which `tests/test_functions.py` checks is current; the samples' `#guard` |
 | DuckDB's black boxes keep their declared laws where the function does not raise (`Boxes.Lawful`; under it the model's value is the function's, `Boxes.Lawful.call`). Where one did not, the model's value is the row's sample, the checker panics and refuses the rows (`BlackBox.Scalar.call`, `runOn`), and D16's claim (`Engine.Runs`) fails for that call (#1484) | `python/tests/test_black_box.py`: the laws on random data, and `test_a_law_break_is_refused` through the compiled checker |
-| The writers' SQL and the Polars translation compute what the lowered plan states, its joins, windows, row numbering and inputs read more than once included. A measure's filter is written as a NULL mask on its argument where the engine's function skips NULLs, and as the aggregate's `FILTER (WHERE …)` where its `agg_nulls` row says it keeps them (`Dialect.keeps_nulls`, ruling 347) | Golden, round-trip and differential tests ([the translations](engine-profiles.md#the-translations-today)); the `FILTER` in `engines/duckdb/tests/test_duckdb_first_nulls.py` and `engines/spark/tests/test_spark_first_nulls.py`, the mask in `python/tests/test_backends.py` |
+| The writers' SQL and the Polars translation compute what the lowered plan states, its joins, windows, row numbering and inputs read more than once included. A measure's filter is written as a NULL mask on its argument where the engine's function skips NULLs, and as the aggregate's `FILTER (WHERE …)` where its `agg_nulls` row says it keeps them (`Dialect.keeps_nulls`, ruling 347), with the argument masked by the filter too, so that no engine evaluates it on a rejected row ([#5105](https://github.com/AlexanderNenninger/sverify/issues/5105)) | Golden, round-trip and differential tests ([the translations](engine-profiles.md#the-translations-today)); the `FILTER` in `engines/duckdb/tests/test_duckdb_first_nulls.py` and `engines/spark/tests/test_spark_first_nulls.py`, the mask in `python/tests/test_backends.py` |
 | A report survives its JSON: `Report.from_json(report.to_json())` | `python/tests/test_formats.py` |
 | Each row a node that drops time buckets keeps in its sink is a row of its plan on a state of the source that met every precondition: the plan is an aggregate over one source grouped by the bucket, under filters and projections of their own row, so a bucket's row is the one it had when it became final (ruling 468, T1). A postcondition about each row holds of the sink; one about the output as a whole is claimed only where it is proved without the source's table-wide preconditions, or the node keeps every bucket. No Lean theorem states it | `python/tests/test_retention.py`: `test_a_row_bound_proved_from_the_source_keeps_every_bucket`, `test_a_row_wise_postcondition_over_a_bounded_source_keeps_its_retention`, `test_unique_buckets_over_a_keyed_source_keep_their_retention` |
 
@@ -416,7 +416,14 @@ Sverify's words claim no more than these theorems give
     choice free of issues. No report sverify counts as determined has been
     found that shows this (ruling 480, amendments B and C; ruling 482,
     amendment R;
-    [#4641](https://github.com/AlexanderNenninger/sverify/issues/4641)). The
+    [#4641](https://github.com/AlexanderNenninger/sverify/issues/4641)). Both
+    exemptions speak of the portable semantics, also for a plan verified under
+    an engine's own (`semantics="duckdb"`). Where a filter, key or sort of such
+    a plan reads a double the engine's profile leaves open, such as a `LIMIT`
+    ordered by a sum of doubles, the check and the run may decide it
+    differently. An overflow in a value the run reads still raises; one in a
+    value nothing reads, on rows the check did not take, goes unseen
+    ([#5203](https://github.com/AlexanderNenninger/sverify/issues/5203)). The
     checker judges the check's plan by its structure, so a check above an open
     measure or a double group key that no site reads still holds a choice.
     Where none of the choices above names it, the run on an engine whose rows
@@ -911,7 +918,14 @@ Sverify's words claim no more than these theorems give
   double (`margin_sum`, `margin_avg`). The check's arithmetic and constants
   are proved in codes (`margin_row`, `check_sum`, `check_avg`).
   `float-bounds`' `StdModel.margin_check` is the same argument over the
-  reals.
+  reals. For a sum of double sums, `margin_nest` proves the same in codes
+  against the innermost values, with a weight in the count's place. The
+  second claim is then about them too: their `Σ|xᵢ| + w · 2⁻¹⁰²²`, at the
+  weight `w`, stays below a quarter of the largest double. The
+  check's plan is then built by a rewrite that adds two columns at every
+  level (`Rel.nestSum`), and no theorem leads from that plan to the rows the
+  filter keeps. `python/tests/test_margin.py` compares its columns with a
+  computation over the innermost values.
 
   `Report.run` makes the snapshot a condition of the run
   (`Report._check_margins`). Every input the check reads must be one of

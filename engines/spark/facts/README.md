@@ -105,7 +105,7 @@ type. A query enters the gate only where sverify's own Spark session, under
 one per golden file:
 
 <!-- replay:start -->
-Totals over 16290 queries of Spark's `v4.3.0` golden files: 841 agree, 0 disagree, 9123 refused, 6326 skipped; skipped by reason: settings 4293, setup 1860, nondeterministic 120, ties 53; refused by what each waits on: #3499 7553, design 1125, #1725 266, #27 98, #320 34, SG-12 30, SG-15 17. 1 of the agreements rests on a cell whose text is ambiguous (a string `NULL`). Spark, running the lowered plan, gives the golden rows for 795 of the 837 agreements on rows ([engine.json](../replay/engine.json)); refused 42.
+Totals over 16290 queries of Spark's `v4.3.0` golden files: 845 agree, 0 disagree, 9119 refused, 6326 skipped; skipped by reason: settings 4293, setup 1860, nondeterministic 120, ties 53; refused by what each waits on: #3499 7547, design 1126, #1725 267, #27 98, #320 34, SG-12 30, SG-15 17. 1 of the agreements rests on a cell whose text is ambiguous (a string `NULL`). Spark, running the lowered plan, gives the golden rows for 801 of the 841 agreements on rows ([engine.json](../replay/engine.json)); refused 40.
 
 | File | Agree | Disagree | Refused | Skipped | Refused by |
 |---|---:|---:|---:|---:|---|
@@ -171,7 +171,7 @@ Totals over 16290 queries of Spark's `v4.3.0` golden files: 841 agree, 0 disagre
 | [typeCoercion__native__inConversion](../replay/typeCoercion__native__inConversion.json) | 22 | 0 | 266 | 0 | #3499 226, #1725 35, design 5 |
 | [typeCoercion__native__promoteStrings](../replay/typeCoercion__native__promoteStrings.json) | 4 | 0 | 311 | 0 | #3499 197, design 87, #1725 24, #27 2, SG-12 1 |
 | [typeCoercion__native__widenSetOperationTypes](../replay/typeCoercion__native__widenSetOperationTypes.json) | 5 | 0 | 139 | 0 | #3499 122, #1725 17 |
-| [typeCoercion__native__windowFrameCoercion](../replay/typeCoercion__native__windowFrameCoercion.json) | 5 | 0 | 19 | 0 | #3499 18, #1725 1 |
+| [typeCoercion__native__windowFrameCoercion](../replay/typeCoercion__native__windowFrameCoercion.json) | 9 | 0 | 15 | 0 | #3499 12, #1725 2, design 1 |
 | [using-join](../replay/using-join.json) | 11 | 0 | 29 | 0 | design 13, #3499 11, SG-15 5 |
 | [view-schema-binding](../replay/view-schema-binding.json) | 3 | 0 | 0 | 3 |  |
 | [view-schema-binding-config](../replay/view-schema-binding-config.json) | 1 | 0 | 0 | 11 |  |
@@ -254,7 +254,7 @@ and for an open deviation the fuzzed results that came out as it says. The table
 is written from the facts and from [fuzz.json](../probes/fuzz.json) on main.
 
 <!-- evidence:start -->
-Of the 136 facts, 96 on probe, 37 on fuzz, 2 on source, 1 on engine_test; 60 link cases of Spark's tests.
+Of the 139 facts, 99 on probe, 37 on fuzz, 2 on source, 1 on engine_test; 61 link cases of Spark's tests.
 
 | Fact | Status | Evidence | Spark's tests | Fuzz |
 |---|---|---|---|---|
@@ -275,7 +275,7 @@ Of the 136 facts, 96 on probe, 37 on fuzz, 2 on source, 1 on engine_test; 60 lin
 | [collect-empty](spark-collect-empty.json) | shimmed | probe | none | — |
 | [concat](spark-concat.json) | no-finding | probe | 3 cases | — |
 | [corr](spark-corr.json) | decided | fuzz | 5 cases | 204 of 204 |
-| [corr-underflow](spark-corr-underflow.json) | open | probe | none | — |
+| [corr-underflow](spark-corr-underflow.json) | shimmed | probe | none | — |
 | [covar](spark-covar.json) | decided | fuzz | 2 cases | 408 of 408 |
 | [covar-zero-sign](spark-covar-zero-sign.json) | decided | probe | none | — |
 | [current-timestamp-per-query](spark-current-timestamp-per-query.json) | no-finding | probe | none | — |
@@ -304,6 +304,7 @@ Of the 136 facts, 96 on probe, 37 on fuzz, 2 on source, 1 on engine_test; 60 lin
 | [exec-size-limits](spark-exec-size-limits.json) | open | fuzz | 3 cases | 964 of 964 |
 | [exec-streaming-fallback](spark-exec-streaming-fallback.json) | no-finding | source | none | — |
 | [explode](spark-explode.json) | no-finding | probe | 12 cases | — |
+| [filter-argument](spark-filter-argument.json) | shimmed | probe | none | — |
 | [first-last](spark-first-last.json) | no-finding | probe | 7 cases | — |
 | [first-last-rendering](spark-first-last-rendering.json) | shimmed | probe | none | — |
 | [float-keys](spark-float-keys.json) | no-finding | probe | none | — |
@@ -362,6 +363,7 @@ Of the 136 facts, 96 on probe, 37 on fuzz, 2 on source, 1 on engine_test; 60 lin
 | [sign](spark-sign.json) | no-finding | probe | none | — |
 | [sort-stability](spark-sort-stability.json) | no-finding | probe | none | — |
 | [sorted-pick-rendering](spark-sorted-pick-rendering.json) | shimmed | probe | none | — |
+| [stat-merge-depth](spark-stat-merge-depth.json) | decided | probe | none | — |
 | [string-agg](spark-string-agg.json) | no-finding | probe | none | — |
 | [string-order](spark-string-order.json) | no-finding | probe | none | — |
 | [string-plain](spark-string-plain.json) | no-finding | probe | 5 cases | — |
@@ -391,6 +393,7 @@ Of the 136 facts, 96 on probe, 37 on fuzz, 2 on source, 1 on engine_test; 60 lin
 | [week-parts](spark-week-parts.json) | no-finding | probe | 10 cases | — |
 | [window-agg](spark-window-agg.json) | no-finding | probe | none | — |
 | [window-analysis](spark-window-analysis.json) | decided | probe | none | — |
+| [window-range](spark-window-range.json) | no-finding | probe | 1 cases | — |
 | [window-values](spark-window-values.json) | no-finding | probe | 7 cases | — |
 | [zero-order](spark-zero-order.json) | decided | fuzz | none | 5784 of 5784 |
 | [zero-sign](spark-zero-sign.json) | decided | fuzz | 2 cases | 7042 of 7042 |

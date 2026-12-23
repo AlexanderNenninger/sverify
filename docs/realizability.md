@@ -39,7 +39,7 @@ the tables only. The shim count per engine is D9's measure of few shims.
 
 | Engine | Version | Sound by | Under | Shims | native | observed | observed (tolerance) | precondition | refused | not characterized | Refused functions |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| DuckDB | 2.0.0 | `Engine.duckdb_sound` | `Engine.NoRaiseSide` | 12 | 32 | 1 | 5 | 9 | 0 | 15 | 0 |
+| DuckDB | 2.0.0 | `Engine.duckdb_sound` | `Engine.NoRaiseSide` | 12 | 32 | 1 | 4 | 9 | 0 | 15 | 0 |
 | Polars | 2.2.0 | `Engine.polars_sound` | `Engine.PolarsSide` | 16 | 21 | 1 | 7 | 13 | 3 | 16 | 5 |
 | Spark | 4.3.0 | `Engine.spark_sound` | `Engine.SparkSide` | 12 | 31 | 1 | 7 | 6 | 5 | 15 | 0 |
 
@@ -47,9 +47,9 @@ Rows per evidence level:
 
 | Engine | proof | fuzz | probe | engine_test | source | docs | missing |
 |---|---|---|---|---|---|---|---|
-| DuckDB | 34 | 2 | 22 | 0 | 0 | 0 | 17 |
+| DuckDB | 34 | 2 | 21 | 0 | 0 | 0 | 17 |
 | Polars | 47 | 1 | 16 | 0 | 0 | 0 | 16 |
-| Spark | 39 | 14 | 10 | 0 | 0 | 0 | 16 |
+| Spark | 41 | 12 | 10 | 0 | 0 | 0 | 16 |
 
 ## Shims
 
@@ -152,8 +152,7 @@ Rows per evidence level:
 | every | `list_null_order` | choose | `NULL` | `GREATEST` | shim `list_lt` (expression) | probe | tested: [duckdb-R11](../engines/duckdb/facts/duckdb-R11.json) |
 | agg.order | `list_null_order` | choose | `GREATEST` | `GREATEST` | native | probe | tested: [duckdb-R11](../engines/duckdb/facts/duckdb-R11.json) |
 | every | `sum_order` | choose | `EXACT` | `ANY`, `SCALED_CONSTANT` | observed: within the plan's bound | proof | proved `FloatBounds.StdModel.epsilon_sum_cr`; [duckdb-sum-double](../engines/duckdb/facts/duckdb-sum-double.json), [duckdb-avg-double](../engines/duckdb/facts/duckdb-avg-double.json), [duckdb-R7](../engines/duckdb/facts/duckdb-R7.json), [duckdb-float-sum-order](../engines/duckdb/facts/duckdb-float-sum-order.json), [duckdb-window-sum-order](../engines/duckdb/facts/duckdb-window-sum-order.json) |
-| every | `stat_algo` | choose | `EXACT` | `WELFORD_CHAN` | observed: within the plan's bound | proof | proved `FloatBounds.StdModel.core_var_chan`; [duckdb-var-stddev](../engines/duckdb/facts/duckdb-var-stddev.json), [duckdb-stat-arg-types](../engines/duckdb/facts/duckdb-stat-arg-types.json) |
-| agg.stat | `stat_algo` | choose | `EXACT` | `WELFORD_CHAN` | observed: within the plan's bound | probe | tested: [duckdb-var-stddev](../engines/duckdb/facts/duckdb-var-stddev.json), [duckdb-covar](../engines/duckdb/facts/duckdb-covar.json), [duckdb-corr](../engines/duckdb/facts/duckdb-corr.json), [duckdb-stat-arg-types](../engines/duckdb/facts/duckdb-stat-arg-types.json) |
+| every | `stat_algo` | choose | `EXACT` | `WELFORD_CHAN` | observed: within the plan's bound | proof | proved `FloatBounds.StdModel.core_cov_chan`; [duckdb-var-stddev](../engines/duckdb/facts/duckdb-var-stddev.json), [duckdb-covar](../engines/duckdb/facts/duckdb-covar.json), [duckdb-covar-zero-sign](../engines/duckdb/facts/duckdb-covar-zero-sign.json), [duckdb-corr](../engines/duckdb/facts/duckdb-corr.json), [duckdb-stat-arg-types](../engines/duckdb/facts/duckdb-stat-arg-types.json) |
 | agg.var | `stat_algo` | choose | `EXACT` | `WELFORD_CHAN` | shim `nan_through` (expression) | proof | proved `Stat.nanGuard_varStat`; [duckdb-var-stddev](../engines/duckdb/facts/duckdb-var-stddev.json), [duckdb-var-pop-one-value](../engines/duckdb/facts/duckdb-var-pop-one-value.json), [duckdb-stat-arg-types](../engines/duckdb/facts/duckdb-stat-arg-types.json) |
 | every | `window_sum_algo` | choose | `RECOMPUTE` | `TREE`, `RUNNING_ADD`, `RECOMPUTE` | observed: within the plan's bound | probe | tested: [duckdb-window-sum-order](../engines/duckdb/facts/duckdb-window-sum-order.json) |
 | every | `stat_degenerate` | choose | `NULL` | `NULL`, `NAN`, `ERROR` | not characterized | missing |  |
@@ -333,8 +332,8 @@ Refused on Polars, with no expression there:
 | every | `list_null_order` | choose | `NULL` | `NULL`, `GREATEST`, `LEAST` | not characterized | missing |  |
 | agg.order | `list_null_order` | choose | `GREATEST` | `NULL`, `GREATEST`, `LEAST` | not characterized | missing |  |
 | every | `sum_order` | choose | `EXACT` | `ANY` | observed: within the plan's bound | proof | proved `FloatBounds.StdModel.epsilon_sum_cr`; [spark-sum-double](../engines/spark/facts/spark-sum-double.json), [spark-avg-double](../engines/spark/facts/spark-avg-double.json) |
-| every | `stat_algo` | choose | `EXACT` | `WELFORD_CHAN` | observed: within the plan's bound | fuzz | tested: [spark-var-stddev](../engines/spark/facts/spark-var-stddev.json), [spark-covar](../engines/spark/facts/spark-covar.json), [spark-covar-zero-sign](../engines/spark/facts/spark-covar-zero-sign.json), [spark-corr](../engines/spark/facts/spark-corr.json) |
-| agg.var | `stat_algo` | choose | `EXACT` | `WELFORD_CHAN` | observed: within the plan's bound | fuzz | tested: [spark-var-stddev](../engines/spark/facts/spark-var-stddev.json), [spark-var-pop-one-nan](../engines/spark/facts/spark-var-pop-one-nan.json) |
+| every | `stat_algo` | choose | `EXACT` | `WELFORD_CHAN` | observed: within the plan's bound | proof | proved `FloatBounds.StdModel.core_cov_spark`; [spark-covar](../engines/spark/facts/spark-covar.json), [spark-covar-zero-sign](../engines/spark/facts/spark-covar-zero-sign.json), [spark-corr](../engines/spark/facts/spark-corr.json), [spark-stat-merge-depth](../engines/spark/facts/spark-stat-merge-depth.json) |
+| agg.var | `stat_algo` | choose | `EXACT` | `WELFORD_CHAN` | observed: within the plan's bound | proof | proved `FloatBounds.StdModel.core_var_spark`; [spark-var-stddev](../engines/spark/facts/spark-var-stddev.json), [spark-var-pop-one-nan](../engines/spark/facts/spark-var-pop-one-nan.json) |
 | every | `window_sum_algo` | choose | `RECOMPUTE` | `RECOMPUTE`, `RUNNING_ADD`, `TREE` | observed: within the plan's bound | probe | tested: [spark-window-agg](../engines/spark/facts/spark-window-agg.json) |
 | every | `stat_degenerate` | choose | `NULL` | `NULL`, `NAN`, `ERROR` | not characterized | missing |  |
 | every | `avg_int_result` | choose | `DECLARED_TYPE` | `FP64` | shim `int_avg_decimal` (expression) | proof | proved `Shim.avg_trunc`; [spark-avg-int](../engines/spark/facts/spark-avg-int.json) |

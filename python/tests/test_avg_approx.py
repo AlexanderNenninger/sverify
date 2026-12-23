@@ -151,6 +151,23 @@ def test_a_key_with_an_untainted_subset_stays_proved(cols):
         assert report.ensures[0].reason == "profile_open"
 
 
+def test_a_key_that_a_row_cap_proves_stays_proved_beside_the_mean():
+    """The deduplication's key holds by the cap on the rows (#5299), and reads no column
+    the mean taints: C-key derives the keys as the report does."""
+    number = "CAST(row_number() OVER (PARTITION BY k ORDER BY x) AS INT)"
+    first = f"SELECT k FROM (SELECT k, {number} AS r FROM t) WHERE r = 1"
+    report = sv.verify(
+        f"SELECT a.k, g.m FROM ({first}) a CROSS JOIN (SELECT AVG(x) AS m FROM t) g",
+        tables=T,
+        requires=REQUIRES,
+        ensures=[sv.unique("k")],
+        semantics="duckdb",
+        on_inferred="warn",
+    )
+    assert report.ensures[0].proved, report.ensures[0].reason
+    assert report.verdict == sv.Verdict.PROVED, [i.expr for i in report.errors]
+
+
 def test_a_key_on_the_mean_alone_is_refused():
     report = sv.verify(
         f"SELECT DISTINCT m FROM ({GROUPED})",

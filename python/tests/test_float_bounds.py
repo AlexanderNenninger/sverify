@@ -161,7 +161,14 @@ def test_rows_cite_theorems_float_bounds_has() -> None:
     cited = core[core.index("def floatBoundsTheorems") :].split("\n\n")[0]
     checked = "".join(
         (root / "float-bounds" / "FloatBounds" / f).read_text().split("run_cmd do")[1]
-        for f in ("Epsilon.lean", "ChanCorr.lean", "SchubertGertz.lean", "CorrSG.lean")
+        for f in (
+            "Epsilon.lean",
+            "ChanCorr.lean",
+            "SchubertGertz.lean",
+            "CorrSG.lean",
+            "SparkStats.lean",
+            "SparkCov.lean",
+        )
     )
     assert set(names.findall(cited)) == set(names.findall(checked)) != set()
 
@@ -424,10 +431,11 @@ def test_statistics_have_proved_bounds_but_corr() -> None:
     """D30: an engine's `VAR`, `STDDEV` or `COVAR` is within `statEps` of the
     reference's correctly rounded value (`epsilon_var_cr`,
     `epsilon_stddev_cr`, `epsilon_cov_cr`),
-    proved on the engines whose algorithm a theorem covers (DuckDB's `VAR_*`
-    by `core_var_chan`, Polars's `VAR_*` and `STDDEV_*` by
-    `core_var_polars`, its `COVAR_*` by `core_cov_polars`). `CORR` has no bound: a
-    stated tolerance on it is refused, naming #918."""
+    proved on the engines whose algorithm a theorem covers (DuckDB's by
+    `core_var_chan` and `core_cov_chan`, Polars's `VAR_*` and `STDDEV_*` by
+    `core_var_polars`, its `COVAR_*` by `core_cov_polars`, Spark's by
+    `core_var_spark` and `core_cov_spark`). `CORR` has no bound: a stated tolerance on it is
+    refused, naming #918."""
     con = sv.connect()
     con.put(
         "t", pa.table({"k": [1, 1, 2, 2], "x": [1.0, 2.0, 3.0, 5.0], "y": [2.0, 1.0, 0.5, 4.0]})
@@ -449,11 +457,8 @@ def test_statistics_have_proved_bounds_but_corr() -> None:
 
     for col in ("v", "s", "c"):
         assert proved._epsilon[col]["bounds"]["abs"]["value"] > 0
-    # DuckDB's `COVAR_*` and all of Spark's statistics are tested, not proved: the proofs
-    # are about another step than the engine's (ruling 522, #5236 and #5240).
-    for col in ("v", "s"):
-        assert proved_on(engines, col) == ["duckdb", "polars"]
-    assert proved_on(engines, "c") == ["polars"]
+    for col in ("v", "s", "c"):
+        assert proved_on(engines, col) == ["duckdb", "polars", "spark"]
     corr = sv.verify(t.group_by("k").aggregate(c=t.x.corr(t.y)), requires=req)
     assert corr._epsilon is not None and corr._epsilon["c"]["unbounded"]
     assert "#918" in corr._epsilon["c"]["why"]

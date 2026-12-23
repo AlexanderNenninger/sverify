@@ -261,22 +261,20 @@ def Profile.spark.obs : ObsTable := [
   -- the plan's bound of each other (ruling 291).
   (none, "window_sum_algo", ({ ObsRow.approxWithin "plan" ["spark-window-agg"] with
     rerun := some { floats := .within "plan" } }).tracking 2544),
-  -- Spark's statistics are tested, not proved (ruling 522, amendment A, #5240).
-  -- The update matched on one thread, but `VAR_*` runs `m2 += delta * (delta - deltaN)`, not
-  -- the step of `core_var_chan` (28 of 300 groups match it, 300 of 300 Spark's own form), and the
-  -- merge of partitions, `ck.l + ck.r + dx * dyN * n1 * n2`, is not `StdModel.chan` with a
-  -- lemma that it meets the merge spec.
-  (none, "stat_algo", ({ ObsRow.approxWithin "plan" ["spark-var-stddev", "spark-covar", "spark-covar-zero-sign", "spark-corr"] with
-    evidence := (Evidence.ofIds ["spark-var-stddev", "spark-covar", "spark-covar-zero-sign", "spark-corr"]).tracking 5240,
-    rerun := some { floats := .within "plan" } })),
+  -- This row holds for `COVAR_*` and `CORR` (`agg.stat`): `float-bounds` proves them for Spark's
+  -- own merge (`core_cov_spark`, `core_corr_spark`, #5240), nested at most 59 deep. Over any tree
+  -- `COVAR_*`'s tolerance would be wrong, and Spark nests at most 7 (spark-stat-merge-depth,
+  -- ruling 523).
+  (none, "stat_algo", ({ ObsRow.approxWithin "plan" ["spark-covar", "spark-covar-zero-sign", "spark-corr", "spark-stat-merge-depth"] with
+    rerun := some { floats := .within "plan" },
+    note := "Welford's update and Spark's merge of partitions, `ck.l + ck.r + dx * dyN * n1 * n2`. The theorem covers merges nested at most 59 deep, and Spark nests them at most 7 deep (spark-stat-merge-depth)." }).proved
+    "FloatBounds.StdModel.core_cov_spark"),
   -- `var_pop` and `stddev_pop` of one NaN are NaN (spark-var-pop-one-nan): Spark's
   -- variance needs no NaN guard, where DuckDB's does (DD-3). The SQL writer reads
   -- this row (`Dialect.var_nan`): without a shim, it writes Spark's own `VAR_*`.
   (some "agg.var", "stat_algo", ({ ObsRow.approxWithin "plan" ["spark-var-stddev", "spark-var-pop-one-nan"] with
-    evidence := (Evidence.ofIds ["spark-var-stddev", "spark-var-pop-one-nan"]).tracking 5240,
     rerun := some { floats := .within "plan" },
-    note := "Welford's update with a merge of partitions, in Spark's own form of the step (`delta * (delta - deltaN)`), is not the step `StatProps` is proved for (#5240); a NaN among the values gives NaN, one NaN included (spark-var-pop-one-nan), so the written plan carries no NaN guard; an infinity raises first (#257)." }
-  )),
+    note := "Welford's update and the merge of partitions, each in Spark's own form (`delta * (delta - deltaN)`, `delta * deltaN * n1 * n2`), over any tree of merges; a NaN among the values gives NaN, one NaN included (spark-var-pop-one-nan), so the written plan carries no NaN guard; an infinity raises first (#257)." }).proved "FloatBounds.StdModel.core_var_spark"),
   -- `lo + (hi - lo) · w`, as Polars's: NaN with a `-∞` lower neighbour, `+∞` where `hi - lo` overflows (spark-quantile).
   (none, "quantile_interp", ObsRow.quantGuard "Spark's" "spark-quantile"),
   (none, "decimal_rescale", (ObsRow.native ["spark-decimal-arith", "spark-decimal-compare-scale"]).tracking 2544),
@@ -308,7 +306,7 @@ def Profile.spark.reruns : RerunTable := [
   rerunExactOn (some "time.arith") "time_interval_months" ["spark-time-type"],
   rerunExactOn (some "agg.var") "distribution" ["spark-var-stddev"],
   rerunExactOn (some "agg.var") "stat_degenerate" ["spark-var-stddev"],
-  rerunExactOn (some "agg.stat") "stat_degenerate" ["spark-corr"],
+  rerunExactOn (some "agg.stat") "stat_degenerate" ["spark-corr", "spark-corr-underflow"],
   rerunExactOn (some "fp.floor") "float_to_int" ["spark-floor-ceil-bigint"],
   rerunExactOn (some "fp.round") "float_to_int" ["spark-float-round-floor", "spark-cast-double-to-int"],
   -- `<<` and `>>` take the count modulo 64 (spark-int-shift): the lowering's

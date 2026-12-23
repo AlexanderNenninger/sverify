@@ -130,6 +130,26 @@ _UNREAD_AGGREGATES = {
 }
 
 
+def has_pipe(tokens: Sequence[Any]) -> bool:
+    """Whether a query's SQLGlot tokens use pipe syntax (`|>`)."""
+    from sqlglot.tokens import TokenType
+
+    return any(t.token_type == TokenType.PIPE_GT for t in tokens)
+
+
+def _check_pipe(s: Surface, tokens: Sequence[Any]) -> None:
+    """Refuse pipe syntax, `FROM t |> LIMIT 1 |> WHERE x > 1`: SQLGlot folds its
+    steps into one SELECT, which filters before the limit, and reads an ordinal
+    of `|> AGGREGATE … GROUP BY 1` as the constant (docs/upstream/bugs/SG-19.json)."""
+    if has_pipe(tokens):
+        raise SqlUnsupported(
+            f"pipe syntax (|>) is not read in {s.title} SQL",
+            hint="write each step as a CTE: WITH a AS (SELECT …), b AS (SELECT … FROM a)",
+            issue=s.issue,
+            construct="PIPE SYNTAX",
+        )
+
+
 def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperation:
     """`query` parsed in the dialect being read (`reading`), at SQLGlot's
     strict error level, with every name resolved (`qualify`) against the
@@ -146,6 +166,7 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
     # Tokenized once, for every check and the shorthand (it was four times).
     tokens = _tokens(query)
     if tokens is not None:
+        _check_pipe(s, tokens)
         for check in s.checks:
             check(query, tokens)
     expanded = expand_table_shorthand(query, tokens)
