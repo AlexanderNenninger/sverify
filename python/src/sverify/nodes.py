@@ -999,10 +999,11 @@ def _check_split(view: IncrementalView, sink: Sink, stored: Stored, why: str) ->
     raise SinkKept(
         f"{view.name}: the sink {stored.location} holds {missing.num_rows} row(s) that the node's "
         f"result doesn't have (`rows` of this error has some), and {why}, where the node now "
-        f"reads {', '.join(sorted(view.versions))}. Nothing was written. Either the sink has the "
-        "only copy of them, such as final time buckets whose rows the source has deleted; or the "
-        "data or the node changed since. Write this node to a new sink and keep the old one as "
-        "the record",
+        f"reads {', '.join(sorted(view.versions))}. Nothing was written: the old table may hold "
+        "rows that the source no longer has, such as final time buckets. (Data that arrived since "
+        "changes rows too.) Write this node to a new sink and keep the old one as the record. Or, "
+        "to go on at the same place, move the old table away and refresh again; delete it only "
+        "once you have compared the two, as its history goes with it",
         missing.slice(0, ROWS_SHOWN),
     )
 

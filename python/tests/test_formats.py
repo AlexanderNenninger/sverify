@@ -706,7 +706,7 @@ def test_a_split_node_does_not_replace_rows_only_its_sink_has(version, name, tmp
     stored row comes back, as for `by_hour`, whose source lost nothing."""
     formats = pytest.importorskip("sverify_dev.formats")
     from sverify._retention import SinkKept
-    from sverify.io import DeltaSink
+    from sverify.io import DeltaSink, DeltaSource
 
     nodes = {**formats.RESTART, **formats.PLAIN, "stopped": formats.by_hour_bare}
     folder, _job, stored = _restart(version, name, tmp_path, name="hourly")
@@ -718,11 +718,18 @@ def test_a_split_node_does_not_replace_rows_only_its_sink_has(version, name, tmp
         assert stored()[0] == before[0]
         return
     for _i in range(2):
-        with pytest.raises(SinkKept, match="the sink has the only copy") as e:
+        with pytest.raises(SinkKept, match="may hold rows that the source no longer has") as e:
             node.refresh()
         assert "Write this node to a new sink" in str(e.value)
         assert e.value.rows is not None and e.value.rows.num_rows
         assert stored() == before
+    # The way on at the same place: the old table is moved, and stays readable.
+    (folder / "stored").rename(folder / "stored_0_11")
+    write = _entry(node).write
+    assert write is not None and write.mode == "created"
+    old = DeltaSource(str(folder / "stored_0_11"))
+    assert sorted(map(str, old.snapshot().table.to_pylist())) == before[0]
+    assert set(stored()[0]) != set(before[0])
 
 
 @pytest.mark.parametrize("version", RESTARTS)
@@ -741,7 +748,7 @@ def test_a_split_node_keeps_what_its_query_forgot(version, tmp_path):
     before = stored()
     inner = formats.ids(formats.query([3, 4])).write(DeltaSink(str(folder / "inner")))
     node = sv.transform()(lambda i: i.filter(i.id > 0))(inner)
-    with pytest.raises(ValueError, match="the sink has the only copy"):
+    with pytest.raises(ValueError, match="may hold rows that the source no longer has"):
         node.write(DeltaSink(str(folder / "stored"))).refresh()
     assert stored() == before and 1 in before
 
