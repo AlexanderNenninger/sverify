@@ -148,11 +148,13 @@ def test_a_domain_held_by_a_step_without_a_theorem_is_tested(engine):
 
     def because(name):
         query, requires, _want = KEPT[name]
-        report = sv.verify(query, requires={"t": requires})
-        return (routes.verdict(report, engine) or {})["tested_because"]
+        report = sv.verify(query, requires={"t": requires}, ensures=["v IS NOT NULL"])
+        found = (routes.verdict(report, engine) or {})["tested_because"]
+        return "domain_by_rule" in found, engine in report.ensures[0].robust_on
 
-    assert "domain_by_rule" not in because("norm")
-    assert "domain_by_rule" in because("sum over count")
+    # Whether the route is tested for it, and whether the postcondition is claimed by proof.
+    assert because("norm") == (False, True)
+    assert because("sum over count") == (True, False)
 
 
 #: The least positive double, a subnormal, and the least normal one.
