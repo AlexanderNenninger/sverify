@@ -33,7 +33,7 @@ import ibis
 import pyarrow as pa
 import sqlglot as sg
 
-from sverify_dev import slt
+from sverify_dev import replay_ledger, slt
 
 #: The suites of #229's benchmark queries.
 BENCHMARKS = ("tpch", "tpcds", "ssb", "clickbench", "job", "h2o")
@@ -183,6 +183,7 @@ def score(suites: Sequence[str] = BENCHMARKS) -> dict[str, Check]:
 
 
 def main(argv: Sequence[str] | None = None) -> None:
+    replay_ledger.pin_utc()
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("suites", nargs="*", default=list(BENCHMARKS))
     parser.add_argument("-v", "--verbose", action="store_true", help="each query's result")

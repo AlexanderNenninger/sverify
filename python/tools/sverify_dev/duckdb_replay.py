@@ -17,6 +17,8 @@ disagreement: a query the ledger has refused (or does not have) that is now
 lifted and disagrees. Changes for the better are printed and do not fail: the
 ledgers are refreshed by the full replay (`python -m sverify_dev.slt`), and
 the benchmarks' baseline with `--write`.
+The ledgers are recorded in UTC, so every replay pins the zone to UTC
+(`replay_ledger.pin_utc`), whatever the machine's.
 
 It replays every file the ledgers decided a query of (about 1,000 of DuckDB's
 4,800; `--files n` takes the `n` whose names hash lowest), with tables
@@ -231,6 +233,7 @@ def check_replay(files: int, jobs: int, spec: str | None = None) -> tuple[list[s
 
 
 def main(argv: Sequence[str] | None = None) -> None:
+    replay_ledger.pin_utc()
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument(
         "--files", type=int, default=0, help="replay only this many files (default: all decided)"

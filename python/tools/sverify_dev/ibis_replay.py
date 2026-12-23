@@ -371,6 +371,7 @@ SUITE = replay_ledger.Suite(
 
 
 def main(argv: list[str] | None = None) -> int:
+    replay_ledger.pin_utc()
     return SUITE.main(argv, (__doc__ or "").splitlines()[0])
 
 

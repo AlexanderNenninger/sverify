@@ -1175,6 +1175,7 @@ def golden_files(root: Path) -> list[str]:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    replay_ledger.pin_utc()
     ap = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     ap.add_argument("files", nargs="*", help="golden files under results/, without .sql.out")
     ap.add_argument("--write", action="store_true", help="rewrite the ledgers and the summary")
