@@ -27,7 +27,7 @@ import pyarrow as pa
 import pyarrow.compute as pc
 
 from sverify._pipe import Pipeable
-from sverify._weighted import ChangeLog, split, weighted
+from sverify._weighted import ChangeLog, split, weighted, weightless
 from sverify.engine import plain_schema
 from sverify.incremental import (
     Snapshot,
@@ -533,7 +533,7 @@ class Source(Pipeable, ABC):
             elif not st.table.num_rows:
                 # A snapshot over an empty table is all new. A node's schema may be read from
                 # it before any engine is named, so it asks for none (#5003).
-                inserts, deletes = rows, empty
+                inserts, deletes = weightless(rows), empty
             else:
                 inserts, deletes = split(snapshot_diff(st.table, rows))
             table = rows
