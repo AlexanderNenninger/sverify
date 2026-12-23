@@ -150,6 +150,16 @@ def _check_pipe(s: Surface, tokens: Sequence[Any]) -> None:
 _SUBQUERY_ARGS = frozenset({"this", "alias", "joins", "pivots", "sample", "with_"})
 
 
+def _named(around: sge.Expr | None) -> bool:
+    """Whether the parentheses `around` a join, or a pair around those, have an
+    alias. Then the lift reads the join, else only its first side (#5350)."""
+    while isinstance(around, sge.Subquery):
+        if around.alias:
+            return True
+        around = around.parent
+    return False
+
+
 def _check_dropped(tree: sge.Expr) -> None:
     """Refuse the parts of a query SQLGlot keeps where the lift doesn't look, so
     that it would read the query without them (#5329): a clause after a query in
@@ -164,6 +174,13 @@ def _check_dropped(tree: sge.Expr) -> None:
             source = isinstance(node.parent, sge.From | sge.Join)
             lost = bool(node.args.get("joins")) or not all(p.args.get("unpivot") for p in pivots)
             unread = lost and not source
+            if node.args.get("joins") and not _named(node.parent):
+                raise SqlUnsupported(
+                    "a join in parentheses that starts with a query and has no alias is not "
+                    "supported yet",
+                    hint="give the parentheses an alias: (… JOIN …) AS s",
+                    construct="JOIN",
+                )
             for arg, value in node.args.items():
                 if value and (arg not in _SUBQUERY_ARGS or (arg == "pivots" and unread)):
                     clause = {"order": "ORDER BY", "pivots": "PIVOT"}.get(
@@ -184,8 +201,9 @@ def _check_dropped(tree: sge.Expr) -> None:
             raise SqlUnsupported(
                 f"{_shown(node)} is not supported yet; it doesn't count every row, as "
                 "count(*) does",
-                hint="name the columns: count(CASE WHEN a IS NOT NULL AND … THEN 1 END), or "
-                "count(DISTINCT a)",
+                hint="count the rows of SELECT DISTINCT a, … WHERE a IS NOT NULL AND …, in a CTE"
+                if distinct
+                else "name the columns: count(CASE WHEN a IS NOT NULL AND … THEN 1 END)",
                 construct=_category(node),
             )
 
