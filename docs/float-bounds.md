@@ -535,8 +535,9 @@ the core's codes with no trusted link. `NativeLink` remains the link for
 Lean's `Float`.
 
 [`FloatBridge/Nearest.lean`](../float-bounds/FloatBridge/Nearest.lean) proves that the
-model also meets `Grid`, `Mono` and `Nearest`, what the theorems here ask beyond the
-standard model. So these hypotheses can hold together.
+model also meets `Grid`, `Mono`, `ExactInts` and `Nearest`, what the theorems here ask
+beyond the standard model. So these hypotheses can hold together
+([the list](proofs.md#float-bounds)).
 
 `float-bounds/FloatBridge/Sums.lean` carries the model to the core's sums. A
 `FloatSums` sum (`ANY`, `PAIRWISE`, `SEQUENTIAL`) of finite doubles is a

@@ -1,11 +1,12 @@
 import FloatBridge.Codes
+import FloatBounds.IntExact
 import FloatBounds.MeanSize
 
 /-!
 # The core's rounding goes to nearest (#5230, ruling 532)
 
 `FloatBridge.model` meets what the theorems of `float-bounds` ask beyond the standard model:
-`StdModel.Grid`, `StdModel.Mono` and `StdModel.Nearest`. So these hypotheses can hold together, and
+`StdModel.Grid`, `StdModel.Mono`, `StdModel.ExactInts` and `StdModel.Nearest` (#5364). So these hypotheses can hold together, and
 what they give, such as the size of a mean (`StdModel.FitSum.mean_size`), holds of the core's
 codes with no trusted link.
 
@@ -116,6 +117,36 @@ theorem model_grid : model.Grid where
       rw [Nat.cast_natAbs, Nat.cast_natAbs, Int.cast_abs, Int.cast_abs, Int.cast_sub] at this
       rw [show (2 : ℝ) ^ 53 = 9007199254740992 by norm_num]; exact this
     rw [u_val]; linarith
+
+theorem onUnits_int {k : Int} {s : Nat} (hk : k.natAbs ≤ 2 ^ 53) (hs : 53 + s ≤ 2097) :
+    onUnits (k * 2 ^ s) = k * 2 ^ s := by
+  have hp : 0 < 2 ^ s := Nat.two_pow_pos _
+  have ha : (k * 2 ^ s : Int).natAbs = k.natAbs * 2 ^ s := by
+    rw [Int.natAbs_mul, Int.natAbs_pow]; rfl
+  have hm : (k * 2 ^ s : Int).natAbs ≤ maxMag := by
+    rw [ha]
+    refine le_trans ?_ (pow_le_maxMag hs)
+    rw [pow_add]; exact Nat.mul_le_mul_right _ hk
+  have hr : roundMagDiv (k.natAbs * 2 ^ s) 1 = k.natAbs * 2 ^ s := by
+    rcases Nat.lt_or_eq_of_le hk with h | h
+    · exact roundMagDiv_exact h
+    · rw [h, ← pow_add, ← Nat.one_mul (2 ^ (53 + s))]
+      exact roundMagDiv_exact (by norm_num)
+  simp only [onUnits, hm, ↓reduceIte]
+  rw [scaled_ofExact hm, ha, hr, ← ha]
+  split <;> omega
+
+set_option exponentiation.threshold 2200 in
+/-- The core's rounding leaves integers up to `2⁵³` in magnitude as they are. -/
+theorem model_exactInts : model.ExactInts where
+  int k hk := by
+    have hk' : k.natAbs ≤ 2 ^ 53 := by
+      rw [← Int.cast_abs, Int.abs_eq_natAbs] at hk
+      exact_mod_cast hk
+    have e : (k : ℝ) = ((k * 2 ^ 1074 : Int) : ℝ) / 2 ^ 1074 := by
+      rw [Int.cast_mul, Int.cast_pow, Int.cast_ofNat, mul_div_cancel_right₀ _ two_pow_pos'.ne']
+    change fl _ = _
+    rw [e, fl_units, onUnits_int hk' (by norm_num)]
 
 /-- **The core's rounding goes to the nearest double.** -/
 theorem model_nearest : model.Nearest where

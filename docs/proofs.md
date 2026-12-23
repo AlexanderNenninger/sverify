@@ -585,7 +585,7 @@ core trusts about doubles ([float error bounds](float-bounds.md)).
 | `Moments.lean` | Exact moments and the scale of the variance bounds |
 | `Variance.lean` | Variance, covariance and correlation bounds for any algorithm |
 | `FloatBridge/Codes.lean` | The bridge to the core (#1196): the core's rounding (`FloatCode.ofExact` after the nearest multiple of `2⁻¹⁰⁷⁴`) is a `StdModel` (`FloatBridge.model`), and on multiples of `2⁻¹⁰⁷⁴` it is `ofExact` (`model_fl_grid`) |
-| `FloatBridge/Nearest.lean` | The core's rounding goes to the nearest double, is monotone and stays on the multiples of `2⁻¹⁰⁷⁴` (`model_nearest`, `model_mono`, `model_grid`), so `FitSum.mean_size` holds of it (`mean_size`) |
+| `FloatBridge/Nearest.lean` | The core's rounding goes to the nearest double, is monotone and stays on the multiples of `2⁻¹⁰⁷⁴` (`model_nearest`, `model_mono`, `model_grid`) and leaves small integers alone (`model_exactInts`), so `FitSum.mean_size` holds of it (`mean_size`) |
 | `FloatBridge/Sums.lean` | The core's summation orders over the bridge (#1196): a `FloatSums` sum of finite doubles is finite and a `StdModel.TreeSum` of their values (`FloatSums.treeSum`), so it meets the core's `SumBound` (`FloatSums.sumBound`); a sum within `γₙ · Σ(|xᵢ| + 2⁻¹⁰²²)` over the reals meets `SumBoundRaw` (`sumBoundRaw_of_near`) |
 | `FloatBridge/Orders.lean` | The shapeless orders over the bridge (#1196, ruling 268): Kahan's sum on codes is `Rnd.kahan` step by step (`kahan_model`) and meets `SumOrder` under `COMPENSATED` (`KahanSums.sumOrder`); a sum with constant runs is a `StdModel.TreeSum` (`FloatSumsK.treeSum`) and meets it under `SCALED_CONSTANT` (`FloatSumsK.sumOrder`), for doubles' codes (`FloatCode.Dbl`) |
 | `Textbook.lean` | The textbook one-pass algorithm |
@@ -601,6 +601,19 @@ core trusts about doubles ([float error bounds](float-bounds.md)).
 | `SparkCov.lean` | Spark's `COVAR_*` and `CORR`: its merge keeps the covariance invariant for runs of at most 59 nested stages, the means' subnormal losses kept apart from the rest of the error (`sCov_merge`, `SCRun.inv`, `SCov.near`); the bounds and constants are DuckDB's (`core_cov_spark`, `core_corr_spark`, `epsilon_cov_spark`, #5240, ruling 523) |
 | `Chan.lean`, `ChanCorr.lean` | DuckDB's `VAR_*`, `STDDEV_*` and `CORR` meet `StatProps`; an engine's `VAR_*`, `STDDEV_*` and `COVAR_*` are within `statEps` of the reference's (`epsilon_var_cr`, `epsilon_stddev_cr`, `epsilon_cov_cr`) |
 | `CoreStats.lean`, `CoreKappa.lean` | The statistical properties of `StatProps.lean`, proved over the reals; trusted facts before D30 |
+
+What the theorems assume of the rounding, and the instance that meets it: one model, the
+core's own rounding (`FloatBridge.model`), meets them all, so they can hold together.
+
+| Hypothesis | What it says | Instance |
+|---|---|---|
+| `StdModel` | A rounded value is within `u · (abs z + tiny)` of the exact one, keeps its sign, and rounds to itself | `FloatBridge.model` |
+| `StdModel.Grid` | Rounded values are multiples of `2⁻¹⁰⁷⁴`, and such a multiple rounds with a relative error | `FloatBridge.model_grid` |
+| `StdModel.Mono` | Rounding is monotone | `FloatBridge.model_mono` |
+| `StdModel.ExactInts` | Integers up to `2⁵³` in magnitude round to themselves | `FloatBridge.model_exactInts` |
+| `StdModel.Nearest` | No double is nearer to an exact sum than the rounded one | `FloatBridge.model_nearest` |
+
+`NativeLink` is trusted and has no instance: it speaks of Lean's compiled `Float`.
 
 ## Generated modules
 

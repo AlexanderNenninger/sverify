@@ -719,7 +719,7 @@ Sverify's words claim no more than these theorems give
   ulp.
   Some theorems ask more of the rounding than the standard model does: multiples of
   `2⁻¹⁰⁷⁴` round relatively (`Grid`), rounding is monotone (`Mono`), and it goes to the
-  nearest double (`Nearest`). The core's own rounding is proved to meet all three
+  nearest double (`Nearest`). The core's own rounding is proved to meet them
   (`FloatBridge/Nearest.lean`). That an engine's does rests on its facts:
   `duckdb-float-ieee`, `polars-fp-ieee` and `spark-double-arith`.
 - The models of the engines' own functions, and that each engine matches
