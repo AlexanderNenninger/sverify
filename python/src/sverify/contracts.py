@@ -3430,11 +3430,14 @@ def provenance(table: ir.Table) -> Provenance | None:
     return _lookup(table.op())
 
 
-def _computed_inputs(root: Node) -> list[Provenance]:
-    """The contract behind each contracted result that `root` computes from.
-    One read from a table (a stored node, a view) is data, whatever chose it."""
-    found = root.find(lambda n: n is not root and not isinstance(n, ops.PhysicalTable))
-    return [prov for op in found if (prov := _lookup(op)) is not None]
+def _fused(prov: Provenance) -> list[Provenance]:
+    """`prov` and every contract its expression computes from, transitively
+    (`Provenance.upstream`). A result read from a table (a stored node, a
+    view) is data, whatever chose it."""
+    chain = [prov]
+    for p in chain:
+        chain += [u for u in p.upstream if all(u is not c for c in chain)]
+    return chain
 
 
 def _is_base(op: Node) -> bool:
@@ -3639,7 +3642,7 @@ def view_contract(expr: ir.Table, engine: str = "any engine") -> ViewContract:
         # (`_with_upstream_choices`), its engine's open options of its own body.
         deterministic=prov is not None
         and prov.report.deterministic
-        and not any(p.report._own_open for p in (prov, *_computed_inputs(expr.op()))),
+        and not any(p.report._own_open for p in _fused(prov)),
         rows=prov.report._rows if prov else "multiset",
         check_engine=prov.transform.check_engine if prov else None,
     )
@@ -4362,8 +4365,17 @@ def _with_upstream_choices(report: Report, result: ir.Table) -> Report:
     """`report`, proved over placeholders for its contracted inputs, with the
     choices those inputs leave open (#4474). A placeholder is one fixed
     table, so the body's proof says nothing of a `LIMIT` over ties upstream:
-    the result is determined only where every contracted input is."""
-    open_ = [p.report for p in _computed_inputs(result.op()) if not p.report._exact]
+    the result is determined only where every contracted input is. An input
+    read from a table (a stored node, a view) is data, whatever chose it."""
+    root = result.op()
+    open_ = [
+        prov.report
+        for op in root.find(lambda n: _lookup(n) is not None)
+        if op is not root
+        and not isinstance(op, ops.PhysicalTable)
+        and (prov := _lookup(op)) is not None
+        and not prov.report._exact
+    ]
     if not open_:
         return report
     return replace(

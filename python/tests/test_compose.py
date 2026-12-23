@@ -419,3 +419,9 @@ def test_a_projection_over_an_engines_open_option_is_not_determined(semantics, s
     result = ids(smallest(ibis.memtable(pa.table({"id": [1, 2], "x": [0.5, 1.5]}))))
     assert ids.report is not None and ids.report.deterministic and not ids.report._own_open
     assert view_contract(result).deterministic is same
+    # The same through nodes, whose view the store reads.
+    from sverify.io import StaticSource
+
+    rows = pa.table({"id": [1, 2], "x": [0.5, 1.5]})
+    node = StaticSource(rows, name="t").pipe(smallest).pipe(ids)
+    assert view_contract(node._query()._expr).deterministic is same
