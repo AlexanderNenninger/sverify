@@ -112,15 +112,15 @@ rejects the parts are NULL and raise nothing, and on a row it keeps they are wha
 def Expr.mask (c e : Expr) : Expr := .ifThen c e (.lit .null)
 
 /-- `e` with the masks by `c` in it taken off: what it is where `c` is true. -/
-def Expr.dropMask (c : Expr) : Expr → Expr
-  | .lit v => .lit v
-  | .field i => .field i
-  | .un f a => .un f (a.dropMask c)
-  | .bin f a b => .bin f (a.dropMask c) (b.dropMask c)
-  | .ifThen c' t e =>
+def Expr.dropMask : Expr → Expr → Expr
+  | .lit v, _ => .lit v
+  | .field i, _ => .field i
+  | .un f a, c => .un f (a.dropMask c)
+  | .bin f a b, c => .bin f (a.dropMask c) (b.dropMask c)
+  | .ifThen c' t e, c =>
     if c' = c ∧ e = .lit .null then t.dropMask c
     else .ifThen (c'.dropMask c) (t.dropMask c) (e.dropMask c)
-  | .hof f l b => .hof f (l.dropMask c) b
+  | .hof f l b, c => .hof f (l.dropMask c) b
 
 /-- A masked expression without the same mask inside; another as it is. -/
 def Expr.flattenMask : Expr → Expr
@@ -170,7 +170,7 @@ theorem Expr.flattenMask_evalI {I : Impl} {row : Row} (e : Expr) :
   · rename_i c x
     by_cases h : (c.eval row I).isTrue = true
     · simp only [mask, eval, h, ↓reduceIte, dropMask_evalI h]
-    · simp only [mask, eval, h, ↓reduceIte]
+    · simp only [mask, eval, h, Bool.false_eq_true, ↓reduceIte]
   · rfl
 
 omit [Boxes.Ambient] in
@@ -185,7 +185,7 @@ theorem Expr.flattenMask_evalP {p : Profile} {row : Row} (e : Expr) :
     | ok v =>
       by_cases h : v.isTrue = true
       · simp only [mask, evalP, hc, Outcome.ok_bind, h, ↓reduceIte, dropMask_evalP hc h]
-      · simp only [mask, evalP, hc, Outcome.ok_bind, h, ↓reduceIte]
+      · simp only [mask, evalP, hc, Outcome.ok_bind, h, Bool.false_eq_true, ↓reduceIte]
   · rfl
 
 /-- A masked expression raises where the mask does, or where it holds and the expression does. -/
@@ -368,17 +368,22 @@ def Expr.bindIn (masked : Bool) (ss : List Expr) (base : Nat) (e : Expr) : Expr 
     .mask (c.bindTo ss base) (x.bindTo (ss.map (Expr.partUnder c)) base)
   | _, e => e.bindTo ss base
 
+/-- What one step binds in `es`: the arguments their functions copy, the repeated terms and,
+with `masked`, for the arguments of measures (`Rel.pullArgs`), the parts of masked expressions.
+Those wait until no repeated term is left: a long mask becomes a column before its parts are
+written with it. -/
+def Rel.bindTerms (masked : Bool) (es : List Expr) : List Expr :=
+  let repeated := Expr.repeated (if masked then es.map Expr.maskOnly else es)
+  let parts := if masked && repeated.isEmpty then es.flatMap Expr.partsToBind else []
+  (es.flatMap Expr.toBind ++ repeated ++ parts).eraseDups
+
 /-- One step of the pass on a projection of `es` over rows of `n` columns:
 the arguments to bind, `ss`, and the expressions reading them as columns
 `n`, `n + 1`, …, if the step checks out: substituting `ss` back gives `es` up to a mask
 within the same mask, and every expression of `ss` is one some expression of `es` always
-evaluates, or a part of one under its mask. With `masked`, for the arguments of measures
-(`Rel.pullArgs`), it also binds the parts of masked expressions, once no repeated term is
-left: a long mask becomes a column before its parts are written with it. -/
+evaluates, or a part of one under its mask. -/
 def Rel.bindStep (masked : Bool) (n : Nat) (es : List Expr) : Option (List Expr × List Expr) :=
-  let repeated := Expr.repeated (if masked then es.map Expr.maskOnly else es)
-  let parts := if masked && repeated.isEmpty then es.flatMap Expr.partsToBind else []
-  let ss := (es.flatMap Expr.toBind ++ repeated ++ parts).eraseDups
+  let ss := Rel.bindTerms masked es
   if ss.isEmpty then none else
   let es' := es.map (·.bindIn masked ss n)
   if es'.map (fun e => (e.subst (bindSubst n ss)).flattenMask) == es.map Expr.flattenMask &&
@@ -833,7 +838,11 @@ theorem pullMeasures_pulled {I : Impl} {n : Nat} {rows : Relation}
 theorem Measure.kept_eq_filter (m : Measure) (rows : Relation) (I : Impl) :
     m.kept rows I =
       rows.filter fun row => (m.filter.map (·.eval row I)).all (·.isTrue) := by
-  cases h : m.filter <;> simp [Measure.kept, h]
+  cases h : m.filter with
+  | none =>
+    simp only [Measure.kept, h, Option.map_none, Option.all_none]
+    exact (List.filter_eq_self.mpr fun _ _ => rfl).symm
+  | some c => simp [Measure.kept, h]
 
 /-- A pulled measure computes the measure's value on rows `g` extends. -/
 theorem PulledFrom.evalI {I : Impl} {g : Row → Row} {rows : Relation} {m' m : Measure}
@@ -1014,7 +1023,7 @@ theorem Rel.raises_pullArgs {p : Profile} {cat : Catalog} {n fuel : Nat} {r : Re
             rcases he with h | ⟨rfl, hk⟩
             · rw [hf] at h
               cases h
-              exact .inl ⟨c, hmem _ (by simp [Measure.pulled, hf]), hr'⟩
+              exact .inl ⟨e, hmem _ (by simp [Measure.pulled, hf]), hr'⟩
             · exact .inl ⟨.mask c m.arg, hmem _ (by simp [Measure.pulled, hf]),
                 Expr.raisesOn_mask.mpr (.inr ⟨hk c hf, hr'⟩)⟩
     constructor
@@ -1225,7 +1234,8 @@ theorem Expr.refsLt_bindIn {masked : Bool} {ss : List Expr} {base : Nat} (e : Ex
     (h : e.refsLt base) : (e.bindIn masked ss base).refsLt (base + ss.length) := by
   unfold bindIn
   split
-  · have hx := refsLt_bindTo (ss := ss.map (Expr.partUnder _)) _ true h.2.1
+  · rename_i c x
+    have hx := refsLt_bindTo (ss := ss.map (Expr.partUnder c)) x true h.2.1
     rw [List.length_map] at hx
     exact ⟨refsLt_bindTo _ true h.1, hx, trivial⟩
   · exact refsLt_bindTo e true h
@@ -1321,7 +1331,7 @@ theorem Rel.WF_pullArgs {cat : Catalog} {n fuel : Nat} {r : Rel} {gs : List Expr
     (Rel.pullArgs n fuel r gs ms).WF cat := by
   unfold pullArgs
   split
-  · have hb := WF_bindProject fuel (es := pulledArgs ms) hr h fun e he => by
+  · have hb := WF_bindProject (masked := true) fuel (es := pulledArgs ms) hr h fun e he => by
       obtain ⟨m, hm, he⟩ := List.mem_flatMap.mp he
       cases hf : m.filter with
       | none =>
