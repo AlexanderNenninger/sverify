@@ -19,13 +19,14 @@
     "`FROM (SELECT …) s` gives the rows of its query, duplicates kept, as a CTE of the same query does (spark-exec-cte-inlined). The alias is optional, and only the alias qualifies its columns. ORDER BY with LIMIT inside picks the rows; ORDER BY alone orders nothing outside.",
     "A column list `s(x, y)` renames every column. One of another length raises ASSIGNMENT_ARITY_MISMATCH at analysis, for a derived table and for a CTE.",
     "A table name inside reads a CTE of that name in scope, the innermost first, else the input. Without LATERAL the query reads no column of a relation beside it: UNRESOLVED_COLUMN.WITH_SUGGESTION.",
-    "Parentheses around a query, in FROM or as an operand of UNION, EXCEPT or INTERSECT, change nothing but where its ORDER BY and LIMIT apply."
+    "Parentheses around a query, in FROM or as an operand of UNION, EXCEPT or INTERSECT, change nothing but where its ORDER BY and LIMIT apply. An ORDER BY, LIMIT or OFFSET after the parentheses applies to the rows of the query inside them, whose own LIMIT applies first."
   ],
-  "reference": "The same: the lift inlines the query, as it does a CTE's. A column list of another length is refused on Spark.",
+  "reference": "The same: the lift inlines the query, as it does a CTE's. On Spark the lift refuses a clause after the parentheses, which it doesn't read yet (#5329), and a column list of another length, or over a `*` whose columns it can't count.",
   "status": "no-finding",
   "evidence": "probe",
   "issues": [
-    3499
+    3499,
+    5329
   ],
   "provenance": [
     {
@@ -60,6 +61,18 @@
         {
           "sql": "(SELECT a FROM t ORDER BY a LIMIT 1) UNION ALL SELECT c FROM u",
           "observed": "1, 100, 200"
+        },
+        {
+          "sql": "SELECT b FROM ((SELECT b FROM t ORDER BY b LIMIT 2) ORDER BY b DESC LIMIT 1) s",
+          "observed": "20"
+        },
+        {
+          "sql": "SELECT a FROM t UNION ALL ((SELECT c FROM u) LIMIT 0)",
+          "observed": "1, 2, 2"
+        },
+        {
+          "sql": "SELECT x FROM (SELECT * FROM t) s(x)",
+          "observed": "raises ASSIGNMENT_ARITY_MISMATCH"
         }
       ]
     }

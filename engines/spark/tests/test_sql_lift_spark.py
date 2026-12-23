@@ -72,6 +72,8 @@ DOUBLE_QUERIES = {
     # Derived tables, and the operands of a set operation (spark-derived-table).
     "Subquery": "SELECT s.a, s.m FROM (SELECT a, max(c) AS m FROM t GROUP BY a) s WHERE m > 2",
     "Subquery column list": "SELECT x, y FROM (SELECT a, c FROM t) AS s(x, y)",
+    "Subquery star list": "WITH w(m, n) AS (SELECT * FROM u) SELECT x, y"
+    " FROM (SELECT * FROM (SELECT * FROM w) q) s(x, y)",
     "Subquery top": "SELECT sum(c) AS n FROM (SELECT c FROM t ORDER BY a DESC LIMIT 3)",
     "Subquery join": "SELECT s.a, r.v FROM (SELECT a FROM t WHERE p) s"
     " LEFT JOIN (SELECT k, v FROM u) r ON s.a = r.k",
@@ -1326,6 +1328,16 @@ def test_a_windowed_sum_of_doubles_is_read() -> None:
         ("SELECT (SELECT max(k) FROM u) AS m FROM t", "in an expression"),
         ("SELECT a FROM t WHERE a IN (SELECT k FROM u)", "in an expression"),
         ("SELECT a FROM (t JOIN u ON t.a = u.k)", "a join in parentheses"),
+        ("SELECT t.a FROM t JOIN u ON ((SELECT true))", "in an expression"),
+        # SQLGlot keeps the clause on the parentheses, which the shared lift skips (#5329).
+        ("SELECT a FROM ((SELECT a FROM t) LIMIT 1) s", "(LIMIT)"),
+        ("SELECT a FROM ((SELECT a FROM t) ORDER BY a DESC LIMIT 1) s", "beside a query"),
+        ("SELECT a FROM ((SELECT a FROM t ORDER BY a LIMIT 3) OFFSET 1) s", "(OFFSET)"),
+        ("SELECT a FROM t UNION ALL ((SELECT k FROM u) LIMIT 0)", "(LIMIT)"),
+        ("(SELECT a FROM t) LIMIT 1", "(LIMIT)"),
+        ("SELECT x FROM (SELECT * FROM u) s(x)", "names 1 columns of a query of 2"),
+        ("SELECT x FROM (SELECT u.* FROM u) s(x, y)", "with a `*`"),
+        ("WITH s(x) AS (SELECT t.*, 1 AS o FROM t) SELECT x FROM s", "with a `*`"),
         # `b` is the alias, not a column of `s`: Spark's LATERAL_COLUMN_ALIAS_IN_GROUP_BY.
         ("SELECT a + 1 AS b, b AS g FROM (SELECT a FROM t) s GROUP BY g", "reads another alias"),
     ],

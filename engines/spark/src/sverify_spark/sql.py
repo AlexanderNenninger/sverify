@@ -618,24 +618,54 @@ def _check_natural_having_order(select: Any, keys: Sequence[Any]) -> None:
         )
 
 
-def _width(query: Any) -> int | None:
-    """The number of columns a query gives, a set operation's its left side's;
-    None where a `*` hides it."""
+def _width(tree: Any, query: Any, seen: tuple[Any, ...] = ()) -> int | None:
+    """The number of columns `query`, a part of `tree`, gives, a set operation's
+    its left side's; None where the lift can't tell. It counts a `*` only alone,
+    over one relation: a table, a derived table or a CTE that hides no table."""
     while isinstance(query, sge.Subquery | sge.SetOperation):
         query = query.this
-    if not isinstance(query, sge.Select) or query.is_star:
+    if not isinstance(query, sge.Select):
         return None
-    return len(query.expressions)
+    if not query.is_star:
+        return len(query.expressions)
+    source = query.args.get("from_")
+    alone = len(query.expressions) == 1 and query.expressions[0] == sge.Star()
+    if source is None or not alone or query.args.get("joins") or query.args.get("laterals"):
+        return None
+    source = source.this
+    if source.alias_column_names:
+        return len(source.alias_column_names)
+    if isinstance(source, sge.Subquery):
+        return _width(tree, source, seen)
+    schema = parse_schemas().get(source.name)
+    ctes = [c for c in tree.find_all(sge.CTE) if c.alias == source.name]
+    if not ctes:
+        return None if schema is None else len(schema)
+    if schema is not None or len(ctes) > 1 or any(c is ctes[0] for c in seen):
+        return None
+    return len(ctes[0].alias_column_names) or _width(tree, ctes[0].this, (*seen, ctes[0]))
 
 
 def _check_subqueries(tree: Any) -> Any:
     """Read a subquery where it is a relation: a derived table, or an operand of a
     set operation (spark-derived-table). One in an expression waits for its
-    facts: `IN`'s NULLs, and a scalar one of no row or of several. Refuse what
-    Spark rejects: a column list of another length than the query's columns
-    (ASSIGNMENT_ARITY_MISMATCH), of a derived table or a CTE."""
+    facts: `IN`'s NULLs, and a scalar one of no row or of several. Refuse a
+    clause after its parentheses (`(SELECT …) LIMIT 1`), which the shared lift
+    drops (#5329), and what Spark rejects: a column list of another length than
+    the query's columns (ASSIGNMENT_ARITY_MISMATCH), of a derived table or a CTE."""
     for node in tree.find_all(sge.Subquery):
-        if not isinstance(node.parent, sge.From | sge.Join | sge.SetOperation | sge.Subquery):
+        # A PIVOT has a refusal of its own.
+        after = [k for k, v in node.args.items() if v and k not in ("this", "alias", "pivots")]
+        if after:
+            raise SqlUnsupported(
+                f"a clause beside a query in parentheses ({after[0].rstrip('_').upper()}) is "
+                "not read in Spark SQL yet",
+                hint="put it after a SELECT of its own: SELECT * FROM (…) AS q, then the clause",
+                issue=5329,
+                construct="SUBQUERY",
+            )
+        relation = isinstance(node.parent, sge.From | sge.Join | sge.SetOperation | sge.Subquery)
+        if not relation or node.arg_key not in ("this", "expression"):
             raise SqlUnsupported(
                 f"the subquery ({node.this.sql(dialect='spark')}) in an expression is not "
                 "read in Spark SQL yet; join its query, as a CTE or in FROM",
@@ -650,8 +680,18 @@ def _check_subqueries(tree: Any) -> Any:
                 construct="JOIN",
             )
     for node in tree.find_all(sge.Subquery, sge.CTE):
-        listed, width = node.alias_column_names, _width(node.this)
-        if listed and width is not None and len(listed) != width:
+        listed, width = node.alias_column_names, _width(tree, node.this)
+        if not listed:
+            continue
+        if width is None and node.this.is_star:
+            raise SqlUnsupported(
+                f"{node.alias}({', '.join(listed)}) names the columns of a query with a `*`, "
+                "which the lift can't count, and Spark rejects a list of another length",
+                hint="write the query's columns out",
+                issue=ISSUE,
+                construct="TABLE ALIAS",
+            )
+        if width is not None and len(listed) != width:
             raise SqlUnsupported(
                 f"{node.alias}({', '.join(listed)}) names {len(listed)} columns of a query "
                 f"of {width}, which Spark rejects",

@@ -57,6 +57,12 @@ for sql in (
     "SELECT a FROM ((SELECT a FROM t) UNION (SELECT a FROM u)) s",
     "(SELECT a FROM t ORDER BY a LIMIT 1) UNION ALL SELECT c FROM u",
     "(SELECT a FROM t) EXCEPT (SELECT 1)",
+    # A clause after the parentheses.
+    "SELECT b FROM ((SELECT b FROM t) ORDER BY b DESC LIMIT 1) s",
+    "SELECT b FROM ((SELECT b FROM t ORDER BY b LIMIT 2) ORDER BY b DESC LIMIT 1) s",
+    "SELECT b FROM ((SELECT b FROM t ORDER BY b) OFFSET 1) s",
+    "SELECT a FROM t UNION ALL ((SELECT c FROM u) LIMIT 0)",
+    "SELECT x FROM (SELECT * FROM t) s(x)",
     "SELECT a FROM t UNION ALL (SELECT c FROM u ORDER BY c DESC LIMIT 1)",
     "SELECT m FROM (SELECT a, max(b) AS m FROM t GROUP BY a) s WHERE m > 10",
     "SELECT r FROM (SELECT b, row_number() OVER (PARTITION BY a ORDER BY b DESC) AS r FROM t) s"
