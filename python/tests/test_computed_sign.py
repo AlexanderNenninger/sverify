@@ -76,10 +76,8 @@ def test_a_sign_the_operands_give_is_kept(name):
     report = report_of(KEPT, name)
     [post] = report.ensures
     assert post.proved and post.robust
-    # No theorem is about Spark's variance (ruling 522, amendment A).
-    own = {"s": ("duckdb", "polars", "spark"), "sd": ("duckdb", "polars")}
-    own |= {"a": own["s"], "var": own["sd"]}
-    assert post.robust_on == own.get(name, ())
+    own = {"s", "a", "sd", "var"}
+    assert post.robust_on == (("duckdb", "polars", "spark") if name in own else ())
 
 
 @pytest.mark.parametrize(("name", "caps"), [("s", [CAP]), ("a", [CAP]), ("a", [])])

@@ -117,9 +117,9 @@ def has (j : Json) (path : List String) : Bool :=
 #guard (Checker.underProfile builtinEngines (Lean.Json.mkObj [("profile", "dummy")])
   (Lean.Json.mkObj []) true |>.toOption.map (·.1.getObjValD "profile")) == some "reference"
 -- The derived engine-wide facts take it in.
--- `dummy` takes Spark's rows, and Spark's statistics are tested, not proved (#5240), so it is
--- no engine whose statistics a theorem bounds.
-#guard Epsilon.statsProvedOn "agg.var" engines == ["duckdb", "polars"]
+-- `dummy` takes Spark's rows: its `VAR_*` and `STDDEV_*` are proved, and its `COVAR_*` and
+-- `CORR` are tested (#5240).
+#guard Epsilon.statsProvedOn "agg.var" engines == ["duckdb", "polars", "spark", "dummy"]
 #guard Epsilon.statsProvedOn "agg.stat" engines == ["duckdb", "polars"]
 
 end Substrait.DummyEngine

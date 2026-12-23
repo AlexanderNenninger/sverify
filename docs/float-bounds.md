@@ -682,10 +682,17 @@ update multiplies have one sign. DuckDB's `stat_algo` rows are proved by them: `
 and `core_corr_chan` for `COVAR_*` and `CORR`, `core_var_chan` for `VAR_*` and `STDDEV_*`
 ([realizability](realizability.md)).
 
-Spark's rows are tested, not proved ([#5240](https://github.com/AlexanderNenninger/sverify/issues/5240)).
-Its variance update is `m2 += delta * (delta - deltaN)`, which matches the model's step
-`d * (z - m')` in 28 of 300 random groups, and the merge of its partitions is not one the
-theorem is about.
+Spark keeps the same state and computes it in another order
+([`SparkStats.lean`](../float-bounds/FloatBounds/SparkStats.lean)). Its variance update adds
+`d · (d − d/n)`, which is as near `D · (x − m')` as DuckDB's `d · (x − m')` (`sdev_step`). Its merge
+divides before it multiplies, `m = m_l + (Δ/n) · n_r`. Where `Δ/n` is subnormal it loses up to
+`u · tiny`, and the count multiplies the loss. Over any tree of merges that is at most
+`u · n² · tiny` of the mean, which the tolerance of `VAR_*` takes (`TInvG.near`). So Spark's `VAR_*`
+and `STDDEV_*` are within DuckDB's bounds (`core_var_spark`, `epsilon_var_spark`,
+`epsilon_stddev_spark`), and its `agg.var` row cites `core_var_spark`.
+
+Spark's `COVAR_*` and `CORR` are tested, not proved
+([#5240](https://github.com/AlexanderNenninger/sverify/issues/5240)).
 
 Polars computes the same state with other kernels
 ([`SchubertGertz.lean`](../float-bounds/FloatBounds/SchubertGertz.lean)):

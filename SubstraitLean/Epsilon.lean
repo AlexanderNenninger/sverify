@@ -263,9 +263,9 @@ def provedOrders : List String := ["SEQUENTIAL", "ANY", "PAIRWISE", "SCALED_CONS
 def ordersProved (es : List EngineProfile) : Bool :=
   es.all fun e => (e.table.allows "agg.fsum" "sum_order" []).all (provedOrders.contains ·)
 
-/-- The `stat_algo` behaviours `core_var_chan`, `core_cov_chan`,
+/-- The `stat_algo` behaviours `core_var_chan`, `core_cov_chan`, `core_var_spark`,
 `core_var_polars`, `core_cov_polars` and `core_corr_polars` cover: the reference's own, Welford's
-update with Chan's merge, and two-pass blocks with Schubert and Gertz's merge. -/
+update with Chan's merge (Spark's `VAR_*` in its own order of operations), and two-pass blocks with Schubert and Gertz's merge. -/
 def provedStatAlgos : List String := ["EXACT", "WELFORD_CHAN", "SCHUBERT_GERTZ"]
 
 /-- The group whose `stat_algo` row a statistic reads, as the plan does
@@ -298,9 +298,9 @@ def statTolOn (group : String) (es : List EngineProfile) : Stat.StatTol :=
   else .chan
 
 -- Polars's `COVAR_*` and `CORR` are proved at `StatTol.sg` (`core_cov_polars`,
--- `core_corr_polars`, ruling 271, #1808). All of Spark's statistics are tested
--- (ruling 522, #5240).
-#guard statsProvedOn "agg.var" builtinEngines == ["duckdb", "polars"]
+-- `core_corr_polars`, ruling 271, #1808). Spark's `VAR_*` and `STDDEV_*` are proved
+-- (`core_var_spark`), its `COVAR_*` and `CORR` tested (rulings 522 and 523, #5240).
+#guard statsProvedOn "agg.var" builtinEngines == ["duckdb", "polars", "spark"]
 #guard statsProvedOn "agg.stat" builtinEngines == ["duckdb", "polars"]
 #guard (statTolOn "agg.stat" builtinEngines).cov == 107
 #guard (statTolOn "agg.stat" (builtinEngines.filter (·.name != "polars"))).cov == 71
