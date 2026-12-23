@@ -2006,30 +2006,18 @@ class IncrementalView:
         self,
         columns: Sequence[str] | None = None,
         keys: pa.Table | None = None,
-        *,
-        times: tuple[str, Any, Any] | None = None,
     ) -> None:
         """Refuse a change that is computed from rows of which the view no
         longer gives the stored result: a source no longer returns what they
         came from, and what is left would be written over them (#5369, ruling
         533). The change touches the rows whose `columns` equal a row of
-        `keys`, all without them, and of those only the ones whose `times`
-        column lies between two values."""
+        `keys`, all without them."""
         rows = self._unlike()
         if rows is None:
             return
         if keys is not None:
             assert columns is not None
             rows = by_keys(rows, columns, keys)
-        if times is not None:
-            column, lo, hi = times
-            c = rows.column(column)
-            inside = _call(
-                "and",
-                _call("greater_equal", c, pa.scalar(lo, c.type)),
-                _call("less_equal", c, pa.scalar(hi, c.type)),
-            )
-            rows = rows.filter(_call("coalesce", inside, pa.scalar(False)))
         self._refuse_rows(rows)
 
     def _refuse_rows(self, rows: pa.Table) -> None:
@@ -2595,52 +2583,58 @@ class IncrementalView:
                 # range can't be written, so the whole view is recomputed.
                 self._refuse_lost()
                 return self._diff(self._finished_on(new_tables)), 0, "diff"
-            frame = pa.table({c: pa.array([v], t.type) for c, v in zip(_FRAME, span, strict=True)})
+            frame = _one_row(_FRAME, span, t.type)
+
+        def run(plan: str, tables: Mapping[str, pa.Table | Native]) -> pa.Table:
+            return run_plan_on(con, plan, self.engine, tables, self.tables, rows=self.lens_rows)
+
         try:
             if spec.keys is not None:
                 put_table(con, names[0], rows)
                 keys = _run(con, spec.keys, self.engine, rows=self.lens_rows)
                 put_table(con, names[1], keys)
-            # The stored rows that the changed rows' frames read, and those
-            # that are written: `span` covers both.
-            near = None if fr is None else (fr.column, span[0], span[1])
-            self._refuse_lost(spec.columns, keys, times=near)
+            by_key = keys is not None
+            old = arrow_of(
+                self.store.with_keys(self.state, spec.columns, keys) if by_key else self.state
+            )
             if fr is not None:
                 assert frame is not None
+                plan = fr.plan
+                if self._lost_from is not None:
+                    # The stored rows that the changed rows' frames read, and
+                    # those that are written, are the ones in `span`.
+                    lo, hi = span[:2]
+                    try:
+                        wide = [lo + fr.start, hi + fr.end, lo, hi]
+                    except OverflowError:
+                        self._refuse_lost(spec.columns, keys)
+                    else:
+                        put_table(con, names[2], _one_row(_FRAME, wide, frame.schema.field(0).type))
+                        self._refuse_rows(
+                            self._difference(run(plan, {}), _between(old, fr.column, lo, hi))
+                        )
                 put_table(con, names[2], frame)
-                new = run_plan_on(
-                    con, fr.plan, self.engine, new_tables, self.tables, rows=self.lens_rows
-                )
+                old = _between(old, fr.column, olo, ohi)
             else:
                 assert spec.recompute is not None and keys is not None
                 plan = spec.recompute
                 # With a time bucket among the keys, read only the touched range.
                 if (ranged := _bucket_range(spec.ranged, keys)) is not None:
                     r, lo, hi = ranged
-                    b = keys.column(r.key)
-                    bounds = {"__lo": pa.array([lo], b.type), "__hi": pa.array([hi], b.type)}
-                    put_table(con, names[2], pa.table(bounds))
+                    put_table(
+                        con,
+                        names[2],
+                        _one_row(("__lo", "__hi"), [lo, hi], keys.column(r.key).type),
+                    )
                     plan = r.plan
-                new = run_plan_on(
-                    con, plan, self.engine, new_tables, self.tables, rows=self.lens_rows
-                )
+                if self._lost_from is not None:
+                    self._refuse_rows(self._difference(run(plan, {}), old))
+            new = run(plan, new_tables)
         finally:
             for n in names:
                 con.drop(n)
         # With retention, the final buckets stay as they are.
         new = self._kept(new.cast(self.schema))
-        if keys is not None:
-            old = arrow_of(self.store.with_keys(self.state, spec.columns, keys))
-        else:
-            old = arrow_of(self.state)
-        if fr is not None:
-            c = old.column(fr.column)
-            inside = _call(
-                "and",
-                _call("greater_equal", c, pa.scalar(olo, c.type)),
-                _call("less_equal", c, pa.scalar(ohi, c.type)),
-            )
-            old = old.filter(_call("coalesce", inside, pa.scalar(False)))
         change = self._merge(weighted(new, 1), self.store.negated(self._kept(old)))
         if fr is not None:
             return arrow_of(change), arrow_of(new).num_rows, "frames"
@@ -2963,6 +2957,21 @@ class IncrementalView:
 
 
 _FRAME = ("__lo", "__hi", "__olo", "__ohi")
+
+
+def _one_row(names: Sequence[str], values: Sequence[Any], type_: pa.DataType) -> pa.Table:
+    return pa.table({c: pa.array([v], type_) for c, v in zip(names, values, strict=True)})
+
+
+def _between(rows: pa.Table, column: str, lo: Any, hi: Any) -> pa.Table:
+    """The rows whose `column` lies from `lo` to `hi`; none where it is NULL."""
+    c = rows.column(column)
+    inside = _call(
+        "and",
+        _call("greater_equal", c, pa.scalar(lo, c.type)),
+        _call("less_equal", c, pa.scalar(hi, c.type)),
+    )
+    return rows.filter(_call("coalesce", inside, pa.scalar(False)))
 
 
 def _flips(before: pa.Table, after: pa.Table, keys: list[str], anti: bool) -> pa.Table:
