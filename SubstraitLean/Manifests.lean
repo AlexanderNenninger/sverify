@@ -22,6 +22,18 @@ open Lean (Json toJson)
 
 deriving instance BEq for ProfileTable
 
+open Lean in
+/-- The package directory and the source file of an imported module that Lake built, or none for
+one of the toolchain. `findOLean` takes the first package that has the module's root name, and the
+packages of this repository share the root `Sverify`, so it is asked of every package in turn. -/
+def moduleSource? (m : Name) : IO (Option (String × String)) := do
+  let some dir ← (← searchPathRef.get).findM? fun p => (modToFilePath p m "olean").pathExists
+    | return none
+  -- `<package>/.lake/build/lib/lean/<A/B/C>.olean`
+  match (modToFilePath dir m "lean").toString.splitOn "/.lake/build/lib/lean/" with
+  | [pkg, file] => return some (pkg, s!"{pkg}/{file}")
+  | _ => return none
+
 open Lean Elab Term in
 /-- The modules of this repository that the file imports, each with the git blob id of its source,
 one `<module> <blob>` line each, sorted. It names modules and no paths, so a package that builds on
@@ -31,9 +43,8 @@ elab "model_sources%" : term => do
   let mut mods : Array (String × String) := #[]
   for m in (← getEnv).header.moduleNames do
     unless m.getRoot == `Sverify || m.getRoot == `SubstraitLean do continue
-    let some olean ← (try some <$> findOLean m catch _ => pure none) | return mkStrLit ""
-    let [pkg, mod] := olean.toString.splitOn "/.lake/build/lib/lean/" | return mkStrLit ""
-    mods := mods.push (m.toString, s!"{pkg}/{(mod.dropEnd ".olean".length).toString}.lean")
+    let some (_, file) ← moduleSource? m | return mkStrLit ""
+    mods := mods.push (m.toString, file)
   let sorted := mods.qsort fun a b => a.1 < b.1
   let out ← try
       let out ← IO.Process.output { cmd := "git", args := #["hash-object", "--"] ++ sorted.map (·.2) }

@@ -60,12 +60,9 @@ elab "checker_sources%" : term => do
   if let some f ← rel (System.FilePath.mk (← readThe Core.Context).fileName) then
     files := files.push f
   for m in (← getEnv).header.moduleNames do
-    let some olean ← (try some <$> findOLean m catch _ => pure none) | continue
-    -- `<package>/.lake/build/lib/lean/<A/B/C>.olean`; a dependency's sources
-    -- under `.lake/packages` are pinned by the manifest instead.
-    let [pkg, mod] := olean.toString.splitOn "/.lake/build/lib/lean/" | continue
+    let some (pkg, lean) ← moduleSource? m | continue
+    -- A dependency's sources under `.lake/packages` are pinned by the manifest instead.
     if (pkg.splitOn "/.lake/packages/").length > 1 then continue
-    let lean := s!"{pkg}/{(mod.dropEnd ".olean".length).toString}.lean"
     for src in [lean, s!"{pkg}/lakefile.lean", s!"{pkg}/lakefile.toml"] do
       if let some f ← rel (System.FilePath.mk src) then
         if !files.contains f then files := files.push f
