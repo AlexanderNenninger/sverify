@@ -274,6 +274,7 @@ TIES_OPEN = {
     "order_by + limit",
     "row_number",
     "asof_join",
+    "topk",
     "filter on a window",
     "filter on a window and a column",
     "lag",
