@@ -55,7 +55,7 @@ import math
 import os
 import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
@@ -363,6 +363,8 @@ def setup(session: Session, stmt: Any, query: str) -> str | None:
                 session.tables[name] = _query_table(session, body, view=kind == "VIEW")
             else:
                 raise ValueError(f"{kind} of another form")
+            if kind == "VIEW" and isinstance(target, sge.Schema):
+                session.tables[name] = _renamed(session.tables[name], target)
         except Exception:  # noqa: BLE001 - anything unread leaves the table unknown
             session.tables[name] = None
         return f"create {kind.lower()}"
@@ -419,6 +421,17 @@ def _read_only(stmt: Any) -> bool:
 def _qualified(table: Any) -> bool:
     """Whether a table name names a database other than the default."""
     return bool(table.catalog) or table.db.lower() not in ("", "default")
+
+
+def _renamed(table: Table | None, target: Any) -> Table | None:
+    """A view's `table` under the column list of its name, `CREATE VIEW v(a, b)`."""
+    import ibis
+
+    if table is None:
+        return None
+    names = [c.name for c in target.expressions]
+    types = zip(names, table.schema.types, strict=True)
+    return replace(table, schema=ibis.schema(dict(types)))
 
 
 def _query_table(session: Session, body: Any, *, view: bool) -> Table:
@@ -705,6 +718,8 @@ def _hash(query: str) -> str:
 LIFT_SETTINGS: dict[str, tuple[Any, ...]] = {
     "spark.sql.groupByAliases": (True,),
     "spark.sql.groupByOrdinal": (True,),
+    # NULL for a NULL in an empty list, where SQL and Spark's default give FALSE.
+    "spark.sql.legacy.nullInEmptyListBehavior": (False,),
 }
 
 _SET = re.compile(r"\s*set\s+(spark\.[\w.]+)\s*=\s*(\S+?)\s*;?\s*$", re.I)

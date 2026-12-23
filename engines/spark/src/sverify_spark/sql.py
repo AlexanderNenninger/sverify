@@ -118,9 +118,11 @@ ISSUE = 3499
 #: The constructs the lift reads in Spark's SQL, by SQLGlot node class, each
 #: with the Spark fact (`engines/spark/facts/`) that states what Spark computes.
 RULES: Mapping[str, str] = {
-    # Relations; a `Subquery` as one, in FROM, a join or a set operation
+    # Relations; a `Subquery` as one, in FROM, a join or a set operation, and as
+    # a scalar (spark-scalar-subquery); `IN` and `EXISTS` of one only in WHERE
     # (`_check_subqueries`)
     "Subquery": "spark-derived-table",
+    "Exists": "spark-in-subquery",
     "Where": "spark-kleene",
     "Having": "spark-kleene",
     "Group": "spark-null-keys",
@@ -678,22 +680,62 @@ def _width(tree: Any, query: Any, seen: tuple[Any, ...] = ()) -> int | None:
     return len(ctes[0].alias_column_names) or _width(tree, ctes[0].this, (*seen, ctes[0]))
 
 
+def _filters(node: Any) -> bool:
+    """Whether the predicate `node`, or its negation, stands in a WHERE under AND
+    and OR only: the row is kept if the whole is TRUE, which FALSE in place of
+    NULL does not change there."""
+    up = node.parent
+    while isinstance(up, sge.Paren):
+        up = up.parent
+    if isinstance(up, sge.Not):
+        up = up.parent
+    while isinstance(up, sge.Paren | sge.And | sge.Or):
+        up = up.parent
+    return isinstance(up, sge.Where)
+
+
 def _check_subqueries(tree: Any) -> Any:
     """Read a subquery where it is a relation: a derived table, or an operand of a
-    set operation (spark-derived-table). One in an expression waits for its
-    facts: `IN`'s NULLs, and a scalar one of no row or of several. Refuse what
-    Spark rejects: a column list of another length than the query's columns
-    (ASSIGNMENT_ARITY_MISMATCH), of a derived table or a CTE."""
+    set operation (spark-derived-table); as a scalar (spark-scalar-subquery);
+    and in `[NOT] IN` and `[NOT] EXISTS` in WHERE, under AND and OR. Elsewhere
+    Spark's `IN` gives FALSE for NULL, and `EXISTS` beside an aggregate of no rows
+    NULL (spark-in-subquery): refused. Refuse what Spark rejects: a column list of
+    another length than the query's columns (ASSIGNMENT_ARITY_MISMATCH), of a
+    derived table or a CTE."""
     relations = sge.From | sge.Join | sge.SetOperation | sge.Subquery | sge.CTE
-    for node in tree.find_all(sge.Subquery):
-        if not isinstance(node.parent, relations) or node.arg_key not in ("this", "expression"):
+    for node in tree.find_all(sge.In, sge.Exists):
+        query = node.args.get("query")
+        if isinstance(node, sge.In) and query is None:
+            continue
+        if isinstance(query, sge.Subquery) and isinstance(query.this, sge.Subquery):
             raise SqlUnsupported(
-                f"the subquery ({node.this.sql(dialect='spark')}) in an expression is not "
-                "read in Spark SQL yet; join its query, as a CTE or in FROM",
+                f"IN ({query.this.sql(dialect='spark')}): Spark reads doubled parentheses as a "
+                "list of one scalar subquery, which raises for several rows and is NULL for none",
+                hint="write IN (SELECT …) with one pair of parentheses",
+                construct="IN SUBQUERY",
+            )
+        if not _filters(node):
+            what, why = (
+                ("IN", "for some rows Spark gives FALSE there, where SQL gives NULL")
+                if isinstance(node, sge.In)
+                else ("EXISTS", "beside an aggregate of no rows Spark gives NULL for it")
+            )
+            raise SqlUnsupported(
+                f"{what} of a subquery is read in Spark SQL only in WHERE, under AND and OR: {why}",
+                hint="filter by it in WHERE, or join the subquery's distinct keys",
+                construct=f"{what} SUBQUERY",
+            )
+    for node in tree.find_all(sge.Subquery):
+        relation = isinstance(node.parent, relations) and node.arg_key in ("this", "expression")
+        if not relation and isinstance(node.find_ancestor(sge.Join, sge.Select), sge.Join):
+            raise SqlUnsupported(
+                f"the subquery ({node.this.sql(dialect='spark')}) in a join's condition is not "
+                "read in Spark SQL yet",
+                hint="join its query, as a CTE or in FROM, or filter by it in WHERE",
                 issue=ISSUE,
                 construct="SUBQUERY",
             )
-        if not isinstance(node.this, sge.Query):
+        if relation and not isinstance(node.this, sge.Query):
             raise SqlUnsupported(
                 "a join in parentheses is not read in Spark SQL yet; write the joins "
                 "without them, or the inner one as a CTE",
@@ -719,7 +761,7 @@ def _check_subqueries(tree: Any) -> Any:
                 issue=ISSUE,
                 construct="TABLE ALIAS",
             )
-        if width is not None and len(listed) != width:
+        if len(listed) != width:
             raise SqlUnsupported(
                 f"{node.alias}({', '.join(listed)}) names {len(listed)} columns of a query "
                 f"of {width}, which Spark rejects",
