@@ -13,6 +13,7 @@ import pyarrow as pa
 import pytest
 
 import sverify as sv
+from _engines import PROFILED
 from sverify.io import Batch, DeltaSink, DeltaSource, Source, from_query
 from sverify.nodes import SinkKept
 
@@ -100,6 +101,27 @@ def average(e: Any) -> Any:
 
 def held(path: Path) -> list[tuple[Any, ...]]:
     return sorted(tuple(r.values()) for r in DeltaTable(str(path)).to_pyarrow_table().to_pylist())
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("node", [totals, running], ids=lambda f: f.__name__)
+def test_every_engine_compares(tmp_path: Path, engine: str, node: Any) -> None:
+    rows, out = Rows(1, 2, 3, 4), tmp_path / "out"
+
+    def start() -> Any:
+        return query(rows).pipe(node).write(DeltaSink(str(out)))
+
+    start().refresh(engine=engine)
+    before = held(out)
+    rows.purge(1, 3)
+    rows.ks.append(6)  # the group whose rows are all there
+    start().refresh(engine=engine)
+    after = held(out)
+    assert [r for r in after if r not in before]
+    rows.ks.append(7)
+    with pytest.raises(SinkKept, match="events no longer returns rows"):
+        start().refresh(engine=engine)
+    assert held(out) == after
 
 
 @pytest.mark.parametrize("source", [query, Own])
