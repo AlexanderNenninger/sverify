@@ -369,7 +369,7 @@ def Expr.bindIn (cs ss : List Expr) (base : Nat) (e : Expr) : Expr :=
   match e with
   | .ifThen c x (.lit .null) =>
     if cs.contains c then
-      .mask (c.bindTo ss base) (x.bindTo (ss.map fun s => (s.under? c).getD (.lit .null)) base)
+      .mask (c.bindTo ss base) (x.bindTo (ss.map fun s => (Expr.under? c s).getD (.lit .null)) base)
     else e.bindTo ss base
   | _ => e.bindTo ss base
 
@@ -1252,7 +1252,7 @@ theorem Expr.refsLt_bindIn {cs ss : List Expr} {base : Nat} (e : Expr)
   split
   · rename_i c x
     split
-    · have hx := refsLt_bindTo (ss := ss.map fun s => (s.under? c).getD (.lit .null)) x true h.2.1
+    · have hx := refsLt_bindTo (ss := ss.map fun s => (Expr.under? c s).getD (.lit .null)) x true h.2.1
       rw [List.length_map] at hx
       exact ⟨refsLt_bindTo _ true h.1, hx, trivial⟩
     · exact refsLt_bindTo _ true h
