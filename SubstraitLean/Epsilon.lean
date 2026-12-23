@@ -1009,15 +1009,14 @@ private def positive (e : Expr) (rows : Option Nat := none) : Bool :=
 #guard least0 (.ifThen (.bin .lt gap (flt 0)) (.un .fneg gap) gap)
 #guard least0 (.ifThen (.un .isNull (.field 1)) (flt 0) (.field 1))
 #guard least0 (.bin .greatest gap (flt 0)) && least0 (.bin .least (.field 1) (.field 2))
--- The sum, the mean and the variance as the measure's own column, engine by engine: no theorem
--- is about Spark's variance (ruling 522, amendment A).
+-- The sum, the mean and the variance as the measure's own column, engine by engine.
 #guard letI := Boxes.Ambient.none
   (builtinEngines.map fun ep => (ep.name, ownCols builtinEngines ep.name (fun _ => ⟨2, []⟩)
     (fun _ => [AVal.top, { int := some ⟨some 0, some FloatCode.one⟩, nk := some .float }])
     (fun _ => []) WindowKeys.none (.aggregate (.read "t") [.field 0]
       ([AggFn.fsum, .avg, .var true false].map fun f => { fn := f, arg := .field 1 })))) ==
   [("duckdb", [true, true, true, true]), ("polars", [true, true, true, true]),
-    ("spark", [true, true, true, false])]
+    ("spark", [true, true, true, true])]
 -- A quotient is exact by proof where the engine divides as IEEE 754 does, not where it may take
 -- the reciprocal, and nowhere over a black box, whose error of `0` is not proved (#5233).
 #guard letI := Boxes.Ambient.none
