@@ -1582,7 +1582,7 @@ def engineKept (recip : Bool) (exact : Expr → Bool) (senv env : List AVal) : E
         if !(exact a && exact b) &&
             !((oa.finiteEnds && ob.finiteEnds && (Expr.mayInfBin f b oa ob).isEmpty) ||
               (Expr.mayInfBin f b AVal.top AVal.top).isEmpty)
-          then [f.opName] else []
+          then [BinFn.opName f] else []
       else [])
   | .ifThen c t e =>
     let own := (c.calls recip).isEmpty
