@@ -157,6 +157,52 @@ def test_a_range_that_shows_the_operation_finite_keeps_nothing():
     assert marked(report, "duckdb") == marked(report)
 
 
+HUGE = [_.x.between(0, 1e300)]
+
+
+@pytest.mark.parametrize(
+    ("factor", "kept"),
+    [(1e7, ()), (1e8, ("overflow to infinity (multiply)",)), (1.797e8, None)],
+    ids=["finite at three times the bound", "between", "at the largest double"],
+)
+def test_an_uncapped_mean_is_at_most_three_times_its_values(factor, kept):
+    """The engine's mean is at most three times the size of its values (`FitSum.mean_size`,
+    ruling 532). A product that stays finite there runs without its check, one that only the exact
+    mean keeps finite runs with it, and one at the edge for the exact mean is refused."""
+    report = sv.verify(MEAN.select("g", v=MEAN.a * factor), requires={"t": HUGE})
+    assert report.verdict == sv.Verdict.PROVED
+    route = routes.choose(report, "duckdb")
+    assert route.refused == (kept is None)
+    if kept is not None:
+        assert route.kept_checks == kept
+        assert (marked(report, "duckdb") == marked(report)) == (kept == ())
+
+
+def test_a_windowed_mean_has_the_same_size():
+    """No engine sums a window's frame by adding and taking away (`windowSumsBounded`)."""
+    mean = T.mutate(a=_.x.mean().over(group_by="g"))
+    for factor, kept in ((1e7, ()), (1e8, ("overflow to infinity (multiply)",))):
+        report = sv.verify(mean.select("g", v=mean.a * factor), requires={"t": HUGE})
+        assert routes.choose(report, "duckdb").kept_checks == kept
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_a_mean_whose_sum_overflows_raises_under_an_operation_without_a_check(engine):
+    """The size of a mean holds where its sum does not overflow. Four values of 5.9e307 add up past
+    the largest double, and the aggregate's own check stops the run, although the product keeps
+    none."""
+    pytest.importorskip(f"sverify_{engine}")
+    con = sv.connect()
+    schema = pa.schema(
+        [pa.field(c, pa.int64() if c == "g" else pa.float64(), False) for c in "gxy"]
+    )
+    con.put("t", pa.table({"g": [1] * 4, "x": [5.9e307] * 4, "y": [1.0] * 4}, schema=schema))
+    report = sv.verify(MEAN.select("g", v=MEAN.a * 0.5), requires={"t": [_.x.between(0, 5.9e307)]})
+    assert routes.choose(report, "duckdb").kept_checks == ()
+    with pytest.raises(Exception, match=r"(?i)overflow|infinit"):
+        report.run(con, engine)
+
+
 #: Just below the largest double over 1e100: by 0.01 %, and by one part in 1e15.
 NEAR, AT = 1.7975e208, 1.797693134862315e208
 
