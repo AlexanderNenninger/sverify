@@ -220,53 +220,6 @@ theorem leftJoinRow_congr {I J : Impl} {on : Expr} {n : Nat} {ys : Relation} {x 
       rw [h y hy]
   simp only [leftJoinRow, this]
 
-/-- `aggregateEval` under two functions that agree on every expression it
-evaluates. -/
-theorem aggregateEval_congr {I J : Impl} {gs : List Expr} {ms : List Measure} {rows : Relation}
-    (h : ∀ row ∈ rows, ∀ e ∈ gs ++ ms.flatMap Measure.exprs, e.eval row I = e.eval row J) :
-    aggregateEval gs ms rows I = aggregateEval gs ms rows J := by
-  have hk : ∀ row ∈ rows, groupKey gs row I = groupKey gs row J := fun row hr =>
-    List.map_congr_left fun g hg => h row hr g (List.mem_append_left _ hg)
-  have hin : ∀ m ∈ ms, ∀ sub : Relation, (∀ row ∈ sub, row ∈ rows) →
-      m.inputs sub I = m.inputs sub J := by
-    intro m hm sub hsub
-    have he : ∀ row ∈ sub, ∀ e ∈ m.exprs, e.eval row I = e.eval row J := fun row hr e he =>
-      h row (hsub row hr) e (List.mem_append_right _ (List.mem_flatMap.mpr ⟨m, hm, he⟩))
-    have hkept : m.kept sub I = m.kept sub J := by
-      cases hc : m.filter with
-      | none => simp only [Measure.kept, hc]
-      | some c =>
-        simp only [Measure.kept, hc]
-        exact List.filter_congr fun row hr => by
-          rw [he row hr c (by simp [Measure.exprs, hc])]
-    have hsub' : ∀ row ∈ m.kept sub J, row ∈ sub := fun row hr => by
-      unfold Measure.kept at hr; split at hr
-      · exact hr
-      · exact (List.mem_filter.mp hr).1
-    simp only [Measure.inputs, hkept]
-    rw [List.map_congr_left fun row hr =>
-      (show m.arg.eval row I = m.arg.eval row J from he row (hsub' row hr) m.arg (by simp [Measure.exprs]))]
-  have hm : ∀ m ∈ ms, ∀ sub : Relation, (∀ row ∈ sub, row ∈ rows) →
-      m.eval sub I = m.eval sub J := by
-    intro m hm sub hsub
-    cases hf : m.fn
-    all_goals simp only [Measure.eval, hf]
-    case collect => rw [hin m hm _ fun row hr => hsub row (List.mem_mergeSort.mp hr)]
-    case pick => rw [hin m hm _ fun row hr => hsub row (List.mem_mergeSort.mp hr)]
-    case concat => rw [hin m hm _ fun row hr => hsub row (List.mem_mergeSort.mp hr)]
-    case mode => rw [hin m hm _ fun row hr => hsub row (List.mem_mergeSort.mp hr)]
-    all_goals rw [hin m hm sub hsub]
-  unfold aggregateEval
-  split
-  · exact congrArg (fun x => [x]) (List.map_congr_left fun m hmm => hm m hmm rows fun _ h => h)
-  · rw [List.map_congr_left hk]
-    refine List.map_congr_left fun k _ => ?_
-    have hf : groupRows gs rows k I = groupRows gs rows k J :=
-      List.filter_congr fun row hr => by rw [hk row hr]
-    rw [hf]
-    exact congrArg (k ++ ·) (List.map_congr_left fun m hmm =>
-      hm m hmm _ fun _ hr => (List.mem_filter.mp hr).1)
-
 /-- `Rel.eval_congr_ok` where `I` gives the profile's values only on the plan's
 own expressions (`Q`), as for an engine's functions that differ from its
 profile at calls no lowered plan makes (`Polars.impl`). -/
@@ -339,7 +292,7 @@ theorem Rel.eval_congr_ok_on {p : Profile} {I : Impl} {Q : Expr → Prop}
     simp only [eval, ih]
     exact aggregateEval_congr fun row hr e he => by
       obtain ⟨v, hv⟩ := Expr.ok_of_not_raises (h.2 row hr e he)
-      rw [hI (hQ e (List.mem_append_left _ he)) hv, Expr.evalI_of_evalP hv]
+      rw [hI (hQ e (List.mem_append_left _ he.mem)) hv, Expr.evalI_of_evalP hv]
 
 /-- **A plan that does not raise computes the same rows with any functions
 that agree with `p` where it does not raise.** `Rel.Raises` names the calls
