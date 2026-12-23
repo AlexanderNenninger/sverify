@@ -537,3 +537,18 @@ def test_a_full_joins_padding_has_its_own_types(engine, other):
         assert top.run(c, engine).to_pylist() == [{"m": 10, "n": 10}]
         plain = sv.verify(f"SELECT x.p, x.q, y.a FROM {source}", tables=tables)
         assert plain.run(c, engine).schema.types == [pa.int64()] * 3
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars", "spark"])
+def test_a_full_join_with_a_query_of_only_nulls_keeps_its_types(engine):
+    """No grouping set is needed for the clash of #5398."""
+    pytest.importorskip({"spark": "pyspark"}.get(engine, engine))
+    c = sv.connect()
+    c.put("t", pa.table({"a": [9, 10]}))
+    c.put("u", pa.table({"a": [1]}))
+    source = "(SELECT a FROM t) x FULL JOIN (SELECT CAST(NULL AS VARCHAR) AS d FROM u) y ON FALSE"
+    tables = {"t": {"a": "int64"}, "u": {"a": "int64"}}
+    report = sv.verify(f"SELECT max(x.a) AS m FROM {source}", tables=tables)
+    assert report.verdict is sv.Verdict.PROVED
+    out = report.run(c, engine)
+    assert out.to_pylist() == [{"m": 10}] and out.schema.types == [pa.int64()]
