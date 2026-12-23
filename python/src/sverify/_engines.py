@@ -92,8 +92,8 @@ def default() -> str:
         EngineMissingError: `SVERIFY_ENGINE` names an engine sverify installs
             as an extra that is not installed.
         ValueError: `SVERIFY_ENGINE` names no installed engine that runs
-            plans; or it is unset and no such engine, or several, are
-            installed.
+            plans, or one that runs them only where a call names it; or it is
+            unset and no such engine, or several, are installed.
     """
     import os
 
@@ -105,7 +105,14 @@ def default() -> str:
     if named := os.environ.get(ENGINE_VARIABLE):
         if named in local:
             return named
-        raise not_installed(named) or ValueError(
+        if missing := not_installed(named):
+            raise missing
+        if (p := found.get(named)) is not None and p.runtime:
+            raise ValueError(
+                f"{named!r} can't be the default engine ({ENGINE_VARIABLE}={named!r}): name it "
+                f"in the call, engine={named!r}, or set the variable to one of: {installed}"
+            )
+        raise ValueError(
             f"{ENGINE_VARIABLE}={named!r} names no installed engine that runs plans "
             f"(installed: {installed})"
         )

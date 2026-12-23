@@ -23,7 +23,7 @@ from _default_engine import as_a_user
 from _repo import needs_repo
 from sverify import _engines, _plugins, engines, routes
 from sverify.contracts import semantics_names
-from sverify.engines import EnginePlugin
+from sverify.engines import PLUGIN_API, EnginePlugin, Runtime
 from sverify.routes import _options_json
 from sverify.sql import DIALECTS
 
@@ -298,6 +298,11 @@ def test_the_default_engine_is_the_variable_s_or_the_only_one(
     assert _engines.default() == "other"
     monkeypatch.setenv(_engines.ENGINE_VARIABLE, "acme")
     with pytest.raises(ValueError, match=r"SVERIFY_ENGINE='acme' names no installed engine"):
+        _engines.default()
+    remote = EnginePlugin(engine="remote", runtime=Runtime, built_for=PLUGIN_API)
+    monkeypatch.setattr(_plugins, "plugins", lambda: {**two, "remote": remote})
+    monkeypatch.setenv(_engines.ENGINE_VARIABLE, "remote")
+    with pytest.raises(ValueError, match=r"'remote' can't be the default engine.*duckdb, other"):
         _engines.default()
     monkeypatch.delenv(_engines.ENGINE_VARIABLE)
     monkeypatch.setattr(_plugins, "plugins", lambda: {"substrait": found["substrait"]})
