@@ -874,6 +874,9 @@ _ALIASED = (
         "SELECT 7 AS k, qty, count(*) AS n FROM orders GROUP BY GROUPING SETS ((qty, (1)), (qty))",
         "SELECT * REPLACE (0 - id AS id) FROM orders ORDER BY 1 LIMIT 1",
         "SELECT id FROM orders ORDER BY id +2 DESC LIMIT 1",
+        "(SELECT id FROM orders GROUP BY ALL) UNION (SELECT 99)",
+        "SELECT id FROM orders GROUP BY ALL UNION ALL (SELECT 99)",
+        "SELECT id FROM orders GROUP BY ALL UNION SELECT 99",
         "SELECT id FROM orders ORDER BY coalesce(id, +2) DESC LIMIT 1",
         # A plus that isn't a whole sort key of the query.
         "SELECT amount, 0 - id AS id FROM orders ORDER BY +orders.id LIMIT 1",
@@ -904,6 +907,11 @@ def test_a_qualify_in_a_cte_keeps_its_filter_and_adds_no_column() -> None:
         ("SELECT customer FROM orders GROUP BY customer WITH TOTALS", "TOTALS after"),
         ("SELECT customer FROM orders GROUP BY DISTINCT customer", "GROUP BY DISTINCT"),
         ("SELECT id FROM orders LIMIT 1 BY id", r"LIMIT … BY"),
+        ("SELECT id FROM orders GROUP BY ALL UNION (SELECT 99)", "GROUP BY ALL with UNION"),
+        (
+            "WITH q AS (SELECT id FROM orders GROUP BY ALL UNION (SELECT 99)) SELECT id FROM q",
+            "GROUP BY ALL with UNION",
+        ),
         ("SELECT id FROM orders GROUP BY GROUPING SETS ((id), ((id)))", "double paren"),
         ("SELECT id FROM orders GROUP BY GROUPING SETS ((id), ((id, qty)))", "double paren"),
         ("SELECT id FROM orders ORDER BY id WITH FILL", "WITH FILL"),
