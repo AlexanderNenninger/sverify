@@ -531,17 +531,19 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
 
 
 def _check_star_lists(tree: sge.Expr, catalog: dict[str, object], read: str) -> None:
-    """Refuse a name in a star's `EXCLUDE`, `EXCEPT` or `REPLACE` that is no column
-    of the star: `qualify` passes over it, so a misspelt name left the column in
+    """Refuse a name in a star's `EXCLUDE`, `EXCEPT`, `REPLACE` or `RENAME` that is
+    no column of the star: `qualify` passes over it, so a misspelt name left the column in
     the output (#5408). The star's columns are those `qualify` expands it to,
     alone in its SELECT; where it can't, the star is refused later. A name listed
-    twice is refused too, as the engines do. DuckDB takes any name in `RENAME`."""
+    twice is refused too, as the engines do. DuckDB runs a `RENAME` of a name that
+    isn't there and changes nothing; that is refused as the misspelling it is."""
     for at, item in enumerate(tree.walk()):
         if not isinstance(item, sge.Star):
             continue
         leave = "EXCEPT" if " EXCEPT (" in item.sql(dialect=read) else "EXCLUDE"
         listed = [(leave, n) for n in item.args.get("except_") or []]
         listed += [("REPLACE", n) for n in item.args.get("replace") or []]
+        listed += [("RENAME", n.this) for n in item.args.get("rename") or []]
         if not listed or item.find_ancestor(sge.Select) is None:
             continue
         copy = tree.copy()
@@ -570,7 +572,7 @@ def _check_star_lists(tree: sge.Expr, catalog: dict[str, object], read: str) -> 
                     hint="check the name" + did_you_mean(name, sorted(columns)),
                     construct="SELECT",
                 )
-            if key in seen:
+            if key in seen and word != "RENAME":
                 raise SqlUnsupported(
                     f"* {word} ({_shown(node)}): the * lists {node.alias_or_name} twice",
                     hint="name each column once",
