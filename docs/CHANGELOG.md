@@ -20,11 +20,12 @@ To keep such a plan, decide on an exact value: sum decimals or integers, for exa
 
 `corr` of values whose spread (largest minus smallest) is tiny or huge returned a wrong number: 0.8998 for 1.0 near 1e-81 and 0.0 for 1.0 near 1e77 on Spark and Polars, -1.0 for -0.78 near 1e-162 on DuckDB, and -1.0 on Spark for values below about 1e-162 ([#5191](https://github.com/AlexanderNenninger/sverify/issues/5191), [#5117](https://github.com/AlexanderNenninger/sverify/issues/5117)). It now raises "overflow to infinity" where a spread, or the product of the two, is outside about 3e-145 to 8e140 (for two equal sides, below about 6e-73 or above about 3e70).
 
-### Three other wrong values
+### Other wrong values
 
 - A report verified with `semantics="duckdb"` whose plan divides doubles could run on Polars or Spark as an exact transfer. Polars divides by a literal through its reciprocal, which can be off in the last bit: `x / 3.0` at `x = 2.1` returned 0.7 on Polars and 0.7000000000000001 on DuckDB ([#5114](https://github.com/AlexanderNenninger/sverify/issues/5114)). Such a report is now refused on Polars and Spark; verify it with `semantics="portable"` to run the plan there.
 - On Polars, a plan that builds a list from other lists, as `ibis.array([t.a, t.b])` does, joined the inner lists into one, so `.length()` was wrong and a filter on it dropped rows ([#5126](https://github.com/AlexanderNenninger/sverify/issues/5126)). It now returns the right value.
 - A data check on your own Ibis table on DuckDB accepted rows that break a `Decimal` bound with more than three decimals, and the ODCS export published the rounded bound ([#5146](https://github.com/AlexanderNenninger/sverify/issues/5146)); a bound above about 1.4×10¹⁴ that ends in zeros was exported with an exponent that DuckDB reads as a double ([#5153](https://github.com/AlexanderNenninger/sverify/issues/5153)). Both now give the right value; publish these contracts again.
+- Pipe syntax in SQL (`FROM t |> LIMIT 1 |> WHERE x > 1`) was read with its steps in another order: a filter or an `ORDER BY` after a `LIMIT` ran before it, and `|> AGGREGATE … GROUP BY 1` grouped by the constant 1, so a proved plan could return wrong rows. sverify now refuses pipe syntax, in dbt models and OpenLineage events too; write each step as a CTE instead ([#5276](https://github.com/AlexanderNenninger/sverify/issues/5276)). Confirmed on 0.11.0.
 
 All of these were confirmed on 0.11.0.
 
@@ -3088,6 +3089,10 @@ DuckDB raises past 2147483647: with `any_value(a)`, `l[1]`, an unnested
 element, a column of `greatest(a, 0)`, or a `CASE` that reads no column.
 `verify` proved the plan and the run returned the larger number. It now reports
 the overflow ([#5257](https://github.com/AlexanderNenninger/sverify/issues/5257)).
+
+### SQL lift: pipe syntax is refused
+
+The SQL lift refuses pipe syntax (`FROM t |> LIMIT 1 |> WHERE x > 1`) in every dialect, in a dbt model and in the SQL of an OpenLineage event too. It read Spark's with the steps in another order, so that query filtered before the limit and a verified plan could return other rows than Spark. Write each step as a CTE instead ([#5276](https://github.com/AlexanderNenninger/sverify/issues/5276)).
 
 ### The check action reads a dbt project's catalog again
 
