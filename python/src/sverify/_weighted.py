@@ -25,7 +25,7 @@ import pyarrow as pa
 import pyarrow.compute as pc
 
 from sverify._keys import canonical_key
-from sverify._meta import WEIGHT, fresh
+from sverify._meta import WEIGHT
 
 if TYPE_CHECKING:
     from sverify._scan import Native
@@ -245,18 +245,15 @@ def by_keys(
     # one zero and one NaN, on copies, the stored values stay raw. Encoded
     # after the chunks are combined, since pyarrow cannot unify per-chunk
     # dictionaries that hold NULL.
-    left, right = {}, {}
     n = state.num_rows
-    taken = state.column_names
-    row, *names = (fresh(b, taken) for b in ("__row", *(f"__k{i}" for i in range(len(columns)))))
+    # The join sees the row numbers and the keys alone: it takes no list column.
+    left, right = {"row": _indices(n)}, {}
     for i, c in enumerate(columns):
         t = state.schema.field(c).type
         both = pa.chunked_array([*state.column(c).chunks, *keys.column(i).cast(t).chunks], type=t)
         both = canonical_key(both.combine_chunks())
         codes = both.dictionary_encode(null_encoding="encode").indices
-        left[names[i]], right[names[i]] = codes[:n], codes[n:]
-    marked = state.append_column(row, _indices(n))
-    for k, v in left.items():
-        marked = marked.append_column(k, v)
-    hits = marked.join(pa.table(right), list(right), join_type="left semi" if keep else "left anti")
-    return state.take(hits.column(row))
+        left[f"k{i}"], right[f"k{i}"] = codes[:n], codes[n:]
+    how = "left semi" if keep else "left anti"
+    hits = pa.table(left).join(pa.table(right), list(right), join_type=how)
+    return state.take(hits.column("row"))

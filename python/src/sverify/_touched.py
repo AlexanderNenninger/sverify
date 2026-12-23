@@ -24,6 +24,7 @@ plan.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
@@ -68,6 +69,10 @@ class Touched:
     framed: Framed | None = None
     """For windows with bounded RANGE frames over one time column: the rows
     near the change, recomputed (`TouchedFrames.framed_batch`)."""
+    rows: ir.Table | None = None
+    """The input rows `recompute` reads."""
+    view: Callable[[ir.Table], ir.Table] | None = None
+    """The view over a table of input rows: `recompute` is that of `rows`."""
 
 
 @dataclass(frozen=True)
@@ -99,6 +104,8 @@ class Framed:
     start: timedelta
     end: timedelta
     plan: str
+    rows: ir.Table
+    """The input rows `plan` reads."""
 
 
 @dataclass(frozen=True)
@@ -115,6 +122,8 @@ class Ranged:
     """Which key is the bucket."""
     width: timedelta
     plan: str
+    rows: ir.Table
+    """The input rows `plan` reads."""
 
 
 def plan(name: str, query: ir.Table | str) -> Touched | str:
@@ -148,7 +157,7 @@ def plan(name: str, query: ir.Table | str) -> Touched | str:
     def over(narrowed: ir.Table) -> str:
         return written_plan(plan_json(None, view_over(narrowed)))  # type: ignore[arg-type]
 
-    keys = recompute = ranged = touched = None
+    keys = recompute = ranged = touched = near = None
     if groups:
         rows = ibis.table(parent.schema(), name=f"{name}$in")
         k = rows.select(
@@ -157,7 +166,8 @@ def plan(name: str, query: ir.Table | str) -> Touched | str:
         keys = written_plan(plan_json(None, k))  # type: ignore[arg-type]
         touched = ibis.table(k.schema(), name=f"{name}$keys")
         on = [g.to_expr().identical_to(touched[f"k{i}"]) for i, g in enumerate(groups)]  # type: ignore[union-attr]
-        recompute = over(parent.semi_join(touched, on))
+        near = parent.semi_join(touched, on)
+        recompute = over(near)
         ranged = _ranged(name, agg, groups, touched, over)
     framed = None
     if what == "window" and (frame := _frame(agg)) is not None:
@@ -175,6 +185,8 @@ def plan(name: str, query: ir.Table | str) -> Touched | str:
         recompute=recompute,
         ranged=ranged,
         framed=framed,
+        rows=near,
+        view=view_over,
     )
 
 
@@ -232,7 +244,7 @@ def _framed(name, proj, groups, touched, view_over, f, col, start, end) -> Frame
     q = view_over(inside)
     jq = q.cross_join(bounds)
     out = jq.filter(jq[col] >= jq["__olo"], jq[col] <= jq["__ohi"]).select(*q.columns)
-    return Framed(f.name, col, start, end, written_plan(plan_json(None, out)))  # type: ignore[arg-type]
+    return Framed(f.name, col, start, end, written_plan(plan_json(None, out)), inside)  # type: ignore[arg-type]
 
 
 def _split(
@@ -308,5 +320,6 @@ def _ranged(name, agg, groups, touched, over) -> Ranged | None:
             g.replace({agg.parent: inside.op()}).to_expr().identical_to(touched[f"k{j}"])  # type: ignore[union-attr]
             for j, g in enumerate(groups)
         ]
-        return Ranged(i, width, over(inside.semi_join(touched, on)))
+        near = inside.semi_join(touched, on)
+        return Ranged(i, width, over(near), near)
     return None
