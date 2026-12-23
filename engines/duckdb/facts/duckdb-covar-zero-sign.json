@@ -8,15 +8,6 @@
   "options": [
     "stat_algo"
   ],
-  "rows": [
-    {
-      "group": "agg.stat",
-      "option": "stat_algo",
-      "types": [
-        "fp64"
-      ]
-    }
-  ],
   "constructs": [
     "covar_pop",
     "covar_samp",

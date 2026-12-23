@@ -172,6 +172,15 @@ DuckDB took 0.7–3.1 s and Polars 1.4–2.1 s
 [#2537](https://github.com/AlexanderNenninger/sverify/issues/2537),
 [#2946](https://github.com/AlexanderNenninger/sverify/issues/2946)).
 
+A filter on a double `SUM` or `AVG` that the exact state doesn't finish, as with a
+`LIMIT` or a window above it, or a `COUNT(DISTINCT …)` beside it, reads the engine's
+rounded sum. A refresh then checks first that every group's sum is away from the
+threshold ([the margin check](float-bounds.md)), and raises a `PreconditionError`
+and stores nothing if one isn't. That is one more query per refresh over the node's
+inputs. It added 20 to 130 % to the time of the node's own query on 10 million rows
+([#5207](https://github.com/AlexanderNenninger/sverify/issues/5207)). To avoid it,
+write the aggregate to a sink of its own and filter in the next node.
+
 A node that ends in a semi or anti join on equal keys that are not doubles keeps a count of
 matches per key. It reads the left input only for the keys whose count
 leaves or returns to 0 (`SemiDelta.semi_maintained` in

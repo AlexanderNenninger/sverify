@@ -56,6 +56,7 @@ import sys
 import tempfile
 import time
 import xml.etree.ElementTree as ET
+from collections import Counter
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import Any
@@ -496,6 +497,7 @@ def report(
     tagged, on_data, guard = (sum(e.get(g, 0) for e in excused) for g in groups)
     held = [r for e in excused for r in e.get("held", [])]
     blind = [f"{r['engine']}: {r['sql']}" for r in held if r["blind"]]
+    kinds = Counter(c for r in held if r["rule"] == "order" for c in r["columns"])
     overflow = [f"{r['engine']}: {r['sql']}" for r in held if r["rule"] == "overflow"]
     report_only = sorted({q for e in excused for q in e.get("report only", [])})
     lines = [
@@ -522,7 +524,8 @@ def report(
         f"{sum(e.get('added', 0) for e in excused)}. Those that held only by a rule (each batch's "
         "`excused.json` has their data):",
         "",
-        f"- up to the order of addition: {sum(r['rule'] == 'order' for r in held)}",
+        f"- up to the order of addition: {sum(r['rule'] == 'order' for r in held)}"
+        + (f" ({', '.join(f'{k} {n}' for k, n in sorted(kinds.items()))})" if kinds else ""),
         f"- of those blind, the bound being no smaller than the values: {len(blind)}",
         *(f"  - `{q}`" for q in sorted(set(blind))),
         f"- DuckDB's own SQL, overflowing part-way: {len(overflow)}",

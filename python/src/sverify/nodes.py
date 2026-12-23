@@ -51,7 +51,7 @@ from sverify import _duckdb, _engine_settings, _engines, _hooks, _quarantine, _s
 from sverify._fired import fired_check
 from sverify._meta import fresh
 from sverify._quarantine import Held, Quarantined, QuarantineReport
-from sverify._retention import RetentionReport, SinkKept, unchecked
+from sverify._retention import SPLIT, RetentionReport, SinkKept
 from sverify._unsupported import CheckFired
 from sverify._weighted import _call, arrow_of, total
 from sverify.conditions import (
@@ -69,6 +69,7 @@ from sverify.incremental import (
     IncrementalView,
     Pipeline,
     ResumeRefused,
+    StaticSource,
     Stored,
     VersionedSource,
     _checked_text,
@@ -928,7 +929,7 @@ def _expired_on_load(view: IncrementalView, sink: Sink, stored: Stored) -> None:
             if certain is not None:
                 final = spec.start(certain).isoformat()
                 record = {"column": spec.column, "final_through": final}
-        _floor_watermark(view, record)
+        view._floor_watermark(record)
         return
     if record is None:
         if not _dropped(view, sink):
@@ -963,14 +964,61 @@ def _hides_dropped(view: IncrementalView, sink: Sink, stored: Stored) -> bool:
     """Whether `sink` may hold final buckets that nothing tells of: a record
     of 0.11 or earlier doesn't name them, and the `arrives_within` that had
     them dropped is no longer declared (ruling 518, amendment G)."""
+    return _may_hold_final(sink, stored) and view.lateness_on is None and view.could_drop
+
+
+def _before_retention(stored: Stored) -> bool:
+    """Whether the record is from 0.11 or earlier, which names no final
+    buckets (`Contract.retention`)."""
     release = re.match(r"(\d+)\.(\d+)", stored.sverify or "0.0")
     old = release is None or tuple(map(int, release.groups())) < (0, 12)
-    return (
-        old
-        and stored.retention is None
-        and sink.keeps_retired
-        and view.lateness_on is None
-        and view.could_drop
+    return old and stored.retention is None
+
+
+def _may_hold_final(sink: Sink, stored: Stored) -> bool:
+    """Whether `sink` keeps retired rows and its record doesn't say which
+    final buckets it holds."""
+    return sink.keeps_retired and _before_retention(stored)
+
+
+def _outlives(source: Any) -> bool:
+    """Whether `source` is the same one in the next process: not a table in
+    memory, and not a source whose cursors don't last."""
+    return not isinstance(source, StaticSource) and getattr(source, "_durable", lambda: True)()
+
+
+def _check_set_aside(view: IncrementalView, sink: Sink, stored: Stored, why: str) -> None:
+    """The record of `stored` was set aside (`why`): the node reads other
+    sources, as its last step does once its user splits it over the old sink,
+    or a source at a lower version than recorded, or one created again (#5247,
+    ruling 518, amendment H). Nothing tells then of rows that 0.11 kept in the
+    sink alone: the final buckets of an `arrives_within`, or those a source
+    with a cursor has forgotten. A stored row that isn't in the result refuses
+    the refresh. Sources that don't outlive the process, such as a table in
+    memory, are numbered anew by each restart and may hold other rows: a node
+    over those alone is replaced, as by every restart. The result is of the
+    sources as they are now, so a row that new data changed since stops it too."""
+    if not _before_retention(stored):
+        return
+    if not any(map(_outlives, view.pipeline.sources.values())):
+        return
+    record = sink.contract()
+    if not sink.keeps_retired and not (record is not None and record.cursors):
+        return
+    missing = view._missing(stored.table)
+    if missing is None or not missing.num_rows:
+        return
+    reads = sorted(view.versions)
+    now = "" if set(reads) == set(stored.sources) else f", where it now reads {', '.join(reads)}"
+    raise SinkKept(
+        f"{view.name}: the sink {stored.location} holds {missing.num_rows} row(s) that the node's "
+        f"result doesn't have (`rows` of this error has some), and {why}{now}. Nothing was "
+        "written: the old table may hold "
+        "rows that the source no longer has, such as final time buckets. (Data that arrived since "
+        "changes rows too.) Write this node to a new sink and keep the old one as the record. Or, "
+        "to go on at the same place, move the old table away and refresh again; delete it only "
+        "once you have compared the two, as its history goes with it",
+        missing.slice(0, ROWS_SHOWN),
     )
 
 
@@ -1032,22 +1080,6 @@ def _check_forgotten(view: IncrementalView, sink: Sink, stored: Stored) -> None:
         "sink and keep this one as the record, or stay on the earlier version.",
         missing.slice(0, ROWS_SHOWN),
     )
-
-
-def _floor_watermark(view: IncrementalView, record: Mapping[str, Any] | None) -> None:
-    """A resumed view's largest `ts` is the source's, and at least what the
-    record's final buckets need: deleted latest rows don't move the
-    watermark back and reopen a final bucket (ruling 468, amendment A)."""
-    spec = view.retention
-    if spec is None or record is None or record.get("final_through") is None:
-        return
-    if record.get("column") != spec.column:
-        return
-    key = (spec.table, spec.ts)
-    floor = spec.floor(record["final_through"])
-    now: Any = view.pipeline.latest.get(key)
-    if now is None or now < floor:
-        view.pipeline.latest[key] = floor
 
 
 def _certainly_final(view: IncrementalView, stored: Stored) -> Any:
@@ -1135,6 +1167,8 @@ class _Stage:
         stage = _Stage._load(node, leaves, versions, engine, None, target=target)
         if found is not None and sink is not None:
             _refuse_over_final(stage.view, sink, found, why or failed or "")
+            if why is not None:
+                _check_set_aside(stage.view, sink, found, why)
         if failed is not None and found is not None:
             stage.view.resumed = failed
             if sink is not None:
@@ -1343,8 +1377,7 @@ class StageRefresh:
     def _unchecked(self) -> list[str]:
         """What a summary says of rows an earlier release stored, which this
         one keeps as they are (`RetentionReport.unchecked_since`)."""
-        since = [r.unchecked_since for r in self.retention]
-        return [unchecked(s) for s in since if s is not None]
+        return [r._unchecked for r in self.retention if r._unchecked is not None]
 
     def summary(self) -> str:
         """One line, for the log of a job that refreshes often, in one format
@@ -2008,7 +2041,7 @@ def _route(
     e = routes.engine_name(engine)
     warns = not unverified and getattr(prov.transform, "on_unproved", None) == "warn"
     if (unverified or warns) and not routes.verified(report):
-        routes.refuse_unreproducible(report, e, needed, f"{name}: ")
+        routes.refuse_unreproducible(report, e, needed, f"{name}: ", checks_margins=True)
         chosen = routes.unverified(report, engine)
         why = " (on_unproved='warn')" if warns else ""
         warnings.warn(
@@ -2025,6 +2058,7 @@ def _route(
         if not unverified:
             raise
         # A proved plan on a version outside the range (D70), as `Report.run`.
+        routes.refuse_unreproducible(report, e, needed, f"{name}: ", checks_margins=True)
         chosen = routes.unverified(report, engine, str(err))
         warnings.warn(
             f"refreshing {name} on {e} unverified: {chosen.why}",
@@ -2111,7 +2145,13 @@ def _stage_route(
         e = routes.engine_name(engine)
         for where, ask in asks:
             with _on_sink(where):
-                got = routes.refuse_unreproducible(chain[0].report, e, ask, f"{stage}{where}: ")
+                got = routes.refuse_unreproducible(
+                    chain[0].report,
+                    e,
+                    ask,
+                    f"{stage}{where}: ",
+                    checks_margins=True,  # the refresh does: `_check_margins`
+                )
             tested = got == "tested" or tested
         own = replace(
             _route(chain[0], stage, engine, route, None, unverified),
@@ -2296,7 +2336,7 @@ def _reproduced(prov: Provenance, name: str, engine: Any, exact: Lenses) -> Evid
     why = (
         f"{name}: a rerun must give the same {t}, exactly, as the stage reads it as one fixed "
         f"table, and on {e} {'; '.join(varies)}; write {t} to a sink of its own "
-        "(`.write(sink)`), whose table fixes its values"
+        f"(`.write(sink)`), whose table fixes its values. {SPLIT}"
     )
     raise routes.RouteError(
         routes.Route(
@@ -2322,6 +2362,8 @@ def _varies(p: Mapping[str, Any]) -> str:
         return "its result is not determined up to row order"
     if code == "class_picks":
         return "the zero or NaN its plan picks varies with the engine's order"
+    if code == "threshold":
+        return "it decides rows, their order or a rounding on a double the engine rounds"
     where = routes._where(p.get("group"), p.get("option", ""))
     if code == "rerun_missed":
         return f"two runs agree on {where} only up to {observation.from_json(p['observed'])}"

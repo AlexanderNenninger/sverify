@@ -55,9 +55,11 @@ from typing import Any
 
 import ibis
 import pyarrow as pa
+import sqlglot
 from hypothesis import HealthCheck, find, settings
 from hypothesis import strategies as st
 from hypothesis.errors import Flaky, NoSuchExample
+from sqlglot import exp
 
 from sverify._checker import CheckerMemoryError
 from sverify._lean_eval import (
@@ -501,29 +503,46 @@ def _same(a: object, b: object, slack: float = 0.0) -> bool:
 
 def _cells(
     got: Sequence[tuple], expected: Sequence[tuple], ordered: bool
-) -> list[tuple[object, object]] | None:
-    """The values two results pair up, rows as bags (or as lists if `ordered`),
-    or None where their shapes differ."""
+) -> list[tuple[int, object, object]] | None:
+    """The values two results pair up, each with its column's index, rows as bags
+    (or as lists if `ordered`), or None where their shapes differ."""
     got = [tuple(map(_norm, r)) for r in got]
     expected = [tuple(map(_norm, r)) for r in expected]
     if not ordered:
         got, expected = sorted(got, key=_row_key), sorted(expected, key=_row_key)
     if [*map(len, got)] != [*map(len, expected)]:
         return None
-    return [c for a, b in zip(got, expected, strict=True) for c in zip(a, b, strict=True)]
+    return [
+        (i, x, y)
+        for a, b in zip(got, expected, strict=True)
+        for i, (x, y) in enumerate(zip(a, b, strict=True))
+    ]
 
 
 def same_rows(got: Sequence[tuple], expected: Sequence[tuple], ordered: bool = False) -> bool:
     """Equal as bags (or as lists if `ordered`): integers and timestamps
     exactly, doubles approximately."""
     cells = _cells(got, expected, ordered)
-    return cells is not None and all(_same(a, b) for a, b in cells)
+    return cells is not None and all(_same(a, b) for _, a, b in cells)
 
 
 def open_choices(sql: str) -> frozenset[str]:
     """What the query's report leaves to the engine (`Meaning.open`)."""
     meaning = report_of(sql).meaning
     return frozenset(meaning.open or ()) if meaning else frozenset()
+
+
+def sum_columns(sql: str) -> dict[int, str]:
+    """The output columns that are themselves a `SUM` or an `AVG` of doubles in the
+    query, by index. A value computed from one, picked by one or beside one is
+    not, nor is a sum of integers, which is exact."""
+    doubles = {c for cols in TABLES.values() for c, ty in cols.items() if ty == DOUBLE}
+    items = [e.unalias() for e in sqlglot.parse_one(sql, dialect="duckdb").expressions]
+    return {
+        i: e.sql_name()
+        for i, e in enumerate(items)
+        if isinstance(e, exp.Sum | exp.Avg) and e.this.name in doubles
+    }
 
 
 def _finite_doubles(tables: Mapping[str, list[tuple]]) -> list[float]:
@@ -768,30 +787,34 @@ def rows_agree(
     got: Sequence[tuple],
     own_sql: bool = False,
 ) -> bool:
-    """Whether an engine's rows are Lean's, up to the order it adds doubles in
-    (`sum_slack`; ruling 236, amendment D). For the engine's `own_sql`, which has
-    no written check, also up to a sum's overflow part-way (`may_overflow`;
-    amendment F)."""
+    """Whether an engine's rows are Lean's, the `sum_columns` up to the order it adds
+    doubles in (`sum_slack`; ruling 236, amendments D and G). For the engine's
+    `own_sql`, which has no written check, they may also overflow part-way
+    (`may_overflow`; amendment F)."""
     if adds_doubles(query.sql, lean):
         ADDED.append(query.sql)
     cells = _cells(lean, got, query.ordered)
     if cells is None:
         return False
-    apart = [(a, b) for a, b in cells if not _same(a, b)]
-    if own_sql:
-        beyond = [
-            c for c in apart if isinstance(c[0], float) and may_overflow(c[1], query.sql, tables)
-        ]
-        apart = [c for c in apart if c not in beyond]
-    else:
-        beyond = []
-    slack = sum_slack(query.sql, tables) if apart else 0.0
-    if not all(_same(a, b, slack) for a, b in apart):
+    apart = [c for c in cells if not _same(*c[1:])]
+    if not apart:
+        return True
+    sums = sum_columns(query.sql)
+    if any(i not in sums for i, _, _ in apart):
+        return False
+    beyond = [
+        c
+        for c in apart
+        if own_sql and isinstance(c[1], float) and may_overflow(c[2], query.sql, tables)
+    ]
+    order = [c for c in apart if c not in beyond]
+    slack = sum_slack(query.sql, tables) if order else 0.0
+    if not all(_same(a, b, slack) for _, a, b in order):
         return False
     # A bound that is no smaller than the values told nothing apart.
-    blind = any(_same(a, 0.0, slack) and _same(b, 0.0, slack) for a, b in apart)
+    blind = any(_same(a, 0.0, slack) and _same(b, 0.0, slack) for _, a, b in order)
     data = {n: [[_encode(v) for v in r] for r in rows] for n, rows in tables.items()}
-    for rule, held in (("order", apart), ("overflow", beyond)):
+    for rule, held in (("order", order), ("overflow", beyond)):
         if held:
             HELD.append(
                 {
@@ -799,7 +822,8 @@ def rows_agree(
                     "engine": engine,
                     "sql": query.sql,
                     "blind": rule == "order" and blind,
-                    "cells": [[_encode(a), _encode(b)] for a, b in held],
+                    "columns": sorted({sums[i] for i, _, _ in held}),
+                    "cells": [[_encode(a), _encode(b)] for _, a, b in held],
                     "tables": data,
                 }
             )

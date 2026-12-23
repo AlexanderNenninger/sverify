@@ -30,7 +30,7 @@ from __future__ import annotations
 
 import warnings
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -298,16 +298,33 @@ def _bucket(
     return f, width, origin, naive
 
 
-def unchecked(since: str) -> str:
+SPLIT = (
+    "Then write this node to a new sink, if the one it has may hold rows that its source no "
+    "longer has"
+)
+"""What each message says that advises to split a node: the last step reads
+other sources then, so its sink is replaced (#5247)."""
+
+
+def unchecked(since: str, rounded: bool = False) -> str:
     """What the warning, the refresh report and the docs say of rows that an
-    earlier release stored and this one keeps (ruling 518, amendment B)."""
+    earlier release stored and this one keeps (ruling 518, amendment B); with
+    `rounded`, of a node that adds doubles up: without pandas 0.11 stored them
+    as the engine rounds them, and it made no margin check in a refresh
+    (#5207, ruling 521 H6)."""
+    missed = (
+        " Their sums and averages of doubles may be rounded, and a filter on one was not checked: "
+        "a row whose value is close to the threshold may be missing or too many."
+        if rounded
+        else ""
+    )
     return (
         f"the rows sverify {since} stored are kept as it computed them. They can't be computed "
         "again, as the source may no longer have what they came from, and aren't checked "
         "against the fixes since. Look for what the node uses in the upgrading page's list of "
         "fixes. To have every row computed again, write the node to a new sink and keep this one "
-        "as the record"
-    )
+        f"as the record.{missed}"
+    ).removesuffix(".")
 
 
 #: The warning is repeated at every refresh, where Python shows one once per
@@ -574,9 +591,17 @@ class RetentionReport:
     unchecked_since: str | None = None
     """The release that computed the rows the sink keeps, where the node
     resumed on them and they weren't checked against later fixes."""
+    _rounded: bool = field(default=False, repr=False, compare=False)
+    """The node adds doubles up, which those rows may hold rounded (#5207)."""
+
+    @property
+    def _unchecked(self) -> str | None:
+        """What a summary says of those rows, or None."""
+        since = self.unchecked_since
+        return None if since is None else unchecked(since, self._rounded)
 
     def __str__(self) -> str:
-        kept = "" if self.unchecked_since is None else f"; {unchecked(self.unchecked_since)}"
+        kept = "" if self._unchecked is None else f"; {self._unchecked}"
         if self.off is not None:
             return f"retention {self.node}: off ({self.off}){kept}"
         wm = "none yet" if self.watermark is None else show_time(self.watermark)
