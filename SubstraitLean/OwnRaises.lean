@@ -21,6 +21,8 @@ and a function with a domain is listed.
 
 namespace Substrait.Epsilon
 
+open Lean (Json toJson)
+
 variable [Boxes.Ambient]
 
 /-- A position of a plan where expressions are evaluated: the relation whose rows they read, the
@@ -78,7 +80,7 @@ def ownIssues (es : List EngineProfile) (engine : String) (cat : Catalog) (A : S
   let S := TaintSources.ofReset X
   let S' := TaintSources.ofReset (X.filter fun o => !describedOptions.contains o)
   let recip := divRecip es engine
-  let found := (raiseSites false root).map fun s =>
+  let found : List (List (Issue × Expr × String) × Bool) := (raiseSites false root).map fun s =>
     let t := s.input.taint S cat
     let t' := s.input.taint S' cat
     let exact (y : Expr) : Bool := !t.rows && !y.tainted S t
@@ -126,29 +128,28 @@ def ownIssuesJson (es : List EngineProfile) (engine : String) (P : Parsed) (X : 
 `f(AVG(x))` over `x` in `[0, 0.1]`, at most 1,000 rows, on DuckDB, whose sums have an order of
 their own. -/
 
-private def tenth : Expr := .lit (.float (FloatCode.ofFloat 0.1))
-private def unit01 : List AVal :=
-  Expr.refine [AVal.top, AVal.top] (.bin .and (.un .not (.bin .lt (.field 1) (.lit (.float 0))))
-    (.un .not (.bin .lt tenth (.field 1))))
-private def means (n : Nat := 1000) : Rel :=
-  .aggregate (.fetch (.read "t") 0 (some n)) [.field 0] [{ fn := .avg, arg := .field 1 }]
+private def dbl (x : Float) : Expr := .lit (.float (FloatCode.ofFloat x))
+private def means : Rel :=
+  .aggregate (.fetch (.read "t") 0 (some 1000)) [.field 0] [{ fn := .avg, arg := .field 1 }]
+private def overMean : Expr := .bin .fsub (dbl 0.1) (.field 1)
 private def raisesOn (r : Rel) (X : List String := ["sum_order"]) : List Issue :=
-  (ownIssues builtinEngines "duckdb" (fun _ => ⟨2, []⟩) (fun _ => unit01) (fun _ => [])
+  let x : AVal := { int := some ⟨some 0, some (FloatCode.ofFloat 0.1)⟩, nk := some .float }
+  letI := Boxes.Ambient.none
+  (ownIssues builtinEngines "duckdb" (fun _ => ⟨2, []⟩) (fun _ => [AVal.top, x]) (fun _ => [])
     WindowKeys.none X r).issues.map (·.1)
-private def gap : Expr := .bin .fsub tenth (.field 1)
 
-#guard raisesOn (.project (means) [.un (.fmath .sqrt) gap]) == [.domain]
-#guard raisesOn (.project (means) [.un (.fmath .ln) gap]) == [.domain]
-#guard raisesOn (.project (means) [.bin .fdiv (.lit (.float (FloatCode.ofInt 1))) gap]) ==
+#guard raisesOn (.project means [.un (.fmath .sqrt) overMean]) == [.domain]
+#guard raisesOn (.project means [.un (.fmath .ln) overMean]) == [.domain]
+#guard raisesOn (.project means [.bin .fdiv (dbl 1) overMean]) ==
   [.divByZero]
 -- The clamp keeps the argument inside.
-#guard raisesOn (.project (means) [.un (.fmath .sqrt) (.bin .greatest gap (.lit (.float 0)))]) == []
+#guard raisesOn (.project means [.un (.fmath .sqrt) (.bin .greatest overMean (dbl 0))]) == []
 -- A filter's condition is asked too.
-#guard raisesOn (.filter (means) (.bin .lt (.un (.fmath .sqrt) gap) tenth)) == [.domain]
+#guard raisesOn (.filter means (.bin .lt (.un (.fmath .sqrt) overMean) (dbl 0.1))) == [.domain]
 -- Nothing moves the values: the report's issues are the plan's.
-#guard raisesOn (.project (means) [.un (.fmath .sqrt) gap]) [] == []
+#guard raisesOn (.project means [.un (.fmath .sqrt) overMean]) [] == []
 -- An option the engine's description doesn't speak of leaves none.
-#guard raisesOn (.project (means) [.un (.fmath .sqrt) (.bin .greatest gap (.lit (.float 0)))])
+#guard raisesOn (.project means [.un (.fmath .sqrt) (.bin .greatest overMean (dbl 0))])
   ["sum_order", "rounding"] == [.domain]
 
 end Substrait.Epsilon

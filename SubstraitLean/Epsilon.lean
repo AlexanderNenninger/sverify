@@ -1377,8 +1377,8 @@ With `native`, for the engine's own verdict (`ownIssues`), no operand is the ref
 branch whose condition the engine may decide otherwise; a plan verified under the reference is
 refused for such a condition (`jumpsExact`). An operand that isn't `known`, whose value the engine
 makes in a way `engineAbs` doesn't describe, may be anything. -/
-def engineIssues (recip : Bool) (exact : Expr → Bool) (eenv env : List AVal) (native : Bool := false)
-    (known : Expr → Bool := fun _ => true) : Expr → List (Issue × Expr)
+def engineIssues (recip : Bool) (exact : Expr → Bool) (eenv env : List AVal) (native : Bool)
+    (known : Expr → Bool) : Expr → List (Issue × Expr)
   | .lit _ | .field _ => []
   | .un f a =>
     let aa := if known a then a.engineAbs recip eenv else AVal.top
@@ -1455,7 +1455,7 @@ def valuesExact (es : List EngineProfile) (engine : String) (schemas : Write.Sch
         | some cs => jumpsExact es engine kinds env cs x held
         | none => !(subExprs x).any (jumps kinds)) &&
       -- An issue the engine's own operands add to those the report lists (#5204).
-      match engineIssues (divRecip es engine) exact eenv env x with
+      match engineIssues (divRecip es engine) exact eenv env false (fun _ => true) x with
       | [] => true
       | new =>
         -- The report's own description of the rows, with the size of a table (`Rel.mayIssues`):
