@@ -263,9 +263,9 @@ def provedOrders : List String := ["SEQUENTIAL", "ANY", "PAIRWISE", "SCALED_CONS
 def ordersProved (es : List EngineProfile) : Bool :=
   es.all fun e => (e.table.allows "agg.fsum" "sum_order" []).all (provedOrders.contains ·)
 
-/-- The `stat_algo` behaviours `core_var_chan`, `core_cov_chan`,
-`core_var_polars`, `core_cov_polars` and `core_corr_polars` cover: the reference's own, Welford's
-update with Chan's merge, and two-pass blocks with Schubert and Gertz's merge. -/
+/-- The `stat_algo` behaviours `core_var_chan`, `core_cov_chan`, `core_var_spark`,
+`core_cov_spark`, `core_corr_spark`, `core_var_polars`, `core_cov_polars` and `core_corr_polars` cover: the reference's own, Welford's
+update with Chan's merge (Spark's in its own order of operations), and two-pass blocks with Schubert and Gertz's merge. -/
 def provedStatAlgos : List String := ["EXACT", "WELFORD_CHAN", "SCHUBERT_GERTZ"]
 
 /-- The group whose `stat_algo` row a statistic reads, as the plan does
@@ -298,10 +298,10 @@ def statTolOn (group : String) (es : List EngineProfile) : Stat.StatTol :=
   else .chan
 
 -- Polars's `COVAR_*` and `CORR` are proved at `StatTol.sg` (`core_cov_polars`,
--- `core_corr_polars`, ruling 271, #1808). All of Spark's statistics are tested
--- (ruling 522, #5240).
-#guard statsProvedOn "agg.var" builtinEngines == ["duckdb", "polars"]
-#guard statsProvedOn "agg.stat" builtinEngines == ["duckdb", "polars"]
+-- `core_corr_polars`, ruling 271, #1808), Spark's statistics for its own update and merge
+-- (`core_var_spark`, `core_cov_spark`, `core_corr_spark`, ruling 523, #5240).
+#guard statsProvedOn "agg.var" builtinEngines == ["duckdb", "polars", "spark"]
+#guard statsProvedOn "agg.stat" builtinEngines == ["duckdb", "polars", "spark"]
 #guard (statTolOn "agg.stat" builtinEngines).cov == 107
 #guard (statTolOn "agg.stat" (builtinEngines.filter (·.name != "polars"))).cov == 71
 
@@ -1056,15 +1056,14 @@ private def positive (e : Expr) (rows : Option Nat := none) : Bool :=
 #guard least0 (.ifThen (.bin .lt gap (flt 0)) (.un .fneg gap) gap)
 #guard least0 (.ifThen (.un .isNull (.field 1)) (flt 0) (.field 1))
 #guard least0 (.bin .greatest gap (flt 0)) && least0 (.bin .least (.field 1) (.field 2))
--- The sum, the mean and the variance as the measure's own column, engine by engine: no theorem
--- is about Spark's variance (ruling 522, amendment A).
+-- The sum, the mean and the variance as the measure's own column, engine by engine.
 #guard letI := Boxes.Ambient.none
   (builtinEngines.map fun ep => (ep.name, ownCols builtinEngines ep.name (fun _ => ⟨2, []⟩)
     (fun _ => [AVal.top, { int := some ⟨some 0, some FloatCode.one⟩, nk := some .float }])
     (fun _ => []) WindowKeys.none (.aggregate (.read "t") [.field 0]
       ([AggFn.fsum, .avg, .var true false].map fun f => { fn := f, arg := .field 1 })))) ==
   [("duckdb", [true, true, true, true]), ("polars", [true, true, true, true]),
-    ("spark", [true, true, true, false])]
+    ("spark", [true, true, true, true])]
 -- A quotient is exact by proof where the engine divides as IEEE 754 does, not where it may take
 -- the reciprocal, and nowhere over a black box, whose error of `0` is not proved (#5233).
 #guard letI := Boxes.Ambient.none
