@@ -11,6 +11,7 @@ flags a group, or, with `on_inferred="warn"`, warns and counts them.
 import json
 import warnings
 
+import duckdb
 import ibis
 import pyarrow as pa
 import pytest
@@ -493,6 +494,22 @@ def test_a_threshold_on_a_sum_of_double_sums_is_refused(query, engine):
     assert route.refused and "sort on a double" in route.why
 
 
+def test_no_bound_is_proved_after_a_threshold_the_check_does_not_decide():
+    """#5219: a maximum is the same double on every engine, but after a threshold on a sum of
+    sums the engine may keep other groups. The bound counts as proved after the same threshold
+    on a plain sum, which the margin check decides."""
+    inner = NESTED.group_by("r", "g").aggregate(s=NESTED.x.sum(), top=NESTED.x.max())
+    nested = inner.group_by("g").aggregate(v=inner.s.sum(), top=inner.top.max())
+    plain = NESTED.group_by("g").aggregate(v=NESTED.x.sum(), top=NESTED.x.max())
+
+    def proved(q):
+        eps = sv.verify(q.filter(q.v > 0.5).select("g", "top"), requires=NESTED_REQUIRES)._epsilon
+        assert eps is not None and eps["top"]["bounds"]["abs"]["value"] == 0
+        return eps["top"]["bounds"]["abs"]["proved"]
+
+    assert proved(plain) and not proved(nested)
+
+
 @pytest.mark.parametrize("engine", ["duckdb", "polars"])
 def test_a_threshold_on_a_sum_of_exact_products_keeps_its_check(engine):
     """A product of stored values is one double on every engine, so the check stands: it flags
@@ -505,3 +522,74 @@ def test_a_threshold_on_a_sum_of_exact_products_keeps_its_check(engine):
         near.run(_nested_connection(), engine)
     far = sv.verify(totals.filter(totals.v < 1e6).select("g"), requires=NESTED_REQUIRES)
     assert far.run(_nested_connection(), engine).to_pylist() == [{"g": 1}]
+
+
+# -- the condition is named wherever the plan is handed out (#5208) -------------------------
+
+
+def test_the_outputs_that_run_without_the_check_name_it(having):
+    """`Report.run` checks the margin on the data; the SQL and the Substrait plan leave it to
+    whoever runs them, so they say so."""
+    from sverify.substrait_export import read
+
+    label = having._margin_checks[0]["label"]
+    assert f"  before it runs: {label}" in str(having).splitlines()
+    sql = having.to_sql("duckdb")
+    note, rest = sql.split("\n", 1)
+    assert note.startswith("-- the proof holds where ") and label in note
+    assert note.endswith("(report.run and node.refresh do, on DuckDB, Polars, Spark)")
+    assert not rest.startswith("--")
+    con = _con([1, 1, 2], [600.0, 600.0, 1.0])
+    want = having.run(con, "duckdb").to_pylist()
+    raw = duckdb.connect()
+    raw.register("orders", con.get("orders"))
+    assert raw.sql(sql).to_arrow_table().to_pylist() == want
+
+    [chk] = read(having.to_substrait()).manifest["run_checks"]["margin"]
+    assert (chk["label"], chk["column"]) == (label, "total")
+    assert chk["threshold"] == having._margin_checks[0]["threshold"] and chk["conditions"]
+
+
+def test_a_comment_stays_one_line_whatever_the_column_is_called():
+    t = ibis.table({"g": "!int64", "x": "!float64"}, name="t")
+    name = "v\nDROP TABLE t; --"
+    q = t.group_by("g").aggregate(t.x.sum().name(name))
+    report = sv.verify(q.filter(q[name] > 0.5), requires={"t": [_.x.between(-10, 10)]})
+    assert report._margin_checks
+    note, sql = report.to_sql("duckdb").split("\n", 1)
+    assert note.startswith("-- ") and note.endswith("on DuckDB, Polars, Spark)")
+    assert sql.startswith(("SELECT", "WITH"))
+    whole = " ".join(report._margin_checks[0]["label"].split())
+    assert f"  before it runs: {whole}" in str(report).splitlines()
+    assert f"> ℹ️ checked before each run: {whole}" in report._repr_markdown_().splitlines()
+
+
+@sv.transform(requires={"t": [_.amount.between(-1e6, 1e6)]})
+def _big(t):
+    return t.group_by("customer_id").aggregate(total=t.amount.sum()).filter(_.total > 1000)
+
+
+@sv.transform(ensures=[_.customer_id.notnull()], on_unproved="warn")
+def _known(t):
+    return t.filter(t.customer_id.notnull())
+
+
+def test_a_nodes_sql_names_a_threshold_of_an_earlier_step():
+    """`node.to_sql()` writes the whole stage. The last transform's report reads the step
+    before it as a table and has no check, so the stage's own report names the threshold,
+    as a refresh checks it."""
+    from sverify.io import StaticSource
+
+    data = pa.table({"customer_id": [1, 1, 2], "amount": [600.0, 600.0, 1.0]})
+    node = StaticSource(data, name="orders").pipe(_big).pipe(_known)
+    assert node.report is not None and not node.report._margin_checks
+    sql = node.to_sql("duckdb")
+    assert sql.count("-- the proof holds where ") == 1 and sql.startswith("-- ")
+    alone = StaticSource(data, name="orders").pipe(_big)
+    assert alone.to_sql("duckdb").splitlines()[0].startswith("-- the proof holds where total ")
+
+
+def test_a_plan_without_a_threshold_says_nothing():
+    t = ibis.table({"g": "!int64", "x": "!float64"}, name="t")
+    report = sv.verify(t.group_by("g").aggregate(v=t.x.max()))
+    assert "before it runs" not in str(report) and not report.to_sql("duckdb").startswith("--")

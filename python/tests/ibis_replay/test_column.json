@@ -26,7 +26,7 @@
     },
     "test_rowid[duckdb]": {
       "outcome": "refused",
-      "construct": "ProducerUnsupported: RowID is not supported: the row id is the engine's own, so it differs between engines; rewrite it with a supported operation or column type",
+      "construct": "ProducerUnsupported: rowid() is not supported; the row id is the engine's own, so it differs between engines",
       "design": "the row id is the engine's own"
     }
   }
