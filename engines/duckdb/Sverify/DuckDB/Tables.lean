@@ -295,21 +295,12 @@ def Profile.duckdb.obs : ObsTable := [
   -- Welford with Chan's merge meets the generic properties the reference allows.
   -- D30: the reference's statistics are the exact moments rounded once, so
   -- DuckDB's are within the plan's bound of them (`Epsilon.statEps`).
-  -- `COVAR_*` and `CORR` are tested, not proved (ruling 522, #5236): `core_cov_chan` and
-  -- `core_corr_chan` are about a step that rounds the product and then the sum, and
-  -- DuckDB 2.0.1 rounds the covariance update once (`duckdb-covar`). No wrong result is
-  -- known; the row returns to `proved` with the theorem about the one-rounding step.
-  -- (`duckdb-covar-zero-sign` is a fact at 2.0.1, where a tested row's facts are at the table's
-  -- 2.0.0, so the row does not cite it and the fact names no row.)
-  -- `VAR_*` and `STDDEV_*` (the option's own row and the `agg.var` row below) stay proved:
-  -- their update matched the model's step bit for bit.
-  -- The option's own row stays proved: `obligations` gives each option a row of its own, and
-  -- the realizability check (`evidenced`) needs evidence at it, though no plan reads it.
-  (none, "stat_algo", ({ ObsRow.approxWithin "plan" ["duckdb-var-stddev", "duckdb-stat-arg-types"] with
-    rerun := some { floats := .within "plan" } }).proved "FloatBounds.StdModel.core_var_chan"),
-  (some "agg.stat", "stat_algo", ({ ObsRow.approxWithin "plan" ["duckdb-var-stddev", "duckdb-covar", "duckdb-corr", "duckdb-stat-arg-types"] with
-    evidence := (Evidence.ofIds ["duckdb-var-stddev", "duckdb-covar", "duckdb-corr", "duckdb-stat-arg-types"]).tracking 5236,
-    rerun := some { floats := .within "plan" } })),
+  -- `float-bounds` proves `VAR_*`, `COVAR_*` and DuckDB's `CORR` formula within
+  -- `StatProps` (`core_var_chan`, `core_cov_chan`, `core_corr_chan`; `STDDEV_*`
+  -- by `core_stddev` of the variance), for IEEE rounding (`Mono`, `Grid`), whether the
+  -- compiler rounds a product before the sum it feeds or fuses the two (ruling 522, #5236).
+  (none, "stat_algo", ({ ObsRow.approxWithin "plan" ["duckdb-var-stddev", "duckdb-covar", "duckdb-covar-zero-sign", "duckdb-corr", "duckdb-stat-arg-types"] with
+    rerun := some { floats := .within "plan" } }).proved "FloatBounds.StdModel.core_cov_chan"),
   -- `VAR_POP` and `STDDEV_POP` of one value are 0 on DuckDB, NaN included
   -- (DD-3), where the reference gives NaN; sverify's SQL returns NaN for a
   -- NaN among the values. `core_var_chan` covers finite values, the guard

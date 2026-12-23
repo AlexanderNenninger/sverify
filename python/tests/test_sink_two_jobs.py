@@ -296,8 +296,19 @@ def test_the_shipped_sinks_do_not_warn(tmp_path, out):
     assert not [w for w in caught if "may leave a row in it twice" in str(w.message)]
 
 
+@sv.transform(requires={"t": REQUIRES})
+def tops_in_sql(t):
+    """`tops`, written in SQL: an Ibis expression with one opaque step."""
+    return sv.sql(
+        "SELECT g, sum(x) FILTER (WHERE keep > 0) AS s, max(x) FILTER (WHERE keep > 0) AS top "
+        "FROM t GROUP BY g",
+        tables={"t": t},
+    )
+
+
 @pytest.mark.parametrize("readable", [False, True])
-def test_a_sink_that_may_store_a_row_twice_warns_at_each_refresh(tmp_path, readable):
+@pytest.mark.parametrize("tops", [tops, tops_in_sql])
+def test_a_sink_that_may_store_a_row_twice_warns_at_each_refresh(tmp_path, tops, readable):
     """Until #5222: a restart computes the sum again, and can't compare it."""
     _put(tmp_path, NEAR)
     held: dict[str, Any] = {"rows": {}, "record": None, "modes": []}

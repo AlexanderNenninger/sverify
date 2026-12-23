@@ -221,6 +221,9 @@ theorem prodSumOf_cons (p : Int × Int) (ps : List (Int × Int)) :
 def devSq (c : Int) (cs : List Int) : Int :=
   (cs.map fun x => (scaled x - scaled c) * (scaled x - scaled c)).foldr (· + ·) 0
 
+theorem devSq_cons (c x : Int) (cs : List Int) :
+    devSq c (x :: cs) = (scaled x - scaled c) * (scaled x - scaled c) + devSq c cs := rfl
+
 theorem devSq_nonneg (c : Int) : ∀ cs : List Int, 0 ≤ devSq c cs
   | [] => by simp [devSq]
   | x :: cs => by
@@ -229,8 +232,7 @@ theorem devSq_nonneg (c : Int) : ∀ cs : List Int, 0 ≤ devSq c cs
       rcases Int.le_total 0 (scaled x - scaled c) with h | h
       · exact Int.mul_nonneg h h
       · rw [← Int.neg_mul_neg]; exact Int.mul_nonneg (by omega) (by omega)
-    simp only [devSq, List.map_cons, List.foldr_cons] at this ⊢
-    unfold devSq at *
+    rw [devSq_cons]
     omega
 
 theorem devSq_eq (c : Int) : ∀ cs : List Int,
@@ -238,8 +240,7 @@ theorem devSq_eq (c : Int) : ∀ cs : List Int,
   | [] => by simp [devSq, sqSumOf, scaledSum]
   | x :: cs => by
     have ih := devSq_eq c cs
-    simp only [devSq, List.map_cons, List.foldr_cons] at ih ⊢
-    rw [ih, sqSumOf_cons, scaledSum_cons, List.length_cons]
+    rw [devSq_cons, ih, sqSumOf_cons, scaledSum_cons, List.length_cons]
     push_cast
     grind
 

@@ -1,0 +1,51 @@
+{
+  "id": "spark-filter-argument",
+  "engine": "spark",
+  "engine_version": "4.3.0",
+  "title": "A `FILTER`'s rejected rows raise only through a subquery's column",
+  "verdict": "`agg(x) FILTER (WHERE c)` evaluates `x` on the kept rows; an `x` computed as a column of the subquery below is evaluated on every row",
+  "area": "aggregates",
+  "constructs": [
+    "FILTER"
+  ],
+  "settings": {
+    "spark.sql.ansi.enabled": [
+      true
+    ]
+  },
+  "description": [
+    "Spark evaluates an aggregate's argument written inside the call only on the rows its `FILTER` keeps: a division by zero, a failed cast or `raise_error` on a rejected row does not raise. It is so for `sum`, `max`, `count`, `first` and `collect_list`, grouped and not.",
+    "Where the argument is a column a subquery computes, `SELECT agg(v) FILTER (WHERE f) FROM (SELECT x AS v, c AS f FROM t)`, the column is evaluated on every row, and raises. sverify writes an aggregate's argument as such a column, so it masks it with `CASE WHEN c THEN x END`, which Spark evaluates lazily (spark-exec-evaluation-order)."
+  ],
+  "reference": "A measure reads its argument only on the rows its filter keeps (`Measure.kept`, `Measure.inputs`), so a rejected row gives it no value. sverify's analysis of what may raise still counts every row (`Rel.HasIssue`).",
+  "status": "shimmed",
+  "evidence": "probe",
+  "provenance": [
+    {
+      "checked_at": "2026-12-22",
+      "method": "probe",
+      "checked_by": "#5105 (Claude Code session)",
+      "evidence": [
+        {
+          "sql": "SELECT sum(x DIV y) FILTER (WHERE y <> 0) FROM t",
+          "observed": "8",
+          "note": "t(k, x, y, s): (1, 10, 2, '1'), (1, 7, 0, 'a'), (2, 9, 3, '2')"
+        },
+        {
+          "sql": "SELECT sum(v) FILTER (WHERE f) FROM (SELECT x DIV y AS v, y <> 0 AS f FROM t)",
+          "observed": "DIVIDE_BY_ZERO",
+          "note": "the same table"
+        },
+        {
+          "sql": "SELECT first(v) FILTER (WHERE f) FROM (SELECT CAST(s AS BIGINT) AS v, y <> 0 AS f FROM t)",
+          "observed": "CAST_INVALID_INPUT",
+          "note": "the same table"
+        }
+      ],
+      "notes": "One run each on macOS arm64, `local[2]`. Not probed: DISTINCT."
+    }
+  ],
+  "issues": [
+    5105
+  ]
+}
