@@ -1424,6 +1424,20 @@ def overflowRange (eng ref : AVal) : AVal :=
   if eng.finiteEnds || !ref.finiteEnds then eng
   else AVal.finitePart { ref with int := ref.int.map sized }
 
+/-- What the engine's value of `e` may be, where only the expressions `known` accepts are described
+(`Expr.engineAbs`): any other may be anything, but a `greatest` or `least` keeps the bound of a
+side that is described. -/
+def engineValue (recip : Bool) (eenv : List AVal) (known : Expr → Bool) (e : Expr) : AVal :=
+  if known e then e.engineAbs recip eenv else
+    match e with
+    | .bin .greatest a b => ofSides .greatest a b
+    | .bin .least a b => ofSides .least a b
+    | _ => AVal.top
+where
+  ofSides (f : BinFn) (a b : Expr) : AVal :=
+    let side (x : Expr) := if known x then x.engineAbs recip eenv else AVal.top
+    (Expr.bin f (.field 0) (.field 1)).engineAbs recip [side a, side b]
+
 /-- The issues the engine's own operands may raise in `e`: those of a function with a domain
 (`DoubleUse.partialIn`) whose argument the engine computes only near the reference's, and the
 overflows of an operation on such operands, inside an argument or not. Each operand is any
@@ -1443,15 +1457,15 @@ def engineIssues (recip : Bool) (exact : Expr → Bool) (eenv env : List AVal) (
     (known : Expr → Bool) : Expr → List (Issue × Expr)
   | .lit _ | .field _ => []
   | .un f a =>
-    let aa := if known a then a.engineAbs recip eenv else AVal.top
+    let aa := engineValue recip eenv known a
     let fa := aa.finitePart
     let oa := if known a then overflowRange aa (a.absD env []) else aa
     engineIssues recip exact eenv env native known a ++
       if exact a || UnFn.onDouble f != .partialIn then []
       else (f.mayIssue fa (f.abs fa) ++ if oa.finiteEnds then f.mayInf oa else []).map (·, .un f a)
   | .bin f a b =>
-    let aa := if known a then a.engineAbs recip eenv else AVal.top
-    let ab := if known b then b.engineAbs recip eenv else AVal.top
+    let aa := engineValue recip eenv known a
+    let ab := engineValue recip eenv known b
     let oa := overflowRange aa (a.absD env [])
     -- How small a divisor may be is not known where the engine's has no end: left to #5230.
     let ob := if f matches .fdiv | .fdivIeee then ab else overflowRange ab (b.absD env [])

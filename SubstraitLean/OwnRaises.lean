@@ -149,9 +149,12 @@ private def raisesOn (r : Rel) (X : List String := ["sum_order"]) : List Issue :
 #guard raisesOn (.filter means (.bin .lt (.un (.fmath .sqrt) overMean) (dbl 0.1))) == [.domain]
 -- Nothing moves the values: the report's issues are the plan's.
 #guard raisesOn (.project means [.un (.fmath .sqrt) overMean]) [] == []
--- A cast rounds on DuckDB and the engine's description doesn't say so: its value may be anything.
-private def rootOfCast : Rel := .project means [.un (.fmath .sqrt) (.un .itof (.un .ftoi (.field 1)))]
-#guard raisesOn rootOfCast == []
-#guard raisesOn rootOfCast ["sum_order", "float_to_int"] == [.domain]
+-- A cast rounds on DuckDB, which the engine's description doesn't say: its value may be anything,
+-- and a clamp still bounds it.
+private def cast : Expr := .un .itof (.un .ftoi (.field 1))
+#guard raisesOn (.project means [.un (.fmath .sqrt) (.bin .fadd cast (dbl 1))])
+  ["sum_order", "float_to_int"] == [.domain]
+#guard raisesOn (.project means [.un (.fmath .sqrt) (.bin .greatest cast (dbl 0))])
+  ["sum_order", "float_to_int"] == []
 
 end Substrait.Epsilon
