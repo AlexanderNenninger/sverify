@@ -1032,7 +1032,7 @@ theorem sqrt_add_sqrt_le {a b c d : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b) (hc : 0 �
 theorem cprod_err {Δx Δy Δhx Δhy Ax Ay h : ℝ} (hh : 0 ≤ h) (hΔx : |Δx| ≤ Ax) (hΔy : |Δy| ≤ Ay)
     (hex : |Δhx - Δx| ≤ 7.1 * u * Ax + u * |Δx|) (hey : |Δhy - Δy| ≤ 7.1 * u * Ay + u * |Δy|) :
     h * |Δhx * Δhy - Δx * Δy| ≤ 7.1 * u * (Ax * (h * |Δy|) + Ay * (h * |Δx|))
-      + 2 * u * (h * (|Δx| * |Δy|)) + 103 * u ^ 2 * h * (Ax * Ay) := by
+      + 2 * u * (h * (|Δx| * |Δy|)) + 66 * u ^ 2 * h * (Ax * Ay) := by
   have hu := u_pos
   have hAx : 0 ≤ Ax := le_trans (abs_nonneg _) hΔx
   have hAy : 0 ≤ Ay := le_trans (abs_nonneg _) hΔy
@@ -1059,17 +1059,17 @@ theorem cprod_err {Δx Δy Δhx Δhy Ax Ay h : ℝ} (hh : 0 ≤ h) (hΔx : |Δx|
   have e2 : h * (|Δx| * (7.1 * u * Ay + u * |Δy|) + |Δy| * (7.1 * u * Ax + u * |Δx|)
       + (8.1 * u * Ax) * (8.1 * u * Ay)) = 7.1 * u * (Ax * (h * |Δy|) + Ay * (h * |Δx|))
         + 2 * u * (h * (|Δx| * |Δy|)) + 65.61 * (u ^ 2 * h * (Ax * Ay)) := by ring
-  have e3 : 103 * u ^ 2 * h * (Ax * Ay) = 103 * (u ^ 2 * h * (Ax * Ay)) := by ring
+  have e3 : 66 * u ^ 2 * h * (Ax * Ay) = 66 * (u ^ 2 * h * (Ax * Ay)) := by ring
   linarith
 
 /-- The merge's term `T̂ ≈ Δ̂x Δ̂y h`, against `ΔC = Δx Δy h`, with `Y = |ΔC|`. -/
 theorem cT_err {T Q ΔC P Y A h : ℝ} (hP : 0 ≤ P) (hY : |ΔC| ≤ Y) (hA : 0 ≤ A) (hh : 0 ≤ h)
-    (hQ : |Q - ΔC| ≤ 7.1 * u * P + 2 * u * Y + 103 * u ^ 2 * h * A)
+    (hQ : |Q - ΔC| ≤ 7.1 * u * P + 2 * u * Y + 66 * u ^ 2 * h * A)
     (hT : |T - Q| ≤ 5 * u * (|Q| + (1 + h) * tiny)) :
-    |T - ΔC| ≤ 7.2 * u * P + 7.1 * u * Y + 104 * u ^ 2 * h * A + 5 * u * (1 + h) * tiny := by
+    |T - ΔC| ≤ 7.2 * u * P + 7.1 * u * Y + 67 * u ^ 2 * h * A + 5 * u * (1 + h) * tiny := by
   obtain ⟨hu, hu', -, -, -⟩ := fpFacts
   have hY0 : 0 ≤ Y := le_trans (abs_nonneg _) hY
-  have hQa : |Q| ≤ Y + (7.1 * u * P + 2 * u * Y + 103 * u ^ 2 * h * A) := by
+  have hQa : |Q| ≤ Y + (7.1 * u * P + 2 * u * Y + 66 * u ^ 2 * h * A) := by
     have := abs_sub_abs_le_abs_sub Q ΔC; linarith
   have p1 : 0 ≤ u * P := by positivity
   have p2 : 0 ≤ u ^ 2 * h * A := by positivity
@@ -1080,11 +1080,11 @@ theorem cT_err {T Q ΔC P Y A h : ℝ} (hP : 0 ≤ P) (hY : |ΔC| ≤ Y) (hA : 0
       have := mul_le_mul_of_nonneg_right (by linarith : 35.5 * u ≤ 0.1) p1; nlinarith
     have q2 : 5 * u * (2 * u * Y) ≤ 0.01 * (u * Y) := by
       have := mul_le_mul_of_nonneg_right (by linarith : 10 * u ≤ 0.01) p3; nlinarith
-    have q3 : 5 * u * (103 * u ^ 2 * h * A) ≤ 1 * (u ^ 2 * h * A) := by
+    have q3 : 5 * u * (66 * u ^ 2 * h * A) ≤ 1 * (u ^ 2 * h * A) := by
       have := mul_le_mul_of_nonneg_right (by linarith : 515 * u ≤ 1) p2; nlinarith
-    have e : 5 * u * (Y + (7.1 * u * P + 2 * u * Y + 103 * u ^ 2 * h * A))
+    have e : 5 * u * (Y + (7.1 * u * P + 2 * u * Y + 66 * u ^ 2 * h * A))
         = 5 * (u * Y) + 5 * u * (7.1 * u * P) + 5 * u * (2 * u * Y)
-          + 5 * u * (103 * u ^ 2 * h * A) := by ring
+          + 5 * u * (66 * u ^ 2 * h * A) := by ring
     linarith
   have e : T - ΔC = (T - Q) + (Q - ΔC) := by ring
   rw [e]
@@ -1092,8 +1092,8 @@ theorem cT_err {T Q ΔC P Y A h : ℝ} (hP : 0 ≤ P) (hY : |ΔC| ≤ Y) (hA : 0
   have h4 : 5 * u * (|Q| + (1 + h) * tiny) = 5 * u * |Q| + 5 * u * (1 + h) * tiny := by ring
   have e1 : 7.2 * u * P = 7.2 * (u * P) := by ring
   have e2 : 7.1 * u * P = 7.1 * (u * P) := by ring
-  have e3 : 104 * u ^ 2 * h * A = 104 * (u ^ 2 * h * A) := by ring
-  have e4 : 103 * u ^ 2 * h * A = 103 * (u ^ 2 * h * A) := by ring
+  have e3 : 67 * u ^ 2 * h * A = 67 * (u ^ 2 * h * A) := by ring
+  have e4 : 66 * u ^ 2 * h * A = 66 * (u ^ 2 * h * A) := by ring
   have e5 : 7.1 * u * Y = 7.1 * (u * Y) := by ring
   have e6 : 2 * u * Y = 2 * (u * Y) := by ring
   linarith
@@ -1105,11 +1105,11 @@ most `R`. -/
 theorem cmerge_com {Ca Cb ΔC Sha Shb Sh1 T Sh Ea Eb P Y R A h : ℝ} (hP : 0 ≤ P) (hY0 : 0 ≤ Y)
     (hYR : Y ≤ R) (hA : 0 ≤ A) (hh : 0 ≤ h) (hR1 : |Ca + Cb| ≤ R) (hR2 : |Ca + Cb + ΔC| ≤ R)
     (hEa : |Sha - Ca| ≤ Ea) (hEb : |Shb - Cb| ≤ Eb)
-    (hT : |T - ΔC| ≤ 7.2 * u * P + 7.1 * u * Y + 104 * u ^ 2 * h * A + 5 * u * (1 + h) * tiny)
+    (hT : |T - ΔC| ≤ 7.2 * u * P + 7.1 * u * Y + 67 * u ^ 2 * h * A + 5 * u * (1 + h) * tiny)
     (h1 : |Sh1 - (Sha + Shb)| ≤ u * (|Sha + Shb| + tiny))
     (h2 : |Sh - (Sh1 + T)| ≤ u * (|Sh1 + T| + tiny)) :
     |Sh - (Ca + Cb + ΔC)| ≤ (1 + u) ^ 2 * (Ea + Eb) + 7.3 * u * P + 9.2 * u * R
-      + 105 * u ^ 2 * h * A + (7.1 + 5.1 * h) * u * tiny := by
+      + 68 * u ^ 2 * h * A + (7.1 + 5.1 * h) * u * tiny := by
   obtain ⟨hu, hu', ht, -, -⟩ := fpFacts
   have hR0 : 0 ≤ R := le_trans (abs_nonneg _) hR1
   have hE0 : 0 ≤ Ea + Eb := by
@@ -1128,7 +1128,7 @@ theorem cmerge_com {Ca Cb ΔC Sha Shb Sh1 T Sh Ea Eb P Y R A h : ℝ} (hP : 0 �
     have e2 : u * (R + (Ea + Eb)) = u * R + u * (Ea + Eb) := by ring
     linarith
   obtain ⟨W, hW⟩ : ∃ W, W = u * R + u * tiny + (7.2 * u * P + 7.1 * u * Y
-      + 104 * u ^ 2 * h * A + 5 * u * (1 + h) * tiny) := ⟨_, rfl⟩
+      + 67 * u ^ 2 * h * A + 5 * u * (1 + h) * tiny) := ⟨_, rfl⟩
   have hW0 : 0 ≤ W := by rw [hW]; positivity
   have k3 : |Sh1 + T - (Ca + Cb + ΔC)| ≤ (1 + u) * (Ea + Eb) + W := by
     have e : Sh1 + T - (Ca + Cb + ΔC) = (Sh1 - (Ca + Cb)) + (T - ΔC) := by ring
@@ -1155,7 +1155,7 @@ theorem cmerge_com {Ca Cb ΔC Sha Shb Sh1 T Sh Ea Eb P Y R A h : ℝ} (hP : 0 �
   have hYR' : u * Y ≤ u * R := mul_le_mul_of_nonneg_left hYR hu.le
   have k6 : u * W ≤ W / 2 ^ 50 := by
     have := mul_le_mul_of_nonneg_right (by linarith : u ≤ 1 / 2 ^ 50) hW0; linarith
-  have hWe : W = u * R + u * tiny + 7.2 * (u * P) + 7.1 * (u * Y) + 104 * (u ^ 2 * h * A)
+  have hWe : W = u * R + u * tiny + 7.2 * (u * P) + 7.1 * (u * Y) + 67 * (u ^ 2 * h * A)
       + 5 * (u * tiny) + 5 * (h * (u * tiny)) := by rw [hW]; ring
   have k7 : W / 2 ^ 50 ≤ 0.0001 * (u * P) + 0.0001 * (u * R) + 0.0001 * (u * Y)
       + 0.0001 * (u ^ 2 * h * A) + 0.0001 * (u * tiny) + 0.0001 * (h * (u * tiny)) := by
@@ -1164,7 +1164,7 @@ theorem cmerge_com {Ca Cb ΔC Sha Shb Sh1 T Sh Ea Eb P Y R A h : ℝ} (hP : 0 �
   rw [e4]
   have e6 : (7.1 + 5.1 * h) * u * tiny = 7.1 * (u * tiny) + 5.1 * (h * (u * tiny)) := by ring
   have e7 : 7.3 * u * P = 7.3 * (u * P) := by ring
-  have e8 : 105 * u ^ 2 * h * A = 105 * (u ^ 2 * h * A) := by ring
+  have e8 : 68 * u ^ 2 * h * A = 68 * (u ^ 2 * h * A) := by ring
   have e9 : 9.2 * u * R = 9.2 * (u * R) := by ring
   rw [e6, e7, e8, e9]
   linarith
@@ -1319,9 +1319,9 @@ noncomputable def cMergeNew (C : CConst) (n h Ax Ay Dx Dy R : ℝ) : ℝ :=
     + (7.1 + 5.1 * h) * u * tiny + 4 * u * n * (h * (Dx * Dy))
 
 /-- **One merge of pairs, as DuckDB computes it**: the co-moment is within the
-sides' bounds and `cMergeNew` of the exact one. -/
-theorem cmerge_step_com {n h Axa Axb Aya Ayb R Mxa Mxb Mya Myb mxa mxb mya myb Dhx Dhy T Ca Cb
-    Sha Shb Sh1 Sh Ea Eb : ℝ} (hn0 : 0 ≤ n) (hh : 0 ≤ h)
+sides' bounds and what the merge adds of the exact one. -/
+theorem cmerge_step_com {h Axa Axb Aya Ayb R Mxa Mxb Mya Myb mxa mxb mya myb Dhx Dhy T Ca Cb
+    Sha Shb Sh1 Sh Ea Eb : ℝ} (hh : 0 ≤ h)
     (hAxa : 0 ≤ Axa) (hAxb : 0 ≤ Axb) (hAya : 0 ≤ Aya) (hAyb : 0 ≤ Ayb)
     (htx : tiny ≤ Axa + Axb) (hty : tiny ≤ Aya + Ayb)
     (hMxa : |Mxa| ≤ Axa) (hMxb : |Mxb| ≤ Axb) (hMya : |Mya| ≤ Aya) (hMyb : |Myb| ≤ Ayb)
@@ -1336,7 +1336,9 @@ theorem cmerge_step_com {n h Axa Axb Aya Ayb R Mxa Mxb Mya Myb mxa mxb mya myb D
     (h1 : |Sh1 - (Sha + Shb)| ≤ u * (|Sha + Shb| + tiny))
     (h2 : |Sh - (Sh1 + T)| ≤ u * (|Sh1 + T| + tiny)) :
     |Sh - (Ca + Cb + (Mxa - Mxb) * (Mya - Myb) * h)|
-      ≤ (1 + u) ^ 2 * (Ea + Eb) + cMergeNew CConst.chan n h (Axa + Axb) (Aya + Ayb) |Mxa - Mxb| |Mya - Myb| R := by
+      ≤ (1 + u) ^ 2 * (Ea + Eb) + 7.3 * u
+          * ((Axa + Axb) * (h * |Mya - Myb|) + (Aya + Ayb) * (h * |Mxa - Mxb|)) + 9.2 * u * R
+        + 68 * u ^ 2 * h * ((Axa + Axb) * (Aya + Ayb)) + (7.1 + 5.1 * h) * u * tiny := by
   have hu := u_pos
   have hAx : |Mxa - Mxb| ≤ Axa + Axb := by have := abs_sub Mxa Mxb; linarith
   have hAy : |Mya - Myb| ≤ Aya + Ayb := by have := abs_sub Mya Myb; linarith
@@ -1352,7 +1354,7 @@ theorem cmerge_step_com {n h Axa Axb Aya Ayb R Mxa Mxb Mya Myb mxa mxb mya myb D
   have hQ : |Dhx * Dhy * h - (Mxa - Mxb) * (Mya - Myb) * h|
       ≤ 7.1 * u * ((Axa + Axb) * (h * |Mya - Myb|) + (Aya + Ayb) * (h * |Mxa - Mxb|))
         + 2 * u * (h * (|Mxa - Mxb| * |Mya - Myb|))
-        + 103 * u ^ 2 * h * ((Axa + Axb) * (Aya + Ayb)) := by
+        + 66 * u ^ 2 * h * ((Axa + Axb) * (Aya + Ayb)) := by
     have e : Dhx * Dhy * h - (Mxa - Mxb) * (Mya - Myb) * h
         = h * (Dhx * Dhy - (Mxa - Mxb) * (Mya - Myb)) := by ring
     rw [e, abs_mul, abs_of_nonneg hh]; exact hp
@@ -1362,9 +1364,6 @@ theorem cmerge_step_com {n h Axa Axb Aya Ayb R Mxa Mxb Mya Myb mxa mxb mya myb D
     rw [abs_mul, abs_mul, abs_of_nonneg hh]; linarith
   have hT := cT_err (by positivity) hYabs (by positivity) hh hQ eT'
   have hc := cmerge_com (by positivity) (by positivity) hY (by positivity) hh hR1 hR2 hEa hEb hT h1 h2
-  have : 0 ≤ 4 * u * n * (h * (|Mxa - Mxb| * |Mya - Myb|)) := by positivity
-  unfold cMergeNew CConst.chan
-  dsimp only
   linarith
 
 /-- The exact merge of pairs. -/
@@ -1545,9 +1544,16 @@ theorem StdModel.chan_spec {fx gx fy gy : ℝ → ℝ} (hfx : M.TermRound fx) (h
       have := sa.Axt; have := sb.Ax0; have := mul_le_mul_of_nonneg_right hna1 htn.le; linarith
     have hty : tiny ≤ Aya + Ayb := by
       have := sa.Ayt; have := sb.Ay0; have := mul_le_mul_of_nonneg_right hna1 htn.le; linarith
-    exact cmerge_step_com (by positivity) hh0 sa.Ax0 sb.Ax0 sa.Ay0 sb.Ay0 htx hty hMxaA hMxbA hMyaA hMybA
+    have := cmerge_step_com hh0 sa.Ax0 sb.Ax0 sa.Ay0 sb.Ay0 htx hty hMxaA hMxbA hMyaA hMybA
       sa.ex sb.ex sa.ey sb.ey eDx eDy eT (le_trans (abs_add_le _ _) hR1) (by rw [hh]; exact hR2) (by rw [hh]; exact hY)
       sa.com sb.com e1 e2
+    have p1 : 0 ≤ 4 * u * ((na : ℝ) + nb) * (h * (|Mxa - Mxb| * |Mya - Myb|)) := by positivity
+    have p2 : 0 ≤ u ^ 2 * h * ((Axa + Axb) * (Aya + Ayb)) := by
+      have := sa.Ax0; have := sb.Ax0; have := sa.Ay0; have := sb.Ay0
+      positivity
+    unfold cMergeNew CConst.chan
+    dsimp only
+    linarith
 
 /-- The covariance invariant gives one side of a merge of pairs. -/
 theorem CInvG.side {C : CConst} {G : ℝ} (hG : G ≤ 1) {ps : List (ℝ × ℝ)} {s : WState}
