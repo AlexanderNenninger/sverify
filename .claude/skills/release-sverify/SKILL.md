@@ -65,7 +65,9 @@ poe release-set-version <version>
 #   every place (the version of python/, dbt/ and each engine package, and
 #   the `==` pins between them, and the check action's @v<version> in the
 #   guides, CONTRIBUTING.md, the pipeline template and the dbt example, and the
-#   default of the action's `version` input, which main keeps empty);
+#   default of the action's `version` input, which main keeps empty; ci.yml's `action` job
+#   passes `version: latest` in its matrix, so the release leg doesn't ask PyPI for the
+#   release before it is published);
 #   main carries `<next minor>.0.dev0` (#1606)
 # the READMEs of python/, dbt/ and engines/<engine>/ (the PyPI pages): poe release-pin-links <version>
 #   points their blob/main and tree/main links, or an earlier tag's, at the tag

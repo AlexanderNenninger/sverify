@@ -515,7 +515,13 @@ jobs:
       matrix:
         leg: [release, branch]
         include:
+          # The release leg installs the newest release from PyPI, as it does on main. At a
+          # release tag the action's own default is that release, which isn't on PyPI
+          # until it is published, so each step names the version (`source` wins on the branch leg).
+          - leg: release
+            version: latest
           - leg: branch
+            version: latest
             source: -e ./engines/duckdb -e ./python
             dbt-source: -e ./engines/duckdb -e ./python -e ./dbt
     steps:
@@ -529,6 +535,7 @@ jobs:
         with:
           targets: distribution/github-action/example/orders.py
           source: ${{ matrix.source }}
+          version: ${{ matrix.version }}
           upload: "false"
           sarif-file: proved.sarif
       - name: An unproved one exits 1, beside the proved one, in one SARIF
@@ -540,6 +547,7 @@ jobs:
             distribution/github-action/example/orders.py
             distribution/github-action/example/unproved.py
           source: ${{ matrix.source }}
+          version: ${{ matrix.version }}
           upload: "false"
           sarif-file: both.sarif
       - name: require-proved passes a proved pipeline
@@ -548,6 +556,7 @@ jobs:
         with:
           targets: distribution/github-action/example/orders.py
           source: ${{ matrix.source }}
+          version: ${{ matrix.version }}
           require-proved: "true"
           upload: "false"
           sarif-file: required.sarif
@@ -559,6 +568,7 @@ jobs:
             distribution/github-action/example/orders.py
             dbt/examples/shop
           source: ${{ matrix.dbt-source }}
+          version: ${{ matrix.version }}
           # uv.lock's version; users keep the action's unpinned default.
           dbt-adapter: dbt-duckdb==1.11.1
           upload: "false"
