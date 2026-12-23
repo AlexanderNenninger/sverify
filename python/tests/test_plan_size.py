@@ -2,9 +2,15 @@
 plan it was given, for every verified coverage case and catalogue query, in
 every SQL dialect (#821)."""
 
+import json
+from typing import Any
+
+import ibis
 import pytest
 
 from _repo import needs_repo
+from sverify.engine import connect, plan_json, written_plan
+from sverify.sql import to_sql
 from sverify_dev.plan_size import BOUND, over, plan_nodes, plan_windows, sizes, sql_size, sql_sorts
 
 
@@ -35,3 +41,64 @@ def test_sorts_and_windows():
     window = {"windowFunction": {"sorts": [{}]}}
     rel = {"window": {"windowFunctions": [{}, {}]}}
     assert plan_windows({"project": {"expressions": [window, window]}, "input": rel}) == 4
+
+
+T = ibis.table(
+    {"k": "int64", "x": "int64", "y": "int64", "s": "string", "ts": "timestamp"}, name="t"
+)
+KEEP = T.y != 0
+_MONTH = T.ts.truncate("M") + ibis.interval(months=1)
+#: A filtered `SUM`'s argument and filter, whether binding makes columns of the argument's
+#: parts, and ceilings on the SQL's length on DuckDB and Spark, about twice what is written.
+#: A guard reads its argument several times, so an unbound one grows with each nesting: the
+#: date took 58,524 and 66,023 characters where a filtered argument was left unbound (#5315).
+FILTERED: dict[str, tuple[Any, Any, bool, int, int]] = {
+    "short": (T.x // T.y, KEEP, False, 2_500, 4_500),
+    "long": (((T.x // T.y + 1) * 3 - 2) * 5 + 7, KEEP, True, 4_000, 6_000),
+    "date": ((_MONTH + ibis.interval(days=1)).day(), KEEP, True, 14_000, 15_000),
+    "long filter": (
+        ((T.x // T.y + 1) * 3 - 2) * 5 + 7,
+        KEEP & (_MONTH.day() == 1) & T.s.upper().contains("A"),
+        True,
+        12_000,
+        14_000,
+    ),
+}
+
+
+def _measure(plan: dict) -> tuple[dict, dict]:
+    """The plan's aggregate and its one measure."""
+    rel = plan["relations"][0]["root"]["input"]
+    while "aggregate" not in rel:
+        rel = next(iter(rel.values()))["input"]
+    return rel["aggregate"], rel["aggregate"]["measures"][0]
+
+
+@pytest.mark.parametrize("case", FILTERED)
+def test_a_filtered_argument_is_bound_under_its_filter(case: str) -> None:
+    """Binding moves a long argument of a filtered measure below the aggregate, under the
+    filter, and the measure keeps a filter (#5315, ruling 531). The checker writes the plan
+    unbound where the bound one does not parse back, so the plan is looked at, not only its
+    size."""
+    arg, keep, bound, duckdb, spark = FILTERED[case]
+    con = connect()
+    plans = {
+        where is not None: json.loads(
+            written_plan(plan_json(con, T.group_by("k").aggregate(v=arg.sum(where=where))))
+        )
+        for where in (keep, None)
+    }
+    aggregate, measure = _measure(plans[True])
+    call = measure["measure"]
+    assert "filter" in measure
+    assert ("selection" in call["arguments"][0]["value"]) == bound
+    if bound:
+        assert "selection" in measure["filter"] and "ifThen" in json.dumps(aggregate["input"])
+    # The measure is the unfiltered one's: its function and its types.
+    free = _measure(plans[False])[1]["measure"]
+    assert (call["functionReference"], call["outputType"]) == (
+        free["functionReference"],
+        free["outputType"],
+    )
+    sizes = {d: len(to_sql(plans[True], dialect=d)) for d in ("duckdb", "spark")}
+    assert sizes["duckdb"] <= duckdb and sizes["spark"] <= spark, sizes

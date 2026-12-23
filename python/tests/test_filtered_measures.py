@@ -2,9 +2,12 @@
 filter keeps (#5105). Each argument here raises on a row the filter rejects, and
 the reference has a value: an engine evaluates a bare aggregate argument on every
 row (duckdb-filter-argument, spark-filter-argument, polars-filter-argument), so the
-writers mask it by the filter, and binding leaves it in the measure (#5315)."""
+writers mask it by the filter, and binding moves it, and each part of it, under the
+filter (#5315)."""
 
 from __future__ import annotations
+
+from typing import Any
 
 import ibis
 import pyarrow as pa
@@ -29,12 +32,20 @@ TABLES = {
         }
     )
 }
+
+
+def _long(x: Any) -> Any:
+    """An expression over `x` long enough that binding makes columns of its parts."""
+    return ((x + 1) * 3 - 2) * 5 + 7
+
+
 ARGS = {
     "divide": T.x // T.y,
     "cast": T.d.cast("int64"),
     "overflow": T.x + 1,
-    # Long enough to be bound to a column below the aggregate (`Rel.pullArgs`).
-    "long": ((T.x // T.y + 1) * 3 - 2) * 5 + 7,
+    "long divide": _long(T.x // T.y),
+    "long cast": _long(T.d.cast("int64")),
+    "long overflow": _long(T.x + 1),
 }
 ENGINES = ["duckdb", "polars", pytest.param("spark", marks=pytest.mark.backend("spark"))]
 
@@ -54,21 +65,19 @@ def test_a_rejected_row_raises_nothing(request, engine, grouped: bool, arg: str)
     assert got == lean
 
 
-def test_only_an_unfiltered_argument_is_bound_below_the_aggregate() -> None:
-    """A projection evaluates its expressions on every row, so a filtered measure keeps its
-    long argument, beside one without a filter whose argument is bound (#5315)."""
-
-    def bound(measure: ibis.Scalar) -> bool:
-        _, plan = written(TABLES, T.aggregate(m=measure))
-        return '"project"' in plan
-
-    free = ((T.o // 2 + 1) * 3 - 2) * 5 + 7
-    assert bound(free.sum())
-    assert not bound(ARGS["long"].sum(where=KEEP))
-    tables = {"t": TABLES["t"]}
-    lean, got = reference_rows(
-        tables, T.aggregate(a=ARGS["long"].sum(where=KEEP), b=free.sum()), "duckdb"
+@pytest.mark.parametrize("engine", ENGINES)
+def test_a_filtered_argument_beside_others(request, engine) -> None:
+    """Measures with their own filters, and one without, over long arguments that share parts:
+    each part is bound under its own measure's filter."""
+    a = _long(T.x // T.y)
+    query = T.group_by("k").aggregate(
+        kept=a.sum(where=KEEP),
+        fewer=a.sum(where=T.y > 2),
+        free=_long(T.o // 2).sum(),
+        same=_long(T.o // 2).max(where=KEEP),
     )
+    target = request.getfixturevalue("spark") if engine == "spark" else engine
+    lean, got = reference_rows(TABLES, query, target)
     assert got == lean
 
 
