@@ -588,8 +588,8 @@ a literal and a `CASE` of NULLs. DuckDB stops the original SQL there; sverify's 
 returns the exact number or, in a few forms, stops too. Cast the literal to BIGINT, as in
 `ELSE CAST(2147483647 AS BIGINT)`, and the sum is computed at 64 bits, as DuckDB does; with a `CASE` of NULLs in the
 expression, `verify` refuses the query after the cast.
-To keep the INTEGER and have the overflow reported, write the `CASE` without a `CASE`
-inside it and make its last `THEN` a literal. A cast to INTEGER around the sum doesn't help
+To keep the INTEGER and have the overflow reported, write the `CASE` with only literals
+and NULL as its branches, and make its last `THEN` a literal. A cast to INTEGER around the sum doesn't help
 ([#5262](https://github.com/AlexanderNenninger/sverify/issues/5262)).
 
 ### Three exit codes change
