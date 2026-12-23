@@ -204,7 +204,10 @@ def test_a_ruled_out_filter_keeps_its_column_types():
     # An empty VALUES in its place had BIGINT columns: a text column came back as
     # one, and a CASE of text and a cast to text stopped the run (#5339).
     report = sv.verify(
-        "SELECT x / 2 AS s FROM a WHERE x < 0", tables=DOUBLES, requires=IN_RANGE, ensures=EXACT
+        "SELECT x / 2 AS s FROM a WHERE x < 0",
+        tables={"a": DOUBLES["a"]},
+        requires={"a": IN_RANGE["a"]},
+        ensures=EXACT,
     )
     assert report._run_gate is None and report.rewrites.rules == ("filter_ruled_out",)
     text = {"t": {"s": "string", "i": "int64"}}
