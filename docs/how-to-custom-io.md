@@ -236,6 +236,7 @@ The first refresh after a restart that brings new rows compares the stored rows 
 The comparison doesn't see each purge:
 
 - An average, a median or a statistical aggregate can stay the same without some of its rows: 2, 4 and 6 average 4, and so does 4 alone. The next average is then wrong.
+- In a source of your own that sends deletes, one of two rows with the same value may have been purged. If the other one is deleted, a distinct count or a `DISTINCT` drops the value, although the purged row had it too. A window that keeps the latest row of each key can lose one in the same way.
 - A group that a filter hid from the sink before the purge and after it isn't in either.
 - A purged row that had no match in a join, or a value that `EXCEPT` left out, has no row in the sink. If its match arrives later, the join misses it, and an anti join keeps a row that it should leave out.
 - An aggregate over a join is compared by its groups. A new row whose partner was purged is in no group.
