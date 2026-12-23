@@ -736,6 +736,9 @@ class Node:
                 with audited(audit):
                     self._stage = _Stage.build(self, leaves, versions, engine, sink, target, audit)
                 self._stage.restarts = _restarts(leaves)
+                for src in self._stage.pipe.sources.values():
+                    if hasattr(src, "_resumed"):
+                        src._resumed(self)
                 out.started = self._stage.view.resumed or "computed"
                 if self._again:
                     out.started += "; started over, as another job wrote a sink of its source"
@@ -929,6 +932,8 @@ def _refuse_over_final(
     field says nothing, so where the view drops final buckets it is refused
     too. With `foreign`, another writer changed the sink's rows since the
     record, perhaps on purpose, and no version of the source changes that."""
+    from sverify.io._source import Source
+
     record = stored.retention
     if record is not None and record.get("final_through") is None and record.get("expired") == 0:
         return  # no bucket was final
@@ -956,9 +961,14 @@ def _refuse_over_final(
     raise SinkKept(
         f"{view.name}: the sink {stored.location} {holds}, and the job cannot resume from "
         f"it ({why}). Computed from the source as it is now, the view would replace them, "
-        "and the source may no longer have their rows. Bring back the version of the "
-        "source the sink recorded, or write the node to a new sink and keep this one as "
-        "the record."
+        "and the source may no longer have their rows. "
+        + (
+            # A source with a cursor has no versions that a user could bring back.
+            "Write"
+            if all(isinstance(src, Source) for src in view.pipeline.sources.values())
+            else "Bring back the version of the source the sink recorded, or write"
+        )
+        + " the node to a new sink and keep this one as the record."
     )
 
 
@@ -2171,14 +2181,15 @@ def _continue_versions(node: _Stored) -> None:
     sink recorded, if they can restore their table there; else they number
     their versions above, so that its epochs keep growing and it writes
     exactly once. A source that cannot restore restores by the content
-    digest the sink recorded (#889)."""
+    digest the sink recorded (#889). Each keeps what came after that version
+    until the node has resumed, whatever other nodes commit first (#5356)."""
     from sverify.io._common import UNRECORDED
 
-    resumes = {}
+    resumes: dict[str, Any] = {}
     for leaf in node._leaves():
         src = leaf.source if isinstance(leaf, _Source) else leaf._reader  # type: ignore[attr-defined]
-        if (resume := getattr(src, "_resume_after", None)) is not None:
-            resumes[leaf.name] = resume
+        if hasattr(src, "_resume_after"):
+            resumes[leaf.name] = src
     committed = getattr(node.sink, "contract", None)
     contract = committed() if resumes and committed is not None else None
     if resumes:
@@ -2187,10 +2198,12 @@ def _continue_versions(node: _Stored) -> None:
         return
     cursors = getattr(contract, "cursors", {})
     digests = getattr(contract, "digests", {})
-    for name, resume in resumes.items():
-        if name not in contract.sources:
+    for name, src in resumes.items():
+        if (version := contract.sources.get(name)) is None:
             continue
-        resume(contract.sources[name], cursors.get(name, UNRECORDED), digest=digests.get(name))
+        src._resume_after(version, cursors.get(name, UNRECORDED), digest=digests.get(name))
+        if hasattr(src, "_awaits"):  # not a stored node held in memory (`_Kept`)
+            src._awaits(node, version)
 
 
 def _proof(node: Node) -> Report | None:
