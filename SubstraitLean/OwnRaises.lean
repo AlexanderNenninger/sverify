@@ -212,8 +212,8 @@ private def huge : Float := 1.7976931348623157e298
 #guard (raisesOn (.project means [.un (.fmath .sqrt) (back big)]) (most := huge)).contains .infinite
 #guard (raisesOn (.project (.project means [big]) [.un (.fmath .sqrt) (back (.field 2))])
   (most := huge)).contains .infinite
--- A condition on a column the engine casts otherwise bounds nothing: with `v` at most `2.6`,
--- `n < CAST(v AS BIGINT)` leaves `n` at most `1` on the reference and `2` on DuckDB.
+-- A condition on a column the engine casts otherwise bounds nothing: `CAST(2.6 AS BIGINT)` is `2`
+-- on the reference and `3` on DuckDB, so `n < CAST(v AS BIGINT)` lets other rows through there.
 private def below : Rel :=
   .filter (.project (.read "t") [.un .ftoi (.field 1)]) (.bin .lt (.field 0) (.field 2))
 #guard raisesOn (.project below [.un (.fmath .sqrt) (.un .itof (.bin .sub (.lit (.int 1)) (.field 0)))])
