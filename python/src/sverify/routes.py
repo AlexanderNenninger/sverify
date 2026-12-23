@@ -538,7 +538,8 @@ def check_settings(
 
     Raises:
         EngineSettingsError: A setting differs that a choice-table row the
-            plan depends on reads; the message says how to restore it.
+            plan depends on reads, or that every run needs; the message says
+            how to restore it.
     """
     from sverify import _engine_settings as es
 
@@ -548,8 +549,9 @@ def check_settings(
     if refused:
         raise EngineSettingsError(
             "; ".join(
-                f"{es.describe(engine, s, v)}, which this plan relies on: restore it "
-                f"with `{es.restore(engine, s)}`"
+                f"{es.describe(engine, s, v)}, "
+                + ("which this plan relies on" if s.options else "and sverify refuses every run")
+                + f": restore it with `{es.restore(engine, s)}`"
                 for s, v in refused
             )
         )
