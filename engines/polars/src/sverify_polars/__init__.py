@@ -61,6 +61,24 @@ def _run(
     return _run_tables(plan_json, tables, finite=finite, rows=rows)
 
 
+def _refuse_plan(plan: dict, tables: Mapping[str, Any]) -> None:
+    """A plan Polars's translator refuses, translated over empty `tables` and
+    not run (`Runtime.refuse_plan`, #4359), as the most permissive report
+    would run it: with its checks, else without. No answer in a process
+    without Polars, whose route says so itself."""
+    if not PolarsRuntime.local:
+        return
+    from sverify_polars import engine
+
+    try:
+        engine._translate(plan, tables, inspects=True)
+    except engine.Unsupported:
+        try:
+            engine._translate(plan, tables, guards=False, inspects=True)
+        except engine.Unsupported as e:
+            raise ValueError(str(e)) from e
+
+
 def _checks(checks: frozenset[str], finite: Finite) -> frozenset[str]:
     """`checks` without the overflow-to-infinity ones `finite` leaves out: all
     for False, the operations' own for "aggregates"."""
@@ -186,6 +204,7 @@ class PolarsRuntime(PolarsStore):
     local = find_spec("polars") is not None
     modules = ("polars", "numpy")
     read_settings = staticmethod(_read_settings)
+    refuse_plan = staticmethod(_refuse_plan)
     run_tables = staticmethod(_run_tables)
     fallbacks = staticmethod(_fallbacks)
 
@@ -261,7 +280,7 @@ PLUGIN = ProfilePlugin(
     # Only the integer `%` guard (#2058); the date and RANGE guards stay refused.
     guards=(MIN_MOD_GUARD,),
     fired_check=_fired_check,
-    built_for=19,
+    built_for=20,
 )
 
 __all__ = ["PLUGIN", "SETTINGS"]

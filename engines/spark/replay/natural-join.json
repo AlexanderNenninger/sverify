@@ -4,9 +4,9 @@
  "license": "Apache-2.0",
  "file": "results/natural-join.sql.out",
  "summary": {
-  "agree": 8,
+  "agree": 13,
   "disagree": 0,
-  "refused": 21,
+  "refused": 16,
   "skipped": 1
  },
  "agree_ambiguous": 0,
@@ -63,16 +63,12 @@
   {
    "line": 137,
    "query": "5ff22fe2d9166bae",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 147,
    "query": "20122d36a5915205",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 157,
@@ -98,9 +94,7 @@
   {
    "line": 187,
    "query": "1f50e293525a2bd1",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 197,
@@ -119,30 +113,26 @@
   {
    "line": 216,
    "query": "ded43bf936cf3036",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 226,
    "query": "4bb51b7251b70fb9",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "JOIN USING",
+   "upstream": "SG-15"
   },
   {
    "line": 236,
    "query": "1bcd9e10012c7698",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 246,
    "query": "30757bb1b45c9538",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "NAME RESOLUTION",
+   "design": "a name the declared schemas lack"
   },
   {
    "line": 269,
@@ -194,15 +184,15 @@
    "line": 353,
    "query": "39db17ed2640cc8d",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "COLUMN",
+   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
   },
   {
    "line": 361,
    "query": "a7315d15c687a611",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "COLUMN",
+   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
   }
  ]
 }

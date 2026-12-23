@@ -119,8 +119,11 @@ takes 1.3 times as long, or the whole set 1.1 times, is a warning on the job
 with its ratio, and the job's summary has the table of the slowest ratios.
 The job passes either way; a PR over these targets says why in its body.
 Main's checker is the `substrait-check` artifact of the run on the merge's
-first parent, or, without one, built in the job from main; the log says
-which.
+first parent, or, without one, the newest one of a main run whose Lean inputs
+are the same. With neither, the job skips the comparison with a notice and
+builds nothing: a batch's runs cancel main's, so the artifact is often
+missing, and a build would take the job's whole time limit
+([`base_checker.sh`](../python/scripts/ci/base_checker.sh)).
 
 ```bash
 # skip: builds or tests the repository, which needs elan and takes minutes

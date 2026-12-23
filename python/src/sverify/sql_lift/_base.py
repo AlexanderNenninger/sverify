@@ -34,6 +34,7 @@ from sverify.plan_json import (
     field_ref,
     if_then,
     literal,
+    numbered_rel,
     plan,
     project_rel,
     read_rel,
@@ -49,6 +50,7 @@ from sverify.sql_lift.surface import (
     CONSTANT_FIX,
     CONTEXT,
     OVER,
+    USING_KEY,
     _category,
     _current,
     _function,
@@ -93,8 +95,10 @@ from sverify.sql_lift.toolkit import (
     _overflow,
     _partial_sums,
     _resolved,
+    _scales_exactly,
     _with_shared,
     fn,
+    null_as,
 )
 from sverify.sql_lift.windows import (
     _RANKING,
@@ -109,7 +113,6 @@ from sverify.sql_lift.windows import (
     _grouping_value,
     _groupings,
     _nan_corr,
-    _numbered,
     _windows,
 )
 
@@ -404,7 +407,7 @@ class _Lift:
         else:
             width = n if distinct else n + 1
             if not distinct:
-                left, right = _numbered(left, n), _numbered(right, n)
+                left, right = numbered_rel(left, n), numbered_rel(right, n)
             same = [
                 fn("is_not_distinct_from", [field_ref(i), field_ref(width + i)], dt.boolean)
                 for i in range(width)
@@ -1676,6 +1679,8 @@ class _Lift:
             inner.set("negate", None)
             e = self.expr(inner, scope, bound)
             return E(fn("not", [_bool_json(self, e)], dt.boolean), dt.boolean)
+        if (key := self._own_column(node, scope, bound)) is not None:
+            return key
         rule = self.surface.translations.get(type(node)) or RULES.get(type(node))
         if rule is None:
             raise SqlUnsupported(
@@ -1695,6 +1700,27 @@ class _Lift:
             if e.sql is None:  # the innermost node being read is the fragment (#700)
                 e.sql = _shown(node)
             raise
+
+    def _own_column(
+        self,
+        node: sge.Expression,
+        scope: list[Column],
+        bound: Mapping[sge.Expression, E] | None,
+    ) -> E | None:
+        """The one column a USING key is read from (`USING_KEY`); None for any
+        other node, and where the joined columns have one type and the dialect
+        reads their `COALESCE`: it stays, so a stored node keeps its plan's
+        form."""
+        at = node.meta.get(USING_KEY)
+        if at is None or len(at) != 1:
+            return None
+        es = [self.expr(c, scope, bound) for c in (node.this, *node.args["expressions"])]
+        types, values = [e.type for e in es], self.surface.values
+        if all(_same(t, types[0]) for t in types) and (
+            values is None or values(type(node).__name__, types, types[0])
+        ):
+            return None
+        return es[at[0]]
 
     def operand(
         self,
@@ -1813,7 +1839,11 @@ class _Lift:
                 elif t.is_decimal():
                     # A double's exact binary value: `_fits` folds it only
                     # where the decimal holds it exactly (10.0, 2.5, not 0.1).
-                    v = Decimal(v)
+                    # DuckDB casts `x` as `x * 10^s` in doubles, so only where
+                    # that product is exact too: 0.5 as a DECIMAL(38, 37) is
+                    # 0.49999999999999997… (#4351).
+                    exact = not e.type.is_floating() or _scales_exactly(v, t.scale)
+                    v = Decimal(v) if exact else None
                 elif t.is_integer() and isinstance(v, Decimal):
                     v = None if v != v.to_integral_value() else int(v)
                 elif t.is_timestamp() and type(v) is dt_.date:
@@ -1823,7 +1853,8 @@ class _Lift:
             if (v is not None and _fits(v, t)) or e.value is None:
                 return E(literal(v, t), t, v)
         if e.type.is_null():
-            return E(literal(None, t), t, None)
+            null = null_as(e.json, t)
+            return E(null, t, None if "literal" in null else e.value)
         # A DATE as a TIMESTAMP is its midnight (`UnFn.dateTime`, #807).
         return E(cast_json(e.json, t), t)
 

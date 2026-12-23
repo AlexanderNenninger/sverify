@@ -642,6 +642,15 @@ def run_sharded(
             raise ValueError("; ".join(bad) + ": refused before the run")
     order: FloatOrder = "exact" if floats == "exact" else "any"
     s = split(plan, sharded, keys=keys, unique=unique, float_order=order)
+    if (s.float_bounds or {}).get("filters_read_doubles") and (
+        not tolerance or isinstance(floats, Within)
+    ):
+        raise ValueError(
+            "run_sharded: a filter above the aggregate (HAVING) reads a split double, so "
+            "a group near its threshold may be kept here and dropped by Lean, which no "
+            "tolerance covers; pass floats='plan' with tolerance=True and read "
+            "Sharded.rows_exact"
+        )
     common = dict(broadcast or {})
     if keys:
         check_keys(shards, keys)
@@ -653,9 +662,8 @@ def run_sharded(
 
     # The checker writes both plans with their sorts stated (`Rel.writeSorts`);
     # the boundary every run crosses checks it (`writer_plan`, ruling 289 O1).
-    dialect = plugin.dialect() if plugin is not None and plugin.dialect is not None else None
     partial, combine = (
-        json.loads(writer_plan(json.dumps(p), dialect, stated=sorts_stated(p)))
+        json.loads(writer_plan(json.dumps(p), plugin, stated=sorts_stated(p)))
         for p in (s.partial, s.combine)
     )
 
@@ -680,7 +688,17 @@ def _check_within(sharded: Sharded, w: Within) -> None:
     for col, taus in sharded.tolerance.items():
         values = sharded.table.column(col).to_pylist()
         for i, (tau, v) in enumerate(zip(taus, values, strict=True)):
-            if v is None or tau == 0:
+            if tau == 0:
+                continue
+            if math.isinf(tau):
+                # No bound holds (NaN, an infinity, near overflow, more than
+                # 2³² values), whatever the value, NULL included.
+                raise ValueError(
+                    f"run_sharded: {col!r} in row {i} has no bound on its distance to "
+                    f"Lean's value, which {w} does not cover; pass floats='plan' and read "
+                    "Sharded.tolerance"
+                )
+            if v is None:
                 continue
             # The smallest magnitude Lean's value may have, for `rel` and
             # `ulps` (both scale with it).

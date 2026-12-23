@@ -100,6 +100,75 @@ def test_transfer_check(con) -> None:
     assert routes.choose(duck, "polars", "transfer").taken == "transfer"
 
 
+def test_a_list_proved_for_polars_does_not_carry_over_to_spark(con) -> None:
+    """Polars keeps a NULL in a list and Spark skips it (`agg_nulls`), so the
+    transfer of a `collect` is refused: Spark's table had no row for it, which
+    passed as agreement (#5114). The run stays possible as a translation, since
+    the checker takes no list without a filter on NULLs."""
+    t = con.table("t")
+    report = sv.verify(
+        t.group_by("k").aggregate(v=t.i.collect()),
+        requires={"t": [_.k.notnull()]},
+        ensures=[_.k.notnull()],
+        semantics="polars",
+    )
+    assert report.verdict == sv.Verdict.PROVED
+    assert report._engines is not None
+    transfer = report._engines["spark"]["transfer"]["polars"]
+    assert not transfer["ok"]
+    [nulls] = [f for f in transfer["failures"] if f["option"] == "agg_nulls"]
+    assert (nulls["group"], nulls["from"], nulls["to"]) == ("agg.list", ["KEEP"], ["SKIP"])
+    assert nulls["facts"] == ["spark-collect-empty"]
+    assert routes.choose(report, "spark").taken == "translated"
+
+
+def test_a_division_of_doubles_is_checked_at_its_options() -> None:
+    """A plan lifted with `semantics="duckdb"` divides doubles by IEEE's `/`,
+    which reads the options of `/` (#4441 W4): Polars may divide by a literal
+    through its reciprocal, an ulp off a postcondition proved on DuckDB, and
+    Spark raises on a zero divisor. The check reads the option and not the
+    data, so Spark is refused where `y >= 1` too. DuckDB's own verdict stands,
+    since it gives what the plan asks for there."""
+    tables = {"t": {"x": "DOUBLE NOT NULL", "y": "DOUBLE NOT NULL"}}
+    bounds = ["x >= 2.1", "x <= 2.1", "y >= 0", "y <= 100"]
+    third = sv.verify(
+        "SELECT x / 3.0::DOUBLE AS q FROM t",
+        tables=tables,
+        requires={"t": bounds},
+        ensures=["q >= 0.7000000000000001"],
+        semantics="duckdb",
+    )
+    assert third.verdict == sv.Verdict.PROVED
+    assert routes.choose(third, "duckdb").taken == "native"
+    polars = routes.choose(third, "polars", "transfer")
+    assert polars.refused, polars
+    assert ("fp.div", "rounding") in {(f["group"], f["option"]) for f in polars.failures}
+    # Enough rows for Polars's reciprocal: it returned 0.7.
+    con = sv.connect()
+    con.put("t", pa.table({"x": [2.1] * 6000, "y": [1.0] * 6000}))
+    assert third.run(con, "duckdb").column("q").unique().to_pylist() == [0.7000000000000001]
+    with pytest.raises(routes.RouteError, match=r"fp\.div's rounding"):
+        third.run(con, "polars")
+
+    ratio = sv.verify(
+        "SELECT x / y AS q FROM t",
+        tables=tables,
+        requires={"t": ["x >= 1", "x <= 100", "y >= 1", "y <= 100"]},
+        ensures=["q IS NOT NULL"],
+        semantics="duckdb",
+    )
+    assert ratio.verdict == sv.Verdict.PROVED
+    assert routes.choose(ratio, "duckdb").taken == "native"
+    spark = routes.choose(ratio, "spark", "transfer")
+    assert spark.refused, spark
+    [zero] = [f for f in spark.failures if f["option"] == "on_division_by_zero"]
+    assert (zero["group"], zero["from"], zero["to"]) == ("fp.div", ["IEEE"], ["ERROR"])
+    # Spark's row for the option is native, for a division that asks for an error. So the
+    # refusal has to come from the routes: none carries this plan to Spark (#5114).
+    for route in ("auto", *routes.ROUTES):
+        assert routes.choose(ratio, "spark", route).refused, route
+
+
 def test_transfer_without_a_verdict_is_refused_with_the_reason(con) -> None:
     duck = sv.verify(
         "SELECT k, i % 3 AS m FROM t", tables={"t": con.table("t")}, semantics="duckdb"

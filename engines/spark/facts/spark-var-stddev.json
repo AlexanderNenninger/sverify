@@ -99,7 +99,8 @@
     "No values is NULL; the sample variance of one value is NULL (NaN under `spark.sql.legacy.statisticalAggregate`). No clamp.",
     "`var_samp`/`variance`/`stddev_samp`/`stddev`/`std` take the sample (`distribution: SAMPLE`), `var_pop`/`stddev_pop` the population. Every input type, `BIGINT` and decimals included, is cast to `DOUBLE`, and the result is `DOUBLE`. The probes: one value gives NULL for the sample forms and 0.0 for the population ones (NaN for the sample forms with `spark.sql.legacy.statisticalAggregate`); 1e9 + {4, 7, 13, 16} gives exactly 30 and 22.5, Welford's update cancelling no digits there.",
     "Probed (`sverify_dev.probe_statistics`): `VAR_SAMP` 30 and `VAR_POP` 22.5 of {4, 7, 13, 16} shifted by 0, 1e6, 1e8, 1e9 and 1e12; values whose textbook variance in doubles is negative give 0.0.",
-    "Of [1e308, 1e308] `var_*`, `stddev_*` and `covar_*` are 0.0 (the exact value), ANSI on or off, grouped or not; `corr` is null."
+    "Of [1e308, 1e308] `var_*`, `stddev_*` and `covar_*` are 0.0 (the exact value), ANSI on or off, grouped or not; `corr` is null.",
+    "How deep Spark nests these merges: `spark-stat-merge-depth`."
   ],
   "reference": "`AggFn.var` (`varOf`, `core/Sverify/Core/Aggregate.lean`) is two-pass with native doubles in list order: the mean (`floatSum` / n), then the squared deviations from it, added from +0.0, by n or n - 1, and never below 0. A sample of one value is NULL. Only NULL and the sign are exact; engines may differ in the last bits (#54) until #85 bounds the error.",
   "status": "decided",
@@ -235,6 +236,42 @@
           "note": "Spark 4.3.0 local[2], `spark.sql.ansi.enabled` true and false: `var_samp`, `var_pop`, `stddev_samp`, `stddev_pop`, `covar_samp`, `covar_pop` of x = y = [1e308, 1e308]: 0.0; `corr`: null; grouped, a group [1e308, 1e308] gives var_samp 0.0 and covar_pop 0.0."
         }
       ]
+    },
+    {
+      "checked_at": "2026-12-23",
+      "method": "probe",
+      "checked_by": "side session of local_974f7865 (#5236, ruling 522 amendment A), pyspark 4.3.0, Linux x86-64, one partition",
+      "evidence": [
+        {
+          "file": "engines/spark/probes/stat_update_replica.py",
+          "note": "300 random groups of 3 to 40 pairs: Spark's own VAR_POP, COVAR_POP and CORR against replicas of the update in Python doubles"
+        }
+      ],
+      "notes": "VAR_POP matches Spark's own update `m2 += delta * (delta - deltaN)` in 300 of 300 groups and the model's step `d * (z - m')` in 28 of 300, so the proof's step is not Spark's (#5240)."
+    },
+    {
+      "checked_at": "2026-12-23",
+      "method": "probe",
+      "checked_by": "side session of local_974f7865 (#5240, ruling 523), pyspark 4.3.0 on homelab, Linux x86-64, four partitions",
+      "evidence": [
+        {
+          "file": "engines/spark/probes/stat_merge_replica.py",
+          "note": "300 random groups of 4 to 48 pairs over 4 partitions, against replicas of the update and the merge in Python doubles, over the 24 orders of the partitions"
+        }
+      ],
+      "notes": "VAR_POP matches `m2.l + m2.r + delta * deltaN * n1 * n2` in 300 of 300 groups, and VAR_POP, COVAR_POP and CORR match in one and the same order in all 300. With DuckDB's order of the merge's products, `dx * dy * n2 * n1 / n`, VAR_POP matches in 287. The theorem `core_var_spark` holds for any tree of merges, so it assumes nothing of their depth."
+    },
+    {
+      "checked_at": "2026-12-23",
+      "method": "source-reading",
+      "checked_by": "side session of local_974f7865 (#5240)",
+      "evidence": [
+        {
+          "url": "https://github.com/apache/spark/blob/v4.3.0/sql/catalyst/src/main/scala/org/apache/spark/sql/catalyst/expressions/aggregate/CentralMomentAgg.scala",
+          "note": "`mergeExpressions`: with an empty side the merged state is the other side's, else each mean is `avg.left + deltaN * n2`"
+        }
+      ],
+      "notes": "Read at tag v4.3.0. The replica over four partitions agrees."
     }
   ],
   "issues": [

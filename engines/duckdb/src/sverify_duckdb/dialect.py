@@ -36,7 +36,7 @@ BC), which `date_trunc` leaves as it is.
 import functools
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, fields, is_dataclass
+from dataclasses import dataclass
 from fractions import Fraction
 from typing import Any, ClassVar
 
@@ -49,10 +49,8 @@ from sverify.sql.core import (
     GuardIssue,
     Kind,
     Lst,
-    Un,
     Unsupported,
     entry,
-    parse_plan,
     raised_issue,
     render,
 )
@@ -113,17 +111,6 @@ def _dtrunc(x: str, width: str = "HUGEINT") -> str:
     )
 
 
-def _decimal_text_38(node: Any) -> bool:
-    """Does the core term `node` cast a `DECIMAL(38, 38)` to a string?"""
-    if isinstance(node, Un) and node.op == "dtext" and node.digits == 38 and node.param == "38":
-        return True
-    if is_dataclass(node) and not isinstance(node, type):
-        return any(_decimal_text_38(getattr(node, f.name)) for f in fields(node))
-    if isinstance(node, (list, tuple)):
-        return any(_decimal_text_38(x) for x in node)
-    return False
-
-
 @dataclass(frozen=True)
 class DuckDBDialect(Dialect):
     # The functions DuckDB spells its own way (`sverify._functions`). Its `<<` is
@@ -162,6 +149,12 @@ class DuckDBDialect(Dialect):
         # DuckDB materializes a CTE once by default, and evaluates a NOT MATERIALIZED
         # one per reference (duckdb-exec-cte-shared): the writer says which.
         return "MATERIALIZED " if materialized else "NOT MATERIALIZED "
+
+    def bare_limit(self, count: int) -> str:
+        # DuckDB 2.0 drops a bare LIMIT over an outer join whose optional side its
+        # statistics prove empty (DD-27, #5352), also inside a view, which reads as a
+        # table here. It keeps one with an OFFSET, which costs at most 0.5 ms.
+        return f"{super().bare_limit(count)} OFFSET 0"
 
     def interval_lit(self, micros: int) -> str:
         return f"to_microseconds({self.int_lit(micros)})"
@@ -301,17 +294,6 @@ class DuckDBDialect(Dialect):
         top = f"CAST(CAST({hi} AS DECIMAL(38, 19)) * {10**19} AS HUGEINT) * {10 ** (s - 19)}"
         rest = f"CAST(({f} - {hi}) * {10**19} AS DECIMAL(38, {s - 19}))"
         return f"({whole} + {top} + CAST({rest} * {10 ** (s - 19)} AS HUGEINT))"
-
-    def refuse_plan(self, plan: dict) -> None:
-        """A plan that casts a `DECIMAL(38, 38)` to a string: the writer has no
-        wider decimal to print it from (`decimal_to_str`; D72, ruling 245, E6).
-        A plan the writer cannot read is not refused here."""
-        try:
-            root = parse_plan(plan).root
-        except Unsupported:
-            return
-        if _decimal_text_38(root):
-            raise ValueError(DECIMAL_38_38)
 
     def decimal_to_str(self, a: str, p: int, s: int) -> str:
         """DuckDB prints a `DECIMAL(p, p)` without its integer part (`.500`): the text of the

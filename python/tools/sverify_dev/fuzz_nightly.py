@@ -10,6 +10,8 @@ own (`batch`):
 - `core`: `sverify_dev.fuzz`, random queries against Lean on DuckDB and the
   engines of `sverify.engine.ENGINES`; `core:spark` runs the written plans
   on a local Spark session instead;
+- `decisions`: `sverify_dev.decision_fuzz`, plans that decide on a rounded
+  double `SUM` or `AVG`, against their exact rows on DuckDB and Polars;
 - `duckdb:<target>`: `sverify_dev.duckdb_fuzz`, DuckDB's own SQL against
   `Rel.eval`, one of its targets;
 - `hypothesis:<i>/<n>`: the Hypothesis tests of `python/tests` (the
@@ -30,7 +32,8 @@ night's findings, new ones first, for triage; nothing is filed anywhere.
 
 The gate of #747: every mismatch has an explanation. `fuzz_explained.json`
 beside this file holds the rules, each matching signatures (`kind`, a regular
-expression over the `shape`, optionally the value `class`) to an open issue,
+expression over the `shape`, optionally the value `class` and one over the
+finding's `detail`) to an open issue,
 an engine fact (`engines/<engine>/facts/<id>.json`) or an upstream record
 (`docs/upstream/bugs/<id>.json`). `merge` records each entry's explanation, and the
 report lists the night's unexplained signatures, and the rules whose issue is
@@ -56,6 +59,7 @@ import sys
 import tempfile
 import time
 import xml.etree.ElementTree as ET
+from collections import Counter
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import Any
@@ -76,11 +80,11 @@ EXAMPLES = "3"
 def command(suite: str, seed: int, seconds: float, out: Path) -> tuple[list[str], dict[str, str]]:
     """The process a batch runs, and the environment it adds."""
     py = sys.executable
-    if suite in ("core", "core:spark"):
+    if suite in ("core", "core:spark", "decisions"):
         return [
             py,
             "-m",
-            "sverify_dev.fuzz",
+            "sverify_dev.decision_fuzz" if suite == "decisions" else "sverify_dev.fuzz",
             "--budget",
             str(seconds),
             "--seed",
@@ -159,7 +163,8 @@ def batch(suite: str, seed: int, seconds: float, out: Path, timeout: float, rss_
     out = out.resolve()
     out.mkdir(parents=True, exist_ok=True)
     # A directory used before must not lend its findings to this batch.
-    for old in (*out.glob("progress.json*"), out / "core.json", out / "junit.xml"):
+    excused = out / "excused.json"
+    for old in (*out.glob("progress.json*"), out / "core.json", excused, out / "junit.xml"):
         old.unlink(missing_ok=True)
     shutil.rmtree(out / "duckdb", ignore_errors=True)
     argv, env = command(suite, seed, seconds, out)
@@ -206,6 +211,8 @@ def batch(suite: str, seed: int, seconds: float, out: Path, timeout: float, rss_
         "elapsed": round(time.monotonic() - start),
         "peak_rss_mb": peak,
         "date": dt.date.today().isoformat(),
+        # The raises the fuzz's own rules excused (`fuzz.EXCUSED`).
+        "excused": json.loads(excused.read_text()) if excused.exists() else {},
     }
     (out / "batch.json").write_text(json.dumps(record, indent=1))
     return record
@@ -247,6 +254,7 @@ def sig_id(sig: Sequence[str]) -> str:
 
 
 CORE_REPLAY = "cd python && uv run python -m sverify_dev.fuzz --replay {file}"
+DECISIONS_REPLAY = "cd python && uv run python -m sverify_dev.decision_fuzz --replay {file}"
 DUCKDB_REPLAY = "cd python && uv run python -m sverify_dev.duckdb_fuzz --replay {file}"
 
 
@@ -302,12 +310,13 @@ def findings(batch_dir: Path) -> list[dict[str, Any]]:
     suite, seed, seconds = meta["suite"], meta["seed"], meta["seconds"]
     found: list[dict[str, Any]] = stopped(batch_dir, meta) if meta["status"] != "ok" else []
     if (path := batch_dir / "core.json").exists():
+        kind = suite.split(":", 1)[0]
         for f in json.loads(path.read_text()):
             found.append(
                 {
-                    "sig": signature(f"core:{f['oracle']}", shape(f["sql"]), f["detail"]),
+                    "sig": signature(f"{kind}:{f['oracle']}", shape(f["sql"]), f["detail"]),
                     "example": f,
-                    "repro": CORE_REPLAY,
+                    "repro": DECISIONS_REPLAY if suite == "decisions" else CORE_REPLAY,
                 }
             )
     for ledger in sorted((batch_dir / "duckdb").rglob("*.json")):
@@ -390,10 +399,11 @@ def _problems(rules: list[dict[str, Any]], repo: Path) -> dict[int, list[str]]:
         if len(what) != 1 or "kind" not in r or "shape" not in r:
             out[i] = [f"rule {i}: needs `kind`, `shape` and one of issue, fact or upstream"]
             continue
-        try:
-            re.compile(r["shape"])
-        except re.error as e:
-            out.setdefault(i, []).append(f"rule {i}: shape: {e}")
+        for pattern in ("shape", "detail"):
+            try:
+                re.compile(r.get(pattern, ""))
+            except re.error as e:
+                out.setdefault(i, []).append(f"rule {i}: {pattern}: {e}")
         if "fact" in r and not list(repo.glob(f"engines/*/facts/{r['fact']}.json")):
             out.setdefault(i, []).append(f"rule {i}: no fact {r['fact']} in engines/*/facts/")
         if (
@@ -418,12 +428,17 @@ def usable_rules(rules: list[dict[str, Any]], repo: Path = REPO) -> list[dict[st
     return [r for i, r in enumerate(rules) if i not in bad]
 
 
-def explanation(sig: Sequence[str], rules: list[dict[str, Any]]) -> str | None:
+def explanation(sig: Sequence[str], rules: list[dict[str, Any]], detail: str = "") -> str | None:
     """`#123`, `fact DD-4` or `upstream DUCK-7` for the first rule matching the
-    signature `[kind, shape, class]`, or None."""
+    signature `[kind, shape, class]` and the finding's `detail`, or None."""
     kind, shape_, cls = sig
     for r in rules:
-        if r["kind"] == kind and re.search(r["shape"], shape_) and r.get("class", cls) == cls:
+        if (
+            r["kind"] == kind
+            and re.search(r["shape"], shape_)
+            and r.get("class", cls) == cls
+            and re.search(r.get("detail", ""), detail)
+        ):
             if "issue" in r:
                 return f"#{r['issue']}"
             return f"fact {r['fact']}" if "fact" in r else f"upstream {r['upstream']}"
@@ -439,6 +454,7 @@ def merge(
     rules = usable_rules(load_rules() if rules is None else rules)
     entries: dict[str, Any] = dict(ledger.get("entries", {}))
     night: list[dict] = []
+    tonight: dict[str, str | None] = {}
     batches: list[dict] = []
     for d in batch_dirs:
         if not (d / "batch.json").exists():
@@ -446,7 +462,7 @@ def merge(
         batches.append(json.loads((d / "batch.json").read_text()))
         for f in findings(d):
             key = sig_id(f["sig"])
-            new = key not in entries
+            new = key not in ledger.get("entries", {})
             e = entries.setdefault(
                 key,
                 {
@@ -463,9 +479,30 @@ def merge(
             e["count"] += 1
             if f["seed"] not in e["seeds"]:
                 e["seeds"] = (e["seeds"] + [f["seed"]])[-5:]
-            e["explained"] = explanation(f["sig"], rules)
-            night.append({**f, "id": key, "new": new, "explained": e["explained"]})
+            why = explanation(f["sig"], rules, f["example"].get("detail", ""))
+            night.append({**f, "id": key, "new": new, "explained": why})
+            # Of two findings with one signature, the unexplained one counts, and is
+            # the one to reproduce.
+            if why is None and e.get("explained"):
+                e.update(example=f["example"], repro=f["repro"], suite=f["suite"])
+            if key in tonight and tonight[key] is None:
+                why = None
+            e["explained"] = tonight[key] = why
     return {"version": 1, "entries": dict(sorted(entries.items())), "last_batches": batches}, night
+
+
+def by_signature(night: list[dict], closed: Iterable[int] = ()) -> dict[str, dict]:
+    """The night's findings by id, one for each: the first without an explanation, if
+    there is one. A rule naming one of the `closed` issues explains nothing."""
+    closed_refs = {f"#{n}" for n in closed}
+    out: dict[str, dict] = {}
+    for f in night:
+        g: dict[str, Any] = {"explained": None, **f}
+        if g["explained"] in closed_refs:
+            g.update(explained=None, stale=g["explained"])
+        if g["id"] not in out or (out[g["id"]]["explained"] and not g["explained"]):
+            out[g["id"]] = g
+    return out
 
 
 def report(
@@ -479,15 +516,18 @@ def report(
     explains nothing. `caveats`: what makes the night incomplete (batches
     that left no record, a missing history), each a line under `incomplete`."""
     closed_refs = {f"#{n}" for n in closed}
-    by_id: dict[str, dict] = {}
-    for f in night:
-        g: dict[str, Any] = {"explained": None, **f}
-        if g["explained"] in closed_refs:
-            g.update(explained=None, stale=g["explained"])
-        by_id.setdefault(g["id"], g)
+    by_id = by_signature(night, closed)
     lost = [b for b in batches if b["status"] != "ok"]
     new = [f for f in by_id.values() if f["new"]]
     unexplained = [f for f in by_id.values() if not f["explained"]]
+    excused = [b.get("excused") or {} for b in batches]
+    groups = ("tagged", "on the data", "guard")
+    tagged, on_data, guard = (sum(e.get(g, 0) for e in excused) for g in groups)
+    held = [r for e in excused for r in e.get("held", [])]
+    blind = [f"{r['engine']}: {r['sql']}" for r in held if r["blind"]]
+    kinds = Counter(c for r in held if r["rule"] == "order" for c in r["columns"])
+    overflow = [f"{r['engine']}: {r['sql']}" for r in held if r["rule"] == "overflow"]
+    report_only = sorted({q for e in excused for q in e.get("report only", [])})
     lines = [
         "# Nightly fuzz",
         "",
@@ -499,6 +539,25 @@ def report(
         f"closed-issue rules: {len(closed_refs)}"
         + (f" ({', '.join(sorted(closed_refs))})" if closed_refs else ""),
         f"incomplete: {len(caveats)}",
+        "",
+        "Excused by the fuzz's own rules (ruling 236). Raises:",
+        "",
+        f"- a written check's, of a kind the data breaks: {tagged}",
+        f"- an engine's own, predicted, and found on the data: {on_data}",
+        f"- an engine's own, which only the report predicts: {len(report_only)}",
+        *(f"  - `{q}`" for q in report_only),
+        f"- a guard's in Lean, which a precondition the data breaks rules out: {guard}",
+        "",
+        f"Comparisons with sums of doubles in an open order: "
+        f"{sum(e.get('added', 0) for e in excused)}. Those that held only by a rule (each batch's "
+        "`excused.json` has their data):",
+        "",
+        f"- up to the order of addition: {sum(r['rule'] == 'order' for r in held)}"
+        + (f" ({', '.join(f'{k} {n}' for k, n in sorted(kinds.items()))})" if kinds else ""),
+        f"- of those blind, the bound being no smaller than the values: {len(blind)}",
+        *(f"  - `{q}`" for q in sorted(set(blind))),
+        f"- DuckDB's own SQL, overflowing part-way: {len(overflow)}",
+        *(f"  - `{q}`" for q in sorted(set(overflow))),
         "",
     ]
     if caveats:
@@ -539,15 +598,11 @@ def report(
 
 def warnings(night: list[dict], closed: Iterable[int] = ()) -> list[str]:
     """One GitHub annotation per unexplained signature of the night."""
-    closed_refs = {f"#{n}" for n in closed}
-    seen: dict[str, dict] = {}
-    for f in night:
-        seen.setdefault(f["id"], f)
     return [
         f"::warning title=Fuzz mismatch without an issue (#747)::{f['id']} "
         f"{' | '.join(f['sig'])[:200]}"
-        for f in seen.values()
-        if not f.get("explained") or f["explained"] in closed_refs
+        for f in by_signature(night, closed).values()
+        if not f["explained"]
     ]
 
 

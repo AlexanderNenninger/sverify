@@ -5,7 +5,7 @@
   ([#3872](https://github.com/AlexanderNenninger/sverify/issues/3872)). Without
   it, `dialect="snowflake"` raises `EngineMissingError`, which names the extra.
   `from sverify.sql.snowflake import SNOWFLAKE` becomes
-  `from sverify_snowflake.dialect import SNOWFLAKE` ([upgrading](upgrading.md#after-010)).
+  `from sverify_snowflake.dialect import SNOWFLAKE` ([upgrading](upgrading.md#from-011-to-012)).
 - The writer's refusals of what Snowflake does not run yet point to the open
   coverage issues, as the other engines' do.
 - `PLUGIN_API` is now 17: sverify no longer carries Snowflake's writer, so a

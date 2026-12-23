@@ -133,7 +133,7 @@ The plugin is a `ProfilePlugin`, in `src/sverify_toysql/__init__.py`. Its interf
 from sverify.profiles import PLUGIN_API
 
 print(PLUGIN_API)
-# 19
+# 20
 ```
 
 Write `src/sverify_toysql/__init__.py`. The record states that revision as a number of its own, `built_for`:
@@ -145,7 +145,7 @@ from sverify.profiles import ProfilePlugin, SQLFrontEnd
 from sverify_toysql.dialect import lift_toysql
 
 #: `sverify.profiles.PLUGIN_API` in the release this package is built against.
-BUILT_FOR = 19
+BUILT_FOR = 20
 
 PLUGIN = ProfilePlugin(
     "toysql",

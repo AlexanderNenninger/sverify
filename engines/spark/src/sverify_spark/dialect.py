@@ -853,12 +853,13 @@ class SparkDialect(Dialect):
             )
 
     def decimal_neg(self, a: str, k: Dec | None = None) -> str:
-        # SP-1: `-x` rounds past 34 significant digits. `0 - x` is exact where
-        # its type keeps the scale: up to 37 digits, or 38 at scale 6 or less.
+        # SP-1: `-x` rounds past 34 significant digits. `0 - x`, with a zero of
+        # `x`'s type, needs one digit more than `x`, so it is exact where that
+        # keeps the scale: up to 37 digits, or 38 at scale 6 or less.
         if k is not None and k.p <= 34:
             return f"(-{a})"
         if k is not None and (k.p <= 37 or k.s <= 6):
-            return self.cast(f"({self.decimal_lit(0, Dec(1, 0))} - {a})", k)
+            return self.cast(f"({self.decimal_lit(0, k)} - {a})", k)
         raise self.to_duckdb(
             f"negation of a DECIMAL({k.p if k else '?'}, {k.s if k else '?'}) on Spark: "
             "Spark rounds -x past 34 digits and 0 - x past scale 6 at 38 digits (SP-1)",

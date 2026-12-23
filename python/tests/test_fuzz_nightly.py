@@ -100,6 +100,25 @@ def test_report_lists_stopped_batches_and_new_findings(tmp_path):
         "elapsed": 40,
         "peak_rss_mb": 7300,
     }
+    held = [
+        {
+            "rule": rule,
+            "engine": "polars",
+            "sql": f"SELECT {n}",
+            "blind": n == 1,
+            "columns": ["SUM"],
+        }
+        for n, rule in enumerate(("order", "order", "overflow"))
+    ]
+    excused = {"tagged": 3, "on the data": 2, "guard": 5, "report only": ["spark: SELECT 1"]}
+    excused = {**excused, "held": held, "added": 7}
+    text = nightly.report(night, [*ledger["last_batches"], lost, {**lost, "excused": excused}])
+    assert "data breaks: 3\n" in text and "found on the data: 2\n" in text
+    assert "only the report predicts: 1\n  - `spark: SELECT 1`\n" in text
+    assert "rules out: 5\n" in text
+    assert "in an open order: 7. " in text and "order of addition: 2 (SUM 2)\n" in text
+    assert "than the values: 1\n  - `polars: SELECT 1`\n" in text
+    assert "overflowing part-way: 1\n  - `polars: SELECT 2`\n" in text
     text = nightly.report(night, [*ledger["last_batches"], lost])
     assert "2 batches (1 stopped), 1 distinct signatures, 1 new, 1 without an explanation" in text
     assert "unexplained: 1\nclosed-issue rules: 0\n" in text
@@ -302,6 +321,86 @@ def test_rule_problems_name_bad_rules(tmp_path):
     ]
     problems = nightly.rule_problems(rules, tmp_path)
     assert [p.split(":")[0] for p in problems] == ["rule 0", "rule 1", "rule 3"]
+
+
+def test_the_rule_for_a_filter_copied_across_a_join_is_narrow():
+    """#5151: Spark evaluates a filter that computes on a join's key on the other side."""
+    rules = nightly.load_rules()
+
+    def why(where: str, join: str = "JOIN u ON t.i = u.k", kind: str = "core:rows:spark") -> object:
+        sql = f"SELECT COUNT(i) AS c0 FROM (SELECT t.i, u.k FROM t {join}) AS q WHERE {where}"
+        return nightly.explanation([kind, nightly.shape(sql), "error"], rules)
+
+    assert why("(i = (- i))") == why("(k = (i + i))") == "#5151"
+    assert why("(i = (- i))", "JOIN u ON t.i = u.k JOIN u AS u1 ON t.i = u1.k") == "#5151"
+    assert why("(i = (- i))", "LEFT JOIN u ON t.i = u.k") == "#5151"
+    # Another column, no arithmetic, no join, another engine, or rows that differ.
+    assert why("(j = (- j))") is None and why("(i = 3)") is None
+    # Arithmetic after the filter isn't the filter's.
+    assert why("(i = 3) GROUP BY (i + 1)") is None and why("(i = 3) ORDER BY (- i)") is None
+    assert why("(i = (- i))", "") is None and why("(i = (- i))", kind="core:rows:polars") is None
+    sql = "SELECT COUNT(i) AS c0 FROM t JOIN u ON t.i = u.k WHERE (i = (- i))"
+    assert nightly.explanation(["core:rows:spark", nightly.shape(sql), "null"], rules) is None
+
+
+def test_a_rule_can_ask_for_the_findings_detail(tmp_path):
+    """Two findings of one signature: the one that no rule explains counts."""
+    rules = [{"kind": "core:rows:polars", "shape": "/", "detail": "Subnormal", "issue": 1}]
+    known = {"oracle": "rows:polars", "sql": "SELECT d / d FROM t", "detail": "Subnormal error"}
+    other = {**known, "detail": "Some other error"}
+    for i, found in enumerate(([known], [known, other], [other, known])):
+        b = _batch(tmp_path / str(i), "core", 7, **{"core.json": json.dumps(found)})
+        ledger, night = nightly.merge({}, [b], rules)
+        shown = other if other in found else known
+        [entry] = ledger["entries"].values()
+        assert entry["explained"] == ("#1" if shown is known else None)
+        assert entry["example"] == shown
+        text = nightly.report(night, [])
+        assert f"unexplained: {int(shown is other)}\n" in text and ", 1 new, " in text
+        assert len(nightly.warnings(night)) == int(shown is other)
+
+
+T_ = "SELECT i AS x, s AS y FROM t WHERE b"
+U_ = "SELECT k AS x, v AS y FROM u WHERE TRUE"
+
+
+@pytest.mark.parametrize(
+    ("oracle", "sql", "detail", "why"),
+    [
+        ("rows:polars", "SELECT d / d FROM t", "polars raises SubnormalDivisor('…')", True),
+        ("rows:polars", "SELECT d / d FROM t", "polars raises ComputeError('…')", False),
+        *(
+            ("runtime", sql.replace("INPUTS", f"{T_} {op} {U_}"), "DuckDB raises E", why)
+            for op, sql, why in [
+                # The two the nightly found: a raising filter over the set operation.
+                ("INTERSECT", "SELECT COUNT(x) AS c FROM (INPUTS) AS q WHERE (x = (x // x))", True),
+                ("EXCEPT", "SELECT COUNT(x) AS c0 FROM (INPUTS) AS q WHERE (x = (- x))", True),
+                ("UNION", "SELECT COUNT(x) AS c0 FROM (INPUTS) AS q WHERE (x = (- x))", False),
+                # The raise is elsewhere: in the output, a sort, a group or a branch.
+                ("INTERSECT", "SELECT 10 // x AS y FROM (INPUTS) AS q WHERE x > 1", False),
+                ("INTERSECT", "SELECT x FROM (INPUTS) AS q WHERE x > 1 ORDER BY 10 // x", False),
+                ("EXCEPT", "SELECT x FROM (INPUTS) AS q WHERE x > 1 GROUP BY (- x)", False),
+                ("EXCEPT", "INPUTS AND 10 // k > 1", False),
+            ]
+        ),
+    ],
+)
+def test_the_shipped_rules_explain_what_they_name(oracle, sql, detail, why):
+    sig = nightly.signature(f"core:{oracle}", nightly.shape(sql), "error")
+    found = nightly.explanation(sig, nightly.load_rules(), detail)
+    assert (found is not None) == why
+
+
+def test_a_decisions_batch_has_findings_and_a_replay_of_its_own(tmp_path):
+    cmd, _ = nightly.command("decisions", 3, 60, tmp_path)
+    assert "sverify_dev.decision_fuzz" in cmd
+    empty = [{"oracle": "empty", "sql": "ties | every engine", "detail": "no plan gave rows"}]
+    b = _batch(tmp_path / "b", "decisions", 7, **{"core.json": json.dumps(empty)})
+    ledger, night = nightly.merge({}, [b])
+    [entry] = ledger["entries"].values()
+    assert entry["signature"][0] == "decisions:empty" and entry["explained"] is None
+    assert "decision_fuzz --replay" in entry["repro"]
+    assert len(nightly.warnings(night)) == 1
 
 
 @needs_repo

@@ -19,6 +19,7 @@ from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
+from sverify import _reply
 from sverify._lean_tables import export
 from sverify._meta import VERSION
 
@@ -33,7 +34,7 @@ if TYPE_CHECKING:
 
 #: The version of the report's JSON format (`format` in the document).
 #: Format 1 is what sverify 0.6 and 0.7 wrote: `from_json` refuses it.
-FORMAT = 6
+FORMAT = 7
 #: The oldest format `from_json` reads. Format 3 gave `verdict` the `Verdict`'s
 #: value and moved the first line of `str(report)` to `summary`; a report of
 #: format 2 has no `summary`, and its `verdict` is that line. Format 4 named
@@ -43,8 +44,10 @@ FORMAT = 6
 #: `version` and `proved_facts` `taken`, `why`, `engine_facts`,
 #: `probed_version` and `theorem_facts` (#2345). Format 6 made `rewrites` an
 #: object with the fields of `Rewrites` (the rules by id, the gate and each run's
-#: reason) and dropped the top-level `run_gate` (#3837); formats 2 to 5 are still
-#: read.
+#: reason) and dropped the top-level `run_gate` (#3837). Format 7 writes a
+#: postcondition `pass` only where it holds for the verdict, and one proved that
+#: the lenses undo `fail`, rule `lenses`, where format 6 wrote it `pass` (#4936);
+#: formats 2 to 6 are still read.
 OLDEST = 2
 
 Json = dict[str, Any]
@@ -328,15 +331,18 @@ def issue(d: Mapping[str, Any], assumed: bool = False) -> Issue:
 
 
 def checked_json(c: Postcondition) -> Json:
-    """A postcondition, as a finding: `pass` where it is proved, `fail`
-    where it is not. Its rule is `reason`, or `proved`."""
+    """A postcondition, as a finding: `pass` where it holds for the verdict,
+    `fail` where it does not (#4936). Its rule is `reason`, or `proved`: rule
+    `lenses` marks one proved that the lenses undo."""
+    from sverify.report import Report
+
     cx = c.counterexample
-    proved_level = "note" if c.reason else "none"
-    level = proved_level if c.proved else "warning" if c.checked else "error"
+    holds = Report._holds(c)
+    level = "none" if holds else "warning" if c.checked else "error"
     return _finding(
         c.reason or "proved",
         level,
-        "pass" if c.proved else "fail",
+        "pass" if holds else "fail",
         c.message,
         {
             "label": c.label,
@@ -374,7 +380,9 @@ def checked(d: Mapping[str, Any]) -> Postcondition:
     cx = p.get("counterexample")
     return Postcondition(
         p["label"],
-        d.get("kind") == "pass",
+        # Proved by the checker: `pass`, or rule `lenses` (a proof the lenses
+        # undo), which format 6 writes `pass` and later ones `fail` (#4936).
+        d.get("kind") == "pass" or d.get("ruleId") == "lenses",
         p["value"],
         counterexample=None
         if cx is None
@@ -668,6 +676,7 @@ def from_json(data: str | Mapping[str, Any]) -> Report:
             f"the report's JSON has format {fmt}, which {wrote} and this version does not "
             f"read: verify the plan again with this version of sverify (format {FORMAT})"
         )
+    said = _reply.saved_verdict(d)
     inferred: dict[str, list[Any]] = {}
     for t, cs in (d.get("inferred") or {}).items():
         out = []
@@ -683,7 +692,7 @@ def from_json(data: str | Mapping[str, Any]) -> Report:
     ties = d.get("ties") or {}
     rewrites = _rewrites(d, fmt)
     output = _output(d.get("output") or {}, d.get("not_null") or ())
-    return Report(
+    report = Report(
         requires={t: list(labs) for t, labs in (d.get("requires") or {}).items()},
         ensures=[checked(c) for c in d.get("ensures", [])],
         facts=_facts(d.get("facts") or {}, output, d.get("not_null") or ()),
@@ -738,6 +747,12 @@ def from_json(data: str | Mapping[str, Any]) -> Report:
         _on_inferred=_on_inferred(d.get("on_inferred")),
         _inferred_from=inferred_from,
     )
+    if report._proved is not said:
+        raise ValueError(
+            f"the report's JSON says proved: {json.dumps(said)}, and what it lists adds up to "
+            f"{json.dumps(report._proved)}: the file was changed or cut after sverify wrote it"
+        )
+    return report
 
 
 def _rewrites(d: Mapping[str, Any], fmt: int) -> Json:

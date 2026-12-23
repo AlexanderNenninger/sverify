@@ -24,6 +24,7 @@
   "settings": {},
   "description": [
     "The co-moment is updated online (Schubert and Gertz 2018, eq. 4.3): `C += dx * (y - meany_new)`, where `dx` uses the old mean of x. Partial states merge with means `(n_s * mean_s + n_t * mean_t) / n` and `C = C_s + C_t + dx * dy * n_s * n_t / n`.",
+    "The update is one expression, `co_moment + dx * (y - meany_new)`, so the source leaves it to the compiler to round the product first or to fuse it with the sum (`covar.hpp`, the same file at 2.0.0 and 2.0.1). The probed wheels of both versions fuse it: over 300 random groups of 3 to 40 pairs, on one thread, `COVAR_POP` agrees bit for bit with the fused form in all, and with the form that rounds the product first in 141. `covar_pop(x, y)` and `corr(x, y)` read the pair as (y, x). The two products of each merged mean, `n_s * mean_s + n_t * mean_t`, are left to the compiler as well; the merge over several threads was read, not probed.",
     "No pairs is NULL; the sample covariance of fewer than two pairs is NULL.",
     "The docs are silent on the algorithm and on NULL below two pairs: a docs gap.",
     "Probed: `COVAR_SAMP(x, 2x)` is 60 and `COVAR_POP` 45 for {4, 7, 13, 16} shifted by up to 1e12, where the textbook formula cancels to 0."
@@ -106,10 +107,23 @@
         }
       ],
       "notes": "DuckDB 2.0.1 gives what is recorded at 2.0.0 for each of the 3 recorded queries (a multi-statement entry checked statement by statement)."
+    },
+    {
+      "checked_at": "2026-12-23",
+      "method": "probe",
+      "checked_by": "Lean lane session local_81213ef6 (#5198, ruling 522 R1), duckdb 2.0.1, Python, macOS arm64 and Linux x86-64 (the same counts)",
+      "evidence": [
+        {
+          "file": "engines/duckdb/probes/covariance_update_is_fused.py",
+          "note": "300 random groups, one thread: DuckDB's own value against the Welford update in Python doubles, the product rounded first or fused"
+        }
+      ],
+      "notes": "COVAR_POP is the fused form in 300 of 300 and the form with the product rounded first in 141 of 300; VAR_POP is the form with the product rounded first in 300 of 300; CORR(x, y) is COVAR_POP / (sqrt(VAR_POP(x)) * sqrt(VAR_POP(y))) in 300 of 300. DuckDB 2.0.0 gives the same counts. The theorems (`core_cov_chan`, `core_corr_chan`) cover both forms, chosen anew at each step (ruling 522, #5236)."
     }
   ],
   "issues": [
     54,
-    85
+    85,
+    5236
   ]
 }

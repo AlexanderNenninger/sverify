@@ -6,6 +6,7 @@ functions, case, aliases, precedence, `USING` and the export state."""
 from __future__ import annotations
 
 import functools
+import itertools
 import re
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from typing import TYPE_CHECKING, Any
@@ -22,9 +23,11 @@ from sverify.plan_json import (
     SqlUnsupported,
     Unsupported,
 )
+from sverify.sql_lift.arguments import ARGUMENTS, check_arguments
 from sverify.sql_lift.surface import (
     CONTEXT,
     PARSE_SCHEMAS,
+    USING_KEY,
     _category,
     _current,
     _from_context,
@@ -32,6 +35,7 @@ from sverify.sql_lift.surface import (
     _keywords,
     _normalized,
     _shown,
+    _sql,
     context_column,
     full_name,
 )
@@ -43,6 +47,7 @@ from sverify.sql_lift.toolkit import (
     _conjuncts,
     _find,
 )
+from sverify.sql_lift.windows import WRITTEN_KEYS, grouping_keys
 
 if TYPE_CHECKING:
     from sverify.sql_lift.surface import Surface
@@ -87,6 +92,7 @@ def expand_table_shorthand(query: str, tokens: Sequence[Any] | None = None) -> s
     query may stand: at the start, after `(`, or as an operand of `UNION`,
     `EXCEPT` or `INTERSECT`. SQLGlot does not parse the shorthand
     (docs/upstream/bugs/SG-6.json); DuckDB's tests use it to compare results.
+    Without parentheses, so that a clause after it is the SELECT's (#5340).
     `tokens` are the query's, where the caller has them."""
     from sqlglot.tokens import TokenType
 
@@ -110,7 +116,7 @@ def expand_table_shorthand(query: str, tokens: Sequence[Any] | None = None) -> s
                 ):
                     j += 2
                 name = query[tokens[i + 1].start : tokens[j].end + 1]
-                out += [query[last : tok.start], f"(SELECT * FROM {name})"]
+                out += [query[last : tok.start], f"SELECT * FROM {name}"]
                 last = tokens[j].end + 1
                 i = j
         i += 1
@@ -126,6 +132,270 @@ _UNREAD_AGGREGATES = {
     "bitstring_agg": "its result is a BIT string, a type the model lacks",
     "histogram_exact": "its result is a MAP, a type the model lacks",
 }
+
+
+def _check_pipe(s: Surface, tokens: Sequence[Any]) -> None:
+    """Refuse pipe syntax, `FROM t |> LIMIT 1 |> WHERE x > 1`: SQLGlot folds its
+    steps into one SELECT, which filters before the limit, and reads an ordinal
+    of `|> AGGREGATE … GROUP BY 1` as the constant (docs/upstream/bugs/SG-19.json)."""
+    from sqlglot.tokens import TokenType
+
+    if any(t.token_type == TokenType.PIPE_GT for t in tokens):
+        raise SqlUnsupported(
+            f"pipe syntax (|>) is not read in {s.title} SQL",
+            hint="write each step as a CTE: WITH a AS (SELECT …), b AS (SELECT … FROM a)",
+            issue=s.issue,
+            construct="PIPE SYNTAX",
+        )
+
+
+def _named(around: sge.Expr | None) -> bool:
+    """Whether the parentheses `around` a join, or a pair around those, have an
+    alias. Then the lift reads the join, else only its first side (#5350)."""
+    while isinstance(around, sge.Subquery):
+        if around.alias:
+            return True
+        around = around.parent
+    return False
+
+
+def _check_dropped(tree: sge.Expr) -> None:
+    """Refuse the parts of a query SQLGlot keeps where the lift doesn't look, so
+    that it would read the query without them (#5329): a clause after a query in
+    parentheses, `(SELECT …) LIMIT 1`, and what `count` takes from a `*`,
+    `count(* EXCEPT (b))`, `count(DISTINCT *)` or `count(*, a)`, which it read
+    as `count(*)`."""
+    for node in tree.find_all(sge.Subquery, sge.Count):
+        if isinstance(node, sge.Subquery):
+            # The lift reads a PIVOT's refusal only off a source of FROM, and takes
+            # an UNPIVOT for the whole node, without the joins beside it.
+            pivots = node.args.get("pivots") or []
+            source = isinstance(node.parent, sge.From | sge.Join)
+            lost = bool(node.args.get("joins")) or not all(p.args.get("unpivot") for p in pivots)
+            unread = lost and not source
+            if not isinstance(node.this, sge.Query | sge.Table | sge.Values):
+                raise SqlUnsupported(
+                    f"{_keywords(node.this)} in parentheses is not supported: only a query is",
+                    hint="write it as a SELECT",
+                    construct=_category(node.this),
+                )
+            if node.args.get("joins") and isinstance(node.parent, sge.From):
+                raise SqlUnsupported(
+                    "a join in a query that starts with FROM is not supported yet",
+                    hint="write the SELECT first: SELECT … FROM (…) AS q JOIN …",
+                    construct="JOIN",
+                )
+            if node.args.get("joins") and not _named(node.parent):
+                raise SqlUnsupported(
+                    "a join in parentheses that starts with a query and has no alias is not "
+                    "supported yet",
+                    hint="give the parentheses an alias: (… JOIN …) AS s",
+                    construct="JOIN",
+                )
+            for arg, value in node.args.items():
+                if value and (arg not in ARGUMENTS["Subquery"] or (arg == "pivots" and unread)):
+                    clause = {"order": "ORDER BY", "pivots": "PIVOT"}.get(
+                        arg, arg.rstrip("_").upper()
+                    )
+                    raise SqlUnsupported(
+                        f"{clause} after a query in parentheses is not supported yet",
+                        hint=f"write the {clause} inside the parentheses, or select from the "
+                        f"query: SELECT * FROM (…) AS q {clause} …",
+                        construct="SUBQUERY",
+                    )
+            continue
+        star = node.this
+        distinct = isinstance(star, sge.Distinct)
+        if distinct:
+            star = next(iter(star.expressions), None)
+        if isinstance(star, sge.Star) and (distinct or node.expressions or any(star.args.values())):
+            raise SqlUnsupported(
+                f"{_shown(node)} is not supported yet; it doesn't count every row, as "
+                "count(*) does",
+                hint="count the rows of SELECT DISTINCT a, … WHERE a IS NOT NULL AND …, in a CTE"
+                if distinct
+                else "name the columns: count(CASE WHEN a IS NOT NULL AND … THEN 1 END)",
+                construct=_category(node),
+            )
+
+
+def _check_ignored(tree: sge.Expr) -> None:
+    """Refuse what the lift read past (#5329) although it knows each argument
+    (`check_arguments`): a value of one, or two that don't go together, and a sort
+    key that names a column its `* REPLACE` or `* RENAME` makes: DuckDB sorts by
+    the new column, the lift by the table's (#5337). Keep how each grouping key
+    is written, for `_grouping_sets` (#5338)."""
+
+    def refuse(what: str, node: sge.Expr, hint: str) -> None:
+        raise SqlUnsupported(
+            f"{what} is not supported", hint=hint, construct=_category(node), sql=_shown(node)
+        )
+
+    for node in tree.find_all(sge.Group, sge.Select, sge.DataType):
+        if isinstance(node, sge.DataType):
+            if node.this in (sge.DType.ENUM, sge.DType.ENUM8, sge.DType.ENUM16):
+                # Read as text, it lost its order and its values (#5377).
+                refuse("a cast to an ENUM", node, "write its order as a number: CASE s WHEN …")
+        elif isinstance(node, sge.Group):
+            if node.args.get("all") is False:
+                refuse("GROUP BY DISTINCT", node, "drop the DISTINCT, and select DISTINCT rows")
+            if node.args.get("all") and node.expressions:
+                # SQLGlot reads the `UNION (SELECT …)` after it as a key, a call of `union`.
+                refuse(
+                    "GROUP BY ALL with UNION (SELECT …) after it",
+                    node,
+                    "put the first query in parentheses too: (SELECT … GROUP BY ALL) UNION (…)",
+                )
+            node.meta[WRITTEN_KEYS] = [_written(k) for k in grouping_keys(node)]
+        elif (order := node.args.get("order")) is not None:
+            made = star_names(node)
+            for o in order.expressions:
+                key = o.this.unnest()
+                if isinstance(key, sge.Column) and not key.table and key.name.lower() in made:
+                    refuse(
+                        f"ORDER BY {_shown(key)}, a column its * REPLACE or * RENAME makes,",
+                        node,
+                        "sort in a SELECT around it, or by the column's position",
+                    )
+
+
+def _written(key: sge.Expr) -> str:
+    """A grouping key as the query names it, in one spelling for the names that
+    DuckDB takes for one: without parentheses, quotes and case."""
+    key = key.unnest()
+    if isinstance(key, sge.Column):
+        return ".".join(p.name for p in key.parts).lower()
+    return _sql(key).lower()
+
+
+def star_names(select: sge.Expr) -> set[str]:
+    """The names, lowercased, that a `* REPLACE (…)` or `* RENAME (…)` among
+    `select`'s items gives."""
+    stars = [e.this if isinstance(e, sge.Column) else e for e in select.expressions]
+    return {
+        made.alias.lower()
+        for star in stars
+        if isinstance(star, sge.Star)
+        for arg in ("replace", "rename")
+        for made in star.args.get(arg) or []
+    }
+
+
+def _position(key: sge.Expr) -> sge.Expr:
+    """`key`, or the integer literal it is in parentheses: the engines take `(2)`
+    for the position 2 (#5336). `-(-2)` is one in DuckDB and a constant in
+    Spark, so it is refused."""
+    inner, minuses = key, 0
+    while isinstance(inner, sge.Paren | sge.Neg):
+        minuses += isinstance(inner, sge.Neg)
+        inner = inner.this
+    if not isinstance(inner, sge.Literal) or inner.is_string or not inner.this.isdigit():
+        return key
+    if minuses and minuses % 2 == 0:
+        raise SqlUnsupported(
+            f"the sort or grouping key {_shown(key)} is not supported",
+            hint=f"write the position {inner.this}, or drop the key",
+            construct=_category(key),
+        )
+    return key if minuses else inner
+
+
+def _positions(tree: sge.Expr) -> None:
+    """Write each ORDER BY and GROUP BY position of a query as the plain integer
+    the lift reads as one."""
+    for query in tree.find_all(sge.Query):
+        order, group = query.args.get("order"), query.args.get("group")
+        for o in order.expressions if order is not None else ():
+            o.set("this", _position(o.this))
+        # `(1)` alone in GROUPING SETS is a set of one key, which the lift reads.
+        for keys in group.find_all(sge.Group, sge.Cube, sge.Rollup, sge.Tuple) if group else ():
+            if keys.expressions:
+                keys.set("expressions", [_position(k) for k in keys.expressions])
+
+
+#: What may follow a whole sort or grouping key.
+_AFTER_KEY = frozenset(
+    {",", ")", ";", "ASC", "DESC", "NULLS", "LIMIT", "OFFSET", "FETCH", "HAVING", "QUALIFY"}
+    | {"ORDER BY", "UNION", "EXCEPT", "INTERSECT", "WINDOW"}
+)
+
+
+def _check_plus_key(s: Surface, tokens: Sequence[Any]) -> None:
+    """Refuse a query's sort or grouping key `+2` or `+c`. SQLGlot drops the plus
+    (SG-12), which leaves the position 2, and the output column `c`; DuckDB
+    reads a constant, and the input's `c` (#5336). A window has no positions
+    and reads no output column."""
+    from sqlglot.tokens import TokenType as T
+
+    signs = {T.L_PAREN, T.PLUS, T.DASH}
+    for i, token in enumerate(tokens):
+        if token.token_type != T.PLUS:
+            continue
+        first, last = i, i
+        while first and tokens[first - 1].token_type in signs:
+            first -= 1
+        while last + 1 < len(tokens) and tokens[last].token_type in signs:
+            last += 1
+        operand, signed = tokens[last], tokens[first:last]
+        number = operand.token_type == T.NUMBER
+        name = operand.token_type == T.IDENTIFIER or operand.text.isidentifier()
+        end = last + 1
+        while end < len(tokens) and tokens[end].token_type == T.R_PAREN:
+            end += 1
+        if end < len(tokens) and tokens[end].text.upper() not in _AFTER_KEY:
+            continue
+        clause = _key_clause(tokens, first)
+        minus = any(t.token_type == T.DASH for t in signed)
+        if (number and clause) or (name and not minus and clause == T.ORDER_BY):
+            raise SqlUnsupported(
+                f"the sort or grouping key +{operand.text} is not read in {s.title} SQL: "
+                "SQLGlot drops the plus (SG-12)",
+                hint="write a position or an output column without the +, and an input column "
+                "with its table's name",
+                construct="UNARY PLUS",
+            )
+
+
+def _key_clause(tokens: Sequence[Any], start: int) -> Any | None:
+    """The ORDER BY or GROUP BY (a token type) of a query whose list a key that
+    starts at `start` stands in, also inside a grouping set; None elsewhere, as
+    in a call's arguments, a select item or a window."""
+    from sqlglot.tokens import TokenType as T
+
+    if not start or not (
+        tokens[start - 1].token_type in {T.ORDER_BY, T.GROUP_BY, T.COMMA}
+        # `CUBE (+1)`: its parenthesis counts as one of the key's.
+        or tokens[start - 1].text.upper() in _SETS
+    ):
+        return None
+    depth, clause = 0, None
+    for k in range(start - 1, -1, -1):
+        kind = tokens[k].token_type
+        if kind == T.R_PAREN:
+            depth += 1
+        elif depth:
+            depth -= kind == T.L_PAREN
+        elif clause is not None:
+            if kind == T.L_PAREN:
+                return None  # a window's or an aggregate's own ORDER BY
+            if kind in {T.SELECT, T.FROM, T.UNION, T.EXCEPT, T.INTERSECT, T.VALUES, T.TABLE}:
+                return clause
+        elif kind in {T.ORDER_BY, T.GROUP_BY}:
+            clause = kind
+        elif kind == T.L_PAREN:
+            before = tokens[k - 1] if k else None
+            grouping = before is not None and (
+                before.text.upper() in _SETS or before.token_type in {T.L_PAREN, T.COMMA}
+            )
+            if not grouping:
+                return None
+        elif kind == T.SELECT:
+            return None
+    return clause
+
+
+#: What opens a list of grouping keys in GROUP BY.
+_SETS = frozenset({"ROLLUP", "CUBE", "GROUPING SETS", "SETS"})
 
 
 def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperation:
@@ -144,6 +414,8 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
     # Tokenized once, for every check and the shorthand (it was four times).
     tokens = _tokens(query)
     if tokens is not None:
+        _check_pipe(s, tokens)
+        _check_plus_key(s, tokens)
         for check in s.checks:
             check(query, tokens)
     expanded = expand_table_shorthand(query, tokens)
@@ -173,12 +445,16 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
                 hint="sample the input before sverify reads it, or write the step in Ibis",
                 construct="SAMPLE",
             )
+        _check_dropped(tree)
         # The dialect's rewrites first: they settle what a node means (Spark's
         # `CAST` arrives as SQLGlot's `TryCast`), so the rules judge the tree as read.
         for rewrite in s.rewrites:
             tree = rewrite(tree)
         if s.rules is not None:
             _check_rules(s, tree)
+        check_arguments(tree)
+        _check_ignored(tree)
+        _positions(tree)
         present = {type(n) for n in tree.walk()}
         for rewrite, on in PARSE_REWRITES:
             if on is None or any(issubclass(t, on) for t in present):
@@ -212,9 +488,9 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
         _check_case(s, tree, schemas)
     _resolve_tables(tree, schemas)
     _check_aliases(s, tree, schemas)
-    _check_using(tree, schemas)
+    _check_using(s, tree, schemas)
     _check_predicate_precedence(s, tree, query)
-    _check_export_state(tree)
+    _check_export_state(tree, query)
     _check_rejected(s, tree, schemas)
     catalog: dict[str, object] = {
         name: {col: _sql_type(s, t) for col, t in schema.items()}
@@ -222,6 +498,8 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
     }
     _keep_case(tree)
     _name_unnest_columns(tree)
+    for c in tree.find_all(sge.Coalesce):
+        c.meta[_WRITTEN] = True
     try:
         tree = qualify(
             tree,
@@ -245,8 +523,56 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
         ) from e
     if not isinstance(tree, sge.Select | sge.SetOperation):
         raise Unsupported(_ONLY_SELECT.format(type(tree).__name__), construct=_keywords(tree))
+    _own_keys(s, tree)
     _decorrelate(tree, catalog, s.read)
     return tree
+
+
+#: The mark on a `COALESCE` the query writes, before `qualify` adds its own.
+_WRITTEN = "sverify_written"
+
+
+def _own_keys(s: Surface, tree: sge.Expr) -> None:
+    """Mark the key of USING and NATURAL joins, which `qualify` writes as the
+    `COALESCE` of every joined source's `k`, with the arguments the engines
+    read (`USING_KEY`). Along the joins an inner or LEFT one keeps the key, a
+    RIGHT one takes the right column, and a FULL one gives the COALESCE of the
+    key so far and the right column; after a FULL join DuckDB keeps every
+    source's (`Surface.full_key_of_all`). The values are those of the whole
+    COALESCE; the type is not where the columns' types differ (#4351)."""
+    for c in tree.find_all(sge.Coalesce):
+        columns = [c.this, *c.expressions]
+        if (
+            c.meta.get(_WRITTEN)
+            or not all(isinstance(k, sge.Column) and k.name == c.this.name for k in columns)
+            or len({k.table for k in columns}) != len(columns)
+        ):
+            continue
+        sides = _sides(c, c.this.table)
+        key, full = [0], False
+        for i, k in enumerate(columns[1:], 1):
+            side = sides.get(k.table, "FULL")
+            if side == "RIGHT":
+                key, full = [i], False
+            elif side == "FULL":
+                key, full = [*key, i], True
+        if not (full and s.full_key_of_all):
+            c.meta[USING_KEY] = key
+
+
+def _sides(node: sge.Expr, table: str) -> dict[str, str]:
+    """Each joined source's side (`"LEFT"`, `"RIGHT"`, `"FULL"` or `""`) in
+    the SELECT that binds `table` where `node` is: the nearest around it with
+    that source, which for a correlated subquery's key is an outer one."""
+    select = node.find_ancestor(sge.Select)
+    while select is not None:
+        joins = select.args.get("joins") or []
+        first = select.args.get("from_")
+        sides = {j.this.alias_or_name: (j.side or "").upper() for j in joins}
+        if table in sides or (first is not None and first.this.alias_or_name == table):
+            return sides
+        select = select.find_ancestor(sge.Select)
+    return {}
 
 
 def _decorrelate(tree: sge.Expression, catalog: Mapping[str, object], read: str) -> None:
@@ -830,16 +1156,28 @@ def _check_rejected(s: Surface, tree: Any, schemas: Mapping[str, Any]) -> None:
                 )
 
 
-def _check_export_state(tree: Any) -> None:
+def _check_export_state(tree: Any, query: str) -> None:
     """DuckDB's `agg(x) EXPORT_STATE` gives the aggregate's state, which
     SQLGlot reads as the alias `EXPORT_STATE` of the aggregate's value
-    (docs/upstream/bugs/SG-9.json): refused."""
+    (docs/upstream/bugs/SG-9.json): refused. `agg(x) AS export_state` is an
+    ordinary alias; the tree doesn't keep the AS, the tokens do (#4351)."""
+
+    def bare() -> bool:
+        from sqlglot.tokens import TokenType
+
+        tokens = _tokens(query) or []
+        return any(
+            a.token_type == TokenType.R_PAREN and b.text.upper() == "EXPORT_STATE"
+            for a, b in itertools.pairwise(tokens)
+        )
+
     for a in tree.find_all(sge.Alias):
         name = a.args.get("alias")
         if (
             isinstance(name, sge.Identifier)
             and not name.quoted
             and name.name.upper() == "EXPORT_STATE"
+            and bare()
         ):
             raise Unsupported(
                 f"{_shown(a)}: EXPORT_STATE is not supported (SG-9); drop it to read the "
@@ -939,7 +1277,7 @@ def _check_predicate_precedence(s: Surface, tree: Any, query: str) -> None:
             )
 
 
-def _check_using(tree: Any, schemas: Mapping[str, Any]) -> None:
+def _check_using(s: Surface, tree: Any, schemas: Mapping[str, Any]) -> None:
     """Refuse what `qualify` reads otherwise than the engines in a SELECT
     with a USING or NATURAL join, before it rewrites the join.
 
@@ -1012,6 +1350,8 @@ def _check_using(tree: Any, schemas: Mapping[str, Any]) -> None:
             natural = (j.method or "").upper() == "NATURAL"
             left = out
             low = [n.lower() for n, _ in left]
+            if s.case_sensitive and (using or natural):
+                _check_key_case(s, j, [n for n, _ in left], right)
             keys = (
                 [c.name for c in using]
                 if using
@@ -1068,6 +1408,26 @@ def _check_using(tree: Any, schemas: Mapping[str, Any]) -> None:
                     construct="JOIN USING",
                 )
         columns(node, frozenset())
+
+
+def _check_key_case(s: Surface, j: sge.Join, left: list[str], right: list[str]) -> None:
+    """Refuse a USING or NATURAL join whose key the two sides spell in
+    different cases: the engine finds no common column (a NATURAL join is
+    then a cross join), and SQLGlot joins on the two (#4351, L44)."""
+    using = j.args.get("using")
+    if using:
+        bad = [c.name for c in using if c.name not in left or c.name not in right]
+    else:
+        folded = {n.lower() for n in left}
+        bad = [n for n in right if n not in left and n.lower() in folded]
+    if bad:
+        raise SqlUnsupported(
+            f"{_shown(j)}: {bad[0]} is not a column of both sides in this case, and "
+            f"{s.title} resolves names by their case here (C2)",
+            hint="write the join with ON, each column in its table's case",
+            construct="JOIN USING",
+            sql=_shown(j),
+        )
 
 
 def _star_chain_kept(joins: list[Any]) -> bool:

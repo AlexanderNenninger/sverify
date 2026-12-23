@@ -24,7 +24,7 @@ from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
-from sverify import _proof_cache, _stages
+from sverify import _lean_tables, _proof_cache, _stages
 from sverify._meta import PROTOCOL
 from sverify._unsupported import (
     COVERAGE_ISSUES,
@@ -129,9 +129,10 @@ def checker_record() -> dict[str, Any]:
     the binary's `sha256`, and its `source`:
     `"env"` (`SVERIFY_CHECKER`), the package (`name==version`) of the
     installed engine profile that names it, or `"bundled"`, in that order of
-    precedence; and the host it runs on (#3794): its `platform` and `libm`
-    (`_proof_cache.host_record`). No path: a report reads the same on every machine that
-    ran the same checker on the same platform and libm."""
+    precedence (`"bundled"` also says that Lean's tables were read from the
+    snapshot in the package, `lean_table`); and the host it runs on (#3794): its
+    `platform` and `libm` (`_proof_cache.host_record`). No path: a report reads the
+    same on every machine that ran the same checker on the same platform and libm."""
     path, source = _checker_source()
     if source not in ("env", "bundled"):  # an engine's name: its package names it
         from sverify import profiles
@@ -219,6 +220,15 @@ def _checker_file() -> Path:
     given by a checker of this protocol (`sverify._proof_cache`), so a hit
     needs no process."""
     return _checker_source()[0]
+
+
+def checker_build() -> _Build:
+    """The build of the checker in use, by a `stat` and no process; None where
+    there is no checker."""
+    try:
+        return _build(str(_checker_file()))
+    except FileNotFoundError:
+        return None
 
 
 def _checker_source() -> tuple[Path, str]:
@@ -469,24 +479,61 @@ NEG_ZERO = -(2 * NAN_MAG + 2)
 OPTIONS_KEYS = ("choices", "observations", "options", "profiles")
 
 
-@functools.cache
-def _options() -> dict:
-    """The checker's choices tables (`--options`); empty when no checker
-    answers. An answer without one of `OPTIONS_KEYS` is refused."""
+def tables_at() -> tuple[str, _Build] | None:
+    """The checker Lean's tables are read from, by its path and build; None
+    for the snapshot this sverify was released with (`_lean_tables`), which is
+    what the checker it ships prints, and what there is without a checker."""
+    try:
+        path, source = _checker_source()
+    except FileNotFoundError:
+        return None
+    return None if source == "bundled" else (str(path), _build(str(path)))
+
+
+def lean_table(flag: str) -> Any:
+    """The checker's `--<flag>` export, one of `_lean_tables.EXPORTS`: of the
+    checker in use, so a table and the proofs over it are of one build. The
+    snapshot holds it for the checker sverify ships; another checker
+    (`SVERIFY_CHECKER`, an engine's own) is asked once per build (#3595).
+    In a checkout the shipped checker is a link to the lake build, so after a
+    change to one of Lean's tables the two are of one build again only once
+    `poe regen-lean-tables` has rewritten the snapshot, which CI checks.
+
+    Raises:
+        CheckerVersionError: That checker gives no such table.
+    """
+    at = tables_at()
+    return _lean_tables.export(flag) if at is None else _live_table(*at, flag)
+
+
+@functools.lru_cache(maxsize=32)
+def _live_table(path: str, build: _Build, flag: str) -> Any:
+    checker = str(checker_path())  # its own error where there is none to run
     try:
         out = subprocess.run(
-            [str(checker_path()), "--options"],
+            [checker, f"--{flag}"],
             capture_output=True,
             text=True,
             check=True,
             timeout=60,
         ).stdout
-        found = json.loads(out)
-    except (OSError, subprocess.SubprocessError, ValueError, SverifyError):
-        found = None
-    if not isinstance(found, dict):
-        return {}
-    missing = [k for k in OPTIONS_KEYS if k not in found]
+        return json.loads(out)
+    except (OSError, subprocess.SubprocessError, ValueError) as e:
+        raise CheckerVersionError(
+            f"the checker at {path} gave no table for --{flag} ({type(e).__name__}); {_REBUILD}"
+        ) from e
+
+
+def _options() -> dict:
+    """The checker's choices tables (`--options`). An answer without one of
+    `OPTIONS_KEYS` is refused."""
+    return _checked_options(tables_at())
+
+
+@functools.lru_cache(maxsize=8)
+def _checked_options(at: tuple[str, _Build] | None) -> dict:
+    found = lean_table("options")
+    missing = [k for k in OPTIONS_KEYS if not isinstance(found, dict) or k not in found]
     if missing:
         raise CheckerVersionError(
             f"the checker at {checker_path()} is older than this sverify "
@@ -524,8 +571,7 @@ def _unversioned(profiles: Any) -> list[str]:
 
 def observations() -> dict[str, list[dict]]:
     """Each engine profile's observation rows (`--options`, "observations"):
-    `{"group", "option", "row": {"shim", "evidence", ...}}`. Empty when no
-    checker answers, so callers fall back to the core's choice."""
+    `{"group", "option", "row": {"shim", "evidence", ...}}`."""
     found = _options().get("observations")
     return found if isinstance(found, dict) else {}
 
@@ -534,13 +580,12 @@ def observations() -> dict[str, list[dict]]:
 _NULLS_GROUPS = {"first": "agg.first", "last": "agg.first", "collect": "agg.list"}
 
 
-@functools.cache
 def keeps_nulls(engine: str, fn: str) -> bool:
     """Does `engine`'s own `fn` (`first`, `last`, `collect`) keep a NULL value,
     as its `agg_nulls` row in the checker's choices tables (`--options`) states?
     A writer then writes a measure's filter as the aggregate's `FILTER`, since a
-    NULL mask would be kept (ruling 347). False without the tables, for an engine
-    they don't have and for a function without such a row: the mask, which a
+    NULL mask would be kept (ruling 347). False for an engine the tables
+    don't have and for a function without such a row: the mask, which a
     function that skips NULLs reads as the filter. Every engine's table has an
     `agg_nulls` row, so a table without one is refused: it comes from a checker
     older than this sverify (#3843)."""

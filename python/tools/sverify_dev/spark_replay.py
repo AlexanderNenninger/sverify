@@ -107,6 +107,10 @@ DESIGNS: tuple[tuple[str, str], ...] = (
     ("Spark resolves names by their case", "a name the user writes in its declared case"),
     ("does not fit; write a value", "a constant its type does not hold"),
     ("is named all", "GROUP BY ALL beside a column named all, which Spark groups by"),
+    ("with neither a column nor an aggregate", "GROUP BY ALL without a key; the hint drops it"),
+    ("doesn't count every row", "a count of a `*` by its columns; the hint names them"),
+    ("after a query in parentheses", "a clause the user writes inside the parentheses"),
+    ("starts with a query and has no alias", "a join in parentheses the user gives an alias"),
     ("integer overflows", "a constant cast that overflows; the checker refuses it before it runs"),
     ("Lean's model does not cover it", "a plan the checker refuses; the coverage issues track it"),
     ("which the engines reject", "SQL the engines reject; the lift refuses it, saying why"),
@@ -1175,6 +1179,7 @@ def golden_files(root: Path) -> list[str]:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    replay_ledger.pin_utc()
     ap = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     ap.add_argument("files", nargs="*", help="golden files under results/, without .sql.out")
     ap.add_argument("--write", action="store_true", help="rewrite the ledgers and the summary")

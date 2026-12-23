@@ -16,7 +16,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, Any, Literal, Self
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, Self
 
 import ibis
 import pyarrow as pa
@@ -30,6 +30,7 @@ from sverify._unsupported import MemoryLimitError, SverifyError
 from sverify._weighted import through
 from sverify.conditions import TableCondition, Unique, resolve
 from sverify.contracts import Fact, _prove_from
+from sverify.ibis_substrait.numbers import exact_text
 from sverify.incremental import IncrementalView, Snapshot, SourceBatch, plan_digest
 from sverify.plan_json import is_utc
 from sverify.profiles import SQL_DIALECT
@@ -442,8 +443,7 @@ def condition_sql(cond: Condition, schema: ibis.Schema) -> str | None:
     if isinstance(cond, str):
         return cond
     t = ibis.table(schema, name="t")
-    sql = ibis.to_sql(t.select(c=resolve(cond, t)), dialect=SQL_DIALECT)
-    select = sg.parse_one(sql, read=SQL_DIALECT)
+    select = exact_text(t.select(c=resolve(cond, t)))
     expr = select.expressions[0].this  # type: ignore[attr-defined]
     for col in expr.find_all(sg.exp.Column):
         col.set("table", None)
@@ -802,7 +802,7 @@ def drift(committed: Contract, node: Any) -> Drift:
         except Exception as e:  # noqa: BLE001 - unreadable now: weakened, with why
             why[text] = f"not proved: sverify cannot read it against the node ({e})"
             continue
-        if not got.ensures or not got.ensures[0].proved:
+        if not got.ensures or not got._holds(got.ensures[0]):
             reason = got.ensures[0].why if got.ensures else "no result"
             why[text] = f"not proved: {reason}"
     weakened = {
@@ -859,7 +859,15 @@ def _retention(view: IncrementalView) -> dict[str, Any] | None:
     last bucket final at the watermark, where it drops final buckets."""
     spec = view.retention
     if spec is None or not view._retires():
-        return None
+        # It keeps every bucket. What an earlier view dropped into the sink
+        # stays recorded, whatever changed since (#5136).
+        past = view.past_retention
+        if past is not None and (past["final_through"] is not None or past["expired"] != 0):
+            return past
+        late = view.lateness_on
+        if late is None or not any(s.keeps_retired for s in view._sinks):
+            return None
+        return {"column": late, "final_through": None, "expired": 0}
     cutoff = spec.cutoff(view.pipeline.latest.get((spec.table, spec.ts)))
     # Nothing retired yet: the state holds every bucket, and one is final only
     # if it starts at or before the cutoff.
@@ -870,7 +878,10 @@ def _retention(view: IncrementalView) -> dict[str, Any] | None:
     ):
         cutoff = None
     last = None if cutoff is None else spec.start(cutoff).isoformat()
-    return {"column": spec.column, "final_through": last, "expired": view.expired_rows}
+    out = {"column": spec.column, "final_through": last, "expired": view.expired_rows}
+    if view.unchecked_since is not None:
+        out["unchecked_since"] = view.unchecked_since
+    return out
 
 
 def _cursors(view: IncrementalView, versions: Mapping[str, int]) -> dict[str, Any]:
@@ -1073,6 +1084,8 @@ class _TableSource(Pipeable, ABC):
 
     _hi_slack = timedelta(0)
     """How far a value may lie above a file's upper bound (`stats_facts`)."""
+
+    _forgets: ClassVar[bool] = False  # its snapshots and its deletes say what left
 
     def __init__(self, name: str, where: str | None, schema: pa.Schema | None = None):
         self.name, self.where = name, where

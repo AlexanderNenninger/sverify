@@ -16,5 +16,5 @@ PLUGIN = ProfilePlugin(
     "fabric",
     title="Fabric Warehouse",
     sql=SQLFrontEnd("tsql", lift_tsql, assumes=ASSUMES, types=MSSQLType),
-    built_for=19,
+    built_for=20,
 )

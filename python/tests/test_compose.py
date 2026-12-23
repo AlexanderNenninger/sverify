@@ -65,6 +65,25 @@ def test_broken_link_names_both_sides():
     assert msg.endswith('or set `on_unproved="check"` to check it on the data')
 
 
+def test_a_link_the_lenses_undo_names_its_condition():
+    """`unique(id, ids)` on `collected` is proved by the key `id`, but rests
+    on the order of `ids`, which the observation ignores: the composition
+    fails and names it, where `report.unproved` was empty (ruling 496, #4936)."""
+
+    @sv.transform(ensures=[sv.unique("id")])
+    def collected(orders):
+        return orders.group_by("id").aggregate(ids=orders.amount.collect())
+
+    @sv.transform(requires={"collected": [sv.unique("id", "ids")]})
+    def keys(collected):
+        return collected.select("id")
+
+    with pytest.raises(CompositionError) as e:
+        keys(collected(orders))
+    assert "keys needs unique(id, ids) (" in str(e.value)
+    assert [c.label for c in e.value.report.unproved] == ["unique(id, ids)"]
+
+
 def test_obligation_may_follow_from_more_than_the_ensures():
     # `positive` needs `doubled > 0`, which `doubled` does not promise but
     # establishes from what `strictly_paid` guarantees.
@@ -377,3 +396,32 @@ def test_a_projection_over_a_stored_choice_stays_determined(tmp_path):
     stored = _amounts().pipe(_top).write(DeltaSink(str(tmp_path / "top")))
     node = stored.pipe(_ids)
     assert node.report is not None and node.report.deterministic
+
+
+@pytest.mark.parametrize(("semantics", "same"), [("portable", True), ("duckdb", False)])
+def test_a_projection_over_an_engines_open_option_is_not_determined(semantics, same):
+    """#5203: the portable semantics fixes which group has the smallest sum of
+    doubles; DuckDB's profile leaves the order of the additions open, and so
+    the group. The view over both says so, though the last step reads one
+    fixed table."""
+    import pyarrow as pa
+
+    from sverify.contracts import view_contract
+
+    @sv.transform(on_unproved="warn", semantics=semantics)
+    def smallest(t):
+        return t.group_by("id").agg(s=_.x.sum()).order_by(["s", "id"]).limit(1)
+
+    @sv.transform(on_unproved="warn", semantics=semantics)
+    def ids(u):
+        return u.select("id")
+
+    result = ids(smallest(ibis.memtable(pa.table({"id": [1, 2], "x": [0.5, 1.5]}))))
+    assert ids.report is not None and ids.report.deterministic and not ids.report._own_open
+    assert view_contract(result).deterministic is same
+    # The same through nodes, whose view the store reads.
+    from sverify.io import StaticSource
+
+    rows = pa.table({"id": [1, 2], "x": [0.5, 1.5]})
+    node = StaticSource(rows, name="t").pipe(smallest).pipe(ids)
+    assert view_contract(node._query()._expr).deterministic is same

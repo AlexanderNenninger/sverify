@@ -37,7 +37,7 @@
     {"file": "peg_parser/escape_string.test", "line": 75, "sql": "SELECT e'\\1012' = 'A2';", "cls": "refused", "reason": "lift: SqlUnsupported: e'A2' is not supported yet; write this step in Ibis"},
     {"file": "peg_parser/escape_string.test", "line": 80, "sql": "SELECT e'\\400';", "cls": "skipped", "reason": "DuckDB frontend error"},
     {"file": "peg_parser/escape_string.test", "line": 85, "sql": "SELECT e'\\000';", "cls": "skipped", "reason": "DuckDB frontend error"},
-    {"file": "peg_parser/fuzzer/diverge_0039.test", "line": 11, "sql": "( TABLE t ) LIMIT ALL", "cls": "refused", "reason": "lift: Unsupported: Subquery is not supported; only SELECT queries are: write it as a SELECT"},
+    {"file": "peg_parser/fuzzer/diverge_0039.test", "line": 11, "sql": "( TABLE t ) LIMIT ALL", "cls": "refused", "reason": "lift: SqlUnsupported: LIMIT after a query in parentheses is not supported yet; write the LIMIT inside the parentheses, …"},
     {"file": "peg_parser/fuzzer/diverge_0060.test", "line": 8, "sql": "WITH RECURSIVE entry ( my_table ) AS ( TABLE t ORDER BY '0x41' NULLS FIRST ) DELETE FROM t1 RETURNING 'k9o'", "cls": "skipped", "reason": "modifies data (DELETE in a query), outside sverify's scope"},
     {"file": "peg_parser/fuzzer/fuzzer_4434.test", "line": 11, "sql": "SELECT [1,2,3][];", "cls": "skipped", "reason": "DuckDB frontend error"},
     {"file": "peg_parser/fuzzer/new_parser_failure_0074.test", "line": 5, "sql": "SELECT array_agg(col0) WITHIN GROUP (ORDER BY col0) OVER () FROM (VALUES (2), (1), (3)) t(col0) LIMIT 1", "cls": "refused", "reason": "lift: SqlUnsupported: window function ARRAY_AGG(t.col0 ORDER BY t.col0) is not supported yet; write this step in Ibis"},

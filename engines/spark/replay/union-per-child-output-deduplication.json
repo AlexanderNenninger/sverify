@@ -4,9 +4,9 @@
  "license": "Apache-2.0",
  "file": "results/union-per-child-output-deduplication.sql.out",
  "summary": {
-  "agree": 0,
+  "agree": 8,
   "disagree": 0,
-  "refused": 8,
+  "refused": 0,
   "skipped": 0
  },
  "agree_ambiguous": 0,
@@ -14,58 +14,42 @@
   {
    "line": 34,
    "query": "5c52e8a3c165bbfd",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 49,
    "query": "429e11b14d40d1a7",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 64,
    "query": "f31318e371b874b5",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 79,
    "query": "2a61c882eabbe51c",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 94,
    "query": "1411cb0d249fb7e7",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 109,
    "query": "0971d44de69a45fc",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 124,
    "query": "2fa1f3dec6067ca0",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 139,
    "query": "fe2fa0a5dc72336c",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   }
  ]
 }

@@ -248,6 +248,19 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
 
 
 @pytest.fixture(autouse=True)
+def _fresh_writes() -> Iterator[None]:
+    """A test that patches a dialect's method writes its own SQL: the SQL and
+    the refusals a test before it kept (`to_sql`'s and `writer_plan`'s, #4359)
+    are forgotten after each test."""
+    yield
+    from sverify import engine
+    from sverify.sql.core import _base
+
+    _base.forget_written()
+    engine._REFUSALS.clear()  # noqa: SLF001
+
+
+@pytest.fixture(autouse=True)
 def _polars_plans_stream(monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest) -> None:
     """Every plan the tests run on Polars runs on the streaming engine with no
     node on the in-memory engine but those `ALLOWED_FALLBACKS` lists, each

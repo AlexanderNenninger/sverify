@@ -28,6 +28,7 @@ from typing import Any
 
 import sqlglot
 import sqlglot.expressions as sge
+from sqlglot.tokens import TokenType
 
 from sverify.sql_lift import SqlUnsupported
 
@@ -66,6 +67,8 @@ def script(query: str) -> list[Any] | None:
     opening = _opening(query)
     if opening is None or opening.lower() not in ("declare", "if"):
         return None
+    if any(t.token_type == TokenType.PIPE_GT for t in sqlglot.tokenize(query, read="tsql")):
+        return None  # pipe syntax, which T-SQL lacks: the lift refuses it as written (SG-19)
     return [s for s in sqlglot.parse(query, read="tsql") if s is not None]
 
 

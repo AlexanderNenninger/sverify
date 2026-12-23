@@ -3,6 +3,7 @@ EXISTS), `VALUES` in FROM, `UNPIVOT` and `ASOF` joins."""
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -15,13 +16,13 @@ from sverify.plan_json import (
     Json,
     SqlUnsupported,
     Unsupported,
-    anchor,
-    emit_rel,
-    field_ref,
+    asof_rel,
     literal,
     values_rel,
 )
 from sverify.sql_lift._base import _is_all, _Lift
+from sverify.sql_lift.casts import check_precision
+from sverify.sql_lift.parse import star_names
 from sverify.sql_lift.surface import PARSE_SCHEMAS, _normalized, _shown, _sql
 from sverify.sql_lift.temporal import read_temporal
 from sverify.sql_lift.toolkit import (
@@ -32,10 +33,9 @@ from sverify.sql_lift.toolkit import (
     Column,
     E,
     Sub,
-    fn,
     register,
 )
-from sverify.sql_lift.windows import _numbered, _own
+from sverify.sql_lift.windows import _own
 
 
 def _scalar_subquery(lf: _Lift, node: sge.Subquery, sub: Sub, scope: list[Column]) -> E:
@@ -113,16 +113,21 @@ def _values(lf: _Lift, node: sge.Values) -> tuple[Json, list[Column]]:
 
 
 def _values_names(tree: sge.Expr) -> sge.Expr:
-    """DuckDB names the columns of `VALUES` without an alias's column list
-    `col0`, `col1`, …; SQLGlot needs the names to resolve them."""
+    """DuckDB names the columns of `VALUES` an alias's column list leaves out
+    `col0`, `col1`, … by their position; SQLGlot needs the names to resolve
+    them, and expanded a `*` to the listed ones alone (#5331)."""
     for v in tree.find_all(sge.Values):
         alias = v.args.get("alias")
         rows = v.expressions
-        if not rows or (alias is not None and alias.columns):
+        if not rows:
             continue
         width = len(rows[0].expressions) if isinstance(rows[0], sge.Tuple) else 1
+        listed = alias.columns if alias is not None else []
+        if len(listed) >= width:
+            continue
         alias = alias or sge.TableAlias(this=sge.to_identifier("valueslist"))
-        alias.set("columns", [sge.to_identifier(f"col{i}") for i in range(width)])
+        unnamed = [sge.to_identifier(f"col{i}") for i in range(len(listed), width)]
+        alias.set("columns", [*listed, *unnamed])
         v.set("alias", alias)
     return tree
 
@@ -144,12 +149,27 @@ def _encloses(node: sge.Expr, cte: sge.CTE) -> bool:
 def _declared_names(
     tree: sge.Expr, src: sge.Expr, seen: frozenset[int] = frozenset()
 ) -> list[tuple[str, bool]] | None:
+    """`_own_names`, renamed by `src`'s column list (`t AS s(x, y)`), which
+    may name only the first columns."""
+    return _renamed(_own_names(tree, src, seen), src.alias_column_names)
+
+
+def _renamed(
+    names: list[tuple[str, bool]] | None, listed: Sequence[str]
+) -> list[tuple[str, bool]] | None:
+    return None if names is None else [(n, True) for n in listed] + names[len(listed) :]
+
+
+def _own_names(
+    tree: sge.Expr, src: sge.Expr, seen: frozenset[int]
+) -> list[tuple[str, bool]] | None:
     """The column names `src` declares, each with whether its spelling is read
-    here: an input table's schema, or a CTE's or a subquery's selects
+    here: an input table's schema, a CTE's column list, or its or a subquery's selects
     (`_select_name`). None where the names can't be read at all
     (a `*`, an unknown table, a `WITH RECURSIVE`, a CTE read again on the way
     (`seen`), a CTE name in scope twice, or a CTE of the name out of scope
     that isn't the one being read: DuckDB takes the innermost in scope)."""
+    listed: Sequence[str] = ()
     if isinstance(src, sge.Subquery):
         inner = src.this
     elif isinstance(src, sge.Table) and not src.args.get("db"):
@@ -161,6 +181,7 @@ def _declared_names(
             return None
         if scope:
             inner, seen = scope[0].this, seen | {id(scope[0])}
+            listed = scope[0].alias_column_names
         elif any(all(n is not src for n in c.this.walk()) for c in ctes):
             return None  # a CTE of this name elsewhere, out of scope
         else:
@@ -176,7 +197,7 @@ def _declared_names(
         for e in inner.expressions
     ):
         return None
-    return [_select_name(tree, inner, e, seen) for e in inner.expressions]
+    return _renamed([_select_name(tree, inner, e, seen) for e in inner.expressions], listed)
 
 
 def _select_name(
@@ -250,10 +271,14 @@ def _unpivot(tree: sge.Expr) -> sge.Expr:
             cols.append((col, text))
         src = n.copy()
         src.set("pivots", None)
-        alias = p.args.get("alias") or src.args.get("alias")
-        src.set("alias", None)
+        own = src.args.get("alias")
+        alias = p.args.get("alias") or (own and sge.TableAlias(this=own.this))
+        # A column list renames the source's columns, not the output's (#4351).
+        renames = own if own is not None and own.columns else None
         if isinstance(src, sge.Subquery):
             src = src.this
+        else:
+            src.set("alias", renames)
         branches = []
         for col, text in cols:
             star = sge.Star(except_=[sge.column(c.name) for c, _ in cols])
@@ -262,7 +287,9 @@ def _unpivot(tree: sge.Expr) -> sge.Expr:
                 sge.alias_(sge.Literal.string(text), name),
                 sge.alias_(sge.column(col.name), value),
             ).from_(
-                sge.Subquery(this=src.copy(), alias=sge.TableAlias(this=sge.to_identifier("_u")))
+                sge.Subquery(
+                    this=src.copy(), alias=renames or sge.TableAlias(this=sge.to_identifier("_u"))
+                )
                 if not isinstance(src, sge.Table)
                 else src.copy()
             )
@@ -356,9 +383,7 @@ def _asof(lf: _Lift, rel: Json, scope: list[Column], join: sge.Join) -> tuple[Js
     """`l ASOF [LEFT] JOIN r ON l.k = r.k AND l.t >= r.t` (#805): each left
     row with the one right row of the ON's equalities whose `r.t` is the
     greatest at or before `l.t` (`>=`, `>`; the least at or after for `<=`,
-    `<`). Written as `sverify.asof_join` writes it: the left rows numbered
-    (equal rows apart), the inner (left) join on the whole ON, ranked by
-    `ROW_NUMBER` per left row, latest first, and the first kept. Right rows
+    `<`), as `asof_rel` writes it. Right rows
     that tie on `r.t` leave the match to the engine: the plan is not
     deterministic, and a run that must be reproducible (`reproducible=`)
     refuses it as it does for `ROW_NUMBER`. That DuckDB's operator returns a
@@ -408,32 +433,9 @@ def _asof(lf: _Lift, rel: Json, scope: list[Column], join: sge.Join) -> tuple[Js
     number = Column(None, "\x00asof_row", dt.int64)
     joined_scope = scope + [number] + cols
     cond = lf.condition(on, joined_scope)
-    how = "JOIN_TYPE_LEFT" if side == "LEFT" else "JOIN_TYPE_INNER"
-    out: Json = {
-        "join": {"left": _numbered(rel, n), "right": right, "expression": cond, "type": how}
-    }
-    width = n + 1 + m
-    # The right side's time as a column, which the ranking sorts by.
-    t = lf.expr(right_time, joined_scope, Bound())
-    out = {"project": {"input": out, "expressions": [t.json]}}
-    rank = {
-        "functionReference": anchor("row_number"),
-        "partitions": [field_ref(i) for i in range(n + 1)],
-        "sorts": [
-            {
-                "expr": field_ref(width),
-                "direction": f"SORT_DIRECTION_{'DESC' if right_below else 'ASC'}_NULLS_LAST",
-            }
-        ],
-        "arguments": [],
-        "lowerBound": {"unbounded": {}},
-        "upperBound": {"unbounded": {}},
-        "boundsType": "BOUNDS_TYPE_ROWS",
-    }
-    out = {"project": {"input": out, "expressions": [{"windowFunction": rank}]}}
-    first = fn("equal", [field_ref(width + 1), literal(1, dt.int64)], dt.boolean)
-    out = {"filter": {"input": out, "condition": first}}
-    return emit_rel(out, [*range(n), *range(n + 1, width)]), scope + cols
+    time = lf.expr(right_time, joined_scope, Bound()).json
+    out = asof_rel(rel, n, right, m, cond, time, latest=right_below, outer=side == "LEFT")
+    return out, scope + cols
 
 
 #: The most rows a `range` or `generate_series` input is written as (#321).
@@ -460,6 +462,7 @@ def _constant(node: sge.Expr) -> int | datetime | None:
         return int(node.name)
     if isinstance(node, sge.Cast) and isinstance(node.this, sge.Literal) and node.this.is_string:
         kind = node.to.this
+        check_precision(node.to)
         if kind == sge.DataType.Type.DATE:
             v = read_temporal(node.this.name, dt.date, None)
             return datetime.combine(v, datetime.min.time())
@@ -647,33 +650,40 @@ def _qualify(tree: sge.Expr) -> sge.Expr:
     column collides, and a star of the outer select leaves them out. DISTINCT,
     ORDER BY, LIMIT and OFFSET move to the outer select, since they come
     after QUALIFY (#4330)."""
-    for sel in list(tree.find_all(sge.Select)):
-        if sel.args.get("qualify") is not None:
-            if any(
-                i.name.startswith(("_w", _QUALIFY_COLUMN)) for i in sel.find_all(sge.Identifier)
-            ):
-                raise SqlUnsupported(
-                    "QUALIFY in a query that names a column `_w…` or `_sverify_qualify…`",
-                    construct="QUALIFY",
-                )
-            _check_qualify_names(tree, sel)
-            own = len(sel.expressions)
-            new = eliminate_qualify(sel)  # a new outer SELECT around `sel`
-            if new is not sel:
-                inner = new.args["from_"].this.this
-                added = [e.alias for e in inner.expressions[own:]]
-                renamed = {a: _QUALIFY_COLUMN + a.removeprefix("_w") for a in added}
-                for i in new.find_all(sge.Identifier):
-                    if i.name in renamed:
-                        i.set("this", renamed[i.name])
-                hidden = _after_qualify(new, inner)
-                for star in new.args["expressions"]:
-                    if isinstance(star, sge.Star):
-                        star.set("except_", [sge.column(n) for n in [*renamed.values(), *hidden]])
-            if sel is tree:
-                tree = new
-            elif new is not sel:
-                sel.replace(new)
+    qualified = [s for s in tree.find_all(sge.Select) if s.args.get("qualify") is not None]
+    # Checked before any of them is rewritten: the names are the query's own.
+    for sel in qualified:
+        if any(i.name.startswith(("_w", _QUALIFY_COLUMN)) for i in sel.find_all(sge.Identifier)):
+            raise SqlUnsupported(
+                "QUALIFY in a query that names a column `_w…` or `_sverify_qualify…`",
+                construct="QUALIFY",
+            )
+        _check_qualify_names(tree, sel)
+    filters = len(list(tree.find_all(sge.Where)))
+    for sel in reversed(qualified):  # an inner one before the select around it
+        own = len(sel.expressions)
+        # A new outer SELECT around a copy: `eliminate_qualify` moves the select
+        # it is given, and `replace` then finds it in its new place, so the query
+        # kept the inner select without its filter (#5335).
+        new = eliminate_qualify(sel.copy())
+        inner = new.args["from_"].this.this
+        added = [e.alias for e in inner.expressions[own:]]
+        renamed = {a: _QUALIFY_COLUMN + a.removeprefix("_w") for a in added}
+        for i in new.find_all(sge.Identifier):
+            if i.name in renamed:
+                i.set("this", renamed[i.name])
+        hidden = _after_qualify(new, inner)
+        for star in new.args["expressions"]:
+            if isinstance(star, sge.Star):
+                star.set("except_", [sge.column(n) for n in [*renamed.values(), *hidden]])
+        if sel is tree:
+            tree = new
+        else:
+            sel.replace(new)
+    # Each rewrite adds the filter of its outer SELECT.
+    filters += len(qualified)
+    if tree.find(sge.Qualify) or len(list(tree.find_all(sge.Where))) != filters:
+        raise RuntimeError("a QUALIFY was lost in its rewrite")
     return tree
 
 
@@ -682,7 +692,18 @@ def _check_qualify_names(tree: sge.Expr, sel: sge.Select) -> None:
     input column too, unless both are the same column. DuckDB reads such a name
     as the input column, and the output alias only when no input column has the
     name; `eliminate_qualify` reads it as the alias (#4351, L11). A qualified
-    name is an input column."""
+    name is an input column. One a `* REPLACE` or `* RENAME` makes is refused
+    outside a window (#5337)."""
+    made = star_names(sel)
+    for col in sel.args["qualify"].find_all(sge.Column):
+        if col.name.lower() in made and col.find_ancestor(sge.Window, sge.Qualify) is sel.args.get(
+            "qualify"
+        ):
+            raise SqlUnsupported(
+                f"QUALIFY reads {_shown(col)}, a column its SELECT's * REPLACE or * RENAME makes",
+                hint="write the filter in a SELECT around it",
+                construct="QUALIFY",
+            )
     outputs = {e.alias.lower(): e.this for e in sel.expressions if isinstance(e, sge.Alias)}
     inputs: set[str] | None = None
     for col in sel.args["qualify"].find_all(sge.Column):
@@ -724,15 +745,6 @@ def input_names(tree: sge.Expr, sel: sge.Select) -> set[str] | None:
         declared = [(n, True) for n in listed] if listed else _declared_names(tree, s)
         if declared is None:
             return None
-        if not listed and isinstance(s, sge.Table) and not s.args.get("db"):
-            # `WITH t(x, y) AS …`: the CTE's column list renames its first
-            # columns, which `_declared_names` reads from its selects.
-            ctes = [c for c in tree.find_all(sge.CTE) if c.alias.lower() == s.name.lower()]
-            if any(c.alias_column_names for c in ctes):
-                if len(ctes) != 1:
-                    return None
-                cte = ctes[0].alias_column_names
-                declared = [(n, True) for n in cte] + declared[len(cte) :]
         names |= {n.lower() for n, _ in declared}
     return names
 

@@ -31,7 +31,7 @@ from sverify.plan_json import (
 from sverify.plan_json import decimal_dtype as _decimal
 from sverify.plan_json import same_type as _same
 from sverify.sql_lift._base import _Lift
-from sverify.sql_lift.surface import CONSTANT_FIX, DUCKDB, _category, _shown
+from sverify.sql_lift.surface import CONSTANT_FIX, DUCKDB, USING_KEY, _category, _shown
 from sverify.sql_lift.temporal import (
     _count_times,
     _temporal_literals,
@@ -120,6 +120,13 @@ def _neg(lf: _Lift, node: sge.Neg, sub: Sub, scope: list[Column]) -> E:
     a = sub(inner)
     if not _numeric(a.type):
         raise SqlUnsupported(f"-{a.type} is not supported", construct="NEGATION")
+    if a.literal and isinstance(inner.unnest(), sge.Literal | sge.Neg):
+        # `-(100)` and `-(-100)` are literals still (`E.literal`), of the
+        # inner one's type where they fit it.
+        v = -a.value
+        if _fits(v, a.type):
+            return E(literal(v, a.type), a.type, v, literal=True)
+        return _number(str(v))
     return E(fn("negate", [a.json], a.type, _overflow(lf, a.type)), a.type)
 
 
@@ -317,11 +324,35 @@ def _has_struct(t: Any) -> bool:
     return False
 
 
-def _operands(lf: _Lift, es: list[E], what: str) -> list[Json]:
-    """Arguments of a comparison: decimals and integers as they are (the
+def _whole_digits(e: E) -> int:
+    """The integer digits of a decimal or an integer: a constant's own, else
+    its type's."""
+    if e.constant:
+        whole = 0 if e.value is None else abs(int(e.value))
+        return len(str(whole)) if whole else 0
+    p, s = _digits(e.type)
+    return p - s
+
+
+def _cast_may_raise(lf: _Lift, es: list[E], node: sge.Expression) -> None:
+    """A comparison of decimals, or of a decimal and integers, whose common
+    type needs more than 38 digits. DuckDB casts both sides to a
+    `DECIMAL(38, s)` and raises on a value that does not fit
+    (`duckdb-coerce-int-decimal`); the plan compares the exact values. Listed
+    under every semantics, an exception to D54 as `list_null_order` is."""
+    es = [e for e in es if not e.type.is_null()]
+    scale = max(_digits(e.type)[1] for e in es)
+    if lf.surface.native is not DUCKDB or max(map(_whole_digits, es)) + scale <= 38:
+        return
+    lf.differences.append(difference("decimal_compare_cast", _category(node), _shown(node)))
+
+
+def _operands(lf: _Lift, es: list[E], what: str, node: sge.Expression) -> list[Json]:
+    """Arguments of the comparison `node`: decimals and integers as they are (the
     model compares them at a common scale), anything else at one type."""
     ts = [e.type for e in es if not e.type.is_null()]
     if any(t.is_decimal() for t in ts) and all(t.is_decimal() or t.is_integer() for t in ts):
+        _cast_may_raise(lf, es, node)
         t = lf.common(es, what)
         return [(e if not e.type.is_null() else lf.to(e, t)).json for e in es]
     es = _temporal_literals(es, lf.surface.issue)
@@ -373,7 +404,7 @@ def _compare(lf: _Lift, node: sge.Expression, sub: Sub, scope: list[Column]) -> 
         )
     if name not in ("equal", "not_equal") and (a.type.is_array() or b.type.is_array()):
         _list_order(lf, node, [node.this, node.expression])
-    args = _operands(lf, [a, b], name)
+    args = _operands(lf, [a, b], name, node)
     return E(fn(name, args, dt.boolean), dt.boolean)
 
 
@@ -442,7 +473,7 @@ def _between(lf: _Lift, node: sge.Between, sub: Sub, scope: list[Column]) -> E:
         lf.shared = saved
     if any(e.type.is_array() for e in es):
         _list_order(lf, node, [node.this, node.args["low"], node.args["high"]])
-    x, lo, hi = _operands(lf, es, "BETWEEN")
+    x, lo, hi = _operands(lf, es, "BETWEEN", node)
     # The operand is named by both bounds and every row evaluates it (the lower
     # bound's comparison is the first of the `AND`): it is bound to a column
     # once, so a `BETWEEN` of a `BETWEEN` stays linear in its depth (#2338).
@@ -494,19 +525,31 @@ def _int_of(node: sge.Expression) -> int | None:
     return -v if neg else v
 
 
+def _always_null(lf: _Lift, args: list[E]) -> E:
+    """A function's NULL, where its arguments make it one whatever they are: typed
+    where it is used (`null_as`), as DuckDB's `"NULL"`. The arguments stay in
+    conditions, for the errors they may raise."""
+    null = literal(None, dt.int32)
+    reads = [e if not e.type.is_null() else lf.to(e, dt.int32) for e in args if not e.constant]
+    if not reads:
+        return E(null, dt.null, None)
+    return E(if_then([(fn("is_null", [e.json], dt.boolean), null) for e in reads], null), dt.null)
+
+
 def _case(lf: _Lift, node: sge.Case, sub: Sub, scope: list[Column]) -> E:
     ifs = node.args.get("ifs") or []
     base = node.this
     results = [sub(i.args["true"]) for i in ifs]
     default = node.args.get("default")
     dflt = sub(default) if default is not None else E(literal(None, dt.int32), dt.null, None)
-    t = lf.common([*results, dflt], "CASE")
-    if t.is_null():
-        t = dt.int32
+    shown = lf.common([*results, dflt], "CASE")
+    t = dt.int32 if shown.is_null() else shown
     conds = []
     for i in ifs:
         if base is not None:
-            conds.append(fn("equal", _operands(lf, [sub(base), sub(i.this)], "CASE"), dt.boolean))
+            conds.append(
+                fn("equal", _operands(lf, [sub(base), sub(i.this)], "CASE", node), dt.boolean)
+            )
         else:
             c = sub(i.this)
             if not (c.type.is_boolean() or c.type.is_null()):
@@ -516,7 +559,8 @@ def _case(lf: _Lift, node: sge.Case, sub: Sub, scope: list[Column]) -> E:
                 )
             conds.append(lf.to(c, dt.boolean).json)
     pairs = [(c, lf.to(r, t).json) for c, r in zip(conds, results, strict=True)]
-    return E(if_then(pairs, lf.to(dflt, t).json), t)
+    # All NULL, it is typed where it is used (`null_as`); alone, an INTEGER.
+    return E(if_then(pairs, lf.to(dflt, t).json), shown)
 
 
 def _if(lf: _Lift, node: sge.If, sub: Sub, scope: list[Column]) -> E:
@@ -536,9 +580,14 @@ def _if(lf: _Lift, node: sge.If, sub: Sub, scope: list[Column]) -> E:
 
 def _coalesce(lf: _Lift, node: sge.Coalesce, sub: Sub, scope: list[Column]) -> E:
     es = [sub(node.this), *(sub(a) for a in node.expressions)]
+    if (key := node.meta.get(USING_KEY)) and any(not _same(e.type, es[0].type) for e in es):
+        # The type of the columns the engine reads (`_Lift._own_column` for one).
+        es = [es[i] for i in key]
+    if len(es) == 1 and es[0].literal:
+        return es[0]  # still a literal (`E.literal`)
     t = lf.common(es, "COALESCE")
     if t.is_null():
-        t = dt.int32
+        return _always_null(lf, es)
     return E(fn("coalesce", [lf.to(e, t).json for e in es], t), t)
 
 
@@ -665,7 +714,8 @@ def _rounding(name: str) -> Callable[..., E]:
             )
         digits = node.args.get("decimals") if name == "round" else None
         if name == "round" and a.type.is_integer() and digits is None:
-            return a  # DuckDB's `round` of an integer is itself
+            # DuckDB's `round` of an integer is itself, and no literal.
+            return replace(a, literal=False)
         args = _doubles(lf, [a], name)
         if digits is not None:
             d = sub(digits)
@@ -691,7 +741,7 @@ def _extremum(name: str) -> Callable[..., E]:
         es = [sub(node.this), *(sub(a) for a in node.expressions)]
         t = lf.common(es, name)
         if t.is_null():
-            t = dt.int32
+            return _always_null(lf, es)
         if t.is_array():
             _list_order(lf, node, [node.this, *node.expressions])
         sql = "BIGINT" if t.is_int64() else "DOUBLE" if t.is_float64() else None
@@ -709,16 +759,16 @@ def _extremum(name: str) -> Callable[..., E]:
 
 def _nullif(lf: _Lift, node: sge.Nullif, sub: Sub, scope: list[Column]) -> E:
     a, b = sub(node.this), sub(node.expression)
+    if a.type.is_null():
+        return _always_null(lf, [a, b])
     t = lf.common([a, b], "nullif")
-    if t.is_null():
-        t = dt.int32
-    if a.type.is_null() or _same(a.type, t):
+    if _same(a.type, t):
         return E(fn("nullif", [lf.to(a, t).json, lf.to(b, t).json], t), t)
     # DuckDB's `NULLIF(a, b)` is `CASE WHEN a = b THEN NULL ELSE a END`
     # (`default_functions.cpp`): it compares in the common type and returns `a`
     # itself, at `a`'s type, never cast to the common one and back
     # (`duckdb-nullif-type`).
-    same = fn("equal", _operands(lf, [a, b], "equal"), dt.boolean)
+    same = fn("equal", _operands(lf, [a, b], "equal", node), dt.boolean)
     return E(if_then([(same, literal(None, a.type))], a.json), a.type)
 
 
@@ -739,7 +789,7 @@ def _isnan(lf: _Lift, node: sge.IsNan, sub: Sub, scope: list[Column]) -> E:
 
 def _distinct_from(negate: bool) -> Callable[..., E]:
     def rule(lf: _Lift, node: sge.Expression, sub: Sub, scope: list[Column]) -> E:
-        args = _operands(lf, [sub(node.this), sub(node.expression)], "IS DISTINCT FROM")
+        args = _operands(lf, [sub(node.this), sub(node.expression)], "IS DISTINCT FROM", node)
         same = fn("is_not_distinct_from", args, dt.boolean)
         return E(fn("not", [same], dt.boolean) if negate else same, dt.boolean)
 

@@ -78,7 +78,7 @@ The [ledgers](https://alexandernenninger.github.io/sverify/ledgers/) render ever
 
 ## Settings
 
-A run reads DuckDB's settings and compares them with what the facts assume. A setting that differs refuses the run where the plan relies on a choice that depends on it, and otherwise warns ([Checking engine settings and versions](how-to-production.md#checking-engine-settings-and-versions)). The settings include `default_null_order`, `default_order`, `integer_division`, `error_on_division_by_zero`, `ieee_floating_point_ops`, `default_collation` and `scalar_subquery_error_on_multiple_rows`, among others ([`SETTINGS`](../engines/duckdb/src/sverify_duckdb/__init__.py)). Sverify runs each plan on a cursor of its own, so a `SET` on another cursor leaves it alone and `SET GLOBAL` reaches it.
+A run reads DuckDB's settings and compares them with what the facts assume. A setting that differs refuses every run or, where only some plans rely on it, the runs of those plans, and otherwise warns ([Checking engine settings and versions](how-to-production.md#checking-engine-settings-and-versions)). The settings include `default_null_order`, `default_order`, `integer_division`, `error_on_division_by_zero`, `ieee_floating_point_ops`, `default_collation` and `scalar_subquery_error_on_multiple_rows`, among others ([`SETTINGS`](../engines/duckdb/src/sverify_duckdb/__init__.py)). Sverify runs each plan on a cursor of its own, so a `SET` on another cursor leaves it alone and `SET GLOBAL` reaches it.
 
 ## Limits
 

@@ -67,7 +67,7 @@ def test_a_postcondition_needing_an_inferred_bound_is_not_proved():
         ensures=["arr >= 0", "arr < 10"],
     )
     [n] = r.needs
-    assert n.code == "_.mrr < 7 * 10**17"
+    assert n.code == "_.mrr.isnull() | (_.mrr < 7 * 10**17)"
     holds, small = r.ensures
     # `arr >= 0` holds on every run that does not raise, with or without the bound.
     assert holds.proved and holds.needs == () and holds.reason is None
@@ -84,7 +84,7 @@ def test_the_bound_a_proof_used_is_its_needs():
     [c] = r.ensures
     assert not c.proved and c.reason == "needs"
     assert [n.code for n in c.needs] == [n.code for n in r.needs]
-    assert "is proved only with `_.mrr < 7 * 10**17`" in c.why
+    assert "is proved only with `_.mrr.isnull() | (_.mrr < 7 * 10**17)`" in c.why
     again = sv.Report.from_json(r.to_json())
     assert again.ensures[0].reason == "needs" and not again.ensures[0].proved
 

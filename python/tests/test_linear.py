@@ -288,9 +288,10 @@ def test_count_of_a_string_column():
 
 def test_a_state_the_checker_refuses_falls_back(monkeypatch):
     from sverify import _linear
+    from sverify.errors import UnsupportedError
 
     def refuse(name, query):
-        raise ValueError("substrait-check rejects the plan")
+        raise UnsupportedError("substrait-check rejects the plan")
 
     monkeypatch.setattr(_linear, "plan", refuse)
     src = StaticSource(samples([("a", 1, 5)]), name="samples")

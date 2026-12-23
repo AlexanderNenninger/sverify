@@ -101,8 +101,8 @@ theorem Rel.nonEmptyAbsorbsA_congr (h : ∀ t, (c t).arity = (cat t).arity)
         (Rel.aeval_congrA h A F T false true _ r).1, Rel.facts_congr h F T r]
 
 theorem Rel.absorbersA_congr (h : ∀ t, (c t).arity = (cat t).arity) (A : String → List AVal)
-    (F : String → List Fact) (T : WindowKeys) (tk : String → List Kind) (os : List String)
-    (r : Rel) : r.absorbersA c A F T tk os = r.absorbersA cat A F T tk os := by
+    (F : String → List Fact) (T : WindowKeys) (tk : String → List Kind) (u : ProfileTable)
+    (os : List String) (r : Rel) : r.absorbersA c A F T tk u os = r.absorbersA cat A F T tk u os := by
   simp only [Rel.absorbersA, Rel.mayIssuesA_congr h, Rel.mayDouble_congr h, Rel.mayList_congr h,
     Rel.nonEmptyAbsorbsA_congr h]
 
@@ -146,7 +146,7 @@ def Engine.branchReasons (E : Engine) {p : Profile} (L : Lowering p) (Fl : L.Lea
   let lowered := r.mapExprs L.lowerE
   let u := E.table.refSorts.refAt aggShimOptions
   let os := lowered.untransferredA u
-  let a := lowered.absorbersA cat A F T tk os
+  let a := lowered.absorbersA cat A F T tk u os
   let unbased := os.filter fun o => (a.basis o).isNone
   let lists := unbased.filter (· ∈ listOptions)
   let freeOnly := if !lists.isEmpty && !lowered.anyValueFree && !lowered.mayList cat tk &&
@@ -222,7 +222,7 @@ def Engine.nativeLost (E : Engine) {p : Profile} (L : Lowering p) (Fl : L.LeanFl
     (K : TableCond) (tk : String → List Kind) (r : Rel) : List String :=
   let os := r.untransferred E.table.approx
   let rest := os.erase "sum_order"
-  let a := r.absorbers cat A F T tk os
+  let a := r.absorbers cat A F T tk E.table.approx os
   let unbased := rest.filter fun o =>
     (a.basisAssumed (r.assumedAbsorbs cat A F T K os) o).isNone
   (if E.branchB L Fl cat A F .none tk r then []

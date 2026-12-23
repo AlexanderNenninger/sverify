@@ -277,15 +277,24 @@ def top(orders):
     return orders.group_by("customer").aggregate(m=orders.amount.max())
 
 
+@sv.transform(requires={"orders": [_.amount >= 0, _.amount < 1_000]})
+def top_double(orders):
+    return orders.group_by("customer").aggregate(m=orders.amount.cast("float64").max())
+
+
 def test_a_stages_evidence_is_its_chains_as_one_plan(tmp_path) -> None:
     """E7 (ruling 492 amendment C): the evidence is the checker's rule over
     the chain as one plan. `paid` has no rows and `doubled` a proved one, so
-    the stage is "proved"; DuckDB's `max` has a row resting on a test, so a
-    stage fusing it is "tested"; a chain without rows is "tested"."""
+    the stage is "proved"; DuckDB's `max` over doubles has a row resting on a
+    test, so a stage fusing it is "tested"; over integers that row leaves by
+    "no double", so it is "proved" (ruling 511 B1); a chain that reads no
+    option is "tested"."""
     orders = make_orders(tmp_path / "orders", [(1, "ada", 5), (2, "bob", 7)])
     r = doubled(paid(orders)).refresh(engine="duckdb")["doubled"].route
     assert r is not None and (r.cls, r.evidence) == ("exact", "proved"), r
-    r = plain(top(orders)).refresh(engine="duckdb")["plain"].route
+    r = plain(top_double(orders)).refresh(engine="duckdb")["plain"].route
     assert r is not None and r.evidence == "tested", r
+    r = plain(top(orders)).refresh(engine="duckdb")["plain"].route
+    assert r is not None and (r.cls, r.evidence) == ("exact", "proved"), r
     r = plain(paid(orders)).refresh(engine="duckdb")["plain"].route
     assert r is not None and r.evidence == "tested", r

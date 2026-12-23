@@ -25,6 +25,7 @@ from ibis import _
 import sverify as sv
 from _default_engine import as_a_user
 from _pipelines import make_orders, orders_table, paid
+from _repo import needs_repo
 from sverify import _engine_settings, routes
 from sverify.routes import EngineSettingsError, EngineVersionError, EngineVersionWarning
 from sverify_spark.dialect import SPARK_CONF
@@ -146,6 +147,33 @@ def test_the_reference_reaches_spark_with_its_shims() -> None:
     route = routes.choose(r, "spark")
     assert (route.taken, route.cls) == ("translated", "shim"), route
     assert any("int_sum_decimal" in s for s in route.shims)
+
+
+@needs_repo
+def test_an_integer_sum_no_overflow_reaches_keeps_its_written_shim() -> None:
+    """Spark's writer sums every integer `SUM` over `DECIMAL(38,0)`. On TPC-H Q12 the
+    analysis shows no overflow reached, but the run still goes through that shim, so
+    the row stays in the class and the verdict lists it as unreached but written
+    (#4930, ruling 511 A3, A4, A9)."""
+    from sverify_dev import catalogue
+
+    schemas = catalogue.load_schemas()
+    (q,) = [q for q in catalogue.load_queries() if q.id == "tpch-q12"]
+    requires, ensures = catalogue.contract(q, schemas, "native")
+    query = catalogue.build(q, schemas, "native")
+    inputs = catalogue.tables(schemas, q.dataset, "native") if isinstance(query, str) else None
+    r = sv.verify(query, requires=requires, ensures=ensures, tables=inputs)
+    route = routes.choose(r, "spark")
+    assert (route.taken, route.cls) == ("translated", "shim"), route
+    assert any("int_sum_decimal" in s for s in route.shims), route
+    v = routes.verdict(r, "spark")
+    assert v is not None
+    assert {
+        "group": "agg.isum",
+        "option": "overflow",
+        "basis": "unreached: issue",
+        "kept": "shim written: int_sum_decimal",
+    } in v["unreached"], v["unreached"]
 
 
 def test_a_session_without_ansi_is_refused(report: sv.Report) -> None:

@@ -123,9 +123,10 @@ What a test checks and no proof does.
 | The Python mirror of the function tables (`sverify._functions`) | `python/tests/test_functions.py` against `substrait-check --functions` |
 | The engine facts each engine profile states | Their probes (`engines/duckdb/replay/probes.json`, `engines/polars/probes/` and `engines/spark/probes/`), checked by `sverify_dev.facts` and the engine jobs |
 | Native `Float` arithmetic agrees with the exact definition, the exact result rounded once | `python/tests/test_float_model.py` and the `float-bounds/` project's `NativeLink` |
-| DuckDB's black-box catalogue (`sverify.black_box`, `Boxes.duckdb` in `engines/duckdb/Sverify/DuckDB/Boxes.lean`), and its evaluators against DuckDB's values (`evaluated`) | Python reads `substrait-check --black-boxes` from the committed snapshot, which `tests/test_functions.py` checks is current; the samples' `#guard` |
+| DuckDB's black-box catalogue (`sverify.black_box`, `Boxes.duckdb` in `engines/duckdb/Sverify/DuckDB/Boxes.lean`), and its evaluators against DuckDB's values (`evaluated`) | the samples' `#guard`; the catalogue itself is in the snapshot of Lean's tables, next row |
+| The tables Python reads with the checker sverify ships (`sverify._lean_tables`: the options, the function tables, the lowering's and the lift's templates, the black boxes, the issues) are the ones that checker prints. The writers and the lift use these templates, so a proof covers what they write only where the two agree. Another checker is asked for its own (`_checker.lean_table`) | `python/tests/test_functions.py`: `test_the_snapshot_is_the_checkers`; `python -m sverify_dev.lean_tables --check` in CI's `lean` job; for each wheel, `python/scripts/release/wheel_tests.sh` compares them before any test |
 | DuckDB's black boxes keep their declared laws where the function does not raise (`Boxes.Lawful`; under it the model's value is the function's, `Boxes.Lawful.call`). Where one did not, the model's value is the row's sample, the checker panics and refuses the rows (`BlackBox.Scalar.call`, `runOn`), and D16's claim (`Engine.Runs`) fails for that call (#1484) | `python/tests/test_black_box.py`: the laws on random data, and `test_a_law_break_is_refused` through the compiled checker |
-| The writers' SQL and the Polars translation compute what the lowered plan states, its joins, windows, row numbering and inputs read more than once included. A measure's filter is written as a NULL mask on its argument where the engine's function skips NULLs, and as the aggregate's `FILTER (WHERE …)` where its `agg_nulls` row says it keeps them (`Dialect.keeps_nulls`, ruling 347) | Golden, round-trip and differential tests ([the translations](engine-profiles.md#the-translations-today)); the `FILTER` in `engines/duckdb/tests/test_duckdb_first_nulls.py` and `engines/spark/tests/test_spark_first_nulls.py`, the mask in `python/tests/test_backends.py` |
+| The writers' SQL and the Polars translation compute what the lowered plan states, its joins, windows, row numbering and inputs read more than once included. A measure's filter is written as a NULL mask on its argument where the engine's function skips NULLs, and as the aggregate's `FILTER (WHERE …)` where its `agg_nulls` row says it keeps them (`Dialect.keeps_nulls`, ruling 347), with the argument masked by the filter too, so that no engine evaluates it on a rejected row ([#5105](https://github.com/AlexanderNenninger/sverify/issues/5105)) | Golden, round-trip and differential tests ([the translations](engine-profiles.md#the-translations-today)); the `FILTER` in `engines/duckdb/tests/test_duckdb_first_nulls.py` and `engines/spark/tests/test_spark_first_nulls.py`, the mask in `python/tests/test_backends.py` |
 | A report survives its JSON: `Report.from_json(report.to_json())` | `python/tests/test_formats.py` |
 | Each row a node that drops time buckets keeps in its sink is a row of its plan on a state of the source that met every precondition: the plan is an aggregate over one source grouped by the bucket, under filters and projections of their own row, so a bucket's row is the one it had when it became final (ruling 468, T1). A postcondition about each row holds of the sink; one about the output as a whole is claimed only where it is proved without the source's table-wide preconditions, or the node keeps every bucket. No Lean theorem states it | `python/tests/test_retention.py`: `test_a_row_bound_proved_from_the_source_keeps_every_bucket`, `test_a_row_wise_postcondition_over_a_bounded_source_keeps_its_retention`, `test_unique_buckets_over_a_keyed_source_keep_their_retention` |
 
@@ -361,10 +362,17 @@ Sverify's words claim no more than these theorems give
   `exactOf` (`limbSplit_sound`). A run-time check tests each limb's normal form.
 - `Rel.evalChoices` has no theorem for ordering measures.
 - The check of the assumed issues (`assumedCheck`, #2018) is proved at
-  expression sites. Where the check passes, no overflow to ±∞ occurs at a
+  expression sites and at an aggregate's `SUM`. Where the check passes, no overflow to ±∞ occurs at a
   filter, a projection, a join condition, or an aggregate's grouping
   expression, argument or filter (`assumedCheck_sound`,
-  [#4020](https://github.com/AlexanderNenninger/sverify/issues/4020)).
+  [#4020](https://github.com/AlexanderNenninger/sverify/issues/4020)), and
+  no integer or decimal `SUM` of an aggregate leaves its type
+  (`Rel.assumedSites_of_sumWraps`,
+  [#3811](https://github.com/AlexanderNenninger/sverify/issues/3811)).
+  - A `SUM(DISTINCT x)` of anything but a decimal is the exception, and so is
+    a `SUM` whose argument a window also sums (`Rel.sumCovered`). The check
+    sums an integer as a decimal, and no theorem says `DISTINCT` keeps the
+    same values there. `assumed_check.covered` is false for such a report.
   - An aggregate's or a window's own ±∞ (`Measure.infCheck`, the frames) has
     no theorem. For `SUM(x * y)`, the issue at `x * y` is both the row's
     overflow and the sum's. The theorem covers the row's, and the bridge to
@@ -378,10 +386,11 @@ Sverify's words claim no more than these theorems give
     well-formed and has no choices (`Request.assumedStandaloneIn`). Where it
     is true, any result the reference allows for the check, such as an
     engine's run of it as its own statement, that gives no `1` gives the
-    assumptions under the reference for an overflow to ±∞ at a scalar site
-    (`assumed_pass_standalone`, ruling 482, amendment Q). A `SUM`'s site and
-    a request under an engine's profile have no such theorem; tests cover
-    them.
+    assumptions under the reference (`assumed_pass_standalone`, ruling 482,
+    amendment Q), where the check covers every assumed issue:
+    `assumed_check.covered` (`Request.assumedCoveredIn`, ruling 512). A
+    window's site and a request under an engine's profile have no such
+    theorem; tests cover them.
   - The theorem speaks of the reference evaluator's choices. Where the plan
     leaves rows open below a site (a `LIMIT` without a total order, a pick, a
     window over ties), an engine's run of the check and its run of the plan
@@ -408,7 +417,14 @@ Sverify's words claim no more than these theorems give
     choice free of issues. No report sverify counts as determined has been
     found that shows this (ruling 480, amendments B and C; ruling 482,
     amendment R;
-    [#4641](https://github.com/AlexanderNenninger/sverify/issues/4641)). The
+    [#4641](https://github.com/AlexanderNenninger/sverify/issues/4641)). Both
+    exemptions speak of the portable semantics, also for a plan verified under
+    an engine's own (`semantics="duckdb"`). Where a filter, key or sort of such
+    a plan reads a double the engine's profile leaves open, such as a `LIMIT`
+    ordered by a sum of doubles, the check and the run may decide it
+    differently. An overflow in a value the run reads still raises; one in a
+    value nothing reads, on rows the check did not take, goes unseen
+    ([#5203](https://github.com/AlexanderNenninger/sverify/issues/5203)). The
     checker judges the check's plan by its structure, so a check above an open
     measure or a double group key that no site reads still holds a choice.
     Where none of the choices above names it, the run on an engine whose rows
@@ -701,6 +717,11 @@ Sverify's words claim no more than these theorems give
   (`Link.lean`) stays trusted. It states that Lean's `Float` rounds as
   IEEE 754 binary64 does, and that `exp` is the platform's `libm` within one
   ulp.
+  Some theorems ask more of the rounding than the standard model does: multiples of
+  `2⁻¹⁰⁷⁴` round relatively (`Grid`), rounding is monotone (`Mono`), and it goes to the
+  nearest double (`Nearest`). The core's own rounding is proved to meet them
+  (`FloatBridge/Nearest.lean`). That an engine's does rests on its facts:
+  `duckdb-float-ieee`, `polars-fp-ieee` and `spark-double-arith`.
 - The models of the engines' own functions, and that each engine matches
   its profile. Each model comes from the engine's characterization facts
   (`engines/<engine>/facts/`, [how they are judged](../engines/README.md)):
@@ -725,7 +746,7 @@ Sverify's words claim no more than these theorems give
   | DuckDB's `split_part(s, t, 1)` (`sverify_split_first`) | a string and an empty `t` (`Lowering.splitExcepted`) | the first code point, where the portable semantics gives `s` | duckdb-split-part | `Lowering.split_native_not_excepted` | — |
   | Polars's `str.find` (`strpos`) | every input | a 0-based character offset, NULL when absent | polars-strpos-2 | `Lowering.polars_no_strpos` (no entry calls it) | — |
   | Polars's `str.slice` (`substring`) | a string and an offset outside `Text.substrInRange` (`Polars.sliceExcepted`) | clips the window, where the portable semantics raises | polars-substring-range | `Polars.substr_native_not_excepted` | — |
-  | Polars's `%` of doubles (`fmod`) | doubles where Polars's `x - y * floor(x / y)` differs from `fmod` (`Polars.fmodExcepted`) | floors, rounds each operation, and gives `0.0` for a zero remainder, where the portable profile's `fmod` truncates exactly and keeps the dividend's sign | polars-double-modulus | `Lowering.polars_no_fmod` (no entry calls it) | none: no `fp.mod` option covers the rounding; one is after 1.0 (ruling 259, B) |
+  | Polars's `%` of doubles (`fmod`) | doubles where Polars's `x - y * floor(x / y)` differs from `fmod` (`Polars.fmodExcepted`) | floors, rounds each operation, and gives `0.0` for a zero remainder whatever the operands' signs (`-4.0 % -2.0`, `-0.0 % 5.0`), where the portable profile's `fmod` truncates exactly and keeps the dividend's sign, `-0.0` included | polars-double-modulus | `Lowering.polars_no_fmod` (no entry calls it) | none: no `fp.mod` option covers the rounding; one is after 1.0 (ruling 259, B) |
   | Polars's `Int128` `*` of decimals' unscaled values (`dmul`) | a product at or past `2¹²⁷` in size (`Polars.dmulExcepted`) | wraps around, where the portable profile's product is exact | polars-int-arith | `Polars.dmul_native_not_excepted` (the template raises first) | none: `dec.arith`'s `overflow` is the result's 38 digits, not the 128 bits |
   | Spark's `CAST(x AS BIGINT)` (`ftoi`) | the double 2⁶³ (`Spark.ftoiExcepted`) | 2⁶³ − 1, where the portable semantics raises | spark-cast-double-to-int | `Spark.ftoi_native_not_excepted` | — |
   | Spark's `TRY_CAST(x AS BIGINT)` (`ftoiOrNull`) | the double 2⁶³ | 2⁶³ − 1, where the portable semantics gives NULL | spark-cast-double-to-int | `Spark.ftoi_native_not_excepted` | — |
@@ -831,6 +852,23 @@ Sverify's words claim no more than these theorems give
      replays behind each tested row of `Engine.Refines`, which the theorem
      does not carry.
 
+     The claim speaks of a result the engine returned, and says nothing of a
+     run that raises. A call may ask for a behaviour the engine doesn't have:
+     an IEEE division asks for `±∞` or NaN by a zero, and Spark raises there.
+     The build checks that an engine whose table lacks such a behaviour raises
+     instead (`EngineProfile.refusalsRaise`), and the transfer check refuses
+     the plan (`ProfileTable.withinB`). A verdict under an engine's own
+     profile rests on that check too: where the table refuses a call at an
+     option, the call gives nothing extra there (`ExtraAt`), so it moves no
+     column (`TaintSources.ofReset`).
+
+     Where engines can differ is itself a statement: the options of each
+     function's group in the function table (`Functions.groups`), and the
+     behaviours constructors ask for (`Functions.Ctor.asks`). A difference at
+     an option a group doesn't list is checked by nothing. Every constructor
+     has a row there, or a reason to read no option
+     (`Functions.Ctor.covered`).
+
      On branch (i) the claim is `Engine.RunsWritten`. The result is one the
      table allows for the plan the checker writes, lowered, with the
      engine's own functions. The checker decides a plan's branch per engine
@@ -894,7 +932,14 @@ Sverify's words claim no more than these theorems give
   double (`margin_sum`, `margin_avg`). The check's arithmetic and constants
   are proved in codes (`margin_row`, `check_sum`, `check_avg`).
   `float-bounds`' `StdModel.margin_check` is the same argument over the
-  reals.
+  reals. For a sum of double sums, `margin_nest` proves the same in codes
+  against the innermost values, with a weight in the count's place. The
+  second claim is then about them too: their `Σ|xᵢ| + w · 2⁻¹⁰²²`, at the
+  weight `w`, stays below a quarter of the largest double. The
+  check's plan is then built by a rewrite that adds two columns at every
+  level (`Rel.nestSum`), and no theorem leads from that plan to the rows the
+  filter keeps. `python/tests/test_margin.py` compares its columns with a
+  computation over the innermost values.
 
   `Report.run` makes the snapshot a condition of the run
   (`Report._check_margins`). Every input the check reads must be one of
@@ -907,6 +952,12 @@ Sverify's words claim no more than these theorems give
   refuses the run under the deterministic profile (`reproducible=`).
   `python/tests/test_margin.py` runs the check against its formula in
   Python's doubles.
+
+  Every run that rests on a checked precondition reads its inputs twice too:
+  once for the check, once for the run. An input that is none of these three
+  is trusted not to change between the two. A route names a theorem that
+  covers the run end to end only where every table the plan and its checks
+  read is one of them (`Report._one_snapshot`).
 
   The bound on [summation orders](float-bounds.md) is another claim beside
   `Engine.Runs`. `Rel.AllowedP` takes `SumBound` for every non-`EXACT`

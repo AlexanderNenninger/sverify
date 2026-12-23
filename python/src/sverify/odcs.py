@@ -122,7 +122,9 @@ def _rule_id(label: str) -> str:
 
 
 def _status(c: Any) -> str:
-    return "proved" if c.proved else "checked" if c.checked else "declared"
+    from sverify.report import Report
+
+    return "proved" if Report._holds(c) else "checked" if c.checked else "declared"
 
 
 def _quote(col: str) -> str:
@@ -159,11 +161,18 @@ def _columns(sql: str) -> set[str]:
     return {c.name for c in sg.parse_one(sql, read="postgres").find_all(sg.exp.Column)}
 
 
-def _sql_rule(sql: str) -> str:
+def _sql_rule(sql: str, *, written: bool) -> str:
     """The ODCS query counting the rows where `sql` is not TRUE: sverify's
-    conditions hold where they are TRUE, so a NULL counts against them."""
-    duck = sg.parse_one(sql, read="postgres").sql(SQL_DIALECT)
-    return f"SELECT COUNT(*) FROM {{object}} WHERE NOT COALESCE({duck}, FALSE)"
+    conditions hold where they are TRUE, so a NULL counts against them. SQL the
+    user wrote (`written`) stays as it is, in sverify's dialect (#5295); an Ibis
+    condition's is Postgres's."""
+    duck = sql if written else sg.parse_one(sql, read="postgres").sql(SQL_DIALECT)
+    return f"SELECT COUNT(*) FROM {{object}} WHERE NOT COALESCE({_closed(duck)}, FALSE)"
+
+
+def _closed(sql: str) -> str:
+    """`sql`, to be followed by more: after a line comment, on a new line."""
+    return f"{sql}\n" if "--" in sql else sql
 
 
 def export(
@@ -325,7 +334,7 @@ def export(
                 "id": rule_id,
                 "name": lab,
                 "type": "sql",
-                "query": _sql_rule(sql),
+                "query": _sql_rule(sql, written=isinstance(cond, str)),
                 "mustBe": 0,
                 "dimension": "conformity",
                 "customProperties": meta,
@@ -650,6 +659,12 @@ _COUNT_WHERE = re.compile(
 )
 
 
+#: `NOT COALESCE(X, FALSE)`, as `export` writes it.
+_NOT_COALESCE = re.compile(
+    r"\s*NOT\s+COALESCE\s*\((?P<x>.+),\s*FALSE\s*\)\s*", re.IGNORECASE | re.DOTALL
+)
+
+
 def _not_coalesce(e: sg.exp.Expr) -> sg.exp.Expr | None:
     """X of `NOT COALESCE(X, FALSE)`."""
     if isinstance(e, sg.exp.Paren):
@@ -697,6 +712,13 @@ def _parse(query: str) -> sg.exp.Expr | None:
         return None
 
 
+def _condition(text: str) -> sg.exp.Expr | None:
+    try:
+        return sg.parse_one(text, read=SQL_DIALECT)
+    except sg.errors.SqlglotError:
+        return None
+
+
 def _aggregate(e: sg.exp.Expr | None) -> str | None:
     """The one aggregate a query selects, as SQL, where it is not COUNT
     (`MAX(x)`, a percentile): its threshold bounds that value, not a count of
@@ -716,6 +738,12 @@ def _count_star(e: Any) -> bool:
 def _only(e: sg.exp.Expr, *clauses: str) -> bool:
     """Whether `e` sets no clause but `clauses`."""
     return not {k for k, v in e.args.items() if v} - set(clauses)
+
+
+def _plain(source: sg.exp.Expr) -> bool:
+    """Whether a table or subquery in FROM stands as it is: no sample, pivot or
+    column list, which change its rows or their columns' names (#5333)."""
+    return _only(source, "this", "alias") and not source.alias_column_names
 
 
 def _where(e: sg.exp.Expr | None) -> sg.exp.Expr | None:
@@ -740,15 +768,15 @@ def _rows_per(e: sg.exp.Expr | None, cols: set[str]) -> Any | None:
         return None
     sub = e.args["from_"].this
     inner = sub.this if isinstance(sub, sg.exp.Subquery) else None
-    if not isinstance(inner, sg.exp.Select):
+    if not isinstance(inner, sg.exp.Select) or not _plain(sub):
         return None
     if not _only(inner, "expressions", "from_", "group", "having"):
         return None
     source = inner.args["from_"].this
-    if not (isinstance(source, sg.exp.Table) and source.name == "__object__" and not source.db):
+    if not (isinstance(source, sg.exp.Table) and source.name == "__object__" and _plain(source)):
         return None
     group, having = inner.args.get("group"), inner.args.get("having")
-    if group is None or having is None:
+    if group is None or having is None or not _only(group, "expressions"):
         return None
     keys = [k.name for k in group.expressions if isinstance(k, sg.exp.Column)]
     picked = [k.name for k in inner.expressions if isinstance(k, sg.exp.Column)]
@@ -878,23 +906,22 @@ class _Reader:
             return
         where = _where(parsed)
         if where is None:
-            try:
-                where = sg.parse_one(m["where"], read=SQL_DIALECT)
-            except sg.errors.ParseError as e:
-                self.skip(column, rule, f"SQL that does not parse: {e}")
+            where = _condition(m["where"])
+            if where is None:
+                self.skip(column, rule, "SQL that does not parse")
                 return
         unknown = {c.name for c in where.find_all(sg.exp.Column)} - set(self.cols)
         if unknown or where.find(sg.exp.Select):
             self.skip(column, rule, f"reads columns the object lacks: {sorted(unknown)}")
             return
-        if (x := _not_coalesce(where)) is not None:
-            self.out.append(x.sql(SQL_DIALECT))
+        # The rule's own text, not SQL written back from the tree: the lift
+        # refuses what the tree no longer shows (`INTERVAL '1 day ago'`, #5295).
+        text = m["where"]
+        n, x = _NOT_COALESCE.fullmatch(text), _not_coalesce(where)
+        if n is not None and x is not None and _condition(n["x"]) == x:
+            self.out.append(_closed(n["x"].strip()))
         else:
-            self.out.append(
-                sg.exp.not_(
-                    sg.exp.Coalesce(this=sg.exp.paren(where), expressions=[sg.exp.false()])
-                ).sql(SQL_DIALECT)
-            )
+            self.out.append(f"NOT COALESCE(({_closed(text)}), FALSE)")
 
     def library(self, column: str | None, rule: Mapping[str, Any]) -> None:
         from sverify.conditions import max_rows, unique

@@ -67,6 +67,12 @@ print(rollup.refresh())  # samples until 4:50, so the hours before 2:00 are fina
   A delete before the watermark in a bucket that is still open rejects the
   batch. With no view that drops buckets of `ts`, every delete is applied as
   it is.
+- A node can stop dropping buckets, for example when you add a `max_rows` or
+  remove its `arrives_within`. Its sink may still have the only copy of the
+  final buckets from before. A change of the source that would delete or
+  replace one of their rows raises a `ValueError`, and nothing is written.
+  Go back to the node that drops buckets, or write the changed node to a new
+  sink and keep the old one as the record.
 - The buckets the sink keeps after an expiry were each final on a state of
   the source that met every precondition, but they need not meet a
   precondition about the whole table together. So a postcondition about each
@@ -102,11 +108,24 @@ print(rollup.refresh())  # samples until 4:50, so the hours before 2:00 are fina
   keeps its rows. Computed from the source as it is now, the view would
   replace buckets whose rows the source may have expired. Bring back the
   recorded version, or write the node to a new sink and keep the old one as
-  the record. A sink written by sverify 0.11 or earlier doesn't name its
-  final buckets, so for a node that drops buckets such a restart is refused
-  too. A sink that holds buckets whose rows the source expired is never
-  computed again, also after a change of plan or of sverify: the build
+  the record. A sink that holds buckets whose rows the source expired is
+  never computed again, also after a change of plan or of sverify: the build
   raises `ValueError` and says what to do.
+- The record of a sink that sverify 0.11 or earlier wrote names no final
+  bucket and no count of expired rows. A node that drops its final buckets
+  resumes on a sink that 0.11 wrote and keeps them as 0.11 computed them. They
+  can't be computed again, and they aren't checked against the fixes since:
+  each refresh warns of it, and the report and the sink's record say it, for
+  the life of the sink. The [upgrading page](upgrading.md) lists the fixes.
+  The build raises the `ValueError` instead where 0.10.1 or earlier last wrote
+  the sink, where a fix is known to touch the node's plan or sverify reads the
+  query into another plan since 0.11, where a `where` on the source or a
+  quarantining condition decides its rows, where the source is a `from_query`,
+  where the engine or its version changed too and the plan leaves a value open,
+  and where the node dropped buckets under 0.11 and keeps every one now (its
+  report says `retention off`). A change of the node's plan
+  is refused too, now and later. The way out is a new sink, with the old one
+  kept as the record.
 - A restarted job whose contract changed checks the live source against its
   preconditions, as every start does, and checks each guarantee the sink's
   record lacks against the stored rows. A stored row that breaks one, such as

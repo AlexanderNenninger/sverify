@@ -34,7 +34,7 @@ theorem Functions.Ctor.group_of_valueBlind {c : Ctor} (hc : c.valueBlind = true)
 is in scope at it. -/
 theorem CallExtra.false_of_valueBlind {t : ProfileTable} {c : Ctor} {args : List Value}
     (hc : c.valueBlind = true) : ¬CallExtra t c args := by
-  rintro ⟨r, hr, os, hos, o, ho, -, -, hs⟩
+  rintro ⟨o, ⟨r, hr, os, hos, ho, -, -⟩, hs⟩
   have hg : r.group = "cmp" := by simpa [hr] using Ctor.group_of_valueBlind hc
   have hl : groups.lookup "cmp" = some ["nan_equality", "nan_order", "zero_sign"] := rfl
   rw [hg, hl, Option.some.injEq] at hos
@@ -136,14 +136,14 @@ def AggFn.nullsOpen (t : ProfileTable) (f : AggFn) : Bool :=
 theorem AggExtra.refAt_aggNulls {t : ProfileTable} {f : AggFn} {q : Option Nat} {vs : List Value}
     (hv : ∀ v ∈ vs, v ≠ .null) :
     AggExtra t f q vs → AggExtra (t.refAt ["agg_nulls"]) f q vs := by
-  rintro ⟨r, hr, os, hos, o, ho, hi, ⟨b, hb, hn⟩, hs⟩
+  rintro ⟨o, ⟨r, hr, os, hos, ho, hi, ⟨b, hb, hn⟩⟩, hs⟩
   have hno : o ∉ ["agg_nulls"] := by
     simp only [List.mem_singleton]
     rintro rfl
     simp only [optionScope, Bool.and_eq_true, List.any_eq_true, beq_iff_eq] at hs
     obtain ⟨-, x, hx, rfl⟩ := hs
     exact hv _ hx rfl
-  exact ⟨r, hr, os, hos, o, ho, hi, ⟨b, by rwa [ProfileTable.refAt_allows_of_not_mem hno], hn⟩, hs⟩
+  exact ⟨o, ⟨r, hr, os, hos, ho, hi, ⟨b, by rwa [ProfileTable.refAt_allows_of_not_mem hno], hn⟩⟩, hs⟩
 
 theorem Measure.nulls_sound {t : ProfileTable} {I : Impl} {m : Measure} {rows : Relation}
     {b : Value} (hI : I.Within t) (hb : m.skipNulls.AllowedP t I rows b) :

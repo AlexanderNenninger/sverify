@@ -1,0 +1,331 @@
+"""Two jobs that refresh one node on the same source versions (#5217): the second
+skips its write, and its own rows may differ from the stored ones in a double
+`SUM`, which each engine adds in an order of its own."""
+
+from __future__ import annotations
+
+import warnings
+from dataclasses import replace
+from datetime import datetime, timedelta
+from typing import Any
+
+import pyarrow as pa
+import pytest
+
+import sverify as sv
+
+pytest.importorskip("deltalake")
+
+from deltalake import DeltaTable, write_deltalake
+from ibis import _
+
+from sverify.incremental import AuditError, IncrementalView, ResumeRefused
+from sverify.io import DeltaSink, DeltaSource, Sink
+
+REQUIRES = [_.x.between(-1e17, 1e17), sv.max_rows(1000)]
+
+
+@sv.transform(requires={"t": REQUIRES})
+def tops(t):
+    """The MAX keeps the SUM from the store's exact state, and with the filters
+    every column is nullable, so no NOT NULL check of the table stops a wrong row."""
+    return t.group_by("g").aggregate(s=t.x.sum(where=t.keep > 0), top=t.x.max(where=t.keep > 0))
+
+
+class Backwards(DeltaSource):
+    """The same table, its rows read last to first, as another job's threads may."""
+
+    def _native(self, version=None):
+        return None
+
+    def snapshot(self, version=None):
+        snap = super().snapshot(version)
+        rows = snap.table
+        return replace(snap, table=rows.take(list(reversed(range(rows.num_rows)))))
+
+
+def _put(tmp_path, rows):
+    table = pa.table(
+        {
+            "g": pa.array([g for g, _x in rows], pa.int64()),
+            "x": pa.array([x for _g, x in rows], pa.float64()),
+            "keep": pa.array([1] * len(rows), pa.int64()),
+        }
+    )
+    feed = {"delta.enableChangeDataFeed": "true"}
+    write_deltalake(str(tmp_path / "t"), table, mode="append", configuration=feed)
+
+
+@pytest.fixture(params=["delta", "iceberg"])
+def out(request, tmp_path):
+    """A function that opens the sink, and one that reads its rows."""
+    if request.param == "delta":
+        path = str(tmp_path / "out")
+        return lambda: DeltaSink(path), lambda: DeltaTable(path).to_pyarrow_table()
+    sql = pytest.importorskip("pyiceberg.catalog.sql")
+    from sverify.io import IcebergSink
+
+    db = f"sqlite:///{tmp_path}/catalog.db"
+    catalog = sql.SqlCatalog("test", uri=db, warehouse=f"file://{tmp_path}/warehouse")
+    catalog.create_namespace("db")
+    return (
+        lambda: IcebergSink(catalog, "db.out"),
+        lambda: catalog.load_table("db.out").scan().to_arrow(),
+    )
+
+
+def _job(tmp_path, out, source=DeltaSource, node=None):
+    return (node or tops)(source(str(tmp_path / "t"), name="t")).write(out[0]())
+
+
+def _rows(out):
+    return sorted((r["g"], r["s"], r["top"]) for r in out[1]().to_pylist())
+
+
+def _own(job):
+    assert job._stage is not None
+    return sorted(job._stage.view.rows())
+
+
+def _race(tmp_path, out, monkeypatch, second, node=None):
+    """`second` computes its rows, then another job commits the same epoch first."""
+    kind = type(second.sink)
+    commit, raced = kind._commit, []
+
+    def racing(self):
+        if not raced:
+            raced.append(_own(second))
+            _job(tmp_path, out, node=node).refresh()
+        return commit(self)
+
+    monkeypatch.setattr(kind, "_commit", racing)
+    write = second.refresh().nodes[0].write
+    monkeypatch.setattr(kind, "_commit", commit)
+    assert write is not None and write.mode == "skipped"
+    return raced[0]
+
+
+NEAR = [(1, 1.0), (1, 1e16), (1, -1e16), (2, 5.0)]
+
+
+def test_a_skipped_job_takes_the_rows_the_other_one_stored(tmp_path, out, monkeypatch):
+    _put(tmp_path, NEAR)
+    late = _job(tmp_path, out, Backwards)
+    computed = _race(tmp_path, out, monkeypatch, late)
+    assert computed != _rows(out), "the two jobs must differ in a sum"
+    assert _own(late) == _rows(out)
+    assert late.refresh().nodes[0].write.mode == "skipped"
+
+    _put(tmp_path, [(1, 2.0), (3, 7.0)])
+    write = late.refresh().nodes[0].write
+    assert write is not None and write.mode != "overwrite"
+    assert [g for g, *_ in _rows(out)] == [1, 2, 3]
+    assert _rows(out) == _own(late)
+
+
+def test_a_restart_after_the_skip_goes_on(tmp_path, out, monkeypatch):
+    _put(tmp_path, NEAR)
+    _race(tmp_path, out, monkeypatch, _job(tmp_path, out, Backwards))
+    _put(tmp_path, [(1, 2.0), (3, 7.0)])
+    again = _job(tmp_path, out, Backwards)
+    again.refresh()
+    assert [g for g, *_ in _rows(out)] == [1, 2, 3]
+    assert _rows(out) == _own(again)
+
+
+def test_two_jobs_that_go_on_in_turn_keep_one_row_per_group(tmp_path, out, monkeypatch):
+    _put(tmp_path, NEAR)
+    late, first = _job(tmp_path, out, Backwards), _job(tmp_path, out)
+    _race(tmp_path, out, monkeypatch, late)
+    for epoch in range(4):
+        _put(tmp_path, [(1, 1.0), (2, 1.0), (10 + epoch, 1.0)])
+        for job in (late, first) if epoch % 2 else (first, late):
+            job.refresh()
+            assert _rows(out) == _own(job)
+    # A last batch cancels the large values, so every order adds up the same.
+    _put(tmp_path, [(1, 0.0)])
+    late.refresh()
+    fresh = tops(DeltaSource(str(tmp_path / "t"), name="t"))
+    fresh.refresh()
+    held, want = _rows(out), _own(fresh)
+    assert [(g, top) for g, _s, top in held] == [(g, top) for g, _s, top in want]
+    # Group 1's sum may differ by the order of 1e16 and -1e16, the others not.
+    assert held[1:] == want[1:]
+
+
+@sv.transform(requires={"t": REQUIRES})
+def counted(t):
+    """A count is never NULL: there the wrong delete raised at every refresh."""
+    return t.group_by("g").aggregate(s=t.x.sum(), top=t.x.max(), n=t.count())
+
+
+def test_a_not_null_column_does_not_stop_the_job(tmp_path, out, monkeypatch):
+    _put(tmp_path, NEAR)
+    late = _job(tmp_path, out, Backwards, counted)
+    _race(tmp_path, out, monkeypatch, late, counted)
+    for _i in range(2):
+        _put(tmp_path, [(1, 2.0), (3, 7.0)])
+        late.refresh()
+        assert [g for g, *_ in _rows(out)] == [1, 2, 3]
+
+
+def test_final_buckets_stay_after_the_skip(tmp_path, monkeypatch):
+    """The job goes on from the other one's rows, and the buckets that the
+    source then expires stay in the sink, once each."""
+    start = datetime(2026, 1, 1)
+    path = str(tmp_path / "out")
+    out = lambda: DeltaSink(path), lambda: DeltaTable(path).to_pyarrow_table()
+
+    def put(rows):
+        ts = pa.array([start + timedelta(hours=h) for h, _x in rows], pa.timestamp("us"))
+        x = pa.array([x for _h, x in rows], pa.float64())
+        feed = {"delta.enableChangeDataFeed": "true"}
+        table = pa.table({"ts": ts, "x": x})
+        write_deltalake(str(tmp_path / "t"), table, mode="append", configuration=feed)
+
+    late_by = sv.arrives_within("ts", timedelta(hours=2))
+
+    @sv.transform(requires={"t": [*REQUIRES, late_by]})
+    def hourly(t):
+        by = t.group_by(t.ts.truncate("h").name("hour"))
+        return by.aggregate(s=t.x.sum(), top=t.x.max())
+
+    def held():
+        return sorted((r["hour"].hour, r["s"]) for r in out[1]().to_pylist())
+
+    put([(0, 1.0), (0, 1e16), (0, -1e16), *((h, 1.0) for h in range(1, 6))])
+    late = _job(tmp_path, out, Backwards, hourly)
+    _race(tmp_path, out, monkeypatch, late, hourly)
+    before = held()
+    DeltaTable(str(tmp_path / "t")).delete(f"ts < '{start + timedelta(hours=2)}'")
+    late.refresh()
+    assert held() == before
+    put([(6, 1.0)])
+    late.refresh()
+    assert held() == [*before, (6, 1.0)]
+
+
+def test_rows_that_break_a_guarantee_are_not_taken(tmp_path, out, monkeypatch):
+    """The job keeps its own rows, so each refresh checks and raises again."""
+    _put(tmp_path, NEAR)
+    late = _job(tmp_path, out, Backwards)
+    checked = []
+
+    def refuse(self, stored):
+        checked.append(stored.location)
+        raise ResumeRefused("a stored row breaks a guarantee")
+
+    monkeypatch.setattr(IncrementalView, "_check_resumed", refuse)
+    with pytest.raises(ResumeRefused):
+        _race(tmp_path, out, monkeypatch, late)
+    held = _rows(out)
+    for tries in (2, 3):
+        with pytest.raises(ResumeRefused):
+            late.refresh()
+        assert len(checked) == tries
+        assert _own(late) != held and _rows(out) == held
+
+
+def test_an_audit_after_the_skip_names_the_other_job(tmp_path, out, monkeypatch):
+    _put(tmp_path, NEAR)
+    late = _job(tmp_path, out, Backwards)
+    _race(tmp_path, out, monkeypatch, late)
+    with pytest.raises(AuditError, match="rows that another job stored"):
+        late.refresh(audit=True)
+
+
+class Unread(Sink):
+    """A sink of one's own that keeps retired rows and has no `source()`:
+    `held` has its rows by hour, its record and how each write came."""
+
+    keeps_retired = True
+
+    def __init__(self, held):
+        super().__init__("unread")
+        self.held = held
+
+    def write(self, change):
+        self.held["modes"].append("replace" if change.replace else "change")
+        rows = {} if change.replace else dict(self.held["rows"])
+        for r in change.deletes.to_pylist():
+            rows.pop(r["hour"])
+        rows.update({r["hour"]: r["n"] for r in change.inserts.to_pylist()})
+        self.held.update(rows=rows, record=change.contract)
+
+    def contract(self, version=None):
+        return self.held["record"]
+
+
+def test_a_sink_that_cannot_be_read_keeps_its_retired_rows(tmp_path):
+    """After a restart the process doesn't know its rows, and a replacement
+    would drop the buckets whose rows the source has expired."""
+    start = datetime(2026, 1, 1)
+    path = str(tmp_path / "s")
+    held: dict[str, Any] = {"rows": {}, "record": None, "modes": []}
+
+    def put(hours):
+        ts = pa.array([start + timedelta(hours=h) for h in hours], pa.timestamp("us"))
+        feed = {"delta.enableChangeDataFeed": "true"}
+        write_deltalake(path, pa.table({"ts": ts}), mode="append", configuration=feed)
+
+    @sv.transform(requires={"s": [sv.arrives_within("ts", timedelta(hours=2))]})
+    def hourly(s):
+        return s.group_by(s.ts.truncate("h").name("hour")).aggregate(n=s.count())
+
+    def job(node=hourly):
+        return node(DeltaSource(path, name="s")).write(Unread(held))
+
+    put(range(7))
+    running = job()
+    running.refresh()
+    DeltaTable(path).delete(f"ts < '{start + timedelta(hours=2)}'")
+    running.refresh()
+    assert len(held["rows"]) == 7
+    restarted = job()
+    restarted.refresh()
+    put([7])
+    restarted.refresh()
+    assert [h.hour for h in sorted(held["rows"])] == list(range(8)), held["modes"]
+
+
+def test_the_shipped_sinks_do_not_warn(tmp_path, out):
+    _put(tmp_path, NEAR)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        _job(tmp_path, out).refresh()
+    assert not [w for w in caught if "may leave a row in it twice" in str(w.message)]
+
+
+@sv.transform(requires={"t": REQUIRES})
+def tops_in_sql(t):
+    """`tops`, written in SQL: an Ibis expression with one opaque step."""
+    return sv.sql(
+        "SELECT g, sum(x) FILTER (WHERE keep > 0) AS s, max(x) FILTER (WHERE keep > 0) AS top "
+        "FROM t GROUP BY g",
+        tables={"t": t},
+    )
+
+
+@pytest.mark.parametrize("readable", [False, True])
+@pytest.mark.parametrize("tops", [tops, tops_in_sql])
+def test_a_sink_that_may_store_a_row_twice_warns_at_each_refresh(tmp_path, tops, readable):
+    """Until #5222: a restart computes the sum again, and can't compare it."""
+    _put(tmp_path, NEAR)
+    held: dict[str, Any] = {"rows": {}, "record": None, "modes": []}
+
+    class ByGroup(Unread):
+        writes_atomically = readable
+
+        def write(self, change):
+            self.held["record"] = change.contract
+
+        def source(self):
+            return DeltaSource(str(tmp_path / "t")) if readable else None
+
+    node = tops(DeltaSource(str(tmp_path / "t"), name="t")).write(ByGroup(held))
+    for _i in range(2):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            node.refresh()
+        said = [w for w in caught if "may leave a row in it twice" in str(w.message)]
+        assert len(said) == (0 if readable else 1)

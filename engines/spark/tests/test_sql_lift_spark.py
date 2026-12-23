@@ -69,6 +69,21 @@ ROWS = {n: [tuple(r.values()) for r in t.to_pylist()] for n, t in TABLES.items()
 #: `z`'s zeros of either sign, NaN of either sign, an infinity and NULL. Each is the
 #: reference's comparison: NaN equals NaN and is the largest, `-0.0` equals `0.0`.
 DOUBLE_QUERIES = {
+    # Derived tables, and the operands of a set operation (spark-derived-table).
+    "Subquery": "SELECT s.a, s.m FROM (SELECT a, max(c) AS m FROM t GROUP BY a) s WHERE m > 2",
+    "Subquery column list": "SELECT x, y FROM (SELECT a, c FROM t) AS s(x, y)",
+    "Subquery star list": "WITH w(m, n) AS (SELECT * FROM u) SELECT x, y"
+    " FROM (SELECT * FROM (SELECT * FROM w) q) s(x, y)",
+    "Subquery top": "SELECT sum(c) AS n FROM (SELECT c FROM t ORDER BY a DESC LIMIT 3)",
+    "Subquery join": "SELECT s.a, r.v FROM (SELECT a FROM t WHERE p) s"
+    " LEFT JOIN (SELECT k, v FROM u) r ON s.a = r.k",
+    "Subquery with": "WITH q AS (SELECT 1 AS n) SELECT n FROM (WITH q AS (SELECT 2 AS n)"
+    " SELECT n FROM q) s",
+    "Subquery operand": "(SELECT a FROM t ORDER BY a DESC LIMIT 1) UNION ALL (SELECT k FROM u)",
+    "Subquery CTE": "WITH q AS ((SELECT a FROM t)) SELECT a FROM q",
+    "Subquery joined": "SELECT s.v FROM ((SELECT a FROM t) y JOIN u ON y.a = u.k) s",
+    "Subquery rank": "SELECT b, c FROM (SELECT b, c, row_number() OVER (PARTITION BY b"
+    " ORDER BY a DESC) AS r FROM t) s WHERE r = 1",
     "EQ": "SELECT k, x = y AS r, x = x AS s FROM z",
     "NEQ": "SELECT k, x <> y AS r FROM z",
     "NullSafeEQ": "SELECT k, x <=> y AS r FROM z",
@@ -125,6 +140,11 @@ QUERIES = {
     "GT": "SELECT c > 3 AS r FROM t",
     "GTE": "SELECT a >= c AS r FROM t",
     "Case": "SELECT CASE WHEN a > 1 THEN 'big' WHEN a IS NULL THEN 'none' ELSE b END AS r FROM t",
+    # Always NULL, it is VOID and takes the type it is used at (#5262).
+    "Case of NULLs": "SELECT CASE WHEN a > 1 THEN NULL END AS n,"
+    " coalesce(CASE WHEN a > 1 THEN NULL END, b) AS r,"
+    " coalesce(CASE WHEN a > 1 THEN NULL END, 7) + 1 AS s,"
+    " coalesce(coalesce(NULL, NULL), c) AS u FROM t",
     "If": "SELECT if(p, a, c) AS r FROM t",
     "Coalesce": "SELECT coalesce(a, c, 0) AS r FROM t",
     # `END` ends an operand: the `+` is binary (#4351, L61).
@@ -154,6 +174,10 @@ QUERIES = {
     " min(c) OVER (ORDER BY a ROWS BETWEEN CURRENT ROW AND 1 PRECEDING) AS e,"
     " count(*) OVER (ORDER BY a ROWS BETWEEN 3 FOLLOWING AND 5 FOLLOWING) AS z,"
     " max(c) OVER (ORDER BY c RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS m FROM t",
+    "WindowSpec range": "SELECT a,"
+    " count(*) OVER (ORDER BY c RANGE BETWEEN 1 PRECEDING AND 2 FOLLOWING) AS n,"
+    " max(c) OVER (PARTITION BY p ORDER BY c DESC RANGE BETWEEN 3 PRECEDING AND CURRENT ROW) AS m"
+    " FROM t",
     "RowNumber": "SELECT a, row_number() OVER (ORDER BY a) AS r FROM t",
     "Rank": "SELECT a, rank() OVER (ORDER BY c) AS r FROM t",
     "DenseRank": "SELECT a, dense_rank() OVER (ORDER BY c) AS r FROM t",
@@ -467,11 +491,8 @@ def test_power_of_one_is_nan_for_nan_and_raises_for_infinity() -> None:
         "SELECT a AS z FROM t WHERE z > 0",
         # A CTE `T` beside the table `t`: Spark reads `t` as the table (#4351, L34).
         "WITH T AS (SELECT 7 AS a) SELECT a FROM t",
-        # Over a window, only `WINDOW_AGGREGATES` (ruling 481 G2) and no RANGE
-        # offset yet (S2).
+        # Over a window, only `WINDOW_AGGREGATES` (ruling 481 G2).
         "SELECT abs(a) OVER () AS r FROM t",
-        "SELECT a, count(*) OVER (ORDER BY a RANGE BETWEEN 1 PRECEDING AND CURRENT ROW) AS n"
-        " FROM t",
     ],
 )
 def test_refused(query: str) -> None:
@@ -1223,6 +1244,15 @@ SPARK_REJECTS = {
         "SELECT count(*) OVER (ORDER BY a ROWS BETWEEN 1 PRECEDING AND 2 PRECEDING) AS n FROM t",
         "lower bound lies after its upper bound",
     ),
+    "range offset without a key": (
+        "SELECT count(*) OVER (RANGE BETWEEN 1 PRECEDING AND CURRENT ROW) AS n FROM t",
+        "has 0 ORDER BY keys",
+    ),
+    "range offset over two keys": (
+        "SELECT count(*) OVER w AS n FROM t"
+        " WINDOW w AS (ORDER BY a, c RANGE BETWEEN 1 PRECEDING AND CURRENT ROW)",
+        "has 2 ORDER BY keys",
+    ),
     "named window undefined": ("SELECT count(*) OVER w AS n FROM t", "the window w is not defined"),
     "named window extended": (
         "SELECT count(*) OVER (w ORDER BY a) AS n FROM t WINDOW w AS (PARTITION BY b)",
@@ -1290,6 +1320,144 @@ def test_a_windowed_sum_of_doubles_is_read() -> None:
         SCHEMAS,
     )
     assert lifted.schema["s"].is_float64() and lifted.schema["v"].is_float64()
+
+
+@pytest.mark.parametrize(
+    ("query", "says"),
+    [
+        # Spark's ASSIGNMENT_ARITY_MISMATCH (spark-derived-table).
+        ("SELECT x FROM (SELECT a, c FROM t) s(x)", "names 1 columns of a query of 2"),
+        ("SELECT x FROM (SELECT a FROM t UNION SELECT k FROM u) s(x, y)", "names 2 columns"),
+        ("WITH s(x) AS (SELECT a, c FROM t) SELECT x FROM s", "names 1 columns of a query of 2"),
+        # Without LATERAL a derived table reads no column of its neighbour.
+        ("SELECT * FROM t, (SELECT v FROM u WHERE k = t.a) s", "cannot resolve"),
+        # In an expression, a subquery waits for its facts.
+        ("SELECT (SELECT max(k) FROM u) AS m FROM t", "in an expression"),
+        ("SELECT a FROM t WHERE a IN (SELECT k FROM u)", "in an expression"),
+        ("SELECT a FROM (t JOIN u ON t.a = u.k)", "a join in parentheses"),
+        ("SELECT t.a FROM t JOIN u ON ((SELECT true))", "in an expression"),
+        # The shared lift's refusals (#5329, #5350) hold here too.
+        ("SELECT a FROM ((SELECT a FROM t) LIMIT 1) s", "LIMIT after a query"),
+        ("SELECT a FROM t UNION ALL ((SELECT k FROM u) ORDER BY k LIMIT 1)", "after a query"),
+        ("SELECT count(*) AS n FROM ((SELECT a FROM t) y JOIN u ON y.a = u.k)", "a join in paren"),
+        ("SELECT x FROM (SELECT * FROM u) s(x)", "names 1 columns of a query of 2"),
+        ("SELECT x FROM (SELECT u.* FROM u) s(x, y)", "with a `*`"),
+        ("WITH s(x) AS (SELECT t.*, 1 AS o FROM t) SELECT x FROM s", "with a `*`"),
+        # `b` is the alias, not a column of `s`: Spark's LATERAL_COLUMN_ALIAS_IN_GROUP_BY.
+        ("SELECT a + 1 AS b, b AS g FROM (SELECT a FROM t) s GROUP BY g", "reads another alias"),
+    ],
+)
+def test_a_subquery_spark_rejects_or_no_fact_covers_is_refused(query: str, says: str) -> None:
+    with pytest.raises(Unsupported) as e:
+        lift_spark(query, SCHEMAS)
+    assert says in str(e.value)
+
+
+#: RANGE frames with an offset (ruling 481 S2), each bound's side and an empty frame.
+RANGE_FRAMES = [
+    "1 PRECEDING AND CURRENT ROW",
+    "CURRENT ROW AND 2 FOLLOWING",
+    "UNBOUNDED PRECEDING AND 1 PRECEDING",
+    "1 FOLLOWING AND UNBOUNDED FOLLOWING",
+    "2 PRECEDING AND 1 PRECEDING",
+    "1 FOLLOWING AND 3 FOLLOWING",
+    "0 PRECEDING AND 0 FOLLOWING",
+    # Empty, but for a NULL key, whose frame holds its peers.
+    "CURRENT ROW AND 1 PRECEDING",
+    "1 FOLLOWING AND CURRENT ROW",
+]
+
+
+@pytest.mark.parametrize("order", ["k", "k NULLS LAST", "k DESC", "k DESC NULLS FIRST"])
+@pytest.mark.parametrize("frame", RANGE_FRAMES)
+def test_a_range_offset_over_integers_is_sparks(spark, frame: str, order: str) -> None:
+    """spark-window-range: ties, a gap and two NULL keys, in each direction and
+    NULL order; an empty frame counts 0 and has a NULL maximum."""
+    keys = [1, 2, 2, 4, None, None, 7, -128, 127]
+    tables = {"t": pa.table({"id": pa.array(range(9), pa.int32()), "k": pa.array(keys, pa.int8())})}
+    over = f"OVER (ORDER BY CAST(k AS INT) {order[1:]} RANGE BETWEEN {frame})"
+    q = f"SELECT id, count(*) {over} AS n, min(id) {over} AS lo, max(id) {over} AS hi FROM t"
+    assert sorted(_lean_rows(q, tables)) == sorted(_spark_rows(spark, q, tables))
+
+
+@pytest.mark.parametrize("bits", [8, 16, 32, 64])
+@pytest.mark.parametrize("desc", ["", " DESC"])
+@pytest.mark.parametrize("frame", RANGE_FRAMES)
+def test_the_plan_raises_wherever_a_range_bound_raises_in_spark(
+    spark, frame: str, desc: str, bits: int
+) -> None:
+    """spark-range-offset-cast: on keys at either end of their type, the plan
+    raises wherever Spark does, and where it gives rows, they are Spark's. It
+    raises on more only between neighbouring keys: Spark skips an upper bound
+    past the type where no row is left to compare with it."""
+    # Cast in the query: Spark reads the Arrow column as a BIGINT (`put_tables`).
+    narrow = {8: "TINYINT", 16: "SMALLINT", 32: "INT", 64: "BIGINT"}[bits]
+    q = (
+        f"WITH u AS (SELECT CAST(k AS {narrow}) AS k FROM t)"
+        f" SELECT k, count(*) OVER (ORDER BY k{desc} RANGE BETWEEN {frame}) AS n FROM u"
+    )
+    lo, hi = -(2 ** (bits - 1)), 2 ** (bits - 1) - 1
+    for keys in ([lo, 0], [hi, 0], [lo, lo + 1], [hi, hi - 1]):
+        tables = {"t": pa.table({"k": pa.array(keys, pa.int64())})}
+        try:
+            want = sorted(_spark_rows(spark, q, tables))
+        except Exception as e:  # noqa: BLE001 - PySpark's error, of a class it may move
+            assert "ARITHMETIC_OVERFLOW" in str(e)
+            want = None
+        try:
+            got = sorted(_lean_rows(q, tables))
+        except LeanRaised:
+            assert want is None or 0 not in keys, keys
+            continue
+        assert got == want
+
+
+def test_spark_skips_a_range_bound_no_row_is_left_for(spark) -> None:
+    """The pin of the case where the plan raises and Spark does not: Spark reads
+    no row past 127, so it never computes 127 + 1 (spark-range-offset-cast)."""
+    q = (
+        "WITH u AS (SELECT CAST(k AS TINYINT) AS k FROM t)"
+        " SELECT k, count(*) OVER (ORDER BY k RANGE BETWEEN CURRENT ROW AND 1 FOLLOWING) AS n"
+        " FROM u"
+    )
+    near, far = ({"t": pa.table({"k": pa.array(ks, pa.int64())})} for ks in ([126, 127], [0, 127]))
+    assert sorted(_spark_rows(spark, q, near)) == [(126, 2), (127, 1)]
+    with pytest.raises(Exception, match="ARITHMETIC_OVERFLOW"):
+        _spark_rows(spark, q, far)
+    for tables in (near, far):
+        with pytest.raises(LeanRaised):
+            _lean_rows(q, tables)
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        # SQLGlot filters before the limit, and groups by the constant 1 (SG-19).
+        "FROM t |> ORDER BY a |> LIMIT 1 |> WHERE a > 1",
+        "FROM t |> AGGREGATE max(c) AS m GROUP BY 1",
+        "FROM t |> SELECT a",
+    ],
+)
+def test_pipe_syntax_is_refused(query: str) -> None:
+    """#5276: SQLGlot folds the steps into one SELECT, in another order."""
+    with pytest.raises(Unsupported, match="pipe syntax") as e:
+        lift_spark(query, SCHEMAS)
+    assert e.value.construct == "PIPE SYNTAX"
+
+
+@pytest.mark.parametrize(("arg", "want"), [("* EXCEPT (b)", 3), ("DISTINCT *", 2), ("*, a", 3)])
+def test_a_count_of_a_star_spark_reads_as_its_columns_is_refused(
+    spark, arg: str, want: int
+) -> None:
+    """#5329: Spark counts the rows, or the distinct rows, whose columns hold no
+    NULL; the lift read `count(*)`."""
+    tables = {
+        "t": pa.table({"a": pa.array([1, 2, 2, None]), "b": pa.array([1, 2, 2, 3])}),
+    }
+    query = f"SELECT count({arg}) AS n FROM t"
+    assert _spark_rows(spark, query, tables) == [(want,)]
+    with pytest.raises(Unsupported, match="doesn't count every row"):
+        _lean_rows(query, tables)
 
 
 @pytest.mark.parametrize("name", ["row_number", "rank", "dense_rank", "ntile"])
@@ -1440,6 +1608,56 @@ def test_names_in_two_tables_that_differ_in_case_are_read_where_qualified() -> N
     star = lift_spark("SELECT r.*, l.x FROM l JOIN r ON l.k = r.K", schemas)
     assert [n for n, _ in star.schema.items()] == ["K", "y", "x"]
     assert '"outputMapping": [2, 3, 1]' in json.dumps(star.plan)
+
+
+@needs_repo
+def test_the_key_of_a_chain_of_joins_has_sparks_type() -> None:
+    """The types the fact `spark-using-key-type` records, for every chain of
+    up to three joins: along them inner and LEFT keep the key and RIGHT takes
+    the right column. A FULL one gives a COALESCE, which the lift doesn't read
+    over decimals yet (#3499): also where a RIGHT one follows, whose condition
+    compares it."""
+    schemas = {
+        "a": ibis.schema({"k": "decimal(10,2)"}),
+        "b": ibis.schema({"k": "decimal(12,4)"}),
+        "c": ibis.schema({"k": "decimal(9,3)"}),
+        "d": ibis.schema({"k": "decimal(15,1)"}),
+    }
+    fact = json.loads((FACTS / "spark-using-key-type.json").read_text())
+    seen = 0
+    for row in fact["provenance"][0]["evidence"]:
+        if "{}" not in row["sql"]:
+            continue
+        template = row["sql"].split("  --")[0]
+        for chain in row["observed"].split("; "):
+            sides, want = chain.split(": ")
+            query = template.format(*sides.split())
+            if "FULL" in sides:
+                with pytest.raises(Unsupported, match="COALESCE.* is a decimal"):
+                    lift_spark(query, schemas)
+                continue
+            got = lift_spark(query, schemas).schema["k"]
+            assert str(got).replace(", ", ",").upper() == want, query
+            seen += 1
+    # Of 84 chains, those without a FULL join.
+    assert seen == 3 + 9 + 27
+    # Of one decimal type too, whose COALESCE isn't read either.
+    same = lift_spark("SELECT k FROM a JOIN e USING (k)", {**schemas, "e": schemas["a"]})
+    assert str(same.schema["k"]) == "decimal(10, 2)" and "coalesce" not in json.dumps(same.plan)
+
+
+@pytest.mark.parametrize("join", ["JOIN r USING (k)", "JOIN r USING (K)", "NATURAL JOIN r"])
+def test_a_join_key_the_sides_spell_differently_is_refused(join) -> None:
+    """#4351, L44: `k` and `K` are no common column to Spark. USING raises
+    there and NATURAL is a cross join; SQLGlot joins on the two."""
+    schemas = {
+        "l": ibis.schema({"k": "int64", "x": "int64"}),
+        "r": ibis.schema({"K": "int64", "y": "int64"}),
+    }
+    with pytest.raises(Unsupported, match="not a column of both sides in this case"):
+        lift_spark(f"SELECT l.x AS a FROM l {join}", schemas)
+    schemas["r"] = ibis.schema({"k": "int64", "y": "int64"})
+    lift_spark(f"SELECT l.x AS a FROM l {join.replace('K', 'k')}", schemas)
 
 
 @pytest.mark.parametrize(

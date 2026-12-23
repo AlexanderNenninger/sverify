@@ -80,16 +80,20 @@ canonical codes (D35, amended 2026-11-21, ruling 242): IEEE addition treats
 `-0.0` and `+0.0` alike but for the sign of a zero result, so an engine's sum
 of `vs` is, up to `canon`, a sum in the same order of the canonical values,
 which `SumBoundRaw` bounds. A group holding `-0.0` meets the second clause's
-premise where it fails the first's (`IsFin` excludes `-0.0`'s code). -/
+premise where it fails the first's (`IsFin` excludes `-0.0`'s code). The first
+clause reads the sum's own code, so it excludes a sum of `-0.0` over values without
+one: rounding to nearest gives `-0.0` only from `-0.0`s. -/
 def SumBound (vs : List Value) (c : Int) : Prop :=
   SumBoundRaw vs c ∧ SumBoundRaw (vs.map Value.canonV) (FloatCode.canon c)
 
 /-- Every value of `vs` a finite double that is an integer, and
 `Σ |vᵢ| ≤ 2⁵³`: a sum of them, in any order, adds exactly (D35, amended
-2026-11-19). -/
+2026-11-19). The values are read by their canonical codes, so `-0.0` is the integer
+`0` (#4441, ruling 510). -/
 def SmallInts (vs : List Value) : Prop :=
-  (∀ v ∈ vs, ∃ c, v = .float c ∧ FloatCode.IsFin c ∧ ∃ k : Int, FloatCode.scaled c = k * FloatCode.unitK) ∧
-    scaledAbsSum vs ≤ 2 ^ 53 * FloatCode.unitK
+  (∀ v ∈ vs.map Value.canonV,
+    ∃ c, v = .float c ∧ FloatCode.IsFin c ∧ ∃ k : Int, FloatCode.scaled c = k * FloatCode.unitK) ∧
+    scaledAbsSum (vs.map Value.canonV) ≤ 2 ^ 53 * FloatCode.unitK
 
 /-- The doubles a `SUM` of `vs` gives under a `sum_order` behaviour: the
 correctly rounded exact sum for `EXACT`, the reference's (D25); for every
@@ -203,15 +207,42 @@ behaviour, so a table must be within the reference there
 def relInterpreted : List (String × String) :=
   [("rel.sort", "null_order"), ("rel.sort", "clustered"), ("win.agg", "window_sum_algo")]
 
-/-- Does `t` allow a call of `c` on `args` a behaviour the reference does
-not, at an option whose scope the call is in (D34)? Then the call may give
-another value than the reference's. At an aggregate, `q` are its measure's `SUM`
-digits (`optionScope`). -/
+/-- **An extra behaviour**: does `t` allow `c`, at its group's option `o` (one the aggregate
+semantics does not interpret), a behaviour the reference does not? Both are read at the
+behaviour the call itself asks for (`Ctor.asks`). An option that `c`'s group lists and where `t`
+gives this call nothing extra moves no value of it. `extraAtB` decides it. -/
+def ExtraAt (t : ProfileTable) (c : Functions.Ctor) (o : String) : Prop :=
+  ∃ r, Functions.rowOf c = some r ∧ ∃ os, Functions.groups.lookup r.group = some os ∧
+    o ∈ os ∧ o ∉ aggInterpreted ∧ ∃ b ∈ t.allows r.group o (c.asks o),
+      b ∉ Profile.reference.table.allows r.group o (c.asks o)
+
+/-- `ExtraAt`, decidably. -/
+def extraAtB (t : ProfileTable) (c : Functions.Ctor) (o : String) : Bool :=
+  match Functions.rowOf c with
+  | some r => match Functions.groups.lookup r.group with
+    | some os => os.contains o && !aggInterpreted.contains o &&
+        (t.allows r.group o (c.asks o)).any fun b =>
+          !(Profile.reference.table.allows r.group o (c.asks o)).contains b
+    | none => false
+  | none => false
+
+omit [Boxes.Ambient] in
+theorem extraAtB_iff {t : ProfileTable} {c : Functions.Ctor} {o : String} :
+    extraAtB t c o = true ↔ ExtraAt t c o := by
+  unfold extraAtB ExtraAt
+  cases hr : Functions.rowOf c with
+  | none => simp
+  | some r =>
+    cases hg : Functions.groups.lookup r.group with
+    | none => simp [hg]
+    | some os => simp [hg, and_assoc]
+
+/-- Does `t` give a call of `c` on `args` an extra behaviour (`ExtraAt`) at an option whose
+scope the call is in (D34)? Then the call may give another value than the reference's. At an
+aggregate, `q` are its measure's `SUM` digits (`optionScope`). -/
 def CallExtra (t : ProfileTable) (c : Functions.Ctor) (args : List Value)
     (q : Option Nat := some minSumDigits) : Prop :=
-  ∃ r, Functions.rowOf c = some r ∧ ∃ os, Functions.groups.lookup r.group = some os ∧
-    ∃ o ∈ os, o ∉ aggInterpreted ∧ (∃ b ∈ t.allows r.group o [],
-      b ∉ Profile.reference.table.allows r.group o []) ∧ optionScope o c args q = true
+  ∃ o, ExtraAt t c o ∧ optionScope o c args q = true
 
 /-- Does `t` allow an aggregate of `vs` a behaviour the reference does not,
 at an option `AggFn.AllowedP` does not interpret (`overflow`, `avg_int_result`,
@@ -390,8 +421,8 @@ include h
 
 theorem AggExtra.mono {f : AggFn} {q : Option Nat} {vs : List Value} :
     AggExtra t f q vs → AggExtra u f q vs :=
-  fun ⟨r, hr, os, hos, o, ho, hi, ⟨b, hb, hn⟩, hs⟩ =>
-    ⟨r, hr, os, hos, o, ho, hi, ⟨b, h _ _ _ _ hb, hn⟩, hs⟩
+  fun ⟨o, ⟨r, hr, os, hos, ho, hi, ⟨b, hb, hn⟩⟩, hs⟩ =>
+    ⟨o, ⟨r, hr, os, hos, ho, hi, ⟨b, h _ _ _ _ hb, hn⟩⟩, hs⟩
 
 theorem MeasureExtra.mono {m : Measure} {rows : Relation} {I : Impl} :
     MeasureExtra t m rows I → MeasureExtra u m rows I :=
@@ -464,8 +495,8 @@ theorem SortedP.mono {keys : List SortKey} {out : Relation} :
 
 theorem Impl.Within.mono {I : Impl} : I.Within t → I.Within u := by
   have hx : ∀ c args, CallExtra t c args → CallExtra u c args :=
-    fun _ _ ⟨r, hr, os, hos, o, ho, hi, ⟨b, hb, hn⟩, hs⟩ =>
-      ⟨r, hr, os, hos, o, ho, hi, ⟨b, h _ _ _ _ hb, hn⟩, hs⟩
+    fun _ _ ⟨o, ⟨r, hr, os, hos, ho, hi, ⟨b, hb, hn⟩⟩, hs⟩ =>
+      ⟨o, ⟨r, hr, os, hos, ho, hi, ⟨b, h _ _ _ _ hb, hn⟩⟩, hs⟩
   exact fun ⟨hu, hb⟩ => ⟨fun f v => (hu f v).imp_right (hx _ _),
     fun f v w => (hb f v w).imp_right (hx _ _)⟩
 
@@ -519,7 +550,7 @@ theorem reference_allows_clustered :
 
 theorem AggExtra.not_reference (f : AggFn) (q : Option Nat) (vs : List Value) :
     ¬AggExtra Profile.reference.table f q vs :=
-  fun ⟨_, _, _, _, _, _, _, ⟨_, hb, hn⟩, _⟩ => hn hb
+  fun ⟨_, ⟨_, _, _, _, _, _, _, hb, hn⟩, _⟩ => hn hb
 
 theorem MeasureExtra.not_reference (m : Measure) (rows : Relation) (I : Impl) :
     ¬MeasureExtra Profile.reference.table m rows I :=
@@ -686,7 +717,7 @@ theorem Rel.allowedI_reference (cat : Catalog) :
 
 theorem CallExtra.not_reference (c : Functions.Ctor) (args : List Value) :
     ¬CallExtra Profile.reference.table c args :=
-  fun ⟨_, _, _, _, _, _, _, ⟨_, hb, hn⟩, _⟩ => hn hb
+  fun ⟨_, ⟨_, _, _, _, _, _, _, hb, hn⟩, _⟩ => hn hb
 
 theorem Impl.within_reference {I : Impl} : I.Within Profile.reference.table ↔ I = Impl.lean := by
   constructor

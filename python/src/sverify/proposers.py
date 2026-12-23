@@ -56,7 +56,7 @@ from importlib.metadata import entry_points
 from typing import Any, Literal, Protocol
 
 from sverify import _decimals, _engines, counterexample
-from sverify._checker import MAX_MAG, checker_path, decode_double, run_checker
+from sverify._checker import MAX_MAG, checker_build, checker_path, decode_double, run_checker
 from sverify._proposal import Code as Code  # documented here (`docs/stability.md`)
 from sverify._proposal import Confirmation, Proposal
 from sverify._unsupported import PluginConflictError, SverifyWarning
@@ -179,10 +179,23 @@ def _names(col: str) -> tuple[str, str]:
     return ref, '"' + col.replace('"', '""') + '"'
 
 
+def _null_passes(col: str, cond: Inferred) -> Inferred:
+    """`cond` with its Ibis text letting NULL pass where its SQL does
+    (`_.col.isnull() | ...`), so pasting the one reads as the other (#4475)."""
+    ref, sql = _names(col)
+    if cond.startswith(f"{sql} IS NULL OR "):
+        cond.text = f"{ref}.isnull() | {cond.text}"
+    return cond
+
+
 def _bound_conditions(col: str, dtype: Any, lo: int | None, hi: int | None) -> list[Inferred]:
     """`lo <= col <= hi` as conditions, rounded inward to round numbers (or
     whole years), each side its own condition. Empty for a type the
     inference does not write bounds for."""
+    return [_null_passes(col, c) for c in _bounds(col, dtype, lo, hi)]
+
+
+def _bounds(col: str, dtype: Any, lo: int | None, hi: int | None) -> list[Inferred]:
     ref, sql = _names(col)
     # NULL cannot overflow, so a bound lets it pass.
     null = f"{sql} IS NULL OR " if dtype.nullable else ""
@@ -197,18 +210,23 @@ def _bound_conditions(col: str, dtype: Any, lo: int | None, hi: int | None) -> l
             lo = None
         if hi is not None and hi >= 2**63 - 1:
             hi = None
+        least, top = dtype.bounds.lower, dtype.bounds.upper
+        if (lo is not None and lo > top) or (hi is not None and hi < least):
+            return []  # no value of the type meets it: nothing to suggest
+        # Next to a limit the round number can lie past it, where no value meets
+        # it and 2**63 reads as a HUGEINT (#5258): the bound itself there.
         if lo is not None:
-            if lo <= dtype.bounds.lower:
-                v, text = dtype.bounds.lower, f"{dtype.bounds.lower:_}"
-            else:
-                v, text = _nice(lo, up=True)
+            v, text = _nice(lo, up=True)
+            if lo <= least or v > top:
+                v = max(lo, least)
+                text = f"{v:_}"
             out.append(Inferred(f"{null}{sql} >= {v}", f"({ref} >= {text})"))
         if hi is not None:
-            if hi >= dtype.bounds.upper:
-                top = dtype.bounds.upper
-                out.append(Inferred(f"{null}{sql} <= {top}", f"({ref} <= {top:_})"))
+            v, text = _nice(hi + 1, up=False)
+            if hi >= top or v <= least:
+                v = min(hi, top)
+                out.append(Inferred(f"{null}{sql} <= {v}", f"({ref} <= {v:_})"))
             else:
-                v, text = _nice(hi + 1, up=False)
                 out.append(Inferred(f"{null}{sql} < {v}", f"({ref} < {text})"))
         return out
     if dtype.is_floating():
@@ -345,7 +363,7 @@ def _ne_condition(col: str, dtype: Any, k: int) -> Inferred | None:
         v = f"{_decimals.scaled(k, -dtype.scale):.{dtype.scale}f}"
     else:
         return None
-    return Inferred(f"{null}{sql} <> {v}", f"({ref} != {v})")
+    return _null_passes(col, Inferred(f"{null}{sql} <> {v}", f"({ref} != {v})"))
 
 
 def _not_null_condition(col: str) -> Inferred:
@@ -374,7 +392,7 @@ def _text_condition(col: str, fact: TextFact) -> Inferred:
     else:
         bad = r"[^\x00-\x7f]|\x0b" if fact == "plain" else r"[^\x00-\x7f]"
         cond = ascii_text(dialect(), sql, fact == "plain")
-    out = Inferred(f"{sql} IS NULL OR {cond}", f"(~{ref}.re_search({bad!r}))")
+    out = _null_passes(col, Inferred(f"{sql} IS NULL OR {cond}", f"(~{ref}.re_search({bad!r}))"))
     out.fact = fact
     return out
 
@@ -484,12 +502,12 @@ TIMEOUT = 60.0
 
 
 def _table(flag: str) -> Any:
-    """A checker table that takes no input (`--rules`), cached per checker."""
-    return _checker_table(str(checker_path()), flag)
+    """A checker table that takes no input (`--rules`), cached per checker build."""
+    return _checker_table(str(checker_path()), checker_build(), flag)
 
 
 @functools.cache
-def _checker_table(checker: str, flag: str) -> Any:
+def _checker_table(checker: str, build: Any, flag: str) -> Any:
     out = subprocess.run(
         [checker, flag], capture_output=True, text=True, check=True, timeout=60
     ).stdout

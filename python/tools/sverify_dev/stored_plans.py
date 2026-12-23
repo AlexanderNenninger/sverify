@@ -51,6 +51,7 @@ def ibis_plans() -> dict[str, ibis.Table]:
         name="customers",
     )
     n = ibis.table({"id": "!int64", "amount": "!int64"}, name="strict")
+    a = ibis.table({"id": "int64", "xs": "array<int64>"}, name="lists")
     w = ibis.window(group_by=o.name, order_by=o.id)
     running = ibis.cumulative_window(group_by=o.name, order_by=o.id)
     on = o.cid == c.id
@@ -99,7 +100,10 @@ def ibis_plans() -> dict[str, ibis.Table]:
         "having": o.group_by("name").aggregate(n=o.count()).filter(_.n > 1),
         "abs": o.select(f=o.x.abs()),
         "regex_search": o.filter(o.name.re_search("1$")),
+        "regex_class_edge_dash": o.filter(o.name.re_search("^[a-z0-9-]+$")),
         "integer_division": o.select(q=o.amount // 3, r=o.amount % 3),
+        "list_cast_to_double": a.select("id", y=a.xs.cast("array<float64>")),
+        "list_cast_to_narrower": a.select("id", y=a.xs.cast("array<int32>")),
     }
 
 
@@ -122,9 +126,15 @@ def digests() -> dict[str, str]:
     return out
 
 
+def write(out: Path) -> None:
+    """Write the digests under this release to `out`, which must not exist:
+    a release's are written once, since a checkout's would hide every change."""
+    if out.exists():
+        raise SystemExit(f"{out} exists: a release's digests are written once")
+    out.write_text(json.dumps(digests(), indent=1, sort_keys=True) + "\n", encoding="utf-8")
+
+
 if __name__ == "__main__":
     if len(sys.argv) != 2:
         raise SystemExit("usage: python tools/sverify_dev/stored_plans.py <plans.json>")
-    Path(sys.argv[1]).write_text(
-        json.dumps(digests(), indent=1, sort_keys=True) + "\n", encoding="utf-8"
-    )
+    write(Path(sys.argv[1]))

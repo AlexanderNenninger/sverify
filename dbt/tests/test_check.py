@@ -7,7 +7,6 @@ import json
 from pathlib import Path
 
 import pytest
-import sqlglot as sg
 import sverify
 import yaml
 
@@ -1042,7 +1041,7 @@ def test_current_timestamp_points_to_run_started_at(make_project) -> None:
     assert "gives another value on every run" in why and "run_started_at" in why
     assert "pass the value in" not in why
     assert res["started"].refused is None
-    assert "CAST('" in (res["started"].sql or "")
+    assert "'::timestamptz as t" in (res["started"].sql or "")
     assert statuses(res["started"]) == {"not_null(id)": "proved"}
     assert statuses(res["started_date"]) == {"not_null(id)": "proved"}
     assert "run_started_at.date()" in why
@@ -1315,6 +1314,8 @@ def test_an_avg_range_is_checked_by_dbt(shop: Path, tmp_path: Path) -> None:
     res = sverify_dbt.check(root, counterexamples=0)
     assert statuses(res["means"]) == {"dbt_utils.accepted_range(a)": "not_proved"}
     assert res["means"].tests[0].reason == "profile_open"
+    # DuckDB's order of additions is open, so two runs may give two means (#5203).
+    assert not res["means"].deterministic
     assert res.skippable == []
 
 
@@ -1631,6 +1632,7 @@ def test_a_verdict_under_another_profile_is_open() -> None:
     from sverify_dbt.check import _Checker
 
     me = cast(Any, SimpleNamespace(engine=SimpleNamespace(semantics="spark", title="Spark")))
+    me._profile_open = lambda r: _Checker._profile_open(me, r)
 
     def report(meaning: Any) -> Any:
         return SimpleNamespace(semantics="portable", meaning=meaning)
@@ -1643,8 +1645,47 @@ def test_a_verdict_under_another_profile_is_open() -> None:
         )
     opened = SimpleNamespace(semantics="spark", open=("sum_order",))
     assert "(sum_order)" in (_Checker._engine_open(me, report(opened)) or "")
+    # What `deterministic` asks too: only a verdict under this profile with nothing open (#5203).
+    opens = [_Checker._profile_open(me, report(m)) for m in (spark, None, opened)]
+    assert opens == [(), None, ("sum_order",)]
     me.engine.semantics = "duckdb"
     assert _Checker._engine_open(me, SimpleNamespace(semantics="duckdb", meaning=None)) is None
+
+
+def test_a_model_is_deterministic_only_by_a_verdict_under_its_engines_profile() -> None:
+    """The portable flag alone says nothing of a native run: no verdict under the adapter's
+    engine, or one that leaves an option open, makes the field false (#5203)."""
+    from types import SimpleNamespace
+    from typing import Any, cast
+
+    from sverify_dbt.check import _Checker
+    from sverify_dbt.result import ModelResult
+
+    me = cast(Any, _Checker.__new__(_Checker))
+    me.engine = SimpleNamespace(semantics="spark", title="Spark")
+
+    def deterministic(meaning: Any, portable: bool = True) -> bool:
+        report = SimpleNamespace(
+            semantics="spark",
+            meaning=meaning,
+            deterministic=portable,
+            ensures=[],
+            needs=[],
+            errors=[],
+            assumed=[],
+        )
+        res = ModelResult(name="m", unique_id="model.p.m", path=None, ref="ref('m')")
+        me._read(report, cast(Any, SimpleNamespace(contract=False)), res, [])
+        return res.deterministic
+
+    closed = SimpleNamespace(semantics="spark", open=())
+    assert deterministic(closed) and not deterministic(closed, portable=False)
+    for meaning in (
+        None,
+        SimpleNamespace(semantics="polars", open=()),
+        SimpleNamespace(semantics="spark", open=("sum_order",)),
+    ):
+        assert not deterministic(meaning)
 
 
 def test_a_python_model_is_refused_and_its_tests_left_to_dbt(make_project) -> None:
@@ -2168,7 +2209,7 @@ def test_a_snapshots_yaml_does_not_list_the_columns_dbt_adds(make_project) -> No
 
 
 def _rewritten(sql: str, inputs: dict[str, str]) -> str:
-    return _rewrite(sg.parse_one(sql, read="duckdb"), inputs, dialect="duckdb")
+    return _rewrite(sql, inputs, dialect="duckdb")
 
 
 def test_an_unqualified_read_is_no_qualified_input() -> None:
@@ -2185,7 +2226,7 @@ def test_a_cte_is_read_whatever_the_case_of_its_name() -> None:
     sql = _rewritten(
         'with T as (select id from "wh"."raw"."t") select id from t', {'"wh"."raw"."t"': "t"}
     )
-    assert sql == 'WITH T__cte AS (SELECT id FROM "t") SELECT id FROM T__cte AS t'
+    assert sql == 'with "T__cte" as (select id from "t") select id from "T__cte" AS t'
 
 
 def test_a_key_names_its_columns_in_any_case(make_project) -> None:

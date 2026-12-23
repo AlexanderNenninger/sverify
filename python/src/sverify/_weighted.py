@@ -25,7 +25,7 @@ import pyarrow as pa
 import pyarrow.compute as pc
 
 from sverify._keys import canonical_key
-from sverify._meta import WEIGHT
+from sverify._meta import WEIGHT, fresh
 
 if TYPE_CHECKING:
     from sverify._scan import Native
@@ -52,7 +52,16 @@ def _indices(n: int) -> pa.Array:
 
 
 def weighted(rows: pa.Table, weight: int) -> pa.Table:
-    """`rows` with the weight `weight` on every row."""
+    """`rows` with the weight `weight` on every row.
+
+    Raises:
+        ValueError: `rows` has a column of the weight's name (#4319).
+    """
+    if WEIGHT in rows.column_names:
+        raise ValueError(
+            f"a table has a column named {WEIGHT!r}, which sverify reserves for the weight of "
+            "a row in a change: rename it"
+        )
     return rows.append_column(WEIGHT, pa.repeat(pa.scalar(weight, pa.int64()), rows.num_rows))
 
 
@@ -88,16 +97,19 @@ def split(z: pa.Table) -> tuple[pa.Table, pa.Table]:
 
 
 class ChangeLog[T]:
-    """A table's changes by version, the last `keep` of them (all if None).
-    It holds every change after version `floor`.
+    """A table's changes by version: every change after version `floor`, up to
+    the last `keep` of them (all if None). `floor` follows the oldest version
+    that a reader has reported (`consumed`).
 
     A source's readers report the version each has durably committed
     (`consumed`): written to its sink, or refreshed where it has none,
     and the log drops the changes every reader has read: a source then keeps
     the changes no reader has, not every change since it was built (#1329).
     A reader older than the log, one it no longer counts, gets the whole
-    table to diff (`since` is None), so dropping a change costs time, never
-    a result."""
+    table to diff (`since` is None). A node that would resume from its sink at
+    a version older than the log is computed again instead, which can lose rows
+    that the source has forgotten, or stop (#5356): a source keeps what such a
+    node needs (`Source.consumed`)."""
 
     def __init__(self, keep: int | None = None, floor: int = 0) -> None:
         self.keep = keep
@@ -235,14 +247,16 @@ def by_keys(
     # dictionaries that hold NULL.
     left, right = {}, {}
     n = state.num_rows
+    taken = state.column_names
+    row, *names = (fresh(b, taken) for b in ("__row", *(f"__k{i}" for i in range(len(columns)))))
     for i, c in enumerate(columns):
         t = state.schema.field(c).type
         both = pa.chunked_array([*state.column(c).chunks, *keys.column(i).cast(t).chunks], type=t)
         both = canonical_key(both.combine_chunks())
         codes = both.dictionary_encode(null_encoding="encode").indices
-        left[f"__k{i}"], right[f"__k{i}"] = codes[:n], codes[n:]
-    marked = state.append_column("__row", _indices(n))
+        left[names[i]], right[names[i]] = codes[:n], codes[n:]
+    marked = state.append_column(row, _indices(n))
     for k, v in left.items():
         marked = marked.append_column(k, v)
     hits = marked.join(pa.table(right), list(right), join_type="left semi" if keep else "left anti")
-    return state.take(hits.column("__row"))
+    return state.take(hits.column(row))

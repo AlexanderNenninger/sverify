@@ -85,6 +85,8 @@ CASES: list[Case] = [
         lambda: t.group_by("name").having(_.count() > 1).aggregate(n=t.count()),  # pyrefly: ignore
     ),
     case("aggregation", "value_counts", V, lambda: t.name.value_counts()),
+    # More values than there are: which of the tied ones a smaller `k` keeps is open.
+    case("aggregation", "topk", V, lambda: t.name.topk(100)),
     case("aggregation", "distinct", V, lambda: t.select("name").distinct()),
     case("aggregation", "distinct(on=)", V, lambda: t.distinct(on="name", keep="first")),
     case("aggregation", "std", V, lambda: t.aggregate(s=t.amount.std())),

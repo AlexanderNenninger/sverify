@@ -12,8 +12,7 @@
       "odcs not listed": 1,
       "odcs unread": 14,
       "partial": 1,
-      "proved": 44,
-      "proved (factory unproved, lambda unproved)": 1,
+      "proved": 45,
       "schema": 10,
       "unproved": 4,
       "vacuous": 1
@@ -28,8 +27,7 @@
       },
       "pandera": {
         "cannot express": 8,
-        "proved": 21,
-        "proved (factory unproved, lambda unproved)": 1,
+        "proved": 22,
         "schema": 1
       },
       "soda": {
@@ -997,19 +995,19 @@
           "data": "checked"
         },
         "lambda": {
-          "ensures": "unproved: TRUE, FALSE, any integer, a string, a list, a struct or NULL",
-          "requires": "unproved: TRUE, FALSE, any integer, a string, a list, a struct or NULL",
+          "ensures": "unproved: TRUE, FALSE or NULL",
+          "requires": "proved",
           "weaker": "unproved: TRUE, FALSE or NULL",
           "data": "checked"
         },
         "factory": {
-          "ensures": "unproved: TRUE, FALSE, any integer, a string, a list, a struct or NULL",
-          "requires": "unproved: TRUE, FALSE, any integer, a string, a list, a struct or NULL",
+          "ensures": "unproved: TRUE, FALSE or NULL",
+          "requires": "proved",
           "weaker": "unproved: TRUE, FALSE or NULL",
           "data": "checked"
         }
       },
-      "outcome": "proved (factory unproved, lambda unproved)"
+      "outcome": "proved"
     },
     "pandera/mean_gt_5": {
       "source": "pandera/checks.md",
@@ -1532,7 +1530,7 @@
           "conditions": [
             "(REGEXP_MATCHES(\"field_one\", '[A-Za-z]{2}-\\d{3}-[A-Za-z]{2}$')) OR \"field_one\" IS NULL",
             "(\"field_two\" >= 10) OR \"field_two\" IS NULL",
-            "threshold(NOT COALESCE((NOT field_two IS NULL), FALSE), < 3600)"
+            "threshold(NOT COALESCE((field_two IS NOT NULL), FALSE), < 3600)"
           ],
           "unread": [
             {

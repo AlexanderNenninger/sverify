@@ -29,7 +29,7 @@ from _repo import ROOT, needs_repo
 from sverify.engine import checker_path
 from sverify.ibis_substrait import to_substrait_json
 from sverify.sql import DIALECTS, dialect_of, to_sql
-from sverify.sql.core._base import Dialect
+from sverify.sql.core._base import Dialect, forget_written
 
 #: The `sum_order` behaviours `SumOrder.isFinCode` proves the statement for.
 LEMMA = Path("analysis/Sverify/Analysis/FiniteSum.lean")
@@ -110,10 +110,12 @@ def _switch(on: bool) -> Iterator[None]:
     cls = type(dialect_of("duckdb"))
     was = cls.two_stage_sums
     cls.two_stage_sums = on
+    forget_written()
     try:
         yield
     finally:
         cls.two_stage_sums = was
+        forget_written()
 
 
 def _sql(q: ibis.Table, two: bool, **kw) -> str:

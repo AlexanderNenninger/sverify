@@ -69,7 +69,7 @@ cwd = "float-bounds"
 # search path finds `Sverify.Engines.*` in `core/`'s build, the first one
 # with a `Sverify` directory (#1189).
 [tool.poe.groups.lean.tasks.regen-lowering]
-help = "Search for the DuckDB, Polars and Spark lowerings again and write them to engines/<engine>/Sverify/<Engine>/LoweringOn (a build only checks them); Lean capped at 8 GB, so run it on homelab (homelab-run)"
+help = "Search for the DuckDB, Polars and Spark lowerings again and write them to engines/<engine>/Sverify/<Engine>/LoweringOn (a build only checks them), then run regen-lean-tables; Lean capped at 8 GB, so run it on homelab (homelab-run)"
 shell = """
 lake build Sverify.Engines.LoweringSearch Sverify.DuckDB.LoweringCache Sverify.DuckDB.LoweringLemmas \
   Sverify.DuckDB.LoweringSchemas Sverify.DuckDB.Boxes Sverify.Polars.LoweringSchemas \
@@ -80,11 +80,11 @@ lake build Sverify.Engines.LoweringSearch Sverify.DuckDB.LoweringCache Sverify.D
 """
 
 [tool.poe.groups.lean.tasks.regen-lift]
-help = "Search for the DuckDB and Spark SQL lifts again and write them to engines/duckdb/Sverify/DuckDB/Lift and engines/spark/Sverify/Spark/Lift (a build only checks them); Lean capped at 8 GB, so run it on homelab (homelab-run)"
+help = "Search for the DuckDB and Spark SQL lifts again and write them to engines/duckdb/Sverify/DuckDB/Lift and engines/spark/Sverify/Spark/Lift (a build only checks them), then run regen-lean-tables; Lean capped at 8 GB, so run it on homelab (homelab-run)"
 shell = "lake build Sverify.DuckDB.LiftSearch Sverify.DuckDB.LiftCache Sverify.Spark.LiftSearch && lake lean python/scripts/lean/RegenLift.lean -- -M 8192"
 
 [tool.poe.groups.lean.tasks.regen-lean-tables]
-help = "Build substrait-check and write its tables to python/src/sverify/_lean_tables/ (options, functions, black boxes, issue kinds); CI's `lean` job fails while they are stale"
+help = "Build substrait-check and write its tables to python/src/sverify/_lean_tables/ (options, functions, black boxes, issue kinds, the lowering and lift templates); CI's `lean` job fails while they are stale"
 shell = """
 lake build substrait-check \\
   && SVERIFY_PREBUILT_CHECKER="$PWD/.lake/build/bin/substrait-check" \\
@@ -256,6 +256,10 @@ cwd = "python"
 [tool.poe.groups.python.tasks.check-dbt-replay-crash]
 help = "Whether a dbt replay's output shows a crash, as CI's dbt job checks it: `poe check-dbt-replay-crash replay.txt`"
 cmd = "python python/scripts/ci/dbt_replay_crashed.py"
+
+[tool.poe.groups.python.tasks.ci-base-checker]
+help = "Main's checker for CI's speed comparison, found as the checker job finds it (REPO and GH_TOKEN set): `poe ci-base-checker`"
+cmd = "bash python/scripts/ci/base_checker.sh"
 
 [tool.poe.groups.replay]
 heading = "Replays and fuzzing (CI or homelab)"

@@ -226,7 +226,7 @@ def _replay_expr(backend: Any, expr: Any, original_to_pyarrow: Any) -> dict[str,
         try:
             ours = report.run(con, "duckdb")
         except Exception as e:  # noqa: BLE001 - a run that fails
-            from sverify.errors import PreconditionError, UnsupportedError
+            from sverify.errors import PreconditionError, RouteError, UnsupportedError
 
             if os.environ.get("SVERIFY_IBIS_REPLAY_DEBUG"):
                 import traceback
@@ -234,7 +234,7 @@ def _replay_expr(backend: Any, expr: Any, original_to_pyarrow: Any) -> dict[str,
                 traceback.print_exc()
             if isinstance(e, PreconditionError):
                 return {"outcome": "unproved", "reason": normalize(f"data: {e}")}
-            if isinstance(e, UnsupportedError):
+            if isinstance(e, UnsupportedError | RouteError):
                 # Proved, but no route or writer takes the plan to DuckDB.
                 construct = normalize(f"run: {type(e).__name__}: {e}")
                 return {"outcome": "refused", "construct": construct}
@@ -330,16 +330,21 @@ def _module(test: str) -> str:
 
 
 def ledgers(records: Iterable[dict[str, Any]]) -> dict[str, dict[str, Any]]:
-    """One ledger per module, keeping the stored `issue` of each entry."""
+    """One ledger per module. An entry whose outcome is unchanged keeps its
+    stored `issue` and `design`, where a refusal's own text and
+    `constructs.json` name none (#4828)."""
     result = {}
     for module, results in replay_ledger.by_module(records, _module, classify).items():
         path = LEDGERS / f"{module}.json"
         old = json.loads(path.read_text())["results"] if path.exists() else {}
         for test, r in results.items():
-            if r["outcome"] == "refused":
-                r.update(waits_on(r["construct"]))
-            elif (issue := old.get(test, {}).get("issue")) and old[test]["outcome"] == r["outcome"]:
-                r["issue"] = issue
+            prev = old.get(test, {})
+            kept = (
+                {k: prev[k] for k in ("issue", "design") if k in prev}
+                if prev.get("outcome") == r["outcome"]
+                else {}
+            )
+            r.update((r["outcome"] == "refused" and waits_on(r["construct"])) or kept)
         result[module] = {
             "ibis": IBIS_TAG,
             "source": f"{IBIS_REPO}/tree/{IBIS_TAG}/ibis/backends/tests/{module}.py",
@@ -371,6 +376,7 @@ SUITE = replay_ledger.Suite(
 
 
 def main(argv: list[str] | None = None) -> int:
+    replay_ledger.pin_utc()
     return SUITE.main(argv, (__doc__ or "").splitlines()[0])
 
 

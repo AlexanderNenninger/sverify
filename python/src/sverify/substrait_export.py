@@ -38,7 +38,7 @@ from datetime import timedelta
 from importlib import resources
 from typing import TYPE_CHECKING, Any, Literal
 
-from sverify import _meta
+from sverify import _meta, _reply
 from sverify._plan_read import function_names
 from sverify._unsupported import SverifyError
 from sverify._verdict import contract_facts, contract_request
@@ -1751,7 +1751,7 @@ def _export(report: Report, shims: Shims = "apply") -> tuple[Json, Any]:
             hint="re-run sv.verify",
         )
     for cond, checked in zip(posts, report.ensures, strict=True):
-        entry = condition_cls(text=checked.label, proved=checked.proved)
+        entry = condition_cls(text=checked.label, proved=report._holds(checked))
         if isinstance(cond, TableCondition):
             entry.kind = type(cond).__name__
             entry.entry.struct_value.update(_table_condition_json(cond))
@@ -1792,6 +1792,14 @@ def _export(report: Report, shims: Shims = "apply") -> tuple[Json, Any]:
         # join runs as the engine's own, with no cap on its pairs.
         "asof_max_pairs": None,
         "output": {k: str(v) for k, v in report.output.items()},
+        # What `Report.run` checks on the data before the plan and an exported plan
+        # leaves to its consumer (#5208), in words; the report's JSON holds the plans.
+        "run_checks": {
+            "margin": [
+                {k: chk[k] for k in ("label", "column", "threshold", "conditions")}
+                for chk in report._margin_checks
+            ]
+        },
         # Everything the request held but its plans, so that the recheck asks
         # what verify asked (#3597).
         "checker_contract": contract_facts(report._contract),
@@ -2015,14 +2023,14 @@ def _recheck(data: str | bytes | Mapping[str, Any]) -> Report:
     code, stdout, stderr = run_checker(("--contract",), json.dumps(request))
     if code not in (0, 4):
         raise ValueError(f"substrait-check --contract failed on the import: {stderr.strip()}")
-    out = json.loads(stdout)
+    out = _reply.contract(request, json.loads(stdout))
     rows = iter(out["ensures"])
     keys = iter(out["keys"])
     key_allowed = [False]
 
     def next_key() -> tuple[bool, None]:
         row = next(keys)
-        key_allowed[0] = bool(row.get("allowed"))
+        key_allowed[0] = row.get("allowed") is True
         return row["proved"], None
 
     checked = []
@@ -2030,7 +2038,7 @@ def _recheck(data: str | bytes | Mapping[str, Any]) -> Report:
         if e.get("kind") == "row":
             r = next(rows)
             checked.append(
-                Postcondition(e["text"], r["proved"], r["value"], allowed=bool(r.get("allowed")))
+                Postcondition(e["text"], r["proved"], r["value"], allowed=r.get("allowed") is True)
             )
         else:
             # A key proved on every allowed result proves its condition there
@@ -2254,7 +2262,7 @@ def assumable(
     out: list[Any] = [
         _table_condition(e["entry"])
         for e, c in zip(imp.ensures, report.ensures, strict=True)
-        if e.get("kind") != "row" and c.proved
+        if e.get("kind") != "row" and report._holds(c)
     ]
     transform = _lean_plan(imp.plan)
     root = transform["relations"][0]["root"]
@@ -2277,11 +2285,10 @@ def assumable(
             continue
     if not planned:
         return out
-    code, stdout, _ = run_checker(
-        ("--contract",), json.dumps(_request(imp, [p for _, p in planned], keys=False))
-    )
+    request = _request(imp, [p for _, p in planned], keys=False)
+    code, stdout, _ = run_checker(("--contract",), json.dumps(request))
     if code in (0, 4):
-        rows = json.loads(stdout)["ensures"]
+        rows = _reply.contract(request, json.loads(stdout))["ensures"]
         out += [cond for (cond, _), r in zip(planned, rows, strict=True) if r["proved"]]
     return out
 

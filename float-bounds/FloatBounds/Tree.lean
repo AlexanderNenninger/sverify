@@ -81,6 +81,16 @@ structure StdModel.Grid (M : StdModel) : Prop where
   on_grid : ∀ z, OnGrid (M.fl z)
   rel : ∀ z, OnGrid z → |z| ≤ maxFinite → |M.fl z - z| ≤ u * |z|
 
+/-- What IEEE 754 rounding to nearest does beyond the standard model:
+rounding is monotone. -/
+structure StdModel.Mono (M : StdModel) : Prop where
+  mono : ∀ a b, a ≤ b → M.fl a ≤ M.fl b
+
+/-- What IEEE 754 rounding to nearest does beyond the standard model: no double (`M.fl d = d`) is
+nearer to an exact sum of doubles, a multiple of `2⁻¹⁰⁷⁴`, than the rounded one. -/
+structure StdModel.Nearest (M : StdModel) : Prop where
+  near : ∀ z d, OnGrid z → |z| ≤ maxFinite → M.fl d = d → |M.fl z - z| ≤ |d - z|
+
 theorem OnGrid.add {a b : ℝ} : OnGrid a → OnGrid b → OnGrid (a + b)
   | ⟨m, hm⟩, ⟨n, hn⟩ => ⟨m + n, by rw [hm, hn]; push_cast; ring⟩
 
@@ -448,6 +458,133 @@ theorem StdModel.TreeSum.avg_sign {xs : List ℝ} {s : ℝ} (h : M.TreeSum xs s)
     ((∀ x ∈ xs, 0 ≤ x) → 0 ≤ M.fl (s / n)) ∧ ((∀ x ∈ xs, x ≤ 0) → M.fl (s / n) ≤ 0) :=
   ⟨fun hx => M.nonneg _ (div_nonneg ((h.sign M).1 hx) (Nat.cast_nonneg n)),
     fun hx => M.nonpos _ (div_nonpos_of_nonpos_of_nonneg ((h.sign M).2 hx) (Nat.cast_nonneg n))⟩
+
+/-- A sequential sum from `s ≥ m` of values `≥ m ≥ 0` stays `≥ m`, for a double `m`. -/
+theorem StdModel.le_sumFrom (hmo : M.Mono) {m : ℝ} (hm : M.fl m = m) (h0 : 0 ≤ m) {ws : List ℝ} :
+    ∀ {s : ℝ}, m ≤ s → (∀ w ∈ ws, m ≤ w) → m ≤ ws.foldl (fun a b => M.fl (a + b)) s := by
+  induction ws with
+  | nil => intro s hs _; exact hs
+  | cons w ws ih =>
+    intro s hs hw
+    refine ih ?_ fun y hy => hw y (by simp [hy])
+    have := hw w (by simp)
+    calc m = M.fl m := hm.symm
+      _ ≤ M.fl (s + w) := hmo.mono _ _ (by linarith)
+
+/-- `le_sumFrom` below `0`. -/
+theorem StdModel.sumFrom_le (hmo : M.Mono) {m : ℝ} (hm : M.fl m = m) (h0 : m ≤ 0) {ws : List ℝ} :
+    ∀ {s : ℝ}, s ≤ m → (∀ w ∈ ws, w ≤ m) → ws.foldl (fun a b => M.fl (a + b)) s ≤ m := by
+  induction ws with
+  | nil => intro s hs _; exact hs
+  | cons w ws ih =>
+    intro s hs hw
+    refine ih ?_ fun y hy => hw y (by simp [hy])
+    have := hw w (by simp)
+    calc M.fl (s + w) ≤ M.fl m := hmo.mono _ _ (by linarith)
+      _ = m := hm
+
+/-- **A tree sum is at least its smallest value** (#5205): in every order `TreeSum.sign`
+covers, a sum of one or more values that are all at least a double `m ≥ 0` is at least `m`,
+and one of values at most a double `m ≤ 0` is at most `m`. Rounding is monotone and keeps
+`m`, so a rounded sum of two values `≥ m ≥ 0` is `≥ m`. -/
+theorem StdModel.TreeSum.bound (hmo : M.Mono) {m : ℝ} (hm : M.fl m = m) {xs : List ℝ} {s : ℝ}
+    (h : M.TreeSum xs s) : xs ≠ [] →
+      (0 ≤ m → (∀ x ∈ xs, m ≤ x) → m ≤ s) ∧ (m ≤ 0 → (∀ x ∈ xs, x ≤ m) → s ≤ m) := by
+  induction h with
+  | @seq xs ws hp =>
+    intro hne
+    cases ws with
+    | nil => exact absurd hp.nil_eq.symm hne
+    | cons w ws =>
+      refine ⟨fun h0 hx => M.le_sumFrom hmo hm h0 (s := M.fl (0 + w)) ?_
+          fun y hy => hx y (hp.subset (by simp [hy])),
+        fun h0 hx => M.sumFrom_le hmo hm h0 (s := M.fl (0 + w)) ?_
+          fun y hy => hx y (hp.subset (by simp [hy]))⟩
+      · calc m = M.fl m := hm.symm
+          _ ≤ M.fl (0 + w) := hmo.mono _ _ (by have := hx w (hp.subset (by simp)); linarith)
+      · calc M.fl (0 + w) ≤ M.fl m := hmo.mono _ _ (by have := hx w (hp.subset (by simp)); linarith)
+          _ = m := hm
+  | @split zs xs ys a b hp hta htb iha ihb =>
+    intro hne
+    have hxs : ∀ y ∈ xs, y ∈ zs := fun y hy => hp.symm.subset (by simp [hy])
+    have hys : ∀ y ∈ ys, y ∈ zs := fun y hy => hp.symm.subset (by simp [hy])
+    -- A part without values is `0`; one of the two has some.
+    have hor : xs ≠ [] ∨ ys ≠ [] := by
+      by_contra hc
+      push Not at hc
+      rw [hc.1, hc.2] at hp
+      exact hne (by simpa using hp)
+    constructor
+    · intro h0 hx
+      have ha : 0 ≤ a := (hta.sign M).1 fun y hy => h0.trans (hx y (hxs y hy))
+      have hb : 0 ≤ b := (htb.sign M).1 fun y hy => h0.trans (hx y (hys y hy))
+      have : m ≤ a + b := by
+        rcases hor with h | h
+        · have := (iha h).1 h0 fun y hy => hx y (hxs y hy); linarith
+        · have := (ihb h).1 h0 fun y hy => hx y (hys y hy); linarith
+      calc m = M.fl m := hm.symm
+        _ ≤ M.fl (a + b) := hmo.mono _ _ this
+    · intro h0 hx
+      have ha : a ≤ 0 := (hta.sign M).2 fun y hy => (hx y (hxs y hy)).trans h0
+      have hb : b ≤ 0 := (htb.sign M).2 fun y hy => (hx y (hys y hy)).trans h0
+      have : a + b ≤ m := by
+        rcases hor with h | h
+        · have := (iha h).2 h0 fun y hy => hx y (hxs y hy); linarith
+        · have := (ihb h).2 h0 fun y hy => hx y (hys y hy); linarith
+      calc M.fl (a + b) ≤ M.fl m := hmo.mono _ _ this
+        _ = m := hm
+  | const k x =>
+    intro hne
+    have hk : k ≠ 0 := by rintro rfl; exact hne rfl
+    have hk1 : (1 : ℝ) ≤ k := by exact_mod_cast Nat.one_le_iff_ne_zero.mpr hk
+    have hmem : x ∈ List.replicate k x := List.mem_replicate.mpr ⟨hk, rfl⟩
+    refine ⟨fun h0 hx => ?_, fun h0 hx => ?_⟩
+    · have := hx x hmem
+      calc m = M.fl m := hm.symm
+        _ ≤ M.fl (k * x) := hmo.mono _ _ (by nlinarith)
+    · have := hx x hmem
+      calc M.fl (k * x) ≤ M.fl m := hmo.mono _ _ (by nlinarith)
+        _ = m := hm
+
+/-- A value at least the least normal double doesn't round to `0`. -/
+theorem StdModel.fl_away {q : ℝ} (h : tiny ≤ q) (h1 : q ≤ 1) : 0 < M.fl q ∧ M.fl (-q) < 0 := by
+  obtain ⟨hu, hu1, ht, -, hmax⟩ := fpFacts
+  have hq : 0 < q := ht.trans_le h
+  have hm : |q| ≤ maxFinite := by
+    rw [abs_of_pos hq]; exact h1.trans ((one_le_pow₀ (by norm_num)).trans hmax)
+  have hle : u * (|q| + tiny) ≤ 1 / 4 * (q + q) := by
+    rw [abs_of_pos hq]
+    exact mul_le_mul (hu1.trans (by norm_num)) (by linarith) (by linarith) (by norm_num)
+  have e1 := (abs_le.mp (M.err q hm)).1
+  have e2 := (abs_le.mp (M.err (-q) (by rwa [abs_neg]))).2
+  rw [abs_neg] at e2
+  constructor <;> linarith
+
+/-- **An average of values away from `0` is not `0`** (#5205): `fl(s / n)`, with `s` a tree
+sum of `1 ≤ n ≤ 2⁶⁴` values that are all at least a double `m ≥ 2⁻⁹⁰⁰`, is above `0`, and
+below `0` for values at most `m ≤ -2⁻⁹⁰⁰`: the quotient can't underflow. -/
+theorem StdModel.TreeSum.avg_away (hmo : M.Mono) {m : ℝ} (hm : M.fl m = m) {xs : List ℝ} {s : ℝ}
+    (h : M.TreeSum xs s) (hne : xs ≠ []) {n : ℕ} (h1 : 1 ≤ n) (hn : n ≤ 2 ^ 64) :
+    ((2 : ℝ)⁻¹ ^ 900 ≤ m → (∀ x ∈ xs, m ≤ x) → 0 < M.fl (s / n)) ∧
+      (m ≤ -(2 : ℝ)⁻¹ ^ 900 → (∀ x ∈ xs, x ≤ m) → M.fl (s / n) < 0) := by
+  have hn0 : (0 : ℝ) < n := by exact_mod_cast h1
+  have hn' : (n : ℝ) ≤ 2 ^ 64 := by exact_mod_cast hn
+  have hp : (0 : ℝ) < (2 : ℝ)⁻¹ ^ 900 := by positivity
+  -- `q = 2⁻⁹⁶⁴`, the least the quotient may be.
+  obtain ⟨q, hq0, hqt, hq1, hqn⟩ :
+      ∃ q : ℝ, 0 < q ∧ tiny ≤ q ∧ q ≤ 1 ∧ q * n ≤ (2 : ℝ)⁻¹ ^ 900 := by
+    refine ⟨(2 : ℝ)⁻¹ ^ (900 + 64), by positivity, ?_, pow_le_one₀ (by norm_num) (by norm_num), ?_⟩
+    · unfold tiny; exact pow_le_pow_of_le_one (by norm_num) (by norm_num) (by norm_num)
+    · calc (2 : ℝ)⁻¹ ^ (900 + 64) * n ≤ (2 : ℝ)⁻¹ ^ (900 + 64) * 2 ^ 64 := by gcongr
+        _ = (2 : ℝ)⁻¹ ^ 900 := by
+          rw [pow_add, mul_assoc, ← mul_pow, inv_mul_cancel₀ two_ne_zero, one_pow, mul_one]
+  generalize (2 : ℝ)⁻¹ ^ 900 = p at *
+  obtain ⟨f1, f2⟩ := M.fl_away hqt hq1
+  refine ⟨fun h2 hx => f1.trans_le (hmo.mono _ _ ?_), fun h2 hx => (hmo.mono _ _ ?_).trans_lt f2⟩
+  · have := (h.bound M hmo hm hne).1 (hp.le.trans h2) hx
+    rw [le_div_iff₀ hn0]; linarith
+  · have := (h.bound M hmo hm hne).2 (by linarith) hx
+    rw [div_le_iff₀ hn0]; linarith
 
 end FloatBounds
 

@@ -29,6 +29,7 @@
   "description": [
     "Welford's online update: `mean_differential = (x - mean) / count`, `new_mean = mean + mean_differential`, `dsquared += (x - new_mean) * (x - mean)`. Partial states merge by Chan et al.: `delta = s.mean - t.mean`, `mean = fma(n_s / n, delta, t.mean)`, `M2 = M2_s + M2_t + delta * delta * n_s * n_t / n`.",
     "No values is NULL; the sample variance of one value is NULL; the population variance of one value is 0. No clamp and no finiteness check: 1.5.6 raised `OutOfRange` (\"VARSAMP is out of range!\") on non-finite values, 2.0 gives NaN (duckdb-nonfinite-aggregates).",
+    "The update's product is a statement of its own (`dsquared_increment`), and the probed wheels of 2.0.0 and 2.0.1 round it before the sum: over 300 random groups `VAR_POP` agrees bit for bit with that form in all, and with the fused form in 187 (`engines/duckdb/probes/covariance_update_is_fused.py`).",
     "The docs are silent on the algorithm and on one value: a docs gap.",
     "Probed (`sverify_dev.probe_statistics`): of {4, 7, 13, 16} shifted by 0, 1e6, 1e8, 1e9 and 1e12, `VAR_SAMP` is 30 and `VAR_POP` 22.5 at every shift, as Welford's update keeps them; the textbook formula gives 29.33 at 1e8 and 0 at 1e9. Values whose textbook variance in doubles is negative give 0.0: Welford's terms `(x - new_mean) * (x - mean)` are products of two numbers of one sign, so the sum is never negative and no clamp is needed.",
     "Of [1e308, 1e308] `var_samp`, `var_pop`, `stddev_*`, `covar_*` are 0.0 (the exact value); `corr` is NaN.",

@@ -1,0 +1,120 @@
+"""The guard over SQLGlot's arguments (`sverify.sql_lift.arguments`): the lift reads
+each argument of a node it accepts, or refuses the query. A clause that hangs on a
+node where nothing looks was lost, and the plan proved (#5329, #5376)."""
+
+from __future__ import annotations
+
+import json
+import sys
+
+import pyarrow as pa
+import pytest
+import sqlglot.expressions as sge
+
+from _repo import ROOT, needs_repo
+from _sql_lift import SCHEMAS
+from sverify.plan_json import Unsupported as Refused
+from sverify.sql_lift.arguments import ARGUMENTS, unread_argument
+from sverify_dev.lift import check
+from sverify_duckdb.sql import lift_duckdb as lift
+
+
+def test_every_node_type_the_lift_has_a_rule_for_is_listed() -> None:
+    """A type with a rule and no entry would lose its arguments unseen."""
+    import sverify.sql_lift  # noqa: F401 - its modules register the rules
+
+    ruled = {
+        node.__name__
+        for name, module in list(sys.modules.items())
+        if name.startswith("sverify.sql_lift")
+        for table in vars(module).values()
+        if isinstance(table, dict)
+        for node in table
+        if isinstance(node, type) and issubclass(node, sge.Expr)
+    }
+    assert len(ruled) > 100
+    assert ruled <= ARGUMENTS.keys()
+
+
+@pytest.mark.parametrize("name", sorted(ARGUMENTS))
+def test_an_argument_that_is_not_listed_is_refused(name: str) -> None:
+    """Each argument SQLGlot declares is on the list or refused where it is set;
+    the list names none that SQLGlot doesn't know."""
+    node = getattr(sge, name)
+    assert ARGUMENTS[name] <= set(node.arg_types)
+    for argument in [*node.arg_types, "from_a_later_sqlglot"]:
+        found = unread_argument(node(**{argument: sge.Literal.number(1)}))
+        assert found == (None if argument in ARGUMENTS[name] else argument)
+
+
+@pytest.mark.parametrize(
+    ("query", "says"),
+    [
+        # #5376, #5377: each was proved with other rows than DuckDB's.
+        ("SELECT count(*) AS n FROM (VALUES (1, 2)) v(a, b) PIVOT (sum(b) FOR a IN (1))", "PIVOT"),
+        (
+            "SELECT count(*) AS n FROM (VALUES (1, 2)) v(a, b) UNPIVOT (x FOR k IN (a, b))",
+            "UNPIVOT",
+        ),
+        ("SELECT max(CAST(name AS ENUM('b', 'a'))) AS r FROM customers", "a cast to an ENUM"),
+        ("SELECT id FROM orders ORDER BY name::ENUM('b', 'a') LIMIT 1", "a cast to an ENUM"),
+        # #5362: these ended in an AssertionError.
+        ("SELECT count(*) AS n FROM (PIVOT orders ON id USING sum(qty)) x", "PIVOT in parentheses"),
+        ("SELECT count(*) AS n FROM (SUMMARIZE orders) x", "SUMMARIZE in parentheses"),
+        ("SELECT count(*) AS n FROM (DESCRIBE orders) x", "DESCRIBE in parentheses"),
+        # DuckDB rejects these; the lift read past the argument.
+        ("SELECT string_agg(name, ',', 'z') AS r FROM customers", "ON OVERFLOW"),
+        ("SELECT ceil(price, 1) AS r FROM orders", "DECIMALS"),
+        ("SELECT rank(id) OVER (ORDER BY id) AS r FROM orders", "ranking function"),
+        # A join on FROM's own subquery, which the message about parentheses didn't fit.
+        ("FROM (SELECT id FROM orders) o JOIN customers c ON true", "starts with FROM"),
+        # A constant after VALUES and TABLE too (#5336).
+        ("WITH q AS (VALUES (1), (2) ORDER BY +1 DESC LIMIT 1) SELECT * FROM q", "the plus"),
+        ("SELECT * FROM (TABLE orders ORDER BY +2 LIMIT 1) r", "the plus"),
+    ],
+)
+def test_what_the_guard_found_is_refused(query: str, says: str) -> None:
+    with pytest.raises(Refused, match=says):
+        lift(query, SCHEMAS)
+
+
+def test_a_list_of_one_scalar_subquery_is_read() -> None:
+    """SQLGlot flags it, to tell it from `ARRAY(SELECT …)`, the list of every row."""
+    result = check("SELECT [(SELECT a FROM u ORDER BY d LIMIT 1)] AS r", FORMS)
+    assert result.ok, result.detail
+    with pytest.raises(Refused):
+        lift("SELECT ARRAY(SELECT id FROM orders) AS r", SCHEMAS)
+
+
+#: L3's tables: a tie, a NULL in each column and no order.
+FORMS = {
+    "t": pa.table(
+        {
+            "a": pa.array([1, 2, 2, 3, None, 5], pa.int32()),
+            "b": ["x", "y", "x", None, "z", "y"],
+            "c": pa.array([10, 20, 30, 40, 50, None], pa.int64()),
+        }
+    ),
+    "u": pa.table(
+        {
+            "a": pa.array([2, 3, 3, 7, None], pa.int32()),
+            "d": pa.array([5, 1, 4, 2, 9], pa.int64()),
+            "e": ["y", "x", "q", None, "z"],
+        }
+    ),
+}
+
+
+def _forms() -> list[tuple[str, str]]:
+    path = ROOT / "python/tests/sql_lift_forms.json"
+    pinned = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    return [(outcome, query) for outcome, queries in pinned.items() for query in queries]
+
+
+@needs_repo
+@pytest.mark.parametrize(("outcome", "query"), _forms())
+def test_a_form_of_the_random_search_keeps_its_outcome(outcome: str, query: str) -> None:
+    """Forms a random search and its neighbours turned up while clauses were lost:
+    DuckDB's rows (`same`), or refused. One that changes either way is looked at."""
+    result = check(query, FORMS)
+    assert result.stage == {"same": "agree", "refused": "lift"}[outcome], result.detail

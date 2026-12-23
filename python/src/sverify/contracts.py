@@ -82,7 +82,7 @@ from collections.abc import Callable, Collection, Container, Iterable, Iterator,
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
-from typing import TYPE_CHECKING, Any, Literal, get_args
+from typing import TYPE_CHECKING, Any, Literal, cast, get_args
 
 import ibis
 import ibis.expr.datatypes as dt
@@ -90,7 +90,7 @@ import ibis.expr.operations as ops
 import ibis.expr.types as ir
 from ibis.common.deferred import Deferred
 
-from sverify import _context, _engines, _hooks, _pipe, _stages
+from sverify import _context, _engines, _hooks, _pipe, _reply, _stages
 from sverify import observation as _observation
 from sverify._checker import INF_MAG, MAX_MAG, NAN_MAG, NEG_ZERO, decode_double  # noqa: F401
 from sverify._hooks import COLLECTING, Collected
@@ -137,9 +137,10 @@ from sverify.engine import (
     checker_failed,
     plan_and_differences,
     run_checker,
+    tables_read_of,
 )
 from sverify.plan_json import NATIVE_VERDICT
-from sverify.profiles import SQL_DIALECT
+from sverify.profiles import SQL_DIALECT, _column_type, _dialect_tables, input_schema
 from sverify.proposers import (
     _EPOCH,
     INFER,
@@ -546,7 +547,11 @@ def _declared_text(columns: Sequence[str], conds: Sequence[Condition]) -> dict[s
             continue  # every text condition is one regular-expression search
         for col in columns:
             for fact in get_args(TextFact):
-                if shown == _squeeze(_text_condition(col, fact).text):
+                text = _text_condition(col, fact).text
+                # The suggestion lets NULL pass; a copy without that stays a fact
+                # (it only rejects more rows).
+                bare = text.split(".isnull() | ", 1)[-1]
+                if shown in (_squeeze(text), _squeeze(bare)):
                     found.setdefault(str(list(columns).index(col)), set()).add(fact)
     out: dict[str, list[str]] = {}
     for pos, facts in found.items():
@@ -801,6 +806,7 @@ def verify(
     requires: Mapping[Any, Sequence[Condition]] | Sequence[Condition] | None = None,
     ensures: Sequence[Condition] = (),
     tables: Mapping[str, Any] | None = None,
+    dialect: str = SQL_DIALECT,
     counterexamples: int | None = None,
     params: Mapping[ir.Scalar, Any] | None = None,
     semantics: Semantics | None = None,
@@ -820,7 +826,8 @@ def verify(
     Ibis backends disagree (`%` on Polars, `-0.0 == 0.0` on some backends, …),
     no backend's `execute` is guaranteed to match. `sverify.engines.run`
     runs the verified plan with that meaning (or fails) on DuckDB and
-    Polars. A SQL string, and a SQL condition, is DuckDB's SQL, lifted by
+    Polars. A SQL string is SQL in `dialect`, DuckDB's by default, and a SQL
+    condition is DuckDB's SQL whatever the dialect. Both are lifted by
     `sverify.sql_lift` with `semantics`: the portable semantics by default,
     or what DuckDB computes with `semantics="duckdb"`. The report says
     which (`Report.semantics`).
@@ -831,6 +838,10 @@ def verify(
 
     Unlike `transform`, `verify` checks nothing on data and raises nothing
     when a postcondition is unproved: it returns the report.
+
+    To get the rows that were proved, run the report (`Report.run`), not the
+    expression: Ibis on DuckDB rounds a `Decimal` with more than three decimals,
+    so its own `execute` can give rows that break a postcondition (#5149).
 
     Args:
         query: The transformation, as an Ibis table expression, a SQL
@@ -850,9 +861,16 @@ def verify(
         tables: Input schemas by table name, as Ibis schemas, anything
             `ibis.schema` accepts, Ibis tables, or mappings of column names
             to type names (`{"id": "BIGINT", "name": "VARCHAR NOT NULL"}`),
-            read as DuckDB's for a SQL query, so `"INT8"` is BIGINT and
-            `"FLOAT"` is REAL (`input_schema`). Needed for SQL transforms; an Ibis
-            expression's own tables are found from it.
+            read as `dialect` names them for a SQL query, so in DuckDB's
+            `"INT8"` is BIGINT and `"FLOAT"` is REAL. Needed for SQL
+            transforms; an Ibis expression's own tables are found from it.
+        dialect: The dialect of a SQL query, and of the type names in its
+            `tables`, as `sverify.sql(dialect=)` takes it: `"duckdb"` (the
+            default), or `"spark"` with sverify-spark. The report is
+            the one `sv.sql(query, dialect=..., tables=...)` gives over those
+            tables. A SQL condition in `requires` or `ensures` stays
+            DuckDB's SQL: it states a fact about data, and means the same
+            beside any query.
         counterexamples: How many small inputs to try per unproved
             postcondition when searching for one that breaks it; 0 skips the
             search. Default: the `SVERIFY_COUNTEREXAMPLES` environment
@@ -901,7 +919,10 @@ def verify(
         runtime errors, and what is known about each output column.
 
     Raises:
-        ValueError: `requires` names an unknown table, `unique` or
+        TypeError: `dialect` is given with an Ibis expression or a `Query`,
+            or `params` with a SQL query.
+        ValueError: `dialect` is not one an installed package reads,
+            `requires` names an unknown table, `unique` or
             `references` names an unknown column or table, a parameter's
             condition is refused (`_context.stated`), a condition on a table
             or a postcondition reads an unbound parameter, or the checker
@@ -939,20 +960,32 @@ def verify(
     """
     # A `Query` exists only once `sverify.openlineage` is imported.
     lineage = sys.modules.get("sverify.openlineage")
+    if dialect != SQL_DIALECT and not isinstance(query, str):
+        raise TypeError("dialect is a SQL string's; an Ibis expression and a Query bring their own")
     if lineage is not None and isinstance(query, lineage.Query):
         # Its inputs' schema facets are the tables.
         if tables is not None:
             raise TypeError("a Query brings its own tables from the events; give no tables=")
-        query, tables = query._for_verify(semantics)
+        query, dialect, tables = query._for_verify()
     transform = query
+    if isinstance(transform, str):
+        if params:
+            raise TypeError("params bind the ibis.param values of an Ibis expression, not SQL")
+        tables = _dialect_tables(
+            dialect, tables or {}, lambda column, t: _column_type(column, t, dialect)
+        )
+        if dialect != SQL_DIALECT:
+            # Only the tables the query reads are its inputs, so a column of
+            # another one refuses nothing.
+            given = tables_read_of(transform, tables, dialect)
+            under = _sql_semantics(dialect, semantics or "portable")
+            transform = _sql_over(transform, given, dialect, under)
     on_inferred = _checked_on_inferred(on_inferred)
     # A parameter is an input too: `requires` may key its conditions by
     # it (ruling 434, C1), and they become the context's.
     requires, by_param = _context.keyed(requires)
     bound: list[str] = []
     if params:
-        if isinstance(transform, str):
-            raise TypeError("params bind the ibis.param values of an Ibis expression, not SQL")
         # The report states the values the proof rests on: those the query or
         # a parameter's condition reads (#4502 Z26).
         reads = set(_context._parameters_in([transform, *by_param.values()]))
@@ -1019,67 +1052,52 @@ def verify(
     return report
 
 
-def input_schema(s: Any, dialect: str | None = None) -> ibis.Schema:
-    """An input of `verify(tables=...)` as an Ibis schema: an Ibis table or
-    schema, or a mapping of column names to types, each an Ibis type or a
-    type name.
+def _sql_over(
+    query: str, tables: Mapping[str, ir.Table], dialect: str, semantics: Semantics
+) -> ir.Table:
+    """`query` in `dialect` over `tables` as an Ibis table: the lift of
+    `sverify.sql(tables=)`, once its arguments are checked. The caller has
+    the checker read the plan."""
+    from sverify.ibis_substrait import SQLModel, sql_model_schema
 
-    With a `dialect` (`verify` passes DuckDB's for a SQL query), a type name
-    the dialect names is read as the dialect names it (`"INT8"` is DuckDB's
-    BIGINT, `"FLOAT"` its 4-byte REAL), with a `NOT NULL` suffix or Ibis's
-    `!` prefix; any other name is Ibis's (`"float64"`, `"!string"`). Without
-    one, Ibis's names come first, then DuckDB's (`"HUGEINT"`), as `CREATE
-    TABLE` and `DESCRIBE` write them."""
-    if isinstance(s, ir.Table):
-        return s.schema()
-    if isinstance(s, ibis.Schema) or not isinstance(s, Mapping):
-        return ibis.schema(s)
-    types = None if dialect is None else _dialect_types(dialect)
-    return ibis.schema({c: _column_type(c, t, types) for c, t in s.items()})
+    schema = sql_model_schema(query, {n: t.schema() for n, t in tables.items()}, semantics, dialect)
+    inputs: Any = tuple(t.op() for t in tables.values())
+    return SQLModel(query, inputs, tuple(tables), schema, dialect, semantics).to_expr()
 
 
-def _dialect_types(dialect: str) -> Any:
-    """The type mapper of `dialect`'s SQL front-end (`SQLFrontEnd.types`)."""
-    from sverify.profiles import sql_front_end
+def _sql_semantics(dialect: str, semantics: str) -> Semantics:
+    """`semantics`, checked, with `dialect`."""
+    from sverify import profiles
+    from sverify._unsupported import PluginConflictError
 
-    return sql_front_end(dialect)[1].types
-
-
-def dialect_type(t: str, types: Any) -> dt.DataType | None:
-    """The type name `t`, with an optional `NOT NULL` suffix, as the type
-    mapper `types` reads it, or None where it names no type."""
-    m = re.fullmatch(r"(.*?)\s+NOT\s+NULL", t.strip(), re.IGNORECASE)
     try:
-        dtype = types.from_string(m[1] if m else t.strip(), nullable=not m)
-    except Exception:  # noqa: BLE001 - SQLGlot and Ibis raise several kinds
-        return None
-    return None if dtype.is_unknown() else dtype
+        plugin, _ = profiles.sql_front_end(dialect)
+    except PluginConflictError:
+        raise  # its own type and code, which callers catch (#4271)
+    except ValueError as e:
+        raise ValueError(f"sverify.sql: {e}") from None
+    # The dialect's own engine's semantics, where the checker has its profile
+    # (`ProfilePlugin.profile`; DuckDB's through its lift), and the portable one.
+    known = sorted(s for s in semantics_names() if s in profiles.dialect_semantics(plugin))
+    if semantics not in known:
+        # An engine's semantics whose extra is missing names the extra (ruling 405).
+        if (missing := profiles.not_installed(semantics)) is not None:
+            raise missing
+        extra = ""
+        if semantics == "reference":
+            from sverify.report_json import RENAMED
 
-
-def _column_type(col: str, t: Any, types: Any = None) -> Any:
-    """`t` as an Ibis type: the dialect's names first where `types` is a
-    dialect's mapper, else Ibis's names first, then DuckDB's."""
-    if not isinstance(t, str):
-        return t
-    if types is not None:
-        bare = t.strip()
-        nonnull = bare.startswith("!")
-        dtype = dialect_type(bare[1:] if nonnull else bare, types)
-        if dtype is not None:
-            return dtype.copy(nullable=False) if nonnull else dtype
-    try:
-        return ibis.dtype(t)
-    except Exception:  # noqa: BLE001 - Ibis raises several kinds
-        pass
-    from ibis.backends.sql.datatypes import DuckDBType
-
-    dtype = dialect_type(t, DuckDBType) if types is None else None
-    if dtype is None:
+            extra = f" ({RENAMED})"
+        elif semantics == plugin.engine:
+            extra = (
+                f"; {plugin.engine}'s package brings no checker profile for it, "
+                "so a plan cannot be verified under it"
+            )
         raise ValueError(
-            f"tables: column {col!r} has type {t!r}, "
-            "which is neither an Ibis type nor one of DuckDB's"
+            f"sverify.sql: semantics must be {' or '.join(map(repr, known))}, "
+            f"not {semantics!r}{extra}"
         )
-    return dtype
+    return cast(Semantics, semantics)
 
 
 def infer_bounds(
@@ -1674,29 +1692,6 @@ def _confirm_suggestions(
     )
 
 
-def _output_types(transform: Transform, schemas: Mapping[str, ibis.Schema]) -> list[Any] | None:
-    """The types of a transformation's columns, to print a counterexample's
-    dates and timestamps as such (`Rel.eval` counts them in days and
-    microseconds); None where they cannot be had, which only plainer prints."""
-    try:
-        if not isinstance(transform, str):
-            return list(transform.schema().values())
-        import duckdb  # DuckDB's own types for the SQL, where it is installed
-
-        db = duckdb.connect()
-        for name, schema in schemas.items():
-            db.register(name, schema.to_pyarrow().empty_table())
-        kinds = [row[1].upper() for row in db.execute(f"DESCRIBE {transform}").fetchall()]
-        return [
-            ibis.dtype(
-                "date" if k == "DATE" else "timestamp" if k.startswith("TIMESTAMP") else "string"
-            )
-            for k in kinds
-        ]
-    except Exception:  # noqa: BLE001 - the types only improve the printing
-        return None
-
-
 def _as_arrow_gives(schemas: Mapping[str, ibis.Schema]) -> dict[str, ibis.Schema]:
     """The input schemas as a table made from them reads back: through Arrow
     (a `timestamp` is `timestamp(6)`), as DuckDB gave them before `verify`
@@ -1722,7 +1717,7 @@ def _mentioned_names(
     if own is None:
         return {EVERYTHING}
     if isinstance(transform, str):
-        schemas = {t: input_schema(s, SQL_DIALECT) for t, s in (tables or {}).items()}
+        schemas = {t: input_schema(s) for t, s in (tables or {}).items()}
         output: dict[str, Any] = {}
     else:
         schemas, output = leaf_tables(transform), dict(transform.schema().items())
@@ -1771,9 +1766,7 @@ def _prove_once(
             f"semantics={semantics!r} checks Ibis transformations; "
             "SQL is DuckDB's, so its semantics is 'duckdb' or 'portable'"
         )
-    # A SQL query's type names are its dialect's, DuckDB's (#3144).
-    sql_names = SQL_DIALECT if isinstance(transform, str) else None
-    schemas = {name: input_schema(s, sql_names) for name, s in (tables or {}).items()}
+    schemas = {name: input_schema(s) for name, s in (tables or {}).items()}
     if not isinstance(transform, str):
         leaves = leaf_tables(transform)
         # The plan reads a leaf with its own schema, and the conditions name
@@ -2000,7 +1993,7 @@ def _prove_once(
     # lie below it.
     from sverify.routes import Printed
 
-    out = json.loads(stdout, parse_float=Printed)
+    out = _reply.contract(contract, json.loads(stdout, parse_float=Printed))
     # The checker labels its verdict with the profile it was checked under: the
     # reference's, or Substrait's (`underProfile`); an engine's own verdict
     # comes as `meaning`, under its name. Compared on receipt under every
@@ -2047,12 +2040,6 @@ def _prove_once(
     # what is searched: for `later`, where this proof searches none.
     missed: list[tuple[int, dict | Sequence[int]]] = []
 
-    @functools.cache
-    def output_types() -> list[Any] | None:
-        # Read on the first search only: a proof that searches none never
-        # pays for them (for SQL, DuckDB's `DESCRIBE`, #3588).
-        return _output_types(transform, schemas)
-
     def find(target: dict | Sequence[int], budget: int = counterexamples) -> Counterexample | None:
         if not budget:
             missed.append((len(checked), target))
@@ -2069,7 +2056,8 @@ def _prove_once(
                         "ensures": target,
                         "budget": budget,
                         "references": foreign_keys,
-                        "output_types": output_types(),
+                        # To print a date as one: `Rel.eval` counts days.
+                        "output_types": list(result.values()),
                         "rows": min_rows,
                         "limits": limits,
                         "shown": _context.column_types(schemas),
@@ -2086,7 +2074,7 @@ def _prove_once(
         row = next(key_results)
         ok = row["proved"]
         key_open[:] = row.get("profile_open") or []
-        key_allowed[0] = bool(row.get("allowed"))
+        key_allowed[0] = row.get("allowed") is True
         key_why[:] = [row["profile_why"]] if row.get("profile_why") else []
         cols = next(key_iter)
         return ok, None if ok or key_open else find(cols)
@@ -2111,7 +2099,7 @@ def _prove_once(
             e = next(rows)
             p = next(ens_iter)
             rb = next(robust, None) or {}
-            holds_on_engines = bool(rb.get("robust")) if isinstance(rb, dict) else bool(rb)
+            holds_on_engines = _reply.is_yes(rb, "robust") or rb is True
             proved_on = tuple(rb.get("proved_on") or ()) if isinstance(rb, dict) else ()
             ties = bool(e.get("ties"))
             # It depends on how ties are ordered, which the search, on
@@ -2136,7 +2124,7 @@ def _prove_once(
                     needs=needs,
                     ties=ties,
                     depends=None if depends is None else tuple(depends),
-                    allowed=bool(e.get("allowed")),
+                    allowed=e.get("allowed") is True,
                     robust=holds_on_engines,
                     robust_on=proved_on,
                     _checker_ignores=None if (ig := e.get("ignores")) is None else tuple(ig),
@@ -3151,7 +3139,7 @@ def _prove_from(
                 break
             # `report.ensures` is in the order of `conds`, one each.
             if len(report.ensures) == len(conds):
-                proved = tuple(c.proved for c in report.ensures)
+                proved = tuple(report._holds(c) for c in report.ensures)
             break
         if not memo:
             return proved
@@ -3370,6 +3358,14 @@ class Provenance:
     """The placeholders of `body` whose input is a table: by placeholder, the
     table's name. The report reads the placeholder; an incremental view reads
     the table (`IncrementalView.assumed`)."""
+    doubles_before: bool = False
+    """A step before this one, contracted or a plain function, may compute a
+    double in the same expression (`_computes_doubles`). The report takes its
+    columns for exact ones, as a table's are. Not the expression, which would
+    keep the registry's entry of a step that returns its input (#4352)."""
+    rounded_before: bool = False
+    """The same of a double other than an aggregate's value, which the store
+    may keep exactly."""
     upstream: tuple[Provenance, ...] = ()
     """The provenances of the contracted inputs computed in the same
     expression (not tables): an incremental view checks their reports too
@@ -3404,6 +3400,16 @@ def _register(op: Node, prov: Provenance) -> None:
 def provenance(table: ir.Table) -> Provenance | None:
     """The contract behind `table`, if a contracted transformation returned it."""
     return _lookup(table.op())
+
+
+def _fused(prov: Provenance) -> list[Provenance]:
+    """`prov` and every contract its expression computes from, transitively
+    (`Provenance.upstream`). A result read from a table (a stored node, a
+    view) is data, whatever chose it."""
+    chain = [prov]
+    for p in chain:
+        chain += [u for u in p.upstream if all(u is not c for c in chain)]
+    return chain
 
 
 def _is_base(op: Node) -> bool:
@@ -3458,6 +3464,9 @@ class _Abstraction:
     policies: Policies = field(default_factory=dict)
     schema: ibis.Schema | None = None
     """The input's schema for its placeholder, where `_link` proved it."""
+    replaced: tuple[Node, ...] = ()
+    """The operations replaced by placeholder tables, also one that `body`
+    doesn't seem to read: a step in SQL may."""
 
 
 def _as_proved(schema: ibis.Schema, output: Mapping[str, Any]) -> ibis.Schema:
@@ -3509,7 +3518,7 @@ def _abstract(
     root = expr.op()
     body: ir.Table = (mapping[root] if root in mapping else root.replace(mapping)).to_expr()  # type: ignore[attr-defined]
     used = set(leaf_tables(body))
-    out = _Abstraction(body, {}, {}, [])
+    out = _Abstraction(body, {}, {}, [], replaced=tuple(placeholders))
     for op, (name, conds) in placeholders.items():
         if name in used and conds:
             _merge(out.assumptions, {name: conds})
@@ -3542,7 +3551,8 @@ class ViewContract:
     """The profile the transformation was verified under (`Report.semantics`)."""
     deterministic: bool = False
     """The report proves the result determined up to row order and the members of
-    a class (`Report.deterministic`): the model of each engine holds the same
+    a class (`Report.deterministic`), and no engine's own profile it was
+    verified under leaves an option open: the model of each engine holds the same
     rows of it (that it matches the engine rests on tests,
     `docs/trusted-base.md`). False where no single report speaks for the view."""
     rows: Literal["sequence", "multiset"] = "multiset"
@@ -3578,7 +3588,8 @@ def view_contract(expr: ir.Table, engine: str = "any engine") -> ViewContract:
         # The links are inside some contracted transform's provenance.
         found = [p for op in expr.op().find(lambda n: _lookup(n) is not None) if (p := _lookup(op))]
         report = (prov or found[0]).report
-        route = Route(engine, None, report.semantics, why, report.deterministic, cls="refused")
+        det = report._engine_deterministic
+        route = Route(engine, None, report.semantics, why, det, cls="refused")
         raise UnverifiedRunError(report, route)
     if per_key := [
         _label(c)
@@ -3599,7 +3610,11 @@ def view_contract(expr: ir.Table, engine: str = "any engine") -> ViewContract:
         proved_not_null(prov.report) if prov and prov.report._proved else [],
         {t: {lab: set(ps) for lab, ps in by.items()} for t, by in policies.items()},
         semantics=prov.report.semantics if prov else "portable",
-        deterministic=bool(prov and prov.report.deterministic and not prov.report._reference_only),
+        # The report's flag speaks of its contracted inputs too
+        # (`_with_upstream_choices`), its engine's open options of its own body.
+        deterministic=prov is not None
+        and prov.report.deterministic
+        and not any(p.report._own_open for p in _fused(prov)),
         rows=prov.report._rows if prov else "multiset",
         check_engine=prov.transform.check_engine if prov else None,
     )
@@ -4273,6 +4288,7 @@ class ContractedTransform:
             policies,
             {t: {_label(c): {self.on_violation} for c in cs} for t, cs in base.items()},
         )
+        before = [op for op in abstraction.replaced if not isinstance(op, ops.PhysicalTable)]
         _register(
             result.op(),
             Provenance(
@@ -4292,6 +4308,8 @@ class ContractedTransform:
                     for op, (name, _) in placeholders.items()
                     if isinstance(op, ops.PhysicalTable)
                 },
+                doubles_before=any(map(_computes_doubles, before)),
+                rounded_before=any(_computes_doubles(op, aggregates=False) for op in before),
                 upstream=tuple(
                     up
                     for op in placeholders
@@ -4300,6 +4318,19 @@ class ContractedTransform:
             ),
         )
         return result, report
+
+
+def _computes_doubles(query: Node, aggregates: bool = True) -> bool:
+    """Whether `query` may compute a double, in place of only reading some;
+    without `aggregates`, one other than an aggregate's value. True with a step
+    in SQL (`sverify.sql`), which the expression holds as text."""
+    from sverify.ibis_substrait.relations import SQLModel
+
+    if query.find(SQLModel):
+        return True
+    known = (ops.Field, ops.Literal) if aggregates else (ops.Field, ops.Literal, ops.Reduction)
+    values: Any = query.find(ops.Value)
+    return any(v.dtype.is_floating() and not isinstance(v, known) for v in values)
 
 
 def _with_upstream_choices(report: Report, result: ir.Table) -> Report:

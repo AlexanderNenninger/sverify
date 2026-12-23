@@ -808,7 +808,9 @@ class IcebergSource(_TableSource):
             is gone or unreadable, the snapshot at `until` and the reason.
 
         Raises:
-            ValueError: No ancestor has sequence number `until`.
+            ValueError: No ancestor has sequence number `until`, or it is
+                before `since` and the table still has `since`: the change
+                back would keep the newer rows.
         """
         t = self.table()
         current = t.current_snapshot() if until is None else _at(t, until)

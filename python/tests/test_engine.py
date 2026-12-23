@@ -87,7 +87,8 @@ def test_the_writers_entry_points_take_the_engine_plan(monkeypatch):
     assert calls(lambda: to_sql(plan, "duckdb")) == ["duckdb"]
     assert calls(lambda: duckdb_rows(plan, {"t": rows})) == ["duckdb"]
     report = sv.verify(sql, tables={"t": ibis.table({"k": "int64", "x": "int64"}, name="t")})
-    assert calls(lambda: report.to_sql("duckdb")) == ["duckdb"]
+    # The route asks the writer about the same form first (#4359).
+    assert calls(lambda: report.to_sql("duckdb")) == ["duckdb", "duckdb"]
 
     class Stated(DuckDBDialect):
         engine_plan = False
@@ -119,10 +120,10 @@ def test_engine_plan_finds_an_aggregate_whatever_its_key_spelling(monkeypatch):
     assert '"aggregate"' not in escaped and json.loads(escaped) == json.loads(total)
     accented = json.dumps(json.loads(to_substrait_json(t.filter(t.s == "é"))))
     assert "\\u00e9" in accented
-    eng.engine_plan.cache_clear()
+    eng._engine_plan.cache_clear()
     try:
         eng.engine_plan(escaped, "duckdb")
         eng.engine_plan(accented, "duckdb")
     finally:
-        eng.engine_plan.cache_clear()
+        eng._engine_plan.cache_clear()
     assert asked == ["duckdb"]

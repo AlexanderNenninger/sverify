@@ -442,7 +442,7 @@ end FloatBounds
 end
 
 /-! The theorems the core's engine rows name (`floatBoundsTheorems` in
-`SubstraitLean/EngineTables.lean`) are these. -/
+`engines/Sverify/Engines/Tables.lean`) are these. -/
 open Lean in
 run_cmd do
   for thm in ["FloatBounds.StdModel.epsilon_sum", "FloatBounds.StdModel.epsilon_avg",

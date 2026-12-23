@@ -12,6 +12,7 @@ from typing import Any
 import ibis.expr.datatypes as dt
 import ibis.expr.operations as ops
 
+from sverify._plan_read import class_edge_dashes
 from sverify.ibis_substrait._base import (
     CONSTANT_FIX,
     Exprs,
@@ -173,6 +174,12 @@ def _string_concat(x: Exprs, op: Any) -> Json:
     return chain("str_concat", [x(a) for a in op.arg])
 
 
+def _pattern(op: Any) -> Json:
+    """The constant pattern of a regular expression, as the SQL lift sends it."""
+    p = op.pattern.value
+    return literal(None if p is None else class_edge_dashes(p), dt.string)
+
+
 def _regex_search(x: Exprs, op: Any) -> Json:
     if not isinstance(op.pattern, ops.Literal):
         raise ProducerUnsupported(
@@ -180,8 +187,8 @@ def _regex_search(x: Exprs, op: Any) -> Json:
             CONSTANT_FIX,
             construct="REGEXP",
         )
-    arg, pattern = x(op.arg), x(op.pattern)
-    matches = call("array_length", [call("regexp_match", [arg, pattern])])
+    arg = x(op.arg)
+    matches = call("array_length", [call("regexp_match", [arg, _pattern(op)])])
     found = call(
         "coalesce", [call("gt", [matches, literal(0, dt.int64)]), literal(False, dt.boolean)]
     )
@@ -195,7 +202,7 @@ def _regex_extract(x: Exprs, op: Any) -> Json:
             CONSTANT_FIX,
             construct="function re_extract",
         )
-    return call("regexp_extract", [x(op.arg), x(op.pattern), x(op.index, dt.int64)])
+    return call("regexp_extract", [x(op.arg), _pattern(op), x(op.index, dt.int64)])
 
 
 def _regex_replace(x: Exprs, op: Any) -> Json:
@@ -206,7 +213,7 @@ def _regex_replace(x: Exprs, op: Any) -> Json:
             construct="function re_replace",
         )
     # Every match, as Ibis's SQL does (DuckDB's flag `'g'`).
-    args = [x(op.arg), x(op.pattern), x(op.replacement), literal("g", dt.string)]
+    args = [x(op.arg), _pattern(op), x(op.replacement), literal("g", dt.string)]
     return call("regexp_replace", args)
 
 

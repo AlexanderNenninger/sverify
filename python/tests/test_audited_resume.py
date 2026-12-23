@@ -161,7 +161,9 @@ def test_a_restart_over_expired_final_buckets_passes_the_audit(tmp_path):
     before = _sink_state(out)
     assert T0 in {r[1] for r in before[0]}
     entry = hourly(f, out).refresh(audit=True)["rollup"]
-    assert entry.started is not None and entry.started.endswith("audit: matches recomputation")
+    left_out = "; final buckets through 2026-11-03T01:00:00 not compared"
+    assert entry.started is not None
+    assert entry.started.endswith("audit: matches recomputation" + left_out)
     assert _sink_state(out) == before
 
 

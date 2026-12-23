@@ -117,6 +117,7 @@ def has (j : Json) (path : List String) : Bool :=
 #guard (Checker.underProfile builtinEngines (Lean.Json.mkObj [("profile", "dummy")])
   (Lean.Json.mkObj []) true |>.toOption.map (·.1.getObjValD "profile")) == some "reference"
 -- The derived engine-wide facts take it in.
+-- `dummy` takes Spark's rows, so a theorem bounds its statistics too.
 #guard Epsilon.statsProvedOn "agg.var" engines == ["duckdb", "polars", "spark", "dummy"]
 #guard Epsilon.statsProvedOn "agg.stat" engines == ["duckdb", "polars", "spark", "dummy"]
 

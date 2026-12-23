@@ -9,8 +9,10 @@ from __future__ import annotations
 import copy
 import dataclasses
 import functools
+import math
 from collections.abc import Callable, Mapping, Sequence
 from decimal import Decimal, localcontext
+from fractions import Fraction
 from typing import TYPE_CHECKING, Any
 
 import ibis.expr.datatypes as dt
@@ -62,36 +64,28 @@ class LiftTable:
     aggregates: Mapping[str, Mapping[str, Json]]
 
 
-_LIFT_TABLE: list[LiftTable] = []
-
-
 def lift_table() -> LiftTable:
-    """The generated lift table, read from the checker once."""
-    if not _LIFT_TABLE:
-        import json
-        import subprocess
+    """The generated lift table of the checker in use (`_checker.lean_table`)."""
+    from sverify._checker import tables_at
 
-        from sverify._checker import checker_path
+    return _lift_table(tables_at())
 
-        out = subprocess.run(
-            [str(checker_path()), "--lift-table"], capture_output=True, text=True, check=True
-        ).stdout
-        raw = json.loads(out)
-        scalars: dict[str, dict[str, Json]] = {}
-        for e in raw["lift"]:
-            scalars.setdefault(e["semantics"], {})[e["construct"]] = e
-        aggregates: dict[str, dict[str, Json]] = {}
-        for e in raw["aggregates"]:
-            if e["aggregate"] is not None:
-                aggregates.setdefault(e["semantics"], {})[e["construct"]] = e["aggregate"]
-        _LIFT_TABLE.append(
-            LiftTable(
-                {f["anchor"]: f["name"].split(":")[0] for f in raw["functions"]},
-                scalars,
-                aggregates,
-            )
-        )
-    return _LIFT_TABLE[0]
+
+@functools.lru_cache(maxsize=4)
+def _lift_table(at: object) -> LiftTable:
+    from sverify._checker import lean_table
+
+    raw = lean_table("lift-table")
+    scalars: dict[str, dict[str, Json]] = {}
+    for e in raw["lift"]:
+        scalars.setdefault(e["semantics"], {})[e["construct"]] = e
+    aggregates: dict[str, dict[str, Json]] = {}
+    for e in raw["aggregates"]:
+        if e["aggregate"] is not None:
+            aggregates.setdefault(e["semantics"], {})[e["construct"]] = e["aggregate"]
+    return LiftTable(
+        {f["anchor"]: f["name"].split(":")[0] for f in raw["functions"]}, scalars, aggregates
+    )
 
 
 #: The table's types.
@@ -328,8 +322,10 @@ class E:
 
     `literal`: an integer written in the query (with its sign), as DuckDB's
     binder types it: it takes the type of the other integer operand where it
-    fits (`_Lift.common`). A constant folded from other operands is not one:
-    `i8 + (50 + 50)` is an INTEGER (`duckdb-coerce-int-literal-width`).
+    fits (`_Lift.common`). It stays one in parentheses, negated, and as the
+    one argument of `coalesce`. A function's or a cast's result is not one,
+    nor is a constant folded from other operands: `i8 + round(100)` and
+    `i8 + (50 + 50)` are INTEGER (`duckdb-coerce-int-literal-width`).
 
     `whole_days`: an interval from columns that is a count of whole days
     (`n * INTERVAL 1 DAY`), so a DATE plus it is a date at midnight."""
@@ -560,6 +556,16 @@ def fn(name: str, args: list[Json], out: Any, options: Sequence[Json] = ()) -> J
     return c
 
 
+def null_as(j: Json, t: Any) -> Json:
+    """The value `j`, which is always NULL (its `E.type` is), as a `t`: DuckDB types
+    a `CASE` or `COALESCE` of NULLs `"NULL"`, and brings it to the type it is used
+    at. The conditions stay, for the errors they may raise."""
+    if (case := j.get("ifThen")) is not None:
+        pairs = [(c["if"], null_as(c["then"], t)) for c in case["ifs"]]
+        return if_then(pairs, null_as(case["else"], t))
+    return literal(None, t)
+
+
 def _digits(t: Any) -> tuple[int, int]:
     """`(precision, scale)` of a decimal or an integer, as DuckDB widens it."""
     if t.is_decimal():
@@ -614,6 +620,17 @@ def register(rules: Mapping[type, Rule]) -> None:
     RULES.update(rules)
 
 
+def _scales_exactly(v: float, scale: int) -> bool:
+    """Whether `v * 10^scale` in doubles is the exact product."""
+    if not math.isfinite(v):
+        return False
+    product = Fraction(v) * 10**scale
+    try:
+        return float(10**scale) == 10**scale and float(product) == product
+    except OverflowError:
+        return False
+
+
 def _fits(v: Any, t: Any) -> bool:
     """Whether the value `v` is one of `t`'s: an integer in its bounds, a
     decimal with at most its digits."""
@@ -622,8 +639,10 @@ def _fits(v: Any, t: Any) -> bool:
     if t.is_decimal():
         d = Decimal(v)
         with localcontext(_decimals.EXACT):
-            exact = d.quantize(Decimal(1).scaleb(-t.scale)) == d
-            return exact and abs(d) < Decimal(1).scaleb(t.precision - t.scale)
+            # The size first: `quantize` raises on a number past its digits.
+            if not d.is_finite() or abs(d) >= Decimal(1).scaleb(t.precision - t.scale):
+                return False
+            return d.quantize(Decimal(1).scaleb(-t.scale)) == d
     return True
 
 

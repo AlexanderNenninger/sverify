@@ -128,8 +128,8 @@ SETTINGS: tuple[Setting, ...] = (
         "ieee_floating_point_ops",
         (True,),
         "refuse",
-        affects="NaN and ±inf from double operations (nan_creation)",
-        options=("nan_creation", "float_overflow"),
+        affects="which operations on doubles raise instead of giving NaN or ±inf: `/` and `%` "
+        "by zero, a power of zero, and a function outside its domain",
     ),
     Setting(
         "default_collation",
@@ -543,7 +543,7 @@ PLUGIN = ProfilePlugin(
     window_functions=frozenset({"variance", "std_dev", "first", "last", "string_agg"}),
     guards=(RANGE_GUARD, MIN_MOD_GUARD),
     fired_check=_fired_check,
-    built_for=19,
+    built_for=20,
 )
 
 __all__ = ["PLUGIN", "SETTINGS"]

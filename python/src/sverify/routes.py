@@ -1,7 +1,7 @@
 """How a verified plan reaches an engine: determinism, choosing the route
 and engine versions, as `docs/core-semantics.md` states them.
 
-A plan runs on the engine `E` by one of four routes, tried in this order:
+A plan runs on the engine `E` by one of three routes, tried in this order:
 
 1. `"native"`: it was verified under `Profile.E` (`verify(semantics=E)`).
 2. `"translated"`: it was verified under the portable semantics, and runs through
@@ -10,7 +10,6 @@ A plan runs on the engine `E` by one of four routes, tried in this order:
    option the plan reads, `E`'s choices are within `P`'s: the proof holds
    under `Profile.E` as it is. The checker decides it (`transferB`, proved
    sound by `Rel.transfer_of_transferB`) in its verdict on `E`.
-4. `"recheck"`: the checker proves the contract again under `Profile.E`.
 
 Otherwise the plan is refused on `E`, with the reason. A function `E` does
 not run (`sverify._support`) refuses the plan on every route.
@@ -68,6 +67,8 @@ from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 
+from sverify import _plan_read, _reply
+from sverify._checker import checker_build, lean_table
 from sverify._engines import translations
 from sverify._lean_tables import checker_engines
 from sverify._unsupported import SverifyError, SverifyWarning
@@ -76,24 +77,23 @@ from sverify.observation import Lenses, Within
 if TYPE_CHECKING:
     from sverify.report import Report
 
-RouteKind = Literal["native", "translated", "transfer", "recheck"]
+RouteKind = Literal["native", "translated", "transfer"]
 #: How an engine reads an input table (`Route.read_routes`): `"native"` with its
 #: own reader where the table is (Parquet files, a table it holds),
 #: `"arrow"` as an Arrow table sverify hands it, `"refused"` not at all.
 ReadRoute = Literal["native", "arrow", "refused"]
 #: A route taken, or `"unverified"`: a plan that is not proved, run with
 #: `unverified=True`.
-Taken = Literal["native", "translated", "transfer", "recheck", "unverified"]
+Taken = Literal["native", "translated", "transfer", "unverified"]
 #: Which routes run the checker's plan to run (`Report._plan_to_run`, #1787,
 #: ruling 129): the translated and transfer routes rest on the reference
 #: report, whose rewrite the checker proved to refine the plan as written. A
-#: native or re-checked run rests on a check under the engine's profile, and an
-#: unverified run runs what the user wrote: they run the plan as written.
+#: native run rests on a check under the engine's profile, and an unverified
+#: run runs what the user wrote: they run the plan as written.
 RUNS_REWRITE: dict[str, bool] = {
     "translated": True,
     "transfer": True,
     "native": False,
-    "recheck": False,
     "unverified": False,
 }
 
@@ -110,7 +110,7 @@ CLASSES: tuple[Class, ...] = ("exact", "observed", "shim", "refused")
 
 
 #: The routes, in the order `choose` tries them.
-ROUTES: tuple[RouteKind, ...] = ("native", "translated", "transfer", "recheck")
+ROUTES: tuple[RouteKind, ...] = ("native", "translated", "transfer")
 
 
 @dataclass(frozen=True)
@@ -128,7 +128,6 @@ _KIND_TEXT: Mapping[str, str] = {
     "translated": "verified under portable semantics",
     "native": "verified under the engine's own semantics",
     "transfer": "verified under another engine's semantics, which carries over",
-    "recheck": "verified again under the engine's own semantics",
     "unverified": "unverified",
 }
 
@@ -227,7 +226,7 @@ class Route:
     with `unverified=True`; None when the plan is refused."""
     semantics: str
     """The profile the run is evaluated under: the engine's own for
-    `"native"`, `"transfer"` and `"recheck"`, `"portable"` for
+    `"native"` and `"transfer"`, `"portable"` for
     `"translated"`; for a refusal, the profile the plan was verified under.
     A transfer's proof is under the profile it transfers from, the plan's
     own `semantics`."""
@@ -539,7 +538,8 @@ def check_settings(
 
     Raises:
         EngineSettingsError: A setting differs that a choice-table row the
-            plan depends on reads; the message says how to restore it.
+            plan depends on reads, or that every run needs; the message says
+            how to restore it.
     """
     from sverify import _engine_settings as es
 
@@ -549,8 +549,9 @@ def check_settings(
     if refused:
         raise EngineSettingsError(
             "; ".join(
-                f"{es.describe(engine, s, v)}, which this plan relies on: restore it "
-                f"with `{es.restore(engine, s)}`"
+                f"{es.describe(engine, s, v)}, "
+                + ("which this plan relies on" if s.options else "and sverify refuses every run")
+                + f": restore it with `{es.restore(engine, s)}`"
                 for s, v in refused
             )
         )
@@ -567,23 +568,14 @@ def check_settings(
 # -- the choices tables -------------------------------------------------------
 
 
-def _table(flag: str) -> Any:
-    """A table the checker prints (`sverify.engine.checker_table`)."""
-    from sverify.engine import checker_table
-
-    return checker_table(flag)
-
-
 def _options_json() -> dict:
     from sverify.engine import options_table
 
     return options_table()
 
 
-@functools.cache
 def _functions_json() -> list[dict]:
-    found = _table("--functions")
-    return found if isinstance(found, list) else []
+    return lean_table("functions")
 
 
 def profiles() -> dict[str, EngineProfile]:
@@ -615,21 +607,16 @@ def lean_transfer(source: str, target: str, depends: Sequence[Mapping[str, Any]]
     """The checker's own transfer check (`substrait-check --transfer`), which
     is authoritative: `{"ok": bool, "failures": [...]}`; None where the
     checker has none. A route reads the same check from the checker's
-    verdict on the engine (`"transfer"`)."""
+    verdict on the engine (`"transfer"`).
+
+    Raises:
+        CheckerVersionError: The answer is malformed (`_reply.transfer`).
+    """
     from sverify.engine import checker_path
 
     request = json.dumps({"from": source, "to": target, "depends": list(depends)}, sort_keys=True)
     out = _transfer(str(checker_path()), request)
-    try:
-        found = json.loads(out) if out is not None else None
-    except json.JSONDecodeError:
-        return None
-    if not isinstance(found, dict) or "ok" not in found:
-        return None
-    failures = found.get("failures")
-    if failures is None:
-        failures = [found["failure"]] if found.get("failure") else []
-    return {"ok": bool(found["ok"]), "failures": failures}
+    return None if out is None else _reply.transfer(out)
 
 
 def _transfer(checker: str, request: str) -> str | None:
@@ -639,16 +626,17 @@ def _transfer(checker: str, request: str) -> str | None:
     import subprocess
 
     try:
-        return _answer(checker, request)
+        return _answer(checker, checker_build(), request)
     except (OSError, subprocess.SubprocessError):
         return None
 
 
 @functools.lru_cache(maxsize=512)
-def _answer(checker: str, request: str) -> str:
-    """The checker's answer: a function of the request and the checker
-    alone, so each is asked once per process (an export asks it per `shims`
-    mode, #862). Raises where the checker fails, which keeps it uncached."""
+def _answer(checker: str, build: Any, request: str) -> str:
+    """The checker's answer: a function of the request and the checker's
+    build alone, so each is asked once per process (an export asks it per
+    `shims` mode, #862), and again of a checker rebuilt in place (#3640).
+    Raises where the checker fails, which keeps it uncached."""
     import subprocess
 
     return subprocess.run(
@@ -731,6 +719,89 @@ _THRESHOLD = (
     "mean, not the rounded one, and its product must fit BIGINT: a bound on y and a row "
     "cap (`sv.max_rows`) prove it"
 )
+
+
+#: The functions with a domain an engine's rounding may leave (`DoubleUse.partialIn` in
+#: `SubstraitLean/Epsilon.lean`), by their Substrait names, as the message writes them.
+_WITH_DOMAIN = {
+    "sqrt": "sqrt",
+    "ln": "ln",
+    "log10": "log10",
+    "log2": "log2",
+    "logb": "log",
+    "asin": "asin",
+    "acos": "acos",
+    "exp": "exp",
+    "power": "pow",
+}
+
+#: The threshold rule's other causes (#5204): a function with a domain over an aggregate, and
+#: arithmetic over one where the plan has nothing else the rule refuses.
+_DOMAIN = (
+    "{calls} of a value computed from a sum, mean or statistic of doubles may fail on {engine}: "
+    "{engine} rounds such a value in its own way, which may take the argument out of the "
+    "function's domain or the result past the largest double, although the exact value stays "
+    "inside; state bounds in `requires` that keep the argument clear of the edge, or clamp it, "
+    "as in `greatest(0.1 - m, 0)` under a sqrt. If the plan also filters, groups, sorts, rounds, "
+    "casts or compares by such a double, that may be the cause: do it on exact columns, such as "
+    "a sum of decimals or integers"
+)
+_OVERFLOW = (
+    "arithmetic on a sum, mean or statistic of doubles may overflow on {engine}: {engine} rounds "
+    "such a value in its own way, which may take the result past the largest double, about "
+    "1.8e308, although the exact result stays below; state tighter bounds on the columns in "
+    "`requires`"
+)
+_DIVISOR = (
+    "a division by a sum, mean or statistic of doubles, or by a value computed from one, may "
+    "fail on {engine}: {engine} rounds such a value in its own way, which may take the divisor "
+    "to 0 or the quotient past the largest double, about 1.8e308, although the exact divisor "
+    "isn't 0 and the exact quotient stays below; state bounds in `requires` that keep the "
+    "divisor away from 0 and the quotient below that"
+)
+
+
+def _over_aggregates(plan: Mapping[str, Any]) -> tuple[set[str], set[str]]:
+    """The relations above an aggregate or a window function of `plan`, by kind, and what their
+    expressions call: base names, with `cast` for a cast to another type than a double and
+    `window` for a window function, which may rank by one."""
+    fns = _plan_read.function_names(plan)
+    kinds: set[str] = set()
+    calls: set[str] = set()
+
+    def walk(node: Mapping[str, Any]) -> bool:
+        ((kind, rel),) = node.items()
+        inputs = [rel[k] for k in ("input", "left", "right") if k in rel] + rel.get("inputs", [])
+        above = any([walk(n) for n in inputs])
+        own = {k: v for k, v in rel.items() if k not in ("input", "left", "right", "inputs")}
+        found = _plan_read.objects(own)
+        if above:
+            kinds.add(kind)
+            for o in found:
+                if "scalarFunction" in o:
+                    f = o["scalarFunction"].get("functionReference", 0)
+                    calls.add(_plan_read.base_name(fns.get(f, "?")))
+                elif "cast" in o and "fp64" not in o["cast"].get("type", {}):
+                    calls.add("cast")
+                elif "windowFunction" in o:
+                    calls.add("window")
+        return above or kind == "aggregate" or any("windowFunction" in o for o in found)
+
+    for r in plan["relations"]:
+        walk(r["root"]["input"])
+    return kinds, calls
+
+
+def _threshold(engine: str, report: Report) -> str:
+    """Why the threshold rule refuses the plan on `engine`. The checker gives one code for all
+    its causes, so what the plan calls over an aggregate picks the words."""
+    if report.internal_plan is not None:
+        kinds, calls = _over_aggregates(json.loads(report.internal_plan))
+        if partial := [shown for name, shown in _WITH_DOMAIN.items() if name in calls]:
+            return _DOMAIN.format(engine=engine, calls=" and ".join(partial))
+        if kinds == {"project"} and calls and calls <= {"add", "subtract", "multiply", "divide"}:
+            return (_DIVISOR if "divide" in calls else _OVERFLOW).format(engine=engine)
+    return _THRESHOLD.format(engine=engine)
 
 
 #: Why a `%` or `//` of doubles is refused on an engine that divides by a constant through
@@ -837,7 +908,7 @@ def _problem(engine: str, p: Mapping[str, Any], report: Report) -> str:
         where = _where(p.get("group"), p["option"])
         return f"{where} is refused on {engine}{_cited(p.get('facts'))}"
     if code == "threshold":
-        return _THRESHOLD.format(engine=engine)
+        return _threshold(engine, report)
     if code == "scalar_divisor":
         return _SCALAR_DIVISOR.format(engine=engine)
     if code not in ("observation_missed", "unbounded", "held", "held_unbounded", "not_met"):
@@ -1015,7 +1086,8 @@ def exact_route(report: Report, engine: str) -> bool:
     an explicit `true` is a yes (ruling 478 amendment H, R5)."""
     if report._contract is None:
         return False
-    got = _exact_request(json.dumps(report._contract, sort_keys=True)).get(engine)
+    contract = json.dumps(report._contract, sort_keys=True)
+    got = _exact_request(contract, checker_build()).get(engine)
     if not isinstance(got, dict) or got.get("route") is not True:
         return False
     cols = got.get("columns")
@@ -1023,8 +1095,9 @@ def exact_route(report: Report, engine: str) -> bool:
 
 
 @functools.lru_cache(maxsize=64)
-def _exact_request(contract: str) -> Mapping[str, Any]:
-    """The checker's `"exact_route"` answer for a report's contract, once per plan.
+def _exact_request(contract: str, build: Any) -> Mapping[str, Any]:
+    """The checker's `"exact_route"` answer for a report's contract, once per plan and
+    checker build.
     The run goes on where the call fails: no answer is a no, with a warning."""
     from sverify.engine import run_checker
 
@@ -1061,7 +1134,7 @@ def with_exact_run(report: Report, route: Route, plan: str, *, checked: bool) ->
     e = route.engine
     if route.taken != "translated" or e not in EXACT_RUN_THEOREMS or not exact_runs(e):
         return route
-    if report.verdict == "unproved" or not all(c.proved for c in report.ensures):
+    if report.verdict == "unproved" or not all(report._holds(c) for c in report.ensures):
         return route
     # A shimmed or observed run is not the lowered plan the theorem trusts; where the
     # checker's verdict on the engine and its exact route disagree, the route names
@@ -1088,32 +1161,6 @@ def seen_by(report: Report) -> Lenses:
     value (`"held"`): a condition proved of the portable profile's value need not
     hold of a value near it."""
     return replace(report.lenses, bound=None)
-
-
-# -- the re-check -------------------------------------------------------------
-
-
-def recheck(report: Report, profile: str) -> tuple[bool | None, str]:
-    """The re-check of the report's contract under `profile`, off for every
-    engine (ruling 418).
-
-    The checker labels a contract checked under an engine's profile with the
-    portable profile's verdict (ruling 308, V1). The verdict under the profile
-    licenses no run either: the profile keeps the portable profile's raises where
-    an unguarded run returns a value. For Polars the route returns with
-    native runs (#3811, ruling 419, which amends 418), reading the checker's
-    `meaning`.
-
-    Returns:
-        Whether it was proved, None while the route is off, and why in words.
-    """
-    if report._contract is None:
-        return None, "the report keeps no contract to check again"
-    return None, (
-        f'a contract checked under semantics="{profile}" carries the portable profile\'s verdict, '
-        f"which licenses no run on {profile} (ruling 418; native Polars runs: #3811); "
-        "verify with semantics='portable' to reach every engine"
-    )
 
 
 # -- choosing the route (D13) -------------------------------------------------
@@ -1292,6 +1339,7 @@ def _rerun(report: Report, engine: str, required: Lenses) -> Mapping[str, Any] |
         out = _rerun_request(
             json.dumps(report._contract, sort_keys=True),
             json.dumps(required._checker_json(), sort_keys=True),
+            checker_build(),
         )
         got = ((out.get("engines") or {}).get(engine) or {}).get("rerun")
     if got is None:
@@ -1300,16 +1348,17 @@ def _rerun(report: Report, engine: str, required: Lenses) -> Mapping[str, Any] |
 
 
 @functools.lru_cache(maxsize=64)
-def _rerun_request(contract: str, lenses: str) -> Mapping[str, Any]:
+def _rerun_request(contract: str, lenses: str, build: Any) -> Mapping[str, Any]:
     """The checker's response to a report's contract with `lenses` as what a
-    rerun must reproduce (`"rerun_lenses"`), once per plan and lenses."""
+    rerun must reproduce (`"rerun_lenses"`), once per plan, lenses and checker
+    build."""
     from sverify.engine import checker_failed, run_checker
 
     request = {**json.loads(contract), "rerun_lenses": json.loads(lenses)}
     code, stdout, stderr = run_checker(("--contract",), json.dumps(request))
     if code not in (0, 4):
         raise checker_failed("--contract", stderr)
-    return json.loads(stdout, parse_float=Printed)
+    return _reply.contract(request, json.loads(stdout, parse_float=Printed))
 
 
 def _rerun_problem(engine: str, p: Mapping[str, Any], report: Report, required: Lenses) -> str:
@@ -1329,6 +1378,12 @@ def _rerun_problem(engine: str, p: Mapping[str, Any], report: Report, required: 
             f"{required} reads the members of a class of doubles, and the plan picks one at "
             + ("; ".join(map(str, picks)) or "a place the report does not name")
             + f", which the portable semantics leaves open: {CLASS_PICKS}"
+        )
+    if code == "threshold":
+        return (
+            f"the plan decides rows, their order or a rounding on a double that {engine} "
+            "computes within a bound, so a rerun may keep, order or number other rows; "
+            "decide on exact columns, such as a sum of decimals or integers"
         )
     if code == "rerun_unknown" and p.get("profile") is False:
         return (
@@ -1390,6 +1445,17 @@ def verified(report: Report) -> bool:
     return report._verified
 
 
+def decides_on_rounded(report: Report, engine: str) -> bool:
+    """Whether the checker refuses the plan on `engine` by the threshold rule
+    (#568): a filter, key, sort, join or rounding reads a double that the
+    engine rounds, so it may keep other rows. True too where the checker gives
+    no answer for `engine`."""
+    of = (report._engines or {}).get(engine)
+    if of is None:
+        return True
+    return any(p.get("code") in ("threshold", "scalar_divisor") for p in of.get("problems") or ())
+
+
 def not_verified(report: Report) -> str:
     """Why a plan is not verified, in the user's terms: each runtime error
     that may happen and each postcondition that is not proved, with where
@@ -1399,6 +1465,7 @@ def not_verified(report: Report) -> str:
     parts = [f"may fail: {i}" for i in report.errors]
     see = ["report.errors"] if report.errors else []
     for c in report._unmet_ensures():
+        # The checker's own fact picks the words; both are in `report.unproved`.
         if not c.proved:
             parts.append(f"ensures {plain(c.label)} is not proved: {c.why}")
         else:
@@ -1432,15 +1499,29 @@ def not_verified(report: Report) -> str:
 
 
 def refuse_unreproducible(
-    report: Report, engine: str, needed: Lenses | None, where: str = ""
+    report: Report,
+    engine: str,
+    needed: Lenses | None,
+    where: str = "",
+    *,
+    checks_margins: bool,
 ) -> Evidence | None:
     """Raise `RouteError` where a rerun of the plan on `engine` need not
     reproduce what `needed` asks: an unverified run keeps the ask (#4502
     Z16), and a stored node meets a refresh's beside its sink's (ruling
-    499). Else the rerun evidence, None where nothing is asked."""
+    499). A run without a proof makes no margin check (`checks_margins`
+    False), so a plan that has one is refused too. Else the rerun evidence,
+    None where nothing is asked."""
     if needed is None:
         return None
     problems, evidence = reproducibility(report, engine, needed)
+    if not checks_margins and any(
+        engine in (c.get("engines") or {}) for c in report._margin_checks
+    ):
+        problems.append(
+            "a filter compares a double sum or mean with a threshold, and an unverified run "
+            "does not check that every group is away from it, so a rerun may keep other groups"
+        )
     if problems:
         hint = "" if report.deterministic else f"; {ties_fix(report)}"
         why = f"{where}a rerun must give the same result: " + "; ".join(problems) + hint
@@ -1450,7 +1531,7 @@ def refuse_unreproducible(
                 None,
                 report.semantics,
                 why,
-                report.deterministic,
+                report._engine_deterministic,
                 cls="refused",
                 reproducible=needed,
             )
@@ -1465,23 +1546,42 @@ def unverified(report: Report, engine: Any, reason: str | None = None) -> Route:
     e = engine_name(engine)
     if reason is None:
         reason = not_verified(report).removesuffix("; run(..., unverified=True) runs it anyway")
-    return Route(e, "unverified", report.semantics, reason, report.deterministic)
+    return Route(e, "unverified", report.semantics, reason, report._engine_deterministic)
 
 
-def _cited_profile(kind: RouteKind, engine: str, source: str) -> str | None:
+def _cited_profile(kind: RouteKind, engine: str, source: str) -> str:
     """The profile whose verdict a run on `engine` by route `kind` cites: the
     one the route realizes (ruling 375 S3), as the checker labels it
     (`Report._profile`). `translated` realizes the portable semantics, with the
     engine's realization; `native` the engine's own profile; `transfer` its
-    source's, `source`. None for `recheck`, which cites its own answer, whose
-    label `recheck` checks."""
+    source's, `source`."""
     if kind == "translated":
         return "reference"
     if kind == "native":
         return engine
-    if kind == "transfer":
-        return "reference" if source == "portable" else source
-    return None
+    return "reference" if source == "portable" else source
+
+
+def written_by(report: Report, target: Any, *, rewrite: bool) -> str | None:
+    """Why `target` (a `Dialect` or a `ProfilePlugin`) can't write or run
+    `report`'s plan, or None (`sverify.engine.writer_refusal`, #4359). The
+    plan is the one a run takes: with `rewrite`, the checker's plan to run,
+    and where `target` refuses that, or without it, the plan as written
+    (`Report._plan_to_run`, `Report._with_plan`)."""
+    from sverify.engine import writer_refusal, written_plan
+
+    if not report.internal_plan:
+        return None
+    if (
+        rewrite
+        and report._run_plan is not None
+        and writer_refusal(json.dumps(report._run_plan), target) is None
+    ):
+        return None
+    try:
+        return writer_refusal(written_plan(report.internal_plan), target)
+    except ValueError as e:
+        return str(e)
 
 
 def choose(
@@ -1497,8 +1597,8 @@ def choose(
     Args:
         report: A report of `sv.verify` (or a transform's `report`).
         engine: The engine's name, or a Spark session.
-        route: `"auto"` (the default) tries `"native"`, `"translated"`,
-            `"transfer"` and `"recheck"` in turn; a route by name is taken or
+        route: `"auto"` (the default) tries `"native"`, `"translated"`
+            and `"transfer"` in turn; a route by name is taken or
             refused.
         reproducible: What a rerun must reproduce, as an
             idempotent sink needs: the engine's run-to-run variation must
@@ -1537,7 +1637,7 @@ def choose(
     source = report.semantics
     # The reference's determinism stands for the engine's own profile only
     # where that profile leaves no option open (ruling 375 S5).
-    det = report.deterministic and not report._own_open
+    det = report._engine_deterministic
 
     def refuse(reason: str, failures: Sequence[dict] = ()) -> Route:
         return Route(
@@ -1593,16 +1693,24 @@ def choose(
 
     try:
         _support.check(plan, e)
-        if isinstance(plan, dict) and (p := profiles.find(e)) is not None and p.dialect:
-            p.dialect().refuse_plan(plan)
     except ValueError as err:
         return refuse(str(err))
 
     def taken(kind: RouteKind, profile: str, reason: str) -> Route:
+        """The route `kind`, refused where the engine can't write or run the
+        plan (`written_by`), which is asked last: it costs a write."""
+        r = claimed(kind, profile, reason)
+        p = profiles.find(e)
+        if r.taken is None or p is None:
+            return r
+        why = written_by(report, p, rewrite=runs_rewrite(kind))
+        return r if why is None else refuse(why)
+
+    def claimed(kind: RouteKind, profile: str, reason: str) -> Route:
         cited = _cited_profile(kind, e, source)
         if report._profile is None:
             return refuse("the checker's answer names no profile its verdict is under")
-        if cited is not None and report._profile != cited:
+        if report._profile != cited:
             return refuse(
                 f"the {kind} route cites the verdict under {cited}'s profile, and the "
                 f"report's verdict is under {report._profile}'s"
@@ -1709,11 +1817,6 @@ def choose(
                     "the transfer check fails on "
                     + "; ".join(_failure_text(f, source, e) for f in found)
                 )
-        elif kind == "recheck":
-            ok, why = recheck(report, e)
-            if ok:
-                return taken("recheck", e, why)
-            why_not.append(f"no re-check: {why}" if ok is None else why)
     if route == "auto" and source not in ("portable", e) and e in translated:
         # Lead with what the user can do: the reference reaches every engine.
         lead = (

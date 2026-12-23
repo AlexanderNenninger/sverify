@@ -270,7 +270,7 @@
       "semantics": "portable",
       "summary": {
         "not_proved": [
-          "(~_.status.re_search('[^\\\\x00-\\\\x7f]')) on orders, inferred from `status ILIKE \"paid%\"` (non-ASCII text otherwise): declare it in requires (each run then checks it on the data), or rewrite so no row needs it (`orders.filter((~_.status.re_search('[^\\\\x00-\\\\x7f]')))` first, or a CASE); on_inferred='warn' assumes it instead"
+          "_.status.isnull() | (~_.status.re_search('[^\\\\x00-\\\\x7f]')) on orders, inferred from `status ILIKE \"paid%\"` (non-ASCII text otherwise): declare it in requires (each run then checks it on the data), or rewrite so no row needs it (`orders.filter(_.status.isnull() | (~_.status.re_search('[^\\\\x00-\\\\x7f]')))` first, or a CASE); on_inferred='warn' assumes it instead"
         ]
       },
       "output": {
@@ -320,7 +320,7 @@
       "semantics": "portable",
       "summary": {
         "not_proved": [
-          "(_.amount < 2 * 10**9) on orders, inferred from `WRAP32((amount + 1))` (overflow otherwise): declare it in requires (each run then checks it on the data), or rewrite so no row needs it (`orders.filter((_.amount < 2 * 10**9))` first, or a CASE); on_inferred='warn' assumes it instead"
+          "_.amount.isnull() | (_.amount < 2 * 10**9) on orders, inferred from `WRAP32((amount + 1))` (overflow otherwise): declare it in requires (each run then checks it on the data), or rewrite so no row needs it (`orders.filter(_.amount.isnull() | (_.amount < 2 * 10**9))` first, or a CASE); on_inferred='warn' assumes it instead"
         ]
       },
       "output": {
@@ -335,7 +335,7 @@
       "semantics": "portable",
       "summary": {
         "not_proved": [
-          "(_.big >= -9 * 10**12) and (_.big < 9 * 10**12) on t, inferred from `big * 1000000` (overflow otherwise): declare them in requires (each run then checks them on the data), or rewrite so no row needs them (`t.filter((_.big >= -9 * 10**12) & (_.big < 9 * 10**12))` first, or a CASE); on_inferred='warn' assumes them instead"
+          "_.big.isnull() | (_.big >= -9 * 10**12) and _.big.isnull() | (_.big < 9 * 10**12) on t, inferred from `big * 1000000` (overflow otherwise): declare them in requires (each run then checks them on the data), or rewrite so no row needs them (`t.filter((_.big.isnull() | (_.big >= -9 * 10**12)) & (_.big.isnull() | (_.big < 9 * 10**12)))` first, or a CASE); on_inferred='warn' assumes them instead"
         ]
       },
       "output": {
@@ -350,7 +350,7 @@
       "semantics": "portable",
       "summary": {
         "not_proved": [
-          "(_.i < 2 * 10**9) on t, inferred from `WRAP32((i + 1))` (overflow otherwise): declare it in requires (each run then checks it on the data), or rewrite so no row needs it (`t.filter((_.i < 2 * 10**9))` first, or a CASE); on_inferred='warn' assumes it instead"
+          "_.i.isnull() | (_.i < 2 * 10**9) on t, inferred from `WRAP32((i + 1))` (overflow otherwise): declare it in requires (each run then checks it on the data), or rewrite so no row needs it (`t.filter(_.i.isnull() | (_.i < 2 * 10**9))` first, or a CASE); on_inferred='warn' assumes it instead"
         ]
       },
       "output": {
@@ -378,7 +378,7 @@
           "while it runs: SUM of CAST(l_discount AS DECIMAL(15, 2)) fits DECIMAL(25, 2) in every group (checked at run time: the job raises if it does not; on_inferred=\"off\" makes it an error)"
         ],
         "not_proved": [
-          "(_.l_extendedprice >= 0.00) and (_.l_extendedprice <= 0.00) on lineitem, inferred from `DECIMAL_18_6(DECIMAL_18_6((DECIMAL_18_4((l_extendedprice * DECIMAL_16_2(((1 * 100) - l_discount)))) * DECIMAL_16_2((l_tax + (1 * 100))))))` (overflow otherwise): declare them in requires (each run then checks them on the data), or rewrite so no row needs them (`lineitem.filter((_.l_extendedprice >= 0.00) & (_.l_extendedprice <= 0.00))` first, or a CASE); on_inferred='warn' assumes them instead"
+          "_.l_extendedprice.isnull() | (_.l_extendedprice >= 0.00) and _.l_extendedprice.isnull() | (_.l_extendedprice <= 0.00) on lineitem, inferred from `DECIMAL_18_6(DECIMAL_18_6((DECIMAL_18_4((l_extendedprice * DECIMAL_16_2(((1 * 100) - l_discount)))) * DECIMAL_16_2((l_tax + (1 * 100))))))` (overflow otherwise): declare them in requires (each run then checks them on the data), or rewrite so no row needs them (`lineitem.filter((_.l_extendedprice.isnull() | (_.l_extendedprice >= 0.00)) & (_.l_extendedprice.isnull() | (_.l_extendedprice <= 0.00)))` first, or a CASE); on_inferred='warn' assumes them instead"
         ]
       },
       "output": {
@@ -407,7 +407,7 @@
           "while it runs: SUM of DECIMAL_18_4(DECIMAL_18_4((l_extendedprice * DECIMAL_16_2(((1 * 100) - l_discount))))) fits DECIMAL(28, 4) in every group (checked at run time: the job raises if it does not; on_inferred=\"off\" makes it an error)"
         ],
         "not_proved": [
-          "(_.l_extendedprice >= -9.99) and (_.l_extendedprice <= 9.99) on lineitem, inferred from `DECIMAL_18_4(DECIMAL_18_4((l_extendedprice * DECIMAL_16_2(((1 * 100) - l_discount)))))` (overflow otherwise): declare them in requires (each run then checks them on the data), or rewrite so no row needs them (`lineitem.filter((_.l_extendedprice >= -9.99) & (_.l_extendedprice <= 9.99))` first, or a CASE); on_inferred='warn' assumes them instead"
+          "_.l_extendedprice.isnull() | (_.l_extendedprice >= -9.99) and _.l_extendedprice.isnull() | (_.l_extendedprice <= 9.99) on lineitem, inferred from `DECIMAL_18_4(DECIMAL_18_4((l_extendedprice * DECIMAL_16_2(((1 * 100) - l_discount)))))` (overflow otherwise): declare them in requires (each run then checks them on the data), or rewrite so no row needs them (`lineitem.filter((_.l_extendedprice.isnull() | (_.l_extendedprice >= -9.99)) & (_.l_extendedprice.isnull() | (_.l_extendedprice <= 9.99)))` first, or a CASE); on_inferred='warn' assumes them instead"
         ]
       },
       "output": {
@@ -474,7 +474,7 @@
           "while it runs: SUM of CAST(ss_ext_sales_price AS DECIMAL(7, 2)) fits DECIMAL(17, 2) in every group (checked at run time: the job raises if it does not; on_inferred=\"off\" makes it an error)"
         ],
         "not_proved": [
-          "(_.ss_ext_sales_price >= 0.01) on store_sales, inferred from `DECIMAL_TO_DOUBLE_2(sum(ss_net_profit)) / DECIMAL_TO_DOUBLE_2(sum(ss_ext_sales_price))` (division by zero otherwise): declare it in requires (each run then checks it on the data), or rewrite so no row needs it (`store_sales.filter((_.ss_ext_sales_price >= 0.01))` first, or a CASE); on_inferred='warn' assumes it instead"
+          "_.ss_ext_sales_price.isnull() | (_.ss_ext_sales_price >= 0.01) on store_sales, inferred from `DECIMAL_TO_DOUBLE_2(sum(ss_net_profit)) / DECIMAL_TO_DOUBLE_2(sum(ss_ext_sales_price))` (division by zero otherwise): declare it in requires (each run then checks it on the data), or rewrite so no row needs it (`store_sales.filter(_.ss_ext_sales_price.isnull() | (_.ss_ext_sales_price >= 0.01))` first, or a CASE); on_inferred='warn' assumes it instead"
         ]
       },
       "output": {

@@ -59,10 +59,10 @@ call's options. -/
 theorem CallExtra.false_of_noDouble {c : Ctor} {args : List Value} {q : Option Nat}
     (hl : ∀ p ∈ ctorReads c, NearRef t p) (ha : ∀ v ∈ args, v.hasDouble = false)
     (hr : (c.result args).hasDouble = false) : ¬CallExtra t c args q := by
-  rintro ⟨row, hrow, os, hos, o, ho, hi, ⟨b, hb, hn⟩, hs⟩
+  rintro ⟨o, ⟨row, hrow, os, hos, ho, hi, ⟨b, hb, hn⟩⟩, hs⟩
   by_cases hf : o ∈ floatOnlyOptions
   · rw [optionScope_floatOnly hf hi ha hr] at hs; exact Bool.false_ne_true hs
-  · have hp : (row.group, o, ([] : List Behaviour)) ∈ ctorReads c := by
+  · have hp : (row.group, o, c.asks o) ∈ ctorReads c := by
       simp only [ctorReads, hrow, hos, Option.getD_some, List.mem_map, List.mem_filter]
       exact ⟨o, ⟨ho, optionApplies_of_scope hs⟩, rfl⟩
     exact hn ((hl _ hp).mem hi (by rw [ProfileTable.refAt_allows_of_not_mem hf]; exact hb))
@@ -555,7 +555,7 @@ theorem Rel.transfer_of_noDouble (hcat : cat.WF) (hk : cat.HasKinds tk) {r : Rel
     r.AllowedP t cat out → r.AllowedP Profile.reference.table cat out := by
   rintro ⟨I, hI, ho⟩
   exact ⟨Impl.lean, Impl.lean_within _, (Rel.allowedI_noDouble hI hcat hk hd
-    (fun p hp => ProfileTable.leAt_of_leAtB (List.all_eq_true.mp htr p hp)) ho).1⟩
+    (leAt_of_transferB htr) ho).1⟩
 
 
 /-- **A plan without doubles is `FloatOpenSafeP`** under the same conditions,

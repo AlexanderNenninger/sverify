@@ -159,3 +159,33 @@ def test_a_window_covariance_or_correlation_is_refused(how):
     ):
         with pytest.raises(UnsupportedError, match="unsupported window function"):
             written_plan(plan_json(con, e))
+
+
+XS, YS = [1.0, 3.0, -2.0, 5.0], [2.0, -1.0, 4.0, 1.0]
+RIGHT = -0.7775609342489921  # the correlation of XS and YS
+
+
+def _corr_plan(sx: float, sy: float):
+    t = ibis.table({"x": "float64", "y": "float64"}, name="u")
+    rows = pa.table({"x": [v * sx for v in XS], "y": [v * sy for v in YS]})
+    con = connect()
+    put_table(con, "u", rows)
+    return con, written_plan(plan_json(con, t.aggregate(r=t.x.corr(t.y, how="pop"))))
+
+
+@pytest.mark.parametrize(
+    ("sx", "sy"), [(1e-81, 1e-81), (1e-165, 1e30), (1e77, 1e77), (1e160, 1e-100)]
+)
+def test_a_spread_outside_the_range_raises(sx, sy):
+    # Ruling 520 (#5191): the engine's value there is 0.0, or off by digits, under a
+    # proved verdict; the reference has a number.
+    con, plan = _corr_plan(sx, sy)
+    with pytest.raises(Exception, match="range sverify allows"):
+        run_plan(con, plan, "polars", tie_free=False)
+
+
+@pytest.mark.parametrize(("sx", "sy"), [(1.0, 1.0), (1e-120, 1.0), (1e-100, 1e100)])
+def test_a_spread_inside_the_range_keeps_the_engines_value(sx, sy):
+    con, plan = _corr_plan(sx, sy)
+    got = run_plan(con, plan, "polars", tie_free=False).to_pylist()[0]["r"]
+    assert math.isclose(got, RIGHT, rel_tol=1e-9)

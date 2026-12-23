@@ -5,11 +5,16 @@ the route changes."""
 
 from __future__ import annotations
 
+import json
+
 import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 
 import sverify as sv
 from sverify import routes
+from sverify._checker import run_checker
+from sverify._scan import Scan
 from sverify.engine import written_plan
 from sverify.errors import SverifyWarning
 from sverify.io import StaticSource
@@ -46,6 +51,30 @@ def test_a_plan_on_the_exact_route_names_the_theorem(con) -> None:
     assert "one trusted claim" not in str(r)
 
 
+def test_an_ieee_division_by_a_constant_is_off_polars_exact_route() -> None:
+    """Polars divides by a constant through its reciprocal, so its table is not
+    within the reference's at the division's rounding (#5114, ruling 517
+    H). The same plan without the division is on the route."""
+
+    def polars(expr: str) -> tuple[bool, str]:
+        lifted = sv.verify(
+            f"SELECT {expr} AS q FROM t",
+            tables={"t": {"x": "DOUBLE NOT NULL"}},
+            requires={"t": ["x between 1 and 100"]},
+            ensures=["q IS NOT NULL"],
+            semantics="duckdb",
+        )
+        assert lifted._contract is not None
+        request = {k: v for k, v in lifted._contract.items() if k != "profile"}
+        code, out, err = run_checker(("--contract",), json.dumps({**request, "exact_route": True}))
+        assert code in (0, 4), err
+        answer = json.loads(out)
+        return answer["exact_route"]["polars"]["route"], answer["engines"]["polars"]["class"]
+
+    assert polars("x / 3.0::DOUBLE") == (False, "observed")
+    assert polars("x")[0]
+
+
 def test_the_route_is_otherwise_unchanged(con, monkeypatch) -> None:
     """Kind, class and evidence are the translated route's (R2, M7)."""
     plain = _plain(con)
@@ -76,7 +105,7 @@ def test_only_an_explicit_true_with_every_column_carried_is_a_yes(con, monkeypat
     """A non-true answer, or a postcondition column the run does not carry, is a no (R5)."""
     report = _plain(con)
     got = {} if answer is None else {"polars": answer}
-    monkeypatch.setattr(routes, "_exact_request", lambda contract: got)
+    monkeypatch.setattr(routes, "_exact_request", lambda contract, build: got)
     assert not routes.exact_route(report, "polars")
     report.run(con, "polars", optimize=False)
     assert not report.routes["polars"].exact_run
@@ -97,6 +126,42 @@ def test_unchecked_preconditions_do_not_name_the_theorem(con) -> None:
     report = _plain(con)
     report.run(con, "polars", optimize=False, check_requires=False)
     assert not report.routes["polars"].exact_run
+
+
+@pytest.mark.parametrize(("origin", "named"), [("", False), ("t@v3", True)])
+def test_a_file_that_may_change_does_not_name_the_theorem(con, tmp_path, origin, named) -> None:
+    """The check of the preconditions and the run are two reads (ruling 512,
+    amendment A): over a plain Parquet file the run goes on by the same route
+    and names no theorem; over a file of a table at one version it does."""
+    data = con.get("t")
+    pq.write_table(data, tmp_path / "t.parquet")
+    files = sv.connect()
+    files.put("t", Scan((str(tmp_path / "t.parquet"),), data.schema, origin=origin))
+    report = _plain(con)
+    out = report.run(files, "polars", optimize=False)
+    r = report.routes["polars"]
+    assert out.num_rows == 3 and r.taken == "translated" and r.cls == "exact"
+    assert r.exact_run == ((POST,) if named else ()), r
+    assert ("covered end to end" in str(r)) == named
+
+
+def test_one_snapshot_reads_every_table_a_check_reads(con, tmp_path) -> None:
+    """A referenced table is read by the check alone, and it counts too."""
+    data = con.get("t")
+    pq.write_table(data, tmp_path / "p.parquet")
+    con.put("p", data)
+    t = con.table("t")
+    report = sv.verify(
+        t.select("k", "x"),
+        ensures=["k IS NOT NULL"],
+        requires={"t": ["k IS NOT NULL", sv.references("k", to=("p", "k"))]},
+        tables={"p": con.table("p").schema()},
+    )
+    assert report.internal_plan is not None
+    plan = written_plan(report.internal_plan)
+    assert report._one_snapshot(con, plan)
+    con.put("p", Scan((str(tmp_path / "p.parquet"),), data.schema))
+    assert not report._one_snapshot(con, plan)
 
 
 def test_reported_keys_name_the_keys_theorem(con) -> None:

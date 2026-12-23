@@ -157,6 +157,18 @@ results from any co-moment within `E` of `C`:
   sides are at least `L ≥ 8E` (`corr_le`; Cauchy–Schwarz, `sq_comoment_le`).
   Without such a lower bound, `CORR` can be any double. With `Sxx` or `Syy`
   near `0`, `C / √(Sxx · Syy)` divides rounding errors by almost nothing.
+  The written query raises "overflow to infinity" where an engine's sums of
+  squares can lose their digits or overflow: where a side is not constant and
+  its spread (the largest value minus the smallest), or the product of the two
+  spreads, is below 2⁻⁴⁸⁰ (about 3e-145) or above 2⁴⁶⁸ (about 8e140), or a
+  spread overflows. For two sides of equal spread that is below about 6e-73 or
+  above about 3e70. The spreads are read from the data, never from the engine's
+  value, so the query raises near the edges also where an engine would have
+  been right. Inside the range the value can still lose digits where the
+  values are large next to their spread (about 1e16 beside a spread of 4), and
+  the model then allows any double: the bound above decides how close the value
+  is. For a constant side the value is NULL
+  ([#5191](https://github.com/AlexanderNenninger/sverify/issues/5191)).
 
 ## In contracts
 
@@ -235,6 +247,19 @@ the bound the checker proves on that column (`ε`, below).
   keeps that sign in every order the engines use (`signKeptOn`: DuckDB,
   Polars and Spark). A postcondition that reads only the sign
   (`_.total >= 0`) runs.
+- A sum of values that are all at least `m`, with `m ≥ 0`, is at least `m` in each of these
+  orders (`TreeSum.bound`), and an average of values at least `2⁻⁹⁰⁰` is above 0
+  (`TreeSum.avg_away`). So with `x` at least 0.01, `_.avg > 0` runs with a row cap or
+  without one, and `_.total > 0` with one: without a cap the portable semantics proves
+  only `_.total >= 0`.
+- A double computed from a sum, an average or a variance keeps a sign only
+  where its operands give it one: a negation, a product or quotient with a
+  value of known sign, a sum of terms of one sign, and `COALESCE`
+  (`Expr.engineAbs_mem`, `EngineSign.lean`). `ABS` of such a double is refused by
+  another rule, since the `CASE` it is written as compares a rounded value. `_.total * 2 >= 0`
+  runs, with the evidence `tested`. With `x` at most 0.1, `0.1 - _.x.mean() >= 0` holds of the exact mean, and
+  DuckDB and Polars give -1.4e-17 for three values of 0.1: the route refuses it
+  ([#5205](https://github.com/AlexanderNenninger/sverify/issues/5205)).
 
   A postcondition that reads more (`_.avg <= 100`, proved of the exact mean)
   is refused as for a column with a bound. Its exits are `sv.approx(...)`
@@ -245,7 +270,9 @@ the bound the checker proves on that column (`ε`, below).
   tolerance.
 - A filter, grouping key or sort on a double may keep other rows on an
   engine than on the portable semantics. That happens where its threshold lies
-  within the bound of the doubles' range (#568's threshold rule). The route
+  within the bound of the doubles' range (#568's threshold rule). An
+  aggregate's own `ORDER BY`, `FILTER` and `DISTINCT` count too, as in
+  `first(x ORDER BY total)` and `COUNT(DISTINCT total)`. The route
   refuses the whole plan, whether or not a postcondition reads the double.
   For a constant threshold, state a precondition that keeps the values away
   from it. For a threshold computed from the data, compare exact columns:
@@ -258,6 +285,45 @@ the bound the checker proves on that column (`ε`, below).
   constant lands one ulp below `1`. `CAST(SUM(x) AS BIGINT)` may round to
   another integer on an engine that sums in another order. An engine where
   the double is exact runs the plan, and `route="auto"` picks one.
+
+  A function with a domain is refused where the engine's argument may leave it,
+  as in `sqrt(0.1 - AVG(x))` with `x` up to 0.1. So is an operation that may
+  overflow on the engine and not for the exact value, such as a mean times a
+  constant close to the largest double
+  ([#5204](https://github.com/AlexanderNenninger/sverify/issues/5204)).
+
+  One corner stays open. An engine's `AVG` without a row cap (`sv.max_rows`),
+  or of values past about 2.6e120, has no proved upper end. There an operation
+  is refused only where it would overflow with a value 0.1 % larger than the
+  exact range allows, which is a precaution and not a proof. Past that, or
+  where such a mean divides and comes out far too small, the operation may overflow on the engine although
+  the exact result is finite, and give an infinity, or a NaN where that
+  infinity meets a zero or an opposite infinity
+  ([#5230](https://github.com/AlexanderNenninger/sverify/issues/5230)).
+
+  A `HAVING` on a `SUM` or `AVG` of doubles runs with a check on the data:
+  `report.run` refuses the batch where a group's sum lies within its bound of
+  the threshold. The values it adds up must be stored values or exact products
+  of them, or, for a `SUM`, sums of such values at any number of levels, with
+  filters and projections between them
+  ([#5223](https://github.com/AlexanderNenninger/sverify/issues/5223)). A mean
+  of sums, a sum of means, `SUM(DISTINCT ...)` of a sum, a window over sums and
+  a sum over a join of sums are refused.
+
+  Only `report.run` makes this check, and `str(report)` names it.
+  The SQL of `to_sql` runs without it and starts with a comment that names the
+  condition of each threshold the check covers. For Snowflake `to_sql` also
+  writes a threshold that no check covers, such as two in one `HAVING`, which
+  the other engines refuse, and nothing names it
+  ([#5274](https://github.com/AlexanderNenninger/sverify/issues/5274)). The
+  plan of `to_substrait` runs without it too, and its manifest holds the
+  condition under `run_checks`. A transform's Ibis expression runs without the
+  check and doesn't mention it.
+
+  A plan verified under an engine's own semantics runs there, since the engine
+  may decide on its own rounded value. Two runs may then decide differently, so
+  a run that must reproduce (`reproducible=`, a sink's default included) is
+  refused.
 
 [Notebook 05](notebooks/05_pipelines_and_engines.py) ("Averages round")
 runs both.
@@ -421,10 +487,41 @@ engine before the plan. A flagged group refuses the run with a
 `on_inferred="warn"`, the run gives a warning that counts them, and the
 flagged groups are kept up to the bound.
 
+A refresh of a node runs the check too, on the rows it reads and before it stores
+any. A flagged group raises there also under `on_inferred="warn"`, and leaves the
+sink as it was. Where a node has several transforms, the check and the threshold
+rule are those of its whole query, since a later step may filter on a double that an
+earlier one computes. A node whose store keeps the sums exactly
+([proofs](proofs.md)) needs no check: its filter reads the portable profile's sum.
+
 A double `SUM` of exact values with no row cap has no number that bounds
 every group, but each group has its own bound. `"epsilon"` reports that
 bound as `"per_group"`, in place of a missing `"abs"`
 (`StdModel.epsilon_group`).
+
+An `AVG` with no row cap still has a bound on its size
+([`MeanSize.lean`](../float-bounds/FloatBounds/MeanSize.lean)):
+
+| Theorem | Bound, for doubles of magnitude at most `B` and no addition that overflows |
+|---|---|
+| `FitSum.size` | a `SUM` of `n` values: `3 · n · B` |
+| `FitSum.mean_size` | an `AVG`: `3 · B + 2⁻¹⁰⁷⁵` |
+
+They say nothing of the distance to the exact value, of its sign or of a lower end.
+They hold for every tree of additions of up to 2⁶⁴ values, as `TreeSum.avg_away` does:
+these theorems about an engine's aggregate speak of no more rows than its 64-bit
+counter holds. The checker doesn't use them yet
+([#5230](https://github.com/AlexanderNenninger/sverify/issues/5230)).
+
+They need rounding to nearest itself (`StdModel.Nearest`): no double is nearer to an
+exact sum than the rounded one. So a sum of two doubles errs by at most the smaller of
+them. The standard model allows a rounding that always goes up, and under it a long
+sum can grow without limit. The engines' facts state rounding to nearest for an addition:
+[DuckDB](../engines/duckdb/facts/duckdb-float-ieee.json),
+[Polars](../engines/polars/facts/polars-fp-ieee.json) and
+[Spark](../engines/spark/facts/spark-double-arith.json). For Polars that is `+` on two
+columns; the fact on the additions inside its sum and its mean comes with
+[#5375](https://github.com/AlexanderNenninger/sverify/pull/5375).
 
 Each column whose range leaves out zero also has a relative bound: `ε` over
 the least magnitude of the portable profile's value. A difference of nearly equal
@@ -438,6 +535,11 @@ On multiples of `2⁻¹⁰⁷⁴`, the values the core adds, that model's roundi
 `ofExact` (`model_fl_grid`). So the theorems here about `StdModel.fl` hold of
 the core's codes with no trusted link. `NativeLink` remains the link for
 Lean's `Float`.
+
+[`FloatBridge/Nearest.lean`](../float-bounds/FloatBridge/Nearest.lean) proves that the
+model also meets `Grid`, `Mono`, `ExactInts` and `Nearest`, what the theorems here ask
+beyond the standard model. So these hypotheses can hold together
+([the list](proofs.md#float-bounds)).
 
 `float-bounds/FloatBridge/Sums.lean` carries the model to the core's sums. A
 `FloatSums` sum (`ANY`, `PAIRWISE`, `SEQUENTIAL`) of finite doubles is a
@@ -570,6 +672,12 @@ Bounds that scale with the spread are proved for three of the algorithms:
   ([`MergeRel.lean`](../float-bounds/FloatBounds/MergeRel.lean),
   `chanVar_rel`): `|Ŝ − S| ≤ 148 n u √(Q' S) + 3961 n² u² Q' + 793 n u · tiny`.
   DuckDB's merge computes the mean with a fused multiply-add (`dmean_spec`).
+  Where a product feeds a sum in one expression, DuckDB's source leaves it to the compiler to
+  round the product first or to fuse the two. The probed wheels fuse it in the covariance's
+  update and not in the variance's. The theorems hold for either, chosen anew at each step: such
+  a product is any value between the exact one and the rounded one (`StdModel.TermRound`), at the
+  update of both states and at the two products of a covariance's merged mean
+  (`StdModel.Computes`, `StdModel.VComputes`).
   A merge of `a` and `b` values adds `2 min(a, b)` to a weight that stays
   below `2 n (⌈log₂ n⌉ + 1)` (`Lw_merge`). The constants take
   `⌈log₂ n⌉ ≤ 32`.
@@ -600,7 +708,7 @@ Welford's update with Chan's merge in any tree, as DuckDB computes them:
 
 | Theorem | Property |
 |---|---|
-| `vEval_nonneg` | the co-moment is `≥ 0` |
+| `VComputes.nonneg` | the co-moment is `≥ 0` |
 | `core_var_chan` | `VAR_*` is `≥ 0` and within `varTol` (`STDDEV_*` follows by `core_stddev`) |
 | `core_cov_chan` | `COVAR_*` is within `covTol` |
 | `corr_duck_le`, `core_corr_chan` | DuckDB's `CORR`, `COVAR_POP / (STDDEV_POP_x · STDDEV_POP_y)` from three states, is at most `1 + 3E/L + 8u` |
@@ -608,12 +716,32 @@ Welford's update with Chan's merge in any tree, as DuckDB computes them:
 | `epsilon_stddev_cr` | `"abs"` of a `STDDEV_*` against the portable semantics: `√τ + u (√V + √τ) + 2u · tiny + u √V`, `τ = varTol`, `V = S / d` |
 | `epsilon_cov_cr` | `"abs"` of a `COVAR_*` against the portable semantics: `covTol + u · abs(C / d)` |
 
-`vEval_nonneg` needs two facts of IEEE rounding beyond the standard model.
+`VComputes.nonneg` needs two facts of IEEE rounding beyond the standard model.
 Rounding is monotone (`StdModel.Mono`), and doubles are multiples of
 `2⁻¹⁰⁷⁴` that round relatively (`Grid`). With them, Welford's new mean lies
 between the old one and the value. So the two differences that Welford's
-update multiplies have one sign. DuckDB's and Spark's `stat_algo` rows cite
-`core_var_chan` ([realizability](realizability.md)).
+update multiplies have one sign. DuckDB's `stat_algo` rows are proved by them: `core_cov_chan`
+and `core_corr_chan` for `COVAR_*` and `CORR`, `core_var_chan` for `VAR_*` and `STDDEV_*`
+([realizability](realizability.md)).
+
+Spark keeps the same state and computes it in another order
+([`SparkStats.lean`](../float-bounds/FloatBounds/SparkStats.lean)). Its variance update adds
+`d · (d − d/n)`, which is as near `D · (x − m')` as DuckDB's `d · (x − m')` (`sdev_step`). Its merge
+divides before it multiplies, `m = m_l + (Δ/n) · n_r`. Where `Δ/n` is subnormal it loses up to
+`u · tiny`, and the count multiplies the loss. Over any tree of merges that is at most
+`u · n² · tiny` of the mean, which the tolerance of `VAR_*` takes (`TInvG.near`). So Spark's `VAR_*`
+and `STDDEV_*` are within DuckDB's bounds (`core_var_spark`, `epsilon_var_spark`,
+`epsilon_stddev_spark`), and its `agg.var` row cites `core_var_spark`.
+
+Spark's `COVAR_*` merges the same way
+([`SparkCov.lean`](../float-bounds/FloatBounds/SparkCov.lean)), but there the lost part of `x̄`
+meets the spread of `y`, which may be of any size. So `covTol` doesn't hold over every tree of
+merges. By the formula, `x`s a few subnormal steps apart leave it from about 1,000 pairs on when the
+tree is nested to the right. Spark folds the partial states of a stage one after the other, and
+merges nest only where a partial state is a stage's result. The theorems `core_cov_spark`,
+`core_corr_spark` and `epsilon_cov_spark` hold for merges nested at most 59 deep, with DuckDB's
+bounds. Spark nests at most 7
+([`spark-stat-merge-depth`](../engines/spark/facts/spark-stat-merge-depth.json)).
 
 Polars computes the same state with other kernels
 ([`SchubertGertz.lean`](../float-bounds/FloatBounds/SchubertGertz.lean)):

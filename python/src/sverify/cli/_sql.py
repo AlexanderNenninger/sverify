@@ -39,8 +39,8 @@ def _loader(yaml: Any) -> Any:
 
 def read_schemas(path: Path, dialect: str) -> dict[str, ibis.Schema]:
     """`{table: {column: type}}` from a YAML or JSON file, each type a name of
-    `dialect`'s (`"BIGINT"`, `"VARCHAR NOT NULL"`), read by its front-end's type
-    mapper (`SQLFrontEnd.types`): `INT8` is DuckDB's BIGINT (#3128)."""
+    `dialect`'s (`"BIGINT"`, `"VARCHAR NOT NULL"`), read by
+    `sverify.profiles.dialect_tables`: `INT8` is DuckDB's BIGINT (#3128)."""
     if not path.is_file():
         raise UsageError(f"{path}: no such schema file")
     text = path.read_text(encoding="utf-8")
@@ -67,26 +67,13 @@ def read_schemas(path: Path, dialect: str) -> dict[str, ibis.Schema]:
     )
     if not ok:
         raise UsageError(f"{path}: the schemas are `{{table: {{column: type}}}}`, types as strings")
-    return {str(t): _schema(path, cols, dialect) for t, cols in raw.items()}
+    from sverify.profiles import dialect_tables
 
-
-def _schema(path: Path, cols: dict[Any, str], dialect: str) -> ibis.Schema:
-    """One table's columns, their types read as `dialect` names them."""
-    import ibis
-
-    from sverify.contracts import dialect_type, input_schema
-    from sverify.profiles import sql_front_end
-
-    types = sql_front_end(dialect)[1].types
-    if types is None:  # a front-end that brings no mapper
-        return input_schema({str(c): t for c, t in cols.items()})
-    out = {}
-    for c, t in cols.items():
-        dtype = dialect_type(t, types)
-        if dtype is None:
-            raise UsageError(f"{path}: column {c!r} has type {t!r}, which {dialect} does not name")
-        out[str(c)] = dtype
-    return ibis.schema(out)
+    named = {str(t): {str(c): n for c, n in cols.items()} for t, cols in raw.items()}
+    try:
+        return {t: table.schema() for t, table in dialect_tables(dialect, named).items()}
+    except ValueError as e:
+        raise UsageError(f"{path}: {e}") from None
 
 
 def _by_query_name(schemas: dict[str, ibis.Schema], tables: list[str]) -> dict[str, ibis.Schema]:
@@ -147,8 +134,6 @@ def load_sql(
 ) -> Discovery:
     """Prove the query of `path` over the schemas of `schema`, into `out`.
     `dialect` and `semantics` are `sverify.sql`'s, with its defaults."""
-    import ibis
-
     import sverify as sv
     from sverify.errors import UnsupportedError
     from sverify.sql_model import NoInputTable
@@ -172,15 +157,9 @@ def load_sql(
     missing = [t for t in step.tables if t not in schemas]
     if missing:
         raise UsageError(f"{Path(schema)} has no schema for: {', '.join(missing)}")
-    # `verify` reads a SQL string as the default dialect's, DuckDB's, and writes
-    # its findings in SQL; another dialect's query is verified as its own
-    # `sverify.sql` over the tables (#3129).
-    target: Any = query
-    if dialect != defaults["dialect"].default:
-        tables = {t: ibis.table(schemas[t], name=t) for t in step.tables}
-        target = sv.sql(query, dialect=dialect, semantics=semantics, tables=tables)  # type: ignore[arg-type]
     report = sv.verify(
-        target,
+        query,
+        dialect=dialect,
         tables=schemas,
         counterexamples=0,
         semantics=semantics,  # type: ignore[arg-type]

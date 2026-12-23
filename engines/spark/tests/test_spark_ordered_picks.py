@@ -231,5 +231,5 @@ def test_a_list_key_is_refused(spark, verb) -> None:
     greatest, so the writer refuses the key (#3004)."""
     t = ibis.table({"x": "string", "k": "array<int64>"}, name="t")
     query = t.aggregate(o=getattr(t.x, verb)(order_by=t.k))
-    with pytest.raises(sv.errors.UnsupportedError, match="#3004"):
+    with pytest.raises(sv.errors.RouteError, match="#3004"):
         sv.verify(query, counterexamples=0).to_sql("spark")

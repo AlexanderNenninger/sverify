@@ -3,6 +3,8 @@ one `UnsupportedError` for every refusal, each postcondition's condition and
 reason, the needed preconditions as `Needed`, and DuckDB type names in
 `verify(tables=...)`."""
 
+import re
+
 import ibis
 import pytest
 
@@ -10,6 +12,7 @@ import sverify as sv
 import sverify.engines
 import sverify.errors
 from sverify.contracts import input_schema
+from sverify.errors import UnsupportedError
 from sverify.report import Needed
 
 
@@ -75,8 +78,8 @@ def test_needs_as_data() -> None:
     first = needs[0]
     assert isinstance(first, Needed)
     assert first.sql == '"q" IS NULL OR "q" < 9000000000000000000'
-    assert first.label == "(_.q < 9 * 10**18)"
-    assert first.code == "_.q < 9 * 10**18"
+    assert first.label == "_.q.isnull() | (_.q < 9 * 10**18)"
+    assert first.code == "_.q.isnull() | (_.q < 9 * 10**18)"
     assert first.issue is not None and first.issue.shown == "q + 1"
     assert [n.label for n in needs] == [lab for labs in _needed(report).values() for lab in labs]
 
@@ -85,7 +88,7 @@ def test_needs_code_is_what_requires_takes() -> None:
     t = ibis.table({"g": "int64", "total": "int64", "qty": "int64"}, name="t")
     report = sv.verify(t.select(t.g, per=t.total // t.qty))
     codes = [n.code for n in report.needs]
-    assert "_.qty != 0" in codes
+    assert "_.qty.isnull() | (_.qty != 0)" in codes
     from ibis import _
 
     proved = sv.verify(
@@ -125,6 +128,127 @@ def test_a_sql_query_reads_type_names_as_duckdb_does() -> None:
     assert out["h"] == ibis.dtype("float64") and out["s"] == ibis.dtype("!string")
     # An Ibis expression's tables keep Ibis's names.
     assert input_schema(schema)["big"] == ibis.dtype("int8")
+
+
+#: A type name DuckDB and Spark read differently: no zone, and an instant.
+STAMPS = {"duckdb": "timestamp(6)", "spark": "timestamp('UTC')"}
+
+
+def _spark(dialect: str) -> None:
+    if dialect == "spark":
+        pytest.importorskip("sverify_spark")
+
+
+@pytest.mark.parametrize("dialect", sorted(STAMPS))
+def test_every_reader_of_a_dialects_type_names_reads_them_alike(tmp_path, dialect: str) -> None:
+    """`verify`, the command line and the OpenLineage reader read a query's
+    type names by its dialect (ruling 502, #4943); sverify-dbt's test is its
+    own."""
+    from sverify import openlineage as ol
+    from sverify.cli._sql import read_schemas
+    from sverify.profiles import dialect_tables
+
+    _spark(dialect)
+    want, schema = ibis.dtype(STAMPS[dialect]), {"ts": "TIMESTAMP"}
+    assert dialect_tables(dialect, {"t": schema})["t"].schema()["ts"] == want
+    if dialect == "spark":  # its lift reads no timestamp column yet (#3499), and names the type
+        with pytest.raises(UnsupportedError, match=re.escape(f"t.ts is a {want}")):
+            sv.verify("select ts from t", dialect=dialect, tables={"t": schema})
+    else:
+        report = sv.verify("select ts from t", dialect=dialect, tables={"t": schema})
+        assert report.output["ts"] == want
+    path = tmp_path / "s.json"
+    path.write_text('{"t": {"ts": "TIMESTAMP"}}')
+    assert read_schemas(path, dialect)["t"]["ts"] == want
+    up = ol.Upstream("s3://lake", "t", [{"name": "ts", "type": "TIMESTAMP"}])
+    query = ol.Query("j", "r", "select ts from t", "select ts from t", dialect, [up], None)
+    assert query._for_verify()[2]["t"].schema()["ts"] == want
+
+
+def test_a_dialects_timestamp_and_decimal_names() -> None:
+    """Spark prints `timestamp` for the type with a local time zone alone
+    (`spark-type-names`), so the bare name is an instant in every schema, and
+    a name sverify writes reads back as the same type (ruling 502, amendment B)."""
+    from sverify.profiles import dialect_tables, sql_front_end
+
+    def read(dialect: str, *names: str) -> list[str]:
+        schema = dialect_tables(dialect, {"t": {n: n for n in names}})["t"].schema()
+        return [str(t) for t in schema.values()]
+
+    names = ("TIMESTAMP", "TIMESTAMP_NTZ", "TIMESTAMP_LTZ", "TIMESTAMPTZ", "DECIMAL")
+    assert read("duckdb", *names) == [
+        "timestamp(6)",
+        "timestamp(6)",
+        "timestamp('UTC')",
+        "timestamp('UTC', 6)",
+        "decimal(18, 3)",
+    ]
+    _spark("spark")
+    spark = ("TIMESTAMP", "TIMESTAMP_NTZ", "TIMESTAMP_LTZ", "ARRAY<TIMESTAMP_NTZ>", "DECIMAL")
+    assert read("spark", *spark) == [
+        "timestamp('UTC')",
+        "timestamp",
+        "timestamp('UTC')",
+        "array<timestamp>",
+        "decimal(10, 0)",
+    ]
+    types = sql_front_end("spark")[1].types
+    for t in map(ibis.dtype, ("timestamp", "timestamp('UTC')", "array<timestamp>")):
+        written = types.to_string(t)
+        assert "TIMESTAMP_" in written and types.from_string(written) == t
+
+
+def test_a_name_the_dialect_lacks_is_refused_or_the_callers_to_read() -> None:
+    from sverify.profiles import _dialect_tables, dialect_tables
+
+    with pytest.raises(ValueError, match="column 'a' has type 'float64', which duckdb does not"):
+        dialect_tables("duckdb", {"t": {"a": "float64"}})
+    read = _dialect_tables("duckdb", {"t": {"a": "float64"}}, lambda _, t: ibis.dtype(t))
+    assert read["t"].schema() == ibis.schema({"a": "float64"})
+
+
+@pytest.mark.parametrize(
+    ("key", "source"),
+    [("shop.main.orders", "shop.main.orders"), ("Orders", "Orders"), ("orders", "orders")],
+)
+def test_a_dialects_query_finds_its_tables_by_every_key(key: str, source: str) -> None:
+    """A key may be qualified, as an OpenLineage dataset's name is, or in the
+    case the query writes; the query's other tables are left out."""
+    from sverify.engine import tables_read_of
+
+    _spark("spark")
+    schema, other = {"id": "BIGINT"}, {"z": "TIMESTAMP"}
+    query, tables = f"select id from {source}", {key: schema, "shop.main.other": other}
+    assert tables_read_of(query, tables, "spark") == {key: schema}
+    report = sv.verify(query, dialect="spark", tables=tables)
+    assert report.output == {"id": ibis.dtype("int64")}
+
+
+def test_a_sql_string_in_a_dialect_is_its_sv_sql() -> None:
+    """`verify(sql, dialect=, tables=)` is `verify` of `sv.sql` over tables of
+    those schemas, and a SQL condition beside it stays DuckDB's: `"n"` is a
+    column there and a string in Spark's SQL (ruling 502, #4943)."""
+    _spark("spark")
+    query, contract = (
+        "select id, n + 1 as m, `n` from t",
+        {"requires": {"t": ['"n" between 0 and 9']}, "ensures": ['"m" >= 1']},
+    )
+    t = ibis.table({"id": "int64", "n": "int32"}, name="t")
+    text = sv.verify(query, dialect="spark", tables={"t": {"id": "BIGINT", "n": "INT"}}, **contract)
+    built = sv.verify(sv.sql(query, dialect="spark", tables={"t": t}), **contract)
+    assert text.verdict == built.verdict == sv.Verdict.PROVED
+    assert str(text) == str(built)
+    with pytest.raises(TypeError, match="dialect is a SQL string's"):
+        sv.verify(t, dialect="spark")
+    # A table the query does not read changes nothing, whatever its columns.
+    unread = {"s": "STRUCT<a: INT>", "z": "TIMESTAMP_LTZ"}
+    more = sv.verify(
+        query,
+        dialect="spark",
+        tables={"t": {"id": "BIGINT", "n": "INT"}, "u": unread},
+        **contract,
+    )
+    assert more.verdict == text.verdict and more.output == text.output
 
 
 def test_checker_pipes_close() -> None:

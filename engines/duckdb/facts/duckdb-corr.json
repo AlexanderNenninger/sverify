@@ -33,7 +33,8 @@
     "`CORR` keeps three independent states, a covariance and two Welford variances, and returns `cov / (std_x * std_y)`, NaN when `std_x * std_y == 0`. One pair or a zero variance gives NaN; no pairs gives NULL. Not clamped to [-1, 1]: with the separate states, |corr| can exceed 1 by a few ulps, more so than with a shared state. The square roots are taken separately, so the product of the variances does not overflow or underflow.",
     "Probed: of no pairs (rows with a NULL on either side skipped) it is NULL; of one pair, of a side whose values are all equal, or where a variance underflows to 0 or overflows to inf, it is NaN, as is any NaN or ±inf input. Where the reference is NULL with at least one pair, DuckDB's is NaN; elsewhere they differ only in rounding (#85).",
     "The docs are silent on NaN against NULL and on the missing clamp to [-1, 1]: a docs gap. No upstream test pins |corr| above 1; it may change between versions.",
-    "Probed: `CORR(x, 2x)` is 1.0 for {4, 7, 13, 16} shifted by up to 1e12, where a textbook covariance would make it NULL or NaN."
+    "Probed: `CORR(x, 2x)` is 1.0 for {4, 7, 13, 16} shifted by up to 1e12, where a textbook covariance would make it NULL or NaN.",
+    "The covariance's update reads the second argument first: for `corr(x, y)` it takes the pair (y, x), adding `(y - mean_y) * (x - new mean_x)` with one rounding (a fused multiply-add). The variances round the product and the sum separately, and the result is `covar_pop / (stddev_pop(x) * stddev_pop(y))`, bit for bit on one thread at 2.0.1. The property `corrProps` is the same for the pairs with their sides exchanged (`Stat.corrProps_swap`, #5198). Not checked: the merge of partial states over several threads."
   ],
   "reference": [
     "`AggFn.corr` (`corrOf`): NULL for fewer than two pairs, or for a side whose values are all equal; else the co-deviation sum by the square root of the product of the two squared-deviation sums. It is not clamped to [-1, 1]. Engines may differ in the last bits (#54) until #85 bounds the error.",
@@ -160,12 +161,39 @@
         }
       ],
       "notes": "DuckDB 2.0.1 gives what is recorded at 2.0.0 for each of the 12 recorded queries (a multi-statement entry checked statement by statement)."
+    },
+    {
+      "checked_at": "2026-12-22",
+      "method": "probe",
+      "checked_by": "#5191 lane, ruling 520 (homelab, run 1222-212230-d10883 on main)",
+      "evidence": [
+        {
+          "note": "DuckDB's CORR of finite values by decade of a side's spread, bounds [-1,1], four shapes (run 1222-212230-d10883 on main; reviewer A's sweep 1e-170 to 1e170): right to rounding at 1e-81 and 1e77 on both sides; off where one side alone has a spread of about 1e-158 or below (its variance leaves the normal range), and NaN-or-wrong from 1e154. sverify's written query raises outside [2^-480, 2^468] for a spread and for the product (#5191), so equal sides from about 1e-158 to 6e-73 and from 3e70 to 1e153 raise though DuckDB was right."
+        }
+      ],
+      "notes": "The loss follows the smaller spread; the product limit is sverify's margin."
+    },
+    {
+      "checked_at": "2026-12-23",
+      "method": "probe",
+      "checked_by": "#5198's lane, duckdb 2.0.1, one thread, macOS arm64 and Linux x86-64 (homelab)",
+      "evidence": [
+        {
+          "sql": "SELECT corr(x, y), corr(y, x) FROM (VALUES (1e16, 1.0), (1e16 + 2, 2.0), (1e16 + 4, 4.0)) t(x, y)",
+          "observed": "0.9354143466934854, 1.02450142733096"
+        },
+        {
+          "note": "300 random groups of 3 to 40 pairs against the formulas in Python's doubles: VAR_POP, COVAR_POP and CORR agree bit for bit in all 300, on both machines. With the covariance's product rounded before the sum, 141 of 300 agree."
+        }
+      ],
+      "notes": "Rows in the order of insertion."
     }
   ],
   "issues": [
     54,
     85,
-    433
+    433,
+    5198
   ],
   "prs": [
     511

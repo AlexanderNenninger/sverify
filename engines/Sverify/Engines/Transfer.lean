@@ -7,8 +7,8 @@ import Sverify.Analysis.Taint
 
 `Rel.AllowedP t` reads `t` only at the options the plan meets
 (`Rel.reads`), each with the preferences it reads it for: its calls' groups'
-options and its aggregates' (with none: the parser has resolved the plan's
-own), and an `ORDER BY`'s `null_order` (with the key's placement) and
+options and its aggregates' (with the one its constructor states, `Ctor.asks`,
+and otherwise none: the parser has resolved the plan's own), and an `ORDER BY`'s `null_order` (with the key's placement) and
 `clustered` (where a key is). So a result one profile allows
 for a plan, another allows too when, at each of those options, its choices
 are within the first's (`Rel.AllowedP_transfer`). Whatever is proved of every
@@ -31,10 +31,11 @@ open Functions (Ctor rowOf groups)
 abbrev Read := String × String × List Behaviour
 
 /-- The options of a call's group that apply to it (`optionApplies`), with
-the group: a `SUM` does not read `avg_int_result`. -/
+the group and what the call itself asks for (`Ctor.asks`): a `SUM` does not read
+`avg_int_result`, and IEEE division reads `on_division_by_zero` as `IEEE`. -/
 def ctorReads (c : Ctor) : List Read :=
   match rowOf c with
-  | some r => (((groups.lookup r.group).getD []).filter (optionApplies · c)).map (r.group, ·, [])
+  | some r => (((groups.lookup r.group).getD []).filter (optionApplies · c)).map fun o => (r.group, o, c.asks o)
   | none => []
 
 -- A `SUM` of integers reads its group's `overflow` and
@@ -44,6 +45,29 @@ def ctorReads (c : Ctor) : List Read :=
 -- `first` and `last` read `agg_nulls` (D78); `mode`, in `agg.pick`, does not.
 #guard [AggFn.pick false, .pick true].all fun f => (ctorReads (.agg f)).any (·.2.1 == "agg_nulls")
 #guard !(ctorReads (.agg .mode)).any (·.2.1 == "agg_nulls")
+
+-- IEEE division reads `/`'s options, `on_division_by_zero` as the plan states it (ruling 517).
+#guard (ctorReads (.bin .fdivIeee)).map (fun p => (p.1, p.2.1)) ==
+  (ctorReads (.bin .fdiv)).map fun p => (p.1, p.2.1)
+#guard (ctorReads (.bin .fdivIeee)).contains ("fp.div", "on_division_by_zero", ["IEEE"])
+-- No other function asks for a behaviour, and unasked the reference answers `/`'s rows as it
+-- answers the options elsewhere: with the raise (ruling 517 G).
+#guard ((Functions.all ++ Functions.casts).filterMap (·.ctor)).all fun c =>
+  (ctorReads c).all (·.2.2.isEmpty)
+#guard ["on_domain_error", "nan_creation", "float_overflow"].all fun o =>
+  Profile.reference.table.allows "fp.div" o [] == ["ERROR"] &&
+    Profile.reference.table.allows "fp.arith" o [] == ["ERROR"]
+-- What IEEE division asks for is what its evaluator gives: NaN for `∞ / ∞`, `±∞` where the
+-- quotient overflows, and `±∞` or NaN by a zero.
+#guard letI := Boxes.Ambient.none
+  let q (a b : Float) := BinFn.apply .fdivIeee (.float (FloatCode.ofFloat a)) (.float (FloatCode.ofFloat b))
+  let inf : Float := 1.0 / 0.0
+  q inf inf == .float FloatCode.nan && q 1e300 1e-300 == .float FloatCode.posInf &&
+    q (-1e300) 1e-300 == .float FloatCode.negInf && q 1.0 0.0 == .float FloatCode.posInf &&
+    q (-1.0) 0.0 == .float FloatCode.negInf && q 0.0 0.0 == .float FloatCode.nan
+-- No operation of doubles is without options.
+#guard [BinFn.fadd, .fsub, .fmul, .fdiv, .fdivIeee, .fmod, .fpow, .fatan2].all fun f =>
+  !(ctorReads (.bin f)).isEmpty
 
 def Expr.reads (e : Expr) : List Read := e.ctors.flatMap ctorReads
 
@@ -426,7 +450,7 @@ theorem AggFn.AllowedP.monoOn {f : AggFn} (h : ∀ p ∈ f.reads, t.LeAt u p) {q
     fun hp hP ⟨b, hb, rest⟩ =>
       let ⟨b', hb', hle⟩ := h _ hp b hb
       ⟨b', hb', hP b b' hle rest⟩
-  rintro (hc | ⟨r, hr, os, hos, o, ho, hi, ⟨b, hb, hn⟩, hsc⟩)
+  rintro (hc | ⟨o, ⟨r, hr, os, hos, ho, hi, ⟨b, hb, hn⟩⟩, hsc⟩)
   · left
     cases f
     case quantile cont num scale =>
@@ -459,7 +483,7 @@ theorem AggFn.AllowedP.monoOn {f : AggFn} (h : ∀ p ∈ f.reads, t.LeAt u p) {q
       simp only [AggFn.reads, ctorReads, hr, hos, Option.getD_some, List.mem_append, List.mem_map,
         List.mem_filter]
       exact .inl ⟨o, ⟨ho, optionApplies_of_scope hsc⟩, rfl⟩
-    exact ⟨r, hr, os, hos, o, ho, hi, ⟨b, ProfileTable.LeAt.mem (h _ hp) hi hb, hn⟩, hsc⟩
+    exact ⟨o, ⟨r, hr, os, hos, ho, hi, ⟨b, ProfileTable.LeAt.mem (h _ hp) hi hb, hn⟩⟩, hsc⟩
 
 omit [Boxes.Ambient] in
 theorem NullsSortedP.monoOn {keys : List SortKey} (h : ∀ p ∈ sortReads keys, t.LeAt u p)
@@ -474,7 +498,8 @@ theorem MeasureExtra.mem_ctorReads {f : AggFn} {r : Functions.FnRow} (hr : rowOf
     (r.group, "agg_nulls", ([] : List String)) ∈ ctorReads (.agg f) := by
   unfold ctorReads
   rw [hr]
-  simp [hos, ho, optionApplies]
+  simp only [hos, Option.getD_some, List.mem_map, List.mem_filter]
+  exact ⟨"agg_nulls", ⟨ho, rfl⟩, rfl⟩
 
 /-- Only a function that reads `agg_nulls` has a `MeasureExtra`. -/
 theorem MeasureExtra.reads {m : Measure} {rows : Relation} {I : Impl}
@@ -600,11 +625,11 @@ theorem Rel.AllowedP_transfer {t u : ProfileTable} {cat : Catalog} {r : Rel}
   have hag : Impl.AgreeOn r.ctors I J :=
     ⟨fun f hf v => by simp [J, Impl.restrict, hf], fun f hf v w => by simp [J, Impl.restrict, hf]⟩
   have hx : ∀ c ∈ r.ctors, ∀ args, CallExtra t c args → CallExtra u c args :=
-    fun c hc _ ⟨row, hr, os, hos, o, ho, hi, ⟨b, hb, hn⟩, hs⟩ =>
-      ⟨row, hr, os, hos, o, ho, hi, ⟨b, ProfileTable.LeAt.mem (h _ (Rel.ctorReads_sub hc _ (by
+    fun c hc _ ⟨o, ⟨row, hr, os, hos, ho, hi, ⟨b, hb, hn⟩⟩, hs⟩ =>
+      ⟨o, ⟨row, hr, os, hos, ho, hi, ⟨b, ProfileTable.LeAt.mem (h _ (Rel.ctorReads_sub hc _ (by
         simp only [ctorReads, hr, hos, Option.getD_some, List.mem_map, List.mem_filter]
         exact ⟨o, ⟨ho, optionApplies_of_scope hs⟩, rfl⟩))) hi hb,
-        hn⟩, hs⟩
+        hn⟩⟩, hs⟩
   refine ⟨J, ⟨fun f v => ?_, fun f v w => ?_⟩, ?_⟩
   · by_cases hf : Ctor.un f ∈ r.ctors
     · simp only [J, Impl.restrict, hf, ite_true]; exact (hun f v).imp_right (hx _ hf _)
@@ -616,15 +641,39 @@ theorem Rel.AllowedP_transfer {t u : ProfileTable} {cat : Catalog} {r : Rel}
 
 /-! ## Deciding it -/
 
-/-- A decidable test of `LeAt`. -/
-def ProfileTable.leAtB (t u : ProfileTable) (p : Read) : Bool :=
+/-- A decidable test of `LeAt`. Every reader takes `ProfileTable.withinB` instead: an empty
+answer is within every table. -/
+private def ProfileTable.leAtB (t u : ProfileTable) (p : Read) : Bool :=
   (t.allows p.1 p.2.1 p.2.2).all fun b => (u.allows p.1 p.2.1 p.2.2).any (behaviourLe p.2.1 b ·)
 
+/-- **Does `t` refuse a read**: does it allow nothing there? It supports none of the behaviours
+the read asks for (`Choice.pick`: the plan is refused), or has no row for the option. -/
+def ProfileTable.refuses (t : ProfileTable) (p : Read) : Bool :=
+  (t.allows p.1 p.2.1 p.2.2).isEmpty
+
+/-- **Is `t` within `u` at a read**: does `t` answer it, with nothing `u` does not allow? The
+one test the transfer check, the unreached options and the reports share (ruling 517 F). -/
+def ProfileTable.withinB (t u : ProfileTable) (p : Read) : Bool := !t.refuses p && t.leAtB u p
+
 omit [Boxes.Ambient] in
-theorem ProfileTable.leAt_of_leAtB {t u : ProfileTable} {p : Read}
-    (h : t.leAtB u p = true) : t.LeAt u p := fun b hb => by
-  simp only [leAtB, List.all_eq_true, List.any_eq_true] at h
-  exact h b hb
+theorem ProfileTable.leAt_of_withinB {t u : ProfileTable} {p : Read}
+    (h : t.withinB u p = true) : t.LeAt u p := fun b hb => by
+  simp only [withinB, leAtB, Bool.and_eq_true, List.all_eq_true, List.any_eq_true] at h
+  exact h.2 b hb
+
+omit [Boxes.Ambient] in
+/-- A table is within itself wherever it answers. -/
+theorem ProfileTable.withinB_self {t : ProfileTable} {p : Read} (h : t.refuses p = false) :
+    t.withinB t p = true := by
+  simp only [withinB, h, Bool.not_false, Bool.true_and, leAtB, List.all_eq_true, List.any_eq_true]
+  exact fun b hb => ⟨b, hb, by simp [behaviourLe]⟩
+
+omit [Boxes.Ambient] in
+/-- `withinB` reads only what the two tables allow. -/
+theorem ProfileTable.withinB_congr {t t' u : ProfileTable} {p : Read}
+    (h : t.allows p.1 p.2.1 p.2.2 = t'.allows p.1 p.2.1 p.2.2) :
+    t.withinB u p = t'.withinB u p := by
+  simp only [withinB, refuses, leAtB, h]
 
 /-! ## Where a table says more than `AllowedI` reads (ruling 289 N2) -/
 
@@ -649,18 +698,23 @@ reference, and `window_sum_algo` where `windowSumsOpen`. Where this is empty,
 states its list (`EngineEntry.modelled`). -/
 def ProfileTable.unmodelled (t : ProfileTable) : List (String × String) :=
   (relationalReads.filter fun (g, o) =>
-    !relInterpreted.contains (g, o) && !t.leAtB Profile.reference.table (g, o, [])) ++
+    !relInterpreted.contains (g, o) && !t.withinB Profile.reference.table (g, o, [])) ++
   if t.windowSumsOpen then [("win.agg", "window_sum_algo")] else []
 
-/-- The transfer check for `r`, from the profile `t` to `u`. -/
-def transferB (r : Rel) (t u : ProfileTable) : Bool := r.reads.all (u.leAtB t ·)
+/-- The transfer check for `r`, from the profile `t` to `u`: at each option `r` reads, `u`
+answers, with nothing `t` does not allow (`ProfileTable.withinB`). -/
+def transferB (r : Rel) (t u : ProfileTable) : Bool := r.reads.all (u.withinB t ·)
+
+omit [Boxes.Ambient] in
+theorem leAt_of_transferB {r : Rel} {t u : ProfileTable} (h : transferB r t u = true) :
+    ∀ p ∈ r.reads, u.LeAt t p := fun p hp =>
+  ProfileTable.leAt_of_withinB (List.all_eq_true.mp h p hp)
 
 /-- **What `transferB` says**: whatever holds of every result `t` allows for
 `r` holds of every result `u` allows. -/
 theorem Rel.transfer_of_transferB {r : Rel} {t u : ProfileTable} (h : transferB r t u = true)
     {cat : Catalog} {out : Relation} (ho : r.AllowedP u cat out) : r.AllowedP t cat out :=
-  Rel.AllowedP_transfer (fun p hp => ProfileTable.leAt_of_leAtB
-    (List.all_eq_true.mp h p hp)) ho
+  Rel.AllowedP_transfer (leAt_of_transferB h) ho
 
 /-! ## Functions an engine lacks -/
 

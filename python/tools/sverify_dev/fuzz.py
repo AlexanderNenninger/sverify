@@ -45,21 +45,31 @@ import json
 import math
 import os
 import random
+import re
 import time
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
 import ibis
 import pyarrow as pa
+import sqlglot
 from hypothesis import HealthCheck, find, settings
 from hypothesis import strategies as st
-from hypothesis.errors import NoSuchExample
+from hypothesis.errors import Flaky, NoSuchExample
+from sqlglot import exp
 
 from sverify._checker import CheckerMemoryError
-from sverify._lean_eval import EPOCH, LeanRaised, inline_tables, lean_assumed, lean_values
+from sverify._lean_eval import (
+    EPOCH,
+    LeanRaised,
+    inline_tables,
+    lean_assumed,
+    lean_may_raise,
+    lean_values,
+)
 from sverify._lean_tables import export, issue_name
 from sverify.contracts import verify
 from sverify.engine import (
@@ -73,10 +83,10 @@ from sverify.engine import (
 )
 from sverify.errors import UnsupportedError
 from sverify.profiles import Lifted
-from sverify.report import Report
+from sverify.report import Report, _finite
 from sverify.sql import core as sql_core
 from sverify.testing import duckdb_sql
-from sverify_dev.checked import checked, tag_of
+from sverify_dev.checked import _kinds, _named, checked, lean_raises, tag_of
 from sverify_polars import engine as polars_engine
 
 INT, DOUBLE, STRING, BOOL, TS = "int", "double", "string", "bool", "ts"
@@ -205,6 +215,22 @@ LITERALS: dict[str, st.SearchStrategy[str]] = {
 
 
 @st.composite
+def literal_case(draw: st.DrawFn, scope: Scope, ty: str, depth: int = 1) -> str:
+    """A `CASE` of literals and NULLs, some of them such a `CASE` again: no branch
+    has a column to take the type from (#5262). A nested one may be all NULLs."""
+    leaf = st.one_of(LITERALS[ty], st.just("NULL"), st.just("2147483647"))
+    branches = draw(st.lists(leaf, min_size=1, max_size=3))
+    if depth > 0:
+        if draw(st.booleans()):
+            nested = draw(literal_case(scope, ty, depth - 1))
+            branches.insert(draw(st.integers(0, len(branches))), f"({nested})")
+        branches.insert(draw(st.integers(0, len(branches))), draw(LITERALS[ty]))
+    last = [f"ELSE {branches.pop()}"] if len(branches) > 1 and draw(st.booleans()) else []
+    whens = [f"WHEN {draw(expr(scope, BOOL, 0))} THEN {b}" for b in branches]
+    return " ".join(["CASE", *whens, *last, "END"])
+
+
+@st.composite
 def expr(draw: st.DrawFn, scope: Scope, ty: str, depth: int = 2) -> str:
     """A SQL expression of type `ty` over the columns in `scope`."""
     cols = [c for c, t in scope.items() if t == ty]
@@ -229,6 +255,10 @@ def expr(draw: st.DrawFn, scope: Scope, ty: str, depth: int = 2) -> str:
             return f"abs({sub()})"
         case "case":
             return f"CASE WHEN {sub(BOOL)} THEN {sub()} ELSE {sub()} END"
+        case "literal_case":
+            # Beside a small literal or a column, where it overflows an INTEGER.
+            value = draw(literal_case(scope, ty))
+            return f"({value} + {draw(expr(scope, ty, 0))})" if draw(st.booleans()) else value
         case "coalesce":
             return f"COALESCE({sub()}, {sub()})"
         case "nullif":
@@ -272,7 +302,7 @@ def expr(draw: st.DrawFn, scope: Scope, ty: str, depth: int = 2) -> str:
 
 
 _KINDS = {
-    INT: ["arith", "neg", "abs", "case", "coalesce", "nullif", "length"],
+    INT: ["arith", "neg", "abs", "case", "literal_case", "coalesce", "nullif", "length"],
     DOUBLE: ["arith", "neg", "abs", "case", "coalesce", "cast_int"],
     STRING: ["unary_str", "concat", "substr", "case", "coalesce"],
     BOOL: ["cmp", "cmp", "logic", "not", "isnull", "in", "between", "like", "case"],
@@ -430,6 +460,7 @@ class Refused(Exception):
 
 #: The kinds of `Issue` a report names.
 ISSUE_KINDS = frozenset(i["name"] for i in export("issues"))
+ISSUE_CONSTRUCTORS = frozenset(i["ctor"] for i in export("issues"))
 
 
 def named_issue(error: BaseException) -> str | None:
@@ -465,7 +496,14 @@ def _key(v: object) -> tuple:
     return (4, str(v))
 
 
-def _same(a: object, b: object) -> bool:
+def _row_key(row: tuple) -> tuple:
+    """Rows sort by what is exact first, so that a double that differs a little
+    does not pair a row with another group's."""
+    keys = tuple(map(_key, row))
+    return tuple(k for k, v in zip(keys, row, strict=True) if not isinstance(v, float)), keys
+
+
+def _same(a: object, b: object, slack: float = 0.0) -> bool:
     if a is None or b is None:
         return a is b
     if isinstance(a, bool) or isinstance(b, bool):
@@ -479,23 +517,78 @@ def _same(a: object, b: object) -> bool:
         if math.isinf(a) or math.isinf(b):
             return a == b
         # Lean prints doubles with six decimals.
-        return math.isclose(a, b, rel_tol=1e-9, abs_tol=1e-6)
+        return math.isclose(a, b, rel_tol=1e-9, abs_tol=max(1e-6, slack))
     return a == b
+
+
+def _cells(
+    got: Sequence[tuple], expected: Sequence[tuple], ordered: bool
+) -> list[tuple[int, object, object]] | None:
+    """The values two results pair up, each with its column's index, rows as bags
+    (or as lists if `ordered`), or None where their shapes differ."""
+    got = [tuple(map(_norm, r)) for r in got]
+    expected = [tuple(map(_norm, r)) for r in expected]
+    if not ordered:
+        got, expected = sorted(got, key=_row_key), sorted(expected, key=_row_key)
+    if [*map(len, got)] != [*map(len, expected)]:
+        return None
+    return [
+        (i, x, y)
+        for a, b in zip(got, expected, strict=True)
+        for i, (x, y) in enumerate(zip(a, b, strict=True))
+    ]
 
 
 def same_rows(got: Sequence[tuple], expected: Sequence[tuple], ordered: bool = False) -> bool:
     """Equal as bags (or as lists if `ordered`): integers and timestamps
     exactly, doubles approximately."""
-    got = [tuple(map(_norm, r)) for r in got]
-    expected = [tuple(map(_norm, r)) for r in expected]
-    if len(got) != len(expected):
+    cells = _cells(got, expected, ordered)
+    return cells is not None and all(_same(a, b) for _, a, b in cells)
+
+
+def open_choices(sql: str) -> frozenset[str]:
+    """What the query's report leaves to the engine (`Meaning.open`)."""
+    meaning = report_of(sql).meaning
+    return frozenset(meaning.open or ()) if meaning else frozenset()
+
+
+def sum_columns(sql: str) -> dict[int, str]:
+    """The output columns that are themselves a `SUM` or an `AVG` of doubles in the
+    query, by index. A value computed from one, picked by one or beside one is
+    not, nor is a sum of integers, which is exact."""
+    doubles = {c for cols in TABLES.values() for c, ty in cols.items() if ty == DOUBLE}
+    items = [e.unalias() for e in sqlglot.parse_one(sql, dialect="duckdb").expressions]
+    return {
+        i: e.sql_name()
+        for i, e in enumerate(items)
+        if isinstance(e, exp.Sum | exp.Avg) and e.this.name in doubles
+    }
+
+
+def _finite_doubles(tables: Mapping[str, list[tuple]]) -> list[float]:
+    doubles = (v for rows in tables.values() for r in rows for v in r if isinstance(v, float))
+    return [abs(v) for v in doubles if math.isfinite(v)]
+
+
+def sum_slack(sql: str, tables: Mapping[str, list[tuple]]) -> float:
+    """How far a sum of the input's doubles may be from the exact one, where the
+    report leaves the order of addition open (`sum_order`): n terms added in any
+    order are off by at most n · 2⁻⁵³ · Σ|x|, which is more than the sum itself
+    where huge terms cancel. 0.0 where the order is not open."""
+    if "sum_order" not in open_choices(sql):
+        return 0.0
+    terms = _finite_doubles(tables)
+    return len(terms) * sum(x * 2.0**-53 for x in terms)
+
+
+def may_overflow(value: object, sql: str, tables: Mapping[str, list[tuple]]) -> bool:
+    """Whether `value` is an infinity or a NaN that a sum may give by leaving the
+    double range part-way (duckdb-sum-partial-overflow): the report leaves that
+    open, and the input's doubles are large enough for it."""
+    if not isinstance(value, float) or math.isfinite(value):
         return False
-    if not ordered:
-        got = sorted(got, key=lambda r: tuple(map(_key, r)))
-        expected = sorted(expected, key=lambda r: tuple(map(_key, r)))
-    return all(
-        len(a) == len(b) and all(map(_same, a, b)) for a, b in zip(got, expected, strict=True)
-    )
+    needed = {"sum_order", "float_overflow"} | ({"nan_creation"} if math.isnan(value) else set())
+    return needed <= open_choices(sql) and math.isinf(sum(_finite_doubles(tables)))
 
 
 def _arrow_rows(table: Any) -> list[tuple]:
@@ -605,6 +698,35 @@ def duckdb_kinds(error: BaseException) -> frozenset[str]:
     return frozenset().union(*(kinds for phrase, kinds in DUCKDB_RAISES if phrase in text))
 
 
+#: The kinds of `Issue` Spark's own errors stand for, by their error class
+#: (spark-int-arith, spark-sum-int, spark-int-divide, spark-int-modulus,
+#: spark-cast-int-narrow, spark-cast-double-to-int). A class that isn't here
+#: explains no raise.
+SPARK_RAISES: dict[str, frozenset[str]] = {
+    "ARITHMETIC_OVERFLOW": frozenset({"overflow", "SUM overflow"}),
+    "BINARY_ARITHMETIC_OVERFLOW": frozenset({"overflow"}),
+    "CAST_OVERFLOW": frozenset({"overflow", "cast out of range"}),
+    "DIVIDE_BY_ZERO": frozenset({"division by zero"}),
+    "REMAINDER_BY_ZERO": frozenset({"division by zero"}),
+}
+
+
+def engine_kinds(error: BaseException) -> frozenset[str]:
+    """The kinds of `Issue` an engine's own error on a written plan stands for,
+    read from its error class (Spark's `getCondition`); empty for any other."""
+    condition = getattr(error, "getCondition", None)
+    name = condition() if callable(condition) else None
+    return SPARK_RAISES.get(str(name).split(".", 1)[0], frozenset())
+
+
+def lean_finds(plan_with_data: str, kinds: frozenset[str]) -> bool:
+    """Whether the checker finds an issue of one of `kinds` on the data, by
+    `--may-raise`, `--assumed` or `--raises`."""
+    found = [ask(plan_with_data) for ask in (lean_may_raise, lean_assumed, lean_raises)]
+    names = {f.rsplit(".", 1)[-1] for f in found if f}
+    return any(n in kinds or (n in ISSUE_CONSTRUCTORS and issue_name(n) in kinds) for n in names)
+
+
 def lean_kind(error: LeanRaised) -> frozenset[str]:
     """The kind of `Issue` the reference raised (`--raises` names its
     constructor)."""
@@ -623,19 +745,136 @@ def breaks_assumption(s: Session, plan: str, sql: str) -> bool:
     return kind is not None and any(i.split(":", 1)[0] == kind for i in listed_issues(sql))
 
 
+def breaks_its_kind(message: str, listed: list[str], plan_with_data: str) -> bool:
+    """Whether an engine's tagged raise is of a kind the report lists and the
+    checker finds on the data, by `--may-raise`, `--assumed` or `--raises`: a
+    proof claims nothing of a run on data that breaks what it assumes. The
+    fuzz's rule where the report lists several issues of the kind, or the first
+    one the checker names is of another kind (ruling 236, amendment B);
+    `checked`, the replay's, needs exactly one listed (C1)."""
+    kinds, lean = _kinds(message.split("sverify:", 1)[1].strip())
+    return bool(_named(kinds, listed)) and any(
+        (found := ask(plan_with_data)) and found.rsplit(".", 1)[-1] in lean
+        for ask in (lean_may_raise, lean_assumed, lean_raises)
+    )
+
+
+#: The raises the fuzz's own rules excused, each as its group, engine and SQL, for
+#: the nightly's summary (ruling 236, amendments B, C and E):
+#: - `tagged`: a written check's (`breaks_its_kind`), which `checked` would not excuse;
+#: - `on the data`: an engine's own error of a kind the report predicts and the
+#:   checker finds on the data;
+#: - `report only`: one the checker does not find. A raise at a place the plan does
+#:   not have (#5151) could hide here, so its queries are kept;
+#: - `guard`: a guard's in Lean, which a broken precondition rules out.
+EXCUSED: list[tuple[str, str, str]] = []
+#: The comparisons of sums of doubles that held only by a rule of `rows_agree`, with
+#: the cells it let pass, Lean's and the engine's, and the data.
+HELD: list[dict[str, Any]] = []
+#: The query of each comparison those rules could apply to (`adds_doubles`).
+ADDED: list[str] = []
+#: Where `main` writes them, beside `--json`'s file.
+EXCUSED_FILE = "excused.json"
+
+
+def excused_record() -> dict[str, Any]:
+    """`EXCUSED` as the batch's record keeps it, a number for each group and for
+    `report only` its queries, `HELD`, and how many `ADDED`."""
+    return {
+        **{g: sum(e[0] == g for e in EXCUSED) for g in ("tagged", "on the data", "guard")},
+        "report only": sorted({f"{e[1]}: {e[2]}" for e in EXCUSED if e[0] == "report only"}),
+        "held": HELD,
+        "added": len(ADDED),
+    }
+
+
+def adds_doubles(sql: str, rows: Sequence[tuple]) -> bool:
+    """Whether the rows hold doubles and the query adds some in an order its
+    report leaves open. The SQL is read first, which spares most queries a
+    `verify`."""
+    return (
+        re.search(r"\b(SUM|AVG)\(", sql) is not None
+        and any(isinstance(v, float) for r in rows for v in r)
+        and "sum_order" in open_choices(sql)
+    )
+
+
+def rows_agree(
+    engine: str,
+    query: Query,
+    tables: Mapping[str, list[tuple]],
+    lean: Sequence[tuple],
+    got: Sequence[tuple],
+    own_sql: bool = False,
+) -> bool:
+    """Whether an engine's rows are Lean's, the `sum_columns` up to the order it adds
+    doubles in (`sum_slack`; ruling 236, amendments D and G). For the engine's
+    `own_sql`, which has no written check, they may also overflow part-way
+    (`may_overflow`; amendment F)."""
+    if adds_doubles(query.sql, lean):
+        ADDED.append(query.sql)
+    cells = _cells(lean, got, query.ordered)
+    if cells is None:
+        return False
+    apart = [c for c in cells if not _same(*c[1:])]
+    if not apart:
+        return True
+    sums = sum_columns(query.sql)
+    if any(i not in sums for i, _, _ in apart):
+        return False
+    beyond = [
+        c
+        for c in apart
+        if own_sql and isinstance(c[1], float) and may_overflow(c[2], query.sql, tables)
+    ]
+    order = [c for c in apart if c not in beyond]
+    slack = sum_slack(query.sql, tables) if order else 0.0
+    if not all(_same(a, b, slack) for _, a, b in order):
+        return False
+    # A bound that is no smaller than the values told nothing apart.
+    blind = any(_same(a, 0.0, slack) and _same(b, 0.0, slack) for _, a, b in order)
+    data = {n: [[_encode(v) for v in r] for r in rows] for n, rows in tables.items()}
+    for rule, held in (("order", order), ("overflow", beyond)):
+        if held:
+            HELD.append(
+                {
+                    "rule": rule,
+                    "engine": engine,
+                    "sql": query.sql,
+                    "blind": rule == "order" and blind,
+                    "columns": sorted({sums[i] for i, _, _ in held}),
+                    "cells": [[_encode(a), _encode(b)] for _, a, b in held],
+                    "tables": data,
+                }
+            )
+    return True
+
+
+def breaks_need(s: Session, sql: str, kinds: frozenset[str]) -> bool:
+    """Whether the input breaks a precondition the report infers against an
+    issue of one of `kinds`, or one that names no issue."""
+    return any(
+        duckdb_sql(s.con, f"SELECT 1 FROM {n.table} WHERE ({n.sql}) IS FALSE LIMIT 1").num_rows
+        for n in report_of(sql).needs
+        if n.issue is None or n.issue.kind in kinds
+    )
+
+
 def reports_runtime_error(s: Session, sql: str, kinds: frozenset[str]) -> bool:
     """Whether `verify` reports a runtime error of one of `kinds` on this
     input: it names one, or the input breaks a precondition that rules one
     out (`x IS NULL OR x <> 0`), which the proof rests on (#638, #2101). An
     issue of another kind does not explain the raise."""
-    report = report_of(sql)
-    if any(i.kind in kinds for i in report.errors):
-        return True
-    return any(
-        duckdb_sql(s.con, f"SELECT 1 FROM {n.table} WHERE ({n.sql}) IS FALSE LIMIT 1").num_rows
-        for n in report.needs
-        if n.issue is None or n.issue.kind in kinds
-    )
+    listed = any(i.kind in kinds for i in report_of(sql).errors)
+    return listed or breaks_need(s, sql, kinds)
+
+
+def guard_ruled_out(s: Session, sql: str, kinds: frozenset[str]) -> bool:
+    """Whether Lean's raise is a guard's, which a precondition the input breaks
+    rules out: the bound that keeps `k` off -2⁶³ for `k // k` also keeps the
+    guard of `k % -1` from raising (ruling 236, amendment E)."""
+    ruled_out = frozenset({"overflow", "division by zero"})
+    return "raised by a guard" in kinds and breaks_need(s, sql, ruled_out)
 
 
 def check(
@@ -663,7 +902,12 @@ def check(
     except LeanRaised as e:
         # The reference raises (a zero divisor, an overflow): `verify` must
         # report the possible runtime error, as for an engine that raises.
-        if not reports_runtime_error(s, query.sql, lean_kind(e)):
+        kinds = lean_kind(e)
+        if reports_runtime_error(s, query.sql, kinds):
+            return findings
+        if guard_ruled_out(s, query.sql, kinds):
+            EXCUSED.append(("guard", "Lean", query.sql))
+        else:
             found("runtime", f"Lean raises {e}; verify reports no runtime error of its kind")
         return findings
     try:
@@ -682,7 +926,7 @@ def check(
     if (
         "rows" in oracles
         and df is not None
-        and not same_rows(lean, df, query.ordered)
+        and not rows_agree("DuckDB's SQL", query, s.tables, lean, df, own_sql=True)
         and not breaks_assumption(s, plan, query.sql)
     ):
         found("rows", f"Lean:   {lean!r}\nDuckDB: {df!r}")
@@ -702,9 +946,11 @@ def check(
             try:
                 # As `Report.run` runs it: a result whose order no ORDER BY
                 # fixes is a bag, which the engine may build in any order
-                # (`rows="multiset"`, #3072).
+                # (`rows="multiset"`, #3072), and `±∞` is a value but under
+                # the portable semantics (#747).
                 rows = None if query.ordered else "multiset"
-                out = _run_plan(s.con, written, engine, rows=rows)
+                finite = _finite(SEMANTICS == "portable")
+                out = _run_plan(s.con, written, engine, finite=finite, rows=rows)
             except REFUSALS as e:
                 if refusals:
                     found(f"rows:{engine}", f"{engine} refuses the written plan: {e}")
@@ -716,14 +962,23 @@ def check(
                 # and stands for its tag.
                 issue = named_issue(e)
                 message = f"sverify: {tag_of(issue) or issue}: {e}" if issue else str(e)
-                if "sverify:" in message and checked(
-                    message, listed_issues(query.sql), s.written_with_data(plan)
-                ):
+                if "sverify:" in message:
+                    listed, data = listed_issues(query.sql), s.written_with_data(plan)
+                    if checked(message, listed, data):
+                        continue
+                    if breaks_its_kind(message, listed, data):
+                        EXCUSED.append(("tagged", engine, query.sql))
+                        continue
+                elif (kinds := engine_kinds(e)) and reports_runtime_error(s, query.sql, kinds):
+                    # The engine's own error, which `verify` reports, or which the
+                    # run's check of an inferred precondition stops first.
+                    seen = lean_finds(s.written_with_data(plan), kinds)
+                    EXCUSED.append(("on the data" if seen else "report only", engine, query.sql))
                     continue
                 found(f"rows:{engine}", f"{engine} raises {e!r} (Lean: {lean!r})")
                 continue
             got = _arrow_rows(out)
-            if not same_rows(lean, got, query.ordered):
+            if not rows_agree(engine, query, s.tables, lean, got):
                 found(f"rows:{engine}", f"Lean: {lean!r}\n{engine}: {got!r}")
                 continue
             # The types `Report.output` declares, which `Report.run` returns
@@ -855,7 +1110,10 @@ def search(
             suppress_health_check=list(HealthCheck),
         )
 
-        def new(case: tuple) -> bool:
+        # The first findings of this search, before Hypothesis shrinks them.
+        first: list[tuple[tuple, Finding]] = []
+
+        def new(case: tuple, first: list[tuple[tuple, Finding]] = first) -> bool:
             # A checker over its memory cap is kept as found, unshrunk:
             # shrinking would run the runaway again and again.
             fs = _findings(case, engines)
@@ -863,7 +1121,10 @@ def search(
                 if f.oracle == "checker" and f.signature() not in found:
                     found[f.signature()] = f
                     print(f, end="\n\n", flush=True)
-            return any(f.signature() not in found for f in fs if f.oracle != "checker")
+            fresh = [f for f in fs if f.oracle != "checker" and f.signature() not in found]
+            if fresh and not first:
+                first.extend((case, f) for f in fresh)
+            return bool(fresh)
 
         try:
             case = find(
@@ -873,6 +1134,16 @@ def search(
                 random=random.Random(rng.random()),
             )
         except NoSuchExample:
+            continue
+        except Flaky:
+            # A finding that a second run of its case does not give, such as an
+            # engine's transient error: kept as it first came, and the search
+            # goes on (#747).
+            for once, f in first:
+                again = replace(f, oracle=f"flaky:{f.oracle}", case=once)
+                if again.signature() not in found:
+                    found[again.signature()] = again
+                    print(again, end="\n\n", flush=True)
             continue
         for f in _findings(case, engines):
             f.case = case
@@ -997,6 +1268,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         args.json.write_text(
             json.dumps([to_json(f, args.seed, engines) for f in findings], indent=1)
         )
+        args.json.with_name(EXCUSED_FILE).write_text(json.dumps(excused_record(), indent=1))
     print(f"{len(findings)} distinct finding(s)")
 
 

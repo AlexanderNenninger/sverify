@@ -183,7 +183,7 @@ A report and its routes use these terms:
   elimination (#83) drops each guard whose failure the inferred bounds rule
   out.
 - A route says how a proof reaches the engine that runs the plan. The routes
-  are `native`, `translated`, `transfer` and `recheck`, each with its class
+  are `native`, `translated` and `transfer`, each with its class
   ([Routes, classes and profiles](how-to-engines-and-sql.md#routes-classes-and-profiles)).
 - Portable (`semantics="portable"`) verifies a plan under the reference
   profile and reaches each engine through that engine's translation
@@ -512,7 +512,8 @@ structure FnRow where
 
 def groups : List (String × List String) := [
   ("int.arith", ["overflow"]),
-  ("fp.div", ["rounding", "on_division_by_zero", "nan_creation", "zero_sign"]),
+  ("fp.div", ["rounding", "on_division_by_zero", "on_domain_error", "nan_creation",
+    "zero_sign", "float_overflow"]),
   … ]
 ```
 
@@ -524,6 +525,13 @@ lookup in three parts:
 - An option is known for the call when its group lists it.
 - A known option is accepted when the reference's choice meets the plan's
   preferences (`ProfileTable.accepts`).
+
+One answer of the reference isn't for plans. IEEE division (`divide` with
+`on_division_by_zero` = `IEEE`) is a constructor of its own, whose value is
+IEEE 754's quotient on every input. It asks each table for that value at
+`on_division_by_zero`, `on_domain_error`, `nan_creation` and `float_overflow`
+(`Ctor.asks`), and the reference answers at `fp.div`. A plan that states
+`on_domain_error` = `NAN` on a `divide` is still refused.
 
 A `#guard` checks the lookup against the hand-written function it replaced,
 on every name and option.
@@ -844,7 +852,9 @@ The table below lists where the two profiles differ. `substrait-check
 --profile-diff` generates it from the tables
 (`python -m sverify_dev.profile_diff --write`), and
 `tests/test_substrait_profile.py` fails while it is stale. "Any preference"
-is a choice that accepts every value the plan states.
+is a choice that accepts every value the plan states. At `fp.div` the
+reference's `NAN` and `INFINITY` answer IEEE division alone; a plan can't
+state them.
 
 <!-- substrait-diff:start -->
 | Option | Group | Substrait | Reference | Reference's tool |
@@ -863,11 +873,12 @@ is a choice that accepts every value the plan states.
 | `rounding` | all others | `TIE_TO_EVEN`, `TIE_AWAY_FROM_ZERO`, `TRUNCATE`, `CEILING`, `FLOOR` | `TIE_TO_EVEN` | choose |
 | `rounding` | `fp.round` | `TIE_TO_EVEN`, `TIE_AWAY_FROM_ZERO`, `TRUNCATE`, `CEILING`, `FLOOR`, `AWAY_FROM_ZERO`, `TIE_DOWN`, `TIE_UP`, `TIE_TOWARDS_ZERO`, `TIE_TO_ODD` | `TIE_AWAY_FROM_ZERO`, `TIE_TO_EVEN`; `TIE_AWAY_FROM_ZERO` by default | choose |
 | `on_domain_error` | all others | `NAN`, `ERROR` | `ERROR` | raise |
-| `on_domain_error` | `fp.div` | `NAN`, `NULL`, `ERROR` | `ERROR` | raise |
+| `on_domain_error` | `fp.div` | `NAN`, `NULL`, `ERROR` | `ERROR`, `NAN`; `ERROR` by default | raise |
 | `on_domain_error` | `fp.log` | `NAN`, `NULL`, `ERROR` | `ERROR` | raise |
 | `on_domain_error` | `int.div` | `NULL`, `ERROR` | any preference; `NAN`, `NULL`, `ERROR` by default | raise |
 | `on_log_zero` | all others | `NAN`, `ERROR`, `MINUS_INFINITY` | `ERROR` | raise |
 | `nan_creation` | all others | `NAN`, `ERROR` | `ERROR` | raise |
+| `nan_creation` | `fp.div` | `NAN`, `ERROR` | `ERROR`, `NAN`; `ERROR` by default | raise |
 | `zero_sign` | all others | `IEEE` | `ONE_ZERO` | choose |
 | `round_zero_sign` | all others | `ANY`, `IEEE`, `POSITIVE` | `ANY` | leave open |
 | `pow_one_inf` | all others | `ONE`, `NAN` | `ONE` | choose |
@@ -899,6 +910,7 @@ is a choice that accepts every value the plan states.
 | `distribution` | all others | `SAMPLE`, `POPULATION` | `SAMPLE`, `POPULATION`; `SAMPLE` by default | choose |
 | `agg_nulls` | all others | `SKIP`, `KEEP` | `SKIP` | choose |
 | `float_overflow` | all others | `ERROR`, `INFINITY` | `ERROR` | raise |
+| `float_overflow` | `fp.div` | `ERROR`, `INFINITY` | `ERROR`, `INFINITY`; `ERROR` by default | raise |
 <!-- substrait-diff:end -->
 
 Two options are the same in the reference and in `Profile.substrait`, so

@@ -20,6 +20,7 @@ from typing import Any
 
 import sqlglot as sg
 from sqlglot.optimizer.scope import Scope, traverse_scope
+from sqlglot.tokens import TokenType
 from sverify import label, references
 from sverify.errors import ConditionError, ConditionTypeError, UnsupportedError
 
@@ -256,9 +257,8 @@ class _Checker:
             if res is None or res.sql is None:
                 why = f"{r.ref} could not be read" + (f" ({res.refused})" if res else "")
             else:
-                why = self.engine.create(
-                    name, res.types, f"{self.engine.title} cannot plan {r.ref}"
-                )
+                types = self.engine.built(res.sql, res.types)
+                why = self.engine.create(name, types, f"{self.engine.title} cannot plan {r.ref}")
         else:
             types = r.declared_types()
             if types is None and r.external:
@@ -465,10 +465,11 @@ class _Checker:
                 )
         try:
             res.sql = _rewrite(
-                tree,
+                m.compiled_code,
                 {r.relation_name: self.names[r.unique_id] for r in inputs if r.relation_name},
                 own=m.relation_name,
                 dialect=self.dialect,
+                tree=tree,
             )
         except _Unreadable as e:
             return self._refuse(res, m, str(e))
@@ -628,6 +629,12 @@ class _Checker:
         proved = all(c.portable for c in report.ensures) and not report.needs
         return extra if proved and self._engine_open(report) is None else None
 
+    def _profile_open(self, report: Any) -> tuple[str, ...] | None:
+        """The options the engine's own profile leaves open on the model; None
+        where the report has no verdict under that profile."""
+        m = report.meaning
+        return None if m is None or m.semantics != self.engine.semantics else m.open
+
     def _engine_open(self, report: Any) -> str | None:
         """Why the engine's own profile leaves the model's tests unproved,
         though the portable route proves them; None when it does not. A test
@@ -640,15 +647,15 @@ class _Checker:
         Where it leaves one open, no test is proved."""
         if report.semantics == self.engine.semantics:
             return None
-        m = report.meaning
-        if m is None or m.semantics != self.engine.semantics:
+        opened = self._profile_open(report)
+        if opened is None:
             return (
                 f"it holds in sverify's portable semantics, but sverify gave no verdict under "
                 f"{self.engine.title}'s own profile"
             )
-        if not m.open:
+        if not opened:
             return None
-        opts = f" ({', '.join(m.open)})"
+        opts = f" ({', '.join(opened)})"
         return (
             f"it holds in sverify's portable semantics, but {self.engine.title}'s own profile "
             f"leaves options open{opts} that the proof does not cover yet"
@@ -794,7 +801,10 @@ class _Checker:
         needed = report.needs
         res.needed = _needed(report, self, m)
         res.may_fail = [str(i) for i in report.errors]
-        res.deterministic = report.deterministic
+        # dbt runs the SQL on its own engine, whose profile may leave a value open
+        # (a double sum's order of additions) that the portable semantics fixes.
+        opened = self._profile_open(report)
+        res.deterministic = report.deterministic and opened is not None and not opened
         if not report.deterministic:
             res.notes.append(
                 "rows may tie in an ORDER BY of a window or ordered aggregate, so "
@@ -924,22 +934,66 @@ def _parts(t: sg.exp.Table) -> tuple[str, ...]:
     return tuple(p.lower() for p in (t.catalog, t.db, t.name) if p)
 
 
+def _name_parts(t: sg.exp.Table) -> list[Any]:
+    return [p for p in (t.args.get("catalog"), t.args.get("db"), t.this) if p]
+
+
+def _name_of(t: sg.exp.Table) -> sg.exp.Identifier:
+    """What the query calls `t`, a table it gives no alias."""
+    return sg.exp.to_identifier(t.name)
+
+
+def _quoted(name: str, dialect: str) -> str:
+    return sg.exp.to_identifier(name, quoted=True).sql(dialect)
+
+
 def _parse(sql: str, dialect: str) -> sg.exp.Expr:
-    """`sql` parsed in `dialect`; `_Unreadable` if it does not parse."""
+    """`sql` parsed in `dialect`; `_Unreadable` if it does not parse, is not
+    one query (DuckDB would run the statements after the first where it describes
+    the model), or uses pipe syntax, whose steps SQLGlot's tree has in another
+    order (SG-19)."""
     try:
-        return sg.parse_one(sql, read=dialect)
+        if any(t.token_type == TokenType.PIPE_GT for t in sg.tokenize(sql, read=dialect)):
+            raise _Unreadable(
+                "it uses pipe syntax (|>), which sverify does not read; write each step as a CTE"
+            )
+        tree = sg.parse_one(sql, read=dialect)
     except sg.errors.SqlglotError as e:  # a ParseError, or a TokenError
         raise _Unreadable(f"the compiled SQL does not parse: {_first_line(e)}") from e
+    if not isinstance(tree, sg.exp.Query):
+        raise _Unreadable(
+            "the compiled SQL is not one SELECT query: drop its `;` and what follows"
+            if isinstance(tree, sg.exp.Block)
+            else "the compiled SQL is not a SELECT query: write it as a SELECT"
+        )
+    return tree
+
+
+def _span(sql: str, parts: Iterable[Any]) -> tuple[int, int]:
+    """Where the name of identifiers `parts` stands in `sql`, as the tokenizer
+    recorded it; `_Unreadable` where it did not."""
+    at = [(p.meta.get("start"), p.meta.get("end")) for p in parts]
+    if not at or any(start is None or end is None for start, end in at):
+        raise _Unreadable("sverify-dbt cannot tell where it names one of its relations")
+    return min(start for start, _ in at), max(end for _, end in at) + 1
 
 
 def _rewrite(
-    tree: sg.exp.Expr, inputs: dict[str, str], *, dialect: str, own: str | None = None
+    sql: str,
+    inputs: dict[str, str],
+    *,
+    dialect: str,
+    own: str | None = None,
+    tree: sg.exp.Expr | None = None,
 ) -> str:
-    """`tree`, a query in `dialect`, as SQL with each relation of `inputs`
-    (dbt's `relation_name`) read by its input name, keeping what the query
-    calls it (its alias with its column names, else its table name). A CTE
-    named like an input is renamed, so the input's bare name reads the input
-    and not the CTE (#3697). Changes `tree`."""
+    """The query `sql` in `dialect` with each relation of `inputs` (dbt's
+    `relation_name`) read by its input name, keeping what the query calls it
+    (its alias with its column names, else its table name). A CTE named like an
+    input is renamed, so the input's bare name reads the input and not the CTE
+    (#3697). The rest is the text as written: the lift's checks look for what
+    SQLGlot's tree, `tree`, no longer shows (`INTERVAL '1 day ago'`, #5295)."""
+    tree = _parse(sql, dialect) if tree is None else tree
+    edits: list[tuple[int, int, str]] = []
     wanted: dict[tuple[str, ...], str] = {}
     for rel, name in inputs.items():
         parts = _parts(sg.exp.to_table(rel, dialect=dialect))
@@ -984,25 +1038,24 @@ def _rewrite(
             unknown.append(t.sql(dialect))
             continue
         alias = t.args.get("alias")
-        alias = alias.copy() if alias else sg.exp.TableAlias()
-        if not alias.this and (alias.columns or t.name != name):
-            alias.set("this", sg.exp.to_identifier(t.name))
-        new: sg.exp.Expr = sg.exp.Table(this=sg.exp.to_identifier(name, quoted=True))
-        if alias.columns:
+        new = _quoted(name, dialect)
+        if alias and alias.columns:
             # sverify reads a column list on a table by the table's own column
             # names, and on a subquery by position as the engines do (#3773).
-            new = sg.exp.select("*").from_(new).subquery()
-        if alias.this:
-            new.set("alias", alias)
-        t.replace(new)
+            new = f"(SELECT * FROM {new})"
+        if not (alias and alias.this) and (t.name != name or (alias and alias.columns)):
+            new += f" AS {_name_of(t).sql(dialect)}"
+        edits.append((*_span(sql, _name_parts(t)), new))
     if unknown:
         raise _Unreadable(
             f"it reads {', '.join(dict.fromkeys(unknown))}, which is no ref or source of the "
             "model (a hard-coded table name, or one a macro wrote); read it with "
             "{{ ref() }} or {{ source() }}"
         )
-    _rename_ctes(tree, ctes, {n.lower() for n in inputs.values()})
-    return tree.sql(dialect)
+    edits += _renamed_ctes(sql, tree, ctes, {n.lower() for n in inputs.values()}, dialect)
+    for start, end, new in sorted(edits, reverse=True):
+        sql = sql[:start] + new + sql[end:]
+    return sql
 
 
 def _contract_order(types: dict[str, str], m: Relation) -> dict[str, str]:
@@ -1067,12 +1120,16 @@ def _cte_reads(tree: sg.exp.Expr) -> dict[int, tuple[sg.exp.Table, sg.exp.Expr]]
     return out
 
 
-def _rename_ctes(tree: sg.exp.Expr, reads: dict, taken: set[str]) -> None:
-    """Rename each CTE of `tree` whose name is in `taken` (an input's), and the
-    tables in `reads` that read it, keeping what the query calls them."""
+def _renamed_ctes(
+    sql: str, tree: sg.exp.Expr, reads: dict, taken: set[str], dialect: str
+) -> list[tuple[int, int, str]]:
+    """The edits of `sql` that rename each CTE of `tree` whose name is in `taken`
+    (an input's), and the tables in `reads` that read it, keeping what the query
+    calls them."""
     ctes = list(tree.find_all(sg.exp.CTE))
     names = {c.alias_or_name.lower() for c in ctes} | taken
     renamed: dict[int, str] = {}
+    edits = []
     for c in ctes:
         old = c.alias_or_name
         if old.lower() not in taken:
@@ -1082,14 +1139,14 @@ def _rename_ctes(tree: sg.exp.Expr, reads: dict, taken: set[str]) -> None:
             new += "_"
         names.add(new.lower())
         renamed[id(c)] = new
-        c.args["alias"].set("this", sg.exp.to_identifier(new))
+        edits.append((*_span(sql, [c.args["alias"].this]), _quoted(new, dialect)))
     for t, cte in reads.values():
         new = renamed.get(id(cte))
         if new is None:
             continue
-        if not t.alias:
-            t.set("alias", sg.exp.TableAlias(this=sg.exp.to_identifier(t.name)))
-        t.set("this", sg.exp.to_identifier(new))
+        kept = "" if t.alias else f" AS {_name_of(t).sql(dialect)}"
+        edits.append((*_span(sql, _name_parts(t)), _quoted(new, dialect) + kept))
+    return edits
 
 
 def _checked(ensures: list) -> list:
