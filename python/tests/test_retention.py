@@ -937,8 +937,8 @@ def test_a_context_rollup_keeps_its_buckets_in_a_delta_sink(tmp_path):
     assert {r[1] for r in _stored(out)} == {T0 + timedelta(hours=h) for h in range(5)}
 
 
-def _hourly_job(src, out):
-    return src.pipe(rollup()).write(DeltaSink(out))
+def _hourly_job(src, out, app_id=None):
+    return src.pipe(rollup()).write(DeltaSink(out, app_id=app_id))
 
 
 def _sink_state(out):
@@ -978,8 +978,9 @@ def test_a_restart_that_cannot_resume_keeps_the_final_buckets(tmp_path, engine):
     assert _sink_state(out) == before
 
 
+@pytest.mark.parametrize("app_id", [None, "sverify:renamed"])
 @pytest.mark.parametrize("change", ["update", "delete", "restore"])
-def test_an_outside_change_of_the_sink_keeps_the_final_buckets(tmp_path, change):
+def test_an_outside_change_of_the_sink_keeps_the_final_buckets(tmp_path, change, app_id):
     """#4595: another writer changes rows of the sink after its last record,
     so the job can't resume from it; the record still names final buckets,
     and each restart refuses to rebuild over them."""
@@ -997,7 +998,7 @@ def test_an_outside_change_of_the_sink_keeps_the_final_buckets(tmp_path, change)
     again = StaticSource(rows, name="samples", version=version + 1)
     for _again in range(2):
         with pytest.raises(SinkKept, match="another writer changed its rows") as e:
-            _hourly_job(again, out).refresh()
+            _hourly_job(again, out, app_id=app_id).refresh()
         assert "final buckets of bucket, through 2026-11-03T01:00:00" in str(e.value)
         assert "delete them from the source too" in str(e.value)
         assert DeltaSource(out).snapshot().version == held.version

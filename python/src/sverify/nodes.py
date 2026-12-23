@@ -976,11 +976,18 @@ def _refuse_over_final(
 
 
 def _last_record(sink: Sink) -> Stored | None:
-    """The sink's last record where another writer changed its rows after
-    it (`Sink._foreign`, which `contract` sets), so the sink holds no state
-    to resume from (#4595). Its rows are no longer the record's, so none are
-    read. None otherwise."""
-    if (record := sink.contract()) is None or not sink._foreign():
+    """The last record of a Delta or Iceberg table that gives no state to
+    resume from: another writer changed its rows since (#4595). The rows are
+    no longer the record's, so none are read. Any sverify commit counts, as in
+    `_stored`: a sink that was given another name or `app_id` finds none of its
+    own (`Sink.contract`), over the same table."""
+    from sverify.io._sink import _TableSink
+
+    if not isinstance(sink, _TableSink) or sink._open() is None:
+        return None
+    source: Any = sink.source()
+    record = source.contract()
+    if record is None:
         return None
     return Stored.of(sink.location, sink.location, record, pa.table({}))
 

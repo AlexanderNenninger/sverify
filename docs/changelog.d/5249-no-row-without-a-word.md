@@ -14,6 +14,9 @@
   replacements were. For a node that filters its groups, such as `n < 4`, the sink's record now
   names the last final bucket also if the filter left it out. A restart that can't resume then
   stops too ([#5172](https://github.com/AlexanderNenninger/sverify/issues/5172)).
+- A sink that got another name or `app_id` in the same step as an outside change of its table was
+  replaced, and lost final time buckets that only it had. The refresh now stops, as it does under
+  the old name ([#4595](https://github.com/AlexanderNenninger/sverify/issues/4595)).
 - On an upgrade from 0.11, a node whose `arrives_within` was removed and whose query was rewritten
   in SQL or with a join is compared too, and stops if a stored row is missing. So is any query
   that you change in the step of the upgrade, and a query in SQL that groups by a time bucket
