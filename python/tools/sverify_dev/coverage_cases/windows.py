@@ -23,6 +23,18 @@ CASES: list[Case] = [
         V,
         lambda: t.mutate(r=ibis.row_number().over(group_by="name", order_by="ts")),
     ),
+    case(
+        "windows",
+        "filter on a window",
+        V,
+        lambda: t.filter(ibis.row_number().over(group_by="name", order_by="ts") == 0),
+    ),
+    case(
+        "windows",
+        "filter on a window and a column",
+        V,
+        lambda: t.filter(t.qty == t.qty.max().over(group_by="name"), t.flag),
+    ),
     case("windows", "lag", V, lambda: t.mutate(p=t.qty.lag().over(group_by="name", order_by="ts"))),
     case(
         "windows", "rank", V, lambda: t.mutate(r=ibis.rank().over(group_by="name", order_by="ts"))
