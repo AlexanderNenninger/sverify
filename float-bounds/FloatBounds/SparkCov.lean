@@ -268,6 +268,298 @@ theorem sT_sq {na nb h Ta Tb Sa Sb Δ : ℝ} (hna : 1 ≤ na) (hnb : 1 ≤ nb)
       = 4770 * (na + nb) ^ 3 := by ring
   rwa [e] at this
 
+/-- The invariant's terms beside `cBoundC` are far below `1`. -/
+theorem sTiny_le_one {ps : List (ℝ × ℝ)} {Tx Ty : ℝ} (hne : ps ≠ []) (hN : ps.length ≤ 2 ^ 32)
+    (hB : Bounded (2 ^ 399) ps) (hTx0 : 0 ≤ Tx) (hTy0 : 0 ≤ Ty)
+    (hTx : Tx ^ 2 ≤ 4770 * (ps.length : ℝ) ^ 3 * comoment (dupL (ps.map Prod.fst)))
+    (hTy : Ty ^ 2 ≤ 4770 * (ps.length : ℝ) ^ 3 * comoment (dupL (ps.map Prod.snd))) :
+    (1 + 3 * ps.length * u) * sTiny ps.length ((ps.map Prod.fst).map abs).sum
+      ((ps.map Prod.snd).map abs).sum Tx Ty + sG ps.length ≤ 1 := by
+  obtain ⟨hu, hu', ht, ht1, -⟩ := fpFacts
+  obtain ⟨⟨-, hAx, -, -, -, hSx0, hSx⟩, ⟨-, hAy, -, -, -, hSy0, hSy⟩⟩ := pair_facts hne hN hB
+  have hPx := le_trans (sum_abs_le_mag (ps.map Prod.fst)) hAx
+  have hPy := le_trans (sum_abs_le_mag (ps.map Prod.snd)) hAy
+  have hsum : ∀ g : ℝ × ℝ → ℝ, 0 ≤ ((ps.map g).map abs).sum := fun g =>
+    List.sum_nonneg fun y hy => by obtain ⟨x, -, rfl⟩ := List.mem_map.mp hy; exact abs_nonneg x
+  have hPx0 := hsum Prod.fst
+  have hPy0 := hsum Prod.snd
+  have hn : (ps.length : ℝ) ≤ 2 ^ 32 := by exact_mod_cast hN
+  have hn0 : (0 : ℝ) ≤ ps.length := Nat.cast_nonneg _
+  have root : ∀ {T S : ℝ}, 0 ≤ T → 0 ≤ S → S ≤ 2 ^ 830 →
+      T ^ 2 ≤ 4770 * (ps.length : ℝ) ^ 3 * S → T ≤ 2 ^ 470 := by
+    intro T S hT hS0 hS h
+    refine le_of_sq_le_sq (le_trans h ?_) (by positivity)
+    have h1 : (ps.length : ℝ) ^ 3 ≤ (2 ^ 32) ^ 3 := by gcongr
+    have h2 := mul_le_mul h1 hS hS0 (by positivity)
+    have h3 : 4770 * (((2 : ℝ) ^ 32) ^ 3 * 2 ^ 830) ≤ (2 ^ 470) ^ 2 := by norm_num
+    linarith
+  have hTx' := root hTx0 hSx0 hSx hTx
+  have hTy' := root hTy0 hSy0 hSy hTy
+  unfold sTiny sG
+  generalize ((ps.map Prod.fst).map abs).sum = Px at *
+  generalize ((ps.map Prod.snd).map abs).sum = Py at *
+  generalize (ps.length : ℝ) = n at *
+  have htt : tiny ≤ 1 / 2 ^ 1000 := by unfold tiny; norm_num
+  have hn2 : n ^ 2 ≤ (2 ^ 32) ^ 2 := by gcongr
+  have hn3 : n ^ 3 ≤ (2 ^ 32) ^ 3 := by gcongr
+  have hu1 : u ≤ 1 := by linarith
+  have hu2 : u ^ 2 ≤ 1 := pow_le_one₀ hu.le hu1
+  have a1 : u * tiny * (Tx + Ty) ≤ 1 * (1 / 2 ^ 1000) * (2 ^ 470 + 2 ^ 470) := by gcongr
+  have a2 : n ^ 2 * tiny * (Px + Py) ≤ (2 ^ 32) ^ 2 * (1 / 2 ^ 1000) * (2 ^ 432 + 2 ^ 432) := by
+    gcongr
+  have a3 : n ^ 3 * tiny ^ 2 ≤ (2 ^ 32) ^ 3 * (1 / 2 ^ 1000) ^ 2 := by gcongr
+  have a4 : 3960 * u ^ 2 * (n ^ 2 * tiny * (Px + Py) + n ^ 3 * tiny ^ 2)
+      ≤ 3960 * 1 * ((2 ^ 32) ^ 2 * (1 / 2 ^ 1000) * (2 ^ 432 + 2 ^ 432)
+        + (2 ^ 32) ^ 3 * (1 / 2 ^ 1000) ^ 2) := by
+    apply mul_le_mul _ (add_le_add a2 a3) (by positivity) (by norm_num)
+    linarith
+  have a5 : 2 * n ^ 2 * u * tiny ≤ 2 * (2 ^ 32) ^ 2 * 1 * (1 / 2 ^ 1000) := by gcongr
+  have a6 : 1 + 3 * n * u ≤ 2 := by
+    have : n * u ≤ 2 ^ 32 * (1 / 2 ^ 53) := mul_le_mul hn hu' hu.le (by norm_num)
+    have : (2 : ℝ) ^ 32 * (1 / 2 ^ 53) ≤ 1 / 8 := by norm_num
+    linarith
+  have a7 := mul_le_mul a6 (add_le_add a1 a4) (by positivity) (by norm_num)
+  refine le_trans (add_le_add a7 a5) ?_
+  norm_num
+
+set_option maxHeartbeats 1000000 in
+/-- **Spark's merge keeps the invariant**, the left side's `c` one above the right side's. -/
+theorem StdModel.sCov_merge (hg : M.Grid) {c : ℝ} (hc : 0 ≤ c) (hc59 : c ≤ 59)
+    {a b : List (ℝ × ℝ)} (ha : a ≠ []) (hb : b ≠ [])
+    (hN : a.length + b.length ≤ 2 ^ 32) (hBa : Bounded (2 ^ 399) a) (hBb : Bounded (2 ^ 399) b)
+    {t s : WState} (ht : SCov (c + 1) a t) (hs : SCov c b s) :
+    SCov (c + 1) (a ++ b) (M.sCov t s) := by
+  obtain ⟨hu, hu', htn, ht1, -⟩ := fpFacts
+  obtain ⟨hta, axm, aym, Txa, Tya, hTxa0, hTya0, hTxa, hTya, hCa⟩ := ht
+  obtain ⟨hsb, bxm, bym, Txb, Tyb, hTxb0, hTyb0, hTxb, hTyb, hCb⟩ := hs
+  have hla : 1 ≤ a.length := List.length_pos_iff.mpr ha
+  have hlb : 1 ≤ b.length := List.length_pos_iff.mpr hb
+  have hna1 : (1 : ℝ) ≤ a.length := by exact_mod_cast hla
+  have hnb1 : (1 : ℝ) ≤ b.length := by exact_mod_cast hlb
+  have hn32 : (a.length : ℝ) + b.length ≤ 2 ^ 32 := by exact_mod_cast hN
+  have bd : ∀ {ps : List (ℝ × ℝ)}, Bounded (2 ^ 399) ps →
+      (∀ x ∈ ps.map Prod.fst, |x| ≤ 2 ^ 399) ∧ ∀ y ∈ ps.map Prod.snd, |y| ≤ 2 ^ 399 := by
+    intro ps hB
+    constructor <;> intro x hx <;> obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hx
+    · exact (hB p hp).1
+    · exact (hB p hp).2
+  have hmx := M.sMean_merge hg hc (by linarith) (by simpa using ha) (by simpa using hb)
+    (by simpa using hN) (bd hBa).1 (bd hBb).1 axm bxm
+  have hmy := M.sMean_merge hg hc (by linarith) (by simpa using ha) (by simpa using hb)
+    (by simpa using hN) (bd hBa).2 (bd hBb).2 aym bym
+  rw [← List.map_append, List.length_map, List.length_map] at hmx hmy
+  rw [StdModel.sCov, ite_eq_right (by rw [hta]; omega), ite_eq_right (by rw [hsb]; omega), hta, hsb]
+  -- the exact merge
+  obtain ⟨-, -, -, hsxe, hsye⟩ := exact_pair_merge ha hb
+  have hSxa := comoment_dupL_nonneg (a.map Prod.fst)
+  have hSya := comoment_dupL_nonneg (a.map Prod.snd)
+  have hSxb := comoment_dupL_nonneg (b.map Prod.fst)
+  have hSyb := comoment_dupL_nonneg (b.map Prod.snd)
+  have hsum : ∀ (ps : List (ℝ × ℝ)) (g : ℝ × ℝ → ℝ), 0 ≤ ((ps.map g).map abs).sum := fun ps g =>
+    List.sum_nonneg fun y hy => by obtain ⟨x, -, rfl⟩ := List.mem_map.mp hy; exact abs_nonneg x
+  have hh0 : 0 ≤ (a.length : ℝ) * b.length / ((a.length : ℝ) + b.length) := by positivity
+  have hnu : ((a.length : ℝ) + b.length) * u ≤ 1 / 2 ^ 21 := by
+    calc ((a.length : ℝ) + b.length) * u ≤ 2 ^ 32 * (1 / 2 ^ 53) :=
+          mul_le_mul hn32 hu' hu.le (by norm_num)
+      _ = 1 / 2 ^ 21 := by norm_num
+  refine ⟨by rw [List.length_append], hmx, hmy,
+    Txa + Txb + 85 * ((a.length : ℝ) + b.length)
+      * ((a.length : ℝ) * b.length / ((a.length : ℝ) + b.length) * |mx a - mx b|),
+    Tya + Tyb + 85 * ((a.length : ℝ) + b.length)
+      * ((a.length : ℝ) * b.length / ((a.length : ℝ) + b.length) * |my a - my b|),
+    by positivity, by positivity, ?_, ?_, ?_⟩
+  · rw [hsxe, List.length_append, Nat.cast_add]
+    exact sT_sq hna1 hnb1 rfl hTxa0 hTxb0 hSxa hSxb hTxa hTxb
+  · rw [hsye, List.length_append, Nat.cast_add]
+    exact sT_sq hna1 hnb1 rfl hTya0 hTyb0 hSya hSyb hTya hTyb
+  -- a side for the merge: its magnitudes `P + 10 n tiny` take the means' losses
+  have side : ∀ {ps : List (ℝ × ℝ)} {mxh myh ch c' E : ℝ}, ps ≠ [] → ps.length ≤ 2 ^ 32 →
+      Bounded (2 ^ 399) ps → c' ≤ 60 → SMean c' (ps.map Prod.fst) mxh →
+      SMean c' (ps.map Prod.snd) myh → |ch - comoment ps| ≤ E → E ≤ 2 ^ 900 →
+      CMergeSide ps.length mxh myh (mx ps) (my ps)
+        (((ps.map Prod.fst).map abs).sum + 10 * (ps.length * tiny))
+        (((ps.map Prod.snd).map abs).sum + 10 * (ps.length * tiny)) (comoment ps) ch E := by
+    intro ps mxh myh ch c' E hne hN hB hc' hx hy hE hE'
+    have hn : (ps.length : ℝ) ≤ 2 ^ 32 := by exact_mod_cast hN
+    have hnt : 0 ≤ (ps.length : ℝ) * tiny := by positivity
+    have hnt' : (ps.length : ℝ) * tiny ≤ 2 ^ 32 * 1 := mul_le_mul hn ht1 htn.le (by norm_num)
+    have mg : ∀ g : ℝ × ℝ → ℝ, (∀ x ∈ ps.map g, |x| ≤ 2 ^ 399) →
+        mag (ps.map g) ≤ ((ps.map g).map abs).sum + 10 * (ps.length * tiny) ∧
+          ((ps.map g).map abs).sum + 10 * (ps.length * tiny) ≤ 2 ^ 432 := by
+      intro g hb
+      have h1 := mag_eq_sum_abs (ps.map g)
+      have h2 := mag_le_of_bound hb
+      rw [List.length_map] at h1 h2
+      have h3 : (ps.length : ℝ) * (2 ^ 399 + tiny) ≤ 2 ^ 32 * (2 ^ 399 + 1) :=
+        mul_le_mul hn (by linarith) (by positivity) (by norm_num)
+      constructor <;> linarith
+    have mean : ∀ {g : ℝ × ℝ → ℝ} {m : ℝ}, SMean c' (ps.map g) m → |m - mx (dupL (ps.map g))|
+        ≤ 6 * u * (((ps.map g).map abs).sum + 10 * (ps.length * tiny)) := by
+      intro g m h
+      have := (h.mono hc').2
+      rw [List.length_map] at this
+      linarith
+    have ex := mean hx
+    have ey := mean hy
+    rw [mx_dupL_fst] at ex
+    rw [mx_dupL_snd] at ey
+    exact cMergeSide_of hne hN hB (mg _ (bd hB).1).1 (mg _ (bd hB).1).2 (mg _ (bd hB).2).1
+      (mg _ (bd hB).2).2 ex ey hE hE'
+  have hP : ∀ {ps : List (ℝ × ℝ)}, ps ≠ [] → ps.length ≤ 2 ^ 32 → Bounded (2 ^ 399) ps →
+      ((ps.map Prod.fst).map abs).sum ≤ 2 ^ 432 ∧ ((ps.map Prod.snd).map abs).sum ≤ 2 ^ 432 := by
+    intro ps hne hN hB
+    obtain ⟨⟨-, h1, -⟩, ⟨-, h2, -⟩⟩ := pair_facts hne hN hB
+    exact ⟨le_trans (sum_abs_le_mag _) h1, le_trans (sum_abs_le_mag _) h2⟩
+  have hsG := sG_merge hla hlb hN
+  have hsT := sTiny_merge (Δx := |mx a - mx b|) (Δy := |my a - my b|) hna1 hnb1 rfl hnu
+    (hsum a Prod.fst) (hsum b Prod.fst) (hsum a Prod.snd) (hsum b Prod.snd) hTxa0 hTxb0 hTya0 hTyb0
+    (abs_nonneg _) (abs_nonneg _)
+  have e : ∀ g : ℝ × ℝ → ℝ, (((a ++ b).map g).map abs).sum
+      = ((a.map g).map abs).sum + ((b.map g).map abs).sum := by
+    intro g; rw [List.map_append, List.map_append, List.sum_append]
+  rw [e, e, List.length_append, Nat.cast_add]
+  refine cCom_merge (T0 := 85 * u * ((((a.length : ℝ) + b.length) * tiny)
+        * ((a.length : ℝ) * b.length / ((a.length : ℝ) + b.length) * |my a - my b|)
+      + (((a.length : ℝ) + b.length) * tiny)
+        * ((a.length : ℝ) * b.length / ((a.length : ℝ) + b.length) * |mx a - mx b|))
+    + 105 * u ^ 2 * ((a.length : ℝ) * b.length / ((a.length : ℝ) + b.length))
+      * (10 * (((a.length : ℝ) + b.length) * tiny) * (((a.map Prod.fst).map abs).sum
+        + ((b.map Prod.fst).map abs).sum + (((a.map Prod.snd).map abs).sum
+          + ((b.map Prod.snd).map abs).sum)) + 100 * (((a.length : ℝ) + b.length) * tiny) ^ 2)
+    + 3.2 * u * ((a.length : ℝ) * b.length * tiny))
+    (hsum a Prod.fst) (hsum a Prod.snd) (hsum b Prod.fst) (hsum b Prod.snd)
+    (hP ha (by omega) hBa).1 (hP ha (by omega) hBa).2 (hP hb (by omega) hBb).1
+    (hP hb (by omega) hBb).2 (sTiny_le_one ha (by omega) hBa hTxa0 hTya0 hTxa hTya)
+    (sTiny_le_one hb (by omega) hBb hTxb0 hTyb0 hTxb hTyb) ?_ ha hb hN hBa hBb hCa hCb ?_
+  · linarith
+  · intro Ea Eb hEa hEb hEa' hEb' R h1 h2 h3
+    have := M.sCov_com hN (side ha (by omega) hBa (by linarith) axm aym hEa hEa')
+      (side hb (by omega) hBb (by linarith) bxm bym hEb hEb') h1 h2 h3
+    refine le_trans this (le_of_eq ?_)
+    unfold cMergeNew CConst.spark
+    dsimp only
+    ring
+
+set_option maxHeartbeats 1000000 in
+/-- **The invariant's bound, to first order in the spread**: DuckDB's, `CovNear 70`. -/
+theorem SCov.near {c : ℝ} {ps : List (ℝ × ℝ)} {s : WState} (h : SCov c ps s) (hne : ps ≠ [])
+    (hN : ps.length ≤ 2 ^ 32) : CovNear 70 ps s.c := by
+  obtain ⟨hu, hu', ht, -, -⟩ := fpFacts
+  obtain ⟨-, -, -, Tx, Ty, hTx0, hTy0, hTx, hTy, Dx, Dy, hDx0, hDy0, hDx, hDy, hC⟩ := h
+  have hL := Lw_le hN
+  have hL0 := Lw_nonneg ps.length
+  have hSx0 := comoment_dupL_nonneg (ps.map Prod.fst)
+  have hSy0 := comoment_dupL_nonneg (ps.map Prod.snd)
+  have hsum : ∀ g : ℝ × ℝ → ℝ, 0 ≤ ((ps.map g).map abs).sum := fun g =>
+    List.sum_nonneg fun y hy => by obtain ⟨x, -, rfl⟩ := List.mem_map.mp hy; exact abs_nonneg x
+  have hPx0 := hsum Prod.fst
+  have hPy0 := hsum Prod.snd
+  have hAx : (((ps.map Prod.fst).map abs).sum + ps.length * tiny) ^ 2
+      ≤ ps.length * (ps.map fun p => (|p.1| + tiny) ^ 2).sum := by
+    simpa [mag_eq_sum_abs, List.map_map, Function.comp_def] using mag_sq_le (ps.map Prod.fst)
+  have hAy : (((ps.map Prod.snd).map abs).sum + ps.length * tiny) ^ 2
+      ≤ ps.length * (ps.map fun p => (|p.2| + tiny) ^ 2).sum := by
+    simpa [mag_eq_sum_abs, List.map_map, Function.comp_def] using mag_sq_le (ps.map Prod.snd)
+  have hQx0 : 0 ≤ (ps.map fun p => (|p.1| + tiny) ^ 2).sum :=
+    List.sum_nonneg fun y hy => by obtain ⟨x, -, rfl⟩ := List.mem_map.mp hy; positivity
+  have hQy0 : 0 ≤ (ps.map fun p => (|p.2| + tiny) ^ 2).sum :=
+    List.sum_nonneg fun y hy => by obtain ⟨x, -, rfl⟩ := List.mem_map.mp hy; positivity
+  have hn1 : (1 : ℝ) ≤ ps.length := by exact_mod_cast List.length_pos_iff.mpr hne
+  have hn : (ps.length : ℝ) ≤ 2 ^ 32 := by exact_mod_cast hN
+  unfold sG cBoundC CConst.spark sTiny at hC
+  dsimp only at hC
+  unfold CovNear
+  generalize ((ps.map Prod.fst).map abs).sum = Px at *
+  generalize ((ps.map Prod.snd).map abs).sum = Py at *
+  generalize (ps.map fun p => (|p.1| + tiny) ^ 2).sum = Qx at *
+  generalize (ps.map fun p => (|p.2| + tiny) ^ 2).sum = Qy at *
+  generalize comoment (dupL (ps.map Prod.fst)) = Sx at *
+  generalize comoment (dupL (ps.map Prod.snd)) = Sy at *
+  generalize Lw ps.length = L at *
+  generalize (ps.length : ℝ) = n at *
+  have hn0 : 0 ≤ n := by linarith
+  have hnu : n * u ≤ 1 / 2 ^ 21 := by
+    calc n * u ≤ 2 ^ 32 * (1 / 2 ^ 53) := by gcongr
+      _ = 1 / 2 ^ 21 := by norm_num
+  -- `8.5 P D + tiny T ≤ 69.1 n √(Q S)`: both are within `69.1 √(n S)` of their share of `A`
+  have cross : ∀ {P D T Q S : ℝ}, 0 ≤ P → 0 ≤ D → 0 ≤ T → 0 ≤ Q → 0 ≤ S →
+      (P + n * tiny) ^ 2 ≤ n * Q → D ^ 2 ≤ L * S → T ^ 2 ≤ 4770 * n ^ 3 * S →
+      8.5 * (P * D) + tiny * T ≤ 69.1 * n * √(Q * S) := by
+    intro P D T Q S hP hD hT hQ hS hA hD2 hT2
+    have hnS : 0 ≤ n * S := mul_nonneg hn0 hS
+    have h1 : 8.5 * D ≤ 69.1 * √(n * S) := by
+      refine le_of_sq_le_sq ?_ (by positivity)
+      rw [mul_pow, mul_pow, Real.sq_sqrt hnS]
+      have := mul_le_mul_of_nonneg_right hL hS
+      linarith
+    have h2 : T ≤ 69.1 * n * √(n * S) := by
+      refine le_of_sq_le_sq ?_ (by positivity)
+      rw [mul_pow, Real.sq_sqrt hnS]
+      have : 0 ≤ n ^ 3 * S := by positivity
+      linarith
+    have h3 := mul_le_mul_of_nonneg_left h1 hP
+    have h4 := mul_le_mul_of_nonneg_left h2 ht.le
+    have h5 : P + n * tiny ≤ √(n * Q) := Real.le_sqrt_of_sq_le hA
+    have h6 := mul_le_mul_of_nonneg_right h5 (Real.sqrt_nonneg (n * S))
+    have h7 : √(n * Q) * √(n * S) = n * √(Q * S) := by
+      rw [← Real.sqrt_mul (by positivity), show n * Q * (n * S) = n ^ 2 * (Q * S) by ring,
+        Real.sqrt_mul (by positivity), Real.sqrt_sq hn0]
+    linarith
+  have k1 := cross hPx0 hDy0 hTy0 hQx0 hSy0 hAx hDy hTy
+  have k2 := cross hPy0 hDx0 hTx0 hQy0 hSx0 hAy hDx hTx
+  have hnt : 0 ≤ n * tiny := by positivity
+  have k3 := aa_le hn0 hQx0 hQy0 (add_nonneg hPx0 hnt) (add_nonneg hPy0 hnt) hAx hAy
+  generalize √(Qx * Sy) = X at *
+  generalize √(Qy * Sx) = Y at *
+  have hR0 := Real.sqrt_nonneg (Sx * Sy)
+  have hW0 := Real.sqrt_nonneg (Qx * Qy)
+  generalize √(Sx * Sy) = R at *
+  generalize √(Qx * Qy) = W at *
+  have hX0 : 0 ≤ X + Y := by
+    have h1 : 0 ≤ 8.5 * (Px * Dy) + tiny * Ty := by positivity
+    have h2 : 0 ≤ 8.5 * (Py * Dx) + tiny * Tx := by positivity
+    by_contra hneg
+    push Not at hneg
+    have := mul_neg_of_pos_of_neg (by linarith : 0 < 69.1 * n) hneg
+    linarith
+  have t1 := mul_le_mul_of_nonneg_left (add_le_add k1 k2) hu.le
+  have t2 := mul_le_mul_of_nonneg_left k3 (by positivity : 0 ≤ 3960 * u ^ 2 * n)
+  have t3 := mul_le_mul_of_nonneg_right hL (by positivity : 0 ≤ 60 * u ^ 2 * (Px * Py))
+  have t4 := mul_le_mul_of_nonneg_right hL (by positivity : 0 ≤ 12 * u * tiny)
+  obtain ⟨B, hB⟩ : ∃ B, B = 69.1 * (n * u * (X + Y)) + 10 * (n * u * R)
+      + 3960 * (n ^ 2 * u ^ 2 * W) + 792 * (n * u * tiny) := ⟨_, rfl⟩
+  have p1 : 0 ≤ n * u * (X + Y) := by positivity
+  have p2 : 0 ≤ n * u * R := by positivity
+  have p3 : 0 ≤ n ^ 2 * u ^ 2 * W := by positivity
+  have p4 : 0 ≤ n * u * tiny := by positivity
+  have hB0 : 0 ≤ B := by rw [hB]; positivity
+  have hT : 8.5 * u * (Px * Dy + Py * Dx) + 10 * u * n * R + 60 * u ^ 2 * L * (Px * Py)
+      + 12 * u * tiny * L + (u * tiny * (Tx + Ty)
+        + 3960 * u ^ 2 * (n ^ 2 * tiny * (Px + Py) + n ^ 3 * tiny ^ 2)) ≤ B := by
+    rw [hB]; linarith
+  have h1 := mul_le_mul_of_nonneg_left hT (by positivity : 0 ≤ 1 + 3 * n * u)
+  have h2 : (1 + 3 * n * u) * B ≤ B + B / 2 ^ 19 := by
+    have := mul_le_mul_of_nonneg_right (by linarith : 3 * n * u ≤ 1 / 2 ^ 19) hB0
+    linarith
+  have p5 : n * u * tiny ≤ n ^ 2 * u * tiny := by
+    have := mul_le_mul_of_nonneg_right hn1 p4
+    linarith
+  rw [hB] at h1 h2
+  linarith
+
+/-! ## The runs -/
+
+/-- **Spark's runs of a covariance** over the pairs `ps`, with `d` nested stages of merges. With no
+stage it is a run of updates (`welfordStep`, DuckDB's). A stage starts from the empty state and
+merges states of the stages below it, one after the other. -/
+inductive StdModel.SCRun (M : StdModel) : ℕ → List (ℝ × ℝ) → WState → Prop
+  | nil : StdModel.SCRun M 0 [] .empty
+  | snoc {ps : List (ℝ × ℝ)} {s : WState} (p : ℝ × ℝ) : StdModel.SCRun M 0 ps s →
+      StdModel.SCRun M 0 (ps ++ [p]) (M.welfordStep s p)
+  | start (d : ℕ) : StdModel.SCRun M (d + 1) [] .empty
+  | merge {d : ℕ} {ps qs : List (ℝ × ℝ)} {t s : WState} : StdModel.SCRun M (d + 1) ps t →
+      StdModel.SCRun M d qs s → StdModel.SCRun M (d + 1) (ps ++ qs) (M.sCov t s)
+
 end FloatBounds
 
 end
