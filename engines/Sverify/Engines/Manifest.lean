@@ -1,0 +1,292 @@
+import Sverify.Core.Digest
+import Sverify.Engines.Entry
+import Sverify.Engines.LoweringExport
+
+/-!
+# An engine's manifest (#5010, ruling 494 Amendment A)
+
+A `Manifest` is everything the checker needs to answer for one engine, and every claim the
+engine's package makes, each with its evidence, as one JSON file. `Manifest.print` writes it and
+`Manifest.read` reads it back; `substrait-check --manifest ENGINE` and `--check-manifest FILE`
+call them.
+
+Each section is a Lean structure, one key per field: the JSON instances are derived from the
+types, so a field or a behaviour added to one is printed and read without a second place to
+change. `--options` and `--lowering-table` are views for Python, computed from the same values.
+
+`Manifest.read` takes a file only where printing what it read gives the file's contents again, so
+a key it does not know, or one that is missing, is refused by its path (`Json.diff?`). That the
+two are inverse is tested (`Manifest.roundTrips`), not proved (`docs/trusted-base.md`).
+
+The seal is the SHA-256 of the contents. It finds a file that was cut, merged or edited by hand.
+It is no signature: whoever writes the file can compute it.
+-/
+
+namespace Substrait
+
+open Lean (Json ToJson FromJson toJson fromJson?)
+
+/-! ## The encoding -/
+
+/-- A rational is its numerator and denominator, `"9/2"`: the canonical form has no fraction. -/
+instance : ToJson Rat := ⟨fun q => s!"{q.num}/{q.den}"⟩
+
+instance : FromJson Rat where
+  fromJson? j := do
+    let s ← j.getStr?
+    match s.splitOn "/" with
+    | [n, d] => match n.toInt?, d.toNat? with
+      | some n, some d => if d == 0 then throw s!"{s}: a denominator of 0" else return mkRat n d
+      | _, _ => throw s!"{s} is no fraction of two integers"
+    | _ => throw s!"{s} is no fraction of two integers"
+
+deriving instance ToJson, FromJson for Choice, ProfileTable
+deriving instance ToJson, FromJson for RowsObs, ElemsObs, DecObs, FloatObs, ZeroNaNObs, TimeUnit,
+  TimeObs, StringObs, ErrorObs, Obs, Cls, Evidence, ObsRow
+deriving instance ToJson, FromJson for RerunStmt, ShimCost, Rendering
+deriving instance ToJson, FromJson for FMath, OverflowMode, IntWidth, NumKind, BitOp, ListOp, HoFn,
+  Time.DatePart, Time.TimeUnit
+deriving instance ToJson, FromJson for UnFn
+deriving instance ToJson, FromJson for BinFn
+deriving instance ToJson, FromJson for Value
+deriving instance ToJson, FromJson for Substrait.Expr
+deriving instance BEq for Rendering
+
+/-! ## The sections -/
+
+/-- The commit a build ran on, and whether its tree had no other change. -/
+structure Manifest.Source where
+  commit : String
+  clean : Bool
+  deriving ToJson, FromJson, BEq, Repr
+
+/-- Which sverify an engine's claims were made against: the hash of its Lean sources, which is
+compared, and its version, which a message names. -/
+structure Manifest.Model where
+  hash : String
+  sverify : String
+  deriving ToJson, FromJson, BEq, Repr
+
+/-- What the file is and which build printed it. Python reads this section alone. -/
+structure Manifest.Header where
+  /-- The version of the manifest's schema (`Manifest.schema`). -/
+  schema : Nat
+  engine : String
+  /-- The engine versions the facts were probed at. -/
+  versions : List String
+  /-- The sverify the claims were made against; none where the build could not say, or for a
+  manifest written by hand. -/
+  model : Option Manifest.Model
+  /-- The Lean toolchain of the build; none for a manifest written by hand. -/
+  toolchain : Option String
+  /-- Did the build check the generated entries' proofs (`--build`)? -/
+  generated_proofs : Bool
+  /-- The axioms the soundness theorem rests on. -/
+  axioms : List String
+  source : Option Manifest.Source
+  deriving ToJson, FromJson, BEq, Repr
+
+/-- The engine's choice table (`ProfileTable`), whose name and version the header states. -/
+structure Manifest.Table where
+  choices : List (Option String × String × Choice)
+  facts : List (String × List String)
+  deriving ToJson, FromJson, BEq
+
+/-- The rest of `EngineProfile`, beside its table and rows. -/
+structure Manifest.Traits where
+  shims : List (String × ShimCost)
+  executes : String
+  missing : List (String × List String)
+  sameLibm : Bool
+  exactRuns : Bool
+  elemUlps : List (String × Rat)
+  reruns : RerunTable
+  /-- `EngineEntry.unmodelled`. -/
+  «unmodelled» : List (String × String)
+  deriving ToJson, FromJson, BEq
+
+/-- How the engine computes one function of the model: its own function, a template over the
+call's arguments, or not at all. `exact` and `onDbl` are the entry's (`UnEntry`). -/
+inductive Manifest.Form where
+  | native (exact onDbl : Bool)
+  | template (tmpl : Substrait.Expr) (exact onDbl : Bool)
+  /-- `reason` is none where Lean states none: Python's texts move here with #5012. -/
+  | refused (reason : Option String)
+  deriving ToJson, FromJson, BEq
+
+/-- An engine's lowering, for every function whose parameters are finite, in the types' order
+(`LoweringExport.unFns`, `binFns`). -/
+structure Manifest.LoweringTable where
+  un : List (UnFn × Manifest.Form) := []
+  bin : List (BinFn × Manifest.Form) := []
+  /-- The functions with a parameter of infinitely many values (`froundTo`'s digits), by
+  constructor, and what the coverage says of them. No entry here states how a call of one is
+  written: the checker answers that for each value (`--entry`) until #5013. -/
+  families : List (String × String) := []
+  renderings : List Rendering := []
+  deriving ToJson, FromJson, BEq
+
+/-- The theorems the engine's soundness rests on, by name. -/
+structure Manifest.Theorems where
+  /-- `EngineEntry.soundName`. -/
+  sound : String
+  /-- `EngineEntry.sideName`. -/
+  side : String
+  deriving ToJson, FromJson, BEq, Repr
+
+/-- One engine, as its manifest states it. The header and the lowering are always there. The
+other sections are there together, or not at all for an engine without a profile, whose manifest
+leaves them out: a section that is absent says so, and stands for no default. -/
+structure Manifest where
+  header : Manifest.Header
+  lowering : Manifest.LoweringTable
+  table : Option Manifest.Table := none
+  /-- The engine's observation rows as its entry states them. What reruns give is added where
+  they are read (`withReruns`, `Manifest.toRows`). -/
+  rows : Option ObsTable := none
+  profile : Option Manifest.Traits := none
+  theorems : Option Manifest.Theorems := none
+  deriving ToJson, FromJson, BEq
+
+/-! ## From a build -/
+
+open Lean Elab Term Meta in
+/-- `parameter_families% T`: the constructors of `T` (`UnFn`, `BinFn`) that `finite_values% T`
+leaves out, as the coverage names them (`"UnFn.froundTo"`). -/
+elab "parameter_families% " t:ident : term => do
+  let ind ← realizeGlobalConstNoOverloadWithInfo t
+  let mut out : Array Lean.Expr := #[]
+  for c in (← getConstInfoInduct ind).ctors do
+    if (← getConstInfoCtor c).numFields != 0 && (← LoweringSearch.instances c true).isNone then
+      out := out.push (mkStrLit s!"{ind.getString!}.{c.getString!}")
+  mkListLit (Lean.mkConst ``String) out.toList
+
+namespace Manifest
+
+/-- The schema this checker prints and reads: 0 until every section of the design is there and
+`lowering.families` is gone (#5013, #5014), so that 1 names one format. -/
+def schema : Nat := 0
+
+variable [Boxes.Ambient] in
+/-- The lowering `L` with its coverage and renderings, as the manifest states it. -/
+def LoweringTable.of {p : Profile} (L : Lowering p) (coverage : List (String × String × Nat))
+    (renderings : List Rendering) : LoweringTable where
+  un := LoweringExport.unFns.map fun f => (f, match L.un f with
+    | some e => if e.tmpl == .un f (.field 0) then .native e.exact e.onDbl
+      else .template e.tmpl e.exact e.onDbl
+    | none => .refused none)
+  bin := LoweringExport.binFns.map fun f => (f, match L.bin f with
+    | some e => if e.tmpl == .bin f (.field 0) (.field 1) then .native e.exact e.onDbl
+      else .template e.tmpl e.exact e.onDbl
+    | none => .refused none)
+  families := (parameter_families% UnFn ++ parameter_families% BinFn).map fun c =>
+    (c, ((coverage.find? (·.1 == c)).map (·.2.1)).getD "refused")
+  renderings
+
+/-- What a build knows of itself. -/
+structure Build where
+  model : Option Model
+  toolchain : Option String
+  generatedProofs : Bool
+  source : Option Source := none
+
+/-- The manifest of the entry `e`, lowered by `l`, whose soundness rests on `axioms`, printed by
+the build `b`. -/
+def ofEntry (b : Build) (e : EngineEntry) (l : LoweringTable) (axioms : List String) : Manifest :=
+  let r := e.rows
+  { header := { schema, engine := r.name, versions := r.table.version :: r.alsoProbed,
+                model := b.model, toolchain := b.toolchain, generated_proofs := b.generatedProofs,
+                axioms, source := b.source }
+    lowering := l
+    table := some { choices := r.table.choices, facts := r.table.facts }
+    rows := some (letI := Boxes.Ambient.none; e.engine.obs)
+    profile := some { shims := r.shims, executes := r.executes, missing := r.missing,
+                      sameLibm := r.sameLibm, exactRuns := r.exactRuns, elemUlps := r.elemUlps,
+                      reruns := r.reruns, «unmodelled» := e.«unmodelled» }
+    theorems := some { sound := reportedName e.soundName, side := reportedName e.sideName } }
+
+/-- The engine's rows as the reports read them (`EngineEntry.rows`), from its manifest: none for
+an engine without a profile. -/
+def toRows (m : Manifest) : Option EngineProfile := do
+  let t ← m.table
+  let p ← m.profile
+  return {
+    table := { name := m.header.engine, choices := t.choices, facts := t.facts,
+               version := m.header.versions.headD "" }
+    obs := withReruns (← m.rows)
+    shims := p.shims, executes := p.executes, alsoProbed := m.header.versions.drop 1,
+    missing := p.missing, sameLibm := p.sameLibm, exactRuns := p.exactRuns,
+    elemUlps := p.elemUlps, reruns := p.reruns }
+
+/-! ## Printing and reading -/
+
+/-- The seal of a manifest's contents: the SHA-256 of their canonical form. That is what
+`Json.compress` writes of the parsed value, not the file's own bytes: no whitespace, the keys of
+every object in Lean's order of strings (by code point), and integers alone for numbers. -/
+def sealOf (j : Json) : String := Digest.sha256 j.compress
+
+/-- The manifest's sections, those that are absent left out. -/
+def contents (m : Manifest) : Json :=
+  match toJson m with
+  | .obj ss => .obj (ss.filter fun _ v => !v.isNull)
+  | j => j
+
+/-- The manifest's JSON, its seal in the header. -/
+def print (m : Manifest) : Json :=
+  let contents := m.contents
+  match contents.getObjVal? "header" with
+  | .ok h => contents.setObjVal! "header" (h.setObjVal! "seal" (sealOf contents))
+  | .error _ => contents
+
+/-- The first place where `read` (what was read, printed again) and `file` differ, with why. -/
+partial def diff? (path : String) (read file : Json) : Option String :=
+  let at_ (k : String) := if path.isEmpty then k else s!"{path}.{k}"
+  match read, file with
+  | .obj a, .obj b =>
+    let ka := a.toList.map (·.1)
+    let kb := b.toList.map (·.1)
+    match kb.find? (!ka.contains ·), ka.find? (!kb.contains ·) with
+    | some k, _ => some s!"{at_ k}: a key this sverify does not know"
+    | none, some k => some s!"{at_ k}: missing"
+    | none, none => a.toList.findSome? fun (k, v) =>
+        diff? (at_ k) v ((file.getObjVal? k).toOption.getD .null)
+  | .arr a, .arr b =>
+    if a.size != b.size then some s!"{path}: {b.size} values, of which {a.size} were read"
+    else (List.range a.size).findSome? fun i =>
+      diff? s!"{path}[{i}]" (a[i]?.getD .null) (b[i]?.getD .null)
+  | a, b => if a == b then none else some s!"{path}: {b.compress} was read as {a.compress}"
+
+/-- Read a manifest: its JSON, its schema's version, its sections, and its seal. Why not
+otherwise, by the key that is wrong. -/
+def read (text : String) : Except String Manifest := do
+  let j ← (Json.parse text).mapError fun e => s!"not JSON, or cut short: {e}"
+  let h ← (j.getObjVal? "header").mapError fun _ => "header: missing"
+  let version ← (h.getObjVal? "schema").mapError fun _ => "header.schema: missing"
+  unless version == toJson schema do
+    throw s!"header.schema: {version.compress}, and this sverify reads schema {schema}"
+  let some stated := (h.getObjValAs? String "seal").toOption
+    | throw "header.seal: missing: a manifest is sealed by the build that prints it"
+  let .obj hs := h | throw "header: not an object"
+  let contents := j.setObjVal! "header" (.obj (hs.erase "seal"))
+  let m : Manifest ← (fromJson? contents).mapError fun e =>
+    (e.replace "Substrait.Manifest." "").replace "Substrait." ""
+  if let some why := diff? "" m.contents contents then throw why
+  let found := sealOf contents
+  unless found == stated do
+    throw s!"header.seal: {stated}, and the contents' is {found}: the file was changed after it was sealed"
+  let sections := [("table", m.table.isSome), ("rows", m.rows.isSome),
+    ("profile", m.profile.isSome), ("theorems", m.theorems.isSome)]
+  if let some (k, _) := sections.find? (!·.2) then
+    if let some (k', _) := sections.find? (·.2) then
+      throw s!"{k}: missing: a manifest with {k'} has it too"
+  return m
+
+/-- Printed and read back, `m` is itself. -/
+def roundTrips (m : Manifest) : Bool :=
+  match read m.print.compress with
+  | .ok m' => m' == m
+  | .error _ => false
+
+end Manifest
+
+end Substrait

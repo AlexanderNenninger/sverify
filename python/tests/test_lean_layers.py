@@ -205,6 +205,8 @@ ROOT_CHECKER = {
     "Realize",
     "EngineTables",
     "Engine",
+    "Manifests",
+    "Version",
     "Obligations",
     "Examples",
 }
