@@ -150,10 +150,24 @@ LITERALS_AND_NULLS = [
     "if(a < 1, NULL, {m})",
     "if(a > 1, {m}, NULL)",
     f"CASE WHEN a < 1 THEN ({NULLS}) ELSE {{m}} END",
-    f"CASE WHEN a > 1 THEN {{m}} ELSE ({NULLS}) END",
     "CASE WHEN a > 1 THEN (CASE WHEN a > 0 THEN {m} END) END",
     "CASE WHEN a < 0 THEN NULL ELSE (CASE WHEN a > 0 THEN {m} END) END",
     "CASE WHEN a < 0 THEN NULL ELSE (CASE WHEN a < 1 THEN NULL ELSE {m} END) END",
+    "CASE WHEN a < 0 THEN {one} ELSE (CASE WHEN a < 1 THEN NULL ELSE {m} END) END",
+    "CASE WHEN a > 0 THEN (CASE WHEN a < 1 THEN NULL ELSE {m} END) ELSE {one} END",
+    # A branch that is always NULL, whatever stands beside it.
+    *(
+        case.replace("nulls", nulls)
+        for nulls in (NULLS, "nullif({one}, {one})", "coalesce(NULL, NULL)")
+        for case in (
+            "CASE WHEN a > 1 THEN {m} ELSE (nulls) END",
+            "CASE WHEN a < 1 THEN (nulls) WHEN a > 1 THEN {m} ELSE {one} END",
+            "CASE WHEN a > 1 THEN {m} WHEN a < 1 THEN (nulls) ELSE {one} END",
+            "CASE WHEN a < 1 THEN (nulls) WHEN a > 1 THEN {m} END",
+        )
+    ),
+    "CASE WHEN a < 0 THEN {one} ELSE nullif({m}, 0) END",
+    "coalesce(CASE WHEN a > 1 THEN {m} WHEN a > 0 THEN NULL END, {one})",
     "nullif({m}, 0)",
     "nullif({m}, a)",
     "ifnull(NULL, {m})",
@@ -180,7 +194,8 @@ def test_a_literal_beside_nulls_overflows_at_its_width(form, ty):
     con = duckdb.connect()
     con.sql(f"CREATE TABLE t AS SELECT 5::{ty} AS a, TRUE AS b")
     tables = {"t": {"a": dtype, "b": "boolean"}}
-    for total in (f"{x} + a", f"a + {x}", f"{x} + CAST(5 AS {ty})"):
+    five = f"CAST(5 AS {ty})"
+    for total in (f"{x} + a", f"a + {x}", f"{x} + {five}", f"{five} + {x}"):
         query = f"SELECT {total} AS y FROM t"
         with pytest.raises(duckdb.Error, match="Overflow in addition"):
             con.sql(query).fetchall()
