@@ -282,3 +282,10 @@ def test_a_models_table_keeps_the_lifts_types() -> None:
     assert spark.create("m", spark.built("q", names), "no table") is None
     want = ibis.schema({"a": "timestamp('UTC')", "b": "timestamp"})
     assert spark.tables["m"].schema() == want
+
+
+def test_a_spark_expression_with_a_unary_plus_is_not_checked() -> None:
+    """SQLGlot drops the `+`, which casts the string to a double in Spark (SG-12)."""
+    got = _expression("c = + '1'")
+    assert not got.conditions and "unary +" in (got.reason or "")
+    assert _expression("a + 1 > b").conditions
