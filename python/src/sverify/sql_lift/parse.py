@@ -338,7 +338,7 @@ def _check_plus_key(s: Surface, tokens: Sequence[Any]) -> None:
                 "SQLGlot drops the plus (SG-12)",
                 hint="write a position or an output column without the +, and an input column "
                 "with its table's name",
-                construct="unary +",
+                construct="UNARY PLUS",
             )
 
 

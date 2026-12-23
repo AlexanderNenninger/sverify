@@ -729,7 +729,7 @@ def _check_qualify_names(tree: sge.Expr, sel: sge.Select) -> None:
         ):
             raise SqlUnsupported(
                 f"QUALIFY reads {_shown(col)}, a column its SELECT's * REPLACE or * RENAME makes",
-                hint="filter in a SELECT around it",
+                hint="write the filter in a SELECT around it",
                 construct="QUALIFY",
             )
     outputs = {e.alias.lower(): e.this for e in sel.expressions if isinstance(e, sge.Alias)}
