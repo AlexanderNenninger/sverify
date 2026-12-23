@@ -6674,8 +6674,24 @@
      ],
      "kind": "oneOf"
     },
+    "class": "refines",
+    "deterministic": true,
+    "evidence": "tested",
+    "facts": [
+     "spark-collect-empty"
+    ],
     "group": "agg.list",
-    "option": "agg_nulls"
+    "issue": 2544,
+    "option": "agg_nulls",
+    "q": {},
+    "rerun": {},
+    "rerun_evidence": "tested",
+    "rerun_facts": [
+     "spark-collect-empty"
+    ],
+    "rerun_issue": 2544,
+    "shim": null,
+    "version": "4.3.0"
    },
    {
     "choice": {
@@ -13675,6 +13691,30 @@
       "zeros": "exact"
      },
      "shim": "collect_nulls_empty"
+    }
+   },
+   {
+    "group": "agg.list",
+    "option": "agg_nulls",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "issue": 2544,
+      "tested": [
+       "spark-collect-empty"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
     }
    },
    {
