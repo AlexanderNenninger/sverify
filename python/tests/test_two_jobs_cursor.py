@@ -374,3 +374,41 @@ def test_contents_decide_where_the_cursor_cannot_be_recorded(tmp_path):
     assert record.cursors == {} and set(record.digests) == {"events"}
     again = Unwritten(SHELF, "abc").pipe(keep).write(DeltaSink(str(tmp_path / "out")))
     assert str(again.refresh().nodes[0].started).startswith("resumed from")
+
+
+class Whole(Shelf):
+    """It can't restore: the digest of its contents is recorded."""
+
+    restore = Source.restore
+
+
+@pytest.mark.parametrize("source", [Shelf, Whole, Unwritten])
+@pytest.mark.parametrize("restarted", [False, True])
+def test_two_nodes_of_one_source_take_the_number_the_other_job_gave(tmp_path, source, restarted):
+    """P read b and c in two refreshes, Q both in one. Q's first node finds
+    its state in the sink under P's higher number, and takes it. The second
+    node reads the source under that number too."""
+
+    def job(sees):
+        shelf = source(SHELF, sees)
+        nodes = (
+            shelf.pipe(f).write(DeltaSink(str(tmp_path / n)))
+            for f, n in ((keep, "out"), (totals, "sums"))
+        )
+        return shelf, sv.group(*nodes)
+
+    ps, p = job("a")
+    qs, q = job("a")
+    p.refresh()
+    q.refresh()
+    for sees in ("ab", "abc"):
+        ps.sees = set(sees)
+        p.refresh()
+    if restarted:
+        qs, q = job("abc")
+    qs.sees = set("abc")
+    assert {w.mode for w in q.refresh().writes} == {"skipped"}
+    qs.sees = set("abcd")
+    q.refresh()
+    assert held(tmp_path / "out") == [(1,), (2,), (4,), (8,)]
+    assert held(tmp_path / "sums") == [(0, 14, 3), (1, 1, 1)]

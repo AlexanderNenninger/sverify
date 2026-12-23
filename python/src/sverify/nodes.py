@@ -1934,6 +1934,7 @@ class Group:
                 if runs is not None:
                     runs.start(n)
                 entry = n._refresh(pins, engine, audit, chosen.get(id(n)))
+                _repin(pins, order)
                 if runs is not None:
                     runs.complete(n, entry)
                 if entry.held is not None and n._stage is None:
@@ -2070,6 +2071,17 @@ def _pins(order: Sequence[Node]) -> dict[int, int]:
             if isinstance(leaf, _Source) and id(leaf) not in pins:
                 pins[id(leaf)] = leaf.source.latest()
     return pins
+
+
+def _repin(pins: dict[int, int], order: Sequence[Node]) -> None:
+    """Follow a source that a node's commit numbered anew (`_align`: another
+    job recorded the same contents at a higher version, or others at this one).
+    The rows are the same, and it serves its latest number alone."""
+    for n in order:
+        for leaf in n._leaves():
+            if isinstance(leaf, _Source) and id(leaf) in pins:
+                state = getattr(leaf.source, "_state", None)
+                pins[id(leaf)] = getattr(state, "version", pins[id(leaf)])
 
 
 def _restarts(leaves: Sequence[Node]) -> dict[str, int]:
