@@ -10,6 +10,8 @@ own (`batch`):
 - `core`: `sverify_dev.fuzz`, random queries against Lean on DuckDB and the
   engines of `sverify.engine.ENGINES`; `core:spark` runs the written plans
   on a local Spark session instead;
+- `decisions`: `sverify_dev.decision_fuzz`, plans that decide on a rounded
+  double `SUM` or `AVG`, against their exact rows on DuckDB and Polars;
 - `duckdb:<target>`: `sverify_dev.duckdb_fuzz`, DuckDB's own SQL against
   `Rel.eval`, one of its targets;
 - `hypothesis:<i>/<n>`: the Hypothesis tests of `python/tests` (the
@@ -30,7 +32,8 @@ night's findings, new ones first, for triage; nothing is filed anywhere.
 
 The gate of #747: every mismatch has an explanation. `fuzz_explained.json`
 beside this file holds the rules, each matching signatures (`kind`, a regular
-expression over the `shape`, optionally the value `class`) to an open issue,
+expression over the `shape`, optionally the value `class` and one over the
+finding's `detail`) to an open issue,
 an engine fact (`engines/<engine>/facts/<id>.json`) or an upstream record
 (`docs/upstream/bugs/<id>.json`). `merge` records each entry's explanation, and the
 report lists the night's unexplained signatures, and the rules whose issue is
@@ -77,11 +80,11 @@ EXAMPLES = "3"
 def command(suite: str, seed: int, seconds: float, out: Path) -> tuple[list[str], dict[str, str]]:
     """The process a batch runs, and the environment it adds."""
     py = sys.executable
-    if suite in ("core", "core:spark"):
+    if suite in ("core", "core:spark", "decisions"):
         return [
             py,
             "-m",
-            "sverify_dev.fuzz",
+            "sverify_dev.decision_fuzz" if suite == "decisions" else "sverify_dev.fuzz",
             "--budget",
             str(seconds),
             "--seed",
@@ -251,6 +254,7 @@ def sig_id(sig: Sequence[str]) -> str:
 
 
 CORE_REPLAY = "cd python && uv run python -m sverify_dev.fuzz --replay {file}"
+DECISIONS_REPLAY = "cd python && uv run python -m sverify_dev.decision_fuzz --replay {file}"
 DUCKDB_REPLAY = "cd python && uv run python -m sverify_dev.duckdb_fuzz --replay {file}"
 
 
@@ -306,12 +310,13 @@ def findings(batch_dir: Path) -> list[dict[str, Any]]:
     suite, seed, seconds = meta["suite"], meta["seed"], meta["seconds"]
     found: list[dict[str, Any]] = stopped(batch_dir, meta) if meta["status"] != "ok" else []
     if (path := batch_dir / "core.json").exists():
+        kind = suite.split(":", 1)[0]
         for f in json.loads(path.read_text()):
             found.append(
                 {
-                    "sig": signature(f"core:{f['oracle']}", shape(f["sql"]), f["detail"]),
+                    "sig": signature(f"{kind}:{f['oracle']}", shape(f["sql"]), f["detail"]),
                     "example": f,
-                    "repro": CORE_REPLAY,
+                    "repro": DECISIONS_REPLAY if suite == "decisions" else CORE_REPLAY,
                 }
             )
     for ledger in sorted((batch_dir / "duckdb").rglob("*.json")):
@@ -394,10 +399,11 @@ def _problems(rules: list[dict[str, Any]], repo: Path) -> dict[int, list[str]]:
         if len(what) != 1 or "kind" not in r or "shape" not in r:
             out[i] = [f"rule {i}: needs `kind`, `shape` and one of issue, fact or upstream"]
             continue
-        try:
-            re.compile(r["shape"])
-        except re.error as e:
-            out.setdefault(i, []).append(f"rule {i}: shape: {e}")
+        for pattern in ("shape", "detail"):
+            try:
+                re.compile(r.get(pattern, ""))
+            except re.error as e:
+                out.setdefault(i, []).append(f"rule {i}: {pattern}: {e}")
         if "fact" in r and not list(repo.glob(f"engines/*/facts/{r['fact']}.json")):
             out.setdefault(i, []).append(f"rule {i}: no fact {r['fact']} in engines/*/facts/")
         if (
@@ -422,12 +428,17 @@ def usable_rules(rules: list[dict[str, Any]], repo: Path = REPO) -> list[dict[st
     return [r for i, r in enumerate(rules) if i not in bad]
 
 
-def explanation(sig: Sequence[str], rules: list[dict[str, Any]]) -> str | None:
+def explanation(sig: Sequence[str], rules: list[dict[str, Any]], detail: str = "") -> str | None:
     """`#123`, `fact DD-4` or `upstream DUCK-7` for the first rule matching the
-    signature `[kind, shape, class]`, or None."""
+    signature `[kind, shape, class]` and the finding's `detail`, or None."""
     kind, shape_, cls = sig
     for r in rules:
-        if r["kind"] == kind and re.search(r["shape"], shape_) and r.get("class", cls) == cls:
+        if (
+            r["kind"] == kind
+            and re.search(r["shape"], shape_)
+            and r.get("class", cls) == cls
+            and re.search(r.get("detail", ""), detail)
+        ):
             if "issue" in r:
                 return f"#{r['issue']}"
             return f"fact {r['fact']}" if "fact" in r else f"upstream {r['upstream']}"
@@ -443,6 +454,7 @@ def merge(
     rules = usable_rules(load_rules() if rules is None else rules)
     entries: dict[str, Any] = dict(ledger.get("entries", {}))
     night: list[dict] = []
+    tonight: dict[str, str | None] = {}
     batches: list[dict] = []
     for d in batch_dirs:
         if not (d / "batch.json").exists():
@@ -467,8 +479,12 @@ def merge(
             e["count"] += 1
             if f["seed"] not in e["seeds"]:
                 e["seeds"] = (e["seeds"] + [f["seed"]])[-5:]
-            e["explained"] = explanation(f["sig"], rules)
-            night.append({**f, "id": key, "new": new, "explained": e["explained"]})
+            why = explanation(f["sig"], rules, f["example"].get("detail", ""))
+            # Of two findings with one signature, the unexplained one counts.
+            if key in tonight and tonight[key] is None:
+                why = None
+            e["explained"] = tonight[key] = why
+            night.append({**f, "id": key, "new": new, "explained": why})
     return {"version": 1, "entries": dict(sorted(entries.items())), "last_batches": batches}, night
 
 
@@ -488,7 +504,8 @@ def report(
         g: dict[str, Any] = {"explained": None, **f}
         if g["explained"] in closed_refs:
             g.update(explained=None, stale=g["explained"])
-        by_id.setdefault(g["id"], g)
+        if g["id"] not in by_id or not g["explained"]:
+            by_id[g["id"]] = g
     lost = [b for b in batches if b["status"] != "ok"]
     new = [f for f in by_id.values() if f["new"]]
     unexplained = [f for f in by_id.values() if not f["explained"]]

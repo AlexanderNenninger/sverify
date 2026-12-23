@@ -343,6 +343,46 @@ def test_the_rule_for_a_filter_copied_across_a_join_is_narrow():
     assert nightly.explanation(["core:rows:spark", nightly.shape(sql), "null"], rules) is None
 
 
+def test_a_rule_can_ask_for_the_findings_detail(tmp_path):
+    """Two findings of one signature: the one that no rule explains counts."""
+    rules = [{"kind": "core:rows:polars", "shape": "/", "detail": "Subnormal", "issue": 1}]
+    known = {"oracle": "rows:polars", "sql": "SELECT d / d FROM t", "detail": "Subnormal error"}
+    other = {**known, "detail": "Some other error"}
+    for i, found in enumerate(([known], [known, other], [other, known])):
+        b = _batch(tmp_path / str(i), "core", 7, **{"core.json": json.dumps(found)})
+        ledger, night = nightly.merge({}, [b], rules)
+        want = "#1" if found == [known] else None
+        assert [e["explained"] for e in ledger["entries"].values()] == [want]
+        assert f"unexplained: {int(want is None)}\n" in nightly.report(night, [])
+
+
+@pytest.mark.parametrize(
+    ("oracle", "sql", "detail", "why"),
+    [
+        ("rows:polars", "SELECT d / d FROM t", "polars raises SubnormalDivisor('…')", True),
+        ("rows:polars", "SELECT d / d FROM t", "polars raises ComputeError('…')", False),
+        ("runtime", "SELECT x FROM (a INTERSECT b) AS q WHERE x = -x", "DuckDB raises E", True),
+        ("runtime", "SELECT x FROM (a UNION b) AS q WHERE x = -x", "DuckDB raises E", False),
+    ],
+)
+def test_the_shipped_rules_explain_what_they_name(oracle, sql, detail, why):
+    sig = nightly.signature(f"core:{oracle}", nightly.shape(sql), "error")
+    found = nightly.explanation(sig, nightly.load_rules(), detail)
+    assert (found is not None) == why
+
+
+def test_a_decisions_batch_has_findings_and_a_replay_of_its_own(tmp_path):
+    cmd, _ = nightly.command("decisions", 3, 60, tmp_path)
+    assert "sverify_dev.decision_fuzz" in cmd
+    empty = [{"oracle": "empty", "sql": "ties | every engine", "detail": "no plan gave rows"}]
+    b = _batch(tmp_path / "b", "decisions", 7, **{"core.json": json.dumps(empty)})
+    ledger, night = nightly.merge({}, [b])
+    [entry] = ledger["entries"].values()
+    assert entry["signature"][0] == "decisions:empty" and entry["explained"] is None
+    assert "decision_fuzz --replay" in entry["repro"]
+    assert len(nightly.warnings(night)) == 1
+
+
 @needs_repo
 def test_the_explanations_file_is_well_formed():
     assert nightly.rule_problems(nightly.load_rules()) == []
