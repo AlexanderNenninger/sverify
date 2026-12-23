@@ -186,6 +186,11 @@ inductive Evidence
   | none
   deriving Repr, DecidableEq
 
+/-- The engine facts a row's evidence cites. -/
+def Evidence.facts : Evidence → List String
+  | .proved _ ids | .tested ids .. | .probed ids .. => ids
+  | .none => []
+
 /-- Does the evidence name the issue tracking its proof, where it is no proof? -/
 def Evidence.tracked : Evidence → Bool
   | .tested _ i | .probed _ i => i.isSome

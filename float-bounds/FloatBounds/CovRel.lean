@@ -374,7 +374,7 @@ theorem cBoundC_chan : cBoundC CConst.chan = cBound := rfl
 theorem cBoundC_le {C : CConst} {K Ax Ay Dx Dy R L : ℝ} (hK1 : 1 ≤ K) (hK : K ≤ 2 ^ 32) (hAx0 : 0 ≤ Ax)
     (hAx : Ax ≤ 2 ^ 432) (hAy0 : 0 ≤ Ay) (hAy : Ay ≤ 2 ^ 432) (hDx0 : 0 ≤ Dx)
     (hDx : Dx ≤ 2 ^ 436) (hDy0 : 0 ≤ Dy) (hDy : Dy ≤ 2 ^ 436) (hR0 : 0 ≤ R) (hR : R ≤ 2 ^ 830)
-    (hL0 : 0 ≤ L) (hL : L ≤ 2 ^ 39) : cBoundC C K Ax Ay Dx Dy R L ≤ 2 ^ 900 := by
+    (hL0 : 0 ≤ L) (hL : L ≤ 2 ^ 39) : cBoundC C K Ax Ay Dx Dy R L ≤ 2 ^ 899 := by
   unfold cBoundC
   have had := C.ad_le
   have had0 : 0 ≤ C.ad := le_trans C.nad0 C.nad_le
@@ -492,6 +492,19 @@ def CInvC (C : CConst) (ps : List (ℝ × ℝ)) (s : WState) : Prop :=
       Dy ^ 2 ≤ Lw ps.length * comoment (dupL (ps.map Prod.snd)) ∧
       |s.c - comoment ps| ≤ cBoundC C ps.length (mag (ps.map Prod.fst)) (mag (ps.map Prod.snd)) Dx Dy
         (√(comoment (dupL (ps.map Prod.fst)) * comoment (dupL (ps.map Prod.snd)))) (Lw ps.length)
+
+/-- The co-moment's half of the covariance invariant: `Ĉ` within `cBoundC` for the magnitudes
+`ax` and `ay`, and a term `G` beside it. -/
+def CCom (C : CConst) (ax ay G : ℝ) (ps : List (ℝ × ℝ)) (c : ℝ) : Prop :=
+  ∃ Dx Dy : ℝ, 0 ≤ Dx ∧ 0 ≤ Dy ∧
+    Dx ^ 2 ≤ Lw ps.length * comoment (dupL (ps.map Prod.fst)) ∧
+    Dy ^ 2 ≤ Lw ps.length * comoment (dupL (ps.map Prod.snd)) ∧
+    |c - comoment ps| ≤ cBoundC C ps.length ax ay Dx Dy
+      (√(comoment (dupL (ps.map Prod.fst)) * comoment (dupL (ps.map Prod.snd)))) (Lw ps.length) + G
+
+theorem CInvC.com {C : CConst} {ps : List (ℝ × ℝ)} {s : WState} (h : CInvC C ps s) :
+    CCom C (mag (ps.map Prod.fst)) (mag (ps.map Prod.snd)) 0 ps s.c := by
+  simpa only [CCom, add_zero] using h.2.2.2
 
 /-- Chan's constants give `CInv`. -/
 theorem CInvC_chan : CInvC CConst.chan = CInv := rfl
@@ -1018,7 +1031,7 @@ theorem sqrt_add_sqrt_le {a b c d : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b) (hc : 0 �
 theorem cprod_err {Δx Δy Δhx Δhy Ax Ay h : ℝ} (hh : 0 ≤ h) (hΔx : |Δx| ≤ Ax) (hΔy : |Δy| ≤ Ay)
     (hex : |Δhx - Δx| ≤ 7.1 * u * Ax + u * |Δx|) (hey : |Δhy - Δy| ≤ 7.1 * u * Ay + u * |Δy|) :
     h * |Δhx * Δhy - Δx * Δy| ≤ 7.1 * u * (Ax * (h * |Δy|) + Ay * (h * |Δx|))
-      + 2 * u * (h * (|Δx| * |Δy|)) + 103 * u ^ 2 * h * (Ax * Ay) := by
+      + 2 * u * (h * (|Δx| * |Δy|)) + 66 * u ^ 2 * h * (Ax * Ay) := by
   have hu := u_pos
   have hAx : 0 ≤ Ax := le_trans (abs_nonneg _) hΔx
   have hAy : 0 ≤ Ay := le_trans (abs_nonneg _) hΔy
@@ -1045,17 +1058,17 @@ theorem cprod_err {Δx Δy Δhx Δhy Ax Ay h : ℝ} (hh : 0 ≤ h) (hΔx : |Δx|
   have e2 : h * (|Δx| * (7.1 * u * Ay + u * |Δy|) + |Δy| * (7.1 * u * Ax + u * |Δx|)
       + (8.1 * u * Ax) * (8.1 * u * Ay)) = 7.1 * u * (Ax * (h * |Δy|) + Ay * (h * |Δx|))
         + 2 * u * (h * (|Δx| * |Δy|)) + 65.61 * (u ^ 2 * h * (Ax * Ay)) := by ring
-  have e3 : 103 * u ^ 2 * h * (Ax * Ay) = 103 * (u ^ 2 * h * (Ax * Ay)) := by ring
+  have e3 : 66 * u ^ 2 * h * (Ax * Ay) = 66 * (u ^ 2 * h * (Ax * Ay)) := by ring
   linarith
 
 /-- The merge's term `T̂ ≈ Δ̂x Δ̂y h`, against `ΔC = Δx Δy h`, with `Y = |ΔC|`. -/
 theorem cT_err {T Q ΔC P Y A h : ℝ} (hP : 0 ≤ P) (hY : |ΔC| ≤ Y) (hA : 0 ≤ A) (hh : 0 ≤ h)
-    (hQ : |Q - ΔC| ≤ 7.1 * u * P + 2 * u * Y + 103 * u ^ 2 * h * A)
+    (hQ : |Q - ΔC| ≤ 7.1 * u * P + 2 * u * Y + 66 * u ^ 2 * h * A)
     (hT : |T - Q| ≤ 5 * u * (|Q| + (1 + h) * tiny)) :
-    |T - ΔC| ≤ 7.2 * u * P + 7.1 * u * Y + 104 * u ^ 2 * h * A + 5 * u * (1 + h) * tiny := by
+    |T - ΔC| ≤ 7.2 * u * P + 7.1 * u * Y + 67 * u ^ 2 * h * A + 5 * u * (1 + h) * tiny := by
   obtain ⟨hu, hu', -, -, -⟩ := fpFacts
   have hY0 : 0 ≤ Y := le_trans (abs_nonneg _) hY
-  have hQa : |Q| ≤ Y + (7.1 * u * P + 2 * u * Y + 103 * u ^ 2 * h * A) := by
+  have hQa : |Q| ≤ Y + (7.1 * u * P + 2 * u * Y + 66 * u ^ 2 * h * A) := by
     have := abs_sub_abs_le_abs_sub Q ΔC; linarith
   have p1 : 0 ≤ u * P := by positivity
   have p2 : 0 ≤ u ^ 2 * h * A := by positivity
@@ -1066,11 +1079,11 @@ theorem cT_err {T Q ΔC P Y A h : ℝ} (hP : 0 ≤ P) (hY : |ΔC| ≤ Y) (hA : 0
       have := mul_le_mul_of_nonneg_right (by linarith : 35.5 * u ≤ 0.1) p1; nlinarith
     have q2 : 5 * u * (2 * u * Y) ≤ 0.01 * (u * Y) := by
       have := mul_le_mul_of_nonneg_right (by linarith : 10 * u ≤ 0.01) p3; nlinarith
-    have q3 : 5 * u * (103 * u ^ 2 * h * A) ≤ 1 * (u ^ 2 * h * A) := by
+    have q3 : 5 * u * (66 * u ^ 2 * h * A) ≤ 1 * (u ^ 2 * h * A) := by
       have := mul_le_mul_of_nonneg_right (by linarith : 515 * u ≤ 1) p2; nlinarith
-    have e : 5 * u * (Y + (7.1 * u * P + 2 * u * Y + 103 * u ^ 2 * h * A))
+    have e : 5 * u * (Y + (7.1 * u * P + 2 * u * Y + 66 * u ^ 2 * h * A))
         = 5 * (u * Y) + 5 * u * (7.1 * u * P) + 5 * u * (2 * u * Y)
-          + 5 * u * (103 * u ^ 2 * h * A) := by ring
+          + 5 * u * (66 * u ^ 2 * h * A) := by ring
     linarith
   have e : T - ΔC = (T - Q) + (Q - ΔC) := by ring
   rw [e]
@@ -1078,8 +1091,8 @@ theorem cT_err {T Q ΔC P Y A h : ℝ} (hP : 0 ≤ P) (hY : |ΔC| ≤ Y) (hA : 0
   have h4 : 5 * u * (|Q| + (1 + h) * tiny) = 5 * u * |Q| + 5 * u * (1 + h) * tiny := by ring
   have e1 : 7.2 * u * P = 7.2 * (u * P) := by ring
   have e2 : 7.1 * u * P = 7.1 * (u * P) := by ring
-  have e3 : 104 * u ^ 2 * h * A = 104 * (u ^ 2 * h * A) := by ring
-  have e4 : 103 * u ^ 2 * h * A = 103 * (u ^ 2 * h * A) := by ring
+  have e3 : 67 * u ^ 2 * h * A = 67 * (u ^ 2 * h * A) := by ring
+  have e4 : 66 * u ^ 2 * h * A = 66 * (u ^ 2 * h * A) := by ring
   have e5 : 7.1 * u * Y = 7.1 * (u * Y) := by ring
   have e6 : 2 * u * Y = 2 * (u * Y) := by ring
   linarith
@@ -1091,11 +1104,11 @@ most `R`. -/
 theorem cmerge_com {Ca Cb ΔC Sha Shb Sh1 T Sh Ea Eb P Y R A h : ℝ} (hP : 0 ≤ P) (hY0 : 0 ≤ Y)
     (hYR : Y ≤ R) (hA : 0 ≤ A) (hh : 0 ≤ h) (hR1 : |Ca + Cb| ≤ R) (hR2 : |Ca + Cb + ΔC| ≤ R)
     (hEa : |Sha - Ca| ≤ Ea) (hEb : |Shb - Cb| ≤ Eb)
-    (hT : |T - ΔC| ≤ 7.2 * u * P + 7.1 * u * Y + 104 * u ^ 2 * h * A + 5 * u * (1 + h) * tiny)
+    (hT : |T - ΔC| ≤ 7.2 * u * P + 7.1 * u * Y + 67 * u ^ 2 * h * A + 5 * u * (1 + h) * tiny)
     (h1 : |Sh1 - (Sha + Shb)| ≤ u * (|Sha + Shb| + tiny))
     (h2 : |Sh - (Sh1 + T)| ≤ u * (|Sh1 + T| + tiny)) :
     |Sh - (Ca + Cb + ΔC)| ≤ (1 + u) ^ 2 * (Ea + Eb) + 7.3 * u * P + 9.2 * u * R
-      + 105 * u ^ 2 * h * A + (7.1 + 5.1 * h) * u * tiny := by
+      + 68 * u ^ 2 * h * A + (7.1 + 5.1 * h) * u * tiny := by
   obtain ⟨hu, hu', ht, -, -⟩ := fpFacts
   have hR0 : 0 ≤ R := le_trans (abs_nonneg _) hR1
   have hE0 : 0 ≤ Ea + Eb := by
@@ -1114,7 +1127,7 @@ theorem cmerge_com {Ca Cb ΔC Sha Shb Sh1 T Sh Ea Eb P Y R A h : ℝ} (hP : 0 �
     have e2 : u * (R + (Ea + Eb)) = u * R + u * (Ea + Eb) := by ring
     linarith
   obtain ⟨W, hW⟩ : ∃ W, W = u * R + u * tiny + (7.2 * u * P + 7.1 * u * Y
-      + 104 * u ^ 2 * h * A + 5 * u * (1 + h) * tiny) := ⟨_, rfl⟩
+      + 67 * u ^ 2 * h * A + 5 * u * (1 + h) * tiny) := ⟨_, rfl⟩
   have hW0 : 0 ≤ W := by rw [hW]; positivity
   have k3 : |Sh1 + T - (Ca + Cb + ΔC)| ≤ (1 + u) * (Ea + Eb) + W := by
     have e : Sh1 + T - (Ca + Cb + ΔC) = (Sh1 - (Ca + Cb)) + (T - ΔC) := by ring
@@ -1141,7 +1154,7 @@ theorem cmerge_com {Ca Cb ΔC Sha Shb Sh1 T Sh Ea Eb P Y R A h : ℝ} (hP : 0 �
   have hYR' : u * Y ≤ u * R := mul_le_mul_of_nonneg_left hYR hu.le
   have k6 : u * W ≤ W / 2 ^ 50 := by
     have := mul_le_mul_of_nonneg_right (by linarith : u ≤ 1 / 2 ^ 50) hW0; linarith
-  have hWe : W = u * R + u * tiny + 7.2 * (u * P) + 7.1 * (u * Y) + 104 * (u ^ 2 * h * A)
+  have hWe : W = u * R + u * tiny + 7.2 * (u * P) + 7.1 * (u * Y) + 67 * (u ^ 2 * h * A)
       + 5 * (u * tiny) + 5 * (h * (u * tiny)) := by rw [hW]; ring
   have k7 : W / 2 ^ 50 ≤ 0.0001 * (u * P) + 0.0001 * (u * R) + 0.0001 * (u * Y)
       + 0.0001 * (u ^ 2 * h * A) + 0.0001 * (u * tiny) + 0.0001 * (h * (u * tiny)) := by
@@ -1150,7 +1163,7 @@ theorem cmerge_com {Ca Cb ΔC Sha Shb Sh1 T Sh Ea Eb P Y R A h : ℝ} (hP : 0 �
   rw [e4]
   have e6 : (7.1 + 5.1 * h) * u * tiny = 7.1 * (u * tiny) + 5.1 * (h * (u * tiny)) := by ring
   have e7 : 7.3 * u * P = 7.3 * (u * P) := by ring
-  have e8 : 105 * u ^ 2 * h * A = 105 * (u ^ 2 * h * A) := by ring
+  have e8 : 68 * u ^ 2 * h * A = 68 * (u ^ 2 * h * A) := by ring
   have e9 : 9.2 * u * R = 9.2 * (u * R) := by ring
   rw [e6, e7, e8, e9]
   linarith
@@ -1305,9 +1318,9 @@ noncomputable def cMergeNew (C : CConst) (n h Ax Ay Dx Dy R : ℝ) : ℝ :=
     + (7.1 + 5.1 * h) * u * tiny + 4 * u * n * (h * (Dx * Dy))
 
 /-- **One merge of pairs, as DuckDB computes it**: the co-moment is within the
-sides' bounds and `cMergeNew` of the exact one. -/
-theorem cmerge_step_com {n h Axa Axb Aya Ayb R Mxa Mxb Mya Myb mxa mxb mya myb Dhx Dhy T Ca Cb
-    Sha Shb Sh1 Sh Ea Eb : ℝ} (hn0 : 0 ≤ n) (hh : 0 ≤ h)
+sides' bounds and what the merge adds of the exact one. -/
+theorem cmerge_step_com {h Axa Axb Aya Ayb R Mxa Mxb Mya Myb mxa mxb mya myb Dhx Dhy T Ca Cb
+    Sha Shb Sh1 Sh Ea Eb : ℝ} (hh : 0 ≤ h)
     (hAxa : 0 ≤ Axa) (hAxb : 0 ≤ Axb) (hAya : 0 ≤ Aya) (hAyb : 0 ≤ Ayb)
     (htx : tiny ≤ Axa + Axb) (hty : tiny ≤ Aya + Ayb)
     (hMxa : |Mxa| ≤ Axa) (hMxb : |Mxb| ≤ Axb) (hMya : |Mya| ≤ Aya) (hMyb : |Myb| ≤ Ayb)
@@ -1322,7 +1335,9 @@ theorem cmerge_step_com {n h Axa Axb Aya Ayb R Mxa Mxb Mya Myb mxa mxb mya myb D
     (h1 : |Sh1 - (Sha + Shb)| ≤ u * (|Sha + Shb| + tiny))
     (h2 : |Sh - (Sh1 + T)| ≤ u * (|Sh1 + T| + tiny)) :
     |Sh - (Ca + Cb + (Mxa - Mxb) * (Mya - Myb) * h)|
-      ≤ (1 + u) ^ 2 * (Ea + Eb) + cMergeNew CConst.chan n h (Axa + Axb) (Aya + Ayb) |Mxa - Mxb| |Mya - Myb| R := by
+      ≤ (1 + u) ^ 2 * (Ea + Eb) + 7.3 * u
+          * ((Axa + Axb) * (h * |Mya - Myb|) + (Aya + Ayb) * (h * |Mxa - Mxb|)) + 9.2 * u * R
+        + 68 * u ^ 2 * h * ((Axa + Axb) * (Aya + Ayb)) + (7.1 + 5.1 * h) * u * tiny := by
   have hu := u_pos
   have hAx : |Mxa - Mxb| ≤ Axa + Axb := by have := abs_sub Mxa Mxb; linarith
   have hAy : |Mya - Myb| ≤ Aya + Ayb := by have := abs_sub Mya Myb; linarith
@@ -1338,7 +1353,7 @@ theorem cmerge_step_com {n h Axa Axb Aya Ayb R Mxa Mxb Mya Myb mxa mxb mya myb D
   have hQ : |Dhx * Dhy * h - (Mxa - Mxb) * (Mya - Myb) * h|
       ≤ 7.1 * u * ((Axa + Axb) * (h * |Mya - Myb|) + (Aya + Ayb) * (h * |Mxa - Mxb|))
         + 2 * u * (h * (|Mxa - Mxb| * |Mya - Myb|))
-        + 103 * u ^ 2 * h * ((Axa + Axb) * (Aya + Ayb)) := by
+        + 66 * u ^ 2 * h * ((Axa + Axb) * (Aya + Ayb)) := by
     have e : Dhx * Dhy * h - (Mxa - Mxb) * (Mya - Myb) * h
         = h * (Dhx * Dhy - (Mxa - Mxb) * (Mya - Myb)) := by ring
     rw [e, abs_mul, abs_of_nonneg hh]; exact hp
@@ -1348,9 +1363,6 @@ theorem cmerge_step_com {n h Axa Axb Aya Ayb R Mxa Mxb Mya Myb mxa mxb mya myb D
     rw [abs_mul, abs_mul, abs_of_nonneg hh]; linarith
   have hT := cT_err (by positivity) hYabs (by positivity) hh hQ eT'
   have hc := cmerge_com (by positivity) (by positivity) hY (by positivity) hh hR1 hR2 hEa hEb hT h1 h2
-  have : 0 ≤ 4 * u * n * (h * (|Mxa - Mxb| * |Mya - Myb|)) := by positivity
-  unfold cMergeNew CConst.chan
-  dsimp only
   linarith
 
 /-- The exact merge of pairs. -/
@@ -1531,75 +1543,98 @@ theorem StdModel.chan_spec {fx gx fy gy : ℝ → ℝ} (hfx : M.TermRound fx) (h
       have := sa.Axt; have := sb.Ax0; have := mul_le_mul_of_nonneg_right hna1 htn.le; linarith
     have hty : tiny ≤ Aya + Ayb := by
       have := sa.Ayt; have := sb.Ay0; have := mul_le_mul_of_nonneg_right hna1 htn.le; linarith
-    exact cmerge_step_com (by positivity) hh0 sa.Ax0 sb.Ax0 sa.Ay0 sb.Ay0 htx hty hMxaA hMxbA hMyaA hMybA
+    have := cmerge_step_com hh0 sa.Ax0 sb.Ax0 sa.Ay0 sb.Ay0 htx hty hMxaA hMxbA hMyaA hMybA
       sa.ex sb.ex sa.ey sb.ey eDx eDy eT (le_trans (abs_add_le _ _) hR1) (by rw [hh]; exact hR2) (by rw [hh]; exact hY)
       sa.com sb.com e1 e2
+    have p1 : 0 ≤ 4 * u * ((na : ℝ) + nb) * (h * (|Mxa - Mxb| * |Mya - Myb|)) := by positivity
+    have p2 : 0 ≤ u ^ 2 * h * ((Axa + Axb) * (Aya + Ayb)) := by
+      have := sa.Ax0; have := sb.Ax0; have := sa.Ay0; have := sb.Ay0
+      positivity
+    unfold cMergeNew CConst.chan
+    dsimp only
+    linarith
+
+/-- One side of a merge of pairs, for magnitudes `Ax` and `Ay` at least the values' own. -/
+theorem cMergeSide_of {ps : List (ℝ × ℝ)} {mxh myh c Ax Ay E : ℝ} (hne : ps ≠ [])
+    (hN : ps.length ≤ 2 ^ 32) (hB : Bounded (2 ^ 399) ps) (hAx : mag (ps.map Prod.fst) ≤ Ax)
+    (hAx' : Ax ≤ 2 ^ 432) (hAy : mag (ps.map Prod.snd) ≤ Ay) (hAy' : Ay ≤ 2 ^ 432)
+    (ex : |mxh - mx ps| ≤ 6 * u * Ax) (ey : |myh - my ps| ≤ 6 * u * Ay)
+    (hc : |c - comoment ps| ≤ E) (hE : E ≤ 2 ^ 900) :
+    CMergeSide ps.length mxh myh (mx ps) (my ps) Ax Ay (comoment ps) c E := by
+  obtain ⟨⟨hAx0, -, hAxt, -, hMxb, hSx0, hSxb⟩, ⟨hAy0, -, hAyt, -, hMyb, hSy0, hSyb⟩⟩ :=
+    pair_facts hne hN hB
+  -- `n |M| ≤ Σ |x|`: the mean's magnitude below the values' sum, without `n·tiny`.
+  have h1 := length_mul_abs_mx_le (ps.map Prod.fst)
+  have h2 := length_mul_abs_mx_le (ps.map Prod.snd)
+  rw [List.length_map, mx_dupL_fst] at h1
+  rw [List.length_map, mx_dupL_snd] at h2
+  have h3 := mag_eq_sum_abs (ps.map Prod.fst)
+  have h4 := mag_eq_sum_abs (ps.map Prod.snd)
+  rw [List.length_map] at h3 h4
+  exact { one := List.length_pos_iff.mpr hne, Ax0 := by linarith, Axb := hAx', Axt := by linarith,
+          MxA := by linarith, Mxb := hMxb, ex := ex, Ay0 := by linarith, Ayb := hAy',
+          Ayt := by linarith, MyA := by linarith, Myb := hMyb, ey := ey,
+          Cb := le_trans (abs_comoment_le_sqrt ps) (sqrt_le_830 hSx0 hSy0 hSxb hSyb),
+          com := hc, Eb := hE }
+
+/-- The bound of the invariant is far from overflow. -/
+theorem cBoundC_le_of {C : CConst} {ps : List (ℝ × ℝ)} {ax ay Dx Dy : ℝ} (hne : ps ≠ [])
+    (hN : ps.length ≤ 2 ^ 32) (hB : Bounded (2 ^ 399) ps) (h1 : 0 ≤ ax) (h2 : ax ≤ 2 ^ 432)
+    (h3 : 0 ≤ ay) (h4 : ay ≤ 2 ^ 432) (h5 : 0 ≤ Dx) (h6 : 0 ≤ Dy)
+    (h7 : Dx ^ 2 ≤ Lw ps.length * comoment (dupL (ps.map Prod.fst)))
+    (h8 : Dy ^ 2 ≤ Lw ps.length * comoment (dupL (ps.map Prod.snd))) :
+    cBoundC C ps.length ax ay Dx Dy
+      (√(comoment (dupL (ps.map Prod.fst)) * comoment (dupL (ps.map Prod.snd)))) (Lw ps.length)
+      ≤ 2 ^ 899 := by
+  obtain ⟨⟨-, -, -, -, -, x0, xb⟩, ⟨-, -, -, -, -, y0, yb⟩⟩ := pair_facts hne hN hB
+  have hl32 : (ps.length : ℝ) ≤ 2 ^ 32 := by exact_mod_cast hN
+  have hL : Lw ps.length ≤ 2 ^ 39 := by have := Lw_le hN; linarith
+  exact cBoundC_le (by exact_mod_cast List.length_pos_iff.mpr hne) hl32 h1 h2 h3 h4 h5
+    (Ds_le h5 x0 hL xb h7) h6 (Ds_le h6 y0 hL yb h8) (Real.sqrt_nonneg _)
+    (sqrt_le_830 x0 y0 xb yb) (Lw_nonneg ps.length) hL
 
 set_option maxHeartbeats 2000000 in
-/-- **A merge meeting `CMergeSpec` keeps the covariance invariant.** -/
-theorem cInv_merge_of {C : CConst} {mg : WState → WState → WState} (hmg : CMergeSpec C mg)
+/-- **A merge of pairs keeps the co-moment's bound** when it adds at most `cMergeNew` and `T₀` to
+the sides', for `G` that takes `T₀` and the sides' own terms. -/
+theorem cCom_merge {C : CConst} {Axa Aya Axb Ayb G Ga Gb T0 : ℝ} (hAxa0 : 0 ≤ Axa)
+    (hAya0 : 0 ≤ Aya) (hAxb0 : 0 ≤ Axb) (hAyb0 : 0 ≤ Ayb) (hAxa : Axa ≤ 2 ^ 432)
+    (hAya : Aya ≤ 2 ^ 432) (hAxb : Axb ≤ 2 ^ 432) (hAyb : Ayb ≤ 2 ^ 432) (hGa : Ga ≤ 1)
+    (hGb : Gb ≤ 1) (hG : (1 + u) ^ 2 * (Ga + Gb) + T0 ≤ G)
     {a b : List (ℝ × ℝ)} (ha : a ≠ []) (hb : b ≠ [])
     (hN : a.length + b.length ≤ 2 ^ 32) (hBa : Bounded (2 ^ 399) a) (hBb : Bounded (2 ^ 399) b)
-    {t s : WState} (ht : CInvC C a t) (hs : CInvC C b s) : CInvC C (a ++ b) (mg t s) := by
+    {ca cb c : ℝ} (ht : CCom C Axa Aya Ga a ca) (hs : CCom C Axb Ayb Gb b cb)
+    (hsp : ∀ {Ea Eb : ℝ}, |ca - comoment a| ≤ Ea → |cb - comoment b| ≤ Eb → Ea ≤ 2 ^ 900 →
+      Eb ≤ 2 ^ 900 → ∀ R : ℝ, |comoment a| + |comoment b| ≤ R →
+      |comoment a + comoment b + (mx a - mx b) * (my a - my b)
+        * ((a.length : ℝ) * b.length / ((a.length : ℝ) + b.length))| ≤ R →
+      (a.length : ℝ) * b.length / ((a.length : ℝ) + b.length)
+        * (|mx a - mx b| * |my a - my b|) ≤ R →
+      |c - (comoment a + comoment b + (mx a - mx b) * (my a - my b)
+          * ((a.length : ℝ) * b.length / ((a.length : ℝ) + b.length)))|
+        ≤ (1 + u) ^ 2 * (Ea + Eb) + cMergeNew C ((a.length : ℝ) + b.length)
+            ((a.length : ℝ) * b.length / ((a.length : ℝ) + b.length)) (Axa + Axb) (Aya + Ayb)
+            |mx a - mx b| |my a - my b| R + T0) :
+    CCom C (Axa + Axb) (Aya + Ayb) G (a ++ b) c := by
   obtain ⟨hu, hu', htn, -, hmax⟩ := fpFacts
-  obtain ⟨ct, mxa, mya, Sha⟩ := t
-  obtain ⟨cs, mxb, myb, Shb⟩ := s
-  obtain ⟨hna, exa, eya, Dxa, Dya, hDxa0, hDya0, hDxa, hDya, hEa⟩ := ht
-  obtain ⟨hnb, exb, eyb, Dxb, Dyb, hDxb0, hDyb0, hDxb, hDyb, hEb⟩ := hs
-  simp only at hna exa eya hEa hnb exb eyb hEb
-  subst hna hnb
+  obtain ⟨Dxa, Dya, hDxa0, hDya0, hDxa, hDya, hEa⟩ := ht
+  obtain ⟨Dxb, Dyb, hDxb0, hDyb0, hDxb, hDyb, hEb⟩ := hs
   have hla : 1 ≤ a.length := List.length_pos_iff.mpr ha
   have hlb : 1 ≤ b.length := List.length_pos_iff.mpr hb
-  obtain ⟨⟨hAxa0, hAxab, hAxat, hMxa, hMxab, hSxa0, hSxab⟩,
-    ⟨hAya0, hAyab, hAyat, hMya, hMyab, hSya0, hSyab⟩⟩ := pair_facts ha (by omega) hBa
-  obtain ⟨⟨hAxb0, hAxbb, hAxbt, hMxb, hMxbb, hSxb0, hSxbb⟩,
-    ⟨hAyb0, hAybb, hAybt, hMyb, hMybb, hSyb0, hSybb⟩⟩ := pair_facts hb (by omega) hBb
-  obtain ⟨hmxe, hmye, hce, hsxe, hsye⟩ := exact_pair_merge ha hb
-  -- the two sides
-  have hLa0' := Lw_nonneg a.length
-  have hLb0' := Lw_nonneg b.length
-  have hla1 : (1 : ℝ) ≤ a.length := by exact_mod_cast hla
-  have hlb1 : (1 : ℝ) ≤ b.length := by exact_mod_cast hlb
-  have hla32 : (a.length : ℝ) ≤ 2 ^ 32 := by exact_mod_cast (show a.length ≤ 2 ^ 32 by omega)
-  have hlb32 : (b.length : ℝ) ≤ 2 ^ 32 := by exact_mod_cast (show b.length ≤ 2 ^ 32 by omega)
-  have hLa' : Lw a.length ≤ 2 ^ 39 := by have := Lw_le (n := a.length) (by omega); linarith
-  have hLb' : Lw b.length ≤ 2 ^ 39 := by have := Lw_le (n := b.length) (by omega); linarith
-  -- `n |M| ≤ Σ |x|`: the mean's magnitude below the values' sum, without `n·tiny`.
-  have hMP : ∀ (ps : List (ℝ × ℝ)),
-      |mx ps| * ps.length + ps.length * tiny ≤ mag (ps.map Prod.fst) ∧
-        |my ps| * ps.length + ps.length * tiny ≤ mag (ps.map Prod.snd) := by
-    intro ps
-    have h1 := length_mul_abs_mx_le (ps.map Prod.fst)
-    have h2 := length_mul_abs_mx_le (ps.map Prod.snd)
-    rw [List.length_map, mx_dupL_fst] at h1
-    rw [List.length_map, mx_dupL_snd] at h2
-    have h3 := mag_eq_sum_abs (ps.map Prod.fst)
-    have h4 := mag_eq_sum_abs (ps.map Prod.snd)
-    rw [List.length_map] at h3 h4
-    constructor <;> linarith
-  obtain ⟨hMPxa, hMPya⟩ := hMP a
-  obtain ⟨hMPxb, hMPyb⟩ := hMP b
-  have sa : CMergeSide a.length mxa mya (mx a) (my a) (mag (a.map Prod.fst)) (mag (a.map Prod.snd))
-      (comoment a) Sha _ :=
-    { one := hla, Ax0 := hAxa0, Axb := hAxab, Axt := hAxat, MxA := hMPxa, Mxb := hMxab, ex := exa,
-      Ay0 := hAya0, Ayb := hAyab, Ayt := hAyat, MyA := hMPya, Myb := hMyab, ey := eya,
-      Cb := le_trans (abs_comoment_le_sqrt a) (sqrt_le_830 hSxa0 hSya0 hSxab hSyab), com := hEa,
-      Eb := cBoundC_le hla1 hla32 hAxa0 hAxab hAya0 hAyab hDxa0
-        (Ds_le hDxa0 hSxa0 hLa' hSxab hDxa) hDya0 (Ds_le hDya0 hSya0 hLa' hSyab hDya)
-        (Real.sqrt_nonneg _) (sqrt_le_830 hSxa0 hSya0 hSxab hSyab) hLa0' hLa' }
-  have sb : CMergeSide b.length mxb myb (mx b) (my b) (mag (b.map Prod.fst)) (mag (b.map Prod.snd))
-      (comoment b) Shb _ :=
-    { one := hlb, Ax0 := hAxb0, Axb := hAxbb, Axt := hAxbt, MxA := hMPxb, Mxb := hMxbb, ex := exb,
-      Ay0 := hAyb0, Ayb := hAybb, Ayt := hAybt, MyA := hMPyb, Myb := hMybb, ey := eyb,
-      Cb := le_trans (abs_comoment_le_sqrt b) (sqrt_le_830 hSxb0 hSyb0 hSxbb hSybb), com := hEb,
-      Eb := cBoundC_le hlb1 hlb32 hAxb0 hAxbb hAyb0 hAybb hDxb0
-        (Ds_le hDxb0 hSxb0 hLb' hSxbb hDxb) hDyb0 (Ds_le hDyb0 hSyb0 hLb' hSybb hDyb)
-        (Real.sqrt_nonneg _) (sqrt_le_830 hSxb0 hSyb0 hSxbb hSybb) hLb0' hLb' }
-  have hsp := hmg (by omega) sa sb
+  obtain ⟨⟨-, -, -, -, -, hSxa0, hSxab⟩, ⟨-, -, -, -, -, hSya0, hSyab⟩⟩ :=
+    pair_facts ha (by omega) hBa
+  obtain ⟨⟨-, -, -, -, -, hSxb0, hSxbb⟩, ⟨-, -, -, -, -, hSyb0, hSybb⟩⟩ :=
+    pair_facts hb (by omega) hBb
+  have hEa' := add_le_add (cBoundC_le_of (C := C) ha (by omega) hBa hAxa0 hAxa hAya0 hAya hDxa0 hDya0 hDxa hDya) hGa
+  have hEb' := add_le_add (cBoundC_le_of (C := C) hb (by omega) hBb hAxb0 hAxb hAyb0 hAyb hDxb0 hDyb0 hDxb hDyb) hGb
+  have h9 : (2 : ℝ) ^ 899 + 1 ≤ 2 ^ 900 := by norm_num
+  replace hEa' := le_trans hEa' h9
+  replace hEb' := le_trans hEb' h9
+  obtain ⟨-, -, hce, hsxe, hsye⟩ := exact_pair_merge ha hb
+  have hsp := hsp hEa hEb hEa' hEb'
   have hRa := abs_comoment_le_sqrt a
   have hRb := abs_comoment_le_sqrt b
   have hRn := abs_comoment_le_sqrt (a ++ b)
-  unfold CInvC
+  unfold CCom
   -- names
   obtain ⟨na, hna⟩ : ∃ n : ℝ, n = a.length := ⟨_, rfl⟩
   obtain ⟨nb, hnb⟩ : ∃ n : ℝ, n = b.length := ⟨_, rfl⟩
@@ -1607,8 +1642,8 @@ theorem cInv_merge_of {C : CConst} {mg : WState → WState → WState} (hmg : CM
   have hnb1 : 1 ≤ nb := by rw [hnb]; exact_mod_cast hlb
   have hnab : na + nb ≤ 2 ^ 32 := by rw [hna, hnb]; exact_mod_cast hN
   obtain ⟨h, hh⟩ : ∃ h : ℝ, h = na * nb / (na + nb) := ⟨_, rfl⟩
-  simp only [← hna, ← hnb] at hmxe hmye hce hsxe hsye hMxa hMya hMxb hMyb hAxat hAyat hAxbt hAybt
-  simp only [← hna, ← hnb] at hEa hEb hDxa hDya hDxb hDyb hsp ⊢
+  simp only [← hna, ← hnb] at hce hsxe hsye
+  simp only [← hna, ← hnb] at hDxa hDya hDxb hDyb hsp ⊢
   simp only [← hh] at hce hsxe hsye hsp
   have hh0 : 0 ≤ h := by rw [hh]; positivity
   obtain ⟨m, hm⟩ : ∃ m : ℝ, m = ((min a.length b.length : ℕ) : ℝ) := ⟨_, rfl⟩
@@ -1629,17 +1664,13 @@ theorem cInv_merge_of {C : CConst} {mg : WState → WState → WState} (hmg : CM
   have hnu : (na + nb) * u ≤ 1 / 2 ^ 21 := by
     calc (na + nb) * u ≤ 2 ^ 32 * (1 / 2 ^ 53) := by gcongr
       _ = 1 / 2 ^ 21 := by norm_num
-  obtain ⟨hmxa1, hmxab, hMxaA⟩ := mean_mag hna1 (by linarith) hAxa0 hAxab hMxa hMxab exa
-  obtain ⟨hmxb1, hmxbb, hMxbA⟩ := mean_mag hnb1 (by linarith) hAxb0 hAxbb hMxb hMxbb exb
-  obtain ⟨hmya1, hmyab, hMyaA⟩ := mean_mag hna1 (by linarith) hAya0 hAyab hMya hMyab eya
-  obtain ⟨hmyb1, hmybb, hMybA⟩ := mean_mag hnb1 (by linarith) hAyb0 hAybb hMyb hMybb eyb
   -- the exact co-moments
   obtain ⟨Sxa, hSxa'⟩ : ∃ S, S = comoment (dupL (a.map Prod.fst)) := ⟨_, rfl⟩
   obtain ⟨Sya, hSya'⟩ : ∃ S, S = comoment (dupL (a.map Prod.snd)) := ⟨_, rfl⟩
   obtain ⟨Sxb, hSxb'⟩ : ∃ S, S = comoment (dupL (b.map Prod.fst)) := ⟨_, rfl⟩
   obtain ⟨Syb, hSyb'⟩ : ∃ S, S = comoment (dupL (b.map Prod.snd)) := ⟨_, rfl⟩
   simp only [← hSxa', ← hSya', ← hSxb', ← hSyb'] at hsxe hsye hSxa0 hSxab hSya0 hSyab hSxb0 hSxbb
-  simp only [← hSxa', ← hSya', ← hSxb', ← hSyb'] at hSyb0 hSybb hRa hRb hEa hEb hDxa hDya hDxb hDyb
+  simp only [← hSxa', ← hSya', ← hSxb', ← hSyb'] at hSyb0 hSybb hRa hRb hDxa hDya hDxb hDyb
   rw [hsxe, hsye, hce] at hRn ⊢
   have hΔx0 : 0 ≤ (mx a - mx b) ^ 2 * h := by positivity
   have hΔy0 : 0 ≤ (my a - my b) ^ 2 * h := by positivity
@@ -1666,20 +1697,10 @@ theorem cInv_merge_of {C : CConst} {mg : WState → WState → WState} (hmg : CM
       pair_facts (ps := a ++ b) (by simp [ha]) (by simp; omega) (Bounded.append.mpr ⟨hBa, hBb⟩)
     rw [hsxe] at h1 h2; rw [hsye] at h3 h4
     rw [hR']; exact sqrt_le_830 h1 h3 h2 h4
-  have hmagx : mag ((a ++ b).map Prod.fst) = mag (a.map Prod.fst) + mag (b.map Prod.fst) := by
-    rw [List.map_append, mag_append]
-  have hmagy : mag ((a ++ b).map Prod.snd) = mag (a.map Prod.snd) + mag (b.map Prod.snd) := by
-    rw [List.map_append, mag_append]
   have hlen : ((a ++ b).length : ℝ) = na + nb := by rw [List.length_append, hna, hnb]; push_cast; ring
-  obtain ⟨hn', hmx', hmy', hc'⟩ := hsp R (by linarith) hRn hY
-  refine ⟨by rw [hn', List.length_append], ?_, ?_, Dxa + Dxb + h * |mx a - mx b|,
+  have hc' := hsp R (by linarith) hRn hY
+  refine ⟨Dxa + Dxb + h * |mx a - mx b|,
     Dya + Dyb + h * |my a - my b|, by positivity, by positivity, ?_, ?_, ?_⟩
-  · -- the mean of the `x`s
-    rw [hmxe, hmagx]
-    exact merge_mean hna1 hnb1 hAxa0 hAxb0 exa exb hmx'
-  · -- the mean of the `y`s
-    rw [hmye, hmagy]
-    exact merge_mean hna1 hnb1 hAya0 hAyb0 eya eyb hmy'
   · -- `D_x² ≤ L S_xx`
     rw [List.length_append]
     have hX2 : (h * |mx a - mx b|) ^ 2 ≤ (2 * m) * ((mx a - mx b) ^ 2 * h) := by
@@ -1699,7 +1720,7 @@ theorem cInv_merge_of {C : CConst} {mg : WState → WState → WState} (hmg : CM
     have := mul_le_mul_of_nonneg_right hLm (by positivity : 0 ≤ Sya + Syb + (my a - my b) ^ 2 * h)
     linarith
   · -- the co-moment
-    rw [hlen, hmagx, hmagy, List.length_append]
+    rw [hlen, List.length_append]
     simp only [← hSxa', ← hSya', ← hSxb', ← hSyb'] at hc'
     refine le_trans hc' ?_
     unfold cMergeNew
@@ -1718,6 +1739,51 @@ theorem cInv_merge_of {C : CConst} {mg : WState → WState → WState} (hmg : CM
       hh0 hhm hnu hAxa0 hAxb0 hAya0 hAyb0 hDxa0 hDxb0 hDya0 hDyb0 (by positivity) (by positivity)
       (Real.sqrt_nonneg _) (Real.sqrt_nonneg _) (by positivity) hRY hLa0 hLb0 hLm le_rfl le_rfl
     linarith
+
+/-- **A merge meeting `CMergeSpec` keeps the covariance invariant.** -/
+theorem cInv_merge_of {C : CConst} {mg : WState → WState → WState} (hmg : CMergeSpec C mg)
+    {a b : List (ℝ × ℝ)} (ha : a ≠ []) (hb : b ≠ [])
+    (hN : a.length + b.length ≤ 2 ^ 32) (hBa : Bounded (2 ^ 399) a) (hBb : Bounded (2 ^ 399) b)
+    {t s : WState} (ht : CInvC C a t) (hs : CInvC C b s) : CInvC C (a ++ b) (mg t s) := by
+  have hcom := ht.com
+  have hcom' := hs.com
+  obtain ⟨ct, mxa, mya, Sha⟩ := t
+  obtain ⟨cs, mxb, myb, Shb⟩ := s
+  obtain ⟨hna, exa, eya, -⟩ := ht
+  obtain ⟨hnb, exb, eyb, -⟩ := hs
+  simp only at hna exa eya hnb exb eyb hcom hcom'
+  subst hna hnb
+  obtain ⟨⟨xa0, xa1, -⟩, ⟨ya0, ya1, -⟩⟩ := pair_facts ha (by omega) hBa
+  obtain ⟨⟨xb0, xb1, -⟩, ⟨yb0, yb1, -⟩⟩ := pair_facts hb (by omega) hBb
+  have sa := fun {E : ℝ} => cMergeSide_of (c := Sha) (E := E) ha (by omega) hBa le_rfl xa1 le_rfl
+    ya1 exa eya
+  have sb := fun {E : ℝ} => cMergeSide_of (c := Shb) (E := E) hb (by omega) hBb le_rfl xb1 le_rfl
+    yb1 exb eyb
+  obtain ⟨hmxe, hmye, -⟩ := exact_pair_merge ha hb
+  have hc : CCom C (mag (a.map Prod.fst) + mag (b.map Prod.fst))
+      (mag (a.map Prod.snd) + mag (b.map Prod.snd)) 0 (a ++ b) (mg ⟨a.length, mxa, mya, Sha⟩
+        ⟨b.length, mxb, myb, Shb⟩).c :=
+    cCom_merge (T0 := 0) xa0 ya0 xb0 yb0 xa1 ya1 xb1 yb1 (by norm_num) (by norm_num) (by simp) ha hb
+      hN hBa hBb hcom hcom' fun ea eb ha' hb' R h1 h2 h3 => by
+        have := (hmg hN (sa ea ha') (sb eb hb') R h1 h2 h3).2.2.2; linarith
+  have h9 : (2 : ℝ) ^ 899 + 0 ≤ 2 ^ 900 := by norm_num
+  obtain ⟨Dxa, Dya, a1, a2, a3, a4, a5⟩ := hcom
+  obtain ⟨Dxb, Dyb, b1, b2, b3, b4, b5⟩ := hcom'
+  obtain ⟨hn, hmx, hmy, -⟩ := hmg hN
+    (sa a5 (le_trans (add_le_add_left (cBoundC_le_of (C := C) ha (by omega) hBa xa0 xa1 ya0 ya1 a1 a2 a3 a4)
+      0) h9))
+    (sb b5 (le_trans (add_le_add_left (cBoundC_le_of (C := C) hb (by omega) hBb xb0 xb1 yb0 yb1 b1 b2 b3 b4)
+      0) h9)) _ (le_max_left _ _)
+    (le_trans (le_max_left _ _) (le_max_right _ _)) (le_trans (le_max_right _ _) (le_max_right _ _))
+  have hna1 : (1 : ℝ) ≤ a.length := by exact_mod_cast List.length_pos_iff.mpr ha
+  have hnb1 : (1 : ℝ) ≤ b.length := by exact_mod_cast List.length_pos_iff.mpr hb
+  refine ⟨by rw [hn, List.length_append], ?_, ?_, ?_⟩
+  · rw [hmxe, List.map_append, mag_append]
+    exact merge_mean hna1 hnb1 xa0 xb0 exa exb hmx
+  · rw [hmye, List.map_append, mag_append]
+    exact merge_mean hna1 hnb1 ya0 yb0 eya eyb hmy
+  · rw [← mag_append, ← mag_append, ← List.map_append, ← List.map_append] at hc
+    simpa only [CCom, add_zero] using hc
 
 /-- **DuckDB's merge keeps the covariance invariant.** -/
 theorem StdModel.cInv_merge {fx gx fy gy : ℝ → ℝ} (hfx : M.TermRound fx) (hgx : M.TermRound gx)

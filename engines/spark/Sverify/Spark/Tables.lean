@@ -81,6 +81,8 @@ def Profile.spark.table : ProfileTable where
     (none, "tie_pick", .oneOf ["ANY_ROW"]),
     -- `first` and `last` keep a NULL (spark-first-last, D78).
     (some "agg.first", "agg_nulls", .oneOf ["KEEP"]),
+    -- `collect_list` and `array_agg` skip NULLs (spark-collect-empty).
+    (some "agg.list", "agg_nulls", .oneOf ["SKIP"]),
     (none, "negative_start", .asked ["WRAP_FROM_END"] ["WRAP_FROM_END"]),
     (none, "case_sensitivity", .asked ["CASE_SENSITIVE"] ["CASE_SENSITIVE"]),
     (none, "string_positions", .oneOf ["ONE_BASED_CHARS"]),
@@ -215,6 +217,8 @@ def Profile.spark.obs : ObsTable := [
   (some "agg.list", "empty_group_aggregates", (ObsRow.shimmed "collect_nulls_empty"
       "an array_agg written without NULLs, and NULL for no values"
     ["spark-collect-empty"]).proved "Rel.AllowedI.aggShims"),
+  -- `collect_list` skips a NULL itself, as the reference does.
+  (some "agg.list", "agg_nulls", (ObsRow.native ["spark-collect-empty"]).tracking 2544),
   -- Unstated, Spark puts NULLs first in an ascending key; the writer states
   -- each key's placement (`Shim.null_order`).
   (none, "null_order", (ObsRow.shimmed "null_order"
@@ -261,22 +265,20 @@ def Profile.spark.obs : ObsTable := [
   -- the plan's bound of each other (ruling 291).
   (none, "window_sum_algo", ({ ObsRow.approxWithin "plan" ["spark-window-agg"] with
     rerun := some { floats := .within "plan" } }).tracking 2544),
-  -- Spark's statistics are tested, not proved (ruling 522, amendment A, #5240).
-  -- The update matched on one thread, but `VAR_*` runs `m2 += delta * (delta - deltaN)`, not
-  -- the step of `core_var_chan` (28 of 300 groups match it, 300 of 300 Spark's own form), and the
-  -- merge of partitions, `ck.l + ck.r + dx * dyN * n1 * n2`, is not `StdModel.chan` with a
-  -- lemma that it meets the merge spec.
-  (none, "stat_algo", ({ ObsRow.approxWithin "plan" ["spark-var-stddev", "spark-covar", "spark-covar-zero-sign", "spark-corr"] with
-    evidence := (Evidence.ofIds ["spark-var-stddev", "spark-covar", "spark-covar-zero-sign", "spark-corr"]).tracking 5240,
-    rerun := some { floats := .within "plan" } })),
+  -- This row holds for `COVAR_*` and `CORR` (`agg.stat`): `float-bounds` proves them for Spark's
+  -- own merge (`core_cov_spark`, `core_corr_spark`, #5240), nested at most 59 deep. Over any tree
+  -- `COVAR_*`'s tolerance would be wrong, and Spark nests at most 7 (spark-stat-merge-depth,
+  -- ruling 523).
+  (none, "stat_algo", ({ ObsRow.approxWithin "plan" ["spark-covar", "spark-covar-zero-sign", "spark-corr", "spark-stat-merge-depth"] with
+    rerun := some { floats := .within "plan" },
+    note := "Welford's update and Spark's merge of partitions, `ck.l + ck.r + dx * dyN * n1 * n2`. The theorem covers merges nested at most 59 deep, and Spark nests them at most 7 deep (spark-stat-merge-depth)." }).proved
+    "FloatBounds.StdModel.core_cov_spark"),
   -- `var_pop` and `stddev_pop` of one NaN are NaN (spark-var-pop-one-nan): Spark's
   -- variance needs no NaN guard, where DuckDB's does (DD-3). The SQL writer reads
   -- this row (`Dialect.var_nan`): without a shim, it writes Spark's own `VAR_*`.
   (some "agg.var", "stat_algo", ({ ObsRow.approxWithin "plan" ["spark-var-stddev", "spark-var-pop-one-nan"] with
-    evidence := (Evidence.ofIds ["spark-var-stddev", "spark-var-pop-one-nan"]).tracking 5240,
     rerun := some { floats := .within "plan" },
-    note := "Welford's update with a merge of partitions, in Spark's own form of the step (`delta * (delta - deltaN)`), is not the step `StatProps` is proved for (#5240); a NaN among the values gives NaN, one NaN included (spark-var-pop-one-nan), so the written plan carries no NaN guard; an infinity raises first (#257)." }
-  )),
+    note := "Welford's update and the merge of partitions, each in Spark's own form (`delta * (delta - deltaN)`, `delta * deltaN * n1 * n2`), over any tree of merges; a NaN among the values gives NaN, one NaN included (spark-var-pop-one-nan), so the written plan carries no NaN guard; an infinity raises first (#257)." }).proved "FloatBounds.StdModel.core_var_spark"),
   -- `lo + (hi - lo) · w`, as Polars's: NaN with a `-∞` lower neighbour, `+∞` where `hi - lo` overflows (spark-quantile).
   (none, "quantile_interp", ObsRow.quantGuard "Spark's" "spark-quantile"),
   (none, "decimal_rescale", (ObsRow.native ["spark-decimal-arith", "spark-decimal-compare-scale"]).tracking 2544),
@@ -303,7 +305,6 @@ facts pin. -/
 def Profile.spark.reruns : RerunTable := [
   rerunOneZeroOn (some "agg.order") "zero_sign" ["spark-zero-order"],
   rerunExactOn (some "rel.keys") "zero_sign" ["spark-float-keys", "spark-zero-order"],
-  rerunExactOn (some "agg.list") "agg_nulls" ["spark-collect-empty"],
   rerunExactOn (some "time.arith") "date_range" ["spark-date-range"],
   rerunExactOn (some "time.arith") "time_interval_months" ["spark-time-type"],
   rerunExactOn (some "agg.var") "distribution" ["spark-var-stddev"],

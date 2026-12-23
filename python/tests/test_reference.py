@@ -455,6 +455,20 @@ def test_integer_overflow_may_ask_to_wrap_or_clamp(op, mode, expected):
         run_plan(con, written, "polars")
 
 
+@pytest.mark.parametrize(("mode", "expected"), [("SILENT", -(2**31)), ("SATURATE", 2**31 - 1)])
+def test_integer_overflow_wraps_or_clamps_at_the_declared_width(mode, expected):
+    """An INTEGER sum wraps or clamps at 32 bits, also where only its declared type
+    says so: a list's element has no width of its own (#5257)."""
+    con = connect()
+    put_table(con, "i", pa.table({"l": pa.array([[1]], pa.list_(pa.int32()))}))
+    plan = json.loads(substrait_json(con, f"SELECT l[1] + {2**31 - 1} AS q FROM i"))
+    for node in _dicts(plan):
+        if "scalarFunction" in node:
+            node["scalarFunction"]["options"] = [{"name": "overflow", "preference": [mode]}]
+    assert issues(json.dumps(plan)) == []
+    assert lean_values(json.dumps(inline_tables(plan, {"i": [([1],)]}))) == [(expected,)]
+
+
 def _dicts(node):
     if isinstance(node, dict):
         yield node

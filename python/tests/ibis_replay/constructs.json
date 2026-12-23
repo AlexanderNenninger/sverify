@@ -112,6 +112,10 @@
     {
       "match": "strftime formats must be constants",
       "issue": 347
+    },
+    {
+      "match": "a filter, grouping key or sort on a double",
+      "design": "a filter on a rounded double may keep other rows on an engine than the reference does (#568), and Ibis's test compares a mean with a constant; the message says how to compare exact columns instead"
     }
   ]
 }
