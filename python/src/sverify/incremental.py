@@ -1487,6 +1487,8 @@ class IncrementalView:
         still gives them (`_lost_at`)."""
         self._differing: pa.Table | None = None
         """The rows by which they differ, once compared (`_unlike`)."""
+        self._halves: dict[str, tuple[str, str]] = {}
+        """The two plans of a recompute by touched groups (`_apart`)."""
         self._returned: pa.Table | None = None
         """The values of a `DISTINCT` that were stored and no longer given when
         a batch inserted them again (`_refuse_lost_groups`)."""
@@ -2570,7 +2572,7 @@ class IncrementalView:
         names = (self.name + "$in", self.name + "$keys", self.name + "$range")
         keys = None
         span: list[Any] = []
-        olo = ohi = None
+        olo = ohi = lo = hi = None
         frame: pa.Table | None = None
         if fr is not None:
             t = rows.column(fr.ts)
@@ -2578,6 +2580,11 @@ class IncrementalView:
                 olo = _call("min", t).as_py() - fr.end
                 ohi = _call("max", t).as_py() - fr.start
                 span = [olo + fr.start, ohi + fr.end, olo, ohi]
+                if self._lost_from is not None:
+                    # To compare the stored rows that the changed rows' frames
+                    # read, too, and not only those that are written.
+                    lo, hi = span[:2]
+                    span = [lo + fr.start, hi + fr.end, lo, hi]
             except OverflowError:
                 # The frames reach past the calendar's first or last day: the
                 # range can't be written, so the whole view is recomputed.
@@ -2597,39 +2604,42 @@ class IncrementalView:
             old = arrow_of(
                 self.store.with_keys(self.state, spec.columns, keys) if by_key else self.state
             )
+            read: _touched.Touched | _touched.Ranged | _touched.Framed = spec
             if fr is not None:
                 assert frame is not None
-                plan = fr.plan
-                if self._lost_from is not None:
-                    # The stored rows that the changed rows' frames read, and
-                    # those that are written, are the ones in `span`.
-                    lo, hi = span[:2]
-                    try:
-                        wide = [lo + fr.start, hi + fr.end, lo, hi]
-                    except OverflowError:
-                        self._refuse_lost(spec.columns, keys)
-                    else:
-                        put_table(con, names[2], _one_row(_FRAME, wide, frame.schema.field(0).type))
-                        self._refuse_rows(
-                            self._difference(run(plan, {}), _between(old, fr.column, lo, hi))
-                        )
+                plan, read = fr.plan, fr
                 put_table(con, names[2], frame)
-                old = _between(old, fr.column, olo, ohi)
             else:
                 assert spec.recompute is not None and keys is not None
                 plan = spec.recompute
                 # With a time bucket among the keys, read only the touched range.
                 if (ranged := _bucket_range(spec.ranged, keys)) is not None:
-                    r, lo, hi = ranged
-                    put_table(
-                        con,
-                        names[2],
-                        _one_row(("__lo", "__hi"), [lo, hi], keys.column(r.key).type),
-                    )
-                    plan = r.plan
-                if self._lost_from is not None:
-                    self._refuse_rows(self._difference(run(plan, {}), old))
-            new = run(plan, new_tables)
+                    read, lo, hi = ranged
+                    bounds = _one_row(("__lo", "__hi"), [lo, hi], keys.column(read.key).type)
+                    put_table(con, names[2], bounds)
+                    plan = read.plan
+            if self._lost_from is None:
+                new = run(plan, new_tables)
+            else:
+                # One scan gives the touched rows after the batch; those before
+                # it are the same without the batch.
+                scan, view = self._apart(read)
+                after = run(scan, new_tables)
+                schema = pa.schema([*after.schema, pa.field(WEIGHT, pa.int64())])
+                batch = default_runtime().consolidated(
+                    *(p.rename_columns(schema.names).cast(schema) for p in parts)
+                )
+                was = _apply_change(after, negated(batch), self.name)
+                given = self._over(view, was)
+                stored = old
+                if fr is not None:
+                    given, stored = (_between(r, fr.column, lo, hi) for r in (given, old))
+                self._refuse_rows(self._difference(given, stored))
+                new = self._over(view, after)
+                if fr is not None:
+                    new = _between(new, fr.column, olo, ohi)
+            if fr is not None:
+                old = _between(old, fr.column, olo, ohi)
         finally:
             for n in names:
                 con.drop(n)
@@ -2640,6 +2650,32 @@ class IncrementalView:
             return arrow_of(change), arrow_of(new).num_rows, "frames"
         assert keys is not None
         return arrow_of(change), keys.num_rows, "groups"
+
+    def _apart(self, read: _touched.Touched | _touched.Ranged | _touched.Framed) -> tuple[str, str]:
+        """The recompute of `read` in two plans: the input rows it reads, and
+        the view over them as the table `<view>$rows`."""
+        from sverify.engine import plan_json, written_plan
+
+        kind = type(read).__name__
+        if kind not in self._halves:
+            spec = self.touched
+            assert spec is not None and spec.view is not None and read.rows is not None
+            rows = ibis.table(read.rows.schema(), name=f"{self.name}$rows")
+            self._halves[kind] = (
+                written_plan(plan_json(None, read.rows)),  # type: ignore[arg-type]
+                written_plan(plan_json(None, spec.view(rows))),  # type: ignore[arg-type]
+            )
+        return self._halves[kind]
+
+    def _over(self, view: str, rows: pa.Table) -> pa.Table:
+        """The view's rows over the input rows `rows` (`_apart`)."""
+        name = f"{self.name}$rows"
+        put_table(self.con, name, rows)
+        try:
+            out = _run(self.con, view, self.engine, rows=self.lens_rows)
+        finally:
+            self.con.drop(name)
+        return out.rename_columns(self.schema.names).cast(self.schema)
 
     def _exact_on(
         self, new_tables: Mapping[str, pa.Table | Native]
