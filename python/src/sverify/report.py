@@ -182,9 +182,10 @@ class Meaning:
     """The engine whose profile the plan's meaning is under."""
     verdict: Verdict
     """The verdict under that profile: PROVED where no option is `open` and
-    every postcondition holds on every result the profile allows; PROVED_WITH_CHECKS where that rests on the issues the report
-    assumes (`Report.assumed`), which the job checks on the data before it
-    uses the result; UNPROVED otherwise (#4949)."""
+    every postcondition holds on every result the profile allows;
+    PROVED_WITH_CHECKS where that rests on the issues the report assumes
+    (`Report.assumed`), which the job checks on the data before it uses the
+    result; UNPROVED otherwise (#4949)."""
     bases: dict[str, str]
     """Each option where the profile allows more than the portable semantics, and why
     it does not change the verdict: `"unreached: issue"` (the plan raises
