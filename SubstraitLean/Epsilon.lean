@@ -926,24 +926,37 @@ def engineEnv (es : List EngineProfile) (engine : String) (cat : Catalog) (A : S
     (F : String → List Fact) (T : WindowKeys) (r : Rel) : List AVal :=
   (engineDesc es engine cat A F T r).getD (r.aeval cat A F T)
 
+/-- Does what `Expr.refine` of `c` says of column `i` come from comparisons of the column itself with
+constants, from its tests for NULL, and from its equality with columns `own` names? The engine
+evaluated those on its own values, so every row it keeps satisfies them (ruling 521, X8). -/
+def _root_.Substrait.Expr.narrowsByOwn (own : Nat → Bool) (i : Nat) : Expr → Bool
+  | .bin .and p q | .bin .or p q => p.narrowsByOwn own i && q.narrowsByOwn own i
+  | .un .not p => p.narrowsByOwn own i
+  | .bin .eq (.field a) (.field b) => (a != i || own b) && (b != i || own a)
+  | .bin .eq (.field _) (.lit _) | .bin .lt (.field _) (.lit _) | .bin .lt (.lit _) (.field _)
+  | .bin .lt (.field _) (.field _) | .un .isNull _ => true
+  | c => !c.cols.contains i
+
 /-- Does what `engineEnv` says of each column's numbers on `engine` rest on theorems alone, value
 by value? It says nothing of which rows there are, nor how near the reference's column the
 values are (ruling 521, amendments J and X, #5255). It holds of a stored column, whose declared
 range every row meets, of a value that is the reference's function of its row by proof, and of a
 measure's own `SUM`, `AVG` or variance of such columns, a variance only where a theorem covers the
 engine's (`statsProvedOn`): the measure's theorem is about any list of values. Any other column
-rests on its steps as well. A column keeps it behind a condition that is exact by proof, or that
-leaves the column's range as it was, since what another condition narrows a range by may rest on
-a step (`x = z` for a computed `z`). -/
+rests on its steps as well. A column keeps it behind a condition that is exact by proof, that
+leaves the column's range as it was, or that narrows it by constants alone
+(`Expr.narrowsByOwn`): what another condition narrows a range by may rest on a step (`x = z` for
+a computed `z`). -/
 def ownCols (es : List EngineProfile) (engine : String) (cat : Catalog) (A : String → List AVal)
     (F : String → List Fact) (T : WindowKeys) : Rel → List Bool
   | .orderBy r _ | .distinct r | .fetch r _ _ => ownCols es engine cat A F T r
-  | n@(.filter r c) => behind n r (exactOn r c) (ownCols es engine cat A F T r)
+  | n@(.filter r c) => behind n r c (exactOn r c) (ownCols es engine cat A F T r)
   | .emit r m => let b := ownCols es engine cat A F T r; m.map (b.getD · false)
   | .cross a b => ownCols es engine cat A F T a ++ ownCols es engine cat A F T b
-  | n@(.join a b _ on) => behind n (.cross a b) (exactOn (.cross a b) on)
+  | n@(.join a b _ on) => behind n (.cross a b) on (exactOn (.cross a b) on)
       (ownCols es engine cat A F T a ++ ownCols es engine cat A F T b)
-  | n@(.semi a b _ on) => behind n a (exactOn (.cross a b) on) (ownCols es engine cat A F T a)
+  | n@(.semi a b _ on) => (behind n a on (exactOn (.cross a b) on)
+      (ownCols es engine cat A F T a ++ ownCols es engine cat A F T b)).take (a.arity cat)
   | .unionAll a b => (ownCols es engine cat A F T a).zipWith (· && ·) (ownCols es engine cat A F T b)
   | n@(.project r xs) =>
     let b := ownCols es engine cat A F T r
@@ -970,13 +983,17 @@ where
     match colEps es engine cat A F T r with
     | some cs => exactP (exprEps es engine (r.aeval cat A F T) cs e (r.polarsHeldOver cat))
     | none => false
-  /-- The columns of `r` behind a condition that makes them `n`'s. -/
-  behind (n r : Rel) (exactly : Bool) (own : List Bool) : List Bool :=
+  /-- The columns of `r` behind the condition `c`, which makes them `n`'s. A column whose range
+  `c` narrows by another's keeps its place only where that one does, so the columns that leave are
+  taken out until none does. -/
+  behind (n r : Rel) (c : Expr) (exactly : Bool) (own : List Bool) : List Bool :=
     if exactly || !own.any id then own else
       let old := engineEnv es engine cat A F T r
       let new := engineEnv es engine cat A F T n
-      own.zipIdx.map fun (b, i) =>
-        b && (new.getD i AVal.top).int == (old.getD i AVal.top).int
+      let same := (List.range own.length).map fun i =>
+        (new.getD i AVal.top).int == (old.getD i AVal.top).int
+      own.foldl (fun (kept : List Bool) _ => kept.zipIdx.map fun (b, i) =>
+        b && (same.getD i false || c.normConst.narrowsByOwn (kept.getD · false) i)) own
   /-- Is the measure's value over `r`, whose columns are `b`, its own? -/
   own (b : List Bool) (r : Rel) (m : Measure) : Bool :=
     ((m.fn matches .fsum | .avg) ||
@@ -1056,8 +1073,9 @@ private def positive (e : Expr) (rows : Option Nat := none) : Bool :=
     sums (.un (.dtof 2) (.field 0)) == [[false], [false], [false]]
 -- Behind a condition that may keep other rows on the engines (`WHERE rn = 1`), the sum of a stored
 -- column stays a measure's own, and so does the sum of such sums, but not the sum of a product
--- (#5255). A condition that takes a column's range from a computed one (`x = z`) keeps it only
--- where the engine computes that one exactly by proof: a quotient, but not on Polars.
+-- (#5255), also where the condition compares the column with a constant. A condition that takes a
+-- column's range from another's (`x = z`) keeps it only where the engine's `z` is its own: a stored
+-- column, and a quotient but not on Polars. One that narrows it otherwise (`abs(x) < 1`) doesn't.
 #guard letI := Boxes.Ambient.none
   let x : AVal := { int := some ⟨some 0, some FloatCode.one⟩, nk := some .float }
   let owns (r : Rel) := builtinEngines.map fun ep =>
@@ -1071,6 +1089,12 @@ private def positive (e : Expr) (rows : Option Nat := none) : Bool :=
     owns (sumOf first (.bin .fmul (.field 1) (.field 1))) == [false, false, false] &&
     owns (sumOf (.aggregate first [.field 0] [{ fn := .fsum, arg := .field 1 }]) (.field 1)) ==
       [true, true, true] &&
+    owns (sumOf (.filter (.window (.read "t") [0] [] [.rowNumber]) (.bin .and (.bin .eq (.field 2)
+      (.lit (.int 1))) (.bin .lt (flt 0.5) (.field 1)))) (.field 1)) == [true, true, true] &&
+    owns (sumOf (.filter (.window (.read "t") [0] [] [.rowNumber]) (.bin .and (.bin .eq (.field 2)
+      (.lit (.int 1))) (.bin .eq (.field 0) (.field 1)))) (.field 0)) == [true, true, true] &&
+    owns (sumOf (.filter (.window (.read "t") [0] [] [.rowNumber]) (.bin .and (.bin .eq (.field 2)
+      (.lit (.int 1))) (.bin .lt (Expr.absOf (.field 1)) (flt 0.5)))) (.field 1)) == [false, false, false] &&
     owns (sumOf (equal (.field 1)) (.field 0)) == [true, true, true] &&
     owns (sumOf (equal (.bin .fdiv (.field 1) (flt 3))) (.field 0)) == [true, false, true]
 -- A quotient under the `CASE` that keeps its divisor from `0`, also inside another call, where
