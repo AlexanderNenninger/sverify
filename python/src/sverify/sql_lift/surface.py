@@ -193,7 +193,8 @@ class Surface:
             the offset's own type, as DuckDB types the literal: INTEGER,
             BIGINT or HUGEINT (duckdb-range-offset-widens). Otherwise such an
             offset is refused: Spark raises casting it to the key's type
-            (spark-range-offset-cast).
+            (spark-range-offset-cast). An integer offset over a date is read
+            only where this holds.
         full_key_of_all: Whether the key of USING joins with a FULL one among
             them is the COALESCE of every joined source's column, as DuckDB
             types it (duckdb-using-key-type). Otherwise it is that of the
