@@ -94,7 +94,8 @@ def ownIssues (es : List EngineProfile) (E : EngineProfile) (cat : Catalog) (A :
     let t' := s.input.taint S' cat
     -- `engineEnv` narrows the rows by a condition as the reference computes it.
     let undescribed := (conditions s.input).any (·.ctors.any S'.call)
-    let exact (y : Expr) : Bool := !t.rows && !y.tainted S t
+    -- Other rows give a value that reads a column of theirs other values, a constant none.
+    let exact (y : Expr) : Bool := (!t.rows || y.cols.isEmpty) && !y.tainted S t
     if s.exprs.all exact then ([], false) else
       let known (y : Expr) : Bool := !undescribed && !y.tainted S' t'
       let env := s.input.aeval cat A F T
