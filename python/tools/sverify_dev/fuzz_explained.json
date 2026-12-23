@@ -1,5 +1,5 @@
 {
-  "comment": "Rules that explain the nightly fuzz run's mismatches (#747, fuzz_nightly.py). Each matches signatures [kind, shape, class]: `kind` exactly, `shape` as a regular expression searched in the literal-blanked SQL (or the test's node), `class` exactly when given. It names one explanation: `issue` (an open issue number), `fact` (an id in engines/<engine>/facts/) or `upstream` (an id in docs/upstream/bugs/). The first matching rule wins.",
+  "comment": "Rules that explain the nightly fuzz run's mismatches (#747, fuzz_nightly.py). Each matches signatures [kind, shape, class]: `kind` exactly, `shape` as a regular expression searched in the literal-blanked SQL (or the test's node), `class` exactly when given, and `detail`, when given, as a regular expression searched in the finding's detail. It names one explanation: `issue` (an open issue number), `fact` (an id in engines/<engine>/facts/) or `upstream` (an id in docs/upstream/bugs/). The first matching rule wins.",
   "rules": [
     {
       "kind": "duckdb:eval_order",
@@ -12,6 +12,20 @@
       "shape": "JOIN u( AS \\w+)? ON t\\.i = u\\d?\\.k\\b.* WHERE ((?! (GROUP|ORDER) BY | HAVING ).)*(\\(- (i|k)\\)|\\b(i|k) [-+*] |[-+*] (i|k)\\b)",
       "class": "error",
       "issue": 5151
+    },
+    {
+      "kind": "core:rows:polars",
+      "shape": "/",
+      "class": "error",
+      "detail": "^polars raises SubnormalDivisor\\(",
+      "fact": "polars-double-divide"
+    },
+    {
+      "kind": "core:runtime",
+      "shape": "\\b(INTERSECT|EXCEPT)\\b.*\\) AS q WHERE ((?! (GROUP|ORDER) BY | HAVING ).)*(\\(- x\\)|\\bx (//|[-+*%]) |(//|[-+*%]) x\\b)",
+      "class": "error",
+      "detail": "^DuckDB raises ",
+      "upstream": "DD-26"
     }
   ]
 }

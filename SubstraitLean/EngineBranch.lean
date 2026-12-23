@@ -101,8 +101,8 @@ theorem Rel.nonEmptyAbsorbsA_congr (h : ∀ t, (c t).arity = (cat t).arity)
         (Rel.aeval_congrA h A F T false true _ r).1, Rel.facts_congr h F T r]
 
 theorem Rel.absorbersA_congr (h : ∀ t, (c t).arity = (cat t).arity) (A : String → List AVal)
-    (F : String → List Fact) (T : WindowKeys) (tk : String → List Kind) (os : List String)
-    (r : Rel) : r.absorbersA c A F T tk os = r.absorbersA cat A F T tk os := by
+    (F : String → List Fact) (T : WindowKeys) (tk : String → List Kind) (u : ProfileTable)
+    (os : List String) (r : Rel) : r.absorbersA c A F T tk u os = r.absorbersA cat A F T tk u os := by
   simp only [Rel.absorbersA, Rel.mayIssuesA_congr h, Rel.mayDouble_congr h, Rel.mayList_congr h,
     Rel.nonEmptyAbsorbsA_congr h]
 
@@ -146,7 +146,7 @@ def Engine.branchReasons (E : Engine) {p : Profile} (L : Lowering p) (Fl : L.Lea
   let lowered := r.mapExprs L.lowerE
   let u := E.table.refSorts.refAt aggShimOptions
   let os := lowered.untransferredA u
-  let a := lowered.absorbersA cat A F T tk os
+  let a := lowered.absorbersA cat A F T tk u os
   let unbased := os.filter fun o => (a.basis o).isNone
   let lists := unbased.filter (· ∈ listOptions)
   let freeOnly := if !lists.isEmpty && !lowered.anyValueFree && !lowered.mayList cat tk &&
@@ -198,15 +198,12 @@ def Rel.hasWindow : Rel → Bool
 /-- **The exact route** (ruling 478 amendment A, R2): branch (i) without window keys, the
 approximate table within the reference's choices at every option the plan reads
 (`transferB`, so `Rel.transfer_of_transferB` gives a result the reference allows), and no
-assumed issue below open rows or in a window (R4). A plan with an IEEE division is on it only
-where the engine's own is the model's (`ProfileTable.dividesIeeeB`, ruling 517 H): the division
-reads nothing in `Rel.reads`, and the trusted claim does not hold Polars's reciprocal there. -/
+assumed issue below open rows or in a window (R4). -/
 def Engine.exactRouteB (E : Engine) {p : Profile} (L : Lowering p) (Fl : L.LeanFlags)
     (cat : Catalog) (A : String → List AVal) (F : String → List Fact) (T : WindowKeys)
     (K : TableCond) (tk : String → List Kind) (r : Rel) : Bool :=
   E.branchB L Fl cat A F .none tk r && transferB r Profile.reference.table E.table.approx &&
-    (!((r.mayIssues cat A F T false).any (·.1.assumed) && (!r.detPlan cat A F K || r.hasWindow)) &&
-      (r.ieeeReads.isEmpty || E.table.dividesIeeeB))
+    !((r.mayIssues cat A F T false).any (·.1.assumed) && (!r.detPlan cat A F K || r.hasWindow))
 
 /-- **The exact route's field** (ruling 478 amendments A and B): `Engine.exactRouteB` for the
 request's transformation, read on the request's catalog and knowledge (`Request.kenv`), per
@@ -225,7 +222,7 @@ def Engine.nativeLost (E : Engine) {p : Profile} (L : Lowering p) (Fl : L.LeanFl
     (K : TableCond) (tk : String → List Kind) (r : Rel) : List String :=
   let os := r.untransferred E.table.approx
   let rest := os.erase "sum_order"
-  let a := r.absorbers cat A F T tk os
+  let a := r.absorbers cat A F T tk E.table.approx os
   let unbased := rest.filter fun o =>
     (a.basisAssumed (r.assumedAbsorbs cat A F T K os) o).isNone
   (if E.branchB L Fl cat A F .none tk r then []

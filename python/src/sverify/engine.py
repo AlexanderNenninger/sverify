@@ -626,23 +626,9 @@ def stated_plan(plan_json: str) -> str:
     return out
 
 
-def checker_table(flag: str) -> Any:
-    """A table the checker prints (`substrait-check --options`); None when
-    this checker has no such flag."""
-    import subprocess
-
-    try:
-        out = subprocess.run(
-            [str(checker_path()), flag], capture_output=True, text=True, check=True, timeout=60
-        ).stdout
-        return json.loads(out)
-    except (OSError, subprocess.SubprocessError, json.JSONDecodeError):
-        return None
-
-
 def options_table() -> dict:
     """The checker's choices tables (`--options`): the options, each profile's
-    choices rows, the groups and the profiles. Read once per process
+    choices rows, the groups and the profiles
     (`sverify._checker._options`, which the writers read too)."""
     return _options()
 

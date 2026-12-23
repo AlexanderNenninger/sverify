@@ -4790,6 +4790,29 @@
    },
    {
     "choice": {
+     "behaviours": [
+      "ERROR",
+      "NAN"
+     ],
+     "default": [
+      "ERROR"
+     ],
+     "kind": "asked"
+    },
+    "class": "refines",
+    "evidence": "proved",
+    "facts": [],
+    "group": "fp.div",
+    "option": "on_domain_error",
+    "precondition": "every argument is in its function's domain",
+    "q": {},
+    "shim": null,
+    "theorem": "Rel.allowedP_reference",
+    "tool": "raise",
+    "version": ""
+   },
+   {
+    "choice": {
      "kind": "any"
     },
     "class": "refines",
@@ -4853,6 +4876,29 @@
     "evidence": "proved",
     "facts": [],
     "group": null,
+    "option": "nan_creation",
+    "precondition": "no operation makes a NaN of non-NaN values (∞ − ∞, 0 · ∞, ∞ / ∞, #257)",
+    "q": {},
+    "shim": null,
+    "theorem": "Rel.allowedP_reference",
+    "tool": "raise",
+    "version": ""
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "ERROR",
+      "NAN"
+     ],
+     "default": [
+      "ERROR"
+     ],
+     "kind": "asked"
+    },
+    "class": "refines",
+    "evidence": "proved",
+    "facts": [],
+    "group": "fp.div",
     "option": "nan_creation",
     "precondition": "no operation makes a NaN of non-NaN values (∞ − ∞, 0 · ∞, ∞ / ∞, #257)",
     "q": {},
@@ -5490,6 +5536,29 @@
     "evidence": "proved",
     "facts": [],
     "group": null,
+    "option": "float_overflow",
+    "precondition": "no finite double operation overflows to ±∞: proved from the bounds, or checked on the data (#575)",
+    "q": {},
+    "shim": null,
+    "theorem": "Rel.allowedP_reference",
+    "tool": "raise",
+    "version": ""
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "ERROR",
+      "INFINITY"
+     ],
+     "default": [
+      "ERROR"
+     ],
+     "kind": "asked"
+    },
+    "class": "refines",
+    "evidence": "proved",
+    "facts": [],
+    "group": "fp.div",
     "option": "float_overflow",
     "precondition": "no finite double operation overflows to ±∞: proved from the bounds, or checked on the data (#575)",
     "q": {},
@@ -6563,6 +6632,32 @@
     "rerun_issue": 3638,
     "shim": "agg_nulls",
     "theorem": "Rel.AllowedI.aggShims",
+    "version": "4.3.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "SKIP"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "deterministic": true,
+    "evidence": "tested",
+    "facts": [
+     "spark-collect-empty"
+    ],
+    "group": "agg.list",
+    "issue": 2544,
+    "option": "agg_nulls",
+    "q": {},
+    "rerun": {},
+    "rerun_evidence": "tested",
+    "rerun_facts": [
+     "spark-collect-empty"
+    ],
+    "rerun_issue": 2544,
+    "shim": null,
     "version": "4.3.0"
    },
    {
@@ -13537,6 +13632,30 @@
       "zeros": "exact"
      },
      "shim": "collect_nulls_empty"
+    }
+   },
+   {
+    "group": "agg.list",
+    "option": "agg_nulls",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "issue": 2544,
+      "tested": [
+       "spark-collect-empty"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
     }
    },
    {
