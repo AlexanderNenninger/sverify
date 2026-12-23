@@ -257,7 +257,7 @@ def _split(
     found = _under(op, _windowed)
     if found is None:
         return NOT_AGGREGATE
-    proj, names = found
+    proj, names, _filtered = found
     assert isinstance(proj, ops.Project)
     wins = [w for v in proj.values.values() for w in v.find(ops.WindowFunction, filter=_own_tree)]
     parts = {tuple(w.group_by) for w in wins}

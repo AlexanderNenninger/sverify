@@ -4,6 +4,7 @@ from its state (`sverify._retention`, `analysis/Sverify/Analysis/Retention.lean`
 
 import math
 import random
+import shutil
 from collections import Counter
 from datetime import datetime, timedelta
 
@@ -19,9 +20,11 @@ from _engines import PROFILED
 from _pipelines import recomputed
 from sverify import incremental
 from sverify._meta import WEIGHT
-from sverify._retention import could_drop, held_final
+from sverify._retention import by_time_bucket, could_drop, held_final
 from sverify._state import arrow_of
+from sverify.engine import written_plan
 from sverify.errors import CompositionError, PostconditionError, PreconditionError
+from sverify.ibis_substrait import to_substrait_json
 from sverify.io import Changes, Contract, DeltaSink, DeltaSource, Sink, StaticSource, sink_from
 from sverify.nodes import SinkKept
 
@@ -638,6 +641,45 @@ def test_a_node_over_the_sink_proves_nothing_from_a_bound_on_a_contracted_input(
         stored.pipe(sv.transform(requires={"counted": [sv.max_rows(2)]})(hours))
 
 
+def test_a_view_that_filters_no_group_names_no_final_bucket_without_a_row(tmp_path):
+    """The source has no sample as old as the last final hour: nothing that
+    the sink lacks says anything."""
+    out = str(tmp_path / "rollup")
+    _hourly_job(StaticSource(samples([("a", 300, 1)]), name="samples"), out).refresh()
+    record = _sink_state(out)[1]
+    assert record is not None and record.retention is not None
+    assert record.retention["final_through"] is None
+
+
+BUCKETS = {
+    "date_trunc('second', ts)": lambda t: t.ts.truncate("s"),
+    "date_trunc('minute', ts)": lambda t: t.ts.truncate("m"),
+    "date_trunc('hour', ts)": lambda t: t.ts.truncate("h"),
+    "date_trunc('day', ts)": lambda t: t.ts.truncate("D"),
+    "time_bucket(INTERVAL 15 MINUTE, ts)": lambda t: t.ts.bucket(minutes=15),
+    "time_bucket(INTERVAL 1 DAY, ts)": lambda t: t.ts.bucket(days=1),
+}
+
+
+@pytest.mark.parametrize("bucket", BUCKETS)
+def test_a_query_in_sql_by_a_time_bucket_is_seen_in_its_plan(bucket) -> None:
+    """Ruling 525, A3: the test on the plan is the wider one. It holds for
+    each bucket that `could_drop` accepts, written in SQL or in Ibis."""
+    t = ibis.table({"ts": "timestamp(6)", "cpu": "int64"}, name="t")
+    text = f"SELECT {bucket} AS b, count(*) AS n FROM t GROUP BY 1"
+    in_sql = sv.sql(text, tables={"t": t})
+    assert by_time_bucket(written_plan(to_substrait_json(in_sql)))
+    in_ibis = t.group_by(BUCKETS[bucket](t).name("b")).aggregate(n=t.count())
+    assert could_drop(in_ibis, {"t": t.schema().to_pyarrow()})
+    assert by_time_bucket(written_plan(to_substrait_json(in_ibis)))
+
+
+def test_a_plan_without_a_time_bucket_is_none() -> None:
+    t = ibis.table({"ts": "timestamp(6)", "cpu": "int64"}, name="t")
+    for other in (t.group_by("cpu").aggregate(n=t.count()), t.select(b=t.ts.truncate("h"))):
+        assert not by_time_bucket(written_plan(to_substrait_json(other)))
+
+
 def test_only_a_node_by_a_time_bucket_could_have_dropped_some() -> None:
     types = {"host": "string", "ts": "timestamp(6)", "cpu": "int64", "at": "timestamp('UTC')"}
     t = ibis.table(types, name="t")
@@ -1156,14 +1198,16 @@ def test_a_restart_after_a_view_stops_dropping_keeps_the_final_buckets(tmp_path,
     assert _sink_state(out)[0] == kept[0]
 
 
-@pytest.mark.parametrize("change", ["late row", "expiry"])
-def test_no_row_is_added_to_a_final_bucket_after_a_view_stops_dropping(tmp_path, change):
+@pytest.mark.parametrize("beside", [True, False])
+@pytest.mark.parametrize("change", ["late row", "expiry", "a restart that can't resume"])
+def test_no_row_is_added_to_a_final_bucket_after_a_view_stops_dropping(tmp_path, change, beside):
     """#5172: a filter leaves the full hour 0 of `a` out, so the sink has no
     row for it. What is left of the hour would pass the filter, and stand for
-    it. The one sample of `c` has the record name hour 0 as final."""
+    it. The record names the hour as final, also if no row of it (`beside`)
+    is in the sink."""
     path, out = str(tmp_path / "samples"), str(tmp_path / "rollup")
     rows = [("a", m, 1) for m in range(0, 300, 10)]
-    write_deltalake(path, samples([*rows, ("c", 50, 1)]), configuration=CDF)
+    write_deltalake(path, samples([*rows, ("c", 50, 1)] if beside else rows), configuration=CDF)
     late = sv.arrives_within("ts", timedelta(hours=2))
 
     def few(samples):
@@ -1180,7 +1224,20 @@ def test_no_row_is_added_to_a_final_bucket_after_a_view_stops_dropping(tmp_path,
     node = start([])
     node.refresh()
     kept = _sink_state(out)
-    assert sorted(r[:2] for r in kept[0]) == [("a", T0 + timedelta(hours=5)), ("c", T0)]
+    want = [("a", T0 + timedelta(hours=5)), *([("c", T0)] if beside else [])]
+    assert sorted(r[:2] for r in kept[0]) == want
+    assert kept[1] is not None and kept[1].retention is not None
+    assert kept[1].retention["final_through"] == (T0 + timedelta(hours=2)).isoformat()
+    if change.startswith("a restart"):
+        # The source table is created again, without what has expired.
+        left = samples([r for r in [*rows, ("a", 300, 1)] if r[1] >= 40])
+        shutil.rmtree(path)
+        write_deltalake(path, left, configuration=CDF)
+        for requires in ([late], []):
+            with pytest.raises(SinkKept, match="holds final buckets of bucket, through"):
+                start(requires).refresh()
+            assert _sink_state(out) == kept
+        return
     if change == "expiry":
         DeltaTable(path).delete(f"ts < '{T0 + timedelta(minutes=40)}'")
     else:

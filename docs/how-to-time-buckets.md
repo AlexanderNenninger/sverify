@@ -73,8 +73,9 @@ print(rollup.refresh())  # samples until 4:50, so the hours before 2:00 are fina
   replace a row of theirs raises a `ValueError`, and nothing is written.
   Go back to the node that drops buckets, or write the changed node to a new
   sink and keep the old one as the record. Where the sink's record can't say
-  which buckets are final, as after an upgrade from 0.11, a row that is only
-  added passes.
+  which buckets are final, a row that is only added passes. That is so on a
+  sink that 0.11 wrote, and until its next write on one that 0.12 wrote for a
+  node that filters its groups (`HAVING`).
 - The buckets the sink keeps after an expiry were each final on a state of
   the source that met every precondition, but they need not meet a
   precondition about the whole table together. So a postcondition about each

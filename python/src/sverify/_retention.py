@@ -98,6 +98,9 @@ class Retention:
     bucket_naive: bool = False
     """`ts` is an instant and the bucket is of its UTC wall clock (a naive
     timestamp, D53): a cutoff compared with the bucket column is naive too."""
+    filtered: bool = False
+    """The view filters its groups: a final bucket may have left no row in the
+    sink, and that it has none is a result too (#5172)."""
 
     @property
     def bound(self) -> int:
@@ -218,29 +221,30 @@ def _aggregate(op: ops.Relation) -> tuple[ops.Aggregate, dict[str, str]] | None:
 
 def _under(
     op: ops.Relation, top: Callable[[ops.Relation], bool]
-) -> tuple[ops.Relation, dict[str, str]] | None:
+) -> tuple[ops.Relation, dict[str, str], bool] | None:
     """The relation `top` picks that a view ends in, under filters,
-    projections and sorts of its output rows, and for each of its columns
-    the view's column that is it unchanged."""
+    projections and sorts of its output rows; for each of its columns the
+    view's column that is it unchanged; and whether a filter is above it."""
     if top(op):
-        return op, {n: n for n in op.schema.names}  # type: ignore[attr-defined]
+        return op, {n: n for n in op.schema.names}, False  # type: ignore[attr-defined]
     match op:
         case ops.Filter(parent=parent, predicates=preds) if _row_local(preds, parent):
-            return _under(parent, top)
+            inner = _under(parent, top)
+            return None if inner is None else (*inner[:2], True)
         case ops.Sort(parent=parent):
             return _under(parent, top)
         case ops.Project(parent=parent, values=values) if _row_local(list(values.values()), parent):
             inner = _under(parent, top)
             if inner is None:
                 return None
-            rel, names = inner
+            rel, names, filtered = inner
             out = {}
             for a, n in names.items():
                 for name, v in values.items():
                     if isinstance(v, ops.Field) and v.name == n:
                         out[a] = name
                         break
-            return rel, out
+            return rel, out, filtered
     return None
 
 
@@ -387,10 +391,11 @@ def plan(
         return None
     if isinstance(query, str):
         return "the view is SQL; retention needs an Ibis expression"
-    found = _aggregate(query.op())
+    found = _under(query.op(), lambda o: isinstance(o, ops.Aggregate))
     if found is None:
         return "the view is not an aggregate (under filters and projections)"
-    agg, names = found
+    agg: Any = found[0]
+    _agg, names, filtered = found
     if not agg.groups:
         return "the aggregate has no GROUP BY"
     if not _row_local(list(agg.groups.values()), agg.parent):
@@ -430,14 +435,15 @@ def plan(
         if _base_column(agg.parent, f.name) is None:
             reasons.append("the aggregate reads more than one source row per row")
             continue
-        return Retention(table, col, cond.lateness, names[name], width, origin, naive)
+        return Retention(table, col, cond.lateness, names[name], width, origin, naive, filtered)
     conds = ", ".join(label(c) for c in lateness.values())
     return "; ".join(reasons) or f"no GROUP BY key is a fixed-width time bucket of {conds}"
 
 
 def by_time_bucket(plan: str) -> bool:
     """Whether a written plan has an aggregate and truncates or bins a time,
-    as every node does whose time buckets 0.11 dropped (`_bucket`)."""
+    as every node does whose time buckets 0.11 dropped (`_bucket`): the wider
+    of the two tests, for a query in SQL (ruling 525, A3)."""
     import json
 
     from sverify._plan_read import function_names, objects
