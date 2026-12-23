@@ -555,6 +555,11 @@ def _check_star_lists(tree: sge.Expr, catalog: dict[str, object], read: str) -> 
         select.set("expressions", [alone])
         for clause in ("group", "having", "order", "distinct", "qualify"):
             select.set(clause, None)
+        # A column list around the query, `(SELECT * …) q(k)`, would name them.
+        around: Any = select
+        while (around := around.parent) is not None:
+            if isinstance(alias := around.args.get("alias"), sge.TableAlias):
+                alias.set("columns", None)
         try:
             qualify(copy, schema=catalog, dialect=read, validate_qualify_columns=False)
         except sg.errors.OptimizeError:
@@ -562,14 +567,23 @@ def _check_star_lists(tree: sge.Expr, catalog: dict[str, object], read: str) -> 
         if select.is_star:
             continue
         columns = {_normalized(n) for n in select.named_selects}
+        # Each with its table, a USING key with both: `EXCLUDE (t.a)`.
+        owned = {
+            (_normalized(c.table), _normalized(e.alias_or_name))
+            for e in select.expressions
+            for c in e.find_all(sge.Column)
+        }
         seen: set[str] = set()
         for word, node in listed:
             name = _normalized(node.alias_or_name)
             key = _written(node) if isinstance(node, sge.Column) else name
-            if name not in columns:
+            table = _normalized(node.table) if isinstance(node, sge.Column) and node.table else ""
+            if name not in columns or (table and (table, name) not in owned):
                 raise SqlUnsupported(
-                    f"* {word} ({_shown(node)}): the * gives no column {node.alias_or_name}",
-                    hint="check the name" + did_you_mean(name, sorted(columns)),
+                    f"* {word} ({_shown(node)}): the * gives no column "
+                    f"{_sql(node) if table else node.alias_or_name}",
+                    hint="check the name"
+                    + ("" if name in columns else did_you_mean(name, sorted(columns))),
                     construct="SELECT",
                 )
             if key in seen and word != "RENAME":

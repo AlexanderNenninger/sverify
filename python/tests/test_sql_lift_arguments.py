@@ -117,6 +117,9 @@ STARS = [
     "SELECT * {} FROM (SELECT a, b AS z FROM t) q",
     "SELECT * {} FROM t QUALIFY row_number() OVER (ORDER BY c) = 1",
     "SELECT a AS zz, * {} FROM t",
+    # The list around the query names its output `zz`, not the star's columns.
+    "SELECT zz FROM (SELECT * {} FROM t) q(zz, y, x)",
+    "WITH q(zz, y, x) AS (SELECT * {} FROM t UNION ALL SELECT * FROM t) SELECT zz FROM q",
 ]
 
 
@@ -152,6 +155,8 @@ def test_a_name_the_star_does_not_give_is_refused(star: str, names: str) -> None
         ("SELECT * EXCLUDE (bb) FROM t", "no column bb; check the name; did you mean 'b'"),
         ("SELECT t.* EXCLUDE (d) FROM t JOIN u ON t.a = u.a", "no column d"),
         ("SELECT * EXCLUDE (a) FROM (SELECT * EXCLUDE (a) FROM t) q", "no column a"),
+        ("SELECT t.* EXCLUDE (u.a) FROM t JOIN u ON t.a = u.a", "no column u.a; check the name"),
+        ("SELECT * EXCLUDE (z.a) FROM t", "no column z.a; check the name"),
         ("SELECT * EXCLUDE (a, A) FROM t", "lists A twice"),
         ("SELECT * EXCLUDE (a) REPLACE (1 AS a) FROM t", "lists a twice"),
     ],
@@ -172,6 +177,12 @@ def test_a_stars_list_names_its_columns_once(sql: str, says: str) -> None:
         "SELECT * EXCLUDE (b) FROM t QUALIFY row_number() OVER (ORDER BY c) = 1",
         "SELECT * EXCLUDE (a) REPLACE (c + 1 AS c) FROM t",
         "SELECT t.* RENAME (a AS k), d FROM t JOIN u ON t.a = u.a",
+        "SELECT y FROM (SELECT * EXCLUDE (a) FROM t) q(y, x)",
+        "WITH q(y, x) AS (SELECT * EXCLUDE (a) FROM t) SELECT y FROM q",
+        "WITH q(y, x) AS (SELECT b, c FROM t UNION SELECT * EXCLUDE (a) FROM t) SELECT x FROM q",
+        "SELECT x FROM (SELECT * REPLACE (c + 1 AS c) FROM t) q(z, y, x)",
+        "SELECT * EXCLUDE (t.a) FROM t LEFT JOIN u USING (a)",
+        "SELECT x.* EXCLUDE (x.a) FROM t x JOIN u ON x.a = u.a",
     ],
 )
 def test_a_stars_list_of_its_columns_is_read(sql: str) -> None:
