@@ -266,10 +266,14 @@ def Profile.spark.obs : ObsTable := [
   -- `var_pop` and `stddev_pop` of one NaN are NaN (spark-var-pop-one-nan): Spark's
   -- variance needs no NaN guard, where DuckDB's does (DD-3). The SQL writer reads
   -- this row (`Dialect.var_nan`): without a shim, it writes Spark's own `VAR_*`.
+  -- Tested, not proved (ruling 522, #5236): Spark's update `m2 += delta * (delta - deltaN)`
+  -- matches its replica bit for bit (300 of 300 groups), and the model's step
+  -- `d * (z - m')` in 34 of 300, so `core_var_chan` is not about what Spark runs.
   (some "agg.var", "stat_algo", ({ ObsRow.approxWithin "plan" ["spark-var-stddev", "spark-var-pop-one-nan"] with
+    evidence := (Evidence.ofIds ["spark-var-stddev", "spark-var-pop-one-nan"]).tracking 5236,
     rerun := some { floats := .within "plan" },
-    note := "Welford's update with Chan's merge meets StatProps on finite values (FloatBounds.StdModel.core_var_chan); a NaN among the values gives NaN, one NaN included (spark-var-pop-one-nan), so the written plan carries no NaN guard; an infinity raises first (#257)." }).proved
-    "FloatBounds.StdModel.core_var_chan"),
+    note := "Welford's update with Chan's merge, in Spark's own form of the step (`delta * (delta - deltaN)`), is not the step `StatProps` is proved for; a NaN among the values gives NaN, one NaN included (spark-var-pop-one-nan), so the written plan carries no NaN guard; an infinity raises first (#257)." }
+  )),
   -- `lo + (hi - lo) · w`, as Polars's: NaN with a `-∞` lower neighbour, `+∞` where `hi - lo` overflows (spark-quantile).
   (none, "quantile_interp", ObsRow.quantGuard "Spark's" "spark-quantile"),
   (none, "decimal_rescale", (ObsRow.native ["spark-decimal-arith", "spark-decimal-compare-scale"]).tracking 2544),

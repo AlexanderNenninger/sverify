@@ -660,6 +660,10 @@ rounds the covariance update once ([duckdb-covar](../engines/duckdb/facts/duckdb
 No wrong result is known. The rows return to proved with the theorem about the
 step with one rounding.
 
+Spark's `VAR_*` and `STDDEV_*` rows are tested for a like reason: Spark's update is
+`m2 += delta * (delta - deltaN)`, which matches the replica of that form bit for
+bit and the model's step `d * (z - m')` in 34 of 300 random groups.
+
 Polars computes the same state with other kernels
 ([`SchubertGertz.lean`](../float-bounds/FloatBounds/SchubertGertz.lean)):
 
