@@ -1,0 +1,924 @@
+"""Random DuckDB SQL, against DuckDB itself: does sverify read a query as DuckDB
+does (#5335 to #5354)?
+
+The other fuzzers write their queries from plans, so they never produce the odd
+forms: a clause after a parenthesis, an alias that names fewer columns, a
+`QUALIFY` in a CTE. This one composes the text from DuckDB's grammar and puts
+each clause wherever the syntax allows it. Each query runs on DuckDB as written
+and through sverify, and the two must agree on
+
+- the rows, and their order where the text ends in an `ORDER BY`;
+- the names of the columns, and whether each is a number, text or a boolean.
+
+sverify's side runs twice: `Report.run` over tables it is given, and
+`Report.to_sql` over stored DuckDB tables, which have statistics (#5352).
+
+Ties would hide a lost sort, so there are none to speak of (`Grammar.total`):
+every sort goes on to all columns, and every `LIMIT`, `OFFSET` and window has
+one. Where DuckDB's own result still changes with the order of its input, the
+query is not compared (`open`).
+
+Most queries are refused by sverify or by DuckDB. Constructs known to be refused
+come in one query of ten (`Grammar.odd`), so a new one shows, and the search
+still compares enough. If fewer than `FLOOR` of the queries DuckDB runs are
+compared, that is a finding of its own (`sparse`): refusals that grow would
+otherwise empty the search without a word.
+
+A finding holds its seed, the query and a shortened one (`shrink`). A confirmed
+wrong result gets an issue with the label `escaped-wrong-result`.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import random
+import re
+import time
+import warnings
+from collections import Counter
+from collections.abc import Callable, Iterable, Sequence
+from pathlib import Path
+from typing import Any
+
+import duckdb
+import pyarrow as pa
+
+import sverify as sv
+from sverify.errors import PreconditionError
+
+Type = str
+"""`i`: an integer, `s`: text, `b`: a boolean."""
+Col = tuple[str, str, Type]
+"""A column in scope: the name of its relation (or none), its own, its type."""
+Out = tuple[str, Type]
+
+TABLES: dict[str, list[Out]] = {
+    "t": [("a", "i"), ("b", "s"), ("c", "i")],
+    "u": [("a", "i"), ("d", "i"), ("e", "s")],
+}
+SCHEMAS = {
+    "t": {"a": "int32", "b": "string", "c": "int64"},
+    "u": {"a": "int32", "d": "int64", "e": "string"},
+}
+ARROW = {"int32": pa.int32(), "int64": pa.int64(), "string": pa.string()}
+#: Rows with NULLs, repeated values and values the two tables share; the second set
+#: has an empty table, the third is one row each.
+DATA: list[dict[str, list[tuple]]] = [
+    {
+        "t": [
+            (1, "x", 10),
+            (2, "y", 20),
+            (2, "x", 30),
+            (3, None, 40),
+            (None, "z", 50),
+            (5, "y", None),
+        ],
+        "u": [(2, 5, "y"), (3, 1, "x"), (3, 4, "q"), (7, 2, None), (None, 9, "z")],
+    },
+    {"t": [(1, "x", 1), (1, "y", 2), (None, None, 3)], "u": []},
+    {"t": [(2, "y", 2)], "u": [(2, 3, "y")]},
+]
+#: Bounds under which the arithmetic drawn here mostly stays in its types, so that
+#: most queries are proved.
+REQUIRES = {
+    name: [f"{c} IS NULL OR {c} BETWEEN 0 AND 100" for c, ty in cols if ty == "i"]
+    for name, cols in TABLES.items()
+}
+
+#: The least share of the queries DuckDB runs that must be compared.
+FLOOR = 0.2
+#: Fewer queries than this say nothing about the share.
+ENOUGH = 200
+
+#: How sverify refuses, by exception.
+REFUSALS = (
+    "RouteError",
+    "SqlUnsupported",
+    "Unsupported",
+    "UnsupportedError",
+    "WriterUnsupported",
+)
+
+
+# --- the grammar --------------------------------------------------------------------
+
+
+class Grammar:
+    """One random query. The methods return SQL text, those of relations and
+    queries with the columns they give."""
+
+    def __init__(self, rng: random.Random) -> None:
+        self.rng = rng
+        self.names = 0
+        self.odd = rng.random() < 0.1
+        """May the query hold constructs sverify is known to refuse?"""
+        self.top = True
+
+    def p(self, chance: float) -> bool:
+        return self.rng.random() < chance
+
+    def pick(self, options: Sequence[Any]) -> Any:
+        return self.rng.choice(options)
+
+    def draw(self, options: Sequence[str], odd: Sequence[str] = ()) -> str:
+        return self.pick([*options, *odd] if self.odd else options)
+
+    def name(self, kind: str) -> str:
+        self.names += 1
+        return f"{kind}{self.names}"
+
+    # Expressions
+
+    def column(self, scope: Sequence[Col], ty: Type) -> str | None:
+        fits = [c for c in scope if c[2] == ty]
+        if not fits:
+            return None
+        rel, name, _ = self.pick(fits)
+        shared = sum(c[1] == name for c in scope) > 1
+        return f"{rel}.{name}" if rel and (shared or self.p(0.4)) else name
+
+    def literal(self, ty: Type) -> str:
+        return self.pick(
+            {
+                "i": ["0", "1", "2", "3", "-1", "NULL"],
+                "s": ["'x'", "'y'", "''"],
+                "b": ["TRUE", "FALSE", "NULL"],
+            }[ty]
+        )
+
+    def expr(self, scope: Sequence[Col], ty: Type, depth: int = 2, sub: bool = True) -> str:
+        if depth <= 0 or self.p(0.3):
+            found = self.column(scope, ty) if self.p(0.8) else None
+            return found or self.literal(ty)
+        if self.p(0.12):
+            return f"({self.expr(scope, ty, depth, sub)})"
+
+        def e(other: Type | None = None) -> str:
+            return self.expr(scope, other or ty, depth - 1, sub)
+
+        if sub and ty != "b" and self.p(0.06):
+            query, [(name, _)] = self.query(1, scope if self.odd else (), want=[ty])
+            return f"(SELECT max({name}) FROM ({query}) AS {self.name('s')})"
+        return {"i": self.integer, "s": self.text, "b": self.condition}[ty](e, scope, sub)
+
+    def integer(self, e: Callable[..., str], scope: Sequence[Col], sub: bool) -> str:
+        op = self.pick("+-*")
+        forms = {
+            "operator": lambda: f"{e()} {op} {e()}" if self.p(0.6) else f"({e()} {op} {e()})",
+            "case": lambda: (
+                f"CASE WHEN {e('b')} THEN {e()}"
+                + (f" WHEN {e('b')} THEN {e()}" if self.p(0.3) else "")
+                + (f" ELSE {e()}" if self.p(0.6) else "")
+                + " END"
+            ),
+            "case of": lambda: f"CASE {e()} WHEN {e()} THEN {e()} ELSE {e()} END",
+            "cast": lambda: self.pick(
+                [f"CAST({e()} AS BIGINT)", f"({e()})::BIGINT", f"({e()})::INTEGER::BIGINT"]
+            ),
+            "of a condition": lambda: f"({e('b')})::INTEGER",
+            "try_cast": lambda: f"TRY_CAST({e('s')} AS INTEGER)",
+            "minus": lambda: f"-({e()})" if self.p(0.7) else f"- {e()}",
+            "if": lambda: f"if({e('b')}, {e()}, {e()})",
+            "coalesce": lambda: f"coalesce({e()}, {e()})",
+            "nullif": lambda: f"nullif({e()}, {e()})",
+            "abs": lambda: f"abs({e()})",
+            "length": lambda: f"length({e('s')})",
+            "extreme": lambda: f"{self.pick(['greatest', 'least'])}({e()}, {e()})",
+        }
+        return forms[self.pick(["operator", "operator", *forms])]()
+
+    def text(self, e: Callable[..., str], scope: Sequence[Col], sub: bool) -> str:
+        return self.pick(
+            [
+                lambda: f"{e()} || {e()}",
+                lambda: f"upper({e()})",
+                lambda: f"CASE WHEN {e('b')} THEN {e()} ELSE {e()} END",
+                lambda: f"coalesce({e()}, {e()})",
+                lambda: f"({e('i')})::VARCHAR",
+                lambda: f"substr({e()}, 1, 1)",
+                lambda: f"concat({e()}, {e()})",
+            ]
+        )()
+
+    def condition(self, e: Callable[..., str], scope: Sequence[Col], sub: bool) -> str:
+        op = self.pick(["=", "<>", "<", "<=", ">", ">=", "!=", "=="])
+        no = self.pick(["", "NOT "])
+        ty = self.pick("iis")
+
+        def among() -> str:
+            return self.query(1, scope if self.odd else (), want=["i"])[0]
+
+        forms: dict[str, Callable[[], str]] = {
+            "compare": lambda: f"{e(ty)} {op} {e(ty)}",
+            "and": lambda: f"{e()} {self.pick(['AND', 'OR'])} {e()}",
+            "in parentheses": lambda: f"({e()} {self.pick(['AND', 'OR'])} {e()})",
+            "not": lambda: f"NOT {e()}" if self.p(0.5) else f"NOT ({e()})",
+            "null": lambda: self.pick(
+                [f"{e(ty)} IS {no}NULL", f"({e(ty)}) ISNULL", f"({e(ty)}) NOTNULL"]
+            ),
+            "in": lambda: (
+                f"{e('i')} {no}IN ({', '.join(e('i') for _ in range(self.rng.randint(1, 3)))})"
+            ),
+            "between": lambda: f"{e('i')} {no}BETWEEN {e('i')} AND {e('i')}",
+            "distinct": lambda: f"{e('i')} IS {no}DISTINCT FROM {e('i')}",
+            "like": lambda: f"{e('s')} {no}{self.pick(['LIKE', 'ILIKE'])} {self.pick(LIKES)}",
+            "is": lambda: f"({e()}) IS {no}{self.pick(['TRUE', 'FALSE'])}",
+            "chain": lambda: self.pick(
+                [
+                    f"{e('i')} + {e('i')} > {e('i')} AND NOT {e('i')} = {e('i')} OR {e()}",
+                    f"NOT {e('i')} IS NULL AND {e()}",
+                    f"{e('i')} IN (1, 2) = {e()}",
+                    f"{e('s')} || {e('s')} LIKE '%x%'",
+                    f"NOT {e('i')} BETWEEN 1 AND 2 AND {e()}",
+                ]
+            ),
+        }
+        if sub:
+            forms |= {
+                "in query": lambda: f"{e('i')} {no}IN ({among()})",
+                "exists": lambda: f"{no}EXISTS ({among()})",
+            }
+        if self.odd:
+            forms |= {
+                "row": lambda: f"({e('i')}, {e('s')}) = ({e('i')}, {e('s')})",
+                "row in": lambda: f"({e('i')}, {e('i')}) IN ((1, 2), (2, {e('i')}))",
+            }
+            if sub:
+                forms["all"] = lambda: f"{e('i')} {op} {self.pick(['ALL', 'ANY'])} ({among()})"
+        return forms[self.pick(["compare", "compare", *forms])]()
+
+    # Sorts and windows
+
+    @staticmethod
+    def total(scope: Iterable[Col]) -> list[str]:
+        """Every column in scope: the keys that leave no tie but equal rows."""
+        return [f"{rel}.{name}" if rel else name for rel, name, _ in scope]
+
+    def direction(self) -> str:
+        nulls = self.pick(["", "", "", " NULLS FIRST", " NULLS LAST"])
+        return self.pick(["", "", " ASC", " DESC"]) + nulls
+
+    def key(self, scope: Sequence[Col], outputs: int) -> str:
+        if outputs and self.p(0.3):
+            at = self.rng.randint(1, outputs)
+            form = self.draw(["{}", "{}", "({})", "(({}))"], ["-(-{})", "+{}"])
+            return form.format(at)
+        key = self.expr(scope, self.pick("iis"), self.pick([0, 0, 1]), sub=False)
+        # A bare literal is a position, or a key DuckDB rejects.
+        bare = re.fullmatch(r"[-( ]*(\d+|'\w*'|NULL)[) ]*", key)
+        return (self.column(scope, "i") or "1 + 1") if bare else key
+
+    def order(self, scope: Sequence[Col], outputs: int = 0) -> str:
+        """A sort's keys: one or two drawn, then all columns: a window's in scope,
+        a query's own by position (`outputs`)."""
+        drawn = [self.key(scope, outputs) + self.direction() for _ in range(self.pick([1, 1, 2]))]
+        rest = [str(i + 1) for i in range(outputs)] if outputs else self.total(scope)
+        return ", ".join([*drawn, *rest])
+
+    def over(self, scope: Sequence[Col], named: Sequence[str]) -> str:
+        if named and self.p(0.5):
+            return f"OVER {self.pick(named)}"
+        part = ""
+        if self.p(0.5):
+            keys = [self.expr(scope, self.pick("is"), 1, False) for _ in range(self.pick([1, 2]))]
+            part = f"PARTITION BY {', '.join(keys)} "
+        frame = ""
+        if self.p(0.25):
+            unit = self.pick(["ROWS", "RANGE"])
+            # RANGE counts from the one key's value, and here there are several.
+            frame = f" {unit} {self.pick(FRAMES if unit == 'ROWS' else FRAMES[:2])}"
+        return f"OVER ({part}ORDER BY {self.order(scope)}{frame})"
+
+    def window(self, scope: Sequence[Col], named: Sequence[str]) -> str:
+        x = self.expr(scope, "i", 1, False)
+        call = self.draw(
+            [
+                "row_number()",
+                "rank()",
+                "dense_rank()",
+                "count(*)",
+                "ntile(2)",
+                f"sum({x})",
+                f"count({x})",
+                f"max({x})",
+                f"lag({x})",
+                f"lead({x}, 1, 0)",
+                f"first_value({x})",
+                f"last_value({x})",
+                f"nth_value({x}, 2)",
+                f"sum({x}) FILTER (WHERE {self.expr(scope, 'b', 1, False)})",
+            ],
+            [f"lag({x} IGNORE NULLS)", f"count(DISTINCT {x})"],
+        )
+        return f"{call} {self.over(scope, named)}"
+
+    def aggregate(self, scope: Sequence[Col], ty: Type) -> str:
+        keep = ""
+        if self.p(0.3):
+            keep = f" FILTER ({self.pick(['WHERE ', ''])}{self.expr(scope, 'b', 1, False)})"
+        x = self.expr(scope, ty, 1, False)
+        if ty == "s":
+            keys = ", ".join(self.total(scope))
+            joined = [f"string_agg({x}, ',' ORDER BY {keys})"] if keys else []
+            return self.draw([f"min({x})", f"max({x})"], joined) + keep
+        plain = ["count(*)", "count()", f"count({x})", f"sum({x})", f"min({x})", f"max({x})"]
+        return self.pick([*plain, f"count(DISTINCT {x})", f"sum(DISTINCT {x})"]) + keep
+
+    # Relations
+
+    def alias(self, cols: Sequence[Out], some: bool = True) -> tuple[str, list[Col]]:
+        """An alias, which may name all the columns, none, or `some`."""
+        rel = self.name("r")
+        word = self.pick(["AS ", ""])
+        if cols and self.p(0.35):
+            least = 1 if some else len(cols)
+            names = [self.name("k") for _ in range(self.rng.randint(least, len(cols)))]
+            out = [(rel, names[i] if i < len(names) else c, ty) for i, (c, ty) in enumerate(cols)]
+            return f"{word}{rel}({', '.join(names)})", out
+        return f"{word}{rel}", [(rel, c, ty) for c, ty in cols]
+
+    def relation(self, depth: int, ctes: Sequence[tuple[str, list[Out]]]) -> tuple[str, list[Col]]:
+        deep = ["query"] * 3 + ["join"] * self.odd if depth > 0 else []
+        named = ["cte"] * 2 if ctes else []
+        kind = self.pick(["table"] * 5 + ["values", "function", *deep, *named])
+        if kind == "cte":
+            name, cols = self.pick(ctes)
+            if self.p(0.4):
+                return name, [(name, c, ty) for c, ty in cols]
+            alias, scope = self.alias(cols)
+            return f"{name} {alias}", scope
+        if kind == "query":
+            query, cols = self.query(depth - 1, ctes=ctes)
+            alias, scope = self.alias(cols)
+            return f"({query}) {alias}", scope
+        if kind == "join":
+            text, scope = self.joined(depth - 1, ctes)
+            return f"({text})", scope
+        if kind == "values":
+            types = [self.pick("iis") for _ in range(self.rng.randint(1, 3))]
+            rows = {tuple(self.constant(ty) for ty in types) for _ in range(self.pick([1, 2, 3]))}
+            alias, scope = self.alias([(f"col{i}", ty) for i, ty in enumerate(types)], self.odd)
+            body = ", ".join(f"({', '.join(row)})" for row in sorted(rows))
+            return f"(VALUES {body}) {alias}", scope
+        if kind == "function":
+            rel, name = self.name("r"), self.name("k")
+            call = self.draw(["range(3)", "generate_series(1, 3)"], ["unnest([1, 2, 4])"])
+            return f"{call} AS {rel}({name})", [(rel, name, "i")]
+        name = self.pick(sorted(TABLES))
+        cols = TABLES[name]
+        if self.odd and self.p(0.2):
+            return f"{name} TABLESAMPLE 100%", [(name, c, ty) for c, ty in cols]
+        if self.p(0.5):
+            alias, scope = self.alias(cols)
+            return f"{name} {alias}", scope
+        return name, [(name, c, ty) for c, ty in cols]
+
+    def constant(self, ty: Type) -> str:
+        return self.pick(["1", "2", "3", "NULL"] if ty == "i" else ["'x'", "'y'"])
+
+    def joined(
+        self, depth: int, ctes: Sequence[tuple[str, list[Out]]] = ()
+    ) -> tuple[str, list[Col]]:
+        text, scope = self.relation(depth, ctes)
+        for _ in range(self.pick([0, 0, 1, 1, 2])):
+            right, cols = self.relation(depth, ctes)
+            if {c[0] for c in cols} & {c[0] for c in scope}:
+                break  # two relations of one name
+            text, scope = self.join(text, scope, right, cols)
+        return text, scope
+
+    def join(
+        self, left: str, scope: list[Col], right: str, cols: list[Col]
+    ) -> tuple[str, list[Col]]:
+        both = scope + cols
+        names, others = [c[1] for c in scope], [c[1] for c in cols]
+        shared = [n for n in names if names.count(n) == 1 and others.count(n) == 1]
+        side = self.pick(["", "INNER ", "LEFT ", "LEFT OUTER ", "RIGHT ", "FULL ", "FULL OUTER "])
+        merge = ["using", "using", "natural"] if shared else []
+        kind = self.draw(["on", "on", "on", "cross", "comma", "semi", *merge], ["positional"])
+        on = self.expr(both, "b", 1, False)
+        if kind in ("using", "natural"):
+            keys = [self.pick(shared)] if kind == "using" else shared
+            if kind == "natural" and set(names) & set(others) != set(shared):
+                kind, keys = "using", shared[:1]
+            merged: list[Col] = [("", n, next(c[2] for c in scope if c[1] == n)) for n in keys]
+            rest = [c for c in both if c[1] not in keys]
+            if kind == "natural":
+                return f"{left} NATURAL {side}JOIN {right}", merged + rest
+            return f"{left} {side}JOIN {right} USING ({keys[0]})", merged + rest
+        if kind == "semi":
+            return f"{left} {self.pick(['SEMI', 'ANTI'])} JOIN {right} ON {on}", scope
+        word = {"cross": " CROSS JOIN", "comma": ",", "positional": " POSITIONAL JOIN"}
+        if kind in word:
+            return f"{left}{word[kind]} {right}", both
+        return f"{left} {side}JOIN {right} ON {on}", both
+
+    # Queries
+
+    def tail(self, cols: Sequence[Out], scope: Sequence[Col] = ()) -> str:
+        """An `ORDER BY`, a `LIMIT` and an `OFFSET`, or some of them. The last two
+        never come without the first."""
+        limited, moved = self.p(0.45), self.p(0.3)
+        if not (limited or moved or self.p(0.5)):
+            return ""
+        outputs: list[Col] = [("", c, ty) for c, ty in cols]
+        if self.p(0.1):
+            out = " ORDER BY ALL" + self.pick(["", " DESC"])
+        else:
+            out = f" ORDER BY {self.order(scope or outputs, len(cols))}"
+        offset = f" OFFSET {self.pick([0, 1, 2])}{self.pick(['', '', ' ROWS'])}" if moved else ""
+        count = self.draw(["1", "2", "3"], ["(1 + 1)", "0", "50%", "ALL", "NULL", "(SELECT 2)"])
+        if limited and self.p(0.1):
+            return f"{out}{offset} FETCH FIRST 2 ROWS ONLY"
+        limit = f" LIMIT {count}" if limited else ""
+        return out + (limit + offset if self.p(0.85) else offset + limit)
+
+    def grouped(self, scope: list[Col], types: Sequence[Type]) -> tuple[list[str], str]:
+        """The items and the clauses of a grouped query."""
+        keys = {self.pick("is"): "" for _ in range(self.pick([0, 1, 2]))}
+        for ty in list(keys):
+            key = self.expr(scope, ty, self.pick([0, 0, 1]), False)
+            if any(re.search(rf"\b{c[1]}\b", key) for c in scope):
+                keys[ty] = key
+            else:
+                del keys[ty]
+        items = [
+            keys[ty] if ty in keys and self.p(0.5) else self.aggregate(scope, ty) for ty in types
+        ]
+        clause, listed = "", ", ".join(keys.values())
+        places = [str(items.index(k) + 1) for k in keys.values() if k in items]
+        if keys:
+            forms = [listed] * 4 + [f"ROLLUP ({listed})", f"CUBE ({listed})"]
+            forms += [f"GROUPING SETS (({listed}), ())"]
+            if len(places) == len(keys):
+                forms += ["ALL", ", ".join(places)]
+            clause = f" GROUP BY {self.pick(forms)}"
+        if self.p(0.3):
+            op = self.pick([">", "<=", "<>"])
+            clause += f" HAVING {self.aggregate(scope, 'i')} {op} {self.rng.randint(0, 3)}"
+        return items, clause
+
+    def star(self, scope: list[Col]) -> tuple[str, list[Out]]:
+        """A `*` with or without its modifiers."""
+        cols = [(c, ty) for _, c, ty in scope]
+        rel, name, ty = self.pick(scope)
+        kind = self.pick(["*", "relation", "exclude", "replace", "rename"])
+        if kind == "relation" and rel:
+            return f"{rel}.*", [(c, t) for r, c, t in scope if r == rel]
+        if kind == "exclude" and len(scope) > 1:
+            return f"* EXCLUDE ({name})", [c for c in cols if c[0] != name]
+        if kind == "replace":
+            return f"* REPLACE ({self.expr(scope, ty, 1, False)} AS {name})", cols
+        if kind == "rename":
+            new = self.name("o")
+            return f"* RENAME ({name} AS {new})", [(new if c == name else c, t) for c, t in cols]
+        return "*", cols
+
+    def select(
+        self,
+        depth: int,
+        outer: Sequence[Col],
+        ctes: Sequence[tuple[str, list[Out]]],
+        want: Sequence[Type] | None,
+    ) -> tuple[str, list[Out], list[Col]]:
+        """A `SELECT`, its columns, and what its `ORDER BY` may name besides."""
+        source, scope = self.joined(depth, ctes)
+        reads = [*scope, *outer]
+        where = f" WHERE {self.expr(reads, 'b')}" if self.p(0.45) else ""
+        types = want or [self.pick("iiis") for _ in range(self.rng.randint(1, 3))]
+        outs: list[Out] = [(self.name("o"), ty) for ty in types]
+        names = [c[1] for c in scope]
+        distinct, below = "", list(scope)
+        if self.p(0.28):
+            items, clauses = self.grouped(scope, types)
+            below = []
+        else:
+            clauses, named = "", []
+            if self.p(0.15):
+                named = [self.name("w")]
+                part = f"PARTITION BY {self.expr(scope, 'i', 0, False)} " if self.p(0.6) else ""
+                clauses += f" WINDOW {named[0]} AS ({part}ORDER BY {self.order(scope)})"
+            items = []
+            for i, ty in enumerate(types):
+                earlier = [c for c, t in outs[:i] if t == ty]
+                if earlier and self.p(0.12):
+                    items.append(earlier[0] + (" + 1" if ty == "i" else " || 'k'"))
+                elif ty == "i" and self.p(0.6 if named else 0.2):
+                    items.append(self.window(scope, named))
+                else:
+                    items.append(self.expr(reads, ty))
+            if self.p(0.1):
+                op = self.pick(["=", "<=", ">"])
+                clauses += f" QUALIFY {self.window(scope, named)} {op} {self.pick([1, 2])}"
+            if self.p(0.12):
+                distinct, below = "DISTINCT ", []
+        listed = [
+            f"{x} {self.pick(['AS ', 'AS ', ''])}{c}" if self.p(0.92) else f"{c}: {x}"
+            for x, (c, _) in zip(items, outs, strict=True)
+        ]
+        if below and not want and len(set(names)) == len(names) and self.p(0.25):
+            text, outs = self.star(scope)
+            listed = [text]
+        chosen = f"SELECT {distinct}{', '.join(listed)}"
+        head = f"FROM {source} {chosen}" if self.p(0.06) else f"{chosen} FROM {source}"
+        return f"{head}{where}{clauses}", outs, below
+
+    def with_(
+        self, depth: int, ctes: list[tuple[str, list[Out]]]
+    ) -> tuple[str, list[tuple[str, list[Out]]]]:
+        texts = []
+        for _ in range(self.pick([1, 1, 2])):
+            query, cols = self.query(depth - 1, ctes=ctes)
+            name = self.name("w") if self.p(0.9) else self.pick(sorted(TABLES))
+            head = name
+            if cols and self.p(0.3):
+                new = [self.name("k") for _ in range(self.rng.randint(1, len(cols)))]
+                cols = [(new[i] if i < len(new) else c, ty) for i, (c, ty) in enumerate(cols)]
+                head = f"{name}({', '.join(new)})"
+            how = self.pick(["", "", "MATERIALIZED ", "NOT MATERIALIZED "])
+            texts.append(f"{head} AS {how}({query})")
+            # One that takes a table's name is written, and not read by it here.
+            if name not in TABLES:
+                ctes = [*ctes, (name, cols)]
+        return f"WITH {', '.join(texts)} ", ctes
+
+    def query(
+        self,
+        depth: int,
+        outer: Sequence[Col] = (),
+        ctes: Sequence[tuple[str, list[Out]]] = (),
+        want: Sequence[Type] | None = None,
+    ) -> tuple[str, list[Out]]:
+        top, self.top = self.top, False
+        known, first = list(ctes), ""
+        if depth > 0 and self.p(0.16):
+            first, known = self.with_(depth, known)
+        kind = self.rng.random()
+        plain = not want and (self.odd or not top)
+        if depth > 0 and kind < 0.24:
+            text, cols = self.operand(depth - 1, outer, known, want)
+            for _ in range(self.pick([1, 1, 2])):
+                right, _cols = self.operand(depth - 1, outer, known, [ty for _, ty in cols])
+                text += f" {self.draw(SET_OPERATIONS, ['UNION ALL BY NAME'])} {right}"
+            text += self.tail(cols)
+        elif plain and kind < 0.3:
+            cols = [("col0", "i"), ("col1", "s")]
+            text = "VALUES (1, 'x'), (2, 'y'), (3, NULL)" + (self.tail(cols) if self.odd else "")
+        elif plain and kind < 0.34:
+            name = self.pick(sorted(TABLES))
+            cols = TABLES[name]
+            text = f"{self.pick(['TABLE', 'FROM'])} {name}" + self.tail(cols)
+        else:
+            text, cols, below = self.select(depth, outer, known, want)
+            tail = self.tail(cols, below if self.p(0.4) else ())
+            if tail and below and self.odd and text.startswith("SELECT ") and self.p(0.25):
+                # Which row it keeps is the sort's to say.
+                text = f"SELECT DISTINCT ON ({self.total(below)[0]}) {text[7:]}"
+            text += tail
+        text = first + text
+        while self.p(0.1) and (self.odd or not top):
+            text = f"({text})" + (self.tail(cols) if self.odd else "")
+        if self.p(0.02):
+            text = text.replace(" ", " /* LIMIT 1 */ ", 1)
+        return text, list(cols)
+
+    def operand(
+        self,
+        depth: int,
+        outer: Sequence[Col],
+        ctes: Sequence[tuple[str, list[Out]]],
+        want: Sequence[Type] | None,
+    ) -> tuple[str, list[Out]]:
+        if self.p(0.4):
+            text, cols = self.query(depth, outer, ctes, want)
+            return f"({text})", cols
+        text, cols, _ = self.select(depth, outer, ctes, want)
+        return text, cols
+
+
+LIKES = ("'x%'", "'_'", "'%'")
+#: The first two are allowed with several sort keys, whatever the unit.
+FRAMES = (
+    "BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING",
+    "UNBOUNDED PRECEDING",
+    "BETWEEN 1 PRECEDING AND CURRENT ROW",
+    "BETWEEN CURRENT ROW AND 1 FOLLOWING",
+)
+SET_OPERATIONS = (
+    "UNION ALL",
+    "UNION ALL",
+    "UNION",
+    "UNION DISTINCT",
+    "INTERSECT",
+    "INTERSECT ALL",
+    "EXCEPT",
+    "EXCEPT ALL",
+)
+
+
+def draw(rng: random.Random) -> str:
+    return Grammar(rng).query(rng.choice([0, 1, 1, 2]))[0]
+
+
+# --- the comparison -------------------------------------------------------------------
+
+
+def arrow(name: str, rows: Sequence[tuple]) -> pa.Table:
+    columns = SCHEMAS[name]
+    return pa.table(
+        {c: pa.array([r[i] for r in rows], ARROW[ty]) for i, (c, ty) in enumerate(columns.items())}
+    )
+
+
+def stored(data: dict[str, list[tuple]], order: int) -> duckdb.DuckDBPyConnection:
+    """DuckDB with the tables stored, their rows shuffled with the seed `order`."""
+    con = duckdb.connect()
+    for name, rows in data.items():
+        rows = random.Random(order).sample(rows, len(rows))
+        con.register("source", arrow(name, rows))
+        con.execute(f"CREATE TABLE {name} AS SELECT * FROM source")
+        con.unregister("source")
+    return con
+
+
+def kind_of(ty: pa.DataType) -> str:
+    """A column's type as far as the two must agree: DuckDB's `sum` of a BIGINT is
+    a HUGEINT, sverify's a BIGINT."""
+    if pa.types.is_integer(ty) or pa.types.is_decimal(ty):
+        return "number"
+    if pa.types.is_string(ty) or pa.types.is_large_string(ty):
+        return "text"
+    # DuckDB gives a bare NULL no type, and sverify an integer's.
+    return "any" if pa.types.is_null(ty) else str(ty)
+
+
+Result = tuple[list[tuple[str, str]], list[tuple[str, ...]]]
+
+
+def result(tab: pa.Table) -> Result:
+    """The columns, by name and kind, and the rows as text."""
+    cols = [(f.name.lower(), kind_of(f.type)) for f in tab.schema]
+    values = [tab.column(i).to_pylist() for i in range(tab.num_columns)]
+    return cols, [tuple(map(str, row)) for row in zip(*values, strict=True)]
+
+
+def ends_ordered(query: str) -> bool:
+    """Whether the outermost query has an `ORDER BY`."""
+    outer = query
+    while (inner := re.sub(r"\([^()]*\)", "", outer)) != outer:
+        outer = inner
+    return "ORDER BY" in outer
+
+
+def differs(want: Result, got: Result, ordered: bool) -> str | None:
+    """What sverify's result has wrong, or None."""
+    if sorted(want[1]) != sorted(got[1]):
+        return "wrong rows"
+    if [name for name, _ in want[0]] != [name for name, _ in got[0]]:
+        return "wrong names"
+    if any(a != b and a != "any" for (_, a), (_, b) in zip(want[0], got[0], strict=True)):
+        return "wrong types"
+    return "wrong order" if ordered and want[1] != got[1] else None
+
+
+class Databases:
+    """DuckDB's own answer for each data set, on three orders of its rows."""
+
+    def __init__(self) -> None:
+        self.duckdb = [[stored(data, order) for order in range(3)] for data in DATA]
+        self.sverify = []
+        for data in DATA:
+            con = sv.connect("duckdb")
+            for name, rows in data.items():
+                con.put(name, arrow(name, rows))
+            self.sverify.append(con)
+
+    def outcome(self, query: str, data: int) -> tuple[str, str]:
+        """How the query fares on the data set: `right`, `refused` with sverify's
+        construct, `invalid` where DuckDB rejects it, `open` where its result
+        depends on the order of the input, or a finding with its detail."""
+        try:
+            runs = [result(con.execute(query).to_arrow_table()) for con in self.duckdb[data]]
+        except duckdb.Error as e:
+            return "invalid", type(e).__name__
+        want, ordered = runs[0], ends_ordered(query)
+        if any(differs(want, run, ordered) for run in runs[1:]):
+            return "open", ""
+        try:
+            report = sv.verify(
+                query, tables=SCHEMAS, requires=REQUIRES, on_inferred="off", counterexamples=0
+            )
+            proved = "" if report.verdict is sv.Verdict.PROVED else ", unproved"
+            # Only a proved plan has SQL of its own to run.
+            sql = None if proved else report.to_sql("duckdb")
+        except Exception as e:
+            return self.stop(e, "verify")
+        runs = {
+            "run": lambda: report.run(self.sverify[data], "duckdb", unverified=True),
+        }
+        if sql is not None:
+            runs["to_sql"] = lambda: self.duckdb[data][0].execute(sql).to_arrow_table()
+        ran = False
+        for way, run in runs.items():
+            try:
+                got = result(run())
+                ran = True
+            except Exception as e:
+                if proved and from_the_data(e):
+                    continue
+                return self.stop(e, way)
+            if wrong := differs(want, got, ordered):
+                return wrong, f"{way}{proved}: DuckDB {short(want)}, sverify {short(got)}"
+        return ("right", "") if ran else ("refused", "at the run")
+
+    def stop(self, e: Exception, way: str) -> tuple[str, str]:
+        name = type(e).__name__
+        # The data meets `REQUIRES`, so a proved plan has no precondition to stop on.
+        if name in REFUSALS and not isinstance(e, PreconditionError):
+            return "refused", str(getattr(e, "construct", None) or name)
+        return "stops", f"{way}: raises {name}: {str(e)[:200]}"
+
+
+def from_the_data(e: Exception) -> bool:
+    """Whether an unproved plan may stop on `e`: an issue its report names, met by the
+    data (a precondition, one of sverify's checks, or DuckDB's own error for a value).
+    Any other error, a `BinderException` say, is a bug whatever the verdict."""
+    return (
+        isinstance(e, PreconditionError | duckdb.ConversionException | duckdb.OutOfRangeException)
+        or getattr(e, "issue", None) is not None
+        or "sverify: " in str(e)
+    )
+
+
+def short(r: Result) -> str:
+    return f"{r[0]} {r[1][:6]}{'…' if len(r[1]) > 6 else ''}"
+
+
+#: The outcomes that are no finding, and those that compared results.
+FINE = ("right", "refused", "invalid", "open")
+
+
+# --- shortening -----------------------------------------------------------------------
+
+_TOKEN = re.compile(r"/\*.*?\*/|'[^']*'|\w+(?:\.\w+|\.\*)?|::|<>|<=|>=|!=|==|\|\||\S")
+_ENDS = {"LIMIT", "OFFSET", "FETCH", "ROWS", "RANGE", "UNION", "INTERSECT", "EXCEPT"}
+
+
+def tokens(query: str) -> list[str]:
+    """The query's tokens, each `ORDER BY` with its keys as one: a sort that loses
+    a key has ties, and ties are no finding."""
+    out: list[str] = []
+    words = _TOKEN.findall(query)
+    i = 0
+    while i < len(words):
+        if words[i] == "ORDER" and words[i + 1 : i + 2] == ["BY"]:
+            depth, j = 0, i + 2
+            while j < len(words) and depth >= 0 and not (depth == 0 and words[j] in _ENDS):
+                depth += {"(": 1, ")": -1}.get(words[j], 0)
+                j += depth >= 0
+            out.append(" ".join(words[i:j]))
+            i = j
+        else:
+            out.append(words[i])
+            i += 1
+    return out
+
+
+def settled(words: Sequence[str]) -> bool:
+    """Has every `LIMIT`, `OFFSET`, `DISTINCT ON`, window and `string_agg` its sort, in
+    its own parentheses?"""
+    levels = [(False, False)]  # of each open parenthesis: needs a sort, has one
+    for i, w in enumerate([*words, ")"]):
+        needs, sorted_ = levels[-1]
+        if w == "(":
+            window = words[i - 1] == "OVER" or words[max(i - 3, 0)] == "WINDOW"
+            levels.append((i > 0 and (window or words[i - 1] == "string_agg"), False))
+        elif w == ")":
+            if needs and not sorted_:
+                return False
+            levels.pop()
+            if not levels:
+                return i == len(words)
+        elif w == "DISTINCT" and words[i + 1 : i + 2] == ["ON"]:
+            levels[-1] = (True, sorted_)
+        elif w.startswith("ORDER BY"):
+            levels[-1] = (needs, True)
+        elif w in ("LIMIT", "OFFSET", "FETCH") and not sorted_:
+            return False
+    return False
+
+
+def shrink(query: str, holds: Callable[[str], bool], seconds: float = 30) -> str:
+    """A shorter query for which `holds` still does: pieces go while it does."""
+    words, end = tokens(query), time.monotonic() + seconds
+    size = max(1, len(words) // 2)
+    while size and time.monotonic() < end:
+        i, shorter = 0, False
+        while i < len(words) and time.monotonic() < end:
+            rest = words[:i] + words[i + size :]
+            if rest and settled(rest) and holds(" ".join(rest)):
+                words, shorter = rest, True
+            else:
+                i += max(1, size // 2)
+        if size > 1 or not shorter:
+            size //= 2
+    return " ".join(words)
+
+
+def renamed(query: str) -> str:
+    """The query with the drawn names counted from one, so that two findings of one
+    form have one signature."""
+    names: dict[str, str] = {}
+
+    def rename(m: re.Match) -> str:
+        return names.setdefault(m[0], f"{m[1]}{1 + sum(n[0] == m[1] for n in names.values())}")
+
+    return re.sub(r"\b([okrsw])\d+\b", rename, query)
+
+
+# --- the search -----------------------------------------------------------------------
+
+
+def search(
+    budget: float, seed: int = 0, queries: int | None = None
+) -> tuple[list[dict[str, Any]], Counter[str], Counter[str]]:
+    """The findings within `budget` seconds (and `queries` queries), one for each
+    form and kind; how often each outcome came; and what was refused."""
+    rng, databases = random.Random(seed), Databases()
+    found: dict[tuple[str, str], dict[str, Any]] = {}
+    counts: Counter[str] = Counter()
+    refused: Counter[str] = Counter()
+    deadline = time.monotonic() + budget
+    spare = budget / 4  # for shortening: a night with many findings goes on searching
+    while time.monotonic() < deadline and (queries is None or counts.total() < queries):
+        query, data = draw(rng), rng.randrange(len(DATA))
+        kind, detail = databases.outcome(query, data)
+        counts[kind] += 1
+        if kind == "refused":
+            refused[detail] += 1
+        if kind in FINE:
+            continue
+        began = time.monotonic()
+        least = shrink(
+            query, lambda q, k=kind, d=data: databases.outcome(q, d)[0] == k, min(spare, 30)
+        )
+        spare -= time.monotonic() - began
+        f = {
+            "oracle": kind,
+            "sql": renamed(least),
+            "detail": databases.outcome(least, data)[1] or detail,
+            "query": query,
+            "data": data,
+            "seed": seed,
+        }
+        if (f["sql"], kind) not in found:
+            print(json.dumps(f), flush=True)
+        found.setdefault((f["sql"], kind), f)
+    if sparse := too_few(counts):
+        f = {"oracle": "sparse", "sql": "every query", "detail": sparse, "seed": seed}
+        found[f["sql"], "sparse"] = f
+    return list(found.values()), counts, refused
+
+
+def compared(counts: Counter[str]) -> int:
+    return sum(n for kind, n in counts.items() if kind not in ("refused", "invalid", "open"))
+
+
+def too_few(counts: Counter[str]) -> str | None:
+    """Why the search compared too few queries, if it did."""
+    ran = counts.total() - counts["invalid"]
+    if ran < ENOUGH or compared(counts) >= FLOOR * ran:
+        return None
+    return f"compared {compared(counts)} of the {ran} queries DuckDB runs, under {FLOOR:.0%}"
+
+
+def main(argv: Sequence[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--budget", type=float, default=60.0, help="seconds (default 60)")
+    parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--json", type=Path, help="also write the findings here")
+    parser.add_argument("--counts", type=Path, help="also write the outcomes' counts here")
+    parser.add_argument("--replay", type=Path, help="run a recorded finding again; 1 if it recurs")
+    args = parser.parse_args(argv)
+    warnings.simplefilter("ignore")
+    if args.replay:
+        record = json.loads(args.replay.read_text())
+        if record["oracle"] == "sparse":
+            raise SystemExit("a search with too few comparisons has no query to replay: run it")
+        kind, detail = Databases().outcome(record["sql"], record["data"])
+        print(kind, detail)
+        raise SystemExit(kind == record["oracle"])
+    found, counts, refused = search(args.budget, args.seed)
+    if args.json:
+        args.json.write_text(json.dumps(found, indent=1))
+    if args.counts:
+        total = {"queries": counts.total(), "compared": compared(counts)}
+        args.counts.write_text(json.dumps(total))
+    print(f"{counts.total()} queries, {compared(counts)} compared: {dict(counts.most_common())}")
+    print(f"refused: {dict(refused.most_common(20))}")
+    print(f"{len(found)} distinct finding(s)")
+
+
+if __name__ == "__main__":
+    main()
