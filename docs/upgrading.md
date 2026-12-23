@@ -387,6 +387,12 @@ node's `ensures`, so that sverify can bound the new sum. Write the last node to 
 sink too, and [keep the old one](#split-a-node-0-12)
 ([#5200](https://github.com/AlexanderNenninger/sverify/issues/5200), [#5201](https://github.com/AlexanderNenninger/sverify/issues/5201)).
 
+The first two cases are about plans verified under the portable semantics;
+`semantics="polars"` and `semantics="spark"` count as portable here. A plan verified
+under `semantics="duckdb"` still runs on DuckDB, since its verdict is about DuckDB's own
+values, unless the run has `reproducible=` or writes a sink. A postcondition that the
+rounding can change is not proved under it.
+
 ### A sign computed from a rounded double can be refused
 
 A postcondition on the sign of a double computed from a `SUM`, `AVG` or variance runs only where
@@ -406,6 +412,8 @@ names the function and says what to change. Keep the
 argument inside by a margin, for example `ibis.greatest(0.1 - mean, 0.0).sqrt()`, or compute it
 from exact values such as decimals. 0.11 proved such plans, and DuckDB
 could return NaN and Polars NULL ([#5204](https://github.com/AlexanderNenninger/sverify/issues/5204)).
+Under `semantics="duckdb"` such a plan is not refused, and its run on DuckDB can stop with a
+domain error or a division by zero.
 
 An operation that may overflow on the engine alone is refused as well, which concerns only
 values close to the largest double, about 1.8e308. State a tighter bound on the column in
@@ -580,10 +588,17 @@ for a list element, an unnested element, a column of `greatest` or `least`, and 
 that reads no column. Such a query is no longer proved unless a bound in `requires` rules
 the overflow out. State the bound, or cast the operand to BIGINT:
 `CAST(any_value(a) AS BIGINT) + 1` ([#5257](https://github.com/AlexanderNenninger/sverify/issues/5257)).
-A `CASE` that starts with NULL and ends in a literal, a `nullif` of a literal, and a
-`coalesce` of NULL and a literal are still computed at 64 bits. Cast the literal itself
-there, as in `ELSE CAST(2147483647 AS BIGINT)`
-([#5262](https://github.com/AlexanderNenninger/sverify/issues/5262)).
+A `CASE` of literals whose last `THEN` is NULL is still computed at 64 bits, so
+`verify` can prove arithmetic on it that overflows. The same holds for a `CASE` with a
+branch that is such a `CASE` itself, or one of NULLs only; for `nullif` of a literal; for
+`coalesce(NULL, 2147483647)`; and for `greatest` or `least` of a literal and NULL, or of
+a literal and a `CASE` of NULLs. DuckDB stops the original SQL there; sverify's own run
+returns the exact number or, in a few forms, stops too. Cast the literal to BIGINT, as in
+`ELSE CAST(2147483647 AS BIGINT)`, and the sum is computed at 64 bits, as DuckDB does;
+with a `CASE` of NULLs in the expression, `verify` refuses the query after the cast. To
+keep the INTEGER and have the overflow reported, write the `CASE` with only literals and
+NULL as its branches, and make its last `THEN` a literal. A cast to INTEGER around the
+sum doesn't help ([#5262](https://github.com/AlexanderNenninger/sverify/issues/5262)).
 
 ### Three exit codes change
 
@@ -1033,13 +1048,13 @@ The tables below list the other fixes, by area.
 | Value functions over RANGE frames follow the window's order of ties (#4492) | value | with `rows="sequence"`, or beside a function that reads the order of ties such as `ROW_NUMBER`, `FIRST_VALUE` over a running RANGE frame could pick another of the tied rows |
 | Constants mean what a column holding them means (#4441) | proof | a plan that negates the smallest value of a narrower integer type, written as a cast constant, was proved without reporting the overflow |
 | A timestamp column's range follows its precision (#4475) | proof | 0.11 may have done this: a count of nanoseconds was taken to lie within the microseconds' calendar bounds |
-| A window function over distinct values (#4438) | misread | `SUM(DISTINCT x) OVER` was read as `SUM(x) OVER` |
+| A window function over distinct values (#4438) | misread | in a Substrait plan of your own, a window sum over distinct values was read as a sum over all of them |
 | A decimal cast to FLOAT (#4440) | proof | it was read as a cast to DOUBLE |
 | A list cast narrows each element (#4382) | value | the cast was dropped, so an `array<int8>` could hold 300 |
 | Five malformed plans (#4441) | misread | sverify read them as another plan, where it now refuses them |
 | Bounds cover subnormal results (#3958) | proof | an engine function's error bound was 0 there |
 | Rewritten plans read back (#4260) | misread | an emptied `UNION ALL` branch became integer, so a double `SUM` above it ran as integers |
-| A cast of a window's average reads its result type (#4439) | value | `CAST(AVG(d) OVER () AS BIGINT)` of a decimal gave 1.50000 for 1.5, where it should give 1 |
+| A cast of a window's average reads its result type (#4439) | value | in a Substrait plan of your own, a cast of a decimal window average to an integer read the average at another scale, and could give a far too large value |
 | Narrow integer arithmetic overflows at its declared width (#5257) | proof | `any_value(a) + 1` with an INTEGER `a` was proved free of overflow and computed at 64 bits, where DuckDB raises past 2147483647 |
 | Pipe syntax is refused (#5276) | misread | `FROM t \|> ORDER BY x \|> LIMIT 1 \|> WHERE x > 1` was read with its steps in another order and filtered before the limit, so a proved plan could return other rows than Spark; write each step as a CTE |
 | Runs of one Spark session read their own tables (#4499) | value | runs in several threads that each had a table of the same name registered it under that name, and could read each other's rows; compute again what 0.11 computed that way |
