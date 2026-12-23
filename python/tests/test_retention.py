@@ -1158,10 +1158,12 @@ def test_a_restart_after_a_view_stops_dropping_keeps_the_final_buckets(tmp_path,
 
 @pytest.mark.parametrize("change", ["late row", "expiry"])
 def test_no_row_is_added_to_a_final_bucket_after_a_view_stops_dropping(tmp_path, change):
-    """#5172: a filter leaves the full hour 0 out, so the sink has no row for
-    it. What is left of the hour would pass the filter, and stand for it."""
+    """#5172: a filter leaves the full hour 0 of `a` out, so the sink has no
+    row for it. What is left of the hour would pass the filter, and stand for
+    it. The one sample of `c` has the record name hour 0 as final."""
     path, out = str(tmp_path / "samples"), str(tmp_path / "rollup")
-    write_deltalake(path, samples([("a", m, 1) for m in range(0, 300, 10)]), configuration=CDF)
+    rows = [("a", m, 1) for m in range(0, 300, 10)]
+    write_deltalake(path, samples([*rows, ("c", 50, 1)]), configuration=CDF)
     late = sv.arrives_within("ts", timedelta(hours=2))
 
     def few(samples):
@@ -1178,7 +1180,7 @@ def test_no_row_is_added_to_a_final_bucket_after_a_view_stops_dropping(tmp_path,
     node = start([])
     node.refresh()
     kept = _sink_state(out)
-    assert [r[1] for r in kept[0]] == [T0 + timedelta(hours=5)]
+    assert sorted(r[:2] for r in kept[0]) == [("a", T0 + timedelta(hours=5)), ("c", T0)]
     if change == "expiry":
         DeltaTable(path).delete(f"ts < '{T0 + timedelta(minutes=40)}'")
     else:

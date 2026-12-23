@@ -52,7 +52,14 @@ from sverify._cursor import UNRECORDED, cursor_json
 from sverify._fired import fired_check
 from sverify._meta import fresh
 from sverify._quarantine import Held, Quarantined, QuarantineReport
-from sverify._retention import READERS, SPLIT, RetentionReport, SinkKept, could_drop
+from sverify._retention import (
+    READERS,
+    SPLIT,
+    RetentionReport,
+    SinkKept,
+    by_time_bucket,
+    could_drop,
+)
 from sverify._unsupported import CheckFired, SverifyWarning
 from sverify._weighted import _call, arrow_of, total
 from sverify.conditions import (
@@ -1039,8 +1046,15 @@ def _hides_dropped(view: IncrementalView, sink: Sink, stored: Stored) -> bool:
 def _rewritten(view: IncrementalView, stored: Stored) -> bool:
     """Whether the plan `stored` records is none of this one's earlier forms:
     its user changed the query, or sverify reads it in another form than the
-    release that wrote it (ruling 525, R4)."""
-    return unseen_changes(stored.plan, view.plan, view.semantics) is None
+    release that wrote it (ruling 525, R4). Or it is written in SQL and groups
+    by a time bucket: SQL can give the very plan that the Ibis query before it
+    had, and `could_drop` doesn't see into it."""
+    from sverify.ibis_substrait.relations import SQLModel
+
+    if unseen_changes(stored.plan, view.plan, view.semantics) is None:
+        return True
+    in_sql = isinstance(view.query, str) or bool(view.query.op().find(SQLModel))
+    return in_sql and by_time_bucket(view.plan)
 
 
 def _before_retention(stored: Stored) -> bool:

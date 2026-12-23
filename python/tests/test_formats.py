@@ -931,9 +931,10 @@ def _source(folder: Path):
 
 
 @pytest.mark.parametrize("version", RESTARTS)
-def test_a_source_with_history_is_computed_again_and_not_compared(version, tmp_path) -> None:
-    """A Delta source's snapshots and deletes say what left it, so a
-    difference is a correction: also where the sums are of other values."""
+def test_a_source_with_history_is_computed_again(version, tmp_path) -> None:
+    """A Delta source's snapshots and deletes say what left it, so where only
+    sverify changed the plan, a difference is a correction. A query that the
+    user changed in the step of the upgrade is compared (#5250)."""
     formats = pytest.importorskip("sverify_dev.formats")
     _, job, stored = _restart(version, "totals", tmp_path)
     before = stored()[0]
@@ -950,9 +951,9 @@ def test_a_source_with_history_is_computed_again_and_not_compared(version, tmp_p
             n=samples.count(), cpu=(samples.cpu * 2).sum()
         )
     )
-    started = _entry(job(doubled)).started
-    assert "the plan changed: the query, or how sverify reads it since" in started, started
-    assert stored()[0] != before
+    with pytest.raises(SinkKept, match="the plan changed: the query, or how sverify reads it"):
+        job(doubled).refresh()
+    assert stored()[0] == before
 
 
 @pytest.mark.parametrize("version", RESTARTS)

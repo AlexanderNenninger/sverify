@@ -435,6 +435,23 @@ def plan(
     return "; ".join(reasons) or f"no GROUP BY key is a fixed-width time bucket of {conds}"
 
 
+def by_time_bucket(plan: str) -> bool:
+    """Whether a written plan has an aggregate and truncates or bins a time,
+    as every node does whose time buckets 0.11 dropped (`_bucket`)."""
+    import json
+
+    from sverify._plan_read import function_names, objects
+
+    parsed = json.loads(plan)
+    found = objects(parsed)
+    names = function_names(parsed)
+    return any("aggregate" in o for o in found) and any(
+        names.get(o["functionReference"]) in ("date_trunc", "date_bin")
+        for o in found
+        if "functionReference" in o
+    )
+
+
 def could_drop(query: ir.Table | str, schemas: Mapping[str, pa.Schema]) -> bool:
     """Whether the view of `query` would have dropped time buckets under 0.11
     if a timestamp column of its sources had an `arrives_within`: its sink may

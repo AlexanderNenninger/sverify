@@ -84,7 +84,7 @@ def test_the_node_after_a_moved_one_keeps_its_rows(tmp_path, how):
             _job(tmp_path, inner).refresh()
         assert "new sink" in str(e.value) and "The nodes that read it" in str(e.value)
         assert e.value.rows is not None
-        assert [t.hour for t in e.value.rows["hour"].to_pylist()] == [0, 1]
+        assert sorted(t.hour for t in e.value.rows["hour"].to_pylist()) == [0, 1]
         assert (hours(tmp_path / inner), hours(tmp_path / "outer")) == ([2, 3, 4, 5], [*range(6)])
     # The way on that the message names.
     _job(tmp_path, inner, outer=DeltaSink(str(tmp_path / "outer2"))).refresh()
