@@ -1,0 +1,174 @@
+"""The search with random SQL (`sverify_dev.sql_fuzz`)."""
+
+import json
+import random
+from collections import Counter
+
+import duckdb
+import pytest
+import sqlglot.expressions as sge
+
+import sverify as sv
+from sverify.errors import PreconditionError
+from sverify.sql_lift import toolkit
+from sverify_dev import fuzz_nightly
+from sverify_dev import sql_fuzz as fuzz
+
+DEDUPLICATED = (
+    "WITH w1 AS (SELECT a, b, c FROM t "
+    "QUALIFY row_number() OVER (PARTITION BY b ORDER BY a, b, c) = 1) SELECT * FROM w1"
+)
+
+
+@pytest.fixture(scope="module")
+def databases():
+    return fuzz.Databases()
+
+
+@pytest.fixture
+def lost_qualify():
+    """The lift loses a `QUALIFY` in any but the outermost `SELECT`, as it did in #5335."""
+
+    def lose(tree: sge.Expr) -> sge.Expr:
+        for select in tree.find_all(sge.Select):
+            if select is not tree:
+                select.set("qualify", None)
+        return tree
+
+    toolkit.PARSE_REWRITES.insert(0, (lose, (sge.Qualify,)))
+    yield
+    del toolkit.PARSE_REWRITES[0]
+
+
+def test_the_search_finds_a_clause_the_lift_loses(lost_qualify, tmp_path):
+    """It can fail: the batch's own search reports it, shorter and with its seed. The
+    seed is one that draws such a query early; a changed grammar may need another."""
+    found, counts, _refused = fuzz.search(600, seed=86, queries=12)
+    lost = [f for f in found if f["oracle"] == "wrong rows"]
+    assert lost, counts
+    for f in lost:
+        assert "QUALIFY" in f["sql"] and len(f["sql"]) < len(f["query"]) and f["seed"] == 86
+    record = tmp_path / "f.json"
+    record.write_text(json.dumps(lost[0]))
+    with pytest.raises(SystemExit) as again:
+        fuzz.main(["--replay", str(record)])
+    assert again.value.code == 1
+
+
+def test_the_search_finds_nothing_without_it():
+    found, counts, _refused = fuzz.search(600, seed=18, queries=100)
+    assert found == [] and fuzz.compared(counts) > 40
+
+
+@pytest.mark.parametrize(
+    ("query", "kind"),
+    [
+        (DEDUPLICATED, "right"),
+        ("SELECT a, b FROM t ORDER BY 1, 2 LIMIT 2", "right"),
+        # Which row comes first is DuckDB's choice.
+        ("SELECT a FROM t LIMIT 1", "open"),
+        ("SELECT a FROM t ORDER BY 7", "invalid"),
+        ("SELECT a FROM t TABLESAMPLE 100%", "refused"),
+    ],
+)
+def test_an_outcome(databases, query, kind):
+    assert databases.outcome(query, 0)[0] == kind
+
+
+def test_a_misread_query_is_a_finding(databases, lost_qualify):
+    kind, detail = databases.outcome(DEDUPLICATED, 0)
+    assert kind == "wrong rows" and detail.startswith("run: DuckDB")
+
+
+@pytest.mark.parametrize(
+    ("query", "error", "kind"),
+    [
+        # Proved: it has no error to stop on, and the data meets the preconditions.
+        ("SELECT a FROM t ORDER BY 1", PreconditionError("a >= 0"), "stops"),
+        ("SELECT a FROM t ORDER BY 1", duckdb.OutOfRangeException("Overflow"), "stops"),
+        # Unproved: it may stop on the SUM overflow its report names, not on a bug.
+        ("SELECT sum(c) AS x FROM t", duckdb.OutOfRangeException("Overflow"), "refused"),
+        ("SELECT sum(c) AS x FROM t", PreconditionError("a >= 0"), "refused"),
+        ("SELECT sum(c) AS x FROM t", duckdb.BinderException("Cannot mix"), "stops"),
+        ("SELECT sum(c) AS x FROM t", KeyError("x"), "stops"),
+    ],
+)
+def test_a_plan_that_stops(databases, monkeypatch, query, error, kind):
+    """An unproved plan may stop on what the data does to it; any other error is a bug
+    whatever the verdict (#5339 stopped with a `BinderException`)."""
+
+    def stop(self, *args, **kwargs):
+        raise error
+
+    monkeypatch.setattr(sv.Report, "run", stop)
+    assert databases.outcome(query, 0)[0] == kind
+
+
+def test_what_differs():
+    want: fuzz.Result = ([("a", "number"), ("b", "text")], [("1", "x"), ("2", "y")])
+    assert fuzz.differs(want, want, True) is None
+    assert fuzz.differs(want, (want[0], want[1][:1]), False) == "wrong rows"
+    assert fuzz.differs(want, (want[0], want[1][::-1]), False) is None
+    assert fuzz.differs(want, (want[0], want[1][::-1]), True) == "wrong order"
+    assert fuzz.differs(want, ([("a", "number"), ("c", "text")], want[1]), True) == "wrong names"
+    # `SELECT s … WHERE FALSE` came back as BIGINT (#5339).
+    assert fuzz.differs(want, ([("a", "number"), ("b", "number")], want[1]), True) == "wrong types"
+
+
+def test_too_few_comparisons_are_a_finding(monkeypatch):
+    """Refusals that grow would otherwise empty the search without a word."""
+    assert fuzz.too_few(Counter(right=fuzz.ENOUGH)) is None
+    few = Counter(right=10, refused=fuzz.ENOUGH, invalid=900)
+    assert "compared 10 of the 210 queries" in str(fuzz.too_few(few))
+    monkeypatch.setattr(fuzz.Databases, "outcome", lambda self, query, data: ("refused", "x"))
+    found, _counts, _refused = fuzz.search(60, queries=fuzz.ENOUGH)
+    assert [f["oracle"] for f in found] == ["sparse"]
+
+
+def test_a_shortened_query_keeps_its_sorts():
+    """One that loses a sort, or a key of one, has ties, and those are no finding."""
+    query = "SELECT a AS o1 , c AS o2 FROM t ORDER BY a DESC , 1 , 2 LIMIT 1"
+    least = fuzz.shrink(query, lambda q: "LIMIT" in q and "t" in q.split())
+    assert "ORDER BY a DESC , 1 , 2 LIMIT" in least and "o2" not in least
+    assert not fuzz.settled(fuzz.tokens("SELECT a FROM (SELECT a FROM t LIMIT 1) ORDER BY a"))
+    assert not fuzz.settled(fuzz.tokens("SELECT row_number() OVER (PARTITION BY a) FROM t"))
+    assert fuzz.settled(fuzz.tokens("SELECT row_number() OVER (ORDER BY a) FROM t"))
+    named = "SELECT row_number() OVER w1 FROM t WINDOW w1 AS (PARTITION BY a{})"
+    assert not fuzz.settled(fuzz.tokens(named.format("")))
+    assert fuzz.settled(fuzz.tokens(named.format(" ORDER BY c")))
+    assert not fuzz.settled(fuzz.tokens("SELECT string_agg(b, ',') FROM t"))
+    assert fuzz.settled(fuzz.tokens("SELECT string_agg(b, ',' ORDER BY b) FROM t"))
+    assert not fuzz.settled(fuzz.tokens("SELECT DISTINCT ON (a) a, c FROM t"))
+    assert fuzz.settled(fuzz.tokens("SELECT DISTINCT ON (a) a, c FROM t ORDER BY a, c"))
+    assert fuzz.renamed("SELECT r7.k3 AS o9 FROM t r7(k3)") == "SELECT r1.k1 AS o1 FROM t r1(k1)"
+
+
+def test_every_limit_and_window_drawn_has_a_sort():
+    rng = random.Random(0)
+    for _ in range(300):
+        query = fuzz.draw(rng)
+        assert fuzz.settled(fuzz.tokens(query)), query
+
+
+def test_the_nightly_reports_what_was_compared(tmp_path):
+    """The report counts comparisons, and a finding has its seed and its replay."""
+    argv, _env = fuzz_nightly.command("sql", 7, 60, tmp_path)
+    assert "sverify_dev.sql_fuzz" in argv and str(tmp_path / "counts.json") in argv
+    batch = {
+        "suite": "sql",
+        "seed": 7,
+        "seconds": 60,
+        "status": "ok",
+        "elapsed": 60,
+        "peak_rss_mb": 1,
+        "date": "2026-12-23",
+        "counts": {"queries": 900, "compared": 400},
+    }
+    (tmp_path / "batch.json").write_text(json.dumps(batch))
+    finding = {"oracle": "wrong rows", "sql": "SELECT 1", "detail": "run: …", "seed": 7}
+    (tmp_path / "core.json").write_text(json.dumps([finding]))
+    _ledger, night = fuzz_nightly.merge({}, [tmp_path], rules=[])
+    text = fuzz_nightly.report(night, [batch])
+    assert "400 of 900 queries compared with DuckDB (seed 7)" in text
+    assert "sql:wrong rows" in text and "`escaped-wrong-result`" in text
+    assert "sverify_dev.sql_fuzz --replay" in night[0]["repro"]

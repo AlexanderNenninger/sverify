@@ -110,6 +110,7 @@ def verdict(
         _run_plan=out.get("run_plan"),
         _run_gate=out.get("run_gate"),
         _run_unchecked=out.get("run_unchecked"),
+        _unchecked_on=out.get("unchecked_on"),
         _exact_lowering=out.get("exact_lowering"),
         _run_exact_lowering=out.get("run_exact_lowering"),
         _run_engines=out.get("run_engines"),

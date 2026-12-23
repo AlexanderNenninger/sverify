@@ -2480,6 +2480,7 @@ def _with_chain(
         shims=tuple(shims),
         shim_texts=tuple(shims.values()),
         engine_facts=tuple(dict.fromkeys(f for r in routes for f in r.engine_facts)),
+        kept_checks=tuple(dict.fromkeys(c for r in routes for c in r.kept_checks)),
         warnings=tuple(dict.fromkeys(notes)),
     )
     observed = [r.lenses for r in routes if r.cls == "observed" and r.lenses is not None]

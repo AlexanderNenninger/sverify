@@ -319,6 +319,12 @@ class Route:
     profile's facts assume. Empty where the engine has none to read, and on
     Spark before sverify's own session starts, which is read back when it
     does (`sverify_spark.engine.check_pinned`)."""
+    kept_checks: tuple[str, ...] = ()
+    """The run-time checks the run keeps although the reference proves the
+    operation finite, each by its kind and operation ("overflow to infinity
+    (multiply)"): the engine's own values may overflow where the reference's
+    do not, so the run may stop on one with the verdict standing (#5230,
+    ruling 521 T1)."""
 
     @property
     def refused(self) -> bool:
@@ -342,6 +348,8 @@ class Route:
             out += "; evidence " + evidence_text(self, self.engine)
         if self.exact_run:
             out += "; " + exact_run_text(self.engine, self.exact_run)
+        if self.kept_checks:
+            out += "; checks at run time: " + ", ".join(self.kept_checks)
         if self.cls and self.taken != "translated":
             # How the proof reaches the engine, where it is not the
             # translation from the reference.
@@ -1768,6 +1776,7 @@ def choose(
             issues=got.issues,
             theorem_facts=got.theorem_facts,
             settings=read,
+            kept_checks=report._kept_checks(e),
         )
 
     translated = translations()

@@ -3,8 +3,6 @@ one `UnsupportedError` for every refusal, each postcondition's condition and
 reason, the needed preconditions as `Needed`, and DuckDB type names in
 `verify(tables=...)`."""
 
-import re
-
 import ibis
 import pytest
 
@@ -12,7 +10,6 @@ import sverify as sv
 import sverify.engines
 import sverify.errors
 from sverify.contracts import input_schema
-from sverify.errors import UnsupportedError
 from sverify.report import Needed
 
 
@@ -151,12 +148,9 @@ def test_every_reader_of_a_dialects_type_names_reads_them_alike(tmp_path, dialec
     _spark(dialect)
     want, schema = ibis.dtype(STAMPS[dialect]), {"ts": "TIMESTAMP"}
     assert dialect_tables(dialect, {"t": schema})["t"].schema()["ts"] == want
-    if dialect == "spark":  # its lift reads no timestamp column yet (#3499), and names the type
-        with pytest.raises(UnsupportedError, match=re.escape(f"t.ts is a {want}")):
-            sv.verify("select ts from t", dialect=dialect, tables={"t": schema})
-    else:
-        report = sv.verify("select ts from t", dialect=dialect, tables={"t": schema})
-        assert report.output["ts"] == want
+    report = sv.verify("select ts from t", dialect=dialect, tables={"t": schema})
+    # A plan names the precision, microseconds, that Spark's type leaves out.
+    assert report.output["ts"] == want.copy(scale=6)
     path = tmp_path / "s.json"
     path.write_text('{"t": {"ts": "TIMESTAMP"}}')
     assert read_schemas(path, dialect)["t"]["ts"] == want

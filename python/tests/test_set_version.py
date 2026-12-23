@@ -25,7 +25,7 @@ def _script():
 
 def _copy(mod, root: Path) -> None:
     """The files `set_version` writes, copied under `root`."""
-    for name in (*mod.PINS, *mod.MINOR, *mod.ACTION, mod.ACTION_YML):
+    for name in (*mod.PINS, mod.LEAN, *mod.MINOR, *mod.ACTION, mod.ACTION_YML):
         (root / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(REPO / name, root / name)
 
@@ -54,6 +54,7 @@ def test_set_version_moves_every_place_at_once(tmp_path, version):
     _copy(mod, tmp_path)
     mod.set_version(version, tmp_path)
     assert _versions(tmp_path) == {version}
+    assert mod.versions(tmp_path)[mod.LEAN] == {version}
     assert mod.minor_pins(tmp_path) == dict.fromkeys(mod.MINOR, {mod.minor_range(version)})
 
 

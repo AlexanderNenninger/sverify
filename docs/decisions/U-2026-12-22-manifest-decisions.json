@@ -14,5 +14,5 @@
     "F494"
   ],
   "source": "The maintainer's answers of 2026-12-22, relayed by the coordinator to the theory advisor's plugin design session in three messages.",
-  "note": "Recorded as relayed: the theory advisor did not see the maintainer's own messages for these. The seal guards against accidents (a hand edit that turns `tested` into `proved`, a half-merged file); it is no signature, and signing comes after 1.0 with #5025. The design note for #5009 says what `docs/trusted-base.md` states the seal covers and does not cover. The escape hatch is `LoweringExport.Rendering` (ruling 314 R3)."
+  "note": "Recorded as relayed: the theory advisor did not see the maintainer's own messages for these. The seal guards against accidents (a hand edit that turns `tested` into `proved`, a half-merged file); it is no signature, and signing comes after 1.0 with #5025. The design note for #5009, `docs/design/4928-manifest-schema.md`, holds the schema and says what `docs/trusted-base.md` states the seal covers and does not cover. The escape hatch is `LoweringExport.Rendering` (ruling 314 R3)."
 }

@@ -12,6 +12,8 @@ own (`batch`):
   on a local Spark session instead;
 - `decisions`: `sverify_dev.decision_fuzz`, plans that decide on a rounded
   double `SUM` or `AVG`, against their exact rows on DuckDB and Polars;
+- `sql`: `sverify_dev.sql_fuzz`, random DuckDB SQL text, against DuckDB running it as
+  written. The report says how many queries it compared, and too few is a finding;
 - `duckdb:<target>`: `sverify_dev.duckdb_fuzz`, DuckDB's own SQL against
   `Rel.eval`, one of its targets;
 - `hypothesis:<i>/<n>`: the Hypothesis tests of `python/tests` (the
@@ -80,11 +82,12 @@ EXAMPLES = "3"
 def command(suite: str, seed: int, seconds: float, out: Path) -> tuple[list[str], dict[str, str]]:
     """The process a batch runs, and the environment it adds."""
     py = sys.executable
-    if suite in ("core", "core:spark", "decisions"):
+    if suite in ("core", "core:spark", "decisions", "sql"):
+        modules = {"decisions": "decision_fuzz", "sql": "sql_fuzz"}
         return [
             py,
             "-m",
-            "sverify_dev.decision_fuzz" if suite == "decisions" else "sverify_dev.fuzz",
+            f"sverify_dev.{modules.get(suite, 'fuzz')}",
             "--budget",
             str(seconds),
             "--seed",
@@ -92,6 +95,7 @@ def command(suite: str, seed: int, seconds: float, out: Path) -> tuple[list[str]
             "--json",
             str(out / "core.json"),
             *(["--engine", "spark"] if suite == "core:spark" else []),
+            *(["--counts", str(out / "counts.json")] if suite == "sql" else []),
         ], {}
     if suite.startswith("duckdb:"):
         target = suite.split(":", 1)[1]
@@ -163,8 +167,9 @@ def batch(suite: str, seed: int, seconds: float, out: Path, timeout: float, rss_
     out = out.resolve()
     out.mkdir(parents=True, exist_ok=True)
     # A directory used before must not lend its findings to this batch.
-    excused = out / "excused.json"
-    for old in (*out.glob("progress.json*"), out / "core.json", excused, out / "junit.xml"):
+    excused, counts = out / "excused.json", out / "counts.json"
+    olds = (out / "core.json", excused, counts, out / "junit.xml")
+    for old in (*out.glob("progress.json*"), *olds):
         old.unlink(missing_ok=True)
     shutil.rmtree(out / "duckdb", ignore_errors=True)
     argv, env = command(suite, seed, seconds, out)
@@ -213,6 +218,8 @@ def batch(suite: str, seed: int, seconds: float, out: Path, timeout: float, rss_
         "date": dt.date.today().isoformat(),
         # The raises the fuzz's own rules excused (`fuzz.EXCUSED`).
         "excused": json.loads(excused.read_text()) if excused.exists() else {},
+        # The queries drawn and compared, where the batch counts them (`sql_fuzz`).
+        "counts": json.loads(counts.read_text()) if counts.exists() else {},
     }
     (out / "batch.json").write_text(json.dumps(record, indent=1))
     return record
@@ -255,6 +262,7 @@ def sig_id(sig: Sequence[str]) -> str:
 
 CORE_REPLAY = "cd python && uv run python -m sverify_dev.fuzz --replay {file}"
 DECISIONS_REPLAY = "cd python && uv run python -m sverify_dev.decision_fuzz --replay {file}"
+SQL_REPLAY = "cd python && uv run python -m sverify_dev.sql_fuzz --replay {file}"
 DUCKDB_REPLAY = "cd python && uv run python -m sverify_dev.duckdb_fuzz --replay {file}"
 
 
@@ -316,7 +324,9 @@ def findings(batch_dir: Path) -> list[dict[str, Any]]:
                 {
                     "sig": signature(f"{kind}:{f['oracle']}", shape(f["sql"]), f["detail"]),
                     "example": f,
-                    "repro": DECISIONS_REPLAY if suite == "decisions" else CORE_REPLAY,
+                    "repro": {"decisions": DECISIONS_REPLAY, "sql": SQL_REPLAY}.get(
+                        suite, CORE_REPLAY
+                    ),
                 }
             )
     for ledger in sorted((batch_dir / "duckdb").rglob("*.json")):
@@ -540,6 +550,12 @@ def report(
         + (f" ({', '.join(sorted(closed_refs))})" if closed_refs else ""),
         f"incomplete: {len(caveats)}",
         "",
+        *(
+            f"Random SQL: {b['counts']['compared']} of {b['counts']['queries']} queries "
+            f"compared with DuckDB (seed {b['seed']}).\n"
+            for b in batches
+            if b.get("counts")
+        ),
         "Excused by the fuzz's own rules (ruling 236). Raises:",
         "",
         f"- a written check's, of a kind the data breaks: {tagged}",
@@ -581,7 +597,8 @@ def report(
         if title == "Unexplained":
             lines += [
                 "Each needs an open issue, an engine fact or an upstream record, and a rule in "
-                "`python/tools/sverify_dev/fuzz_explained.json` that names it.",
+                "`python/tools/sverify_dev/fuzz_explained.json` that names it. A confirmed wrong "
+                "result gets the label `escaped-wrong-result` on its issue.",
                 "",
             ]
         for f in sorted(group, key=lambda f: f["sig"]):
