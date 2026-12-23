@@ -1,0 +1,50 @@
+{
+  "id": "spark-window-unread-argument",
+  "engine": "spark",
+  "engine_version": "4.3.0",
+  "title": "A window function's argument is evaluated on rows no frame reads",
+  "verdict": "An argument that raises on a row outside every frame raises for the query, as in sverify",
+  "area": "windows",
+  "constructs": [
+    "window functions"
+  ],
+  "settings": {
+    "spark.sql.ansi.enabled": [
+      true
+    ]
+  },
+  "description": [
+    "A window function evaluates its argument on every row of its input, whichever rows the frames read. An argument that raises only on a row no frame holds raises for the query: a failed cast, a division by zero, an overflow. It is so for `sum`, `avg`, `min`, `max`, `count`, `first_value`, `last_value`, `nth_value`, `lag` and `lead`."
+  ],
+  "reference": "sverify evaluates a window function's argument in a projection below the window, so on every row, and raises where the argument raises on any row (`parseWindowProject`). In the model's window alone, a row no frame holds gives its function no value (`WinFn.valueIn`).",
+  "status": "no-finding",
+  "evidence": "probe",
+  "provenance": [
+    {
+      "checked_at": "2026-12-23",
+      "method": "probe",
+      "checked_by": "#5116 (Claude Code session)",
+      "evidence": [
+        {
+          "sql": "SELECT b, sum(CAST(a AS TINYINT)) OVER (ORDER BY b ROWS BETWEEN 1 PRECEDING AND 1 PRECEDING) FROM t",
+          "observed": "[CAST_OVERFLOW] The value 1000L of the type \"BIGINT\" cannot be cast to …",
+          "note": "t(a BIGINT, b): (1, 1), (1000, 2); no row's frame holds the second row"
+        },
+        {
+          "sql": "SELECT b, sum(10 DIV a) OVER (ORDER BY b ROWS BETWEEN 1 PRECEDING AND 1 PRECEDING) FROM t",
+          "observed": "[DIVIDE_BY_ZERO] Division by zero. Use `try_divide` to tolerate …",
+          "note": "t(a BIGINT, b): (1, 1), (0, 2); no row's frame holds the second row"
+        },
+        {
+          "sql": "SELECT b, sum(a + 1) OVER (ORDER BY b ROWS BETWEEN 1 PRECEDING AND 1 PRECEDING) FROM t",
+          "observed": "[ARITHMETIC_OVERFLOW] overflow. Use 'try_add' to tolerate overflow and …",
+          "note": "t(a BIGINT, b): (1, 1), (9223372036854775807, 2); no row's frame holds the second row"
+        }
+      ],
+      "notes": "One run each: the frames `1 PRECEDING` and `UNBOUNDED PRECEDING AND 1 PRECEDING`, partitioned and not, from a view of literals and a Parquet file, whole-stage code generation on and off, and the frame of the current row as a control. Not probed: `RANGE` frames, and sverify's written SQL."
+    }
+  ],
+  "issues": [
+    5116
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "id": "duckdb-window-unread-argument",
+  "engine": "duckdb",
+  "engine_version": "2.0.1",
+  "title": "A window function's argument is evaluated on rows no frame reads",
+  "verdict": "An argument that raises on a row outside every frame raises for the query, as in sverify",
+  "area": "windows",
+  "constructs": [
+    "window functions"
+  ],
+  "settings": {},
+  "description": [
+    "A window function evaluates its argument on every row of its input, whichever rows the frames read. An argument that raises only on a row no frame holds raises for the query: a failed cast, a division by zero, an overflow. It is so for `sum`, `avg`, `min`, `max`, `count`, `first_value`, `last_value`, `nth_value`, `lag` and `lead`.",
+    "With the optimizer on, `count(a + 1)` does not raise, whether a frame reads the row or not. With it off, it raises."
+  ],
+  "reference": "sverify evaluates a window function's argument in a projection below the window, so on every row, and raises where the argument raises on any row (`parseWindowProject`). In the model's window alone, a row no frame holds gives its function no value (`WinFn.valueIn`).",
+  "status": "no-finding",
+  "evidence": "probe",
+  "provenance": [
+    {
+      "checked_at": "2026-12-23",
+      "method": "probe",
+      "checked_by": "#5116 (Claude Code session)",
+      "evidence": [
+        {
+          "sql": "SELECT b, sum(CAST(a AS TINYINT)) OVER (ORDER BY b ROWS BETWEEN 1 PRECEDING AND 1 PRECEDING) FROM t",
+          "observed": "Conversion Error: Type INT64 with value 1000 can't be cast because the value is out of range for the destination type INT8 when casting from source column a",
+          "note": "t(a BIGINT, b): (1, 1), (1000, 2); no row's frame holds the second row"
+        },
+        {
+          "sql": "SELECT b, sum(10 // a) OVER (ORDER BY b ROWS BETWEEN 1 PRECEDING AND 1 PRECEDING) FROM t",
+          "observed": "Invalid Input Error: Division by zero in expression (10 // a)",
+          "note": "t(a BIGINT, b): (1, 1), (0, 2); no row's frame holds the second row"
+        },
+        {
+          "sql": "SELECT b, sum(a + 1) OVER (ORDER BY b ROWS BETWEEN 1 PRECEDING AND 1 PRECEDING) FROM t",
+          "observed": "Out of Range Error: Overflow in addition of INT64 (9223372036854775807 + 1)!",
+          "note": "t(a BIGINT, b): (1, 1), (9223372036854775807, 2); no row's frame holds the second row"
+        }
+      ],
+      "notes": "One run each on Linux x86-64: the frames `1 PRECEDING` and `UNBOUNDED PRECEDING AND 1 PRECEDING`, partitioned and not, the optimizer on and off, and the frame of the current row as a control. Over a Parquet file only the cast was run. Not probed: `RANGE` and `GROUPS` frames, and sverify's written SQL."
+    }
+  ],
+  "issues": [
+    5116
+  ]
+}
