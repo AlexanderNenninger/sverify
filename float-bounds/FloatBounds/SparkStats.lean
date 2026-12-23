@@ -1016,7 +1016,7 @@ theorem StdModel.SVRun.inv (hg : M.Grid) {st : ℕ × ℝ × ℝ → ℝ → ℕ
       M.sMean_merge hg (by positivity) hd5 ha hb hN hBa hBb (by push_cast at a2; exact a2) b2
     have e : M.sMerge t s = (xa.length + xb.length, M.sMean xa.length xb.length t.2.1 s.2.1,
         M.sCom xa.length xb.length t.2.2 s.2.2 (M.fl (s.2.1 - t.2.1)) (M.fl (s.2.1 - t.2.1))) := by
-      rw [StdModel.sMerge, if_neg hta, if_neg hsb, a1.1, b1.1]
+      rw [StdModel.sMerge, ite_eq_right hta, ite_eq_right hsb, a1.1, b1.1]
     rw [e]
     refine ⟨?_, by push_cast; exact hm⟩
     rw [List.length_append]
@@ -1215,7 +1215,7 @@ theorem StdModel.SCRun.inv (hg : M.Grid) {d : ℕ} {ps : List (ℝ × ℝ)} {s :
     have hmy := M.sMean_merge hg (by positivity) hd5 (ne ha) (ne hb) (by simpa using hN)
       (bx hBa).2 (bx hBb).2 a3 b3
     rw [← List.map_append, List.length_map, List.length_map] at hmx hmy
-    rw [StdModel.sCov, if_neg hta, if_neg hsb, a1.1, b1.1, List.length_append]
+    rw [StdModel.sCov, ite_eq_right hta, ite_eq_right hsb, a1.1, b1.1, List.length_append]
     refine ⟨cInvG_merge (sG_le_one (by omega)) (sG_le_one (by omega)) (sG_merge hla hlb hN) ha hb
       hN hBa hBb a1 b1 rfl ?_ ?_ fun ea eb R h1 h2 h3 => M.sCov_com hN ea eb h1 h2 h3, hmx, hmy⟩
     · have := hmx.mag (by linarith); rwa [mx_dupL_fst] at this
