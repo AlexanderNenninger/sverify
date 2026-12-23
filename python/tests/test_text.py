@@ -358,6 +358,17 @@ def test_regex_checks():
     assert errors(T.filter(T.name.re_search("a("))) == ["invalid regular expression"]
 
 
+def test_a_dash_at_the_edge_of_a_class_is_read():
+    """`[a-z0-9-]` reaches the checker as `[a-z0-9\\-]`, from Ibis as from
+    SQL (#4656)."""
+    slug = _.name.re_search("^[a-z0-9-]+$")
+    kept = T.filter(slug)
+    assert sv.verify(kept, ensures=[slug]).verdict == sv.Verdict.PROVED
+    assert sv.verify(kept, ensures=["regexp_matches(name, '^[a-z0-9-]+$')"]).verdict == sv.Verdict.PROVED
+    assert not errors(T.select(x=T.name.re_extract("([-a-z]+)", 1)))
+    assert not errors(T.select(x=T.name.re_replace("[^a-z-]", "")))
+
+
 def test_string_contracts():
     report = sv.verify(
         T.filter(T.name.notnull()).select(
