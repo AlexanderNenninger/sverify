@@ -840,8 +840,17 @@ _ALIASED = (
         "SELECT id, customer FROM orders ORDER BY (1) DESC LIMIT 1",
         "SELECT id FROM orders UNION SELECT 99 ORDER BY ((1)) DESC LIMIT 1",
         "SELECT customer, count(*) AS n FROM orders GROUP BY (1)",
+        "SELECT 7 AS k, qty, count(*) AS n FROM orders GROUP BY CUBE (qty, (1))",
+        "SELECT 7 AS k, qty, count(*) AS n FROM orders GROUP BY GROUPING SETS ((qty, (1)), (qty))",
         "SELECT * REPLACE (0 - id AS id) FROM orders ORDER BY 1 LIMIT 1",
         "SELECT id FROM orders ORDER BY id +2 DESC LIMIT 1",
+        "SELECT id FROM orders ORDER BY coalesce(id, +2) DESC LIMIT 1",
+        # A plus that isn't a whole sort key of the query.
+        "SELECT amount, 0 - id AS id FROM orders ORDER BY +orders.id LIMIT 1",
+        "SELECT amount, 0 - id AS id FROM orders ORDER BY -(+id) LIMIT 1",
+        "SELECT id, row_number() OVER (ORDER BY +id) AS r FROM orders WHERE +id > 0",
+        "SELECT +id AS id FROM orders",
+        "SELECT * REPLACE (0 - id AS id) FROM orders QUALIFY row_number() OVER (ORDER BY id) = 1",
     ],
 )
 def test_no_clause_of_a_nested_query_is_lost(query: str) -> None:
@@ -869,7 +878,20 @@ def test_a_qualify_in_a_cte_keeps_its_filter_and_adds_no_column() -> None:
         ("SELECT * REPLACE (0 - id AS id) FROM orders ORDER BY id LIMIT 1", "REPLACE or"),
         ("SELECT o.* REPLACE (0 - id AS id) FROM orders o ORDER BY id LIMIT 1", "REPLACE or"),
         ("SELECT * RENAME (amount AS id) FROM orders ORDER BY id LIMIT 1", "RENAME makes"),
+        ("SELECT * REPLACE (0 - id AS id) FROM orders ORDER BY ((id)) LIMIT 1", "REPLACE or"),
+        (
+            "SELECT * REPLACE (0 - id AS id) FROM orders"
+            " QUALIFY id < 0 AND row_number() OVER (ORDER BY id) = 1",
+            "QUALIFY reads id",
+        ),
+        *(
+            (f"SELECT amount, 0 - id AS id FROM orders ORDER BY {key} LIMIT 1", "drops the plus")
+            for key in ("+id", "(+id)", "+(id)", "+ +id DESC", '+"id"', "amount, +id")
+        ),
         ("SELECT id, customer FROM orders ORDER BY +2, id", "drops the plus"),
+        ("SELECT id, customer FROM orders ORDER BY (SELECT 1), +2, id", "drops the plus"),
+        ("SELECT id, count(*) AS n FROM orders GROUP BY CUBE (id, +1)", "drops the plus"),
+        ("SELECT id, count(*) AS n FROM orders GROUP BY GROUPING SETS ((id), (+1))", "the plus"),
         ("SELECT id, customer FROM orders ORDER BY id, (+2) DESC", "drops the plus"),
         ("SELECT id, customer FROM orders ORDER BY -(-2)", "write the position 2"),
     ],

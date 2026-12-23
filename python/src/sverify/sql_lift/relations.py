@@ -24,6 +24,7 @@ from sverify.plan_json import (
 )
 from sverify.sql_lift._base import _is_all, _Lift
 from sverify.sql_lift.casts import check_precision
+from sverify.sql_lift.parse import star_names
 from sverify.sql_lift.surface import PARSE_SCHEMAS, _normalized, _shown, _sql
 from sverify.sql_lift.temporal import read_temporal
 from sverify.sql_lift.toolkit import (
@@ -719,7 +720,18 @@ def _check_qualify_names(tree: sge.Expr, sel: sge.Select) -> None:
     input column too, unless both are the same column. DuckDB reads such a name
     as the input column, and the output alias only when no input column has the
     name; `eliminate_qualify` reads it as the alias (#4351, L11). A qualified
-    name is an input column."""
+    name is an input column. One a `* REPLACE` or `* RENAME` makes is refused
+    outside a window (#5337)."""
+    made = star_names(sel)
+    for col in sel.args["qualify"].find_all(sge.Column):
+        if col.name.lower() in made and col.find_ancestor(sge.Window, sge.Qualify) is sel.args.get(
+            "qualify"
+        ):
+            raise SqlUnsupported(
+                f"QUALIFY reads {_shown(col)}, a column its SELECT's * REPLACE or * RENAME makes",
+                hint="filter in a SELECT around it",
+                construct="QUALIFY",
+            )
     outputs = {e.alias.lower(): e.this for e in sel.expressions if isinstance(e, sge.Alias)}
     inputs: set[str] | None = None
     for col in sel.args["qualify"].find_all(sge.Column):
