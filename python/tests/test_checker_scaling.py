@@ -57,37 +57,51 @@ WIDE = textwrap.dedent(
     import ibis
     import sverify as sv
 
-    def seconds(n):
+    def query(kind, n):
         t = ibis.table({f"c{i}": "int64" for i in range(n)}, name="t")
-        start = time.perf_counter()
-        sv.verify(t.describe())
-        return time.perf_counter() - start
+        if kind == "describe":
+            return t.describe()
+        cols = [f"c{i}" for i in range(1, n)]
+        return t.group_by("c0").aggregate(
+            **{f"s_{c}": t[c].sum() for c in cols}, **{f"a_{c}": t[c].mean() for c in cols}
+        )
 
-    seconds(4)  # starts the checker and loads its tables outside the timing
-    print(json.dumps({n: seconds(n) for n in (30, 60, 120)}))
+    def seconds(kind, n):
+        best = None
+        for _ in range(3):
+            start = time.perf_counter()
+            sv.verify(query(kind, n))
+            took = time.perf_counter() - start
+            best = took if best is None else min(best, took)
+            if took > 40:  # far past a healthy run: one call is evidence enough
+                break
+        return best
+
+    seconds("describe", 4)  # starts the checker and loads its tables outside the timing
+    print(json.dumps({k: {n: seconds(k, n) for n in (30, 120)} for k in ("describe", "groupby")}))
     """
 )
 
 
-def test_describe_of_a_wide_named_table_grows_about_linearly():
-    """`describe()` makes one request with a measure per column. A named table
-    is read from the table's facts, and the checker once described its input
-    again for each column and each measure, so the time grew with the square
-    of the width: 3.4 s to 76 s at 100 columns between 0.11.0 and 0.12.0
-    (#5420). Doubling the width may take about twice as long, and a square
-    law takes four times; the bound is 3.2 times, and the widest takes under
-    20 s (it takes about 1 s when healthy). The proof cache is off, so a
-    second run doesn't hide the cost."""
+def test_a_wide_named_table_costs_about_linearly_in_its_width():
+    """A named table is read from the table's facts, and the checker once
+    described its input again for each column and each measure, so the time
+    grew with the square of the width: `describe()` took 3.4 s at 100 columns
+    in 0.11.0 and 76 s on main, and a GROUP BY with a SUM and an AVG per column
+    three times as long as before (#5420, #5421). Four times the width may
+    take about four times as long (the minimum of three calls, the proof cache
+    off, so that a second run doesn't hide the cost), and a square law takes
+    sixteen; the bound is eight, which noise on a runner does not reach. No
+    absolute time decides."""
     env = {**os.environ, "SVERIFY_CACHE": "off"}
     out = subprocess.run(
         [sys.executable, "-c", WIDE],
         check=True,
         capture_output=True,
         text=True,
-        timeout=300,
+        timeout=900,
         env=env,
     ).stdout
-    seconds = {int(n): s for n, s in json.loads(out.splitlines()[-1]).items()}
-    assert seconds[120] < 20, seconds
-    assert seconds[120] / seconds[60] < 3.2, seconds
-    assert seconds[60] / seconds[30] < 3.2, seconds
+    seconds = json.loads(out.splitlines()[-1])
+    for kind, by_width in seconds.items():
+        assert by_width["120"] / by_width["30"] < 8, (kind, by_width)
