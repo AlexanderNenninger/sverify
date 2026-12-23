@@ -12,6 +12,7 @@ each file of `ACTION` (#3707), and writes the release as the default of the
 action's `version` input, which main keeps empty (#4960). The release bump and the step that reopens
 main (a `.dev0` of the next minor, so a build from main is never taken for a
 release) both run this, and the reopening leaves the action at the release;
+`SubstraitLean/Version.lean` carries the version into the checker (#5010).
 `uv.lock` and the READMEs' links follow as the release skill says. The Wheels
 workflow sets a nightly's version (`0.10.0.dev42+gabc1234`) with it, and
 `--check` is its check that every place carries one version (`VERSION`, else
@@ -44,6 +45,9 @@ PINS = {
         for e in (*ENGINES, "fabric")
     },
 }
+#: The checker's own version, which a manifest's header names (#5010).
+LEAN = "SubstraitLean/Version.lean"
+_LEAN = re.compile(r'(def sverifyVersion : String := )"([^"]*)"')
 #: The files that name the check action at a release tag: the guides, the
 #: contributing guide, the pipeline template and the dbt example.
 ACTION = (
@@ -91,6 +95,8 @@ def versions(root: Path = ROOT) -> dict[str, set[str]]:
         for pin in pins:
             pinned = {m["v"] for m in re.finditer(rf'{pin}(?P<v>[^"]*)"', text)}
             found[name] |= pinned or {f"no {pin}"}
+    lean = _LEAN.search((root / LEAN).read_text(encoding="utf-8"))
+    found[LEAN] = {lean[2]} if lean else {"no version"}
     return found
 
 
@@ -164,6 +170,10 @@ def set_version(version: str, root: Path = ROOT) -> None:
     for name, pins in PINS.items():
         path = root / name
         new[path] = rewrite(path.read_text(encoding="utf-8"), version, pins)
+    lean, n = _LEAN.subn(rf'\g<1>"{version}"', (root / LEAN).read_text(encoding="utf-8"))
+    if n != 1:
+        raise ValueError(f"{LEAN}: no version line")
+    new[root / LEAN] = lean
     for name in MINOR:
         path = root / name
         text, n = _MINOR_PIN.subn(
