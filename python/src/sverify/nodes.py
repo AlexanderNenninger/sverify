@@ -69,6 +69,7 @@ from sverify.incremental import (
     IncrementalView,
     Pipeline,
     ResumeRefused,
+    StaticSource,
     Stored,
     VersionedSource,
     _checked_text,
@@ -980,6 +981,12 @@ def _may_hold_final(sink: Sink, stored: Stored) -> bool:
     return sink.keeps_retired and _before_retention(stored)
 
 
+def _outlives(source: Any) -> bool:
+    """Whether `source` is the same one in the next process: not a table in
+    memory, and not a source whose cursors don't last."""
+    return not isinstance(source, StaticSource) and getattr(source, "_durable", lambda: True)()
+
+
 def _check_set_aside(view: IncrementalView, sink: Sink, stored: Stored, why: str) -> None:
     """The record of `stored` was set aside (`why`): the node reads other
     sources, as its last step does once its user splits it over the old sink,
@@ -993,7 +1000,7 @@ def _check_set_aside(view: IncrementalView, sink: Sink, stored: Stored, why: str
     sources as they are now, so a row that new data changed since stops it too."""
     if not _before_retention(stored):
         return
-    if not any(getattr(s, "_durable", lambda: True)() for s in view.pipeline.sources.values()):
+    if not any(map(_outlives, view.pipeline.sources.values())):
         return
     record = sink.contract()
     if not sink.keeps_retired and not (record is not None and record.cursors):

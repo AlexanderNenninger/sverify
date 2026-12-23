@@ -802,16 +802,21 @@ def test_a_node_over_a_moved_one_keeps_its_rows(version, inner, tmp_path):
 
 
 @pytest.mark.parametrize("version", RESTARTS)
-def test_a_table_in_memory_may_change_between_restarts(version, tmp_path):
+@pytest.mark.parametrize("made", ["StaticSource", "from_frame"])
+def test_a_table_in_memory_may_change_between_restarts(version, made, tmp_path):
     """Its versions start over in each process, which is no loss of rows: the
     sink is replaced, as before (#5247)."""
     formats = pytest.importorskip("sverify_dev.formats")
-    from sverify.io import DeltaSink, DeltaSource, StaticSource
+    from sverify.io import DeltaSink, DeltaSource, StaticSource, from_frame
 
     folder = tmp_path / "static"
     shutil.copytree(FORMATS / version / "restart" / "static", folder)
-    source = StaticSource(pa.table({"id": pa.array([7], pa.int64())}), name="events")
-    node = formats.parity(source).write(DeltaSink(str(folder / "stored")))
+    table = pa.table({"id": pa.array([7], pa.int64())})
+    if made == "StaticSource":
+        node = formats.parity(StaticSource(table, name="events"))
+    else:
+        node = formats.parity(from_frame(lambda: table, name="events"))
+    node = node.write(DeltaSink(str(folder / "stored")))
     assert node.refresh().nodes[-1].write.mode == "overwrite"
     rows = DeltaSource(str(folder / "stored")).snapshot().table.to_pylist()
     assert rows == [{"odd": 1, "n": 1}]
