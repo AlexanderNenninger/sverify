@@ -910,8 +910,8 @@ def _refuse_over_final(
             "another writer changed its rows after sverify's last commit. Nothing was written, and "
             "the table is as that writer left it. Computed from the source as it is now, the view "
             "would replace those buckets, and the source may no longer have their rows. Write the "
-            "node to a new sink, and keep this table for its final buckets. The new sink starts "
-            "from what the source holds, without that writer's change: to delete rows for good, "
+            "node to a new sink instead, and keep this table for its final buckets. The new sink "
+            "starts from what the source holds, without that writer's change: to delete rows for good, "
             "delete them from the source too"
         )
     why = why.removeprefix("computed: ")
