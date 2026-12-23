@@ -1342,6 +1342,16 @@ def overflowRange (eng ref : AVal) : AVal :=
   if eng.finiteEnds || !ref.finiteEnds then eng
   else AVal.finitePart { ref with int := ref.int.map sized }
 
+/-- The engine's description of the operands `a` and `b` of the call `f a b`, and what an overflow
+is asked of for each (`overflowRange`). How small a divisor may be is not known where the
+engine's has no end: left to #5230. -/
+def engineOperands (f : BinFn) (recip : Bool) (eenv env : List AVal) (a b : Expr) :
+    AVal × AVal × AVal × AVal :=
+  let aa := a.engineAbs recip eenv
+  let ab := b.engineAbs recip eenv
+  (aa, ab, overflowRange aa (a.absD env []),
+    if f matches .fdiv | .fdivIeee then ab else overflowRange ab (b.absD env []))
+
 /-- The issues the engine's own operands may raise in `e`: those of a function with a domain
 (`DoubleUse.partialIn`) whose argument the engine computes only near the reference's, and the
 overflows of an operation on such operands, inside an argument or not. Each operand is any
@@ -1363,11 +1373,7 @@ def engineIssues (recip : Bool) (exact : Expr → Bool) (eenv env : List AVal) :
       if exact a || UnFn.onDouble f != .partialIn then []
       else (f.mayIssue fa (f.abs fa) ++ if oa.finiteEnds then f.mayInf oa else []).map (·, .un f a)
   | .bin f a b =>
-    let aa := a.engineAbs recip eenv
-    let ab := b.engineAbs recip eenv
-    let oa := overflowRange aa (a.absD env [])
-    -- How small a divisor may be is not known where the engine's has no end: left to #5230.
-    let ob := if f matches .fdiv | .fdivIeee then ab else overflowRange ab (b.absD env [])
+    let (aa, ab, oa, ob) := engineOperands f recip eenv env a b
     -- An exact divisor is the reference's, whose zero the report lists.
     let nz := exact b || ab.int.all (!·.has0)
     engineIssues recip exact eenv env a ++ engineIssues recip exact eenv env b ++
@@ -1446,10 +1452,7 @@ def engineKeepsCheck (recip : Bool) (exact : Expr → Bool) (eenv env : List AVa
   | .lit _ | .field _ => false
   | .un _ a => engineKeepsCheck recip exact eenv env a
   | .bin f a b =>
-    let aa := a.engineAbs recip eenv
-    let ab := b.engineAbs recip eenv
-    let oa := overflowRange aa (a.absD env [])
-    let ob := if f matches .fdiv | .fdivIeee then ab else overflowRange ab (b.absD env [])
+    let (_, _, oa, ob) := engineOperands f recip eenv env a b
     engineKeepsCheck recip exact eenv env a || engineKeepsCheck recip exact eenv env b ||
       (f.makesInf && !(exact a && exact b) &&
         !(oa.finiteEnds && ob.finiteEnds && (Expr.mayInfBin f b oa ob).isEmpty))
