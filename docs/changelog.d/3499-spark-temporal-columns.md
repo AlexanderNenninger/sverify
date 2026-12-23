@@ -4,4 +4,4 @@
 
 Two forms that Spark rejects are refused now: a comma in parentheses that start with a query, `((SELECT …) y, u) s`, and a list that names too few columns of a join in parentheses, `((SELECT …) y JOIN u ON …) s(p)`. SQLGlot reads the comma as a `CROSS JOIN`, so write that one as `JOIN u ON true`.
 
-An integer offset of a `RANGE` frame over a timestamp, which DuckDB rejects, is refused in DuckDB SQL too.
+An integer offset of a `RANGE` frame needs a number or a date as its sort key. Over a timestamp, a time, text, a boolean or a list, which DuckDB rejects, it is refused in DuckDB SQL too.

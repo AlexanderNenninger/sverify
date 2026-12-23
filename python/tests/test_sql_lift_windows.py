@@ -187,13 +187,18 @@ def test_the_generated_lift_is_duckdbs_with_nan_and_infinities(query):
     assert result.ok, f"{result.stage}: {result.detail}"
 
 
-def test_an_integer_range_offset_over_a_timestamp_is_refused():
+@pytest.mark.parametrize("n", [0, 1])
+def test_an_integer_range_offset_needs_a_number_or_a_date(n):
     """DuckDB has no `TIMESTAMP - INTEGER`; over a date the integer counts days."""
-    schema = {"t": ibis.schema({"d": "date", "ts": "timestamp(6)"})}
-    sql = "SELECT count(*) OVER (ORDER BY {} RANGE BETWEEN 1 PRECEDING AND CURRENT ROW) AS n FROM t"
-    lift(sql.format("d"), schema)
-    with pytest.raises(Refused, match="frame offset 1 over a key of type timestamp"):
-        lift(sql.format("ts"), schema)
+    read = {"i": "int32", "x": "float64", "m": "decimal(10, 2)", "d": "date"}
+    refused = {"ts": "timestamp(6)", "tm": "time", "s": "string", "p": "boolean", "b": "binary"}
+    schema = {"t": ibis.schema(read | refused)}
+    sql = f"SELECT count(*) OVER (ORDER BY {{}} RANGE BETWEEN {n} PRECEDING AND CURRENT ROW) AS n"
+    for key in read:
+        lift(f"{sql.format(key)} FROM t", schema)
+    for key in refused:
+        with pytest.raises(Refused, match=f"frame offset {n} over a key of type"):
+            lift(f"{sql.format(key)} FROM t", schema)
 
 
 def test_range_frame_bounds_overflow_as_in_duckdb():
