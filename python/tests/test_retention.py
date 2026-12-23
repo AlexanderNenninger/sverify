@@ -931,6 +931,51 @@ def test_a_restart_that_cannot_resume_keeps_the_final_buckets(tmp_path, engine):
     assert _sink_state(out) == before
 
 
+@pytest.mark.parametrize("change", ["update", "delete", "restore"])
+def test_an_outside_change_of_the_sink_keeps_the_final_buckets(tmp_path, change):
+    """#4595: another writer changes rows of the sink after its last record,
+    so the job can't resume from it; the record still names final buckets,
+    and each restart refuses to rebuild over them."""
+    out = str(tmp_path / "rollup")
+    rows, version = _expired_sink(out)
+    table = DeltaTable(out)
+    if change == "restore":
+        table.restore(table.version() - 1)
+    elif change == "delete":
+        table.delete("bucket = '2026-11-03 04:00:00'")
+    else:
+        table.update({"n": "n + 1"}, predicate="bucket = '2026-11-03 04:00:00'")
+    held = DeltaSource(out).snapshot()
+    assert T0 in held.table["bucket"].to_pylist()
+    again = StaticSource(rows, name="samples", version=version + 1)
+    for _again in range(2):
+        with pytest.raises(SinkKept, match="another writer changed its rows") as e:
+            _hourly_job(again, out).refresh()
+        assert "final buckets of bucket, through 2026-11-03T01:00:00" in str(e.value)
+        assert "delete them from the source too" in str(e.value)
+        assert DeltaSource(out).snapshot().version == held.version
+
+
+@pytest.mark.parametrize("change", ["optimize", "properties"])
+def test_a_job_resumes_past_an_outside_commit_that_changes_no_row(tmp_path, change):
+    """#4595's check doesn't stop maintenance by another writer."""
+    out = str(tmp_path / "rollup")
+    rows, version = _expired_sink(out)
+    table = DeltaTable(out)
+    if change == "optimize":
+        assert table.optimize.compact()["numFilesRemoved"] > 1
+    else:
+        table.alter.set_table_properties({"delta.logRetentionDuration": "interval 40 days"})
+    held = sorted(map(str, DeltaSource(out).snapshot().table.to_pylist()))
+    src = StaticSource(rows, name="samples", version=version)
+    node = _hourly_job(src, out)
+    assert str(node.refresh().nodes[-1].started).startswith("resumed from")
+    src.apply(Changes(inserts=samples([("a", 300, 1)])))
+    node.refresh()
+    now = sorted(map(str, DeltaSource(out).snapshot().table.to_pylist()))
+    assert set(held) < set(now) and len(now) == len(held) + 1
+
+
 def _changed_job(src, out):
     """`_hourly_job` with another plan: the same rows, one more filter."""
 
