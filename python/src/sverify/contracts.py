@@ -90,7 +90,7 @@ import ibis.expr.operations as ops
 import ibis.expr.types as ir
 from ibis.common.deferred import Deferred
 
-from sverify import _context, _engines, _hooks, _pipe, _stages
+from sverify import _context, _engines, _hooks, _pipe, _reply, _stages
 from sverify import observation as _observation
 from sverify._checker import INF_MAG, MAX_MAG, NAN_MAG, NEG_ZERO, decode_double  # noqa: F401
 from sverify._hooks import COLLECTING, Collected
@@ -2016,7 +2016,7 @@ def _prove_once(
     # lie below it.
     from sverify.routes import Printed
 
-    out = json.loads(stdout, parse_float=Printed)
+    out = _reply.contract(contract, json.loads(stdout, parse_float=Printed))
     # The checker labels its verdict with the profile it was checked under: the
     # reference's, or Substrait's (`underProfile`); an engine's own verdict
     # comes as `meaning`, under its name. Compared on receipt under every
@@ -2102,7 +2102,7 @@ def _prove_once(
         row = next(key_results)
         ok = row["proved"]
         key_open[:] = row.get("profile_open") or []
-        key_allowed[0] = bool(row.get("allowed"))
+        key_allowed[0] = row.get("allowed") is True
         key_why[:] = [row["profile_why"]] if row.get("profile_why") else []
         cols = next(key_iter)
         return ok, None if ok or key_open else find(cols)
@@ -2127,7 +2127,7 @@ def _prove_once(
             e = next(rows)
             p = next(ens_iter)
             rb = next(robust, None) or {}
-            holds_on_engines = bool(rb.get("robust")) if isinstance(rb, dict) else bool(rb)
+            holds_on_engines = _reply.is_yes(rb, "robust") or rb is True
             proved_on = tuple(rb.get("proved_on") or ()) if isinstance(rb, dict) else ()
             ties = bool(e.get("ties"))
             # It depends on how ties are ordered, which the search, on
@@ -2152,7 +2152,7 @@ def _prove_once(
                     needs=needs,
                     ties=ties,
                     depends=None if depends is None else tuple(depends),
-                    allowed=bool(e.get("allowed")),
+                    allowed=e.get("allowed") is True,
                     robust=holds_on_engines,
                     robust_on=proved_on,
                     _checker_ignores=None if (ig := e.get("ignores")) is None else tuple(ig),

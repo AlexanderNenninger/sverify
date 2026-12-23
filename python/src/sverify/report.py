@@ -33,7 +33,7 @@ import pyarrow as pa
 import pyarrow.compute as pc
 from ibis.common.deferred import Deferred
 
-from sverify import _context, _decimals, _duckdb, _engines, _hooks
+from sverify import _context, _decimals, _duckdb, _engines, _hooks, _reply
 from sverify import observation as _observation
 from sverify._checker import decode_double, run_checker
 from sverify._dialect import DialectDifference
@@ -1716,7 +1716,7 @@ class Report:
             exact = self._run_exact_lowering
         else:
             exact = self._exact_lowering
-        return bool(exact) and exact.get(engine, True)
+        return _reply.is_yes(exact, engine)
 
     def _with_plan(
         self,
