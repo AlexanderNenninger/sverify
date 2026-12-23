@@ -68,8 +68,10 @@ that is a theorem (`signKeptOn`; tested on the others), and its own evaluation
 raises on no row (`Request.postRaisesIn`, #4469): each double column `Report.epsilon` bounds widened by
 its `"abs"`, in the sign that every engine's own value keeps, and away from `0` where it
 is (`Epsilon.engineEnv`). `"proved_on"` is empty where a column that is not a measure's own
-(`Epsilon.ownCols`) needs its sign: those steps count as tested (ruling 521, amendment J). It leaves out an engine
-where a function with a domain keeps its argument inside by such a step (`domainsByRuleOn`).
+(`Epsilon.ownCols`) needs its sign: those steps count as tested (ruling 521, amendment J). It is
+asked engine by engine: it leaves out one whose bound the postcondition needs and no theorem gives
+(the column's `"proved_on"`, else its `"proved"`, #5233), and one where a function with a domain
+keeps its argument inside by such a step (`domainsByRuleOn`).
 A column with no bound on its distance (`"abs": null`) has that sign alone: a
 postcondition that reads more of it (`avg <= 100`) is not robust. A column
 with no entry is exact and keeps its abstract value. -/
@@ -88,23 +90,28 @@ def robust (es : List EngineProfile) (P : Epsilon.Parsed) : Except String Json :
   -- What each engine's own values keep, asked of the columns `eps` names only.
   let kept := Thunk.mk fun _ => es.map fun e =>
     Epsilon.engineEnv es e.name I.cat I.A I.F I.T I.root
-  let owned := Thunk.mk fun _ => es.map fun e =>
-    Epsilon.ownCols es e.name I.cat I.A I.F I.T I.root
   -- What both the reference's bound and every engine's own values keep (`AVal.zeroPart`).
   let keptOf (i : Nat) (a : AVal) : Bound :=
     kept.get.foldl (fun s E => s.join (E.getD i AVal.top).zeroPart) a.zeroPart
-  let cols (byProof : Bool) (signOf : Nat → AVal → Bound) := (names.zip env).zipIdx.map fun ((n, a), i) =>
+  -- Is a column's bound a theorem on `e`? A statistic lists its engines.
+  let backed (entry : Json) (e : String) : Bool :=
+    match (entry.getObjValAs? (List String) "proved_on").toOption with
+    | some on => on.contains e
+    | none => ((entry.getObjVal? "proved").bind (·.getObjValAs? Bool "abs")).toOption.getD false
+  -- The columns as every engine may give them, or as a theorem says one engine does (`prover`).
+  let cols (prover : Option String) (signOf : Nat → AVal → Bound) :=
+      (names.zip env).zipIdx.map fun ((n, a), i) =>
     let entry := (eps.getObjVal? n).toOption
+    let known := prover.all fun e => entry.any (backed · e)
     match entry.bind (·.getObjVal? "abs" |>.toOption) with
     | none => a
     -- No error, proved or as the engine's facts have it (a black box): the reference's bound
     -- and its sign. A `0` that is not proved gives nothing to a claim by proof.
     | some (.num ⟨0, _⟩) =>
-      let isProved := entry.any fun e =>
-        ((e.getObjVal? "proved").bind (·.getObjValAs? Bool "abs")).toOption.getD false
-      if byProof && !isProved then engineVal none Bound.top a else engineVal (some 0) a.sign a
+      if known then engineVal (some 0) a.sign a else engineVal none Bound.top a
+    -- A bound that is not proved gives a claim by proof the sign alone (#5233).
     | some (.num f) => if f.mantissa < 0 then engineVal none Bound.top a
-      else engineVal (some (scaledOf f)) (signOf i a) a
+      else engineVal (if known then some (scaledOf f) else none) (signOf i a) a
     -- No bound on the distance (`"abs": null`): the sign alone.
     | some .null => engineVal none (signOf i a) a
     -- Not a number: nothing is known.
@@ -116,16 +123,18 @@ def robust (es : List EngineProfile) (P : Epsilon.Parsed) : Except String Json :
     let cs := (List.range env.length).map Expr.field ++ p.exprs
     p.mapping.map fun j => ((cs.getD j (.lit .null)).absD E []).certainlyTrue).zipIdx.map
       fun (b, i) => b && safe.getD i false
-  -- With what the measures' own theorems give, and with the steps over them.
-  let base := holds (cols true fun i a =>
-    if owned.get.all (·.getD i false) then keptOf i a else Bound.top)
-  let out := if base.all id then base else holds (cols false keptOf)
-  -- Nor by proof where a function with a domain keeps its argument inside by a rule: that the
-  -- engine's value is a number rests on it (#5204, ruling 521, J7).
-  let byProof := Thunk.mk fun _ =>
-    (signKeptOn es).filter fun e => !Epsilon.domainsByRuleOn es P e
-  return toJson ((out.zip base).map fun (b, p) => Json.mkObj [("robust", toJson b),
-    ("proved_on", toJson (if p then byProof.get else []))])
+  let out := holds (cols none keptOf)
+  -- Per engine whose sums keep the sign, with what the measures' own theorems give of its
+  -- columns. Not by proof where a function with a domain keeps its argument inside by a rule:
+  -- that the engine's value is a number rests on it (#5204, ruling 521, J7).
+  let byProof : Thunk (List (String × List Bool)) := Thunk.mk fun _ =>
+    ((signKeptOn es).filter fun e => !Epsilon.domainsByRuleOn es P e).map fun e =>
+      let own := Epsilon.ownCols es e I.cat I.A I.F I.T I.root
+      (e, holds (cols (some e) fun i a => if own.getD i false then keptOf i a else Bound.top))
+  let provedOn (i : Nat) : List String :=
+    (byProof.get.filter (·.2.getD i false)).map (·.1)
+  return toJson (out.zipIdx.map fun (b, i) => Json.mkObj [("robust", toJson b),
+    ("proved_on", toJson (if b then provedOn i else []))])
 
 /-- `"source_threshold"` issues of a `--contract` request (D52, ruling 104):
 where the plan carries a source mark, every row decision that reads a marked

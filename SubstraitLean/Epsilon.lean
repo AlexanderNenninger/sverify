@@ -926,8 +926,9 @@ def engineEnv (es : List EngineProfile) (engine : String) (cat : Catalog) (A : S
     (F : String → List Fact) (T : WindowKeys) (r : Rel) : List AVal :=
   (engineDesc es engine cat A F T r).getD (r.aeval cat A F T)
 
-/-- Is each column the reference's on `engine`, or a measure's own `SUM`, `AVG` or variance of
-such values, copied at most? What `engineEnv` says of these rests on the theorems of the
+/-- Is each column the reference's on `engine` by proof, or a measure's own `SUM`, `AVG` or variance of
+such values, copied at most, a variance only where a theorem covers the engine's
+(`statsProvedOn`)? What `engineEnv` says of these rests on the theorems of the
 measure alone, and of any other column on its steps as well (ruling 521, amendment J). -/
 def ownCols (es : List EngineProfile) (engine : String) (cat : Catalog) (A : String → List AVal)
     (F : String → List Fact) (T : WindowKeys) : Rel → List Bool
@@ -938,21 +939,32 @@ def ownCols (es : List EngineProfile) (engine : String) (cat : Catalog) (A : Str
   | .unionAll a b => (ownCols es engine cat A F T a).zipWith (· && ·) (ownCols es engine cat A F T b)
   | n@(.project r xs) =>
     let b := ownCols es engine cat A F T r
-    let zs := engineDesc.zeros es engine cat A F T n
+    let zs := exact n
     b ++ xs.zipIdx.map fun
       | (.field i, _) => b.getD i false
       | (_, i) => zs.getD (b.length + i) false
   | n@(.aggregate r gs ms) =>
-    let zs := engineDesc.zeros es engine cat A F T n
+    let zs := exact n
     gs.zipIdx.map (fun (_, i) => zs.getD i false) ++ ms.zipIdx.map fun (m, i) =>
       zs.getD (gs.length + i) false || own r m
   | .window r _ _ fns => ownCols es engine cat A F T r ++ fns.map fun
     | .agg m _ _ => (m.fn == .fsum || m.fn == .avg) && windowSumsBounded es && own r m
     | _ => false
-  | n => engineDesc.zeros es engine cat A F T n
+  | n => exact n
 where
+  /-- Is each column of the node the reference's on `engine`, by proof? An error of `0` that is
+  not proved, such as a black box's, is none. -/
+  exact (n : Rel) : List Bool :=
+    ((colEps es engine cat A F T n).getD ((List.range (n.arity cat)).map fun _ => none)).map exactP
+  /-- Is `e` over the rows of `r` the reference's on `engine`, by proof? -/
+  exactOn (r : Rel) (e : Expr) : Bool :=
+    match colEps es engine cat A F T r with
+    | some cs => exactP (exprEps es engine (r.aeval cat A F T) cs e (r.polarsHeldOver cat))
+    | none => false
   own (r : Rel) (m : Measure) : Bool :=
-    (m.fn matches .fsum | .avg | .var _ _) && engineDesc.zeroOn es engine cat A F T r m.arg
+    ((m.fn matches .fsum | .avg) ||
+      (m.fn matches .var _ _) && (statsProvedOn (statGroup m) es).contains engine) &&
+        exactOn r m.arg
 
 /-! What the engines' own values keep over `SUM(x)`, `AVG(x)`, `VAR_POP(x)` and `COUNT(*)` per
 group (columns 1 to 4), for `x` in `[0, 0.1]` (#5205). -/
@@ -997,6 +1009,33 @@ private def positive (e : Expr) (rows : Option Nat := none) : Bool :=
 #guard least0 (.ifThen (.bin .lt gap (flt 0)) (.un .fneg gap) gap)
 #guard least0 (.ifThen (.un .isNull (.field 1)) (flt 0) (.field 1))
 #guard least0 (.bin .greatest gap (flt 0)) && least0 (.bin .least (.field 1) (.field 2))
+-- The sum, the mean and the variance as the measure's own column, engine by engine: no theorem
+-- is about Spark's variance (ruling 522, amendment A).
+#guard letI := Boxes.Ambient.none
+  (builtinEngines.map fun ep => (ep.name, ownCols builtinEngines ep.name (fun _ => ⟨2, []⟩)
+    (fun _ => [AVal.top, { int := some ⟨some 0, some FloatCode.one⟩, nk := some .float }])
+    (fun _ => []) WindowKeys.none (.aggregate (.read "t") [.field 0]
+      ([AggFn.fsum, .avg, .var true false].map fun f => { fn := f, arg := .field 1 })))) ==
+  [("duckdb", [true, true, true, true]), ("polars", [true, true, true, true]),
+    ("spark", [true, true, true, false])]
+-- A quotient is exact by proof where the engine divides as IEEE 754 does, not where it may take
+-- the reciprocal, and nowhere over a black box, whose error of `0` is not proved (#5233).
+#guard letI := Boxes.Ambient.none
+  let x : AVal := { int := some ⟨some 0, some FloatCode.one⟩, nk := some .float }
+  let owns (e : Expr) := builtinEngines.map fun ep =>
+    ((ownCols builtinEngines ep.name (fun _ => ⟨1, []⟩) (fun _ => [x]) (fun _ => []) WindowKeys.none
+      (.project (.read "t") [.bin .fdiv e (.lit (.float (FloatCode.ofFloat 3)))])).getLastD false)
+  owns (.field 0) == [true, false, true] &&
+    owns (.un (.bbox "entropy") (.field 0)) == [false, false, false]
+-- Nor is the sum of a black box, or of a decimal cast to a double, a measure's own by proof.
+#guard letI := Boxes.Ambient.none
+  let x : AVal := { int := some ⟨some 0, some FloatCode.one⟩, nk := some .float }
+  let sums (e : Expr) := builtinEngines.map fun ep =>
+    ownCols builtinEngines ep.name (fun _ => ⟨1, []⟩) (fun _ => [x]) (fun _ => []) WindowKeys.none
+      (.aggregate (.read "t") [] [{ fn := .fsum, arg := e }])
+  sums (.field 0) == [[true], [true], [true]] &&
+    sums (.un (.bbox "entropy") (.field 0)) == [[false], [false], [false]] &&
+    sums (.un (.dtof 2) (.field 0)) == [[false], [false], [false]]
 -- A quotient under the `CASE` that keeps its divisor from `0`, also inside another call, where
 -- Polars may divide by the reciprocal; and a lifted mean, which carries a mark (D52).
 private def perCount (f : Expr → Expr := id) : Expr :=
