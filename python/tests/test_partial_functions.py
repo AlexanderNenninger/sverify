@@ -186,8 +186,18 @@ def test_a_windowed_mean_has_the_same_size():
         assert routes.choose(report, "duckdb").kept_checks == kept
 
 
+def test_exp_of_a_mean_has_its_three_zones_too():
+    """`exp` is the one function of one argument that can overflow: finite up to 709."""
+    for top, kept in ((200, ()), (400, ("overflow to infinity (exp)",))):
+        report = sv.verify(MEAN.select("g", v=MEAN.a.exp()), requires={"t": [_.x.between(0, top)]})
+        assert report.verdict == sv.Verdict.PROVED
+        route = routes.choose(report, "duckdb")
+        assert not route.refused and route.kept_checks == kept, top
+
+
 @pytest.mark.parametrize("engine", ENGINES)
-def test_a_mean_whose_sum_overflows_raises_under_an_operation_without_a_check(engine):
+@pytest.mark.parametrize("over", ["group", "window"])
+def test_a_mean_whose_sum_overflows_raises_under_an_operation_without_a_check(over, engine):
     """The size of a mean holds where its sum does not overflow. Four values of 5.9e307 add up past
     the largest double, and the aggregate's own check stops the run, although the product keeps
     none."""
@@ -197,7 +207,8 @@ def test_a_mean_whose_sum_overflows_raises_under_an_operation_without_a_check(en
         [pa.field(c, pa.int64() if c == "g" else pa.float64(), False) for c in "gxy"]
     )
     con.put("t", pa.table({"g": [1] * 4, "x": [5.9e307] * 4, "y": [1.0] * 4}, schema=schema))
-    report = sv.verify(MEAN.select("g", v=MEAN.a * 0.5), requires={"t": [_.x.between(0, 5.9e307)]})
+    mean = MEAN if over == "group" else T.mutate(a=_.x.mean().over(group_by="g"))
+    report = sv.verify(mean.select("g", v=mean.a * 0.5), requires={"t": [_.x.between(0, 5.9e307)]})
     assert routes.choose(report, "duckdb").kept_checks == ()
     with pytest.raises(Exception, match=r"(?i)overflow|infinit"):
         report.run(con, engine)

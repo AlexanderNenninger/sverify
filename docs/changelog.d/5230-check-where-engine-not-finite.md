@@ -1,7 +1,7 @@
 ### An operation on a rounded double keeps its check against an infinity where the engine is not shown finite
 
-The checker proves an operation such as `1.0 / avg(x)` finite for the exact mean, and the run then
-left out its check against `±∞`. An engine's own mean may lie a few steps off the exact one, so
+The checker proves an operation such as `1.0 / avg(x)` or `exp(avg(x))` finite for the exact mean,
+and the run then left out its check against `±∞`. An engine's own mean may lie a few steps off the exact one, so
 DuckDB could give `inf`, or `NaN` after more arithmetic, under a proved verdict. A run now keeps
 the check unless the engine's own range for its operands shows the result finite, so the plan raises
 as it does on Polars. For a mean without a row cap that range is three times the size of its values,
