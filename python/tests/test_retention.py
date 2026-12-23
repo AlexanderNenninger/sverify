@@ -962,8 +962,10 @@ def test_a_job_resumes_past_an_outside_commit_that_changes_no_row(tmp_path, chan
     out = str(tmp_path / "rollup")
     rows, version = _expired_sink(out)
     src = StaticSource(rows, name="samples", version=version)
+    first = _hourly_job(src, out)
+    first.refresh()
     src.apply(Changes(inserts=samples([("a", 300, 1)])))
-    _hourly_job(src, out).refresh()  # a second file
+    first.refresh()  # a second file
     table = DeltaTable(out)
     if change == "optimize":
         assert table.optimize.compact()["numFilesRemoved"] > 1
