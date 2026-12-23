@@ -4,9 +4,9 @@
  "license": "Apache-2.0",
  "file": "results/predicate-functions.sql.out",
  "summary": {
-  "agree": 33,
+  "agree": 31,
   "disagree": 0,
-  "refused": 58,
+  "refused": 60,
   "skipped": 2
  },
  "agree_ambiguous": 0,
@@ -512,12 +512,14 @@
    "query": "78b185719050e3e1",
    "cls": "refused",
    "construct": "BETWEEN",
-   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
+   "issue": 3499
   },
   {
    "line": 809,
    "query": "6f7596442987e8b7",
-   "cls": "agree"
+   "cls": "refused",
+   "construct": "BETWEEN",
+   "issue": 3499
   },
   {
    "line": 817,
@@ -547,12 +549,14 @@
    "query": "2d81011dab88ac20",
    "cls": "refused",
    "construct": "BETWEEN",
-   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
+   "issue": 3499
   },
   {
    "line": 857,
    "query": "2aa173282b1ee079",
-   "cls": "agree"
+   "cls": "refused",
+   "construct": "BETWEEN",
+   "issue": 3499
   },
   {
    "line": 865,
