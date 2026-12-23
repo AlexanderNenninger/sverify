@@ -344,11 +344,12 @@ def Expr.repeated (es : List Expr) : List Expr :=
 def bindSubst (n : Nat) (ss : List Expr) : List Expr :=
   (List.range n).map .field ++ ss
 
-/-- The filters of `es`: the conditions of masks (`Expr.mask`) that are expressions of `es` too,
-as `Measure.pulled` puts them there. A `CASE` that is part of an argument isn't a mask. -/
-def Rel.filtersIn (es : List Expr) : List Expr :=
+/-- The filters of `es`, the arguments of measures where `masked`: the conditions of masks
+(`Expr.mask`) that are expressions of `es` too, as `Measure.pulled` puts them there. A `CASE`
+that is part of an argument isn't a mask, and a projection (`masked = false`) has no filters. -/
+def Rel.filtersIn (masked : Bool) (es : List Expr) : List Expr :=
   (es.filterMap fun
-    | .ifThen c _ (.lit .null) => if es.contains c then some c else none
+    | .ifThen c _ (.lit .null) => if masked && es.contains c then some c else none
     | _ => none).eraseDups
 
 /-- `e` with the expression under the mask left out, where `e` is masked by one of `cs`: what it
@@ -384,7 +385,7 @@ With `masked`, for the arguments of measures (`Rel.pullArgs`), also those under 
 mask, once the filters bind nothing more: a long filter becomes a column before the parts are
 written with it. -/
 def Rel.bindTerms (masked : Bool) (es : List Expr) : List Expr :=
-  let cs := if masked then Rel.filtersIn es else []
+  let cs := Rel.filtersIn masked es
   if cs.isEmpty then (es.flatMap Expr.toBind ++ Expr.repeated es).eraseDups else
   let shared := Rel.apartTerms (es.map (Expr.maskOnly cs))
   let more := cs.any fun c => shared.any (c.terms.contains ·)
@@ -400,7 +401,7 @@ evaluates, or a part of one under its mask. -/
 def Rel.bindStep (masked : Bool) (n : Nat) (es : List Expr) : Option (List Expr × List Expr) :=
   let ss := Rel.bindTerms masked es
   if ss.isEmpty then none else
-  let es' := es.map (·.bindIn (if masked then Rel.filtersIn es else []) ss n)
+  let es' := es.map (·.bindIn (Rel.filtersIn masked es) ss n)
   if es'.map (fun e => (e.subst (bindSubst n ss)).flattenMask) == es.map Expr.flattenMask &&
       ss.all (fun s => es.any fun e => s ∈ e.eager || e.hasPart s) then
     some (ss, es')
@@ -1270,7 +1271,7 @@ omit [Boxes.Ambient] in
 /-- A step's expressions are the projection's, bound (`Expr.bindIn`). -/
 theorem Rel.bindStep_bound {masked : Bool} {n : Nat} {es ss es' : List Expr}
     (h : Rel.bindStep masked n es = some (ss, es')) :
-    es' = es.map (·.bindIn (if masked then Rel.filtersIn es else []) ss n) := by
+    es' = es.map (·.bindIn (Rel.filtersIn masked es) ss n) := by
   unfold Rel.bindStep at h
   simp only at h
   split at h
