@@ -105,7 +105,7 @@ def test_only_an_explicit_true_with_every_column_carried_is_a_yes(con, monkeypat
     """A non-true answer, or a postcondition column the run does not carry, is a no (R5)."""
     report = _plain(con)
     got = {} if answer is None else {"polars": answer}
-    monkeypatch.setattr(routes, "_exact_request", lambda contract: got)
+    monkeypatch.setattr(routes, "_exact_request", lambda contract, build: got)
     assert not routes.exact_route(report, "polars")
     report.run(con, "polars", optimize=False)
     assert not report.routes["polars"].exact_run

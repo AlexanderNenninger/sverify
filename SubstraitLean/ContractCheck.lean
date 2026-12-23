@@ -1309,10 +1309,8 @@ structure Request where
 /-- Read a request: its plans, their tables (one schema per table), and the
 preconditions, each plan a selection of conditions from one table. -/
 def parse (input : Json) : Except String Request := do
-  let ensures ← ((input.getObjValAs? (Array Json) "ensures").toOption.getD #[]).toList.mapM
-    parseJsonPlan
-  let requires ← ((input.getObjValAs? (Array Json) "requires").toOption.getD #[]).toList.mapM
-    parseJsonPlan
+  let ensures ← (← requestArr input "ensures").mapM parseJsonPlan
+  let requires ← (← requestArr input "requires").mapM parseJsonPlan
   let transform ← match (input.getObjVal? "transform").toOption with
     | some j => some <$> parseJsonPlan j
     | none => pure none
