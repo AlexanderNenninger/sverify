@@ -1707,8 +1707,8 @@ class Report:
         on `engine`: `_run_unchecked` for the rewrite, `_unchecked` for the plan
         as written (`_unchecked`), each the marks of the root the checker
         writes (ruling 228), less the expressions that keep a check on
-        `engine` (`_unchecked_on`, #5230; none where `engine` is empty); None where the checker gave none
-        (ruling 223, M2), and where they are of another shape than the plan
+        `engine` (`_unchecked_on`, #5230; none where `engine` is empty); None where the checker
+        gave none (ruling 223, M2), and where they are of another shape than the plan
         the writer reads, so every check stays (ruling 226, N1-N3)."""
         from sverify.sql.core._base import WriterUnsupported, parse_plan, unchecked_slots
 
@@ -1720,7 +1720,9 @@ class Report:
             marks, which = self._unchecked, "plan"
         if marks is None:
             return None
-        marks = (((self._unchecked_on or {}).get(which) or {}).get(engine) or {}).get("marks", marks)
+        marks = (((self._unchecked_on or {}).get(which) or {}).get(engine) or {}).get(
+            "marks", marks
+        )
         try:
             unchecked_slots(parse_plan(json.loads(plan)).root, marks)
         except WriterUnsupported:

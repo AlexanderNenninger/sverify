@@ -301,7 +301,9 @@ the bound the checker proves on that column (`ε`, below).
   Where neither that range nor the engine's own one shows the result finite,
   the run keeps the operation's check against an infinity, so it raises
   ([#5230](https://github.com/AlexanderNenninger/sverify/issues/5230)). The
-  verdict and `Report.assumed` still speak of the portable semantics.
+  route lists that check (`Route.kept_checks`), and a run may stop on it with
+  the verdict standing. The verdict and `Report.assumed` still speak of the
+  portable semantics.
 
   A `HAVING` on a `SUM` or `AVG` of doubles runs with a check on the data:
   `report.run` refuses the batch where a group's sum lies within its bound of
