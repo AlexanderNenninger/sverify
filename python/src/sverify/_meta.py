@@ -36,7 +36,8 @@ PROTOCOL = 12
 #: engine (#5003). The record is `EnginePlugin`, keyword-only, registered
 #: under `sverify.engines`, where its types are public (#5004).
 #: `Dialect.refusals` is gone into `EnginePlugin.refuses`, and
-#: `Profile.refuse` is `refuse_plan` (#5005).
+#: `Profile.refuse` is `refuse_plan` (#5005). `Runtime` is split into `Runner`
+#: and `Store`, and `fired_check` is the runner's (#5006).
 PLUGIN_API = 20
 
 #: The oldest revision a plugin may be built for. It goes up only where
