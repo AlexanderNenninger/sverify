@@ -21,7 +21,7 @@ from ibis import _
 import sverify as sv
 from sverify._weighted import ChangeLog
 from sverify.incremental import Changes
-from sverify.io import Batch, DeltaSink, Source, StaticSource
+from sverify.io import Batch, DeltaSink, Sink, Source, StaticSource
 
 pytestmark = pytest.mark.backend("duckdb")
 
@@ -246,6 +246,31 @@ def test_a_job_that_refreshes_its_nodes_one_by_one_resumes_each(tmp_path, again)
         first.refresh()
     assert str(second.refresh().nodes[0].started).startswith("resumed from")
     assert _ids(tmp_path / "n1") == [0, 1, 2, 3]
+
+
+def test_a_restart_through_a_sink_without_a_source_of_its_own(tmp_path):
+    """The second node reads the first one's rows in memory, whose versions
+    restart with the process too; it is no source with a log of reads."""
+    log, held = [_entry(i) for i in range(3)], {}
+
+    class Memory(Sink):
+        def contract(self, version=None):
+            return held.get("record")
+
+        def write(self, change):
+            held["record"] = change.contract
+
+    def job():
+        middle = ids(Log(log)).write(Memory("middle"))
+        return middle.pipe(sv.transform()(lambda middle: middle.filter(middle.id >= 0))).write(
+            DeltaSink(str(tmp_path / "out"))
+        )
+
+    for i in (3, 4, 5):
+        job().refresh()
+        log.append(_entry(i))
+    job().refresh()
+    assert _ids(tmp_path / "out") == list(range(6))
 
 
 def test_a_node_that_fails_first_still_resumes_later(tmp_path, monkeypatch):

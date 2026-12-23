@@ -2033,7 +2033,8 @@ def _continue_versions(node: _Stored) -> None:
         if (version := contract.sources.get(name)) is None:
             continue
         src._resume_after(version, cursors.get(name, UNRECORDED), digest=digests.get(name))
-        src._awaits(node, version)
+        if hasattr(src, "_awaits"):  # not a stored node held in memory (`_Kept`)
+            src._awaits(node, version)
 
 
 def _proof(node: Node) -> Report | None:
