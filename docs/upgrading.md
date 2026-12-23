@@ -399,7 +399,8 @@ The evidence for `total * 2 >= 0` on an engine is now `tested`, where 0.11 said 
 
 A square root, logarithm, `asin`, `acos`, power or division whose argument is computed from a
 sum, a mean or a statistic of doubles is refused with a `RouteError` where the engine's rounding
-may take the argument out of the function's domain, as in `(0.1 - mean).sqrt()`. Keep the
+may take the argument out of the function's domain, as in `(0.1 - mean).sqrt()`. The error
+names the function and says what to change. Keep the
 argument inside by a margin, for example `ibis.greatest(0.1 - mean, 0.0).sqrt()`, or compute it
 from exact values such as decimals. 0.11 proved such plans, and DuckDB
 could return NaN and Polars NULL ([#5204](https://github.com/AlexanderNenninger/sverify/issues/5204)).
@@ -568,6 +569,19 @@ message says "casts to FLOAT (fp32) are not modelled; they round to 32 bits". Ca
 `DOUBLE`, or to a list of `DOUBLE`
 ([#4440](https://github.com/AlexanderNenninger/sverify/issues/4440),
 [#4382](https://github.com/AlexanderNenninger/sverify/issues/4382)).
+
+### Narrow integer arithmetic overflows at its declared width
+
+`any_value(a) + 1` with an INTEGER `a` overflows past 2147483647, as DuckDB raises there.
+0.11 computed it at 64 bits, and proved it. The same holds for TINYINT and SMALLINT, and
+for a list element, an unnested element, a column of `greatest` or `least`, and a `CASE`
+that reads no column. Such a query is no longer proved unless a bound in `requires` rules
+the overflow out. State the bound, or cast the operand to BIGINT:
+`CAST(any_value(a) AS BIGINT) + 1` ([#5257](https://github.com/AlexanderNenninger/sverify/issues/5257)).
+A `CASE` that starts with NULL and ends in a literal, a `nullif` of a literal, and a
+`coalesce` of NULL and a literal are still computed at 64 bits. Cast the literal itself
+there, as in `ELSE CAST(2147483647 AS BIGINT)`
+([#5262](https://github.com/AlexanderNenninger/sverify/issues/5262)).
 
 ### Three exit codes change
 
@@ -790,6 +804,14 @@ longer lists the engine there. If you require a proved engine, run the plan on P
 or a variance or standard deviation on DuckDB
 ([#5236](https://github.com/AlexanderNenninger/sverify/issues/5236),
 [#5240](https://github.com/AlexanderNenninger/sverify/issues/5240)).
+
+`Postcondition.robust_on` is decided for each postcondition and each engine, and names
+fewer engines as proved. It names none where the postcondition rests on an error bound the
+report marks as not proved, such as `v <= 101` on `AVG(CAST(d AS DOUBLE))` for a decimal
+`d`, or on the sign of a black box. For the sign of a variance or standard deviation, it
+names DuckDB and Polars, and not Spark. Only code that reads `robust_on`, or asks for
+proved evidence, sees a difference: verdicts, routes and results are the same
+([#5233](https://github.com/AlexanderNenninger/sverify/issues/5233)).
 
 ### `Report.unproved` and the report's JSON follow the verdict
 
@@ -1016,6 +1038,7 @@ The tables below list the other fixes, by area.
 | Bounds cover subnormal results (#3958) | proof | an engine function's error bound was 0 there |
 | Rewritten plans read back (#4260) | misread | an emptied `UNION ALL` branch became integer, so a double `SUM` above it ran as integers |
 | A cast of a window's average reads its result type (#4439) | value | `CAST(AVG(d) OVER () AS BIGINT)` of a decimal gave 1.50000 for 1.5, where it should give 1 |
+| Narrow integer arithmetic overflows at its declared width (#5257) | proof | `any_value(a) + 1` with an INTEGER `a` was proved free of overflow and computed at 64 bits, where DuckDB raises past 2147483647 |
 
 #### Contracts and reports
 
@@ -1052,6 +1075,7 @@ The tables below list the other fixes, by area.
 | A check against a sink by a transform's name (#4502) | proof | `sverify check file.py:<transform> --against-sink` compared nothing and exited 0 |
 | `sv.approx` keeps a decimal column's bound, and a float bound of an integer column, exact (#5144) | proof | with a bound above 2**53, the edge of the tolerance was rounded to a double, so a value just outside it was accepted: `sv.approx(_.h >= 9007199254740994.0, abs=1.0)` was proved of a column that holds 9007199254740992 |
 | A large `Decimal` bound that ends in zeros is written in full (#5153) | proof | above about 1.4e14 it was exported with an exponent, which DuckDB reads as a double: `158444026813430` read as 158444026813430.016 in the ODCS export, the OpenLineage facet and a sink's contract record |
+| `robust_on` names no engine for an unproved error bound (#5233) | proof | it named DuckDB, Polars and Spark as proved for a postcondition such as `AVG(CAST(d AS DOUBLE)) <= 101` with a decimal `d` |
 
 #### Runs on an engine
 
