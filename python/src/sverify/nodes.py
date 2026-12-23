@@ -1246,7 +1246,8 @@ def _check_forgotten(view: IncrementalView, sink: Sink, stored: Stored) -> None:
         f"sverify computes it again ({why}), and nothing was written. Either {gone}, and the "
         f"sink has the only copy; or a fix since sverify {stored.sverify or '0.10 or earlier'} "
         f"corrects them, which the upgrading page lists{open_value}. Write the node to a new "
-        "sink and keep this one as the record, or stay on the earlier version."
+        "sink and keep this one as the record, or stay on the earlier version. To go on at the "
+        "same place, move the old table away and refresh again."
         + (
             " If you changed the node in the step of the upgrade, refresh it once as it was, and "
             "change it afterwards."

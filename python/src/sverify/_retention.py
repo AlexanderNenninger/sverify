@@ -332,8 +332,9 @@ def unchecked(since: str, rounded: bool = False) -> str:
         f"the rows sverify {since} stored are kept as it computed them. They can't be computed "
         "again, as the source may no longer have what they came from, and aren't checked "
         "against the fixes since. Look for what the node uses in the upgrading page's list of "
-        "fixes. To have every row computed again, write the node to a new sink and keep this one "
-        f"as the record.{missed}"
+        "fixes, and for the nodes it reads too: a wrong value may have come from a table "
+        f"that sverify {since} stored. To have every row computed again, write the node to a new "
+        f"sink and keep this one as the record.{missed}"
     ).removesuffix(".")
 
 
