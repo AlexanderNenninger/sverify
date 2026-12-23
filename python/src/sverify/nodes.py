@@ -908,13 +908,16 @@ def _dropped(view: IncrementalView, sink: Sink) -> bool:
     return sink.keeps_retired and view.lateness_on is not None
 
 
-def _refuse_over_final(view: IncrementalView, sink: Sink, stored: Stored, why: str) -> None:
+def _refuse_over_final(
+    view: IncrementalView, sink: Sink, stored: Stored, why: str = "", *, foreign: bool = False
+) -> None:
     """Refuse to compute `view` again over a sink that may hold final buckets
     (ruling 464): they may be the only copy of their history, as the source
     can have expired their rows. The record decides (`Contract.retention`): it
     names the last bucket final at the commit. A record written before that
     field says nothing, so where the view drops final buckets it is refused
-    too."""
+    too. With `foreign`, another writer changed the sink's rows since the
+    record, perhaps on purpose, and no version of the source changes that."""
     record = stored.retention
     if record is not None and record.get("final_through") is None and record.get("expired") == 0:
         return  # no bucket was final
@@ -928,6 +931,16 @@ def _refuse_over_final(view: IncrementalView, sink: Sink, stored: Stored, why: s
         holds = "has a record that predates the field naming its final buckets, so it may hold some"
         if (certain := _certainly_final(view, stored)) is not None:
             holds += f" (at least those starting at or before {certain})"
+    if foreign:
+        raise SinkKept(
+            f"{view.name}: the sink {stored.location} {holds}, and the job cannot resume from it: "
+            "another writer changed its rows after sverify's last commit. Nothing was written, and "
+            "the table is as that writer left it. Computed from the source as it is now, the view "
+            "would replace those buckets, and the source may no longer have their rows. Write the "
+            "node to a new sink instead, and keep this table for its final buckets. The new sink "
+            "starts from what the source holds, without that writer's change: to delete rows for "
+            "good, delete them from the source too"
+        )
     why = why.removeprefix("computed: ")
     raise SinkKept(
         f"{view.name}: the sink {stored.location} {holds}, and the job cannot resume from "
@@ -936,6 +949,16 @@ def _refuse_over_final(view: IncrementalView, sink: Sink, stored: Stored, why: s
         "source the sink recorded, or write the node to a new sink and keep this one as "
         "the record."
     )
+
+
+def _last_record(sink: Sink) -> Stored | None:
+    """The sink's last record where another writer changed its rows after
+    it (`Sink._foreign`, which `contract` sets), so the sink holds no state
+    to resume from (#4595). Its rows are no longer the record's, so none are
+    read. None otherwise."""
+    if (record := sink.contract()) is None or not sink._foreign():
+        return None
+    return Stored.of(sink.location, sink.location, record, pa.table({}))
 
 
 def _expired_on_load(view: IncrementalView, sink: Sink, stored: Stored) -> None:
@@ -1212,6 +1235,8 @@ class _Stage:
                     stage.view.resumed = f"{stage.view.resumed}; {line}"
                 return stage
         stage = _Stage._load(node, leaves, versions, engine, None, target=target)
+        if found is None and sink is not None and (last := _last_record(sink)) is not None:
+            _refuse_over_final(stage.view, sink, last, foreign=True)
         if found is not None and sink is not None:
             _refuse_over_final(stage.view, sink, found, why or failed or "")
             if why is not None:
