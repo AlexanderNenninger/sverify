@@ -191,10 +191,11 @@ class Meaning:
     it does not change the verdict: `"unreached: issue"` (the plan raises
     nowhere there), `"no double"` (only doubles read the option),
     `"non-empty"` (no group of the aggregate is empty), `"no list"` (only
-    lists and structs read the option), `"nonzero divisor"` (every divisor is
-    a nonzero constant, so no division is by zero) or `"unreached: issue (assumed,
-    checked on the data)"` (the plan raises nowhere there on data that passes
-    the assumed checks, `Verdict.PROVED_WITH_CHECKS`)."""
+    lists and structs read the option), `"nonzero divisor"` (every division
+    where the profile allows more has a nonzero constant as its divisor) or
+    `"unreached: issue (assumed, checked on the data)"` (the plan raises
+    nowhere there on data that passes the assumed checks,
+    `Verdict.PROVED_WITH_CHECKS`)."""
     open: tuple[str, ...]
     """The options where the profile allows more and no reason applies: each
     leaves the postconditions it can reach unproved under the profile."""
