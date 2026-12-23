@@ -1890,10 +1890,14 @@ class IncrementalView:
         """Whether `state` differs from the view's recomputation on `new_tables`,
         over the buckets the view maintains (`_kept`): a sink keeps the final
         buckets the state drops, whose rows the source may have expired."""
-        want = self._kept(self._finished_on(new_tables).cast(self.schema))
-        return bool(
-            arrow_of(self._merge(weighted(want, 1), self.store.negated(self._kept(state)))).num_rows
-        )
+        return bool(self._difference(self._finished_on(new_tables), state).num_rows)
+
+    def _difference(self, want: pa.Table, state: State) -> pa.Table:
+        """The rows by which `state` differs from the view's rows `want`, over
+        the buckets the view maintains: weight 1 for a row only `want` has, -1
+        for one only `state` has."""
+        given = weighted(self._kept(want.rename_columns(self.schema.names).cast(self.schema)), 1)
+        return arrow_of(self._merge(given, self.store.negated(self._kept(state))))
 
     def _missing(self, stored: pa.Table) -> pa.Table | None:
         """The rows of `stored`, each with its copies, that the view's state
@@ -1954,21 +1958,16 @@ class IncrementalView:
 
     def _unlike(self) -> pa.Table | None:
         """The rows by which the stored state differs from the view on the
-        tables as they were restored: weight 1 for a row only the view gives,
-        -1 for one only the sink has. Compared once, before the first batch
-        that changes the view: later batches only add to it, so a key that
-        agreed stays right and one that differed stays unknown (ruling 533,
-        R7). None where nothing is compared (`_lost_at`)."""
+        tables as they were restored (`_difference`). Compared once, before the
+        first batch that changes the view: later batches only add to it, so a
+        key that agreed stays right and one that differed stays unknown (ruling
+        533, R7). None where nothing is compared (`_lost_at`)."""
         if self._lost_from is None:
             return None
         if self._differing is None:
-            if self.linear is not None and self.groups is not None:
-                want = self._finished_from(self.groups)
-            else:
-                want = self._result_on({})
-            want = self._kept(want.rename_columns(self.schema.names).cast(self.schema))
-            rest = self._merge(weighted(want, 1), self.store.negated(self._kept(self.state)))
-            self._differing = arrow_of(rest)
+            by_group = self.linear is not None and self.groups is not None
+            want = self._finished_from(self.groups) if by_group else self._result_on({})
+            self._differing = self._difference(want, self.state)
         return self._differing if self._differing.num_rows else None
 
     def _refuse_lost(
@@ -1977,19 +1976,23 @@ class IncrementalView:
         keys: pa.Table | None = None,
         *,
         times: tuple[str, Any, Any] | None = None,
+        only_given: bool = False,
     ) -> None:
-        """Refuse a change that replaces stored rows which the view didn't
-        give before it: a source no longer returns the rows they came from,
-        and what is left would be written over them (#5369, ruling 533). The
-        change replaces the rows whose `columns` equal a row of `keys`, all
-        without them, and of those only the ones whose `times` column lies
-        between two values."""
+        """Refuse a change that is computed from rows of which the view no
+        longer gives the stored result: a source no longer returns what they
+        came from, and what is left would be written over them (#5369, ruling
+        533). The change touches the rows whose `columns` equal a row of
+        `keys`, all without them, and of those only the ones whose `times`
+        column lies between two values. With `only_given`, a row that is
+        stored and no longer given refuses nothing."""
         rows = self._unlike()
         if rows is None:
             return
+        if only_given:
+            rows = positive(rows)
         if keys is not None:
             assert columns is not None
-            rows = arrow_of(self.store.with_keys(rows, columns, keys))
+            rows = by_keys(rows, columns, keys)
         if times is not None:
             column, lo, hi = times
             c = rows.column(column)
@@ -2544,6 +2547,7 @@ class IncrementalView:
             return self._diff(self._finished_on(new_tables)), 0, "diff"
         names = (self.name + "$in", self.name + "$keys", self.name + "$range")
         keys = None
+        span: list[Any] = []
         olo = ohi = None
         frame: pa.Table | None = None
         if fr is not None:
@@ -2563,7 +2567,9 @@ class IncrementalView:
                 put_table(con, names[0], rows)
                 keys = _run(con, spec.keys, self.engine, rows=self.lens_rows)
                 put_table(con, names[1], keys)
-            near = None if fr is None else (fr.column, olo, ohi)
+            # The stored rows that the changed rows' frames read, and those
+            # that are written: `span` covers both.
+            near = None if fr is None else (fr.column, span[0], span[1])
             self._refuse_lost(spec.columns, keys, times=near)
             if fr is not None:
                 assert frame is not None
@@ -2732,7 +2738,15 @@ class IncrementalView:
             # expiry deletes only their rows (`Retention.expiry_sound`).
             contrib = self._kept_groups(contrib)
             keys = contrib.select(spec.keys)
-            self._refuse_lost(spec.columns, keys)
+            if spec.what == "distinct":
+                # Inserting a value that is stored leaves the sink as it is,
+                # and right, so only a delete of it is refused.
+                weight = contrib.column(_linear.COUNT)
+                gone = contrib.filter(_call("less", weight, pa.scalar(0))).select(spec.keys)
+                self._refuse_lost(spec.columns, gone)
+                self._refuse_lost(spec.columns, keys, only_given=True)
+            else:
+                self._refuse_lost(spec.columns, keys)
             before = self._groups_of(full, keys)
             put_table(con, tables["old"], before)
             put_table(con, tables["contrib"], contrib)

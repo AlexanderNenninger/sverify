@@ -219,7 +219,7 @@ Either way, a restarted job computes the node again from its sources: the sink's
 
 ### Sources whose old rows are purged
 
-A query over a table whose owner deletes old rows no longer returns every row that the sink was computed from. An aggregate, a `DISTINCT`, a window or a join over it is right after a restart only where each group, partition or key that can still change keeps all its rows in the source. Rows that nothing changes any more stay in the sink as they are, so daily totals over a query of the last 30 days go on at each start.
+A query over a table whose owner deletes old rows no longer returns every row that the sink was computed from. An aggregate, a window or a join over it is right after a restart only where each group, partition or key that can still change keeps all its rows in the source. A window with a bounded frame needs only the rows in the frames of the new ones. Rows that nothing changes any more stay in the sink as they are, so daily totals over a query of the last 30 days go on at each start.
 
 The first refresh after a restart that brings new rows compares the stored rows with what the view gives on the restored table. If the new rows would replace a stored row that the view no longer gives, the refresh raises `SinkKept` and writes nothing; its `rows` has some of them. Have the source return every row of a group that can still change, or declare [`arrives_within`](how-to-time-buckets.md) on it if only recent time buckets change. A total over all time needs all its rows, so its only other way on is a new sink, computed from what is left.
 

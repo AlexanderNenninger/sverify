@@ -169,15 +169,91 @@ def test_a_group_that_the_purge_makes_visible_is_found(tmp_path: Path) -> None:
     assert held(out) == [(0, 1)]
 
 
-def test_a_distinct_row_is_compared_by_itself(tmp_path: Path) -> None:
+def test_a_distinct_value_that_returns_changes_nothing(tmp_path: Path) -> None:
+    """An insert of a value that is stored leaves the sink right as it is."""
     rows, out = Rows(1, 2, 3, 4), tmp_path / "out"
     query(rows).pipe(kinds).write(DeltaSink(str(out))).refresh()
-    rows.ks[:] = [4, 6]
+    rows.ks[:] = [4, 7]
     query(rows).pipe(kinds).write(DeltaSink(str(out))).refresh()
-    rows.ks.append(7)
+    assert held(out) == [(0,), (1,)]
+
+
+class Edited(Own):
+    """Its owner's edits come as changes: rows added and rows removed."""
+
+    removed: tuple[int, ...] = ()
+
+    def read(self, since: Any) -> Batch | None:
+        new = self.rows.since(since)
+        if since is None or not self.removed:
+            return super().read(since)
+        gone, self.removed = Rows(*self.removed).since(None), ()
+        cursor = max(new["k"].to_pylist(), default=since)
+        return Batch(table=new, deletes=gone, kind="changes", cursor=cursor)
+
+
+def test_a_delete_of_a_distinct_value_that_was_purged_is_refused(tmp_path: Path) -> None:
+    rows, out = Rows(1, 2, 3, 4), tmp_path / "out"
+    Edited(rows).pipe(kinds).write(DeltaSink(str(out))).refresh()
+    rows.purge(1, 3)
+    rows.ks.append(5)
+    source = Edited(rows)
+    node = source.pipe(kinds).write(DeltaSink(str(out)))
+    node.refresh()  # the value returns
+    rows.purge(5)
+    source.removed = (5,)
+    with pytest.raises(SinkKept):
+        node.refresh()
+    assert held(out) == [(0,), (1,)]
+
+
+def test_a_distinct_value_the_sink_lacks_is_refused(tmp_path: Path) -> None:
+    """A row that arrived below the cursor: the sink would go on without it."""
+    rows, out = Rows(2, 4), tmp_path / "out"
+    query(rows).pipe(kinds).write(DeltaSink(str(out))).refresh()
+    rows.ks[:] = [1, 2, 4, 5]
     with pytest.raises(SinkKept):
         query(rows).pipe(kinds).write(DeltaSink(str(out))).refresh()
-    assert held(out) == [(0,), (1,)]
+
+
+def test_a_total_that_comes_out_as_the_stored_one_is_refused(tmp_path: Path) -> None:
+    """2 + 4 is stored; both are purged and 6 arrives, where 12 is right."""
+    rows, out = Rows(2, 4), tmp_path / "out"
+
+    def total(e: Any) -> Any:
+        return e.group_by("par").aggregate(s=e.k.sum())
+
+    query(rows).pipe(total).write(DeltaSink(str(out))).refresh()
+    rows.ks[:] = [6]
+    with pytest.raises(SinkKept):
+        query(rows).pipe(total).write(DeltaSink(str(out))).refresh()
+    assert held(out) == [(0, 6)]
+
+
+def near(e: Any) -> Any:
+    hours = (-ibis.interval(hours=4), ibis.interval(hours=0))
+    w = ibis.window(group_by=e.par, order_by=e.ts, range=hours)
+    return e.mutate(s=e.k.sum().over(w)).select("k", "par", "ts", "s")
+
+
+def test_a_bounded_frame_reaches_only_the_rows_it_reads(tmp_path: Path) -> None:
+    """Row 22 reads the rows from 18 on, and a running total every one."""
+    rows, out, runs = Rows(*range(0, 22, 2)), tmp_path / "out", tmp_path / "runs"
+    query(rows).pipe(near).write(DeltaSink(str(out))).refresh()
+    query(rows).pipe(running).write(DeltaSink(str(runs))).refresh()
+    rows.purge(0, 2, 4, 6, 8)
+    rows.ks.append(22)
+    query(rows).pipe(near).write(DeltaSink(str(out))).refresh()
+    before = held(out)
+    assert [(r[0], r[3]) for r in before][-2:] == [(20, 54), (22, 60)]
+    assert before[0][0] == 0
+    with pytest.raises(SinkKept):
+        query(rows).pipe(running).write(DeltaSink(str(runs))).refresh()
+    rows.purge(10, 12, 14, 16, 18, 20)
+    rows.ks.append(24)  # reads 20, which is gone
+    with pytest.raises(SinkKept):
+        query(rows).pipe(near).write(DeltaSink(str(out))).refresh()
+    assert held(out) == before
 
 
 def test_an_average_can_hide_the_purge(tmp_path: Path) -> None:
@@ -216,6 +292,26 @@ def test_a_join_is_compared_by_its_key(tmp_path: Path, how: Any) -> None:
     with pytest.raises(SinkKept):
         start().refresh()
     assert held(out) == before
+
+
+def test_a_join_without_its_key_goes_on_and_says_so(tmp_path: Path) -> None:
+    facts, out = str(tmp_path / "facts"), tmp_path / "out"
+    write_deltalake(
+        facts,
+        pa.table({"par": pa.array([0, 1], pa.int64()), "id": pa.array([10, 11], pa.int64())}),
+        configuration={"delta.enableChangeDataFeed": "true"},
+    )
+    rows = Rows(1, 2)
+
+    @sv.transform()
+    def joined(facts: Any, events: Any) -> Any:
+        return facts.join(events, facts.par == events.par).select("id", "k")
+
+    joined(DeltaSource(facts), query(rows)).write(DeltaSink(str(out))).refresh()
+    rows.ks[:] = [2, 4]
+    report = joined(DeltaSource(facts), query(rows)).write(DeltaSink(str(out))).refresh()
+    assert "the view doesn't output the join's key" in str(report.nodes[0].started)
+    assert held(out) == [(10, 2), (10, 4), (11, 1)]
 
 
 def test_a_row_of_its_own_is_not_compared(tmp_path: Path) -> None:
