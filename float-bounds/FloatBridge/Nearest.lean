@@ -168,7 +168,9 @@ theorem model_nearest : model.Nearest where
     rwa [Nat.cast_natAbs, Nat.cast_natAbs, Int.cast_abs, Int.cast_abs, Int.cast_sub,
       Int.cast_sub] at this
 
-/-- **The size of a mean, of the core's own doubles** (`StdModel.FitSum.mean_size`). -/
+/-- **The size of a mean under the core's rounding** (`StdModel.FitSum.mean_size`), where every
+exact partial sum is at most `maxFinite`. In the half unit above, the core's addition gives
+`maxFinite` and `model.fl` keeps the exact sum, so this says nothing of such a run of the core. -/
 theorem mean_size {B : ℝ} (hB : 0 ≤ B) {xs : List ℝ} {s : ℝ} (h : model.FitSum xs s)
     (hne : xs ≠ []) (hx : ∀ x ∈ xs, |x| ≤ B) (hl : xs.length ≤ 2 ^ 64)
     (hf : model.Fits (s / model.fl xs.length)) :
@@ -176,3 +178,14 @@ theorem mean_size {B : ℝ} (hB : 0 ≤ B) {xs : List ℝ} {s : ℝ} (h : model.
   h.mean_size model_grid model_nearest hB hne hx hl hf
 
 end FloatBridge
+
+/-! The main theorems on the size of a mean and on the core's rounding rest on Lean's three
+standard axioms alone. -/
+open Lean in
+run_cmd do
+  for thm in [``FloatBounds.StdModel.FitSum.size, ``FloatBounds.StdModel.FitSum.mean_size,
+      ``FloatBridge.model_nearest, ``FloatBridge.model_grid, ``FloatBridge.model_mono,
+      ``FloatBridge.model_exactInts, ``FloatBridge.mean_size] do
+    for ax in ← collectAxioms thm do
+      unless [``propext, ``Classical.choice, ``Quot.sound].contains ax do
+        throwError "{thm} rests on the axiom {ax}"
