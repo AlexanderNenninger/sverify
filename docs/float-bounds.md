@@ -691,8 +691,15 @@ divides before it multiplies, `m = m_l + (Δ/n) · n_r`. Where `Δ/n` is subnorm
 and `STDDEV_*` are within DuckDB's bounds (`core_var_spark`, `epsilon_var_spark`,
 `epsilon_stddev_spark`), and its `agg.var` row cites `core_var_spark`.
 
-Spark's `COVAR_*` and `CORR` are tested, not proved
-([#5240](https://github.com/AlexanderNenninger/sverify/issues/5240)).
+Spark's `COVAR_*` merges the same way
+([`SparkCov.lean`](../float-bounds/FloatBounds/SparkCov.lean)), but there the lost part of `x̄`
+meets the spread of `y`, which may be of any size. So `covTol` doesn't hold over every tree of
+merges. By the formula, `x`s a few subnormal steps apart leave it from about 1,000 pairs on when the
+tree is nested to the right. Spark folds the partial states of a stage one after the other, and
+merges nest only where a partial state is a stage's result. The theorems `core_cov_spark`,
+`core_corr_spark` and `epsilon_cov_spark` hold for merges nested at most 59 deep, with DuckDB's
+bounds. Spark nests at most 7
+([`spark-stat-merge-depth`](../engines/spark/facts/spark-stat-merge-depth.json)).
 
 Polars computes the same state with other kernels
 ([`SchubertGertz.lean`](../float-bounds/FloatBounds/SchubertGertz.lean)):

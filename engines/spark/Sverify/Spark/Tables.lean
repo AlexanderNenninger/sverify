@@ -261,12 +261,14 @@ def Profile.spark.obs : ObsTable := [
   -- the plan's bound of each other (ruling 291).
   (none, "window_sum_algo", ({ ObsRow.approxWithin "plan" ["spark-window-agg"] with
     rerun := some { floats := .within "plan" } }).tracking 2544),
-  -- Spark's `COVAR_*` and `CORR` are tested, not proved (rulings 522 and 523, #5240): the merge of
-  -- partitions, `ck.l + ck.r + dx * dyN * n1 * n2`, is not `StdModel.chan`, and over a deep enough
-  -- tree of merges `COVAR_*` leaves its tolerance, so its theorem needs how deep Spark nests them.
-  (none, "stat_algo", ({ ObsRow.approxWithin "plan" ["spark-var-stddev", "spark-covar", "spark-covar-zero-sign", "spark-corr"] with
-    evidence := (Evidence.ofIds ["spark-var-stddev", "spark-covar", "spark-covar-zero-sign", "spark-corr"]).tracking 5240,
-    rerun := some { floats := .within "plan" } })),
+  -- This row holds for `COVAR_*` and `CORR` (`agg.stat`): `float-bounds` proves them for Spark's
+  -- own merge (`core_cov_spark`, `core_corr_spark`, #5240), nested at most 59 deep. Over any tree
+  -- `COVAR_*`'s tolerance would be wrong, and Spark nests at most 7 (spark-stat-merge-depth,
+  -- ruling 523).
+  (none, "stat_algo", ({ ObsRow.approxWithin "plan" ["spark-covar", "spark-covar-zero-sign", "spark-corr", "spark-stat-merge-depth"] with
+    rerun := some { floats := .within "plan" },
+    note := "Welford's update and Spark's merge of partitions, `ck.l + ck.r + dx * dyN * n1 * n2`. The theorem covers merges nested at most 59 deep, and Spark nests them at most 7 deep (spark-stat-merge-depth)." }).proved
+    "FloatBounds.StdModel.core_cov_spark"),
   -- `var_pop` and `stddev_pop` of one NaN are NaN (spark-var-pop-one-nan): Spark's
   -- variance needs no NaN guard, where DuckDB's does (DD-3). The SQL writer reads
   -- this row (`Dialect.var_nan`): without a shim, it writes Spark's own `VAR_*`.

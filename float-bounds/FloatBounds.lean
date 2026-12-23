@@ -31,3 +31,4 @@ public import FloatBounds.SchubertGertz
 public import FloatBounds.CovSG
 public import FloatBounds.CorrSG
 public import FloatBounds.SparkStats
+public import FloatBounds.SparkCov
