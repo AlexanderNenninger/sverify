@@ -954,7 +954,7 @@ def test_a_node_with_final_buckets_resumes_after_another_of_its_source(tmp_path,
     kept = _sink_state(str(tmp_path / "rollup"))
     with pytest.raises(ValueError, match="have their rows. Write the node to a new sink") as e:
         job().refresh()
-    assert "Bring back" not in str(e.value)
+    assert "bring back" not in str(e.value)
     assert _sink_state(str(tmp_path / "rollup")) == kept
 
 
