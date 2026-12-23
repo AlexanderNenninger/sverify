@@ -775,6 +775,51 @@ def distinct_rel(input: Json, width: int) -> Json:
     }
 
 
+def numbered_rel(input: Json, width: int) -> Json:
+    """`input` with a column numbering its equal rows 1, 2, …:
+    `ROW_NUMBER() OVER (PARTITION BY` every column`)`. Equal rows are the
+    same, so which gets which number does not matter."""
+    return _row_number(input, list(range(width)), [])
+
+
+def _row_number(input: Json, partitions: list[int], sorts: list[Json]) -> Json:
+    function = {
+        "functionReference": anchor("row_number"),
+        "partitions": [field_ref(i) for i in partitions],
+        "sorts": sorts,
+        "arguments": [],
+        "lowerBound": {"unbounded": {}},
+        "upperBound": {"unbounded": {}},
+        "boundsType": "BOUNDS_TYPE_ROWS",
+    }
+    return {"project": {"input": input, "expressions": [{"windowFunction": function}]}}
+
+
+def asof_rel(
+    left: Json, n: int, right: Json, m: int, on: Json, time: Json, *, latest: bool, outer: bool
+) -> Json:
+    """`left ASOF [LEFT] JOIN right ON on` (#805): each of `left`'s rows with
+    the one row of `right` that `on` allows whose `time` is the greatest
+    (`latest`), or the least. Written as `sverify.asof_join` writes it: the
+    left rows numbered (equal rows apart), the inner (`outer`: left) join on
+    `on`, ranked by `ROW_NUMBER` per left row, and the first kept. `on` and
+    `time` (a value of `right`) read the `n` columns of `left`, their number
+    at `n` and the `m` columns of `right` from `n + 1`; the output has the
+    columns of `left`, then those of `right`."""
+    kind = "JOIN_TYPE_LEFT" if outer else "JOIN_TYPE_INNER"
+    out: Json = {
+        "join": {"left": numbered_rel(left, n), "right": right, "expression": on, "type": kind}
+    }
+    width = n + 1 + m
+    # `time` as a column, which the ranking sorts by.
+    out = {"project": {"input": out, "expressions": [time]}}
+    direction = f"SORT_DIRECTION_{'DESC' if latest else 'ASC'}_NULLS_LAST"
+    out = _row_number(out, list(range(n + 1)), [{"expr": field_ref(width), "direction": direction}])
+    first = call("equal", [field_ref(width + 1), literal(1, dt.int64)])
+    out = {"filter": {"input": out, "condition": first}}
+    return emit_rel(out, [*range(n), *range(n + 1, width)])
+
+
 def read_rel(name: str, schema: Any) -> Json:
     """A read of the named table `name`, of the Ibis schema `schema`."""
     types = []
