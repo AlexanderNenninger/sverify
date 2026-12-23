@@ -404,12 +404,15 @@ theorem contract_sound_profile_assumed {S : String → List AVal}
 theorem keys_sound_profile_assumed {Kc : TableCond} (hKc : Kc.Hold cat)
     {T' : WindowKeys} (hT' : T'.SoundAll cat) {tk : String → List Kind} (hk : cat.HasKinds tk)
     {u : ProfileTable} {r : Rel} (hwf : r.WF cat) (hsm : r.SmallAll cat) (hc : r.closedB = true)
+    {caps : String → Option Nat} (hcaps : ∀ t n, caps t = some n → (cat t).rows.length ≤ n)
     (hok : r.AssumedHold cat)
     (hb : (r.untransferred u).all (fun o => ((r.absorbers cat A F T' tk (r.untransferred u)).basisAssumed
       (r.assumedAbsorbs cat A F T' K (r.untransferred u)) o).isSome) = true)
-    {out : Relation} (h : r.AllowedP u cat out) : ∀ k ∈ r.keys cat A F Kc, KeyOn k out :=
-  fun k hkey => Rel.keys_sound_all hcat hA hF hKc hwf k hkey
-    (Rel.allowed_orderAllowed hc (Rel.allowed_of_basisAssumed hcat hA hF hK hT' hk hwf hsm hok hb h))
+    {out : Relation} (h : r.AllowedP u cat out) :
+    ∀ k ∈ (r.capReads caps).keys cat A F Kc, KeyOn k out :=
+  fun k hkey => Rel.keys_sound_all hcat hA hF hKc (Rel.capReads_wf hwf) k hkey
+    (Rel.orderAllowed_capReads hcaps (Rel.allowed_orderAllowed hc
+      (Rel.allowed_of_basisAssumed hcat hA hF hK hT' hk hwf hsm hok hb h)))
 
 end
 

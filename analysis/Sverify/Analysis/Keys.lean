@@ -211,11 +211,42 @@ theorem Expr.linTerm_int {e : Expr} {j : Nat} {c y : Int} {row : Row}
   rcases Expr.linTerm_spec h with ⟨rfl, rfl⟩ | rfl | rfl | rfl <;>
     simp_all [Expr.eval, BinFn.apply, List.getD_eq_getElem?_getD] <;> omega
 
-/-- Computed columns `$i + c` of a non-NULL integer column `i`: injective in
-`i`, so they can stand in for it in a key (`ROW_NUMBER() - 1`, say). -/
+/-- `e` without its casts between integer types, where they keep the value on
+every row `env` describes (#5299): `UnFn.wrap` is the value itself, and
+`UnFn.narrow` is where the value fits its bits, NULL past them. -/
+def Expr.uncast (env : List AVal) : Expr → Expr
+  | .un (.wrap _) e => e.uncast env
+  | .un (.narrow b) e =>
+    if (e.abs env).intOnly && (e.abs env).within (-2 ^ (b - 1)) (2 ^ (b - 1) - 1) then e.uncast env
+    else .un (.narrow b) e
+  | .bin .add a b => .bin .add (a.uncast env) (b.uncast env)
+  | .bin .sub a b => .bin .sub (a.uncast env) (b.uncast env)
+  | e => e
+
+theorem Expr.uncast_eval {env : List AVal} {row : Row} (h : EnvMem env row) (e : Expr) :
+    (e.uncast env).eval row = e.eval row := by
+  fun_induction Expr.uncast env e
+  case case1 n e ih => simp [Expr.eval, UnFn.apply, ih]
+  case case2 b e hfit ih =>
+    simp only [Bool.and_eq_true] at hfit
+    have hm := Expr.abs_sound h e
+    obtain ⟨y, hy⟩ := AVal.intOnly_mem hfit.1 hm
+    rw [hy] at hm
+    have hb := AVal.within_mem hfit.2 hm
+    rw [ih]
+    simp [Expr.eval, hy, UnFn.apply, fitsBits, hb]
+  case case3 => rfl
+  case case4 a b iha ihb => simp only [Expr.eval, iha, ihb]
+  case case5 a b iha ihb => simp only [Expr.eval, iha, ihb]
+  case case6 => rfl
+
+/-- Computed columns `$i + c` of a non-NULL integer column `i`, under casts that
+keep the value: injective in `i`, so they can stand in for it in a key
+(`ROW_NUMBER() - 1`, or Spark's `CAST(ROW_NUMBER() … AS INT)`, say). -/
 def linCols (n : Nat) (es : List Expr) (env : List AVal) (i : Nat) : List Nat :=
   if (env.getD i AVal.top).intOnly then
-    ((List.range es.length).filter fun q => ((es[q]?).bind Expr.linTerm).map (·.1) == some i).map (n + ·)
+    ((List.range es.length).filter fun q =>
+      ((es[q]?).bind fun e => (e.uncast env).linTerm).map (·.1) == some i).map (n + ·)
   else []
 
 theorem linCols_inj {n : Nat} {es : List Expr} {env : List AVal} {x₁ x₂ : Row} {i p : Nat}
@@ -231,14 +262,15 @@ theorem linCols_inj {n : Nat} {es : List Expr} {env : List AVal} {x₁ x₂ : Ro
     obtain ⟨q, ⟨hq, hlin⟩, rfl⟩ := hp
     have hq' : es[q]? = some es[q] := List.getElem?_eq_getElem hq
     rw [hq'] at hlin
-    obtain ⟨c, hl⟩ : ∃ c, es[q].linTerm = some (i, c) := by simpa using hlin
+    obtain ⟨c, hl⟩ : ∃ c, (es[q].uncast env).linTerm = some (i, c) := by simpa using hlin
     obtain ⟨y₁, hy₁⟩ := AVal.intOnly_mem hint (hm₁ i)
     obtain ⟨y₂, hy₂⟩ := AVal.intOnly_mem hint (hm₂ i)
     have e₁ : (x₁ ++ es.map (·.eval x₁)).getD (n + q) .null = es[q].eval x₁ := by
       rw [← h₁, getD_append_right']; simp [List.getD_eq_getElem?_getD, List.getElem?_map, hq']
     have e₂ : (x₂ ++ es.map (·.eval x₂)).getD (n + q) .null = es[q].eval x₂ := by
       rw [← h₂, getD_append_right']; simp [List.getD_eq_getElem?_getD, List.getElem?_map, hq']
-    rw [e₁, e₂, Expr.linTerm_int hl hy₁, Expr.linTerm_int hl hy₂] at he
+    rw [e₁, e₂, ← Expr.uncast_eval hm₁, ← Expr.uncast_eval hm₂, Expr.linTerm_int hl hy₁,
+      Expr.linTerm_int hl hy₂] at he
     rw [hy₁, hy₂]
     simp only [Value.canonV, Value.int.injEq] at he ⊢
     omega
@@ -603,11 +635,11 @@ theorem RangeOn.append {c : RangeCond} {rows : Relation} (h : RangeOn c rows) {f
     exact hxy (by rwa [kk x hx, kk y hy] at hk)
 
 /-- The range conditions of a plan's output, as far as they are derived: a
-table's own, kept by a filter, a sort and a projection (which keeps its
+table's own, kept by a filter, a fetch, a sort and a projection (which keeps its
 input's columns in place), and by an `Emit` that keeps their columns. -/
 def Rel.ranges (cat : Catalog) (K : TableCond) : Rel → List RangeCond
   | .read t => K.ranges t
-  | .filter r _ | .orderBy r _ => r.ranges cat K
+  | .filter r _ | .orderBy r _ | .fetch r _ _ => r.ranges cat K
   | .project r _ =>
       (r.ranges cat K).filter fun c => (c.lo :: c.hi :: c.part).all (· < r.arity cat)
   | .emit r m => (r.ranges cat K).filterMap (RangeCond.emit m)
@@ -1209,6 +1241,11 @@ theorem Rel.ranges_sound_allowed {cat : Catalog} (hcat : cat.WF) {K : TableCond}
       (Rel.ranges_sound_allowed hcat hK hwf.1 c hc hi).sublist List.filter_sublist
   | .orderBy r _, hwf, c, hc, _, ⟨i, hi, h, _⟩ =>
       (Rel.ranges_sound_allowed hcat hK hwf.1 c hc hi).perm h
+  | .fetch r _ cnt, hwf, c, hc, _, ⟨i, hi, rfl⟩ => by
+      have := Rel.ranges_sound_allowed hcat hK (r := r) hwf c hc hi
+      cases cnt with
+      | none => exact this.sublist (List.drop_sublist _ _)
+      | some _ => exact this.sublist ((List.take_sublist _ _).trans (List.drop_sublist _ _))
   | .project r es, hwf, c, hc, _, ⟨i, hi, rfl⟩ => by
       simp only [Rel.ranges, List.mem_filter, List.all_eq_true, decide_eq_true_eq] at hc
       obtain ⟨hc, hr⟩ := hc
@@ -1220,7 +1257,7 @@ theorem Rel.ranges_sound_allowed {cat : Catalog} (hcat : cat.WF) {K : TableCond}
       obtain ⟨c₀, hc₀, he⟩ := hc
       exact (Rel.ranges_sound_allowed hcat hK hwf.1 c₀ hc₀ hi).emit he
   | .values .., _, c, hc, _, _ | .cross .., _, c, hc, _, _ | .join .., _, c, hc, _, _
-  | .fetch .., _, c, hc, _, _ | .unionAll .., _, c, hc, _, _ | .window .., _, c, hc, _, _
+  | .unionAll .., _, c, hc, _, _ | .window .., _, c, hc, _, _
   | .semi .., _, c, hc, _, _ | .distinct .., _, c, hc, _, _ | .aggregate .., _, c, hc, _, _
   | .unnest .., _, c, hc, _, _ => by simp [Rel.ranges] at hc
 

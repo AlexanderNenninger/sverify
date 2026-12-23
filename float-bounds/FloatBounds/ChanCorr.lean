@@ -278,7 +278,9 @@ set_option maxHeartbeats 4000000 in
 algorithm): a covariance state `P` and variance states `Pv`, `Pw` over the
 pairs' two sides, `COVAR_POP / (STDDEV_POP_x · STDDEV_POP_y)`, is at most
 `1 + 3 corrErr / L + 8u` in magnitude, under the hypotheses of `core_corr_k`. -/
-theorem StdModel.core_corr_chan (P : Plan) (Pv Pw : VPlan) (hne : P.pairs ≠ [])
+theorem StdModel.core_corr_chan {P : Plan} {s : WState} (hc : M.Computes P s) {Pv Pw : VPlan}
+    {vx vy : ℕ × ℝ × ℝ} (hcx : M.VComputes Pv vx) (hcy : M.VComputes Pw vy)
+    (hne : P.pairs ≠ [])
     (hN : P.pairs.length ≤ 2 ^ 32) (hB : Bounded (2 ^ 398) P.pairs)
     (hrep : ∀ p ∈ P.pairs, M.fl p.1 = p.1 ∧ M.fl p.2 = p.2)
     (hv : Pv.vals = P.pairs.map Prod.fst) (hw : Pw.vals = P.pairs.map Prod.snd)
@@ -293,9 +295,9 @@ theorem StdModel.core_corr_chan (P : Plan) (Pv Pw : VPlan) (hne : P.pairs ≠ []
     (hLt : (2 : ℝ)⁻¹ ^ 500 ≤ L)
     (hSx : L ≤ comoment (P.pairs.map fun p => (p.1, p.1)))
     (hSy : L ≤ comoment (P.pairs.map fun p => (p.2, p.2))) :
-    |M.fl (M.fl ((M.run P).c / P.pairs.length) /
-        M.fl (M.fl √(M.fl ((M.vEval Pv).2.2 / P.pairs.length))
-          * M.fl √(M.fl ((M.vEval Pw).2.2 / P.pairs.length))))|
+    |M.fl (M.fl (s.c / P.pairs.length) /
+        M.fl (M.fl √(M.fl (vx.2.2 / P.pairs.length))
+          * M.fl √(M.fl (vy.2.2 / P.pairs.length))))|
       ≤ 1 + 3 * corrErr P.pairs.length R ((P.pairs.map fun p => (|p.1| + tiny) ^ 2).sum
         + (P.pairs.map fun p => (|p.2| + tiny) ^ 2).sum) / L + 8 * u := by
   obtain ⟨hu, hu', ht, -, -⟩ := fpFacts
@@ -313,75 +315,29 @@ theorem StdModel.core_corr_chan (P : Plan) (Pv Pw : VPlan) (hne : P.pairs ≠ []
   have hQy0 : 0 ≤ Qy := le_trans hSy0 hSyQ
   have hn1 : (1 : ℝ) ≤ n := by exact_mod_cast List.length_pos_iff.mpr hne
   have hnN : (n : ℝ) ≤ 2 ^ 32 := by exact_mod_cast hN
-  have hdx : dupL (ps.map Prod.fst) = ps.map fun p => (p.1, p.1) := by
-    simp [dupL, List.map_map, Function.comp_def]
-  have hdy : dupL (ps.map Prod.snd) = ps.map fun p => (p.2, p.2) := by
-    simp [dupL, List.map_map, Function.comp_def]
   -- the witnesses
-  have r1 : √Qx * √Syy ≤ R := hR _ (by simp) _ (by simp)
-  have r2 : √Qy * √Sxx ≤ R := hR _ (by simp) _ (by simp)
   have rs : √Sxx * √Syy ≤ R := hR _ (by simp) _ (by simp)
-  have rx : √Qx * √Sxx ≤ R := hR _ (by simp) _ (by simp)
-  have ry : √Qy * √Syy ≤ R := hR _ (by simp) _ (by simp)
   have rxx : √Sxx * √Sxx ≤ R := hR _ (by simp) _ (by simp)
   have hSxx : √Sxx * √Sxx = Sxx := Real.mul_self_sqrt hSx0
   have hLR : L ≤ R := by linarith
   have hR0 : 0 ≤ R := le_trans (by positivity) rs
-  have hRQ : √Qx * √Qy ≤ Qx + Qy := by
-    have := Real.mul_self_sqrt hQx0; have := Real.mul_self_sqrt hQy0
-    nlinarith [sq_nonneg (√Qx - √Qy)]
-  have hnu0 : 0 ≤ (n : ℝ) * u := by positivity
-  have hnn : (n : ℝ) ≤ n ^ 2 := by nlinarith
-  have hntiny : 793 * n * u * tiny ≤ 2379 * n ^ 2 * u * tiny := by
-    have : 0 ≤ u * tiny := by positivity
-    nlinarith
   -- the three co-moments, each within `E`
-  have hEc : |(M.run P).c - comoment ps| ≤ E := by
-    have h := M.chanCov_rel P hne hN (fun p h => ⟨le_trans (hB p h).1 (by norm_num),
-      le_trans (hB p h).2 (by norm_num)⟩) hrep
-    rw [hdx, hdy, ← hps, Real.sqrt_mul hQx0, Real.sqrt_mul hQy0, Real.sqrt_mul hSx0,
-      Real.sqrt_mul hQx0] at h
-    refine le_trans h ?_
-    rw [hEdef]; unfold corrErr
-    have a1 : 70 * n * u * (√Qx * √Syy + √Qy * √Sxx) ≤ 140 * n * u * R := by nlinarith
-    have a2 : 11 * n * u * (√Sxx * √Syy) ≤ 11 * n * u * R := by nlinarith
-    have a3 : 3961 * n ^ 2 * u ^ 2 * (√Qx * √Qy) ≤ 11883 * n ^ 2 * u ^ 2 * (Qx + Qy) := by
-      have : 0 ≤ (n : ℝ) ^ 2 * u ^ 2 := by positivity
-      nlinarith
-    have : 0 ≤ (n : ℝ) * u * R := by positivity
-    linarith
-  have hEx : |(M.vEval Pv).2.2 - Sxx| ≤ E := by
-    have hne' : Pv.vals ≠ [] := by rw [hv]; simpa using hne
-    have h := M.chanVar_rel Pv hne' (by rw [hv]; simpa using hN)
-      (fun x h => by rw [hv] at h; obtain ⟨p, hp, rfl⟩ := List.mem_map.mp h
-                     exact le_trans (hB p hp).1 (by norm_num))
-      (fun x h => by rw [hv] at h; obtain ⟨p, hp, rfl⟩ := List.mem_map.mp h; exact (hrep p hp).1)
-    rw [hv, hdx] at h
-    simp only [List.map_map, Function.comp_def, List.length_map] at h
-    rw [Real.sqrt_mul hQx0] at h
-    refine le_trans h ?_
-    rw [hEdef]; unfold corrErr
-    have a1 : 148 * n * u * (√Qx * √Sxx) ≤ 447 * n * u * R := by nlinarith
-    have a2 : 3961 * n ^ 2 * u ^ 2 * Qx ≤ 11883 * n ^ 2 * u ^ 2 * (Qx + Qy) := by
-      have : 0 ≤ (n : ℝ) ^ 2 * u ^ 2 := by positivity
-      nlinarith
-    linarith
-  have hEy : |(M.vEval Pw).2.2 - Syy| ≤ E := by
-    have hne' : Pw.vals ≠ [] := by rw [hw]; simpa using hne
-    have h := M.chanVar_rel Pw hne' (by rw [hw]; simpa using hN)
-      (fun x h => by rw [hw] at h; obtain ⟨p, hp, rfl⟩ := List.mem_map.mp h
-                     exact le_trans (hB p hp).2 (by norm_num))
-      (fun x h => by rw [hw] at h; obtain ⟨p, hp, rfl⟩ := List.mem_map.mp h; exact (hrep p hp).2)
-    rw [hw, hdy] at h
-    simp only [List.map_map, Function.comp_def, List.length_map] at h
-    rw [Real.sqrt_mul hQy0] at h
-    refine le_trans h ?_
-    rw [hEdef]; unfold corrErr
-    have a1 : 148 * n * u * (√Qy * √Syy) ≤ 447 * n * u * R := by nlinarith
-    have a2 : 3961 * n ^ 2 * u ^ 2 * Qy ≤ 11883 * n ^ 2 * u ^ 2 * (Qx + Qy) := by
-      have : 0 ≤ (n : ℝ) ^ 2 * u ^ 2 := by positivity
-      nlinarith
-    linarith
+  have hG : (0 : ℝ) ≤ 2 * n ^ 2 * u * tiny := by positivity
+  have side : ∀ {V : VPlan} {v : ℕ × ℝ × ℝ} {g : ℝ × ℝ → ℝ}, M.VComputes V v →
+      V.vals = ps.map g → (∀ p ∈ ps, |g p| ≤ 2 ^ 398 ∧ M.fl (g p) = g p) →
+      VarNear (ps.map g) v.2.2 := by
+    intro V v g hV hv hg
+    have hm : ∀ x ∈ V.vals, |x| ≤ 2 ^ 398 ∧ M.fl x = x := by
+      intro x hx; rw [hv] at hx; obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hx; exact hg p hp
+    have h := M.chanVar_rel hV (by rw [hv]; simpa using hne) (by rw [hv]; simpa using hN)
+      (fun x hx => le_trans (hm x hx).1 (by norm_num)) fun x hx => (hm x hx).2
+    rw [hv] at h
+    exact .of (G := 0) (by simpa using hG) (by simpa using h)
+  obtain ⟨hEc, hEx, hEy⟩ := corr_errs (k := 70) (by norm_num) hN hB hR
+    (.of (G := 0) hG (by simpa using M.chanCov_rel hc hne hN (fun p h =>
+      ⟨le_trans (hB p h).1 (by norm_num), le_trans (hB p h).2 (by norm_num)⟩) hrep))
+    (side hcx hv fun p hp => ⟨(hB p hp).1, (hrep p hp).1⟩)
+    (side hcy hw fun p hp => ⟨(hB p hp).2, (hrep p hp).2⟩)
   have hEu : 64 * u * L ≤ E := by
     rw [hEdef]; unfold corrErr
     have : 0 ≤ (n : ℝ) ^ 2 * u ^ 2 * (Qx + Qy) := by positivity
@@ -398,19 +354,20 @@ theorem StdModel.core_corr_chan (P : Plan) (Pv Pw : VPlan) (hne : P.pairs ≠ []
 `fl(M₂ / d)` (`core_var_chan`) is within `varTol + u · |S / d|` of any `v`
 within `u` of `S / d`, relatively, which the reference's correctly rounded
 `varOf` is (`FloatCode.ofExactDiv_within`). -/
-theorem StdModel.epsilon_var_cr (hg : M.Grid) (hmo : M.Mono) (p : VPlan) (hne : p.vals ≠ [])
+theorem StdModel.epsilon_var_cr (hg : M.Grid) (hmo : M.Mono) {p : VPlan} {s : ℕ × ℝ × ℝ}
+    (hc : M.VComputes p s) (hne : p.vals ≠ [])
     (hN : p.vals.length ≤ 2 ^ 32) (hB : ∀ x ∈ p.vals, |x| ≤ 2 ^ 398)
     (hx : ∀ x ∈ p.vals, OnGrid x ∧ M.fl x = x) {d : ℕ} (hd1 : 1 ≤ d) (hdn : d ≤ p.vals.length)
     {r : ℝ} (hr : √((p.vals.map fun x => (|x| + tiny) ^ 2).sum) * √(comoment (dupL p.vals)) ≤ r)
     {v : ℝ} (hv : |v - comoment (dupL p.vals) / d| ≤ u * |comoment (dupL p.vals) / d|) :
-    |M.fl ((M.vEval p).2.2 / d) - v|
+    |M.fl (s.2.2 / d) - v|
       ≤ varTol p.vals.length d r (p.vals.map fun x => (|x| + tiny) ^ 2).sum
         + u * |comoment (dupL p.vals) / d| := by
-  have h := (M.core_var_chan hg hmo p hne hN hB hx hd1 hdn hr).2
+  have h := (M.core_var_chan hg hmo hc hne hN hB hx hd1 hdn hr).2
   set e := comoment (dupL p.vals) / d
-  calc |M.fl ((M.vEval p).2.2 / d) - v| = |(M.fl ((M.vEval p).2.2 / d) - e) - (v - e)| := by
+  calc |M.fl (s.2.2 / d) - v| = |(M.fl (s.2.2 / d) - e) - (v - e)| := by
         ring_nf
-    _ ≤ |M.fl ((M.vEval p).2.2 / d) - e| + |v - e| := abs_sub _ _
+    _ ≤ |M.fl (s.2.2 / d) - e| + |v - e| := abs_sub _ _
     _ ≤ _ := by linarith
 
 /-- `√a ≤ √b + √c` where `a ≤ b + c`. -/
@@ -522,23 +479,25 @@ theorem StdModel.stddev_of_var {xs : List ℝ} (hN : xs.length ≤ 2 ^ 32)
 `w` within `u (√V + tiny)` of `√V`, which the reference's square root of the
 exact variance `V = S / d`, rounded once, is; `τ` is `core_var_chan`'s
 `varTol` (`stddev_of_var`). -/
-theorem StdModel.epsilon_stddev_cr (hg : M.Grid) (hmo : M.Mono) (p : VPlan) (hne : p.vals ≠ [])
+theorem StdModel.epsilon_stddev_cr (hg : M.Grid) (hmo : M.Mono) {p : VPlan} {s : ℕ × ℝ × ℝ}
+    (hc : M.VComputes p s) (hne : p.vals ≠ [])
     (hN : p.vals.length ≤ 2 ^ 32) (hB : ∀ x ∈ p.vals, |x| ≤ 2 ^ 398)
     (hx : ∀ x ∈ p.vals, OnGrid x ∧ M.fl x = x) {d : ℕ} (hd1 : 1 ≤ d) (hdn : d ≤ p.vals.length)
     {r : ℝ} (hr : √((p.vals.map fun x => (|x| + tiny) ^ 2).sum) * √(comoment (dupL p.vals)) ≤ r)
     {w : ℝ} (hw : |w - √(comoment (dupL p.vals) / d)| ≤ u * (√(comoment (dupL p.vals) / d) + tiny)) :
-    |M.fl √(M.fl ((M.vEval p).2.2 / d)) - w|
+    |M.fl √(M.fl (s.2.2 / d)) - w|
       ≤ √(varTol p.vals.length d r (p.vals.map fun x => (|x| + tiny) ^ 2).sum)
         + u * (√(comoment (dupL p.vals) / d)
           + √(varTol p.vals.length d r (p.vals.map fun x => (|x| + tiny) ^ 2).sum))
         + 2 * u * tiny + u * √(comoment (dupL p.vals) / d) :=
-  M.stddev_of_var hN hB hd1 (M.core_var_chan hg hmo p hne hN hB hx hd1 hdn hr).1
-    (fun _ h => (M.core_var_chan hg hmo p hne hN hB hx hd1 hdn h).2) hr hw
+  M.stddev_of_var hN hB hd1 (M.core_var_chan hg hmo hc hne hN hB hx hd1 hdn hr).1
+    (fun _ h => (M.core_var_chan hg hmo hc hne hN hB hx hd1 hdn h).2) hr hw
 
 /-- **`"abs"` of a `COVAR_*` against the reference (D30)**: an engine's
 `fl(C / d)` (`core_cov_chan`) is within `covTol + u · |C / d|` of any `v`
 within `u` of `C / d`, relatively, which the reference's `covOf` is. -/
-theorem StdModel.epsilon_cov_cr (P : Plan) (hne : P.pairs ≠ []) (hN : P.pairs.length ≤ 2 ^ 32)
+theorem StdModel.epsilon_cov_cr {P : Plan} {s : WState} (hc : M.Computes P s) (hne : P.pairs ≠ [])
+    (hN : P.pairs.length ≤ 2 ^ 32)
     (hB : Bounded (2 ^ 398) P.pairs) (hrep : ∀ p ∈ P.pairs, M.fl p.1 = p.1 ∧ M.fl p.2 = p.2)
     {d : ℕ} (hd1 : 1 ≤ d) (hdn : d ≤ P.pairs.length) {r1 r2 rs rq : ℝ}
     (h1 : √((P.pairs.map fun p => (|p.1| + tiny) ^ 2).sum)
@@ -550,12 +509,12 @@ theorem StdModel.epsilon_cov_cr (P : Plan) (hne : P.pairs ≠ []) (hN : P.pairs.
     (hq : √((P.pairs.map fun p => (|p.1| + tiny) ^ 2).sum)
       * √((P.pairs.map fun p => (|p.2| + tiny) ^ 2).sum) ≤ rq)
     {v : ℝ} (hv : |v - comoment P.pairs / d| ≤ u * |comoment P.pairs / d|) :
-    |M.fl ((M.run P).c / d) - v|
+    |M.fl (s.c / d) - v|
       ≤ covTol P.pairs.length d r1 r2 rs rq + u * |comoment P.pairs / d| := by
-  have h := M.core_cov_chan P hne hN hB hrep hd1 hdn h1 h2 hs hq
+  have h := M.core_cov_chan hc hne hN hB hrep hd1 hdn h1 h2 hs hq
   set e := comoment P.pairs / d
-  calc |M.fl ((M.run P).c / d) - v| = |(M.fl ((M.run P).c / d) - e) - (v - e)| := by ring_nf
-    _ ≤ |M.fl ((M.run P).c / d) - e| + |v - e| := abs_sub _ _
+  calc |M.fl (s.c / d) - v| = |(M.fl (s.c / d) - e) - (v - e)| := by ring_nf
+    _ ≤ |M.fl (s.c / d) - e| + |v - e| := abs_sub _ _
     _ ≤ _ := by linarith
 
 end FloatBounds
@@ -563,7 +522,7 @@ end FloatBounds
 end
 
 /-! The `stat_algo` theorems the core's DuckDB row names (`floatBoundsTheorems`
-in `SubstraitLean/EngineTables.lean`) are these. -/
+in `engines/Sverify/Engines/Tables.lean`) are these. -/
 open Lean in
 run_cmd do
   for thm in ["FloatBounds.StdModel.core_var_chan", "FloatBounds.StdModel.core_cov_chan",

@@ -277,7 +277,7 @@ inductive StdModel.PRRun (M : StdModel) : List (ℝ × ℝ) → PState → Prop
 
 /-- One value's Welford state is `(1, x, 0)`. -/
 theorem StdModel.wState_one {x : ℝ} (hx : M.fl x = x) : M.wState [x] = (1, x, 0) := by
-  simp [StdModel.wState, StdModel.wStep, hx, M.zero]
+  simp [StdModel.wState, StdModel.wStep, StdModel.wStepBy, hx, M.zero]
 
 /-- **A `PearsonState` is the variance's on each side and the covariance's**:
 for values that are doubles, its sides are states of `PRun` and its
@@ -359,73 +359,27 @@ theorem StdModel.core_corr_polars {ps : List (ℝ × ℝ)} {s : PState} (h : M.P
   have hQy0 : 0 ≤ Qy := le_trans hSy0 hSyQ
   have hn1 : (1 : ℝ) ≤ n := by exact_mod_cast List.length_pos_iff.mpr hne
   have hnN : (n : ℝ) ≤ 2 ^ 32 := by exact_mod_cast hN
-  have hdx : dupL (ps.map Prod.fst) = ps.map fun p => (p.1, p.1) := by
-    simp [dupL, List.map_map, Function.comp_def]
-  have hdy : dupL (ps.map Prod.snd) = ps.map fun p => (p.2, p.2) := by
-    simp [dupL, List.map_map, Function.comp_def]
   -- the witnesses
-  have r1 : √Qx * √Syy ≤ R := hR _ (by simp) _ (by simp)
-  have r2 : √Qy * √Sxx ≤ R := hR _ (by simp) _ (by simp)
   have rs : √Sxx * √Syy ≤ R := hR _ (by simp) _ (by simp)
-  have rx : √Qx * √Sxx ≤ R := hR _ (by simp) _ (by simp)
-  have ry : √Qy * √Syy ≤ R := hR _ (by simp) _ (by simp)
   have rxx : √Sxx * √Sxx ≤ R := hR _ (by simp) _ (by simp)
   have hSxx : √Sxx * √Sxx = Sxx := Real.mul_self_sqrt hSx0
   have hLR : L ≤ R := by linarith
   have hR0 : 0 ≤ R := le_trans (by positivity) rs
-  have hRQ : √Qx * √Qy ≤ Qx + Qy := by
-    have := Real.mul_self_sqrt hQx0; have := Real.mul_self_sqrt hQy0
-    nlinarith [sq_nonneg (√Qx - √Qy)]
-  have hnu0 : 0 ≤ (n : ℝ) * u := by positivity
-  have hnn : (n : ℝ) ≤ n ^ 2 := by nlinarith
-  have hntiny : 793 * n * u * tiny ≤ 2379 * n ^ 2 * u * tiny := by
-    have : 0 ≤ u * tiny := by positivity
-    nlinarith
   -- the three co-moments, each within `E`
-  have hEc : |s.sxy - comoment ps| ≤ E := by
-    have h := M.plCov_rel hc hN (fun p h => ⟨le_trans (hB p h).1 (by norm_num),
-      le_trans (hB p h).2 (by norm_num)⟩)
-    rw [hdx, hdy, Real.sqrt_mul hQx0, Real.sqrt_mul hQy0, Real.sqrt_mul hSx0,
-      Real.sqrt_mul hQx0] at h
-    refine le_trans h ?_
-    rw [hEdef]; unfold corrErr
-    have a1 : 106 * n * u * (√Qx * √Syy + √Qy * √Sxx) ≤ 212 * n * u * R := by nlinarith
-    have a2 : 11 * n * u * (√Sxx * √Syy) ≤ 11 * n * u * R := by nlinarith
-    have a3 : 3961 * n ^ 2 * u ^ 2 * (√Qx * √Qy) ≤ 11883 * n ^ 2 * u ^ 2 * (Qx + Qy) := by
-      have : 0 ≤ (n : ℝ) ^ 2 * u ^ 2 := by positivity
-      nlinarith
-    have : 0 ≤ (n : ℝ) * u * R := by positivity
-    linarith
-  have hEx : |s.sxx - Sxx| ≤ E := by
-    have h := M.plVar_rel hx (by simpa using hne) (by simpa using hN)
-      (fun x h => by obtain ⟨p, hp, rfl⟩ := List.mem_map.mp h
-                     exact le_trans (hB p hp).1 (by norm_num))
-      (fun x h => by obtain ⟨p, hp, rfl⟩ := List.mem_map.mp h; exact (hrep p hp).1)
-    rw [hdx] at h
-    simp only [List.map_map, Function.comp_def, List.length_map] at h
-    rw [Real.sqrt_mul hQx0] at h
-    refine le_trans h ?_
-    rw [hEdef]; unfold corrErr
-    have a1 : 148 * n * u * (√Qx * √Sxx) ≤ 447 * n * u * R := by nlinarith
-    have a2 : 3961 * n ^ 2 * u ^ 2 * Qx ≤ 11883 * n ^ 2 * u ^ 2 * (Qx + Qy) := by
-      have : 0 ≤ (n : ℝ) ^ 2 * u ^ 2 := by positivity
-      nlinarith
-    linarith
-  have hEy : |s.syy - Syy| ≤ E := by
-    have h := M.plVar_rel hy (by simpa using hne) (by simpa using hN)
-      (fun x h => by obtain ⟨p, hp, rfl⟩ := List.mem_map.mp h
-                     exact le_trans (hB p hp).2 (by norm_num))
-      (fun x h => by obtain ⟨p, hp, rfl⟩ := List.mem_map.mp h; exact (hrep p hp).2)
-    rw [hdy] at h
-    simp only [List.map_map, Function.comp_def, List.length_map] at h
-    rw [Real.sqrt_mul hQy0] at h
-    refine le_trans h ?_
-    rw [hEdef]; unfold corrErr
-    have a1 : 148 * n * u * (√Qy * √Syy) ≤ 447 * n * u * R := by nlinarith
-    have a2 : 3961 * n ^ 2 * u ^ 2 * Qy ≤ 11883 * n ^ 2 * u ^ 2 * (Qx + Qy) := by
-      have : 0 ≤ (n : ℝ) ^ 2 * u ^ 2 := by positivity
-      nlinarith
-    linarith
+  have hG : (0 : ℝ) ≤ 2 * n ^ 2 * u * tiny := by positivity
+  have side : ∀ {g : ℝ × ℝ → ℝ} {v : ℕ × ℝ × ℝ}, M.PRun (ps.map g) v →
+      (∀ p ∈ ps, |g p| ≤ 2 ^ 398 ∧ M.fl (g p) = g p) → VarNear (ps.map g) v.2.2 := by
+    intro g v hV hg
+    have hm : ∀ x ∈ ps.map g, |x| ≤ 2 ^ 398 ∧ M.fl x = x := by
+      intro x hx; obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hx; exact hg p hp
+    exact .of (G := 0) (by simpa using hG) (by
+      simpa using M.plVar_rel hV (by simpa using hne) (by simpa using hN)
+        (fun x hx => le_trans (hm x hx).1 (by norm_num)) fun x hx => (hm x hx).2)
+  obtain ⟨hEc, hEx, hEy⟩ := corr_errs le_rfl hN hB hR
+    (.of (G := 0) hG (by simpa using M.plCov_rel hc hN fun p h =>
+      ⟨le_trans (hB p h).1 (by norm_num), le_trans (hB p h).2 (by norm_num)⟩))
+    (side hx fun p hp => ⟨(hB p hp).1, (hrep p hp).1⟩)
+    (side hy fun p hp => ⟨(hB p hp).2, (hrep p hp).2⟩)
   have hE0 : 0 ≤ E := le_trans (abs_nonneg _) hEc
   exact M.corr_pl_le (sq_comoment_le ps) hEc hEx hEy hE0 hL hSx hSy hLt hSS
 

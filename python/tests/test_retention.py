@@ -639,12 +639,17 @@ def test_a_node_over_the_sink_proves_nothing_from_a_bound_on_a_contracted_input(
 
 
 def test_only_a_node_by_a_time_bucket_could_have_dropped_some() -> None:
-    t = ibis.table({"host": "string", "ts": "timestamp(6)", "cpu": "int64"}, name="t")
+    types = {"host": "string", "ts": "timestamp(6)", "cpu": "int64", "at": "timestamp('UTC')"}
+    t = ibis.table(types, name="t")
     schemas = {"t": t.schema().to_pyarrow()}
     hour = t.ts.truncate("h").name("hour")
     top = t.view().cpu.max().as_scalar()
     assert could_drop(t.group_by(hour).aggregate(n=t.count()), schemas)
     assert could_drop(t.group_by(hour).aggregate(n=t.count(), top=top), schemas)
+    # 0.11 dropped the buckets of a time that a cast floors (#4475); this
+    # release keeps them, and the sink may still hold some from then.
+    floored = t.at.cast("timestamp(0)").bucket(milliseconds=1500).name("b")
+    assert could_drop(t.group_by(floored).aggregate(n=t.count()), schemas)
     for other in (
         t.select("host", hour),
         t.group_by("host").aggregate(n=t.count()),
@@ -931,6 +936,55 @@ def test_a_restart_that_cannot_resume_keeps_the_final_buckets(tmp_path, engine):
     assert _sink_state(out) == before
 
 
+@pytest.mark.parametrize("change", ["update", "delete", "restore"])
+def test_an_outside_change_of_the_sink_keeps_the_final_buckets(tmp_path, change):
+    """#4595: another writer changes rows of the sink after its last record,
+    so the job can't resume from it; the record still names final buckets,
+    and each restart refuses to rebuild over them."""
+    out = str(tmp_path / "rollup")
+    rows, version = _expired_sink(out)
+    table = DeltaTable(out)
+    if change == "restore":
+        table.restore(table.version() - 1)
+    elif change == "delete":
+        table.delete("bucket = '2026-11-03 04:00:00'")
+    else:
+        table.update({"n": "n + 1"}, predicate="bucket = '2026-11-03 04:00:00'")
+    held = DeltaSource(out).snapshot()
+    assert T0 in held.table["bucket"].to_pylist()
+    again = StaticSource(rows, name="samples", version=version + 1)
+    for _again in range(2):
+        with pytest.raises(SinkKept, match="another writer changed its rows") as e:
+            _hourly_job(again, out).refresh()
+        assert "final buckets of bucket, through 2026-11-03T01:00:00" in str(e.value)
+        assert "delete them from the source too" in str(e.value)
+        assert DeltaSource(out).snapshot().version == held.version
+
+
+@pytest.mark.parametrize("change", ["optimize", "properties"])
+def test_a_job_resumes_past_an_outside_commit_that_changes_no_row(tmp_path, change):
+    """#4595's check doesn't stop maintenance by another writer."""
+    out = str(tmp_path / "rollup")
+    rows, version = _expired_sink(out)
+    src = StaticSource(rows, name="samples", version=version)
+    first = _hourly_job(src, out)
+    first.refresh()
+    src.apply(Changes(inserts=samples([("a", 300, 1)])))
+    first.refresh()  # a second file
+    table = DeltaTable(out)
+    if change == "optimize":
+        assert table.optimize.compact()["numFilesRemoved"] > 1
+    else:
+        table.alter.set_table_properties({"delta.logRetentionDuration": "interval 40 days"})
+    held = sorted(map(str, DeltaSource(out).snapshot().table.to_pylist()))
+    node = _hourly_job(src, out)
+    assert str(node.refresh().nodes[-1].started).startswith("resumed from")
+    src.apply(Changes(inserts=samples([("a", 360, 1)])))
+    node.refresh()
+    now = sorted(map(str, DeltaSource(out).snapshot().table.to_pylist()))
+    assert set(held) < set(now) and len(now) == len(held) + 1
+
+
 def _changed_job(src, out):
     """`_hourly_job` with another plan: the same rows, one more filter."""
 
@@ -1100,6 +1154,45 @@ def test_a_restart_after_a_view_stops_dropping_keeps_the_final_buckets(tmp_path,
         assert _sink_state(out) == kept
     start(rollup()).refresh()
     assert _sink_state(out)[0] == kept[0]
+
+
+@pytest.mark.parametrize("since", [0, 90])
+def test_a_schema_change_after_a_view_stops_dropping_keeps_the_final_buckets(tmp_path, since):
+    """#5172: a node without a contract is planned again when its source loses
+    a column, and its sink is replaced. Refused where the source no longer has
+    a final bucket's rows (`since` 90), each time; done where it has them."""
+    path, out = str(tmp_path / "samples"), str(tmp_path / "rollup")
+    rows = samples([("a", m, 1) for m in range(0, 300, 10)])
+    noted = rows.append_column("note", pa.array(["x"] * rows.num_rows))
+    write_deltalake(path, noted, configuration=CDF)
+
+    def hourly(samples):
+        return samples.group_by(["host", samples.ts.truncate("h").name("bucket")]).aggregate(
+            n=samples.count(), cpu=samples.cpu.sum(), peak=samples.cpu.max()
+        )
+
+    def start(transform):
+        return DeltaSource(path, name="samples").pipe(transform).write(DeltaSink(out))
+
+    start(rollup()).refresh()
+    if since:
+        DeltaTable(path).delete(f"ts < '{T0 + timedelta(minutes=since)}'")
+        start(rollup()).refresh()
+    node = start(hourly)
+    node.refresh()
+    kept = _sink_state(out)
+    assert {r[2] for r in kept[0]} == {6}
+    left = rows.slice(since // 10)
+    write_deltalake(path, left, mode="overwrite", schema_mode="overwrite")
+    if since:
+        for _again in range(2):
+            with pytest.raises(SinkKept, match="replace 2 row.s. of final buckets of bucket"):
+                node.refresh()
+            assert _sink_state(out) == kept
+    else:
+        write = node.refresh().nodes[-1].write
+        assert write is not None and write.mode == "overwrite"
+        assert _sink_state(out)[0] == kept[0]
 
 
 @pytest.mark.parametrize("change", ["max_rows", "no arrives_within"])

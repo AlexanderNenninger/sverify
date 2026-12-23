@@ -428,6 +428,34 @@ _ESCAPABLE = set("\\.+*?()|[]{}^$-dDwWsSnt")
 _NOT_IN_CLASS = set("[]\\-&~^")
 
 
+def class_edge_dashes(p: str) -> str:
+    """`p` with each unescaped `-` that starts or ends a character class
+    written `\\-`, as in `[a-z0-9-]`: a literal dash in RE2, Rust's regex and
+    Java's, and in the subset `simple_regex` reads (#3131). Rust reads `--` in
+    a class as a set difference, but `simple_regex` refuses those classes."""
+    out: list[str] = []
+    i, start = 0, None  # `start`: where the open class's items begin
+    while i < len(p):
+        c = p[i]
+        if c == "\\" and i + 1 < len(p):
+            out += [c, p[i + 1]]
+            i += 2
+            continue
+        if start is None:
+            if c == "[":
+                start = i + 2 if p[i + 1 : i + 2] == "^" else i + 1
+                out.append(p[i:start])
+                i = start
+                continue
+        elif c == "]" and i > start:
+            start = None
+        elif c == "-" and (i == start or p[i + 1 : i + 2] == "]"):
+            c = "\\-"
+        out.append(c)
+        i += 1
+    return "".join(out)
+
+
 def simple_regex(p: str) -> bool:
     """`Text.simpleRegex`: is `p` in the subset of patterns that compile in
     RE2 and Rust and that `core/Sverify/Core/Regex.lean` evaluates?"""

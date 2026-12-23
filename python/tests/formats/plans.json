@@ -139,6 +139,11 @@
    "lo_revenue": "int64",
    "lo_supplycost": "int64"
   },
+  "lists": {
+   "id": "int64",
+   "v": "int64",
+   "xs": "array<int64>"
+  },
   "medium": {
    "id1": "int64",
    "id2": "int64",
@@ -509,6 +514,18 @@
     "c"
    ]
   ],
+  "list-cast-to-double": [
+   "SELECT id, CAST(xs AS DOUBLE[]) AS y FROM lists",
+   [
+    "lists"
+   ]
+  ],
+  "list-cast-to-narrower": [
+   "SELECT id, CAST(xs AS INTEGER[]) AS y FROM lists",
+   [
+    "lists"
+   ]
+  ],
   "natural join": [
    "SELECT cid, v FROM o NATURAL JOIN c",
    [
@@ -655,6 +672,12 @@
    "SELECT \"t1\".\"user_id\", \"t1\".\"event_ts\", \"t1\".\"event_name\", \"t1\".\"page\", \"t1\".\"channel\", \"t1\".\"new_session\", SUM(\"t1\".\"new_session\") OVER ( PARTITION BY \"t1\".\"user_id\" ORDER BY \"t1\".\"event_ts\" ASC ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW ) AS \"session_number\" FROM ( SELECT \"t0\".\"user_id\", \"t0\".\"event_ts\", \"t0\".\"event_name\", \"t0\".\"page\", \"t0\".\"channel\", CASE WHEN ( LAG(\"t0\".\"event_ts\") OVER ( PARTITION BY \"t0\".\"user_id\" ORDER BY \"t0\".\"event_ts\" ASC ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING ) IS NULL ) OR ( ( \"t0\".\"event_ts\" - LAG(\"t0\".\"event_ts\") OVER ( PARTITION BY \"t0\".\"user_id\" ORDER BY \"t0\".\"event_ts\" ASC ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING ) ) > INTERVAL '1800' SECOND ) THEN 1 ELSE 0 END AS \"new_session\" FROM \"events\" AS \"t0\" ) AS \"t1\"",
    [
     "events"
+   ]
+  ],
+  "unnest-mixed-types": [
+   "SELECT id, unnest([v, 0::DOUBLE]) = 9007199254740992 AS y FROM lists",
+   [
+    "lists"
    ]
   ],
   "where CAST(ts AS DATE) = d": [
