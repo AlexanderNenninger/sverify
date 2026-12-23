@@ -21,7 +21,7 @@
     },
     "test_date_column_from_ymd[duckdb]": {
       "outcome": "unproved",
-      "reason": "overflow: N + DAYS (((((((((DATE_PART_year(timestamp_col) LEAST N) GREATEST N) - ((N - ((DATE_PART_month(timestamp_col) LEAST N) GREATEST N)) // N)) * N) + (((("
+      "reason": "raised by a guard: RAISE_…(DATE_PART_month(timestamp_col))"
     },
     "test_date_extract[duckdb-cast-day]": {
       "outcome": "agree"
@@ -149,11 +149,11 @@
     },
     "test_integer_to_interval_date[duckdb-D]": {
       "outcome": "unproved",
-      "reason": "domain error: VARCHAR_DATE((((((… + (date_string_col SUBSTRING_FOR_2_LEFT_OF_BEGINNING IF NOT(((N + N) < N)) THEN (N + N) ELSE ((N + N) + LENGTH(date_string_col"
+      "reason": "domain error: VARCHAR_DATE((((((… + (date_string_col SUBSTRING_FOR_2 IF NOT(((N + N) < N)) THEN (N + N) ELSE ((N + N) + LENGTH(date_string_col)))) + …) + (date_"
     },
     "test_integer_to_interval_date[duckdb-M]": {
       "outcome": "unproved",
-      "reason": "domain error: VARCHAR_DATE((((((… + (date_string_col SUBSTRING_FOR_2_LEFT_OF_BEGINNING IF NOT(((N + N) < N)) THEN (N + N) ELSE ((N + N) + LENGTH(date_string_col"
+      "reason": "domain error: VARCHAR_DATE((((((… + (date_string_col SUBSTRING_FOR_2 IF NOT(((N + N) < N)) THEN (N + N) ELSE ((N + N) + LENGTH(date_string_col)))) + …) + (date_"
     },
     "test_integer_to_interval_date[duckdb-Q]": {
       "outcome": "skipped",
@@ -161,11 +161,11 @@
     },
     "test_integer_to_interval_date[duckdb-W]": {
       "outcome": "unproved",
-      "reason": "domain error: VARCHAR_DATE((((((… + (date_string_col SUBSTRING_FOR_2_LEFT_OF_BEGINNING IF NOT(((N + N) < N)) THEN (N + N) ELSE ((N + N) + LENGTH(date_string_col"
+      "reason": "domain error: VARCHAR_DATE((((((… + (date_string_col SUBSTRING_FOR_2 IF NOT(((N + N) < N)) THEN (N + N) ELSE ((N + N) + LENGTH(date_string_col)))) + …) + (date_"
     },
     "test_integer_to_interval_date[duckdb-Y]": {
       "outcome": "unproved",
-      "reason": "domain error: VARCHAR_DATE((((((… + (date_string_col SUBSTRING_FOR_2_LEFT_OF_BEGINNING IF NOT(((N + N) < N)) THEN (N + N) ELSE ((N + N) + LENGTH(date_string_col"
+      "reason": "domain error: VARCHAR_DATE((((((… + (date_string_col SUBSTRING_FOR_2 IF NOT(((N + N) < N)) THEN (N + N) ELSE ((N + N) + LENGTH(date_string_col)))) + …) + (date_"
     },
     "test_integer_to_interval_timestamp[duckdb-D-DateOffset]": {
       "outcome": "agree"
@@ -234,7 +234,7 @@
     "test_now[duckdb]": {
       "outcome": "disagree",
       "side": "rows",
-      "reason": "row ('2026-12-10 21:52:28.464668',) where Ibis has ('2026-12-10 21:52:28.471414',)",
+      "reason": "row ('2026-12-23 07:21:52.123295',) where Ibis has ('2026-12-23 07:21:52.135007',)",
       "issue": 1098
     },
     "test_now_from_projection[duckdb]": {
@@ -253,7 +253,7 @@
     },
     "test_string_as_date[duckdb-mysql_format]": {
       "outcome": "refused",
-      "construct": "ProducerUnsupported: StringToDate is not supported yet (see #60, ",
+      "construct": "ProducerUnsupported: to_date() is not supported yet (see #60, ",
       "issue": 60
     },
     "test_string_as_date[duckdb-pyspark_format]": {
@@ -267,7 +267,7 @@
     },
     "test_string_as_timestamp[duckdb-mysql_format]": {
       "outcome": "refused",
-      "construct": "ProducerUnsupported: StringToTimestamp is not supported yet (see #60, ",
+      "construct": "ProducerUnsupported: to_timestamp() is not supported yet (see #60, ",
       "issue": 60
     },
     "test_string_as_timestamp[duckdb-pyspark_format]": {

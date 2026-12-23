@@ -15,15 +15,20 @@ RELEASES = sorted(p.parent.name for p in FORMATS.glob("*/plans.json"))
 
 _DATES = "b6039be76 (#4334, #4335): SQL's DATE ± INTERVAL and date_trunc of a DATE as an operand"
 
+_LISTS = "673a102b6 (#4382): each element of a list cast narrowed"
+
 #: The plans whose stored form changed since a release, and the change. A pull
 #: request that changes a form adds the plan here, with its number, and a line
 #: on the upgrading page that says which nodes it computes again. Keep today's
 #: form instead where the result is the same.
 CHANGED: dict[str, dict[str, str]] = {
     "0.11.0": {
+        "ibis:list_cast_to_narrower": _LISTS,
         "ibis:substr": "9da973150 (#4352): no `negative_start` option",
+        "sql:list-cast-to-narrower": _LISTS,
         "sql:select year(d + INTERVAL 1 DAY)": _DATES,
         "sql:ts-dau-rolling-7d": _DATES,
+        "sql:unnest-mixed-types": "a32a25659 (#4598): each element at the list's type",
         "sql:where CAST(ts AS DATE) > e - INTERVAL 7 DAY": _DATES,
         "sql:where d = e + INTERVAL 1 DAY": _DATES,
         "sql:where d > CURRENT_DATE - INTERVAL 7 DAY": _DATES,
@@ -52,3 +57,13 @@ def test_plans_keep_the_form_a_release_stored(version: str) -> None:
         "final time buckets. Keep the form, or list it in CHANGED with the reason"
     )
     assert not listed - changed, f"{sorted(listed - changed)} have {version}'s form again"
+
+
+def test_a_releases_digests_are_never_written_over(tmp_path: Path) -> None:
+    """A checkout's digests in a release's place would hide every change."""
+    stored_plans = pytest.importorskip("sverify_dev.stored_plans")
+    out = tmp_path / "plans.json"
+    out.write_text("{}")
+    with pytest.raises(SystemExit, match="written once"):
+        stored_plans.write(out)
+    assert out.read_text() == "{}"

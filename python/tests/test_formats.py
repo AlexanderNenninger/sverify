@@ -22,6 +22,7 @@ import pyarrow as pa
 import pytest
 
 import sverify as sv
+from sverify._retention import could_drop
 from sverify._unsupported import SverifyWarning
 from sverify.io import Contract
 from sverify.io._common import CONTRACT_FORMAT
@@ -1007,7 +1008,8 @@ def test_a_node_by_a_bucket_that_dropped_none_is_computed_again(version, name, t
     node = job(formats.PLAIN[name])
     started = _entry(node).started
     assert started.startswith("computed: sverify changed what this plan computes"), started
-    assert node._stage.view.could_drop
+    view = node._stage.view
+    assert could_drop(view.query, {t: view.con.schema(t) for t in view.tables})
     assert stored()[0] == before
     assert _entry(job(formats.PLAIN[name])).started.startswith("resumed from")
 
@@ -1150,8 +1152,12 @@ def test_a_changed_plan_over_a_query_says_what_the_sink_is_rebuilt_from(tmp_path
     for held in ([1, 2, 3], [3, 4]):
         formats.ids(formats.query(held)).write(DeltaSink(out)).refresh()
     some = formats.sv.transform()(lambda events: events.filter(events.id > 0).select("id"))
-    report = some(formats.query([3, 4])).write(DeltaSink(out)).refresh()
-    says = "rebuilt from what events returns now: 4 row(s) before, 2 after"
+    with pytest.warns(SverifyWarning, match="to keep them, write a changed node to a new one"):
+        report = some(formats.query([3, 4])).write(DeltaSink(out)).refresh()
+    says = (
+        "rebuilt from what events returns now: 4 row(s) before, 2 of them not in the result, "
+        "2 after"
+    )
     assert says in str(report) and says in report.to_json()
     assert sorted(DeltaTable(out).to_pyarrow_table()["id"].to_pylist()) == [3, 4]
 

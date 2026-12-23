@@ -210,18 +210,23 @@ def _bounds(col: str, dtype: Any, lo: int | None, hi: int | None) -> list[Inferr
             lo = None
         if hi is not None and hi >= 2**63 - 1:
             hi = None
+        least, top = dtype.bounds.lower, dtype.bounds.upper
+        if (lo is not None and lo > top) or (hi is not None and hi < least):
+            return []  # no value of the type meets it: nothing to suggest
+        # Next to a limit the round number can lie past it, where no value meets
+        # it and 2**63 reads as a HUGEINT (#5258): the bound itself there.
         if lo is not None:
-            if lo <= dtype.bounds.lower:
-                v, text = dtype.bounds.lower, f"{dtype.bounds.lower:_}"
-            else:
-                v, text = _nice(lo, up=True)
+            v, text = _nice(lo, up=True)
+            if lo <= least or v > top:
+                v = max(lo, least)
+                text = f"{v:_}"
             out.append(Inferred(f"{null}{sql} >= {v}", f"({ref} >= {text})"))
         if hi is not None:
-            if hi >= dtype.bounds.upper:
-                top = dtype.bounds.upper
-                out.append(Inferred(f"{null}{sql} <= {top}", f"({ref} <= {top:_})"))
+            v, text = _nice(hi + 1, up=False)
+            if hi >= top or v <= least:
+                v = min(hi, top)
+                out.append(Inferred(f"{null}{sql} <= {v}", f"({ref} <= {v:_})"))
             else:
-                v, text = _nice(hi + 1, up=False)
                 out.append(Inferred(f"{null}{sql} < {v}", f"({ref} < {text})"))
         return out
     if dtype.is_floating():

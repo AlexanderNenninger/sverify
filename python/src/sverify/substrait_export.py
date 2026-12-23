@@ -1792,6 +1792,14 @@ def _export(report: Report, shims: Shims = "apply") -> tuple[Json, Any]:
         # join runs as the engine's own, with no cap on its pairs.
         "asof_max_pairs": None,
         "output": {k: str(v) for k, v in report.output.items()},
+        # What `Report.run` checks on the data before the plan and an exported plan
+        # leaves to its consumer (#5208), in words; the report's JSON holds the plans.
+        "run_checks": {
+            "margin": [
+                {k: chk[k] for k in ("label", "column", "threshold", "conditions")}
+                for chk in report._margin_checks
+            ]
+        },
         # Everything the request held but its plans, so that the recheck asks
         # what verify asked (#3597).
         "checker_contract": contract_facts(report._contract),
