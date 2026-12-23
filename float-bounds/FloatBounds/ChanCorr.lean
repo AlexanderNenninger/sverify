@@ -278,7 +278,8 @@ set_option maxHeartbeats 4000000 in
 algorithm): a covariance state `P` and variance states `Pv`, `Pw` over the
 pairs' two sides, `COVAR_POP / (STDDEV_POP_x · STDDEV_POP_y)`, is at most
 `1 + 3 corrErr / L + 8u` in magnitude, under the hypotheses of `core_corr_k`. -/
-theorem StdModel.core_corr_chan {P : Plan} {s : WState} (hc : M.Computes P s) (Pv Pw : VPlan)
+theorem StdModel.core_corr_chan {P : Plan} {s : WState} (hc : M.Computes P s) {Pv Pw : VPlan}
+    {vx vy : ℕ × ℝ × ℝ} (hcx : M.VComputes Pv vx) (hcy : M.VComputes Pw vy)
     (hne : P.pairs ≠ [])
     (hN : P.pairs.length ≤ 2 ^ 32) (hB : Bounded (2 ^ 398) P.pairs)
     (hrep : ∀ p ∈ P.pairs, M.fl p.1 = p.1 ∧ M.fl p.2 = p.2)
@@ -295,8 +296,8 @@ theorem StdModel.core_corr_chan {P : Plan} {s : WState} (hc : M.Computes P s) (P
     (hSx : L ≤ comoment (P.pairs.map fun p => (p.1, p.1)))
     (hSy : L ≤ comoment (P.pairs.map fun p => (p.2, p.2))) :
     |M.fl (M.fl (s.c / P.pairs.length) /
-        M.fl (M.fl √(M.fl ((M.vEval Pv).2.2 / P.pairs.length))
-          * M.fl √(M.fl ((M.vEval Pw).2.2 / P.pairs.length))))|
+        M.fl (M.fl √(M.fl (vx.2.2 / P.pairs.length))
+          * M.fl √(M.fl (vy.2.2 / P.pairs.length))))|
       ≤ 1 + 3 * corrErr P.pairs.length R ((P.pairs.map fun p => (|p.1| + tiny) ^ 2).sum
         + (P.pairs.map fun p => (|p.2| + tiny) ^ 2).sum) / L + 8 * u := by
   obtain ⟨hu, hu', ht, -, -⟩ := fpFacts
@@ -351,9 +352,9 @@ theorem StdModel.core_corr_chan {P : Plan} {s : WState} (hc : M.Computes P s) (P
       nlinarith
     have : 0 ≤ (n : ℝ) * u * R := by positivity
     linarith
-  have hEx : |(M.vEval Pv).2.2 - Sxx| ≤ E := by
+  have hEx : |vx.2.2 - Sxx| ≤ E := by
     have hne' : Pv.vals ≠ [] := by rw [hv]; simpa using hne
-    have h := M.chanVar_rel Pv hne' (by rw [hv]; simpa using hN)
+    have h := M.chanVar_rel hcx hne' (by rw [hv]; simpa using hN)
       (fun x h => by rw [hv] at h; obtain ⟨p, hp, rfl⟩ := List.mem_map.mp h
                      exact le_trans (hB p hp).1 (by norm_num))
       (fun x h => by rw [hv] at h; obtain ⟨p, hp, rfl⟩ := List.mem_map.mp h; exact (hrep p hp).1)
@@ -367,9 +368,9 @@ theorem StdModel.core_corr_chan {P : Plan} {s : WState} (hc : M.Computes P s) (P
       have : 0 ≤ (n : ℝ) ^ 2 * u ^ 2 := by positivity
       nlinarith
     linarith
-  have hEy : |(M.vEval Pw).2.2 - Syy| ≤ E := by
+  have hEy : |vy.2.2 - Syy| ≤ E := by
     have hne' : Pw.vals ≠ [] := by rw [hw]; simpa using hne
-    have h := M.chanVar_rel Pw hne' (by rw [hw]; simpa using hN)
+    have h := M.chanVar_rel hcy hne' (by rw [hw]; simpa using hN)
       (fun x h => by rw [hw] at h; obtain ⟨p, hp, rfl⟩ := List.mem_map.mp h
                      exact le_trans (hB p hp).2 (by norm_num))
       (fun x h => by rw [hw] at h; obtain ⟨p, hp, rfl⟩ := List.mem_map.mp h; exact (hrep p hp).2)
@@ -399,19 +400,20 @@ theorem StdModel.core_corr_chan {P : Plan} {s : WState} (hc : M.Computes P s) (P
 `fl(M₂ / d)` (`core_var_chan`) is within `varTol + u · |S / d|` of any `v`
 within `u` of `S / d`, relatively, which the reference's correctly rounded
 `varOf` is (`FloatCode.ofExactDiv_within`). -/
-theorem StdModel.epsilon_var_cr (hg : M.Grid) (hmo : M.Mono) (p : VPlan) (hne : p.vals ≠ [])
+theorem StdModel.epsilon_var_cr (hg : M.Grid) (hmo : M.Mono) {p : VPlan} {s : ℕ × ℝ × ℝ}
+    (hc : M.VComputes p s) (hne : p.vals ≠ [])
     (hN : p.vals.length ≤ 2 ^ 32) (hB : ∀ x ∈ p.vals, |x| ≤ 2 ^ 398)
     (hx : ∀ x ∈ p.vals, OnGrid x ∧ M.fl x = x) {d : ℕ} (hd1 : 1 ≤ d) (hdn : d ≤ p.vals.length)
     {r : ℝ} (hr : √((p.vals.map fun x => (|x| + tiny) ^ 2).sum) * √(comoment (dupL p.vals)) ≤ r)
     {v : ℝ} (hv : |v - comoment (dupL p.vals) / d| ≤ u * |comoment (dupL p.vals) / d|) :
-    |M.fl ((M.vEval p).2.2 / d) - v|
+    |M.fl (s.2.2 / d) - v|
       ≤ varTol p.vals.length d r (p.vals.map fun x => (|x| + tiny) ^ 2).sum
         + u * |comoment (dupL p.vals) / d| := by
-  have h := (M.core_var_chan hg hmo p hne hN hB hx hd1 hdn hr).2
+  have h := (M.core_var_chan hg hmo hc hne hN hB hx hd1 hdn hr).2
   set e := comoment (dupL p.vals) / d
-  calc |M.fl ((M.vEval p).2.2 / d) - v| = |(M.fl ((M.vEval p).2.2 / d) - e) - (v - e)| := by
+  calc |M.fl (s.2.2 / d) - v| = |(M.fl (s.2.2 / d) - e) - (v - e)| := by
         ring_nf
-    _ ≤ |M.fl ((M.vEval p).2.2 / d) - e| + |v - e| := abs_sub _ _
+    _ ≤ |M.fl (s.2.2 / d) - e| + |v - e| := abs_sub _ _
     _ ≤ _ := by linarith
 
 /-- `√a ≤ √b + √c` where `a ≤ b + c`. -/
@@ -523,18 +525,19 @@ theorem StdModel.stddev_of_var {xs : List ℝ} (hN : xs.length ≤ 2 ^ 32)
 `w` within `u (√V + tiny)` of `√V`, which the reference's square root of the
 exact variance `V = S / d`, rounded once, is; `τ` is `core_var_chan`'s
 `varTol` (`stddev_of_var`). -/
-theorem StdModel.epsilon_stddev_cr (hg : M.Grid) (hmo : M.Mono) (p : VPlan) (hne : p.vals ≠ [])
+theorem StdModel.epsilon_stddev_cr (hg : M.Grid) (hmo : M.Mono) {p : VPlan} {s : ℕ × ℝ × ℝ}
+    (hc : M.VComputes p s) (hne : p.vals ≠ [])
     (hN : p.vals.length ≤ 2 ^ 32) (hB : ∀ x ∈ p.vals, |x| ≤ 2 ^ 398)
     (hx : ∀ x ∈ p.vals, OnGrid x ∧ M.fl x = x) {d : ℕ} (hd1 : 1 ≤ d) (hdn : d ≤ p.vals.length)
     {r : ℝ} (hr : √((p.vals.map fun x => (|x| + tiny) ^ 2).sum) * √(comoment (dupL p.vals)) ≤ r)
     {w : ℝ} (hw : |w - √(comoment (dupL p.vals) / d)| ≤ u * (√(comoment (dupL p.vals) / d) + tiny)) :
-    |M.fl √(M.fl ((M.vEval p).2.2 / d)) - w|
+    |M.fl √(M.fl (s.2.2 / d)) - w|
       ≤ √(varTol p.vals.length d r (p.vals.map fun x => (|x| + tiny) ^ 2).sum)
         + u * (√(comoment (dupL p.vals) / d)
           + √(varTol p.vals.length d r (p.vals.map fun x => (|x| + tiny) ^ 2).sum))
         + 2 * u * tiny + u * √(comoment (dupL p.vals) / d) :=
-  M.stddev_of_var hN hB hd1 (M.core_var_chan hg hmo p hne hN hB hx hd1 hdn hr).1
-    (fun _ h => (M.core_var_chan hg hmo p hne hN hB hx hd1 hdn h).2) hr hw
+  M.stddev_of_var hN hB hd1 (M.core_var_chan hg hmo hc hne hN hB hx hd1 hdn hr).1
+    (fun _ h => (M.core_var_chan hg hmo hc hne hN hB hx hd1 hdn h).2) hr hw
 
 /-- **`"abs"` of a `COVAR_*` against the reference (D30)**: an engine's
 `fl(C / d)` (`core_cov_chan`) is within `covTol + u · |C / d|` of any `v`

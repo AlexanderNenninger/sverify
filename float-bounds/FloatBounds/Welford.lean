@@ -102,6 +102,11 @@ theorem StdModel.TermRound.zero {f : ℝ → ℝ} (hf : M.TermRound f) : f 0 = 0
   have := hf 0
   rwa [M.zero, Set.uIcc_self, Set.mem_singleton_iff] at this
 
+variable {M} in
+theorem StdModel.TermRound.nonneg {f : ℝ → ℝ} (hf : M.TermRound f) {z : ℝ} (hz : 0 ≤ z) :
+    0 ≤ f z :=
+  (le_inf hz (M.nonneg z hz)).trans (hf z).1
+
 /-- `welfordStep` with its product computed by `f`. -/
 noncomputable def StdModel.welfordStepBy (f : ℝ → ℝ) (s : WState) (p : ℝ × ℝ) : WState :=
   let k : ℝ := s.n + 1
