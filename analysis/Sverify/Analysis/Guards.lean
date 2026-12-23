@@ -475,27 +475,28 @@ aggregate's grouping expressions and measures' arguments and filters are slot
 run of an engine whose own values keep a check (`Epsilon.engineOk`, #5230). Fewer marks only add
 checks, so `Rel.evalG_marks` holds for every `ok`. -/
 def Rel.marks (cat : Catalog) (A : String → List AVal) (F : String → List Fact) (T : WindowKeys)
-    (caps : String → Option Nat) (ok : Rel → Expr → Bool := fun _ _ => true) : Bool → Rel → Marks
-  | _, .read _ | _, .values _ _ => .checked
-  | _, .filter r c =>
+    (caps : String → Option Nat) (u : Bool) (ok : Rel → Expr → Bool := fun _ _ => true) :
+    Rel → Marks
+  | .read _ | .values _ _ => .checked
+  | .filter r c =>
     .mk (if (c.mayIssues (r.loose.aeval cat A F T true) (r.loose.facts cat F T)).isEmpty
-        && ok r c then [0] else []) [r.marks cat A F T caps ok true]
-  | u, .project r es =>
+        && ok r c then [0] else []) [r.marks cat A F T caps true ok]
+  | .project r es =>
     let s := if u then r.loose else r
     let k := ok r
     .mk (okSlots es fun e =>
         (e.mayIssues (s.aeval cat A F T true) (s.facts cat F T)).isEmpty && k e)
-      [r.marks cat A F T caps ok u]
-  | u, .emit r _ | u, .fetch r _ _ | u, .orderBy r _ | u, .distinct r
-  | u, .unnest r _ | u, .window r _ _ _ => .mk [] [r.marks cat A F T caps ok u]
-  | u, .cross a b | u, .unionAll a b =>
-    .mk [] [a.marks cat A F T caps ok u, b.marks cat A F T caps ok u]
-  | _, .join a b _ on | _, .semi a b _ on =>
+      [r.marks cat A F T caps u ok]
+  | .emit r _ | .fetch r _ _ | .orderBy r _ | .distinct r | .unnest r _
+  | .window r _ _ _ => .mk [] [r.marks cat A F T caps u ok]
+  | .cross a b | .unionAll a b =>
+    .mk [] [a.marks cat A F T caps u ok, b.marks cat A F T caps u ok]
+  | .join a b _ on | .semi a b _ on =>
     let ab := Rel.cross a.loose b.loose
     .mk (if (on.mayIssues (ab.aeval cat A F T true) (ab.facts cat F T)).isEmpty
         && ok (Rel.cross a b) on then [0] else [])
-      [a.marks cat A F T caps ok true, b.marks cat A F T caps ok true]
-  | u, .aggregate r gs ms =>
+      [a.marks cat A F T caps true ok, b.marks cat A F T caps true ok]
+  | .aggregate r gs ms =>
     let s := if u then r.loose else r
     let k := ok r
     -- Slot 0: the grouping expressions and the measures' arguments and
@@ -506,7 +507,7 @@ def Rel.marks (cat : Catalog) (A : String → List AVal) (F : String → List Fa
       then [0] else []) ++
       (okMeasures ms fun m => m.finiteAnyOrder
         (·.absD (s.aeval cat A F T true) (s.facts cat F T)) (r.capReads caps).maxRows).map (· + 1))
-      [r.marks cat A F T caps ok u]
+      [r.marks cat A F T caps u ok]
 
 omit [Boxes.Ambient] in
 theorem contains_zero_ite {c : Bool} (h : (if c = true then [0] else ([] : List Nat)).contains 0 = true) :
@@ -626,7 +627,7 @@ preconditions and the size hypothesis, the plan with the expressions
 `Rel.marks` lists unchecked gives `Rel.eval`, and so does any `ok` that takes expressions out of them. -/
 theorem Rel.evalG_marks {ok : Rel → Expr → Bool} :
     ∀ {u : Bool} {r : Rel}, r.WF cat → r.Small cat → r.looseSub = true →
-      r.evalG I cat (r.marks cat A F T caps ok u) = r.eval cat
+      r.evalG I cat (r.marks cat A F T caps u ok) = r.eval cat
   | _, .read _, _, _, _ | _, .values _ _, _, _, _ => rfl
   | _, .filter r c, hwf, hsm, hs => by
     have ih := evalG_marks (ok := ok) (u := true) (r := r) hwf.1 hsm hs

@@ -1533,7 +1533,7 @@ each by its kind and operation (#5230, ruling 521 T1). -/
 def uncheckedOnJson (es : List EngineProfile) (engines : List String) (cat : Catalog)
     (A : String → List AVal) (F : String → List Fact) (T : WindowKeys)
     (caps : String → Option Nat) (r : Rel) : Json :=
-  let base := r.marks cat A F T caps (fun _ _ => true) false
+  let base := r.marks cat A F T caps false
   Json.mkObj <| engines.filterMap fun engine =>
     match ((keptOps es engine cat A F T r base).map BinFn.opName).eraseDups with
     | [] => none
@@ -1542,7 +1542,7 @@ def uncheckedOnJson (es : List EngineProfile) (engines : List String) (cat : Cat
         let k := engineKeptOver es engine cat A F T i
         fun x => (k x).isEmpty
       some (engine, Json.mkObj
-        [("marks", r.marksJson (r.marks cat A F T caps own false)),
+        [("marks", r.marksJson (r.marks cat A F T caps false own)),
          ("kept", Json.arr (ops.toArray.map fun op =>
            Json.mkObj [("kind", Json.str "overflow to infinity"), ("operation", Json.str op)]))])
 
