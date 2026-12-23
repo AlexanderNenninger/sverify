@@ -189,7 +189,7 @@ def _check_dropped(tree: sge.Expr) -> None:
             raise SqlUnsupported(
                 f"{_shown(node)} is not supported yet; it doesn't count every row, as "
                 "count(*) does",
-                hint="name the columns: count(*) FILTER (WHERE a IS NOT NULL AND …), or "
+                hint="name the columns: count(CASE WHEN a IS NOT NULL AND … THEN 1 END), or "
                 "count(DISTINCT a)",
                 construct=_category(node),
             )
@@ -214,6 +214,10 @@ def _check_ignored(tree: sge.Expr) -> None:
                 if node.args.get(arg):
                     name = arg.replace("_", " ").upper()
                     refuse(f"{name} after the grouping keys", node, "write GROUP BY ROLLUP (a)")
+            for sets in node.find_all(sge.GroupingSets):
+                # `((a))` is the set of a, which the lift read as the empty one.
+                if any(isinstance(k, sge.Paren) and _wrapped(k.this) for k in sets.expressions):
+                    refuse("a grouping set in double parentheses", node, "write one pair")
         elif isinstance(node, sge.Limit | sge.Offset):
             if node.expressions:
                 refuse("LIMIT … BY", node, "filter on row_number() OVER (PARTITION BY …)")
@@ -230,6 +234,11 @@ def _check_ignored(tree: sge.Expr) -> None:
                         node,
                         "sort in a SELECT around it, or by the column's position",
                     )
+
+
+def _wrapped(key: sge.Expr) -> bool:
+    """Whether `key` stands in parentheses of its own."""
+    return isinstance(key, sge.Paren | sge.Tuple)
 
 
 def star_names(select: sge.Expr) -> set[str]:

@@ -1063,7 +1063,7 @@ The tables below list the other fixes, by area.
 | `VALUES` keeps the columns its alias doesn't name (#5331) | misread | `SELECT * FROM (VALUES (1, 2)) v(x)` lost the second column, which DuckDB names `col1` |
 | A position in parentheses sorts (#5336) | misread | `ORDER BY (2)` was read as a constant and sorted nothing; `ORDER BY +2`, a constant, was read as the position, and `ORDER BY +c` as the output column `c` instead of the table's; both are refused |
 | Sorting by a replaced column is refused (#5337) | misread | `SELECT * REPLACE (0 - c AS c) FROM t ORDER BY c` sorted by the table's `c`; sort by the column's position, or in a `SELECT` around it |
-| Spark's `count` of a changed or distinct `*` is refused (#5329) | misread | `count(* EXCEPT (b))`, `count(DISTINCT *)` and `count(*, a)` were read as `count(*)`, which also counts rows Spark leaves out; name the columns, as in `count(*) FILTER (WHERE a IS NOT NULL)` |
+| Spark's `count` of a changed or distinct `*` is refused (#5329) | misread | `count(* EXCEPT (b))`, `count(DISTINCT *)` and `count(*, a)` were read as `count(*)`, which also counts rows Spark leaves out; name the columns, as in `count(CASE WHEN a IS NOT NULL THEN 1 END)` |
 | An ODCS rule that counts groups of changed rows is unread (#5333) | misread | a rule over a sample, an `UNPIVOT` or a renamed column was read as `rows_per` of the object's own rows |
 | Runs of one Spark session read their own tables (#4499) | value | runs in several threads that each had a table of the same name registered it under that name, and could read each other's rows; compute again what 0.11 computed that way |
 
