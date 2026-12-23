@@ -1,0 +1,31 @@
+{
+  "id": "SG-19",
+  "project": "sqlglot",
+  "kind": "bug",
+  "version": "30.35.0",
+  "status": "confirmed",
+  "status_note": "Reproduces on 30.41.0, the latest release. A search of tobymao/sqlglot's issues and pull requests for the pipe aggregate found none.",
+  "title": "Spark, BigQuery: pipe syntax folds its steps into one SELECT, so `|> LIMIT 1 |> WHERE …` filters before the limit",
+  "summary": "Each step of a pipe query reads the rows of the step before. SQLGlot adds `WHERE`, `ORDER BY` and `LIMIT` steps to the SELECT it has so far, so a filter or an order after a limit runs before it, and a filter after a GROUP BY query becomes its WHERE. `|> AGGREGATE … GROUP BY 1` puts the ordinal into the SELECT list, where it is the constant 1.",
+  "repro": "```python\nimport sqlglot\nsqlglot.parse_one('FROM t |> LIMIT 1 |> WHERE x > 1', read='spark').sql('spark')\n# SELECT * FROM t WHERE x > 1 LIMIT 1\nsqlglot.parse_one('FROM t |> AGGREGATE max(y) AS s GROUP BY 1', read='spark').sql('spark')\n# WITH __tmp1 AS (SELECT 1, MAX(y) AS s FROM t GROUP BY 1) SELECT * FROM __tmp1\n```\nSpark's golden file pipe-operators.sql.out (v4.3.0, line 2880) gives `x = 3, y = 4` for `select 3 as x, 4 as y |> aggregate group by 1, 2`.",
+  "handling": "The lift refuses the `|>` token in every dialect (`sql_lift.parse._check_pipe`).",
+  "found_by": "the dry replay of Spark's golden files for #3499",
+  "issues": [
+    5276
+  ],
+  "files": [
+    "python/src/sverify/sql_lift/parse.py",
+    "python/tests/test_sql_lift_relations.py",
+    "engines/spark/tests/test_sql_lift_spark.py"
+  ],
+  "checked": [
+    {
+      "checked_at": "2026-12-23",
+      "against": {
+        "sqlglot": "30.41.0"
+      },
+      "note": "the repro, on 30.35.0 (pinned) and 30.41.0 (latest)"
+    }
+  ],
+  "upstream": []
+}
