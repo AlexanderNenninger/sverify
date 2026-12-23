@@ -1162,6 +1162,7 @@ The tables below list the other fixes, by area.
 | A metric over the whole table (#4465) | value | untouched groups kept stale values |
 | A restart that cannot resume keeps the final time buckets (#4303) | value | it rebuilt the sink from the current source, which lost buckets whose rows the source had expired |
 | A restart after someone else changed rows of a sink with final time buckets (#4595) | value | it rebuilt the sink from the current source, with the same loss; it now raises a `ValueError` and writes nothing |
+| Each node of a restarted job resumes, also over a shared `from_query` or `from_files` source (#5356) | value | every node after the first was computed again at each start, and its sink lost the rows that the source had forgotten |
 | A refresh's `reproducible=` adds to each sink's (#4937) | proof | a looser value let a rerun through that the sink refused |
 | A refresh narrows doubles exactly (#4319) | value | a double was rounded to the pipeline's `float32` column without a warning |
 | Iceberg rollbacks (#4320) | value | a sink kept the rows of a snapshot its source had given up, and a rolled-back sink table was read under a later write's contract |

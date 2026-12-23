@@ -6,7 +6,8 @@ change since the source was built: memory in the driver that grew with the
 input, beside the views' state in the engine. A pipeline now reports the
 version it committed (`ChangeLog.consumed`), and the log drops the changes
 every reader has. A reader that lags keeps its changes, and a reader older
-than the log gets the whole table to diff, so no result changes."""
+than the log gets the whole table to diff. A node that resumes from its sink
+needs the version its sink recorded, which the log keeps for it (#5356)."""
 
 from __future__ import annotations
 
@@ -156,6 +157,38 @@ def test_a_lagging_reader_finds_its_cursor():
     # The source has read past `first`; a sink of the lagging reader records
     # the cursor read at `first`, which the log keeps.
     assert src._cursor_at(first) == 3
+
+
+@pytest.mark.parametrize("order", [(0, 1, 2), (0, 0, 1, 1, 2), (0, 1, 0, 1, 2), (2, 1, 0)])
+def test_the_log_goes_by_versions_and_not_by_calls(tmp_path, order):
+    """Three nodes refreshed one by one after a restart, some of them again
+    with nothing new: each resumes, and the log agrees with itself on what it
+    keeps (ruling 530)."""
+    log = [_entry(i) for i in range(3)]
+
+    def job():
+        src = Log(log)
+        return src, [ids(src).write(DeltaSink(str(tmp_path / f"n{i}"))) for i in range(3)]
+
+    for node in job()[1]:
+        node.refresh()
+    for i in (3, 4):
+        log.append(_entry(i))
+        src, nodes = job()
+        started = {}
+        for n in order:
+            started.setdefault(n, str(nodes[n].refresh().nodes[0].started))
+            state = src._state
+            assert state is not None
+            for v in range(max(state.log.floor, state.oldest), state.version + 1):
+                since = state.log.since(v)
+                assert since is not None
+                held = src.snapshot(v).table.num_rows
+                assert held + sum(e.inserts.num_rows for e in since) == state.table.num_rows
+                assert src._cursor_at(v) == held or v == state.oldest
+        assert all(s.startswith("resumed from") for s in started.values()), started
+    for n in range(3):
+        assert _ids(tmp_path / f"n{n}") == list(range(5))
 
 
 @pytest.mark.parametrize("nodes", [2, 3])

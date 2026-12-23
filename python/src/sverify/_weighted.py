@@ -97,16 +97,19 @@ def split(z: pa.Table) -> tuple[pa.Table, pa.Table]:
 
 
 class ChangeLog[T]:
-    """A table's changes by version, the last `keep` of them (all if None).
-    It holds every change after version `floor`.
+    """A table's changes by version: every change after version `floor`, up to
+    the last `keep` of them (all if None). `floor` follows the oldest version
+    that a reader has reported (`consumed`).
 
     A source's readers report the version each has durably committed
     (`consumed`): written to its sink, or refreshed where it has none,
     and the log drops the changes every reader has read: a source then keeps
     the changes no reader has, not every change since it was built (#1329).
     A reader older than the log, one it no longer counts, gets the whole
-    table to diff (`since` is None), so dropping a change costs time, never
-    a result."""
+    table to diff (`since` is None). A node that would resume from its sink at
+    a version older than the log is computed again instead, which can lose rows
+    that the source has forgotten, or stop (#5356): a source keeps what such a
+    node needs (`Source.consumed`)."""
 
     def __init__(self, keep: int | None = None, floor: int = 0) -> None:
         self.keep = keep

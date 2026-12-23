@@ -11,6 +11,7 @@ import ibis
 import ibis.expr.datatypes as dt
 import pyarrow as pa
 import pyarrow.compute as pc
+import pyarrow.parquet as pq
 import pytest
 from deltalake import DeltaTable, write_deltalake
 from ibis import _
@@ -30,6 +31,7 @@ from sverify.io import (
     DeltaSource,
     Sink,
     StaticSource,
+    from_files,
     from_query,
     sink_from,
 )
@@ -909,7 +911,8 @@ def _sink_state(out):
     return rows, DeltaSource(out).contract()
 
 
-def test_a_node_with_final_buckets_resumes_after_another_of_its_source(tmp_path):
+@pytest.mark.parametrize("kind", ["query", "files"])
+def test_a_node_with_final_buckets_resumes_after_another_of_its_source(tmp_path, kind):
     """One job, started again for each run, with two nodes over one source: the
     second one stopped at each start with new rows, as if its source had lost
     the version its sink recorded."""
@@ -921,7 +924,13 @@ def test_a_node_with_final_buckets_resumes_after_another_of_its_source(tmp_path)
         def since(at):
             return held if at is None else held.filter(pc.field("ts") > at)
 
-        source = from_query(since, cursor_on="ts", name="samples")
+        if kind == "query":
+            source = from_query(since, cursor_on="ts", name="samples")
+        else:
+            (tmp_path / "in").mkdir(exist_ok=True)
+            for row in rows:
+                pq.write_table(samples([row]), tmp_path / "in" / f"{row[1]}.parquet")
+            source = from_files(str(tmp_path / "in"), name="samples")
         beside = source.pipe(lambda samples: samples.select("host", "ts"))
         return sv.group(
             beside.write(DeltaSink(str(tmp_path / "beside"))),
