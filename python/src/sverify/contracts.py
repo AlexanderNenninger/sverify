@@ -3430,6 +3430,16 @@ def provenance(table: ir.Table) -> Provenance | None:
     return _lookup(table.op())
 
 
+def _fused(prov: Provenance) -> list[Provenance]:
+    """`prov` and every contract its expression computes from, transitively
+    (`Provenance.upstream`). A result read from a table (a stored node, a
+    view) is data, whatever chose it."""
+    chain = [prov]
+    for p in chain:
+        chain += [u for u in p.upstream if all(u is not c for c in chain)]
+    return chain
+
+
 def _is_base(op: Node) -> bool:
     return isinstance(op, ops.UnboundTable | ops.DatabaseTable)
 
@@ -3569,7 +3579,8 @@ class ViewContract:
     """The profile the transformation was verified under (`Report.semantics`)."""
     deterministic: bool = False
     """The report proves the result determined up to row order and the members of
-    a class (`Report.deterministic`): the model of each engine holds the same
+    a class (`Report.deterministic`), and no engine's own profile it was
+    verified under leaves an option open: the model of each engine holds the same
     rows of it (that it matches the engine rests on tests,
     `docs/trusted-base.md`). False where no single report speaks for the view."""
     rows: Literal["sequence", "multiset"] = "multiset"
@@ -3605,7 +3616,8 @@ def view_contract(expr: ir.Table, engine: str = "any engine") -> ViewContract:
         # The links are inside some contracted transform's provenance.
         found = [p for op in expr.op().find(lambda n: _lookup(n) is not None) if (p := _lookup(op))]
         report = (prov or found[0]).report
-        route = Route(engine, None, report.semantics, why, report.deterministic, cls="refused")
+        det = report._engine_deterministic
+        route = Route(engine, None, report.semantics, why, det, cls="refused")
         raise UnverifiedRunError(report, route)
     if per_key := [
         _label(c)
@@ -3626,7 +3638,11 @@ def view_contract(expr: ir.Table, engine: str = "any engine") -> ViewContract:
         proved_not_null(prov.report) if prov and prov.report._proved else [],
         {t: {lab: set(ps) for lab, ps in by.items()} for t, by in policies.items()},
         semantics=prov.report.semantics if prov else "portable",
-        deterministic=bool(prov and prov.report.deterministic and not prov.report._reference_only),
+        # The report's flag speaks of its contracted inputs too
+        # (`_with_upstream_choices`), its engine's open options of its own body.
+        deterministic=prov is not None
+        and prov.report.deterministic
+        and not any(p.report._own_open for p in _fused(prov)),
         rows=prov.report._rows if prov else "multiset",
         check_engine=prov.transform.check_engine if prov else None,
     )
