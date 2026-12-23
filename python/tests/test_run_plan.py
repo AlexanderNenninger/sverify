@@ -182,9 +182,9 @@ EXACT = [sv.equivalent(floats="exact")]
 
 
 def test_a_ruled_out_union_branch_keeps_the_other_branchs_doubles():
-    # The filter the contract rules out leaves an empty VALUES, which the writer
-    # types as the union's other branch, so `/` reads back as a double division
-    # and the run gives the plan's 1.5, not an integer division's (#4260).
+    # The filter the contract rules out keeps its input, so its column stays a
+    # double, `/` reads back as a double division and the run gives the plan's
+    # 1.5, not an integer division's (#4260).
     report = sv.verify(
         "SELECT x / 2 AS s FROM (SELECT x FROM a WHERE x < 0 UNION ALL SELECT x FROM b)",
         tables=DOUBLES,
@@ -198,13 +198,26 @@ def test_a_ruled_out_union_branch_keeps_the_other_branchs_doubles():
     assert report.run(c).to_pylist() == [{"s": 1.5}]
 
 
-def test_a_rewrite_that_does_not_read_back_keeps_the_plan_as_written():
-    # Without a union nothing tells the writer the empty VALUES holds doubles:
-    # as BIGINT, `/` would read back as an integer division (#4260).
+def test_a_ruled_out_filter_keeps_its_column_types():
+    # An empty VALUES in its place had BIGINT columns: a text column came back as
+    # one, and a CASE of text and a cast to text stopped the run (#5339).
     report = sv.verify(
         "SELECT x / 2 AS s FROM a WHERE x < 0", tables=DOUBLES, requires=IN_RANGE, ensures=EXACT
     )
-    assert report._run_gate == "written" and report._run_plan is None
+    assert report._run_gate is None and report.rewrites.rules == ("filter_ruled_out",)
+    text = {"t": {"s": "string", "i": "int64"}}
+    c = sv.connect()
+    c.put("a", pa.table({"x": [2.5]}))
+    c.put("t", pa.table({"s": ["x"], "i": [1]}))
+    assert report.run(c).schema.types == [pa.float64()]
+    for query in (
+        "SELECT s FROM t WHERE FALSE",
+        "SELECT s FROM t WHERE 1 = 2",
+        "SELECT coalesce(s, i::VARCHAR) AS s FROM t WHERE FALSE",
+        "SELECT s FROM t WHERE i > 1 AND i < 1",
+    ):
+        out = sv.verify(query, tables=text).run(c)
+        assert out.num_rows == 0 and out.schema.types == [pa.string()], query
 
 
 def test_an_issue_in_the_rewrite_keeps_the_plan_as_written(rules):
