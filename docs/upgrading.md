@@ -376,6 +376,8 @@ the engine rounds such a value and may decide otherwise. A plan that ran before 
 - `run_sharded` with `floats="plan"` for a plan with a `HAVING` on one, which raises
   `ValueError`, unless you pass `tolerance=True` and read `rows_exact`.
 
+The first two cases hold for a plan verified under the portable semantics, `semantics="polars"` and `semantics="spark"` included. A plan verified under `semantics="duckdb"` still runs on DuckDB, by a verdict about DuckDB's own values. A postcondition that the rounding can change is not proved there, and a run with `reproducible=`, or a sink, is refused.
+
 A refresh of a node whose plan is refused raises `RouteError` and leaves the stored table as it
 was; the table stops following its source until you change the node. The routes of a group are
 checked before any node runs, so one refused node stops the refresh of the whole group.
