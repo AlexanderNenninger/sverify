@@ -13,7 +13,12 @@ from sverify import routes
 
 T = ibis.table({"g": "!int64", "x": "!float64"}, name="t")
 SUMS = T.group_by("g").aggregate(
-    s=_.x.sum(), a=_.x.mean(), n=_.count(), sd=_.x.std(how="pop"), sq=(_.x * _.x).sum()
+    s=_.x.sum(),
+    a=_.x.mean(),
+    n=_.count(),
+    sd=_.x.std(how="pop"),
+    var=_.x.var(how="pop"),
+    sq=(_.x * _.x).sum(),
 )
 CAP = sv.max_rows(1000)
 REQUIRES = {"t": [_.x.between(0, 0.1), CAP]}
@@ -27,6 +32,7 @@ KEPT = {
     "s": (lambda t: t.s, "v >= 0"),
     "a": (lambda t: t.a, "v >= 0"),
     "sd": (lambda t: t.sd, "v IS NULL OR v >= 0"),
+    "var": (lambda t: t["var"], "v IS NULL OR v >= 0"),
     "s * 2": (lambda t: t.s * 2.0, "v >= 0"),
     "-s": (lambda t: -t.s, "v <= 0"),
     "sq / n": (lambda t: t.sq / t.n, "v >= 0"),
@@ -70,7 +76,10 @@ def test_a_sign_the_operands_give_is_kept(name):
     report = report_of(KEPT, name)
     [post] = report.ensures
     assert post.proved and post.robust
-    assert post.robust_on == (("duckdb", "polars", "spark") if name in ("s", "a", "sd") else ())
+    # No theorem is about Spark's variance (ruling 522, amendment A).
+    own = {"s": ("duckdb", "polars", "spark"), "sd": ("duckdb", "polars")}
+    own |= {"a": own["s"], "var": own["sd"]}
+    assert post.robust_on == own.get(name, ())
 
 
 @pytest.mark.parametrize(("name", "caps"), [("s", [CAP]), ("a", [CAP]), ("a", [])])
@@ -87,6 +96,32 @@ def test_a_sum_of_values_away_from_zero_is_away_from_zero(name, caps):
     [post] = report.ensures
     assert post.proved and post.robust
     assert post.robust_on == ("duckdb", "polars", "spark")
+
+
+D = ibis.table({"g": "!int64", "x": "!float64", "d": "!decimal(10, 2)"}, name="t")
+ALL = ("duckdb", "polars", "spark")
+# The mean, and the engines where its error bound and its sign are theorems. The cast's own
+# error of 0 is not proved, so neither is the sign of its values.
+MEANS = {
+    "cast decimal": (lambda t: t.d.cast("float64").mean(), (), ()),
+    "filter by ln": (lambda t: t.x.mean(where=t.x.ln() > 1), (), ALL),
+    "plain": (lambda t: t.x.mean(), ALL, ALL),
+}
+
+
+@pytest.mark.parametrize("name", MEANS)
+def test_a_bound_that_is_not_proved_names_no_engine(name):
+    """`v <= 101` rests on the mean's error bound, and `v >= 0` on its sign alone (#5233)."""
+    value, bounded, signed = MEANS[name]
+    report = sv.verify(
+        D.group_by("g").aggregate(v=value(D)),
+        requires={"t": [_.x.between(1, 100), _.d.between(1, 100), CAP]},
+        ensures=["v IS NULL OR v <= 101", "v IS NULL OR v >= 0"],
+        counterexamples=0,
+    )
+    bound, sign = report.ensures
+    assert bound.proved and bound.robust and bound.robust_on == bounded
+    assert sign.proved and sign.robust and sign.robust_on == signed
 
 
 @pytest.mark.parametrize("engine", ["duckdb", "polars"])
