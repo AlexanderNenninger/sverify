@@ -25,7 +25,7 @@ import pyarrow as pa
 import pyarrow.compute as pc
 
 from sverify._keys import canonical_key
-from sverify._meta import WEIGHT
+from sverify._meta import WEIGHT, fresh
 
 if TYPE_CHECKING:
     from sverify._scan import Native
@@ -244,14 +244,16 @@ def by_keys(
     # dictionaries that hold NULL.
     left, right = {}, {}
     n = state.num_rows
+    taken = state.column_names
+    row, *names = (fresh(b, taken) for b in ("__row", *(f"__k{i}" for i in range(len(columns)))))
     for i, c in enumerate(columns):
         t = state.schema.field(c).type
         both = pa.chunked_array([*state.column(c).chunks, *keys.column(i).cast(t).chunks], type=t)
         both = canonical_key(both.combine_chunks())
         codes = both.dictionary_encode(null_encoding="encode").indices
-        left[f"__k{i}"], right[f"__k{i}"] = codes[:n], codes[n:]
-    marked = state.append_column("__row", _indices(n))
+        left[names[i]], right[names[i]] = codes[:n], codes[n:]
+    marked = state.append_column(row, _indices(n))
     for k, v in left.items():
         marked = marked.append_column(k, v)
     hits = marked.join(pa.table(right), list(right), join_type="left semi" if keep else "left anti")
-    return state.take(hits.column("__row"))
+    return state.take(hits.column(row))
