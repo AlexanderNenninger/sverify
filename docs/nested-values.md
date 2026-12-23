@@ -90,7 +90,8 @@ and `list_position`) and `pair` give `AVal.top`.
 `AggFn.collect` gives the list of a group's non-NULL values, or NULL when
 there are none. It matches Ibis's `collect()`, which is
 `ARRAY_AGG(x) FILTER (WHERE x IS NOT NULL)`. In DuckDB, `ARRAY_AGG` of no
-rows is NULL. Sverify refuses `include_null=True` and `distinct=True`.
+rows is NULL. `collect(include_null=True)` is `flatten` of the collected
+`[x]`, which is never NULL. Sverify refuses `distinct=True`.
 
 A list built from rows is determined only when the aggregate orders the
 rows. Substrait orders them with `AggregateFunction.sorts`, and Ibis with

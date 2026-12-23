@@ -1,0 +1,299 @@
+# #4928 engine manifests: the schema, version 1
+
+Design note of the theory advisor, 2026-12-22, amended on 2026-12-23 (last
+section, which wins where the two differ). Final for #5009. It rests on
+rulings F494 and U-2026-12-22-manifest-decisions. It names the plugin record
+`ProfilePlugin`, as it was read; #5004 renames it `EnginePlugin`.
+
+Every point that was the maintainer's is decided and marked DECIDED below;
+the rest is the advisor's design and waits on no one. The note fixes what the
+schema must hold and why. Left to the PRs, by design: the key names inside a
+section and the canonical form's details (#5010), the decision kinds' names
+(#5015), the sealing command's name (#5017). The key names follow the Lean
+structures and the existing printers, and the PR that adds the printer and
+reader (#5010) settles them.
+
+Read at origin/main db5300787: `tablesJson`
+(`SubstraitLean/EngineTables.lean:124`), `profileRowsJson`
+(`engines/Sverify/Engines/Tables.lean:360`), `LoweringExport.lean` (the
+header, `Rendering`, `tableJson`), `realizabilityJson`
+(`SubstraitLean/Obligations.lean:407`), `EngineEntry`, `EngineProfile`,
+`ObsRow`, `ProfileTable`; the lift rows from a research report
+(`liftTableJson`, `LiftSearch.lean:342`), not read by the advisor. Not
+read: `Choice.json`, `Obs.sparseJson`, `exprJson`, `RerunTable`,
+`ShimCost`.
+
+## What a manifest is
+
+One JSON file for one engine: everything the checker needs to answer for
+that engine, and every claim the engine's package makes, each with its
+evidence. The checker is its only reader. Python reads the header.
+
+## Encoding rule
+
+A manifest section is the Lean structure, field for field: one key per
+field, enumerations by the names the printers already use. It is not the
+derived view `--options` prints.
+
+- Why: `profileRowsJson` joins the table with the observation rows and
+  loses a row's class (`refines` with a shim prints as `"shim"`), and
+  `sameLibm`, `elemUlps`, `reruns`, `ProfileTable.facts` and `shimText` are
+  printed nowhere. A derived view cannot be read back.
+- `--options`, `--realizability`, `--lowering-table` and `--lift-table`
+  stay as they are and are computed from the loaded manifests. Their
+  output for the built-in engines does not change.
+- Acceptance (#5010): for each built-in engine, print, read, compare
+  equal as Lean values; and the four views unchanged byte for byte.
+
+## Sections
+
+### `header`
+
+| Key | Holds | Checked |
+|---|---|---|
+| `schema` | the manifest schema's version, an integer | by Python at load and by the checker: another version is refused, naming both |
+| `engine` | the engine's name | equals the record's `engine` |
+| `versions` | the engine versions the facts were probed at (`table.version :: alsoProbed`) | against the run's engine version, as today (D70) |
+| `model` | the sverify model the claims were produced against (below) | a `proved` row under another model is refused, naming both |
+| `toolchain` | the Lean toolchain of the build that printed it, or null | recorded |
+| `generated_proofs` | whether that build checked the generated entries (`--build`) | false caps evidence at `tested` |
+| `axioms` | the axioms the listed theorems rest on | anything beyond the three standard ones caps evidence at `tested` |
+| `source` | the plugin's source commit the build ran on, and whether its tree was clean; null for a manifest written by hand | recorded; part of the seal |
+| `seal` | the seal (below) | recomputed at load; a report cites it |
+
+The model's identity: the point the lane was asked to bring back, answered
+here.
+
+- It is a hash over the Lean sources of substrait-lean that a plugin's
+  theorems can depend on, taken as `checker_sources%` takes the blob ids
+  today (`SubstraitCheck.lean:39`), restricted to substrait-lean's own
+  packages. Both sides compute it the same way: the bundled checker for
+  itself, a plugin's build for the substrait-lean it requires.
+- Messages name the sverify version beside the hash, since a person reads
+  the version.
+- It is strict on purpose: any change to those sources changes it. A
+  manifest with proved rows is printed again for each sverify release. A
+  manifest with no proved row of its own is not tied to the model, only to
+  `schema`.
+- The same hash closes the gap for a checker named by `$SVERIFY_CHECKER`:
+  it states its sources and sverify warns where they are not its own.
+
+### `table`
+
+`ProfileTable`: `name`, `choices` (group or null, option, choice), `facts`
+(option, fact ids), `version`.
+
+- An option the table does not state is unstated. The checker refuses a
+  plan that reads it under this engine, with a refusal that names the
+  option. It never falls back to the core's or the portable profile's
+  choice.
+- An option, group or behaviour the checker does not know is refused at
+  load, by name.
+
+### `rows`
+
+`ObsTable`: per group and option, the `ObsRow` with every field: `cls`,
+`q`, `shim`, `shimText`, `evidence`, `rerun`, `rerunEvidence`, `engine`,
+`precondition`, `note`.
+
+- Evidence is `proved` (a theorem, fact ids), `tested` or `probed` (fact
+  ids, the issue that tracks its proof), or none. It stays per row. There
+  is no kind field for the manifest as a whole.
+- A `proved` row's theorem is in the manifest's own `theorems`, or in the
+  list the checker ships (its own theorems and `floatBoundsTheorems`).
+
+### `profile`
+
+The rest of `EngineProfile`: `shims` (name, cost), `executes`, `missing`
+(function, fact ids), `sameLibm`, `recheckRoute`, `elemUlps`, `reruns`;
+and `unmodelled`, which the checker recomputes and compares, since a build
+proves it today (`EngineEntry.modelled`).
+
+### `lowering`
+
+Per function of the model, one of:
+
+| Form | Holds | From |
+|---|---|---|
+| native | nothing beside the flags | `UnEntry.native` |
+| template | the template as `exprJson` writes it | `tableJson` |
+| template with a parameter | the template with the parameter as a hole, and the inclusive range it holds on | `Rendering.params` today, for `froundTo` |
+| rendering | the writer hook's name, its facts and its test | `Rendering` (ruling 314 R3) |
+| refused | the reason and what tracks it | `missing`, `Dialect.refusals`, `ProfilePlugin.refuses` |
+
+with the flags the checker's per-plan fields read: `exact`, `onDbl`,
+whether the template is the native call.
+
+- A rendering is the form for a shim a template cannot hold, such as
+  Polars's decimal rescale with its literal `10^k/2`: Python writes it, the
+  manifest names the hook, and a test ties the two (Amendment B1). The
+  structure exists; the manifest carries it.
+- DECIDED by the maintainer on 2026-12-22: the rendering is the escape
+  hatch for a function the hole-and-range form cannot express (`substr`
+  today). The manifest marks it as written by the plugin's Python writer,
+  and such a function is not checked from the manifest alone: its evidence
+  is the rendering's facts and test, never a row's theorem.
+- A function with no entry is unstated: a plan that calls it is refused on
+  this engine.
+- `decisions`: the names of the decision kinds the engine selects
+  (#5015), empty where it selects none.
+
+### `lift`
+
+For an engine with a SQL dialect: per semantics (the engine's own, and the
+portable reading), the rows `liftTableJson` writes (construct, argument and
+result types, template or aggregate or refusal), each with its evidence,
+which the rows lack today.
+
+- The portable table of every engine is keyed by the engine's name;
+  `spark-reference` goes.
+- An engine has a lifted semantics where this section has a table for its
+  own meaning. `liftedSemantics` is computed from that.
+
+### `functions`
+
+Which functions the engine runs that not every engine runs, as scalar,
+aggregate and window functions, and the raising guards it runs, by the
+start of their message. Today `ProfilePlugin.functions`,
+`window_functions` and `guards`.
+
+DECIDED by the maintainer on 2026-12-22: an engine with no profile ships a
+small manifest for this. Such a manifest has `header`, `functions` and the
+`refused` entries of `lowering`, and leaves out `table`, `rows`, `profile`,
+`lift`, `settings` and `theorems`. The checker gives its engine the
+verdict an engine without a profile gets today (`"profile": false`).
+
+### `settings`
+
+The engine settings the facts hold under: name, expected values, refuse or
+warn, what it affects, the options it changes. Today `Profile.settings` in
+Python.
+
+### `theorems`
+
+`sound` and `side` (today `EngineEntry.soundName`, `sideName`), the
+guard-free and marks theorems (#3574), and every theorem a row or entry
+names. Empty for a manifest with no proof of its own.
+
+## The seal
+
+DECIDED by the maintainer on 2026-12-22 (relayed by the coordinator, for
+#5009): the Lean build seals the manifest it prints, and the checker
+refuses at load a manifest whose seal does not match.
+
+- The seal is a SHA-256 over the manifest's contents in a canonical form
+  (keys sorted, no insignificant whitespace, the `seal` key left out)
+  together with the build's identity: `toolchain`, `model`, `source`,
+  `generated_proofs`. Those four are header fields, so the seal covers them
+  as contents; they are named here because the refusal names them.
+- At load the checker recomputes it. On a mismatch it refuses the manifest
+  and names what differs: a build-identity field it can check against
+  itself (`model`, and `schema`), or the hash.
+- A manifest written by hand has no build to seal it. A command of sverify
+  seals it (`source` null, `toolchain` null), and refuses to seal one with
+  a `proved` row whose theorem is outside the list the checker ships. So a
+  hand edit that turns `tested` into `proved` cannot be resealed by that
+  route, and an unsealed edit is refused at load.
+- The aim: nothing enters by accident. A hand edit, a half-merged file, a
+  truncated file, sections from two builds, or a manifest left over from
+  another model or toolchain is refused, by name.
+- It is no signature. The hash has no key: whoever can write the file can
+  recompute it. A deliberate forger is out of its scope; signing comes
+  after 1.0 with #5025 (proof receipts).
+
+## Load
+
+1. Python reads `header` only: `schema`, `engine`, the seal. A mismatch is
+   refused before the checker starts, naming both versions.
+2. The checker reads every installed manifest when its `--serve` process
+   starts, at first use. For each: decode, recompute the seal, compare
+   `model`, run `rowsWf`, `leCore`, `consistent`, `evidenced`, `tracked`,
+   `elemBounded`, recompute `unmodelled`, check every theorem name.
+3. A manifest that fails is refused whole, by name, with the check that
+   failed. The other engines keep working, as an entry point that fails to
+   load does today.
+
+## Two manifests naming one engine
+
+DECIDED by the maintainer on 2026-12-22 (relayed by the coordinator): an error, not a replacement. Both are refused, by name, and
+any use of that engine's name raises `PluginConflictError`, as two records
+for one engine do today (`profiles.py`, `_Registry`). A package from
+outside cannot replace a tier-1 engine's manifest: F409 says a plugin's
+declarations constrain only its own engine.
+
+## Proved rows of an installed plugin
+
+DECIDED by the maintainer on 2026-12-22 (relayed by the coordinator): in
+1.0 a report names, per engine, the manifest's package and seal beside
+the evidence, and proved rows are accepted with that. A policy that accepts
+proved rows only from named publishers is after 1.0.
+
+## The trusted link
+
+For an engine from a manifest, the checker computes from loaded data what
+a compiled `Lowering p` and `EngineEntry` give today. Three things are
+trusted where one term was type-checked:
+
+- that the file is what the build printed. The seal backs this against
+  accidents and not against forgery; the package's build provenance and a
+  rebuild that reproduces the seal back it further;
+- that the printer and the reader are inverse (backed by the round trip of
+  #5010, a test, not a theorem);
+- that the model the proofs are about is this checker's (backed by
+  `model`).
+
+`docs/trusted-base.md` gains a row for each, and says of the seal:
+
+- what it covers: that the file read is, byte for byte in canonical form,
+  the file a build with the stated toolchain, model, source commit and
+  generated-proofs setting printed, or the file sverify's own command
+  sealed with no proof of its own in it;
+- what it does not cover: that such a build ran, that its proofs were
+  checked, that the source commit is what the package's author published,
+  or that nobody recomputed the hash on purpose. Those rest on the
+  publisher, as a plugin's checker binary does today, until #5025. A theorem that the reader
+inverts the printer would remove the second; it is not planned for 1.0.
+
+## Not in v1
+
+- A shim binary, decision code in a manifest, `.olean` files.
+- A template language with arithmetic on a parameter. A rendering takes
+  that place.
+- A publisher policy.
+
+## After 1.0, by the maintainer's answer of 2026-12-22
+
+- Marking in a report which constructs of a lifted query came from
+  generated rows and which from hand rules.
+- The publisher policy.
+
+## Amendment, 2026-12-23: answers on #5010's printed format
+
+On the printed format that #5010 proposes. Read on origin/main
+b0d0b1db5: `EngineProfile`, `EngineEntry`, `Digest.sha256`. Nothing run.
+
+- `recheckRoute` is gone from `EngineProfile` and has no key. `exactRuns`
+  is new and is printed as `profile.exact_runs`.
+- The schema number: a build prints `schema: 0` until the format has every
+  section of this note and no `lowering_pending`; the PR that completes it
+  prints 1. A version names one format. A checker that loads manifests
+  before that loads a version-0 manifest only for its own built-in engines.
+- `functions` and `settings` are stated in Lean from #5012 on, each as a
+  structure of its own that `EngineEntry` holds, so that the small manifest
+  of an engine with no profile decodes without an entry. Python adds
+  nothing to a manifest after the build: the build seals what it prints.
+- A refused lowering entry may have `reason: null` in version 0. In
+  version 1 it has a reason. `missing`'s facts stay in `profile.missing`;
+  the reader checks the relation between the two (the lane states it).
+- `exact_runs: true` grants, so version 1 holds no bare true: it carries a
+  theorem's name checked against `theorems`, or the reader refuses it, and
+  the sealing command refuses it in a hand-written manifest.
+- Open for the freeze, not ruled: `same_libm: true` grants a bit-exact
+  bound and the structure holds no fact id for it.
+- Keys are always present inside a section; a whole section may be absent
+  (the small manifest), and absence is the stated absence, never a default.
+- `rows` and `reruns` are not both a source of one fact: print the rows as
+  stated, or guard that `withReruns` is idempotent on the built-in engines.
+- The seal is over the parsed value in canonical form (keys in Lean's
+  `String` order, no whitespace, integers only, fractions as strings),
+  never over the file's bytes. The checker's writer is the definition.
