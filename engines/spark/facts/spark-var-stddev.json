@@ -235,6 +235,18 @@
           "note": "Spark 4.3.0 local[2], `spark.sql.ansi.enabled` true and false: `var_samp`, `var_pop`, `stddev_samp`, `stddev_pop`, `covar_samp`, `covar_pop` of x = y = [1e308, 1e308]: 0.0; `corr`: null; grouped, a group [1e308, 1e308] gives var_samp 0.0 and covar_pop 0.0."
         }
       ]
+    },
+    {
+      "checked_at": "2026-12-23",
+      "method": "probe",
+      "checked_by": "side session of local_974f7865 (#5236, ruling 522 amendment A), pyspark 4.3.0, Linux x86-64, one partition",
+      "evidence": [
+        {
+          "file": "engines/spark/probes/stat_update_replica.py",
+          "note": "300 random groups of 3 to 40 pairs: Spark's own VAR_POP, COVAR_POP and CORR against replicas of the update in Python doubles"
+        }
+      ],
+      "notes": "VAR_POP matches Spark's own update `m2 += delta * (delta - deltaN)` in 300 of 300 groups and the model's step `d * (z - m')` in 28 of 300, so the proof's step is not Spark's (#5240)."
     }
   ],
   "issues": [
