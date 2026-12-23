@@ -1469,12 +1469,16 @@ def engineKept (recip : Bool) (exact : Expr → Bool) (eenv env : List AVal) : E
   | .lit _ | .field _ => []
   | .un _ a => engineKept recip exact eenv env a
   | .bin f a b =>
-    let (_, _, oa, ob) := engineOperands f recip eenv env a b
+    -- The operands' ranges are described only for an operation that can make an infinity: a
+    -- comparison chain of thousands of terms would describe each subtree again at every node.
     engineKept recip exact eenv env a ++ engineKept recip exact eenv env b ++
-      (if f.makesInf && !(exact a && exact b) &&
-          !((oa.finiteEnds && ob.finiteEnds && (Expr.mayInfBin f b oa ob).isEmpty) ||
-            (Expr.mayInfBin f b AVal.top AVal.top).isEmpty)
-        then [f] else [])
+      (if f.makesInf then
+        let (_, _, oa, ob) := engineOperands f recip eenv env a b
+        if !(exact a && exact b) &&
+            !((oa.finiteEnds && ob.finiteEnds && (Expr.mayInfBin f b oa ob).isEmpty) ||
+              (Expr.mayInfBin f b AVal.top AVal.top).isEmpty)
+          then [f] else []
+      else [])
   | .ifThen c t e =>
     let own := (c.calls recip).isEmpty
     engineKept recip exact eenv env c ++
