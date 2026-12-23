@@ -1436,6 +1436,71 @@ def valuesExact (es : List EngineProfile) (engine : String) (schemas : Write.Sch
         let listed := x.mayIssues (i.aeval cat A F T true) (i.facts cat F T)
         new.all listed.contains
 
+/-- Does an operation of `e` keep its run-time check against `±∞` on the engine
+(`Issue.infinite`, #5230)? One on a double the engine rounds keeps it, unless neither operand is
+the engine's own, or `overflowRange` gives both operands finite ends and `mayInfBin` finds no
+overflow in them: the range the engine's operands lie in, or, where the engine's has no finite
+ends, the reference's widened (ruling 521, T). The reference proves the operation finite on its
+own operands, and nothing else says the engine's value is one. -/
+def engineKeepsCheck (recip : Bool) (exact : Expr → Bool) (eenv env : List AVal) : Expr → Bool
+  | .lit _ | .field _ => false
+  | .un _ a => engineKeepsCheck recip exact eenv env a
+  | .bin f a b =>
+    let aa := a.engineAbs recip eenv
+    let ab := b.engineAbs recip eenv
+    let oa := overflowRange aa (a.absD env [])
+    let ob := if f matches .fdiv | .fdivIeee then ab else overflowRange ab (b.absD env [])
+    engineKeepsCheck recip exact eenv env a || engineKeepsCheck recip exact eenv env b ||
+      (f.makesInf && !(exact a && exact b) &&
+        !(oa.finiteEnds && ob.finiteEnds && (Expr.mayInfBin f b oa ob).isEmpty))
+  | .ifThen c t e =>
+    let own := (c.calls recip).isEmpty
+    engineKeepsCheck recip exact eenv env c ||
+      engineKeepsCheck recip exact (if own then c.refine eenv else eenv) (c.refine env) t ||
+      engineKeepsCheck recip exact (if own then c.refineNeg eenv else eenv) (c.refineNeg env) e
+  | .hof _ l b =>
+    engineKeepsCheck recip exact eenv env l ||
+      engineKeepsCheck recip (fun _ => false) (AVal.top :: eenv) (AVal.top :: env) b
+
+/-- `m`, the marks of `r` (`Rel.marks`), without the expressions that keep a check on `engine`
+(`engineKeepsCheck`), so the SQL writes that engine's checks there. An aggregate's measures keep
+their own mark: a sum's check is not an operation of the plan. Fewer marks only add checks. -/
+def marksOn (es : List EngineProfile) (engine : String) (cat : Catalog) (A : String → List AVal)
+    (F : String → List Fact) (T : WindowKeys) : Rel → Marks → Marks
+  | .read _, _ | .values _ _, _ => .checked
+  | .filter r c, m =>
+    .mk (if m.slots.contains 0 && !keeps r c then [0] else []) [marksOn es engine cat A F T r (m.input 0)]
+  | .project r xs, m =>
+    .mk (m.slots.filter fun i => match xs[i]? with | some e => !keeps r e | none => false)
+      [marksOn es engine cat A F T r (m.input 0)]
+  | .emit r _, m | .fetch r _ _, m | .orderBy r _, m | .distinct r, m | .unnest r _, m
+  | .window r _ _ _, m => .mk [] [marksOn es engine cat A F T r (m.input 0)]
+  | .cross a b, m | .unionAll a b, m =>
+    .mk [] [marksOn es engine cat A F T a (m.input 0), marksOn es engine cat A F T b (m.input 1)]
+  | .join a b _ c, m | .semi a b _ c, m =>
+    .mk (if m.slots.contains 0 && !keeps (Rel.cross a b) c then [0] else [])
+      [marksOn es engine cat A F T a (m.input 0), marksOn es engine cat A F T b (m.input 1)]
+  | .aggregate r gs ms, m =>
+    .mk (m.slots.filter fun i => i != 0 || !(gs ++ ms.flatMap Measure.exprs).any (keeps r))
+      [marksOn es engine cat A F T r (m.input 0)]
+where
+  /-- Does `e`, over the rows of `i`, keep a check on `engine`? -/
+  keeps (i : Rel) (e : Expr) : Bool :=
+    let env := i.aeval cat A F T
+    let held := i.polarsHeldOver cat
+    let exact (y : Expr) : Bool :=
+      (colEps es engine cat A F T i).any fun cs => (exprEps es engine env cs y held).any (·.1 == 0)
+    engineKeepsCheck (divRecip es engine) exact (engineEnv es engine cat A F T i) env e
+
+/-- `"unchecked_on"` of the root `r`: for each engine whose marks differ from `Rel.marks`
+(`marksOn`), its marks, as `Rel.marksJson`. -/
+def uncheckedOnJson (es : List EngineProfile) (cat : Catalog) (A : String → List AVal)
+    (F : String → List Fact) (T : WindowKeys) (caps : String → Option Nat) (r : Rel) : Json :=
+  let base := r.marks cat A F T caps false
+  Json.mkObj <| es.filterMap fun e =>
+    let j := r.marksJson (marksOn es e.name cat A F T r base)
+    if j == r.marksJson base then none else some (e.name, j)
+
 /-- Does the plan call a function with a domain whose argument is neither the reference's on
 `engine` nor a measure's own column (`ownCols`)? What `engineIssues` says of such an argument
 rests on the steps of `engineAbs`, not on the measure's theorems alone, so a route it accepts

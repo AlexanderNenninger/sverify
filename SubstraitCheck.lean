@@ -647,7 +647,7 @@ def contract (es : List EngineProfile) (input : String) : IO UInt32 := do
           throw s!"internal error: a double constant that is not a double's code: {T.root.nonDblLit}"
       return (j, R, ← R.check, ← R.runPlanJson (es.map (·.table))) : Except String _) with
   | .error e => IO.eprintln s!"error: {e}"; return 1
-  | .ok (j, R, report, runPlan) =>
+  | .ok (j, R, report, runPlan, runRoot) =>
     let P := Epsilon.Parsed.of R
     -- The description of the inputs, each table's knowledge computed once: `R.kenv`
     -- would compute every table's again at each read (#825, #2873).
@@ -674,6 +674,15 @@ def contract (es : List EngineProfile) (input : String) : IO UInt32 := do
     -- The plan an engine runs, or the gate that keeps the plan as
     -- written (#1787, `SubstraitLean/RunPlan.lean`).
     let runPlan := runPlan ++ [("assumed_check", R.assumedCheckJson K)]
+    -- The marks of the two roots, as each engine keeps them (`Epsilon.marksOn`, #5230).
+    let uncheckedOn := Lean.Json.mkObj [
+      ("plan", match R.transform with
+        | some p => if report.unchecked == Lean.Json.null then Lean.Json.null else
+            Epsilon.uncheckedOnJson es R.cat K.cols K.facts (K.windows R.cat) R.caps p.writtenRoot
+        | none => Lean.Json.null),
+      ("run", match runRoot with
+        | some s => Epsilon.uncheckedOnJson es R.cat K.cols K.facts (K.windows R.cat) R.caps s
+        | none => Lean.Json.null)]
     let withRun := runPlan.foldl (fun b (k, v) => b.setObjVal! k v) report.json
     -- A decision on a marked value (D52, ruling 104): an error issue.
     let source := (EngineRobust.sourceIssues es P).toOption.getD []
@@ -683,6 +692,7 @@ def contract (es : List EngineProfile) (input : String) : IO UInt32 := do
         |>.setObjVal! "depends" depends
         |>.setObjVal! "epsilon" eps |>.setObjVal! "epsilon_by_engine" byEngine
         |>.setObjVal! "rows_exact" rowsExact |>.setObjVal! "robust" robust
+        |>.setObjVal! "unchecked_on" uncheckedOn
         |>.setObjVal! "margin_checks" margins
         |>.setObjVal! "asof_checks" asofs
         -- Whether each generated table lowers the plan exactly (ruling 282 Q2).
