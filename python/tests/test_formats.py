@@ -748,6 +748,37 @@ def test_a_split_node_does_not_replace_rows_only_its_sink_has(
 
 
 @pytest.mark.parametrize("version", RESTARTS)
+@pytest.mark.parametrize("change", ["moved", "created again"])
+def test_a_source_of_the_same_name_does_not_replace_them_either(version, change, tmp_path):
+    """The source's rows are in a table of the same name in another folder, at
+    a lower version than recorded, or in one created again at its place. The
+    node declares no `arrives_within`, so only the comparison tells."""
+    formats = pytest.importorskip("sverify_dev.formats")
+    from deltalake import DeltaTable, write_deltalake
+
+    from sverify.io import DeltaSink, DeltaSource
+
+    folder, _job, stored = _restart(version, "stopped", tmp_path, name="hourly")
+    before = stored()
+    old = DeltaTable(str(folder / "samples"))
+    rows, versions = old.to_pyarrow_table(), old.version()
+    path = folder / "moved" / "samples" if change == "moved" else folder / "samples"
+    if change == "created again":
+        shutil.rmtree(path)
+    path.parent.mkdir(exist_ok=True)
+    feed = {"delta.enableChangeDataFeed": "true"}
+    write_deltalake(str(path), rows, configuration=feed)
+    if change == "created again":
+        for _i in range(versions + 1):  # not below the recorded version
+            write_deltalake(str(path), rows.slice(0, 0), mode="append")
+    node = formats.by_hour_bare(DeltaSource(str(path))).write(DeltaSink(str(folder / "stored")))
+    why = "is at v0" if change == "moved" else "dropped and created again"
+    with pytest.raises(ValueError, match=f"{why}. Nothing was written: the old table may hold"):
+        node.refresh()
+    assert stored() == before
+
+
+@pytest.mark.parametrize("version", RESTARTS)
 def test_a_split_node_keeps_what_its_query_forgot(version, tmp_path):
     """The same for a source with a cursor, whose query no longer returns the
     ids 1 and 2 that the sink holds."""

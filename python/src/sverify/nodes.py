@@ -980,14 +980,15 @@ def _may_hold_final(sink: Sink, stored: Stored) -> bool:
     return sink.keeps_retired and _before_retention(stored)
 
 
-def _check_split(view: IncrementalView, sink: Sink, stored: Stored, why: str) -> None:
-    """`view` reads other sources than `stored` was computed from, as the last
-    step of a node does once its user splits it over the old sink (#5247,
-    ruling 518, amendment H). Nothing tells then of rows that 0.11 kept there
-    alone: the final buckets of an `arrives_within`, or those a source with a
-    cursor has forgotten. A stored row that isn't in the result refuses the
-    refresh. The result is of the sources as they are now, so a row that new
-    data changed since stops it too."""
+def _check_set_aside(view: IncrementalView, sink: Sink, stored: Stored, why: str) -> None:
+    """The record of `stored` was set aside (`why`): the node reads other
+    sources, as its last step does once its user splits it over the old sink,
+    or a source at a lower version than recorded, or one created again (#5247,
+    ruling 518, amendment H). Nothing tells then of rows that 0.11 kept in the
+    sink alone: the final buckets of an `arrives_within`, or those a source
+    with a cursor has forgotten. A stored row that isn't in the result refuses
+    the refresh. The result is of the sources as they are now, so a row that
+    new data changed since stops it too."""
     if not _before_retention(stored):
         return
     record = sink.contract()
@@ -996,10 +997,12 @@ def _check_split(view: IncrementalView, sink: Sink, stored: Stored, why: str) ->
     missing = view._missing(stored.table)
     if missing is None or not missing.num_rows:
         return
+    reads = sorted(view.versions)
+    now = "" if set(reads) == set(stored.sources) else f", where it now reads {', '.join(reads)}"
     raise SinkKept(
         f"{view.name}: the sink {stored.location} holds {missing.num_rows} row(s) that the node's "
-        f"result doesn't have (`rows` of this error has some), and {why}, where the node now "
-        f"reads {', '.join(sorted(view.versions))}. Nothing was written: the old table may hold "
+        f"result doesn't have (`rows` of this error has some), and {why}{now}. Nothing was "
+        "written: the old table may hold "
         "rows that the source no longer has, such as final time buckets. (Data that arrived since "
         "changes rows too.) Write this node to a new sink and keep the old one as the record. Or, "
         "to go on at the same place, move the old table away and refresh again; delete it only "
@@ -1111,12 +1114,10 @@ class _Stage:
             found = replace(found, keeps_retired=sink.keeps_retired)
         stored = found
         why: str | None = None
-        others = False  # the record names other sources
         if stored is not None:
             ahead = [t for t, n in versions.items() if stored.sources.get(t, -1) > n]
             if set(stored.sources) != set(versions):
                 why = f"it was stored from {', '.join(sorted(stored.sources))}"
-                others = True
             elif ahead:
                 t = ahead[0]
                 why = f"it was stored from {t}@v{stored.sources[t]}, and {t} is at v{versions[t]}"
@@ -1155,8 +1156,8 @@ class _Stage:
         stage = _Stage._load(node, leaves, versions, engine, None, target=target)
         if found is not None and sink is not None:
             _refuse_over_final(stage.view, sink, found, why or failed or "")
-            if others and why is not None:
-                _check_split(stage.view, sink, found, why)
+            if why is not None:
+                _check_set_aside(stage.view, sink, found, why)
         if failed is not None and found is not None:
             stage.view.resumed = failed
             if sink is not None:

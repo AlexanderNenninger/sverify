@@ -7,7 +7,10 @@ if the sink holds a row that the new result lacks
 ([#5247](https://github.com/AlexanderNenninger/sverify/issues/5247)). Write the last node
 to a new sink, and keep the old one as the record. Or move the old table away and refresh
 again, and the node is written to the same place from its sources; delete the old table
-only once you have compared the two, as its history goes with it. This applies to a `DeltaSink`, to a
-sink of your own with `keeps_retired = True`, and to any sink of a node over
-`from_query`. Data that arrived since 0.11's last refresh can stop such a split too. The
+only once you have compared the two, as its history goes with it. The same holds where a
+source of the node was created again, or is at a lower version than 0.11 recorded: moved
+to another folder, or rolled back. It applies to a `DeltaSink`, to a sink of your own
+with `keeps_retired = True` that can be read back (`source()` and
+`writes_atomically = True`), and to a node over `from_query` on any such sink or an
+`IcebergSink`. Data that arrived since 0.11's last refresh can stop such a split too. The
 messages that advise to split a node now say this.
