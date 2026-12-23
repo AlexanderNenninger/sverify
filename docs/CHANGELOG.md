@@ -95,6 +95,8 @@ A proved plan can stop with an error:
 - A proved plan that uses `pow` or `^` can raise on DuckDB when `ieee_floating_point_ops` is turned off (it is on by default): zero raised to a negative power stops the query, and sverify only warns before the run. No wrong value is known. Keep the setting on; `semantics="portable"` does not avoid it ([#5171](https://github.com/AlexanderNenninger/sverify/issues/5171)). 0.10.1 and 0.11.0 have the same gap.
 - On Spark, a proved query with a `FULL JOIN`, a constant column and an `ORDER BY` can fail with an internal Spark error (`PLAN_VALIDATION_FAILED_RULE_IN_BATCH`), and nothing is written. Set `spark.sql.lightweightPlanChangeValidation` to `false` on the Spark session to run it ([#5296](https://github.com/AlexanderNenninger/sverify/issues/5296)). 0.11.0 fails the same way.
 
+- Under `semantics="duckdb"`, a report can say `proved` for a plan that calls a square root, a logarithm, `asin`, `acos` or `pow` on a value computed from a sum, an average or a statistic of doubles, such as `sqrt(0.1 - AVG(x))` with `x` at most 0.1. If DuckDB's rounded value leaves the function's domain where the exact one doesn't, the run stops with a domain error; no wrong rows are returned ([#5309](https://github.com/AlexanderNenninger/sverify/issues/5309)). 0.11.0 has the same gap.
+
 Other:
 
 - A node whose source forgot rows stops without writing, and its sink keeps its rows; a later release lets such a node resume ([#5165](https://github.com/AlexanderNenninger/sverify/issues/5165)). Write the node to a new sink, and keep the old one as the record of the earlier rows.
