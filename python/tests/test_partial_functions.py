@@ -157,12 +157,13 @@ def test_a_range_that_shows_the_operation_finite_keeps_nothing():
     assert marked(report, "duckdb") == marked(report)
 
 
-HUGE = [_.x.between(0, 1e300)]
+#: Small enough that the checker proves the sum finite as well.
+HUGE = [_.x.between(0, 1e290)]
 
 
 @pytest.mark.parametrize(
     ("factor", "kept"),
-    [(1e7, ()), (1e8, ("overflow to infinity (multiply)",)), (1.797e8, None)],
+    [(1e17, ()), (1e18, ("overflow to infinity (multiply)",)), (1.797e18, None)],
     ids=["finite at three times the bound", "between", "at the largest double"],
 )
 def test_an_uncapped_mean_is_at_most_three_times_its_values(factor, kept):
@@ -181,7 +182,7 @@ def test_an_uncapped_mean_is_at_most_three_times_its_values(factor, kept):
 def test_a_windowed_mean_has_the_same_size():
     """No engine sums a window's frame by adding and taking away (`windowSumsBounded`)."""
     mean = T.mutate(a=_.x.mean().over(group_by="g"))
-    for factor, kept in ((1e7, ()), (1e8, ("overflow to infinity (multiply)",))):
+    for factor, kept in ((1e17, ()), (1e18, ("overflow to infinity (multiply)",))):
         report = sv.verify(mean.select("g", v=mean.a * factor), requires={"t": HUGE})
         assert routes.choose(report, "duckdb").kept_checks == kept
 
