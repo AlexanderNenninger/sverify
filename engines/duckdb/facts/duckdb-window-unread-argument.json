@@ -11,9 +11,9 @@
   "settings": {},
   "description": [
     "A window function evaluates its argument on every row of its input, whichever rows the frames read. An argument that raises only on a row no frame holds raises for the query: a failed cast, a division by zero, an overflow. It is so for `sum`, `avg`, `min`, `max`, `count`, `first_value`, `last_value`, `nth_value`, `lag` and `lead`.",
-    "With the optimizer on, `count(a + 1)` does not raise, whether a frame reads the row or not. With it off, it raises."
+    "With the optimizer on, `count` over an overflowing sum or product, as in `count(a + 1)`, does not raise, whether a frame reads the row or not. With it off, it raises."
   ],
-  "reference": "sverify evaluates a window function's argument in a projection below the window, so on every row, and raises where the argument raises on any row (`parseWindowProject`). In the model's window alone, a row no frame holds gives its function no value (`WinFn.valueIn`).",
+  "reference": "sverify computes a window function's argument below the window, so on every row, and raises where the argument raises on any row: the parser moves an aggregate's argument into a projection there (`parseWindowProject`), and the other window functions take a column (`parseWindow`). In the model's window alone, a row no frame holds gives its function no value (`WinFn.valueIn`).",
   "status": "no-finding",
   "evidence": "probe",
   "provenance": [
@@ -38,7 +38,19 @@
           "note": "t(a BIGINT, b): (1, 1), (9223372036854775807, 2); no row's frame holds the second row"
         }
       ],
-      "notes": "One run each on Linux x86-64: the frames `1 PRECEDING` and `UNBOUNDED PRECEDING AND 1 PRECEDING`, partitioned and not, the optimizer on and off, and the frame of the current row as a control. Over a Parquet file only the cast was run. Not probed: `RANGE` and `GROUPS` frames, and sverify's written SQL."
+      "notes": "One run each on Linux x86-64: the frames `1 PRECEDING` and `UNBOUNDED PRECEDING AND 1 PRECEDING`, partitioned and not, the optimizer on and off, and the frame of the current row as a control. Over a Parquet file only the cast was run. Not probed: sverify's written SQL."
+    },
+    {
+      "checked_at": "2026-12-23",
+      "method": "probe",
+      "checked_by": "the review of #5361 (Claude Code session)",
+      "evidence": [
+        {
+          "url": "https://github.com/AlexanderNenninger/sverify/pull/5361#pullrequestreview-6484369205",
+          "note": "the review's own runs"
+        }
+      ],
+      "notes": "800 queries: 16 calls, 5 arguments and 5 frames, `RANGE` and `GROUPS` among them, the optimizer on and off. Only `count` over an overflowing sum or product did not raise, with the optimizer on, whatever the frame."
     }
   ],
   "issues": [
