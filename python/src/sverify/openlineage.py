@@ -1182,8 +1182,6 @@ def _select(sql: str, dialect: str | None) -> tuple[str, list[str]] | None:
     import sqlglot.expressions as sge
     from sqlglot.dialects.dialect import Dialect
 
-    from sverify.sql_lift.parse import has_pipe
-
     if not re.search(r"\b(select|with)\b", sql, re.IGNORECASE):
         return None  # `BEGIN`, `COPY`, `alter view`: no parse, no warning
     try:
@@ -1209,10 +1207,31 @@ def _select(sql: str, dialect: str | None) -> tuple[str, list[str]] | None:
         parts = [p.name for p in (t.args.get("catalog"), t.args.get("db"), t.this) if p]
         if parts and (len(parts) > 1 or parts[0].lower() not in ctes):
             names.append(".".join(parts))
-    # Pipe syntax goes on as written, for the lift to refuse: SQLGlot's tree has
-    # its steps in another order (SG-19).
-    as_written = body is tree or has_pipe(read.tokenize(sql))
-    return (sql if as_written else body.sql(dialect=read)), names
+    return (sql if body is tree else _body(sql, body, read)), names
+
+
+def _body(sql: str, body: Any, read: Any) -> str:
+    """The query `body` of a statement `sql`, such as a `CREATE TABLE … AS`, as
+    written: the lift's checks look for what SQLGlot's tree no longer shows
+    (#5295). It is the text from the first token on that parses as `body`; where
+    none does, the statement, which the lift refuses."""
+    import sqlglot as sg
+    from sqlglot.tokens import TokenType
+
+    starts = (TokenType.SELECT, TokenType.WITH, TokenType.FROM, TokenType.L_PAREN)
+    tokens = read.tokenize(sql)
+    end = tokens[-1].start if tokens[-1].token_type == TokenType.SEMICOLON else len(sql)
+    for token in tokens:
+        if token.token_type not in starts:
+            continue
+        text = sql[token.start : end].strip()
+        try:
+            found = sg.parse_one(text, read=read)
+        except sg.errors.SqlglotError:
+            continue
+        if found.unnest() == body:
+            return text
+    return sql
 
 
 def _reads(table: str, dataset: str) -> bool:

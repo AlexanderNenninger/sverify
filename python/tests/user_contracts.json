@@ -1530,7 +1530,7 @@
           "conditions": [
             "(REGEXP_MATCHES(\"field_one\", '[A-Za-z]{2}-\\d{3}-[A-Za-z]{2}$')) OR \"field_one\" IS NULL",
             "(\"field_two\" >= 10) OR \"field_two\" IS NULL",
-            "threshold(NOT COALESCE((NOT field_two IS NULL), FALSE), < 3600)"
+            "threshold(NOT COALESCE((field_two IS NOT NULL), FALSE), < 3600)"
           ],
           "unread": [
             {

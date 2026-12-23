@@ -550,11 +550,13 @@ def test_rewrite_reads_inputs_by_name() -> None:
         'select o.a, orders.b from x join "db"."main"."orders" as o on true '
         'join "db"."main"."orders" on true'
     )
-    out = _rewrite(_parse(sql, "duckdb"), {'"db"."main"."orders"': "raw_orders"}, dialect="duckdb")
+    out = _rewrite(sql, {'"db"."main"."orders"': "raw_orders"}, dialect="duckdb")
     assert '"db"' not in out
-    assert 'FROM "raw_orders" AS orders WHERE' in out
-    assert 'JOIN "raw_orders" AS o' in out
-    assert "FROM x" in out
+    assert out == (
+        'with x as (select * from "raw_orders" AS orders where a > 0) '
+        'select o.a, orders.b from x join "raw_orders" as o on true '
+        'join "raw_orders" AS orders on true'
+    )
 
 
 def test_rewrite_refuses_sql_that_does_not_tokenize() -> None:
@@ -566,7 +568,7 @@ def test_rewrite_refuses_sql_that_does_not_tokenize() -> None:
 def test_rewrite_refuses_unknown_tables() -> None:
     with pytest.raises(_Unreadable, match="no ref or source"):
         _rewrite(
-            _parse('select * from "db"."main"."other"', "duckdb"),
+            'select * from "db"."main"."other"',
             {'"db"."main"."orders"': "orders"},
             dialect="duckdb",
         )
@@ -581,7 +583,7 @@ def test_rewrite_refuses_a_table_function_before_duckdb_binds_it(source: str) ->
     the refusal names it, and no DuckDB call has happened by then."""
     with pytest.raises(_Unreadable, match="a table function"):
         _rewrite(
-            _parse(f"select * from {source}", "duckdb"),
+            f"select * from {source}",
             {'"db"."main"."orders"': "orders"},
             dialect="duckdb",
         )
@@ -601,7 +603,7 @@ def test_rewrite_refuses_a_table_with_a_modifier_it_would_drop(sql: str, what: s
     read or sample before the lift saw it: `unpivot` turned one row into several and a
     uniqueness proof held on the one (#4520)."""
     with pytest.raises(_Unreadable, match=what):
-        _rewrite(_parse(sql, "duckdb"), {'"db"."main"."orders"': "orders"}, dialect="duckdb")
+        _rewrite(sql, {'"db"."main"."orders"': "orders"}, dialect="duckdb")
 
 
 def test_contract_order_follows_the_declared_columns() -> None:
@@ -667,8 +669,8 @@ def test_a_snapshots_yaml_columns_are_not_its_table() -> None:
 
 
 def test_rewrite_reads_a_series_function() -> None:
-    tree = _parse("select i from range(3) t(i)", "duckdb")
-    assert "range" in _rewrite(tree, {}, dialect="duckdb").lower()
+    sql = "select i from range(3) t(i)"
+    assert _rewrite(sql, {}, dialect="duckdb") == sql
 
 
 def test_rewrite_renames_a_cte_named_like_an_input() -> None:
@@ -678,18 +680,42 @@ def test_rewrite_renames_a_cte_named_like_an_input() -> None:
         'with payments as (select id from "db"."main"."payments" where id is not null) '
         'select a.id, payments.id from "db"."main"."payments" a join payments on true'
     )
-    out = _rewrite(_parse(sql, "duckdb"), {'"db"."main"."payments"': "payments"}, dialect="duckdb")
+    out = _rewrite(sql, {'"db"."main"."payments"': "payments"}, dialect="duckdb")
     assert out == (
-        'WITH payments__cte AS (SELECT id FROM "payments" WHERE NOT id IS NULL) '
-        'SELECT a.id, payments.id FROM "payments" AS a JOIN payments__cte AS payments ON TRUE'
+        'with "payments__cte" as (select id from "payments" where id is not null) '
+        'select a.id, payments.id from "payments" a join "payments__cte" AS payments on true'
     )
 
 
 def test_rewrite_keeps_an_inputs_column_aliases() -> None:
     """`AS p(other, id)` renames the input's columns by position (#3698)."""
     sql = 'select id from "db"."main"."payments" as p(other, id)'
-    out = _rewrite(_parse(sql, "duckdb"), {'"db"."main"."payments"': "payments"}, dialect="duckdb")
-    assert out == 'SELECT id FROM (SELECT * FROM "payments") AS p(other, id)'
+    out = _rewrite(sql, {'"db"."main"."payments"': "payments"}, dialect="duckdb")
+    assert out == 'select id from (SELECT * FROM "payments") as p(other, id)'
+
+
+@pytest.mark.parametrize(
+    ("dialect", "relation", "sql", "want"),
+    [
+        # Text before and after a name stays as written, whatever its characters.
+        (
+            "duckdb",
+            '"db"."main"."o"',
+            "select '\u00e9\U0001f600' as s /* db.main.o */, d + interval '1 day ago' as r\n"
+            '  from "db"."main"."o" -- the orders\n  where s <> \'"db"."main"."o"\'',
+            "select '\u00e9\U0001f600' as s /* db.main.o */, d + interval '1 day ago' as r\n"
+            '  from "orders" AS o -- the orders\n  where s <> \'"db"."main"."o"\'',
+        ),
+        ("duckdb", '"db"."main"."o"', "from db.main.o select 1", 'from "orders" AS o select 1'),
+        ("duckdb", "'data/o.csv'", "select * from 'data/o.csv' t", 'select * from "orders" t'),
+        ("spark", "`raw`.`o`", "select + '1' from raw.`o` t", "select + '1' from `orders` t"),
+    ],
+)
+def test_rewrite_keeps_the_text_as_written(
+    dialect: str, relation: str, sql: str, want: str
+) -> None:
+    """#5295: the lift's checks read the text, so only the names change."""
+    assert _rewrite(sql, {relation: "orders"}, dialect=dialect) == want
 
 
 @pytest.mark.parametrize(
