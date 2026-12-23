@@ -19,7 +19,7 @@ from ibis import _
 
 import sverify as sv
 from sverify import profiles
-from sverify.engine import written_plan
+from sverify.engine import run_plan, written_plan
 from sverify.errors import InferredWarning, PreconditionError
 
 ORDERS = ibis.table({"customer_id": "int64", "amount": "float64"}, name="orders")
@@ -659,8 +659,6 @@ def _by_hand(a: int, depth: int) -> tuple[float | None, int, float | None]:
 @pytest.mark.parametrize("depth", [1, 2, 3])
 def test_the_checks_columns_are_the_leaves_sum_weight_and_magnitudes(depth, engine):
     pytest.importorskip(f"sverify_{engine}")
-    from sverify.engines.plan import run as run_plan
-
     q = _levels(depth)
     report = sv.verify(q.filter(q.v > 1000), requires=LEAF_REQUIRES, on_inferred="warn")
     [chk] = report._margin_checks
