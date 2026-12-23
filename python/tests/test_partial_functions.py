@@ -67,6 +67,60 @@ def test_an_operation_that_may_overflow_on_the_engine_alone_is_refused(cap, name
     assert routes.choose(report, engine).refused
 
 
+def refusal(query, requires, engine):
+    [text] = routes.realization(
+        engine,
+        routes.verdict(report := sv.verify(query, requires={"t": requires}), engine),
+        report,
+    ).problems
+    return text
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_the_refusal_names_the_function_or_the_overflow(engine):
+    """The checker gives one code for every cause of the threshold rule, so the words follow
+    what the plan calls over an aggregate; a sort or a cast keeps the general text."""
+    pytest.importorskip(f"sverify_{engine}")
+    for name, called in {"sqrt": "sqrt of", "log": "log of", "acos": "acos of"}.items():
+        text = refusal(MEAN.select("g", v=REFUSED[name]), TENTH, engine)
+        assert text.startswith(called) and "clear of the edge" in text, text
+    lifted = sv.sql("SELECT g, sqrt(0.1 - avg(x)) AS v FROM t GROUP BY g", tables={"t": T})
+    assert refusal(lifted, TENTH, engine).startswith("sqrt of")
+    edge = [_.x.between(1, EDGE), CAP]
+    text = refusal(MEAN.select("g", v=SCALED), edge, engine)
+    assert text.startswith("arithmetic on a sum, mean") and "tighter bounds" in text, text
+    text = refusal(MEAN.select("g", v=SCALED.ln()), edge, engine)
+    assert text.startswith("ln of") and "past the largest double" in text, text
+    for other in (MEAN.order_by("a").limit(1), MEAN.select("g", v=(MEAN.a * 3.0).round())):
+        text = refusal(other, TENTH, engine)
+        assert text.startswith("a filter, grouping key or sort on a double"), text
+
+
+#: Just below the largest double over 1e100: by 0.01 %, and by one part in 1e15.
+NEAR, AT = 1.7975e208, 1.797693134862315e208
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_a_row_cap_checks_the_overflow_against_a_proved_bound(engine):
+    """What the release notes advise for #5230: below about 2.6e120 a row cap bounds the engine's
+    mean, so a product 0.01 % below the largest double runs, which is refused without a cap, and
+    one within the bound's reach is refused with it."""
+    pytest.importorskip(f"sverify_{engine}")
+    con = sv.connect()
+    schema = pa.schema(
+        [pa.field(c, pa.int64() if c == "g" else pa.float64(), False) for c in "gxy"]
+    )
+    con.put("t", pa.table({"g": [1] * 3, "x": [1e100] * 3, "y": [1.0] * 3}, schema=schema))
+    bound = _.x.between(1, 1e100)
+    near, at = (MEAN.select("g", v=MEAN.a * k) for k in (NEAR, AT))
+    report = sv.verify(near, requires={"t": [bound, CAP]})
+    assert report.run(con, engine).column("v").to_pylist() == [pytest.approx(1e100 * NEAR)]
+    for query, requires in ((near, [bound]), (at, [bound, CAP])):
+        report = sv.verify(query, requires={"t": requires})
+        assert report.verdict == sv.Verdict.PROVED
+        assert routes.choose(report, engine).refused
+
+
 SQUARES = G.aggregate(s=(T.x * T.x).sum(), m=(T.x * T.x).mean(), z=(T.y * T.y).sum(), n=_.count())
 SUMS = G.aggregate(s=T.x.sum(), m=T.x.mean(), d=T.y.sum())
 MOMENTS = G.aggregate(s=T.x.var(how="pop"))
@@ -116,6 +170,11 @@ KEPT = {
     "exp of a mean": (MEAN.select("g", v=MEAN.a.exp()), [_.x.between(1, 3)], math.exp(2)),
     "ratio of means": (RATIO, [_.x.between(1, 1e6), _.y.between(1, 1e6)], 2 / 3),
     "ratio of sums": (SUMS.select("g", v=SUMS.s / SUMS.d), BOTH, 6 / 9),
+    "root away from the edge": (
+        MEAN.select("g", v=(4.0 - MEAN.a).sqrt()),
+        [_.x.between(1, 3), CAP],
+        math.sqrt(2),
+    ),
     "ln away from the edge": (
         MEAN.select("g", v=(4.0 - MEAN.a).ln()),
         [_.x.between(1, 3), CAP],
