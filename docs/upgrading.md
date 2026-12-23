@@ -1057,8 +1057,14 @@ The tables below list the other fixes, by area.
 | A cast of a window's average reads its result type (#4439) | value | in a Substrait plan of your own, a cast of a decimal window average to an integer read the average at another scale, and could give a far too large value |
 | Narrow integer arithmetic overflows at its declared width (#5257) | proof | `any_value(a) + 1` with an INTEGER `a` was proved free of overflow and computed at 64 bits, where DuckDB raises past 2147483647 |
 | Pipe syntax is refused (#5276) | misread | `FROM t \|> ORDER BY x \|> LIMIT 1 \|> WHERE x > 1` was read with its steps in another order and filtered before the limit, so a proved plan could return other rows than Spark; write each step as a CTE |
-| A clause after a query in parentheses is refused (#5329) | misread | `SELECT a FROM ((SELECT a FROM t) LIMIT 1) s` was read without the `LIMIT`, `ORDER BY` or `OFFSET`, so a proved plan returned every row; write the clause inside the parentheses |
+| A nested `QUALIFY` keeps its filter (#5335) | misread | in a CTE, a derived table, a side of a join, a `UNION ALL` or an `EXISTS` the filter was dropped, so a deduplication kept every row; compute again what 0.11 computed that way |
+| A clause after a query in parentheses is refused (#5329, #5332) | misread | `SELECT a FROM ((SELECT a FROM t) LIMIT 1) s` was read without the `LIMIT`, `ORDER BY` or `OFFSET`, also in an OpenLineage event's statement, so a proved plan returned every row; write the clause inside the parentheses |
+| `TABLE t` keeps its clauses (#5340) | misread | `(TABLE t ORDER BY c LIMIT 1)` was read as every row of `t` |
+| `VALUES` keeps the columns its alias doesn't name (#5331) | misread | `SELECT * FROM (VALUES (1, 2)) v(x)` lost the second column, which DuckDB names `col1` |
+| A position in parentheses sorts (#5336) | misread | `ORDER BY (2)` was read as a constant and sorted nothing; `ORDER BY +2`, a constant, was read as the position and is refused |
+| Sorting by a replaced column is refused (#5337) | misread | `SELECT * REPLACE (0 - c AS c) FROM t ORDER BY c` sorted by the table's `c`; sort by the column's position, or in a `SELECT` around it |
 | Spark's `count` of a changed or distinct `*` is refused (#5329) | misread | `count(* EXCEPT (b))` and `count(DISTINCT *)` were read as `count(*)`, which also counts rows Spark leaves out; name the columns, as in `count(*) FILTER (WHERE a IS NOT NULL)` |
+| An ODCS rule that counts groups of changed rows is unread (#5333) | misread | a rule over a sample, an `UNPIVOT` or a renamed column was read as `rows_per` of the object's own rows |
 | Runs of one Spark session read their own tables (#4499) | value | runs in several threads that each had a table of the same name registered it under that name, and could read each other's rows; compute again what 0.11 computed that way |
 
 #### Contracts and reports
