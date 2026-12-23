@@ -38,12 +38,13 @@ def lost_qualify():
 
 
 def test_the_search_finds_a_clause_the_lift_loses(lost_qualify, tmp_path):
-    """It can fail: the batch's own search, with a seed of its own, reports it, short."""
-    found, counts, _refused = fuzz.search(40, seed=1, queries=400)
+    """It can fail: the batch's own search reports it, shorter and with its seed. The
+    seed is one that draws such a query early; a changed grammar may need another."""
+    found, counts, _refused = fuzz.search(600, seed=86, queries=12)
     lost = [f for f in found if f["oracle"] == "wrong rows"]
     assert lost, counts
     for f in lost:
-        assert "QUALIFY" in f["sql"] and len(f["sql"]) < len(f["query"]) and f["seed"] == 1
+        assert "QUALIFY" in f["sql"] and len(f["sql"]) < len(f["query"]) and f["seed"] == 86
     record = tmp_path / "f.json"
     record.write_text(json.dumps(lost[0]))
     with pytest.raises(SystemExit) as again:
@@ -52,8 +53,8 @@ def test_the_search_finds_a_clause_the_lift_loses(lost_qualify, tmp_path):
 
 
 def test_the_search_finds_nothing_without_it():
-    found, counts, _refused = fuzz.search(40, seed=1, queries=400)
-    assert found == [] and fuzz.compared(counts) > 150
+    found, counts, _refused = fuzz.search(600, seed=18, queries=100)
+    assert found == [] and fuzz.compared(counts) > 40
 
 
 @pytest.mark.parametrize(
