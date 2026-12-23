@@ -624,11 +624,11 @@ theorem mem_pullMeasures : ∀ {base : Nat} {ms : List Measure} {m' : Measure},
       (mem_pullMeasures h).imp (List.mem_cons_of_mem _)
         fun ⟨m₀, hm, hr⟩ => ⟨m₀, List.mem_cons_of_mem _ hm, hr⟩
     by_cases hn : m.filter.isNone = true
-    · rw [pullMeasures, if_pos hn, List.mem_cons] at h
+    · rw [pullMeasures, ite_eq_left hn, List.mem_cons] at h
       rcases h with rfl | h
       · exact .inr ⟨m, List.mem_cons_self .., Option.isNone_iff_eq_none.mp hn, base, rfl⟩
       · exact hrest h
-    · rw [pullMeasures, if_neg hn, List.mem_cons] at h
+    · rw [pullMeasures, ite_eq_right hn, List.mem_cons] at h
       rcases h with rfl | h
       · exact .inl (List.mem_cons_self ..)
       · exact hrest h
@@ -639,11 +639,11 @@ theorem mem_pullMeasures_of_filter {m : Measure} (hn : ¬m.filter = none) :
   | _, [], h => by simp at h
   | base, m₀ :: ms, h => by
     by_cases h₀ : m₀.filter.isNone = true
-    · rw [pullMeasures, if_pos h₀]
+    · rw [pullMeasures, ite_eq_left h₀]
       rcases List.mem_cons.mp h with rfl | h
       · exact absurd (Option.isNone_iff_eq_none.mp h₀) hn
       · exact List.mem_cons_of_mem _ (mem_pullMeasures_of_filter hn h)
-    · rw [pullMeasures, if_neg h₀]
+    · rw [pullMeasures, ite_eq_right h₀]
       rcases List.mem_cons.mp h with rfl | h
       · exact List.mem_cons_self ..
       · exact List.mem_cons_of_mem _ (mem_pullMeasures_of_filter hn h)
@@ -662,12 +662,12 @@ theorem pullMeasures_pulled {I : Impl} {n : Nat} {rows : Relation}
   | pre, m :: ms, ha => by
     have hrest := fun m' hm => ha m' (List.mem_cons_of_mem m hm)
     by_cases hn : m.filter.isNone = true
-    · rw [pullMeasures, if_pos hn, pulledArgs_none hn]
+    · rw [pullMeasures, ite_eq_left hn, pulledArgs_none hn]
       refine ⟨⟨rfl, fun row hr => ?_⟩, ?_⟩
       · simp [Expr.eval, List.getD, hl row hr]
       · have := pullMeasures_pulled (I := I) hl (pre ++ [m.arg]) ms hrest
         simpa [Nat.add_assoc] using this
-    · rw [pullMeasures, if_neg hn, pulledArgs_some hn]
+    · rw [pullMeasures, ite_eq_right hn, pulledArgs_some hn]
       exact ⟨⟨rfl, fun row hr => Expr.evalI_append _ (ha m (List.mem_cons_self ..)) (hl row hr)⟩,
         pullMeasures_pulled hl pre ms hrest⟩
 
@@ -1121,12 +1121,12 @@ theorem pullMeasures_refsLt {N : Nat} : ∀ {base : Nat} {ms : List Measure},
   | base, m :: ms, hl, hf, m', h => by
     have hrest := fun m' hm => hf m' (List.mem_cons_of_mem m hm)
     by_cases hn : m.filter.isNone = true
-    · rw [pullMeasures, if_pos hn, List.mem_cons] at h
+    · rw [pullMeasures, ite_eq_left hn, List.mem_cons] at h
       rw [pulledArgs_none hn, List.length_cons] at hl
       rcases h with rfl | h
       · exact And.intro (show base < N by omega) (hf m (List.mem_cons_self ..)).2
       · exact pullMeasures_refsLt (by omega) hrest m' h
-    · rw [pullMeasures, if_neg hn, List.mem_cons] at h
+    · rw [pullMeasures, ite_eq_right hn, List.mem_cons] at h
       rw [pulledArgs_some hn] at hl
       rcases h with rfl | h
       · exact hf _ (List.mem_cons_self ..)

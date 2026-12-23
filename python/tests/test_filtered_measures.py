@@ -1,7 +1,8 @@
 """A measure's argument, and sverify's checks of it, are evaluated on the rows its
 filter keeps (#5105). Each argument here raises on a row the filter rejects, and
 the reference has a value: an engine evaluates a bare aggregate argument on every
-row, so the writers mask it by the filter."""
+row (duckdb-filter-argument, spark-filter-argument, polars-filter-argument), so the
+writers mask it by the filter, and binding leaves it in the measure (#5315)."""
 
 from __future__ import annotations
 
@@ -28,7 +29,13 @@ TABLES = {
         }
     )
 }
-ARGS = {"divide": T.x // T.y, "cast": T.d.cast("int64"), "overflow": T.x + 1}
+ARGS = {
+    "divide": T.x // T.y,
+    "cast": T.d.cast("int64"),
+    "overflow": T.x + 1,
+    # Long enough to be bound to a column below the aggregate (`Rel.pullArgs`).
+    "long": ((T.x // T.y + 1) * 3 - 2) * 5 + 7,
+}
 ENGINES = ["duckdb", "polars", pytest.param("spark", marks=pytest.mark.backend("spark"))]
 
 
@@ -44,6 +51,24 @@ def test_a_rejected_row_raises_nothing(request, engine, grouped: bool, arg: str)
     query = T.group_by("k").aggregate(**measures) if grouped else T.aggregate(**measures)
     target = request.getfixturevalue("spark") if engine == "spark" else engine
     lean, got = reference_rows(TABLES, query, target)
+    assert got == lean
+
+
+def test_only_an_unfiltered_argument_is_bound_below_the_aggregate() -> None:
+    """A projection evaluates its expressions on every row, so a filtered measure keeps its
+    long argument, beside one without a filter whose argument is bound (#5315)."""
+
+    def bound(*measures: ibis.Value) -> bool:
+        _, plan = written(TABLES, T.aggregate([m.name(f"m{i}") for i, m in enumerate(measures)]))
+        return '"project"' in plan
+
+    free = ((T.o // 2 + 1) * 3 - 2) * 5 + 7
+    assert bound(free.sum())
+    assert not bound(ARGS["long"].sum(where=KEEP))
+    tables = {"t": TABLES["t"]}
+    lean, got = reference_rows(
+        tables, T.aggregate(a=ARGS["long"].sum(where=KEEP), b=free.sum()), "duckdb"
+    )
     assert got == lean
 
 
