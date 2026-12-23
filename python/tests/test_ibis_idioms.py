@@ -11,7 +11,7 @@ import sverify as sv
 from _engines import PROFILED
 from sverify.engine import run_plan, written_plan
 from sverify.ibis_substrait import to_substrait_json
-from sverify.plan_json import ProducerUnsupported
+from sverify.plan_json import ProducerUnsupported, Unsupported
 
 pytestmark = pytest.mark.backend("duckdb")
 
@@ -285,6 +285,14 @@ def test_a_decimal_kept_with_its_nulls_is_refused():
     for x in (t.d.first(include_null=True), t.d.collect(include_null=True)):
         with pytest.raises(ProducerUnsupported, match="of a decimal"):
             sv.verify(t.aggregate(x=x))
+
+
+def test_collect_with_its_nulls_over_a_window_advises_nothing_that_is_refused_too():
+    t = ibis.table({"k": "int64", "v": "int64"}, name="t")
+    x = t.v.collect(include_null=True).over(group_by="k")
+    with pytest.raises(Unsupported, match=r"collect\(include_null=True\) over a window") as e:
+        sv.verify(t.mutate(x=x))
+    assert "collect()" not in str(e.value)
 
 
 INTS = pa.list_(pa.list_(pa.int64()))

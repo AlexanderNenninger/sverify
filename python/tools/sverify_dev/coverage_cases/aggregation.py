@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from ibis import _
 
+from sverify._engines import SUPPORTED
 from sverify_dev.coverage_cases._common import (
     NO_LISTS_SNOWFLAKE,
     Case,
@@ -175,9 +176,8 @@ REFUSED: dict[str, dict[str, str]] = {
     "collect ordered": NO_LISTS_SNOWFLAKE,
     # It is a `flatten`, which only the DuckDB writer has.
     "collect include_null": {
+        **{e: r"flatten\(\) .* runs on duckdb only" for e in SUPPORTED if e != "duckdb"},
         **NO_LISTS_SNOWFLAKE,
-        "polars": r"flatten\(\) .* runs on duckdb only",
-        "spark": r"flatten\(\) .* runs on duckdb only",
     },
     "first, last include_null": NO_LISTS_SNOWFLAKE,
     "unnest": NO_LISTS_SNOWFLAKE,

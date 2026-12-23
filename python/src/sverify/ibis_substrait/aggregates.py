@@ -114,8 +114,7 @@ def collect(x: Exprs, op: Any) -> Json:
         )
     if op.include_null:
         raise Unsupported(
-            "collect(include_null=True) over a window is not supported; use collect(), "
-            "which skips nulls",
+            "collect(include_null=True) over a window is not supported",
             construct="function collect",
         )
     arg = x(op.arg)
