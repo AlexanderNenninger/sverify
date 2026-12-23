@@ -4,7 +4,7 @@
 
 ## When you need it
 
-DuckDB is the default engine (`engine="duckdb"`). You need it to:
+DuckDB runs plans where a call names `engine="duckdb"`, or names none and DuckDB is the only engine installed or the one `SVERIFY_ENGINE` names ([choosing an engine](how-to-engines-and-sql.md#engines-and-sql)). You need it to:
 
 - run a verified plan or refresh a node on this machine;
 - keep a node's state, since DuckDB is sverify's table store;

@@ -99,10 +99,10 @@ def _write_sink(out: Path) -> None:
         ):
             src = StaticSource(ORDERS, version=1, name="orders")
             node = doubled(src).write(make())
-            node.refresh()
+            node.refresh(engine="duckdb")
             more = pa.table({"id": [4], "amount": [11], "region": ["us"]}).cast(ORDERS.schema)
             src.replace(pa.concat_tables([ORDERS, more]), version=2)
-            node.refresh()
+            node.refresh(engine="duckdb")
         table = cat.load_table("db.doubled")
         meta = Path(table.metadata_location.removeprefix("file://"))
         (sink / "iceberg").mkdir()
@@ -164,7 +164,7 @@ def _write_report(out: Path) -> None:
     orders = ibis.table({"id": "int64", "qty": "int64", "total": "int64"}, name="orders")
     bounded = {"orders": [_.total >= 0, _.total < 1000, sv.unique("id")]}
     ran = sv.verify(orders.select("id", d=_.total * 2), requires=bounded)
-    con = sv.connect()
+    con = sv.connect("duckdb")
     con.put("orders", pa.table({"id": [1, 2], "qty": [1, 1], "total": [3, 4]}))
     ran.run(con)
     cases = {
@@ -204,7 +204,7 @@ def _write_quarantine(out: Path) -> None:
     rows = pa.concat_tables([ORDERS, dirty.cast(ORDERS.schema)])
     src = StaticSource(rows, version=1, name="orders", on_violation="quarantine")  # type: ignore[call-arg]
     node = doubled(src).write(DeltaSink(str(folder / "doubled")))
-    report = node.refresh()
+    report = node.refresh(engine="duckdb")
     (folder / "refresh.json").write_text(_pretty(report.to_json()))
     shutil.rmtree(folder / "doubled")
 

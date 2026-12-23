@@ -3,11 +3,18 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import textwrap
+from importlib.util import find_spec
 from pathlib import Path
 
 import pytest
+
+# DuckDB runs the plans a call names no engine for, as it did when its plugin
+# was the default (#5003).
+if find_spec("sverify_duckdb") is not None and find_spec("duckdb") is not None:
+    os.environ.setdefault("SVERIFY_ENGINE", "duckdb")
 
 EXAMPLE = Path(__file__).parents[1] / "examples" / "shop"
 

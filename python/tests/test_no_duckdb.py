@@ -3,13 +3,18 @@ proves a plan, and what runs on DuckDB names the extra to install."""
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 import textwrap
 
 
-def run(code: str) -> str:
-    """`code` in a Python where `import duckdb` fails."""
+def run(code: str, engine: str | None = None) -> str:
+    """`code` in a Python where `import duckdb` fails, with `SVERIFY_ENGINE`
+    naming `engine`, or unset: the suite sets it to DuckDB (`_suite.py`)."""
+    env = {k: v for k, v in os.environ.items() if k != "SVERIFY_ENGINE"}
+    if engine is not None:
+        env["SVERIFY_ENGINE"] = engine
     prelude = (
         "import sys, warnings; warnings.simplefilter('ignore'); sys.modules['duckdb'] = None\n"
     )
@@ -17,9 +22,33 @@ def run(code: str) -> str:
         [sys.executable, "-c", prelude + textwrap.dedent(code)],
         capture_output=True,
         text=True,
+        env=env,
     )
     assert done.returncode == 0, done.stdout + done.stderr
     return done.stdout.strip()
+
+
+def test_a_call_that_names_its_engine_needs_no_default_engine() -> None:
+    """`SVERIFY_ENGINE` names an engine that is not installed: a connection on
+    another works, and only a call that names none refuses, naming the extra
+    (#5003)."""
+    out = run(
+        """
+        import pyarrow as pa, sverify as sv
+        con = sv.connect("polars")
+        con.put("t", pa.table({"a": [1]}))
+        print(con.rows("t"))
+        try:
+            sv.connect()
+        except ImportError as e:
+            print(e)
+        """,
+        engine="duckdb",
+    )
+    assert out.splitlines() == [
+        "[(1,)]",
+        "engine 'duckdb' is not installed: pip install 'sverify[duckdb]'",
+    ]
 
 
 #: Whether an `ImportError` is a failure: the module that was missing is sverify's own,

@@ -110,7 +110,7 @@ import ibis, pyarrow as pa
 from sverify.engine import connect, plan_json, put_table, run_plan, written_plan
 n = 100_000
 t = ibis.table({"x": "float64", "y": "int64"}, name="t")
-con = connect()
+con = connect("duckdb")
 put_table(con, "t", pa.table({"x": pa.array([0.1] * n), "y": pa.array(range(n), pa.int64())}))
 plan = written_plan(plan_json(con, t.aggregate(r=t.x.corr(t.y))))
 print(run_plan(con, plan, "polars", tie_free=False).to_pylist())

@@ -76,53 +76,85 @@ _refresh()
 _ON_CHANGE.append(_refresh)
 
 
+#: The environment variable that names the engine plans run on where a call
+#: names none (#5003).
+ENGINE_VARIABLE = "SVERIFY_ENGINE"
+
+
 def default() -> str:
-    """The engine that runs plans where none is named: the installed one that
-    says so (`ProfilePlugin.default`), or else the only local one. It never
-    depends on the order the engines were found in (ruling 405, D1). `verify`
-    needs none; running a plan does.
+    """The engine that runs plans where a call names none: the one
+    `SVERIFY_ENGINE` names, or else the only installed engine that runs plans
+    (U-2026-12-22-default-engine, amending ruling 405 D1). It never depends on
+    the order the engines were found in. `verify` needs none; running a plan
+    does.
 
     Raises:
-        ValueError: No engine that runs plans is installed, or several are
-            and not exactly one says it is the default.
+        EngineMissingError: `SVERIFY_ENGINE` names an engine sverify installs
+            as an extra that is not installed.
+        ValueError: `SVERIFY_ENGINE` names no installed engine that runs
+            plans; or it is unset and no such engine, or several, are
+            installed.
     """
+    import os
+
     from sverify import profiles
 
     found = profiles.plugins()
     local = sorted(e for e, p in found.items() if p.runtime and p.runtime.local)
-    named = [e for e in local if found[e].default]
-    if len(named) == 1:
-        return named[0]
-    if not named and len(local) == 1:
+    installed = ", ".join(local) or "none"
+    if named := os.environ.get(ENGINE_VARIABLE):
+        if named in local:
+            return named
+        raise not_installed(named) or ValueError(
+            f"{ENGINE_VARIABLE}={named!r} names no installed engine that runs plans "
+            f"(installed: {installed})"
+        )
+    if len(local) == 1:
         return local[0]
     if not local:
         raise ValueError(
             "no engine that runs plans is installed: install one, e.g. "
             "pip install 'sverify[duckdb]' or 'sverify[polars]'"
         )
-    which = ", ".join(named or local)
     raise ValueError(
-        f"no default engine among {which}: "
-        + ("each says it is the default" if named else "none says it is the default")
-        + "; name one (engine=...)"
+        f"several engines run plans here ({installed}) and the call names none: "
+        f"pass engine=..., or set {ENGINE_VARIABLE} to one of them"
     )
 
 
 def sql_dialect() -> Callable[[], Any]:
-    """The SQL dialect of the engine that runs plans, or where it has none (or
-    none is installed: `verify` needs no engine), DuckDB's.
+    """The SQL dialect of the engine that runs plans where a call names none,
+    or where it has none (or no engine is installed), DuckDB's.
 
     Raises:
         EngineMissingError: DuckDB's writer is needed and its extra is not
             installed.
+        ValueError: Several engines run plans here and none is the default
+            (`default`), as running the plan would.
     """
     from sverify import profiles
 
+    local = any(p.runtime and p.runtime.local for p in profiles.plugins().values())
+    return _dialect(default() if local else None)
+
+
+def condition_dialect() -> Callable[[], Any]:
+    """The SQL dialect of a condition `verify` suggests: `sql_dialect`'s, or
+    DuckDB's where no engine is the default. `verify` needs no engine, so it
+    never refuses for want of one (#5003)."""
+    try:
+        engine = default()
+    except (ValueError, EngineMissingError):
+        engine = None
+    return _dialect(engine)
+
+
+def _dialect(engine: str | None) -> Callable[[], Any]:
+    """`engine`'s SQL dialect, or DuckDB's where it has none or is None."""
+    from sverify import profiles
+
     found = profiles.plugins()
-    # No local engine: DuckDB's writer. Several and no default: `default()`
-    # raises, as running the plan would.
-    local = any(p.runtime and p.runtime.local for p in found.values())
-    dialect = found[default()].dialect if local else None
+    dialect = found[engine].dialect if engine is not None else None
     if dialect is None:
         default_sql = found.get(SQL_DIALECT)
         dialect = default_sql.dialect if default_sql is not None else None

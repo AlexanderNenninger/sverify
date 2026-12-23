@@ -47,7 +47,7 @@ def polars_sums() -> dict[str, list[float]]:
     import sverify as sv
 
     # sverify's translation (`polars_engine.Windows`), as a verified plan runs.
-    con = sv.connect()
+    con = sv.connect("duckdb")
     con.put("t", pa.table({"i": list(range(len(VALUES))), "v": VALUES}))
     t = con.table("t")
     w = ibis.window(order_by=t.i, preceding=1, following=0)

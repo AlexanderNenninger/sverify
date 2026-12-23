@@ -1177,7 +1177,7 @@ def _on_data(check: Check, cond: Cond) -> str:
     fn = TWO_INPUTS.get(check.table, lambda t: t.select(*t.columns))
 
     def run(bad: bool) -> str:
-        con = sv.connect()
+        con = sv.connect("duckdb")
         tables = {}
         for name, rows in _rows(check, bad=bad).items():
             schema = ibis.schema(TABLES[name]).to_pyarrow()
@@ -1463,7 +1463,7 @@ def _three_ways(conds: list[Cond], path: Path) -> dict[str, Any]:
     each precondition of the Delta run was established."""
     import sverify as sv
 
-    con = sv.connect()
+    con = sv.connect("duckdb")
     orders = _orders(con, [5, 7])
     src = _delta(path)
     found: dict[str, str] = {}
@@ -1474,7 +1474,7 @@ def _three_ways(conds: list[Cond], path: Path) -> dict[str, Any]:
 
     def refresh() -> None:
         node = _passthru(conds)(src)
-        rep = node.refresh()
+        rep = node.refresh(engine="duckdb")
         found.update({p.condition: p.source for p in rep[node.name].preconditions})
 
     out: dict[str, Any] = {
