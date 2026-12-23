@@ -24,7 +24,7 @@ from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
-from sverify import _proof_cache, _stages
+from sverify import _lean_tables, _proof_cache, _stages
 from sverify._meta import PROTOCOL
 from sverify._unsupported import (
     COVERAGE_ISSUES,
@@ -480,8 +480,9 @@ OPTIONS_KEYS = ("choices", "observations", "options", "profiles")
 
 @functools.cache
 def _options() -> dict:
-    """The checker's choices tables (`--options`); empty when no checker
-    answers. An answer without one of `OPTIONS_KEYS` is refused."""
+    """The checker's choices tables (`--options`); the ones this sverify was
+    released with where the checker gives none (#3594). An answer without one
+    of `OPTIONS_KEYS` is refused."""
     try:
         out = subprocess.run(
             [str(checker_path()), "--options"],
@@ -494,7 +495,7 @@ def _options() -> dict:
     except (OSError, subprocess.SubprocessError, ValueError, SverifyError):
         found = None
     if not isinstance(found, dict):
-        return {}
+        return _lean_tables.export("options")
     missing = [k for k in OPTIONS_KEYS if k not in found]
     if missing:
         raise CheckerVersionError(
@@ -533,8 +534,7 @@ def _unversioned(profiles: Any) -> list[str]:
 
 def observations() -> dict[str, list[dict]]:
     """Each engine profile's observation rows (`--options`, "observations"):
-    `{"group", "option", "row": {"shim", "evidence", ...}}`. Empty when no
-    checker answers, so callers fall back to the core's choice."""
+    `{"group", "option", "row": {"shim", "evidence", ...}}`."""
     found = _options().get("observations")
     return found if isinstance(found, dict) else {}
 
@@ -548,14 +548,21 @@ def keeps_nulls(engine: str, fn: str) -> bool:
     """Does `engine`'s own `fn` (`first`, `last`, `collect`) keep a NULL value,
     as its `agg_nulls` row in the checker's choices tables (`--options`) states?
     A writer then writes a measure's filter as the aggregate's `FILTER`, since a
-    NULL mask would be kept (ruling 347). False without the tables, for an engine
-    they don't have and for a function without such a row: the mask, which a
-    function that skips NULLs reads as the filter. Every engine's table has an
+    NULL mask would be kept (ruling 347). False for an engine the tables
+    don't have and for a function without such a row: the mask, which a
+    function that skips NULLs reads as the filter. Where the checker gave no
+    tables, an engine from outside sverify is refused, since nothing says what
+    it does (#3594). Every engine's table has an
     `agg_nulls` row, so a table without one is refused: it comes from a checker
     older than this sverify (#3843)."""
     group = _NULLS_GROUPS.get(fn)
     rows = (_options().get("choices") or {}).get(engine)
     if rows is None:
+        if _options() is _lean_tables.export("options"):
+            raise CheckerVersionError(
+                f"the checker at {checker_path()} gave no answer to --options, which says "
+                f"whether {engine}'s {fn} keeps a NULL; {_REBUILD}"
+            )
         return False
     nulls = [r for r in rows if r.get("option") == "agg_nulls"]
     if not nulls:

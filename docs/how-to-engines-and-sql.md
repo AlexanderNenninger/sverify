@@ -46,7 +46,10 @@ run(con, c.internal_plan, "polars")
 
 `Node.to_sql` and `Report.to_sql` write the plan a proof checked as DuckDB,
 Snowflake or Spark SQL, with its run-time checks. They refuse a plan that
-is not proved, as `refresh` and `run` refuse it.
+is not proved, as `refresh` and `run` refuse it. Where `run` checks a
+threshold on a sum of doubles on the data
+([Float error bounds](float-bounds.md)), the SQL starts with a comment that names
+the condition, since nothing checks the data you run it on.
 
 `refresh(engine=...)` picks where a node's plans run. `sv.connect(engine=...)`
 and `check_engine=` on a transform pick where checks on data run.
@@ -258,7 +261,7 @@ choice of the portable semantics, is proved of the plan's own value, and
 The bound grows with the row cap and the values. For a `SUM` of `n` values
 of at most `M` in absolute value it is about `2.2e-16 · n² · M`, and for an
 `AVG` that divided by `n` (`2.2e-4` above, with `n = M = 10⁶`). Tighter
-`requires` give a tighter bound ([float bounds](float-bounds.md)).
+`requires` give a tighter bound ([Float error bounds](float-bounds.md)).
 
 ## Fixing a zero's or a NaN's member
 
