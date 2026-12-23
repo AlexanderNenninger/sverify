@@ -1193,12 +1193,7 @@ def _select(sql: str, dialect: str | None) -> tuple[str, list[str]] | None:
     except sg.errors.SqlglotError:
         return None
     body = tree.expression if isinstance(tree, sge.Create) else tree
-    # Only bare parentheses come off: the lift refuses a clause after them, which
-    # it could no longer see (#5332).
-    while isinstance(body, sge.Subquery) and not any(
-        v for k, v in body.args.items() if k != "this"
-    ):
-        body = body.this
+    body = _bare(body)
     if not isinstance(body, sge.Query):
         return None
     ctes = {c.alias_or_name.lower() for c in body.find_all(sge.CTE)}
@@ -1208,6 +1203,18 @@ def _select(sql: str, dialect: str | None) -> tuple[str, list[str]] | None:
         if parts and (len(parts) > 1 or parts[0].lower() not in ctes):
             names.append(".".join(parts))
     return (sql if body is tree else _body(sql, body, read)), names
+
+
+def _bare(body: Any) -> Any:
+    """`body` without the parentheses around it. Only bare ones come off: the
+    lift refuses a clause after them, which it could no longer see (#5332)."""
+    import sqlglot.expressions as sge
+
+    while isinstance(body, sge.Subquery) and not any(
+        v for k, v in body.args.items() if k != "this"
+    ):
+        body = body.this
+    return body
 
 
 def _body(sql: str, body: Any, read: Any) -> str:
@@ -1229,7 +1236,7 @@ def _body(sql: str, body: Any, read: Any) -> str:
             found = sg.parse_one(text, read=read)
         except sg.errors.SqlglotError:
             continue
-        if found.unnest() == body:
+        if _bare(found) == body:
             return text
     return sql
 
