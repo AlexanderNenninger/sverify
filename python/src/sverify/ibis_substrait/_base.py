@@ -32,6 +32,7 @@ from sverify.plan_json import (
     decimal_literal,
     decimal_type_of,
     field_ref,
+    float_common,
     literal,
     plan,
     same_type,
@@ -78,6 +79,17 @@ class Exprs:
         if _float_const(op):
             return literal(_const_decimal(op), dt.Decimal(precision=None, scale=None))
         return self(op)
+
+    def compared(self, op: Any, to: Any) -> Json:
+        """`op` in a comparison made at `to`: a float constant is the number
+        Ibis writes, which a float32 rounds once (#5483). The checker folds
+        that cast, or refuses where it can't (ruling 186 P3, `castConst`)."""
+        if to.is_float32() and _float_const(op):
+            d = _const_decimal(op)
+            return cast_json(literal(d, decimal_type_of(d)), to)
+        if to.is_float64() and op.dtype.is_float32() and isinstance(op, ops.Literal):
+            return literal(op.value, to)
+        return self(op, to)
 
     def rescaled(self, op: Any, to: Any) -> Json:
         """`op` at the scale of the decimal `to`: a cast to that scale with
@@ -250,12 +262,35 @@ def _compared_as_decimals(*args: Any) -> bool:
     )
 
 
-def _common_exact(args: Iterable[Any], t: Any, compared: bool = False) -> Any:
-    """The type `args` are brought to as one value (`CASE`, `COALESCE`, or
-    with `compared`, `IN`): the largest scale and the most integer digits,
-    or a double."""
+def _written(op: Any) -> Any:
+    """The type DuckDB reads `op` at in Ibis's SQL: a float constant is a
+    DECIMAL (`0.1`), or a DOUBLE with an exponent (`1e-05`)."""
+    if _float_const(op):
+        return decimal_type_of(_const_decimal(op))
+    if isinstance(op, ops.Literal) and op.dtype.is_floating() and math.isfinite(op.value or 0):
+        return dt.float64
+    return exact(op)
+
+
+def _compared_type(*args: Any) -> Any:
+    """The type `args` are compared at (`=`, `BETWEEN`, `IN`, `CASE x WHEN`),
+    where they aren't compared as decimals. Beside a float32 it is DuckDB's
+    of what Ibis writes: `0.1` compares at FLOAT, `1e-05` at DOUBLE (#5483)."""
+    args = tuple(a for a in args if not a.dtype.is_null())
+    single = any(exact(a).is_float32() for a in args)
+    column = any(exact(a).is_decimal() and not isinstance(a, ops.Literal) for a in args)
+    t = float_common(map(_written, args)) if single and not column else None
+    return _common(*map(exact, args)) if t is None else t
+
+
+def _common_exact(args: Iterable[Any], t: Any = None) -> Any:
+    """The type `args` are brought to as one value: of type `t` to Ibis
+    (`CASE`, `COALESCE`), or without it compared (`IN`). The largest scale and
+    the most integer digits, or a double."""
     args = [a for a in args if not a.dtype.is_null()]
-    if not (_compared_as_decimals if compared else _decimal_args)(*args):
+    if t is None and not _compared_as_decimals(*args):
+        return _compared_type(*args)
+    if t is not None and not _decimal_args(*args):
         return dt.float64 if any(exact(a).is_floating() for a in args) else t
     return _decimal(*_decimals.common(_digits(exact(a), a) for a in args))
 

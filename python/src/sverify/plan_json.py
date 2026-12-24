@@ -314,6 +314,16 @@ def same_type(a: Any, b: Any) -> bool:
     return a.copy(nullable=True) == b.copy(nullable=True)
 
 
+def float_common(types: Iterable[Any]) -> Any:
+    """The floating type DuckDB brings numbers of `types` to as one value: a
+    DOUBLE if one is, else a REAL if one is, also beside integers and decimals
+    (`duckdb-coerce-real`: `0.3::REAL = 0.3` is true). None without either."""
+    ts = list(types)
+    if any(t.is_float64() for t in ts):
+        return dt.float64
+    return dt.float32 if any(t.is_float32() for t in ts) else None
+
+
 def decimal_dtype(p: int, s: int) -> Any:
     """`DECIMAL(p, s)`, its precision capped at DuckDB's 38."""
     return dt.Decimal(precision=min(p, 38), scale=s, nullable=True)
