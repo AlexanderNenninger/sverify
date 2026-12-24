@@ -24,6 +24,7 @@ import re
 import sys
 import threading
 import uuid
+import warnings
 import weakref
 from collections.abc import Iterator, Mapping
 from dataclasses import replace
@@ -34,7 +35,14 @@ import pyarrow as pa
 from sverify.engines import UnsupportedError as Unsupported
 from sverify.profiles import Finite
 from sverify.sql.core import to_sql
-from sverify_spark.dialect import DUCKDB_ONLY, SPARK, SPARK_CONF
+from sverify_spark.dialect import (
+    DUCKDB_ONLY,
+    EXCLUDED_RULES,
+    INFERRED_FILTERS,
+    SPARK,
+    SPARK_CONF,
+    setting_of,
+)
 
 try:
     import pyspark  # noqa: F401
@@ -76,11 +84,16 @@ def session() -> SparkSession:
     `SPARK_CONF` and `LOCAL_CONF`. `SVERIFY_MEMORY_LIMIT` sets the driver's
     memory (Spark's default is 1 GB) when the session's JVM starts. Python
     workers run this process's interpreter unless `PYSPARK_PYTHON` names
-    another."""
+    another. Where Spark already runs in the process, `getOrCreate` hands back
+    its session: that one's list of excluded rules is the caller's and stays as
+    it is, and `check_session` warns if it lacks sverify's (#5494)."""
+    from pyspark import SparkContext
     from pyspark.sql import SparkSession
 
     builder = SparkSession.builder.master("local[2]").appName("sverify")
     conf = SPARK_CONF | LOCAL_CONF
+    if SparkContext._active_spark_context is not None:
+        del conf[EXCLUDED_RULES]
     if limit := os.environ.get("SVERIFY_MEMORY_LIMIT", "").strip():
         conf["spark.driver.memory"] = driver_memory(limit)
     for k, v in conf.items():
@@ -100,13 +113,14 @@ def check_pinned(spark: Any) -> None:
     refuse it where a setting did not take (#1130): `getOrCreate` hands back
     a session this process already had, whose settings may differ. A caller's
     session is checked when its run chooses a route (`routes.check_settings`).
+    The excluded rules are left to `check_session`, which only warns.
 
     Raises:
         EngineSettingsError: A setting of `SPARK_CONF` reads otherwise.
     """
     from sverify.errors import EngineSettingsError
 
-    found = {k: spark.conf.get(k, None) for k in SPARK_CONF}
+    found = {k: spark.conf.get(k, None) for k in SPARK_CONF if k != EXCLUDED_RULES}
     off = [
         f"{k} is {v!r}, and sverify's session sets {SPARK_CONF[k]!r}"
         for k, v in found.items()
@@ -422,6 +436,34 @@ def _start(
     return df
 
 
+#: The sessions that `_warn_of_copied_filters` has told.
+_TOLD: weakref.WeakSet[Any] = weakref.WeakSet()
+
+
+def _warn_of_copied_filters(spark: Any) -> None:
+    """Warn, once for a session, where Spark may copy a filter over a join's equality to the
+    other input (#5151). Every plan with a join relies on the setting, so sverify 0.13 refuses
+    such a session; 0.12.1 stops no job that ran on 0.12.0 (ruling 537, amendment C)."""
+    from sverify.errors import EngineSettingsWarning
+
+    rules = spark.conf.get(EXCLUDED_RULES, "")
+    if spark in _TOLD or setting_of(EXCLUDED_RULES, rules) == INFERRED_FILTERS:
+        return
+    _TOLD.add(spark)
+    line = (
+        f'spark.conf.set("{EXCLUDED_RULES}", spark.conf.get("{EXCLUDED_RULES}", "") '
+        f'+ ",{INFERRED_FILTERS}")'
+    )
+    warnings.warn(
+        f"spark's {EXCLUDED_RULES} is {rules!r}. Spark may copy a filter on a join key to the "
+        "other table, and a proved run may then stop with an arithmetic overflow on a row that "
+        f"the join drops; it returns no wrong rows. Leave the rule out with `{line}`: sverify "
+        "0.13 will refuse a session that has it",
+        EngineSettingsWarning,
+        stacklevel=2,
+    )
+
+
 def check_session(spark: Any) -> None:
     """Refuse a run on a session whose settings the written SQL assumes
     otherwise (`SETTINGS`, the ones every plan relies on): `run` and `run_df`
@@ -449,6 +491,7 @@ def check_session(spark: Any) -> None:
         )
     if off:
         raise EngineSettingsError("; ".join(off))
+    _warn_of_copied_filters(spark)
 
 
 #: The setting a plan with a time of day needs (spark-time-type, F287).

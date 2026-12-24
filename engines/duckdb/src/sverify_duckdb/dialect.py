@@ -181,6 +181,12 @@ class DuckDBDialect(Dialect):
     def time_add_micros(self, ts: str, us: str, sub: bool) -> str:
         return f"({ts} {'-' if sub else '+'} to_microseconds({us}))"
 
+    def join_term(self, a: str) -> str:
+        # From `a = b AND f(a) = 1` DuckDB makes `f(b) = 1` and evaluates it on the other
+        # input, on rows the join drops too, where it may raise though the plan is proved
+        # (duckdb-exec-filter-pushdown, #5464). It does so for comparisons, not for a CASE.
+        return self.case_when(a, self.bool_lit(True), self.bool_lit(False))
+
     def is_nan(self, x: str) -> str:
         return f"isnan({x})"
 
