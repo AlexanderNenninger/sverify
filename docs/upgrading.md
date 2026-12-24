@@ -24,6 +24,8 @@ If a refresh with 0.12.0 stopped with a `DeltaError` that names `timestampNtz`, 
 
 If you added the table feature by hand with `add_feature`, as the issue first advised, install 0.12.1 before the next refresh: 0.12.0 forgot the node's record after that and could lose stored rows over a source that has purged rows ([#5513](https://github.com/AlexanderNenninger/sverify/issues/5513)). 0.12.1 keeps the record.
 
+A table that a refresh with 0.12.0 broke through column mapping, with an error about the `delta.columnMapping.physicalName` annotation ([#5526](https://github.com/AlexanderNenninger/sverify/issues/5526)), is repaired by the same move of the last `_delta_log` file. Then the refresh stops again with a `DeltaError`, as 0.11.0 did, and the node needs a new table.
+
 Earlier versions of the table open with `DeltaTable(path, version=n)`. A table that 0.12.0 hasn't touched needs nothing: 0.12.1 writes it right. If you stay on 0.12.0, write a node that gains such a column to a new table.
 
 ### On Spark, add the rule that 0.13 will require
