@@ -43,7 +43,7 @@ licenses no run.
 | `Rel.Allowed`, `Rel.OrderAllowed` | The reference's results, every choice it leaves open | the specification | `Rel.eval_allowed`, `Rel.eval_orderAllowed` |
 | `Rel.eval` | One result the reference allows | no | `Rel.eval_allowed` |
 | `r'.eval cat (Engine.duckdb {} rfl).impl` | DuckDB's model: its profile's functions over the reference's relational evaluator | the model's relational part (`trusted-base.md`) | `Engine.duckdb_sound` |
-| `r'.eval cat Engine.polars.impl` | Polars's model: its profile's functions, its own on the error side, over the plan its table lowers, decimal `AVG`s divided first (`Polars.divideFirst`) | as above | `Engine.polars_sound` |
+| `r'.eval cat Engine.polars.impl` | Polars's model: its profile's functions, its own on the error side, over the plan its table lowers, decimal `AVG`s divided first (`DecimalAvg.divideFirst`) | as above | `Engine.polars_sound` |
 | `r'.eval cat Engine.spark.impl` | Spark's model: its profile's functions where they do not raise, over the plan its table lowers | as above | `Engine.spark_sound` |
 | the compiled checker | `check`, run natively | the compiler, as every report is | the `#guard`s below |
 | the engines themselves | the run | D16's claim (`Engine.Runs`), facts and tests | none |

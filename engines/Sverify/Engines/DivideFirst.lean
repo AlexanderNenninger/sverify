@@ -2,11 +2,11 @@ import Sverify.Engines.WrittenPlan
 import Sverify.Analysis.ProfileImpl
 
 /-!
-# A decimal `AVG` divides first on Polars (rulings 320 (b), 323 and 355)
+# A decimal `AVG` divided first (rulings 320 (b), 323 and 355)
 
-The parser writes a decimal `AVG` as `SUM · 10⁴ ÷ COUNT` (`Parse.decimalAvgs`). Polars never
-forms `SUM · 10⁴`: its writer calls `sverify_decimal_div(SUM, COUNT)`, which divides first
-(`Polars.decimal_div_half_away`). `Polars.divideFirst` writes the same into the plan the table
+The parser writes a decimal `AVG` as `SUM · 10⁴ ÷ COUNT` (`Parse.decimalAvgs`). An engine whose
+product of decimals has 128 bits can't form `SUM · 10⁴` for every sum. Polars never does: its writer calls `sverify_decimal_div(SUM, COUNT)`, which divides first
+(`Polars.decimal_div_half_away`). `DecimalAvg.divideFirst` writes the same into the plan the table
 lowers: with `q = SUM tdiv COUNT` and `r = SUM tmod COUNT`, the quotient is
 `q · 10⁴ + (r · 10⁴ ÷ COUNT)`. It rewrites nothing else, and gives `Rel.eval`'s rows on every
 catalog (`Rel.eval_divideFirst`).
@@ -72,7 +72,7 @@ theorem roundDivInt?_mul_tdiv (S n : Int) (p : Nat) :
 #guard (6 : Int).tmod 3 == 0 && roundDivInt? (6 * 10 ^ 2) 3 ==
   (roundDivInt? ((6 : Int).tmod 3 * 10 ^ 2) 3).map ((6 : Int).tdiv 3 * 10 ^ 2 + ·)
 
-namespace Polars
+namespace DecimalAvg
 
 /-- `SUM · 10⁴ ÷ COUNT` on the columns `s` and `c`, divided first. -/
 def quotient (s c : Nat) : Expr :=
@@ -269,46 +269,46 @@ theorem divided_eval {cat : Catalog} {r : Rel} {e : Expr} {row : Row} (h : row �
     rw [h3, h4]
   · simp only [Expr.RaisesOn, Expr.evalP.eq_3 _ _ k, h1, h2]
 
-end Polars
+end DecimalAvg
 
 omit [Boxes.Ambient] in
 /-- Dividing first keeps a plan's arity. -/
-theorem Rel.arity_divideFirst (cat : Catalog) : ∀ r : Rel, (Polars.divideFirst r).arity cat = r.arity cat
+theorem Rel.arity_divideFirst (cat : Catalog) : ∀ r : Rel, (DecimalAvg.divideFirst r).arity cat = r.arity cat
   | .read _ | .values _ _ => rfl
   | .filter r _ | .fetch r _ _ | .orderBy r _ | .distinct r | .unnest r _ => by
-    simp [Polars.divideFirst, arity, Rel.arity_divideFirst cat r]
+    simp [DecimalAvg.divideFirst, arity, Rel.arity_divideFirst cat r]
   | .project r es | .window r _ _ es => by
-    simp [Polars.divideFirst, arity, Rel.arity_divideFirst cat r]
-  | .emit _ _ | .aggregate _ _ _ => by simp [Polars.divideFirst, arity]
+    simp [DecimalAvg.divideFirst, arity, Rel.arity_divideFirst cat r]
+  | .emit _ _ | .aggregate _ _ _ => by simp [DecimalAvg.divideFirst, arity]
   | .cross a b | .join a b _ _ => by
-    simp [Polars.divideFirst, arity, Rel.arity_divideFirst cat a, Rel.arity_divideFirst cat b]
+    simp [DecimalAvg.divideFirst, arity, Rel.arity_divideFirst cat a, Rel.arity_divideFirst cat b]
   | .unionAll a _ | .semi a _ _ _ => by
-    simp [Polars.divideFirst, arity, Rel.arity_divideFirst cat a]
+    simp [DecimalAvg.divideFirst, arity, Rel.arity_divideFirst cat a]
 
 /-- **Dividing first gives `Rel.eval`'s rows** (ruling 323, D1), on every catalog. -/
-theorem Rel.eval_divideFirst (cat : Catalog) : ∀ r : Rel, (Polars.divideFirst r).eval cat = r.eval cat
+theorem Rel.eval_divideFirst (cat : Catalog) : ∀ r : Rel, (DecimalAvg.divideFirst r).eval cat = r.eval cat
   | .read _ | .values _ _ => rfl
   | .filter r _ | .emit r _ | .fetch r _ _ | .window r _ _ _ | .orderBy r _ | .distinct r
   | .unnest r _ | .aggregate r _ _ => by
-    simp only [Polars.divideFirst, eval, Rel.eval_divideFirst cat r]
+    simp only [DecimalAvg.divideFirst, eval, Rel.eval_divideFirst cat r]
   | .project r es => by
-    simp only [Polars.divideFirst, eval, Rel.eval_divideFirst cat r, List.map_map]
+    simp only [DecimalAvg.divideFirst, eval, Rel.eval_divideFirst cat r, List.map_map]
     exact List.map_congr_left fun row hr => by
       congr 1
-      exact List.map_congr_left fun e _ => (Polars.divided_eval hr).1
+      exact List.map_congr_left fun e _ => (DecimalAvg.divided_eval hr).1
   | .cross a b | .unionAll a b | .semi a b _ _ => by
-    simp only [Polars.divideFirst, eval, Rel.eval_divideFirst cat a, Rel.eval_divideFirst cat b]
+    simp only [DecimalAvg.divideFirst, eval, Rel.eval_divideFirst cat a, Rel.eval_divideFirst cat b]
   | .join a b ty _ => by
-    cases ty <;> simp only [Polars.divideFirst, eval, Rel.eval_divideFirst cat a,
+    cases ty <;> simp only [DecimalAvg.divideFirst, eval, Rel.eval_divideFirst cat a,
       Rel.eval_divideFirst cat b, Rel.arity_divideFirst]
 
 /-- **Dividing first raises nowhere the plan does not** (ruling 355, S4). -/
 theorem Rel.not_raises_divideFirst {cat : Catalog} :
     ∀ {r : Rel}, ¬r.Raises Profile.reference cat →
-      ¬(Polars.divideFirst r).Raises Profile.reference cat := by
+      ¬(DecimalAvg.divideFirst r).Raises Profile.reference cat := by
   have rows : ∀ {r : Rel}, ¬r.Raises Profile.reference cat →
-      ¬(Polars.divideFirst r).Raises Profile.reference cat →
-      (Polars.divideFirst r).eval cat Profile.reference.impl =
+      ¬(DecimalAvg.divideFirst r).Raises Profile.reference cat →
+      (DecimalAvg.divideFirst r).eval cat Profile.reference.impl =
         r.eval cat Profile.reference.impl := fun h h' => by
     rw [Rel.evalI_reference h, Rel.evalI_reference h', Rel.eval_divideFirst]
   intro r
@@ -319,30 +319,30 @@ theorem Rel.not_raises_divideFirst {cat : Catalog} :
   | filter r c ih =>
     intro h
     have hr : ¬r.Raises Profile.reference cat := fun hh => h (.inl hh)
-    simp only [Polars.divideFirst, Rel.Raises, rows hr (ih hr), not_or]
+    simp only [DecimalAvg.divideFirst, Rel.Raises, rows hr (ih hr), not_or]
     exact ⟨ih hr, fun hh => h (.inr hh)⟩
   | project r es ih =>
     intro h
     have hr : ¬r.Raises Profile.reference cat := fun hh => h (.inl hh)
-    simp only [Polars.divideFirst, Rel.Raises, rows hr (ih hr), not_or]
+    simp only [DecimalAvg.divideFirst, Rel.Raises, rows hr (ih hr), not_or]
     refine ⟨ih hr, fun ⟨row, hrow, e', he', hraise⟩ => h (.inr ⟨row, hrow, ?_⟩)⟩
     obtain ⟨e, he, rfl⟩ := List.mem_map.mp he'
     rw [Rel.evalI_reference hr] at hrow
-    exact ⟨e, he, (Polars.divided_eval hrow).2.mp hraise⟩
+    exact ⟨e, he, (DecimalAvg.divided_eval hrow).2.mp hraise⟩
   | aggregate r gs ms ih =>
     intro h
     have hr : ¬r.Raises Profile.reference cat := fun hh => h (.inl hh)
-    simp only [Polars.divideFirst, Rel.Raises, rows hr (ih hr), not_or]
+    simp only [DecimalAvg.divideFirst, Rel.Raises, rows hr (ih hr), not_or]
     exact ⟨ih hr, fun hh => h (.inr hh)⟩
   | cross a b iha ihb | unionAll a b iha ihb =>
     intro h
-    simp only [Polars.divideFirst, Rel.Raises, not_or]
+    simp only [DecimalAvg.divideFirst, Rel.Raises, not_or]
     exact ⟨iha fun hh => h (.inl hh), ihb fun hh => h (.inr hh)⟩
   | join a b _ on iha ihb | semi a b _ on iha ihb =>
     intro h
     have ha : ¬a.Raises Profile.reference cat := fun hh => h (.inl hh)
     have hb : ¬b.Raises Profile.reference cat := fun hh => h (.inr (.inl hh))
-    simp only [Polars.divideFirst, Rel.Raises, rows ha (iha ha), rows hb (ihb hb), not_or]
+    simp only [DecimalAvg.divideFirst, Rel.Raises, rows ha (iha ha), rows hb (ihb hb), not_or]
     exact ⟨iha ha, ihb hb, fun hh => h (.inr (.inr hh))⟩
 
 /-! ## Plans without a decimal product -/
@@ -351,31 +351,31 @@ omit [Boxes.Ambient] in
 /-- **Dividing first leaves a plan alone** whose expressions none divide first: in particular
 one without a decimal product. -/
 theorem Rel.divideFirst_eq_self :
-    ∀ {r : Rel}, (∀ e ∈ r.mappedExprs, ∀ r0 : Rel, Polars.divided r0 e = e) →
-      Polars.divideFirst r = r := by
+    ∀ {r : Rel}, (∀ e ∈ r.mappedExprs, ∀ r0 : Rel, DecimalAvg.divided r0 e = e) →
+      DecimalAvg.divideFirst r = r := by
   intro r
   induction r with
   | read _ | values _ _ => exact fun _ => rfl
   | emit r _ ih | fetch r _ _ ih | window r _ _ _ ih | orderBy r _ ih | distinct r ih
-  | unnest r _ ih => exact fun h => by simp only [Polars.divideFirst, ih h]
+  | unnest r _ ih => exact fun h => by simp only [DecimalAvg.divideFirst, ih h]
   | filter r _ ih =>
     exact fun h => by
-      simp only [Polars.divideFirst, ih fun e he => h e (List.mem_cons_of_mem _ he)]
+      simp only [DecimalAvg.divideFirst, ih fun e he => h e (List.mem_cons_of_mem _ he)]
   | project r es ih =>
     intro h
-    have hes : es.map (Polars.divided r) = es :=
+    have hes : es.map (DecimalAvg.divided r) = es :=
       (List.map_congr_left fun e he => h e (List.mem_append_left _ he) r).trans (List.map_id es)
-    simp only [Polars.divideFirst, ih fun e he => h e (List.mem_append_right _ he), hes]
+    simp only [DecimalAvg.divideFirst, ih fun e he => h e (List.mem_append_right _ he), hes]
   | aggregate r _ _ ih =>
     exact fun h => by
-      simp only [Polars.divideFirst, ih fun e he => h e (List.mem_append_right _ he)]
+      simp only [DecimalAvg.divideFirst, ih fun e he => h e (List.mem_append_right _ he)]
   | cross a b iha ihb | unionAll a b iha ihb =>
     exact fun h => by
-      simp only [Polars.divideFirst, iha fun e he => h e (List.mem_append_left _ he),
+      simp only [DecimalAvg.divideFirst, iha fun e he => h e (List.mem_append_left _ he),
         ihb fun e he => h e (List.mem_append_right _ he)]
   | join a b _ _ iha ihb | semi a b _ _ iha ihb =>
     exact fun h => by
-      simp only [Polars.divideFirst,
+      simp only [DecimalAvg.divideFirst,
         iha fun e he => h e (List.mem_cons_of_mem _ (List.mem_append_left _ he)),
         ihb fun e he => h e (List.mem_cons_of_mem _ (List.mem_append_right _ he))]
 
@@ -386,11 +386,11 @@ theorem Rel.divideFirst_eq_self :
     .project (.aggregate (.read "t") [] [⟨.sum, .field 0, false, none, []⟩, count])
       [.un (.dkind 19 6) (.bin .ddiv (.bin .dmul (.field 0) (.lit (.int 10000))) (.field 1))]
   -- A `COUNT` of the `SUM`'s values: divided first.
-  (Polars.divideFirst (avg ⟨.count, .field 0, false, none, []⟩) ==
+  (DecimalAvg.divideFirst (avg ⟨.count, .field 0, false, none, []⟩) ==
     .project (.aggregate (.read "t") [] [⟨.sum, .field 0, false, none, []⟩,
-      ⟨.count, .field 0, false, none, []⟩]) [.un (.dkind 19 6) (Polars.quotient 0 1)]) &&
+      ⟨.count, .field 0, false, none, []⟩]) [.un (.dkind 19 6) (DecimalAvg.quotient 0 1)]) &&
   -- `COUNT(*)`: as written.
-  Polars.divideFirst (avg ⟨.count, .lit (.int 1), false, none, []⟩) ==
+  DecimalAvg.divideFirst (avg ⟨.count, .lit (.int 1), false, none, []⟩) ==
     avg ⟨.count, .lit (.int 1), false, none, []⟩
 
 end Substrait

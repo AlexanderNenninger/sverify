@@ -1,6 +1,6 @@
 import Sverify.Polars.Profile
 import Sverify.Polars.Shims
-import Sverify.Polars.DivideFirst
+import Sverify.Engines.DivideFirst
 import Sverify.Polars.Lowering
 import Sverify.Polars.LoweringLemmas
 import Sverify.Engines.LoweringRaises
@@ -20,7 +20,7 @@ within Polars's table, and `Engine.polars_sound` that the run is sound under
 `Engine.PolarsSide` (ruling 277's form): guard-free for a plan lowered by
 entries exact on the rows it evaluates them on (`Rel.polars_sound`, and
 `Rel.polars_sound_divided` for the plan with its decimal `AVG`s divided first,
-`Polars.divideFirst`), and with every guard kept where the lowered plan does
+`DecimalAvg.divideFirst`), and with every guard kept where the lowered plan does
 not raise (`Rel.polars_sound_or_raises`).
 -/
 
@@ -698,11 +698,11 @@ def Polars.quotientBounded (fs : List Fact) (s c : Nat) : Bool :=
 
 /-- **Where Polars's table lowers the divided plan exactly** (ruling 355, S4), decided on the
 plan as written: `Rel.ExactOnAB` with `Polars.dmulSafe`, except that a decimal `AVG` divided
-first (`Polars.avg?`) asks only that its argument be bounded (`Polars.quotientBounded`). -/
+first (`DecimalAvg.avg?`) asks only that its argument be bounded (`Polars.quotientBounded`). -/
 def Rel.ExactOnDiv (cat : Catalog) (A : String → List AVal) (F : String → List Fact)
     (T : WindowKeys) (r : Rel) : Bool :=
   r.ExactOnABWith Lowering.polars Polars.dmulSafe cat A F T fun r env e =>
-    match Polars.avg? r e with
+    match DecimalAvg.avg? r e with
     | some (_, s, c) => Polars.quotientBounded (r.ratioPart cat A F T) s c
     | none => Lowering.polars.exactOnA Polars.dmulSafe env e
 
@@ -735,7 +735,7 @@ theorem Polars.exactRow_quotient {s c : Nat} {row : Row} {l h : Int}
     (hM : max l.natAbs h.natAbs * 10000 ≤ 2 ^ 126 - 1) (hfact : (Fact.ratio s c ⟨some l, some h⟩).Holds row)
     (hn : ∀ x, (row.getD s .null).unscaled? = some x →
       ∃ n : Nat, 0 < n ∧ n < 2 ^ 63 ∧ row.getD c .null = .int n) :
-    Lowering.polars.ExactRow (Polars.quotient s c) row := by
+    Lowering.polars.ExactRow (DecimalAvg.quotient s c) row := by
   have hfield : ∀ i, Lowering.polars.ExactRow (.field i) row := fun _ => trivial
   have hr : Lowering.polars.ExactRow (.bin .dmod (.field s) (.field c)) row :=
     Polars.exactRow_bin rfl (hfield _) (hfield _)
@@ -765,7 +765,7 @@ theorem Polars.exactRow_quotient {s c : Nat} {row : Row} {l h : Int}
       have hhi := hhi h rfl
       have hsub : x - x.tmod n = x.tdiv n * n := by
         have := Int.tmod_add_tdiv_mul x n; omega
-      have hex := Polars.roundDivInt?_exact (x.tdiv n) hne
+      have hex := DecimalAvg.roundDivInt?_exact (x.tdiv n) hne
       have hxM : x.natAbs ≤ n * max l.natAbs h.natAbs := by
         have h1 : (n : Int) * h ≤ n * (max l.natAbs h.natAbs : Nat) :=
           Int.mul_le_mul_of_nonneg_left (by omega) (by omega)
@@ -808,7 +808,7 @@ theorem Rel.exprRowsAt_divideFirst {cat : Catalog} (hcat : cat.WF) {A : String �
     (hA : ∀ t, ∀ row ∈ (cat t).rows, EnvMem (A t) row)
     (hF : ∀ t, ∀ row ∈ (cat t).rows, FactsHold (F t) row) {T : WindowKeys} (hT : T.SoundAll cat) :
     ∀ {r : Rel}, r.WF cat → r.Small cat → r.ExactOnDiv cat A F T = true →
-      (Polars.divideFirst r).ExprRowsAt (fun e row => Lowering.polars.ExactRow e row) cat := by
+      (DecimalAvg.divideFirst r).ExprRowsAt (fun e row => Lowering.polars.ExactRow e row) cat := by
   have ok : ∀ {r : Rel}, r.WF cat → ∀ {e : Expr},
       Lowering.polars.exactOnA Polars.dmulSafe (r.aeval cat A F T) e = true →
       ∀ row ∈ r.eval cat, Lowering.polars.ExactRow e row := fun hw _ he row hr =>
@@ -830,15 +830,15 @@ theorem Rel.exprRowsAt_divideFirst {cat : Catalog} (hcat : cat.WF) {A : String �
     rw [Rel.eval_divideFirst] at hr
     obtain ⟨e, he, rfl⟩ := List.mem_map.mp he'
     have hx := h.1 e he
-    unfold Polars.divided
-    cases ha : Polars.avg? r e with
+    unfold DecimalAvg.divided
+    cases ha : DecimalAvg.avg? r e with
     | none =>
       simp only [ha] at hx
       exact ok hw.1 hx row hr
     | some p =>
     obtain ⟨k, s, c⟩ := p
     simp only [ha] at hx
-    obtain ⟨⟨inp, gs, ms, rfl, hav⟩, -⟩ := Polars.avg?_some ha
+    obtain ⟨⟨inp, gs, ms, rfl, hav⟩, -⟩ := DecimalAvg.avg?_some ha
     obtain ⟨f, hf, hfb⟩ := List.any_eq_true.mp hx
     obtain ⟨s', c', l, h', rfl⟩ : ∃ s' c' l h', f = Fact.ratio s' c' ⟨some l, some h'⟩ := by
       split at hfb
@@ -850,7 +850,7 @@ theorem Rel.exprRowsAt_divideFirst {cat : Catalog} (hcat : cat.WF) {A : String �
     have hsize : (inp.eval cat).length < 2 ^ 63 := by
       cases inp <;> exact hs.1
     have hk : (Lowering.polars.un k).all (·.exact) = true := Lowering.polars_exact_except.1 k
-    exact ⟨hk, Polars.exactRow_quotient hM hfact (Polars.counted_of_mem hav hsize hr)⟩
+    exact ⟨hk, Polars.exactRow_quotient hM hfact (DecimalAvg.counted_of_mem hav hsize hr)⟩
   | aggregate r gs ms ih =>
     intro hw hs h
     simp only [Rel.ExactOnDiv, Rel.ExactOnABWith, Bool.and_eq_true, List.all_eq_true] at h
@@ -877,14 +877,14 @@ theorem Rel.exprRowsAt_divideFirst {cat : Catalog} (hcat : cat.WF) {A : String �
 /-- A plan Polars's table lowers by exact entries multiplies no decimals, so dividing first
 leaves it alone. -/
 theorem Rel.divideFirst_of_exactOnB {r : Rel} (h : r.ExactOnB Lowering.polars = true) :
-    Polars.divideFirst r = r :=
+    DecimalAvg.divideFirst r = r :=
   Rel.divideFirst_eq_self fun e he r0 => by
-    unfold Polars.divided
-    cases ha : Polars.avg? r0 e with
+    unfold DecimalAvg.divided
+    cases ha : DecimalAvg.avg? r0 e with
     | none => rfl
     | some p =>
     obtain ⟨k, s, c⟩ := p
-    obtain ⟨-, rfl⟩ := Polars.avg?_some ha
+    obtain ⟨-, rfl⟩ := DecimalAvg.avg?_some ha
     have := Rel.exactOn_of_exactOnB h _ he
     simp [Lowering.exactOn, Lowering.polars, polarsOn, Polars.dmulEntry] at this
 
@@ -917,12 +917,12 @@ theorem Rel.polars_sound {cat : Catalog} (hcat : cat.WF) {A : String → List AV
 
 /-- **A verified plan runs on Polars with its decimal `AVG`s divided first, guards dropped**
 (ruling 355): `Rel.polars_sound` for the plan `Engine.polars` lowers
-(`Polars.divideFirst`), the issues, size and exactness decided on `r` as written. -/
+(`DecimalAvg.divideFirst`), the issues, size and exactness decided on `r` as written. -/
 theorem Rel.polars_sound_divided {cat : Catalog} (hcat : cat.WF) {A : String → List AVal}
     {F : String → List Fact}
     (hA : ∀ t, ∀ row ∈ (cat t).rows, EnvMem (A t) row)
     (hF : ∀ t, ∀ row ∈ (cat t).rows, FactsHold (F t) row) {T : WindowKeys} (hT : T.SoundAll cat)
-    {r r' : Rel} (hr : Lowering.polars.lowerRel? (Polars.divideFirst r) = .ok r') (hwf : r.WF cat)
+    {r r' : Rel} (hr : Lowering.polars.lowerRel? (DecimalAvg.divideFirst r) = .ok r') (hwf : r.WF cat)
     (hsmall : r.Small cat) (hs : r.looseSub = true)
     (hm : (r.mayIssues cat A F T false).all (·.1.assumed) = true)
     (hx : r.ExactOnB Lowering.polars = true ∨ r.ExactOnDiv cat A F T = true) :
@@ -936,21 +936,21 @@ theorem Rel.polars_sound_divided {cat : Catalog} (hcat : cat.WF) {A : String →
       (Lowering.polars.lowerRel?_raises_at Lowering.polars_noneOnDbl
         (Rel.exprRowsAt_divideFirst hcat hA hF hT hwf hsmall hx) hr h)
 
-/-- Polars: the plan's decimal `AVG`s divided first (`Polars.divideFirst`), lowered by
+/-- Polars: the plan's decimal `AVG`s divided first (`DecimalAvg.divideFirst`), lowered by
 `Lowering.polars`, run with `Polars.impl`. -/
 def Engine.polars : Engine where
   name := "polars"
   profile := Profile.polars
   table := Profile.polars.table
   obs := Profile.polars.obs
-  lower r := (Lowering.polars.lowerRel? (Polars.divideFirst r)).toOption
+  lower r := (Lowering.polars.lowerRel? (DecimalAvg.divideFirst r)).toOption
   impl := Polars.impl
   within := Polars.impl_within
 
 theorem Engine.polars_lower {r r' : Rel} (h : Engine.polars.lower r = some r') :
-    Lowering.polars.lowerRel? (Polars.divideFirst r) = .ok r' := by
+    Lowering.polars.lowerRel? (DecimalAvg.divideFirst r) = .ok r' := by
   simp only [Engine.polars] at h
-  cases hr : Lowering.polars.lowerRel? (Polars.divideFirst r) <;> simp_all [Except.toOption]
+  cases hr : Lowering.polars.lowerRel? (DecimalAvg.divideFirst r) <;> simp_all [Except.toOption]
 
 /-- **Polars's side condition** (ruling 277's form, `Engine.ExactOrNoRaiseSide`, widened by
 rulings 296 and 355): the run is guard-free and the plan, its decimal `AVG`s divided first,

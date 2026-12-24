@@ -64,7 +64,7 @@ theorem Rel.polars_sound {cat : Catalog} (hcat : cat.WF) {A : String → List AV
   its guards on Polars, and `Rel.polars_sound_or_raises` covers it: the
   lowered plan gives the portable profile's rows wherever it does not raise.
   The engine lowers the plan with its decimal `AVG`s divided first
-  (`Polars.divideFirst`), as Polars computes them, and
+  (`DecimalAvg.divideFirst`), as Polars computes them, and
   `Rel.polars_sound_divided` states this theorem for that plan, with
   `Rel.ExactOnDiv` in place of `Rel.ExactOnAB`: an `AVG` needs only that its
   argument be bounded.
