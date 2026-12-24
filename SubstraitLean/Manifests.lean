@@ -91,7 +91,8 @@ def builtinManifests (b : Manifest.Build) : List Manifest :=
   builtinEntries.filterMap fun e => do
     let l ← e.lowered
     let (axioms, lift) ← builtinClaims.lookup e.name
-    return Manifest.ofEntry b e (.of l.lowering l.families l.renderings e.missing) axioms lift
+    return Manifest.ofEntry b e (.of l.lowering l.families l.renderings e.missing l.decision)
+      axioms lift
 
 /-- A build that knows nothing of itself. -/
 private def noBuild : Manifest.Build :=
@@ -150,6 +151,31 @@ private def withoutProofs (l : Manifest.Lift) : Manifest.Lift :=
     starts (why (j.setObjVal! "profile" (profile.setObjVal! "more" "x"))) "profile.more" &&
     starts (why (j.setObjVal! "more" "x")) "more" &&
     starts (why ({ m with rows := none }.print)) "rows: missing"
+
+-- Polars selects a kind of exactness decision. A manifest that does is refused where it is no
+-- engine's of the checker, where it selects two kinds or one unknown, and where its product is exact.
+#guard (builtinManifests noBuild).map (·.lowering.decisions) ==
+  [[], [⟨"decimal_avg_divided_first", "Lowering.polars_productWithin"⟩], []]
+#guard
+  let own := builtinManifests noBuild
+  let why (m : Manifest) (own : List Manifest) : String :=
+    match Manifest.read m.print.compress fun _ => own with | .ok _ => "" | .error e => e
+  let has (s part : String) : Bool := (s.splitOn part).length > 1
+  own.all fun m => match m.lowering.decisions with
+    | [d] =>
+      let asks (ds : List Manifest.Decision) : Manifest :=
+        { m with lowering := { m.lowering with decisions := ds } }
+      let exact : Manifest := { m with lowering := { m.lowering with
+        bin := m.lowering.bin.map fun (f, x) => (f, if f == .dmul then .native true false else x) } }
+      -- Another build's print of the same engine is read; another engine with its contents is not.
+      why m own == "" && has (why m []) "issues/5482" &&
+        why { m with header := { m.header with toolchain := some "x", generated_proofs := true } } own
+          == "" &&
+        has (why { m with header := { m.header with engine := "other" } } own) "issues/5482" &&
+        has (why { m with header := { m.header with versions := ["0"] } } own) "issues/5482" &&
+        has (why (asks [d, d]) own) "2 kinds" && has (why (asks [⟨"x", d.claim⟩]) own) "x: a kind" &&
+        has (why exact own) "not what the kind needs"
+    | _ => why m [] == ""
 
 -- An engine without a profile has a header and a lowering, and gives no rows.
 #guard (builtinManifests noBuild).all fun m =>

@@ -27,6 +27,18 @@ are engines-common (`engines/Sverify/Engines/Engine.lean`,
 
 namespace Substrait
 
+/-- How Polars's plans are lowered. It runs all of a plan's guards or none (`guardFree`). Its decimal
+`AVG`s are divided first, and exact where the inputs' descriptions bound their operands (rulings 296
+and 355). -/
+def polarsLowered : LoweredEntry where
+  profile := Profile.polars
+  lowering := Lowering.polars
+  flags := Lowering.polarsFlags
+  families := Lowering.polarsFamilies
+  renderings := Lowering.polarsRenderings
+  decision := some Lowering.polarsChoice
+  guardFree := some ``Rel.polars_sound_divided
+
 /-- **The registry**: the engines of this repository, each with the proof
 that its run is sound (`Engine.duckdb_sound`, `Engine.polars_sound`,
 `Engine.spark_sound`), DuckDB under its default settings. The checker is
@@ -38,14 +50,7 @@ def builtinEntries : List EngineEntry := [
       profile := Profile.duckdb {}, lowering := Lowering.duckdb, flags := Lowering.duckdbFlags
       families := Lowering.duckdbFamilies, renderings := Lowering.duckdbRenderings
       marks := some ``Rel.duckdb_marks_written } },
-  -- Polars runs all of a plan's guards or none (`guardFree`). Its decimal `AVG`s are divided first,
-  -- and exact where the inputs' descriptions bound their operands (rulings 296 and 355).
-  { (engine_entry% Engine.polars_sound).withRows polarsRows with
-    lowered := some {
-      profile := Profile.polars, lowering := Lowering.polars, flags := Lowering.polarsFlags
-      families := Lowering.polarsFamilies, renderings := Lowering.polarsRenderings
-      exactAlso := fun cat A F T r => r.ExactOnDiv cat A F T
-      guardFree := some ``Rel.polars_sound_divided } },
+  { (engine_entry% Engine.polars_sound).withRows polarsRows with lowered := some polarsLowered },
   { (engine_entry% Engine.spark_sound).withRows sparkRows with
     lowered := some {
       profile := Profile.spark, lowering := Lowering.spark, flags := Lowering.sparkFlags
@@ -138,7 +143,8 @@ theorem builtinEntries_honoursNulls :
       ("agg.var", "distribution")])]
 
 
-#check_engine_profiles builtinEntries
+-- `#check_engine_profiles builtinEntries` is in `SubstraitCheck.lean`, after every theorem an entry
+-- names is built.
 
 -- What each engine's entry says of its lowering: whether an entry is right on part of its arguments
 -- only, so that `exact_lowering` asks, and the theorems its translation may cite.

@@ -57,7 +57,8 @@ _READ = {
     "alias expressions": "Values",
     "alias expressions offset": "Unnest",
     "alias joins pivots sample this with_": "Subquery",
-    "alias materialized this": "CTE",
+    # A key says something in WITH RECURSIVE only, which the lift refuses.
+    "alias key_expressions materialized this": "CTE",
     "alias order over partition_by spec this": "Window",
     "all expressions": "Group",
     "big_int expressions this": "Count",
@@ -154,12 +155,23 @@ _SAID |= {
 }
 
 
+_IGNORED = "sverify_ignored_arguments"
+
+
+def ignore_argument(node: sge.Expr, argument: str) -> None:
+    """Let `check_arguments` pass `argument` of `node`, for a dialect whose engine
+    computes the same without it. It stays in the tree, since its names must
+    resolve and an aggregate in it still groups the query."""
+    node.meta[_IGNORED] = (*node.meta.get(_IGNORED, ()), argument)
+
+
 def unread_argument(node: sge.Expr) -> str | None:
     """The first argument set on `node` that the lift neither reads nor refuses
     itself; None too where the type isn't listed, for which it has no rule."""
     known = ARGUMENTS.get(type(node).__name__)
     if known is None:
         return None
+    known = {*known, *node.meta.get(_IGNORED, ())}
     return next((name for name, value in node.args.items() if value and name not in known), None)
 
 

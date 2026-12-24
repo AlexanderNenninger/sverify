@@ -68,6 +68,7 @@ The counts and each option's class are in the [realizability table](realizabilit
 
 The facts record each difference with its evidence and the engine version. These differences shape a plan:
 
+- DuckDB copies a condition on a join key to the other table and evaluates it there, also on rows that the join drops, where it can overflow or divide by zero ([exec-filter-pushdown](../engines/duckdb/facts/duckdb-exec-filter-pushdown.json)). Sverify writes such a condition in a form that DuckDB leaves in place. The proof holds for the SQL sverify writes: your own SQL, run on DuckDB directly, can raise although `verify` proves it.
 - Integer `SUM` returns a `HUGEINT` that never overflows at 64 bits, so the written SQL casts the result back and raises past `i64` ([R6](../engines/duckdb/facts/duckdb-R6.json)). An `AVG` of integers lifted under `semantics="duckdb"` checks the same 64-bit sum ([`liftDuckDB.avgBigint`](../engines/duckdb/Sverify/DuckDB/Lift/Duckdb/Aggregates.lean), ruling 455, [#4147](https://github.com/AlexanderNenninger/sverify/issues/4147)).
 - Integer `AVG` is a `DOUBLE` within a bound of the exact mean ([avg-int](../engines/duckdb/facts/duckdb-avg-int.json)).
 - Decimal result types are DuckDB's own, capped at 18 digits while the operands fit 64 bits ([decimal-arith](../engines/duckdb/facts/duckdb-decimal-arith.json)); the writer casts around each operation.

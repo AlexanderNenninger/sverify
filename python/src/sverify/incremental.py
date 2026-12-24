@@ -1594,9 +1594,9 @@ class IncrementalView:
             self._lost_from = self._lost_at(resume.location)
         else:
             result, first = self._first_run()
+            result = self._retyped(result)
         if resume is not None and reason is not None:
             self.resumed = f"computed: {reason} (stored at {resume.location})"
-        result = self._retyped(result)
         self._set_schema(result.schema)
         self.state: State = self._merge(self.store.weighted(result), keep=self.store.keep)
         self.groups: State | None = first[1] if first else self._groups_on({})
@@ -2523,19 +2523,24 @@ class IncrementalView:
         self.table = self.con.table(self.name)
 
     def _stated(self, schema: pa.Schema, asks: Callable[[str, pa.DataType], bool]) -> pa.Schema:
-        """`schema`, the engine's, with the type the node states of each column
+        """`schema`, the engine's, with the type the query states of each column
         that has another one (`_other_type`), where `asks` says so of its name
         and the stated type: a column of typed NULLs, whose type the plan lost
         (#5452)."""
-        report = None if self._prov is None else self._prov.report
-        if report is not None:
-            stated = dict(report.output)
+        # The query's schema, not `Report.output`, which gives a NULL the
+        # narrowest integer: values that come later need the stated width.
+        if not isinstance(self.query, str):
+            stated = dict(self.query.schema().items())
         else:
-            stated = {} if isinstance(self.query, str) else dict(self.query.schema().items())
+            stated = {} if self._prov is None else dict(self._prov.report.output)
         fields = []
         for f in schema:
-            if (ty := stated.get(f.name)) is not None:
-                (want,) = instants_schema(pa.schema([f.with_type(ty.to_pyarrow())]))
+            # A time stays as the engine gives it: Delta has no such type.
+            if (ty := stated.get(f.name)) is not None and not ty.is_time():
+                want = f.with_type(ty.to_pyarrow())
+                if pa.types.is_timestamp(want.type) and want.type.unit in ("s", "ms"):
+                    want = want.with_type(pa.timestamp("us", want.type.tz))  # as sverify reads one
+                (want,) = instants_schema(pa.schema([want]))
                 if _other_type(f.type, want.type) and asks(f.name, want.type):
                     f = want
             fields.append(f)

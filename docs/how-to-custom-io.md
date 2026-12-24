@@ -235,7 +235,9 @@ The first refresh after a restart that brings new rows compares the stored rows 
 
 A node can also be computed again as a whole after a restart, with no change of yours. That happens if the nodes of one job are refreshed one by one: the source goes back to what the first of them had read, and the record of another node may be of a later read. Then all its stored rows are compared with what the view gives on the source up to the recorded cursor. If a purged row is missing, the refresh raises `SinkKept` too. Give that node a source object of its own, and it resumes from its own record. Refreshing the nodes together, with `sv.group`, avoids it.
 
-If that comparison can't be made, the node is computed again, and the report and a warning say how many stored rows the result lacks. That is so where `restore` no longer has the recorded cursor, or where the node also reads a table in memory that has changed.
+The same comparison runs where another tool changed the rows of the sink's table after sverify's last commit. The new sink is the way on there, since a source object of its own doesn't bring the old record back.
+
+If that comparison can't be made, the node is computed again, and the report and a warning say how many stored rows the result lacks. After another tool's change, the refresh raises `SinkKept` then, if a row of the table isn't in the result. That is so where `restore` no longer has the recorded cursor, or where the node also reads a table in memory that has changed.
 
 The comparison doesn't see each purge:
 

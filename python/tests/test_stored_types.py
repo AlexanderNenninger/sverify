@@ -103,7 +103,7 @@ def test_a_table_stored_without_the_types_goes_on(
     hold rows that nothing gives again, until the node replaces it."""
     job = Job(tmp_path, engine, sv.transform()(blank))
     with monkeypatch.context() as m:
-        m.setattr(IncrementalView, "_stated", lambda self, schema: schema)
+        m.setattr(IncrementalView, "_stated", lambda self, schema, asks: schema)
         job.start().refresh(engine=engine)
     first = types(job.out)
     assert not job.is_as_stated()
@@ -129,6 +129,7 @@ def test_a_table_stored_without_the_types_goes_on(
         ("float32", pa.float32()),
         ("decimal(10, 2)", pa.decimal128(10, 2)),
         ("timestamp", pa.timestamp("us")),
+        ("timestamp(3)", pa.timestamp("us")),
         ("array<int64>", pa.list_(pa.int64())),
     ],
 )
@@ -146,6 +147,50 @@ def test_other_types_beside_a_date(tmp_path: Path, engine: str, ty: str, want: A
         job.start().refresh(engine=engine)
         got = types(job.out)
         assert (str(got["p"]).replace("element", "item"), got["q"]) == (str(want), pa.date32())
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("ids", [(1, 2), ()], ids=["only NULLs", "no row"])
+def test_a_column_that_starts_empty_holds_later_values(
+    tmp_path: Path, engine: str, ids: tuple[int, ...]
+) -> None:
+    """`Report.output` calls a lone NULL an int8 (#5403, reviewer B)."""
+    source, out = str(tmp_path / "in"), tmp_path / "out"
+    feed = {"delta.enableChangeDataFeed": "true"}
+
+    def add(ids: Any, x: Any) -> None:
+        columns = {"a": pa.array(ids, pa.int64()), "x": pa.array(x, pa.int64())}
+        write_deltalake(source, pa.table(columns), mode="append", configuration=feed)
+
+    @sv.transform()
+    def node(t: Any) -> Any:
+        return t.select("a", "x", lone=ibis.null("int64"), either=ibis.coalesce(t.x, t.a))
+
+    def refresh() -> None:
+        node(DeltaSource(source)).write(DeltaSink(str(out))).refresh(engine=engine)
+
+    add(ids, [None] * len(ids))
+    refresh()
+    first = types(out)
+    assert first["lone"] == first["x"] == first["either"] == pa.int64()
+    add([3], [2**40])
+    refresh()
+    assert types(out) == first
+    assert rows(out)[-1] == {"a": 3, "x": 2**40, "lone": None, "either": 2**40}
+
+
+@pytest.mark.parametrize("engine", [e for e in PROFILED if e != "spark"])
+def test_a_time_is_stored_as_the_engine_gives_it(tmp_path: Path, engine: str) -> None:
+    """Delta has no such type, so the stated one would stop the refresh."""
+
+    @sv.transform()
+    def pair(t: Any) -> Any:
+        dates = t.view().select("a", q=ibis.null("date"))
+        return t.select("a", p=ibis.null("time")).join(dates, "a")
+
+    job = Job(tmp_path, engine, pair)
+    job.start().refresh(engine=engine)
+    assert types(job.out)["q"] == pa.date32()
 
 
 @pytest.mark.parametrize("engine", PROFILED)
@@ -182,3 +227,30 @@ def test_a_column_that_has_values_is_cast() -> None:
     wrong = pa.table({"y": pa.array([1], pa.int64())})
     with pytest.raises(pa.ArrowException):
         fitted(wrong, pa.schema([("d", pa.date32())]))
+
+
+@pytest.mark.parametrize("engine", [e for e in PROFILED if e != "spark"])  # Spark refused it
+@pytest.mark.parametrize(
+    ("left", "right"),
+    [("float64", "boolean"), ("timestamp", "decimal(10, 2)"), ("boolean", "string")],
+)
+def test_a_pair_stored_without_its_types_resumes(
+    tmp_path: Path, engine: str, left: str, right: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """0.12.0 stored both as int64 on Polars, which Delta's merge doesn't
+    compare with these types (reviewer B)."""
+
+    @sv.transform()
+    def pair(t: Any) -> Any:
+        return t.select("a", p=ibis.null(left)).join(t.view().select("a", q=ibis.null(right)), "a")
+
+    job = Job(tmp_path, engine, pair)
+    with monkeypatch.context() as m:
+        m.setattr(IncrementalView, "_stated", lambda self, schema, asks: schema)
+        job.start().refresh(engine=engine)
+    first = types(job.out)
+    for more in (3, 4):  # each by a new process
+        job.add(more)
+        assert str(job.start().refresh(engine=engine).nodes[0].started).startswith("resumed")
+        assert types(job.out) == first
+    assert [r["a"] for r in rows(job.out)] == [1, 2, 3, 4]

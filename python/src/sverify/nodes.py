@@ -1123,6 +1123,57 @@ def _refuse_forgotten(
     )
 
 
+def _refuse_foreign(
+    node: Node,
+    leaves: Sequence[Node],
+    engine: Any,
+    sink: Sink,
+    last: Stored,
+    target: Sink | None,
+    view: IncrementalView,
+) -> None:
+    """Refuse to compute `node` again where another writer changed its sink's
+    rows since sverify's last record, `last`, and a source may no longer return
+    all that the record held (#5516, ruling 541): the table may have the only
+    copy, and nobody on the job's side asked for the recompute. The table as it
+    was at that record is compared with the view at the record's own cursors
+    (`_differing_at_record`). Where the two agree, the source still gives every
+    row, and newer data stops nothing. Where they can't be compared, a row of
+    the table that isn't in the result decides."""
+    names = view._forgetful()
+    if not names or view.context is not None:  # computed again on every run
+        return
+    source: Any = sink.source()
+    held = source.snapshot().table
+    version = source._record_version()
+    try:
+        recorded = None if version is None else source.snapshot(version).table
+    except Exception:  # noqa: BLE001 - its files were vacuumed: what is there now decides
+        recorded = None
+    rows = None
+    if recorded is not None:
+        stored = replace(last, table=recorded)
+        rows = _differing_at_record(node, leaves, engine, sink, stored, target)
+        if rows is not None and not rows.num_rows:
+            return
+    missing = view._missing(held)
+    missing = held if missing is None else missing  # its columns were changed
+    if not missing.num_rows:
+        return
+    raise SinkKept(
+        f"{view.name}: {sink._changed} in the sink {sink.location} after sverify's last commit "
+        f"(the newest: {source._last_change()}), and {missing.num_rows} row(s) of the table are "
+        "not in the node's result (`rows` of this error has some). Nothing was written, and the "
+        f"table is as that writer left it. Either {', '.join(names)} no longer returns rows that "
+        "they came from, and the table has the only copy; or that writer added or changed them; "
+        "or newer data changed a group. Write the node to a new sink, and keep this table as the "
+        "record. Or, to compute it at the same place from what the source has now, move the table "
+        "away and refresh again; delete it only once you have compared the two, as its history "
+        f"goes with it. {READERS}",
+        missing.slice(0, ROWS_SHOWN),
+    )
+
+
 def _read_apart(sink: Sink, leaves: Sequence[Node], stored: Stored | Contract) -> str | None:
     """A restored source that had read something else at the version of the
     state `sink` stored than the sink recorded: another job numbered that read,
@@ -1583,6 +1634,7 @@ class _Stage:
         stage = _Stage._load(node, leaves, versions, engine, None, target=target)
         if found is None and sink is not None and (last := _last_record(sink)) is not None:
             _refuse_over_final(stage.view, sink, last, foreign=True)
+            _refuse_foreign(node, leaves, engine, sink, last, target, stage.view)
         if found is not None and sink is not None:
             _refuse_over_final(stage.view, sink, found, why or failed or "")
             # sverify computes the node again, and nobody asked for it.
