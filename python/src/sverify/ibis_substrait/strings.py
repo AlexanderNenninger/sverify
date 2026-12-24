@@ -217,6 +217,11 @@ def _regex_replace(x: Exprs, op: Any) -> Json:
     return call("regexp_replace", args)
 
 
+def _string_split(x: Exprs, op: Any) -> Json:
+    # DuckDB's own function, a black box to the model, as in SQL.
+    return call("string_split", [x(op.arg), x(op.delimiter)])
+
+
 def _hex_digest(x: Exprs, op: Any) -> Json:
     if op.how not in ("md5", "sha256") or not op.arg.dtype.is_string():
         raise ProducerUnsupported(
@@ -279,6 +284,7 @@ register(
         ops.RegexReplace: _regex_replace,
         ops.HexDigest: _hex_digest,
         ops.StringFind: _string_find,
+        ops.StringSplit: _string_split,
     }
 )
 

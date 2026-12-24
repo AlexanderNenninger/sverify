@@ -5,11 +5,16 @@ The lift writes it as a semi or anti join (`sql_lift`, the eval and round-trip c
 and gives the rows SQL gives: a NULL key matches nothing, so `EXISTS` is false
 and `NOT EXISTS` true for it."""
 
+import json
+import re
+
+import duckdb
 import pyarrow as pa
 import pytest
 
 import sverify as sv
-from _engines import PROFILED
+from _engines import DUCKDB_POLARS, PROFILED
+from sverify.testing import canonical
 
 SCHEMAS = {
     "orders": pa.schema([("id", pa.int64()), ("customer", pa.string())]),
@@ -60,3 +65,291 @@ def test_the_semi_and_anti_joins_agree_on_every_engine(engine, query, ids):
     con.put("customers", CUSTOMERS)
     got = report.run(con, engine)
     assert sorted(r["id"] for r in got.to_pylist()) == ids
+
+
+#: The conditions of an `EXISTS` over `t` and `u`, and whether each has an equality to hash on.
+CONDITIONS = {
+    "one equality": ("u.a = t.a", True),
+    "two equalities": ("u.a = t.a AND u.b = t.b", True),
+    "an equality and an inequality": ("u.a = t.a AND u.b <> t.b", True),
+    "an inequality": ("u.b < t.b", False),
+    "an equality under OR": ("u.a = t.a OR u.b = t.b", False),
+    "an equality under NOT": ("NOT (u.a = t.a)", False),
+}
+PAIRS = pa.schema([("a", pa.int64()), ("b", pa.string())])
+FULL = [(1, "x"), (1, "y"), (2, "x"), (3, "z")]
+NULLS = [(None, "x"), (2, None), (None, None)]
+
+
+def pairs(rows: list[tuple]) -> pa.Table:
+    return pa.table({n: [r[i] for r in rows] for i, n in enumerate(PAIRS.names)}, schema=PAIRS)
+
+
+def exists(condition: str, anti: bool) -> str:
+    return f"SELECT a, b FROM t WHERE {'NOT ' * anti}EXISTS (SELECT 1 FROM u WHERE {condition})"
+
+
+def query_itself(engine: str, query: str, tables: dict[str, pa.Table]) -> list[tuple]:
+    """The rows the engine itself gives for `query`."""
+    if engine == "duckdb":
+        db = duckdb.connect()
+        for name, table in tables.items():
+            db.register(name, table)
+        return db.execute(query).fetchall()
+    from sverify_spark.engine import session
+
+    spark = session().newSession()  # its views are its own
+    for name, table in tables.items():
+        spark.createDataFrame(table).createOrReplaceTempView(name)
+    return [tuple(row) for row in spark.sql(query).collect()]
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("anti", [False, True], ids=["exists", "not exists"])
+@pytest.mark.parametrize("condition", CONDITIONS)
+def test_null_keys_give_the_rows_of_the_query_itself(engine, anti, condition):
+    """The written condition stands in the `EXISTS`'s `WHERE` without `IS TRUE` (#5244): the row
+    stays or goes for NULL as for FALSE, with NULLs on either side, on both, and beside no row."""
+    query = exists(CONDITIONS[condition][0], anti)
+    report = sv.verify(query, tables={"t": PAIRS, "u": PAIRS}, on_inferred="off")
+    for left, right in (
+        (FULL, FULL[1:]),
+        (FULL + NULLS, FULL[1:]),
+        (FULL, FULL[1:] + NULLS),
+        (FULL + NULLS, FULL[1:] + NULLS),
+        (FULL + NULLS, NULLS),
+        (FULL + NULLS, []),
+    ):
+        tables = {"t": pairs(left), "u": pairs(right)}
+        con = sv.connect()
+        for name, table in tables.items():
+            con.put(name, table)
+        own = query_itself("spark" if engine == "spark" else "duckdb", query, tables)
+        got = [tuple(row.values()) for row in report.run(con, engine).to_pylist()]
+        assert canonical(got) == canonical(own), (left, right)
+
+
+#: The join operators of an `EXPLAIN`, DuckDB's and Spark's.
+JOINS = r"(?:hash|nested ?loop|blockwise nl|merge|cartesian|cross) ?(?:join|product)"
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "spark"])
+@pytest.mark.parametrize("anti", [False, True], ids=["exists", "not exists"])
+@pytest.mark.parametrize("condition", [c for c, (_, hashed) in CONDITIONS.items() if hashed])
+def test_an_equality_is_hashed(engine, anti, condition):
+    """The engine's own plan of the written SQL has the joins of the query itself, hash joins.
+    Comparing every pair of rows took TPC-H's q18 over ten minutes on Spark and q21 over a minute
+    on DuckDB (#5244)."""
+    pytest.importorskip(f"sverify_{engine}")
+    query = exists(CONDITIONS[condition][0], anti)
+    sql = sv.verify(query, tables={"t": PAIRS, "u": PAIRS}, on_inferred="off").to_sql(engine)
+    tables = {name: pairs(FULL * 50) for name in ("t", "u")}
+    written, own = (
+        re.findall(JOINS, str(query_itself(engine, f"EXPLAIN {text}", tables)).lower())
+        for text in (sql, query)
+    )
+    assert written == own and {j.replace(" ", "") for j in written} == {"hashjoin"}
+
+
+MAX = 2**63 - 1
+#: Conditions that hold for some row of `t`, raise on none, and would raise on `u`'s keys.
+COPIED = (
+    "t.i + t.i = 2",
+    "t.i + t.i <> 7",
+    "t.i + t.i > 1",
+    "10 // t.i = 10",
+    "10 % t.i = 0",
+    "abs(t.i) = 1",
+    "t.i + u.v = 2",
+    "t.j > 0 AND 10 % t.i = 0",
+    # In two steps: the key and the constant give `t.i + t.i = 2`.
+    "u.v = t.i + t.i AND u.v = 2",
+    "u.v = t.i + 1 AND u.v <> 7",
+)
+JOINED = {
+    "inner": "SELECT t.i, u.v FROM t JOIN u ON t.i = u.k AND {}",
+    "left": "SELECT t.i, u.v FROM t LEFT JOIN u ON t.i = u.k AND {}",
+    "full": "SELECT t.i, u.v FROM t FULL JOIN u ON t.i = u.k AND {}",
+    "two keys": "SELECT t.i, u.v FROM t JOIN u ON t.i = u.k AND t.j = u.v AND {}",
+    "where": "SELECT t.i, u.v FROM t JOIN u ON t.i = u.k WHERE {}",
+    # No key of two columns: only the first key may stay plain.
+    "expression key": "SELECT t.i, u.v FROM t JOIN u ON t.i = u.w + 1 AND {}",
+    "exists": "SELECT i FROM t WHERE EXISTS (SELECT 1 FROM u WHERE u.k = t.i AND {})",
+    "not exists": "SELECT i FROM t WHERE NOT EXISTS (SELECT 1 FROM u WHERE u.k = t.i AND {})",
+}
+
+
+@pytest.mark.parametrize(
+    ("shape", "engine", "semantics"),
+    [(shape, engine, "portable") for shape in JOINED for engine in DUCKDB_POLARS]
+    + [(shape, "duckdb", "duckdb") for shape in JOINED]
+    + [("exists", "spark", "portable"), ("not exists", "spark", "portable")],
+)
+def test_a_proved_condition_raises_on_no_row_that_the_join_drops(engine, shape, semantics):
+    """From `t.i = u.k AND t.i + t.i = 2` DuckDB makes `u.k + u.k = 2` and evaluates it on all of
+    `u`, where it overflows (#5464). Spark does it over a join, where it needs a setting (#5151).
+    The last condition is written as `(CASE …) = 1` for its guard, which says nothing of `t.i`."""
+    tables = {
+        "t": pa.table({"i": [1, 2], "j": [1, 2]}),
+        "u": pa.table(
+            {"k": [1, 1, MAX, 0, -MAX], "v": [1, 2, 2, 2, 2], "w": [0, 0, MAX - 1, -1, -MAX]}
+        ),
+    }
+    con = sv.connect()
+    db = duckdb.connect()
+    db.execute("SET disabled_optimizers = 'filter_pullup,filter_pushdown'")  # it copies nothing
+    for name, table in tables.items():
+        con.put(name, table)
+        db.register(name, table)
+    for condition in COPIED:
+        query = JOINED[shape].format(condition)
+        report = sv.verify(
+            query,
+            tables={name: table.schema for name, table in tables.items()},
+            requires={
+                "t": ["i BETWEEN 1 AND 100"],
+                "u": ["v BETWEEN 1 AND 100", f"w < {MAX}"],
+            },
+            semantics=semantics,
+        )
+        assert report.verdict is sv.Verdict.PROVED, query
+        own = db.execute(query).fetchall()
+        got = [tuple(row.values()) for row in report.run(con, engine).to_pylist()]
+        assert canonical(got) == canonical(own), query
+
+
+def test_the_terms_an_engine_joins_on_are_plain():
+    """A key of two columns, or without one the first key with an expression."""
+    types = {"t": {"i": "int64"}, "u": {"k": "int64", "v": "int64"}}
+    needs = {"t": ["i BETWEEN 1 AND 100"]}
+
+    def written(condition):
+        query = f"SELECT t.i FROM t JOIN u ON {condition}"
+        report = sv.verify(query, tables=types, requires=needs, semantics="duckdb")
+        return report.to_sql("duckdb").count("THEN TRUE ELSE FALSE END")
+
+    assert written("u.k = t.i + 1") == 0
+    assert written("u.k = t.i + 1 AND u.v = t.i + 2") == 1
+    assert written("t.i = u.k AND u.v = t.i + 2") == 1
+    assert written("t.i = u.k AND u.v <> 7") == 0
+    # An order across the sides stays, for a range join.
+    assert written("t.i = u.k AND u.v >= t.i - 10 AND u.v < t.i + 10") == 0
+    assert written("t.i = u.k AND t.i + 1 < 7") == 1
+    # Beside a key with an expression no term that stays reads a column of the key (ruling
+    # 537): over an equality of such a column DuckDB would copy the key's expression.
+    assert written("u.k = t.i + 1 AND u.k = u.v AND t.i = 1") == 2
+    assert written("u.k = t.i + 1 AND u.v = 2") == 0
+
+
+#: Filters above a join, whose terms DuckDB must leave on their own side.
+FILTERED = {
+    "projection": "SELECT p FROM (SELECT t.i + t.i AS p FROM t JOIN u ON t.i = u.k) q WHERE p = 2",
+    "two filters": "SELECT i FROM (SELECT * FROM (SELECT t.i, u.k FROM t JOIN u ON t.i = u.k) q "
+    "WHERE i = k) r WHERE i + i = 2",
+    "one side's equality": "SELECT i FROM (SELECT * FROM (SELECT t.i, t.j FROM t JOIN u "
+    "ON t.i = u.k) q WHERE i = j) r WHERE i + i = 2",
+    "grouping key": "SELECT i, n FROM (SELECT t.i, count(*) AS n FROM t JOIN u ON t.i = u.k "
+    "GROUP BY t.i) q WHERE i + i = 2",
+    "left join": "SELECT i FROM (SELECT t.i, u.v FROM t LEFT JOIN u ON t.i = u.k) q "
+    "WHERE i + i = 2 AND v = 1",
+    "union": "SELECT i FROM (SELECT t.i FROM t JOIN u ON t.i = u.k UNION ALL SELECT i FROM t) q "
+    "WHERE i + i <> 7",
+    "constant for the key": "SELECT i FROM (SELECT t.i, u.v FROM t JOIN u ON t.i + t.i = u.v) q "
+    "WHERE v = 2",
+    "another join below": "SELECT q.i FROM (SELECT t.i FROM t JOIN w ON t.i = w.k) q JOIN u "
+    "ON q.i + q.i = u.v AND u.v = 2",
+    "another join above": "SELECT q.i FROM (SELECT t.i, u.v FROM t JOIN u ON t.i + t.i = u.v) q "
+    "JOIN w ON q.i = w.k WHERE q.v = 2",
+}
+
+
+@pytest.mark.parametrize("semantics", ["portable", "duckdb"])
+@pytest.mark.parametrize("shape", FILTERED)
+def test_a_proved_filter_above_a_join_raises_on_no_row_that_it_drops(shape, semantics):
+    query, big = FILTERED[shape], {"k": [1, MAX, -MAX], "v": [1, 2, 2]}
+    tables = {"t": pa.table({"i": [1, 2], "j": [1, MAX]}), "u": pa.table(big), "w": pa.table(big)}
+    schemas = {name: table.schema for name, table in tables.items()}
+    needs = {"t": ["i BETWEEN 1 AND 100"]}
+    report = sv.verify(query, tables=schemas, requires=needs, semantics=semantics)
+    assert report.verdict is sv.Verdict.PROVED
+    con = sv.connect()
+    for name, table in tables.items():
+        con.put(name, table)
+    assert report.run(con, "duckdb").num_rows > 0
+    # A run without a raise shows little: DuckDB evaluates what can't raise first. Its plan has
+    # the filter once for each input of the union, and no copy of it for another column.
+    doubled = re.findall(r"\((\w+) \+ \1\) (?:=|!=) \d", plan_of(report.to_sql("duckdb"), tables))
+    assert len(doubled) <= (2 if shape == "union" else 1)
+
+
+def plan_of(sql: str, tables: dict[str, pa.Table]) -> str:
+    """The conditions in DuckDB's plan of `sql` on tables of its own, but those in a CASE."""
+    db = duckdb.connect()
+    for name, table in tables.items():
+        db.register("source", table)
+        db.execute(f"CREATE TABLE {name} AS SELECT * FROM source")
+        db.unregister("source")
+    todo = json.loads(db.execute(f"EXPLAIN (FORMAT JSON) {sql}").fetchall()[0][1])
+    found = []
+    while todo:
+        node = todo.pop()
+        todo += node.get("children", [])
+        info = node.get("extra_info", {})
+        found += [str(info[k]) for k in ("Filters", "Expression", "Conditions") if k in info]
+    return " ".join(text for text in found if "CASE" not in text)
+
+
+@pytest.mark.parametrize(
+    ("sql", "copied"),
+    [
+        ("SELECT t.i FROM t JOIN u ON t.i = u.k AND t.i + t.i = 2", "(k + k) = 2"),
+        ("SELECT t.i FROM t JOIN u ON t.i = u.w - 9 AND u.w = u.k AND t.i = 1", "(k - 9) = 1"),
+        (
+            "SELECT t.i FROM t JOIN w ON t.i = w.k JOIN u ON t.i - 9 = u.v AND u.v = 2",
+            "(k - 9) = 2",
+        ),
+        # What sverify's form leaves open (ruling 537 B2, #5469): both terms stand above the join.
+        (
+            "SELECT i FROM (SELECT t.i, u.w, u.k FROM t JOIN u ON t.i = u.w - 9) q "
+            "WHERE (w = k) IS TRUE AND (i = 1) IS TRUE",
+            "(k - 9) = 1",
+        ),
+        # An order across the sides is not copied, nor a CASE.
+        ("SELECT t.i FROM t JOIN u ON t.i = u.k AND u.v >= t.i - 9 AND u.v <= 5", None),
+        ("SELECT t.i FROM t JOIN u ON t.i = u.k AND u.v >= t.i - 9 AND u.v = 5", None),
+        (
+            "SELECT t.i FROM t JOIN u ON t.i = u.k AND "
+            "CASE WHEN t.i - 9 = 1 THEN TRUE ELSE FALSE END",
+            None,
+        ),
+    ],
+)
+def test_what_duckdb_copies_over_a_key(sql, copied):
+    """The rule of duckdb-exec-filter-pushdown, by DuckDB's plan: one that copies more or less
+    fails here, on the engine canary's run of a new release too."""
+    some = list(range(20))
+    columns = {"t": ("i",), "u": ("k", "v", "w"), "w": ("k",)}
+    tables = {name: pa.table(dict.fromkeys(cs, some)) for name, cs in columns.items()}
+    plan = plan_of(sql, tables)
+    assert copied in plan if copied else "(k - 9)" not in plan, plan
+
+
+def test_the_gap_that_filters_leave_does_not_raise_in_the_form_sverify_writes():
+    """A filter equates two columns of `u` above a join on `u.w + 5` (#5469). DuckDB computes
+    `u.x + 5` too. It raises on the tables as they are, and not where each has a `SELECT` of its
+    own, as sverify writes it. Where this fails, a proved plan can raise."""
+    db = duckdb.connect()
+    db.execute("CREATE TABLE t AS SELECT range::BIGINT AS i FROM range(200)")
+    db.execute(
+        "CREATE TABLE u AS SELECT (range % 100)::BIGINT AS w, CASE WHEN range % 3 = 0 "
+        f"THEN range % 100 ELSE {MAX} - range % 5 END::BIGINT AS x FROM range(5000)"
+    )
+    joined = "SELECT t.i, u.w, u.x FROM t JOIN u ON t.i = u.w + 5"
+    query = f"SELECT i FROM (SELECT * FROM ({joined}) q WHERE {{}}) r WHERE {{}}"
+    with pytest.raises(duckdb.OutOfRangeException):
+        db.execute(query.format("(w = x) IS TRUE", "(i = 6) IS TRUE")).fetchall()
+    schemas = {"t": {"i": "int64"}, "u": {"w": "int64", "x": "int64"}}
+    needs = {"u": ["w BETWEEN 0 AND 100"]}
+    report = sv.verify(query.format("w = x", "i = 6"), tables=schemas, requires=needs)
+    assert report.verdict is sv.Verdict.PROVED
+    assert set(db.execute(report.to_sql("duckdb")).fetchall()) == {(6,)}

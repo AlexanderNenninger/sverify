@@ -177,6 +177,8 @@ def test_a_stars_list_names_its_columns_once(sql: str, says: str) -> None:
         "SELECT * EXCLUDE (b) FROM t QUALIFY row_number() OVER (ORDER BY c) = 1",
         "SELECT * EXCLUDE (a) REPLACE (c + 1 AS c) FROM t",
         "SELECT t.* RENAME (a AS k), d FROM t JOIN u ON t.a = u.a",
+        # A key on a CTE that isn't recursive says nothing in DuckDB.
+        "WITH q(a) USING KEY (a) AS (SELECT a FROM t) SELECT a FROM q",
         "SELECT y FROM (SELECT * EXCLUDE (a) FROM t) q(y, x)",
         "WITH q(y, x) AS (SELECT * EXCLUDE (a) FROM t) SELECT y FROM q",
         "WITH q(y, x) AS (SELECT b, c FROM t UNION SELECT * EXCLUDE (a) FROM t) SELECT x FROM q",
