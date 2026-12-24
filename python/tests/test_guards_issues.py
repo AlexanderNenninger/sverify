@@ -25,7 +25,7 @@ import ibis
 import pyarrow as pa
 import pytest
 
-from sverify import _lean_tables, profiles
+from sverify import _lean_tables, _plugins
 from sverify._checker import run_checker
 from sverify.engine import connect, put_table, substrait_json, written_plan
 from sverify.errors import UnsupportedError
@@ -90,7 +90,7 @@ def _sites(plan: str, unchecked: dict | None, monkeypatch: pytest.MonkeyPatch) -
     used: set[Site] = set()
     with monkeypatch.context() as m:
         _recording(m, used)
-        for plugin in profiles.plugins().values():
+        for plugin in _plugins.plugins().values():
             if plugin.dialect is None:
                 continue
             try:

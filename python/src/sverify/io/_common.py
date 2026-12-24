@@ -22,9 +22,10 @@ import ibis
 import pyarrow as pa
 import sqlglot as sg
 
-from sverify import profiles
+from sverify import _plugins
 from sverify._cursor import _TAG, UNRECORDED, cursor_json, cursor_value  # noqa: F401  (re-exported)
 from sverify._pipe import Pipeable
+from sverify._plugins import SQL_DIALECT
 from sverify._state import arrow_of
 from sverify._unsupported import MemoryLimitError, SverifyError
 from sverify._weighted import through
@@ -33,7 +34,6 @@ from sverify.contracts import Fact, _prove_from
 from sverify.ibis_substrait.numbers import exact_text
 from sverify.incremental import IncrementalView, Snapshot, SourceBatch, plan_digest
 from sverify.plan_json import is_utc
-from sverify.profiles import SQL_DIALECT
 from sverify.report import Condition
 
 if TYPE_CHECKING:
@@ -847,7 +847,7 @@ def view_contract_record(view: IncrementalView) -> Contract:
         fingerprints=_fingerprints(view, versions),
         conditions=view.set_aside()[0],
         semantics=view.semantics,
-        engine=(rt := profiles.runtime(view.engine))["engine"],
+        engine=(rt := _plugins.runtime(view.engine))["engine"],
         engine_version=rt["engine_version"],
         sverify=rt["sverify"],
         package=rt["package"],

@@ -87,12 +87,12 @@ from sverify import (
     _exact_sum,
     _joins,
     _linear,
+    _plugins,
     _quarantine,
     _retention,
     _semi,
     _store,
     _touched,
-    profiles,
 )
 from sverify._fired import fired_check
 from sverify._pipe import Pipeable
@@ -262,7 +262,7 @@ def change_table(ch: Changes, schema: pa.Schema) -> pa.Table:
     )
 
 
-def snapshot_diff(old: pa.Table, new: pa.Table, store: profiles.Runtime | None = None) -> pa.Table:
+def snapshot_diff(old: pa.Table, new: pa.Table, store: _plugins.Runtime | None = None) -> pa.Table:
     """The change turning `old` into `new` (bag difference), as a weighted
     table, grouped by `store`, the store of the engine the call runs on, or
     else the default engine's (`default_runtime`)."""
@@ -1508,7 +1508,7 @@ class IncrementalView:
         refresh report has said so (`_refuse_lost_joined`)."""
         self.stored: tuple[str, State] | None = None
         """Where the view's state was restored from, and that state."""
-        self.store: profiles.Runtime = store_for(self.engine)
+        self.store: _plugins.Runtime = store_for(self.engine)
         self.serial = 0
         """How many times the view's state has changed: the sinks writing it
         record the serial they wrote."""
@@ -1787,7 +1787,7 @@ class IncrementalView:
                 )
             if unseen:
                 return f"sverify changed what this plan computes ({', '.join(unseen)})"
-            now = profiles.runtime(self.engine)["sverify"]
+            now = _plugins.runtime(self.engine)["sverify"]
             if stored.sverify is None or stored.sverify == now:
                 return "the plan changed"
             return (
@@ -1858,10 +1858,10 @@ class IncrementalView:
         determined (every engine holds the same rows, so a delta retracts the row
         the state holds), and is recomputed once where the plan leaves a value
         open. The release alone is recorded in `record_changes`."""
-        now = profiles.runtime(self.engine)
+        now = _plugins.runtime(self.engine)
         self.record_changes = {
             f: (was, now[f])
-            for f in profiles.RUNTIME_FIELDS
+            for f in _plugins.RUNTIME_FIELDS
             if (was := getattr(stored, f)) is not None and now[f] is not None and was != now[f]
         }
         moved = {
@@ -3374,7 +3374,7 @@ class Pipeline:
     """
 
     @property
-    def runtime(self) -> profiles.Runtime:
+    def runtime(self) -> _plugins.Runtime:
         """The runtime of the pipeline's engine, which reads the data that
         engine holds (ruling 403, amendment E, E-1): its views' store, or
         with none yet, the store of the engine it runs on."""
@@ -4879,7 +4879,7 @@ def _deletes(rows: pa.Table) -> bool:
 
 
 def _delete(
-    store: profiles.Runtime, state: State, merge: Merger, rows: pa.Table, what: str
+    store: _plugins.Runtime, state: State, merge: Merger, rows: pa.Table, what: str
 ) -> State:
     """`state` with the weighted change `rows`, which deletes, added in. The
     state's rows equal to the change's, found by a filter that streams on the
@@ -4903,7 +4903,7 @@ def _delete(
     return merge(rest, store.kept(left), keep=True)
 
 
-def _refuse_missing(store: profiles.Runtime, merged: State, what: str) -> None:
+def _refuse_missing(store: _plugins.Runtime, merged: State, what: str) -> None:
     """Raise `ValueError` if a delete found no row: `merged` has a negative
     weight, and the message names the first such row."""
     if not store.has_negative(merged):
@@ -4969,7 +4969,7 @@ def _as_arrow(table: pa.Table | Native) -> pa.Table:
 
 
 def _apply_change(
-    current: pa.Table, change: pa.Table, t: str, store: profiles.Runtime | None = None
+    current: pa.Table, change: pa.Table, t: str, store: _plugins.Runtime | None = None
 ) -> pa.Table:
     """`current` with the rows of `change` (a weighted table) deleted (one
     occurrence each) and inserted, grouped by `store` or else the default

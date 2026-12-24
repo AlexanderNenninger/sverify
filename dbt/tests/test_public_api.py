@@ -18,7 +18,6 @@ PUBLIC = (
     "sverify.cli",
     "sverify.odcs",
     "sverify.openlineage",
-    "sverify.profiles",
 )
 #: What it still takes from outside the public API. It takes none; a name
 #: added here needs an entry in API-NOTES.md.

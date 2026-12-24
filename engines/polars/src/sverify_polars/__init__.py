@@ -1,7 +1,7 @@
 """sverify's Polars engine (#1189): plans translated to lazy frames
 (`sverify_polars.engine`), with shims where Polars differs from the portable semantics
-(`sverify_polars.shims`), registered as the `ProfilePlugin` `PLUGIN` under the
-entry-point group `sverify.profiles`.
+(`sverify_polars.shims`), registered as the `EnginePlugin` `PLUGIN` under the
+entry-point group `sverify.engines`.
 
 Polars's settings: sverify runs the streaming engine (`collect(engine=
 "streaming")`, #605); the in-memory engine is legacy. The check refuses an
@@ -19,7 +19,8 @@ from collections.abc import Mapping, Sequence
 from importlib.util import find_spec
 from typing import Any, Literal
 
-from sverify.profiles import MIN_MOD_GUARD, Finite, Profile, ProfilePlugin, Setting
+from sverify.engines import EnginePlugin, Finite, Profile, Setting
+from sverify.engines.plan import MIN_MOD_GUARD
 from sverify_polars.store import PolarsStore
 
 #: Where #2849 is: native `make_date` and month addition, which the date guards wait for.
@@ -193,7 +194,7 @@ _NO_STRING_FN = (
 
 
 class PolarsRuntime(PolarsStore):
-    """Polars's runtime: its store and its runs (`sverify.profiles.Runtime`)."""
+    """Polars's runtime: its store and its runs (`sverify.engines.Runtime`)."""
 
     version = staticmethod(_version)
     restore = staticmethod(_restore)
@@ -221,9 +222,9 @@ def _fired_check(error: BaseException) -> str | None:
     return None if expr is None else expr.fired_check(error)
 
 
-#: Polars's plugin, registered under the entry-point group `sverify.profiles`.
-PLUGIN = ProfilePlugin(
-    "polars",
+#: Polars's plugin, registered under the entry-point group `sverify.engines`.
+PLUGIN = EnginePlugin(
+    engine="polars",
     title="Polars",
     profile=Profile(
         context_refused="polars-current-timestamp-per-query",

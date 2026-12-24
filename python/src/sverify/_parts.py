@@ -63,10 +63,10 @@ import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
 from sverify._duckdb import in_process
+from sverify._plugins import Runtime
 from sverify._scan import Native, _q
 from sverify._store import State
 from sverify._weighted import WEIGHT
-from sverify.profiles import Runtime
 
 if TYPE_CHECKING:
     import duckdb

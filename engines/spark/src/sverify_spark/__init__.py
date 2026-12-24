@@ -2,7 +2,7 @@
 (`sverify_spark.dialect`: `SPARK`, `SPARK_CONF`), with shims where Spark
 differs from the portable semantics, proved against Spark's facts (`Rel.spark_sound`),
 and the runner on a Spark session (`sverify_spark.engine`), registered as the
-`ProfilePlugin` `PLUGIN` under the entry-point group `sverify.profiles`.
+`EnginePlugin` `PLUGIN` under the entry-point group `sverify.engines`.
 
 Spark's settings: a run reads the session's `spark.conf`: sverify's local
 session (`sverify_spark.engine.session`, which starts with `SPARK_CONF`) or
@@ -23,15 +23,8 @@ from typing import Any
 
 from ibis.backends.sql.datatypes import PySparkType
 
-from sverify.profiles import (
-    MIN_MOD_GUARD,
-    RANGE_GUARD,
-    Finite,
-    Profile,
-    ProfilePlugin,
-    Setting,
-    SQLFrontEnd,
-)
+from sverify.engines import EnginePlugin, Finite, Profile, Setting, SQLFrontEnd
+from sverify.engines.plan import MIN_MOD_GUARD, RANGE_GUARD
 from sverify_spark.store import SparkStore
 
 #: Where #2849 is: native `make_date` and month addition, which the date guards wait for.
@@ -299,7 +292,7 @@ ASSUMES = "Spark 4.3.0 SQL under " + ", ".join(_assumed(s) for s in SETTINGS)
 
 
 class SparkRuntime(SparkStore):
-    """Spark's runtime: its store and its runs (`sverify.profiles.Runtime`)."""
+    """Spark's runtime: its store and its runs (`sverify.engines.Runtime`)."""
 
     version = staticmethod(_version)
     restore = staticmethod(_restore)
@@ -311,9 +304,9 @@ class SparkRuntime(SparkStore):
     read_settings = staticmethod(_read_settings)
 
 
-#: Spark's plugin, registered under the entry-point group `sverify.profiles`.
-PLUGIN = ProfilePlugin(
-    "spark",
+#: Spark's plugin, registered under the entry-point group `sverify.engines`.
+PLUGIN = EnginePlugin(
+    engine="spark",
     title="Spark",
     profile=Profile(
         context_fact="spark-current-timestamp-per-query",

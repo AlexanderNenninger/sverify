@@ -256,7 +256,7 @@ def test_the_template_is_built_for_this_plugin_api():
     """The toysql template's `BUILT_FOR` is the `PLUGIN_API` it imports
     under: a bump of the API moves the template too, or its import raises
     for everyone who copies it."""
-    from sverify.profiles import PLUGIN_API
+    from sverify.engines import PLUGIN_API
 
     init = REPO / "docs/templates/engine/toysql/src/sverify_toysql/__init__.py"
     built_for = re.search(r"(?m)^BUILT_FOR = ([0-9]+)$", init.read_text())

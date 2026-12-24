@@ -3,8 +3,8 @@ in, the types of their columns, and the semantics they are verified under.
 
 sverify-dbt names no engine of its own. A manifest's adapter
 (`metadata.adapter_type`) is the dialect of an installed SQL front-end
-(`sverify.profiles.ProfilePlugin.sql`): DuckDB's and Spark's ship with
-sverify, and a profile plugin from outside adds its own the same way. The
+(`sverify.engines.EnginePlugin.sql`): DuckDB's and Spark's ship with
+sverify, and an engine plugin from outside adds its own the same way. The
 plugin gives the dialect the compiled SQL is parsed in, the type names of
 the YAML and the catalog, and the semantics a model is verified under, its
 engine's own (`semantics="duckdb"`, `"spark"`).
@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING, Any
 import duckdb
 import ibis
 import sverify as sv
-from sverify.profiles import ProfilePlugin, dialect_tables, plugins
+from sverify.engines import EnginePlugin, dialect_tables, plugins
 
 from sverify_dbt.manifest import ProjectError
 
@@ -38,8 +38,8 @@ if TYPE_CHECKING:
 CONDITIONS = "duckdb"
 
 
-def plugin(adapter: str) -> ProfilePlugin:
-    """The installed profile plugin whose SQL front-end reads `adapter`'s SQL.
+def plugin(adapter: str) -> EnginePlugin:
+    """The installed engine plugin whose SQL front-end reads `adapter`'s SQL.
 
     Raises:
         ProjectError: No installed plugin reads it; the message names those
@@ -63,7 +63,7 @@ class Engine:
     """How sverify-dbt reads a project's models for one adapter: the input
     tables it knows, by name, and each model's output types."""
 
-    def __init__(self, plugin: ProfilePlugin):
+    def __init__(self, plugin: EnginePlugin):
         assert plugin.sql is not None
         self.title = plugin.title or plugin.engine
         self.dialect = plugin.sql.read
@@ -126,7 +126,7 @@ class DuckDBEngine(Engine):
     memory budget. Running out of memory is the budget's error, never a
     model DuckDB cannot read."""
 
-    def __init__(self, plugin: ProfilePlugin):
+    def __init__(self, plugin: EnginePlugin):
         super().__init__(plugin)
         self.con = duckdb.connect(config={**_limits()})
         self.described: dict[str, dict[str, str]] = {}
@@ -209,7 +209,7 @@ class DuckDBEngine(Engine):
 class LiftedEngine(Engine):
     """An engine typed by its SQL front-end's lift: no engine runs."""
 
-    def __init__(self, plugin: ProfilePlugin):
+    def __init__(self, plugin: EnginePlugin):
         super().__init__(plugin)
         self.tables: dict[str, ibis.Table] = {}
         self.lifted: dict[str, Any] = {}
@@ -256,7 +256,7 @@ def engine(adapter: str) -> Engine:
     """The engine for `adapter`'s projects.
 
     Raises:
-        ProjectError: No installed profile plugin reads its SQL.
+        ProjectError: No installed engine plugin reads its SQL.
     """
     p = plugin(adapter)
     return DuckDBEngine(p) if p.sql and p.sql.read == "duckdb" else LiftedEngine(p)

@@ -20,7 +20,7 @@ sverify has two proposers, and `verify` runs them itself:
   input tables, each one evaluated by `Rel.eval`.
 
 A package registers a proposer of its own under the entry-point group
-`sverify.proposers`, as an engine registers under `sverify.profiles`:
+`sverify.proposers`, as an engine registers under `sverify.engines`:
 
 ```toml
 [project.entry-points."sverify.proposers"]
@@ -57,11 +57,11 @@ from typing import Any, Literal, Protocol
 
 from sverify import _decimals, _engines, counterexample
 from sverify._checker import MAX_MAG, checker_build, checker_path, decode_double, run_checker
+from sverify._plugins import _dist
 from sverify._proposal import Code as Code  # documented here (`docs/stability.md`)
 from sverify._proposal import Confirmation, Proposal
 from sverify._unsupported import PluginConflictError, SverifyWarning
 from sverify.conditions import TextFact
-from sverify.profiles import _dist
 from sverify.report import Inferred
 
 #: The entry-point group a package registers its proposer under.
@@ -454,7 +454,7 @@ SEARCH = Search()
 
 def _registered() -> tuple[dict[str, Proposer], dict[str, str]]:
     """The proposers by name, and why a registered name stands for none: its
-    entry point did not load, or two claim it (as `profiles.plugins`)."""
+    entry point did not load, or two claim it (as `_plugins.plugins`)."""
     found: dict[str, Proposer] = {p.name: p for p in (INFER, SEARCH)}
     named: dict[str, Any] = {}
     blocked: dict[str, str] = {}
