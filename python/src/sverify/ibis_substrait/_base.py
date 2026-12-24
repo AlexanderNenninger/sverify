@@ -336,6 +336,8 @@ def _exact(op: Any) -> Any:
             return _field_exact(rel, rel.schema.names[0])
         case ops.WindowFunction():
             return exact(op.func)
+        case ops.Alias():
+            return exact(op.arg)
         case ops.Add() | ops.Subtract() | ops.Multiply():
             if not _decimal_args(op.left, op.right):
                 return dt.float64
