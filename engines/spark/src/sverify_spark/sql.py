@@ -37,6 +37,7 @@ their outside evidence is the replay of Spark's golden files (#2615).
 from __future__ import annotations
 
 import collections
+import dataclasses
 import functools
 import itertools
 import re
@@ -44,6 +45,7 @@ from collections.abc import Callable, Mapping, Sequence
 from decimal import Decimal
 from typing import Any
 
+import ibis
 import ibis.expr.datatypes as dt
 import sqlglot.expressions as sge
 
@@ -743,6 +745,18 @@ def _check_subqueries(tree: Any) -> Any:
     another length than the query's columns (ASSIGNMENT_ARITY_MISMATCH), of a
     derived table or a CTE."""
     relations = sge.From | sge.Join | sge.SetOperation | sge.Subquery | sge.CTE
+    for join in tree.find_all(sge.Join):
+        on = join.args.get("on")
+        for node in on.walk() if on is not None else ():
+            clock = isinstance(node, sge.CurrentDate | sge.CurrentTimestamp)
+            if clock or (isinstance(node, sge.Anonymous) and node.name.lower() == "now"):
+                raise SqlUnsupported(
+                    f"{node.sql(dialect='spark')} in a join's condition is not read in "
+                    "Spark SQL yet",
+                    hint="compare with it in WHERE, or in a CTE that the join reads",
+                    issue=ISSUE,
+                    construct="JOIN",
+                )
     for node in tree.find_all(sge.In, sge.Exists):
         query = node.args.get("query")
         if isinstance(node, sge.In) and query is None:
@@ -985,15 +999,16 @@ DOUBLES = frozenset(
 #: The constructs that read a `DATE`, a `TIMESTAMP` or a `TIMESTAMP_NTZ` and
 #: give it back or compare it (spark-temporal-order): a column, the
 #: comparisons, the keys, `min`, `max` and `count`, and the choices. `values` has
-#: the casts and the constants (spark-temporal-literals); arithmetic, scalar
-#: subqueries and the clock wait for #3499's slices.
+#: the casts and the constants (spark-temporal-literals); arithmetic waits for
+#: #3499's slices. A scalar subquery is one the query writes or a read of the clock
+#: (`Surface.context`).
 TEMPORAL = frozenset(
     {
         *("Column", "Paren", "Alias", "Is", "Not"),
         *("EQ", "NEQ", "NullSafeEQ", "NullSafeNEQ", "LT", "LTE", "GT", "GTE", "In", "Between"),
         *("Min", "Max", "Count"),
         *("Group", "Distinct", "Union", "Intersect", "Except"),
-        *("Case", "If", "Coalesce"),
+        *("Case", "If", "Coalesce", "Subquery"),
     }
 )
 
@@ -1379,7 +1394,10 @@ def _cast(lf: Any, node: sge.Cast, sub: Any, scope: Any) -> E:
     if a.type.is_string() and target.is_type(*sge.DataType.TEMPORAL_TYPES):
         _check_temporal_text(a, target, shown)
     if not (a.type.is_string() and target.is_type(*sge.DataType.INTEGER_TYPES)):
-        return SHARED[sge.Cast](lf, node, sub, scope)
+        e = SHARED[sge.Cast](lf, node, sub, scope)
+        if e.type.is_timestamp() and e.type.scale is None:  # as `_micros` reads a column
+            return dataclasses.replace(e, type=e.type.copy(scale=6))
+        return e
     t = lf.surface.types.to_ibis(target).copy(nullable=True)
     if not a.constant:
         raise SqlUnsupported(
@@ -1571,7 +1589,7 @@ def spark_sql() -> Surface:
         ),
         # One value per query, fixed by the optimizer (spark-current-timestamp-per-query):
         # a `TIMESTAMP_LTZ` and a `DATE`.
-        context={"now": dt.Timestamp(timezone="UTC"), "today": dt.date},
+        context={"now": dt.Timestamp(timezone="UTC", scale=6), "today": dt.date},
     )
 
 
@@ -1582,12 +1600,22 @@ ZONED = (
 )
 
 
+def _micros(schema: Any) -> Any:
+    """`schema` with the precision of Spark's timestamps, microseconds, where a type
+    leaves it out, as `TIMESTAMP` does: a constant beside a column has it."""
+    bare = {c: t for c, t in schema.items() if t.is_timestamp() and t.scale is None}
+    if not bare:
+        return schema
+    return ibis.schema({**schema, **{c: t.copy(scale=6) for c, t in bare.items()}})
+
+
 def lift_spark(query: str, schemas: Mapping[str, Any], semantics: str = "spark") -> Lifted:
     """Spark's SQL `query` lifted to a plan over the Ibis schemas `schemas`
     (by table name), under the profile `semantics` names (`"spark"` or
     `"portable"`)."""
     try:
-        return lift(query, schemas, semantics, surface=spark_sql())
+        micros = {name: _micros(schema) for name, schema in schemas.items()}
+        return lift(query, micros, semantics, surface=spark_sql())
     except Unsupported as e:
         if e.issue == 1725:  # a timestamp with a time zone
             e.args = (f"{e}; {ZONED}",)
