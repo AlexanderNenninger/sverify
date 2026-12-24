@@ -2661,6 +2661,77 @@ def Rel.mayIssues (cat : Catalog) (A : String → List AVal) (F : String → Lis
         then some (.infinite, m.arg) else none) ++
       (if u then (gs ++ ms.flatMap Measure.exprs).flatMap (r.loose.viewIssues cat A F T) else [])
 
+/-- `Rel.mayIssues`, as compiled code runs it (`Rel.mayIssues_csimp`): the description and the
+facts of a node's input are bound once. Inside the lambdas each expression and each measure would
+build them again, and the facts of an aggregate alone take time quadratic in its measures (#5421). -/
+def Rel.mayIssuesOnce (cat : Catalog) (A : String → List AVal) (F : String → List Fact) (T : WindowKeys) :
+    Bool → Rel → List (Issue × Expr)
+  | _, .read _ | _, .values _ _ => []
+  | _, .filter r c =>
+    r.mayIssuesOnce cat A F T true ++ c.mayIssues (r.loose.aeval cat A F T true) (r.loose.facts cat F T) ++
+      r.loose.viewIssues cat A F T c
+  | u, .project r es =>
+    let s := if u then r.loose else r
+    let env := s.aeval cat A F T true
+    let fs := s.facts cat F T
+    r.mayIssuesOnce cat A F T u ++ es.flatMap (·.mayIssues env fs) ++
+      (if u then es.flatMap (r.loose.viewIssues cat A F T) else [])
+  | u, .emit r _ | u, .fetch r _ _ | u, .orderBy r _ | u, .distinct r
+  | u, .unnest r _ => r.mayIssuesOnce cat A F T u
+  | u, .window r _ _ fns =>
+    let env := r.aeval cat A F T true
+    let fs := r.facts cat F T
+    r.mayIssuesOnce cat A F T u ++
+      (WinFn.aggs fns).filterMap (fun m =>
+        if m.fn = .sum ∧ m.sumFits (·.absD env fs) (some r.sumRows) = false
+        then some (.sumWraps, m.arg) else none) ++
+      (WinFn.aggs fns).filterMap (fun m =>
+        if m.mayNan (·.absD env fs) then some (.domain, m.arg) else none) ++
+      (WinFn.aggs fns).filterMap fun m =>
+        if m.mayInf (m.abs env fs false (some r.sumRows)) then some (.infinite, m.arg) else none
+  | u, .cross a b | u, .unionAll a b => a.mayIssuesOnce cat A F T u ++ b.mayIssuesOnce cat A F T u
+  | _, .join a b _ on | _, .semi a b _ on =>
+    let ab := Rel.cross a.loose b.loose
+    a.mayIssuesOnce cat A F T true ++ b.mayIssuesOnce cat A F T true ++
+      on.mayIssues (ab.aeval cat A F T true) (ab.facts cat F T) ++ ab.viewIssues cat A F T on
+  | u, .aggregate r gs ms =>
+    let s := if u then r.loose else r
+    let senv := s.aeval cat A F T true
+    let sfs := s.facts cat F T
+    let env := if u then r.aeval cat A F T true else senv
+    let fs := if u then r.facts cat F T else sfs
+    r.mayIssuesOnce cat A F T u ++
+      (gs ++ ms.flatMap Measure.exprs).flatMap (·.mayIssues senv sfs) ++
+      ms.filterMap (fun m =>
+        if m.fn = .sum ∧ m.sumFits (·.absD env fs) (some r.sumRows) = false
+        then some (.sumWraps, m.arg) else none) ++
+      ms.filterMap (fun m =>
+        if m.mayNan (·.absD env fs) then some (.domain, m.arg) else none) ++
+      ms.filterMap (fun m =>
+        if m.mayInf (m.abs env fs false (some r.sumRows)) then some (.infinite, m.arg) else none) ++
+      (if u then (gs ++ ms.flatMap Measure.exprs).flatMap (r.loose.viewIssues cat A F T) else [])
+
+/-- `ratioFacts`, as compiled code runs it: only a `SUM` has a ratio to a count. -/
+def ratioFactsOnce (g : Nat) (env : List AVal) (fs : List Fact) (ms : List Measure) : List Fact :=
+  pairsAt ms (·.fn = .sum) fun i mi j mj => ratioPair (g + i) (g + j) env fs mi mj
+
+omit [Boxes.Ambient] in
+@[csimp] theorem ratioFacts_csimp : @ratioFacts = @ratioFactsOnce := by
+  funext _ g env fs ms
+  unfold ratioFacts ratioFactsOnce
+  refine Eq.trans ?_ <| pairsAt_eq ms _ (fun i mi j mj => ratioPair (g + i) (g + j) env fs mi mj)
+    fun i mi j mj h => ?_
+  · congr 1; funext i; congr 1; funext j
+    cases ms[i]? <;> cases ms[j]? <;> rfl
+  · simp only [decide_eq_false_iff_not] at h
+    simp [ratioPair, h]
+
+omit [Boxes.Ambient] in
+@[csimp] theorem Rel.mayIssues_csimp : @Rel.mayIssues = @Rel.mayIssuesOnce := by
+  funext _ cat A F T u r
+  induction r generalizing u <;> cases u <;>
+    simp_all only [Rel.mayIssues, Rel.mayIssuesOnce, Bool.false_eq_true, ite_true, ite_false]
+
 theorem KsHold.nil (row : Row) : KsHold [] row := by simp [KsHold]
 
 theorem mem_of_mem_aggGroups {gs : List Expr} {rows grp : Relation} {y : Row}
