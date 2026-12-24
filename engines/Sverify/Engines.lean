@@ -4,6 +4,7 @@ import Sverify.Engines.Generated
 import Sverify.Engines.Lowering
 import Sverify.Engines.LoweringRaises
 import Sverify.Engines.LoweringBounds
+import Sverify.Engines.Families
 import Sverify.Engines.LoweringExport
 import Sverify.Engines.Manifest
 import Sverify.Engines.LoweringGuards

@@ -142,11 +142,24 @@ def test_the_formats_keys_are_as_pinned() -> None:
                 if "template" in form:
                     form["template"]["tmpl"] = None
             m["lowering"][table] = forms
+        for family in m["lowering"]["families"]:
+            for case in family["cases"]:
+                if "template" in case["form"]:
+                    case["form"]["template"]["tmpl"] = None
     found = set().union(*map(_keys, manifests))
     pinned = set(KEYS.read_text(encoding="utf-8").split())
     assert found <= pinned, sorted(found - pinned)
     fields = {k for k in pinned if k.count(".") <= 1}
     assert fields <= found, sorted(fields - found)
+
+
+def test_an_engine_that_lacks_a_function_refuses_it_in_its_lowering() -> None:
+    """`profile.missing` and the lowering give one answer (`LoweringTable.missing?`)."""
+    manifest = printed("polars")
+    assert "md5" in {name for name, _ in manifest["profile"]["missing"]}
+    entries = {json.dumps(f): form for f, form in manifest["lowering"]["un"]}
+    reason = entries['"md5"']["refused"]["reason"]
+    assert "polars-string-functions-missing" in reason
 
 
 def test_a_manifest_without_one_of_its_sections_is_refused(tmp_path: Path) -> None:
