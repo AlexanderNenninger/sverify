@@ -732,6 +732,30 @@ def argBits (cols : List Nat) (j : Json) (e : Expr) : Nat :=
         then intBits ty else if e.readsField then e.bits cols else 64
     | none => if e.readsField then e.bits cols else 64
 
+/-- The operands of a call as sverify's writer writes 64-bit arithmetic: `+`, `-`, `*`, `/`
+or a negation without an output type, which Substrait requires. The writer states a narrower
+check as a cast around the call (`Write.checkedNarrow`), so without one the arithmetic is
+64-bit over columns of any width (#5543). `[]` for any other expression. -/
+def bareOperands (j : Json) (e : Expr) : List (Json × Expr) :=
+  match field? j "scalarFunction" with
+  | none => []
+  | some f =>
+    if (field? f "outputType").isSome then [] else
+    let args := (((field? f "arguments").bind (·.getArr? |>.toOption)).getD #[]).toList.map
+      fun a => (field? a "value").getD .null
+    match e, args with
+    | .bin .add a b, [ja, jb] | .bin .sub a b, [ja, jb] | .bin .mul a b, [ja, jb]
+    | .bin .idiv a b, [ja, jb] => [(ja, a), (jb, b)]
+    | .un .neg a, [ja] => [(ja, a)]
+    | _, _ => []
+
+/-- `e` as a cast around it reads it: 64-bit arithmetic of the writer's under a cast to a
+narrower type is that type's arithmetic, checked at its operands' width. -/
+def checkedOperands (bits : List Nat) (j : Json) (e : Expr) : Expr :=
+  let ops := bareOperands j e
+  let w := (ops.map fun (j, e) => argBits bits j e).foldl max 8
+  if !ops.isEmpty && w < 64 then .un (.wrap w) e else e
+
 /-- Is the double `f` halfway between two adjacent singles? A value rounded
 to `f` and then to a single rounds twice there, and may land on the other
 single than the value's nearest. -/
@@ -2257,7 +2281,7 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
         | none => throw s!"{baseName name}: overflow {ov} is only modelled for integers"
       -- Division too: `MIN / -1` does not fit the width (#334); a remainder always does.
       if ["add", "subtract", "multiply", "negate", "divide"].contains (baseName name) && w < 64 &&
-          call.kind cols == .int then
+          call.kind cols == .int && (bareOperands j call).isEmpty then
         return .un (.wrap w) call
       -- `ABS(MIN)` neither (#616): its branch that negates, as the writer
       -- writes it and reads it back.
@@ -2410,12 +2434,13 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
     if target == .int && k == .time && intBits (← field c "type") == 64 then return .un .epochUs e
     -- Fails where the value does not fit (`analysis/Sverify/Analysis/Safety.lean`).
     if target == .int && k == .int then
-      let bits := intBits (← field c "type")
+      let bits' := intBits (← field c "type")
       -- Arithmetic already checked at a width that fits (the writer's
       -- `checkedNarrow`): the cast changes nothing.
+      let e := if bits' < 64 then checkedOperands bits input e else e
       if let .un (.wrap n) _ := e then
-        if n ≤ bits then return e
-      return if bits < 64 then .un (if orNull then .narrowOrNull bits else .narrow bits) e else e
+        if n ≤ bits' then return e
+      return if bits' < 64 then .un (if orNull then .narrowOrNull bits' else .narrow bits') e else e
     if target == k && target != .other then return e
     throw s!"unsupported cast from {repr k} to {repr target}"
   | ("singularOrList", l) =>

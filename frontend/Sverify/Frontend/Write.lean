@@ -1336,6 +1336,28 @@ def writeReadBack (schemas : Schemas) (cat : Catalog) (root : Rel) (names : List
   | .ok p => if p.root == root then some j else none
   | .error _ => none
 
+-- 64-bit arithmetic over narrower columns reads back as it was, wherever it stands: the
+-- engines' plan was checked at the columns' width (#5543). Narrow arithmetic keeps its check.
+#guard letI := Boxes.Ambient.none
+  let ty (t : String) := obj [(t, obj [("nullability", "NULLABILITY_NULLABLE")])]
+  let schemas : Schemas := { lookup := fun _ _ => obj [("names", toJson ["a", "b", "c"]),
+    ("struct", obj [("types", Json.arr #[ty "i32", ty "i16", ty "i64"]),
+      ("nullability", "NULLABILITY_REQUIRED")])] }
+  let (a, b) : Expr × Expr := (.field 0, .field 1)
+  let sum : Expr := .bin .add a b
+  let es : List Expr := [sum, .bin .sub a b, .bin .mul b b, .bin .idiv a b, .un .neg a,
+    .bin .add (.bin .imod a b) b, .bin .mul (Expr.floorModOf a b) a, .bin .add (.field 2) a,
+    .ifThen (.bin .lt a b) sum (.lit (.int 0)), .un (.wrap 32) sum, .un (.wrap 16) (.un .neg b),
+    .bin .add (.un (.wrap 32) sum) a, .un (.wrap 32) (.bin .add (.un (.wrap 32) sum) b)]
+  let t : Rel := .read "t"
+  let cat : Catalog := Parse.tablesCatalog [("t", 3, schemas "t" 3)]
+  let back (r : Rel) (n : Nat) := (writeReadBack schemas cat r (List.replicate n "q")).isSome
+  es.all fun e =>
+    back (.aggregate t [] [{ fn := .max, arg := e }]) 1 &&
+    back (.aggregate t [e] [{ fn := .count, arg := a }]) 2 &&
+    back (.emit (.project (.emit (.project t [e]) [3]) [.bin .add (.field 0) (.field 0)]) [1]) 1 &&
+    back (.filter t (.bin .lt e (.lit (.int 5)))) 3
+
 /-- Does writing `p.root` and parsing it back give the same plan? -/
 def roundtrips (p : Parse.Plan) : Bool :=
   let json := writePlan (planSchemas p) p.catalog p.root p.names
