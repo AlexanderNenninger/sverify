@@ -95,3 +95,17 @@ def test_arithmetic_on_a_narrow_column_stays_narrow():
     r = sv.verify("SELECT max(a % b + a) AS q FROM t", tables={"t": T.schema})
     assert r.verdict == "unproved"
     assert "WRAP32" in str(r.errors), r.errors
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+@pytest.mark.parametrize("column", ["a", "s", "i"])
+@pytest.mark.parametrize("term", ["{0} + {0}", "{0} * {0}", "-{0}"])
+def test_an_overflow_of_a_narrow_column_stops(term, column, engine):
+    """Without a cast the arithmetic is the column's own width, as in DuckDB."""
+    pytest.importorskip(engine)
+    con = sv.connect(engine)
+    con.put("t", T)
+    query = f"SELECT max({term.format(column)}) AS q FROM t"
+    report = sv.verify(query, tables={"t": T.schema}, on_inferred="ignore")
+    with pytest.raises(Exception, match="out of range|conversion|[Oo]verflow"):
+        report.run(con, engine)

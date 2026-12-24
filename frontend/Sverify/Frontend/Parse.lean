@@ -791,10 +791,11 @@ def argBits (cols : List Nat) (j : Json) (e : Expr) : Nat :=
         then intBits ty else if e.readsField then e.bits cols else 64
     | none => if e.readsField then max (e.bits cols) (branchBits j) else 64
 
-/-- The operands of a call as sverify's writer writes 64-bit arithmetic: `+`, `-`, `*`, `/`
-or a negation without an output type, which Substrait requires. The writer states a narrower
+/-- The operands of a call as sverify's writer writes 64-bit arithmetic: `+`, `-`, `*` or a
+negation without an output type, which Substrait requires. The writer states a narrower
 check as a cast around the call (`Write.checkedNarrow`), so without one the arithmetic is
-64-bit over columns of any width (#5543). `[]` for any other expression. -/
+64-bit over columns of any width (#5543). `[]` for any other expression, a division too:
+one that is NULL on zero is written without a cast at any width. -/
 def bareOperands (j : Json) (e : Expr) : List (Json × Expr) :=
   match field? j "scalarFunction" with
   | none => []
@@ -803,8 +804,8 @@ def bareOperands (j : Json) (e : Expr) : List (Json × Expr) :=
     let args := (((field? f "arguments").bind (·.getArr? |>.toOption)).getD #[]).toList.map
       fun a => (field? a "value").getD .null
     match e, args with
-    | .bin .add a b, [ja, jb] | .bin .sub a b, [ja, jb] | .bin .mul a b, [ja, jb]
-    | .bin .idiv a b, [ja, jb] => [(ja, a), (jb, b)]
+    | .bin .add a b, [ja, jb] | .bin .sub a b, [ja, jb] | .bin .mul a b, [ja, jb] =>
+      [(ja, a), (jb, b)]
     | .un .neg a, [ja] => [(ja, a)]
     | _, _ => []
 
