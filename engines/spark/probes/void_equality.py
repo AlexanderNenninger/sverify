@@ -2,7 +2,8 @@
 Each case prints its query and, for each kind of table, Spark's rows.
 
 - set: `EXCEPT` and `INTERSECT`, distinct and ALL, with a void column on one side and on both.
-- join: `<=>` and `=` of two void columns as a join's condition and in a correlated EXISTS.
+- join: `<=>` and `=` of two void columns as a join's condition and in a correlated EXISTS,
+  and other ways to write `<=>`.
 - group: `UNION`, `DISTINCT`, `GROUP BY` and `IN`, which match the NULLs.
 
 The table is `VALUES`, which Spark reads as a local relation, and the same rows in Parquet,
@@ -30,6 +31,7 @@ spark.read.parquet(f"{root}/t").createOrReplaceTempView("file")
 
 VOID = "(SELECT a, NULL AS n FROM {t})"
 PADDED = f"SELECT x.a, y.n FROM {{t}} x LEFT JOIN {VOID} y ON x.a = y.a"
+BOTH = "(x.n IS NULL AND y.n IS NULL)"
 CASES = (
     # set
     "SELECT a, NULL AS n FROM {t} EXCEPT SELECT a, NULL AS n FROM {t}",
@@ -42,6 +44,10 @@ CASES = (
     f"SELECT count(*) AS c FROM {VOID} x JOIN {VOID} y ON x.n <=> y.n",
     f"SELECT count(*) AS c FROM {VOID} x JOIN {VOID} y ON x.n = y.n",
     f"SELECT a FROM {VOID} x WHERE EXISTS (SELECT 1 FROM {VOID} y WHERE x.n <=> y.n)",
+    f"SELECT count(*) AS c FROM {VOID} x JOIN {VOID} y ON NOT (x.n IS DISTINCT FROM y.n)",
+    f"SELECT count(*) AS c FROM {VOID} x JOIN {VOID} y ON x.n = y.n OR {BOTH}",
+    f"SELECT count(*) AS c FROM {VOID} x JOIN {VOID} y ON NOT (x.n <> y.n) OR {BOTH}",
+    f"SELECT count(*) AS c FROM {VOID} x JOIN {VOID} y ON x.n IN (y.n) OR {BOTH}",
     f"SELECT a, n <=> NULL AS r FROM {VOID} x",
     # group
     "SELECT a, NULL AS n FROM {t} UNION SELECT a, NULL AS n FROM {t}",

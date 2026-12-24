@@ -2136,6 +2136,15 @@ VOID = "(SELECT a, NULL AS n FROM t)"
         " JOIN (SELECT a, {} AS n FROM t) y ON x.a <=> y.a AND x.n <=> y.n",
         "SELECT a FROM (SELECT a, {} AS n FROM t) x"
         " WHERE EXISTS (SELECT 1 FROM (SELECT a, {} AS n FROM t) y WHERE x.n <=> y.n)",
+        *(
+            "SELECT x.a, y.a AS b FROM (SELECT a, {} AS n FROM t) x"
+            f" JOIN (SELECT a, {{}} AS n FROM t) y ON {condition}"
+            for condition in (
+                "NOT (x.n IS DISTINCT FROM y.n)",
+                "x.n = y.n OR (x.n IS NULL AND y.n IS NULL)",
+                "(y.n IS NULL AND x.n IS NULL) OR NOT (y.n <> x.n)",
+            )
+        ),
     ],
 )
 def test_an_equality_of_two_untyped_null_columns_is_refused(spark, query: str) -> None:
@@ -2157,7 +2166,7 @@ def test_an_equality_of_two_untyped_null_columns_is_refused(spark, query: str) -
         f"SELECT * FROM {VOID} UNION SELECT * FROM {VOID}",
         f"SELECT n, count(*) AS c FROM {VOID} x GROUP BY n",
         f"SELECT a, n <=> NULL AS r FROM {VOID} x",
-        f"SELECT count(*) AS c FROM {VOID} x JOIN {VOID} y ON x.n = y.n",
+        f"SELECT count(*) AS c FROM {VOID} x JOIN {VOID} y ON x.n IS NULL AND y.n IS NULL",
     ],
 )
 def test_other_uses_of_an_untyped_null_column_are_sparks(spark, query: str) -> None:
