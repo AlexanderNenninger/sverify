@@ -6,6 +6,7 @@ checker sees."""
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -175,6 +176,10 @@ def test_an_own_verdict_needs_a_proof_of_every_row(tmp_path: Path) -> None:
     row = manifest["lift"]["own"]["scalars"][0]
     assert row["proved"] == "liftDuckDB.divInt"
     row["proved"] = None
+    done = checked(tmp_path, json.dumps(manifest))
+    assert done.returncode == 1 and done.stderr.startswith("error: manifest: header.seal: ")
+    # Sealed anew, as whoever writes a file can.
+    manifest["header"]["seal"] = re.findall(r"[0-9a-f]{64}", done.stderr)[1]
     done = checked(tmp_path, json.dumps(manifest))
     assert done.returncode == 1
     assert done.stderr.startswith(f"error: manifest: lift.ownVerdict: {row['construct']} has no")
