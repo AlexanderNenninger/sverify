@@ -553,7 +553,7 @@ def test_an_s3_scan_keeps_credentials_out_of_sql_repr_and_logs(lake, httpfs, cap
 
 def test_the_default_credential_chain_needs_duckdbs_aws_extension(lake, httpfs):
     """Without explicit keys the scan needs `aws`; where DuckDB lacks it, DuckDB's
-    runtime does not read the scan (`Runtime.reads`), and a pipeline keeps the
+    runtime does not read the scan (`Store.reads`), and a pipeline keeps the
     Arrow route (sverify installs nothing)."""
     from dataclasses import replace
 

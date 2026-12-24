@@ -59,8 +59,8 @@ KEEP = 64
 
 class _SinkWriter(Protocol):
     """An engine's writer of a sink's Parquet files for a change, from tables
-    it holds (`Runtime.sink_writer`, #173): DuckDB's (`sverify_duckdb.sink`) is
-    the one, a recorded debt (#4113). A replace is `Runtime.write_files`.
+    it holds (`Store.sink_writer`, #173): DuckDB's (`sverify_duckdb.sink`) is
+    the one, a recorded debt (#4113). A replace is `Store.write_files`.
     `rows`, `change` and `delta` are tables the engine holds (`Native`), `sql`
     a query of its SQL over them; a change is weighted (`sverify._weighted`).
     Internal, outside `PLUGIN_API`."""
@@ -86,7 +86,7 @@ def breaking_rows(
 ) -> dict[str, int] | None:
     """How many of the Arrow `rows` break each of `conditions` (`_SinkWriter`),
     by the writer of `store`, the store of the view the sink writes, or else
-    of the default engine's runtime (ruling 403, E-2, as ruling 514 amends
+    of the default engine's store (ruling 403, E-2, as ruling 514 amends
     it). None where there is none, or it cannot evaluate a condition."""
     from sverify._store import optional
 
@@ -158,7 +158,7 @@ class SinkChange:
 
     @cached_property
     def _writer(self) -> _SinkWriter | None:
-        """The sink writer of the view's engine (`Runtime.sink_writer`); None:
+        """The sink writer of the view's engine (`Store.sink_writer`); None:
         write the Arrow tables."""
         return self._view.store.sink_writer()
 
@@ -182,7 +182,7 @@ class SinkChange:
     def _write_files(self, directory: str, schema: pa.Schema | None = None) -> list[str] | None:
         """The state's rows as Parquet files the view's engine writes in
         `directory`, in `schema` (default: the table's) with the field ids
-        its metadata gives (`Runtime.write_files`); None where the engine
+        its metadata gives (`Store.write_files`); None where the engine
         writes none, and the Arrow tables are written."""
         view = self._view
         return view.store.write_files(view.state, schema or self.schema, directory)
@@ -222,7 +222,7 @@ class SinkChange:
         return out
 
     def _scan(self, scan: Scan | None) -> Scan | None:
-        """`scan` where the view's engine reaches its files (`Runtime.reads`), else None."""
+        """`scan` where the view's engine reaches its files (`Store.reads`), else None."""
         view = self._view
         return scan if scan is not None and view.store.reads(scan, view.engine) else None
 

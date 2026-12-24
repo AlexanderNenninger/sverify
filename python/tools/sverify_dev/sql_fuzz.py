@@ -39,13 +39,16 @@ import warnings
 from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import duckdb
 import pyarrow as pa
 
 import sverify as sv
 from sverify.errors import PreconditionError
+
+if TYPE_CHECKING:
+    from sverify_dev.fuzz import Counts
 
 Type = str
 """`i`: an integer, `s`: text, `b`: a boolean."""
@@ -913,7 +916,11 @@ def main(argv: Sequence[str] | None = None) -> None:
     if args.json:
         args.json.write_text(json.dumps(found, indent=1))
     if args.counts:
-        total = {"queries": counts.total(), "compared": compared(counts)}
+        total: Counts = {
+            "cases": counts.total(),
+            "compared": compared(counts) - counts["stops"],
+            "broken": counts["stops"],
+        }
         args.counts.write_text(json.dumps(total))
     print(f"{counts.total()} queries, {compared(counts)} compared: {dict(counts.most_common())}")
     print(f"refused: {dict(refused.most_common(20))}")

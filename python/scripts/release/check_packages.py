@@ -117,7 +117,7 @@ def base() -> None:
     )
     assert report.verdict == "proved", report
     assert "SELECT" in report.to_sql("duckdb").upper()
-    assert not [e for e, p in plugins().items() if p.runtime and p.runtime.local]
+    assert not [e for e, p in plugins().items() if p.runner and p.runner.local]
     try:
         sv.connect()
     except ValueError as e:
@@ -260,7 +260,7 @@ def extra(name: str) -> None:
 
     from sverify.engines import plugins
 
-    assert not [e for e, p in plugins().items() if p.runtime and p.runtime.local], (
+    assert not [e for e, p in plugins().items() if p.runner and p.runner.local], (
         "an engine is installed"
     )
     with tempfile.TemporaryDirectory() as tmp:

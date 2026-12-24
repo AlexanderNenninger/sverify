@@ -95,7 +95,8 @@ def command(suite: str, seed: int, seconds: float, out: Path) -> tuple[list[str]
             "--json",
             str(out / "core.json"),
             *(["--engine", "spark"] if suite == "core:spark" else []),
-            *(["--counts", str(out / "counts.json")] if suite == "sql" else []),
+            "--counts",
+            str(out / "counts.json"),
         ], {}
     if suite.startswith("duckdb:"):
         target = suite.split(":", 1)[1]
@@ -110,6 +111,8 @@ def command(suite: str, seed: int, seconds: float, out: Path) -> tuple[list[str]
             str(seed),
             "--out",
             str(out / "duckdb"),
+            "--counts",
+            str(out / "counts.json"),
         ], {}
     if suite.startswith("hypothesis:"):
         shard = suite.split(":", 1)[1]
@@ -218,11 +221,33 @@ def batch(suite: str, seed: int, seconds: float, out: Path, timeout: float, rss_
         "date": dt.date.today().isoformat(),
         # The raises the fuzz's own rules excused (`fuzz.EXCUSED`).
         "excused": json.loads(excused.read_text()) if excused.exists() else {},
-        # The queries drawn and compared, where the batch counts them (`sql_fuzz`).
+        # What the suite did (`fuzz.Counts`); none from pytest, which fails its own tests.
         "counts": json.loads(counts.read_text()) if counts.exists() else {},
     }
     (out / "batch.json").write_text(json.dumps(record, indent=1))
     return record
+
+
+#: The share of its cases a suite may fail on by itself. Above it the suite is broken, not
+#: the code it tests: #5003 once left `decisions` without a comparison, in a green run.
+BROKEN = 0.05
+
+
+def broken(record: dict[str, Any]) -> str | None:
+    """Why a batch says too little to be trusted, if it does. A finding is no reason, nor a
+    batch stopped at its memory or its time, which the report lists with the case it was on."""
+    if record["status"].startswith("exit"):
+        return f"the suite ended by itself ({record['status']}); its `log.txt` says why"
+    counts = record.get("counts")
+    if not counts:
+        return None
+    if empty := counts.get("without_rows"):
+        return f"the suite compared no case of {', '.join(empty)}"
+    if not counts["compared"]:
+        return f"the suite compared nothing in {counts['cases']} cases"
+    if counts["broken"] > BROKEN * counts["cases"]:
+        return f"the suite itself failed on {counts['broken']} of {counts['cases']} cases"
+    return None
 
 
 # --- findings and signatures ----------------------------------------------------------
@@ -552,12 +577,14 @@ def report(
         + (f" ({', '.join(sorted(closed_refs))})" if closed_refs else ""),
         f"incomplete: {len(caveats)}",
         "",
+        "Cases compared with an oracle, of those drawn:",
+        "",
         *(
-            f"Random SQL: {b['counts']['compared']} of {b['counts']['queries']} queries "
-            f"compared with DuckDB (seed {b['seed']}).\n"
+            f"- `{b['suite']}` seed {b['seed']}: {c['compared']} of {c['cases']}"
             for b in batches
-            if b.get("counts")
+            if (c := b.get("counts"))
         ),
+        "",
         "Excused by the fuzz's own rules (ruling 236). Raises:",
         "",
         f"- a written check's, of a kind the data breaks: {tagged}",
@@ -662,9 +689,11 @@ def main(argv: Sequence[str] | None = None) -> None:
 
     if args.cmd == "batch":
         timeout = args.timeout or args.seconds * 1.5 + 300
-        print(
-            json.dumps(batch(args.suite, args.seed, args.seconds, args.out, timeout, args.rss_mb))
-        )
+        record = batch(args.suite, args.seed, args.seconds, args.out, timeout, args.rss_mb)
+        print(json.dumps(record))
+        if why := broken(record):
+            print(f"::error title=fuzz ({args.suite})::{why}")
+            raise SystemExit(1)
     elif args.cmd == "merge":
         old = json.loads(args.ledger.read_text()) if args.ledger.exists() else {}
         dirs = sorted({p.parent for d in args.dirs for p in d.rglob("batch.json")})
@@ -682,6 +711,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             caveats.append(
                 f"the fuzz jobs ended {args.fuzz_result}: a batch may have left no record"
             )
+        caveats += [f"`{b['suite']}`: {why}" for b in new["last_batches"] if (why := broken(b))]
         if args.no_history:
             caveats.append("no earlier ledger could be fetched: first_seen and counts restart")
         args.report.write_text(report(night, new["last_batches"], closed, caveats) + "\n")

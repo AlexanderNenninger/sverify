@@ -105,12 +105,12 @@ type. A query enters the gate only where sverify's own Spark session, under
 one per golden file:
 
 <!-- replay:start -->
-Totals over 16290 queries of Spark's `v4.3.0` golden files: 973 agree, 0 disagree, 8984 refused, 6333 skipped; skipped by reason: settings 4299, setup 1860, nondeterministic 120, ties 54; refused by what each waits on: #3499 7071, design 1247, #1725 267, #813 107, #27 98, SP-12 89, #320 46, SG-12 30, SG-15 18, #345 11. 4 of the agreements rest on a cell whose text is ambiguous (a string `NULL`). Spark, running the lowered plan, gives the golden rows for 929 of the 969 agreements on rows ([engine.json](../replay/engine.json)); refused 40.
+Totals over 16290 queries of Spark's `v4.3.0` golden files: 978 agree, 0 disagree, 8964 refused, 6348 skipped; skipped by reason: settings 4299, setup 1858, nondeterministic 120, ties 54, unparsed 17; refused by what each waits on: #3499 6887, design 1677, #813 107, #27 93, SP-12 89, #320 45, SG-12 30, SG-15 18, #345 11, #319 6, #1725 1. 4 of the agreements rest on a cell whose text is ambiguous (a string `NULL`). Spark, running the lowered plan, gives the golden rows for 934 of the 974 agreements on rows ([engine.json](../replay/engine.json)); refused 40.
 
 | File | Agree | Disagree | Refused | Skipped | Refused by |
 |---|---:|---:|---:|---:|---|
 | [alias-resolution-edge-cases](../replay/alias-resolution-edge-cases.json) | 1 | 0 | 5 | 0 | #3499 4, design 1 |
-| [cast](../replay/cast.json) | 13 | 0 | 159 | 98 | #3499 148, design 8, #1725 3 |
+| [cast](../replay/cast.json) | 13 | 0 | 157 | 100 | #3499 144, design 12, #1725 1 |
 | [column-resolution-aggregate](../replay/column-resolution-aggregate.json) | 2 | 0 | 7 | 0 | design 6, #3499 1 |
 | [column-resolution-sort](../replay/column-resolution-sort.json) | 1 | 0 | 2 | 0 | design 1, #3499 1 |
 | [columnresolution-views](../replay/columnresolution-views.json) | 6 | 0 | 0 | 7 |  |
@@ -135,7 +135,7 @@ Totals over 16290 queries of Spark's `v4.3.0` golden files: 973 agree, 0 disagre
 | [having](../replay/having.json) | 7 | 0 | 39 | 3 | #3499 34, design 5 |
 | [inner-join](../replay/inner-join.json) | 1 | 0 | 0 | 0 |  |
 | [intersect-all](../replay/intersect-all.json) | 8 | 0 | 2 | 7 | #3499 1, design 1 |
-| [literals](../replay/literals.json) | 15 | 0 | 45 | 1 | #3499 23, design 13, SG-12 7, #1725 2 |
+| [literals](../replay/literals.json) | 15 | 0 | 44 | 2 | #3499 20, design 17, SG-12 7 |
 | [name-precedence-in-order-by-and-having-with-conflicting-attributes](../replay/name-precedence-in-order-by-and-having-with-conflicting-attributes.json) | 1 | 0 | 11 | 30 | design 11 |
 | [natural-join](../replay/natural-join.json) | 13 | 0 | 16 | 1 | SG-15 9, design 6, #3499 1 |
 | [operators](../replay/operators.json) | 13 | 0 | 57 | 7 | #3499 52, SG-12 4, design 1 |
@@ -161,10 +161,10 @@ Totals over 16290 queries of Spark's `v4.3.0` golden files: 973 agree, 0 disagre
 | [postgreSQL__text](../replay/postgreSQL__text.json) | 1 | 0 | 32 | 5 | #3499 31, design 1 |
 | [postgreSQL__union](../replay/postgreSQL__union.json) | 13 | 0 | 23 | 32 | #3499 23 |
 | [postgreSQL__with](../replay/postgreSQL__with.json) | 8 | 0 | 36 | 21 | #3499 17, #320 14, design 5 |
-| [predicate-functions](../replay/predicate-functions.json) | 31 | 0 | 60 | 2 | #3499 51, design 9 |
+| [predicate-functions](../replay/predicate-functions.json) | 31 | 0 | 60 | 2 | #3499 44, design 16 |
 | [query_regex_column](../replay/query_regex_column.json) | 2 | 0 | 14 | 12 | design 14 |
 | [selectExcept](../replay/selectExcept.json) | 1 | 0 | 1 | 35 | #3499 1 |
-| [sql-compatibility-functions](../replay/sql-compatibility-functions.json) | 2 | 0 | 11 | 1 | #3499 11 |
+| [sql-compatibility-functions](../replay/sql-compatibility-functions.json) | 2 | 0 | 11 | 1 | #3499 10, design 1 |
 | [string-functions](../replay/string-functions.json) | 1 | 0 | 282 | 2 | #3499 278, design 4 |
 | [subquery__in-subquery__in-count-bug](../replay/subquery__in-subquery__in-count-bug.json) | 4 | 0 | 12 | 0 | SP-12 4, #345 4, design 3, #813 1 |
 | [subquery__in-subquery__in-nullability](../replay/subquery__in-subquery__in-nullability.json) | 2 | 0 | 4 | 0 | SP-12 4 |
@@ -174,15 +174,17 @@ Totals over 16290 queries of Spark's `v4.3.0` golden files: 973 agree, 0 disagre
 | [subquery__scalar-subquery__scalar-subquery-count-bug](../replay/subquery__scalar-subquery__scalar-subquery-count-bug.json) | 3 | 0 | 7 | 6 | #813 7 |
 | [subquery__scalar-subquery__scalar-subquery-predicate](../replay/subquery__scalar-subquery__scalar-subquery-predicate.json) | 2 | 0 | 18 | 32 | #813 14, #3499 3, design 1 |
 | [table-aliases](../replay/table-aliases.json) | 6 | 0 | 7 | 0 | design 5, #3499 2 |
-| [typeCoercion__native__caseWhenCoercion](../replay/typeCoercion__native__caseWhenCoercion.json) | 4 | 0 | 140 | 0 | #3499 123, #1725 17 |
-| [typeCoercion__native__decimalPrecision](../replay/typeCoercion__native__decimalPrecision.json) | 440 | 0 | 704 | 0 | #3499 556, #1725 80, #27 68 |
-| [typeCoercion__native__division](../replay/typeCoercion__native__division.json) | 4 | 0 | 140 | 0 | #3499 108, #27 16, #1725 16 |
-| [typeCoercion__native__ifCoercion](../replay/typeCoercion__native__ifCoercion.json) | 4 | 0 | 140 | 0 | #3499 123, #1725 17 |
-| [typeCoercion__native__implicitTypeCasts](../replay/typeCoercion__native__implicitTypeCasts.json) | 3 | 0 | 40 | 3 | #3499 26, design 12, #27 2 |
-| [typeCoercion__native__inConversion](../replay/typeCoercion__native__inConversion.json) | 22 | 0 | 266 | 0 | #3499 226, #1725 35, design 5 |
-| [typeCoercion__native__promoteStrings](../replay/typeCoercion__native__promoteStrings.json) | 4 | 0 | 311 | 0 | #3499 197, design 87, #1725 24, #27 2, SG-12 1 |
-| [typeCoercion__native__widenSetOperationTypes](../replay/typeCoercion__native__widenSetOperationTypes.json) | 5 | 0 | 139 | 0 | #3499 122, #1725 17 |
-| [typeCoercion__native__windowFrameCoercion](../replay/typeCoercion__native__windowFrameCoercion.json) | 9 | 0 | 15 | 0 | #3499 12, #1725 2, design 1 |
+| [timestamp-ntz](../replay/timestamp-ntz.json) | 3 | 0 | 22 | 5 | #3499 19, design 3 |
+| [typeCoercion__native__binaryComparison](../replay/typeCoercion__native__binaryComparison.json) | 2 | 0 | 262 | 0 | #3499 218, design 44 |
+| [typeCoercion__native__caseWhenCoercion](../replay/typeCoercion__native__caseWhenCoercion.json) | 4 | 0 | 140 | 0 | #3499 117, design 23 |
+| [typeCoercion__native__decimalPrecision](../replay/typeCoercion__native__decimalPrecision.json) | 440 | 0 | 704 | 0 | #3499 536, design 104, #27 64 |
+| [typeCoercion__native__division](../replay/typeCoercion__native__division.json) | 4 | 0 | 140 | 0 | #3499 102, design 23, #27 15 |
+| [typeCoercion__native__ifCoercion](../replay/typeCoercion__native__ifCoercion.json) | 4 | 0 | 140 | 0 | #3499 117, design 23 |
+| [typeCoercion__native__implicitTypeCasts](../replay/typeCoercion__native__implicitTypeCasts.json) | 3 | 0 | 40 | 3 | #3499 23, design 15, #27 2 |
+| [typeCoercion__native__inConversion](../replay/typeCoercion__native__inConversion.json) | 22 | 0 | 266 | 0 | #3499 215, design 51 |
+| [typeCoercion__native__promoteStrings](../replay/typeCoercion__native__promoteStrings.json) | 4 | 0 | 311 | 0 | #3499 195, design 113, #27 2, SG-12 1 |
+| [typeCoercion__native__widenSetOperationTypes](../replay/typeCoercion__native__widenSetOperationTypes.json) | 5 | 0 | 139 | 0 | #3499 116, design 23 |
+| [typeCoercion__native__windowFrameCoercion](../replay/typeCoercion__native__windowFrameCoercion.json) | 9 | 0 | 15 | 0 | #3499 12, design 3 |
 | [union](../replay/union.json) | 2 | 0 | 4 | 3 | #3499 3, design 1 |
 | [union-per-child-output-deduplication](../replay/union-per-child-output-deduplication.json) | 8 | 0 | 0 | 0 |  |
 | [using-join](../replay/using-join.json) | 15 | 0 | 25 | 0 | design 13, #3499 7, SG-15 5 |
@@ -268,7 +270,7 @@ and for an open deviation the fuzzed results that came out as it says. The table
 is written from the facts and from [fuzz.json](../probes/fuzz.json) on main.
 
 <!-- evidence:start -->
-Of the 144 facts, 104 on probe, 37 on fuzz, 2 on source, 1 on engine_test; 61 link cases of Spark's tests.
+Of the 145 facts, 105 on probe, 37 on fuzz, 2 on source, 1 on engine_test; 61 link cases of Spark's tests.
 
 | Fact | Status | Evidence | Spark's tests | Fuzz |
 |---|---|---|---|---|
@@ -393,6 +395,7 @@ Of the 144 facts, 104 on probe, 37 on fuzz, 2 on source, 1 on engine_test; 61 li
 | [sum-int](spark-sum-int.json) | shimmed | fuzz | 7 cases | 1022 of 1022 |
 | [sum-negative-zero](spark-sum-negative-zero.json) | no-finding | probe | none | — |
 | [sum-partial-overflow](spark-sum-partial-overflow.json) | shimmed | probe | none | — |
+| [temporal-literals](spark-temporal-literals.json) | decided | probe | none | — |
 | [temporal-micros](spark-temporal-micros.json) | no-finding | probe | none | — |
 | [temporal-order](spark-temporal-order.json) | no-finding | probe | none | — |
 | [temporal-renderings](spark-temporal-renderings.json) | shimmed | probe | none | — |

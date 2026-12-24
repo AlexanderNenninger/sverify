@@ -256,6 +256,13 @@ _CLOCK_PARTS = {
     "microsecond": (1, 60_000_000),
 }
 
+#: The setting that lists the optimizer rules a session leaves out, by commas.
+EXCLUDED_RULES = "spark.sql.optimizer.excludedRules"
+#: The rule that copies a filter to a join's other side, over the equality of the keys.
+#: It evaluates it on rows the join drops, where it may raise though the plan is proved
+#: (spark-exec-evaluation-order, #5151).
+INFERRED_FILTERS = "org.apache.spark.sql.catalyst.optimizer.InferFiltersFromConstraints"
+
 #: Session settings the SQL relies on; `SparkSession.builder.config` each.
 SPARK_CONF: dict[str, str] = {
     # Overflow, division by zero and bad casts raise instead of wrapping or
@@ -279,7 +286,17 @@ SPARK_CONF: dict[str, str] = {
     # only a read whose schema carries `parquet.field.id` changes. Spark reads it
     # from the session, not from a reader's options (#3684).
     "spark.sql.parquet.fieldId.read.enabled": "true",
+    # A session may exclude more rules: `setting_of` reads this one as a list.
+    EXCLUDED_RULES: INFERRED_FILTERS,
 }
+
+
+def setting_of(name: str, value: str | None) -> str | None:
+    """A session's `value` of the setting `name` as it compares with `SPARK_CONF`: a list
+    of excluded rules that holds sverify's is sverify's, and any other value itself."""
+    rules = [r.strip() for r in (value or "").split(",")]
+    return INFERRED_FILTERS if name == EXCLUDED_RULES and INFERRED_FILTERS in rules else value
+
 
 _TYPES: dict[str, str] = {
     "int": "BIGINT",
@@ -1078,7 +1095,7 @@ def _sorted(v: str, order: Sequence[str], keep: str | None = None) -> str:
 __all__ = ["SPARK", "SPARK_CONF"]
 
 
-#: Spark's error for `raise_`'s guard (`EnginePlugin.fired_check`): the guard
+#: Spark's error for `raise_`'s guard (`Runner.fired_check`): the guard
 #: writes `sverify: <message>: <value>` and Spark puts its error class before
 #: it. Anchored at the start of the error's text, as DuckDB's is: another
 #: error may quote the SQL that holds the guard's literal. The value is data,

@@ -206,7 +206,7 @@ class Dialect:
     issue_free: bool = False
     """The run's report found no runtime error in the plan, and its
     preconditions were checked on the run's tables: the checks are written as
-    ever, and none can fire (`sverify.engines.Runtime.issue_free`). The
+    ever, and none can fire (`sverify.engines.Runner.issue_free`). The
     writer then takes the form of an as-of join with a tolerance that it
     writes only for such a plan (`_Parser.native_asof`)."""
     finite: Finite = True
@@ -6362,7 +6362,7 @@ class _Writer:
         found: dict[int, tuple[str, str, dict[str, str]]] = {}
         for j in range(m, len(items) - (1 if ordered else 0)):
             expr, _, alias = items[j].rpartition(" AS ")
-            calls = {c for c in _window_calls(expr) if expr.count(c) > 1}
+            calls = list(dict.fromkeys(c for c in _window_calls(expr) if expr.count(c) > 1))
             if not calls:
                 continue
             names = {}

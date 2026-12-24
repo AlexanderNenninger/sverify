@@ -156,7 +156,7 @@ def test_duckdb_leaves_out_keyed_rows_in_duckdb():
     """#4321: the rows of a DuckDB state whose columns equal no key, NULLs
     equal, stay in DuckDB (a MIN view's delete from a sealed input) and are
     the rows the Arrow default gives."""
-    from sverify.engines import Runtime
+    from sverify.engines import Store
     from sverify_duckdb import Resident
 
     store = DuckDBStore()
@@ -165,7 +165,7 @@ def test_duckdb_leaves_out_keyed_rows_in_duckdb():
     keys = pa.table({"k": [2, None], "v": pa.array([None, 40], pa.int64())})
     got = store.without_keys(held, ["k", "v"], keys)
     assert isinstance(got, Resident)
-    want = Runtime.without_keys(store, held, ["k", "v"], keys)
+    want = Store.without_keys(store, held, ["k", "v"], keys)
     assert same(arrow_of(got), want)
     assert sorted(arrow_of(got).column("k").to_pylist()) == [1, 3]
 

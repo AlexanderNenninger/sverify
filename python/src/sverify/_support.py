@@ -29,7 +29,7 @@ def _engines() -> dict[str, Any]:
     SQL (a profile alone is no engine)."""
     from sverify import _plugins
 
-    return {e: p for e, p in _plugins.plugins().items() if p.runtime or p.dialect}
+    return {e: p for e, p in _plugins.plugins().items() if p.runner or p.dialect}
 
 
 #: The standard functions that some engines run and others don't (ruling 409

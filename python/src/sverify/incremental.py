@@ -102,7 +102,7 @@ from sverify._retention import RetentionReport
 from sverify._run_schema import table_problems
 from sverify._scan import Native, Resident, Scan, ScanSnapshot, _q
 from sverify._state import Merger, State, arrow_of, by_keys, store_for
-from sverify._store import default_runtime
+from sverify._store import default_store
 from sverify._unsupported import (
     ROWS_ASIDE,
     CheckFired,
@@ -262,12 +262,50 @@ def change_table(ch: Changes, schema: pa.Schema) -> pa.Table:
     )
 
 
-def snapshot_diff(old: pa.Table, new: pa.Table, store: _plugins.Runtime | None = None) -> pa.Table:
+def snapshot_diff(old: pa.Table, new: pa.Table, store: _plugins.Store | None = None) -> pa.Table:
     """The change turning `old` into `new` (bag difference), as a weighted
     table, grouped by `store`, the store of the engine the call runs on, or
-    else the default engine's (`default_runtime`)."""
+    else the default engine's (`default_store`)."""
     new = _in_order(new, old.column_names)
-    return default_runtime(store).consolidated(weighted(new, 1), weighted(old.cast(new.schema), -1))
+    return default_store(store).consolidated(weighted(new, 1), weighted(old.cast(new.schema), -1))
+
+
+def fitted(table: pa.Table, schema: pa.Schema) -> pa.Table:
+    """`table` with the columns of `schema`, by position. A column of only NULLs
+    takes its type and isn't cast: an engine gives such a one no type, or an
+    integer's, and Arrow casts no integer to a date (#5452)."""
+    columns = [
+        pa.nulls(len(c), f.type) if c.null_count == len(c) else c.cast(f.type)
+        for c, f in zip(table.columns, schema, strict=True)
+    ]
+    return pa.table(columns, schema=schema)
+
+
+def _kind(t: pa.DataType) -> Any:
+    """What a type is, without its width, unit or encoding."""
+    if pa.types.is_list(t) or pa.types.is_large_list(t) or pa.types.is_fixed_size_list(t):
+        return ("list", _kind(t.value_type))
+    if pa.types.is_struct(t):
+        return ("struct", *((f.name, _kind(f.type)) for f in t))
+    if pa.types.is_map(t):
+        return ("map", _kind(t.key_type), _kind(t.item_type))
+    if pa.types.is_timestamp(t):
+        return ("timestamp", t.tz is not None)
+    for kind in ("integer", "floating", "decimal", "date", "time", "boolean"):
+        if getattr(pa.types, f"is_{kind}")(t):
+            return kind
+    if pa.types.is_string(t) or pa.types.is_large_string(t) or pa.types.is_string_view(t):
+        return "string"
+    if pa.types.is_binary(t) or pa.types.is_large_binary(t) or pa.types.is_binary_view(t):
+        return "binary"
+    return str(t)
+
+
+def _other_type(given: pa.DataType, stated: pa.DataType) -> bool:
+    """Whether an engine's type isn't the `stated` one: it is of another kind, or
+    a number's of another width, which `Report.run` sets right too."""
+    kind = _kind(given)
+    return kind != _kind(stated) or (kind in ("integer", "floating") and given != stated)
 
 
 def _in_order(new: pa.Table, names: Sequence[str]) -> pa.Table:
@@ -1052,7 +1090,7 @@ class StaticSource(Pipeable):
         if since == self.version:
             return SourceBatch.unchanged(since)
         if (applied := self._log.since(since)) is not None:
-            inserts, deletes = split(default_runtime().consolidated(*applied))
+            inserts, deletes = split(default_store().consolidated(*applied))
             return SourceBatch.from_changes(
                 since,
                 self.version,
@@ -1485,6 +1523,9 @@ class IncrementalView:
         self.resumed: str | None = None
         """How the view got its first state from `resume`, or why it could
         not and was computed instead."""
+        self._lost_types = False
+        """The engine gives a column of the view another type than its query
+        states (`_stated`)."""
         self._uncompared: str | None = None
         """Where the view's state was resumed from, until an audit compares it
         with its recomputation (`_compare_resumed`); None for a state computed
@@ -1508,7 +1549,7 @@ class IncrementalView:
         refresh report has said so (`_refuse_lost_joined`)."""
         self.stored: tuple[str, State] | None = None
         """Where the view's state was restored from, and that state."""
-        self.store: _plugins.Runtime = store_for(self.engine)
+        self.store: _plugins.Store = store_for(self.engine)
         self.serial = 0
         """How many times the view's state has changed: the sinks writing it
         record the serial they wrote."""
@@ -1532,8 +1573,13 @@ class IncrementalView:
         if resume is not None and reason is None:
             # The schema the engine gives the view, from a run on no rows.
             empty = {t: con.schema(t).empty_table() for t in self.tables}
-            schema = self._result_on(empty).schema
-            result = resume.table.select(schema.names).cast(schema)
+            given = self._result_on(empty).schema
+            # A sink keeps a column's type, also one that an earlier release
+            # stored without it, and its merge compares the two.
+            stored = resume.table.schema
+            schema = self._stated(given, lambda c, t: not _other_type(stored.field(c).type, t))
+            self._lost_types = not schema.equals(given)
+            result = fitted(resume.table.select(schema.names), schema)
             self.resumed = f"resumed from {resume.location}" + (f" ({note})" if note else "")
             if resume.retention is not None:
                 self.unchecked_since = resume.retention.get("unchecked_since")
@@ -1546,6 +1592,7 @@ class IncrementalView:
             result, first = self._first_run()
         if resume is not None and reason is not None:
             self.resumed = f"computed: {reason} (stored at {resume.location})"
+        result = self._retyped(result)
         self._set_schema(result.schema)
         self.state: State = self._merge(self.store.weighted(result), keep=self.store.keep)
         self.groups: State | None = first[1] if first else self._groups_on({})
@@ -1921,7 +1968,7 @@ class IncrementalView:
         """The rows by which `state` differs from the view's rows `want`, over
         the buckets the view maintains: weight 1 for a row only `want` has, -1
         for one only `state` has."""
-        given = weighted(self._kept(want.rename_columns(self.schema.names).cast(self.schema)), 1)
+        given = weighted(self._kept(fitted(want, self.schema)), 1)
         return arrow_of(self._merge(given, self.store.negated(self._kept(state))))
 
     def _missing(self, stored: pa.Table) -> pa.Table | None:
@@ -1931,7 +1978,7 @@ class IncrementalView:
         if set(stored.column_names) != set(self.schema.names):
             return None
         try:
-            rows = stored.select(self.schema.names).cast(self.schema)
+            rows = fitted(stored.select(self.schema.names), self.schema)
         except pa.ArrowException:
             return stored
         rest = self._merge(weighted(rows, 1), self.store.negated(self.state))
@@ -1998,7 +2045,7 @@ class IncrementalView:
     def _all_differing(self) -> pa.Table:
         """The rows by which the state differs from the view on the tables as
         they are (`_difference`)."""
-        if self.linear is not None:
+        if self.linear is not None or self._lost_types:
             return self._difference(self._finished_on({}), self.state)
         # On the engine: only the rows that differ come to the process.
         given = self.store.weighted(
@@ -2454,6 +2501,7 @@ class IncrementalView:
         self.margins = self._margins(self._prov)
         result, first = self._first_run()
         self.groups = first[1] if first else self._groups_on({})
+        result = self._retyped(result)
         self._set_schema(result.schema)
         self.state = self._merge(self.store.weighted(result), keep=self.store.keep)
         if past is not None and final is not None:
@@ -2461,12 +2509,47 @@ class IncrementalView:
             self._refuse_changed(final if missing is None else missing, past, "delete or replace")
             if past["final_through"] is not None and missing is not None:
                 now = _retention.held_final(expanded(arrow_of(self.state)), past)
-                old = weighted(final.select(self.schema.names).cast(self.schema), -1)
+                old = weighted(fitted(final.select(self.schema.names), self.schema), -1)
                 more = expanded(positive(arrow_of(self._merge(weighted(now, 1), old))))
                 self._refuse_changed(more, past, "add")
         self._record(None)
         self._publish()
         self.table = self.con.table(self.name)
+
+    def _stated(self, schema: pa.Schema, asks: Callable[[str, pa.DataType], bool]) -> pa.Schema:
+        """`schema`, the engine's, with the type the node states of each column
+        that has another one (`_other_type`), where `asks` says so of its name
+        and the stated type: a column of typed NULLs, whose type the plan lost
+        (#5452)."""
+        report = None if self._prov is None else self._prov.report
+        if report is not None:
+            stated = dict(report.output)
+        else:
+            stated = {} if isinstance(self.query, str) else dict(self.query.schema().items())
+        fields = []
+        for f in schema:
+            if (ty := stated.get(f.name)) is not None:
+                (want,) = instants_schema(pa.schema([f.with_type(ty.to_pyarrow())]))
+                if _other_type(f.type, want.type) and asks(f.name, want.type):
+                    f = want
+            fields.append(f)
+        return pa.schema(fields, metadata=schema.metadata)
+
+    def _retyped(self, result: pa.Table | Resident) -> pa.Table | Resident:
+        """The view's first rows, with the types it states where a column holds
+        only NULLs (`_stated`)."""
+        held: list[pa.Table] = []
+
+        def empty(name: str, _: pa.DataType) -> bool:
+            if not held:
+                held.append(arrow_of(result))
+            return held[0].column(name).null_count == held[0].num_rows
+
+        schema = self._stated(result.schema, empty)
+        if schema.equals(result.schema):
+            return result
+        self._lost_types = True
+        return fitted(held[0], schema)
 
     def _set_schema(self, schema: pa.Schema) -> None:
         self.schema = schema = instants_schema(schema)
@@ -2579,8 +2662,7 @@ class IncrementalView:
     def _weighted(self, result: pa.Table) -> pa.Table:
         """A delta plan's result (the view's columns, then the weight) as a
         weighted table in the view's schema."""
-        schema = pa.schema([*self.schema, pa.field(WEIGHT, pa.int64())])
-        return result.rename_columns(schema.names).cast(schema)
+        return fitted(result, pa.schema([*self.schema, pa.field(WEIGHT, pa.int64())]))
 
     def _delta(self, deltas: Mapping[str, pa.Table]) -> pa.Table:
         """The view's change, from its delta plans, as a weighted table. The
@@ -2703,7 +2785,7 @@ class IncrementalView:
             for n in names:
                 con.drop(n)
         # With retention, the final buckets stay as they are.
-        new = self._kept(new.cast(self.schema))
+        new = self._kept(fitted(new, self.schema))
         change = self._merge(weighted(new, 1), self.store.negated(self._kept(old)))
         if fr is not None:
             return arrow_of(change), arrow_of(new).num_rows, "frames"
@@ -2734,7 +2816,7 @@ class IncrementalView:
             out = _run(self.con, view, self.engine, rows=self.lens_rows)
         finally:
             self.con.drop(name)
-        return out.rename_columns(self.schema.names).cast(self.schema)
+        return fitted(out, self.schema)
 
     def _exact_on(
         self, new_tables: Mapping[str, pa.Table | Native]
@@ -2783,7 +2865,7 @@ class IncrementalView:
             out = _run(self.con, spec.finish, self.engine, rows=self.lens_rows)
         finally:
             self.con.drop(state)
-        return out.rename_columns(schema.names).cast(schema)
+        return fitted(out, schema)
 
     def _groups_on(self, new_tables: Mapping[str, pa.Table | Native]) -> State | None:
         """The state per group (`groups`, or the count per key of `semi`)
@@ -2822,7 +2904,7 @@ class IncrementalView:
     def _groups_after(self, full: State, old: pa.Table, new: pa.Table) -> State:
         """The state per group with the touched groups' rows `old` replaced
         by `new`: a change of weight -1 and 1, added by the merge plan on
-        the engine (`Runtime.merge`)."""
+        the engine (`Store.merge`)."""
         change = pa.concat_tables([negated(weighted(old, 1)), weighted(new, 1)])
         return self._group_merge(full, change, keep=self.store.keep)
 
@@ -2901,7 +2983,7 @@ class IncrementalView:
         finally:
             for t in tables.values():
                 con.drop(t)
-        out = self._kept(out.rename_columns(self.schema.names).cast(self.schema))
+        out = self._kept(fitted(out, self.schema))
         change = self._merge(weighted(out, 1), self.store.negated(self._kept(old)))
         live = _call("not_equal", new.column(_linear.COUNT), pa.scalar(0))
         if spec.exact:
@@ -3017,7 +3099,7 @@ class IncrementalView:
     def _diff(self, result: pa.Table) -> pa.Table:
         """The view's change from its state to `result`, its rows recomputed
         on the new inputs, as a weighted table."""
-        new = self._kept(result.cast(self.schema))
+        new = self._kept(fitted(result, self.schema))
         return arrow_of(self._merge(weighted(new, 1), self._kept(self.store.negated(self.state))))
 
     def _trimmed(self, groups: State, cutoff: Any) -> State:
@@ -3188,7 +3270,7 @@ def _sums_checked(spec: _linear.Linear | None) -> Iterator[None]:
 
 @dataclass
 class _Held:
-    """A state the store retires rows of (`Runtime.retire` reads and sets
+    """A state the store retires rows of (`Store.retire` reads and sets
     `state`): a view's state per group."""
 
     state: State
@@ -3382,8 +3464,8 @@ class Pipeline:
     """
 
     @property
-    def runtime(self) -> _plugins.Runtime:
-        """The runtime of the pipeline's engine, which reads the data that
+    def store(self) -> _plugins.Store:
+        """The store of the pipeline's engine, which reads the data that
         engine holds (ruling 403, amendment E, E-1): its views' store, or
         with none yet, the store of the engine it runs on."""
         if self._views:
@@ -3484,7 +3566,7 @@ class Pipeline:
         stays as it is."""
         if not self._views:
             return
-        store = self.runtime
+        store = self.store
         for t, src in self.sources.items():
             table = self.con.get(t)
             if isinstance(table, Scan) and t not in self.inputs and not self._engines_read(table):
@@ -3554,14 +3636,14 @@ class Pipeline:
 
     def _pruned(self, t: str, rows: pa.Table) -> pa.Table:
         """`rows` of source `t` as its store holds them, the columns it does
-        not keep left out (`Runtime.prune`)."""
+        not keep left out (`Store.prune`)."""
         keep = self.kept.get(t)
-        return rows if keep is None else self.runtime.prune(rows, keep)
+        return rows if keep is None else self.store.prune(rows, keep)
 
     def _expanded(self, t: str, state: State) -> pa.Table | Native:
         """Source `t`'s rows from its store, with every column of the table
-        (`Runtime.widen`: a column it does not keep is NULL, `Rel.pruneRead`)."""
-        store = self.runtime
+        (`Store.widen`: a column it does not keep is NULL, `Rel.pruneRead`)."""
+        store = self.store
         rows = store.expanded(state)
         return rows if t not in self.kept else store.widen(rows, self.con.schema(t))
 
@@ -3591,7 +3673,7 @@ class Pipeline:
 
     def _engines_read(self, scan: Scan) -> bool:
         """Whether each engine the views run on (the pipeline's, before there
-        are views) reads `scan` itself (`Runtime.reads`): a Spark session that
+        are views) reads `scan` itself (`Store.reads`): a Spark session that
         does not share the driver's filesystem does not (#2907)."""
         engines = {v.engine for v in self._views} or {self.engine or self.con.engine}
         return all(store_for(e).reads(scan, e) for e in engines)
@@ -3722,7 +3804,7 @@ class Pipeline:
             keys,
             version,
             old=self.seed.get(t),
-            runtime=self.runtime,
+            store=self.store,
             check=self._row_check(t),
         )
         self._judge(t, list(q.entries.values()))
@@ -3796,13 +3878,13 @@ class Pipeline:
             table = self.con.table(t)
             for c in new:
                 if isinstance(c, Unique):
-                    if dup := self.runtime.duplicate_keys(self.con.get(t), c.cols):
+                    if dup := self.store.duplicate_keys(self.con.get(t), c.cols):
                         raise PreconditionError(
                             f"{dup} row(s) of {t} violate {label(c)}",
                             source=t,
                             condition=c,
                             rows=_rows(
-                                self.runtime.duplicate_key_rows,
+                                self.store.duplicate_key_rows,
                                 self.con.get(t),
                                 c.cols,
                                 None,
@@ -4050,7 +4132,7 @@ class Pipeline:
             for c in conds:
                 if isinstance(c, TableCondition):
                     found += filter(
-                        None, [c._check_batch(t, inserts, new_tables[t], runtime=self.runtime)]
+                        None, [c._check_batch(t, inserts, new_tables[t], store=self.store)]
                     )
         return found
 
@@ -4211,12 +4293,12 @@ class Pipeline:
                     # empty diff changes nothing.
                     recompute.add(t)
             else:
-                ch = self.runtime.consolidated(change_table(batch.changes, schema))
+                ch = self.store.consolidated(change_table(batch.changes, schema))
                 summed.add(t)
                 facts[t] = batch.facts
                 mode, detail = batch.mode, batch.assumes
                 if native is not None and not audit:
-                    if (lost := self.runtime.missing(current, ch)).num_rows:
+                    if (lost := self.store.missing(current, ch)).num_rows:
                         (row,) = arrow_rows(rows_of(lost.slice(0, 1)))
                         raise ValueError(f"cannot delete {row!r} from {t}: no such row")
                     whole[t] = native.scan
@@ -4348,10 +4430,10 @@ class Pipeline:
         if t not in self.inputs:
             current = self._with_quarantined(t, self.con.get(t))
             if applying is not None:
-                current = _apply_change(current, applying, t, self.runtime)
-            return snapshot_diff(current, new, self.runtime)
+                current = _apply_change(current, applying, t, self.store)
+            return snapshot_diff(current, new, self.store)
         state, merge = self.inputs[t]
-        store = self.runtime
+        store = self.store
         if applying is not None:
             state = merge(
                 state, store.kept(self._pruned(t, applying).cast(merge.schema)), keep=True
@@ -4406,7 +4488,7 @@ class Pipeline:
             row_conds,
             keys,
             version,
-            runtime=self.runtime,
+            store=self.store,
             check=self._row_check(t),
         )
         self._judge(t, moves.set_aside)
@@ -4440,7 +4522,7 @@ class Pipeline:
         inputs = dict(self.inputs)
         for t, (state, merge) in inputs.items():
             if isinstance(state, Resident):
-                inputs[t] = (self.runtime.copy(state), merge)
+                inputs[t] = (self.store.copy(state), merge)
                 tables[t] = self._expanded(t, inputs[t][0])
         return (
             tables,
@@ -4526,7 +4608,7 @@ class Pipeline:
         in `summed` is consolidated already, and is not added up again.
 
         A view whose state DuckDB holds is updated in place at the commit,
-        at the cost of its change (`Runtime.apply`), unless its new
+        at the cost of its change (`Store.apply`), unless its new
         contents are read before then: by a view recomputed on the new
         tables, or by the `audit`. Then its new state is a full merge."""
         fresh = True
@@ -4541,12 +4623,12 @@ class Pipeline:
         for t, ch in changes.items():
             given = (whole or {}).get(t)
             if given is None and t not in self.inputs:
-                given = _apply_change(_as_arrow(self.con.get(t)), ch, t, self.runtime)
+                given = _apply_change(_as_arrow(self.con.get(t)), ch, t, self.store)
             if given is not None:
                 new_tables[t] = given
-        runtime = self.runtime
+        store = self.store
         deltas: dict[str, pa.Table] = {
-            t: ch if t in summed else runtime.consolidated(ch) for t, ch in changes.items()
+            t: ch if t in summed else store.consolidated(ch) for t, ch in changes.items()
         }
         stale = set(recompute or ())
         checked: list[Discharged] = []
@@ -4580,7 +4662,7 @@ class Pipeline:
             if t in new_tables:
                 continue
             state, merge = self.inputs[t]
-            store = self.runtime
+            store = self.store
             rows = self._pruned(t, ch).cast(merge.schema)
             if (
                 isinstance(state, Resident)
@@ -4763,7 +4845,7 @@ class Pipeline:
                 # view's store applies them all, also where the pipeline's
                 # first view runs on another engine (#4321).
                 stores = [views[n].store for n in pending.in_place]
-                stores += [self.runtime] * bool(pending.input_updates)
+                stores += [self.store] * bool(pending.input_updates)
                 store = stores[0]
                 if any(type(s) is not type(store) for s in stores):
                     raise RuntimeError(f"one commit updates states of two stores: {stores}")
@@ -4886,9 +4968,7 @@ def _deletes(rows: pa.Table) -> bool:
     return low is not None and low < 0
 
 
-def _delete(
-    store: _plugins.Runtime, state: State, merge: Merger, rows: pa.Table, what: str
-) -> State:
+def _delete(store: _plugins.Store, state: State, merge: Merger, rows: pa.Table, what: str) -> State:
     """`state` with the weighted change `rows`, which deletes, added in. The
     state's rows equal to the change's, found by a filter that streams on the
     engine, are added to it in the driver, so the driver holds the change's
@@ -4911,7 +4991,7 @@ def _delete(
     return merge(rest, store.kept(left), keep=True)
 
 
-def _refuse_missing(store: _plugins.Runtime, merged: State, what: str) -> None:
+def _refuse_missing(store: _plugins.Store, merged: State, what: str) -> None:
     """Raise `ValueError` if a delete found no row: `merged` has a negative
     weight, and the message names the first such row."""
     if not store.has_negative(merged):
@@ -4977,22 +5057,22 @@ def _as_arrow(table: pa.Table | Native) -> pa.Table:
 
 
 def _apply_change(
-    current: pa.Table, change: pa.Table, t: str, store: _plugins.Runtime | None = None
+    current: pa.Table, change: pa.Table, t: str, store: _plugins.Store | None = None
 ) -> pa.Table:
     """`current` with the rows of `change` (a weighted table) deleted (one
     occurrence each) and inserted, grouped by `store` or else the default
-    engine's (`default_runtime`). Raises `ValueError`, naming a row, if a
+    engine's (`default_store`). Raises `ValueError`, naming a row, if a
     delete is not in `current`, even where the change also inserts it."""
     deletes = negative(change)
     inserts = positive(change)
     if not deletes.num_rows:
         return concat([current, expanded(inserts)])
     # Only the rows equal to a deleted row change, at the cost of the change.
-    runtime = default_runtime(store)
-    hit, rest = runtime.split_matching(current, deletes)
-    kept = runtime.consolidated(weighted(hit, 1), deletes)
+    store = default_store(store)
+    hit, rest = store.split_matching(current, deletes)
+    kept = store.consolidated(weighted(hit, 1), deletes)
     missing = negative(kept)
     if missing.num_rows:
         (row,) = arrow_rows(rows_of(missing.slice(0, 1)))
         raise ValueError(f"cannot delete {row!r} from {t}: no such row")
-    return concat([rest, expanded(runtime.consolidated(kept, inserts))])
+    return concat([rest, expanded(store.consolidated(kept, inserts))])

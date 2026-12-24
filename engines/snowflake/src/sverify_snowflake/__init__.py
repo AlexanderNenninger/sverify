@@ -24,7 +24,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from sverify.engines import EnginePlugin, Profile, Runtime, Setting
+from sverify.engines import EnginePlugin, Profile, Runner, Setting
 from sverify.engines.plan import RANGE_GUARD
 
 __all__ = ["PROFILE", "SETTINGS", "TRANSLATION", "checker"]
@@ -165,20 +165,6 @@ TRANSLATION = (
 )
 
 
-class SnowflakeRuntime(Runtime[Any]):
-    """Snowflake's runs (`sverify.engines.Runtime`). Snowflake keeps no
-    pipeline state: it leaves `merge` and the operations that group rows
-    abstract, so `sverify._store.store_for` refuses a refresh on it by name."""
-
-    version = staticmethod(_version)
-    restore = staticmethod(_restore)
-    run = staticmethod(_run)
-    run_version = staticmethod(_run_version)
-    session = staticmethod(_is_session)
-    modules = ("snowflake.connector",)
-    read_settings = staticmethod(_read_settings)
-
-
 def _dialect() -> Any:
     from sverify_snowflake.dialect import SNOWFLAKE
 
@@ -207,6 +193,19 @@ def _fired_check(error: BaseException) -> str | None:
     return m["message"] if m else None
 
 
+#: Snowflake's runs.
+RUNNER = Runner(
+    run=_run,
+    modules=("snowflake.connector",),
+    session=_is_session,
+    version=_version,
+    run_version=_run_version,
+    read_settings=_read_settings,
+    restore=_restore,
+    fired_check=_fired_check,
+)
+
+
 #: Where a refusal points that no issue of its own tracks.
 COVERAGE = (
     "see the open coverage issues, "
@@ -215,7 +214,8 @@ COVERAGE = (
 
 
 #: Snowflake's plugin: its profile, its SQL writer (`sverify_snowflake.dialect`)
-#: and its runtime. `to_sql` reads `context_native` from the dialect, which
+#: and its runner. Snowflake keeps no pipeline state, so it names no store and
+#: a refresh on it is refused by name. `to_sql` reads `context_native` from the dialect, which
 #: leaves it empty: a plan that reads the context is refused there (ruling
 #: 395), as Snowflake's functions are not stated never to be NULL (ruling 391,
 #: M5).
@@ -234,7 +234,7 @@ PROFILE = EnginePlugin(
         context_fact="sf-ev-009",
     ),
     dialect=_dialect,
-    runtime=SnowflakeRuntime,
+    runner=RUNNER,
     refuses={
         "sverify_raise": (
             "Snowflake's SQL of the date guards grows past what it runs: a date from "
@@ -261,5 +261,4 @@ PROFILE = EnginePlugin(
         },
     },
     guards=(RANGE_GUARD,),
-    fired_check=_fired_check,
 )
