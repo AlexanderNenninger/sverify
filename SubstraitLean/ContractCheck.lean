@@ -1473,10 +1473,15 @@ def knowsTable : List (String × Knowledge) :=
 
 /-- The description of the inputs the analyses start from
 (`KnowledgeEnv.ofSpec`, sound by `KnowledgeEnv.ofSpec_sound`). A
-`KnowledgeEnv` is a function, so the compiler gives `kenv` the table as a
-second argument and evaluates its body at every call: `Request.check` builds
-it once from `knowsTable`, a value, and passes it on (#825). -/
-def kenv : KnowledgeEnv := memoKnowledge R.knowsTable R.know
+`KnowledgeEnv` is a function, so the compiler would give `kenv` the table as a
+second argument and evaluate its body at every read of it, which made a check over a wide
+table 20 times slower (#825, #2873, #5420). So it is for statements only, and `noncomputable`:
+code binds `memoKnowledge R.knowsTable R.know` once and passes it on (`kenv_memo`). -/
+noncomputable def kenv : KnowledgeEnv := memoKnowledge R.knowsTable R.know
+
+omit [Boxes.Ambient] in
+/-- What compiled code binds is `kenv`. -/
+theorem kenv_memo : memoKnowledge R.knowsTable R.know = R.kenv := rfl
 
 /-- The input foreign keys (`references`). -/
 def foreignKeysOf : ForeignKeys :=
@@ -1533,7 +1538,7 @@ def ensureEnvIn (K : KnowledgeEnv) (q : Plan) : List AVal :=
     | _ => [])
 
 /-- A postcondition plan's abstract values, the rows it reads capped. -/
-def ensureEnv (q : Plan) : List AVal := R.ensureEnvIn R.kenv q
+def ensureEnv (q : Plan) : List AVal := R.ensureEnvIn (memoKnowledge R.knowsTable R.know) q
 
 /-- For each column of postcondition plan `q`, the issues its condition may
 raise that the profile counts (`raisesOf`): the report's reason where such a
@@ -2469,7 +2474,7 @@ private theorem check_proved_raises_not_row {input : Json} {R : Request} {rep : 
   obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hj
   have henv : R.ensureEnv pq = maskIssues (R.ensureEnvRawIn R.kenv pq)
       (safeCols R.keepIssue p.exprs p.mapping t) := by
-    simp only [Request.ensureEnv, Request.ensureEnvIn, pq, Post.plan, t]
+    simp only [Request.ensureEnv, Request.kenv_memo, Request.ensureEnvIn, pq, Post.plan, t]
   have hrawlen : (R.ensureEnvRawIn R.kenv pq).length = p.mapping.length := by
     simp [Request.ensureEnvRawIn, pq, Post.plan, Rel.capReads, Rel.fkLeft, Rel.aeval]
   have hsafe := maskIssues_safe (henv ▸ hall) (i := i) (hrawlen ▸ hi)

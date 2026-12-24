@@ -178,8 +178,8 @@ def standaloneOf (s : String) : Except String (Bool × Bool × Bool) :=
   match Lean.Json.parse s with
   | .ok j => do
     let R ← parse j
-    return ((R.assumedCheckIn R.kenv).isSome, R.assumedStandaloneIn R.kenv,
-      R.assumedCoveredIn R.kenv)
+    let K := Request.memoKnowledge R.knowsTable R.know
+    return ((R.assumedCheckIn K).isSome, R.assumedStandaloneIn K, R.assumedCoveredIn K)
   | .error e => .error e
 
 -- A scalar product with no choice: the check runs as its own statement.
