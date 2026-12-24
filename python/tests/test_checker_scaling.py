@@ -59,36 +59,39 @@ WIDE = textwrap.dedent(
 
     KINDS = ["!int64", "int64", "decimal(18,2)", "string", "float64"]
 
-    def query(kind, n):
+    def query(kind, n, rep):
+        # Each repetition has column names of its own: the checker answers a
+        # query it has seen in this process from memory, the proof cache off.
+        c = lambda i: f"r{rep}_c{i}"
         if kind == "describe":  # decimals and text have no `describe()` yet
             types = ["!int64", "int64", "float64"]
-            t = ibis.table({f"c{i}": types[i % 3] for i in range(n)}, name="t")
+            t = ibis.table({c(i): types[i % 3] for i in range(n)}, name="t")
             return t.describe()
-        t = ibis.table({f"c{i}": KINDS[i % 5] for i in range(n)}, name="t")
-        numeric = [c for c in t.columns if c != "c0" and t[c].type().is_numeric()]
+        t = ibis.table({c(i): KINDS[i % 5] for i in range(n)}, name="t")
+        numeric = [x for x in t.columns if x != c(0) and t[x].type().is_numeric()]
         if kind == "groupby":
-            return t.group_by("c0").aggregate(
-                **{f"s_{c}": t[c].sum() for c in numeric},
-                **{f"a_{c}": t[c].mean() for c in numeric},
+            return t.group_by(c(0)).aggregate(
+                **{f"s_{x}": t[x].sum() for x in numeric},
+                **{f"a_{x}": t[x].mean() for x in numeric},
             )
         return t.select(
-            **{c: t[c] * 2 if c in numeric else t[c] for c in t.columns}
+            **{x: t[x] * 2 if x in numeric else t[x] for x in t.columns}
         )  # arithmetic on every numeric column
 
     def seconds(kind, n):
         best = None
-        for _ in range(3):
+        for rep in range(3):
             start = time.perf_counter()
-            sv.verify(query(kind, n))
+            sv.verify(query(kind, n, rep))
             took = time.perf_counter() - start
             best = took if best is None else min(best, took)
-            if took > 40:  # far past a healthy run: one call is evidence enough
+            if took > 10:  # past the noise of a runner: one call is evidence enough
                 break
         return best
 
     seconds("describe", 4)  # starts the checker and loads its tables outside the timing
     kinds = ("describe", "groupby", "arithmetic")
-    print(json.dumps({k: {n: seconds(k, n) for n in (30, 120)} for k in kinds}))
+    print(json.dumps({k: {n: seconds(k, n) for n in (60, 180)} for k in kinds}))
     """
 )
 
