@@ -3,9 +3,9 @@
 # dependencies = [
 #     "ibis-framework==12.0.0",
 #     "marimo",
-#     "pyarrow==26.0.1",
+#     "pyarrow==27.0.0",
 #     "sqlglot==30.35.0",
-#     "sverify[duckdb,delta,polars,spark]==0.11.0",
+#     "sverify[duckdb,delta,polars,spark]==0.12.0",
 # ]
 # ///
 
@@ -217,16 +217,18 @@ def _(mo):
 
     * Maintained from their changes: filters, computed columns, inner joins
       (self-joins too), cross joins, semi and anti joins on equal keys,
-      `UNION ALL`, `ORDER BY` and `DISTINCT`. So are `COUNT`, exact `SUM`
-      and `AVG`, `MIN` and `MAX` per group.
-    * Recomputed in part: other aggregates recompute only the groups a
+      `UNION ALL`, `ORDER BY` and `DISTINCT`. So are `COUNT`, `SUM`, decimal
+      `AVG`, `MIN` and `MAX` per group, and the exact `SUM` and `AVG` of
+      doubles when no `MIN` or `MAX` sits beside them.
+    * Recomputed in part: other aggregates, such as an integer `AVG` or a
+      `SUM` of doubles beside a `MIN` or `MAX`, recompute only the groups a
       batch touches. Windows that share one `PARTITION BY` recompute the
       partitions it touches (for inputs without ties). Bounded `RANGE`
       frames recompute the frames it touches.
-    * Recomputed and diffed on every refresh: left joins, `LIMIT` and the
-      rest. A left join's NULL-padded rows must be retracted when a match
+    * Recomputed and diffed on each refresh that changes an input: left
+      joins, `LIMIT` and the rest. A left join's NULL-padded rows must be retracted when a match
       turns up later, and `LIMIT` depends on row order
-      ([the guide](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/how-to-nodes.md#nodes-composing-storing-refreshing)).
+      ([the guide](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/how-to-nodes.md#nodes-composing-storing-refreshing)).
 
     Contracts work on all of them, and the result is correct. A recomputed
     node costs a full run per refresh. `node.status()` says which kind of
@@ -285,7 +287,7 @@ def _(mo):
     any other. `view.table` is an Ibis table to query further, and
     `to_arrow()`, `to_polars()` and `to_pandas()` return its rows. Nodes
     are built from Ibis transforms, or from a SQL string with `sv.sql(query)`
-    ([the guide](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/how-to-nodes.md#nodes-composing-storing-refreshing)).
+    ([the guide](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/how-to-nodes.md#nodes-composing-storing-refreshing)).
 
     ### Delta rules in brief
 
@@ -383,7 +385,7 @@ def _(mo):
     `orders$delta` and `customers$delta` are the change tables, with a
     trailing `__weight` column. Old tables get weight 1, and the join
     multiplies weights
-    ([how it works](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/how-it-works.md)).
+    ([how it works](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/how-it-works.md)).
     """)
     return
 
@@ -391,11 +393,11 @@ def _(mo):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    On each refresh, `substrait-check --delta` builds the update plan
-    (`Rel.delta`). It encodes each row's weight as the `__weight` column
-    (`Rel.weighted`, with `Rel.weighted_eval` covering an ordinary engine).
-    Sverify registers the change tables and runs the plan as one query.
-    Then it sums the weights per row and merges the result into the view.
+    When a node is built, `substrait-check --delta` writes its update plan
+    (`Rel.delta`). The plan encodes each row's weight as the `__weight`
+    column (`Rel.weighted`, with `Rel.weighted_eval` covering an ordinary
+    engine). On each refresh, sverify registers the change tables and runs
+    the plan as one query. Then it sums the weights per row and merges the result into the view.
     A batch is computed completely before anything is replaced, so a
     failure changes nothing.
 
@@ -547,7 +549,7 @@ def _(base, mo, monday):
         "source versions. `base` is refreshed and written once for the two of them, "
         "upstream first. Its first refresh checked `paid`'s preconditions on all of "
         "`orders` (the `requires … (checked on data)` lines above).\n"
-        "* `locations` is a left join, so each refresh recomputes and diffs it. "
+        "* `locations` is a left join, so a refresh that changes an input recomputes and diffs it. "
         f"`status()` says so:\n\n```text\n{monday.status()}\n{base.status()}\n```"
     )
     return
@@ -617,7 +619,7 @@ def _(directory, dup, feed, good, monday, neg, presses, sv):
             "good",
             {
                 "orders": sv.io.Changes(
-                    inserts=[(10 + _i, "bob", 3 * _i), (20 + _i, f"new{_i}", 7)]
+                    inserts=[(10 + _i, "bob", 3 * _i), (1000 + _i, f"new{_i}", 7)]
                 ),
                 "customers": sv.io.Changes(inserts=[(f"new{_i}", _cities[_i % 4])]),
             },
@@ -686,13 +688,13 @@ def _(mo):
     rest through. Set `on_violation="quarantine"` on the transform (or on
     the source). The refresh then sets aside the rows that break a
     precondition, with the reason, and the node runs on the others
-    ([quarantine and hold](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/how-to-quarantine.md#bad-rows-quarantine-and-hold)).
+    ([quarantine and hold](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/how-to-quarantine.md#bad-rows-quarantine-and-hold)).
 
     A row is set aside when a row condition is not TRUE on it, or when
     another row shares its key. Both rows of a repeated `id` go, so the
     rule needs no order between them. Every precondition holds on the rows
     that stay (`Catalog.kept_sound` in
-    [`Quarantine.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/analysis/Sverify/Analysis/Quarantine.lean)),
+    [`Quarantine.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/analysis/Sverify/Analysis/Quarantine.lean)),
     so `paid`'s proof holds as before.
 
     Feed a Delta table an order with a negative amount and one with an id
@@ -783,9 +785,11 @@ def _(mo):
     reads the batch again next time. The default, `"error"`, is what the
     buttons above do.
 
-    A change to the schema breaks a contract in another way. Say the feed's
-    owner lets `id` be NULL, and the next version has an order without one.
-    `clean` was proved with `id` NOT NULL, so the refresh refuses. The
+    A change to the schema breaks a contract in another way. Say a feed
+    declares `id` NOT NULL, and a transform `keyed` ensures `id.notnull()`
+    from that schema. The feed's owner lets `id` be NULL, and the next
+    version has an order without one. `keyed` was proved with `id` NOT NULL,
+    so the refresh refuses. The
     message names the column, the version and the contract:
     """)
     return
@@ -849,7 +853,7 @@ def _(mo):
       the rows the batch keeps.
 
     Theorem `Spec.update` in
-    [`Compose.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/analysis/Sverify/Analysis/Compose.lean)
+    [`Compose.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/analysis/Sverify/Analysis/Compose.lean)
     says a table's contract survives a batch under exactly these checks.
     `Triple.maintained` says a contracted view's guarantees then hold in
     the new state. So `base` satisfies `doubled ≥ 0` and is non-NULL after
@@ -879,7 +883,9 @@ def _(mo):
 
     Read the CRM with `from_query`, which keeps a high-water mark on a
     column. Write the report with a sink that keeps the contract next to the
-    file, so a restarted job knows what it already wrote:
+    file, so a restarted job knows what it already wrote. The sink writes
+    the file first. A write that stops between the two leaves the new file
+    beside the older contract, and the next refresh writes the state again:
     """)
     return
 
@@ -977,8 +983,11 @@ def _(mo):
       `sink_from(fn)` hands the whole table to a function.
     * These sources have no metadata, so preconditions on them are checked
       on the rows. They keep the table in memory. A restarted job reads
-      them in full again and numbers its versions above the ones its sinks
-      recorded. A table format with statistics and a change feed
+      them again. A source that can restore its table as of a recorded
+      cursor (`from_query` does) resumes at the version its sink recorded,
+      as does one whose first read has the digest the sink recorded. Any
+      other numbers its versions above the ones its sinks recorded. A table
+      format with statistics and a change feed
       implements the full `VersionedSource` protocol, as Delta and Iceberg
       do.
     * `Storage` holds object store options, or a function that fetches
@@ -996,16 +1005,16 @@ def _(mo):
     default), Polars on its streaming engine and Spark 4.3. Sverify writes
     DuckDB, Spark and Snowflake SQL. Snowflake runs the SQL sverify writes;
     its profile comes after 1.0, in a plugin out of tree.
-    [The engines](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/stability.md#engines) has the details.
+    [The engines](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/stability.md#engines) has the details.
 
-    Lean's reference profile is the reference, one of the
-    [profiles that refine the core](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/core-semantics.md#terminology).
+    Lean's portable profile is the portable semantics, one of the
+    [profiles that refine the core](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/core-semantics.md#terminology).
     The tests use DuckDB as their default oracle. DuckDB, Polars and Spark
     are characterized fact by fact, each fact with its evidence
     ([the ledgers](https://alexandernenninger.github.io/sverify/ledgers/)). DuckDB, Polars and Spark run Lean's
-    written form of the plan. Their translators spell out the reference's
+    written form of the plan. Their translators spell out the portable profile's
     semantics, whatever the engine's defaults
-    ([what a proved run covers](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/trusted-base.md#what-a-proved-engine-run-covers)).
+    ([what a proved run covers](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/trusted-base.md#what-a-proved-engine-run-covers)).
 
     Line the engines up. Pick a query: `sv.verify` checks it once, and
     `report.run(con, engine)` runs the same checked plan on each engine:
@@ -1157,14 +1166,14 @@ def _(mo):
     mo.md(r"""
     Every engine returns the same rows, and the NULL key matches nothing.
 
-    ### Splitting a plan across machines
+    ### Splitting a plan into shards
 
     When a table outgrows one machine, its rows live in pieces, and the plan
     has to run piece by piece. `sverify.engines.run_sharded` asks the
     checker how the plan splits: what each shard computes, and how the
     parts combine into the plan's result on all the rows
-    (`Rel.shardSplit_sound`). `run_sharded` runs each shard on Polars. It
-    refuses a plan whose result would depend on the split.
+    (`Rel.shardSplit_sound`). `run_sharded` runs each shard on Polars, in
+    threads of this process. It refuses a plan whose result would depend on the split.
 
     Total each meter's readings, kept in two regions:
     """)
@@ -1193,7 +1202,7 @@ def _(pa, sv):
     _con.create("readings", regions[0]["readings"].schema)
     wh_plan = substrait_json(_con, "SELECT meter, SUM(wh) AS wh FROM readings GROUP BY meter")
     kwh_plan = substrait_json(_con, "SELECT meter, SUM(kwh) AS kwh FROM readings GROUP BY meter")
-    _wh = run_sharded(wh_plan, regions, sharded=["readings"])
+    _wh = run_sharded(wh_plan, regions)
     sorted(_wh.to_pylist(), key=lambda r: r["meter"])
     return kwh_plan, regions, run_sharded
 
@@ -1212,7 +1221,7 @@ def _(mo):
 @app.cell
 def _(kwh_plan, regions, run_sharded):
     try:
-        run_sharded(kwh_plan, regions, sharded=["readings"])
+        run_sharded(kwh_plan, regions)
     except ValueError as _e:
         print(f"{type(_e).__name__}: {_e}")
     return
@@ -1233,7 +1242,6 @@ def _(kwh_plan, regions, run_sharded, sv):
     _kwh = run_sharded(
         kwh_plan,
         regions,
-        sharded=["readings"],
         reproducible=sv.equivalent(floats="plan"),
         tolerance=True,
     )
@@ -1248,20 +1256,20 @@ def _(kwh_plan, regions, run_sharded, sv):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    Each meter's total is within a few units of 10⁻¹⁶ of the sum on one
-    machine, and the bound comes with the result.
+    Each meter's total is within a few units of 10⁻¹⁶ of the sum over all
+    the rows at once, and the bound comes with the result.
 
     ### Routes: how a proof reaches an engine
 
-    A proof is about the plan under one semantics, the reference by default.
+    A proof is about the plan under one semantics, the portable semantics by default.
     `report.run(con, engine, route="auto")` and
     `node.refresh(engine=..., route="auto")` choose how the proof reaches
     the engine. Where nothing reaches it, they refuse the plan with the
     reason
-    ([how a route is chosen](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/verifying.md)).
+    ([how a route is chosen](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/verifying.md)).
     The route names the plan's class on the engine:
 
-    * `exact`: every result the engine's model gives, the reference allows;
+    * `exact`: every result the engine's model gives, the portable semantics allows;
     * `observed`: equal under lenses the postcondition states, a float
       tolerance included;
     * `shim`: after a fix whose lowering is proved;
@@ -1285,14 +1293,13 @@ def _(con, mo, sv):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    The reference isn't the only semantics to prove a plan under. With
-    `semantics="polars"`, sverify proves the plan under the Polars rules,
-    the ones your Polars run follows. The proof then reaches Polars
-    directly (`native`). It reaches another engine only by a route that
-    carries it there. One such route is `transfer`, where that engine's
-    choices stay within those of Polars on every option the plan reads. A
-    native run on DuckDB is refused, since DuckDB's rules aren't the ones
-    the plan was verified under:
+    The portable semantics isn't the only semantics to prove a plan under. With
+    `semantics="polars"`, sverify also gives the verdict under the Polars rules,
+    the ones your Polars run follows, as `report.meaning`. The rest of the
+    report is the portable one, so a run on Polars takes the `translated`
+    route. The `native` route, where the engine runs its own operations
+    without a shim, is for `semantics="duckdb"` on DuckDB. A native run on
+    DuckDB is refused here, since the plan wasn't verified under DuckDB's rules:
     """)
     return
 
@@ -1381,7 +1388,7 @@ def _(RouteError, lake, mo, pa, sv):
 def _(mo):
     mo.md(r"""
     The refusal names the tolerance that would do. The
-    [examples](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/examples.md) show both, step by step.
+    [examples](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/examples.md) show both, step by step.
     """)
     return
 
@@ -1458,16 +1465,18 @@ def _(mo):
     and the SQL spells out or refuses each:
 
     * `/` of integers is a double, so division is `div`. `/` of doubles
-      raises on a zero divisor, as the reference does. A plan that asks for
-      IEEE gets ±inf or NaN from a `CASE`.
-    * `CAST(9.3e18 AS BIGINT)` saturates, and `FLOOR` and `CEIL` return
-      integers. Each is range-checked or repaired.
+      raises on a zero divisor, as the portable semantics does, and so does
+      a plan that asks for IEEE division: it gets no ±inf or NaN there.
+    * `CAST(9.3e18 AS BIGINT)` raises under ANSI and saturates without it,
+      and the cast admits 2⁶³ itself. `FLOOR` and `CEIL` return integers.
+      Each is range-checked or repaired.
     * `SUM` of `BIGINT` raises on an overflowing partial sum even when the
       total fits, so the SQL adds in `DECIMAL(38,0)`.
     * `TIMESTAMP` is in the session time zone, and so is what `date_trunc`
       returns. The SQL stays in `TIMESTAMP_NTZ`.
-    * `POWER` of doubles is Java's `Math.pow` (within 1 ulp of C's) and is
-      refused.
+    * `POWER` of doubles is Java's `StrictMath.pow`, and is refused. It rounds
+      differently from the model's `pow`, and `power(±1, ±inf)` is NaN where
+      C's gives 1.
 
     Spark runs locally, unlike Snowflake. The tests run every coverage case
     and every query of the Snowflake suite on a local Spark session
@@ -1476,8 +1485,8 @@ def _(mo):
     on Polars and DuckDB with random tables. It compares the results with
     each other and with `Rel.eval`, row for row in Lean's order where order
     matters. The Snowflake SQL is parsed and run on fakesnow. The
-    [engine profiles](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/engine-profiles.md)
-    list where each engine departs from the reference.
+    [engine profiles](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/engine-profiles.md)
+    list where each engine departs from the portable semantics.
 
     ## Doubles, time and text
 
@@ -1490,17 +1499,17 @@ def _(mo):
 
     In IEEE 754 comparisons and in Python, NaN equals nothing, itself
     included. SQL engines (PostgreSQL, DuckDB, Spark, Snowflake) order
-    doubles differently, and so does sverify's reference profile:
+    doubles differently, and so does sverify's portable profile:
 
     > −∞ < … < 0.0 < … < +∞ < NaN
 
     There is one NaN, equal to itself and larger than every number. There
     is one zero: −0.0 equals 0.0, so `-0.0 >= 0` holds, and a result may
-    show either. Lean's core keeps both zeros and signed NaNs, and the reference
+    show either. Lean's core keeps both zeros and signed NaNs, and the portable semantics
     profile reads them this way
-    ([terminology](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/core-semantics.md#terminology)).
+    ([terminology](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/core-semantics.md#terminology)).
     An order like Rust's `f64::total_cmp` splits both
-    ([`docs/how-it-works.md`](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/how-it-works.md#doubles-under-the-reference-profile)).
+    ([`docs/how-it-works.md`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/how-it-works.md#doubles-under-the-portable-profile)).
     Here is a table with both zeros and NaN:
     """)
     return
@@ -1586,9 +1595,9 @@ def _(mo):
     `-9999.0` and the boundary between `v > 0.5` and `v >= 0.5`.
     Arithmetic on doubles (`v * 2.5`) rounds. The checker bounds `+`, `-`,
     `*` and `/` from their inputs' bounds, with a proved rounding error
-    ([float bounds](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/float-bounds.md#one-operations-bounds-and-overflow)).
+    ([float bounds](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/float-bounds.md#one-operations-bounds-and-overflow)).
 
-    The reference raises where an operation on finite doubles overflows to
+    The portable semantics raises where an operation on finite doubles overflows to
     ±∞. Where no bound keeps `v * 2.5` finite, the report assumes it stays
     finite, and the run checks it on the data first. A ±∞ in a result
     therefore came from the data. For the same reason, `power(-inf, 0.5)`
@@ -1618,7 +1627,7 @@ def _(mo):
     ### Averages round
 
     A sum or average of doubles rounds, and each engine adds in its own
-    order. Say every reading is at most 60. The reference rounds the exact
+    order. Say every reading is at most 60. The portable semantics rounds the exact
     average once, so its average is at most 60 too, and the claim is
     proved. An engine's average can land a few units of 10⁻⁹ above it. With
     a row cap, Lean bounds how far (`StdModel.epsilon_avg_cr`). The route
@@ -1668,7 +1677,7 @@ def _(mo):
     mo.md(r"""
     Without the row cap, the sum has no bound at all. With the number of
     rows open, Lean cannot say how far an engine's sum is from the
-    reference's. A claim that reads only the sign of the total still goes
+    portable profile's. A claim that reads only the sign of the total still goes
     through, since adding values of one sign keeps the sign in every
     order. A tolerance you state has nothing to meet it with. The route
     refuses it and names the exits, a row cap or `floats="plan"`:
@@ -1702,7 +1711,7 @@ def _(mo):
     With `sv.max_rows(1_000_000)` in `requires`, the sum has a bound
     (`abs=0.0067, rel=2.2e-10`). A claim about the value of the total, such
     as `total <= 6e7`, is now refused with the exit `sv.approx`, as the
-    average above was. The reference's total may sit at the limit where an
+    average above was. The portable profile's total may sit at the limit where an
     engine's lands a hair beyond it.
     """)
     return
@@ -1717,9 +1726,10 @@ def _(mo):
     intervals are durations. Comparisons with literals, `ts + interval`,
     `ts1 - ts0` and joins on time are tracked like integers. The calendar
     functions are computed exactly on the Gregorian calendar
-    ([`Time.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/core/Sverify/Core/Time.lean)).
-    Lean proves they grow with the timestamp, so a range of timestamps
-    gives a range of years and of truncated months. Pick a time window and
+    ([`Time.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/core/Sverify/Core/Time.lean)).
+    Lean proves that `year` and the truncations grow with the timestamp,
+    so a range of timestamps gives a range of years and of truncated
+    months. Pick a time window and
     see what Lean derives:
     """)
     return
@@ -1761,10 +1771,12 @@ def _(mo):
     Within one calendar year, `year` is that exact integer. Truncations
     stay inside the window's range, rounded down. `hour` is in `[0, 23]`, a
     proved range that doesn't grow with the timestamp. Without the filter,
-    truncating to a month may fail near the ends of the timestamp range.
-    The plan then needs `ts` between 1678 and 2262, the range of nanosecond
-    timestamps. Sverify works out that bound and asks you to declare it
-    (chapter 4 shows how inferred bounds work):
+    truncating the column to a month still proves with no bound, since the
+    column's type holds `ts` to the years 0001 to 9999. A computed
+    timestamp such as `ts + 1 day` can leave that range, and truncating it
+    may fail near the end; sverify then asks you to declare a bound
+    (chapter 4 shows how inferred bounds work). Truncating the column as
+    read:
     """)
     return
 

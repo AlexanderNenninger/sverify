@@ -3,8 +3,8 @@
 # dependencies = [
 #     "dbt-duckdb",
 #     "marimo",
-#     "sverify[duckdb]==0.11.0",
-#     "sverify-dbt==0.11.0",
+#     "sverify[duckdb]==0.12.0",
+#     "sverify-dbt==0.12.0",
 # ]
 # ///
 
@@ -261,9 +261,9 @@ def _(mo):
     what sverify-dbt couldn't prove and why. You can fix a model until it
     holds, and let `dbt build` skip the tests that can't fail. That is the
     end of the tour. [What sverify-dbt
-    reads](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/dbt-reference.md)
+    reads](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/dbt-reference.md)
     lists the tests it reads. The
-    [guide](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/tasks.md)
+    [guide](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/tasks.md)
     covers every feature in more detail.
     """)
     return

@@ -3,7 +3,7 @@
 # dependencies = [
 #     "ibis-framework==12.0.0",
 #     "marimo",
-#     "sverify[duckdb]==0.11.0",
+#     "sverify[duckdb]==0.12.0",
 # ]
 # ///
 
@@ -45,7 +45,7 @@ def _(mo):
     Ibis table, with a decorator that states the contract. This chapter
     covers the contract itself, keys, relations between columns, runtime
     errors, windows and composing contracts.
-    [How it works](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/how-it-works.md)
+    [How it works](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/how-it-works.md)
     describes the proofs.
 
     ## A first contract
@@ -109,7 +109,7 @@ def _(mo):
     * The first table of the report holds the verdicts. The second holds
       everything Lean established about each output column, asked for or not.
     * `amount < 1_000_000_000` is there for `amount * 2`. Doubling the
-      largest 64-bit integer overflows, and the reference raises, so the
+      largest 64-bit integer overflows, and the portable semantics raises, so the
       plan needs an upper bound on `amount`. Without one, Sverify works out
       the weakest bound, `amount < 2**62`. It reports the plan as not proved
       until you declare a bound. Like every precondition, the bound is
@@ -636,7 +636,7 @@ def _(mo):
     The sum keeps the scale of two, and its width grows to hold it. The proof
     behind the kinds is `Rel.kinds_sound`: a well-kinded plan evaluates to
     values of the kinds it states
-    ([proofs.md](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/proofs.md)).
+    ([proofs.md](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/proofs.md)).
 
     ## Runtime errors
 
@@ -644,9 +644,9 @@ def _(mo):
     crashes on a row nobody expected, and it pages you. A pipeline that
     quietly writes a wrong number is worse, because nobody gets paged.
 
-    Some operations can fail. The reference raises on each of these, and
+    Some operations can fail. The portable semantics raises on each of these, and
     the report lists every one a plan may hit
-    ([Runtime errors](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/how-to-guards.md#runtime-errors)).
+    ([Runtime errors](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/how-to-guards.md#runtime-errors)).
 
     * Integer `/` or `%` by zero, and `-9223372036854775808 / -1`, which
       does not fit in 64 bits.
@@ -655,7 +655,7 @@ def _(mo):
     * A regular expression that does not compile.
     * Truncating a timestamp near the ends of its range to a month or year.
     * `+`, `-`, `*` leaving the declared width (64 bits for `BIGINT`). The
-      reference raises, and so do the DuckDB and Polars translations.
+      portable semantics raises, and so do the DuckDB and Polars translations.
     * An integer `SUM` leaving 64 bits. Sverify rules it out where the plan
       bounds a group's rows (a `FETCH` count) and `requires` bounds the
       column. Elsewhere it assumes each sum fits, and the job checks it on
@@ -738,18 +738,17 @@ def _(mo):
     * A filter below a projection guards too, because the projection only
       sees rows that passed. `n != 0` leaves `MIN / -1` open, and `n > 0`
       closes it.
-    * `n != 0` inside the same `AND` is no guard: DuckDB and Polars evaluate both operands,
-      so `qty % n` runs on the `n = 0` row
-      ([eager AND and OR](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/how-to-guards.md#guards)). The report flags the error inside the
-      `AND` and suggests guarding the operation itself with the `CASE` above.
-    * An earlier filter is no guard either. An optimizer may merge the two
+    * `n != 0` before `qty % n` in the same `AND` guards it: sverify reads
+      `p AND q` so that `q` runs only where `p` is not FALSE
+      ([guards](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/how-to-guards.md#guards)).
+    * An earlier filter is no guard. An optimizer may merge the two
       filters into one `AND`. Lean models that (`Rel.loose`) and reports
       the error.
     * `round(amount)` becomes a cast to `BIGINT`, which fails on `1e30` and
       NaN. Bounding `amount` first makes it safe, because `ROUND` is exact
       and monotone in the model (`FloatCode.round_mono`).
     * `qty + 1` may fail on `MAX`, where the result does not fit in 64 bits
-      and the reference raises. A precondition such as `qty < 1000` rules it
+      and the portable semantics raises. A precondition such as `qty < 1000` rules it
       out.
 
     A contracted transformation has to be proved free of runtime errors.
@@ -800,7 +799,9 @@ def _(mo):
     mo.md(r"""
     `Report.errors` lists the issues a proof has to rule out. `Report.verdict`
     is `proved` when every postcondition is proved and the report's
-    `errors`, `needs`, `floats_unmet` and `assumed` are all empty. It is
+    `errors`, `needs`, `floats_unmet` and `assumed` are all empty. Under
+    `semantics="substrait"` the portable profile's proof must also carry
+    over. It is
     `proved_with_checks` when the proof also rests on the issues in
     `Report.assumed`, which a run checks on the data first.
 
@@ -1056,7 +1057,7 @@ def _(mo):
     Each sample keeps its row because the ranking is per accelerometer row,
     numbered first. Framed window aggregates
     (`AVG(v) OVER (ROWS 5 PRECEDING)`), `RANK` and running sums verify too
-    ([Ibis coverage](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/coverage.md)).
+    ([Ibis coverage](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/coverage.md)).
 
     ## Composing contracts
 
@@ -1110,7 +1111,10 @@ def _(mo):
 
     > `{P} g {Q}` and `{Q} f {S}` give `{P} f ∘ g {S}`
 
-    is theorem `Triple.compose` in `analysis/Sverify/Analysis/Compose.lean`.
+    is theorem `Triple.compose` in `analysis/Sverify/Analysis/Compose.lean`,
+    over one evaluation of each step. `verified_after_allowed` states the
+    rule over every result the reference allows, for a link the checker
+    decides; sverify doesn't ask the checker for that link yet (#4641).
 
     ### When the link breaks
 
@@ -1217,7 +1221,7 @@ def _(paid, sv):
 def _(mo):
     mo.md(r"""
     The class `exact` says a consumer that follows Substrait's spec gives
-    the reference's rows. Where the spec leaves open a choice that the proof
+    the portable profile's rows. Where the spec leaves open a choice that the proof
     needs, the export says so and refuses. Substrait doesn't say how
     `upper` treats non-ASCII text (ST-10 on the
     [upstream ledger](https://alexandernenninger.github.io/sverify/ledgers/spec-gaps.html)).

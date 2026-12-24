@@ -4,8 +4,8 @@
 #     "deltalake",
 #     "ibis-framework[duckdb]==12.0.0",
 #     "marimo",
-#     "pyarrow==26.0.1",
-#     "sverify[duckdb,polars,delta,spark]==0.11.0",
+#     "pyarrow==27.0.0",
+#     "sverify[duckdb,polars,delta,spark]==0.12.0",
 # ]
 # ///
 
@@ -42,11 +42,12 @@ def _(mo):
     the same amount at the same merchant twice within five minutes, and
     refund them first.
 
-    The rule comes from the [query catalogue](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/catalogue/INDEX.md)
+    The rule comes from the [query catalogue](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/catalogue/INDEX.md)
     (`fin-duplicate-payments`). Stream processors write it as an interval
     join. Here it is a self-join on a Delta Lake table of card transactions.
-    The refund queue relies on what you hand it: no pair twice, no charge
-    matched with itself, and nothing left over when a charge is reversed.
+    The refund queue relies on what you hand it: no charge matched with
+    itself, each pair in time order, and nothing left over when a charge is
+    reversed.
 
     You go through the whole job:
 
@@ -55,7 +56,7 @@ def _(mo):
        the input and what the refund queue may rely on;
     3. have the checker prove the contract before any data runs;
     4. run the checked plan on DuckDB and Polars, and see the SQL a
-       warehouse would run ([the engines](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/stability.md#engines) says what each
+       warehouse would run ([the engines](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/stability.md#engines) says what each
        engine runs and which SQL sverify writes);
     5. keep the result up to date from the change feed as new transactions
        arrive and old ones are reversed, and compare it with the usual
@@ -157,15 +158,19 @@ def _(mo):
     ## 2. The rule and its contract
 
     Write the rule in plain Ibis, and state its contract in a decorator.
+    The rule pairs a charge with any later one on the same card, merchant
+    and amount within five minutes, whichever of the two ids is smaller.
+    Of two charges with the same timestamp, the smaller id comes first, so
+    each pair appears once.
     The checker proves the contract before any data runs. The contract
     writes down what everyone involved counts on:
 
     * `requires` is what the job assumes about its input. Transaction ids
       are unique and amounts are not negative.
     * `ensures` is what the refund queue relies on. There is one row per
-      pair, and the first transaction comes before its duplicate. Every row
-      has a merchant and a non-negative amount, and the duplicate is no
-      earlier than the first.
+      pair of transactions, and no charge is its own duplicate.
+      Every row has a merchant and a non-negative amount, and the duplicate
+      is no earlier than the first.
 
     The checks in `ensures` are the ones you would write as dbt tests and
     run on yesterday's data (`unique`, `not_null`, `accepted_range`, an
@@ -186,8 +191,9 @@ def _(ibis, sv):
             (a.card_id == b.card_id)
             & (a.merchant == b.merchant)
             & (a.amount_cents == b.amount_cents)
-            & (a.txn_id < b.txn_id)
+            & (a.txn_id != b.txn_id)
             & (b.ts >= a.ts)
+            & ((b.ts > a.ts) | (a.txn_id < b.txn_id))
             & (b.ts <= a.ts + ibis.interval(minutes=5)),
         ).select(
             first_txn=a.txn_id,
@@ -207,7 +213,7 @@ def _(ibis, sv):
     }
     ENSURES = [
         sv.unique("first_txn", "duplicate_txn"),
-        _.first_txn < _.duplicate_txn,
+        _.first_txn != _.duplicate_txn,
         _.merchant.notnull(),
         _.amount_cents >= 0,
         _.first_ts <= _.duplicate_ts,
@@ -277,10 +283,9 @@ def _(dups, first_refresh):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    The amount bound comes from the table's Delta CHECK constraint. The
-    timestamp bound comes from the file statistics, the maximum `ts` of
-    each file. The key is checked on the data, since Delta doesn't enforce
-    keys. A later batch checks only the files it added.
+    The amount bound comes from the table's Delta CHECK constraint. The key
+    is checked on the data, since Delta doesn't enforce keys. A later batch
+    checks only the files it added.
 
     The node holds the one double charge in the data. The near miss and
     card 12's pair without a merchant are left out:
@@ -300,8 +305,8 @@ def _(mo):
     ### Break the rule
 
     A common bug in a self-join is a row matching itself, which refunds
-    every payment as its own duplicate. Loosen `a.txn_id < b.txn_id` to `<=`,
-    or drop it, and the checker re-checks the contract:
+    every payment as its own duplicate. Drop the two conditions on
+    `txn_id`, and the checker re-checks the contract:
     """)
     return
 
@@ -309,8 +314,8 @@ def _(mo):
 @app.cell(hide_code=True)
 def _(mo):
     order = mo.ui.radio(
-        {"a.txn_id < b.txn_id": "<", "a.txn_id <= b.txn_id": "<=", "no condition": "none"},
-        value="a.txn_id < b.txn_id",
+        {"compare the ids": "ids", "no condition": "none"},
+        value="compare the ids",
         label="pair condition",
         inline=True,
     )
@@ -332,8 +337,7 @@ def _(ENSURES, REQUIRES, ibis, mo, order, sv):
     )
     _a, _b = _t, _t.view()
     _pair = {
-        "<": _a.txn_id < _b.txn_id,
-        "<=": _a.txn_id <= _b.txn_id,
+        "ids": (_a.txn_id != _b.txn_id) & ((_b.ts > _a.ts) | (_a.txn_id < _b.txn_id)),
         "none": ibis.literal(True),
     }[order.value]
     _expr = _a.join(
@@ -360,11 +364,10 @@ def _(ENSURES, REQUIRES, ibis, mo, order, sv):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    With `<=`, every transaction is its own duplicate, and
-    `first_txn < duplicate_txn` is refused because it is false. With no
-    condition at all, each pair also appears in both orders, and each double
-    charge would be refunded twice. The checker catches both without running
-    anything and without test data that contains the bad case.
+    Without them, every transaction is its own duplicate, and
+    `first_txn != duplicate_txn` is refused because it is false. The checker
+    catches this without running anything and without test data that
+    contains the bad case.
 
     A postcondition can also fail because a fact about the input is
     missing. Without `_.amount_cents >= 0` in the requires, nothing says an
@@ -571,14 +574,14 @@ def _(mo):
     production. The node's plan is the one Lean checked. Sverify runs that
     plan on each engine through the engine's own translation. The
     translation keeps Lean's semantics or refuses the plan: NULL keys never
-    match, integers don't wrap around, and ties stay open as the reference
+    match, integers don't wrap around, and ties stay open as the portable semantics
     leaves them.
 
-    Lean's reference profile is the reference, one of the
-    [profiles that refine the core](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/core-semantics.md#terminology).
-    [The engines](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/stability.md#engines) lists which engines run plans, each with a profile
+    Lean's portable profile is the portable semantics, one of the
+    [profiles that refine the core](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/core-semantics.md#terminology).
+    [The engines](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/stability.md#engines) lists which engines run plans, each with a profile
     of its own. With `route="auto"`, `refresh` also says how the proof reaches
-    the engine ([the guide](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/how-to-engines-and-sql.md#routes-classes-and-profiles)).
+    the engine ([the guide](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/how-to-engines-and-sql.md#routes-classes-and-profiles)).
     A node refreshed with `engine=` has the same rows on each:
     """)
     return
@@ -601,16 +604,22 @@ def _(mo):
     mo.md(r"""
     For a warehouse, sverify writes the plan as SQL. The SQL is long because
     it spells out every choice an engine would otherwise make. The Spark
-    SQL is what `engine="spark"` runs. The Snowflake SQL runs in your
-    account, from the written SQL
-    ([the engines](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/stability.md#engines)):
+    SQL is what `engine="spark"` runs. The Snowflake SQL, with
+    `sverify[snowflake]` installed, runs in your account, from the written SQL
+    ([the engines](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/stability.md#engines)):
     """)
     return
 
 
 @app.cell(hide_code=True)
 def _(mo):
-    dialect = mo.ui.radio(["snowflake", "spark", "duckdb"], value="snowflake", inline=True)
+    import importlib.util
+
+    # Snowflake's writer comes with `sverify[snowflake]`.
+    _dialects = ["spark", "duckdb"]
+    if importlib.util.find_spec("sverify_snowflake"):
+        _dialects.insert(0, "snowflake")
+    dialect = mo.ui.radio(_dialects, value=_dialects[0], inline=True)
     dialect
     return (dialect,)
 
@@ -628,9 +637,9 @@ def _(mo):
 
     You now have a refund queue you can rely on. The checker proved its
     guarantees before a single row ran. It would have caught a self-join
-    bug at definition time. The preconditions came from Delta's constraints
-    and file statistics where Delta has them, and from the data where it
-    doesn't. The same plan gives the same rows on DuckDB and Polars. The
+    bug at definition time. The preconditions came from Delta's schema and
+    constraints where those state them, and from the data where they
+    don't. The same plan gives the same rows on DuckDB and Polars. The
     result stays right as charges arrive and get reversed, where the
     watermark job got two rows wrong. The next job builds on the stored
     table without checking again.

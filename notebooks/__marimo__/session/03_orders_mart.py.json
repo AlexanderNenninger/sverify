@@ -2,7 +2,7 @@
   "version": "1",
   "metadata": {
     "marimo_version": "0.26.1",
-    "script_metadata_hash": "46ab2fe44f897236ca2771c2e0826ab9"
+    "script_metadata_hash": "cbaefe7ada511bcaf7c60ec7050ee992"
   },
   "cells": [
     {
@@ -33,12 +33,12 @@
     },
     {
       "id": "vblA",
-      "code_hash": "a47ecda4a74e5c084b0e1e75efd8c1c5",
+      "code_hash": "18b71427f2d8d47084a19b00698ffaac",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h1 id=\"3-an-orders-mart-dbt-tests-proved\">3. An orders mart: dbt tests, proved</h1>\n<span class=\"paragraph\">Say you own the dashboard the sales team opens every morning:\nrevenue per city and day. The regional managers' bonuses depend on it,\nso when a number is off, you hear about it before lunch.</span>\n<span class=\"paragraph\">It's a mart model of the kind most analytics teams have, with one\nsubtlety: the city is the customer's city when the order was placed.\nCustomers move, so the city comes from a type-2 slowly changing\ndimension (dbt snapshots build these). The join is a point-in-time\njoin (<code>dbt-scd2-point-in-time</code> in the\n<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/catalogue/INDEX.md\" rel=\"noopener noreferrer\" target=\"_blank\">query catalogue</a>).</span>\n<span class=\"paragraph\">In dbt this model would come with tests: <code>not_null(city)</code>,\n<code>unique(city, day)</code>, <code>revenue &gt;= 0</code>. They run after the model is built,\non the data that happens to be there. Here they are the model's\ncontract, proved for every possible input before it runs. One of them\nfails for a reason the test data doesn't show. You'd rather see that\nfailure here than in a regional manager's inbox.</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h1 id=\"3-an-orders-mart-dbt-tests-proved\">3. An orders mart: dbt tests, proved</h1>\n<span class=\"paragraph\">Say you own the dashboard the sales team opens every morning:\nrevenue per city and day. The regional managers' bonuses depend on it,\nso when a number is off, you hear about it before lunch.</span>\n<span class=\"paragraph\">It's a mart model of the kind most analytics teams have, with one\nsubtlety: the city is the customer's city when the order was placed.\nCustomers move, so the city comes from a type-2 slowly changing\ndimension (dbt snapshots build these). The join is a point-in-time\njoin (<code>dbt-scd2-point-in-time</code> in the\n<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/catalogue/INDEX.md\" rel=\"noopener noreferrer\" target=\"_blank\">query catalogue</a>).</span>\n<span class=\"paragraph\">In dbt this model would come with tests: <code>not_null(city)</code>,\n<code>unique(city, day)</code>, <code>revenue &gt;= 0</code>. They run after the model is built,\non the data that happens to be there. Here they are the model's\ncontract, proved for every possible input before it runs. One of them\nfails for a reason the test data doesn't show. You'd rather see that\nfailure here than in a regional manager's inbox.</span></span>"
           }
         }
       ],
@@ -85,12 +85,12 @@
     },
     {
       "id": "Xref",
-      "code_hash": "09352e679fd34ef5f86b45701904e219",
+      "code_hash": "042f48c92eff65fe36345b41d5bde518",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h2 id=\"2-the-model-and-its-tests-as-a-contract\">2. The model, and its tests as a contract</h2>\n<span class=\"paragraph\">The join takes the history row whose range contains the order time.\nThe ranges are half-open, so an order at the instant of a move gets the\nnew city. The current row's NULL <code>valid_to</code> means \"still valid\". The\ncatalogue lists both as pitfalls of this query.</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h2 id=\"2-the-model-and-its-tests-as-a-contract\">2. The model, and its tests as a contract</h2>\n<span class=\"paragraph\">The join takes the history row whose range contains the order time.\nThe ranges are half-open, so an order at the instant of a move gets the\nnew city. The current row's NULL <code>valid_to</code> means \"still valid\". The\ncatalogue lists both as pitfalls of this query.</span>\n<span class=\"paragraph\">The query doesn't require a customer's ranges to be disjoint. If two\nranges of one customer overlap, an order inside both matches both rows\nand counts in two cities. The tests below still prove, since they don't\ndepend on it.</span></span>"
           }
         }
       ],
@@ -150,12 +150,12 @@
     },
     {
       "id": "emfo",
-      "code_hash": "f2f7e54b03a350b3274781aec6bb7763",
+      "code_hash": "1eb9f8104eb7f711403ce0752e125055",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\"><code>not_null(city)</code> is refused, although <code>city</code> is NOT NULL in the\ndimension and every order in the sample data has a city. The checker\nknows what the data doesn't show. Some orders match nothing in the left\njoin, and their city is NULL:</span>\n<ul>\n<li>an order whose customer has no history row yet (a new customer whose\n  snapshot hasn't run);</li>\n<li>an order placed before the customer's first <code>valid_from</code>.</li>\n</ul>\n<span class=\"paragraph\">That is dbt's <code>relationships</code> test failing in production after passing\nin CI.</span>\n<span class=\"paragraph\">The other tests are proved:</span>\n<ul>\n<li>The grouping columns are a key of an aggregate's output.</li>\n<li><code>revenue_cents &gt;= 0</code> follows from the precondition on amounts (and the\n  <code>fill_null</code> for an empty sum).</li>\n<li><code>day</code> is never NULL because <code>order_ts</code> isn't.</li>\n</ul>\n<span class=\"paragraph\">The report assumes that each city's daily <code>SUM</code> fits 64 bits, since no\ncontract can bound how many orders a group holds. The job checks the\nsums while it runs. The hint names the bound and the row cap\n(<code>sv.max_rows</code>) that would prove it instead.</span>\n<span class=\"paragraph\">Someone has to decide what such an order counts as. The dashboard's\nreaders would rather see an <code>unknown</code> row than revenue that vanished,\nso say so in the model:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\"><code>not_null(city)</code> is refused, although <code>city</code> is NOT NULL in the\ndimension and every order in the sample data has a city. The checker\nknows what the data doesn't show. Some orders match nothing in the left\njoin, and their city is NULL:</span>\n<ul>\n<li>an order whose customer has no history row yet (a new customer whose\n  snapshot hasn't run);</li>\n<li>an order placed before the customer's first <code>valid_from</code>.</li>\n</ul>\n<span class=\"paragraph\">That is dbt's <code>relationships</code> test failing in production after passing\nin CI.</span>\n<span class=\"paragraph\">The other tests are proved:</span>\n<ul>\n<li>The grouping columns are a key of an aggregate's output.</li>\n<li><code>revenue_cents &gt;= 0</code> follows from the precondition on amounts (and the\n  <code>fill_null</code> for an empty sum).</li>\n<li><code>day</code> is never NULL because <code>order_ts</code> isn't.</li>\n</ul>\n<span class=\"paragraph\">The report assumes that each city's daily <code>SUM</code> fits 64 bits, since the\ncontract doesn't bound how many orders a group holds. The job checks the\nsums while it runs. The hint names the bound and the row cap\n(<code>sv.max_rows</code>) that would prove it instead.</span>\n<span class=\"paragraph\">Someone has to decide what such an order counts as. The dashboard's\nreaders would rather see an <code>unknown</code> row than revenue that vanished,\nso say so in the model:</span></span>"
           }
         }
       ],
@@ -222,7 +222,7 @@
     },
     {
       "id": "ROlb",
-      "code_hash": "84782b8337c38adcf112690cf71a4c59",
+      "code_hash": "e0d293ab0ce7e72407c9873fd8d7ff7d",
       "outputs": [
         {
           "type": "data",
@@ -314,12 +314,12 @@
     },
     {
       "id": "ecfG",
-      "code_hash": "dfd667fc85b3d108f9f79f0d602e33fe",
+      "code_hash": "fa2fa43a5a1e80b506c145b876d3c170",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">Each engine's <code>/</code> on integers does something else:</span>\n<ul>\n<li>DuckDB's gives a double.</li>\n<li>SQLite's (and PostgreSQL's) truncates.</li>\n<li>Snowflake's gives a NUMBER with extra decimals.</li>\n<li>Spark's gives a double.</li>\n</ul>\n<span class=\"paragraph\">A model moved from DuckDB in development to Snowflake in production\nchanges its numbers without an error. Whoever reconciles the dashboard\nwith finance notices first. Sverify's translations write out what the\nplan means (integer division truncates on every engine). So the checked\nplan gives the same rows on each engine, whichever <code>engine=</code> the node is\nrefreshed with. Lean's model is the reference, and\n<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/stability.md#engines\" rel=\"noopener noreferrer\" target=\"_blank\">the engines</a> lists what each engine runs:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">Each engine's <code>/</code> on integers does something else:</span>\n<ul>\n<li>DuckDB's gives a double.</li>\n<li>SQLite's (and PostgreSQL's) truncates.</li>\n<li>Snowflake's gives a NUMBER with extra decimals.</li>\n<li>Spark's gives a double.</li>\n</ul>\n<span class=\"paragraph\">A model moved from DuckDB in development to Snowflake in production\nchanges its numbers without an error. Whoever reconciles the dashboard\nwith finance notices first. Sverify's translations write out what the\nplan means (here the SQL's <code>/</code> is DuckDB's, which divides as doubles, on\nevery engine). So the checked\nplan gives the same rows on each engine, whichever <code>engine=</code> the node is\nrefreshed with. Lean's model is the portable semantics, and\n<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/stability.md#engines\" rel=\"noopener noreferrer\" target=\"_blank\">the engines</a> lists what each engine runs:</span></span>"
           }
         }
       ],
@@ -327,12 +327,12 @@
     },
     {
       "id": "Pvdt",
-      "code_hash": "4a2ce7cbd98dc00a42602e7a392ecf54",
+      "code_hash": "92bc4f80c247db83cbe743a3be807710",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "application/json": "{\"engines that agree\": [\"duckdb\", \"polars\"], \"Snowflake SQL\": \"1315 characters\", \"Spark SQL\": \"1562 characters\"}"
+            "application/json": "{\"engines that agree\": [\"duckdb\", \"polars\"], \"Spark SQL\": \"1562 characters\"}"
           }
         }
       ],
@@ -373,7 +373,7 @@
         {
           "type": "stream",
           "name": "stdout",
-          "text": "daily_city_revenue:\n  computed\n  requires orders: unique(order_id) (checked on data)\n  requires orders: (_.amount_cents >= 0) (Delta constraint, trusted)\n  requires orders: (_.order_ts >= datetime(2000, 1, 1)) (file stats @v1, trusted)\n  route on duckdb: exact; evidence tested at 2.0.0 (facts duckdb-null-keys, duckdb-R6; #1985)\n  wrote daily_city_revenue from orders@v1, history@v0: created v2, 4 row(s) written, 0 deleted\n",
+          "text": "daily_city_revenue:\n  computed\n  requires orders: unique(order_id) (checked on data)\n  requires orders: (_.amount_cents >= 0) (Delta constraint, trusted)\n  requires orders: (_.order_ts >= datetime(2000, 1, 1)) (file stats @v1, trusted)\n  route on duckdb: exact; evidence tested at 2.0.0 (facts duckdb-R6; #1985)\n  wrote daily_city_revenue from orders@v1, history@v0: created v2, 4 row(s) written, 0 deleted\n",
           "mimetype": "text/plain"
         }
       ]
@@ -393,7 +393,7 @@
         {
           "type": "stream",
           "name": "stdout",
-          "text": "daily_city_revenue:\n  route on duckdb: exact; evidence tested at 2.0.0 (facts duckdb-null-keys, duckdb-R6; #1985)\n  orders@v1\u2192v2: 1 insert(s), 0 delete(s); \u0394 trusted as coming from Delta CDF v1\u2192v2; orders read as its v2 files; deletes valid by the change log of orders, v1\u2192v2\n  history@v0\u2192v2: 2 insert(s), 1 delete(s); \u0394 trusted as coming from Delta CDF v0\u2192v2; history read as its v2 files; deletes valid by the change log of history, v0\u2192v2\n  requires orders: (_.amount_cents >= 0) (Delta constraint, trusted)\n  requires orders: (_.order_ts >= datetime(2000, 1, 1)) (file stats @v2 (new files), trusted)\n  requires orders: unique(order_id) (checked on data)\n  view daily_city_revenue: orders@v2, history@v2\n  view daily_city_revenue: recomputed and diffed (the aggregate's input has no delta rules (not incrementally maintainable: no delta rule for left join over orders, history); no touched groups: the aggregate's input has no delta rules (not incrementally maintainable: no delta rule for left join over orders, history))\n  wrote daily_city_revenue from orders@v2, history@v2: merge v3, 3 row(s) written, 1 deleted\n",
+          "text": "daily_city_revenue:\n  route on duckdb: exact; evidence tested at 2.0.0 (facts duckdb-R6; #1985)\n  orders@v1\u2192v2: 1 insert(s), 0 delete(s); \u0394 trusted as coming from Delta CDF v1\u2192v2; orders read as its v2 files; deletes valid by the change log of orders, v1\u2192v2\n  history@v0\u2192v2: 2 insert(s), 1 delete(s); \u0394 trusted as coming from Delta CDF v0\u2192v2; history read as its v2 files; deletes valid by the change log of history, v0\u2192v2\n  requires orders: (_.amount_cents >= 0) (Delta constraint, trusted)\n  requires orders: (_.order_ts >= datetime(2000, 1, 1)) (file stats @v2 (new files), trusted)\n  requires orders: unique(order_id) (checked on data)\n  view daily_city_revenue: orders@v2, history@v2\n  view daily_city_revenue: recomputed and diffed (the aggregate's input has no delta rules (not incrementally maintainable: no delta rule for left join over orders, history); no touched groups: the aggregate's input has no delta rules (not incrementally maintainable: no delta rule for left join over orders, history))\n  view daily_city_revenue: every input row checked: SUM of amount_cents fits 64 bits in every group (checked at run time: the job raises if it does not; on_inferred=\"off\" makes it an error), assumed where the maintained plan may not compute it\n  wrote daily_city_revenue from orders@v2, history@v2: merge v3, 3 row(s) written, 1 deleted\n",
           "mimetype": "text/plain"
         }
       ]

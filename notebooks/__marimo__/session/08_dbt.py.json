@@ -2,7 +2,7 @@
   "version": "1",
   "metadata": {
     "marimo_version": "0.26.1",
-    "script_metadata_hash": "256a75956da81e9bb460816ccab560c6"
+    "script_metadata_hash": "b7489f0b8ae6f60b2c8bc1a1576ba863"
   },
   "cells": [
     {
@@ -184,19 +184,19 @@
         {
           "type": "stream",
           "name": "stdout",
-          "text": "chain (models/chain.sql)\n  refused: sverify cannot read WITH RECURSIVE yet (#320)\n\nstale_orders (models/stale_orders.sql)\n  refused: it reads raw_orders, which is no ref or source of the model (a hard-coded table name, or one a macro wrote); read it with {{ ref() }} or {{ source() }}\n\n2 model(s), 2 refused; 0 test(s): 0 proved, 0 not proved, 0 not checked\n",
+          "text": "chain (models/chain.sql)\n  refused: sverify cannot check it: WITH RECURSIVE is not supported yet (#320)\n\nstale_orders (models/stale_orders.sql)\n  refused: it reads raw_orders, which is no ref or source of the model (a hard-coded table name, or one a macro wrote); read it with {{ ref() }} or {{ source() }}\n\n2 model(s), 2 refused; 0 test(s): 0 proved, 0 not proved, 0 not checked\n",
           "mimetype": "text/plain"
         }
       ]
     },
     {
       "id": "Hstk",
-      "code_hash": "771a60caa58ced99e48df42f75deee2a",
+      "code_hash": "df0bf7d111e5f9b41c2942a89de23d0e",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">The first refusal names its exit: read the table with <code>{{ ref() }}</code> or\n<code>{{ source() }}</code>, so that sverify-dbt knows which tests describe the\ntable. The second names the construct, <code>WITH RECURSIVE</code>, and the issue\nthat tracks it. A refused model proves nothing, so <code>dbt build</code> still\nruns every test on it. The project's other models are checked as before.</span>\n<span class=\"paragraph\">You can now prove a dbt project's tests before its models run, and read\nwhat sverify-dbt couldn't prove and why. You can fix a model until it\nholds, and let <code>dbt build</code> skip the tests that can't fail. That is the\nend of the tour. <a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/dbt-reference.md\" rel=\"noopener noreferrer\" target=\"_blank\">What sverify-dbt\nreads</a>\nlists the tests it reads. The\n<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/tasks.md\" rel=\"noopener noreferrer\" target=\"_blank\">guide</a>\ncovers every feature in more detail.</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">The first refusal names its exit: read the table with <code>{{ ref() }}</code> or\n<code>{{ source() }}</code>, so that sverify-dbt knows which tests describe the\ntable. The second names the construct, <code>WITH RECURSIVE</code>, and the issue\nthat tracks it. A refused model proves nothing, so <code>dbt build</code> still\nruns every test on it. The project's other models are checked as before.</span>\n<span class=\"paragraph\">You can now prove a dbt project's tests before its models run, and read\nwhat sverify-dbt couldn't prove and why. You can fix a model until it\nholds, and let <code>dbt build</code> skip the tests that can't fail. That is the\nend of the tour. <a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/dbt-reference.md\" rel=\"noopener noreferrer\" target=\"_blank\">What sverify-dbt\nreads</a>\nlists the tests it reads. The\n<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/tasks.md\" rel=\"noopener noreferrer\" target=\"_blank\">guide</a>\ncovers every feature in more detail.</span></span>"
           }
         }
       ],

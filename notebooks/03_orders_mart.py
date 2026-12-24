@@ -5,8 +5,8 @@
 #     "duckdb",
 #     "ibis-framework==12.0.0",
 #     "marimo",
-#     "pyarrow==26.0.1",
-#     "sverify[duckdb,polars,delta,spark]==0.11.0",
+#     "pyarrow==27.0.0",
+#     "sverify[duckdb,polars,delta,spark]==0.12.0",
 # ]
 # ///
 
@@ -46,7 +46,7 @@ def _(mo):
     Customers move, so the city comes from a type-2 slowly changing
     dimension (dbt snapshots build these). The join is a point-in-time
     join (`dbt-scd2-point-in-time` in the
-    [query catalogue](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/catalogue/INDEX.md)).
+    [query catalogue](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/catalogue/INDEX.md)).
 
     In dbt this model would come with tests: `not_null(city)`,
     `unique(city, day)`, `revenue >= 0`. They run after the model is built,
@@ -167,6 +167,11 @@ def _(mo):
     The ranges are half-open, so an order at the instant of a move gets the
     new city. The current row's NULL `valid_to` means "still valid". The
     catalogue lists both as pitfalls of this query.
+
+    The query doesn't require a customer's ranges to be disjoint. If two
+    ranges of one customer overlap, an order inside both matches both rows
+    and counts in two cities. The tests below still prove, since they don't
+    depend on it.
     """)
     return
 
@@ -255,8 +260,8 @@ def _(mo):
       `fill_null` for an empty sum).
     * `day` is never NULL because `order_ts` isn't.
 
-    The report assumes that each city's daily `SUM` fits 64 bits, since no
-    contract can bound how many orders a group holds. The job checks the
+    The report assumes that each city's daily `SUM` fits 64 bits, since the
+    contract doesn't bound how many orders a group holds. The job checks the
     sums while it runs. The hint names the bound and the row cap
     (`sv.max_rows`) that would prove it instead.
 
@@ -331,7 +336,7 @@ def _(ENSURES, MODEL_SQL, REQUIRES, history_t, orders_t, sv):
     def daily_city_revenue_sql(orders, history):
         return sv.sql(MODEL_SQL, tables={"orders": orders, "history": history})
 
-    sql_transform = daily_city_revenue_sql.verify(orders=orders_t, history=history_t)
+    sql_transform = daily_city_revenue_sql.verify(tables={"orders": orders_t, "history": history_t})
     assert sql_transform.verdict == sv.Verdict.PROVED_WITH_CHECKS
     print(sql_transform)
     return
@@ -412,10 +417,11 @@ def _(mo):
     A model moved from DuckDB in development to Snowflake in production
     changes its numbers without an error. Whoever reconciles the dashboard
     with finance notices first. Sverify's translations write out what the
-    plan means (integer division truncates on every engine). So the checked
+    plan means (here the SQL's `/` is DuckDB's, which divides as doubles, on
+    every engine). So the checked
     plan gives the same rows on each engine, whichever `engine=` the node is
-    refreshed with. Lean's model is the reference, and
-    [the engines](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/stability.md#engines) lists what each engine runs:
+    refreshed with. Lean's model is the portable semantics, and
+    [the engines](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/stability.md#engines) lists what each engine runs:
     """)
     return
 
@@ -428,11 +434,16 @@ def _(ENGINES, daily_city_revenue, history, mart, orders):
         _node.refresh(engine=_engine)
         _results[_engine] = sorted(map(repr, _node.to_arrow().to_pylist()))
     assert len({repr(r) for r in _results.values()}) == 1
-    {
+    import importlib.util
+
+    _summary = {
         "engines that agree": list(_results),
-        "Snowflake SQL": f"{len(mart.to_sql('snowflake'))} characters",
         "Spark SQL": f"{len(mart.to_sql('spark'))} characters",
     }
+    # Snowflake's writer comes with `sverify[snowflake]`.
+    if importlib.util.find_spec("sverify_snowflake"):
+        _summary["Snowflake SQL"] = f"{len(mart.to_sql('snowflake'))} characters"
+    _summary
     return
 
 

@@ -4,8 +4,8 @@
 #     "deltalake",
 #     "ibis-framework==12.0.0",
 #     "marimo",
-#     "pyarrow==26.0.1",
-#     "sverify[duckdb,delta]==0.11.0",
+#     "pyarrow==27.0.0",
+#     "sverify[duckdb,delta]==0.12.0",
 # ]
 # ///
 
@@ -72,8 +72,9 @@ def _(mo):
 
     ## 1. Check the file before it merges
 
-    A pipeline lives in a file. The `sverify` command proves every
-    transform and node in the file without running anything. A CI job or a
+    A pipeline lives in a file. The `sverify` command imports the file, so
+    its module-level code runs, and proves each node the file builds and
+    each transform that declares its input `schemas=`. A CI job or a
     pre-commit hook can then stop a change before it merges. This file
     computes each payment's price per unit:
     """)
@@ -152,7 +153,7 @@ def _(mo):
     sverify's model, 4 for a refusal and 5 for a time budget, which
     `SVERIFY_TIMEOUT` sets. `--format github` annotates the pull request's
     lines, and `--format sarif` feeds code scanning
-    ([the command line](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/how-to-command-line.md#the-command-line)).
+    ([the command line](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/how-to-command-line.md#the-command-line)).
 
     ## 2. A test for CI
 
@@ -192,10 +193,10 @@ def _(project, sys):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    `assert_engines_agree(node, data)` runs the same rows on every installed
-    engine. `cases(node)` draws inputs that meet the preconditions, for
+    `assert_engines_agree(node, data)` runs the same rows on each local
+    engine you have installed. `cases(node)` draws inputs that meet the preconditions, for
     Hypothesis
-    ([testing with pytest](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/how-to-production.md#testing-with-pytest)).
+    ([testing with pytest](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/how-to-production.md#testing-with-pytest)).
 
     ## 3. Credentials by name
 
@@ -232,7 +233,7 @@ def _(mo):
     `node.credentials()` lists the names a node uses before it runs.
     `sverify check` warns when a sink lies outside what its credential may
     write
-    ([credentials](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/how-to-credentials.md#credentials)).
+    ([credentials](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/how-to-credentials.md#credentials)).
 
     ## 4. Tell the next team what it gets
 
@@ -387,8 +388,8 @@ def _(lake, mo, payments_at, rollup, sv, write_deltalake):
 def _(mo):
     mo.md(r"""
     Nothing was applied, so the closed hour finance reported on stays as it
-    was. The alert names the row, the watermark and the promise the row
-    broke. In the morning, whoever is on call decides whether the source or
+    was. The message names the number of late rows, the watermark and the
+    promise they broke, and `rows` on the exception holds the rows. In the morning, whoever is on call decides whether the source or
     the promise is wrong.
 
     ## What you got
@@ -402,9 +403,9 @@ def _(mo):
     The next chapter, [Engines](?file=07_engines.py), runs one proved plan
     on DuckDB, Polars and Spark and shows what an engine's refusal tells
     you. The
-    [guide](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/tasks.md)
+    [guide](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/tasks.md)
     covers every feature in more detail.
-    [How it works](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/how-it-works.md)
+    [How it works](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/how-it-works.md)
     goes under the hood: the checker, the producers and engines, and what
     is proved and what is trusted.
     """)
