@@ -4,6 +4,8 @@ The model's integers have no width, so the checker's written plan must say that
 `CAST(a AS BIGINT) + CAST(b AS BIGINT)` is wide: written as `a + b`, an engine's plan read
 it back at the columns' width, and checked the proved query against 32 bits."""
 
+import re
+
 import ibis
 import pyarrow as pa
 import pytest
@@ -89,6 +91,46 @@ def test_widened_arithmetic_is_not_checked_narrow(name, engine):
     report = sv.verify(query, tables={"t": T.schema})
     assert report.verdict in ("proved", "proved_with_checks"), report
     assert rows(report.run(con, engine)) == rows(raw.sql(query).to_arrow_table())
+
+
+def outcome(query, table, engine):
+    """The rows `query` gives over `table` on `engine`, or `"stops"`."""
+    con = sv.connect(engine)
+    con.put("t", table)
+    report = sv.verify(query, tables={"t": T.schema}, on_inferred="ignore")
+    assert report.verdict in ("proved", "proved_with_checks"), report
+    try:
+        return rows(report.run(con, engine))
+    except Exception as error:
+        if not re.search("out of range|conversion|overflow", str(error), re.I):
+            raise
+        return "stops"
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+@pytest.mark.parametrize(
+    ("expression", "fits"),
+    [
+        ("a::BIGINT + b::BIGINT", True),  # no cast around it
+        ("-(s::BIGINT)", True),
+        ("a + b", False),  # the column's own check
+        ("-s", False),
+        ("(s::BIGINT + s::BIGINT)::INTEGER", True),  # cast to more than the columns' width
+        ("(a::BIGINT + b::BIGINT)::INTEGER", False),  # cast to their width
+        ("(s + s)::INTEGER", False),  # the column's own check, under a wider cast
+        ("(s + s)::BIGINT + a", False),
+    ],
+)
+def test_both_readers_of_the_written_form_agree(expression, fits, engine):
+    """An engine's writer reads a plain select's plan itself, and the checker reads the one
+    of an aggregate first: the same arithmetic has one meaning in both."""
+    pytest.importorskip(engine)
+    for table in (T, T.slice(2)):  # the last row fits everywhere
+        plain = outcome(f"SELECT {expression} AS q FROM t", table, engine)
+        assert (plain != "stops") == (fits or len(table) == 1)
+        for measure, pick in (("min", 0), ("max", -1)):
+            want = plain if plain == "stops" else [plain[pick]]
+            assert outcome(f"SELECT {measure}({expression}) AS q FROM t", table, engine) == want
 
 
 @pytest.mark.parametrize("engine", ["duckdb", "polars"])

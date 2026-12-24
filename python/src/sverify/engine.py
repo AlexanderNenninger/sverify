@@ -612,7 +612,8 @@ def stated_plan(plan_json: str) -> str:
     (`Rel.writeSorts`: an open key's placement as the portable semantics reads it,
     `NULLS_LAST`, D8, and a clustered key sorted in its direction), which
     rewrites nothing else and has none of `--write`'s gates, so a plan a writer
-    ran before is not refused. The front ends state every placement, and the
+    ran before is not refused. It reads `plan_json` in the written form
+    (`written_plan`). The front ends state every placement, and the
     checker writes every plan it hands an engine stated, so only a plan built
     by hand takes the call. Each public path to a writer (`run_plan`,
     `run_guard_free`, `sverify.engines.plan.to_sql`, `Node.to_sql`, the
@@ -868,7 +869,9 @@ def run_plan(
     credentials: Mapping[str, Any] | None = None,
 ) -> pa.Table:
     """Run a plan in Lean's written form on `engine` (default: the
-    connection's), over the tables of `con`. `"spark"` runs it
+    connection's), over the tables of `con`. Any other plan is read as if it were in
+    that form, so narrow integer arithmetic without an output type isn't checked:
+    pass it through `written_plan` first. `"spark"` runs it
     on the local Spark session (`sverify_spark.engine.session`), and a Spark
     session as `engine` runs it there. Any other engine an installed package
     registers (`sverify.engines`, `Runner.run`) runs by its name,
