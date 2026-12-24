@@ -7,6 +7,95 @@ a deprecation, and its note appears here in the release that deprecates it
 ([Deprecations](stability.md#deprecations)). Each release's last section
 names the engine fact or upstream record behind its soundness fixes.
 
+## From 0.12.0 to 0.12.1
+
+0.12.1 fixes results and times of 0.12.0 and changes no API, so no call of
+sverify's API needs to change. A pipeline that ran on 0.12.0 may now stop with an `UnsupportedError`
+for a query that the SQL lift used to read wrongly, and a few plans read
+differently. [The changelog](CHANGELOG.md) lists the cases.
+
+### A Delta table that a refresh with 0.12.0 broke
+
+If a refresh with 0.12.0 stopped with a `DeltaError` that names `timestampNtz`, after the node's query gained a timestamp column, the table can't be opened ([#5503](https://github.com/AlexanderNenninger/sverify/issues/5503)). No data is lost, and 0.12.1 doesn't repair the table by itself: a refresh with it fails, and the error names these steps.
+
+1. Upgrade, and stop everything that writes the table.
+2. In `_delta_log`, find the file whose `metaData` names a `timestamp_ntz` column that the table didn't have. It is normally the last one. Move it away, and every later one too, if another writer has committed since. Keep it until the table is right: a good file moved by mistake can be put back before the next refresh.
+3. Refresh the node. The refresh writes the new column with the table feature it needs.
+
+If you added the table feature by hand with `add_feature`, as the issue first advised, install 0.12.1 before the next refresh: 0.12.0 forgot the node's record after that and could lose stored rows over a source that has purged rows ([#5513](https://github.com/AlexanderNenninger/sverify/issues/5513)). 0.12.1 keeps the record.
+
+Earlier versions of the table open with `DeltaTable(path, version=n)`. A table that 0.12.0 hasn't touched needs nothing: 0.12.1 writes it right. If you stay on 0.12.0, write a node that gains such a column to a new table.
+
+### On Spark, add the rule that 0.13 will require
+
+With a Spark session of your own, passed to `run` or already running in the process,
+add `InferFiltersFromConstraints` to `spark.sql.optimizer.excludedRules` now: a
+proved join can overflow on a row it drops without it ([#5151](https://github.com/AlexanderNenninger/sverify/issues/5151)).
+0.12.1 warns once, and 0.13 refuses a session without it.
+
+```python
+spark.conf.set(
+    "spark.sql.optimizer.excludedRules",
+    spark.conf.get("spark.sql.optimizer.excludedRules", "")
+    + ",org.apache.spark.sql.catalyst.optimizer.InferFiltersFromConstraints",
+)
+```
+
+sverify's own session needs nothing.
+
+### Upgrade the engine packages with sverify
+
+`sverify-duckdb`, `sverify-polars`, `sverify-spark`, `sverify-dbt` and
+`sverify-snowflake` pin the sverify of their own release, so install them at one
+version. Name each package you use:
+
+```bash
+pip install -U sverify sverify-spark
+```
+
+Upgrading sverify alone, `pip install -U sverify`, leaves an installed
+`sverify-spark` at 0.12.0. pip then prints that `sverify-spark 0.12.0 requires
+sverify==0.12.0`, and `pip check` fails. Run the command above to fix it.
+
+An engine plugin of your own, built for `PLUGIN_API` 19, needs no change.
+
+### A query that the SQL lift read wrongly is refused
+
+Run the queries of your pipelines again with 0.12.1. A query is refused, or
+read differently, in these cases:
+
+- `ROLLUP`, `CUBE` or `GROUPING SETS` that names one column in two ways, as in
+  `ROLLUP (b, t.b)`, also an expression, as in
+  `ROLLUP (coalesce(s, 'k'), coalesce("s", 'k'))`: write each column once, under
+  one name. Some of these gave the right rows
+  under 0.12.0 and are refused too.
+- A `PIVOT` or `UNPIVOT` directly on a `VALUES`: put the `VALUES` in a CTE and,
+  for an `UNPIVOT`, label the columns, `UNPIVOT (x FOR k IN (a AS 'a', b AS 'b'))`.
+- On Spark, `rank(sum(a)) OVER (…)`: write `rank()`, since Spark's `rank`
+  ignores the argument.
+- A cast to an `ENUM` written in the query: rank the text instead, as the
+  known issue of [0.12.0](CHANGELOG.md#0120-2026-12-23) says.
+- A name in a star's `EXCLUDE`, `EXCEPT`, `REPLACE` or `RENAME` that is no
+  column of the star: correct the name. `report.output` lists the columns a plan
+  gives.
+
+A grouping set with a column in parentheses, or with quotes in one place only,
+now gives the column's value where 0.12.0 gave NULL, as in
+`GROUPING SETS ((a, b), ("a"))` and `GROUPING SETS (((a), b), (a))`. Nothing is
+refused there, so a table that 0.12.0 stored from such a query holds the NULLs:
+run the plan again and compare.
+
+A table that a pipeline wrote from such a query under 0.12.0 can have wrong
+rows. Run the plan again with 0.12.1 and compare the two tables before you
+delete the old one.
+
+### Column types of a query that keeps no row
+
+A query over a filter that keeps no row, `WHERE FALSE` or a filter that a
+precondition rules out, now returns its columns in their own types, where
+0.12.0 returned BIGINT. Code that read such a result as integers needs the
+type of the column.
+
 ## From 0.11 to 0.12
 
 ### Sverify needs SQLGlot 30.35 and Ibis 12

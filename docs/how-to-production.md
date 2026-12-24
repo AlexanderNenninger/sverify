@@ -121,7 +121,9 @@ reads the settings the plan runs under and compares them:
 - Spark: a session of yours refuses the run where its settings differ from
   `sverify_spark.dialect.SPARK_CONF` and the plan relies on them. Those
   settings include ANSI mode, `TIMESTAMP_NTZ` and the UTC session time
-  zone. The session sverify starts sets `SPARK_CONF` and reads it back
+  zone. The setting `spark.sql.optimizer.excludedRules` is the exception: a
+  session of yours without sverify's rule only warns until 0.13
+  ([#5151](https://github.com/AlexanderNenninger/sverify/issues/5151)). The session sverify starts sets `SPARK_CONF` and reads it back
   before it runs anything.
 - The settings read are recorded on the route (`Route.settings`, the
   report JSON's `settings`), so a run's record says what it ran under.

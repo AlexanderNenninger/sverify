@@ -1,5 +1,75 @@
 # Changelog
 
+## 0.12.1 (unreleased)
+
+0.12.1 fixes wrong results and slow checks that 0.12.0 had, and changes nothing else. Its plugin interface (`PLUGIN_API` 19) and its checker protocol are those of 0.12.0, so an engine plugin of your own, built for 0.12.0, keeps working. The packages of sverify itself (`sverify-duckdb`, `sverify-polars`, `sverify-spark`, `sverify-dbt`) pin the exact sverify version: upgrade them together. The cases below are refused or give the right value; the upgrading page says what to change.
+
+### A node whose query gains a timestamp column broke its Delta table
+
+On 0.12.0, a refresh of a node whose changed query gives a table its first column of type `TIMESTAMP` (without a time zone), its first one in nanoseconds, or its first map that holds such a timestamp, or turns a text column into one, stopped with a `DeltaError` ("Table contains TIMESTAMP_NTZ columns but does not have the required 'timestampNtz' feature"), and the table could not be opened afterwards: not by sverify, not with the old query, not by `deltalake` ([#5503](https://github.com/AlexanderNenninger/sverify/issues/5503)). 0.11.0 wrote the same change correctly. It concerns a node on a local Delta table that was created without such a column, where the engine writes the files itself. No data is lost: the files stay, and the versions before the bad commit open with `DeltaTable(path, version=n)`. A timestamp column added to a table that has one already, text turned into a date, and an integer into text were not affected. 0.12.1 writes the table right. It doesn't repair a table that 0.12.0 broke: a refresh with 0.12.1 stops, and its error names the repair, which the upgrading page lists. After a table feature added by hand with `add_feature`, a node of 0.12.0 forgot its record and could lose stored rows over a source that has purged rows; 0.12.1 keeps the record ([#5513](https://github.com/AlexanderNenninger/sverify/issues/5513)). If you stay on 0.12.0, write a node that gains such a column to a new table.
+
+### SQL that the lift read wrong
+
+The SQL lift now has a list of the clauses and options it reads for each kind of SQL expression, and refuses a query with any other. 0.12.0 ignored an option that nothing looked at, and the query could be proved without it ([#5376](https://github.com/AlexanderNenninger/sverify/issues/5376), [#5377](https://github.com/AlexanderNenninger/sverify/issues/5377)). Queries that may now be refused, or read differently, and what to do:
+
+- A `PIVOT` or `UNPIVOT` directly on a `VALUES` was dropped: `SELECT count(*) AS n FROM (VALUES (1, 2), (1, 3)) v(a, b) UNPIVOT (x FOR k IN (a, b))` gave 2 where DuckDB gives 4. It is refused. For an `UNPIVOT`, put the `VALUES` in a CTE and label the columns, `UNPIVOT (x FOR k IN (a AS 'a', b AS 'b'))`.
+- A cast to an `ENUM` written in the query was read as text, so `max`, `ORDER BY` and a comparison used the alphabet's order, and a text outside the values didn't raise. It is refused. A table's own `ENUM` column is still read as text, see Known issues.
+- A `ROLLUP`, `CUBE` or `GROUPING SETS` that names one column in two ways, such as `ROLLUP (b, t.b)` or `GROUPING SETS ((b), (t.b))`, is refused: DuckDB counts two grouping columns there, and 0.12.0 read one and proved the plan ([#5338](https://github.com/AlexanderNenninger/sverify/issues/5338)). An expression counts too, also where the two spellings differ only in quotes, as in `ROLLUP (coalesce(s, 'k'), coalesce("s", 'k'))`. Write the column in one way, under one name. This also refuses forms where the rows agreed, such as `ROLLUP (1, b)`, or `ROLLUP (k, b)` with `k` another name of `b` and `b` not selected itself.
+- A column in parentheses beside the same column in another grouping set, as in `GROUPING SETS (((a), b), (a))`, counted as a second key, so a proved plan had NULL where DuckDB has the value. Parentheses around a key no longer matter, and `ROLLUP ((a), b)`, refused before, is read ([#5351](https://github.com/AlexanderNenninger/sverify/issues/5351)).
+- A column written with quotes in one place and without in another, as in `GROUPING SETS ((a, b), ("a"))`, counted as two columns, with the same wrong NULL. It is one column now, and a plain `GROUP BY "a"` beside `SELECT a`, refused before, is read ([#5382](https://github.com/AlexanderNenninger/sverify/issues/5382)).
+- A name in a star's `EXCLUDE`, `EXCEPT`, `REPLACE` or `RENAME` that is no column of the star was ignored: `SELECT * EXCLUDE (sssn) FROM t` was proved and kept the column `ssn`. It is refused with the closest column's name, also a name that a list gives twice, and a `RENAME` of a name that isn't there, which DuckDB runs and changes nothing ([#5408](https://github.com/AlexanderNenninger/sverify/issues/5408)).
+- A `PIVOT`, `SUMMARIZE` or `DESCRIBE` in `FROM` is refused with a message, not an `AssertionError` ([#5362](https://github.com/AlexanderNenninger/sverify/issues/5362)). A few calls that DuckDB rejects, such as `ceil(x, 1)` or `string_agg(s, ',', 'z')`, are refused too.
+
+All of these were confirmed on 0.11.0 and 0.12.0.
+
+Over 50,746 test queries, 160 that 0.12.0 read are refused now. The engine rejects 129 of them itself. For 20 of the others 0.12.0 gave wrong rows or no run, and for 11 it gave the right rows by chance, in the forms above. Two more forms that 0.12.0 read are refused: one grouping column written in two ways inside several `GROUPING SETS`, and on Spark a `rank(sum(a)) OVER (…)`, whose sum can overflow there; Spark's `rank` ignores its argument, so write `rank()`. `* RENAME (zz AS y)` stays read, as in 0.12.0.
+
+`sverify.sql_lift` has one new public name, `ignore_argument(node, argument)`, for a dialect's lift to let an argument that its engine ignores pass the guard. `sverify-spark` uses it for the argument of `rank`.
+
+### Column types of a query that keeps no row
+
+Where a precondition or a constant rules every row out, such as `SELECT s FROM t WHERE FALSE`, the run returned each column as BIGINT, whatever its type, on DuckDB, Polars and Spark, and `coalesce(s, i::VARCHAR)` over such a filter was proved and stopped with a `BinderException` ([#5339](https://github.com/AlexanderNenninger/sverify/issues/5339)). The columns keep their types now. No value was wrong, since the result has no rows, but a table created from it had the wrong column types.
+
+### Checking a plan over a wide table takes less time
+
+0.12.0 took longer than 0.11.0 to check some plans over wide named tables, with the same results ([#5420](https://github.com/AlexanderNenninger/sverify/issues/5420), [#5421](https://github.com/AlexanderNenninger/sverify/issues/5421)). The checker built a table's knowledge again at each read of it, and described a node's input again for each column or measure. It does each once now. The times below are the checker alone, summed over the requests of one plan, over 100 columns on one machine (homelab). They are not the times of one call, which add Python's own work and the engine:
+
+| Plan | 0.12.0 | 0.12.1 |
+|---|---|---|
+| `describe()` | 70.0 s | 1.7 s |
+| arithmetic on every column | 175.7 s | 24.2 s |
+| `GROUP BY` with `SUM` and `AVG` | 63.7 s | 5.1 s |
+
+The comparison with 0.11.0 is added when the release's timing gate has run.
+
+### A proved join no longer raises on rows it drops
+
+- On DuckDB, a condition in a join's `ON` over the key equality is copied to the other table, so a condition such as `t.i = u.k AND t.i + t.i = 2` could overflow on a row of `u` that meets no row of `t`, although the plan was proved ([#5464](https://github.com/AlexanderNenninger/sverify/issues/5464)). sverify now writes such a condition in a form that DuckDB leaves in place. The proof holds for the SQL sverify writes; your own SQL, run on DuckDB directly, can still raise.
+- On Spark, a copied filter on a join key could stop a proved plan with an arithmetic overflow, as in `t JOIN u ON t.i = u.k WHERE t.i + t.i > 1` ([#5151](https://github.com/AlexanderNenninger/sverify/issues/5151)). sverify's own Spark session now leaves out the rule that does this. A session of your own, passed or already running in the process, runs as before, with one `EngineSettingsWarning`: add the rule to its list to be safe from the overflow. From 0.13 sverify refuses a session without it.
+
+### Semi and anti joins run as hash joins on Spark and DuckDB
+
+The SQL written for `EXISTS`, `IN`, and semi and anti joins hid the equality of its keys from the engine, which then compared every pair of rows. TPC-H's q21 at scale 1 took over a minute on DuckDB and now takes 0.4 seconds ([#5244](https://github.com/AlexanderNenninger/sverify/issues/5244)). The rows are the same.
+
+### The same SQL text in every process
+
+`to_sql` of a plan with a window numbered the window's columns (`w0`, `w1`, …) in an order that depended on Python's hash seed, so the same plan gave another text, with the same meaning, in another process ([#5460](https://github.com/AlexanderNenninger/sverify/issues/5460)). It matters where a text is kept or compared: generated SQL in a repository, a cache by query text, a golden test. The text is the same in every process now.
+
+### Known issues
+
+The known issues of 0.12.0 remain, except those fixed above (#5464, #5376, #5338, #5351, #5382, #5408, #5339, #5420 and #5421), and #5151, which is fixed on sverify's own Spark session only. These are added or still open:
+
+- A table's own `ENUM` column, and a column declared as `ENUM` in `tables=`, is read as text: `min`, `max`, `ORDER BY` and a comparison of two enums use the alphabetical order, and a text outside the values doesn't raise ([#5377](https://github.com/AlexanderNenninger/sverify/issues/5377)). Rank the text instead, as the 0.12.0 entry says. 0.11.0 and 0.12.0 behave the same.
+- A comparison of a `float32` column with a constant like 0.1 in an Ibis expression gives other rows than Ibis on DuckDB, and the plan is proved: Ibis writes the constant as a bare `0.1`, which DuckDB reads as a DECIMAL and compares as FLOAT, and sverify compares at double, where 0.1 as a float32 is a little above 0.1. `t.f <= 0.1`, `t.f == 0.1` and `t.f.isin([0.1])` are true for the float32 value 0.1 in Ibis on DuckDB and false in sverify; `between(0.1, 0.3)` differs at 0.3. Two ways around give different answers: `ibis.literal(0.1, "float32")` gives Ibis's rows (true at 0.1), and `.cast("float64")` on the column gives sverify's, which Ibis then agrees with (false) ([#5483](https://github.com/AlexanderNenninger/sverify/issues/5483)). A SQL query follows DuckDB there.
+- On Spark, a run by the engine's name, `report.run(con, "spark")`, sets all of `SPARK_CONF` and `LOCAL_CONF` on a session that the process already has, among them the time zone (UTC), the shuffle partitions (2), `spark.sql.timestampType` (`TIMESTAMP_NTZ`) and `spark.sql.caseSensitive` (true). The one setting it leaves alone is the list of excluded optimizer rules. sverify's results are right, but your own later queries on that session can show other timestamps, or fail where they write a column's name in another case. Run sverify in a process without a session, or pass a session of your own that has the settings sverify asks for: `report.run(con, my_session)` changes nothing on it ([#5494](https://github.com/AlexanderNenninger/sverify/issues/5494)). 0.12.0 does the same; 0.13 fixes it.
+- In SQL, `CAST(floor(x) AS INTEGER)`, also with `round` or `ceil` and to `SMALLINT` or `TINYINT`, is proved without a check that the value fits the type, where the value is known to fit a BIGINT, such as after a filter on `x`; a plain double column is refused already ([#5501](https://github.com/AlexanderNenninger/sverify/issues/5501)). Where it doesn't fit, DuckDB stops, while sverify's run returns rows or ends with an Arrow error. Values that fit are right. Cast to `BIGINT`, or filter to the type's range first. 0.12.0 behaves the same; 0.13 refuses such a cast where the range isn't known.
+- A typed `NULL` beside a subquery comes back as BIGINT: `SELECT CAST(NULL AS DATE) AS n, (SELECT max(a) FROM u) AS k FROM t`. The column holds only `NULL`s, so no value is wrong, but a table made from the result has the wrong column type. Put the subquery in an inner query: `SELECT CAST(NULL AS DATE) AS n, k FROM (SELECT (SELECT max(a) FROM u) AS k FROM t) q` ([#5504](https://github.com/AlexanderNenninger/sverify/issues/5504)). 0.12.0 behaves the same.
+- A map that holds a timestamp without a time zone, in a new Delta table with `deltalake` 1.6.6: creating the table fails and leaves one that can't be opened. `sverify[delta]` allows 1.6.6. Delete that table's folder, which holds no rows yet, and upgrade `deltalake` to 1.7.0. 0.11.0 behaves the same.
+- A timestamp in nanoseconds in a Delta table, on DuckDB and Polars ([#5512](https://github.com/AlexanderNenninger/sverify/issues/5512)): added to an existing table, it is stored in microseconds, and the last three digits are cut without a message. In a new table it is stored in full, but the next refresh can't read it. Cast to microseconds on purpose, before sverify reads the data: sverify refuses a cast in the query, in SQL and in Ibis, so cast the source's data, for example `table.cast(...)` to `pa.timestamp("us")` in Arrow, which raises if a value has finer digits. Spark refuses nanoseconds. 0.11.0 behaves the same; 0.13 fixes it.
+- If any other tool commits to a stored node's Delta table, the node starts over at its next refresh in a new process. Rows that its source no longer has are then gone from the table, without an error ([#5516](https://github.com/AlexanderNenninger/sverify/issues/5516)). That includes commits that change no rows, such as a table description or a column comment. Table properties, constraints, table features, `OPTIMIZE` and `VACUUM` are safe (table features from 0.12.1 on). Don't write to such a table with other tools. Set descriptions and comments while the source still has every row, and refresh the node before it drops any. If rows are already gone, the table's version before that refresh still has them until a vacuum removes its files. 0.10.0, 0.11.0 and 0.12.0 do the same.
+- On DuckDB, a join written with commas can take very long: `FROM t, u WHERE t.a = u.a AND t.b = u.b` compares every pair of rows as soon as the `WHERE` has more than one term ([#5519](https://github.com/AlexanderNenninger/sverify/issues/5519)). Three tables of 4,000 rows took two minutes, and 0.006 seconds with `JOIN`. The rows are right. Write `t JOIN u ON t.a = u.a AND t.b = u.b`, and filters in the `WHERE`. 0.11.0 behaves the same with two tables.
+- Every other known issue of 0.12.0, among them #5356, #5368, #5369, #4315, #5249, #5250, #5262, #5295, #5352, #5230, #5296 and #5309, is unchanged.
+
 ## 0.12.0 (2026-12-23)
 
 0.11.0 can return wrong values and rows under a proved verdict, and 0.12.0 fixes the cases we know of, except those under Known issues. Most fixes now raise or refuse where the old release answered; the others return the right value. The upgrading page lists every case. The main groups are these.
