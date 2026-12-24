@@ -919,7 +919,7 @@ def _at_record(
 ) -> IncrementalView | None:
     """The view of `node` resumed from what `sink` recorded, each source at the
     record's state, as if the node had a source object of its own. None where a
-    source can't be restored there."""
+    source can't be restored there, or a table no longer has the version."""
     from sverify.io._source import Source
 
     if (record := sink.contract()) is None:
@@ -943,9 +943,32 @@ def _at_record(
         own.append(leaf)
     try:
         view = _Stage._load(node, own, stored.sources, engine, stored, target=target).view
-    except Exception:  # noqa: BLE001 - e.g. a table no longer has the version
-        return None
+    except Exception:
+        # Any other failure, such as the engine out of memory, goes to the
+        # user: going on would write over the rows this is to compare.
+        if _versions_gone(own, stored):
+            return None
+        raise
     return view if (view.resumed or "").startswith("resumed") else None
+
+
+def _versions_gone(leaves: Sequence[Node], stored: Stored) -> bool:
+    """Whether a table among `leaves` no longer gives the version `stored`
+    names, such as one that was vacuumed. A read that fails for want of memory
+    or a connection says nothing of that, and raises."""
+    for leaf in leaves:
+        src = leaf.source if isinstance(leaf, _Source) else leaf._reader  # type: ignore[attr-defined]
+        try:
+            src.snapshot(stored.sources[leaf.name])
+        except MemoryError:
+            raise
+        except OSError as e:
+            if not isinstance(e, FileNotFoundError):
+                raise
+            return True
+        except Exception:  # noqa: BLE001 - each table format has errors of its own
+            return True
+    return False
 
 
 def _refuse_forgotten(

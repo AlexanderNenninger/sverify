@@ -11,12 +11,13 @@ import pyarrow as pa
 import pytest
 
 import sverify as sv
+from sverify import nodes as stages
 from sverify._unsupported import SverifyWarning
-from sverify.io import Batch, DeltaSink, Source, StaticSource, from_frame, from_query
+from sverify.io import Batch, DeltaSink, DeltaSource, Source, StaticSource, from_frame, from_query
 from sverify.nodes import SinkKept
 
 pytest.importorskip("deltalake")
-from deltalake import DeltaTable  # noqa: E402
+from deltalake import DeltaTable, write_deltalake  # noqa: E402
 
 
 class Events:
@@ -194,6 +195,61 @@ def test_a_table_in_memory_beside_it_cannot_be_compared(tmp_path: Path) -> None:
     with pytest.warns(SverifyWarning, match="not in the result"):
         started = str(second.refresh().nodes[0].started)
     assert "11 of them not in the result" in started
+
+
+def test_a_table_beside_it_without_the_version_cannot_be_compared(tmp_path: Path) -> None:
+    """The version of the record was vacuumed."""
+    events, names = Events(), str(tmp_path / "names")
+    write_deltalake(names, pa.table({"w": pa.array([1], pa.int64())}))
+
+    @sv.transform()
+    def crossed(events: Any, names: Any) -> Any:
+        return events.cross_join(names).select("k", "w")
+
+    def start() -> list[Any]:
+        source = query(events)
+        return [
+            source.pipe(keep).write(DeltaSink(str(tmp_path / "a"))),
+            crossed(source, DeltaSource(names)).write(DeltaSink(str(tmp_path / "b"))),
+        ]
+
+    first, second = start()
+    first.refresh()
+    second.refresh()
+    events.rows[11] = 11
+    second.refresh()
+    events.purge(5)
+    events.rows[12] = 12
+    write_deltalake(names, pa.table({"w": pa.array([2], pa.int64())}), mode="overwrite")
+    DeltaTable(names).vacuum(0, dry_run=False, enforce_retention_duration=False)
+    first, second = start()
+    first.refresh()
+    with pytest.warns(SverifyWarning, match="11 of them not in the result"):
+        second.refresh()
+
+
+def test_a_comparison_that_fails_writes_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Such as the engine out of memory: the next refresh may compare."""
+    job = Job(tmp_path, keep)
+    job.events.purge(5)
+    again = job.restart()
+    load = stages._Stage._load
+
+    def fails(node: Any, leaves: Any, versions: Any, engine: Any, resume: Any, *a: Any, **kw: Any):
+        if resume is not None:
+            raise RuntimeError("Out of Memory Error")
+        return load(node, leaves, versions, engine, resume, *a, **kw)
+
+    monkeypatch.setattr(stages._Stage, "_load", staticmethod(fails))
+    with pytest.raises(RuntimeError, match="Out of Memory"):
+        again.refresh()
+    assert held(job.out) == job.stored
+    monkeypatch.undo()
+    with pytest.raises(SinkKept):
+        again.refresh()
+    assert held(job.out) == job.stored
 
 
 def test_a_source_that_lost_its_cursor_cannot_be_compared(tmp_path: Path) -> None:
