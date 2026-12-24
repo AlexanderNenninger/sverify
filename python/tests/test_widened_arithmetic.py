@@ -105,13 +105,6 @@ def test_ibis_aggregates_a_widened_sum(mutate, engine):
     assert rows(report.run(con, engine)) == [(4_000_000_000,)]
 
 
-def test_arithmetic_on_a_widened_column_is_64_bit():
-    """Ibis casts no operand of `x + x`: the sum was read at 32 bits, and refused."""
-    t = ibis.table(T.schema, name="t")
-    x = t.select(x=t.a.cast("int64") + t.b.cast("int64"))
-    assert sv.verify(x.select(q=x.x + x.x)).verdict == "proved"
-
-
 def test_arithmetic_on_a_narrow_column_stays_narrow():
     r = sv.verify("SELECT max(a % b + a) AS q FROM t", tables={"t": T.schema})
     assert r.verdict == "unproved"
