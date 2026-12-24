@@ -1437,7 +1437,7 @@ class Field:
 CoreUnOp = Literal[
     "not", "is_null", "neg", "itof", "fneg", "ffloor", "fceil", "fround", "froundEven", "froundTo",
     "ftoi", "narrow", "itos", "dtext", "fmath", "dtrunc", "dtof", "fit", "ftoi_or_null",
-    "narrow_or_null", "black_box", "raise",
+    "narrow_or_null", "black_box", "raise", "fwiden",
 ]  # fmt: skip
 CoreBinOp = Literal[
     "add", "sub", "mul", "eq", "lt", "and", "or", "fadd", "fsub", "fmul", "fdiv", "fdivIeee",
@@ -1943,7 +1943,7 @@ def _issue_free(e: Expr) -> bool:
     match e:
         case Lit() | Field():
             return True
-        case Un(op="itof", arg=a):
+        case Un(op="itof" | "fwiden", arg=a):
             return _issue_free(a)
     return False
 
@@ -1971,6 +1971,7 @@ UN_KINDS: dict[str, FixedKind] = {
     "itof": "float", "fneg": "float", "ffloor": "float", "fceil": "float", "fround": "float",
     "froundEven": "float", "froundTo": "float", "ftoi": "int", "ftoi_or_null": "int",
     "narrow_or_null": "int", "narrow": "int", "fit": "int", "itos": "str", "dtext": "str",
+    "fwiden": "float",
     **_functions.kinds("core", un=True),
 }  # fmt: skip
 BIN_KINDS: dict[str, FixedKind] = {
@@ -2199,7 +2200,7 @@ def _always_evaluated(e: Expr) -> bool:
             op="fadd" | "fsub" | "fmul" | "fdiv" | "fdivIeee" | "fmod" | "fpow", left=a, right=b
         ):
             return _always_evaluated(a) and _always_evaluated(b)
-        case Un(op="fneg" | "itof" | "neg", arg=a):
+        case Un(op="fneg" | "itof" | "neg" | "fwiden", arg=a):
             return _always_evaluated(a)
         case Un(op=op, arg=a) if op in _DATE_OPS:
             return _always_evaluated(a)
@@ -2734,11 +2735,12 @@ def _conjuncts(e: Expr) -> list[Expr]:
 
 def _is_plain(e: Expr) -> bool:
     """`Expr.plain`: columns and constants, joined by `=`, `<`, `IS NULL`, `NOT`, `AND` and
-    `OR`. It raises on no row (`Expr.issues_plain`), whichever columns stand in it."""
+    `OR`; a widening cast of a float stands for its input. It raises on no row
+    (`Expr.issues_plain`), whichever columns stand in it."""
     match e:
         case Field() | Lit() | DecOp(op="lit"):
             return True
-        case Un(op="not" | "is_null", arg=a):
+        case Un(op="not" | "is_null" | "fwiden", arg=a):
             return _is_plain(a)
         case Bin(op="eq" | "lt" | "and" | "or", left=a, right=b):
             return _is_plain(a) and _is_plain(b)
@@ -3301,6 +3303,10 @@ class _Parser:
                     if bits == 64:
                         return e
                     return Un("narrow_or_null" if or_null else "narrow", e, digits=bits)
+                # A FLOAT column cast to DOUBLE: written, or the engine computes in
+                # single precision (#5538). A literal has no narrower type.
+                if target == "float" and k == "float":
+                    return e if isinstance(e, Lit) else Un("fwiden", e)
                 if target == k and target != "other":
                     return e
                 raise WriterUnsupported(f"unsupported cast from {k} to {target}")
@@ -6670,6 +6676,8 @@ class _Writer:
                 return d.int_neg(self.int_operand(a, ref, cols, "negation"))
             case Un(op="itof", arg=a):
                 return d.int_to_float(self.int_operand(a, ref, cols, "CAST to DOUBLE"))
+            case Un(op="fwiden", arg=a):
+                return d.cast(self.float_operand(a, ref, cols), "float")
             # Values stay raw: a `-0.0` is the reference's too (D31), and the
             # engine's identity boundaries treat the two zeros as one.
             case Un(op="fneg", arg=a):
