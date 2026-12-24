@@ -1200,12 +1200,12 @@ def _check_forgotten(view: IncrementalView, sink: Sink, stored: Stored) -> None:
         return
     if view.context is not None:  # computed again on every run
         return
-    from sverify import profiles
+    from sverify import _plugins
 
     forgetful = view._forgetful()
     names = ", ".join(forgetful)
     why = view.resumed.removeprefix("computed: ").rsplit(" (stored at ", 1)[0]
-    ours = stored.sverify == profiles.runtime(view.engine)["sverify"]
+    ours = stored.sverify == _plugins.runtime(view.engine)["sverify"]
     rewritten = not ours and _may_hold_final(sink, stored) and _rewritten(view, stored)
     if not forgetful and not rewritten and (ours or not _hides_dropped(view, sink, stored)):
         return

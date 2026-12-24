@@ -10,7 +10,7 @@ reads the settings the plan will run under and compares them with the
 profile's: a setting a choice-table row depends on refuses the run, one
 that only changes behaviour sverify does not rely on warns.
 
-Each engine's plugin (`sverify.profiles`) states its settings, reads them
+Each engine's plugin (`sverify.engines`) states its settings, reads them
 and says how to put one back; `sverify._builtin` has sverify's own, with
 what each engine's check covers.
 """
@@ -22,13 +22,13 @@ from collections.abc import Iterator, Mapping
 from contextvars import ContextVar
 from typing import Any
 
-from sverify import profiles
-from sverify.profiles import Setting
+from sverify import _plugins
+from sverify._plugins import Setting
 
 
 def settings_of(engine: str) -> tuple[Setting, ...]:
     """The settings `engine`'s profile assumes (its plugin's)."""
-    p = profiles.find(engine)
+    p = _plugins.find(engine)
     return () if p is None or p.profile is None else p.profile.settings
 
 
@@ -73,7 +73,7 @@ def current(engine: str, session: Any = None) -> dict[str, Any]:
 
 
 def _current(engine: str, session: Any) -> dict[str, Any]:
-    p = profiles.find(engine)
+    p = _plugins.find(engine)
     settings = settings_of(engine)
     read = p.runtime.read_settings if p is not None and p.runtime else None
     if not settings or read is None:
@@ -102,7 +102,7 @@ def relies(setting: Setting, depends: list[dict] | None) -> bool:
 
 def restore(engine: str, setting: Setting) -> str:
     """How the user puts a setting back."""
-    p = profiles.find(engine)
+    p = _plugins.find(engine)
     if p is not None and p.runtime is not None and p.runtime.restore is not None:
         return p.runtime.restore(setting)
     return f"set {setting.name} back to {setting.expected[0]!r}"

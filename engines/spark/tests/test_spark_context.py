@@ -5,7 +5,7 @@ every read of it is one value."""
 import pyarrow as pa
 
 import sverify as sv
-from sverify import _context, profiles
+from sverify import _context, _plugins
 from sverify.sql import dialect_of
 from sverify_spark.sql import spark_sql
 
@@ -39,5 +39,5 @@ def test_the_native_types_are_the_ones_the_spark_lift_reads() -> None:
     context = spark_sql().context
     assert context is not None
     read = _context.schema(context).to_pyarrow()
-    native = profiles.plugins()["spark"].dialect().context_native  # type: ignore[misc]
+    native = _plugins.plugins()["spark"].dialect().context_native  # type: ignore[misc]
     assert {f.name: str(f.type) for f in read} == {c: t for c, (_, t) in native.items()}

@@ -1,7 +1,8 @@
 A call that names no engine (`sv.connect()`, `Node.refresh()`, `sverify refresh`
 without `--engine`) used to run on DuckDB. With DuckDB and Polars both
-installed, such a call now raises an error that names them. With only one of
-them, nothing changes. Set the engine once:
+installed, such a call now raises an error that names them. The `polars` extra
+installs both: `sverify[polars]` brings DuckDB with it. With DuckDB alone,
+nothing changes. Set the engine once, to `duckdb` as before or to `polars`:
 
 ```bash
 export SVERIFY_ENGINE=duckdb

@@ -2,7 +2,7 @@
 (#1189).
 
 Internal: not part of sverify's public API. An engine's plugin names its
-runtime (`ProfilePlugin.runtime`, a `sverify.profiles.Runtime`), whose
+runtime (`EnginePlugin.runtime`, a `sverify.engines.Runtime`), whose
 instances are its stores; `store_for` makes one. sverify holds no state
 of its own and picks no store. `sverify._state` adds up states (`Merger`).
 """
@@ -16,7 +16,7 @@ from contextvars import ContextVar
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from sverify.profiles import Runtime
+    from sverify._plugins import Runtime
 
 type State = Any
 """A weighted table as the engine holds it: its store's handle (`Runtime`'s
@@ -39,14 +39,14 @@ def store_for(engine: object) -> Runtime[Any]:
         ValueError: The engine's plugin has no runtime, so it keeps no
             pipeline state.
     """
-    from sverify import profiles
+    from sverify import _plugins
 
-    plugin = profiles.find(engine)
+    plugin = _plugins.find(engine)
     name = plugin.engine if plugin is not None else engine
     if plugin is None or plugin.runtime is None or not _keeps_state(plugin.runtime):
-        runtimes = sorted(e for e, p in profiles.plugins().items() if _keeps_state(p.runtime))
+        runtimes = sorted(e for e, p in _plugins.plugins().items() if _keeps_state(p.runtime))
         raise ValueError(
-            f"{name!r} keeps no pipeline state (its plugin has no ProfilePlugin.runtime, "
+            f"{name!r} keeps no pipeline state (its plugin has no EnginePlugin.runtime, "
             "or one without the operations that group rows), "
             "so it refreshes no node: refresh on an engine with one"
             + (f" ({', '.join(map(repr, runtimes))})" if runtimes else "")
@@ -85,9 +85,9 @@ def running_on(engine: object) -> Iterator[None]:
 def _shared(engine: object) -> Runtime[Any] | None:
     """The store of `engine` (a name or a session) that engine-less work
     shares, one per process; None where the engine keeps no state."""
-    from sverify import profiles
+    from sverify import _plugins
 
-    plugin = profiles.find(engine)
+    plugin = _plugins.find(engine)
     if plugin is None or plugin.runtime is None or not _keeps_state(plugin.runtime):
         return None
     if (store := _SHARED.get(plugin.runtime)) is None:
@@ -149,9 +149,9 @@ def holds_tables(engine: object) -> Any:
     it runs plans here, else the one its store keeps a connection's Ibis tables
     in (Spark's keeps them in DuckDB). None, so the default engine, only
     where its store names none: the call named its engine (ruling 514, R1)."""
-    from sverify import _engines, profiles
+    from sverify import _engines, _plugins
 
-    plugin = profiles.find(engine)
+    plugin = _plugins.find(engine)
     if plugin is None:
         return None
     if plugin.engine in _engines.LOCAL:

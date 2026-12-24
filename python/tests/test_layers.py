@@ -53,7 +53,7 @@ LAYERS: list[tuple[str, list[str]]] = [
             "_parts",
             "_hooks",
             "_pipe",
-            "profiles",
+            "_plugins",
         ],
     ),
     ("frontends", ["ibis_substrait", "sql_lift"]),

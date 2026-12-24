@@ -715,10 +715,10 @@ def _outcome_code(outcome: str) -> int:
 def _memory_note(engine: str | None) -> str | None:
     """The note of `engine`'s runtime on the memory limit (`Runtime.limits`),
     where one is set and the engine does not apply it."""
-    from sverify import profiles
+    from sverify import _plugins
 
     limit = os.environ.get("SVERIFY_MEMORY_LIMIT", "").strip()
-    plugin = profiles.find(engine) if limit and engine is not None else None
+    plugin = _plugins.find(engine) if limit and engine is not None else None
     if plugin is None or plugin.runtime is None:
         return None
     return plugin.runtime.limits(limit)

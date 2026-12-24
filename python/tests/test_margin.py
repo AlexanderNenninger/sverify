@@ -18,7 +18,7 @@ import pytest
 from ibis import _
 
 import sverify as sv
-from sverify import profiles
+from sverify import _plugins
 from sverify.engine import run_plan, written_plan
 from sverify.errors import InferredWarning, PreconditionError
 
@@ -436,7 +436,7 @@ def test_a_margin_site_over_a_limit_is_refused_where_the_runner_leaves_ties_open
     """Spark writes `rows="multiset"`: the check and the run each pick their own
     rows below the sum, so the run is refused before it starts, and warned
     about under `on_inferred="warn"` (the check's own run is stubbed here)."""
-    if profiles.find("spark") is None:
+    if _plugins.find("spark") is None:
         pytest.skip("Spark is not installed")
     r = _open_site("spark")
     con = _con([1], [1.0])

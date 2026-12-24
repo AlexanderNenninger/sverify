@@ -1,4 +1,4 @@
-"""Adapters other than DuckDB, read through the profile plugin whose SQL
+"""Adapters other than DuckDB, read through the engine plugin whose SQL
 front-end reads the adapter's dialect (#2450): a dbt-spark manifest, no JVM."""
 
 from __future__ import annotations

@@ -18,7 +18,7 @@ pip install 'sverify[spark]'     # runs plans: adds PySpark 4.3, needs Java 17 o
 pip install sverify-spark        # writes Spark SQL and verifies under Spark's profile, without PySpark
 ```
 
-The extra installs `sverify-spark[run]`, which requires `pyspark>=4.3.0,<4.4`. The package is released with sverify at the same version and registers its `ProfilePlugin` in the entry-point group `sverify.profiles`. The session needs a JVM (`JAVA_HOME` or `java` on `PATH`).
+The extra installs `sverify-spark[run]`, which requires `pyspark>=4.3.0,<4.4`. The package is released with sverify at the same version and registers its `EnginePlugin` in the entry-point group `sverify.engines`. The session needs a JVM (`JAVA_HOME` or `java` on `PATH`).
 
 The engine is fixed to Spark 4.3, the minor its facts probe ([D70](decisions.md#d70-engine-versions-probed-in-range-out-of-range)). A run on an unprobed patch of 4.3 warns (`EngineVersionWarning`), and a run on another minor is refused (`EngineVersionError`). The version your session reports decides. The [realizability table](realizability.md) names the probed patch.
 

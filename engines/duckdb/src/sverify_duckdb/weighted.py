@@ -21,7 +21,7 @@ import pyarrow.compute as pc
 
 from sverify import _duckdb  # slice 5 moves it here (ruling 403, H-D)
 from sverify.engines import Native
-from sverify.profiles import WEIGHT, fresh
+from sverify.engines.parts import WEIGHT, fresh
 from sverify_duckdb.scan import _q, attach
 
 if TYPE_CHECKING:

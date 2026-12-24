@@ -95,6 +95,7 @@ from sverify import observation as _observation
 from sverify._checker import INF_MAG, MAX_MAG, NAN_MAG, NEG_ZERO, decode_double  # noqa: F401
 from sverify._hooks import COLLECTING, Collected
 from sverify._meta import fresh
+from sverify._plugins import SQL_DIALECT, _column_type, _dialect_tables, input_schema
 from sverify._quarantine import Policy, check_policy
 from sverify._unsupported import ConditionError as _ConditionError
 from sverify._unsupported import ConditionFailure as _ConditionFailure
@@ -140,7 +141,6 @@ from sverify.engine import (
     tables_read_of,
 )
 from sverify.plan_json import NATIVE_VERDICT
-from sverify.profiles import SQL_DIALECT, _column_type, _dialect_tables, input_schema
 from sverify.proposers import (
     _EPOCH,
     INFER,
@@ -189,11 +189,11 @@ if TYPE_CHECKING:
     from ibis.common.graph import Node
 
     from sverify._dialect import DialectDifference
+    from sverify._plugins import Reading
     from sverify.conditions import Discharged, Postcondition
     from sverify.counterexample import Counterexample
     from sverify.observation import Lenses
     from sverify.openlineage import Query
-    from sverify.profiles import Reading
     from sverify.report import ColumnFacts, Issue, Needed, Report, VerificationError
 
 type Policies = dict[str, dict[str, set[Policy | None]]]
@@ -409,16 +409,16 @@ def semantics_names() -> tuple[str, ...]:
 
 def _checked_semantics(semantics: str) -> Semantics:
     if semantics not in semantics_names():
-        from sverify import profiles
+        from sverify import _plugins
 
-        profiles.plugins().get(semantics)  # an engine two records claim raises here
+        _plugins.plugins().get(semantics)  # an engine two records claim raises here
         from sverify.report_json import RENAMED
 
         named = ", ".join(map(repr, semantics_names()))
         renamed = f" ({RENAMED})" if semantics == "reference" else ""
         raise _engines.not_installed(semantics) or ValueError(
             f"semantics must be one of {named} (each installed engine profile, "
-            f"sverify.profiles), not {semantics!r}{renamed}"
+            f"sverify.engines), not {semantics!r}{renamed}"
         )
     return semantics
 
@@ -1099,21 +1099,21 @@ def _sql_over(
 
 def _sql_semantics(dialect: str, semantics: str) -> Semantics:
     """`semantics`, checked, with `dialect`."""
-    from sverify import profiles
+    from sverify import _plugins
     from sverify._unsupported import PluginConflictError
 
     try:
-        plugin, _ = profiles.sql_front_end(dialect)
+        plugin, _ = _plugins.sql_front_end(dialect)
     except PluginConflictError:
         raise  # its own type and code, which callers catch (#4271)
     except ValueError as e:
         raise ValueError(f"sverify.sql: {e}") from None
     # The dialect's own engine's semantics, where the checker has its profile
-    # (`ProfilePlugin.profile`; DuckDB's through its lift), and the portable one.
-    known = sorted(s for s in semantics_names() if s in profiles.dialect_semantics(plugin))
+    # (`EnginePlugin.profile`; DuckDB's through its lift), and the portable one.
+    known = sorted(s for s in semantics_names() if s in _plugins.dialect_semantics(plugin))
     if semantics not in known:
         # An engine's semantics whose extra is missing names the extra (ruling 405).
-        if (missing := profiles.not_installed(semantics)) is not None:
+        if (missing := _plugins.not_installed(semantics)) is not None:
             raise missing
         extra = ""
         if semantics == "reference":
@@ -1830,9 +1830,9 @@ def _prove_once(
         differences.update(dict.fromkeys(replace(d, where=where) for d in found))
         out = json.loads(text)
         # A plan the profile it is verified under refuses (`Profile.refuse`).
-        from sverify import profiles
+        from sverify import _plugins
 
-        if (p := profiles.find(lift(query))) is not None and p.profile and p.profile.refuse:
+        if (p := _plugins.find(lift(query))) is not None and p.profile and p.profile.refuse:
             p.profile.refuse(out)
         return out
 
@@ -2047,7 +2047,7 @@ def _prove_once(
     elif semantics in _profile_requests() and out.get("profile") != semantics:
         raise ValueError(
             f'the checker in use has no profile "{semantics}": install the package that '
-            "registers it (sverify.profiles), or set SVERIFY_CHECKER to a checker built with it"
+            "registers it (sverify.engines), or set SVERIFY_CHECKER to a checker built with it"
         )
     elif semantics in NATIVE_VERDICT:
         out = _own_verdict(out, semantics)
@@ -2238,9 +2238,9 @@ def _prove_once(
     report._hints += and_or_hints(report.issues, transform)
     if not isinstance(transform, str):
         report._hints += rounding_hints(transform, ensures, checked, raw_facts, dtypes)
-        from sverify import profiles
+        from sverify import _plugins
 
-        plugin = profiles.plugins().get(semantics)
+        plugin = _plugins.plugins().get(semantics)
         if plugin is None or plugin.profile is None or not plugin.profile.floor_division:
             # An engine whose `//` and `%` floor computes them as the plan states.
             report._hints += division_hints(transform)
@@ -2320,8 +2320,8 @@ def _partial_sum(expr: str, partial: PartialSums, shown: Any) -> str | None:
 def _sql_front_ends(transform: Any) -> tuple[Reading, ...]:
     """The front-ends that read the SQL of `transform`, one per dialect: its
     `sv.sql` steps', or DuckDB's for a SQL string."""
+    from sverify._plugins import read_by
     from sverify.ibis_substrait.relations import SQLModel
-    from sverify.profiles import read_by
 
     if isinstance(transform, str):
         return (read_by(SQL_DIALECT),)

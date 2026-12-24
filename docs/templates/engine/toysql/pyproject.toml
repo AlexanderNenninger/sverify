@@ -10,7 +10,7 @@ requires-python = ">=3.12"
 # The minor release `BUILT_FOR` names (`PLUGIN_API`): a plugin pins it.
 dependencies = ["sverify[duckdb]>=0.12.0.dev0,<0.13"]
 
-[project.entry-points."sverify.profiles"]
+[project.entry-points."sverify.engines"]
 toysql = "sverify_toysql:PLUGIN"
 
 [build-system]

@@ -19,7 +19,7 @@ pip install 'sverify[duckdb]'   # runs plans: adds DuckDB 2.0
 pip install sverify             # writes DuckDB SQL and verifies, without running plans
 ```
 
-`sverify[duckdb]` installs `sverify-duckdb[run]`, which requires `duckdb>=2.0.0,<2.1`. The package is released with sverify at the same version, and sverify finds it through its `ProfilePlugin` in the entry-point group `sverify.profiles`.
+`sverify[duckdb]` installs `sverify-duckdb[run]`, which requires `duckdb>=2.0.0,<2.1`. The package is released with sverify at the same version, and sverify finds it through its `EnginePlugin` in the entry-point group `sverify.engines`.
 
 The engine is fixed to one minor version, DuckDB 2.0, the one its facts probe ([D70](decisions.md#d70-engine-versions-probed-in-range-out-of-range)). A run on an unprobed patch of 2.0 warns (`EngineVersionWarning`), and a run on another minor is refused (`EngineVersionError`). Each fact names the patch it was probed at, and the [realizability table](realizability.md) names the patch of the profile.
 
