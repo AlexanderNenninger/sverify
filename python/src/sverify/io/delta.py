@@ -25,6 +25,7 @@ import json
 import math
 import os
 import re
+import tempfile
 import time
 import uuid
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
@@ -180,6 +181,7 @@ _SAME_ROWS = {
     "VACUUM START",
     "VACUUM END",
     "SET TBLPROPERTIES",
+    "ADD FEATURE",
     "ADD CONSTRAINT",
     "DROP CONSTRAINT",
 }
@@ -261,6 +263,16 @@ def _basename(uri: str) -> str:
 # Reader features `_native` reads: deletion vectors itself, the others change no
 # row.
 _NATIVE_FEATURES = {"deletionVectors", "timestampNtz", "v2Checkpoint", "vacuumProtocolCheck"}
+
+
+def _features(schema: pa.Schema) -> set[str]:
+    """The table features that `schema` needs, such as `timestampNtz` for a
+    timestamp without a time zone, nested ones too: Delta says so itself, of an
+    empty table in a folder of its own. Raises delta-rs's error for a schema
+    that Delta can't hold (#5503)."""
+    with tempfile.TemporaryDirectory() as folder:
+        protocol = DeltaTable.create(folder, schema).protocol()
+    return {*(protocol.reader_features or ()), *(protocol.writer_features or ())}
 
 
 def _file_uris(root: str, paths: Iterable[str]) -> dict[str, str] | None:
@@ -1155,6 +1167,15 @@ class DeltaSink(_TableSink[DeltaTable]):
             return DeltaTable(self.uri, storage_options=options)
         except TableNotFoundError:
             return None
+        except DeltaError as e:
+            if "does not have the required" not in str(e):
+                raise
+            raise DeltaError(
+                f"{self.location} can't be opened: {first_line(e)}. If sverify 0.12.0 wrote it "
+                "last, no row is lost: stop its writers, move the last file of its _delta_log "
+                "away and refresh again "
+                "(https://github.com/AlexanderNenninger/sverify/issues/5503)"
+            ) from e
 
     def _version(self) -> int | None:
         dt = self._table()
@@ -1350,11 +1371,19 @@ class DeltaSink(_TableSink[DeltaTable]):
         `_write_arrow` commits the Arrow table (#3746, ruling 449). The rows
         never pass through the process: the constraints are checked by the
         engine and from the footers, and the statistics come from the
-        footers. None where the engine writes no files or the table is not
-        on a local path."""
+        footers. None where the engine writes no files, the table is not on a
+        local path, or its protocol lacks a feature the new schema needs."""
         root = local_path(self.uri)
         if root is None:
             return None
+        if not created:
+            # `create_write_transaction` writes the new schema and leaves the
+            # protocol: nobody could open the table again (#5503). The Arrow
+            # path adds the features.
+            have = table.protocol()
+            held = {*(have.reader_features or ()), *(have.writer_features or ())}
+            if not _features(change.schema) <= held:
+                return None
         directory = os.path.join(root, f"sverify-{uuid.uuid4()}")
         files = change._write_files(directory)
         if files is None:
