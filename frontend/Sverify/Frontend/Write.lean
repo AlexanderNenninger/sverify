@@ -1345,7 +1345,7 @@ def writeReadBack (schemas : Schemas) (cat : Catalog) (root : Rel) (names : List
       ("nullability", "NULLABILITY_REQUIRED")])] }
   let (a, b) : Expr × Expr := (.field 0, .field 1)
   let sum : Expr := .bin .add a b
-  let es : List Expr := [sum, .bin .sub a b, .bin .mul b b, .bin .idiv a b, .un .neg a,
+  let es : List Expr := [sum, .bin .sub a b, .bin .mul b b, .un (.wrap 32) (.bin .idiv a b), .un .neg a,
     .bin .add (.bin .imod a b) b, .bin .mul (Expr.floorModOf a b) a, .bin .add (.field 2) a,
     .ifThen (.bin .lt a b) sum (.lit (.int 0)), .un (.wrap 32) sum, .un (.wrap 16) (.un .neg b),
     .bin .add (.un (.wrap 32) sum) a, .un (.wrap 32) (.bin .add (.un (.wrap 32) sum) b)]
