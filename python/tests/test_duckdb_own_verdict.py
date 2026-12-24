@@ -462,7 +462,117 @@ def test_an_operation_past_the_largest_double_does_not_raise_on_duckdb(what):
     assert row["q"] == float("inf")
 
 
+#: Over the mean `a` of values up to 0.7, whose exact mean is 0.7 and DuckDB's above it for some
+#: number of rows: `ceil(a * 10)` is 7 and 8. What stops, the words of the error, what DuckDB
+#: says, and the same with the double clamped.
+CEILED = "CAST(ceil(a * 10) AS BIGINT)"
+KEPT = "CAST(ceil(least(a * 10, 7)) AS BIGINT)"
+CASTS = {
+    "a sum of integers": (
+        "9223372036854775800 + {n}",
+        "result may leave its type",
+        "Overflow in addition",
+    ),
+    "a divisor": ("10 // (8 - {n})", "a division by", "Division by zero"),
+    "a remainder's divisor": ("10 % (8 - {n})", "a division by", "division by zero"),
+    "a narrow cast": (
+        "CAST({n} + 120 AS TINYINT)",
+        "a cast may fail",
+        "out of range",
+    ),
+    "a decimal": ("CAST({n} + 92 AS DECIMAL(2, 0))", "result may leave its type", "DECIMAL"),
+}
+SEVEN = {"t": ["x >= 0", "x <= 0.7", sv.max_rows(1000)]}
+
+
+def _sevens() -> pa.Table:
+    """The fewest 0.7s whose mean DuckDB rounds above 0.7."""
+    import duckdb
+
+    for n in range(2, 100):
+        mean = f"SELECT avg(x) > 0.7 FROM (SELECT 0.7::DOUBLE AS x FROM range({n}))"
+        if duckdb.sql(mean).fetchall()[0][0]:
+            return pa.table({"g": pa.array([1] * n, pa.int32()), "x": [0.7] * n})
+    raise AssertionError("DuckDB rounds no mean of 0.7s up")
+
+
+def _verified(what: str, source: str | None = None) -> sv.Report:
+    source = source or "SELECT g, AVG(x) AS a FROM t GROUP BY g"
+    sql = f"SELECT {what} AS q FROM ({source})"
+    return sv.verify(sql, tables=TABLES, requires=SEVEN, semantics="duckdb", counterexamples=0)
+
+
+@pytest.mark.parametrize("name", CASTS)
+def test_arithmetic_on_a_cast_of_a_rounded_double_is_an_error(name):
+    """Ruling 527, R6: the exact mean gives 7 and DuckDB's 8, one past what the operation takes.
+    Clamped before the cast, the plan is proved and runs on the same rows."""
+    what, words, stops = CASTS[name]
+    report = _verified(what.format(n=CEILED))
+    assert report.verdict == sv.Verdict.UNPROVED
+    assert all(e.kind == "own_raise" for e in report.errors)
+    assert any(words in str(e) for e in report.errors), report.errors
+    con = sv.connect()
+    con.put("t", _sevens())
+    with pytest.raises(Exception, match=stops):
+        report.run(con, "duckdb", unverified=True)
+    kept = _verified(what.format(n=KEPT))
+    assert kept.verdict == sv.Verdict.PROVED and not kept.errors, kept.errors
+    assert kept.route("duckdb").evidence == "tested"
+    assert len(_run(kept, _sevens())) == 1
+
+
+def test_a_sum_of_casts_that_leaves_its_type_is_an_error():
+    """`SUM` of one 7 times 2**60 fits 64 bits, of one 8 it doesn't."""
+    source = f"SELECT {CEILED} AS n FROM (SELECT AVG(x) AS a FROM t)"
+    report = _verified("SUM(n * 1152921504606846976)", source)
+    assert any("a sum that may leave its type" in str(e) for e in report.errors), report.errors
+    assert report.verdict == sv.Verdict.UNPROVED
+
+
+def test_a_value_that_a_rounded_comparison_picks_is_an_error():
+    """`a > 0.7` is false of the exact mean and true of DuckDB's, so its divisor is 0."""
+    report = _verified("10 // (CASE WHEN a > 0.7 THEN 0 ELSE 1 END)")
+    assert [e.kind for e in report.errors] == ["own_raise"]
+    con = sv.connect()
+    con.put("t", _sevens())
+    with pytest.raises(Exception, match="Division by zero"):
+        report.run(con, "duckdb", unverified=True)
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT CAST(x AS BIGINT) + 1 AS q FROM t",
+        "SELECT repeat('a', CAST(x AS BIGINT)) AS q FROM t",
+        "SELECT CAST(x AS DECIMAL(10, 2)) + 1 AS q FROM t",
+        "SELECT g, CAST(a * 100 AS BIGINT) + 1 AS q FROM (SELECT g, AVG(x) AS a FROM t GROUP BY g)",
+        "SELECT g, CAST(round(a) AS INTEGER) + 1 AS q "
+        "FROM (SELECT g, AVG(x) AS a FROM t GROUP BY g)",
+        "SELECT g, n + 1 AS q FROM (SELECT g, COUNT(*) AS n, AVG(x) AS a FROM t GROUP BY g) "
+        "WHERE a > 0.5",
+    ],
+)
+def test_a_cast_away_from_the_edge_keeps_the_proof(sql):
+    report = sv.verify(sql, tables=TABLES, requires=SEVEN, semantics="duckdb", counterexamples=0)
+    assert report.verdict == sv.Verdict.PROVED and not report.errors, report.errors
+
+
 HUGE = 1.7976931348623157e298
+
+
+@pytest.mark.parametrize("to", ["BIGINT", "DECIMAL(10, 2)"])
+def test_a_cast_that_an_overflow_reaches_is_an_error(to):
+    """Infinity times 0 is NaN, which DuckDB casts to no integer and no decimal."""
+    big = "(SELECT a * 1e10 AS b FROM (SELECT g, AVG(x) AS a FROM t GROUP BY g))"
+    sql = f"SELECT CAST(b * 0.0 + 1.0 AS {to}) AS q FROM {big}"
+    requires = {"t": ["x >= 1", f"x <= {HUGE!r}", sv.max_rows(1000)]}
+    report = sv.verify(sql, tables=TABLES, requires=requires, semantics="duckdb", counterexamples=0)
+    assert report.verdict == sv.Verdict.UNPROVED
+    assert any("arithmetic on a sum" in str(e) for e in report.errors), report.errors
+    con = sv.connect()
+    con.put("t", pa.table({"g": pa.array([1] * 3, pa.int32()), "x": [HUGE] * 3}))
+    with pytest.raises(Exception, match="nan"):
+        report.run(con, "duckdb", unverified=True)
 
 
 @pytest.mark.parametrize("steps", [1, 2])

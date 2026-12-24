@@ -31,7 +31,7 @@ structure RaiseSite where
   input : Rel
   exprs : List Expr
   what : String
-  measures : List Measure := []
+  measures : List Measure
 
 /-- **Every position where a plan evaluates an expression**, with the rows `Rel.mayIssues` reads
 there: a filter's and a join's condition over the loose input, and a projection, grouping key or
@@ -40,9 +40,9 @@ left out, so a new operator doesn't compile until it is placed. Sort keys, parti
 `FETCH` counts are columns and constants. -/
 def raiseSites : Bool → Rel → List RaiseSite
   | _, .read _ | _, .values _ _ => []
-  | _, .filter r c => raiseSites true r ++ [⟨r.loose, [c], "a filter's condition"⟩]
+  | _, .filter r c => raiseSites true r ++ [⟨r.loose, [c], "a filter's condition", []⟩]
   | u, .project r es =>
-    raiseSites u r ++ [⟨if u then r.loose else r, es, "a computed column"⟩]
+    raiseSites u r ++ [⟨if u then r.loose else r, es, "a computed column", []⟩]
   | u, .emit r _ | u, .fetch r _ _ | u, .orderBy r _ | u, .distinct r | u, .unnest r _ =>
     raiseSites u r
   | u, .window r _ _ fns =>
@@ -51,11 +51,11 @@ def raiseSites : Bool → Rel → List RaiseSite
   | u, .cross a b | u, .unionAll a b => raiseSites u a ++ raiseSites u b
   | _, .join a b _ on | _, .semi a b _ on =>
     raiseSites true a ++ raiseSites true b ++
-      [⟨.cross a.loose b.loose, [on], "a join's condition"⟩]
+      [⟨.cross a.loose b.loose, [on], "a join's condition", []⟩]
   | u, .aggregate r gs ms =>
     raiseSites u r ++
-      [⟨if u then r.loose else r, gs, "a grouping key"⟩,
-        ⟨if u then r.loose else r, ms.flatMap Measure.exprs, "an aggregate's argument"⟩,
+      [⟨if u then r.loose else r, gs, "a grouping key", []⟩,
+        ⟨if u then r.loose else r, ms.flatMap Measure.exprs, "an aggregate's argument", []⟩,
         -- What the rows below the conditions give, as `Rel.mayIssues` asks it.
         ⟨r, [], "an aggregate", ms⟩]
 

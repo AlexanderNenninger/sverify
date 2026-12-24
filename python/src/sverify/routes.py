@@ -777,6 +777,20 @@ _DIVISOR = (
     "divisor away from 0 and the quotient below that"
 )
 
+#: What every other operation may raise under an engine's own verdict, by the checker's kind of
+#: issue (`Issue.name`, ruling 527, R6).
+_MAY_RAISE = {
+    "cast out of range": "a cast",
+    "overflow": "an operation or cast whose result may leave its type",
+    "SUM overflow": "a sum that may leave its type",
+}
+_ROUNDED = (
+    "{what} may fail on {engine}: it reads a value made from a sum, mean or statistic of doubles, "
+    "which {engine} rounds in its own way, or a cast that {engine} rounds otherwise, although the "
+    "exact value stays in range; state bounds in `requires` that keep it clear of the edge, or "
+    "clamp the double before the cast, as in `least(m, 100)`"
+)
+
 
 def own_raise_text(engine: str, row: Mapping[str, Any]) -> str:
     """What `engine`'s own values may raise at one call, in the words of the refusal on the
@@ -785,8 +799,10 @@ def own_raise_text(engine: str, row: Mapping[str, Any]) -> str:
         return _DIVISOR.format(engine=engine)
     if row["kind"] == "overflow to infinity":
         return _OVERFLOW.format(engine=engine)
-    calls = _WITH_DOMAIN.get(row.get("function") or "", "a function with a domain")
-    return _DOMAIN.format(engine=engine, calls=calls)
+    calls = _WITH_DOMAIN.get(row.get("function") or "")
+    if row["kind"] == "domain error" and calls:
+        return _DOMAIN.format(engine=engine, calls=calls)
+    return _ROUNDED.format(engine=engine, what=_MAY_RAISE.get(row["kind"], "an operation"))
 
 
 def _over_aggregates(plan: Mapping[str, Any]) -> tuple[set[str], set[str]]:
