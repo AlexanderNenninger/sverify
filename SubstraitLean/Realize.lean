@@ -944,6 +944,11 @@ def enginesJson (es : List EngineProfile) (P : Epsilon.Parsed) (rowsExact : Json
   -- reference's exact value, and each engine's rows met against both.
   let obs := (input.getObjVal? "observation").toOption
   let stated? : Option Seen := obs.bind fun o => (o.getObjVal? "lenses").toOption.bind Seen.ofJson?
+  -- What the plan still reads under a tie-down above each output column: an open member of
+  -- another read has a tie-down as its way out. Asked only where a member can be open.
+  let tied ← if stated?.any (·.readsMembers) then
+      (fun r => deps (r.getD [])) <$> Epsilon.dependsReads P (tied := true)
+    else pure []
   let doubles : List Nat := (rep.outputKinds.zipIdx.filter fun (k, _) =>
     (k.getObjValAs? String "kind").toOption == some "float").map (·.2)
   let conds : List Json := ((obs.bind (·.getObjValAs? (Array Json) "ensures_meta" |>.toOption)).getD #[]).toList
@@ -1001,6 +1006,9 @@ def enginesJson (es : List EngineProfile) (P : Epsilon.Parsed) (rowsExact : Json
         let picks := rep.tiePlaces.any fun (_, _, kind, _) => kind == "class" || kind == "zero"
         let members := openMembers (!picks) st
           (ds.map fun d => (d, E.rerunAt? d.group d.option))
+        let members := members.map fun p => p.setObjVal! "tie_down" (toJson (!tied.any fun d =>
+          (p.getObjValAs? String "group").toOption == some d.group &&
+            (p.getObjValAs? String "option").toOption == some d.option))
         v.setObjVal! "realized" realized |>.setObjVal! "floats_added" (Json.arr added.toArray)
           |>.setObjVal! "open_members" (Json.arr members.toArray)
       | none => v

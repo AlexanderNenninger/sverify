@@ -940,15 +940,12 @@ def open_members(engine: str, report: Report) -> str | None:
         return None
     options = [p for p in found if p["code"] != "class_picks"]
     places = [t for t in report._tie_places if t.kind in ("class", "zero")]
-    # A key keeps the engine's choice whatever stands above it, so the CASE doesn't help there.
-    keyed = any(p.get("group") == "rel.keys" for p in options) or any(
-        t.what.startswith(("DISTINCT", "GROUP BY")) for t in places
-    )
     at = [_where(p.get("group"), p["option"]) for p in options]
     if not at:
         at = [f"the {t.op} at relation {t.relation}" for t in places] or ["a place of the plan"]
     way = 'state sv.equivalent(zeros="canon") in ensures, which reads them as one'
-    if not keyed:
+    # A key or a product keeps the engine's choice whatever stands above it.
+    if all(p["tie_down"] for p in found):
         way += f", or fix the member in an outer query: {TIE_DOWN}, with c the column"
     return (
         f"{engine} leaves open which zero or NaN it returns ({', '.join(at)}), and the "

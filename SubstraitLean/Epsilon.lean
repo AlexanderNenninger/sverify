@@ -2674,8 +2674,9 @@ private def seesSign (r : Rel) (live : List Nat) : Bool :=
 end liveReadsExamples
 
 /-- The reads `"depends"` reports for a `--contract` request: those that can
-reach the output, or raise; none without a transformation. -/
-def dependsReads (P : Parsed) : Except String (Option (List Read)) := do
+reach the output, or raise; none without a transformation. With `tied`, those that still
+can where a tie-down stands above every output column. -/
+def dependsReads (P : Parsed) (tied : Bool := false) : Except String (Option (List Read)) := do
   let some ⟨_, plan, cat, A, F, _, _, T⟩ := P.I? | return none
   let ps := Write.planSchemas plan
   let aggs := aggNodes plan.root
@@ -2693,7 +2694,9 @@ def dependsReads (P : Parsed) : Except String (Option (List Read)) := do
   -- Error-side options count wherever they are met (an engine may evaluate a
   -- column nothing reads, and raise); the others where they reach the output.
   -- Without its repeats: a read per call, and every read is looked up in it (#1902).
-  let live := (liveReads cat A F T plan.root (List.range (plan.root.arity cat)) []).eraseDups
+  let out := List.range (plan.root.arity cat)
+  let live := (if tied then liveReads cat A F T plan.root [] out
+    else liveReads cat A F T plan.root out []).eraseDups
   let raises (o : String) : Bool :=
     (Profile.reference.tools.find? (·.option == o)).any (·.tool == .raise)
   let reads := (plan.root.reads.filter fun p => raises p.2.1 || live.contains p).filter

@@ -612,14 +612,22 @@ def test_a_tie_down_in_the_same_select_leaves_the_zero_open() -> None:
 @pytest.mark.parametrize("engine", ["duckdb", "polars", "spark"])
 def test_a_picked_double_is_not_exact_under_exact_zeros(engine) -> None:
     """`MIN` and a double key keep any member of a class. A tie-down fixes the first. At a
-    key the engine's choice stays, so the message names `zeros="canon"` alone."""
+    key and at a product the engine's choice stays, so the message offers the `CASE` only
+    where it works."""
     least = "(SELECT k, MIN(x) AS m FROM t GROUP BY k) AS s"
     r = _route(f"SELECT k, m FROM {least}", engine, _EXACT, tables={"t": _T})
     assert r.refused and "agg.order's zero_sign" in r.why and routes.TIE_DOWN in r.why
     assert not _route(_tied(least), engine, _EXACT, tables={"t": _T}).refused
-    keyed = _route(_T.select("x").distinct(), engine, _EXACT)
-    assert keyed.refused and "CASE" not in keyed.why and 'zeros="canon"' in keyed.why
-    assert not _route(_T.select("x").distinct(), engine, sv.equivalent(zeros="canon")).refused
+    product = _T.select("k", m=_T.x * 2.0)
+    for bare, names in ((_T.select(m=_T.x).distinct(), ["m"]), (product, ["k", "m"])):
+        requires = [_T.x.between(-1e6, 1e6)]
+        r = _route(bare, engine, _EXACT, requires=requires)
+        m = bare.m
+        tied = bare.mutate(m=ibis.cases((m == 0.0, 0.0), (m.isnan(), float("nan")), else_=m))
+        works = not _route(tied.select(names), engine, _EXACT, requires=requires).refused
+        assert not r.refused or (routes.TIE_DOWN in r.why) == works, r.why
+        canon = sv.equivalent(zeros="canon")
+        assert not _route(bare, engine, canon, requires=requires).refused
 
 
 def test_the_tie_down_is_the_checkers() -> None:
