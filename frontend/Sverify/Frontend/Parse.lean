@@ -809,12 +809,14 @@ def bareOperands (j : Json) (e : Expr) : List (Json × Expr) :=
     | .un .neg a, [ja] => [(ja, a)]
     | _, _ => []
 
-/-- `e` as a cast around it reads it: 64-bit arithmetic of the writer's under a cast to a
-narrower type is that type's arithmetic, checked at its operands' width. -/
-def checkedOperands (bits : List Nat) (j : Json) (e : Expr) : Expr :=
+/-- `e` under a cast to `n` bits: the writer's 64-bit arithmetic over operands of just that
+width is that width's own arithmetic, checked (`Write.checkedNarrow`). Over any other operands
+the cast alone says what is checked: `CAST(CAST(s AS BIGINT) + s AS INTEGER)` of a `SMALLINT`
+`s` is no 16-bit arithmetic. -/
+def checkedOperands (bits : List Nat) (n : Nat) (j : Json) (e : Expr) : Expr :=
   let ops := bareOperands j e
   let w := (ops.map fun (j, e) => argBits bits j e).foldl max 8
-  if !ops.isEmpty && w < 64 then .un (.wrap w) e else e
+  if !ops.isEmpty && w == n then .un (.wrap n) e else e
 
 /-- Is the double `f` halfway between two adjacent singles? A value rounded
 to `f` and then to a single rounds twice there, and may land on the other
@@ -2508,7 +2510,7 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
       let bits' := intBits (← field c "type")
       -- Arithmetic already checked at a width that fits (the writer's
       -- `checkedNarrow`): the cast changes nothing.
-      let e := if bits' < 64 then checkedOperands bits input e else e
+      let e := if bits' < 64 && !orNull then checkedOperands bits bits' input e else e
       if let .un (.wrap n) _ := e then
         if n ≤ bits' then return e
       return if bits' < 64 then .un (if orNull then .narrowOrNull bits' else .narrow bits') e else e
@@ -2535,6 +2537,29 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
     | [] => return .lit (.bool false)
     | e :: es => return es.foldl (.bin .or) e
   | (k, _) => throw s!"unsupported expression: {k}"
+
+-- What `Expr.bits` rests on (#5543, ruling 543): every arithmetic the parser reads over 32-bit
+-- columns is 32 bits, also where it builds the expression itself (floor division and
+-- remainder, `ABS`, a division that is NULL on zero), and the writer's bare call 64.
+#guard letI := Boxes.Ambient.none
+  let field (i : Nat) := Json.mkObj [("value", Json.mkObj [("selection", Json.mkObj
+    [("directReference", Json.mkObj [("structField", Json.mkObj [("field", toJson i)])]),
+      ("rootReference", Json.mkObj [])])])]
+  let width (typed : Bool) : String × Nat × List (String × String) → Option Nat
+    | (f, n, opts) =>
+      let call := [("functionReference", toJson 1),
+        ("arguments", Json.arr ((List.range n).map field).toArray),
+        ("options", Json.arr (opts.map fun (k, v) => Json.mkObj
+          [("name", toJson k), ("preference", Json.arr #[toJson v])]).toArray)] ++
+        if typed then [("outputType", Json.mkObj [("i32", Json.mkObj [])])] else []
+      (parseExpr [(1, f)] [.int, .int] [32, 32]
+        (Json.mkObj [("scalarFunction", Json.mkObj call)])).toOption.map (·.bits [32, 32])
+  [("add", 2, []), ("subtract", 2, []), ("multiply", 2, []), ("negate", 1, []), ("abs", 1, []),
+    ("divide", 2, []), ("divide", 2, [("division_type", "FLOOR")]),
+    ("divide", 2, [("on_division_by_zero", "NULL")]), ("modulus", 2, []),
+    ("modulus", 2, [("division_type", "FLOOR")])].all (fun f => width true f == some 32) &&
+    [("add", 2, []), ("subtract", 2, []), ("multiply", 2, []), ("negate", 1, [])].all fun f =>
+      width false f == some 64
 
 def parseColumn (fns : List (Nat × String)) (cols : List Kind) (what : String) (j : Json) : J Nat := do
   match ← parseExpr fns cols [] j with

@@ -1361,6 +1361,28 @@ def writeReadBack (schemas : Schemas) (cat : Catalog) (root : Rel) (names : List
     back (.emit (.project (.emit (.project t [e]) [3]) [.bin .add (.field 0) (.field 0)]) [1]) 1 &&
     back (.filter t (.bin .lt e (.lit (.int 5)))) 3
 
+-- A cast around 64-bit arithmetic keeps its own width as the only check (ruling 543). `wrap n` and
+-- `narrow n` of a sum have one text, which reads as `wrap n` over operands of `n` bits and as
+-- `narrow n` over others: the two check the same range.
+#guard letI := Boxes.Ambient.none
+  let ty (t : String) := obj [(t, obj [("nullability", "NULLABILITY_NULLABLE")])]
+  let schemas : Schemas := { lookup := fun _ _ => obj [("names", toJson ["a", "b"]),
+    ("struct", obj [("types", Json.arr #[ty "i32", ty "i16"]),
+      ("nullability", "NULLABILITY_REQUIRED")])] }
+  let cat : Catalog := Parse.tablesCatalog [("t", 2, schemas "t" 2)]
+  let plan (e : Expr) : Rel := .aggregate (.read "t") [] [{ fn := .max, arg := e }]
+  let reads (e e' : Expr) : Bool :=
+    match Parse.parsePlan (writePlan schemas cat (plan e) ["q"]).compress with
+    | .ok p => p.root == plan e'
+    | .error _ => false
+  let (a, b) : Expr × Expr := (.bin .add (.field 0) (.field 0), .bin .add (.field 1) (.field 1))
+  let wrap (n : Nat) (e : Expr) : Expr := .un (.wrap n) e
+  let narrow (n : Nat) (e : Expr) : Expr := .un (.narrow n) e
+  [narrow 32 b, narrow 16 a, narrow 8 b, narrow 16 (wrap 32 a), .un (.narrowOrNull 32) a,
+    .un (.narrowOrNull 32) b].all (fun e => reads e e) &&
+    reads (narrow 32 a) (wrap 32 a) && reads (wrap 32 b) (narrow 32 b) &&
+    reads (narrow 32 (wrap 16 b)) (wrap 16 b)
+
 /-- Does writing `p.root` and parsing it back give the same plan? -/
 def roundtrips (p : Parse.Plan) : Bool :=
   let json := writePlan (planSchemas p) p.catalog p.root p.names
