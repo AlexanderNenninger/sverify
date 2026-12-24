@@ -326,6 +326,12 @@ private def asInt (e : Expr) : Expr := .un .ftoi (.un .froundEven e)
 #guard raisesOn (.project freeMeans [.un (.fmath .acos) (.field 1)]) (most := 0.3) == [.domain]
 #guard raisesOn (.project freeMeans [.bin .idiv (int 100) (.bin .sub (int 500) (asInt (.field 1)))])
   (most := 100) == [.divByZero]
+-- A window's mean has the size too, and a column that another option moves has none.
+#guard raisesOn (.project (.window (.read "t") [0] [] [.agg { fn := .avg, arg := .field 1 } [] .all])
+  [asInt (.field 2)]) (most := 100) == []
+#guard raisesOn (.project (.aggregate (.read "t") [.field 0]
+  [{ fn := .quantile true 1 1, arg := .field 1 }]) [asInt (.field 1)]) ["quantile_interp"]
+  (most := 100) == [.badCast]
 -- The mean is small enough, the sum that makes it isn't: no size.
 #guard raisesOn (.project freeMeans [asInt (.bin .fmul (.field 1) (dbl 1e-300))]) (most := 1e305) ==
   [.badCast]
