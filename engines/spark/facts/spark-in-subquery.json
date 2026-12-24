@@ -1,0 +1,63 @@
+{
+  "id": "spark-in-subquery",
+  "engine": "spark",
+  "engine_version": "4.3.0",
+  "title": "`x IN (SELECT …)` as a value is FALSE where SQL's is NULL; in WHERE, under AND and OR, it keeps SQL's rows",
+  "verdict": "In WHERE, under AND and OR, `[NOT] IN` and `[NOT] EXISTS` keep SQL's rows; as a value, `IN` and `NOT IN` give FALSE for NULL",
+  "area": "relations",
+  "constructs": [
+    "IN",
+    "NOT IN",
+    "EXISTS",
+    "NOT EXISTS",
+    "SUBQUERY"
+  ],
+  "settings": {
+    "spark.sql.ansi.enabled": "true"
+  },
+  "description": [
+    "As a conjunct of WHERE, `x IN (SELECT k …)` keeps the rows whose `x` equals some `k`, and `x NOT IN (SELECT k …)` those that differ from every `k`: no row where the subquery gives a NULL, none for a NULL `x`, and every row, a NULL `x` too, where the subquery gives no row. `EXISTS` and `NOT EXISTS` keep the rows with and without a match, correlated or not.",
+    "With doubled parentheses, `x IN ((SELECT …))` is an IN over a list of one scalar subquery: it raises where the query gives several rows, and is NULL where it gives none, so `NOT IN` keeps no row there.",
+    "As a value, Spark gives FALSE where SQL gives NULL: `3 IN (1, 1, 2, NULL)`, `NULL IN (1, 2)`, and `NOT IN` of both. An IN over a list gives NULL. Spark's own reference (sql-ref-null-semantics) says UNKNOWN: SPARK-60026, SPARK-58442 and SPARK-59862, open.",
+    "`EXISTS` or `IN` beside a global aggregate over no rows is NULL or FALSE whatever the subquery gives (SPARK-58429, open; read there, not run)."
+  ],
+  "reference": "SQL's three values. The lift reads `[NOT] IN` and `[NOT] EXISTS` of a subquery in WHERE under AND and OR, where FALSE in place of NULL changes no row kept, and refuses them elsewhere; `IN ((SELECT …))` is refused.",
+  "status": "decided",
+  "evidence": "probe",
+  "issues": [
+    3499
+  ],
+  "provenance": [
+    {
+      "checked_at": "2026-12-23",
+      "method": "probe",
+      "checked_by": "Claude session for #3499 (pyspark 4.3.0, Python 3.12, macOS arm64, local[2], ANSI on)",
+      "evidence": [
+        {
+          "file": "engines/spark/probes/subquery_expressions.py",
+          "note": "python engines/spark/probes/subquery_expressions.py; t(a, b) holds (1, 10), (2, 20), (3, NULL), (NULL, 40), u.k holds 1, 1, 2, NULL and w.k 1, 2, each read from Parquet"
+        },
+        {
+          "sql": "SELECT a, a IN (SELECT k FROM u) AS r FROM t",
+          "observed": "(1, true), (2, true), (3, false), (NULL, false)"
+        },
+        {
+          "sql": "SELECT a, a NOT IN (SELECT k FROM w) AS r FROM t",
+          "observed": "(1, false), (2, false), (3, true), (NULL, false)"
+        },
+        {
+          "sql": "SELECT a FROM t WHERE a NOT IN (SELECT k FROM u); … NOT IN (SELECT k FROM w); … NOT IN (SELECT k FROM u WHERE k > 9)",
+          "observed": "no row; 3; 1, 2, 3, NULL"
+        },
+        {
+          "sql": "SELECT a FROM t WHERE NOT EXISTS (SELECT 1 FROM u WHERE u.k = t.a)",
+          "observed": "3, NULL"
+        },
+        {
+          "sql": "SELECT a FROM t WHERE a NOT IN ((SELECT a FROM u WHERE a > 100)); … IN ((SELECT a FROM u)), with t.a holding 1, 2, 2, 5, NULL and u.a 1, 2, 9, NULL",
+          "observed": "no row; raises (SCALAR_SUBQUERY_TOO_MANY_ROWS)"
+        }
+      ]
+    }
+  ]
+}

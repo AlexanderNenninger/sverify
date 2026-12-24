@@ -51,14 +51,14 @@
    "line": 88,
    "query": "e1ba546f438be0dc",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "GROUP BY",
+   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
   },
   {
    "line": 110,
    "query": "dcbf87f2c4a30098",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "VALUES",
    "issue": 3499
   },
   {
@@ -71,14 +71,14 @@
    "line": 145,
    "query": "fc3985d954e3da94",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "SCALAR SUBQUERY",
+   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
   },
   {
    "line": 167,
    "query": "d28b10ef566531e5",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "VALUES",
    "issue": 3499
   },
   {

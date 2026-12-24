@@ -151,35 +151,35 @@
    "line": 857,
    "query": "98b9c5efce089bf8",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "function identifier",
    "issue": 3499
   },
   {
    "line": 880,
    "query": "eb9d2cf936a0826e",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "function identifier",
    "issue": 3499
   },
   {
    "line": 903,
    "query": "ae4e647a5e1f56cf",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "function identifier",
    "issue": 3499
   },
   {
    "line": 926,
    "query": "b48ca9feb11b37d6",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "function identifier",
    "issue": 3499
   },
   {
    "line": 949,
    "query": "b6d2f8a3be1984be",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "function identifier",
    "issue": 3499
   },
   {
