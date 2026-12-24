@@ -323,7 +323,7 @@ def EngineProfile.problem? (e : EngineProfile) : Option String :=
         let at_ : ProfileTable := { e.table with choices := e.table.choices.filter (·.2.1 == o.id) }
         !at_.leB Profile.core.table).map fun o => s!"table.choices: {o.id}: allows what the core doesn't",
     fun _ => (os.find? (·.case == .inconsistent)).map fun r =>
-      s!"rows: {whereAt r.group r.option}: differs from the reference with no shim",
+      s!"rows: {whereAt r.group r.option}: differs from the portable semantics with no shim",
     fun _ => unless' e.evidenced "rows: a shim or row without evidence or cost",
     fun _ => unless' e.tracked "rows: a tested or probed row names no issue tracking its proof",
     fun _ => unless' e.refusalsRaise
