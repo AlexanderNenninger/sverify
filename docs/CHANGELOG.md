@@ -43,12 +43,12 @@ Where a precondition or a constant rules every row out, such as `SELECT s FROM t
 
 | Query | 0.11.0 | 0.12.0 | 0.12.1 |
 |---|---|---|---|
-| `describe()` of integer columns | 3.9 | 74.9 | 3.1 |
-| `GROUP BY` with `SUM` and `AVG` of every number | 7.8 | 18.5 | 2.1 |
-| arithmetic on every number | 9.2 | 14.0 | 8.6 |
-| a cast or `* 2` of every column | 2.8 | 4.8 | 2.6 |
-| arithmetic on 10 columns, the rest as they are | 1.5 | 2.1 | 1.5 |
-| `row_number` and a filter on it | 0.7 | 1.2 | 0.7 |
+| `describe()` of integer columns | 3.85 | 74.91 | 3.12 |
+| `GROUP BY` with `SUM` and `AVG` of every number | 7.75 | 18.52 | 2.07 |
+| arithmetic on every number | 9.23 | 13.95 | 8.60 |
+| a cast or `* 2` of every column | 2.76 | 4.82 | 2.62 |
+| arithmetic on 10 columns, the rest as they are | 1.46 | 2.13 | 1.54 |
+| `row_number` and a filter on it | 0.73 | 1.20 | 0.68 |
 
 Eleven other queries (a filter, a join, `UNION ALL`, renames, `not_null` of each column) take 0.6 to 1.3 seconds in every version, within 5 % of 0.12.0. The verdicts are the same in the three versions.
 
