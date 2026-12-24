@@ -4,6 +4,7 @@ The model's integers have no width, so the checker's written plan must say that
 `CAST(a AS BIGINT) + CAST(b AS BIGINT)` is wide: written as `a + b`, an engine's plan read
 it back at the columns' width, and checked the proved query against 32 bits."""
 
+import json
 import re
 
 import ibis
@@ -11,6 +12,7 @@ import pyarrow as pa
 import pytest
 
 import sverify as sv
+from sverify._plan_read import function_names
 from sverify.engine import run_plan, written_plan
 from sverify.incremental import plan_digest
 
@@ -159,6 +161,48 @@ def test_arithmetic_on_a_narrow_column_stays_narrow():
     r = sv.verify("SELECT max(a % b + a) AS q FROM t", tables={"t": T.schema})
     assert r.verdict == "unproved"
     assert "WRAP32" in str(r.errors), r.errors
+
+
+def bare_arithmetic(node, name, cast=False):
+    """Whether a `+`, `-`, `*` or negation of the plan has no cast to a narrow type around it."""
+    if isinstance(node, list):
+        return any(bare_arithmetic(n, name) for n in node)
+    if not isinstance(node, dict):
+        return False
+    call = node.get("scalarFunction")
+    arithmetic = ("add", "subtract", "multiply", "negate")
+    if call and not cast and name[call.get("functionReference", 0)] in arithmetic:
+        return True
+    if (inner := node.get("cast")) and {"i8", "i16", "i32"} & set(inner["type"]):
+        return bare_arithmetic(inner["input"], name, cast=True)
+    return any(bare_arithmetic(n, name) for n in node.values())
+
+
+NARROW_IBIS = {
+    "-i": lambda t: -t.i,
+    "-s": lambda t: -t.s,
+    "-a": lambda t: -t.a,
+    "-i - 2": lambda t: -t.i - 2,
+    "-s - 2": lambda t: -t.s - 2,
+    "i + 1": lambda t: t.i + 1,
+    "s + 1": lambda t: t.s + 1,
+    "i * 2": lambda t: t.i * 2,
+    "s * 2": lambda t: t.s * 2,
+    "i + i": lambda t: t.i + t.i,
+    "s * s": lambda t: t.s * t.s,
+    "s + CASE": lambda t: t.s + ibis.cases((t.g > 0, 100), else_=0),
+}
+
+
+@pytest.mark.parametrize("form", NARROW_IBIS)
+def test_narrow_arithmetic_of_ibis_keeps_its_check(form):
+    """Ibis writes no output type on it. A rule that read every such call at 64 bits took the
+    check off 19 recorded plans of these forms, most of which can't overflow, so no run shows it."""
+    t = ibis.table(T.schema, name="t")
+    plan = sv.verify(t.select(q=NARROW_IBIS[form](t))).internal_plan
+    assert plan is not None
+    written = json.loads(written_plan(plan))
+    assert not bare_arithmetic(written["relations"], function_names(written)), written
 
 
 @pytest.mark.parametrize("engine", ["duckdb", "polars"])
