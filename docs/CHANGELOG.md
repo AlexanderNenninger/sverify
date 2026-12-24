@@ -22,10 +22,9 @@ Over 50,746 test queries, 160 that 0.12.0 read are refused now. The engine rejec
 
 `sverify.sql_lift` has one new public name, `ignore_argument(node, argument)`, for a dialect's lift to let an argument that its engine ignores pass the guard. `sverify-spark` uses it for the argument of `rank`.
 
-### Column types of a query that keeps no row, and of a full join
+### Column types of a query that keeps no row
 
-- Where a precondition or a constant rules every row out, such as `SELECT s FROM t WHERE FALSE`, the run returned each column as BIGINT, whatever its type, on DuckDB, Polars and Spark, and `coalesce(s, i::VARCHAR)` over such a filter was proved and stopped with a `BinderException` ([#5339](https://github.com/AlexanderNenninger/sverify/issues/5339)). The columns keep their types now. No value was wrong, since the result has no rows, but a table created from it had the wrong column types.
-- An integer column of a `FULL JOIN` could come back as text on DuckDB where the query also had a `ROLLUP`, `CUBE`, `GROUPING SETS` or a `SELECT` of only `NULL`s, and the plan was proved. `max`, `ORDER BY` and `LIMIT` then compared as text: over 9 and 10 the largest was `'9'` ([#5398](https://github.com/AlexanderNenninger/sverify/issues/5398)). Polars refused such a run. The rows the join pads have their own columns' types now.
+Where a precondition or a constant rules every row out, such as `SELECT s FROM t WHERE FALSE`, the run returned each column as BIGINT, whatever its type, on DuckDB, Polars and Spark, and `coalesce(s, i::VARCHAR)` over such a filter was proved and stopped with a `BinderException` ([#5339](https://github.com/AlexanderNenninger/sverify/issues/5339)). The columns keep their types now. No value was wrong, since the result has no rows, but a table created from it had the wrong column types.
 
 ### Checking a plan over a wide table takes less time
 
@@ -41,7 +40,7 @@ The comparison with 0.11.0 is added when the release's timing gate has run.
 
 ### Known issues
 
-The known issues of 0.12.0 remain, except those fixed above (#5376, #5338, #5351, #5382, #5408, #5398, #5339, #5420 and #5421). These are added or still open:
+The known issues of 0.12.0 remain, except those fixed above (#5376, #5338, #5351, #5382, #5408, #5339, #5420 and #5421). These are added or still open:
 
 - A table's own `ENUM` column, and a column declared as `ENUM` in `tables=`, is read as text: `min`, `max`, `ORDER BY` and a comparison of two enums use the alphabetical order, and a text outside the values doesn't raise ([#5377](https://github.com/AlexanderNenninger/sverify/issues/5377)). Rank the text instead, as the 0.12.0 entry says. 0.11.0 and 0.12.0 behave the same.
 - A proved join can raise on DuckDB where a condition beside the key equality can overflow or divide by zero: DuckDB copies the condition to the other table and evaluates it on rows the join drops. `orders o LEFT JOIN stores s ON o.store = s.store AND 100 % o.store = 0`, with `orders.store > 0` stated in `requires` and a `stores` row with `store = 0`, is proved and raises `Division by zero`. No wrong rows are known, only the raise. For an inner join, put the condition in a `WHERE` above it, which was right in the cases tried. For a left join, compute it below the join: `FROM (SELECT *, 100 % store AS part FROM orders) o LEFT JOIN stores s ON o.store = s.store AND o.part = 0` ([#5464](https://github.com/AlexanderNenninger/sverify/issues/5464)). 0.11.0 and 0.12.0 behave the same. Spark has the same kind of raise ([#5151](https://github.com/AlexanderNenninger/sverify/issues/5151), see 0.12.0).
