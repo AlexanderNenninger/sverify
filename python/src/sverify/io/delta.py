@@ -202,11 +202,11 @@ def _history(dt: DeltaTable, upto: int | None = None) -> Iterator[dict[str, Any]
     def read(version: int) -> list[dict[str, Any]] | None:
         try:
             with log.open_input_stream(f"_delta_log/{version:020d}.json") as f:
-                return [json.loads(line) for line in f.read().splitlines()]
+                return [json.loads(line) for line in f.read().splitlines() if line.strip()]
         except FileNotFoundError:
             return None  # the log was cleaned up to here
 
-    version, n = dt.version() if upto is None else upto, 1
+    version, n = dt.version() if upto is None else min(upto, dt.version()), 1
     with ThreadPoolExecutor(16) as pool:
         while version >= 0:
             batch = range(version, max(version - n, -1), -1)

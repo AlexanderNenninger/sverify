@@ -331,6 +331,17 @@ def test_a_real_change_over_a_whole_source_is_computed_again(
     assert job.table().to_pyarrow_table().column_names == ["a"]
 
 
+def test_the_walk_reads_blank_lines_and_a_version_to_come(tmp_path: Path) -> None:
+    job = Job(tmp_path)
+    OPERATIONS["UPDATE TABLE METADATA"](job.table())
+    entry = job.path / "_delta_log" / f"{job.table().version():020d}.json"
+    entry.write_text(entry.read_text().replace("\n", "\n\n"))
+    source = DeltaSource(str(job.path))
+    assert job.stands()
+    assert source.contract(99) == source.contract() is not None
+    assert source.contract(0) is None  # the table's creation
+
+
 def test_a_change_without_a_commit_info_stops_too(tmp_path: Path) -> None:
     job = Job(tmp_path)
     OPERATIONS["WRITE"](job.table())
