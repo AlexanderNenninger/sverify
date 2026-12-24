@@ -215,11 +215,11 @@ def _history(dt: DeltaTable, upto: int | None = None) -> Iterator[dict[str, Any]
     def read(version: int) -> list[dict[str, Any]] | None:
         try:
             with log.open_input_stream(f"_delta_log/{version:020d}.json") as f:
-                return [json.loads(line) for line in f.read().splitlines()]
+                return [json.loads(line) for line in f.read().splitlines() if line.strip()]
         except FileNotFoundError:
             return None  # the log was cleaned up to here
 
-    version, n = dt.version() if upto is None else upto, 1
+    version, n = dt.version() if upto is None else min(upto, dt.version()), 1
     with ThreadPoolExecutor(16) as pool:
         while version >= 0:
             batch = range(version, max(version - n, -1), -1)
@@ -730,6 +730,21 @@ class DeltaSource(_TableSource):
         where_key = public_uri(self.uri)
         where = f"{where_key}@v{dt.version()}"
         return Stored.of(where, where_key, c, _read(dt))
+
+    def _record_version(self) -> int | None:
+        last = last_record(_history(self.table()), _recorded, lambda c: True)
+        return None if last.record is None else last.walked[-1]["version"]
+
+    def _last_change(self) -> str:
+        dt = self.table()
+        *later, own = last_record(_history(dt), _recorded, lambda c: True).walked
+        at = own["version"]
+        changes = (c for c in later if _changed_since(dt, at, [c], self.table))
+        c = next(changes, later[0])
+        if "operation" not in c or "timestamp" not in c:  # both are the writer's to give
+            return f"v{c['version']}"
+        when = datetime.fromtimestamp(c["timestamp"] / 1000, UTC)
+        return f"v{c['version']}, {c['operation']}, {when:%Y-%m-%d %H:%M:%S} UTC"
 
     def _check_cdf(self, dt: DeltaTable, since: int, end: int) -> None:
         """Raise unless every commit after `since` up to `end` wrote its
