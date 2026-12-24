@@ -155,10 +155,14 @@ _SAID |= {
 }
 
 
-#: The key of a node's `meta` under which a dialect's rewrite names the arguments
-#: that say nothing in its engine. They stay in the tree, since their names must
-#: resolve and an aggregate in one still groups the query.
-SAYS_NOTHING = "sverify_says_nothing"
+_IGNORED = "sverify_ignored_arguments"
+
+
+def ignore_argument(node: sge.Expr, argument: str) -> None:
+    """Let `check_arguments` pass `argument` of `node`, for a dialect whose engine
+    computes the same without it. It stays in the tree, since its names must
+    resolve and an aggregate in it still groups the query."""
+    node.meta[_IGNORED] = (*node.meta.get(_IGNORED, ()), argument)
 
 
 def unread_argument(node: sge.Expr) -> str | None:
@@ -167,7 +171,7 @@ def unread_argument(node: sge.Expr) -> str | None:
     known = ARGUMENTS.get(type(node).__name__)
     if known is None:
         return None
-    known = {*known, *node.meta.get(SAYS_NOTHING, ())}
+    known = {*known, *node.meta.get(_IGNORED, ())}
     return next((name for name, value in node.args.items() if value and name not in known), None)
 
 
