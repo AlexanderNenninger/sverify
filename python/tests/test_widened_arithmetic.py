@@ -9,6 +9,8 @@ import pyarrow as pa
 import pytest
 
 import sverify as sv
+from sverify.engine import written_plan
+from sverify.incremental import plan_digest
 
 T = pa.table(
     {
@@ -122,3 +124,19 @@ def test_a_widened_division_is_not_checked_narrow():
     query = "SELECT max(a::BIGINT // b::BIGINT) AS q FROM t"
     report = sv.verify(query, tables={"t": T.schema})
     assert rows(report.run(con, "duckdb")) == [(2**31,)]
+
+
+@pytest.mark.parametrize(
+    ("name", "digest"),
+    [
+        ("max", "b5149d1041163556aaa463b99d6ba9711e6dc8eedb4a6fd1793e0a755cd42344"),
+        ("group-key", "f4561496dbcb190ba92a8880d41208718a3abf86a0afd26a2834c91a70385722"),
+        ("product", "3db07ae6e27c3cf68e27477130901c04601245ceb558331603ba73b6a7e60c1c"),
+        ("negated", "d8d8f3f787a3b0865db41133a746f7caf86304b376c20c0c02454c40037d9c17"),
+    ],
+)
+def test_a_stored_view_keeps_its_digest(name, digest):
+    """The digests sverify 0.12.0 stored: the fix reads the written plan, it doesn't change it."""
+    report = sv.verify(QUERIES[name], tables={"t": T.schema})
+    assert report.internal_plan is not None
+    assert plan_digest(written_plan(report.internal_plan)) == digest
