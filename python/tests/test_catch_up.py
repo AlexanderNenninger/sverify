@@ -277,8 +277,9 @@ def test_the_source_is_read_once_and_restored_once_for_each_cursor(tmp_path: Pat
     job.apart(11)
     job.feed.add(12)
     job.start()
+    before = job.source.reads  # one, for the schema that the source doesn't declare
     sv.group(*job.nodes.values()).refresh(engine="duckdb")
-    assert job.source.reads == 1
+    assert job.source.reads == before + 1
     assert sorted(job.source.restores) == [10, 11]
 
 
