@@ -438,15 +438,21 @@ def test_an_engines_own_raise_is_a_finding_where_verify_predicts_none(monkeypatc
     assert oracles() == ["rows:spark"]
 
 
-def test_no_route_of_the_fuzz_keeps_a_check():
+@pytest.mark.parametrize("engine", fuzz.ENGINES)
+def test_a_plan_of_the_fuzz_has_no_check_that_a_route_keeps(monkeypatch, engine):
     """Ruling 236's amendment H explains a raise of a check that a route keeps though the plan is
-    proved (`Route.kept_checks`). Those check for an overflow to infinity, a value under the
-    fuzz's semantics, so `fuzz` has no such rule. Under the portable semantics it needs one."""
-    sql = "SELECT AVG(CASE WHEN d BETWEEN 0 AND 1e290 THEN d ELSE 0.0 END) * 1e18 AS c0 FROM t"
-    portable = verify(sql, tables=fuzz.SCHEMAS, counterexamples=0)
-    assert routes.choose(portable, "duckdb").kept_checks == ("overflow to infinity (multiply)",)
-    for engine in fuzz.ENGINES:
-        assert routes.choose(fuzz.report_of(sql), engine).kept_checks == ()
+    proved (`Route.kept_checks`): of an operation's overflow to infinity. The fuzz runs plans as
+    `Report.run` does under DuckDB's semantics, `finite="aggregates"`, which writes no such check,
+    so it has no such rule. Under the portable semantics the check is there, and it needs one."""
+    kept = "SELECT AVG(CASE WHEN d BETWEEN 0 AND 1e290 THEN d ELSE 0.0 END) * 1e18 AS c0 FROM t"
+    route = routes.choose(verify(kept, tables=fuzz.SCHEMAS, counterexamples=0), "duckdb")
+    assert route.kept_checks == ("overflow to infinity (multiply)",)
+    q = Query("SELECT d * 1e18 AS c0 FROM t", {"c0": fuzz.DOUBLE})
+    tables = {"t": [(None, None, 1e300, None, None, None)], "u": []}
+    assert check(q, tables, ("rows", "engines"), engines=(engine,)) == []
+    monkeypatch.setattr(fuzz, "_finite", lambda _portable: True)
+    [found] = check(q, tables, ("rows", "engines"), engines=(engine,))
+    assert found.oracle == f"rows:{engine}" and "infinity" in found.detail
 
 
 def test_an_error_class_outside_the_table_is_a_finding(monkeypatch):
