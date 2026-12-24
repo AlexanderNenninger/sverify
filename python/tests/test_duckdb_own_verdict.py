@@ -529,14 +529,30 @@ def test_a_sum_of_casts_that_leaves_its_type_is_an_error():
     assert report.verdict == sv.Verdict.UNPROVED
 
 
-def test_a_value_that_a_rounded_comparison_picks_is_an_error():
-    """`a > 0.7` is false of the exact mean and true of DuckDB's, so its divisor is 0."""
-    report = _verified("10 // (CASE WHEN a > 0.7 THEN 0 ELSE 1 END)")
+@pytest.mark.parametrize(
+    ("what", "words", "stops"),
+    [
+        ("10 // (CASE WHEN {a} > 0.7 THEN 0 ELSE 1 END)", "a division by", "Division by zero"),
+        (
+            "(CASE WHEN {a} > 0.7 THEN 9223372036854775807 ELSE 0 END) + 1",
+            "before it is cast or compared",
+            "Overflow in addition",
+        ),
+    ],
+)
+def test_a_value_that_a_rounded_comparison_picks_is_an_error(what, words, stops):
+    """`a > 0.7` is false of the exact mean and true of DuckDB's. Clamped before the comparison,
+    the plan is proved and runs on the same rows."""
+    report = _verified(what.format(a="a"))
     assert [e.kind for e in report.errors] == ["own_raise"]
+    assert words in str(report.errors[0])
     con = sv.connect()
     con.put("t", _sevens())
-    with pytest.raises(Exception, match="Division by zero"):
+    with pytest.raises(Exception, match=stops):
         report.run(con, "duckdb", unverified=True)
+    kept = _verified(what.format(a="least(a, 0.7)"))
+    assert kept.verdict == sv.Verdict.PROVED and not kept.errors, kept.errors
+    assert len(_run(kept, _sevens())) == 1
 
 
 @pytest.mark.parametrize(
