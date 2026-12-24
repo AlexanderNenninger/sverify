@@ -26,6 +26,19 @@ If you added the table feature by hand with `add_feature`, as the issue first ad
 
 Earlier versions of the table open with `DeltaTable(path, version=n)`. A table that 0.12.0 hasn't touched needs nothing: 0.12.1 writes it right. If you stay on 0.12.0, write a node that gains such a column to a new table.
 
+### A table that Polars wrote from widened arithmetic
+
+If Polars wrote a stored table from a query that widens integer columns with a cast before
+it adds, subtracts, multiplies or negates them, and that has an aggregate or a window
+function, the table may hold wrong rows. An example is `max(a::BIGINT + b::BIGINT)` over
+`INTEGER` columns. It concerns results past the columns' own type, past 2,147,483,647 for
+`INTEGER`, and versions 0.10.0 to 0.12.0 at least
+([#5543](https://github.com/AlexanderNenninger/sverify/issues/5543)). The upgrade doesn't
+correct such a table: its node goes on from the stored rows. Write the node to a new sink,
+and keep the old table until you have compared the two
+([Move a node to a new sink](how-to-time-buckets.md#move-a-node-to-a-new-sink)). Tables
+written by DuckDB or Spark aren't affected, since the run stopped there.
+
 ### On Spark, add the rule that 0.13 will require
 
 With a Spark session of your own, passed to `run` or already running in the process,
