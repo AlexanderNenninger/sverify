@@ -208,7 +208,7 @@ def _(dt, tables):
     from sverify_polars import engine as polars_engine
     from sverify_spark.dialect import SPARK
 
-    con = sv.connect()
+    con = sv.connect("duckdb")
     duck = duckdb.connect()
     for _name, _t in tables.items():
         put_table(con, _name, _t)

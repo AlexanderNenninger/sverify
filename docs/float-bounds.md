@@ -334,6 +334,14 @@ the bound the checker proves on that column (`ε`, below).
   a run that must reproduce (`reproducible=`, a sink's default included) is
   refused.
 
+  A function with a domain, or a divisor, that reads such a double is an error
+  of kind `own_raise` there, where the engine's rounded value may leave the
+  domain ([#5309](https://github.com/AlexanderNenninger/sverify/issues/5309)).
+  Clamp the argument, as in `sqrt(greatest(0.1 - m, 0))`, or ask first in a
+  `CASE` (`CASE WHEN d <> 0 THEN x / d END`, `x / NULLIF(d, 0)`). A `WHERE` on
+  the computed value doesn't count. A cast of a rounded double at the edge of
+  its type isn't asked about yet.
+
 [Notebook 05](notebooks/05_pipelines_and_engines.py) ("Averages round")
 runs both.
 

@@ -627,7 +627,7 @@ class Session:
 
     def __init__(self, tables: Mapping[str, list[tuple]]):
         self.tables = {name: list(tables.get(name, [])) for name in TABLES}
-        self.con = connect()
+        self.con = connect("duckdb")
         for name, rows in self.tables.items():
             self.con.create(name, SCHEMAS[name], rows)
 

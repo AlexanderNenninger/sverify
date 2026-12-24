@@ -79,11 +79,11 @@ def builtinManifests (b : Manifest.Build) : List Manifest :=
     Manifest.ofEntry b e l axioms
   match builtinEntries with
   | [duckdb, polars, spark] => [
-      lowered duckdb (.of Lowering.duckdb duckdbOn.coverage Lowering.duckdbRenderings)
+      lowered duckdb (.of Lowering.duckdb Lowering.duckdbFamilies Lowering.duckdbRenderings duckdbRows.missing)
         (axioms_of% Engine.duckdb_sound),
-      lowered polars (.of Lowering.polars polarsOn.coverage Lowering.polarsRenderings)
+      lowered polars (.of Lowering.polars Lowering.polarsFamilies Lowering.polarsRenderings polarsRows.missing)
         (axioms_of% Engine.polars_sound),
-      lowered spark (.of Lowering.spark sparkOn.coverage Lowering.sparkRenderings)
+      lowered spark (.of Lowering.spark Lowering.sparkFamilies Lowering.sparkRenderings sparkRows.missing)
         (axioms_of% Engine.spark_sound)]
   | _ => []
 
@@ -91,8 +91,10 @@ def builtinManifests (b : Manifest.Build) : List Manifest :=
 private def noBuild : Manifest.Build :=
   { model := none, toolchain := none, generatedProofs := false }
 
--- One manifest for each engine, in the registry's order.
-#guard (builtinManifests noBuild).map (·.header.engine) == builtinEntries.map (·.name)
+-- One manifest for each engine. `builtinManifests` gives the entries their lowerings and axioms by
+-- position, so the names are written out: a registry in another order fails here.
+#guard (builtinManifests noBuild).map (·.header.engine) == ["duckdb", "polars", "spark"]
+#guard builtinEntries.map (·.name) == ["duckdb", "polars", "spark"]
 
 -- Printed and read back, each is itself, and gives the rows the reports read.
 #guard (builtinManifests noBuild).all (·.roundTrips)
@@ -123,15 +125,13 @@ private def noBuild : Manifest.Build :=
   let small := { m with table := none, rows := none, profile := none, theorems := none }
   small.roundTrips && small.toRows.isNone && (small.print.getObjVal? "table").toOption.isNone
 
--- A function in `missing` is not refused by the lowering: the two lists say different things, that
--- the engine has no function at all, and that no template gives the reference's value.
-#guard (builtinManifests noBuild).all fun m =>
-  let refused := (m.lowering.un.filterMap fun (f, x) =>
-      match x with | .refused _ => Functions.rowOf (.un f) | _ => none) ++
-    m.lowering.bin.filterMap fun (f, x) =>
-      match x with | .refused _ => Functions.rowOf (.bin f) | _ => none
-  match m.profile with
-  | some p => refused.all fun r => !(p.missing.map (·.1)).contains r.name
+-- A function the engine does not have is refused in the lowering too, and a file that says otherwise
+-- is refused.
+#guard (builtinManifests noBuild).map (fun m => (m.profile.map (·.missing.length)).getD 0) == [0, 5, 0]
+#guard (builtinManifests noBuild).all fun m => match m.profile with
+  | some p => (m.lowering.missing? p.missing).isNone &&
+      ["round", "substring"].all fun fn =>
+        (m.lowering.missing? ((fn, []) :: p.missing)) == some fn
   | none => false
 
 end Substrait

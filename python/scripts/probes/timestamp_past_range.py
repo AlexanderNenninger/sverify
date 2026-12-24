@@ -408,7 +408,7 @@ def run_plan(engines: list[str]) -> None:
         return (*sums, *(s // DAY for s in sums))
 
     want = [(i, *model(ts)) for i, ts in rows]
-    con = connect()
+    con = connect("duckdb")
     con.put("t", table)
     expr = build(con.table("t"))
     report = sv.verify(expr, on_inferred="ignore")

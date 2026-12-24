@@ -110,13 +110,13 @@ def _asked_mode(fn: str) -> RoundMode:
 
 
 def round_to(a: pl.Expr, d: int) -> pl.Expr | None:
-    """`round(x, d)` as `Polars.froundToEntry` writes it (ruling 282, #2586), through
-    `--entry`: Polars's own `round(d, mode=…)` with the mode `Polars.asks` states, IEEE's
+    """`round(x, d)` as `Polars.froundToEntry` writes it (ruling 282, #2586):
+    Polars's own `round(d, mode=…)` with the mode `Polars.asks` states, IEEE's
     zero the portable profile's (D75); None where the entry refuses (`d` outside
     `0 ≤ d ≤ Polars.roundDigitsMax`)."""
     from sverify.sql import lowering as table_export
 
-    tmpl = table_export.entry("polars", "Substrait.UnFn.froundTo", d=d)
+    tmpl = table_export.entry("polars", "Substrait.UnFn.froundTo", d)
     return None if tmpl is None else render_template(tmpl, [a], fn="round")
 
 
@@ -125,7 +125,7 @@ def substr_template(n: int | None, wrap: bool) -> Json | None:
     rule `wrap` as the checker writes it (ruling 286 B); None where it refuses."""
     from sverify.sql import lowering as table_export
 
-    return table_export.entry("polars", "Substrait.BinFn.substr", n=n, wrap=wrap)
+    return table_export.entry("polars", "Substrait.BinFn.substr", n, wrap=wrap)
 
 
 #: A row condition, and Polars's for "every row".

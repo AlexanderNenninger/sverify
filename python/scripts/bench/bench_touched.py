@@ -57,7 +57,7 @@ def case(
     strategy: str, engine: str, hosts: int, days: int, refreshes: int, profile: bool, out: mp.Queue
 ):
     n = days * 24 * 3600 // STEP
-    con = sv.connect()
+    con = sv.connect("duckdb")
     put_table(con, "samples", samples(hosts, 0, n, seed=0))
     pipe = Pipeline(con, engine)  # type: ignore[arg-type]
     s = con.table("samples")

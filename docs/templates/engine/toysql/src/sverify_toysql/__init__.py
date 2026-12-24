@@ -25,7 +25,7 @@ from sverify_toysql.dialect import lift_toysql
 from sverify_toysql.runtime import VERSION, ToysqlRuntime
 
 #: `sverify.profiles.PLUGIN_API` in the release this package is built against.
-BUILT_FOR = 19
+BUILT_FOR = 20
 
 #: The checker over the built-in engines and `toysql`, beside this module:
 #: the Outside engine workflow copies it here.

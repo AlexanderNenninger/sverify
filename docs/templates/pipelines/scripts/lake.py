@@ -333,10 +333,12 @@ def cmd_refresh(args: argparse.Namespace) -> int:
             result = {"status": "check failed", "error": error, "findings": findings}
             runs.append({"target": "check", "exit": check, "result": result})
             codes.append(check)
-    for p in config().get("pipeline", []):
+    cfg = config()
+    engine = ["--engine", cfg["engine"]] if "engine" in cfg else []
+    for p in cfg.get("pipeline", []):
         for node in p.get("refresh", []):
             target = f"{p['file']}:{node}"
-            code, doc = sverify("refresh", target)
+            code, doc = sverify("refresh", target, *engine)
             runs.append({"target": target, "exit": code, "result": doc})
             codes.append(code)
             for n in doc.get("nodes", []):

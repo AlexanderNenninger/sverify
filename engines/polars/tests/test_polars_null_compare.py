@@ -23,7 +23,7 @@ ROWS: dict[str, list[tuple]] = {"t": [], "u": [(None, None)] * 5}
 
 
 def _run() -> list[dict]:
-    con = connect()
+    con = connect("duckdb")
     for name, schema in SCHEMAS.items():
         con.create(name, schema, ROWS[name])
     plan = written_plan(substrait_json(con, SQL, semantics="duckdb"))
