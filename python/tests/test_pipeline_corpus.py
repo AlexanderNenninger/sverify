@@ -32,7 +32,7 @@ from ibis import _
 import sverify as sv
 from _engines import DUCKDB_POLARS
 from _pipelines import ORDERS, arrow_table, orders_table, rows
-from sverify import incremental, profiles
+from sverify import _plugins, incremental
 from sverify.engines import run
 from sverify.io import DeltaSink, DeltaSource
 from sverify.routes import RouteError
@@ -47,7 +47,7 @@ NEXT_CHANGE = "#corpus"
 #: leaves a value open, and D1 closes the open measures.
 MOVES_WITH = "D1 (#3152) and the route's refusal of open values"
 #: The engines' own runtime, before a test moves it.
-_RUNTIME = profiles.runtime
+_RUNTIME = _plugins.runtime
 
 CUSTOMERS = pa.schema(
     [pa.field("customer", pa.string(), nullable=False), pa.field("region", pa.string())]
@@ -256,7 +256,7 @@ def _run(shape: str, engine: str, lake: Path, monkeypatch) -> dict:
         return {**_RUNTIME(e), "engine_version": "999.0.0"}
 
     with monkeypatch.context() as m:
-        m.setattr(profiles, "runtime", moved)
+        m.setattr(_plugins, "runtime", moved)
         out["engine"] = _restart(shape, lake, engine)
         # A release never goes back: the rest runs on the moved engine.
         m.setattr(incremental, "MEANING_CHANGES", (*incremental.MEANING_CHANGES, NEXT_CHANGE))

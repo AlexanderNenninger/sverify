@@ -1,5 +1,5 @@
 """Plugins installed for one test: sverify testing its own loader
-(`sverify.profiles.plugins`) with records no package installs. A plugin's
+(`sverify.engines.plugins`) with records no package installs. A plugin's
 own tests install its package instead (ruling 427)."""
 
 from __future__ import annotations
@@ -10,11 +10,11 @@ from importlib.metadata import entry_points
 
 import pytest
 
-from sverify import profiles
+from sverify import _plugins
 
 
 class EntryPoint:
-    """An entry point of `sverify.profiles` that loads `value`, or raises it
+    """An entry point of `sverify.engines` that loads `value`, or raises it
     where it is an exception."""
 
     def __init__(self, name: str, value: object) -> None:
@@ -31,7 +31,7 @@ class EntryPoint:
 def install_plugins(monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable[..., None]]:
     """`install_plugins((name, record), ...)`: these records installed until
     the test ends. A record under its own engine's name is registered in code
-    (`profiles.installed`), as a notebook does. The rest test the entry-point
+    (`sverify.engines.installed`), as a notebook does. The rest test the entry-point
     loader itself, so they become entry points after sverify's own
     (`first=True`: before them): a record under another name, or an
     exception, which loading it raises."""
@@ -41,18 +41,20 @@ def install_plugins(monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable[..., N
             in_code = [
                 v
                 for name, v in records
-                if not first and isinstance(v, profiles.ProfilePlugin) and v.engine == name
+                if not first and isinstance(v, _plugins.EnginePlugin) and v.engine == name
             ]
             added = [EntryPoint(n, v) for n, v in records if v not in in_code]
             if added:
-                builtins = list(entry_points(group=profiles.GROUP))
+                builtins = list(entry_points(group=_plugins.GROUP))
                 found = [*added, *builtins] if first else [*builtins, *added]
-                monkeypatch.setattr(profiles, "entry_points", lambda group: found)
-                profiles.plugins.cache_clear()
+                monkeypatch.setattr(
+                    _plugins, "entry_points", lambda group: found if group == _plugins.GROUP else []
+                )
+                _plugins.plugins.cache_clear()
             if in_code:
-                stack.enter_context(profiles.installed(*in_code))
+                stack.enter_context(_plugins.installed(*in_code))
 
         yield install
         # The entry points first, so leaving `installed` refreshes from the real ones.
         monkeypatch.undo()
-    profiles.plugins.cache_clear()
+    _plugins.plugins.cache_clear()

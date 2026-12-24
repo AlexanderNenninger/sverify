@@ -13,7 +13,7 @@ model of DuckDB's functions. The writer that prints it is tested
 `pip install sverify` installs this package without DuckDB, so that `verify`
 can write DuckDB's SQL. `pip install 'sverify[duckdb]'` adds DuckDB to run
 plans (`sverify-duckdb[run]`). Sverify finds the package through its
-`ProfilePlugin` in the entry-point group `sverify.profiles`.
+`EnginePlugin` in the entry-point group `sverify.engines`.
 
 The directory is one engine package of #1189:
 

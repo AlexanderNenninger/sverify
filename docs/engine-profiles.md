@@ -735,8 +735,8 @@ is tested and trusted (`engines/spark/tests/test_spark_profile.py`,
 
 ## Engine profiles from outside
 
-A package can add an engine without changing sverify. It registers a
-`ProfilePlugin` under the entry-point group `sverify.profiles`, and sverify
+A package can add an engine without changing sverify. It registers an
+`EnginePlugin` under the entry-point group `sverify.engines`, and sverify
 finds engines in that group and nowhere else. Sverify's own engines
 register there too:
 Snowflake's dialect and Substrait's profile from `sverify._builtin`, and

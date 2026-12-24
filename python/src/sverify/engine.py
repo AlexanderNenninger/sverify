@@ -47,15 +47,15 @@ from sverify._checker import (  # noqa: F401  (re-exported: `sverify.engine.chec
 from sverify._dialect import DialectDifference
 from sverify._keys import canonical_key
 from sverify._plan_read import objects
+from sverify._plugins import SQL_DIALECT, Finite, Lifted, lift_sql, sql_front_end
 from sverify._scan import Native, Resident, Scan
 from sverify._unsupported import SverifyError, UnsupportedError
 from sverify._weighted import instants_in_utc
 from sverify.ibis_substrait import to_substrait_json
-from sverify.profiles import SQL_DIALECT, Finite, Lifted, lift_sql, sql_front_end
 from sverify.sql_lift.surface import CONTEXT
 
 Engine = str
-"""An engine's name, as its plugin registers it (`sverify.profiles`):
+"""An engine's name, as its plugin registers it (`sverify.engines`):
 `"duckdb"`, `"polars"`, `"spark"`, and any installed one. A `Connection` runs
 plans on the local ones (`ENGINES`); `sverify.engines.run` and
 `Node.refresh` also run them on Spark."""
@@ -180,9 +180,9 @@ class Connection:
     """
 
     def __init__(self, engine: Engine | None = None):
-        from sverify import profiles
+        from sverify import _plugins
 
-        plugin = profiles.find(engine if engine is not None else _engines.default())
+        plugin = _plugins.find(engine if engine is not None else _engines.default())
         if plugin is None or plugin.runtime is None or not plugin.runtime.local:
             raise _engines.not_installed(plugin.engine if plugin else engine) or ValueError(
                 f"unknown engine {engine!r}; expected one of {ENGINES}"
@@ -439,11 +439,11 @@ def lift_sql_plan(
     semantics: str = "portable",
     dialect: str = SQL_DIALECT,
 ) -> Lifted:
-    """The lift of `query` (`sverify.profiles.Lifted`) by the installed
+    """The lift of `query` (`sverify.engines.Lifted`) by the installed
     front-end of `dialect`, DuckDB's by default, over the tables of `schemas`
     whose name the query reads, in the argument order of every lift
     (`SQLFrontEnd.lift`). A string of `verify` is DuckDB's; `sverify.sql`
-    reads other dialects through their front-ends (`ProfilePlugin.sql`)."""
+    reads other dialects through their front-ends (`EnginePlugin.sql`)."""
     return lift_sql(dialect, query, tables_read_of(query, schemas, dialect), semantics)
 
 
@@ -720,7 +720,7 @@ def _engine_plan(plan_json: str, engine: str, build: Any) -> str:
 
 def writer_plan(plan_json: str, dialect: Any, *, stated: bool = False) -> str:
     """The plan a writer or runner for `dialect` (a `Dialect`, an engine's
-    name, an engine's `ProfilePlugin`, or None for no engine) takes, the one boundary every
+    name, an engine's `EnginePlugin`, or None for no engine) takes, the one boundary every
     path to an engine crosses (ruling 482, F4): `run_plan`, `run_guard_free`,
     `run_sharded`, `sverify.engines.plan.to_sql`, `Node.to_sql` and
     `Report.to_sql`, the data checks through `run_plan`. It is the checker's
@@ -739,10 +739,10 @@ def writer_plan(plan_json: str, dialect: Any, *, stated: bool = False) -> str:
             refuses it.
         ValueError: `dialect` names no dialect.
     """
-    from sverify.profiles import ProfilePlugin
+    from sverify._plugins import EnginePlugin
     from sverify.sql.core._base import WriterUnsupported
 
-    if isinstance(dialect, ProfilePlugin):
+    if isinstance(dialect, EnginePlugin):
         dialect = dialect.dialect() if dialect.dialect is not None else None
     out, dialect = _engine_form(plan_json, dialect, stated=stated)
     if dialect is not None and (
@@ -767,16 +767,16 @@ def _engine_form(plan_json: str, dialect: Any, *, stated: bool = False) -> tuple
 
 
 def writer_refusal(plan_json: str, target: Any) -> str | None:
-    """Why `target`, a `Dialect` or an engine's `ProfilePlugin`, cannot run
+    """Why `target`, a `Dialect` or an engine's `EnginePlugin`, cannot run
     `plan_json`, or None: what a route asks before anything runs (#4359). A
     dialect is asked as `writer_plan` asks it, so the run that follows asks
     nothing more; an engine without one through `Runtime.refuse_plan`, over
     empty tables of the types the plan declares, where they are known."""
+    from sverify._plugins import EnginePlugin
     from sverify._run_schema import empty_inputs
-    from sverify.profiles import ProfilePlugin
 
     dialect = target
-    if isinstance(target, ProfilePlugin):
+    if isinstance(target, EnginePlugin):
         if target.dialect is None:
             refuse = getattr(target.runtime, "refuse_plan", None)
             if refuse is None or (tables := empty_inputs(json.loads(plan_json))) is None:
@@ -869,7 +869,7 @@ def run_plan(
     connection's), over the tables of `con`. `"spark"` runs it
     on the local Spark session (`sverify_spark.engine.session`), and a Spark
     session as `engine` runs it there. Any other engine an installed package
-    registers (`sverify.profiles`, `Runtime.run`) runs by its name,
+    registers (`sverify.engines`, `Runtime.run`) runs by its name,
     or on a session of it, through that package's runner.
 
     DuckDB runs the SQL `sverify.engines.plan.to_sql` writes for the plan, Polars
@@ -1022,10 +1022,10 @@ def _run_plan(
     `"multiset"` where the result needs no ordinal (`Report._run_rows`), and
     an incremental view where its lens doesn't read the order
     (`IncrementalView.lens_rows`)."""
-    from sverify import profiles
+    from sverify import _plugins
 
     engine = engine or con.engine
-    plugin = profiles.find(engine)
+    plugin = _plugins.find(engine)
     runtime = plugin.runtime if plugin is not None else None
     if plugin is None or runtime is None or runtime.run is None:
         raise _engines.not_installed(engine) or ValueError(
@@ -1094,9 +1094,9 @@ def run_guard_free(
         ValueError: No theorem covers the lowering on that engine without them, or
             `theorem` is not the one that does.
     """
-    from sverify import profiles
+    from sverify import _plugins
 
-    plugin = profiles.find(engine)
+    plugin = _plugins.find(engine)
     runtime = plugin.runtime if plugin is not None else None
     run = runtime.run_tables if runtime is not None else None
     covers = (

@@ -1,0 +1,3 @@
+### A refresh stops where a source no longer returns the rows of a stored group
+
+A restarted job over a `from_query` source, or one of your own with `restore`, computed a stored aggregate, window or join key again from what the source still returned. If its old rows had been purged, the new total was too small, and the report said `resumed` ([#5369](https://github.com/AlexanderNenninger/sverify/issues/5369)). Now the refresh raises `SinkKept` and writes nothing. Groups that no new row touches stay as they are, so a query over a rolling window goes on. [Sources whose old rows are purged](how-to-custom-io.md#sources-whose-old-rows-are-purged) has the ways on, and the purges that sverify can't see, such as one that leaves an average as it was.

@@ -134,13 +134,13 @@ def duckdb_ibis(con: Connection, expr: ibis.Table) -> pa.Table:
 def duckdb_rows(plan_json: str, tables: Mapping[str, pa.Table] | None = None) -> list[tuple]:
     """Rows of the plan's SQL on a fresh DuckDB database holding `tables`, the
     plan as DuckDB's writer takes it (`sverify.engine.writer_plan`)."""
-    from sverify import profiles
+    from sverify import _plugins
     from sverify.engine import writer_plan
 
-    plugin = profiles.find("duckdb")
+    plugin = _plugins.find("duckdb")
     run = plugin.runtime.run_tables if plugin is not None and plugin.runtime else None
     if plugin is None or run is None:
-        raise profiles.not_installed("duckdb") or EngineMissingError(
+        raise _plugins.not_installed("duckdb") or EngineMissingError(
             "engine 'duckdb' is not installed: pip install 'sverify[duckdb]'"
         )
     return arrow_rows(run(writer_plan(plan_json, plugin), tables or {}))

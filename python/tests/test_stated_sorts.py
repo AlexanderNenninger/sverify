@@ -200,9 +200,9 @@ SQL_ORDERS = (
 
 
 def _semantics(name: str) -> str:
-    from sverify import profiles
+    from sverify import _plugins
 
-    if profiles.find(name) is None:
+    if _plugins.find(name) is None:
         pytest.skip(f"{name} is not installed")
     return name
 

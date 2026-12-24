@@ -12,8 +12,8 @@ dependencies = [
     "sverify==0.12.0.dev0",
 ]
 
-# sverify finds its engines here and nowhere else (`sverify.profiles`).
-[project.entry-points."sverify.profiles"]
+# sverify finds its engines here and nowhere else (`sverify.engines`).
+[project.entry-points."sverify.engines"]
 fabric = "sverify_fabric:PLUGIN"
 
 [project.urls]

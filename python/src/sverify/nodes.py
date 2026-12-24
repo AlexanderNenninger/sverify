@@ -80,6 +80,7 @@ from sverify.incremental import (
     Stored,
     VersionedSource,
     _checked_text,
+    forgets,
     joined_report,
     unseen_changes,
 )
@@ -761,6 +762,10 @@ class Node:
             else:
                 self._stage.use(engine)
                 out.report = self._stage.refresh(versions, audit)
+            view = self._stage.view
+            if view.differs is not None:
+                out.started = "; ".join(s for s in (out.started, view.differs) if s)
+                view.differs = None
         except Held as h:
             out.held, out.held_error = _held_text(h, self._stage), h.error
             if self._stage is None:
@@ -1195,18 +1200,12 @@ def _check_forgotten(view: IncrementalView, sink: Sink, stored: Stored) -> None:
         return
     if view.context is not None:  # computed again on every run
         return
-    from sverify import profiles
+    from sverify import _plugins
 
-    forgetful = sorted(
-        t
-        for t, src in view.pipeline.sources.items()
-        # The upgrade is a restart, and each restart reads a source without
-        # `restore` whole: its sink holds nothing the last one hadn't dropped.
-        if getattr(src, "_forgets", True) and getattr(src, "_durable", lambda: True)()
-    )
+    forgetful = view._forgetful()
     names = ", ".join(forgetful)
     why = view.resumed.removeprefix("computed: ").rsplit(" (stored at ", 1)[0]
-    ours = stored.sverify == profiles.runtime(view.engine)["sverify"]
+    ours = stored.sverify == _plugins.runtime(view.engine)["sverify"]
     rewritten = not ours and _may_hold_final(sink, stored) and _rewritten(view, stored)
     if not forgetful and not rewritten and (ours or not _hides_dropped(view, sink, stored)):
         return
@@ -2208,10 +2207,8 @@ def _may_hold_more(node: Node) -> bool:
         view = node._stage.view
         if view._retires() or view.past_retention is not None:
             return True
-    for src in (leaf.source for leaf in leaves if isinstance(leaf, _Source)):
-        # Without `restore`, each restart reads the source whole anyway.
-        if getattr(src, "_forgets", True) and getattr(src, "_durable", lambda: True)():
-            return True
+    if any(isinstance(leaf, _Source) and forgets(leaf.source) for leaf in leaves):
+        return True
     return _upstream_may_hold_more(leaves)
 
 

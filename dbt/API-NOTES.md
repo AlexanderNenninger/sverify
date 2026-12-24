@@ -8,7 +8,7 @@ Sverify-dbt uses only what `sverify` exports, as an outside user would:
   `hint`, `ConditionError` and `MemoryLimitError`;
 - `sverify.cli`: `ExitCode`, `budget`, and the `github`, `junit` and `sarif`
   formats (#3387);
-- `sverify.profiles`: `plugins` and `ProfilePlugin`, to read SQL in the
+- `sverify.engines`: `plugins` and `EnginePlugin`, to read SQL in the
   adapter's dialect (#2450).
 
 Each numbered note says what happened, what sverify-dbt did about it, and a
@@ -491,11 +491,11 @@ sverify-dbt's result types moved before 1.0 freezes them:
 
 ### Adapters other than DuckDB read sverify's SQL front-ends (#2450)
 
-sverify-dbt finds the engine behind a manifest's `adapter_type` among `sverify.profiles.plugins()`: the plugin whose `ProfilePlugin.sql.read` is the adapter's name (`sverify_dbt/adapters.py`). Its dialect parses the compiled SQL, `sv.sql(dialect=…, semantics=plugin.engine, tables=…)` lifts it, and `sv.verify` checks that expression under `semantics=plugin.engine`. No name was added to sverify: `sverify.profiles.plugins` and `ProfilePlugin.sql` (`read`, the dialect; `types`, its type mapper) were public already, and `tests/test_public_api.py` now counts `sverify.profiles` among the public modules. A plugin from outside (Snowflake's, #3262) adds an adapter by registering a front-end named after it.
+sverify-dbt finds the engine behind a manifest's `adapter_type` among `sverify.engines.plugins()`: the plugin whose `EnginePlugin.sql.read` is the adapter's name (`sverify_dbt/adapters.py`). Its dialect parses the compiled SQL, `sv.sql(dialect=…, semantics=plugin.engine, tables=…)` lifts it, and `sv.verify` checks that expression under `semantics=plugin.engine`. No name was added to sverify: `sverify.engines.plugins` and `EnginePlugin.sql` (`read`, the dialect; `types`, its type mapper) were public already, and `tests/test_public_api.py` now counts `sverify.engines` among the public modules. A plugin from outside (Snowflake's, #3262) adds an adapter by registering a front-end named after it.
 
 `verify`'s SQL conditions are DuckDB's SQL whatever the transformation's dialect (ruling 502): a condition states a fact about data, not engine code. sverify-dbt writes the conditions it builds in DuckDB's SQL, and reads a test's own SQL (`expression`, `where`, a `check` constraint) in the adapter's dialect within a subset that means the same in both (`mapping._PORTABLE`), leaving any other unchecked.
 
-### Type names are read by `sverify.profiles.dialect_tables` (#4943)
+### Type names are read by `sverify.engines.dialect_tables` (#4943)
 
 An adapter other than DuckDB reads the type names of the YAML and the catalog with `dialect_tables(dialect, {name: types})`, the reading `verify(sql, dialect=…, tables=…)`, `sverify check` and the OpenLineage reader use, and refuses a name the dialect lacks. It still lifts each model once with `sv.sql` and hands `verify` that expression: the check needs the model's column types before its contract, and each further `verify` of the model would lift it again. A model's readers take the lift's own column types, not their names read back: Ibis writes `TIMESTAMP` for a Spark timestamp without a zone, which reads back as an instant.
 

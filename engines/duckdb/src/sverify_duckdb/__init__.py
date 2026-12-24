@@ -2,8 +2,8 @@
 `DUCKDB`), its runner on the process's database (`sverify_duckdb.engine`), the
 lowering, whose entries are proved against a model of DuckDB's functions,
 and the table store (`DuckDBStore`),
-registered as the `ProfilePlugin` `PLUGIN` under the entry-point group
-`sverify.profiles`. DuckDB is sverify's default engine.
+registered as the `EnginePlugin` `PLUGIN` under the entry-point group
+`sverify.engines`.
 
 DuckDB's settings (duckdb-exec-settings): sverify runs each plan on a cursor
 of its own on the process's database (`sverify_duckdb.engine`), so a session's `SET` on another
@@ -36,20 +36,10 @@ from sverify import (
     black_box,
 )
 from sverify._scan import Resident  # slice 5 moves it here (ruling 403, H-D)
-from sverify.engines import Scan
+from sverify.engines import EnginePlugin, Finite, Profile, Runtime, Scan, Setting, SQLFrontEnd
 from sverify.engines import UnsupportedError as Unsupported
-from sverify.profiles import (
-    MIN_MOD_GUARD,
-    RANGE_GUARD,
-    WEIGHT,
-    Finite,
-    Profile,
-    ProfilePlugin,
-    Runtime,
-    Setting,
-    SQLFrontEnd,
-    probed_footer_type,
-)
+from sverify.engines.parts import WEIGHT, probed_footer_type
+from sverify.engines.plan import MIN_MOD_GUARD, RANGE_GUARD
 from sverify_duckdb.declared import refuse_base_table
 from sverify_duckdb.scan import _q, duckdb_types, reaches, read_scan
 from sverify_duckdb.weighted import WeightedSQL, _same_rows
@@ -329,8 +319,8 @@ class DuckDBStore(WeightedSQL, Runtime[Any]):
     def merge(
         self, plan: str, schema: pa.Schema, a: State, b: State, *, keep: bool
     ) -> State | pa.Table:
+        from sverify.engines.parts import MERGE_A, MERGE_B
         from sverify.engines.plan import engine_plan
-        from sverify.profiles import MERGE_A, MERGE_B
         from sverify_duckdb import engine as duckdb_engine
 
         # The checker's engine plan, as every route to the writer takes (#2902,
@@ -480,7 +470,7 @@ def _lift(query: str, schemas: Any, semantics: str) -> Any:
 
 
 class DuckDBRuntime(DuckDBStore):
-    """DuckDB's runtime: its store and its runs (`sverify.profiles.Runtime`)."""
+    """DuckDB's runtime: its store and its runs (`sverify.engines.Runtime`)."""
 
     refuse_declared_types = staticmethod(refuse_base_table)
     version = staticmethod(_version)
@@ -494,9 +484,9 @@ class DuckDBRuntime(DuckDBStore):
     run_tables = staticmethod(_run_tables)
 
 
-#: DuckDB's plugin, registered under the entry-point group `sverify.profiles`.
-PLUGIN = ProfilePlugin(
-    "duckdb",
+#: DuckDB's plugin, registered under the entry-point group `sverify.engines`.
+PLUGIN = EnginePlugin(
+    engine="duckdb",
     title="DuckDB",
     profile=Profile(
         context_fact="duckdb-current-timestamp-per-statement",
