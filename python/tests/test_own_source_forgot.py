@@ -243,7 +243,7 @@ def test_a_comparison_that_fails_writes_nothing(
         return load(node, leaves, versions, engine, resume, *a, **kw)
 
     monkeypatch.setattr(stages._Stage, "_load", staticmethod(fails))
-    with pytest.raises(RuntimeError, match="Out of Memory"):
+    with pytest.raises(MemoryError, match="nothing was committed"):
         again.refresh()
     assert held(job.out) == job.stored
     monkeypatch.undo()

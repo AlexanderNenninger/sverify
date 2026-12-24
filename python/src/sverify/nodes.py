@@ -80,6 +80,7 @@ from sverify.incremental import (
     ResumeRefused,
     Stored,
     VersionedSource,
+    _as_arrow,
     _checked_text,
     forgets,
     joined_report,
@@ -952,22 +953,26 @@ def _at_record(
     return view if (view.resumed or "").startswith("resumed") else None
 
 
+#: What an engine or a store says of a read that may work the next time.
+_PASSING = re.compile(
+    r"out of memory|memory limit|time[ds]?[ -]?out|connect|HTTP (429|5\d\d)|slow ?down|throttl",
+    re.IGNORECASE,
+)
+
+
 def _versions_gone(leaves: Sequence[Node], stored: Stored) -> bool:
     """Whether a table among `leaves` no longer gives the version `stored`
-    names, such as one that was vacuumed. A read that fails for want of memory
-    or a connection says nothing of that, and raises."""
+    names, such as one that was vacuumed: each is read. A read that fails for
+    want of memory or a connection says nothing of that, and raises."""
     for leaf in leaves:
         src = leaf.source if isinstance(leaf, _Source) else leaf._reader  # type: ignore[attr-defined]
         try:
-            src.snapshot(stored.sources[leaf.name])
-        except MemoryError:
-            raise
-        except OSError as e:
-            if not isinstance(e, FileNotFoundError):
+            _as_arrow(src.snapshot(stored.sources[leaf.name]).table)
+        except Exception as e:
+            lost = isinstance(e, OSError) and not isinstance(e, FileNotFoundError)
+            if lost or isinstance(e, MemoryError) or _PASSING.search(str(e)):
                 raise
-            return True
-        except Exception:  # noqa: BLE001 - each table format has errors of its own
-            return True
+            return True  # each table format and engine has errors of its own
     return False
 
 
