@@ -1,6 +1,6 @@
 ### A text beside a NULL is no longer read as a number
 
-A `CASE`, `if`, `coalesce` or `nullif` with a `NULL` and a text literal could
+A `CASE`, `if`, `coalesce`, `nullif` or `greatest` of a `NULL` and a text literal could
 return the text as a number on DuckDB and Spark, under a proved verdict, where
 the same select list has a subquery:
 `SELECT CASE WHEN a = 1 THEN NULL ELSE '007' END AS c, (SELECT max(a) FROM u) AS k FROM t`

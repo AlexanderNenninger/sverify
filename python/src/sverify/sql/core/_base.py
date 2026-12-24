@@ -2085,6 +2085,8 @@ def expr_kind(e: Expr, cols: list[Kind | None]) -> Kind | None:
                 return "interval"
             return ka if ka in ("time", "interval") or kb is None else kb
         case Bin(op="mul" | "greatest" | "least", left=a, right=b):
+            if e.op != "mul" and _only_null(a):
+                a, b = b, a
             return expr_kind(a, cols) or expr_kind(b, cols)
         case Bin(op=op) if op in BIN_KINDS:
             return BIN_KINDS[op]
@@ -2095,17 +2097,26 @@ def expr_kind(e: Expr, cols: list[Kind | None]) -> Kind | None:
         case Bin():
             return "bool"
         case If(then=t, orelse=o):
-            if _is_null_lit(t):
+            if _only_null(t):
                 t, o = o, t
             kt = expr_kind(t, cols)
-            if _is_null_lit(o):
+            if _only_null(o):
                 return kt or expr_kind(o, cols)
             return _widest(kt, lambda: expr_kind(o, cols)) if kt else expr_kind(o, cols)
 
 
-def _is_null_lit(e: Expr) -> bool:
-    """A `NULL` constant. Its kind says little: the checker writes one without a type as an
-    integer, so beside another branch of an `If` it has that branch's (#5504)."""
+def _nulls_at(e: Expr, k: Kind) -> Expr:
+    """`e`, which gives only NULLs, with each of them of kind `k`; its conditions stay."""
+    if isinstance(e, If):
+        return If(e.cond, _nulls_at(e.then, k), _nulls_at(e.orelse, k))
+    return Lit(None, k)
+
+
+def _only_null(e: Expr) -> bool:
+    """A `NULL` constant, or a `CASE` of nothing else. Its kind says little: the checker writes a
+    `NULL` without a type as an integer, so beside another operand it has that one's (#5504)."""
+    if isinstance(e, If):
+        return _only_null(e.then) and _only_null(e.orelse)
     return isinstance(e, Lit) and e.value is None
 
 
@@ -6851,6 +6862,8 @@ class _Writer:
             case Bin(op="greatest" | "least" as op, left=a, right=b):
                 # Skipping NULLs, by the order `lt` has: the engines' own
                 # `GREATEST`/`LEAST` (NaN above everything, the first on a tie).
+                if k := kind(e):
+                    a, b = (_nulls_at(x, k) if _only_null(x) else x for x in (a, b))
                 ka, kb = kind(a), kind(b)
                 k = ka or kb
                 d.require_ordered(k)
@@ -6886,7 +6899,7 @@ class _Writer:
                     if (sql := d.not_distinct(go(ab[0], k), go(ab[1], k))) is not None:
                         return sql
                 k = kind(e) or ctx
-                t, o = (Lit(None, k) if k and _is_null_lit(x) else x for x in (t, o))
+                t, o = (_nulls_at(x, k) if k and _only_null(x) else x for x in (t, o))
                 return d.case_when(go(c, "bool"), go(t, k), go(o, k))
         for case in EXPRS:
             if (sql := case(self, e, ref, cols, ctx)) is not None:
