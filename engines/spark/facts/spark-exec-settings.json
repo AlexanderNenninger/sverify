@@ -18,7 +18,8 @@
     "spark.sql.legacy.sizeOfNull",
     "spark.sql.shuffle.partitions",
     "spark.sql.caseSensitive",
-    "spark.sql.parquet.fieldId.read.enabled"
+    "spark.sql.parquet.fieldId.read.enabled",
+    "spark.sql.optimizer.excludedRules"
   ],
   "settings": {
     "spark.sql.ansi.enabled": [
@@ -33,7 +34,8 @@
     "sverify's Spark session sets ANSI on, UTC, `TIMESTAMP_NTZ`, case-sensitive names, unescaped string literals and no variable substitution (`sverify_spark.dialect.SPARK_CONF`); the probes ran with those, and each fact records the settings it was checked under.",
     "`spark.sql.variable.substitute` (true by default) replaces `${name}` in the SQL text with the setting `name` before parsing, inside string literals too: `SELECT '${spark.sql.session.timeZone}'` gives `UTC`. sverify's session turns it off.",
     "`spark.sql.timeType.enabled` changes the outcome of no probe but the one that reads `TIME` (F287 T1). Of the 291 probes that do not set it themselves, run on homelab with it off and on alternately, six runs in one job (off, on, off, on, off, on), each gives the same outcome per probe whatever the setting: it raises with the same error class and SQLSTATE, or gives the same rows up to open ties. `time-type` changes as the setting means: `UNSUPPORTED_TIME_TYPE` off, `DATETIME_OVERFLOW` for `TIME'12:00:00' + INTERVAL 13 HOUR` on. Five probes vary from run to run under either setting: the ANSI casts `cast-double-to-int`, `cast-int-narrow`, `cast-string-to-int` and `cast-string-to-double` in which row their error names, and `sort-ties` in the order of its ties.",
-    "`spark.sql.parquet.fieldId.read.enabled` changes only Parquet reads whose schema names field ids (spark-parquet-field-ids); sverify's session turns it on (#3684). Of the 299 probes, run on homelab with it off, on, off, on in one job, each gives the same outcome per probe whatever the setting: the same error classes and SQLSTATEs, or the same rows up to open ties. The five that vary, vary from run to run under either setting, as in F287 T1a: `cast-double-to-int`, `cast-int-narrow`, `cast-string-to-int` and `cast-string-to-double` in which rows their errors name, and `sort-ties` in the order of its ties."
+    "`spark.sql.parquet.fieldId.read.enabled` changes only Parquet reads whose schema names field ids (spark-parquet-field-ids); sverify's session turns it on (#3684). Of the 299 probes, run on homelab with it off, on, off, on in one job, each gives the same outcome per probe whatever the setting: the same error classes and SQLSTATEs, or the same rows up to open ties. The five that vary, vary from run to run under either setting, as in F287 T1a: `cast-double-to-int`, `cast-int-narrow`, `cast-string-to-int` and `cast-string-to-double` in which rows their errors name, and `sort-ties` in the order of its ties.",
+    "`spark.sql.optimizer.excludedRules` lists optimizer rules the session leaves out. With `InferFiltersFromConstraints` in it Spark copies no filter to a join's other side (spark-exec-evaluation-order, #5151), so a query raises less often; its rows are the same. sverify's session sets it, and asks a caller's session for the rule in its list, beside any others."
   ],
   "reference": "The reference has no settings. A profile's facts hold under the settings they record (`sverify._engine_settings`, #444); the Spark row needs ANSI on and the settings of `SPARK_CONF`.",
   "status": "open",
