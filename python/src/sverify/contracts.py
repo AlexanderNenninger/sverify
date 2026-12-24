@@ -160,6 +160,7 @@ from sverify.report import (
     TRUNC_HINT,
     WINDOW_DECIMAL_SUM,
     Condition,
+    Confirmation,
     OnInferred,
     Semantics,
     Transform,
@@ -1561,27 +1562,33 @@ def _null_preconditions(
 
 
 def _confirm_hints(report: Report, requires, once) -> Report:
-    """`report` with only the hints a proof confirms (#688): each possible
+    """`report` whose hints are confirmed by a proof (#688): each possible
     runtime error whose hint proposes preconditions is verified again with
     them added to `requires` (and to what was inferred), and its hint is
-    dropped if the error remains."""
-    tried: dict[str, set[tuple[str, str]]] = {}
-    issues = []
-    for i in report.issues:
-        if i.suggested_requires:
+    dropped if the error remains. The proofs, one for each distinct hint, run
+    when a hint is first read (`Confirmation`): a verdict, a digest and
+    `contract_json` read none, so a caller that only reads those pays nothing."""
+    inferred = report._inferred
+
+    def refuted(issues: Sequence[Issue]) -> set[int]:
+        tried: dict[str, set[tuple[str, str]]] = {}
+        out = set()
+        for k, i in enumerate(issues):
             key = repr(
                 sorted((t, sorted(_label(c) for c in cs)) for t, cs in i.suggested_requires.items())
             )
             if key not in tried:
-                widened = _widen(requires, report._inferred, i.suggested_requires)
+                widened = _widen(requires, inferred, i.suggested_requires)
                 again = once(widened, 0)[0]
                 tried[key] = {(j.kind, j.expr) for j in again.issues if j.error}
             if (i.kind, i.expr) in tried[key]:
-                i = replace(
-                    i, hint=i.unconfirmed, suggested_requires={}, unconfirmed=None, needs=[]
-                )
-        issues.append(i)
-    return replace(report, issues=issues)
+                out.add(k)
+        return out
+
+    pending = Confirmation(refuted)
+    issues = [replace(i, _pending=pending) if i.suggested_requires else i for i in report.issues]
+    pending.issues = [i for i in issues if i.suggested_requires]
+    return replace(report, issues=issues) if pending.issues else report
 
 
 def _key_sources(

@@ -542,6 +542,45 @@ def _sum_assumed(issue: Issue) -> str:
     return SUM_ASSUMED.format("64 bits")
 
 
+#: The fields of an `Issue` that a proof confirms (`Confirmation`): the advice, which no
+#: verdict, digest or contract reads.
+_ADVICE = frozenset({"hint", "needs", "suggested_requires", "unconfirmed"})
+
+
+class Confirmation:
+    """The proofs that confirm the hints of one report's issues (#5515): a
+    proof for each distinct hint, which dominated the time of `verify` on a
+    wide table and which only the report's text, JSON and `suggested_requires`
+    read. They run once, when the first of those reads an `Issue`'s advice
+    (`_ADVICE`) or the issue is pickled or copied; `refuted` gives the
+    positions of the issues whose hint no proof confirms, and those fall back
+    to their `unconfirmed` text."""
+
+    def __init__(self, refuted: Callable[[Sequence[Issue]], set[int]]) -> None:
+        self.refuted = refuted
+        self.issues: list[Issue] = []
+        self._running = False
+
+    def settle(self) -> None:
+        if self._running:  # the proofs read the issues' hints themselves
+            return
+        self._running = True
+        try:
+            refuted = self.refuted(self.issues)
+            for k, i in enumerate(self.issues):
+                if k in refuted:
+                    for name, value in (
+                        ("hint", i.unconfirmed),
+                        ("suggested_requires", {}),
+                        ("unconfirmed", None),
+                        ("needs", []),
+                    ):
+                        object.__setattr__(i, name, value)
+                object.__setattr__(i, "_pending", None)
+        finally:
+            self._running = False
+
+
 @dataclass(frozen=True)
 class Issue:
     """Something that may go wrong when the transformation runs
@@ -607,6 +646,19 @@ class Issue:
     (`Issue.assumed` in `SubstraitLean/Issue.lean`, as the checker reports
     it): a `SUM` that may leave its type, or an operation on finite doubles
     that may give `±∞`."""
+    _pending: Any = field(default=None, repr=False, compare=False)
+    """The proofs that confirm the hints of a report's issues, which run when
+    one of `_ADVICE` is first read (`Confirmation`)."""
+
+    def __getattribute__(self, name: str) -> Any:
+        if name in _ADVICE and (pending := object.__getattribute__(self, "_pending")) is not None:
+            pending.settle()
+        return object.__getattribute__(self, name)
+
+    def __getstate__(self) -> dict[str, Any]:
+        if (pending := self._pending) is not None:
+            pending.settle()
+        return dict(self.__dict__)
 
     @property
     def what(self) -> str:
