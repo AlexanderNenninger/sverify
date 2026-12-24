@@ -2494,7 +2494,7 @@ class IncrementalView:
             return schema
         fields = []
         for f, (name, ty) in zip(schema, self.query.schema().items(), strict=True):
-            lost = pa.types.is_integer(f.type) and not ty.is_numeric() and not ty.is_boolean()
+            lost = pa.types.is_integer(f.type) and not ty.is_integer()
             if f.name == name and (lost or pa.types.is_null(f.type)):
                 f = instants_schema(pa.schema([f.with_type(ty.to_pyarrow())])).field(0)
             fields.append(f)

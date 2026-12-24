@@ -94,26 +94,31 @@ def test_a_column_of_typed_nulls_has_its_type_at_every_refresh(
     assert all(r[n] is None for r in rows(job.out) for n in TYPES if n in r)
 
 
-@pytest.mark.parametrize("engine", PROFILED)
-def test_a_table_stored_without_the_types_gets_them(
+# On Spark, 0.12.0 stored no such node: "no Spark type for null".
+@pytest.mark.parametrize("engine", [e for e in PROFILED if e != "spark"])
+def test_a_table_stored_without_the_types_goes_on(
     tmp_path: Path, engine: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """As 0.12.0 stored it. The next write gives the columns their types, and
-    they stay."""
+    """As 0.12.0 stored it. A stored column keeps its type, since the sink may
+    hold rows that nothing gives again, until the node replaces it."""
     job = Job(tmp_path, engine, sv.transform()(blank))
     with monkeypatch.context() as m:
         m.setattr(IncrementalView, "_stated", lambda self, schema: schema)
         job.start().refresh(engine=engine)
+    first = types(job.out)
+    assert not job.is_as_stated()
     job.add(3)
     running = job.start()
     running.refresh(engine=engine)
-    assert job.is_as_stated(), types(job.out)
-    first = types(job.out)
+    assert types(job.out) == first
     job.add(4)
     running.refresh(engine=engine)
     job.start().refresh(engine=engine)
     assert types(job.out) == first
     assert [r["a"] for r in rows(job.out)] == [1, 2, 3, 4]
+    job.node = sv.transform()(lambda t: blank(t).filter(lambda r: r.a > 1))
+    job.start().refresh(engine=engine)
+    assert job.is_as_stated(), types(job.out)
 
 
 @pytest.mark.parametrize("engine", PROFILED)
