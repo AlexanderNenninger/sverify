@@ -910,17 +910,19 @@ def _set_apart(sink: Sink, leaves: Sequence[Node], record: Stored | Contract) ->
     return None
 
 
-def _at_record(
+def _differing_at_record(
     node: Node,
     leaves: Sequence[Node],
     engine: Any,
     sink: Sink,
     stored: Stored,
     target: Sink | None,
-) -> IncrementalView | None:
-    """The view of `node` resumed from what `sink` recorded, each source at the
-    record's state, as if the node had a source object of its own. None where a
-    source can't be restored there, or a table no longer has the version."""
+) -> pa.Table | None:
+    """The rows by which the state that `sink` recorded differs from the view of
+    `node` on the record's state of each source (`IncrementalView._difference`):
+    the node resumes there as if it had a source object of its own. None where
+    they can't be compared: a source can't be restored there, a table no longer
+    has the version, or the plan leaves a value open."""
     from sverify.io._source import Source
 
     if (record := sink.contract()) is None:
@@ -944,13 +946,15 @@ def _at_record(
         own.append(leaf)
     try:
         view = _Stage._load(node, own, stored.sources, engine, stored, target=target).view
+        if not (view.resumed or "").startswith("resumed") or view._incomparable() is not None:
+            return None
+        return view._all_differing()  # which may be the first to read a table's files
     except Exception:
         # Any other failure, such as the engine out of memory, goes to the
         # user: going on would write over the rows this is to compare.
         if _versions_gone(own, stored):
             return None
         raise
-    return view if (view.resumed or "").startswith("resumed") else None
 
 
 #: What an engine or a store says of a read that may work the next time.
@@ -994,10 +998,9 @@ def _refuse_forgotten(
     names = view._forgetful()
     if not names or _before_retention(stored):
         return False
-    old = _at_record(node, leaves, engine, sink, stored, target)
-    if old is None or old._incomparable() is not None:
+    rows = _differing_at_record(node, leaves, engine, sink, stored, target)
+    if rows is None:
         return False
-    rows = old._all_differing()
     if not rows.num_rows:
         return True
     lost = rows_of(positive(negated(rows)))
