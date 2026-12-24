@@ -270,7 +270,7 @@ private def asEngine (name : String) (m : Manifest) : Manifest :=
     !proved (own.capped false) && !proved ({ m with header := { m.header with generated_proofs := false } }.capped false)
 
 -- `--lowering-table` prints a loaded engine's templates as it prints Polars's and Spark's.
-#guard
+#guard letI := Boxes.Ambient.none
   let table (e : String) : Option Lean.Json :=
     ((builtinManifests aBuild).find? (·.header.engine == e)).map (·.lowering.tableJson)
   table "polars" == some Lowering.polarsTableJson && table "spark" == some Lowering.sparkTableJson
