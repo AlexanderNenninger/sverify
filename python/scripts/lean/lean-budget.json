@@ -765,6 +765,10 @@
    "cpu_s": 30,
    "rss_mb": 1536
   },
+  "Sverify.Engines.DivideFirst": {
+   "cpu_s": 47,
+   "rss_mb": 1542
+  },
   "Sverify.Engines.Engine": {
    "cpu_s": 30,
    "rss_mb": 1536
@@ -912,10 +916,6 @@
   "Sverify.Polars": {
    "cpu_s": 30,
    "rss_mb": 2748
-  },
-  "Sverify.Polars.DivideFirst": {
-   "cpu_s": 47,
-   "rss_mb": 1542
   },
   "Sverify.Polars.Engine": {
    "cpu_s": 69,
