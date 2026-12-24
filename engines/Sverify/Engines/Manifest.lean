@@ -99,7 +99,8 @@ structure Manifest.Traits where
   executes : String
   missing : List (String × List String)
   sameLibm : Bool
-  exactRuns : Bool
+  /-- The theorem that covers an exact run, by name. -/
+  exactRuns : Option String
   elemUlps : List (String × Rat)
   reruns : RerunTable
   /-- `EngineEntry.unmodelled`. -/
@@ -248,7 +249,7 @@ def ofEntry (b : Build) (e : EngineEntry) (l : LoweringTable) (axioms : List Str
     table := some { choices := r.table.choices, facts := r.table.facts }
     rows := some (letI := Boxes.Ambient.none; e.engine.obs)
     profile := some { shims := r.shims, executes := r.executes, missing := r.missing,
-                      sameLibm := r.sameLibm, exactRuns := r.exactRuns, elemUlps := r.elemUlps,
+                      sameLibm := r.sameLibm, exactRuns := r.exactRuns.map reportedName, elemUlps := r.elemUlps,
                       reruns := r.reruns, «unmodelled» := e.«unmodelled» }
     lift := lift.map fun l => { l with ownVerdict := r.ownVerdict }
     theorems := some { sound := reportedName e.soundName, side := reportedName e.sideName } }
@@ -263,7 +264,8 @@ def toRows (m : Manifest) : Option EngineProfile := do
                version := m.header.versions.headD "" }
     obs := withReruns (← m.rows)
     shims := p.shims, executes := p.executes, alsoProbed := m.header.versions.drop 1,
-    missing := p.missing, sameLibm := p.sameLibm, exactRuns := p.exactRuns,
+    missing := p.missing, sameLibm := p.sameLibm
+    exactRuns := p.exactRuns.map fun n => `Substrait ++ n.toName
     ownVerdict := m.lift.any (·.ownVerdict), elemUlps := p.elemUlps, reruns := p.reruns }
 
 /-! ## Printing and reading -/

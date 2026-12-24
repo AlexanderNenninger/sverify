@@ -1,6 +1,7 @@
 import Sverify.Engines.Engine
 import Sverify.Engines.Entry
 import Sverify.Engines.Generated
+import Sverify.Engines.Lowered
 import Sverify.Engines.Lowering
 import Sverify.Engines.LoweringRaises
 import Sverify.Engines.LoweringBounds
