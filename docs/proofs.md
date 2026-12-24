@@ -371,9 +371,10 @@ the guard. The modules below it import it as
 | `LiftHint.lean` | `LiftHint`: a hint that tells a surface's lift search which template to try first |
 | `LiftLemmas.lean` | What the reference gives for the functions a SQL lift reads, and the double codes' cases: the lemmas every surface's lift proofs rewrite with (#866) |
 | `LiftProof.lean` | A lift entry and its proof, for any SQL surface (#866): `LiftSurface`, its entries and table, and the proof tactic (`LiftGen.liftTac`). It imports no parser, and the generated entries import it (#3392) |
-| `LiftSearch.lean` | The lift search for any SQL surface (#866): the candidates, the parser's reading of them, the `--lift-table` rows (`Table.rows`, `liftTableJson`), and the generated modules' writer (`LiftGen`) |
+| `LiftSearch.lean` | The lift search for any SQL surface (#866): the candidates, the parser's reading of them, and the generated modules' writer (`LiftGen`) |
+| `LiftSection.lean` | A lift table as its engine's manifest states it, with the name of each row's proved entry (`LiftSurface.Table.manifest`, `lift_entries%`), and `--lift-table` (`liftTableJson`) (#5014) |
 | `SumGuard.lean` | A lifted `SUM` and `AVG` of doubles (DuckDB's and Spark's) as a guarded sum and the extremes: `SumGuard.agree` (it is the aggregate's value, for every group of doubles, `SumGuard.Has`) and `SumGuard.noNan` (no measure has a domain error, #341) |
-| `Manifest.lean` | An engine's manifest (#5010): its table, rows, lowering and theorems as one sealed JSON file, printed and read back (`Manifest.print`, `Manifest.read`) |
+| `Manifest.lean` | An engine's manifest (#5010): its table, rows, lowering, SQL lift and theorems as one sealed JSON file, printed and read back (`Manifest.print`, `Manifest.read`) |
 | `Families.lean` | The entries of the functions with a parameter, as cases with holes (`Family`), and what it means that they are a lowering's own entries (`Family.Of`); each engine proves it of its own (`Lowering.duckdb_families`, `Lowering.polars_families`, `Lowering.spark_families`) |
 | `LoweringExport.lean` | A generated lowering's table as JSON (`substrait-check --lowering-table`), for every engine's table interpreter |
 | `LoweringRaises.lean` | A lowered plan raises only where the reference may (`Lowering.lowerRel_raises`, and `Lowering.lowerRel?_raises` for a partial table); dropping the guards of issues a plan never meets (`Lowering.lowerRelWith_sound`, `Lowering.lowerRelWith_mayIssues_sound`) |
@@ -578,7 +579,7 @@ core trusts about doubles ([float error bounds](float-bounds.md)).
 | `Link.lean` | `NativeLink`, the trusted link to Lean's `Float` |
 | `Sum.lean` | Rounded sums and means in list order |
 | `Tree.lean` | Sums in any order the reference allows: their error, their sign (`TreeSum.sign`), and that a sum of values `≥ m ≥ 0` is `≥ m` (`TreeSum.bound`) and an average of values away from 0 isn't 0 (`TreeSum.avg_away`) |
-| `MeanSize.lean` | How large an engine's sum and mean can get with no cap on the rows, over any tree of additions that rounds to nearest: `3 · n · B` and `3 · B` for values of magnitude at most `B` (`FitSum.size`, `FitSum.mean_size`, ruling 532) |
+| `MeanSize.lean` | How large an engine's sum and mean can get with no cap on the rows, over any tree of additions that rounds to nearest: `3 · n · B` and `3 · B` for values of magnitude at most `B` (`FitSum.size`, `FitSum.mean_size`, ruling 532); and that values with `3 · 2⁶⁴ · B` in range have no sum that overflows (`TreeSum.fitSum`, ruling 536) |
 | `Kahan.lean` | Kahan's compensated sum |
 | `Core.lean` | The core's trusted sum and mean bounds, proved |
 | `Epsilon.lean` | The `epsilon` bounds `--contract` reports |

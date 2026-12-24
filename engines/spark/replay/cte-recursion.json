@@ -478,8 +478,8 @@
    "line": 1993,
    "query": "fbd979071545114e",
    "cls": "refused",
-   "construct": "WITH RECURSIVE",
-   "issue": 320
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 2010,

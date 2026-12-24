@@ -81,8 +81,8 @@
    "line": 82,
    "query": "f6c5bcd409967582",
    "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 90,

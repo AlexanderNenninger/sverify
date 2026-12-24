@@ -6,8 +6,8 @@
  "summary": {
   "agree": 0,
   "disagree": 0,
-  "refused": 29,
-  "skipped": 14
+  "refused": 18,
+  "skipped": 25
  },
  "agree_ambiguous": 0,
  "results": [
@@ -32,16 +32,14 @@
   {
    "line": 179,
    "query": "ba9b3c6ae72c8db8",
-   "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "unparsed: schema"
   },
   {
    "line": 187,
    "query": "8cb021c90afa17d9",
-   "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "unparsed: schema"
   },
   {
    "line": 195,
@@ -60,16 +58,14 @@
   {
    "line": 241,
    "query": "ba9b3c6ae72c8db8",
-   "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "unparsed: schema"
   },
   {
    "line": 249,
    "query": "283d05620ace937a",
-   "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "unparsed: schema"
   },
   {
    "line": 257,
@@ -88,9 +84,8 @@
   {
    "line": 303,
    "query": "ba9b3c6ae72c8db8",
-   "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "unparsed: schema"
   },
   {
    "line": 311,
@@ -109,16 +104,14 @@
   {
    "line": 357,
    "query": "ba9b3c6ae72c8db8",
-   "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "unparsed: schema"
   },
   {
    "line": 365,
    "query": "283d05620ace937a",
-   "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "unparsed: schema"
   },
   {
    "line": 373,
@@ -137,16 +130,14 @@
   {
    "line": 419,
    "query": "ba9b3c6ae72c8db8",
-   "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "unparsed: schema"
   },
   {
    "line": 427,
    "query": "8cb021c90afa17d9",
-   "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "unparsed: schema"
   },
   {
    "line": 435,
@@ -165,16 +156,14 @@
   {
    "line": 481,
    "query": "ba9b3c6ae72c8db8",
-   "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "unparsed: schema"
   },
   {
    "line": 489,
    "query": "283d05620ace937a",
-   "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "unparsed: schema"
   },
   {
    "line": 497,

@@ -537,7 +537,9 @@ def report(
     blind = [f"{r['engine']}: {r['sql']}" for r in held if r["blind"]]
     kinds = Counter(c for r in held if r["rule"] == "order" for c in r["columns"])
     overflow = [f"{r['engine']}: {r['sql']}" for r in held if r["rule"] == "overflow"]
-    report_only = sorted({q for e in excused for q in e.get("report only", [])})
+    report_only = sorted(
+        {f"{r['engine']}: {r['sql']}" for e in excused for r in e.get("report only", [])}
+    )
     lines = [
         "# Nightly fuzz",
         "",
@@ -560,7 +562,8 @@ def report(
         "",
         f"- a written check's, of a kind the data breaks: {tagged}",
         f"- an engine's own, predicted, and found on the data: {on_data}",
-        f"- an engine's own, which only the report predicts: {len(report_only)}",
+        "- an engine's own, which only the report predicts (each batch's `excused.json` has "
+        f"their data): {len(report_only)}",
         *(f"  - `{q}`" for q in report_only),
         f"- a guard's in Lean, which a precondition the data breaks rules out: {guard}",
         "",

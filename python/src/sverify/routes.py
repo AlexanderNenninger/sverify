@@ -1737,17 +1737,23 @@ def choose(
     from sverify import _plugins
 
     try:
-        _support.check(plan, e)
+        _support.check(plan, e, for_good=False)
     except ValueError as err:
         return refuse(str(err))
 
     def taken(kind: RouteKind, profile: str, reason: str) -> Route:
-        """The route `kind`, refused where the engine can't write or run the
-        plan (`written_by`), which is asked last: it costs a write."""
+        """The route `kind`, refused where the engine refuses a function for
+        good, after the checker's own reason, which names the option; or where
+        it can't write or run the plan (`written_by`), which is asked last: it
+        costs a write."""
         r = claimed(kind, profile, reason)
         p = _plugins.find(e)
         if r.taken is None or p is None:
             return r
+        try:
+            _support.check(plan, e)
+        except ValueError as err:
+            return refuse(str(err))
         why = written_by(report, p, rewrite=runs_rewrite(kind))
         return r if why is None else refuse(why)
 

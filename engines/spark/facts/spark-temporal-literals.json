@@ -1,0 +1,79 @@
+{
+  "id": "spark-temporal-literals",
+  "engine": "spark",
+  "engine_version": "4.3.0",
+  "title": "Text beside a DATE or a TIMESTAMP_NTZ is one of its type; what a plain TIMESTAMP is, a setting says",
+  "verdict": "A date or a timestamp written in full means the same in a literal, a CAST and beside a column; many shorter spellings parse too, and beside a DATE a time of day is cut off",
+  "area": "temporal",
+  "constructs": [
+    "DATE '…'",
+    "TIMESTAMP_NTZ '…'",
+    "TIMESTAMP '…'",
+    "CAST",
+    "=",
+    "<=>",
+    "<",
+    "IN",
+    "BETWEEN",
+    "CASE",
+    "COALESCE",
+    "UNION"
+  ],
+  "settings": {
+    "spark.sql.ansi.enabled": "true",
+    "spark.sql.session.timeZone": "Europe/Berlin",
+    "spark.sql.timestampType": [
+      "TIMESTAMP_LTZ",
+      "TIMESTAMP_NTZ"
+    ]
+  },
+  "description": [
+    "A string constant beside a DATE (`=`, `<=>`, `<`, `IN`, `BETWEEN`, CASE, COALESCE, UNION) is cast to a DATE, and beside a TIMESTAMP_NTZ to a TIMESTAMP_NTZ, as `CAST` and the typed literal read it: `2024-02-29`, and `2024-02-29 10:30[:00[.ffffff]]` with a space or a `T`. Spaces around it are trimmed, and digits past the microsecond are cut.",
+    "`x BETWEEN lo AND hi` compares pair by pair, each at its own type. So `'2024-02-29 10:30:00' BETWEEN n AND d` compares the whole text with the TIMESTAMP_NTZ and only its day with the DATE, and beside a string bound the text is compared as text. `IN` brings all its operands to one type.",
+    "Spark also reads `2024-2-29`, `2024-02`, `2024`, `+2024-02-29`, years before 1 and past 9999, `epoch`, `today` and `now`. As a DATE, text with a time of day loses it: `d = '2024-02-29 10:30:00'` is true for 2024-02-29. As a TIMESTAMP_NTZ, text with an offset loses the offset.",
+    "`TIMESTAMP '…'` with an offset is that instant under both values of `spark.sql.timestampType`. Without an offset it is an instant of the session's zone under TIMESTAMP_LTZ, Spark's default, and a TIMESTAMP_NTZ under TIMESTAMP_NTZ, sverify's session.",
+    "`CAST(… AS TIMESTAMP)` follows the setting too: under TIMESTAMP_NTZ it drops the offset, so `CAST('2024-02-29 10:30:00+02:00' AS TIMESTAMP)` is 10:30 there and the instant 08:30 UTC under the default. `CAST(… AS TIMESTAMP_LTZ)` is the instant under both.",
+    "An offset is rejected after a time without seconds (`10:30+02:00`), past 18:00 and with 60 minutes. A no-break space before the text is not trimmed; tabs and newlines are.",
+    "A DATE beside a TIMESTAMP_NTZ is its midnight, in a comparison, a COALESCE and a UNION. `CAST(d AS TIMESTAMP_NTZ)` is midnight, `CAST(n AS DATE)` the day.",
+    "Text that is no date raises CAST_INVALID_INPUT, and INVALID_TYPED_LITERAL in a typed literal: `2024-02-30`, `20240229` and the empty text."
+  ],
+  "reference": "The same for text written in full. The lift refuses the other spellings, a time of day beside a DATE, a TIMESTAMP's text without an offset, a cast to a plain TIMESTAMP, and a string column as a date.",
+  "status": "decided",
+  "evidence": "probe",
+  "issues": [
+    3499
+  ],
+  "provenance": [
+    {
+      "checked_at": "2026-12-24",
+      "method": "probe",
+      "checked_by": "Claude session for #3499 (pyspark 4.3.0, Python 3.12, macOS arm64, local[2], ANSI on)",
+      "evidence": [
+        {
+          "file": "engines/spark/probes/temporal_literals.py",
+          "note": "python engines/spark/probes/temporal_literals.py; 19 spellings of a date and 18 of a timestamp, each as a literal, in a CAST and beside a column read from Parquet, then the comparisons, choices and casts of two types; ten offsets and the casts to a plain TIMESTAMP under both settings"
+        },
+        {
+          "sql": "SELECT '2024-02-29 10:30:00' BETWEEN n AND d, for n = 2024-02-29 00:00:00 and d = 2024-02-29; '2024-02-29' BETWEEN ' 2024-03-01' AND d",
+          "observed": "true; true"
+        },
+        {
+          "sql": "SELECT id FROM t WHERE d = '2024-02-29 10:30:00'",
+          "observed": "the row of 2024-02-29"
+        },
+        {
+          "sql": "SELECT CAST('2024-02-29 10:30:00+02:00' AS TIMESTAMP) AS r, under spark.sql.timestampType = TIMESTAMP_NTZ",
+          "observed": "2024-02-29 10:30:00, a timestamp_ntz"
+        },
+        {
+          "sql": "SELECT TIMESTAMP '2024-02-29 10:30:00Z' AS r, with the session's zone Europe/Berlin",
+          "observed": "2024-02-29 11:30:00, the instant 10:30 UTC"
+        },
+        {
+          "file": "engines/spark/tests/test_sql_lift_spark.py",
+          "note": "test_temporal_constants_are_sparks: the forms the lift reads, compared with Spark's rows"
+        }
+      ]
+    }
+  ]
+}

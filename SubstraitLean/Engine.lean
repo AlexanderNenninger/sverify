@@ -63,6 +63,9 @@ theorem builtinEntries_honoursNulls :
 #guard builtinEntries.map (fun e => (e.name, e.exactRuns)) ==
   [("duckdb", false), ("polars", true), ("spark", false)]
 
+-- The engines whose own run a verdict under their own semantics stands for (ruling 375): DuckDB.
+#guard (builtinEntries.filter (·.ownVerdict)).map (·.name) == ["duckdb"]
+
 -- While DuckDB 2.0.1 is probed, the rendering of `round(x, d)` covers 1 to 22 digits and
 -- cites duckdb-round-digits-3, since 2.0.1's own call lets the exact product decide a midpoint.
 #guard letI := Boxes.Ambient.none

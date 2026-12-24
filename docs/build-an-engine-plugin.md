@@ -30,7 +30,7 @@ version = "0.1.0"
 description = "Toy SQL as an engine of sverify, run on DuckDB: an example"
 requires-python = ">=3.12"
 # The minor release `BUILT_FOR` names (`PLUGIN_API`): a plugin pins it.
-dependencies = ["sverify[duckdb]>=0.12.0.dev0,<0.13"]
+dependencies = ["sverify[duckdb]>=0.13.0.dev0,<0.14"]
 
 [project.entry-points."sverify.engines"]
 toysql = "sverify_toysql:PLUGIN"

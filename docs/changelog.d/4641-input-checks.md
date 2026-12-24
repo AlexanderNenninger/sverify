@@ -1,3 +1,0 @@
-- A run and a transform check each precondition on their inputs with the plan the checker proved them from, so the check and the proof read one condition ([#4641](https://github.com/AlexanderNenninger/sverify/issues/4641)).
-- A transform now reports a plan `verify` refuses before a precondition its inputs break; a broken precondition still comes before an unproved postcondition ([#4641](https://github.com/AlexanderNenninger/sverify/issues/4641)).
-- `Report.check_inputs` and `run` refuse a table a precondition reads that the connection lacks, a `references()` target included, before the run ([#4641](https://github.com/AlexanderNenninger/sverify/issues/4641)).

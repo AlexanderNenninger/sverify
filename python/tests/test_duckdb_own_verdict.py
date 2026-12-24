@@ -650,12 +650,12 @@ def test_one_definition_of_a_raise():
     assert named >= _RAISES
 
 
-@needs_repo
-def test_one_list_of_lifted_semantics():
-    """`NATIVE_VERDICT` is the checker's `ContractCheck.liftedSemantics`: the
-    semantics whose verdict a native run realizes, stated once (ruling 451)."""
+def test_the_checker_in_use_states_whose_own_verdict_stands_for_its_run():
+    """`NATIVE_VERDICT` comes from the tables sverify ships: the checker in use says the
+    same, and it is DuckDB's alone (rulings 375 and 451)."""
+    from sverify._checker import lean_table
     from sverify.plan_json import NATIVE_VERDICT
 
-    check = (ROOT / "SubstraitLean/ContractCheck.lean").read_text()
-    listed = re.search(r"liftedSemantics : List String := \[([^\]]*)\]", check)
-    assert listed and tuple(re.findall(r'"([a-z_]+)"', listed.group(1))) == NATIVE_VERDICT
+    profiles = lean_table("options")["profiles"]
+    assert NATIVE_VERDICT == ("duckdb",)
+    assert tuple(e for e, p in profiles.items() if p.get("own_verdict")) == NATIVE_VERDICT

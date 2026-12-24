@@ -266,3 +266,46 @@ def test_every_name_the_model_writes_is_standard() -> None:
     known = black_box.standard_names() | black_box.NAMES
     assert names, "the Lean sources name no sverify_ function"
     assert names <= known, names - known
+
+
+@pytest.mark.parametrize(
+    ("name", "engine", "why"),
+    [
+        ("atan2", "spark", "Spark's ATAN2 adds 0.0 to its arguments, so -0.0 is 0.0 (zero_sign)"),
+        ("atan2", "snowflake", "Snowflake's ATAN2 is not documented to be C's libm"),
+        (
+            "ln",
+            "snowflake",
+            "Snowflake's LN is not documented to be C's libm, which the Lean model uses",
+        ),
+        (
+            "bitwise_shift_left",
+            "snowflake",
+            "Snowflake's bit shifts are not 64-bit (bitwise_shift_left)",
+        ),
+    ],
+)
+def test_a_function_refused_for_good_says_why_and_to_rewrite(name, engine, why):
+    """#5005: the record alone states such a refusal. Its text is what the
+    dialect's own list gave, both before the plan is written and where a
+    writer's hook asks for the function."""
+    pytest.importorskip(f"sverify_{engine}")
+    with pytest.raises(Unsupported) as e:
+        _support.check(plan(name), engine, Unsupported)
+    assert str(e.value) == f"{why}; rewrite this step"
+    assert (e.value.why, e.value.hint) == (why, "rewrite this step")
+    _support.check(plan(name), engine, for_good=False)
+    from sverify.sql import dialect_of
+
+    with pytest.raises(Unsupported) as hook:
+        dialect_of(engine).fn(name, "a", "b")
+    assert str(hook.value) == str(e.value)
+
+
+def test_snowflake_refuses_every_elementary_function_and_shift():
+    """Its record names them; one added to the function table is refused too."""
+    from sverify.sql.core import BITWISE, FMATH
+
+    pytest.importorskip("sverify_snowflake")
+    for name in (*FMATH, "atan2", *(f for f in BITWISE if "shift" in f)):
+        assert _support.reason(name, "snowflake"), name

@@ -110,11 +110,12 @@ def test_report_lists_stopped_batches_and_new_findings(tmp_path):
         }
         for n, rule in enumerate(("order", "order", "overflow"))
     ]
-    excused = {"tagged": 3, "on the data": 2, "guard": 5, "report only": ["spark: SELECT 1"]}
+    only = {"engine": "spark", "sql": "SELECT 1"}
+    excused = {"tagged": 3, "on the data": 2, "guard": 5, "report only": [only]}
     excused = {**excused, "held": held, "added": 7}
     text = nightly.report(night, [*ledger["last_batches"], lost, {**lost, "excused": excused}])
     assert "data breaks: 3\n" in text and "found on the data: 2\n" in text
-    assert "only the report predicts: 1\n  - `spark: SELECT 1`\n" in text
+    assert "has their data): 1\n  - `spark: SELECT 1`\n" in text
     assert "rules out: 5\n" in text
     assert "in an open order: 7. " in text and "order of addition: 2 (SUM 2)\n" in text
     assert "than the values: 1\n  - `polars: SELECT 1`\n" in text

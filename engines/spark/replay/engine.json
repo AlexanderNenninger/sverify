@@ -566,6 +566,15 @@
   "19": "agree",
   "96": "agree"
  },
+ "results/timestamp-ntz.sql.out": {
+  "282": "agree",
+  "290": "agree",
+  "298": "agree"
+ },
+ "results/typeCoercion/native/binaryComparison.sql.out": {
+  "1978": "agree",
+  "2074": "agree"
+ },
  "results/typeCoercion/native/caseWhenCoercion.sql.out": {
   "346": "agree",
   "354": "agree",

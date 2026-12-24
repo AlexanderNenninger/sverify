@@ -36,8 +36,10 @@ option the target has no answer at (#5114, ruling 517); it rules out the checker
 #5118 too. 12: `unchecked_on`, the marks an engine runs with and the checks it keeps
 (#5230, ruling 521 R, T); a checker without it would leave the check out unseen. 13: the
 lowering table's families (`polars_families`), which the writers fill in, in place of `--entry`
-(#5013). -/
-def protocol : Nat := 13
+(#5013). 14: the lift table's portable readings are named after their engine
+(`duckdb-portable`, `spark-portable`), and `--options` says whose own verdict stands for its run
+(`own_verdict`, #5014). -/
+def protocol : Nat := 14
 
 open Lean Elab in
 /-- The git blob id of each source a checker is built from, one `<blob> <path>`
@@ -960,6 +962,9 @@ structure ManifestSource where
   model : Option Manifest.Model := none
   manifests : Manifest.Build → List Manifest := fun _ => []
 
+-- `ContractCheck.liftedSemantics`, which `Request.underReference` reads, is what the engines state.
+#guard (builtinEntries.filter (·.ownVerdict)).map (·.name) == ContractCheck.liftedSemantics
+
 /-- `--manifest ENGINE`: the engine's manifest on one line. -/
 def printManifest (src : ManifestSource) (engine : String) : IO UInt32 := do
   let ms := src.manifests
@@ -1039,7 +1044,7 @@ def commands (entries : List EngineEntry) (src : ManifestSource := {}) : List (F
    prints "--lowering-cache" .tables "a new LoweringCache.lean from this build's coverage (#242)"
      fun _ => loweringCacheSource,
    prints "--lift-table" .tables "what each DuckDB and Spark SQL function lifts to, as JSON (#268, #866)"
-     fun _ => (liftTableJson (Lift.rows ++ SparkLift.rows)).pretty ++ "\n",
+     fun _ => builtinLiftTable.pretty ++ "\n",
    prints "--lift-cache" .tables "a new LiftCache.lean from this build's tables (#268)" fun _ =>
      Lift.cacheSource,
    prints "--black-boxes" .tables "the black boxes and their laws, as JSON (#325)" fun _ =>

@@ -461,8 +461,8 @@
    "line": 971,
    "query": "81f0a6b24d6b7712",
    "cls": "refused",
-   "construct": "function time_bucket",
-   "issue": 3499
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 983,

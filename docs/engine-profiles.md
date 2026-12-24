@@ -797,7 +797,9 @@ groups:
   the profile holds at; `missing`, functions the engine has no expression
   for; and `reruns`, what two runs give at options without an observation
   row. Where neither a row nor `reruns` says, the checker refuses a rerun
-  with `rerun_unknown`. `sameLibm`, `exactRuns` and `elemUlps` (whether
+  with `rerun_unknown`. `ownVerdict` (whether a
+  verdict under the engine's own semantics stands for its own run; `false`
+  unless your package runs the SQL as written), `sameLibm`, `exactRuns` and `elemUlps` (whether
   the engine's doubles call the reference's `libm`, whether a theorem covers
   its run of a plan on its exact route end to end, and its elementary
   functions' bounds in ulps) have no default on purpose: `engine_entry%` writes `false` and

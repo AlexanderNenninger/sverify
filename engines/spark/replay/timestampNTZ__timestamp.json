@@ -15,29 +15,29 @@
    "line": 2,
    "query": "92ea59d26f4b3ec8",
    "cls": "refused",
-   "construct": "CAST",
-   "issue": 3499
+   "construct": "TIMESTAMPTZ",
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 10,
    "query": "f29663f634c47826",
    "cls": "refused",
-   "construct": "CAST",
-   "issue": 3499
+   "construct": "TIMESTAMPTZ",
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 33,
    "query": "901a857a0120dec3",
    "cls": "refused",
-   "construct": "CAST",
-   "issue": 3499
+   "construct": "TIMESTAMPTZ",
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 56,
    "query": "63c5097231e65953",
    "cls": "refused",
-   "construct": "CAST",
-   "issue": 3499
+   "construct": "TIMESTAMPTZ",
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 79,
@@ -453,8 +453,8 @@
    "line": 737,
    "query": "97bfc67b526d75ab",
    "cls": "refused",
-   "construct": "function str_to_time",
-   "issue": 3499
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 745,
@@ -678,21 +678,21 @@
    "query": "a327c7a9b85e16cc",
    "cls": "refused",
    "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 1009,
    "query": "2544460ed16bb42d",
    "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "construct": "TIMESTAMPTZ",
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 1017,
    "query": "9491c2eadf1196fb",
    "cls": "refused",
    "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 1025,
@@ -711,14 +711,14 @@
    "query": "22cc2783d9378fb2",
    "cls": "refused",
    "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 1085,
    "query": "0211d0234fdc882a",
    "cls": "refused",
    "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 1101,
@@ -749,14 +749,14 @@
    "query": "27e279fd2a4948db",
    "cls": "refused",
    "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 1209,
    "query": "5965720ba76524ee",
    "cls": "refused",
    "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 1217,
