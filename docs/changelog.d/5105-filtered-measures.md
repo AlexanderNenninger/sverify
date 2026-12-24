@@ -5,6 +5,7 @@ An engine can evaluate an aggregate's argument on rows its `FILTER` rejects, as 
 own checks of it, on the kept rows only. Before, `FIRST` and `LAST` raised there on DuckDB
 and Spark, and every filtered aggregate on Polars.
 
-You meet this only with `unverified=True` and `check_requires=False`. A verified run still
-asks for the condition on every row of the table
-([#5105](https://github.com/AlexanderNenninger/sverify/issues/5105)).
+You meet this only with `check_requires=False`. Any other run still asks for the condition
+on every row of the table
+([#5105](https://github.com/AlexanderNenninger/sverify/issues/5105),
+[#5315](https://github.com/AlexanderNenninger/sverify/issues/5315)).
