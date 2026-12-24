@@ -7,3 +7,5 @@
 3. Refresh the node. The refresh writes the new column with the table feature it needs.
 
 A refresh of such a table now stops with an error that names this repair.
+
+If you repaired a table with deltalake's `add_feature`, as an earlier version of the issue said, you need no further step. 0.12.0 forgot a node's record after that call, computed the node again and lost the rows that its source no longer had ([#5513](https://github.com/AlexanderNenninger/sverify/issues/5513)). The node now goes on from its record.
