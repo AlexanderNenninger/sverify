@@ -326,8 +326,8 @@ partial def diff? (path : String) (read file : Json) : Option String :=
 
 /-- Why `m`'s decisions are refused, or none. An engine selects at most one kind, one this sverify
 knows, whose needs its own entries meet. Only the manifests the checker prints itself (`own`) may
-select one: nobody would apply the kind's rewrite to the plan another engine runs (#5482). Their
-headers are not compared, since they say which build printed the file. -/
+select one: nobody would apply the kind's rewrite to the plan another engine runs (#5482). What the
+header says of the build that printed the file is not compared; its engine and versions are. -/
 def decisionProblem? (m : Manifest) (own : Unit → List Manifest) : Option String :=
   letI := Boxes.Ambient.none
   match m.lowering.decisions with
@@ -337,7 +337,9 @@ def decisionProblem? (m : Manifest) (own : Unit → List Manifest) : Option Stri
     | some k =>
       if !k.needs m.lowering.exact? then
         some s!"{d.kind}: the lowering's entries are not what the kind needs"
-      else if (own ()).any fun b => { m with header := b.header } == b then none
+      else if (own ()).any fun b => m == { b with header := { m.header with
+          schema := b.header.schema, engine := b.header.engine, versions := b.header.versions } } then
+        none
       else some "only sverify's own engines select a kind, until every engine runs the plan the checker rewrites (https://github.com/AlexanderNenninger/sverify/issues/5482)"
   | ds => some s!"{ds.length} kinds: an engine selects at most one"
 

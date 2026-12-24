@@ -167,8 +167,12 @@ private def withoutProofs (l : Manifest.Lift) : Manifest.Lift :=
         { m with lowering := { m.lowering with decisions := ds } }
       let exact : Manifest := { m with lowering := { m.lowering with
         bin := m.lowering.bin.map fun (f, x) => (f, if f == .dmul then .native true false else x) } }
+      -- Another build's print of the same engine is read; another engine with its contents is not.
       why m own == "" && has (why m []) "issues/5482" &&
-        has (why { m with header := { m.header with engine := "other" } } []) "issues/5482" &&
+        why { m with header := { m.header with toolchain := some "x", generated_proofs := true } } own
+          == "" &&
+        has (why { m with header := { m.header with engine := "other" } } own) "issues/5482" &&
+        has (why { m with header := { m.header with versions := ["0"] } } own) "issues/5482" &&
         has (why (asks [d, d]) own) "2 kinds" && has (why (asks [⟨"x", d.claim⟩]) own) "x: a kind" &&
         has (why exact own) "not what the kind needs"
     | _ => why m [] == ""
