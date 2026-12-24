@@ -5,6 +5,8 @@ when the SQL leaves the casts out, and `i::BIGINT * j::BIGINT` over INTEGER
 columns overflows in 32 bits. The plan has the casts, so the SQL must keep them.
 """
 
+import re
+
 import duckdb
 import ibis
 import pyarrow as pa
@@ -93,5 +95,6 @@ def test_the_sql_of_two_float_columns_cast_to_double_has_both_casts(dialect):
     query = t.select(q=t.f.cast("float64") + t.g.cast("float64"))
     internal = sv.verify(query, on_inferred="ignore").internal_plan
     assert internal is not None
-    sql = to_sql(internal, dialect).upper()
-    assert sql.count("AS DOUBLE") + sql.count("::DOUBLE") >= 2
+    sql = to_sql(internal, dialect)
+    # The overflow guards write `CAST('Infinity' AS DOUBLE)`: count the columns' casts.
+    assert len(re.findall(r"CAST\([\w.]*[`\"]c\d+[`\"] AS DOUBLE\)", sql, re.I)) >= 2, sql
