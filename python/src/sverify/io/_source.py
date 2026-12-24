@@ -342,6 +342,12 @@ class Source(Pipeable, ABC):
         later batches, and compares the rows a restarted job's sink stored
         with the recomputation (`AuditError`).
 
+        It may be called between two reads, too, on a shallow copy of the
+        source, which shares its consumer or connection: a node's stored rows
+        are compared with the table at its own cursor before the node is
+        computed again. So `read` must start at the cursor it is given, and
+        not where a consumer stands after its last call.
+
         Args:
             cursor: The cursor the sink recorded, as `read` returned it
                 (datetimes, dates, decimals, bytes and tuples come back as
