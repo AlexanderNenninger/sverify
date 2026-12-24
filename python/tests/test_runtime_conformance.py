@@ -1,6 +1,6 @@
 """Every engine's store groups, matches and reads rows as the model does
 (rulings 403, R4, and 514, R6): `sverify.testing.assert_store` on each
-installed engine. A second implementation of any of these operations (a native
+installed engine that keeps state. A second implementation of any of these operations (a native
 Polars or Spark one, or a pyarrow one) must pass here first."""
 
 from __future__ import annotations
@@ -18,8 +18,12 @@ from sverify.engines import Store
 from sverify.testing import assert_store, installed_engines
 
 
-@pytest.mark.parametrize("engine", installed_engines())
+@pytest.mark.parametrize(
+    "engine", [*installed_engines(), pytest.param("spark", marks=pytest.mark.backend("spark"))]
+)
 def test_an_engines_store_does_what_the_model_does(engine):
+    if engine == "spark":
+        pytest.importorskip("pyspark")
     store = _plugins.plugins()[engine].store
     assert store is not None
     assert_store(store)
