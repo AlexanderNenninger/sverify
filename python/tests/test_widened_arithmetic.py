@@ -55,7 +55,7 @@ def test_widened_arithmetic_is_not_checked_narrow(name, engine):
     duckdb = pytest.importorskip("duckdb")
     pytest.importorskip(engine)
     con = sv.connect()
-    con.create_table("t", T)
+    con.put("t", T)
     raw = duckdb.connect()
     raw.register("t", T)
     query = QUERIES[name]

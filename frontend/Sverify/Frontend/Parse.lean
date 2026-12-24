@@ -607,6 +607,13 @@ def schemaBits (schema : Json) : List Nat :=
   | some tys => tys.toList.map intBits
   | none => []
 
+/-- Is this a floor remainder of two expressions (`Expr.floorModOf`)? -/
+def _root_.Substrait.Expr.isFloorMod : Expr → Bool
+  | .ifThen (.bin .lt a (.lit (.int 0))) (.ifThen (.bin .lt (.lit (.int 0)) b) t e) e' =>
+    Expr.ifThen (.bin .lt a (.lit (.int 0))) (.ifThen (.bin .lt (.lit (.int 0)) b) t e) e' ==
+      Expr.floorModOf a b
+  | _ => false
+
 /-- The width of an integer expression over columns of widths `cols` (64 for
 anything else). A literal does not widen (the parser looks at its type where
 it is an argument). Arithmetic without a mark is 64 bits: the parser marks every
@@ -618,11 +625,11 @@ def _root_.Substrait.Expr.bits (cols : List Nat) : Expr → Nat
   | .lit _ => 8
   | .un (.wrap n) _ | .un (.narrow n) _ | .un (.narrowOrNull n) _ => n
   | .bin .imod a b => max (a.bits cols) (b.bits cols)
-  | .ifThen c t e => match c, t with
-    | .bin .lt a (.lit (.int 0)), .ifThen (.bin .lt (.lit (.int 0)) b) _ _ =>
-      if Expr.ifThen c t e == Expr.floorModOf a b then max (a.bits cols) (b.bits cols)
-      else max (t.bits cols) (e.bits cols)
-    | _, _ => max (t.bits cols) (e.bits cols)
+  -- A floor remainder's last branch is the remainder itself.
+  | .ifThen c t (.ifThen c' t' e') =>
+    if (Expr.ifThen c t (.ifThen c' t' e')).isFloorMod then e'.bits cols
+    else max (t.bits cols) (max (t'.bits cols) (e'.bits cols))
+  | .ifThen _ t e => max (t.bits cols) (e.bits cols)
   | _ => 64
 
 /-- The width of a column computed by `e`. A literal column is a `BIGINT`, the
