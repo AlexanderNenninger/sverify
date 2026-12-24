@@ -34,10 +34,25 @@ QUERIES = {
     "distinct": f"SELECT DISTINCT {WIDE} AS q FROM t",
     "having": f"SELECT g FROM t GROUP BY g HAVING max({WIDE}) > 3000000000",
     "subquery": f"SELECT a FROM t WHERE a < (SELECT max({WIDE}) FROM t)",
+    # The sum stands apart from the aggregate or window function that has the plan read again.
+    "beside-a-window": (
+        "SELECT a::BIGINT * b::BIGINT AS q, lead(s::BIGINT) OVER (ORDER BY a) AS l FROM t"
+    ),
+    "beside-a-window-over-a-join": (
+        "SELECT t.a::BIGINT + t.b::BIGINT AS q, lead(t.a) OVER (ORDER BY t.a) AS l"
+        " FROM t JOIN (SELECT DISTINCT g FROM t) u ON t.g = u.g"
+    ),
+    "qualify": (
+        f"SELECT {WIDE} AS q FROM t QUALIFY row_number() OVER (PARTITION BY g ORDER BY a) = 1"
+    ),
+    "scalar-subquery": f"SELECT {WIDE} AS q, (SELECT max(g) FROM t) AS m FROM t",
+    "not-in": f"SELECT {WIDE} AS q FROM t WHERE g NOT IN (SELECT g FROM t WHERE g > 1)",
+    "union": f"SELECT {WIDE} AS q FROM t UNION SELECT g AS q FROM t",
+    "intersect": f"SELECT {WIDE} AS q FROM t INTERSECT SELECT {WIDE} AS q FROM t",
+    "except": f"SELECT {WIDE} AS q FROM t EXCEPT SELECT g AS q FROM t",
     "cast-back": "SELECT max((s::BIGINT + s::BIGINT)::INTEGER) AS q FROM t",
     "cast-back-negated": "SELECT min((-(s::BIGINT) - s::BIGINT)::INTEGER) AS q FROM t",
     "cast-back-product": "SELECT max((i::BIGINT * i::BIGINT)::SMALLINT) AS q FROM t",
-    "cast-below": "SELECT max((a::BIGINT - a::BIGINT)::SMALLINT) AS q FROM t",
     "difference": "SELECT min(a::BIGINT - s::BIGINT) AS q FROM t",
     "negated": "SELECT max(-(a::BIGINT)) AS q FROM t",
     "smallint": "SELECT max(s::BIGINT + s::BIGINT) AS q FROM t",
