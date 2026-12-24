@@ -565,6 +565,8 @@ def report(
     report_only = sorted(
         {f"{r['engine']}: {r['sql']}" for e in excused for r in e.get("report only", [])}
     )
+    said = [(b["suite"], b.get("counts") or {}) for b in batches]
+    covered = {suite: counts["covers"] for suite, counts in said if "covers" in counts}
     lines = [
         "# Nightly fuzz",
         "",
@@ -584,6 +586,7 @@ def report(
             for b in batches
             if (c := b.get("counts"))
         ),
+        *(f"- `{suite}` covers {covers}." for suite, covers in sorted(covered.items())),
         "",
         "Excused by the fuzz's own rules (ruling 236). Raises:",
         "",

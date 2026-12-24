@@ -1092,6 +1092,8 @@ class Counts(TypedDict):
     """Those the suite itself failed on."""
     without_rows: NotRequired[list[str]]
     """The classes of case of which none was compared, for a suite that has classes."""
+    covers: NotRequired[str]
+    """Which types and engines the suite draws, and which it doesn't."""
 
 
 #: What `_findings` did.

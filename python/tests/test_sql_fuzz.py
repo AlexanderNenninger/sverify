@@ -179,7 +179,7 @@ def test_the_nightly_reports_what_was_compared(tmp_path):
         "elapsed": 60,
         "peak_rss_mb": 1,
         "date": "2026-12-23",
-        "counts": {"cases": 900, "compared": 400, "broken": 0},
+        "counts": {"cases": 900, "compared": 400, "broken": 0, "covers": fuzz.COVERS},
     }
     (tmp_path / "batch.json").write_text(json.dumps(batch))
     finding = {"oracle": "wrong rows", "sql": "SELECT 1", "detail": "run: …", "seed": 7}
@@ -187,5 +187,6 @@ def test_the_nightly_reports_what_was_compared(tmp_path):
     _ledger, night = fuzz_nightly.merge({}, [tmp_path], rules=[])
     text = fuzz_nightly.report(night, [batch])
     assert "- `sql` seed 7: 400 of 900\n" in text
+    assert "`sql` covers sverify on DuckDB" in text and "float32" in text and "Spark" in text
     assert "sql:wrong rows" in text and "`escaped-wrong-result`" in text
     assert "sverify_dev.sql_fuzz --replay" in night[0]["repro"]

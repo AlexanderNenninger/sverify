@@ -114,6 +114,14 @@ REQUIRES = {
     for name, cols in TABLES.items()
 }
 
+#: What a run with no finding speaks for, printed with its counts. The columns' types are
+#: `SCHEMAS`'; what is missing is the list of #5542.
+COVERS = (
+    "sverify on DuckDB against DuckDB itself; columns of "
+    f"{', '.join(sorted({ty for columns in SCHEMAS.values() for ty in columns.values()}))}. "
+    "Not covered: NaN and infinities, HUGEINT, unsigned integers, dates and times, "
+    "windows over doubles, Spark, Polars"
+)
 #: The least share of the queries DuckDB runs that must be compared.
 FLOOR = 0.2
 #: Fewer queries than this say nothing about the share.
@@ -1008,11 +1016,13 @@ def main(argv: Sequence[str] | None = None) -> None:
             "cases": counts.total(),
             "compared": compared(counts) - counts["stops"],
             "broken": counts["stops"],
+            "covers": COVERS,
         }
         args.counts.write_text(json.dumps(total))
     print(f"{counts.total()} queries, {compared(counts)} compared: {dict(counts.most_common())}")
     print(f"refused: {dict(refused.most_common(20))}")
     print(f"{len(found)} distinct finding(s)")
+    print(f"covers: {COVERS}")
 
 
 if __name__ == "__main__":
