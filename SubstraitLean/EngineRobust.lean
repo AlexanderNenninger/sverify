@@ -118,7 +118,8 @@ def robust (es : List EngineProfile) (P : Epsilon.Parsed) : Except String Json :
     | some _ => engineVal none Bound.top a
   -- Each postcondition's columns as expressions over the transformation's
   -- output (`Post.plan`).
-  let safe := (R.postRaises R.kenv).flatten.map (·.isEmpty)
+  let K := ContractCheck.Request.memoKnowledge R.knowsTable R.know
+  let safe := (R.postRaises K).flatten.map (·.isEmpty)
   let holds (E : List AVal) := (R.posts.flatMap fun p =>
     let cs := (List.range env.length).map Expr.field ++ p.exprs
     p.mapping.map fun j => ((cs.getD j (.lit .null)).absD E []).certainlyTrue).zipIdx.map
