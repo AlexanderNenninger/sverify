@@ -608,9 +608,9 @@ def run_sharded(
             was verified for (a NULL in a non-null column, a changed type,
             an integer outside its declared width).
     """
-    from sverify import profiles
+    from sverify import _plugins
 
-    plugin = profiles.find(SHARD_ENGINE)
+    plugin = _plugins.find(SHARD_ENGINE)
     run_tables = plugin.runtime.run_tables if plugin is not None and plugin.runtime else None
     if run_tables is None:
         raise ImportError(f"run_sharded runs on {SHARD_ENGINE}: install sverify[{SHARD_ENGINE}]")

@@ -1327,9 +1327,9 @@ def _unread(view: IncrementalView, sink: Sink, why: str) -> None:
 
 def _ours(view: IncrementalView, stored: Stored) -> bool:
     """Whether this release of sverify wrote the record."""
-    from sverify import profiles
+    from sverify import _plugins
 
-    return stored.sverify == profiles.runtime(view.engine)["sverify"]
+    return stored.sverify == _plugins.runtime(view.engine)["sverify"]
 
 
 def _check_forgotten(view: IncrementalView, sink: Sink, stored: Stored) -> None:

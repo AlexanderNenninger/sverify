@@ -25,10 +25,9 @@ inductive SparkSem where
   | spark | reference
   deriving Repr, DecidableEq, Inhabited
 
-/-- The table's name in `substrait-check --lift-table`: DuckDB's reference table is
-`"reference"`, so Spark's is `"spark-reference"`. -/
+/-- The semantics' name in the lift's cache (`sparkLiftCache`), and in `semantics=`. -/
 def SparkSem.name : SparkSem → String
-  | .spark => "spark" | .reference => "spark-reference"
+  | .spark => "spark" | .reference => "portable"
 
 variable [Boxes.Ambient] in
 /-- The profile a semantics evaluates Spark's functions with: Spark's own, or the

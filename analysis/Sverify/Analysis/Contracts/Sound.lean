@@ -66,6 +66,46 @@ theorem EnvMem.replicate (n : Nat) (row : Row) : EnvMem (List.replicate n AVal.t
   split <;> simp [AVal.mem_top]
 
 omit [Boxes.Ambient] in
+theorem EnvMem.joinRow_left {env : List AVal} {row : Row} (h : EnvMem env row) (new : Row) :
+    EnvMem (AVal.joinRow env new) row := by
+  induction env generalizing row new with
+  | nil => exact h
+  | cons a env ih =>
+    intro i
+    cases i with
+    | zero => exact AVal.mem_join_left (h 0)
+    | succ i =>
+      have ht : EnvMem env row.tail := fun j => by cases row <;> exact h (j + 1)
+      have := ih ht new.tail i
+      cases row <;> exact this
+
+omit [Boxes.Ambient] in
+theorem EnvMem.joinRow_right (env : List AVal) (row : Row) : EnvMem (AVal.joinRow env row) row := by
+  induction env generalizing row with
+  | nil => intro i; simp [AVal.joinRow, AVal.mem_top]
+  | cons a env ih =>
+    intro i
+    cases i with
+    | zero => cases row <;> exact AVal.mem_join_right (AVal.mem_ofValue _)
+    | succ i =>
+      have := ih row.tail i
+      cases row <;> exact this
+
+omit [Boxes.Ambient] in
+/-- Every row of a `VALUES` lies in what `AVal.ofRows` says of its columns. -/
+theorem EnvMem.ofRows (n : Nat) {rows : List Row} {row : Row} (h : row ∈ rows) :
+    EnvMem (AVal.ofRows n rows) row := by
+  have keep : ∀ (rows : List Row) {env : List AVal}, EnvMem env row →
+      EnvMem (rows.foldl AVal.joinRow env) row := by
+    intro rows
+    induction rows with
+    | nil => exact fun h => h
+    | cons new rows ih => exact fun h => ih (h.joinRow_left new)
+  obtain ⟨before, after, rfl⟩ := List.append_of_mem h
+  rw [AVal.ofRows, List.foldl_append]
+  exact keep after (EnvMem.joinRow_right _ row)
+
+omit [Boxes.Ambient] in
 /-- An element of a list in column `c` in its place, as `UNNEST` gives it (#925). -/
 theorem EnvMem.set_elem {env : List AVal} {row : Row} (h : EnvMem env row) {c : Nat}
     {vs : List Value} {v : Value} (hc : row.getD c .null = .list vs) (hv : v ∈ vs) :
@@ -933,7 +973,7 @@ theorem Rel.aeval_soundWith {cat : Catalog} (hcat : cat.WF) {A : String → List
     ∀ {r : Rel}, r.WF cat → (sz = true → r.Small cat) → ∀ row ∈ r.eval cat,
       EnvMem (r.aeval cat A F T sz false L) row
   | .read t, _, _, row, h => useFacts_sound (hF t row h) ((hA t row h).fit _)
-  | .values _ _, _, _, row, _ => EnvMem.replicate _ row
+  | .values _ _, _, _, _, h => EnvMem.ofRows _ h
   | .filter r c, hwf, hs, row, h => by
       simp only [eval, List.mem_filter] at h
       exact useFacts_sound ((Rel.facts_sound hcat hF hT hwf.1 row h.1).append (c.factsOf_sound h.2))
@@ -1109,7 +1149,7 @@ theorem Rel.aeval_sound_allSzWith {cat : Catalog} (hcat : cat.WF) {A : String �
       r.OrderAllowed cat out → ∀ row ∈ out, EnvMem (r.aeval cat A F T sz false L) row
   | .read t, _, _, _, h, row, hr =>
       useFacts_sound (hF t row (h.mem_iff.mp hr)) ((hA t row (h.mem_iff.mp hr)).fit _)
-  | .values _ _, _, _, _, _, row, _ => EnvMem.replicate _ row
+  | .values _ _, _, _, _, h, _, hr => EnvMem.ofRows _ (h.mem_iff.mp hr)
   | .filter r c, hwf, hsz, _, ⟨i, hi, rfl⟩, row, hr => by
       rw [List.mem_filter] at hr
       exact useFacts_sound ((Rel.facts_sound_all hcat hF hT hwf.1 hi row hr.1).append

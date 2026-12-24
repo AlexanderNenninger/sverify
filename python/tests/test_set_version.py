@@ -119,6 +119,20 @@ def test_check_names_a_single_quoted_version_it_cannot_read(tmp_path):
 
 
 @needs_repo
+def test_a_pin_in_single_quotes_is_set_and_checked(tmp_path):
+    """TOML allows `'sverify==0.9.0'` as well: it is rewritten and checked (#5281)."""
+    mod = _script()
+    _copy(mod, tmp_path)
+    mod.set_version("1.0.0", tmp_path)
+    dbt = tmp_path / "dbt" / "pyproject.toml"
+    dbt.write_text(dbt.read_text().replace('"sverify==1.0.0"', "'sverify==0.9.0'"))
+    assert mod.check(root=tmp_path) == ["dbt/pyproject.toml: 0.9.0 where 1.0.0 was expected"]
+    mod.set_version("1.0.1", tmp_path)
+    assert mod.check("1.0.1", tmp_path) == []
+    assert "'sverify==1.0.1'" in dbt.read_text()
+
+
+@needs_repo
 def test_a_nightly_version_is_set_and_checked(tmp_path):
     """The Wheels workflow's nightly: a dev release with a local part."""
     mod = _script()
@@ -256,7 +270,7 @@ def test_the_template_is_built_for_this_plugin_api():
     """The toysql template's `BUILT_FOR` is the `PLUGIN_API` it imports
     under: a bump of the API moves the template too, or its import raises
     for everyone who copies it."""
-    from sverify.profiles import PLUGIN_API
+    from sverify.engines import PLUGIN_API
 
     init = REPO / "docs/templates/engine/toysql/src/sverify_toysql/__init__.py"
     built_for = re.search(r"(?m)^BUILT_FOR = ([0-9]+)$", init.read_text())

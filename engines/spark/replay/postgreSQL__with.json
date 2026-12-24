@@ -35,7 +35,7 @@
    "line": 37,
    "query": "5bc6b89f00b93ff8",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "VALUES",
    "issue": 3499
   },
   {
@@ -117,8 +117,8 @@
    "line": 380,
    "query": "2e9ec5f8805182d3",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "WITH RECURSIVE",
+   "issue": 320
   },
   {
    "line": 406,

@@ -5,7 +5,7 @@ Internal: not part of sverify's public API.
 A view's state (`IncrementalView.state`) is a weighted table
 (`sverify._weighted`): its rows, each once, with its number of copies. The
 engine a pipeline runs on keeps it, in its own form: its plugin's `Runtime`
-(`ProfilePlugin.runtime`; `store_for`). sverify holds no state of its own and
+(`EnginePlugin.runtime`; `store_for`). sverify holds no state of its own and
 picks no store (#1189, #1288). DuckDB's (`sverify_duckdb.DuckDBStore`)
 is a table DuckDB holds between calls (`Resident`), so the state never passes
 through Python; Polars's and Spark's are parts of Parquet files the engine
@@ -37,9 +37,9 @@ from __future__ import annotations
 
 import pyarrow as pa
 
+from sverify._plugins import MERGE_A, MERGE_B, Runtime
 from sverify._store import State, store_for
 from sverify._weighted import WEIGHT, arrow_of, by_keys
-from sverify.profiles import MERGE_A, MERGE_B, Runtime
 
 __all__ = ["Merger", "State", "arrow_of", "by_keys", "store_for"]
 

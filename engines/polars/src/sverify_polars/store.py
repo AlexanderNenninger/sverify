@@ -20,8 +20,19 @@ from typing import TYPE_CHECKING, Any
 import pyarrow as pa
 
 from sverify.engines import Scan
-from sverify.engines.parts import Backend, Lazy, Part, PartsRows, PartsStore, part_glob
-from sverify.profiles import MERGE_A, MERGE_B, WEIGHT, fresh, probed_footer_type
+from sverify.engines.parts import (
+    MERGE_A,
+    MERGE_B,
+    WEIGHT,
+    Backend,
+    Lazy,
+    Part,
+    PartsRows,
+    PartsStore,
+    fresh,
+    part_glob,
+    probed_footer_type,
+)
 from sverify_duckdb.scan import reaches, read_scan
 from sverify_duckdb.weighted import WeightedSQL
 

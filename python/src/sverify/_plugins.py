@@ -1,20 +1,20 @@
 """Engines, built in or from outside sverify: a package registers one under
-the entry-point group `sverify.profiles`, and sverify finds engines there and
+the entry-point group `sverify.engines`, and sverify finds engines there and
 nowhere else.
 
-An engine is one `ProfilePlugin`, under one entry point. sverify's own engines
+An engine is one `EnginePlugin`, under one entry point. sverify's own engines
 register theirs in sverify's metadata (`sverify._builtin`), the same way a
 package from outside does:
 
 ```toml
-[project.entry-points."sverify.profiles"]
+[project.entry-points."sverify.engines"]
 myengine = "my_package:PLUGIN"
 ```
 
 A plugin is made of the parts the engine brings, each optional:
 
 - `profile`, a `Profile`: what the engine computes, proved by a Lean
-  package of its own (`ProfilePlugin.profile`, `Profile.checker`).
+  package of its own (`EnginePlugin.profile`, `Profile.checker`).
 - `dialect`, the `sverify.engines.Dialect` that `to_sql` writes for it.
 - `sql`, a `SQLFrontEnd`: the SQL the engine's package reads.
 - `runtime`, a `Runtime` subclass: runs plans on the engine and keeps an
@@ -23,21 +23,12 @@ A plugin is made of the parts the engine brings, each optional:
 Beside the parts, `functions`, `window_functions`, `refuses` and `guards`
 say which functions the engine runs, whichever part runs or writes them.
 
-One engine has one plugin, and `ProfilePlugin` says what happens when
+One engine has one plugin, and `EnginePlugin` says what happens when
 two packages register it.
 
-`plugins` returns the installed engines by name; `Profile`, `Runtime` and
-`SQLFrontEnd` are the parts, `Lifted` what a front-end's lift returns, and
-`Setting` a setting a profile assumes.
-`Finite` says which overflows to ±∞ a run checks (`Runtime.run`).
-`PLUGIN_API` is the revision of this interface and `PLUGIN_API_OLDEST` the
-oldest a plugin may be built for (`ProfilePlugin.built_for`). A runtime's weighted tables carry
-each row's copies in the column `WEIGHT`, `fresh` names a temporary column
-apart from a table's own, and a merge plan reads the two
-tables it adds up as `MERGE_A` and `MERGE_B`. `MIN_MOD_GUARD` and
-`RANGE_GUARD` are the messages of the guards an engine lists
-(`ProfilePlugin.guards`), and `DECIMAL_MOD_38` the model's refusal of a
-decimal `%` past 38 digits, which an engine's own refusal repeats.
+The public names of this module are `sverify.engines`'s, and those only a
+runtime uses `sverify.engines.parts`'s. They are defined here, below `_scan` and
+`_store`, which use them.
 """
 
 from __future__ import annotations
@@ -60,12 +51,9 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, ClassVar, Literal, NoReturn
 
-from sverify._meta import PLUGIN_API, PLUGIN_API_OLDEST, WEIGHT, fresh
+from sverify._meta import PLUGIN_API, PLUGIN_API_OLDEST, WEIGHT
 from sverify._unsupported import (
-    DECIMAL_MOD_38,
     GUARDS,
-    MIN_MOD_GUARD,
-    RANGE_GUARD,
     EngineMissingError,
     PluginConflictError,
     SverifyWarning,
@@ -81,29 +69,6 @@ if TYPE_CHECKING:
 
 Finite = Literal[True, False, "aggregates"]
 """Which overflows to ±∞ a run checks: all, none, or only an aggregate's."""
-
-__all__ = [
-    "DECIMAL_MOD_38",
-    "Finite",
-    "MERGE_A",
-    "MERGE_B",
-    "MIN_MOD_GUARD",
-    "PLUGIN_API",
-    "PLUGIN_API_OLDEST",
-    "RANGE_GUARD",
-    "WEIGHT",
-    "fresh",
-    "Profile",
-    "ProfilePlugin",
-    "Runtime",
-    "Lifted",
-    "SQLFrontEnd",
-    "Setting",
-    "dialect_tables",
-    "installed",
-    "plugins",
-    "probed_footer_type",
-]
 
 
 @dataclass(frozen=True)
@@ -136,7 +101,10 @@ class Setting:
 
 
 #: The entry-point group a package registers its profile under.
-GROUP = "sverify.profiles"
+GROUP = "sverify.engines"
+#: The group before 0.13 (#5004), read only to say so (`_old_group`). It goes
+#: when `PLUGIN_API_OLDEST` next moves.
+_OLD_GROUP = "sverify.profiles"
 
 #: The name of the state, the first of the two weighted tables a merge plan
 #: adds up (`Runtime.merge`).
@@ -653,19 +621,19 @@ class Runtime[S](ABC):
         raise NotImplementedError(f"{type(self).__name__} counts no rows of {type(table).__name__}")
 
 
-@dataclass(frozen=True)
-class ProfilePlugin:
+@dataclass(frozen=True, kw_only=True)
+class EnginePlugin:
     """An engine, as sverify needs it: the parts it brings, each optional
-    (`sverify.profiles`). This is the plugin interface; sverify's own engines
+    (`sverify.engines`). This is the plugin interface; sverify's own engines
     use it as a package from outside does. A package registers its plugin
-    under the entry-point group `sverify.profiles`, and
+    under the entry-point group `sverify.engines`, and
     `docs/build-an-engine-plugin.md` builds one. A record needs only
     `engine`, but sverify skips one without `built_for`.
 
     An engine has one plugin. An installed package's plugin replaces a
     built-in plugin of the same engine whole, so it names every part, its
     dialect too. Where two installed packages register one engine, or its
-    plugin does not load, sverify warns (`ProfilePluginWarning`) when it
+    plugin does not load, sverify warns (`EnginePluginWarning`) when it
     reads its plugins, and any use of the engine's name raises
     `PluginConflictError`. The portable semantics and the other engines keep
     working."""
@@ -729,8 +697,8 @@ class ProfilePlugin:
     its revision and the range."""
 
 
-class ProfilePluginWarning(SverifyWarning):
-    """An entry point of `sverify.profiles` did not load."""
+class EnginePluginWarning(SverifyWarning):
+    """An entry point of `sverify.engines` did not load."""
 
 
 #: The names no plugin registers: the portable semantics, and its name
@@ -746,13 +714,13 @@ def _reserved(name: str) -> bool:
     warnings.warn(
         f"{GROUP} entry point {name!r} is the portable semantics, which no plugin "
         "registers: skipped",
-        ProfilePluginWarning,
+        EnginePluginWarning,
         stacklevel=3,
     )
     return True
 
 
-def _invalid(plugin: ProfilePlugin) -> str | None:
+def _invalid(plugin: EnginePlugin) -> str | None:
     """Why `plugin` is a record sverify cannot use, or None."""
     lo, hi = PLUGIN_API_OLDEST, PLUGIN_API
     takes = f"this sverify takes plugin interface {lo}" + (f" to {hi}" if hi != lo else "")
@@ -772,7 +740,7 @@ def _invalid(plugin: ProfilePlugin) -> str | None:
     return None
 
 
-def _unknown_name(plugin: ProfilePlugin) -> str | None:
+def _unknown_name(plugin: EnginePlugin) -> str | None:
     """The first name `plugin` states that sverify does not know, as a
     refusal says it, or None (#5002): a misspelt name would otherwise never
     match. Functions are checked against the model's and Substrait's
@@ -825,10 +793,10 @@ def _misnamed(name: str, engine: str) -> str | None:
 class _InCode:
     """A record registered in code (`installed`), read as an entry point is."""
 
-    def __init__(self, plugin: ProfilePlugin) -> None:
+    def __init__(self, plugin: EnginePlugin) -> None:
         self.name, self._plugin = plugin.engine, plugin
 
-    def load(self) -> ProfilePlugin:
+    def load(self) -> EnginePlugin:
         return self._plugin
 
 
@@ -837,7 +805,7 @@ _IN_CODE: list[_InCode] = []
 
 
 @contextlib.contextmanager
-def installed(*records: ProfilePlugin) -> Iterator[None]:
+def installed(*records: EnginePlugin) -> Iterator[None]:
     """Register `records` as installed engines until the block ends, as an
     installed package's entry points register them: a notebook trying a
     plugin, or a plugin's own tests.
@@ -848,7 +816,7 @@ def installed(*records: ProfilePlugin) -> Iterator[None]:
     `sverify.engines.ENGINES` and `sverify.sql.DIALECTS` name a record's
     engine while the block runs.
 
-        with profiles.installed(PLUGIN):
+        with engines.installed(PLUGIN):
             sv.connect("toysql")
     """
     added = [_InCode(r) for r in records]
@@ -886,7 +854,7 @@ def _dist(ep: Any) -> str:
     return dist.name if dist is not None else f"the entry point {ep.name!r}"
 
 
-class _Registry(dict[str, ProfilePlugin]):
+class _Registry(dict[str, EnginePlugin]):
     """The installed engines, by name, and the names no record may stand for
     (ruling 403, amendment B): an engine two installed records claim, or whose
     record did not load. Looking one up raises `PluginConflictError` with the
@@ -911,7 +879,7 @@ class _Registry(dict[str, ProfilePlugin]):
 
     def __init__(
         self,
-        found: dict[str, ProfilePlugin],
+        found: dict[str, EnginePlugin],
         blocked: dict[str, str],
         failed: set[str],
         packages: dict[str, str],
@@ -919,7 +887,7 @@ class _Registry(dict[str, ProfilePlugin]):
         super().__init__(sorted(found.items()))
         self.blocked, self.failed, self.packages = blocked, failed, packages
         self.checked: set[str] = set()
-        self.fronts: dict[str, tuple[ProfilePlugin, SQLFrontEnd]] = {}
+        self.fronts: dict[str, tuple[EnginePlugin, SQLFrontEnd]] = {}
         self.blocked_dialects: dict[str, str] = {}
         for e, p in self.items():
             if p.sql is None:
@@ -929,7 +897,7 @@ class _Registry(dict[str, ProfilePlugin]):
                     f"the engines {other[0].engine!r} and {e!r} both read the SQL dialect "
                     f"{p.sql.read!r}; a dialect has one front-end, so uninstall one of them"
                 )
-                warnings.warn(msg, ProfilePluginWarning, stacklevel=3)
+                warnings.warn(msg, EnginePluginWarning, stacklevel=3)
                 self.blocked_dialects[p.sql.read] = msg
             self.fronts[p.sql.read] = (p, p.sql)
         for d in self.blocked_dialects:
@@ -948,7 +916,7 @@ class _Registry(dict[str, ProfilePlugin]):
             raise type(missing)(f"{missing} ({self.blocked[engine]})")
         raise PluginConflictError(self.blocked[engine])
 
-    def __getitem__(self, engine: str) -> ProfilePlugin:
+    def __getitem__(self, engine: str) -> EnginePlugin:
         self._refuse(engine)
         return super().__getitem__(engine)
 
@@ -958,28 +926,52 @@ class _Registry(dict[str, ProfilePlugin]):
 
 
 @functools.cache
-def plugins() -> dict[str, ProfilePlugin]:
+def _old_group() -> dict[str, str]:
+    """The packages that register an engine only under the group sverify no
+    longer reads, by the engine's name: read from the metadata, nothing is
+    loaded. A package under both groups, for a release that also works with
+    0.12, is not among them. Warns once per process, at the registry's first
+    use."""
+    new = {ep.name.lower() for ep in entry_points(group=GROUP)}
+    old = entry_points(group=_OLD_GROUP)
+    found = {ep.name.lower(): _dist(ep) for ep in old if ep.name.lower() not in new}
+    for name, dist in found.items():
+        warnings.warn(f"{_moved(name, dist)}; it is skipped", EnginePluginWarning, stacklevel=3)
+    return found
+
+
+def _moved(name: str, dist: str) -> str:
+    return (
+        f"{dist} registers the engine {name!r} under the entry-point group "
+        f"{_OLD_GROUP!r}, which sverify no longer reads: install a release of it that "
+        f"registers under {GROUP!r}"
+    )
+
+
+@functools.cache
+def plugins() -> dict[str, EnginePlugin]:
     """The installed engines, by name, sverify's own among them. An entry
-    point that loads no `ProfilePlugin` warns and is skipped, and so does a
+    point that loads no `EnginePlugin` warns and is skipped, and so does a
     record whose engine name is not lower case or not the entry point's, or
     whose local runtime has no `run`. The first use of an engine checks the
     names its record states, and one sverify does not know raises
     `sverify.errors.PluginConflictError` wherever the engine is used
-    (#5002). A use by name checks (`plugins()[e]`, `.get`, `find`);
+    (#5002). A use by name checks (`plugins()[e]`, `.get`);
     iterating the mapping does not, so a lookup by name comes before a
     record is trusted. The mapping is read-only. An installed
     package's record replaces a built-in one of the same engine. An engine
     two installed records claim, or whose record does not load, warns here
     and raises `sverify.errors.PluginConflictError` wherever its name is
     used: neither record is registered (ruling 403, amendment B). So does a
-    SQL dialect two engines read, wherever it is read (`sql_front_end`)."""
-    found: dict[str, ProfilePlugin] = {}
+    SQL dialect two engines read, wherever it is read."""
+    found: dict[str, EnginePlugin] = {}
     source: dict[str, Any] = {}
     blocked: dict[str, str] = {}
     failed: set[str] = set()
+    _old_group()
     eps = list(entry_points(group=GROUP))
     if not any(_builtin(ep) for ep in eps):
-        warnings.warn(MISSING_BUILTINS, ProfilePluginWarning, stacklevel=2)
+        warnings.warn(MISSING_BUILTINS, EnginePluginWarning, stacklevel=2)
     seen: set[str] = set()
     # Built-ins first, and the records registered in code last.
     for ep in [*sorted(eps, key=lambda ep: not _builtin(ep)), *_IN_CODE]:
@@ -994,14 +986,14 @@ def plugins() -> dict[str, ProfilePlugin]:
             plugin = ep.load()
         except Exception as err:  # a broken plugin must not break sverify
             msg = f"{GROUP} entry point {ep.name!r} ({_dist(ep)}) did not load: {err}"
-            warnings.warn(msg, ProfilePluginWarning, stacklevel=2)
+            warnings.warn(msg, EnginePluginWarning, stacklevel=2)
             blocked.setdefault(ep.name.lower(), msg)
             failed.add(ep.name.lower())
             continue
-        if not isinstance(plugin, ProfilePlugin):
+        if not isinstance(plugin, EnginePlugin):
             warnings.warn(
-                f"{GROUP} entry point {ep.name!r} is no ProfilePlugin",
-                ProfilePluginWarning,
+                f"{GROUP} entry point {ep.name!r} is no EnginePlugin",
+                EnginePluginWarning,
                 stacklevel=2,
             )
             continue
@@ -1011,7 +1003,7 @@ def plugins() -> dict[str, ProfilePlugin]:
         if reason := _invalid(plugin) or _misnamed(ep.name, e):
             warnings.warn(
                 f"{GROUP} entry point {ep.name!r} ({_dist(ep)}) {reason}: skipped",
-                ProfilePluginWarning,
+                EnginePluginWarning,
                 stacklevel=2,
             )
             continue
@@ -1020,7 +1012,7 @@ def plugins() -> dict[str, ProfilePlugin]:
                 f"{_dist(source[e])} and {_dist(ep)} both register the engine {e!r}; "
                 "an engine has one record, so uninstall one of them"
             )
-            warnings.warn(msg, ProfilePluginWarning, stacklevel=2)
+            warnings.warn(msg, EnginePluginWarning, stacklevel=2)
             blocked[e] = msg
             continue
         found[e], source[e] = plugin, ep
@@ -1063,14 +1055,20 @@ def _engine_extras() -> dict[str, str]:
 def not_installed(name: object) -> EngineMissingError | None:
     """The error for a name of an engine sverify installs as an extra, where
     the engine's package or a module it runs on is missing: it names the
-    extra. None for any other name."""
+    extra. An engine registered only under the old group is missing too, and
+    the error says so. None for any other name."""
     from importlib.util import find_spec
 
-    if not isinstance(name, str) or (module := _engine_extras().get(name.lower())) is None:
+    if not isinstance(name, str):
+        return None
+    old = _old_group().get(name.lower())
+    if old is not None and dict.get(plugins(), name.lower()) is None:
+        return EngineMissingError(_moved(name.lower(), old))
+    if (module := _engine_extras().get(name.lower())) is None:
         return None
     p = dict.get(plugins(), name.lower())  # a record that did not load is None here
     # A package that is installed but registers no plugin is a broken
-    # install (`profiles.MISSING_BUILTINS`), which no extra fixes.
+    # install (`MISSING_BUILTINS`), which no extra fixes.
     own = p.runtime.modules if p is not None and p.runtime else ()
     modules = (*(own or (name.lower(),)), module) if p is not None else (module,)
     if all(find_spec(m) is not None for m in modules):
@@ -1080,13 +1078,13 @@ def not_installed(name: object) -> EngineMissingError | None:
     )
 
 
-def sql_front_ends() -> dict[str, tuple[ProfilePlugin, SQLFrontEnd]]:
+def sql_front_ends() -> dict[str, tuple[EnginePlugin, SQLFrontEnd]]:
     """The installed SQL front-ends by dialect name (`SQLFrontEnd.read`). A
     dialect two engines read is left out (`sql_front_end` refuses it)."""
     return dict(_registry().fronts)
 
 
-def sql_front_end(dialect: str) -> tuple[ProfilePlugin, SQLFrontEnd]:
+def sql_front_end(dialect: str) -> tuple[EnginePlugin, SQLFrontEnd]:
     """The plugin and front-end of `dialect`.
 
     Raises:
@@ -1204,7 +1202,7 @@ def dialect_type(t: str, types: Any) -> dt.DataType | None:
     return None if dtype.is_unknown() else dtype
 
 
-def dialect_semantics(plugin: ProfilePlugin) -> tuple[str, str]:
+def dialect_semantics(plugin: EnginePlugin) -> tuple[str, str]:
     """The semantics a dialect's text is read under: its engine's and the
     portable one (D73). Reading it under another engine's would read the
     query as that engine's dialect."""
@@ -1273,7 +1271,7 @@ def read_by(dialect: str) -> Reading:
     return Reading(dialect, meta["Name"], meta["Version"], front.assumes)
 
 
-def find(engine: Any) -> ProfilePlugin | None:
+def find(engine: Any) -> EnginePlugin | None:
     """The installed engine `engine` names: by name (any case), or a session
     an engine recognises (`Runtime.session`).
 

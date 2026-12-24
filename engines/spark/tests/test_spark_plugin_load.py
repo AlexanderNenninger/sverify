@@ -9,7 +9,7 @@ import importlib.metadata as md
 real = md.entry_points
 def only(**kw):
     eps = real(**kw)
-    if kw.get("group") == "sverify.profiles":
+    if kw.get("group") == "sverify.engines":
         return [e for e in eps if e.name == "spark"]
     return eps
 md.entry_points = only

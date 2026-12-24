@@ -22,10 +22,10 @@ import sqlglot.expressions as sge
 from ibis.common.exceptions import IbisError
 
 from sverify._decimals import EXACT, MAX_DIGITS
+from sverify._plugins import SQL_DIALECT
 from sverify.ibis_substrait._base import exact
 from sverify.ibis_substrait._constructs import op_construct
 from sverify.plan_json import ProducerUnsupported
-from sverify.profiles import SQL_DIALECT
 
 #: The digits of Python's default decimal context.
 _WRITTEN = 28

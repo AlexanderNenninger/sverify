@@ -4,9 +4,9 @@
  "license": "Apache-2.0",
  "file": "results/cte.sql.out",
  "summary": {
-  "agree": 8,
+  "agree": 9,
   "disagree": 0,
-  "refused": 23,
+  "refused": 22,
   "skipped": 16
  },
  "agree_ambiguous": 0,
@@ -22,8 +22,8 @@
    "line": 57,
    "query": "33d6adcea0f2dc82",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "FROM",
+   "design": "a name the declared schemas lack"
   },
   {
    "line": 81,
@@ -154,16 +154,14 @@
   {
    "line": 420,
    "query": "315cdb5a09175741",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 428,
    "query": "b60aae74cc898d6f",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "IN SUBQUERY",
+   "upstream": "SP-12"
   },
   {
    "line": 436,
@@ -189,8 +187,8 @@
    "line": 486,
    "query": "b0f3d63ddcf3d16c",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 496,
@@ -243,8 +241,8 @@
    "line": 620,
    "query": "3e10598830526e79",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "FROM",
+   "design": "a name the declared schemas lack"
   },
   {
    "line": 652,

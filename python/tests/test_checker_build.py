@@ -143,12 +143,12 @@ def test_the_checkers_host(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_the_checkers_source(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
     """`SVERIFY_CHECKER` wins over a profile's checker, which wins over the
     bundled one; a profile's checker is named by its distribution."""
-    from sverify import profiles
+    from sverify import _plugins
 
     monkeypatch.setenv("SVERIFY_CHECKER", str(tmp_path / "mine"))
     assert _checker._checker_source() == (tmp_path / "mine", "env")
     monkeypatch.delenv("SVERIFY_CHECKER")
-    monkeypatch.setattr(profiles, "checker", lambda: (tmp_path / "theirs", "dummy"))
+    monkeypatch.setattr(_plugins, "checker", lambda: (tmp_path / "theirs", "dummy"))
     assert _checker._checker_source() == (tmp_path / "theirs", "dummy")
     assert _checker.checker_record()["sha256"] is None  # no such file
 

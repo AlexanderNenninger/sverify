@@ -141,7 +141,7 @@ def sql_size(sql: str, read: str) -> tuple[int, int]:
 
 def measure(source: str, label: str, plan_json: str) -> Iterator[Size]:
     """The written SQL's size in each dialect that writes the plan."""
-    from sverify import _engines, profiles
+    from sverify import _engines, _plugins
     from sverify.engine import written_plan
     from sverify.sql import Unsupported
     from sverify.sql import to_sql as plan_sql
@@ -163,7 +163,7 @@ def measure(source: str, label: str, plan_json: str) -> Iterator[Size]:
                 return None
 
     for name in _engines.DIALECTS:
-        plugin = profiles.plugins()[name]
+        plugin = _plugins.plugins()[name]
         dialect = plugin.dialect()  # pyrefly: ignore[not-callable]
         if (sql := write(dialect)) is None:
             continue

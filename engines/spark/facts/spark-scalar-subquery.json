@@ -1,0 +1,53 @@
+{
+  "id": "spark-scalar-subquery",
+  "engine": "spark",
+  "engine_version": "4.3.0",
+  "title": "A scalar subquery is its one row's value, NULL of no row, and raises for several",
+  "verdict": "As SQL's; a correlated `count` of no matching row is 0, other aggregates NULL",
+  "area": "relations",
+  "constructs": [
+    "SUBQUERY"
+  ],
+  "settings": {
+    "spark.sql.ansi.enabled": "true"
+  },
+  "description": [
+    "`(SELECT …)` as a value is the one row's column, NULL where the query gives no row. More than one row raises, also where no outer row reads the value (SCALAR_SUBQUERY_TOO_MANY_ROWS for a correlated one); more than one column is rejected at analysis.",
+    "A correlated aggregate reads the rows its keys match: over none, `count` is 0 and `count(*) + 1` is 1, and `max` is NULL; with a GROUP BY of its own there is no group and the value is NULL. A NULL key matches nothing."
+  ],
+  "reference": "The same. The lift needs a proof that the query gives at most one row (an aggregate without groups, LIMIT 1), and reads a correlated one as a left join with its aggregates by key.",
+  "status": "no-finding",
+  "evidence": "probe",
+  "issues": [
+    3499
+  ],
+  "provenance": [
+    {
+      "checked_at": "2026-12-23",
+      "method": "probe",
+      "checked_by": "Claude session for #3499 (pyspark 4.3.0, Python 3.12, macOS arm64, local[2], ANSI on)",
+      "evidence": [
+        {
+          "file": "engines/spark/probes/subquery_expressions.py",
+          "note": "python engines/spark/probes/subquery_expressions.py; t(a, b) holds (1, 10), (2, 20), (3, NULL), (NULL, 40), u.k holds 1, 1, 2, NULL and w.k 1, 2, each read from Parquet"
+        },
+        {
+          "sql": "SELECT a, (SELECT k FROM u WHERE k > 9) AS m FROM t",
+          "observed": "NULL on every row"
+        },
+        {
+          "sql": "SELECT a, (SELECT k FROM w) AS m FROM t WHERE a > 9",
+          "observed": "raises, though no outer row is left"
+        },
+        {
+          "sql": "SELECT a, (SELECT count(*) + 1 FROM u WHERE u.k = t.a) AS n FROM t",
+          "observed": "(1, 3), (2, 2), (3, 1), (NULL, 1)"
+        },
+        {
+          "sql": "SELECT a, (SELECT count(v) FROM u WHERE u.k = t.a GROUP BY u.k) AS n FROM t",
+          "observed": "(1, 2), (2, 1), (3, NULL), (NULL, NULL)"
+        }
+      ]
+    }
+  ]
+}

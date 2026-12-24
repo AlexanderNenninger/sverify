@@ -17,11 +17,11 @@ except PackageNotFoundError:  # a source tree without an install
 #: bumped with it whenever a mode's output changes shape, sverify starts reading
 #: a new key or row of it, the plans the checker writes change (#3843), or a
 #: proof is corrected so that a verdict changes (#4990).
-PROTOCOL = 13
+PROTOCOL = 14
 
-#: The plugin interface revision: what `ProfilePlugin` takes and what an engine
+#: The plugin interface revision: what `EnginePlugin` takes and what an engine
 #: package imports from sverify. A plugin states the revision it is built for
-#: (`ProfilePlugin.built_for`), and the loader takes it where it lies between
+#: (`EnginePlugin.built_for`), and the loader takes it where it lies between
 #: `PLUGIN_API_OLDEST` and this (#5001). Bump it with every change a plugin
 #: could see (ruling 416). A new member is additive only if a plugin without
 #: it behaves as before, nothing is claimed for it, and its default is the
@@ -30,22 +30,23 @@ PROTOCOL = 13
 #: releases share one bump.
 #: 19: `Runtime.run_version`, without which a run on an engine whose version
 #: only a connection tells skipped D70's check (#4992), and
-#: `ProfilePlugin.built_for` (#5001). `Runtime.refuse_plan` is additive: a
+#: `EnginePlugin.built_for` (#5001). `Runtime.refuse_plan` is additive: a
 #: runtime without it is refused nothing at the route, as before (#4359).
 #: 20: `ProfilePlugin.default` is gone; `SVERIFY_ENGINE` names the default
-#: engine (#5003).
+#: engine (#5003). The record is `EnginePlugin`, keyword-only, registered
+#: under `sverify.engines`, where its types are public (#5004).
 PLUGIN_API = 20
 
 #: The oldest revision a plugin may be built for. It goes up only where
 #: something a plugin relied on is removed or changes meaning, which a 1.x
 #: release does one minor release after deprecating it (F423), with a note in
 #: `docs/upgrading.md`. 19 was the first revision with `built_for`,
-#: and 20 drops `ProfilePlugin.default` (#5003).
+#: and 20 drops `ProfilePlugin.default` (#5003) and renames the record (#5004).
 PLUGIN_API_OLDEST = 20
 
 #: The column of a weighted table that holds each row's copies (int64),
 #: negative for a change that deletes them (`sverify._weighted`): part of the
-#: plugin interface (`sverify.profiles.WEIGHT`).
+#: plugin interface (`sverify.engines.parts.WEIGHT`).
 WEIGHT = "__weight"
 
 

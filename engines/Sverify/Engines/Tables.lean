@@ -234,6 +234,12 @@ structure EngineProfile where
   (`ContractCheck.verified_polars_runs_exact` for Polars); the route's line then names it
   (#3811, ruling 478 amendment H). No default: each engine states it (ruling 419, 1c). -/
   exactRuns : Bool
+  /-- Does a verdict under the engine's own semantics (`semantics=` its name) stand for the
+  engine's own run? The SQL is read with the engine's meaning, checked under its profile, and run
+  as written (ruling 375, S1 and S2). It says how sverify runs the engine, so no table decides it
+  (ruling 451, Z2): Spark has a lift with its own meaning and no such run. Where it is false, a run
+  is the portable route's and cites the portable verdict. No default: each engine states it. -/
+  ownVerdict : Bool
   /-- The engine's elementary functions that are not the reference's: for
   `ln`, `log10`, `log2`, `logb` (`log(b, x)`), `sin`, `cos`, `tan`, `asin`,
   `acos` and `atan`, S + R in ulps, the engine's distance from the exact value

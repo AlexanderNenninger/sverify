@@ -38,7 +38,7 @@ inductive Semantics where
   deriving Repr, DecidableEq, Inhabited
 
 def Semantics.name : Semantics → String
-  | .duckdb => "duckdb" | .reference => "reference"
+  | .duckdb => "duckdb" | .reference => "portable"
 
 /-- A DuckDB SQL type of the lifted functions' arguments and results. -/
 inductive DuckType where

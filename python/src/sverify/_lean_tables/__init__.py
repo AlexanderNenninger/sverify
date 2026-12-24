@@ -42,6 +42,15 @@ def exact_runs(engine: str) -> bool:
     return p.get("exact_runs") is True
 
 
+@functools.cache
+def own_verdicts() -> tuple[str, ...]:
+    """The engines whose own run a verdict under their own semantics stands for: their
+    SQL is read with their meaning, checked under their profile and run as written
+    (`own_verdict`, `EngineProfile.ownVerdict`; ruling 375 S1)."""
+    profiles = export("options")["profiles"]
+    return tuple(sorted(e for e, p in profiles.items() if p.get("own_verdict") is True))
+
+
 def issue_name(ctor: str) -> str:
     """The kind of Lean's issue `ctor` (`Issue.name` of `Issue.<ctor>`), as a
     report names it: `issue_name("sumWraps")` is `"SUM overflow"`."""

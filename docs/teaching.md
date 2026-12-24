@@ -152,7 +152,7 @@ on 2026-11-07.
 | `ExportError`, "refused for Substrait" | Export | `shims="annotate"` |
 | `ExportError`, a relation kind or a function outside Substrait's YAMLs | Export | `report.to_sql(dialect)`, and the gap id |
 | `NotShardable` for a SUM or AVG of doubles | Sharding | `reproducible=sv.equivalent(floats="plan")` |
-| sverify-dbt: no installed profile plugin reads the adapter's SQL (`ProjectError`; DuckDB's and Spark's ship); no manifest | sverify-dbt | An installed plugin ([#866]); `dbt compile` |
+| sverify-dbt: no installed engine plugin reads the adapter's SQL (`ProjectError`; DuckDB's and Spark's ship); no manifest | sverify-dbt | An installed plugin ([#866]); `dbt compile` |
 | sverify-dbt: an unmapped test, a foreign key of a result, a Python model, a table that is no ref or source, unplannable SQL | sverify-dbt | dbt still runs the test; `dbt_utils.expression_is_true`; `{{ ref() }}` or `{{ source() }}`; an adapter a plugin reads ([#866]) |
 | `sverify check`: "time budget exceeded" | The `sverify` command | None; `SVERIFY_TIMEOUT` is not named: [#1056] |
 

@@ -143,7 +143,7 @@ def test_ibis_modelled_table_is_not_refused() -> None:
 
 
 def test_engines_without_a_hook_are_not_asked() -> None:
-    from sverify.profiles import plugins
+    from sverify.engines import plugins
 
     unset = {
         e

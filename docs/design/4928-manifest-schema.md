@@ -19,7 +19,7 @@ Read at origin/main db5300787: `tablesJson`
 header, `Rendering`, `tableJson`), `realizabilityJson`
 (`SubstraitLean/Obligations.lean:407`), `EngineEntry`, `EngineProfile`,
 `ObsRow`, `ProfileTable`; the lift rows from a research report
-(`liftTableJson`, `LiftSearch.lean:342`), not read by the advisor. Not
+(`liftTableJson`, `LiftSection.lean`), not read by the advisor. Not
 read: `Choice.json`, `Obs.sparseJson`, `exprJson`, `RerunTable`,
 `ShimCost`.
 
@@ -139,14 +139,21 @@ whether the template is the native call.
 ### `lift`
 
 For an engine with a SQL dialect: per semantics (the engine's own, and the
-portable reading), the rows `liftTableJson` writes (construct, argument and
+portable reading), the rows `liftTableJson` prints (construct, argument and
 result types, template or aggregate or refusal), each with its evidence,
 which the rows lack today.
 
-- The portable table of every engine is keyed by the engine's name;
-  `spark-reference` goes.
-- An engine has a lifted semantics where this section has a table for its
-  own meaning. `liftedSemantics` is computed from that.
+- `own` and `portable` are a table each, of scalar and aggregate rows.
+  `--lift-table` names them after the engine: `duckdb`, `duckdb-portable`.
+- A row's evidence is the name of its generated entry, whose type holds the
+  proof. A manifest with `generated_proofs: false` gives it as tested.
+- `refines` names the theorem that a portable row gives the engine's value
+  wherever it gives one.
+- `ownVerdict`: whether a verdict under the engine's own semantics stands
+  for the engine's own run (ruling 375). The engine states it, since no
+  table decides it (ruling 451): Spark has a table for its own meaning and no
+  such run. The reader refuses it where a row of `own` is neither proved nor
+  refused. `ContractCheck.liftedSemantics` is the engines that state it.
 
 ### `functions`
 

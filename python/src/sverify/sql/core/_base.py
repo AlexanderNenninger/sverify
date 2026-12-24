@@ -18,7 +18,7 @@ from fractions import Fraction
 from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
 if TYPE_CHECKING:
-    from sverify.profiles import Finite
+    from sverify._plugins import Finite
 
 from sverify import _case_tables, _decimals, _functions, _plan_read, _support, black_box
 from sverify._functions import FixedKind
@@ -158,7 +158,7 @@ class Dialect:
 
     Name a dialect where SQL is written (`"duckdb"`, `"snowflake"`,
     `"spark"`); `sverify.sql.dialect_of` gives its object, as each engine's
-    plugin provides it (`ProfilePlugin.dialect`). This is
+    plugin provides it (`EnginePlugin.dialect`). This is
     `sverify.engines.Dialect`. Its fields (`name`, `guards`, `finite`,
     `decimals`) are public; its SQL-writing methods change whenever a
     function lands, so they and subclassing are outside the 1.x promise
@@ -210,7 +210,7 @@ class Dialect:
     issue_free: bool = False
     """The run's report found no runtime error in the plan, and its
     preconditions were checked on the run's tables: the checks are written as
-    ever, and none can fire (`sverify.profiles.Runtime.issue_free`). The
+    ever, and none can fire (`sverify.engines.Runtime.issue_free`). The
     writer then takes the form of an as-of join with a tolerance that it
     writes only for such a plan (`_Parser.native_asof`)."""
     finite: Finite = True
