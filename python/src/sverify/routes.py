@@ -787,8 +787,9 @@ _MAY_RAISE = {
 _ROUNDED = (
     "{what} may fail on {engine}: it reads a value made from a sum, mean or statistic of doubles, "
     "which {engine} rounds in its own way, or a cast that {engine} rounds otherwise, although the "
-    "exact value stays in range; state bounds in `requires` that keep it clear of the edge, or "
-    "clamp the double before the cast, as in `least(m, 100)`"
+    "exact value stays in range; clamp the double before the cast, as in `least(m, 100)`, or "
+    "state bounds in `requires` that keep it clear of the edge, with a row cap (`sv.max_rows`) "
+    "where a sum or mean reads a table of any size"
 )
 
 

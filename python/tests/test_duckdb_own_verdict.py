@@ -557,6 +557,36 @@ def test_a_cast_away_from_the_edge_keeps_the_proof(sql):
     assert report.verdict == sv.Verdict.PROVED and not report.errors, report.errors
 
 
+@pytest.mark.parametrize(
+    ("what", "top", "words"),
+    [
+        ("CAST(AVG(x) AS BIGINT)", 100, None),
+        ("CAST(AVG(x) AS BIGINT) + 1", 100, None),
+        ("CAST(AVG(x) AS DECIMAL(10, 2))", 100, None),
+        ("CAST(AVG(x) AS BIGINT)", 4e18, "a cast may fail"),
+        ("acos(AVG(x))", 0.3, "acos of"),
+        ("100 // (500 - CAST(AVG(x) AS BIGINT))", 100, "a division by"),
+    ],
+)
+def test_the_size_of_a_mean_answers_only_whether_a_value_leaves_its_type(what, top, words):
+    """Without a row cap DuckDB's mean is within three times the bound of its values, by theorem
+    (ruling 536). That clears a cast and no domain or divisor. A row cap clears the large cast."""
+    sql = f"SELECT g, {what} AS q FROM t GROUP BY g"
+    bounds = ["x >= 0", f"x <= {float(top)!r}"]
+
+    def errors(*more) -> list:
+        requires = {"t": [*bounds, *more]}
+        report = sv.verify(
+            sql, tables=TABLES, requires=requires, semantics="duckdb", counterexamples=0
+        )
+        assert (report.verdict == sv.Verdict.PROVED) == (not report.errors)
+        return report.errors
+
+    found = errors()
+    assert not found if words is None else [e for e in found if words in str(e)], found
+    assert not errors(sv.max_rows(1000))
+
+
 HUGE = 1.7976931348623157e298
 
 

@@ -165,7 +165,8 @@ structure OwnIssues where
 
 /-- **What the plan may raise on the engine `E`'s own values** where the options `X` move them, beside
 the issues of its exact ones. An operation that overflows to `±∞` raises nothing itself: that is
-the engine's value there (ruling 200 A4 (2)). It is listed where a function that raises on some
+the engine's value there (ruling 200 A4 (2)), of a sum too: the size of a sum or mean is read only
+where no addition of up to `2⁶⁴` values can overflow (`smallSize`; ruling 536, R4). It is listed where a function that raises on some
 double, such as one with a domain or a cast, may read what comes of it, in the same expression or at a later position. -/
 def ownIssues (es : List EngineProfile) (E : EngineProfile) (cat : Catalog) (A : String → List AVal)
     (F : String → List Fact) (T : WindowKeys) (X : List String) (root : Rel) : OwnIssues :=
@@ -189,24 +190,26 @@ def ownIssues (es : List EngineProfile) (E : EngineProfile) (cat : Catalog) (A :
     let exact (y : Expr) : Bool := (!t.rows || y.cols.isEmpty) && !y.tainted S t
     if s.exprs.all exact && s.measures.all (exact ·.arg) then {} else
       let env := s.input.aeval cat A F T true
-      let eenv := (engineEnv es E.name cat A F T (describedRows S' cat s.input)
-        (sized := true) (some same)).zipIdx.map fun (a, k) =>
+      let rows := describedRows S' cat s.input
+      let described (sized : Bool) : List AVal :=
+        (engineEnv es E.name cat A F T rows sized (some same)).zipIdx.map fun (a, k) =>
           if t'.col k then anyOfKind (env.getD k AVal.top) else a
+      let eenv := described false
+      let senv := described true
       let own := ownCols es E.name cat A F T s.input
       let byRule (y : Expr) : Bool :=
         !exact y && !(match y with | .field k => own.getD k false | _ => false)
-      let value (y : Expr) : AVal := y.ownAbs same eenv []
       let moved (doubles : Bool) (x : Expr) : List Expr :=
         ((subExprs x).flatMap (raisingArgs doubles)).filter fun d => !exact d
       let all : List (Issue × Expr × Bool) := s.exprs.flatMap fun x =>
         let ds := moved true x
-        (engineIssues (divRecip es E.name) exact eenv env (some same) [] x).map fun (i, e) =>
+        (engineIssues (divRecip es E.name) exact eenv senv env (some same) [] x).map fun (i, e) =>
           (i, e, i != Issue.infinite || ds.any fun d => (subExprs d).contains e)
-      let rows := s.input.sumRows
+      let n := s.input.sumRows
       { issues := (all.filter fun f => f.2.2).map (fun (i, e, _) => (i, e, s.what)) ++
-          (s.measures.flatMap (sumIssues value exact rows)).map fun (i, e) => (i, e, s.what)
+          (s.measures.flatMap (sumIssues (·.ownAbs same senv []) exact n)).map fun (i, e) => (i, e, s.what)
         overflows := (all.filter fun f => !f.2.2).map (fun (i, e, _) => (i, e, s.what)) ++
-          (s.measures.flatMap (infIssues value exact rows)).map fun (i, e) => (i, e, s.what)
+          (s.measures.flatMap (infIssues (·.ownAbs same eenv []) exact n)).map fun (i, e) => (i, e, s.what)
         reads := s.exprs.any fun x => !(moved true x).isEmpty
         byRule := s.exprs.any (fun x => (moved false x).any byRule) ||
           s.measures.any fun m => m.fn = .sum && byRule m.arg }
@@ -311,6 +314,21 @@ private def ceiled : Expr := .un .ftoi (.un .fceil (.bin .fmul (.field 1) (dbl 1
   (.ifThen (.bin .lt (dbl 0.1) (.field 1)) (int 0) (int 1))]) == [.divByZero]
 #guard raisesOn (.aggregate (.fetch (.project means [ceiled]) 0 (some 1)) []
   [{ fn := .sum, arg := .bin .mul (.field 2) (int (2 ^ 62)) }]) == [.wraps, .sumWraps]
+
+-- A mean without a row cap has a size, three times its values' bound, which answers whether a
+-- value leaves its type and nothing else (ruling 536).
+private def freeMeans : Rel := .aggregate (.read "t") [.field 0] [{ fn := .avg, arg := .field 1 }]
+private def asInt (e : Expr) : Expr := .un .ftoi (.un .froundEven e)
+#guard raisesOn (.project freeMeans [asInt (.field 1)]) (most := 100) == []
+#guard raisesOn (.project freeMeans [.bin .add (int 1) (asInt (.field 1))]) (most := 100) == []
+#guard raisesOn (.project freeMeans [asInt (.field 1)]) (most := 4e18) == [.badCast]
+#guard raisesOn (.project means [asInt (.field 1)]) (most := 4e18) == []
+#guard raisesOn (.project freeMeans [.un (.fmath .acos) (.field 1)]) (most := 0.3) == [.domain]
+#guard raisesOn (.project freeMeans [.bin .idiv (int 100) (.bin .sub (int 500) (asInt (.field 1)))])
+  (most := 100) == [.divByZero]
+-- The mean is small enough, the sum that makes it isn't: no size.
+#guard raisesOn (.project freeMeans [asInt (.bin .fmul (.field 1) (dbl 1e-300))]) (most := 1e305) ==
+  [.badCast]
 
 -- An overflow is DuckDB's infinity and raises nothing, until a function with a domain reads it,
 -- in the same expression or in a later step.

@@ -903,6 +903,18 @@ def sizeBound (a : AVal) (m : Measure) (rows : Option Nat) : Option Bound := do
   let most : Int := (meanSize * n * size + 1 : Nat)
   return ⟨some (FloatCode.codeLo (-most)), some (FloatCode.codeHi most)⟩
 
+/-- The largest double a size may be read up to where no check stops an overflow of the sum
+(ruling 536, R4): `2⁶⁴` values within it add up to less than the largest double. -/
+def ownSize : Nat := 2 ^ 900
+
+#guard 2 ^ 64 * ownSize < 2 ^ 1023 && ownSize > 10 ^ 38
+
+/-- Does the size stay within `ownSize`? -/
+def smallSize (b : Bound) : Bool :=
+  let small (x : Option Int) : Bool :=
+    x.any fun c => (FloatCode.scaled c).natAbs ≤ ownSize * 2 ^ 1074
+  small b.lo && small b.hi
+
 /-- What an engine's own value of the measure `m` may be over a group of at most `rows` rows,
 from the description `a` of its argument's values there. A double `SUM` is at least its smallest
 value where that is at least `0` (`AVal.mem_sumEnds`), an `AVG` keeps the sign and stays away
@@ -1066,7 +1078,7 @@ def engineDesc (es : List EngineProfile) (engine : String) (cat : Catalog) (A : 
         else x.onEngine (divRecip es engine) same env
       some <| gs.zipIdx.map (fun (g, i) => val i g) ++ ms.zipIdx.map fun (m, i) =>
         if d.isNone && zs.getD (gs.length + i) false && alike m.arg then m.abs env fs ne r.maxRows
-        else engineMeasure (sized && sizes) trees (arg own fs env m.arg) m ne r.maxRows
+        else measure (arg own fs env m.arg) m ne r.maxRows
   | .window r _ _ fns =>
     let d := engineDesc es engine cat A F T sized same r
     let env := d.getD (ref r)
@@ -1075,13 +1087,18 @@ def engineDesc (es : List EngineProfile) (engine : String) (cat : Catalog) (A : 
     some <| env ++ fns.map fun
       | .agg m _ _ =>
         if (m.fn == .fsum || m.fn == .avg) && !windowSumsBounded es then AVal.top
-        else engineMeasure (sized && sizes) trees (arg own fs env m.arg) m false r.maxRows
+        else measure (arg own fs env m.arg) m false r.maxRows
       | f => f.abs same.isSome env r.maxRows
 where
   /-- Are the engine's sums trees? -/
   trees : Bool := (engineNamed? es engine).any treeSums
   /-- Do the engine's sums have a size? -/
   sizes : Bool := (engineNamed? es engine).any sizedSums
+  /-- The engine's own value of a measure. Natively no check stops a sum that overflows, so a size
+  is read only where none can (`smallSize`). -/
+  measure (a : AVal) (m : Measure) (ne : Bool) (rows : Option Nat) : AVal :=
+    engineMeasure (sized && sizes && (same.isNone || (sizeBound a m rows).any smallSize)) trees a m
+      ne rows
   /-- The reference's description, natively with the size of a table, as `Rel.mayIssues`. -/
   ref (r : Rel) : List AVal := r.aeval cat A F T same.isSome
   /-- Natively, is every call the reference's? A translated route writes them so. -/
@@ -1548,6 +1565,12 @@ def Issue.stops : Issue → Bool
   | .nonAscii | .caseDiffers => false
   | _ => true
 
+/-- Is the issue a value that leaves the range of its type: a cast, or integer, decimal or calendar
+arithmetic past it? -/
+def Issue.leavesType : Issue → Bool
+  | .badCast | .overflow | .wraps | .sumWraps => true
+  | _ => false
+
 /-- The issues the engine's own operands may raise in `e`: those of a function with a domain
 (`DoubleUse.partialIn`) whose argument the engine computes only near the reference's, and the
 overflows of an operation on such operands, inside an argument or not. Each operand is any
@@ -1564,17 +1587,22 @@ no operand is the reference's in a branch whose condition the engine may decide 
 verified under the reference is refused where one that jumps reads such a double (`jumpsExact`).
 A branch then knows its condition of the engine's own values (`ks`), as
 `CASE WHEN d <> 0 THEN x / d END` needs. `same` says which calls the engine computes as the
-reference does (`Expr.ownAbs`). -/
-def engineIssues (recip : Bool) (exact : Expr → Bool) (eenv env : List AVal)
+reference does (`Expr.ownAbs`). `senv` describes the engine's columns with the size of its sums and
+means as well (`engineEnv`, `sized`): it answers whether a value leaves the range of its type
+(`Issue.leavesType`), and every other question reads `eenv` (ruling 536). -/
+def engineIssues (recip : Bool) (exact : Expr → Bool) (eenv senv env : List AVal)
     (same : Option (Expr → Bool)) (ks : Assumptions) : Expr → List (Issue × Expr)
   | .lit _ | .field _ => []
   | .un f a =>
     let aa := a.onEngine recip same eenv ks
-    let x := if UnFn.readsDouble f then aa.finitePart else aa
+    let asked (v : AVal) : List Issue :=
+      let x := if UnFn.readsDouble f then v.finitePart else v
+      (f.mayIssue x (f.abs x)).filter Issue.stops
     let oa := if same.all (fun s => a.allSame s) then overflowRange aa (a.absD env []) else aa
-    engineIssues recip exact eenv env same ks a ++
+    engineIssues recip exact eenv senv env same ks a ++
       if exact a || (same.isNone && UnFn.onDouble f != .partialIn) then []
-      else ((f.mayIssue x (f.abs x)).filter Issue.stops ++
+      else ((asked aa).filter (!Issue.leavesType ·) ++
+        (asked (a.onEngine recip same senv ks)).filter Issue.leavesType ++
         if oa.finiteEnds then f.mayInf oa else []).map (·, .un f a)
   | .bin f a b =>
     let (aa, ab) := (a.onEngine recip same eenv ks, b.onEngine recip same eenv ks)
@@ -1584,16 +1612,20 @@ def engineIssues (recip : Bool) (exact : Expr → Bool) (eenv env : List AVal)
     -- An exact divisor is the reference's, whose zero the report lists.
     let nz := exact b || ab.int.all (!·.has0) ||
       same.any fun s => b.allSame s && b.nonZero eenv [] ks f.divKind
-    let part (v : AVal) : AVal := if BinFn.readsDouble f then v.finitePart else v
-    -- The whole call's description relates its operands, as in `n - n`.
-    let ar := match same with
-      | some s => if (Expr.bin f a b).allSame s then (Expr.bin f a b).absD eenv [] ks
-        else f.abs (part aa) (part ab)
-      | none => AVal.top
-    engineIssues recip exact eenv env same ks a ++ engineIssues recip exact eenv env same ks b ++
+    let asked (own : List AVal) : List Issue :=
+      let part (v : AVal) : AVal := if BinFn.readsDouble f then v.finitePart else v
+      let x := part (a.onEngine recip same own ks)
+      let y := part (b.onEngine recip same own ks)
+      -- The whole call's description relates its operands, as in `n - n`.
+      let r := match same with
+        | some s => if (Expr.bin f a b).allSame s then (Expr.bin f a b).absD own [] ks else f.abs x y
+        | none => AVal.top
+      (f.mayIssue x y r nz a.strBytes?).filter Issue.stops
+    engineIssues recip exact eenv senv env same ks a ++ engineIssues recip exact eenv senv env same ks b ++
       if (exact a && exact b) || (same.isNone && BinFn.onDouble f == .jumps) then []
       else ((if same.isSome || BinFn.onDouble f == .partialIn
-          then (f.mayIssue (part aa) (part ab) ar nz a.strBytes?).filter Issue.stops else []) ++
+          then (asked eenv).filter (!Issue.leavesType ·) ++ (asked senv).filter Issue.leavesType
+          else []) ++
         if BinFn.onDouble f != .jumps && oa.finiteEnds && ob.finiteEnds
           then Expr.mayInfBin f b oa ob else []).map (·, .bin f a b)
   | .ifThen c t e =>
@@ -1604,14 +1636,17 @@ def engineIssues (recip : Bool) (exact : Expr → Bool) (eenv env : List AVal)
     let exact' := if same.isSome && !exact c then fun _ => false else exact
     -- Natively a branch the engine never takes raises nothing.
     let ac := if same.isSome then c.onEngine recip same eenv ks else AVal.top
-    engineIssues recip exact eenv env same ks c ++
-      (if ac.tt then engineIssues recip exact' (if own then c.refine eenv else eenv) (c.refine env)
+    engineIssues recip exact eenv senv env same ks c ++
+      (if ac.tt then engineIssues recip exact' (if own then c.refine eenv else eenv)
+        (if own then c.refine senv else senv) (c.refine env)
         same (under true) t else []) ++
       if ac.nonBool || ac.ff then engineIssues recip exact' (if own then c.refineNeg eenv else eenv)
+        (if own then c.refineNeg senv else senv)
         (c.refineNeg env) same (under false) e else []
   | .hof _ l b =>
-    engineIssues recip exact eenv env same ks l ++
-      engineIssues recip (fun _ => false) (AVal.top :: eenv) (AVal.top :: env) same [] b
+    engineIssues recip exact eenv senv env same ks l ++
+      engineIssues recip (fun _ => false) (AVal.top :: eenv) (AVal.top :: senv)
+        (AVal.top :: env) same [] b
 
 /-- Every expression that computes a value of the plan, with its input columns'
 kinds, description, errors on `engine` and the flags of the columns Polars holds at the
@@ -1658,7 +1693,7 @@ def valuesExact (es : List EngineProfile) (engine : String) (schemas : Write.Sch
         | some cs => jumpsExact es engine kinds env cs x held
         | none => !(subExprs x).any (jumps kinds)) &&
       -- An issue the engine's own operands add to those the report lists (#5204).
-      match engineIssues (divRecip es engine) exact eenv env none [] x with
+      match engineIssues (divRecip es engine) exact eenv eenv env none [] x with
       | [] => true
       | new =>
         -- An issue the report's description rules out isn't listed.
