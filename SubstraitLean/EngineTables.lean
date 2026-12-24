@@ -105,6 +105,11 @@ engine's rows are written once here; the registry (`builtinEntries`,
 `builtinEntries_rows` proves the tables are its own. -/
 def builtinEngines : List EngineProfile := [duckdbRows, polarsRows, sparkRows]
 
+/-- The elementary functions an engine may bound in `elemUlps`, by the names it is read by
+(`Epsilon.elemKey`): `sqrt` is correctly rounded everywhere, and `exp` has a rule of its own. -/
+def elemNames : List String :=
+  (FMath.all.filter fun f => f != .sqrt && f != .exp).map (·.name) ++ ["logb", "pow", "atan2"]
+
 /-- Every elementary function has a bound on the engine: `sqrt` is correctly rounded and `exp`
 has `rule_exp` (one ulp on each side), so each other one is the reference's (`sameLibm`) or has
 an `elemUlps` entry (`Epsilon.opExtra` gives a function with neither no bound, ruling 409). -/
