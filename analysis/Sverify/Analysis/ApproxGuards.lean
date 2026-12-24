@@ -74,40 +74,11 @@ argument's and filter's values. -/
 theorem Measure.keptVals_mapExpr {f : Expr → Expr} {J : Impl} {m : Measure} {rows : Relation}
     (h : ∀ row ∈ rows, ∀ e ∈ m.exprs, (f e).eval row J = e.eval row) :
     (m.mapExpr f).keptVals rows J = m.keptVals rows Impl.lean := by
-  have hkept : (m.mapExpr f).kept rows J = m.kept rows := by
-    cases hc : m.filter with
-    | none => simp [Measure.kept, Measure.mapExpr, hc]
-    | some c =>
-      simp only [Measure.kept, Measure.mapExpr, hc, Option.map_some]
-      exact List.filter_congr fun row hr => by
-        rw [h row hr c (by simp [Measure.exprs, hc])]
-  have hsub : ∀ row ∈ m.kept rows, row ∈ rows := fun row hr => by
-    unfold Measure.kept at hr; split at hr
-    · exact hr
-    · exact (List.mem_filter.mp hr).1
+  have hkept : (m.mapExpr f).kept rows J = m.kept rows :=
+    Measure.kept_mapExpr fun row hr c hc => h row hr c (Measure.filter_mem_exprs hc)
   rw [Measure.keptVals, Measure.keptVals, hkept]
-  exact List.map_congr_left fun row hr => h row (hsub row hr) m.arg (by simp [Measure.exprs])
-
-/-- A mapped measure aggregates the measure's values, where `f` gives its argument's and
-filter's values. -/
-theorem Measure.inputs_mapExpr {f : Expr → Expr} {J : Impl} {m : Measure} {rows : Relation}
-    (h : ∀ row ∈ rows, ∀ e ∈ m.exprs, (f e).eval row J = e.eval row) :
-    (m.mapExpr f).inputs rows J = m.inputs rows := by
-  have hkept : (m.mapExpr f).kept rows J = m.kept rows := by
-    cases hc : m.filter with
-    | none => simp [Measure.kept, Measure.mapExpr, hc]
-    | some c =>
-      simp only [Measure.kept, Measure.mapExpr, hc, Option.map_some]
-      exact List.filter_congr fun row hr => by
-        rw [h row hr c (by simp [Measure.exprs, hc])]
-  have hsub : ∀ row ∈ m.kept rows, row ∈ rows := fun row hr => by
-    unfold Measure.kept at hr; split at hr
-    · exact hr
-    · exact (List.mem_filter.mp hr).1
-  rw [Measure.inputs, Measure.inputs, hkept]
-  simp only [Measure.mapExpr]
-  rw [List.map_congr_left fun row hr => h row (hsub row hr) m.arg (by simp [Measure.exprs])]
-  rfl
+  exact List.map_congr_left fun row hr =>
+    h row (Measure.mem_kept.mp hr).1 m.arg m.arg_mem_exprs
 
 theorem AggFn.allowedP_digitsKept {t : ProfileTable} {f : Expr → Expr} (hq : Measure.DigitsKept t f)
     {m : Measure} {vs : List Value} {v : Value} (h : m.fn.AllowedP t (m.mapExpr f).sumDigits vs v) :
@@ -144,7 +115,7 @@ theorem aggAllowedP_mapExprs {t : ProfileTable} {J : Impl} {f : Expr → Expr}
     refine ⟨s, hp, hs, ?_⟩
     rcases hf with hf | hf
     · refine .inl (AggFn.allowedP_digitsKept hq ?_)
-      rw [← Measure.inputs_mapExpr he]
+      rw [← Measure.inputs_mapExpr fun row hr e h => he row hr e h.mem]
       exact hf
     · refine .inr ?_
       unfold MeasureExtra at hf ⊢

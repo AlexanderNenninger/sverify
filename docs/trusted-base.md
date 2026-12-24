@@ -97,6 +97,7 @@ project's one axiom is `FloatCode.exp_fin` (the trusted table below).
 | `Engine.spark_sound` | … on the model of Spark, given `SparkSide`: a catalog whose double values are doubles' codes (`Catalog.Dbl`), a plan whose constants are doubles (the checker's check), and either `GuardFreeSide` for a plan without IEEE division, whose plan part the checker decides (`Engine.GuardFreePlan`) and whose data part is assumed of the data (`Engine.GuardFreeData`), or `NoRaiseSide`, every guard kept (scalar functions; the model's relational behaviour is the portable profile's, and that the engine runs it is `Engine.Runs`) | `Spark/Engine.lean` | propext, Classical.choice, Quot.sound, Substrait.FloatCode.exp_fin |
 | `Engine.contract_sound_runs` | … on an engine's run, given the engine runs its model (`Engine.Runs`) and that the engine's choices are the portable profile's at every option the plan reads (`transferB`, which fails for a double `SUM`). It and the next row are about the engine's table alone (`ProfileTable.Runs`), so they need no Lean model of the engine | `Sound.lean` | propext, Classical.choice, Quot.sound |
 | `Engine.contract_sound_runs_near` | … on an engine's run with open float rows, given `Rel.FloatOpenSafeP` over its table, which `Rel.floatOpenSafeP_aggregate` discharges for a root aggregate's double `SUM` and `AVG`, and `Rel.floatOpenSafeP_of_noDouble` for a closed plan without doubles; other shapes are #929's | `Sound.lean` | propext, Classical.choice, Quot.sound |
+| `Engine.contract_sound_runs_class` | … on a result that equals one the engine's table allows up to the class of its values (`ObsCtx.classOnly`), under the same conditions | `Sound.lean` | propext, Classical.choice, Quot.sound |
 | `Engine.polars_soundRuns` | D77's branch (i) for Polars: a result Polars runs for the plan the checker writes, lowered (`Engine.RunsWritten`), is one its approximate table allows (`ProfileTable.approx`), where the plan clause the checker decides holds (`Engine.loweredPlanB`) and the lowered expressions reach only entries exact under Lean's functions (`Rel.leanB`); joined with `Engine.polars_sound` by `Engine.polars_sound_join`; the checker decides a plan's branch on request (`Engine.branchB`, `d77_branch`, ruling 366), and a default verdict rests on branch (ii) | `Polars/Runs.lean` | propext, Classical.choice, Quot.sound, Substrait.FloatCode.exp_fin |
 | `Engine.spark_soundRuns` | … for Spark, joined with `Engine.spark_sound` by `Engine.spark_sound_join`; its ordered `first`, `last` and `array_agg` rest on the writer's sort ([trusted](#trusted)) | `Spark/Runs.lean` | propext, Classical.choice, Quot.sound, Substrait.FloatCode.exp_fin |
 | `Engine.duckdb_soundRuns` | … for DuckDB (default settings), joined with `Engine.duckdb_sound` by `Engine.duckdb_sound_join`; its branch, too, is decided on request | `DuckDB/Runs.lean` | propext, Classical.choice, Quot.sound, Substrait.FloatCode.exp_fin |
@@ -861,6 +862,27 @@ Sverify's words claim no more than these theorems give
      renderings this page names. Its evidence is the engine facts and
      replays behind each tested row of `Engine.Refines`, which the theorem
      does not carry.
+
+     Polars returns `-0.0` in two places where its table allows only `0.0`,
+     so there the claim holds up to the class of zeros
+     ([equivalence classes](portable-semantics.md#equivalence-classes)):
+     - a double `SUM` or `AVG` over a group or a window frame whose only value
+       is `-0.0` (`polars-sum-negative-zero`). Sverify's window aggregates give
+       it. Its grouped ones run on the streaming engine and gave `0.0` where
+       they were probed, but nothing rules `-0.0` out there;
+     - an addition or subtraction with a literal zero, such as `x + 0.0`
+       (`polars-zero-sign-streaming`).
+
+     A proved contract holds of such a result too
+     (`Engine.contract_sound_runs_class`), and no other value of a verified plan
+     depends on the difference: the portable semantics raises where a zero's sign
+     would decide a function's result
+     ([D76](decisions.md#d76-the-reference-raises-where-a-zeros-member-decides-the-result)).
+
+     Lenses that count the two zeros as one (`zeros="canon"`) don't see the
+     difference. Under `zeros="exact"` a double `SUM` or `AVG` isn't carried to
+     Polars as exact. An addition of a literal zero still is, which is a bug
+     ([#5394](https://github.com/AlexanderNenninger/sverify/issues/5394)).
 
      The claim speaks of a result the engine returned, and says nothing of a
      run that raises. A call may ask for a behaviour the engine doesn't have:

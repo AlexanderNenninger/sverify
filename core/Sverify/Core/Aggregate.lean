@@ -113,8 +113,8 @@ structure Measure where
 def Measure.refsLt (n : Nat) (m : Measure) : Prop :=
   m.arg.refsLt n ∧ ∀ c ∈ m.filter, c.refsLt n
 
-/-- The expressions a measure evaluates (on every input row), and the
-columns it orders the rows by. -/
+/-- The expressions of a measure (its filter, and its argument on the rows the filter
+keeps, `Measure.Evaluates`), and the columns it orders the rows by. -/
 def Measure.exprs (m : Measure) : List Expr :=
   m.arg :: m.filter.toList ++ m.sort.map (.field ·.col)
 
@@ -123,6 +123,16 @@ def Measure.kept (m : Measure) (rows : Relation) (I : Impl := Impl.lean) : Relat
   match m.filter with
   | none => rows
   | some c => rows.filter fun row => (c.eval row I).isTrue
+
+/-- `m` evaluates `e` on an input row: its filter on every row, and its argument where the
+filter keeps the row. -/
+def Measure.Evaluates (m : Measure) (row : Row) (I : Impl) (e : Expr) : Prop :=
+  e ∈ m.filter ∨ e = m.arg ∧ ∀ c ∈ m.filter, (c.eval row I).isTrue = true
+
+/-- An aggregation evaluates `e` on an input row: its grouping expressions on every row, and
+what its measures evaluate there (`Measure.Evaluates`). -/
+def AggEvaluates (gs : List Expr) (ms : List Measure) (row : Row) (I : Impl) (e : Expr) : Prop :=
+  e ∈ gs ∨ ∃ m ∈ ms, m.Evaluates row I e
 
 /-- The values a measure aggregates: its argument on the kept rows, without
 NULLs, and without repetitions for `DISTINCT` (up to canonical codes,
@@ -673,6 +683,110 @@ def aggGroups (gs : List Expr) (rows : Relation) : List Relation :=
   if gs.isEmpty then [rows] else (distinctRows (rows.map (groupKey gs))).map (groupRows gs rows)
 
 /-! ## Lemmas -/
+
+theorem Measure.mem_kept {m : Measure} {rows : Relation} {I : Impl} {row : Row} :
+    row ∈ m.kept rows I ↔ row ∈ rows ∧ ∀ c ∈ m.filter, (c.eval row I).isTrue = true := by
+  cases h : m.filter <;> simp [Measure.kept, h]
+
+omit [Boxes.Ambient] in
+theorem Measure.arg_mem_exprs (m : Measure) : m.arg ∈ m.exprs := List.mem_cons_self ..
+
+omit [Boxes.Ambient] in
+theorem Measure.filter_mem_exprs {m : Measure} {c : Expr} (h : c ∈ m.filter) : c ∈ m.exprs :=
+  List.mem_cons_of_mem _ (List.mem_append_left _ (Option.mem_toList.mpr h))
+
+theorem Measure.Evaluates.mem {m : Measure} {row : Row} {I : Impl} {e : Expr}
+    (h : m.Evaluates row I e) : e ∈ m.exprs :=
+  h.elim Measure.filter_mem_exprs fun h => h.1 ▸ m.arg_mem_exprs
+
+theorem AggEvaluates.mem {gs : List Expr} {ms : List Measure} {row : Row} {I : Impl} {e : Expr}
+    (h : AggEvaluates gs ms row I e) : e ∈ gs ++ ms.flatMap Measure.exprs :=
+  List.mem_append.mpr (h.imp_right fun ⟨m, hm, he⟩ => List.mem_flatMap.mpr ⟨m, hm, he.mem⟩)
+
+/-! ### An aggregation under other functions, its expressions mapped
+
+One lemma for each level: the kept rows, a measure's inputs, and the aggregation. `f` need
+only give an expression's values where the aggregation evaluates it. -/
+
+/-- `f` applied to a measure's argument and filter. -/
+def Measure.mapExpr (f : Expr → Expr) (m : Measure) : Measure :=
+  { m with arg := f m.arg, filter := m.filter.map f }
+
+omit [Boxes.Ambient] in
+theorem Measure.mapExpr_id (m : Measure) : m.mapExpr id = m := by
+  cases m; simp [Measure.mapExpr]
+
+omit [Boxes.Ambient] in
+theorem Measure.mem_mapExpr_filter {f : Expr → Expr} {m : Measure} {e : Expr} :
+    e ∈ (m.mapExpr f).filter ↔ ∃ c ∈ m.filter, f c = e :=
+  Option.map_eq_some_iff
+
+theorem Measure.kept_mapExpr {I J : Impl} {f : Expr → Expr} {m : Measure} {rows : Relation}
+    (h : ∀ row ∈ rows, ∀ c ∈ m.filter, (f c).eval row I = c.eval row J) :
+    (m.mapExpr f).kept rows I = m.kept rows J := by
+  cases hc : m.filter with
+  | none => simp only [Measure.kept, Measure.mapExpr, hc, Option.map_none]
+  | some c =>
+    simp only [Measure.kept, Measure.mapExpr, hc, Option.map_some]
+    exact List.filter_congr fun row hr => by rw [h row hr c hc]
+
+theorem Measure.inputs_mapExpr {I J : Impl} {f : Expr → Expr} {m : Measure} {rows : Relation}
+    (h : ∀ row ∈ rows, ∀ e, m.Evaluates row J e → (f e).eval row I = e.eval row J) :
+    (m.mapExpr f).inputs rows I = m.inputs rows J := by
+  have ha : ((m.mapExpr f).kept rows I).map (fun row => (m.mapExpr f).arg.eval row I) =
+      (m.kept rows J).map fun row => m.arg.eval row J := by
+    rw [Measure.kept_mapExpr fun row hr c hc => h row hr c (.inl hc)]
+    exact List.map_congr_left fun row hr =>
+      have hk := Measure.mem_kept.mp hr
+      h row hk.1 m.arg (.inr ⟨rfl, hk.2⟩)
+  simp only [Measure.inputs, ha]
+  rfl
+
+/-- **An aggregation whose mapped expressions have the original's values where it evaluates
+them gives the original's rows.** -/
+theorem aggregateEval_mapExpr {I J : Impl} {f : Expr → Expr} {gs : List Expr} {ms : List Measure}
+    {rows : Relation}
+    (h : ∀ row ∈ rows, ∀ e, AggEvaluates gs ms row J e → (f e).eval row I = e.eval row J) :
+    aggregateEval (gs.map f) (ms.map (Measure.mapExpr f)) rows I = aggregateEval gs ms rows J := by
+  have hk : ∀ row ∈ rows, groupKey (gs.map f) row I = groupKey gs row J := fun row hr => by
+    simp only [groupKey, List.map_map]
+    exact List.map_congr_left fun g hg => h row hr g (.inl hg)
+  have hin : ∀ m ∈ ms, ∀ sub : Relation, (∀ row ∈ sub, row ∈ rows) →
+      (m.mapExpr f).inputs sub I = m.inputs sub J := fun m hm sub hsub =>
+    Measure.inputs_mapExpr fun row hr e he => h row (hsub row hr) e (.inr ⟨m, hm, he⟩)
+  have hm : ∀ m ∈ ms, ∀ sub : Relation, (∀ row ∈ sub, row ∈ rows) →
+      (m.mapExpr f).eval sub I = m.eval sub J := by
+    intro m hm sub hsub
+    have hfn : (m.mapExpr f).fn = m.fn := rfl
+    have hsort : (m.mapExpr f).sort = m.sort := rfl
+    cases hf : m.fn
+    all_goals simp only [Measure.eval, hfn, hsort, hf]
+    case collect => rw [hin m hm _ fun row hr => hsub row (List.mem_mergeSort.mp hr)]
+    case pick => rw [hin m hm _ fun row hr => hsub row (List.mem_mergeSort.mp hr)]
+    case concat => rw [hin m hm _ fun row hr => hsub row (List.mem_mergeSort.mp hr)]
+    case mode => rw [hin m hm _ fun row hr => hsub row (List.mem_mergeSort.mp hr)]
+    all_goals rw [hin m hm sub hsub]
+  unfold aggregateEval
+  simp only [List.isEmpty_map]
+  split
+  · simp only [List.map_map]
+    exact congrArg (fun x => [x]) (List.map_congr_left fun m hmm => hm m hmm rows fun _ h => h)
+  · rw [List.map_congr_left hk]
+    refine List.map_congr_left fun k _ => ?_
+    have hf : groupRows (gs.map f) rows k I = groupRows gs rows k J :=
+      List.filter_congr fun row hr => by rw [hk row hr]
+    rw [hf, List.map_map]
+    exact congrArg (k ++ ·) (List.map_congr_left fun m hmm =>
+      hm m hmm _ fun _ hr => (List.mem_filter.mp hr).1)
+
+/-- `aggregateEval` under two functions that agree on every expression where it evaluates
+it. -/
+theorem aggregateEval_congr {I J : Impl} {gs : List Expr} {ms : List Measure} {rows : Relation}
+    (h : ∀ row ∈ rows, ∀ e, AggEvaluates gs ms row J e → e.eval row I = e.eval row J) :
+    aggregateEval gs ms rows I = aggregateEval gs ms rows J := by
+  have := aggregateEval_mapExpr (f := id) h
+  rwa [List.map_id,
+    (List.map_congr_left fun m _ => Measure.mapExpr_id m).trans (List.map_id ms)] at this
 
 omit [Boxes.Ambient] in
 theorem pickFold_mem (pick : Value → Value → Bool) :

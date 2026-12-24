@@ -208,9 +208,10 @@ def askingReads : List Read :=
 /-- **The engine returns no value where its table refuses a read.** `Engine.Runs` speaks of a
 result the engine returned, and gives such a call the model's value. That is true where the
 engine supports what the read asks for, or raises: what its table allows unasked is a raise,
-and its row names the fact. -/
+and its row names the fact. An option the table does not state is another matter
+(`EngineProfile.answersAll`): a plan that reads it is refused on the engine. -/
 def EngineProfile.refusalsRaise (e : EngineProfile) : Bool :=
-  askingReads.all fun p => !e.table.refuses p ||
+  askingReads.all fun p => !e.table.refuses p || (e.table.choice? p.1 p.2.1).isNone ||
     (!e.table.refuses (p.1, p.2.1, []) && (e.table.allows p.1 p.2.1 []).all behaviourRaises &&
       (e.obs.row? p.1 p.2.1).any (!·.evidence.facts.isEmpty))
 
@@ -261,6 +262,78 @@ theorem EngineProfile.tracked_iff (e : EngineProfile) :
       ∀ x ∈ e.reruns, ∀ ids i, x.2.2.2 = .tested ids i ∨ x.2.2.2 = .probed ids i → i.isSome := by
   simp only [EngineProfile.tracked, List.all_eq_true, Bool.and_eq_true, ObsRow.Tracked,
     Evidence.tracked_iff]
+
+/-- The groups an option may be stated for: a function's, and those of the relational options. -/
+def knownGroups : List String :=
+  (Functions.groups.map (·.1) ++ relationalReads.map (·.1) ++
+    builtinEngines.flatMap fun e => e.table.choices.filterMap (·.1) ++ e.obs.filterMap (·.1)).eraseDups
+
+/-- The behaviours a choice names. -/
+def Choice.behaviours : Choice → List Behaviour
+  | .oneOf bs | .loose bs => bs
+  | .asked bs dflt => bs ++ dflt
+  | .any => []
+
+/-- The first option, group, behaviour or function `e`'s tables name that this sverify does not know,
+under its key in a manifest. -/
+def EngineProfile.unknown? (e : EngineProfile) : Option String :=
+  let at_ (key : String) (g? : Option String) (o : String) : Option String :=
+    if (OptionSpec.find? o).isNone then some s!"{key}: {o}: an option this sverify does not know"
+    else match g?.filter (!knownGroups.contains ·) with
+      | some g => some s!"{key}: {g}: a group this sverify does not know"
+      | none => none
+  let behaviour (key o : String) (c : Choice) : Option String :=
+    let core := ((OptionSpec.find? o).map (·.core)).getD []
+    (c.behaviours.find? (!core.contains ·)).map fun b =>
+      s!"{key}: {b}: a behaviour of {o} this sverify does not know"
+  let named := (Functions.all ++ Functions.casts).map (·.name)
+  let checks : List (Unit → Option String) := [
+    fun _ => e.table.choices.zipIdx.findSome? fun ((g, o, c), i) =>
+      let key := s!"table.choices[{i}]"
+      (at_ key g o).or (behaviour key o c),
+    fun _ => e.table.facts.zipIdx.findSome? fun ((o, _), i) => at_ s!"table.facts[{i}]" none o,
+    fun _ => e.obs.zipIdx.findSome? fun ((g, o, _), i) => at_ s!"rows[{i}]" g o,
+    fun _ => e.reruns.zipIdx.findSome? fun ((g, o, _), i) => at_ s!"profile.reruns[{i}]" g o,
+    fun _ => e.missing.zipIdx.findSome? fun ((f, _), i) =>
+      if named.contains f then none
+      else some s!"profile.missing[{i}]: {f}: a function this sverify does not know",
+    fun _ => e.elemUlps.zipIdx.findSome? fun ((f, _), i) =>
+      if elemNames.contains f then none
+      else some s!"profile.elemUlps[{i}]: {f}: a function this sverify does not know"]
+  checks.findSome? (· ())
+
+/-- The key of a row in words: its group, if it has one, and its option. -/
+private def whereAt (g : Option String) (o : String) : String :=
+  match g with | some g => s!"{o} of {g}" | none => o
+
+/-- **Why `e`'s tables are not an engine's**, by the key that is wrong in a manifest, or none: the
+checks of `#check_engine_profiles` and of a loaded manifest (`Manifest.load`), the first that fails.
+An option the table does not state is no reason here: a plan that reads it is refused
+(`Realize.unstatedAt`), and `#check_engine_profiles` asks for `answersAll` beside this. -/
+def EngineProfile.problem? (e : EngineProfile) : Option String :=
+  let os := obligations e.table e.obs
+  let unless' (ok : Bool) (why : String) : Option String := if ok then none else some why
+  let checks : List (Unit → Option String) := [
+    fun _ => e.unknown?,
+    fun _ => e.obs.zipIdx.findSome? fun ((g, o, r), i) => unless' r.wf
+      s!"rows[{i}]: {whereAt g o}: its class doesn't fit its observation or shim",
+    fun _ => unless' e.rowsWf
+      "rows: not well-formed: a row is stated twice, or a rerun has no evidence",
+    -- `leCore` decides; the options are walked only to name the place.
+    fun _ => if e.leCore then none else
+      let wide := options.find? fun o =>
+        let at_ : ProfileTable := { e.table with choices := e.table.choices.filter (·.2.1 == o.id) }
+        !at_.leB Profile.core.table
+      some s!"table.choices: {((wide.map (·.id)).getD "an option")}: allows what the core doesn't",
+    fun _ => (os.find? (·.case == .inconsistent)).map fun r =>
+      s!"rows: {whereAt r.group r.option}: differs from the portable semantics with no shim",
+    fun _ => unless' e.evidenced "rows: a shim or row without evidence or cost",
+    fun _ => unless' e.tracked "rows: a tested or probed row names no issue tracking its proof",
+    fun _ => unless' e.refusalsRaise
+      "table.choices: lacks a behaviour a call asks for, and doesn't say it raises",
+    fun _ => unless' e.elemBounded
+      "profile.elemUlps: an elementary function with no bound: state sameLibm or its elemUlps"]
+  checks.findSome? (· ())
 
 /-- This repository's tables refine the core (`Profile.duckdb_le_core`, …): each
 engine's test, from `Profile.duckdb_leB`, `Profile.polars_leB` and
@@ -480,17 +553,8 @@ elab "#check_engine_profiles " t:term : command => do
       if let .proved thm _ := ev then
         unless known thm do
           throwError "{e.name}'s reruns table at {o}: no theorem {thm}"
-    unless e.rowsWf do throwError "{e.name}: rows not well-formed"
-    unless e.leCore do throwError "{e.name}: choices not within the core's"
-    unless e.consistent do throwError "{e.name}: a row differs from the reference with no shim"
-    unless e.evidenced do throwError "{e.name}: a shim or row without evidence or cost"
-    unless e.tracked do throwError "{e.name}: a tested or probed row names no issue tracking its proof"
+    if let some why := e.problem? then throwError "{e.name}: {why}"
     unless e.answersAll do throwError "{e.name}: an option a plan reads has no row in the table"
-    unless e.refusalsRaise do
-      throwError "{e.name}: the table lacks a behaviour a call asks for, and doesn't say it raises"
-    unless e.elemBounded do
-      throwError "{e.name}: an elementary function with no bound: state sameLibm or its elemUlps"
-
 
 /-! ## For Python -/
 

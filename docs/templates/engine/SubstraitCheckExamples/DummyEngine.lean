@@ -79,7 +79,7 @@ run_cmd do
     throwError "a generated module's record disagrees with generated_checked%"
 
 -- A shim without a cost fails the build.
-/-- error: dummy: a shim or row without evidence or cost -/
+/-- error: dummy: rows: a shim or row without evidence or cost -/
 #guard_msgs in
 #check_engine_profiles [{ dummy with shims := [] }]
 
@@ -89,7 +89,7 @@ run_cmd do
 #guard_msgs in
 #check_engine_profiles [{ dummy with
   reruns := [(some "time.arith", "date_range", .upTo Obs.exact, .proved "NoSuchTheorem" [])] }]
-/-- error: dummy: a tested or probed row names no issue tracking its proof -/
+/-- error: dummy: rows: a tested or probed row names no issue tracking its proof -/
 #guard_msgs in
 #check_engine_profiles [{ dummy with
   reruns := [(some "time.arith", "date_range", .upTo Obs.exact, .tested ["fact-1"] none)] }]

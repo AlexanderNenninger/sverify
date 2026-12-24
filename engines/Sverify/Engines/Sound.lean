@@ -253,6 +253,32 @@ theorem Engine.contract_sound_runs_near {u : ProfileTable}
   obtain ⟨t', ht', heq⟩ := hsafeE out hrun
   exact contract_sound_near hcat hS hpre hT hq hsh hrob hQ hW hproved ht' heq
 
+/-- **A verified contract holds on a result that is an allowed one up to the class of its
+values**: `Engine.contract_sound_runs_near` for an engine that returns the other member of a
+class than its table allows, as Polars returns `-0.0` for `0.0` in two places
+(polars-sum-negative-zero, polars-zero-sign-streaming; #5115). `out` equals a result `s` the
+table allows but for the classes the observation `q` reads as one (`ObsCtx.classOnly`), so
+under `zeros="exact"` it is `s` up to the order of rows, and this says nothing of the sign. -/
+theorem Engine.contract_sound_runs_class {u : ProfileTable}
+    {cat : Catalog} (hcat : cat.WF) {S : String → List AVal}
+    {pre : String → List Expr} {T : Rel} {es : List Expr} {mp : List Nat}
+    (hS : ∀ t, ∀ row ∈ (cat t).rows, EnvMem (S t) row)
+    (hpre : ∀ t, ∀ row ∈ (cat t).rows, ∀ e ∈ pre t, (e.eval row).isTrue = true)
+    (hT : T.WF cat) {q : Obs} {ctx : ObsCtx} (hq : q.rows = .multiset)
+    (hsafeE : T.FloatOpenSafeP q ctx u cat) {sh : Nat → Option Shift}
+    (hsh : ∀ i s, sh i = some s → s.Sound q ctx i)
+    (hrob : ∀ j ∈ mp, (postExpr (T.arity cat) es j).robustB q ctx sh = true)
+    (hQ : (Rel.emit (.project T (es.map (·.narrow sh))) mp).WF cat) {W : WindowKeys}
+    (hW : W.SoundAll cat)
+    (hproved : ((Rel.emit (.project T (es.map (·.narrow sh))) mp).aeval cat
+      (fun t => tableEnv (S t) (pre t)) (fun t => (pre t).flatMap Expr.factsOf) W).all
+        AVal.certainlyTrue = true)
+    {s out : Relation} (hrun : u.Runs cat T s) (hout : Relation.Equiv q ctx.classOnly s out) :
+    ∀ row ∈ postRows es mp out, ∀ v ∈ row, v = .bool true := by
+  obtain ⟨t', ht', heq⟩ := hsafeE s hrun
+  exact contract_sound_near hcat hS hpre hT hq hsh hrob hQ hW hproved ht'
+    (Relation.Equiv.trans (.classOnly ctx) heq hout)
+
 /-- **A verified contract holds on the engine's actual result**, where the
 choices of its table `u` are within the reference's at every option `T` reads (`htr`) and
 D16's trusted claim holds of the result (`ProfileTable.Runs`). `htr` fails where an

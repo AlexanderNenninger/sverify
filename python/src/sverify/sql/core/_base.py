@@ -2768,6 +2768,28 @@ def _is_plain(e: Expr) -> bool:
     return False
 
 
+#: Operations that raise on no value, in the model and in the text written for DuckDB: beside
+#: another key, one of them stays a key (ruling 537 R4). `tests/test_plain_operands.py` runs
+#: each on its type's extremes. A missing one costs a join a hash key, never a raise.
+_NEVER_RAISE = frozenset({"concat", "itof", "itos", "length", "replace", "trim"})
+
+
+def _never_raises(e: Expr) -> bool:
+    """Is `e` plain, or built from plain expressions by `_NEVER_RAISE` and `CASE`?"""
+    match e:
+        case Un(op=op, arg=a) if op in _NEVER_RAISE:
+            return _never_raises(a)
+        case Bin(op=op, left=a, right=b) if op in _NEVER_RAISE:
+            return _never_raises(a) and _never_raises(b)
+        case If(cond=c, then=t, orelse=o):
+            return _never_raises(c) and _never_raises(t) and _never_raises(o)
+        case Bin(op="eq" | "lt" | "and" | "or", left=a, right=b):
+            return _never_raises(a) and _never_raises(b)
+        case Un(op="not" | "is_null", arg=a):
+            return _never_raises(a)
+    return _is_plain(e)
+
+
 def _across(e: Expr, nl: int) -> Literal["eq", "lt"] | None:
     """How `e` compares a value of one side with a value of the other: an equality, a key
     that an engine hashes, or an order, by which it joins ranges (also under NOT). None for
@@ -2788,17 +2810,19 @@ def _stay(on: Expr, nl: int) -> set[int]:
     The invariant for an engine that puts one side's column in place of the other's in a
     comparison and evaluates it there (DuckDB): an expression that can raise stands in no
     comparison the engine may combine with another (ruling 537). So the plain terms stay
-    (`_is_plain`). Two exceptions keep joins fast, and rest on what the engine's fact
-    (duckdb-exec-filter-pushdown) says it copies:
+    (`_is_plain`), and the keys that raise on no value (`_never_raises`). Two exceptions
+    keep joins fast, and rest on what the engine's fact (duckdb-exec-filter-pushdown) says it
+    copies:
 
     - an order between the sides (`u.v >= t.i - 10`), by which it joins ranges;
-    - the first key with an expression, where no key is plain, so that the join is hashed.
+    - the first key that can raise, where no other key stays, so that the join is hashed.
       No other term that stays then reads a column of that key: over an equality of such a
       column (`u.w = u.x`) the engine would copy the key's expression too."""
     terms = _conjuncts(on)
     keys = [c for c in terms if _across(c, nl) == "eq"]
     stay = [c for c in terms if _is_plain(c) or _across(c, nl) == "lt"]
-    if keys and not any(_is_plain(k) for k in keys):
+    stay += [k for k in keys if not _is_plain(k) and _never_raises(k)]
+    if keys and not any(_never_raises(k) for k in keys):
         key = keys[0]
         stay = [key, *(c for c in stay if not expr_refs(c) & expr_refs(key))]
     return {id(c) for c in stay}

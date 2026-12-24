@@ -1047,14 +1047,18 @@ def test_an_outside_change_of_the_sink_keeps_the_final_buckets(tmp_path, change,
         table.delete("bucket = '2026-11-03 04:00:00'")
     else:
         table.update({"n": "n + 1"}, predicate="bucket = '2026-11-03 04:00:00'")
+    # The version restored holds the record's rows, so no row changed (#5516):
+    # it is the source's version that the job can't resume from.
+    why = "cannot resume from it" if change == "restore" else "another writer changed its rows"
     held = DeltaSource(out).snapshot()
     assert T0 in held.table["bucket"].to_pylist()
     again = StaticSource(rows, name="samples", version=version + 1)
     for _again in range(2):
-        with pytest.raises(SinkKept, match="another writer changed its rows") as e:
+        with pytest.raises(SinkKept, match=why) as e:
             _hourly_job(again, out, app_id=app_id).refresh()
         assert "final buckets of bucket, through 2026-11-03T01:00:00" in str(e.value)
-        assert "delete them from the source too" in str(e.value)
+        if change != "restore":
+            assert "delete them from the source too" in str(e.value)
         assert DeltaSource(out).snapshot().version == held.version
 
 
