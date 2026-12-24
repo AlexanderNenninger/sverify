@@ -395,7 +395,7 @@ def test_the_lift_table_states_the_plain_sum_for_the_reference_and_three_measure
     aggregates = {
         (e["semantics"], e["construct"]): e["aggregate"] for e in json.loads(out)["aggregates"]
     }
-    assert len(aggregates[("reference", "sum(DOUBLE)")]["measures"]) == 1
+    assert len(aggregates[("duckdb-portable", "sum(DOUBLE)")]["measures"]) == 1
     assert len(aggregates[("duckdb", "sum(DOUBLE)")]["measures"]) == 3
 
 

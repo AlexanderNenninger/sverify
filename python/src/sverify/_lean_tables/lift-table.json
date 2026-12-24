@@ -855,7 +855,7 @@
    ],
    "construct": "avg(BIGINT)",
    "result": "fp64",
-   "semantics": "reference"
+   "semantics": "duckdb-portable"
   },
   {
    "aggregate": {
@@ -903,7 +903,7 @@
    ],
    "construct": "sum(DOUBLE)",
    "result": "fp64",
-   "semantics": "reference"
+   "semantics": "duckdb-portable"
   },
   {
    "aggregate": {
@@ -951,7 +951,7 @@
    ],
    "construct": "avg(DOUBLE)",
    "result": "fp64",
-   "semantics": "reference"
+   "semantics": "duckdb-portable"
   },
   {
    "aggregate": {
@@ -1998,7 +1998,7 @@
    ],
    "construct": "sum(DOUBLE)",
    "result": "fp64",
-   "semantics": "spark-reference"
+   "semantics": "spark-portable"
   },
   {
    "aggregate": {
@@ -2331,7 +2331,7 @@
    ],
    "construct": "avg(DOUBLE)",
    "result": "fp64",
-   "semantics": "spark-reference"
+   "semantics": "spark-portable"
   },
   {
    "aggregate": {
@@ -2379,7 +2379,7 @@
    ],
    "construct": "avg(BIGINT)",
    "result": "fp64",
-   "semantics": "spark-reference"
+   "semantics": "spark-portable"
   }
  ],
  "functions": [
@@ -7108,7 +7108,7 @@
    ],
    "construct": "BIGINT / BIGINT",
    "result": "fp64",
-   "semantics": "reference",
+   "semantics": "duckdb-portable",
    "template": {
     "scalarFunction": {
      "arguments": [
@@ -7174,7 +7174,7 @@
    ],
    "construct": "DOUBLE / DOUBLE",
    "result": "fp64",
-   "semantics": "reference",
+   "semantics": "duckdb-portable",
    "template": {
     "scalarFunction": {
      "arguments": [
@@ -7220,7 +7220,7 @@
    ],
    "construct": "DOUBLE % DOUBLE",
    "result": "fp64",
-   "semantics": "reference",
+   "semantics": "duckdb-portable",
    "template": {
     "scalarFunction": {
      "arguments": [
@@ -7266,7 +7266,7 @@
    ],
    "construct": "DOUBLE + DOUBLE",
    "result": "fp64",
-   "semantics": "reference",
+   "semantics": "duckdb-portable",
    "template": {
     "scalarFunction": {
      "arguments": [
@@ -7312,7 +7312,7 @@
    ],
    "construct": "DOUBLE - DOUBLE",
    "result": "fp64",
-   "semantics": "reference",
+   "semantics": "duckdb-portable",
    "template": {
     "scalarFunction": {
      "arguments": [
@@ -7358,7 +7358,7 @@
    ],
    "construct": "DOUBLE * DOUBLE",
    "result": "fp64",
-   "semantics": "reference",
+   "semantics": "duckdb-portable",
    "template": {
     "scalarFunction": {
      "arguments": [
@@ -7403,7 +7403,7 @@
    ],
    "construct": "sqrt(DOUBLE)",
    "result": "fp64",
-   "semantics": "reference",
+   "semantics": "duckdb-portable",
    "template": {
     "scalarFunction": {
      "arguments": [
@@ -7436,7 +7436,7 @@
    ],
    "construct": "exp(DOUBLE)",
    "result": "fp64",
-   "semantics": "reference",
+   "semantics": "duckdb-portable",
    "template": {
     "scalarFunction": {
      "arguments": [
@@ -7469,7 +7469,7 @@
    ],
    "construct": "ln(DOUBLE)",
    "result": "fp64",
-   "semantics": "reference",
+   "semantics": "duckdb-portable",
    "template": {
     "scalarFunction": {
      "arguments": [
@@ -7502,7 +7502,7 @@
    ],
    "construct": "log(DOUBLE)",
    "result": "fp64",
-   "semantics": "reference",
+   "semantics": "duckdb-portable",
    "template": {
     "scalarFunction": {
      "arguments": [
@@ -7535,7 +7535,7 @@
    ],
    "construct": "log2(DOUBLE)",
    "result": "fp64",
-   "semantics": "reference",
+   "semantics": "duckdb-portable",
    "template": {
     "scalarFunction": {
      "arguments": [
@@ -7568,7 +7568,7 @@
    ],
    "construct": "sin(DOUBLE)",
    "result": "fp64",
-   "semantics": "reference",
+   "semantics": "duckdb-portable",
    "template": {
     "scalarFunction": {
      "arguments": [
@@ -7601,7 +7601,7 @@
    ],
    "construct": "cos(DOUBLE)",
    "result": "fp64",
-   "semantics": "reference",
+   "semantics": "duckdb-portable",
    "template": {
     "scalarFunction": {
      "arguments": [
@@ -7634,7 +7634,7 @@
    ],
    "construct": "tan(DOUBLE)",
    "result": "fp64",
-   "semantics": "reference",
+   "semantics": "duckdb-portable",
    "template": {
     "scalarFunction": {
      "arguments": [
@@ -7667,7 +7667,7 @@
    ],
    "construct": "asin(DOUBLE)",
    "result": "fp64",
-   "semantics": "reference",
+   "semantics": "duckdb-portable",
    "template": {
     "scalarFunction": {
      "arguments": [
@@ -7700,7 +7700,7 @@
    ],
    "construct": "acos(DOUBLE)",
    "result": "fp64",
-   "semantics": "reference",
+   "semantics": "duckdb-portable",
    "template": {
     "scalarFunction": {
      "arguments": [
@@ -7733,7 +7733,7 @@
    ],
    "construct": "atan(DOUBLE)",
    "result": "fp64",
-   "semantics": "reference",
+   "semantics": "duckdb-portable",
    "template": {
     "scalarFunction": {
      "arguments": [
@@ -7767,7 +7767,7 @@
    ],
    "construct": "power(DOUBLE, DOUBLE)",
    "result": "fp64",
-   "semantics": "reference",
+   "semantics": "duckdb-portable",
    "template": {
     "scalarFunction": {
      "arguments": [
@@ -7812,7 +7812,7 @@
    ],
    "construct": "sign(BIGINT)",
    "result": "i8",
-   "semantics": "reference",
+   "semantics": "duckdb-portable",
    "template": {
     "ifThen": {
      "else": {
@@ -7957,7 +7957,7 @@
    ],
    "construct": "sign(DOUBLE)",
    "result": "i8",
-   "semantics": "reference",
+   "semantics": "duckdb-portable",
    "template": {
     "ifThen": {
      "else": {
@@ -8160,7 +8160,7 @@
    ],
    "construct": "greatest(BIGINT, BIGINT)",
    "result": "i64",
-   "semantics": "reference",
+   "semantics": "duckdb-portable",
    "template": {
     "scalarFunction": {
      "arguments": [
@@ -8206,7 +8206,7 @@
    ],
    "construct": "least(BIGINT, BIGINT)",
    "result": "i64",
-   "semantics": "reference",
+   "semantics": "duckdb-portable",
    "template": {
     "scalarFunction": {
      "arguments": [
@@ -8252,7 +8252,7 @@
    ],
    "construct": "greatest(DOUBLE, DOUBLE)",
    "result": "fp64",
-   "semantics": "reference",
+   "semantics": "duckdb-portable",
    "template": {
     "scalarFunction": {
      "arguments": [
@@ -8298,7 +8298,7 @@
    ],
    "construct": "least(DOUBLE, DOUBLE)",
    "result": "fp64",
-   "semantics": "reference",
+   "semantics": "duckdb-portable",
    "template": {
     "scalarFunction": {
      "arguments": [
@@ -8343,7 +8343,7 @@
    ],
    "construct": "CAST(DOUBLE AS BIGINT)",
    "result": "i64",
-   "semantics": "reference",
+   "semantics": "duckdb-portable",
    "template": {
     "cast": {
      "failureBehavior": "FAILURE_BEHAVIOR_THROW_EXCEPTION",
@@ -8393,7 +8393,7 @@
    ],
    "construct": "CAST(BIGINT AS DOUBLE)",
    "result": "fp64",
-   "semantics": "reference",
+   "semantics": "duckdb-portable",
    "template": {
     "cast": {
      "failureBehavior": "FAILURE_BEHAVIOR_THROW_EXCEPTION",
@@ -8421,7 +8421,7 @@
    ],
    "construct": "CAST(round(DOUBLE) AS BIGINT)",
    "result": "i64",
-   "semantics": "reference",
+   "semantics": "duckdb-portable",
    "template": {
     "cast": {
      "failureBehavior": "FAILURE_BEHAVIOR_THROW_EXCEPTION",
@@ -8464,7 +8464,7 @@
    ],
    "construct": "CAST(floor(DOUBLE) AS BIGINT)",
    "result": "i64",
-   "semantics": "reference",
+   "semantics": "duckdb-portable",
    "template": {
     "cast": {
      "failureBehavior": "FAILURE_BEHAVIOR_THROW_EXCEPTION",
@@ -8507,7 +8507,7 @@
    ],
    "construct": "CAST(ceil(DOUBLE) AS BIGINT)",
    "result": "i64",
-   "semantics": "reference",
+   "semantics": "duckdb-portable",
    "template": {
     "cast": {
      "failureBehavior": "FAILURE_BEHAVIOR_THROW_EXCEPTION",
@@ -11240,7 +11240,7 @@
    ],
    "construct": "BIGINT / BIGINT",
    "result": "fp64",
-   "semantics": "spark-reference",
+   "semantics": "spark-portable",
    "template": {
     "scalarFunction": {
      "arguments": [
@@ -11306,7 +11306,7 @@
    ],
    "construct": "DOUBLE / DOUBLE",
    "result": "fp64",
-   "semantics": "spark-reference",
+   "semantics": "spark-portable",
    "template": {
     "scalarFunction": {
      "arguments": [
@@ -11352,7 +11352,7 @@
    ],
    "construct": "DOUBLE % DOUBLE",
    "result": "fp64",
-   "semantics": "spark-reference",
+   "semantics": "spark-portable",
    "template": {
     "scalarFunction": {
      "arguments": [
@@ -11398,7 +11398,7 @@
    ],
    "construct": "DOUBLE + DOUBLE",
    "result": "fp64",
-   "semantics": "spark-reference",
+   "semantics": "spark-portable",
    "template": {
     "scalarFunction": {
      "arguments": [
@@ -11444,7 +11444,7 @@
    ],
    "construct": "DOUBLE - DOUBLE",
    "result": "fp64",
-   "semantics": "spark-reference",
+   "semantics": "spark-portable",
    "template": {
     "scalarFunction": {
      "arguments": [
@@ -11490,7 +11490,7 @@
    ],
    "construct": "DOUBLE * DOUBLE",
    "result": "fp64",
-   "semantics": "spark-reference",
+   "semantics": "spark-portable",
    "template": {
     "scalarFunction": {
      "arguments": [
@@ -11535,7 +11535,7 @@
    ],
    "construct": "sqrt(DOUBLE)",
    "result": "fp64",
-   "semantics": "spark-reference",
+   "semantics": "spark-portable",
    "template": {
     "scalarFunction": {
      "arguments": [
@@ -11568,7 +11568,7 @@
    ],
    "construct": "exp(DOUBLE)",
    "result": "fp64",
-   "semantics": "spark-reference",
+   "semantics": "spark-portable",
    "template": {
     "scalarFunction": {
      "arguments": [
@@ -11601,7 +11601,7 @@
    ],
    "construct": "ln(DOUBLE)",
    "result": "fp64",
-   "semantics": "spark-reference",
+   "semantics": "spark-portable",
    "template": {
     "scalarFunction": {
      "arguments": [
@@ -11634,7 +11634,7 @@
    ],
    "construct": "log10(DOUBLE)",
    "result": "fp64",
-   "semantics": "spark-reference",
+   "semantics": "spark-portable",
    "template": {
     "scalarFunction": {
      "arguments": [
@@ -11667,7 +11667,7 @@
    ],
    "construct": "log2(DOUBLE)",
    "result": "fp64",
-   "semantics": "spark-reference",
+   "semantics": "spark-portable",
    "template": {
     "scalarFunction": {
      "arguments": [
@@ -11700,7 +11700,7 @@
    ],
    "construct": "sin(DOUBLE)",
    "result": "fp64",
-   "semantics": "spark-reference",
+   "semantics": "spark-portable",
    "template": {
     "scalarFunction": {
      "arguments": [
@@ -11733,7 +11733,7 @@
    ],
    "construct": "cos(DOUBLE)",
    "result": "fp64",
-   "semantics": "spark-reference",
+   "semantics": "spark-portable",
    "template": {
     "scalarFunction": {
      "arguments": [
@@ -11766,7 +11766,7 @@
    ],
    "construct": "tan(DOUBLE)",
    "result": "fp64",
-   "semantics": "spark-reference",
+   "semantics": "spark-portable",
    "template": {
     "scalarFunction": {
      "arguments": [
@@ -11799,7 +11799,7 @@
    ],
    "construct": "asin(DOUBLE)",
    "result": "fp64",
-   "semantics": "spark-reference",
+   "semantics": "spark-portable",
    "template": {
     "scalarFunction": {
      "arguments": [
@@ -11832,7 +11832,7 @@
    ],
    "construct": "acos(DOUBLE)",
    "result": "fp64",
-   "semantics": "spark-reference",
+   "semantics": "spark-portable",
    "template": {
     "scalarFunction": {
      "arguments": [
@@ -11865,7 +11865,7 @@
    ],
    "construct": "atan(DOUBLE)",
    "result": "fp64",
-   "semantics": "spark-reference",
+   "semantics": "spark-portable",
    "template": {
     "scalarFunction": {
      "arguments": [
@@ -11899,7 +11899,7 @@
    ],
    "construct": "power(DOUBLE, DOUBLE)",
    "result": "fp64",
-   "semantics": "spark-reference",
+   "semantics": "spark-portable",
    "template": {
     "ifThen": {
      "else": {
@@ -12259,7 +12259,7 @@
    ],
    "construct": "sign(DOUBLE)",
    "result": "fp64",
-   "semantics": "spark-reference",
+   "semantics": "spark-portable",
    "template": {
     "ifThen": {
      "else": {
@@ -12398,7 +12398,7 @@
    ],
    "construct": "CAST(BIGINT AS DOUBLE)",
    "result": "fp64",
-   "semantics": "spark-reference",
+   "semantics": "spark-portable",
    "template": {
     "cast": {
      "failureBehavior": "FAILURE_BEHAVIOR_THROW_EXCEPTION",
@@ -12426,7 +12426,7 @@
    ],
    "construct": "CAST(DOUBLE AS BIGINT)",
    "result": "i64",
-   "semantics": "spark-reference",
+   "semantics": "spark-portable",
    "template": {
     "cast": {
      "failureBehavior": "FAILURE_BEHAVIOR_THROW_EXCEPTION",

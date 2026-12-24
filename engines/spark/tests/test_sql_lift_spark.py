@@ -394,7 +394,7 @@ def test_doubles_are_read_in_arms_and_negation(query: str, semantics: str) -> No
 def test_portable_reads_the_generated_constructs(query: str) -> None:
     """#3120: the reference has a generated table of Spark's SQL too, so
     `"portable"` reads what `"spark"` reads through Spark's."""
-    assert spark_sql().generated == {"spark": "spark", "portable": "spark-reference"}
+    assert spark_sql().generated == {"spark": "spark", "portable": "spark-portable"}
     assert lift_spark(query, SCHEMAS, "portable").plan
 
 
@@ -402,7 +402,7 @@ def test_portable_has_a_guarded_power() -> None:
     """Ruling 389: the reference's table lifts `power` guarded on `pow_one_inf`'s class
     (`SparkFn.meaningIn`), not refused. Under Spark's own semantics it is refused: no
     fact pins its domain behaviour yet (the amendment to ruling 389)."""
-    assert "template" in lift_table().scalars["spark-reference"]["power(DOUBLE, DOUBLE)"]
+    assert "template" in lift_table().scalars["spark-portable"]["power(DOUBLE, DOUBLE)"]
     entry = lift_table().scalars["spark"].get("power(DOUBLE, DOUBLE)")
     assert entry is None or "refused" in entry
     with pytest.raises(Unsupported, match="power"):

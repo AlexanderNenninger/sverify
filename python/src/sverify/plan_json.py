@@ -28,6 +28,7 @@ import ibis.expr.datatypes as dt
 
 from sverify import black_box
 from sverify._decimals import scaled
+from sverify._lean_tables import own_verdicts
 from sverify._unsupported import MAKE_DATE_GUARD, MAKE_TIMESTAMP_GUARD
 from sverify._unsupported import Unsupported as _Unsupported
 
@@ -457,9 +458,8 @@ def semantics() -> str:
 #: core's eager AND and OR (D50): sound for any engine, as it allows more
 #: raises, and exact for DuckDB's projections
 #: (`engines/duckdb/facts/duckdb-exec-short-circuit.json`). Ruling 407. The
-#: checker states the list once, as `ContractCheck.liftedSemantics`, and a test
-#: pins this tuple to it (ruling 451).
-NATIVE_VERDICT: tuple[str, ...] = ("duckdb",)
+#: engine's profile states it in Lean (`EngineProfile.ownVerdict`, #5014).
+NATIVE_VERDICT: tuple[str, ...] = own_verdicts()
 
 
 def floor_call(name: str, args: Iterable[Json]) -> Json:
