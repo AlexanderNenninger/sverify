@@ -684,6 +684,11 @@ Sverify's words claim no more than these theorems give
     input of a join before any pair exists (a pushed-down filter, a hash
     join's key).
 
+  DuckDB and Spark also put one side's column in place of the other's in a
+  condition and evaluate it on the other input, which neither model covers. On
+  DuckDB that no such copy raises rests on the form sverify writes a join's
+  condition in ([DD-28](upstream/bugs/DD-28.json)).
+
   The facts record what each engine does
   ([duckdb-exec-filter-pushdown](../engines/duckdb/facts/duckdb-exec-filter-pushdown.json),
   [polars-raising-constant](../engines/polars/facts/polars-raising-constant.json),

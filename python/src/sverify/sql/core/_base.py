@@ -2756,15 +2756,16 @@ def _conjuncts(e: Expr) -> list[Expr]:
     return [e]
 
 
-def _only_compares(e: Expr) -> bool:
-    """Does `e` only read, compare and combine columns and constants? It can't raise."""
+def _is_plain(e: Expr) -> bool:
+    """`Expr.plain`: columns and constants, joined by `=`, `<`, `IS NULL`, `NOT`, `AND` and
+    `OR`. It raises on no row (`Expr.issues_plain`), whichever columns stand in it."""
     match e:
         case Field() | Lit() | DecOp(op="lit"):
             return True
         case Un(op="not" | "is_null", arg=a):
-            return _only_compares(a)
+            return _is_plain(a)
         case Bin(op="eq" | "lt" | "and" | "or", left=a, right=b):
-            return _only_compares(a) and _only_compares(b)
+            return _is_plain(a) and _is_plain(b)
     return False
 
 
@@ -2781,20 +2782,27 @@ def _across(e: Expr, nl: int) -> Literal["eq", "lt"] | None:
     return None
 
 
-def _plain_terms(on: Expr, nl: int) -> set[int]:
-    """The conjuncts (by `id`) of a join's condition that are written as they stand: those
-    that only compare columns and constants, the orders across the sides, and one key at
-    least, so that the engine still hashes: a key of two columns, else the first one.
+def _stay(on: Expr, nl: int) -> set[int]:
+    """The conjuncts (by `id`) of a join's condition that are written as they stand; any
+    other goes through `Dialect.join_term`.
 
-    An engine that copies a term over a key to the other side (`Dialect.join_term`) then
-    copies none that can raise. It copies what is compared with a constant, and an equality
-    passes the constant on, so that a second key with an expression counts as one."""
+    The invariant for an engine that puts one side's column in place of the other's in a
+    comparison and evaluates it there (DuckDB): an expression that can raise stands in no
+    comparison the engine may combine with another (ruling 537). So the plain terms stay
+    (`_is_plain`). Two exceptions keep joins fast, and rest on what the engine's fact
+    (duckdb-exec-filter-pushdown) says it copies:
+
+    - an order between the sides (`u.v >= t.i - 10`), by which it joins ranges;
+    - the first key with an expression, where no key is plain, so that the join is hashed.
+      No other term that stays then reads a column of that key: over an equality of such a
+      column (`u.w = u.x`) the engine would copy the key's expression too."""
     terms = _conjuncts(on)
     keys = [c for c in terms if _across(c, nl) == "eq"]
-    plain = [c for c in terms if _only_compares(c) or _across(c, nl) == "lt"]
-    if not any(_only_compares(k) for k in keys):
-        plain += keys[:1]
-    return {id(c) for c in plain}
+    stay = [c for c in terms if _is_plain(c) or _across(c, nl) == "lt"]
+    if keys and not any(_is_plain(k) for k in keys):
+        key = keys[0]
+        stay = [key, *(c for c in stay if not expr_refs(c) & expr_refs(key))]
+    return {id(c) for c in stay}
 
 
 def _asof_other(c: Expr, nl: int) -> bool:
@@ -6665,14 +6673,14 @@ class _Writer:
         self, on: Expr, col: Callable[[int], str], ks: list[Kind | None], nl: int
     ) -> str:
         """The condition `on` of a join or an `EXISTS` whose left side has `nl` columns:
-        `_plain_terms` as they stand, and any other conjunct as the dialect's `join_term`."""
-        plain = _plain_terms(on, nl)
+        the terms of `_stay` as they stand, and any other as the dialect's `join_term`."""
+        stay = _stay(on, nl)
 
         def write(e: Expr) -> str:
             if isinstance(e, Bin) and e.op == "and":
                 return self.d.and3(write(e.left), write(e.right))
             sql = self.expr(e, col, ks, "bool")
-            return sql if id(e) in plain else self.d.join_term(sql)
+            return sql if id(e) in stay else self.d.join_term(sql)
 
         return write(on)
 

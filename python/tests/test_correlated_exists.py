@@ -234,3 +234,44 @@ def test_the_terms_an_engine_joins_on_are_plain():
     # An order across the sides stays, for a range join.
     assert written("t.i = u.k AND u.v >= t.i - 10 AND u.v < t.i + 10") == 0
     assert written("t.i = u.k AND t.i + 1 < 7") == 1
+    # Beside a key with an expression no term that stays reads a column of the key (ruling
+    # 537): over an equality of such a column DuckDB would copy the key's expression.
+    assert written("u.k = t.i + 1 AND u.k = u.v AND t.i = 1") == 2
+    assert written("u.k = t.i + 1 AND u.v = 2") == 0
+
+
+#: Filters above a join, whose terms DuckDB must leave on their own side.
+FILTERED = {
+    "projection": "SELECT p FROM (SELECT t.i + t.i AS p FROM t JOIN u ON t.i = u.k) q WHERE p = 2",
+    "two filters": "SELECT i FROM (SELECT * FROM (SELECT t.i, u.k FROM t JOIN u ON t.i = u.k) q "
+    "WHERE i = k) r WHERE i + i = 2",
+    "one side's equality": "SELECT i FROM (SELECT * FROM (SELECT t.i, t.j FROM t JOIN u "
+    "ON t.i = u.k) q WHERE i = j) r WHERE i + i = 2",
+    "grouping key": "SELECT i, n FROM (SELECT t.i, count(*) AS n FROM t JOIN u ON t.i = u.k "
+    "GROUP BY t.i) q WHERE i + i = 2",
+    "left join": "SELECT i FROM (SELECT t.i, u.v FROM t LEFT JOIN u ON t.i = u.k) q "
+    "WHERE i + i = 2 AND v = 1",
+    "union": "SELECT i FROM (SELECT t.i FROM t JOIN u ON t.i = u.k UNION ALL SELECT i FROM t) q "
+    "WHERE i + i <> 7",
+    "constant for the key": "SELECT i FROM (SELECT t.i, u.v FROM t JOIN u ON t.i + t.i = u.v) q "
+    "WHERE v = 2",
+    "another join below": "SELECT q.i FROM (SELECT t.i FROM t JOIN w ON t.i = w.k) q JOIN u "
+    "ON q.i + q.i = u.v AND u.v = 2",
+    "another join above": "SELECT q.i FROM (SELECT t.i, u.v FROM t JOIN u ON t.i + t.i = u.v) q "
+    "JOIN w ON q.i = w.k WHERE q.v = 2",
+}
+
+
+@pytest.mark.parametrize("semantics", ["portable", "duckdb"])
+@pytest.mark.parametrize("shape", FILTERED)
+def test_a_proved_filter_above_a_join_raises_on_no_row_that_it_drops(shape, semantics):
+    query, big = FILTERED[shape], {"k": [1, MAX, -MAX], "v": [1, 2, 2]}
+    tables = {"t": pa.table({"i": [1, 2], "j": [1, MAX]}), "u": pa.table(big), "w": pa.table(big)}
+    schemas = {name: table.schema for name, table in tables.items()}
+    needs = {"t": ["i BETWEEN 1 AND 100"]}
+    report = sv.verify(query, tables=schemas, requires=needs, semantics=semantics)
+    assert report.verdict is sv.Verdict.PROVED
+    con = sv.connect()
+    for name, table in tables.items():
+        con.put(name, table)
+    assert report.run(con, "duckdb").num_rows > 0
