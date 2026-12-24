@@ -562,7 +562,7 @@ def test_a_value_gives_ibis_rows(name):
 
 
 def test_the_index_of_a_value_is_unproved():
-    """The checker knows no bounds for a position in a list (#5415)."""
+    """The checker knows no bounds for a position in a list (#5484)."""
     t = ibis.table({"a": "array<int64>"}, name="t")
     report = sv.verify(t.select(r=t.a.index(3)), on_inferred="ignore")
     assert report.verdict == sv.Verdict.UNPROVED

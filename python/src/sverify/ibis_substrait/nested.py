@@ -228,7 +228,7 @@ def _array_position(x: Exprs, op: Any) -> Json:
     lst, value = _elements(x, op.arg, elem), x(op.other, elem)
     found = cast_json(call("list_position", [lst, value]), dt.int64)
     # The checker knows no bounds for a position, so the subtraction is
-    # unproved, for an overflow that can't happen (#5415).
+    # unproved, for an overflow that can't happen (#5484).
     at = call("subtract", [call("coalesce", [found, literal(0, dt.int64)]), literal(1, dt.int64)])
     null = call("or", [call("is_null", [lst]), call("is_null", [value])])
     return if_then([(null, literal(None, dt.int64))], at)
