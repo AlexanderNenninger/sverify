@@ -138,6 +138,10 @@ def test_the_plan_layer_is_its_own_module():
         "sum_digits",
         "avg_digits",
         "mod_digits",
+        # the texts a writer or translator shares with the core (#5004)
+        "DECIMAL_MOD_38",
+        "MIN_MOD_GUARD",
+        "RANGE_GUARD",
     }
     for name in [*plan.__all__, "create_table", "table_rows", "Unsupported"]:
         assert not hasattr(sverify.engines, name), name
