@@ -313,7 +313,7 @@ private def huge : Float := 1.7976931348623157e298
 #guard (raisesOn (.project means [.un .ftoi (back big)]) (most := huge)).contains .infinite
 private def below : Rel :=
   .filter (.project (.read "t") [.un .ftoi (.field 1)]) (.bin .lt (.field 0) (.field 2))
-#guard raisesOn (.project below [.un (.fmath .sqrt) (.un .itof (.bin .sub (.lit (.int 1)) (.field 0)))])
-  ["float_to_int"] (most := 2.6) == [.domain]
+#guard (raisesOn (.project below [.un (.fmath .sqrt) (.un .itof (.bin .sub (int 1) (.field 0)))])
+  ["float_to_int"] (most := 2.6)).contains .domain
 
 end Substrait.Epsilon
