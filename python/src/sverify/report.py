@@ -4006,6 +4006,8 @@ def violations(
         query = f'SELECT count(*) FROM ({sql}) AS "t" WHERE NOT coalesce(({cond}), FALSE)'
         # On the backend's own connection: Ibis 12's `backend.sql` asks DuckDB 2
         # for the query's schema with a method it no longer has.
+        # `raw_sql` doesn't register a memtable the query reads, as an Ibis run does.
+        backend._run_pre_execute_hooks(table)
         # `raw_sql` returns the connection itself: fetch every row, so that it
         # is free for the next query, and leave it open.
         return int(backend.raw_sql(query).fetchall()[0][0])
