@@ -149,6 +149,7 @@ BESIDE_A_CONSTANT = {
     "an integer": lambda t: t.f == 16777217,
     "a double column": lambda t: t.f == t.d,
     "nullif": lambda t: t.f.nullif(0.1),
+    "nullif with an exponent": lambda t: t.f.nullif(ibis.literal(1e-05, "float32")),
     "contains": lambda t: t.l.contains(0.1),
     "cast to double": lambda t: t.f.cast("float64") == 0.1,
 }

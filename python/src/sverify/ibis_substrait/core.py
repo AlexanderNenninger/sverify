@@ -222,8 +222,10 @@ def _fits(bound: Any, t: Any) -> bool:
 
 def _nullif(x: Exprs, op: Any) -> Json:
     """DuckDB's `NULLIF(a, b)` is `CASE WHEN a = b THEN NULL ELSE a END`: it
-    compares at the common type and returns `a` itself (#4343)."""
-    if same_type(exact(op.arg), exact(op.null_if_expr)):
+    compares at the common type and returns `a` itself (#4343). A float32
+    constant with an exponent is a double there (#5483)."""
+    a, b = exact(op.arg), exact(op.null_if_expr)
+    if same_type(a, b) and same_type(a, _common_exact([op.arg, op.null_if_expr])):
         return call("nullif", [x(op.arg), x(op.null_if_expr)])
     same = x(ops.Equals(op.arg, op.null_if_expr))
     return if_then([(same, literal(None, exact(op)))], x(op.arg))
