@@ -149,15 +149,15 @@
    "line": 170,
    "query": "aac64af4f37550c1",
    "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "construct": "function ||",
+   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
   },
   {
    "line": 178,
    "query": "8f4ae79a4c593879",
    "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 186,
@@ -226,8 +226,8 @@
    "line": 258,
    "query": "7ec62535c897c82f",
    "cls": "refused",
-   "construct": "function length",
-   "issue": 3499
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 266,

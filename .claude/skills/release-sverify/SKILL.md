@@ -150,7 +150,7 @@ The macOS wheel jobs can wait a long time for runners, so the publish may take a
 
 - **Wheels:** every job green, then `pip index versions <package>` (or `https://pypi.org/project/<package>/`) shows the version for each of the six: `sverify`, `sverify-dbt`, `sverify-duckdb`, `sverify-polars`, `sverify-spark` and `sverify-snowflake`.
 - **Notebooks:** the `published` branch has a commit for the version, and its README says `sverify <version>`. A `published` branch behind PyPI sends molab readers to old notebooks, so treat a failed `publish-notebooks` like a failed `publish`: tell the user at once. Ask the user to open one notebook from it on molab and press Run, since CI can't check that molab installs and runs it.
-- **Docs:** <https://alexandernenninger.github.io/sverify/> shows the version, and its Skills page lists the skills.
+- **Docs:** <https://alexandernenninger.github.io/sverify/> shows the version, and its Skills page lists the skills. If it still shows the last release once the Docs run has ended, look at the run's conclusion: a cancelled run deploys nothing and says so nowhere (#5447). Start Docs by hand (`gh workflow run docs.yml`).
 - Optionally create the GitHub release from the changelog section: `gh release create v<version> --notes-file <section>`. Ask first, since it notifies watchers. A known issue found after the tag goes into the release's text and, through the merge-back, into main's changelog.
 
 ## Compatibility by hand

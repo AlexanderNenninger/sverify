@@ -85,8 +85,8 @@
    "line": 138,
    "query": "3e7ffa84c90881ba",
    "cls": "refused",
-   "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 162,
@@ -169,8 +169,8 @@
    "line": 316,
    "query": "37266beec3250d39",
    "cls": "refused",
-   "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 341,
@@ -253,8 +253,8 @@
    "line": 494,
    "query": "f925bdb42353a8e6",
    "cls": "refused",
-   "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 518,
@@ -337,8 +337,8 @@
    "line": 670,
    "query": "f28eed0574467108",
    "cls": "refused",
-   "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 694,
@@ -421,8 +421,8 @@
    "line": 846,
    "query": "b77b8fa91a25cdc2",
    "cls": "refused",
-   "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 870,
@@ -505,8 +505,8 @@
    "line": 1022,
    "query": "ef772e6272923087",
    "cls": "refused",
-   "construct": "function pmod",
-   "issue": 3499
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 1046,
@@ -582,8 +582,8 @@
    "line": 1174,
    "query": "c70bb10f6357928b",
    "cls": "refused",
-   "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 1198,
@@ -659,8 +659,8 @@
    "line": 1328,
    "query": "89be620fa1c4ccbe",
    "cls": "refused",
-   "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 1353,
@@ -736,8 +736,8 @@
    "line": 1482,
    "query": "34328a95b6259219",
    "cls": "refused",
-   "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 1506,
@@ -813,8 +813,8 @@
    "line": 1634,
    "query": "c3e46310733a1e32",
    "cls": "refused",
-   "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 1658,
@@ -890,8 +890,8 @@
    "line": 1786,
    "query": "f1f598013d986f9a",
    "cls": "refused",
-   "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 1810,
@@ -967,8 +967,8 @@
    "line": 1938,
    "query": "b9cf4d5e2110b607",
    "cls": "refused",
-   "construct": "function pmod",
-   "issue": 3499
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 1962,
@@ -1049,8 +1049,8 @@
    "line": 2066,
    "query": "cb9ccaa1e3c76021",
    "cls": "refused",
-   "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 2091,
@@ -1126,8 +1126,8 @@
    "line": 2188,
    "query": "a0bf243f392292df",
    "cls": "refused",
-   "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 2213,
@@ -1208,8 +1208,8 @@
    "line": 2318,
    "query": "3159f54a0c213082",
    "cls": "refused",
-   "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 2343,
@@ -1285,8 +1285,8 @@
    "line": 2440,
    "query": "ec547e4f97233e53",
    "cls": "refused",
-   "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 2465,
@@ -1369,8 +1369,8 @@
    "line": 2570,
    "query": "e1aa67bbb6680324",
    "cls": "refused",
-   "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 2595,
@@ -1453,8 +1453,8 @@
    "line": 2700,
    "query": "54414960f847b2bc",
    "cls": "refused",
-   "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 2725,
@@ -1537,8 +1537,8 @@
    "line": 2830,
    "query": "5a0b993e9956a7e9",
    "cls": "refused",
-   "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 2855,
@@ -1621,8 +1621,8 @@
    "line": 2960,
    "query": "e732e989b49714c4",
    "cls": "refused",
-   "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 2985,
@@ -1703,8 +1703,8 @@
    "line": 3090,
    "query": "ec4f0de549158043",
    "cls": "refused",
-   "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 3115,
@@ -1787,8 +1787,8 @@
    "line": 3220,
    "query": "11b356de235b6d66",
    "cls": "refused",
-   "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 3245,
@@ -1871,8 +1871,8 @@
    "line": 3350,
    "query": "ea77ce87072d7224",
    "cls": "refused",
-   "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 3375,
@@ -1955,8 +1955,8 @@
    "line": 3480,
    "query": "3837c55efc025376",
    "cls": "refused",
-   "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 3505,
@@ -2039,8 +2039,8 @@
    "line": 3610,
    "query": "ce72ea742825fab8",
    "cls": "refused",
-   "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 3635,
@@ -2121,8 +2121,8 @@
    "line": 3740,
    "query": "c1cca2a8948648bf",
    "cls": "refused",
-   "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 3765,

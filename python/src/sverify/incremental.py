@@ -1977,19 +1977,43 @@ class IncrementalView:
         by_group = self.linear is not None or self.touched is not None or self.semi is not None
         if self.fallback is None and not by_group and not _joins.joined(self.query):
             return None  # each row comes from one input row, and none is replaced
-        why = None
-        if self._open_engine or not (self.deterministic or not _open_choices(self.plan)):
-            why = "the plan leaves a value open"
-        elif self.unchecked_since is not None:
-            why = f"sverify {self.unchecked_since} stored them"
-        if why is not None:
+        if (why := self._incomparable()) is not None:
             self.resumed = f"{self.resumed}; stored rows not compared, {why}"
             return None
         return location
 
+    def _incomparable(self) -> str | None:
+        """Why the resumed rows can differ from the view's although every
+        source gives what it gave; None where they can't."""
+        if self._open_engine or not (self.deterministic or not _open_choices(self.plan)):
+            return "the plan leaves a value open"
+        if self.unchecked_since is not None:
+            return f"sverify {self.unchecked_since} stored them"
+        return None
+
     def _forgetful(self) -> list[str]:
         """The sources that may no longer return rows the stored ones came from."""
         return sorted(t for t, src in self.pipeline.sources.items() if forgets(src))
+
+    def _all_differing(self) -> pa.Table:
+        """The rows by which the state differs from the view on the tables as
+        they are (`_difference`)."""
+        if self.linear is not None:
+            return self._difference(self._finished_on({}), self.state)
+        # On the engine: only the rows that differ come to the process.
+        given = self.store.weighted(
+            run_plan_on(
+                self.con,
+                self.plan,
+                self.engine,
+                {},
+                self.tables,
+                rows=self.lens_rows,
+                keep=self.store.keep,
+            )
+        )
+        stored = self.store.negated(self._kept(self.state))
+        return arrow_of(self._merge(self._kept(given), stored))
 
     def _unlike(self) -> pa.Table | None:
         """The rows by which the stored state differs from the view on the
@@ -2001,23 +2025,7 @@ class IncrementalView:
             return None
         rows = self._differing
         if rows is None:
-            if self.linear is not None:
-                rows = self._difference(self._finished_on({}), self.state)
-            else:
-                # On the engine: only the rows that differ come to the process.
-                given = self.store.weighted(
-                    run_plan_on(
-                        self.con,
-                        self.plan,
-                        self.engine,
-                        {},
-                        self.tables,
-                        rows=self.lens_rows,
-                        keep=self.store.keep,
-                    )
-                )
-                stored = self.store.negated(self._kept(self.state))
-                rows = arrow_of(self._merge(self._kept(given), stored))
+            rows = self._all_differing()
             self._differing = rows
         if self._returned is not None:
             rows = pa.concat_tables([rows, self._returned])
