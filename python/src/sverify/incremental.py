@@ -2528,8 +2528,12 @@ class IncrementalView:
             stated = {} if isinstance(self.query, str) else dict(self.query.schema().items())
         fields = []
         for f in schema:
-            if (ty := stated.get(f.name)) is not None:
-                (want,) = instants_schema(pa.schema([f.with_type(ty.to_pyarrow())]))
+            # A time stays as the engine gives it: Delta has no such type.
+            if (ty := stated.get(f.name)) is not None and not ty.is_time():
+                want = f.with_type(ty.to_pyarrow())
+                if pa.types.is_timestamp(want.type) and want.type.unit in ("s", "ms"):
+                    want = want.with_type(pa.timestamp("us", want.type.tz))  # as sverify reads one
+                (want,) = instants_schema(pa.schema([want]))
                 if _other_type(f.type, want.type) and asks(f.name, want.type):
                     f = want
             fields.append(f)

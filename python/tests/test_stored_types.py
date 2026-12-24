@@ -103,7 +103,7 @@ def test_a_table_stored_without_the_types_goes_on(
     hold rows that nothing gives again, until the node replaces it."""
     job = Job(tmp_path, engine, sv.transform()(blank))
     with monkeypatch.context() as m:
-        m.setattr(IncrementalView, "_stated", lambda self, schema: schema)
+        m.setattr(IncrementalView, "_stated", lambda self, schema, asks: schema)
         job.start().refresh(engine=engine)
     first = types(job.out)
     assert not job.is_as_stated()
@@ -129,6 +129,7 @@ def test_a_table_stored_without_the_types_goes_on(
         ("float32", pa.float32()),
         ("decimal(10, 2)", pa.decimal128(10, 2)),
         ("timestamp", pa.timestamp("us")),
+        ("timestamp(3)", pa.timestamp("us")),
         ("array<int64>", pa.list_(pa.int64())),
     ],
 )
@@ -146,6 +147,20 @@ def test_other_types_beside_a_date(tmp_path: Path, engine: str, ty: str, want: A
         job.start().refresh(engine=engine)
         got = types(job.out)
         assert (str(got["p"]).replace("element", "item"), got["q"]) == (str(want), pa.date32())
+
+
+@pytest.mark.parametrize("engine", [e for e in PROFILED if e != "spark"])
+def test_a_time_is_stored_as_the_engine_gives_it(tmp_path: Path, engine: str) -> None:
+    """Delta has no such type, so the stated one would stop the refresh."""
+
+    @sv.transform()
+    def pair(t: Any) -> Any:
+        dates = t.view().select("a", q=ibis.null("date"))
+        return t.select("a", p=ibis.null("time")).join(dates, "a")
+
+    job = Job(tmp_path, engine, pair)
+    job.start().refresh(engine=engine)
+    assert types(job.out)["q"] == pa.date32()
 
 
 @pytest.mark.parametrize("engine", PROFILED)
