@@ -21,5 +21,9 @@ table holds, and the refresh stops with a `SinkKept` error before it writes:
   stops also where the source still has every row.
 
 Write such a node to a new sink, and keep the old table until you have compared the
-two. That also holds for a table that 0.12.1 wrote from the start: its rows are
-right, but its record doesn't tell it from one that 0.12.0 began.
+two.
+
+A table that 0.12.1 wrote from the start has the right rows for these queries, but its
+record looks like that of a table that 0.12.0 began. So it is treated the same: its node
+is computed again once, with the same rows, or stops in the two cases above and needs a
+new sink.
