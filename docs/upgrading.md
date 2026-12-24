@@ -26,6 +26,23 @@ If you added the table feature by hand with `add_feature`, as the issue first ad
 
 Earlier versions of the table open with `DeltaTable(path, version=n)`. A table that 0.12.0 hasn't touched needs nothing: 0.12.1 writes it right. If you stay on 0.12.0, write a node that gains such a column to a new table.
 
+### On Spark, add the rule that 0.13 will require
+
+With a Spark session of your own, passed to `run` or already running in the process,
+add `InferFiltersFromConstraints` to `spark.sql.optimizer.excludedRules` now: a
+proved join can overflow on a row it drops without it ([#5151](https://github.com/AlexanderNenninger/sverify/issues/5151)).
+0.12.1 warns once, and 0.13 refuses a session without it.
+
+```python
+spark.conf.set(
+    "spark.sql.optimizer.excludedRules",
+    spark.conf.get("spark.sql.optimizer.excludedRules", "")
+    + ",org.apache.spark.sql.catalyst.optimizer.InferFiltersFromConstraints",
+)
+```
+
+sverify's own session needs nothing.
+
 ### Upgrade the engine packages with sverify
 
 `sverify-duckdb`, `sverify-polars`, `sverify-spark`, `sverify-dbt` and
