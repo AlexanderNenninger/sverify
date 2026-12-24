@@ -753,7 +753,7 @@ def test_a_split_node_does_not_replace_rows_only_its_sink_has(
     assert set(stored()[0]) != set(before[0])
 
 
-@pytest.mark.parametrize("version", UNRECORDED)
+@pytest.mark.parametrize("version", RESTARTS)
 @pytest.mark.parametrize("change", ["moved", "created again"])
 def test_a_source_of_the_same_name_does_not_replace_them_either(version, change, tmp_path):
     """The source's rows are in a table of the same name in another folder, at
@@ -779,7 +779,10 @@ def test_a_source_of_the_same_name_does_not_replace_them_either(version, change,
             write_deltalake(str(path), rows.slice(0, 0), mode="append")
     node = formats.by_hour_bare(DeltaSource(str(path))).write(DeltaSink(str(folder / "stored")))
     why = "is at v0" if change == "moved" else "dropped and created again"
-    with pytest.raises(ValueError, match=f"{why}. Nothing was written: the old table may hold"):
+    said = f"{why}. Nothing was written: the old table may hold"
+    if version in RECORDED:
+        said = f"holds final buckets of bucket, .* cannot resume from it .*{why}"
+    with pytest.raises(ValueError, match=said):
         node.refresh()
     assert stored() == before
 
@@ -886,7 +889,7 @@ def test_a_sink_of_this_release_keeps_its_final_buckets_too(change, tmp_path):
     assert DeltaTable(str(tmp_path / "stored")).version() == table.version()
 
 
-@pytest.mark.parametrize("version", UNRECORDED)
+@pytest.mark.parametrize("version", RESTARTS)
 @pytest.mark.parametrize("minute", [180, 150])
 def test_an_expiry_after_the_resume_keeps_the_final_buckets(version, minute, tmp_path) -> None:
     """The source goes on deleting its oldest samples: the rest of hour 2, or
@@ -906,7 +909,7 @@ def test_an_expiry_after_the_resume_keeps_the_final_buckets(version, minute, tmp
     for at, one in ((310, node), (311, job())):  # and after a restart
         write_deltalake(str(folder / "samples"), formats.samples([at]), mode="append")
         entry = _entry(one)
-        assert entry.retention[0].unchecked_since == version
+        assert entry.retention[0].unchecked_since == (version if version in UNRECORDED else None)
         rows = stored()[0]
         assert len(rows) == 6 and rows[:5] == before[:5]
 
@@ -1004,11 +1007,12 @@ def test_each_shape_that_dropped_buckets_is_compared(version, name, tmp_path) ->
     assert stored() == before
 
 
-@pytest.mark.parametrize("version", UNRECORDED)
+@pytest.mark.parametrize("version", RESTARTS)
 @pytest.mark.parametrize("how", ["sql", "join"])
 def test_a_rewritten_node_without_its_arrives_within_is_compared(version, how, tmp_path) -> None:
     """#5250: three changes in the step of the upgrade. The new query says
-    nothing of the buckets that the old one dropped into the sink."""
+    nothing of the buckets that the old one dropped into the sink. Since 0.12
+    the record does, and the SQL is the same plan."""
     formats = pytest.importorskip("sverify_dev.formats")
     sv = formats.sv
     _, job, stored = _restart(version, "hourly", tmp_path)
@@ -1028,8 +1032,13 @@ def test_a_rewritten_node_without_its_arrives_within_is_compared(version, how, t
         return formats.by_hour(samples.semi_join(hosts, "host"))
 
     node = {"sql": in_sql, "join": with_a_join}[how]
+    if version in RECORDED and how == "sql":
+        assert str(_entry(job(node)).started).startswith("resumed from")
+        assert stored()[0] == before[0]
+        return
+    said = "holds final" if version in RECORDED else "may have had an `arrives_within`"
     for _again in range(2):
-        with pytest.raises(SinkKept, match="may have had an `arrives_within`"):
+        with pytest.raises(SinkKept, match=said):
             job(node).refresh()
         assert stored() == before
 
@@ -1307,6 +1316,24 @@ def test_a_node_that_stopped_dropping_buckets_resumes(version, name, tmp_path):
     entry = _entry(job(formats.by_hour_bare))
     assert str(entry.started).startswith("resumed from"), entry.started
     assert stored()[0] == before[0]
+
+
+@pytest.mark.parametrize("version", RECORDED)
+def test_a_node_that_stopped_dropping_buckets_refuses_an_expiry(version, tmp_path):
+    """The source goes on deleting: half of hour 2, which the record names as
+    final. A node without an `arrives_within` would take it out of the sink."""
+    formats = pytest.importorskip("sverify_dev.formats")
+    from datetime import timedelta
+
+    from deltalake import DeltaTable
+
+    folder, job, stored = _restart(version, "hourly", tmp_path)
+    before = stored()
+    until = formats.START + timedelta(minutes=150)
+    assert DeltaTable(str(folder / "samples")).delete(f"ts < '{until}'")["num_deleted_rows"]
+    with pytest.raises(ValueError, match="would delete or replace 1 row"):
+        job(formats.by_hour_bare).refresh()
+    assert stored() == before
 
 
 @pytest.mark.parametrize("version", RECORDED)
