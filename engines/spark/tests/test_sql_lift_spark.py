@@ -1968,6 +1968,7 @@ def test_a_join_key_the_sides_spell_differently_is_refused(join) -> None:
         ("SELECT a FROM t WHERE a IN (1, 2,)", "a comma with nothing after it"),
         ("SELECT a FROM t GROUP BY a,", "a comma with nothing after it"),
         ("SELECT a BETWEEN ASYMMETRIC 1 AND 3 AS r FROM t", "BETWEEN ASYMMETRIC"),
+        ("WITH q(a) USING KEY (a) AS (SELECT a FROM t) SELECT a FROM q", "USING KEY on the CTE q"),
         ("SELECT a BETWEEN 1 AND 2 IS NULL AS r FROM t", "a predicate on another"),
         ("SELECT a IS NULL IN (true) AS r FROM t", "a predicate on another"),
         ("WITH r1 AS (SELECT * FROM r2), r2 AS (SELECT 1 AS x) SELECT 2 AS y", "defines after it"),
@@ -2121,3 +2122,14 @@ def test_an_order_by_takes_a_subquerys_aggregate_and_no_window(spark) -> None:
             spark.sql(query).collect()
         with pytest.raises(Unsupported, match=says):
             lift_spark(query, SCHEMAS)
+
+
+@pytest.mark.parametrize("function", ["rank", "dense_rank", "percent_rank"])
+def test_a_ranks_arguments_say_nothing(spark, function: str) -> None:
+    """Spark takes them and ranks by the window's ORDER BY."""
+    query = f"SELECT a, {function}(c) OVER (ORDER BY a, b, c) AS r FROM t"
+    assert sorted(_lean_rows(query, TABLES), key=str) == sorted(
+        _spark_rows(spark, query, TABLES), key=str
+    )
+    with pytest.raises(Unsupported, match="its own ORDER BY"):
+        lift_spark(f"SELECT {function}(ORDER BY c) OVER (ORDER BY a) AS r FROM t", SCHEMAS)

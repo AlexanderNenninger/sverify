@@ -57,7 +57,8 @@ _READ = {
     "alias expressions": "Values",
     "alias expressions offset": "Unnest",
     "alias joins pivots sample this with_": "Subquery",
-    "alias materialized this": "CTE",
+    # A key says something in WITH RECURSIVE only, which the lift refuses.
+    "alias key_expressions materialized this": "CTE",
     "alias order over partition_by spec this": "Window",
     "all expressions": "Group",
     "big_int expressions this": "Count",
