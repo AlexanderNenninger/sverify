@@ -86,3 +86,34 @@ def test_a_change_is_merged_and_a_finer_digit_in_it_refused(tmp_path: Path, engi
     with pytest.raises(ValueError, match="finer than a microsecond"):
         node.refresh(engine=engine)
     assert DeltaTable(str(path)).version() == version
+
+
+@pytest.mark.parametrize(
+    "nested",
+    [
+        pa.list_,
+        pa.large_list,
+        lambda t: pa.list_(t, 1),
+        lambda t: pa.map_(pa.string(), t),
+        lambda t: pa.struct([("y", pa.large_list(t))]),
+    ],
+    ids=["list", "large list", "fixed-size list", "map", "struct"],
+)
+def test_nested_nanoseconds_too(nested: Any) -> None:
+    """Most of these are refused before they reach a sink today."""
+    from sverify.io.delta import _in_micros
+
+    fine, coarse = nested(NS), nested(pa.timestamp("us"))
+    assert _in_micros(fine) == coarse
+    assert _in_micros(coarse) == coarse
+    exact, finer = ([{"k": DAY * 1000 + n}] for n in (5000, 1))
+
+    def column(values: Any) -> pa.Array:
+        if pa.types.is_map(fine):
+            return pa.array([list(values[0].items())], fine)
+        item = [values[0]["k"]]
+        return pa.array([{"y": item} if pa.types.is_struct(fine) else item], fine)
+
+    column(exact).cast(coarse)
+    with pytest.raises(pa.ArrowInvalid):
+        column(finer).cast(coarse)

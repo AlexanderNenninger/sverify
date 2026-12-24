@@ -281,6 +281,12 @@ def _in_micros(t: pa.DataType) -> pa.DataType:
         return pa.timestamp("us", t.tz)
     if pa.types.is_list(t):
         return pa.list_(_in_micros(t.value_type))
+    if pa.types.is_large_list(t):  # as Polars gives one
+        return pa.large_list(_in_micros(t.value_type))
+    if pa.types.is_fixed_size_list(t):
+        return pa.list_(_in_micros(t.value_type), t.list_size)
+    if pa.types.is_struct(t):
+        return pa.struct([f.with_type(_in_micros(f.type)) for f in t])
     if pa.types.is_map(t):
         return pa.map_(_in_micros(t.key_type), _in_micros(t.item_type))
     return t
