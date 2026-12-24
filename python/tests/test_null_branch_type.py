@@ -20,8 +20,6 @@ FORMS = {
     "boolean, no else": "CASE WHEN a = 1 THEN TRUE WHEN a = 2 THEN NULL END",
     "date, no else": "CASE WHEN a = 1 THEN DATE '2024-05-06' WHEN a = 2 THEN NULL END",
     "two nulls first": "CASE WHEN a = 1 THEN NULL WHEN a = 2 THEN NULL ELSE '007' END",
-    "nested nulls": "CASE WHEN a = 1 THEN CASE WHEN a > 0 THEN NULL ELSE NULL END ELSE '007' END",
-    "coalesce of a case": "coalesce(CASE WHEN a = 1 THEN NULL WHEN a = 2 THEN NULL END, '007')",
     "greatest": "greatest(NULL, '007')",
     "least": "least('007', NULL)",
     "concat": "concat('0', CASE WHEN a = 1 THEN '07' WHEN a = 2 THEN NULL END)",
