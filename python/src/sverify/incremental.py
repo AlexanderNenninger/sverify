@@ -281,10 +281,31 @@ def fitted(table: pa.Table, schema: pa.Schema) -> pa.Table:
     return pa.table(columns, schema=schema)
 
 
-def _type_lost(t: pa.DataType, stated: dt.DataType) -> bool:
-    """Whether `t` is what an engine gives a column of NULLs whose type the
-    plan lost: none, or an integer's in place of the `stated` one."""
-    return pa.types.is_null(t) or (pa.types.is_integer(t) and not stated.is_integer())
+def _kind(t: pa.DataType) -> Any:
+    """What a type is, without its width, unit or encoding."""
+    if pa.types.is_list(t) or pa.types.is_large_list(t) or pa.types.is_fixed_size_list(t):
+        return ("list", _kind(t.value_type))
+    if pa.types.is_struct(t):
+        return ("struct", *((f.name, _kind(f.type)) for f in t))
+    if pa.types.is_map(t):
+        return ("map", _kind(t.key_type), _kind(t.item_type))
+    if pa.types.is_timestamp(t):
+        return ("timestamp", t.tz is not None)
+    for kind in ("integer", "floating", "decimal", "date", "time", "boolean"):
+        if getattr(pa.types, f"is_{kind}")(t):
+            return kind
+    if pa.types.is_string(t) or pa.types.is_large_string(t) or pa.types.is_string_view(t):
+        return "string"
+    if pa.types.is_binary(t) or pa.types.is_large_binary(t) or pa.types.is_binary_view(t):
+        return "binary"
+    return str(t)
+
+
+def _other_type(given: pa.DataType, stated: pa.DataType) -> bool:
+    """Whether an engine's type isn't the `stated` one: it is of another kind, or
+    a number's of another width, which `Report.run` sets right too."""
+    kind = _kind(given)
+    return kind != _kind(stated) or (kind in ("integer", "floating") and given != stated)
 
 
 def _in_order(new: pa.Table, names: Sequence[str]) -> pa.Table:
@@ -1553,7 +1574,10 @@ class IncrementalView:
             # The schema the engine gives the view, from a run on no rows.
             empty = {t: con.schema(t).empty_table() for t in self.tables}
             given = self._result_on(empty).schema
-            schema = self._stated(given, resume.table.schema)
+            # A sink keeps a column's type, also one that an earlier release
+            # stored without it, and its merge compares the two.
+            stored = resume.table.schema
+            schema = self._stated(given, lambda c, t: not _other_type(stored.field(c).type, t))
             self._lost_types = not schema.equals(given)
             result = fitted(resume.table.select(schema.names), schema)
             self.resumed = f"resumed from {resume.location}" + (f" ({note})" if note else "")
@@ -2492,29 +2516,40 @@ class IncrementalView:
         self._publish()
         self.table = self.con.table(self.name)
 
-    def _stated(self, schema: pa.Schema, stored: pa.Schema | None = None) -> pa.Schema:
-        """`schema`, the engine's, with the type the query states of each column
-        that has none there, or an integer's in place of another: a column of
-        typed NULLs, whose type the plan lost (#5452). Not of a column that an
-        earlier release `stored` without it: a sink keeps a column's type, and
-        its merge compares the two."""
-        if isinstance(self.query, str):
-            return schema
+    def _stated(self, schema: pa.Schema, asks: Callable[[str, pa.DataType], bool]) -> pa.Schema:
+        """`schema`, the engine's, with the type the node states of each column
+        that has another one (`_other_type`), where `asks` says so of its name
+        and the stated type: a column of typed NULLs, whose type the plan lost
+        (#5452)."""
+        report = None if self._prov is None else self._prov.report
+        if report is not None:
+            stated = dict(report.output)
+        else:
+            stated = {} if isinstance(self.query, str) else dict(self.query.schema().items())
         fields = []
-        for f, (name, ty) in zip(schema, self.query.schema().items(), strict=True):
-            kept = stored is not None and _type_lost(stored.field(f.name).type, ty)
-            if f.name == name and _type_lost(f.type, ty) and not kept:
-                f = instants_schema(pa.schema([f.with_type(ty.to_pyarrow())])).field(0)
+        for f in schema:
+            if (ty := stated.get(f.name)) is not None:
+                (want,) = instants_schema(pa.schema([f.with_type(ty.to_pyarrow())]))
+                if _other_type(f.type, want.type) and asks(f.name, want.type):
+                    f = want
             fields.append(f)
         return pa.schema(fields, metadata=schema.metadata)
 
     def _retyped(self, result: pa.Table | Resident) -> pa.Table | Resident:
-        """The view's first rows, with the types it states (`_stated`)."""
-        schema = self._stated(result.schema)
+        """The view's first rows, with the types it states where a column holds
+        only NULLs (`_stated`)."""
+        held: list[pa.Table] = []
+
+        def empty(name: str, _: pa.DataType) -> bool:
+            if not held:
+                held.append(arrow_of(result))
+            return held[0].column(name).null_count == held[0].num_rows
+
+        schema = self._stated(result.schema, empty)
         if schema.equals(result.schema):
             return result
         self._lost_types = True
-        return fitted(arrow_of(result), schema)
+        return fitted(held[0], schema)
 
     def _set_schema(self, schema: pa.Schema) -> None:
         self.schema = schema = instants_schema(schema)
@@ -2802,7 +2837,7 @@ class IncrementalView:
         """The view's rows, finished from its whole state per group."""
         # The schema the engine gives the view, from a run on no rows.
         empty = {t: self.con.schema(t).empty_table() for t in self.tables}
-        schema = self._stated(self._result_on(empty).schema)
+        schema = self._result_on(empty).schema
         rows = rows_of(self.store.consolidated(arrow_of(groups))).cast(self._group_schema)
         return self._finished(rows, schema)
 

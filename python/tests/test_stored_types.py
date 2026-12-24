@@ -122,6 +122,33 @@ def test_a_table_stored_without_the_types_goes_on(
 
 
 @pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize(
+    ("ty", "want"),
+    [
+        ("int8", pa.int8()),
+        ("float32", pa.float32()),
+        ("decimal(10, 2)", pa.decimal128(10, 2)),
+        ("timestamp", pa.timestamp("us")),
+        ("array<int64>", pa.list_(pa.int64())),
+    ],
+)
+def test_other_types_beside_a_date(tmp_path: Path, engine: str, ty: str, want: Any) -> None:
+    """DuckDB gives such a list, and an instant, as a date (reviewer B)."""
+
+    @sv.transform()
+    def pair(t: Any) -> Any:
+        return t.select("a", p=ibis.null(ty)).join(t.view().select("a", q=ibis.null("date")), "a")
+
+    job = Job(tmp_path, engine, pair)
+    for ids in ((), (3,)):
+        if ids:
+            job.add(*ids)
+        job.start().refresh(engine=engine)
+        got = types(job.out)
+        assert (str(got["p"]).replace("element", "item"), got["q"]) == (str(want), pa.date32())
+
+
+@pytest.mark.parametrize("engine", PROFILED)
 def test_values_in_such_a_column_keep_its_type(tmp_path: Path, engine: str) -> None:
     """The user's next version of the node has values where the NULLs were."""
     job = Job(tmp_path, engine, sv.transform()(blank))
