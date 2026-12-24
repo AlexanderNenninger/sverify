@@ -44,6 +44,7 @@ LAYERS: list[tuple[str, list[str]]] = [
             "_run_schema",
             "_decimals",
             "_proof_cache",
+            "_manifests",
             "_checker",
             "_reply",
             "_lean_eval",

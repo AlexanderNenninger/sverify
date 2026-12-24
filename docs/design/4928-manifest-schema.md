@@ -208,11 +208,12 @@ refuses at load a manifest whose seal does not match.
 
 ## Load
 
-1. Python reads `header` only: `schema`, `engine`, the seal. A mismatch is
-   refused before the checker starts, naming both versions.
+1. Python refuses a file it cannot read and an engine name that is not the
+   record's. It takes the name from the checker's answer and reads nothing in the
+   file (amended 2026-12-24, last section).
 2. The checker reads every installed manifest when its `--serve` process
-   starts, at first use. For each: decode, recompute the seal, compare
-   `model`, run `rowsWf`, `leCore`, `consistent`, `evidenced`, `tracked`,
+   starts, at first use. For each: decode, check `schema`, recompute the seal,
+   compare `model` where the manifest cites a theorem, run `rowsWf`, `leCore`, `consistent`, `evidenced`, `tracked`,
    `elemBounded`, recompute `unmodelled`, check every theorem name.
 3. A manifest that fails is refused whole, by name, with the check that
    failed. The other engines keep working, as an entry point that fails to
@@ -331,3 +332,25 @@ b0d0b1db5: `EngineProfile`, `EngineEntry`, `Digest.sha256`. Nothing run.
   prints.
 - A manifest sealed by hand can state neither `exactRuns` nor `lift.ownVerdict`: each
   rests on a theorem, and only a build can check one.
+
+## Amendment, 2026-12-24: how the manifests reach the checker (#5012)
+
+- The checker alone checks `schema`, `model` and the seal, in the load, and its
+  refusal names both sides. An engine from outside is usable in a Python process
+  once the load's answer holds its seal. No cached answer stands in for the load,
+  and a report prints that seal, never the one the file states.
+- `--serve` takes `--load-manifests` once, before any other request: a JSON list of
+  the files' texts, unparsed. Its answer is `{"manifests": [...]}` with an entry
+  for each text in order, `{"engine", "seal"}` or `{"engine", "refused"}`. Python
+  starts a new process when the installed files change.
+- An answer of the checker depends on the manifests it loaded, so Python's memos and
+  its cache on disk are keyed on the files' contents too. The stated seal is no key:
+  a hand edit leaves it as it was.
+- A file that ends the process is refused: Python tries each alone, once.
+- `model` binds only a manifest that cites a theorem: a `proved` row, `exactRuns`,
+  `guardFree`, `marks`, a decision's claim or the `theorems` section. Such a one must
+  state the checker's own model. A manifest that cites none loads whatever its model
+  says, with evidence at most `tested`.
+- A text that names an engine the checker is built with is refused, and the built-in
+  entry stays. That doesn't lift the registry's rule: two records of one engine
+  block its name (`PluginConflictError`), also where one is sverify's own.

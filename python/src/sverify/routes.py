@@ -635,6 +635,12 @@ def _transfer(checker: str, request: str) -> str | None:
     timeout does not stick."""
     import subprocess
 
+    from sverify import _manifests
+    from sverify._checker import run_checker
+
+    if _manifests.installed():  # the process that loaded them has their tables
+        code, out, _ = run_checker(("--transfer",), request)
+        return out if code == 0 else None
     try:
         return _answer(checker, checker_build(), request)
     except (OSError, subprocess.SubprocessError):

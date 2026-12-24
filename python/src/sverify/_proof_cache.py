@@ -1,9 +1,10 @@
 """The checker's answers on disk, so that an unchanged transform is not
 proved again by the next `verify`, `check` or `refresh` (#825).
 
-`substrait-check` is a pure function of its request: the mode and the
-JSON it reads, which holds the plans, the conditions and the profile. An
-entry is keyed by a SHA-256 of that request, the checker's protocol,
+`substrait-check` is a pure function of its request, the mode and the
+JSON it reads, which holds the plans, the conditions and the profile, and of
+the engine manifests it loaded (`sverify._manifests`). An entry is keyed by a
+SHA-256 of that request, the manifests' contents, the checker's protocol,
 sverify's version and a SHA-256 of the checker binary itself, so a change
 to any of them misses. Each entry is a file, written to a temporary name
 and renamed into place, so processes that share the cache read whole
@@ -111,14 +112,15 @@ def host_record() -> dict[str, str | None]:
     return {"platform": f"{system}-{platform.machine()}", "libm": libm}
 
 
-def key(binary: str, flags: tuple[str, ...], stdin: str) -> str:
+def key(binary: str, flags: tuple[str, ...], stdin: str, manifests: str = "") -> str:
     """The entry's key: a SHA-256 of the request and everything its answer
     depends on (`binary`: the checker's `binary_hash`; the host's platform
-    and libm, `host_record`)."""
+    and libm, `host_record`; `manifests`: the hashes of the files the checker
+    loaded, by engine, empty without an engine that names one)."""
     h = hashlib.sha256()
     host = host_record()
-    parts = (str(PROTOCOL), _version(), binary, host["platform"] or "-", host["libm"] or "-")
-    for part in (*parts, " ".join(flags) or "-"):
+    on = (host["platform"] or "-", host["libm"] or "-")
+    for part in (str(PROTOCOL), _version(), binary, *on, manifests, " ".join(flags) or "-"):
         h.update(part.encode())
         h.update(b"\0")
     h.update(stdin.encode())
@@ -160,7 +162,9 @@ def _private_dir(d: Path) -> bool:
     return False
 
 
-def _entry(path: str, flags: tuple[str, ...], stdin: str) -> tuple[Path, str] | None:
+def _entry(
+    path: str, flags: tuple[str, ...], stdin: str, manifests: str = ""
+) -> tuple[Path, str] | None:
     """The entry's file and key; None where the request isn't kept."""
     if (" ".join(flags) or "-") not in CACHED_MODES:
         return None
@@ -168,7 +172,7 @@ def _entry(path: str, flags: tuple[str, ...], stdin: str) -> tuple[Path, str] | 
     if root is None:
         return None
     binary = binary_hash(path)
-    k = key(binary, flags, stdin)
+    k = key(binary, flags, stdin, manifests)
     return _build_dir(root, binary) / k[:2] / f"{k}.json", k
 
 
@@ -178,11 +182,13 @@ def _dirs(entry: Path) -> list[Path]:
     return list(reversed(entry.parents[:4]))
 
 
-def get(path: str, flags: tuple[str, ...], stdin: str) -> tuple[int, str, str] | None:
+def get(
+    path: str, flags: tuple[str, ...], stdin: str, manifests: str = ""
+) -> tuple[int, str, str] | None:
     """The checker's answer to the request, if the cache has it in files
     only this user can write."""
     try:
-        found = _entry(path, flags, stdin)
+        found = _entry(path, flags, stdin, manifests)
         if found is None:
             return None
         entry, k = found
@@ -202,11 +208,17 @@ def get(path: str, flags: tuple[str, ...], stdin: str) -> tuple[int, str, str] |
     return code, out, err
 
 
-def put(path: str, flags: tuple[str, ...], stdin: str, answer: tuple[int, str, str]) -> None:
+def put(
+    path: str,
+    flags: tuple[str, ...],
+    stdin: str,
+    answer: tuple[int, str, str],
+    manifests: str = "",
+) -> None:
     """Keep the checker's answer to the request. Failing to write (a
     read-only or full disk) leaves the cache as it was."""
     try:
-        found = _entry(path, flags, stdin)
+        found = _entry(path, flags, stdin, manifests)
         if found is None:
             return
         entry, k = found

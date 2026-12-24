@@ -1,0 +1,316 @@
+"""The manifests of installed engines, handed to the checker (#5012): each
+process loads them before any other request, an engine whose manifest is
+refused raises wherever it is used, and nothing kept from an earlier answer
+stands in for the load. A stand-in for `substrait-check --serve` answers
+`--load-manifests` in the format the design note fixes."""
+
+from __future__ import annotations
+
+import json
+import os
+import stat
+import sys
+from collections import Counter
+from collections.abc import Callable, Iterator
+from pathlib import Path
+
+import ibis
+import pytest
+
+import sverify as sv
+import sverify.engines
+from sverify import _checker, _lean_tables, _manifests, _plugins, routes
+from sverify._checker import _CHECKER, PROTOCOL, run_checker
+from sverify._plugins import PLUGIN_API, EnginePlugin, Profile
+from sverify.errors import PluginConflictError
+
+#: A stand-in for the checker. A manifest here is `{"engine", "seal"}`, with
+#: `refused` for one it refuses and `dies` for one that ends the process. Its
+#: other answers name the seals it loaded. It logs the flag of each request.
+FAKE = f"""#!{sys.executable}
+import json, os, sys
+if sys.argv[1:] == ["--version"]:
+    print("substrait-check protocol {PROTOCOL}")
+    sys.exit(0)
+if sys.argv[1:] != ["--serve"]:
+    sys.exit(2)
+log = open(LOG, "a")
+print("start", file=log, flush=True)
+loaded = {{}}
+asked = False
+
+def load(texts):
+    out = []
+    for text in texts:
+        try:
+            m = json.loads(text)
+        except ValueError:
+            out.append({{"engine": None, "refused": "not JSON"}})
+            continue
+        if m.get("dies"):
+            os._exit(3)
+        out.append({{k: m[k] for k in ("engine", "refused" if "refused" in m else "seal")}})
+    names = [e["engine"] for e in out]
+    for e in out:
+        if "seal" in e and names.count(e["engine"]) > 1:
+            del e["seal"]
+            e["refused"] = "two manifests name this engine"
+    loaded.update({{e["engine"]: e["seal"] for e in out if "seal" in e}})
+    return json.dumps({{"manifests": out}})
+
+while line := sys.stdin.buffer.readline():
+    flag, n = line.decode().split()
+    text = sys.stdin.buffer.read(int(n)).decode()
+    print(flag, file=log, flush=True)
+    code, err = 0, ""
+    if flag == "--load-manifests":
+        if asked:
+            code, out, err = 1, "", "error: --load-manifests comes first and once"
+        else:
+            out = load(json.loads(text))
+    elif flag == "--options":
+        out = json.dumps({{k: {{}} for k in ("choices", "observations", "options", "profiles")}}
+                         | {{"loaded": loaded}})
+    else:
+        out = json.dumps(loaded)
+    asked = True
+    out, err = out.encode(), err.encode()
+    sys.stdout.buffer.write(b"%d %d %d\\n" % (code, len(out), len(err)) + out + err)
+    sys.stdout.buffer.flush()
+"""
+
+
+@pytest.fixture
+def log(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
+    """The stand-in as the checker in use, and the file it logs to."""
+    log = tmp_path / "log"
+    log.touch()
+    _install(tmp_path / "substrait-check", log)
+    monkeypatch.setenv("SVERIFY_CHECKER", str(tmp_path / "substrait-check"))
+    monkeypatch.setenv("SVERIFY_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.delenv("SVERIFY_CACHE", raising=False)
+    _new_process()
+    yield log
+    _new_process()
+
+
+def _install(path: Path, log: Path) -> None:
+    path.write_text(FAKE.replace("LOG", repr(str(log))), encoding="utf-8")
+    path.chmod(path.stat().st_mode | stat.S_IEXEC)
+
+
+def _new_process() -> None:
+    """Forget what a new Python process would not know."""
+    _CHECKER.close()
+    _CHECKER.fatal.clear()
+    for memo in (_checker._run_checker, _checker._answers, _checker._loaded_table):
+        memo.cache_clear()
+
+
+@pytest.fixture
+def engines(tmp_path: Path, install_plugins: Callable[..., None]) -> Callable[..., dict[str, Path]]:
+    """Install an engine for each keyword, whose manifest holds its value."""
+
+    def install(**manifests: object) -> dict[str, Path]:
+        paths = {}
+        for engine, manifest in manifests.items():
+            paths[engine] = tmp_path / f"{engine}.json"
+            _write(paths[engine], manifest)
+        install_plugins(*((e, _record(e, p)) for e, p in paths.items()))
+        return paths
+
+    return install
+
+
+def _record(engine: str, path: Path) -> EnginePlugin:
+    return EnginePlugin(engine=engine, profile=Profile(manifest=path), built_for=PLUGIN_API)
+
+
+def _write(path: Path, manifest: object) -> None:
+    text = manifest if isinstance(manifest, str) else json.dumps(manifest)
+    path.write_text(text, encoding="utf-8")
+
+
+def _named(engine: str, **more: object) -> dict[str, object]:
+    return {"engine": engine, "seal": f"seal-{engine}"} | more
+
+
+def _loaded(stdin: str = "x", flag: str = "--rows") -> dict[str, str]:
+    """The seals the process that answers a request has loaded."""
+    return json.loads(run_checker((flag,), stdin)[1])
+
+
+def test_without_a_manifest_nothing_is_loaded(log: Path) -> None:
+    assert _loaded() == {}
+    assert log.read_text(encoding="utf-8").split() == ["start", "--rows"]
+    assert _checker.checker_build() == _checker._build(os.environ["SVERIFY_CHECKER"])
+
+
+def test_a_process_loads_the_manifests_first_and_once(log: Path, engines) -> None:
+    engines(mydb=_named("mydb"), other=_named("other"))
+    assert _loaded("a") == _loaded("b") == {"mydb": "seal-mydb", "other": "seal-other"}
+    assert _plugins.plugins()["mydb"].engine == "mydb"
+    assert log.read_text(encoding="utf-8").split() == [
+        "start",
+        "--load-manifests",
+        "--rows",
+        "--rows",
+    ]
+
+
+def test_a_restarted_process_loads_them_again(log: Path, engines) -> None:
+    engines(mydb=_named("mydb"))
+    _loaded("a")
+    _CHECKER.close()
+    assert _loaded("b") == {"mydb": "seal-mydb"}
+    assert log.read_text(encoding="utf-8").split() == ["start", "--load-manifests", "--rows"] * 2
+
+
+def test_other_installed_engines_get_another_process(log: Path, engines, tmp_path: Path) -> None:
+    engines(mydb=_named("mydb"))
+    assert _loaded() == {"mydb": "seal-mydb"}
+    more = tmp_path / "more.json"
+    _write(more, _named("more"))
+    with sv.engines.installed(_record("more", more)):
+        assert _loaded() == {"mydb": "seal-mydb", "more": "seal-more"}
+    assert _loaded("again") == {"mydb": "seal-mydb"}
+
+
+REFUSED = {
+    "the checker refuses it": (_named("mydb", refused="rows[3]: no such option"), "rows"),
+    "malformed": ("{", "not JSON"),
+    "it ends the process": (_named("mydb", dies=True), "the checker stopped while it read"),
+    "another engine's": (_named("theirs"), "the file is the engine 'theirs''s"),
+}
+
+
+@pytest.mark.parametrize(("manifest", "why"), REFUSED.values(), ids=REFUSED)
+def test_a_refused_manifest_stops_its_engine_alone(log: Path, engines, manifest, why) -> None:
+    engines(mydb=manifest, other=_named("other"))
+    for _ in range(2):  # at every use, not only the first
+        with pytest.raises(PluginConflictError, match="the manifest of the engine 'mydb'") as e:
+            _plugins.plugins()["mydb"]
+        assert why in str(e.value)
+    assert _plugins.plugins()["other"].engine == "other"
+    assert _loaded() == {"other": "seal-other"}
+
+
+def test_a_refused_engine_is_refused_by_what_takes_its_name(log: Path, engines) -> None:
+    engines(mydb=_named("mydb", refused="seal: it does not match"))
+    t = ibis.table({"id": "int64"}, name="t")
+    for use in (
+        lambda: sv.connect("mydb"),
+        lambda: sv.verify(t, semantics="mydb"),
+        lambda: sv.sql("SELECT id FROM t", dialect="mydb", tables={"t": {"id": "int64"}}),
+    ):
+        with pytest.raises(PluginConflictError, match="seal: it does not match"):
+            use()
+
+
+def test_a_file_that_ends_the_process_is_tried_once(log: Path, engines) -> None:
+    engines(bad=_named("bad", dies=True), good=_named("good"))
+    assert _loaded("a") == {"good": "seal-good"}
+    first = Counter(log.read_text(encoding="utf-8").split())
+    # Both; each alone; the good one.
+    assert (first["start"], first["--load-manifests"]) == (4, 4)
+    _CHECKER.close()
+    assert _loaded("b") == {"good": "seal-good"}
+    assert Counter(log.read_text(encoding="utf-8").split())["start"] == first["start"] + 1
+
+
+def test_a_file_under_a_wrong_record_leaves_the_right_one(log: Path, engines) -> None:
+    """Both name `mydb`, so the checker refuses both. Only the record that
+    names another engine's file is at fault."""
+    engines(imposter=_named("mydb"), mydb=_named("mydb"))
+    assert _plugins.plugins()["mydb"].engine == "mydb"
+    with pytest.raises(PluginConflictError, match="the file is the engine 'mydb''s"):
+        _plugins.plugins()["imposter"]
+    assert _loaded() == {"mydb": "seal-mydb"}
+
+
+def test_a_file_that_cannot_be_read_is_refused(log: Path, engines) -> None:
+    paths = engines(mydb=_named("mydb"), other=_named("other"))
+    paths["mydb"].write_bytes(b"\xff")
+    with pytest.raises(PluginConflictError, match="mydb.json: it is not UTF-8"):
+        _plugins.plugins()["mydb"]
+    paths["mydb"].unlink()
+    with pytest.raises(PluginConflictError, match="cannot read .*mydb.json: No such file"):
+        _plugins.plugins()["mydb"]
+    assert _loaded() == {"other": "seal-other"}
+
+
+def test_an_edited_file_is_loaded_again(log: Path, engines) -> None:
+    """The edit leaves the stated seal, as a hand edit does: neither the
+    memo's answer nor the disk's is taken for the new contents."""
+    paths = engines(mydb=_named("mydb"))
+    before = _checker.checker_build(), _checker.tables_at()
+    assert _loaded(flag="--contract") == {"mydb": "seal-mydb"}
+    _write(paths["mydb"], _named("mydb", refused="seal: it does not match"))
+    assert _loaded(flag="--contract") == {}
+    assert _checker.checker_build() != before[0] and _checker.tables_at() != before[1]
+    with pytest.raises(PluginConflictError, match="seal: it does not match"):
+        _plugins.plugins()["mydb"]
+
+
+def test_an_answer_on_disk_is_no_word_on_the_manifest(log: Path, engines) -> None:
+    """A new process takes the plan's answer from the disk and asks the
+    checker about the manifest all the same."""
+    engines(mydb=_named("mydb"))
+    _loaded(flag="--contract")
+    _new_process()
+    log.write_text("", encoding="utf-8")
+    assert _loaded(flag="--contract") == {"mydb": "seal-mydb"}
+    assert log.read_text(encoding="utf-8") == ""
+    _plugins.plugins()["mydb"]
+    assert log.read_text(encoding="utf-8").split() == ["start", "--load-manifests"]
+
+
+def test_a_first_use_without_a_checker_leaves_the_engine_unusable(
+    log: Path, engines, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    engines(mydb=_named("mydb"))
+    monkeypatch.setenv("SVERIFY_CHECKER", str(tmp_path / "none"))
+    for _ in range(2):
+        with pytest.raises(FileNotFoundError):
+            _plugins.plugins()["mydb"]
+    monkeypatch.setenv("SVERIFY_CHECKER", str(tmp_path / "substrait-check"))
+    assert _plugins.plugins()["mydb"].engine == "mydb"
+
+
+def test_the_tables_with_rows_by_engine_come_from_the_process(log: Path, engines) -> None:
+    engines(mydb=_named("mydb"))
+    assert _checker.lean_table("options")["loaded"] == {"mydb": "seal-mydb"}
+    assert _manifests.TABLES & set(_lean_tables.EXPORTS) == {
+        "options",
+        "lowering-table",
+        "lift-table",
+    }
+
+
+def test_a_transfer_is_asked_of_the_process(log: Path, engines) -> None:
+    engines(mydb=_named("mydb"))
+    assert json.loads(routes._transfer("unused", "{}") or "") == {"mydb": "seal-mydb"}
+    assert log.read_text(encoding="utf-8").split() == ["start", "--load-manifests", "--transfer"]
+
+
+def test_a_profile_names_a_checker_or_a_manifest(install_plugins, tmp_path: Path) -> None:
+    both = Profile(checker=tmp_path / "check", manifest=tmp_path / "mydb.json")
+    with pytest.warns(_plugins.EnginePluginWarning, match="names a checker and a manifest"):
+        install_plugins(("mydb", EnginePlugin(engine="mydb", profile=both, built_for=PLUGIN_API)))
+        found = _plugins.plugins()
+    assert "mydb" not in found
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        '{"manifests": []}',
+        '{"manifests": [{"engine": "mydb"}]}',
+        '{"manifests": [{"engine": "mydb", "seal": "s", "refused": "r"}]}',
+        '{"manifests": [{"engine": null, "seal": "s"}]}',
+    ],
+)
+def test_an_answer_in_another_shape_is_a_fault(tmp_path: Path, answer: str) -> None:
+    handed = _manifests.Handed("mydb", "0", str(tmp_path))
+    with pytest.raises(RuntimeError, match="--load-manifests gave"):
+        _manifests.answers([handed], 0, answer, "")
