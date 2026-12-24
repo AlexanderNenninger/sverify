@@ -21,7 +21,6 @@ Feed.
 
 from __future__ import annotations
 
-import itertools
 import json
 import math
 import os
@@ -118,6 +117,15 @@ def _physical(dt: DeltaTable) -> dict[str, str]:
     return {f["name"]: f["metadata"]["delta.columnMapping.physicalName"] for f in fields}
 
 
+def _columns(dt: DeltaTable) -> tuple[Any, ...]:
+    """What the metadata says of the values a read gives: the columns, in order,
+    with their types, the names of their values in the files, and which of them
+    the paths give. A column dropped and added again under a column mapping keeps
+    its name and type, and has none of its values (#5516, reviewer B)."""
+    schema = _arrow_schema(dt)
+    return schema.names, schema.types, _physical(dt), dt.metadata().partition_columns
+
+
 def _read(dt: DeltaTable) -> pa.Table:
     if _deletion_vectors(dt) or _mapping(dt) != "none":
         # delta-rs's Arrow reader refuses deletion vectors, and reads a column
@@ -181,18 +189,33 @@ CDF_KEY = "delta.enableChangeDataFeed"
 _ROWLESS = {"commitInfo", "metaData", "protocol", "txn", "domainMetadata"}
 
 
-def _history(dt: DeltaTable) -> Iterator[dict[str, Any]]:
-    """The commits of the log, from the latest back: the latest alone first,
-    which is the sink's own on a write after its own, then twice as many
-    each time."""
-    n, seen = 1, 0
-    while True:
-        # Newer deltalake returns an iterator, older ones a list.
-        commits = list(dt.history(n))
-        yield from commits[seen:]
-        if len(commits) < n:
-            return
-        seen, n = n, n * 2
+def _history(dt: DeltaTable, upto: int | None = None) -> Iterator[dict[str, Any]]:
+    """The commits of the log up to version `upto` (default: the latest), from
+    the latest back: the `commitInfo` of each, with its `version` and its
+    `actions`. The latest alone is read first, which is the sink's own on a
+    write after its own, then twice as many each time, up to 16 at once: an
+    object store takes as long for each as for all. Read from the log's entries,
+    as delta-rs's `history` leaves out a commit without a `commitInfo` and
+    misnumbers the others (docs/upstream/bugs/DL-2.json)."""
+    log = pafs.PyFileSystem(DeltaStorageHandler.from_table(dt._table))
+
+    def read(version: int) -> list[dict[str, Any]] | None:
+        try:
+            with log.open_input_stream(f"_delta_log/{version:020d}.json") as f:
+                return [json.loads(line) for line in f.read().splitlines()]
+        except FileNotFoundError:
+            return None  # the log was cleaned up to here
+
+    version, n = dt.version() if upto is None else upto, 1
+    with ThreadPoolExecutor(16) as pool:
+        while version >= 0:
+            batch = range(version, max(version - n, -1), -1)
+            for v, actions in zip(batch, pool.map(read, batch), strict=True):
+                if actions is None:
+                    return
+                info = next((a["commitInfo"] for a in actions if "commitInfo" in a), {})
+                yield {**info, "version": v, "actions": actions}
+            version, n = version - n, min(2 * n, 16)
 
 
 def _recorded(commit: Mapping[str, Any]) -> Contract | None:
@@ -206,13 +229,8 @@ def _recorded(commit: Mapping[str, Any]) -> Contract | None:
 
 def _last_contract(dt: DeltaTable, upto: int | None = None) -> Contract | None:
     """The contract the last sverify commit up to version `upto` (default:
-    every commit) recorded. `dt` is the latest table: on a table loaded at an
-    older version, delta-rs's `history` lists the latest commits under
-    shifted version numbers (docs/upstream/bugs/DL-2.json)."""
-    commits = _history(dt)
-    if upto is not None:
-        commits = (c for c in commits if c.get("version", -1) <= upto)
-    return last_record(commits, _recorded, lambda c: True).record
+    every commit) recorded."""
+    return last_record(_history(dt, upto), _recorded, lambda c: True).record
 
 
 def _last_state(
@@ -224,55 +242,36 @@ def _last_state(
     last = last_record(_history(dt), _recorded, lambda c: True)
     if last.record is None:
         return None, None
-    *later, own = [c["version"] for c in last.walked]
-    return last.record, _changed_since(dt, own, later, at) if later else None
-
-
-def _in_batches[R](read: Callable[[int], R], versions: Sequence[int]) -> Iterator[tuple[int, R]]:
-    """Each version with what `read` gives, 16 read at a time: an object store
-    takes as long for each as for all."""
-    with ThreadPoolExecutor(16) as pool:
-        for batch in itertools.batched(versions, 16):
-            yield from zip(batch, pool.map(read, batch), strict=True)
+    *later, own = last.walked
+    return last.record, _changed_since(dt, own["version"], later, at)
 
 
 def _changed_since(
-    dt: DeltaTable, own: int, later: Sequence[int], at: Callable[[int], DeltaTable]
+    dt: DeltaTable, own: int, later: Iterable[dict[str, Any]], at: Callable[[int], DeltaTable]
 ) -> str | None:
-    """Why the commits `later` than sverify's `own`, newest first, may have
-    changed rows; None if they didn't. A commit's actions say so, and not its
+    """Why the commits `later` than sverify's, version `own`, may have changed
+    rows; None if they didn't. A commit's actions say so, and not its
     operation's name, which is the writer's own (ruling 541, #5516). Delta's
     protocol: "The `dataChange` flag on either an `add` or a `remove` can be
     set to `false` to indicate that an action when combined with other actions
     in the same atomic version only rearranges existing data or adds new
     statistics." """
-    log = pafs.PyFileSystem(DeltaStorageHandler.from_table(dt._table))
-
-    def read(version: int) -> list[dict[str, Any]] | str:
-        try:
-            with log.open_input_stream(f"_delta_log/{version:020d}.json") as f:
-                return [json.loads(line) for line in f.read().splitlines()]
-        except (OSError, ValueError) as e:
-            return f"another writer's commit v{version} can't be read ({first_line(e)})"
-
     metadata = False
-    for version, actions in _in_batches(read, later):
-        if isinstance(actions, str):
-            return actions
-        for kind, action in (item for a in actions for item in a.items()):
+    for commit in later:
+        for kind, action in (item for a in commit["actions"] for item in a.items()):
             if kind in ("add", "remove", "cdc"):
                 if action.get("dataChange") is not False:
                     return ROWS_CHANGED
             elif kind not in _ROWLESS:
+                version = commit["version"]
                 return f"another writer's commit v{version} may have changed rows ({kind!r})"
             metadata |= kind == "metaData"
     if metadata:
         try:
-            before = _arrow_schema(at(own))
+            before = _columns(at(own))
         except (DeltaError, OSError) as e:
             return f"the table can't be read at v{own}, sverify's last commit ({first_line(e)})"
-        now = _arrow_schema(dt)
-        if (now.names, now.types) != (before.names, before.types):
+        if _columns(dt) != before:
             return "another writer changed the table's columns"
     return None
 
@@ -727,10 +726,12 @@ class DeltaSource(_TableSource):
         dt = self.table()
         *later, own = last_record(_history(dt), _recorded, lambda c: True).walked
         at = own["version"]
-        changes = (c for c in later if _changed_since(dt, at, [c["version"]], self.table))
+        changes = (c for c in later if _changed_since(dt, at, [c], self.table))
         c = next(changes, later[0])
-        when = datetime.fromtimestamp(c.get("timestamp", 0) / 1000, UTC)
-        return f"v{c['version']}, {c.get('operation')}, {when:%Y-%m-%d %H:%M:%S} UTC"
+        if "operation" not in c or "timestamp" not in c:  # both are the writer's to give
+            return f"v{c['version']}"
+        when = datetime.fromtimestamp(c["timestamp"] / 1000, UTC)
+        return f"v{c['version']}, {c['operation']}, {when:%Y-%m-%d %H:%M:%S} UTC"
 
     def _check_cdf(self, dt: DeltaTable, since: int, end: int) -> None:
         """Raise unless every commit after `since` up to `end` wrote its
@@ -1442,6 +1443,10 @@ class DeltaSink(_TableSink[DeltaTable]):
         if root is None:
             return None
         if not created:
+            if _mapping(table) != "none":
+                # The new schema would lack the mapping's annotations, and
+                # nobody could open the table (#5526). delta-rs refuses.
+                return None
             # `create_write_transaction` writes the new schema and leaves the
             # protocol: nobody could open the table again (#5503). The Arrow
             # path adds the features.

@@ -109,6 +109,15 @@ gh run list --workflow wheels.yml --branch release/<major>.<minor> --limit 1   #
 gh run list --workflow ci.yml --branch release/<major>.<minor> --limit 1       # green on the same head
 ```
 
+The engine packages pin the exact sverify of their release, so a patch release must upgrade them together. From the dry run's wheels, in a fresh environment, check both ways to upgrade (download the run's wheels into `wheels/`; install the previous release first, `sverify`, `sverify-duckdb` and `sverify-spark`):
+
+```bash
+pip install -U --no-index --find-links wheels sverify; pip check          # fails: sverify-spark still at the old version
+pip install -U --no-index --find-links wheels sverify sverify-spark; pip check   # passes, every package at the new version
+```
+
+The first failing is expected, and the upgrading note says so; if it passes, or the second fails, a pin is wrong. Downloading the wheels needs the user's yes.
+
 Only after the user says to release, and with the dry run and `ci.yml` green on the release branch's head:
 
 ```bash

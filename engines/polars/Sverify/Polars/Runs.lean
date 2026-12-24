@@ -74,7 +74,7 @@ theorem Lowering.polars_blindNative : Lowering.polars.BlindNative :=
 neither it nor the shims' layers multiply decimals (ruling 355, S5). -/
 theorem Rel.divideFirst_enginePlan {r : Rel} (h : r.leanB Lowering.polarsFlags = true)
     (t : ProfileTable) (cat : Catalog) :
-    Polars.divideFirst (r.enginePlan t cat) = r.enginePlan t cat := by
+    DecimalAvg.divideFirst (r.enginePlan t cat) = r.enginePlan t cat := by
   -- `f` renames decimal products, so it fixes `r` and commutes with the written plan.
   let f : Expr → Expr := Expr.noDmul
   have hf : r.mapExprs f = r := by
@@ -99,12 +99,12 @@ theorem Rel.divideFirst_enginePlan {r : Rel} (h : r.leanB Lowering.polarsFlags =
   refine Rel.divideFirst_eq_self fun e he r0 => ?_
   rw [hmap] at he
   obtain ⟨e0, -, rfl⟩ := Rel.mem_mappedExprs_mapExprs (f := f) (fun _ => rfl) _ he
-  unfold Polars.divided
-  cases ha : Polars.avg? r0 (f e0) with
+  unfold DecimalAvg.divided
+  cases ha : DecimalAvg.avg? r0 (f e0) with
   | none => rfl
   | some p =>
     obtain ⟨k, s, c⟩ := p
-    obtain ⟨-, he⟩ := Polars.avg?_some ha
+    obtain ⟨-, he⟩ := DecimalAvg.avg?_some ha
     exact absurd he (Expr.noDmul_ne_avg e0 k s c)
 
 /-- **Branch (i) for Polars** (D77). -/
@@ -118,7 +118,7 @@ theorem Engine.polars_soundRuns :
       simp [hb])
     rfl Lowering.polars_blindNative _
     fun r cat h => by
-      show (Lowering.polars.lowerRel? (Polars.divideFirst (r.enginePlan _ cat))).toOption = _
+      show (Lowering.polars.lowerRel? (DecimalAvg.divideFirst (r.enginePlan _ cat))).toOption = _
       rw [Rel.divideFirst_enginePlan h]
 
 /-- **Polars's run, on the branch the checker decides** (ruling 343 J1). -/

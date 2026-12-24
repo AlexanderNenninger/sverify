@@ -538,7 +538,7 @@ theorem runPlanIn_ok {K : KnowledgeEnv} {s : Rel} (h : R.runPlanIn K = .ok s) :
 
 /-- Per engine of `entries` whose lowering has a one-sided entry (`LoweredEntry.oneSided`), whether
 `r` is lowered exactly: by exact entries (`Rel.ExactOnB`, ruling 277 Q2 and ruling 282 Q2), or by the
-engine's own decision (`LoweredEntry.exactAlso`; Polars's, `Rel.ExactOnDiv`, rulings 296 and 355).
+decision the engine selects (`LoweredEntry.decision`; Polars's, `Rel.ExactOnDiv`, rulings 296 and 355).
 The report's `exact_lowering` of the plan as written and `run_exact_lowering` of the plan to run. A
 guard-free run on Polars needs it (`Engine.PolarsSide`), and Spark's first branch
 (`Engine.SparkSide`). An engine that is not named is not lowered exactly, as far as the checker
