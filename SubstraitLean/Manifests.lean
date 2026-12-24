@@ -102,6 +102,11 @@ def Manifest.lifts (ms : List Manifest) : List (String × Manifest.Lift) :=
 /-- `substrait-check --lift-table`, from the manifests of `builtinManifests`. -/
 def builtinLiftTable : Lean.Json := liftTableJson (Manifest.lifts (builtinManifests noBuild))
 
+/-- `l` with no proof named for a scalar row of its own meaning, for the check here. -/
+private def withoutProofs (l : Manifest.Lift) : Manifest.Lift :=
+  let bare (r : Manifest.LiftRow) : Manifest.LiftRow := { r with «proved» := none }
+  { l with own := { l.own with scalars := l.own.scalars.map bare } }
+
 -- DuckDB and Spark have a SQL dialect. Each row of theirs is proved or refused, one of Spark's
 -- refused; DuckDB's own verdict stands for its run, and a file that says so over a row without a
 -- proof is refused.
@@ -111,8 +116,7 @@ def builtinLiftTable : Lean.Json := liftTableJson (Manifest.lifts (builtinManife
 #guard (builtinManifests noBuild).all fun m => match m.lift with
   | none => m.header.engine == "polars"
   | some l =>
-    let bare := { m with lift := some { l with own.scalars := l.own.scalars.map fun r => { r with «proved» := none } } }
-    match Manifest.read bare.print.compress with
+    match Manifest.read { m with lift := some (withoutProofs l) }.print.compress with
     | .ok _ => !l.ownVerdict
     | .error e => l.ownVerdict && e.startsWith "lift.ownVerdict"
 
