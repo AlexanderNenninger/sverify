@@ -731,6 +731,21 @@ def ratioFacts (g : Nat) (env : List AVal) (fs : List Fact) (ms : List Measure) 
     | some mi, some mj => ratioPair (g + i) (g + j) env fs mi mj
     | _, _ => []
 
+/-- `ratioFacts`, as compiled code runs it: only a `SUM` has a ratio to a count. -/
+def ratioFactsOnce (g : Nat) (env : List AVal) (fs : List Fact) (ms : List Measure) : List Fact :=
+  pairsAt ms (·.fn = .sum) fun i mi j mj => ratioPair (g + i) (g + j) env fs mi mj
+
+omit [Boxes.Ambient] in
+@[csimp] theorem ratioFacts_csimp : @ratioFacts = @ratioFactsOnce := by
+  funext _ g env fs ms
+  unfold ratioFacts ratioFactsOnce
+  refine Eq.trans ?_ <| pairsAt_eq ms _ (fun i mi j mj => ratioPair (g + i) (g + j) env fs mi mj)
+    fun i mi j mj h => ?_
+  · congr 1; funext i; congr 1; funext j
+    cases ms[i]? <;> cases ms[j]? <;> rfl
+  · simp only [decide_eq_false_iff_not] at h
+    simp [ratioPair, h]
+
 /-- `ratio` facts for a window's sums and counts of the same values over the
 same frame: the `SUM` and `COUNT` of a decimal `AVG` over a window
 (`Parse.parseWindowProject`, #2015). -/

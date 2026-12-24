@@ -955,7 +955,9 @@ def enginesJson (es : List EngineProfile) (P : Epsilon.Parsed) (rowsExact : Json
       rerunLenses rerunEps
   -- The dependencies the absorbers show the plan cannot reach (#4930, ruling 511), with
   -- their basis; the plan as written, as `Engine.nativeLost` reads it.
-  let ab := plan.root.absorbers P.R.cat P.R.kenv.cols P.R.kenv.facts (P.R.kenv.windows P.R.cat)
+  -- Each table's knowledge once: `P.R.kenv` would compute it again at each read (#2873, #5420).
+  let K := ContractCheck.Request.memoKnowledge P.R.knowsTable P.R.know
+  let ab := plan.root.absorbers P.R.cat K.cols K.facts (K.windows P.R.cat)
     P.R.tableKinds (ds.map (·.option))
   let based : List (Dep × String) := ds.filterMap fun d => (ab.basis d.option).map (d, ·)
   let profiled := es.map fun E =>

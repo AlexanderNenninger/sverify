@@ -501,6 +501,41 @@ def Rel.marks (cat : Catalog) (A : String → List AVal) (F : String → List Fa
         (·.absD (s.aeval cat A F T true) (s.facts cat F T)) (r.capReads caps).maxRows).map (· + 1))
       [r.marks cat A F T caps u]
 
+/-- `Rel.marks`, as compiled code runs it (`Rel.marks_csimp`): the input is described once, as in
+`Rel.mayIssuesOnce` (#5421). -/
+def Rel.marksOnce (cat : Catalog) (A : String → List AVal) (F : String → List Fact) (T : WindowKeys)
+    (caps : String → Option Nat) : Bool → Rel → Marks
+  | _, .read _ | _, .values _ _ => .checked
+  | _, .filter r c =>
+    .mk (if (c.mayIssues (r.loose.aeval cat A F T true) (r.loose.facts cat F T)).isEmpty
+      then [0] else []) [r.marksOnce cat A F T caps true]
+  | u, .project r es =>
+    let s := if u then r.loose else r
+    let env := s.aeval cat A F T true
+    let fs := s.facts cat F T
+    .mk (okSlots es fun e => (e.mayIssues env fs).isEmpty) [r.marksOnce cat A F T caps u]
+  | u, .emit r _ | u, .fetch r _ _ | u, .orderBy r _ | u, .distinct r
+  | u, .unnest r _ | u, .window r _ _ _ => .mk [] [r.marksOnce cat A F T caps u]
+  | u, .cross a b | u, .unionAll a b =>
+    .mk [] [a.marksOnce cat A F T caps u, b.marksOnce cat A F T caps u]
+  | _, .join a b _ on | _, .semi a b _ on =>
+    let ab := Rel.cross a.loose b.loose
+    .mk (if (on.mayIssues (ab.aeval cat A F T true) (ab.facts cat F T)).isEmpty then [0] else [])
+      [a.marksOnce cat A F T caps true, b.marksOnce cat A F T caps true]
+  | u, .aggregate r gs ms =>
+    let s := if u then r.loose else r
+    let env := s.aeval cat A F T true
+    let fs := s.facts cat F T
+    .mk ((if (gs ++ ms.flatMap Measure.exprs).all (fun e => (e.mayIssues env fs).isEmpty)
+      then [0] else []) ++
+      (okMeasures ms fun m => m.finiteAnyOrder (·.absD env fs) (r.capReads caps).maxRows).map (· + 1))
+      [r.marksOnce cat A F T caps u]
+
+omit [Boxes.Ambient] in
+@[csimp] theorem Rel.marks_csimp : @Rel.marks = @Rel.marksOnce := by
+  funext _ cat A F T caps u r
+  induction r generalizing u <;> simp_all only [Rel.marks, Rel.marksOnce]
+
 omit [Boxes.Ambient] in
 theorem contains_zero_ite {c : Bool} (h : (if c = true then [0] else ([] : List Nat)).contains 0 = true) :
     c = true := by

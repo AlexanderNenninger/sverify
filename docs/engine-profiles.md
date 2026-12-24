@@ -695,6 +695,10 @@ Two groups of settings refuse runs:
   `legacy.percentileDiscCalculation` refuse the plans whose options they
   change.
 
+`optimizer.excludedRules` only warns when its list lacks
+`InferFiltersFromConstraints` (spark-exec-evaluation-order): a run may then
+stop with an overflow, as it could on 0.12.0. From 0.13 it refuses every run.
+
 A plan with a time of day (TIME) needs `spark.sql.timeType.enabled`, which
 `SPARK_CONF` sets and Spark 4.3 leaves off. On a session without it, the run
 is refused before it starts, with the line that turns it on
@@ -1160,7 +1164,9 @@ engine. The session needs the settings of `SPARK_CONF`:
 - NTZ timestamps;
 - case-sensitive names;
 - backslash escapes in string literals;
-- for a time of day, `spark.sql.timeType.enabled`.
+- for a time of day, `spark.sql.timeType.enabled`;
+- `InferFiltersFromConstraints` in `spark.sql.optimizer.excludedRules`,
+  without which a proved join can overflow on a row it drops.
 
 The SQL matches Lean where Spark differs:
 
