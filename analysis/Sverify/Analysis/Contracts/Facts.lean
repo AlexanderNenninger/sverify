@@ -782,6 +782,69 @@ def aggFacts (g : Nat) (ms : List Measure) : List Fact :=
     | some mi, some mj => pairFacts (g + i) (g + j) mi mj
     | _, _ => []
 
+/-- What `f` gives for every pair of a list's elements with their positions, where only a first
+element `p` accepts gives anything. One walk over the list for each such element, where looking
+each position up again would take a walk for each pair. -/
+def pairsAt {α β : Type} (xs : List α) (p : α → Bool) (f : Nat → α → Nat → α → List β) : List β :=
+  let ys := xs.zipIdx
+  ys.flatMap fun (a, i) => if p a then ys.flatMap fun (b, j) => f i a j b else []
+
+omit [Boxes.Ambient] in
+theorem flatMap_getElem? {α β : Type} (f : Nat → α → List β) : ∀ (xs : List α) (k : Nat),
+    ((List.range xs.length).flatMap fun i => match xs[i]? with
+      | some a => f (k + i) a
+      | none => []) = (xs.zipIdx k).flatMap fun (a, i) => f i a
+  | [], _ => rfl
+  | x :: xs, k => by
+    have ih := flatMap_getElem? f xs (k + 1)
+    simp only [List.length_cons, List.range_succ_eq_map, List.flatMap_cons, List.flatMap_map,
+      List.getElem?_cons_zero, List.getElem?_cons_succ, List.zipIdx_cons, Nat.add_zero,
+      Nat.succ_eq_add_one]
+    rw [← ih]
+    simp only [Nat.add_assoc, Nat.add_comm 1]
+
+omit [Boxes.Ambient] in
+theorem pairsAt_eq {α β : Type} (xs : List α) (p : α → Bool) (f : Nat → α → Nat → α → List β)
+    (hp : ∀ i a j b, p a = false → f i a j b = []) :
+    ((List.range xs.length).flatMap fun i => (List.range xs.length).flatMap fun j =>
+      match xs[i]?, xs[j]? with
+      | some a, some b => f i a j b
+      | _, _ => []) = pairsAt xs p f := by
+  have outer := flatMap_getElem? (fun i a => if p a then xs.zipIdx.flatMap fun (b, j) => f i a j b
+    else []) xs 0
+  simp only [Nat.zero_add] at outer
+  rw [pairsAt, ← outer]
+  congr 1; funext i
+  cases h : xs[i]? with
+  | none => simp
+  | some a =>
+    have inner := flatMap_getElem? (f i a) xs 0
+    simp only [Nat.zero_add] at inner
+    show _ = if p a = true then _ else []
+    by_cases ha : p a = true
+    · rw [ite_eq_left ha, ← inner]
+      congr 1; funext j
+      cases xs[j]? <;> rfl
+    · rw [ite_eq_right ha, List.flatMap_eq_nil_iff]
+      intro j _
+      cases xs[j]? with
+      | none => rfl
+      | some b => exact hp i a j b (Bool.eq_false_iff.mpr ha)
+
+/-- `aggFacts`, as compiled code runs it: only a `MIN` or a `MAX` relates to another measure. -/
+def aggFactsOnce (g : Nat) (ms : List Measure) : List Fact :=
+  pairsAt ms (fun m => m.fn = .min ∨ m.fn = .max) fun i mi j mj => pairFacts (g + i) (g + j) mi mj
+
+omit [Boxes.Ambient] in
+@[csimp] theorem aggFacts_csimp : @aggFacts = @aggFactsOnce := by
+  funext g ms
+  unfold aggFacts aggFactsOnce
+  refine Eq.trans ?_ <| pairsAt_eq ms _ (fun i mi j mj => pairFacts (g + i) (g + j) mi mj) fun i mi j mj h => ?_
+  · congr 1; funext i; congr 1; funext j
+    cases ms[i]? <;> cases ms[j]? <;> rfl
+  · simp only [decide_eq_false_iff_not, not_or] at h
+    simp [pairFacts, h.1, h.2]
+
 /-- Does the fact mention a column at or after `n`? -/
 def Fact.rightOf (n : Nat) : Fact → Bool
   | .diff i j _ | .ratio i j _ => decide (n ≤ i) || decide (n ≤ j)
