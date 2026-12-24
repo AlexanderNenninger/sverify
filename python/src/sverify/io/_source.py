@@ -691,8 +691,9 @@ class Source(Pipeable, ABC):
             elif version >= st.version:
                 # The record's number may be the higher one. A later write of
                 # its node must be above it; the read it names may be at it.
-                read = {repr(cursor_json(c)) for c in (st.named, st.cursor)}
-                latest = version == st.version if cursor is UNRECORDED else repr(cursor) in read
+                latest = version == st.version
+                if cursor is not UNRECORDED:
+                    latest = cursor in (cursor_json(st.named), cursor_json(st.cursor))
                 self._above(version - 1 if latest else version, keeps=True)
             return
         highest = version >= self._base
