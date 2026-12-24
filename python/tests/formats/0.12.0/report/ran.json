@@ -3,9 +3,9 @@
   "black_boxes": [],
   "checker": {
     "generated_proofs": true,
-    "libm": "libSystem 27.2.1",
-    "platform": "Darwin-arm64",
-    "sha256": "dbd1486598eeb743f021d6b8ef1913268a107f59d5efa6c69c8600cef543a148",
+    "libm": "glibc 2.39",
+    "platform": "Linux-x86_64",
+    "sha256": "51598366ffe6471eea642567a1a3c3a85bc940bdd2f549759032608e801d882d",
     "source": "bundled",
     "sverify": "0.12.0"
   },

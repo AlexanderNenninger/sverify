@@ -1281,7 +1281,8 @@ def test_a_node_resumes_on_a_sink_whose_record_names_its_final_buckets(version, 
     nodes = {**formats.RESTART, **formats.PLAIN, **formats.REREAD}
     folder, job, stored = _restart(version, name, tmp_path, name)
     before = stored()
-    assert before[1].retention is not None
+    drops = name in formats.RESTART and name != "totals"
+    assert (before[1].retention is not None) == drops
     entry = _entry(job(nodes[name]))
     assert str(entry.started).startswith("resumed from"), entry.started
     assert stored() == before
@@ -1314,7 +1315,7 @@ def test_a_changed_plan_doesnt_replace_the_final_buckets_a_record_names(version,
 
     _, job, stored = _restart(version, "hourly", tmp_path)
     before = stored()
-    with pytest.raises(ValueError, match="holds final buckets of bucket, through 2026-11-03T02"):
+    with pytest.raises(ValueError, match="holds final buckets of bucket through 2026-11-03T02"):
         job(formats.hourly_abs).refresh()
     assert stored() == before
 

@@ -217,7 +217,9 @@
               ]
             },
             "engines": [
-              "duckdb"
+              "duckdb",
+              "polars",
+              "spark"
             ],
             "ensures_keys": [],
             "keys": {
