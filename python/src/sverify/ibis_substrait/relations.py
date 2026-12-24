@@ -24,7 +24,16 @@ from ibis.expr.schema import Schema
 
 from sverify import _decorrelation
 from sverify._plan_read import function_names
-from sverify.ibis_substrait._base import Exprs, _sort_key, register, register_rels, rel, same_type
+from sverify.ibis_substrait._base import (
+    Exprs,
+    _field_exact,
+    _sort_key,
+    at_types,
+    register,
+    register_rels,
+    rel,
+    same_type,
+)
 from sverify.ibis_substrait.aggregates import keep_nulls, measure, split_multi_quantiles
 from sverify.ibis_substrait.temporal import _const_interval
 from sverify.ibis_substrait.windows import (
@@ -76,7 +85,9 @@ def _in_subquery(x: Exprs, op: Any) -> Json:
         raise ProducerUnsupported(
             f"IN of {op.needle.dtype} in a subquery of {column}", construct="IN"
         )
-    return {"subquery": {"inPredicate": {"needles": [x(op.needle)], "haystack": rel(op.rel)}}}
+    needle = x(op.needle, column if column.is_floating() else None)
+    haystack = at_types(op.rel, op.rel.schema)
+    return {"subquery": {"inPredicate": {"needles": [needle], "haystack": haystack}}}
 
 
 #: Ibis's reductions that a correlated scalar subquery may compute, as the
@@ -647,6 +658,7 @@ def _asof(left: Json, offsets: dict[Any, int], n: int, right: Json, m: int, link
 
 
 def _set_op(op: Any) -> Json:
+    types = {n: _field_exact(op, n) for n, t in op.schema.items() if t.is_floating()}
     if isinstance(op, ops.Union) and not op.distinct:
         # A left-deep chain `((a ∪ b) ∪ c) ∪ d`, as `a.union(b).union(c)` builds
         # it, is one SetRel of its leaves: the checker folds a SetRel's inputs
@@ -657,8 +669,8 @@ def _set_op(op: Any) -> Json:
             rights.append(op.right)
             op = op.left
         leaves = [op.left, op.right, *reversed(rights)]
-        return {"set": {"inputs": [rel(x) for x in leaves], "op": "SET_OP_UNION_ALL"}}
-    left, right = rel(op.left), rel(op.right)
+        return {"set": {"inputs": [at_types(x, types) for x in leaves], "op": "SET_OP_UNION_ALL"}}
+    left, right = at_types(op.left, types), at_types(op.right, types)
     if isinstance(op, ops.Union):
         return {"set": {"inputs": [left, right], "op": "SET_OP_UNION_DISTINCT"}}
     # INTERSECT and EXCEPT are a semi or anti join on all columns, NULLs

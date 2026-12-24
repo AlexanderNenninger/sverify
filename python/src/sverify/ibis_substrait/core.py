@@ -20,14 +20,16 @@ from sverify.ibis_substrait._base import (
     _common,
     _common_exact,
     _compared_as_decimals,
-    _compared_type,
+    _is_single,
     _unary,
     exact,
     register,
     register_refusals,
     same_type,
+    single_fix,
     table_rules,
 )
+from sverify.ibis_substrait._constructs import op_construct, op_label
 from sverify.plan_json import (
     Json,
     ProducerUnsupported,
@@ -85,9 +87,22 @@ def _arith(name: str) -> Callable[[Exprs, Any], Json]:
     def rule(x: Exprs, op: Any) -> Json:
         if exact(op).is_decimal():
             return call(name, [x.operand(op.left), x.operand(op.right)])
+        _refuse_single(op)
         return call(name, [x(op.left, exact(op)), x(op.right, exact(op))])
 
     return rule
+
+
+def _refuse_single(op: Any) -> None:
+    """Refuse arithmetic that DuckDB rounds to a float32 (#417)."""
+    if _is_single(op.left, op.right):
+        raise ProducerUnsupported(
+            f"{op_label(type(op).__name__)} of a float32, which DuckDB computes at FLOAT (fp32), "
+            "is not supported",
+            single_fix(op),
+            construct=op_construct(op),
+            issue=417,
+        )
 
 
 def _floors() -> bool:
@@ -103,6 +118,7 @@ def _floors() -> bool:
 def _modulus(x: Exprs, op: Any) -> Json:
     """`%`; of doubles, sverify's own `sverify_fmod` (C's `fmod`, #256), as
     Substrait's `modulus` has no double impl."""
+    _refuse_single(op)
     if exact(op).is_floating():
         args = [x(op.left, exact(op)), x(op.right, exact(op))]
         if _floors():
@@ -122,8 +138,18 @@ def _compare(name: str) -> Callable[[Exprs, Any], Json]:
     def rule(x: Exprs, op: Any) -> Json:
         if _compared_as_decimals(op.left, op.right):
             return call(name, [x.operand(op.left), x.operand(op.right)])
-        t = _compared_type(op.left, op.right)
-        return call(name, [x.compared(op.left, t), x.compared(op.right, t)])
+        t = _common_exact([op.left, op.right])
+        if t.is_float32() and any(
+            not (exact(a).is_float32() or isinstance(a, ops.Literal)) for a in (op.left, op.right)
+        ):
+            raise ProducerUnsupported(
+                "a float32 is compared with a number that DuckDB rounds to FLOAT (fp32) first, "
+                "which is not supported",
+                single_fix(op),
+                construct=op_construct(op),
+                issue=417,
+            )
+        return call(name, [x(op.left, t), x(op.right, t)])
 
     return rule
 
@@ -140,10 +166,12 @@ def _power(x: Exprs, op: Any) -> Json:
 
 def _divide(x: Exprs, op: Any) -> Json:
     # Ibis's `/` is division of doubles (upstream divided integers).
+    _refuse_single(op)
     return call("divide", [x(op.left, dt.float64), x(op.right, dt.float64)])
 
 
 def _floor_divide(x: Exprs, op: Any) -> Json:
+    _refuse_single(op)
     if op.left.dtype.is_integer() and op.right.dtype.is_integer() and _floors():
         # The engine's own `//` (Polars's, `Profile.polars`).
         return floor_call("divide", [x(op.left, op.dtype), x(op.right, op.dtype)])
@@ -226,7 +254,9 @@ def _nullif(x: Exprs, op: Any) -> Json:
     constant with an exponent is a double there (#5483)."""
     a, b = exact(op.arg), exact(op.null_if_expr)
     if same_type(a, b) and same_type(a, _common_exact([op.arg, op.null_if_expr])):
-        return call("nullif", [x(op.arg), x(op.null_if_expr)])
+        # A float32 constant from its decimal, rounded once.
+        t = a if a.is_float32() else None
+        return call("nullif", [x(op.arg), x(op.null_if_expr, t)])
     same = x(ops.Equals(op.arg, op.null_if_expr))
     return if_then([(same, literal(None, exact(op)))], x(op.arg))
 
@@ -235,9 +265,8 @@ def _between(x: Exprs, op: Any) -> Json:
     if _compared_as_decimals(op.arg, op.lower_bound, op.upper_bound):
         a, lo, hi = x.operand(op.arg), x.operand(op.lower_bound), x.operand(op.upper_bound)
     else:
-        args = op.arg, op.lower_bound, op.upper_bound
-        t = _compared_type(*args)
-        a, lo, hi = (x.compared(e, t) for e in args)
+        t = _common_exact([op.arg, op.lower_bound, op.upper_bound])
+        a, lo, hi = x(op.arg, t), x(op.lower_bound, t), x(op.upper_bound, t)
     return between(a, lo, hi)
 
 
@@ -245,7 +274,7 @@ def _in_values(x: Exprs, op: Any) -> Json:
     t = _common_exact([op.value, *op.options])
     lits = [o.value if isinstance(o, ops.Literal) else None for o in op.options]
     ints = lits if op.value.dtype.is_integer() else None
-    return in_values(x.compared(op.value, t), [x.compared(o, t) for o in op.options], ints)
+    return in_values(x(op.value, t), [x(o, t) for o in op.options], ints)
 
 
 def _if_else(x: Exprs, op: Any) -> Json:
@@ -274,7 +303,7 @@ def _simple_case(x: Exprs, op: Any) -> Json:
 
     def equal(c: Any) -> Json:
         t = _common_exact([op.base, c])
-        return call("equal", [x.compared(op.base, t), x.compared(c, t)])
+        return call("equal", [x(op.base, t), x(c, t)])
 
     ifs = [(equal(c), x(r, r_t)) for c, r in zip(op.cases, op.results, strict=True)]
     return if_then(ifs, x(op.default, r_t))

@@ -13,6 +13,7 @@ import math
 from collections.abc import Callable, Iterable, Mapping
 from contextvars import ContextVar
 from decimal import Decimal, localcontext
+from keyword import iskeyword
 from typing import Any
 
 import ibis.expr.datatypes as dt
@@ -36,6 +37,7 @@ from sverify.plan_json import (
     literal,
     plan,
     same_type,
+    select,
 )
 from sverify.plan_json import decimal_dtype as _decimal
 
@@ -68,6 +70,8 @@ class Exprs:
         the scale: a decimal or integer is brought to it exactly (#27)."""
         if to is not None and to.is_decimal() and not op.dtype.is_null():
             return self.rescaled(op, to)
+        if to is not None and to.is_floating() and (e := _at_float(op, to)) is not None:
+            return e
         e = self.translate(op)
         if to is not None and not op.dtype.is_null() and not same_type(exact(op), to):
             return cast_json(e, to)
@@ -79,17 +83,6 @@ class Exprs:
         if _float_const(op):
             return literal(_const_decimal(op), dt.Decimal(precision=None, scale=None))
         return self(op)
-
-    def compared(self, op: Any, to: Any) -> Json:
-        """`op` in a comparison made at `to`: a float constant is the number
-        Ibis writes, which a float32 rounds once (#5483). The checker folds
-        that cast, or refuses where it can't (ruling 186 P3, `castConst`)."""
-        if to.is_float32() and _float_const(op):
-            d = _const_decimal(op)
-            return cast_json(literal(d, decimal_type_of(d)), to)
-        if to.is_float64() and op.dtype.is_float32() and isinstance(op, ops.Literal):
-            return literal(op.value, to)
-        return self(op, to)
 
     def rescaled(self, op: Any, to: Any) -> Json:
         """`op` at the scale of the decimal `to`: a cast to that scale with
@@ -181,10 +174,11 @@ def _common(*types: Any) -> Any:
         if f.is_float32():
             # DuckDB compares at FLOAT, and the model holds no decimal cast to
             # FLOAT (#4440).
-            raise Unsupported(
-                "a decimal and a float32 are compared or combined; DuckDB computes at FLOAT, "
-                'which the model does not hold: cast the float32 with .cast("float64")',
+            raise ProducerUnsupported(
+                "a decimal and a float32 are combined, which DuckDB computes at FLOAT (fp32)",
+                SINGLE_FIX,
                 construct="CAST",
+                issue=417,
             )
         return f
     return dt.highest_precedence([t for t in types if not t.is_null()] or [dt.null])
@@ -219,6 +213,136 @@ def _float_const(op: Any) -> bool:
 def _const_decimal(op: Any) -> Decimal:
     """A float constant as the decimal Ibis's SQL writes for it."""
     return Decimal(repr(op.value))
+
+
+# --------------------------------------------------------------------------
+# float32 (#1908, #5483, #5507)
+#
+# Ibis writes a float constant as a bare `0.1`, which DuckDB reads as a DECIMAL
+# and brings to a REAL beside a float32, as it does an integer. Ibis types the
+# result a float64 all the same, so `exact` says where a value is a float32.
+
+
+def _written(op: Any) -> Any:
+    """The type DuckDB reads `op` at in Ibis's SQL: `exact`, except that a
+    float constant is a DECIMAL (a DOUBLE with an exponent), and so is what
+    is computed from such constants and integers alone."""
+    if isinstance(op, ops.Literal) and op.dtype.is_floating() and op.value is not None:
+        if _float_const(op):
+            return decimal_type_of(_const_decimal(op))
+        return dt.float64 if math.isfinite(op.value) else op.dtype
+    t = exact(op)
+    if not t.is_float64():
+        return t
+    match op:
+        case ops.Field() if (value := _definition(op.rel, op.name)) is not None:
+            return _written(value)
+        case ops.Alias() | ops.Negate() | ops.Abs():
+            return _written(op.arg)
+        case ops.Add() | ops.Subtract() | ops.Multiply() | ops.Modulus():
+            parts = [op.left, op.right]
+        case _:
+            parts = [b for b in _branches(op) if not b.dtype.is_null()]
+    fixed = [_written(p) for p in parts]
+    if any(f.is_decimal() for f in fixed) and all(f.is_decimal() or f.is_integer() for f in fixed):
+        return dt.Decimal(38, 0)  # only that it is one matters: no value is brought to it
+    return t
+
+
+def _is_single(*args: Any) -> bool:
+    """Whether DuckDB brings `args` to a REAL as one value."""
+    if not any(exact(a).is_float32() for a in args):
+        return False
+    t = float_common(_written(a) for a in args if not a.dtype.is_null())
+    return t is not None and t.is_float32()
+
+
+#: The exit of what DuckDB computes at FLOAT, which the model does not hold (#417).
+_NO_SINGLES = "sverify has no single-precision arithmetic yet (#417)"
+SINGLE_FIX = f'cast the float32 column itself with .cast("float64"); {_NO_SINGLES}'
+
+
+#: The operators of `cast_text`.
+_OPERATORS: dict[type, str] = {
+    ops.Add: "+", ops.Subtract: "-", ops.Multiply: "*", ops.Divide: "/", ops.FloorDivide: "//",
+    ops.Modulus: "%", ops.Equals: "==", ops.NotEquals: "!=", ops.Less: "<", ops.LessEqual: "<=",
+    ops.Greater: ">", ops.GreaterEqual: ">=",
+}  # fmt: skip
+
+
+#: The statistics of `cast_text`.
+_STATISTICS: dict[type, str] = {
+    ops.Sum: "sum", ops.Mean: "mean", ops.Median: "median", ops.Variance: "var",
+    ops.StandardDev: "std",
+}  # fmt: skip
+
+
+def cast_text(op: Any) -> str | None:
+    """`op` as Ibis code over `_`, its float32 columns cast to float64; None
+    where it holds more than columns, constants, operators, `fill_null` and
+    plain statistics, or a float32 that no cast of its own reaches: Ibis drops the
+    cast of a column that it types float64 already."""
+    match op:
+        case ops.Field():
+            name, declared = op.name, op.dtype
+            # `_.count` is the table's method, and `_.class` no Python.
+            plain = name.isidentifier() and not iskeyword(name) and not hasattr(ir.Table, name)
+            ref = f"_.{name}" if plain else f"_[{name!r}]"
+            if not exact(op).is_float32():
+                return ref
+            return f'{ref}.cast("float64")' if same_type(declared, dt.float32) else None
+        case ops.Literal(value=bool() | int() | float() | str()):
+            return repr(op.value)
+        case ops.Coalesce(arg=(value, other)):
+            parts = cast_text(value), cast_text(other)
+            return f"{parts[0]}.fill_null({parts[1]})" if None not in parts else None
+    if (name := _STATISTICS.get(type(op))) and op.where is None:
+        if getattr(op, "how", "sample") != "sample" or (text := cast_text(op.arg)) is None:
+            return None
+        return f"({text}).{name}()" if type(op.arg) in _OPERATORS else f"{text}.{name}()"
+    if (sign := _OPERATORS.get(type(op))) is None:
+        return None
+    sides = []
+    for side in (op.left, op.right):
+        if (text := cast_text(side)) is None:
+            return None
+        sides.append(f"({text})" if type(side) in _OPERATORS else text)
+    return f"{sides[0]} {sign} {sides[1]}"
+
+
+def single_fix(op: Any) -> str:
+    """The exit of `op`, which DuckDB computes at FLOAT: its own text with the
+    cast, where there is one."""
+    text = cast_text(op)
+    return SINGLE_FIX if text is None else f"write `{text}`; {_NO_SINGLES}"
+
+
+def _at_float(op: Any, to: Any) -> Json | None:
+    """`op` at the floating type `to`, where that is not a plain cast: a
+    constant from the text Ibis writes for it, and the refusal of a column
+    that would be rounded to a float32. None for the rest."""
+    if isinstance(op, ops.Literal):
+        if to.is_float32() and _float_const(op):
+            # The checker folds the cast, rounding once as DuckDB does, or
+            # refuses where it cannot (ruling 186 P3, `castConst`).
+            d = _const_decimal(op)
+            return cast_json(literal(d, decimal_type_of(d)), to)
+        if to.is_float64() and op.dtype.is_float32() and op.value is not None:
+            return literal(op.value, to)
+        return None
+    if to.is_float32() and not op.dtype.is_null() and not exact(op).is_float32():
+        # A float64 to Ibis that comes here is computed from constants its SQL
+        # writes as decimals.
+        t = exact(op)
+        other = "computed from decimal constants" if t.is_float64() else f"of type {t}"
+        raise ProducerUnsupported(
+            f"a float32 is compared or combined with a value {other}, which DuckDB does at "
+            "FLOAT (fp32)",
+            SINGLE_FIX,
+            construct="CAST",
+            issue=417,
+        )
+    return None
 
 
 def _digits(t: Any, op: Any) -> tuple[int, int]:
@@ -262,50 +386,41 @@ def _compared_as_decimals(*args: Any) -> bool:
     )
 
 
-def _written(op: Any) -> Any:
-    """The type DuckDB reads `op` at in Ibis's SQL: a float constant is a
-    DECIMAL (`0.1`), or a DOUBLE with an exponent (`1e-05`)."""
-    if _float_const(op):
-        return decimal_type_of(_const_decimal(op))
-    if isinstance(op, ops.Literal) and op.dtype.is_floating() and math.isfinite(op.value or 0):
-        return dt.float64
-    return exact(op)
-
-
-def _compared_type(*args: Any) -> Any:
-    """The type `args` are compared at (`=`, `BETWEEN`, `IN`, `CASE x WHEN`),
-    where they aren't compared as decimals. Beside a float32 it is DuckDB's
-    of what Ibis writes: `0.1` compares at FLOAT, `1e-05` at DOUBLE (#5483)."""
-    args = tuple(a for a in args if not a.dtype.is_null())
-    single = any(exact(a).is_float32() for a in args)
-    column = any(exact(a).is_decimal() and not isinstance(a, ops.Literal) for a in args)
-    t = float_common(map(_written, args)) if single and not column else None
-    return _common(*map(exact, args)) if t is None else t
-
-
 def _common_exact(args: Iterable[Any], t: Any = None) -> Any:
-    """The type `args` are brought to as one value: of type `t` to Ibis
-    (`CASE`, `COALESCE`), or without it compared (`IN`). The largest scale and
-    the most integer digits, or a double."""
+    """The type `args` are brought to as one value: for a value of type `t`
+    (`CASE`, `COALESCE`), or without it for a comparison (`IN`). The largest
+    scale and the most integer digits, or a floating type."""
     args = [a for a in args if not a.dtype.is_null()]
-    if t is None and not _compared_as_decimals(*args):
-        return _compared_type(*args)
-    if t is not None and not _decimal_args(*args):
-        return dt.float64 if any(exact(a).is_floating() for a in args) else t
+    if not (_compared_as_decimals if t is None else _decimal_args)(*args):
+        if any(exact(a).is_floating() for a in args):
+            return dt.float32 if _is_single(*args) else dt.float64
+        return _common(*(exact(a) for a in args)) if t is None else t
     return _decimal(*_decimals.common(_digits(exact(a), a) for a in args))
+
+
+def _definition(rel: Any, name: str) -> Any:
+    """The expression that computes column `name` of `rel`, None where there
+    is none (a table's own column)."""
+    for attr in ("values", "groups", "metrics"):
+        v = getattr(rel, attr, None)
+        if v is not None and name in v:
+            return v[name]
+    return None
 
 
 def _field_exact(rel: Any, name: str) -> Any:
     """The exact type of column `name` of `rel`, from the expression that
     computes it."""
     schema: Any = rel.schema
-    for attr in ("values", "groups", "metrics"):
-        v = getattr(rel, attr, None)
-        if v is not None and name in v:
-            return exact(v[name])
+    if (value := _definition(rel, name)) is not None:
+        return exact(value)
     if isinstance(rel, ops.Set):
-        sides = [ops.Field(rel.left, name), ops.Field(rel.right, name)]
-        return _common_exact(sides, schema[name])
+        # A left-deep chain has one side per input: no recursion over it (#2769).
+        sides = []
+        while isinstance(rel, ops.Set):
+            sides.append(ops.Field(rel.right, name))
+            rel = rel.left
+        return _common_exact([ops.Field(rel, name), *reversed(sides)], schema[name])
     parent = getattr(rel, "parent", None)
     if isinstance(parent, ops.Relation) and name in parent.schema:
         return exact(ops.Field(parent, name))
@@ -319,7 +434,8 @@ _EXACT: ContextVar[dict[Any, Any] | None] = ContextVar("_EXACT", default=None)
 
 
 def exact(op: Any) -> Any:
-    """The type of `op`'s value in the plan: Ibis's, except for decimals."""
+    """The type of `op`'s value in the plan: Ibis's, except for decimals, and
+    for a float32 that Ibis types a float64 (`_exact_float`)."""
     memo = _EXACT.get()
     if memo is None:
         return _exact(op)
@@ -359,6 +475,8 @@ def _exact(op: Any) -> Any:
             'date with .cast("timestamp")',
             construct=op_construct(op),
         )
+    if t.is_floating():
+        return _exact_float(op)
     if not t.is_decimal():
         return t
     match op:
@@ -402,6 +520,54 @@ def _exact(op: Any) -> Any:
         case ops.NullIf():
             return exact(op.arg)
     return t
+
+
+#: The operations that give one of their argument's values, or its negative.
+_KEEPS_TYPE = (
+    ops.Alias, ops.Negate, ops.Abs, ops.NullIf, ops.Min, ops.Max, ops.First, ops.Last,
+    ops.Arbitrary, ops.Mode, ops.ArgMin, ops.ArgMax, ops.Lag, ops.Lead, ops.NthValue,
+)  # fmt: skip
+
+
+def _exact_float(op: Any) -> Any:
+    """The type of a floating `op`: a float32 where DuckDB computes one from
+    a float32 and a constant that Ibis types a float64 (`f.fill_null(0.1)`)."""
+    match op:
+        case ops.Field():
+            return _field_exact(op.rel, op.name)
+        case ops.ScalarSubquery():
+            rel: Any = op.rel
+            return _field_exact(rel, rel.schema.names[0])
+        case ops.WindowFunction():
+            return exact(op.func)
+        case ops.Add() | ops.Subtract() | ops.Multiply() | ops.Divide() | ops.Modulus():
+            return dt.float32 if _is_single(op.left, op.right) else op.dtype
+    if isinstance(op, _KEEPS_TYPE):
+        return exact(op.arg)
+    return dt.float32 if _is_single(*_branches(op)) else op.dtype
+
+
+def at_types(op: Any, to: Mapping[str, Any]) -> Json:
+    """An input of a set operation or `IN`, its floating columns at the types `to`:
+    a float32 beside a double is widened, which changes no value."""
+    at = {n: t for n, t in to.items() if t.is_floating()}
+    if all(same_type(_field_exact(op, n), t) for n, t in at.items()):
+        return rel(op)
+    x, names = Exprs({op: 0}), op.schema.names
+    return select(rel(op), len(names), [x(ops.Field(op, n), at.get(n)) for n in names])
+
+
+def refuse_nested_single(op: Any, *elements: Any) -> None:
+    """Refuse a list of float32s that Ibis types float64: a later comparison
+    with an element would not see that DuckDB makes it at FLOAT."""
+    if any(e.dtype.is_float64() and exact(e).is_float32() for e in elements):
+        raise ProducerUnsupported(
+            f"{op_label(type(op).__name__)} of a float32 and a constant, FLOAT (fp32) to DuckDB, "
+            "is not supported",
+            SINGLE_FIX,
+            construct=op_construct(op),
+            issue=417,
+        )
 
 
 def _unary(name: str) -> Callable[[Exprs, Any], Json]:
