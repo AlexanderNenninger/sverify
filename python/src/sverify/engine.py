@@ -835,6 +835,11 @@ def written_plan(plan_json: str) -> str:
     (`substrait-check --write`; the golden tests check this round trip), once
     the checker has found it well-formed.
 
+    `plan_json` is a front end's plan. A plan the checker returned (a check of a
+    report, this function's own result) is in the written form already: written
+    again, its 64-bit arithmetic over narrow columns would be checked at their
+    width (#5559).
+
     This is the form `sverify.engines.run` and `sverify.engines.plan.to_sql`
     take, and what a node's `plan` holds.
 

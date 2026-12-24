@@ -502,8 +502,11 @@ Sverify's words claim no more than these theorems give
   - an integer `add`, `subtract`, `multiply` or `negate` without an output type is as wide
     as its arguments in a front end's plan, and 64-bit in the written form. That is the
     form `--write` gives and an engine's runner takes, where a narrower check is the cast
-    around the call; `--write-engine` and `--write-sorts` read it. A division is read alike
-    in both (`python/tests/test_widened_arithmetic.py`);
+    around the call; `--write-engine` and `--write-sorts` read it. The plans the checker
+    returns (the precondition, margin and assumed checks, a rewritten plan) are in it, so an
+    engine runs them as they are. Every other command reads a front end's plan. `--shard`
+    does too, and returns the plans the shards run in the written form. A division is read
+    alike in both (`python/tests/test_widened_arithmetic.py`);
   - defaults such as `common.direct` are dropped.
 
   So `write (parse j)` matched `j` on none of the 22 fixtures the parser

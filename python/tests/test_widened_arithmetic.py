@@ -14,6 +14,8 @@ import pytest
 import sverify as sv
 from sverify._plan_read import function_names
 from sverify.engine import run_plan, written_plan
+from sverify.engines import run_sharded
+from sverify.errors import PreconditionError
 from sverify.incremental import plan_digest
 
 T = pa.table(
@@ -263,3 +265,67 @@ def test_a_stored_ibis_view_keeps_its_digest():
     assert plan is not None
     digest = "7df35fd659143625485229e57e705d3f5fd1e23b17da5dd3dd784a48976e58b6"
     assert plan_digest(written_plan(plan)) == digest
+
+
+WIDE_CONDITIONS = {
+    "cast": lambda t: t.a.cast("int64") + t.b.cast("int64") > 3_000_000_000,
+    "ibis": lambda t: t.a + t.b > 3_000_000_000,
+    "product": lambda t: t.a * t.b > 3_000_000_000,
+}
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+@pytest.mark.parametrize("condition", WIDE_CONDITIONS)
+def test_a_precondition_on_widened_arithmetic(condition, engine):
+    """The checker returns the check's plan in the written form, so it runs as it is (#5559)."""
+    pytest.importorskip(engine)
+    t = ibis.table(T.schema, name="t")
+    report = sv.verify(t.select("g"), requires={"t": [WIDE_CONDITIONS[condition]]})
+    con = sv.connect(engine)
+    con.put("t", T.slice(0, 1))
+    assert rows(report.run(con, engine)) == [(1,)]
+    con = sv.connect(engine)
+    con.put("t", pa.concat_tables([T.slice(0, 1), T.slice(2), T.slice(2)]))
+    with pytest.raises(PreconditionError, match=r"2 row\(s\) of t violate"):
+        report.run(con, engine)
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+def test_a_precondition_on_narrow_arithmetic_keeps_its_check(engine):
+    pytest.importorskip(engine)
+    t = ibis.table(T.schema, name="t")
+    report = sv.verify(t.select("g"), requires={"t": [lambda t: -t.a < 5]})
+    con = sv.connect(engine)
+    con.put("t", T.slice(0, 1))
+    assert rows(report.run(con, engine)) == [(1,)]
+    con = sv.connect(engine)
+    con.put("t", T.slice(1, 1))
+    with pytest.raises(PreconditionError, match="out of range"):
+        report.run(con, engine)
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+def test_a_margin_check_on_widened_arithmetic(engine):
+    """The margin check reads the filter below the sum, widened arithmetic and all (#5559)."""
+    pytest.importorskip(engine)
+    data = T.append_column("x", pa.array([1.5, 2.5, 3.5]))
+    t = ibis.table(data.schema, name="t")
+    kept = t.filter(t.a + t.b > -(10**12)).group_by("g").aggregate(s=t.x.sum())
+    report = sv.verify(kept.filter(kept.s > 1), requires={"t": [lambda t: t.x >= 0]})
+    assert len(report._margin_checks) == 1
+    con = sv.connect(engine)
+    con.put("t", data)
+    assert rows(report.run(con, engine)) == [(1, 4.0), (2, 3.5)]
+
+
+def test_shards_run_widened_arithmetic():
+    """The checker returns the shards' plans in the written form too."""
+    pytest.importorskip("polars")
+    shards = [{"t": T.slice(0, 1)}, {"t": T.slice(1)}]
+    for query, want in (
+        (f"SELECT max({WIDE}) AS q FROM t", [(4_000_000_000,)]),
+        (f"SELECT {WIDE} AS q FROM t", [(-(2**31) - 1,), (10,), (4_000_000_000,)]),
+    ):
+        plan = sv.verify(query, tables={"t": T.schema}).internal_plan
+        assert plan is not None
+        assert rows(run_sharded(plan, shards)) == want

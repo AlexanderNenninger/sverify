@@ -2046,7 +2046,7 @@ def floorsReciprocalOn (es : List EngineProfile) (P : Parsed) (engine : String) 
 
 /-- `"margin_checks"` of a `--contract` request (#929): the margin check of
 each threshold filter on a double `SUM` that no static bound decides, as a
-plan of its own (`Rel.marginCheck`), with the column it reads. `Report.run`
+plan of its own (`Rel.marginCheck`) in the written form, with the column it reads. `Report.run`
 runs each on the engine before the plan and counts the groups it flags. -/
 def marginChecksJson (es : List EngineProfile) (P : Parsed) : Except String Json := do
   let some ⟨_, plan, cat, A, F, caps, _, T⟩ := P.I? | return Json.arr #[]
@@ -2062,7 +2062,6 @@ def marginChecksJson (es : List EngineProfile) (P : Parsed) : Except String Json
     | .aggregate i _ _ | .unnest i _ => sites i
     | .cross a b | .join a b _ _ | .unionAll a b | .semi a b _ _ => sites a ++ sites b
     | .read _ | .values _ _ => []
-  let schemaOf := Write.planSchemas plan
   return Json.arr <| (sites plan.root).toArray.map fun (node, site) =>
     let chk := site.check
     let j := site.col
@@ -2095,8 +2094,8 @@ def marginChecksJson (es : List EngineProfile) (P : Parsed) : Except String Json
         "sum, which the filter drops on every engine. Widen the threshold's margin, sum in " ++
         "DECIMAL, or verify with on_inferred=\"warn\" to keep them, the contract holding up " ++
         "to the bound"))])
-    Json.mkObj [("plan", Write.writePlan schemaOf plan.catalog chk ["flagged"]),
-      ("column", if root then toJson (plan.names.getD j "") else Json.null),
+    Json.mkObj <| Parse.Plan.writtenJson { plan with root := chk, names := ["flagged"] } ++
+      [("column", if root then toJson (plan.names.getD j "") else Json.null),
       ("threshold", match tf with | some f => toJson f | none => Json.null),
       ("label", toJson (col ++ " is farther than its bound from the threshold" ++ atT ++
         (if site.win then " in every row, so the engine keeps the portable profile's rows"

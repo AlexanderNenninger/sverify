@@ -443,7 +443,7 @@ structure Report where
   optimized : Json := .null
   /-- The rewrites `Rel.optimize` applied. -/
   rewrites : List String := []
-  /-- The precondition check plans, in the writer's JSON
+  /-- The precondition check plans, in the written form
   (`Request.inputChecksJson`). -/
   inputChecks : Json := .arr #[]
   /-- The transformation's left joins that a foreign key would give every left
@@ -498,6 +498,28 @@ def _root_.Substrait.Parse.Plan.writtenRoot [Boxes.Ambient] (plan : Parse.Plan) 
   let bound := plan.root.bindArgs plan.catalog
   if plan.root.decimalOps || !Write.roundtrips { plan with root := bound } then plan.root
   else bound
+
+/-- **The written form of a plan**, as `--write` gives it: `writtenRoot` with every sort
+key's placement stated (`Rel.writeSorts`, ruling 289 O1). The error says what the writer
+can't state: decimal arithmetic that doesn't parse back as itself (#27), or the filter of a
+window measure (ruling 353). -/
+def _root_.Substrait.Parse.Plan.written [Boxes.Ambient] (plan : Parse.Plan) : Except String Rel :=
+  if plan.root.decimalOps && !Write.roundtrips plan then
+    .error "this decimal arithmetic cannot be written for the engines yet (#27)"
+  else
+    let r := plan.writtenRoot.writeSorts
+    if r.windowFiltersWritable then .ok r
+    else .error "a window measure's filter cannot be written (ruling 353)"
+
+/-- A plan the checker made, for an engine to run as it is: `"plan"` in the written form
+(`Plan.written`), and where it has none `"refused"` with the reason beside the plan as the
+checker holds it, which a run then refuses. -/
+def _root_.Substrait.Parse.Plan.writtenJson [Boxes.Ambient] (plan : Parse.Plan) :
+    List (String × Json) :=
+  let write (r : Rel) := Write.writePlan (Write.planSchemas plan) plan.catalog r plan.names
+  match plan.written with
+  | .ok r => [("plan", write r)]
+  | .error e => [("plan", write plan.root), ("refused", Lean.toJson e)]
 
 /-- Does `e` occur in `t`? -/
 partial def _root_.Substrait.Expr.hasSub (e : Expr) (t : Expr) : Bool :=
@@ -1430,17 +1452,14 @@ run with every value TRUE meets the preconditions (`checked_requires_rows`). -/
 def inputChecks : List (String × Rel × List Nat) :=
   R.preTables.map fun t => (t, R.tableCheck t, R.preIndicesOf t)
 
-/-- `inputChecks` in the writer's JSON: each table, its plan as Substrait, its
+/-- `inputChecks` in JSON: each table, its plan in the written form (`Plan.writtenJson`), its
 columns named `c0`, `c1`, …, and their positions in `requires`. -/
 def inputChecksJson : Json :=
-  let schemas : Write.Schemas := {
-    lookup := fun t n => match R.tables.lookup t with
-      | some (_, s) => s
-      | none => Write.placeholderSchema n
-    declaresProjects := R.tables.any (·.1.startsWith "$project ") }
-  Json.arr (R.inputChecks.map fun (t, q, ix) => Json.mkObj [("table", Lean.toJson t),
-    ("plan", Write.writePlan schemas R.cat q ((List.range ix.length).map (s!"c{·}"))),
-    ("indices", Lean.toJson ix)]).toArray
+  Json.arr (R.inputChecks.map fun (t, q, ix) =>
+    let plan : Parse.Plan :=
+      { root := q, names := (List.range ix.length).map (s!"c{·}"), tables := R.tables }
+    Json.mkObj ([("table", Lean.toJson t), ("indices", Lean.toJson ix)] ++
+      plan.writtenJson)).toArray
 
 def keysOf (t : String) : List (List Nat) :=
   natLists (((R.input.getObjVal? "keys").toOption.bind (·.getObjVal? t |>.toOption)).getD

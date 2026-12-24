@@ -405,17 +405,12 @@ def printWritten (plan : Plan) (root : Rel) : IO UInt32 := do
   IO.println (Write.writePlan (Write.planSchemas plan) plan.catalog root plan.names).compress
   return 0
 
-/-- `--write`: the plan in Lean's written form (the plan `Rel.eval` runs, as
-Substrait JSON). -/
-def write (plan : Plan) : IO UInt32 := do
-  -- Decimals (#27) are written back as Substrait's own calls and casts where
-  -- that parses back to the same plan.
-  if plan.root.decimalOps && !Write.roundtrips plan then
-    IO.eprintln "error: this decimal arithmetic cannot be written for the engines yet (#27)"
-    return 1
-  -- Arguments of nested calls become columns (`Parse.Plan.writtenRoot`), and
-  -- every sort key states its placement (`Rel.writeSorts`, ruling 289 O1).
-  printWritten plan plan.writtenRoot.writeSorts
+/-- `--write`: a front end's plan in the written form (`Plan.written`; the plan `Rel.eval`
+runs, as Substrait JSON). -/
+def write (plan : Plan) : IO UInt32 :=
+  match plan.written with
+  | .ok r => printWritten plan r
+  | .error e => do IO.eprintln s!"error: {e}"; return 1
 
 /-- `--write-sorts`: the plan with every sort key's NULL placement stated
 (`Rel.writeSorts`) and nothing else rewritten: no arguments bound to columns
