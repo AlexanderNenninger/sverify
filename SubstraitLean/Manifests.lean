@@ -3,6 +3,10 @@ import Sverify.DuckDB.Lowering
 import Sverify.Polars.Lowering
 import Sverify.Spark.Lowering
 import Sverify.Engines.Manifest
+import Sverify.DuckDB.Lift
+import Sverify.DuckDB.LiftRefines
+import Sverify.Spark.Lift
+import Sverify.Spark.LiftRefines
 
 /-!
 # The built-in engines' manifests (#5010)
@@ -75,21 +79,46 @@ elab "axioms_of% " thm:ident : term => do
 /-- The manifests of `builtinEntries`, printed by the build `b`. -/
 def builtinManifests (b : Manifest.Build) : List Manifest :=
   letI := Boxes.Ambient.none
-  let lowered (e : EngineEntry) (l : Manifest.LoweringTable) (axioms : List String) :=
-    Manifest.ofEntry b e l axioms
+  let lowered (e : EngineEntry) (l : Manifest.LoweringTable) (axioms : List String)
+      (lift : Option Manifest.Lift) := Manifest.ofEntry b e l axioms lift
   match builtinEntries with
   | [duckdb, polars, spark] => [
       lowered duckdb (.of Lowering.duckdb Lowering.duckdbFamilies Lowering.duckdbRenderings duckdbRows.missing)
-        (axioms_of% Engine.duckdb_sound),
+        (axioms_of% Engine.duckdb_sound) (Lift.manifest ``liftReference_refines_duckdb),
       lowered polars (.of Lowering.polars Lowering.polarsFamilies Lowering.polarsRenderings polarsRows.missing)
-        (axioms_of% Engine.polars_sound),
+        (axioms_of% Engine.polars_sound) none,
       lowered spark (.of Lowering.spark Lowering.sparkFamilies Lowering.sparkRenderings sparkRows.missing)
-        (axioms_of% Engine.spark_sound)]
+        (axioms_of% Engine.spark_sound) (SparkLift.manifest ``liftSparkReference_refines_spark)]
   | _ => []
 
-/-- A build that knows nothing of itself, for the checks here. -/
+/-- A build that knows nothing of itself. -/
 private def noBuild : Manifest.Build :=
   { model := none, toolchain := none, generatedProofs := false }
+
+/-- How the SQL of each engine in `ms` is read, by the engine's name. -/
+def Manifest.lifts (ms : List Manifest) : List (String × Manifest.Lift) :=
+  ms.filterMap fun m => m.lift.map (m.header.engine, ·)
+
+/-- `substrait-check --lift-table`, from the manifests of `builtinManifests`. -/
+def builtinLiftTable : Lean.Json := liftTableJson (Manifest.lifts (builtinManifests noBuild))
+
+/-- `l` with no proof named for a scalar row of its own meaning, for the check here. -/
+private def withoutProofs (l : Manifest.Lift) : Manifest.Lift :=
+  let bare (r : Manifest.LiftRow) : Manifest.LiftRow := { r with «proved» := none }
+  { l with own := { l.own with scalars := l.own.scalars.map bare } }
+
+-- DuckDB and Spark have a SQL dialect. Each row of theirs is proved or refused, one of Spark's
+-- refused; DuckDB's own verdict stands for its run, and a file that says so over a row without a
+-- proof is refused.
+#guard (Manifest.lifts (builtinManifests noBuild)).map (fun (e, l) => (e, l.ownVerdict,
+    [l.own, l.portable].map fun t => (t.scalars.length, t.aggregates.length, t.unproved.length))) ==
+  [("duckdb", true, [(29, 3, 0), (29, 3, 0)]), ("spark", false, [(21, 3, 0), (21, 3, 0)])]
+#guard (builtinManifests noBuild).all fun m => match m.lift with
+  | none => m.header.engine == "polars"
+  | some l =>
+    match Manifest.read { m with lift := some (withoutProofs l) }.print.compress with
+    | .ok _ => !l.ownVerdict
+    | .error e => l.ownVerdict && e.startsWith "lift.ownVerdict"
 
 -- One manifest for each engine. `builtinManifests` gives the entries their lowerings and axioms by
 -- position, so the names are written out: a registry in another order fails here.
@@ -102,7 +131,7 @@ private def noBuild : Manifest.Build :=
   | some r => r.table == e.rows.table && r.obs == e.rows.obs && r.reruns == e.rows.reruns &&
       r.shims == e.rows.shims && r.executes == e.rows.executes && r.missing == e.rows.missing &&
       r.alsoProbed == e.rows.alsoProbed && r.sameLibm == e.rows.sameLibm &&
-      r.exactRuns == e.rows.exactRuns && r.elemUlps == e.rows.elemUlps
+      r.exactRuns == e.rows.exactRuns && r.ownVerdict == e.rows.ownVerdict && r.elemUlps == e.rows.elemUlps
   | none => false
 
 -- What a manifest that isn't whole or was changed is refused with.
@@ -122,7 +151,7 @@ private def noBuild : Manifest.Build :=
 
 -- An engine without a profile has a header and a lowering, and gives no rows.
 #guard (builtinManifests noBuild).all fun m =>
-  let small := { m with table := none, rows := none, profile := none, theorems := none }
+  let small := { m with table := none, rows := none, profile := none, lift := none, theorems := none }
   small.roundTrips && small.toRows.isNone && (small.print.getObjVal? "table").toOption.isNone
 
 -- A function the engine does not have is refused in the lowering too, and a file that says otherwise

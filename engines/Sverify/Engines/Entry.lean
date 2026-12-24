@@ -70,6 +70,9 @@ structure EngineEntry where
   /-- Is the engine's exact run (a plan on `Request.exactRoute`, as written) covered by a theorem?
   (`EngineProfile.exactRuns`) No default: `engine_entry%` writes `false`. -/
   exactRuns : Bool
+  /-- Does a verdict under the engine's own semantics stand for its own run?
+  (`EngineProfile.ownVerdict`) No default: `engine_entry%` writes `false`. -/
+  ownVerdict : Bool
   /-- The engine's elementary functions that are not the reference's, S + R in ulps
   (`EngineProfile.elemUlps`). No default, as for `sameLibm`. -/
   elemUlps : List (String × Rat)
@@ -91,7 +94,7 @@ def elabEngineEntry (thm : Ident) (ps : TSyntax `term) : TermElabM Lean.Expr := 
   let some side := side? | throwError
     "engine_entry%: the side condition of {n} is no named predicate; state it as a definition"
   let stx ← `(EngineEntry.mk _ _ @$(mkCIdent n) $(quote n) $(quote side) $ps
-    (by decide +kernel) [] "" [] [] false false [] [])
+    (by decide +kernel) [] "" [] [] false false false [] [])
   elabTermEnsuringType stx (some (mkConst ``EngineEntry))
 
 /-- `engine_entry% thm`: the entry whose proof is `thm`, with `soundName` the
@@ -120,7 +123,7 @@ def EngineEntry.rows (e : EngineEntry) : EngineProfile :=
   letI := Boxes.Ambient.none
   { table := e.engine.table, obs := withReruns e.engine.obs, shims := e.shims,
     executes := e.executes, alsoProbed := e.alsoProbed, missing := e.missing,
-    sameLibm := e.sameLibm, exactRuns := e.exactRuns, elemUlps := e.elemUlps,
+    sameLibm := e.sameLibm, exactRuns := e.exactRuns, ownVerdict := e.ownVerdict, elemUlps := e.elemUlps,
     reruns := e.reruns }
 
 def EngineEntry.name (e : EngineEntry) : String := e.rows.name
@@ -132,6 +135,7 @@ written once, and its entry takes them from there. -/
 def EngineEntry.withRows (e : EngineEntry) (r : EngineProfile) : EngineEntry :=
   { e with shims := r.shims, executes := r.executes, alsoProbed := r.alsoProbed,
            missing := r.missing, sameLibm := r.sameLibm, exactRuns := r.exactRuns,
+           ownVerdict := r.ownVerdict,
            elemUlps := r.elemUlps, reruns := r.reruns }
 
 end Substrait
