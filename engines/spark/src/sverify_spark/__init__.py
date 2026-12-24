@@ -79,6 +79,13 @@ SETTINGS: tuple[Setting, ...] = (
         "replaced by a setting's value",
     ),
     Setting(
+        "spark.sql.optimizer.excludedRules",
+        ("org.apache.spark.sql.catalyst.optimizer.inferfiltersfromconstraints",),
+        "refuse",
+        affects="whether Spark copies a filter over a join's equality to the other input, where "
+        "it may raise on rows that the join drops",
+    ),
+    Setting(
         "spark.sql.legacy.statisticalAggregate",
         (False,),
         "refuse",
@@ -109,6 +116,7 @@ DEFAULTS: Mapping[str, str] = {
     "spark.sql.caseSensitive": "false",
     "spark.sql.parser.escapedStringLiterals": "false",
     "spark.sql.variable.substitute": "true",
+    "spark.sql.optimizer.excludedRules": "",
     "spark.sql.legacy.statisticalAggregate": "false",
     "spark.sql.decimalOperations.allowPrecisionLoss": "true",
     "spark.sql.legacy.percentileDiscCalculation": "false",
@@ -239,12 +247,17 @@ def _read_settings(names: Sequence[str], session: Any) -> dict[str, Any]:
     spark = session if session is not None else _local_session()
     if spark is None:
         return {}
-    return {n: spark.conf.get(n, DEFAULTS.get(n)) for n in names}
+    from sverify_spark.dialect import setting_of
+
+    return {n: setting_of(n, spark.conf.get(n, DEFAULTS.get(n))) for n in names}
 
 
 def _restore(setting: Setting) -> str:
-    from sverify_spark.dialect import SPARK_CONF
+    from sverify_spark.dialect import EXCLUDED_RULES, SPARK_CONF
 
+    if setting.name == EXCLUDED_RULES:  # added to the caller's own rules
+        rules = f'spark.conf.get("{EXCLUDED_RULES}", "") + ",{SPARK_CONF[EXCLUDED_RULES]}"'
+        return f'spark.conf.set("{EXCLUDED_RULES}", {rules})'
     v = SPARK_CONF.get(setting.name, DEFAULTS.get(setting.name, setting.expected[0]))
     return f'spark.conf.set("{setting.name}", "{v}")'
 
