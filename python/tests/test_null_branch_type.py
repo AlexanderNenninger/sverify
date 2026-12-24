@@ -40,6 +40,6 @@ def test_a_null_does_not_type_its_case(form, beside, engine):
     for name, table in TABLES.items():
         con.put(name, table)
         own.register(name, table)
-    expected = own.execute(query).to_arrow_table().to_pylist()
-    got = report.run(con, engine).to_pylist()
+    expected = own.execute(query).fetchall()
+    got = [tuple(row.values()) for row in report.run(con, engine).to_pylist()]
     assert sorted(map(str, got)) == sorted(map(str, expected))
