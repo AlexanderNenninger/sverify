@@ -270,6 +270,17 @@ def snapshot_diff(old: pa.Table, new: pa.Table, store: _plugins.Store | None = N
     return default_store(store).consolidated(weighted(new, 1), weighted(old.cast(new.schema), -1))
 
 
+def fitted(table: pa.Table, schema: pa.Schema) -> pa.Table:
+    """`table` with the columns of `schema`, by position. A column of only NULLs
+    takes its type and isn't cast: an engine gives such a one no type, or an
+    integer's, and Arrow casts no integer to a date (#5452)."""
+    columns = [
+        pa.nulls(len(c), f.type) if c.null_count == len(c) else c.cast(f.type)
+        for c, f in zip(table.columns, schema, strict=True)
+    ]
+    return pa.table(columns, schema=schema)
+
+
 def _in_order(new: pa.Table, names: Sequence[str]) -> pa.Table:
     """`new` with its columns in the order of `names`, where it has the same
     columns in another order (a source whose columns were reordered): an
@@ -1485,6 +1496,9 @@ class IncrementalView:
         self.resumed: str | None = None
         """How the view got its first state from `resume`, or why it could
         not and was computed instead."""
+        self._lost_types = False
+        """The engine gives a column of the view another type than its query
+        states (`_stated`)."""
         self._uncompared: str | None = None
         """Where the view's state was resumed from, until an audit compares it
         with its recomputation (`_compare_resumed`); None for a state computed
@@ -1532,8 +1546,10 @@ class IncrementalView:
         if resume is not None and reason is None:
             # The schema the engine gives the view, from a run on no rows.
             empty = {t: con.schema(t).empty_table() for t in self.tables}
-            schema = self._result_on(empty).schema
-            result = resume.table.select(schema.names).cast(schema)
+            given = self._result_on(empty).schema
+            schema = self._stated(given)
+            self._lost_types = not schema.equals(given)
+            result = fitted(resume.table.select(schema.names), schema)
             self.resumed = f"resumed from {resume.location}" + (f" ({note})" if note else "")
             if resume.retention is not None:
                 self.unchecked_since = resume.retention.get("unchecked_since")
@@ -1546,6 +1562,7 @@ class IncrementalView:
             result, first = self._first_run()
         if resume is not None and reason is not None:
             self.resumed = f"computed: {reason} (stored at {resume.location})"
+        result = self._retyped(result)
         self._set_schema(result.schema)
         self.state: State = self._merge(self.store.weighted(result), keep=self.store.keep)
         self.groups: State | None = first[1] if first else self._groups_on({})
@@ -1921,7 +1938,7 @@ class IncrementalView:
         """The rows by which `state` differs from the view's rows `want`, over
         the buckets the view maintains: weight 1 for a row only `want` has, -1
         for one only `state` has."""
-        given = weighted(self._kept(want.rename_columns(self.schema.names).cast(self.schema)), 1)
+        given = weighted(self._kept(fitted(want, self.schema)), 1)
         return arrow_of(self._merge(given, self.store.negated(self._kept(state))))
 
     def _missing(self, stored: pa.Table) -> pa.Table | None:
@@ -1931,7 +1948,7 @@ class IncrementalView:
         if set(stored.column_names) != set(self.schema.names):
             return None
         try:
-            rows = stored.select(self.schema.names).cast(self.schema)
+            rows = fitted(stored.select(self.schema.names), self.schema)
         except pa.ArrowException:
             return stored
         rest = self._merge(weighted(rows, 1), self.store.negated(self.state))
@@ -1998,7 +2015,7 @@ class IncrementalView:
     def _all_differing(self) -> pa.Table:
         """The rows by which the state differs from the view on the tables as
         they are (`_difference`)."""
-        if self.linear is not None:
+        if self.linear is not None or self._lost_types:
             return self._difference(self._finished_on({}), self.state)
         # On the engine: only the rows that differ come to the process.
         given = self.store.weighted(
@@ -2454,6 +2471,7 @@ class IncrementalView:
         self.margins = self._margins(self._prov)
         result, first = self._first_run()
         self.groups = first[1] if first else self._groups_on({})
+        result = self._retyped(result)
         self._set_schema(result.schema)
         self.state = self._merge(self.store.weighted(result), keep=self.store.keep)
         if past is not None and final is not None:
@@ -2461,12 +2479,34 @@ class IncrementalView:
             self._refuse_changed(final if missing is None else missing, past, "delete or replace")
             if past["final_through"] is not None and missing is not None:
                 now = _retention.held_final(expanded(arrow_of(self.state)), past)
-                old = weighted(final.select(self.schema.names).cast(self.schema), -1)
+                old = weighted(fitted(final.select(self.schema.names), self.schema), -1)
                 more = expanded(positive(arrow_of(self._merge(weighted(now, 1), old))))
                 self._refuse_changed(more, past, "add")
         self._record(None)
         self._publish()
         self.table = self.con.table(self.name)
+
+    def _stated(self, schema: pa.Schema) -> pa.Schema:
+        """`schema`, the engine's, with the type the query states of each column
+        that has none there, or an integer's in place of another: a column of
+        typed NULLs, whose type the plan lost (#5452)."""
+        if isinstance(self.query, str):
+            return schema
+        fields = []
+        for f, (name, ty) in zip(schema, self.query.schema().items(), strict=True):
+            lost = pa.types.is_integer(f.type) and not ty.is_numeric() and not ty.is_boolean()
+            if f.name == name and (lost or pa.types.is_null(f.type)):
+                f = instants_schema(pa.schema([f.with_type(ty.to_pyarrow())])).field(0)
+            fields.append(f)
+        return pa.schema(fields, metadata=schema.metadata)
+
+    def _retyped(self, result: pa.Table | Resident) -> pa.Table | Resident:
+        """The view's first rows, with the types it states (`_stated`)."""
+        schema = self._stated(result.schema)
+        if schema.equals(result.schema):
+            return result
+        self._lost_types = True
+        return fitted(arrow_of(result), schema)
 
     def _set_schema(self, schema: pa.Schema) -> None:
         self.schema = schema = instants_schema(schema)
@@ -2579,8 +2619,7 @@ class IncrementalView:
     def _weighted(self, result: pa.Table) -> pa.Table:
         """A delta plan's result (the view's columns, then the weight) as a
         weighted table in the view's schema."""
-        schema = pa.schema([*self.schema, pa.field(WEIGHT, pa.int64())])
-        return result.rename_columns(schema.names).cast(schema)
+        return fitted(result, pa.schema([*self.schema, pa.field(WEIGHT, pa.int64())]))
 
     def _delta(self, deltas: Mapping[str, pa.Table]) -> pa.Table:
         """The view's change, from its delta plans, as a weighted table. The
@@ -2703,7 +2742,7 @@ class IncrementalView:
             for n in names:
                 con.drop(n)
         # With retention, the final buckets stay as they are.
-        new = self._kept(new.cast(self.schema))
+        new = self._kept(fitted(new, self.schema))
         change = self._merge(weighted(new, 1), self.store.negated(self._kept(old)))
         if fr is not None:
             return arrow_of(change), arrow_of(new).num_rows, "frames"
@@ -2734,7 +2773,7 @@ class IncrementalView:
             out = _run(self.con, view, self.engine, rows=self.lens_rows)
         finally:
             self.con.drop(name)
-        return out.rename_columns(self.schema.names).cast(self.schema)
+        return fitted(out, self.schema)
 
     def _exact_on(
         self, new_tables: Mapping[str, pa.Table | Native]
@@ -2755,7 +2794,7 @@ class IncrementalView:
         """The view's rows, finished from its whole state per group."""
         # The schema the engine gives the view, from a run on no rows.
         empty = {t: self.con.schema(t).empty_table() for t in self.tables}
-        schema = self._result_on(empty).schema
+        schema = self._stated(self._result_on(empty).schema)
         rows = rows_of(self.store.consolidated(arrow_of(groups))).cast(self._group_schema)
         return self._finished(rows, schema)
 
@@ -2783,7 +2822,7 @@ class IncrementalView:
             out = _run(self.con, spec.finish, self.engine, rows=self.lens_rows)
         finally:
             self.con.drop(state)
-        return out.rename_columns(schema.names).cast(schema)
+        return fitted(out, schema)
 
     def _groups_on(self, new_tables: Mapping[str, pa.Table | Native]) -> State | None:
         """The state per group (`groups`, or the count per key of `semi`)
@@ -2901,7 +2940,7 @@ class IncrementalView:
         finally:
             for t in tables.values():
                 con.drop(t)
-        out = self._kept(out.rename_columns(self.schema.names).cast(self.schema))
+        out = self._kept(fitted(out, self.schema))
         change = self._merge(weighted(out, 1), self.store.negated(self._kept(old)))
         live = _call("not_equal", new.column(_linear.COUNT), pa.scalar(0))
         if spec.exact:
@@ -3017,7 +3056,7 @@ class IncrementalView:
     def _diff(self, result: pa.Table) -> pa.Table:
         """The view's change from its state to `result`, its rows recomputed
         on the new inputs, as a weighted table."""
-        new = self._kept(result.cast(self.schema))
+        new = self._kept(fitted(result, self.schema))
         return arrow_of(self._merge(weighted(new, 1), self._kept(self.store.negated(self.state))))
 
     def _trimmed(self, groups: State, cutoff: Any) -> State:
