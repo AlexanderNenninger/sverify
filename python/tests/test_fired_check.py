@@ -14,7 +14,7 @@ from ibis import _
 import sverify as sv
 from sverify import _fired
 from sverify._fired import fired_check
-from sverify.engines import PLUGIN_API, EnginePlugin, plugins
+from sverify.engines import PLUGIN_API, EnginePlugin, Runner, plugins
 from sverify.errors import UnsupportedError
 from sverify.incremental import Changes
 from sverify.io import DeltaSink, StaticSource
@@ -117,8 +117,12 @@ def test_each_engine_recognises_its_own_fired_checks(engine):
     record = plugins().get(engine)
     if record is None:
         pytest.skip(f"{engine} is not installed")
-    assert record.fired_check is not None
-    assert record.fired_check(RuntimeError("disk full")) is None
+    assert record.runner is not None and record.runner.fired_check is not None
+    assert record.runner.fired_check(RuntimeError("disk full")) is None
+
+
+def _no_run(*args, **kwargs):
+    raise NotImplementedError
 
 
 def test_an_engine_from_outside_has_its_fired_checks_recognised(monkeypatch):
@@ -128,7 +132,8 @@ def test_an_engine_from_outside_has_its_fired_checks_recognised(monkeypatch):
     def check(error):
         return "out of range" if isinstance(error, Fired) else None
 
-    outside = EnginePlugin(engine="outside", fired_check=check, built_for=PLUGIN_API)
+    runner = Runner(run=_no_run, fired_check=check)
+    outside = EnginePlugin(engine="outside", runner=runner, built_for=PLUGIN_API)
     monkeypatch.setattr(_fired, "plugins", lambda: {**plugins(), "outside": outside})
     assert fired_check(Fired()) == "out of range"
     # The core follows `__cause__` for every engine.
@@ -206,11 +211,11 @@ def test_another_engines_error_quoting_a_guard_is_not_snowflakes(monkeypatch):
     """Snowflake recognises its connector's errors only (#4278): any other
     error that quotes a guard's text is a crash, whatever engines are installed."""
     snowflake = plugins().get("snowflake")
-    if snowflake is None or snowflake.fired_check is None:
+    if snowflake is None or snowflake.runner is None or snowflake.runner.fired_check is None:
         pytest.skip("snowflake is not installed")
     quoted = "Numeric value 'sverify: customer123: rest' is not recognized"
-    assert snowflake.fired_check(ValueError(quoted)) is None
+    assert snowflake.runner.fired_check(ValueError(quoted)) is None
     assert fired_check(ValueError(quoted)) is None
-    assert snowflake.fired_check(ProgrammingError(quoted)) == "customer123"
+    assert snowflake.runner.fired_check(ProgrammingError(quoted)) == "customer123"
     # Only the cast's own error is a guard, not one that quotes its text (#4605).
-    assert snowflake.fired_check(ProgrammingError("bad input value 'sverify: x: y'")) is None
+    assert snowflake.runner.fired_check(ProgrammingError("bad input value 'sverify: x: y'")) is None

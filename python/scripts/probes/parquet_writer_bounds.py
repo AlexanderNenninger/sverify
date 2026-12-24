@@ -4,7 +4,7 @@ values it wrote (#3746, ruling 449, S5).
 A sink's files carry each column's minimum and maximum in their footers, and
 every reader that skips files by them, sverify's own `DeltaSource` and
 `IcebergSource` among them, trusts them. This probe has the engine write a
-table of edge values through the path a sink takes (`Runtime.write_files`),
+table of edge values through the path a sink takes (`Store.write_files`),
 reads the footers, reads the values back, and says per column whether the
 footer's bounds bound every non-NULL value, NaN aside (Delta's and Iceberg's
 bounds leave NaN out), in the order the format compares them. It also

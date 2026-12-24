@@ -9,6 +9,6 @@ checker's `Main.lean` imports this module, so a version bump rebuilds nothing el
 
 namespace Substrait
 
-def sverifyVersion : String := "0.12.0.dev0"
+def sverifyVersion : String := "0.13.0.dev0"
 
 end Substrait

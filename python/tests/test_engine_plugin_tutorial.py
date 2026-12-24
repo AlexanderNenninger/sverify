@@ -89,7 +89,7 @@ def test_the_tutorial_shows_the_package_s_files() -> None:
         PACKAGE / "pyproject.toml",
         PACKAGE / "src/sverify_toysql/__init__.py",
         PACKAGE / "src/sverify_toysql/dialect.py",
-        PACKAGE / "src/sverify_toysql/runtime.py",
+        PACKAGE / "src/sverify_toysql/runner.py",
         ROOT / "docs/templates/engine/SubstraitCheckExamples/ToyEngine.lean",
     }
     for path, body in shown:

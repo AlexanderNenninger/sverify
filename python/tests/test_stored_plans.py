@@ -15,6 +15,8 @@ RELEASES = sorted(p.parent.name for p in FORMATS.glob("*/plans.json"))
 
 _DATES = "b6039be76 (#4334, #4335): SQL's DATE ± INTERVAL and date_trunc of a DATE as an operand"
 
+_DASH = "1542bdff0 (#4656): an edge dash of a class escaped"
+
 _LISTS = "673a102b6 (#4382): each element of a list cast narrowed"
 
 #: The plans whose stored form changed since a release, and the change. A pull
@@ -24,7 +26,7 @@ _LISTS = "673a102b6 (#4382): each element of a list cast narrowed"
 CHANGED: dict[str, dict[str, str]] = {
     "0.11.0": {
         "ibis:list_cast_to_narrower": _LISTS,
-        "ibis:regex_class_edge_dash": "1542bdff0 (#4656): an edge dash of a class escaped",
+        "ibis:regex_class_edge_dash": _DASH,
         "ibis:substr": "9da973150 (#4352): no `negative_start` option",
         "sql:list-cast-to-narrower": _LISTS,
         "sql:select year(d + INTERVAL 1 DAY)": _DATES,
@@ -38,7 +40,10 @@ CHANGED: dict[str, dict[str, str]] = {
         "sql:where d IN (e + INTERVAL 1 DAY)": _DATES,
         "sql:where date_trunc('month', d) = DATE '2026-01-01'": _DATES,
         "sql:where date_trunc('month', d) = d": _DATES,
-    }
+    },
+    "0.12.0": {
+        "ibis:regex_class_edge_dash": _DASH,
+    },
 }
 
 

@@ -96,7 +96,7 @@ def test_a_version_the_engine_cannot_tell_yet_is_no_change(monkeypatch) -> None:
     stored = under_duckdb(lambda t: positive(t), engine_version="0.0.1")
     duckdb = _plugins.find("duckdb")
     assert duckdb is not None
-    monkeypatch.setattr(duckdb.runtime, "version", staticmethod(lambda: None))
+    monkeypatch.setitem(vars(duckdb.runner), "version", lambda: None)
     assert _plugins.runtime("duckdb")["engine_version"] is None
     v = view("duckdb", lambda t: positive(t), resume=stored)
     assert v.resumed == "resumed from x@v1"
@@ -181,7 +181,7 @@ def test_a_version_the_engine_cannot_tell_yet_recomputes_a_view_with_an_open_val
     stored = under_duckdb(lambda t: t.filter(t.k > 0), engine_version="0.0.1")
     duckdb = _plugins.find("duckdb")
     assert duckdb is not None
-    monkeypatch.setattr(duckdb.runtime, "version", staticmethod(lambda: None))
+    monkeypatch.setitem(vars(duckdb.runner), "version", lambda: None)
     v = view("duckdb", lambda t: t.filter(t.k > 0), resume=stored)
     assert v.resumed is not None and v.resumed.startswith(
         "computed: the engine may have changed (engine version 0.0.1 → unknown)"

@@ -332,8 +332,6 @@ UNPROMISED = {
     # Their members are outside the promise (`docs/stability.md`).
     "sverify.engines.Native",
     "sverify.engines.Dialect",
-    # Its attributes are described in its docstring; #5006 splits it.
-    "sverify.engines.Runtime",
 }
 
 

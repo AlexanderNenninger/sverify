@@ -51,7 +51,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from typing import Any, NotRequired, TypedDict
 
 import ibis
 import pyarrow as pa
@@ -764,12 +764,14 @@ def breaks_its_kind(message: str, listed: list[str], plan_with_data: str) -> boo
 #: - `tagged`: a written check's (`breaks_its_kind`), which `checked` would not excuse;
 #: - `on the data`: an engine's own error of a kind the report predicts and the
 #:   checker finds on the data;
-#: - `report only`: one the checker does not find. A raise at a place the plan does
-#:   not have (#5151) could hide here, so its queries are kept;
 #: - `guard`: a guard's in Lean, which a broken precondition rules out.
 EXCUSED: list[tuple[str, str, str]] = []
+#: The engine's own errors of a kind the report predicts and the checker does not find
+#: on the data, each with its engine, message and case (`case_json`): a raise at a place the
+#: plan does not have (#5151) could hide here, and only the data tells it from another.
+REPORT_ONLY: list[dict[str, Any]] = []
 #: The comparisons of sums of doubles that held only by a rule of `rows_agree`, with
-#: the cells it let pass, Lean's and the engine's, and the data.
+#: the cells it let pass, Lean's and the engine's, and the case.
 HELD: list[dict[str, Any]] = []
 #: The query of each comparison those rules could apply to (`adds_doubles`).
 ADDED: list[str] = []
@@ -778,11 +780,11 @@ EXCUSED_FILE = "excused.json"
 
 
 def excused_record() -> dict[str, Any]:
-    """`EXCUSED` as the batch's record keeps it, a number for each group and for
-    `report only` its queries, `HELD`, and how many `ADDED`."""
+    """`EXCUSED` as the batch's record keeps it, a number for each group; `REPORT_ONLY`
+    and `HELD`, whose cases `--replay` runs again; and how many `ADDED`."""
     return {
         **{g: sum(e[0] == g for e in EXCUSED) for g in ("tagged", "on the data", "guard")},
-        "report only": sorted({f"{e[1]}: {e[2]}" for e in EXCUSED if e[0] == "report only"}),
+        "report only": REPORT_ONLY,
         "held": HELD,
         "added": len(ADDED),
     }
@@ -833,18 +835,17 @@ def rows_agree(
         return False
     # A bound that is no smaller than the values told nothing apart.
     blind = any(_same(a, 0.0, slack) and _same(b, 0.0, slack) for _, a, b in order)
-    data = {n: [[_encode(v) for v in r] for r in rows] for n, rows in tables.items()}
+    case = case_json((query, tables))
     for rule, held in (("order", order), ("overflow", beyond)):
         if held:
             HELD.append(
                 {
+                    **case,
                     "rule": rule,
                     "engine": engine,
-                    "sql": query.sql,
                     "blind": rule == "order" and blind,
                     "columns": sorted({sums[i] for i, _, _ in held}),
                     "cells": [[_encode(a), _encode(b)] for _, a, b in held],
-                    "tables": data,
                 }
             )
     return True
@@ -972,8 +973,11 @@ def check(
                 elif (kinds := engine_kinds(e)) and reports_runtime_error(s, query.sql, kinds):
                     # The engine's own error, which `verify` reports, or which the
                     # run's check of an inferred precondition stops first.
-                    seen = lean_finds(s.written_with_data(plan), kinds)
-                    EXCUSED.append(("on the data" if seen else "report only", engine, query.sql))
+                    if lean_finds(s.written_with_data(plan), kinds):
+                        EXCUSED.append(("on the data", engine, query.sql))
+                    else:
+                        case = case_json((query, s.tables))
+                        REPORT_ONLY.append({"engine": engine, "error": str(e)[:300], **case})
                     continue
                 found(f"rows:{engine}", f"{engine} raises {e!r} (Lean: {lean!r})")
                 continue
@@ -1078,16 +1082,35 @@ def checker_memory(case: tuple, e: CheckerMemoryError) -> Finding:
     return Finding("checker", query.sql, dict(tables), f"memory cap: {e}", {"plan": plan}, case)
 
 
+class Counts(TypedDict):
+    """What a suite did, for the nightly (`fuzz_nightly.broken`)."""
+
+    cases: int
+    compared: int
+    """Those compared with an oracle."""
+    broken: int
+    """Those the suite itself failed on."""
+    without_rows: NotRequired[list[str]]
+    """The classes of case of which none was compared, for a suite that has classes."""
+
+
+#: What `_findings` did.
+COUNTS: Counts = {"cases": 0, "compared": 0, "broken": 0}
+
+
 def _findings(case: tuple, engines: Sequence[str] = ENGINES) -> list[Finding]:
     """The findings on a case, the written plans run on `engines`."""
     note(case)
+    COUNTS["cases"] += 1
     try:
         found = check_contract(*case) if len(case) == 4 else check(*case, engines=engines)
+        COUNTS["compared"] += 1
     except Refused:
         return []
     except CheckerMemoryError as e:
         return [checker_memory(case, e)]
     except Exception as e:  # noqa: BLE001 - a harness error is a finding; it must not end the run
+        COUNTS["broken"] += 1
         query, tables = case[0], case[1]
         return [Finding("harness", query.sql, dict(tables), f"{type(e).__name__}: {e}", {}, case)]
     return found
@@ -1232,7 +1255,8 @@ def replay(record: Mapping[str, Any], engines: Sequence[str] | None = None) -> l
     """The findings on a recorded case (`to_json`, `case_json`) today: the same
     oracle again means the disagreement reproduces. On `engines`, or those the
     finding was recorded with."""
-    return _findings(case_of(record), tuple(engines or record.get("engines") or ENGINES))
+    own = [record["engine"]] if "engine" in record else record.get("engines")
+    return _findings(case_of(record), tuple(engines or own or ENGINES))
 
 
 def main(argv: Sequence[str] | None = None) -> None:
@@ -1240,10 +1264,12 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--budget", type=float, default=60.0, help="seconds (default 60)")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--json", type=Path, help="also write the findings, with their cases, here")
+    parser.add_argument("--counts", type=Path, help="also write `COUNTS` here")
     parser.add_argument(
         "--replay",
         type=Path,
-        help="check a recorded finding (`--json`) again, on its engines or those of --engine; "
+        help="check a recorded finding (`--json`), or a raise that `excused.json` keeps, again, on "
+        "its engines or those of --engine; "
         "1 if it reproduces",
     )
     parser.add_argument(
@@ -1260,10 +1286,14 @@ def main(argv: Sequence[str] | None = None) -> None:
         ]
         for f in again:
             print(f, end="\n\n")
+        for e in REPORT_ONLY:
+            print(f"{e['engine']} raises, excused since the report predicts it: {e['error']}\n")
         print("reproduces" if again else "does not reproduce")
         raise SystemExit(1 if again else 0)
     engines = tuple(args.engine or ENGINES)
     findings = search(args.budget, args.seed, engines=engines)
+    if args.counts:
+        args.counts.write_text(json.dumps(COUNTS))
     if args.json:
         args.json.write_text(
             json.dumps([to_json(f, args.seed, engines) for f in findings], indent=1)

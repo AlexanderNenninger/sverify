@@ -256,12 +256,12 @@ release. Five of them are in `sverify.engines`:
 
 - the plan layer, the module `sverify.engines.plan`, which takes sverify's
   internal plan;
-- the parts store an engine's runtime builds on, `sverify.engines.parts`;
+- the parts store an engine's own store builds on, `sverify.engines.parts`;
 - `Dialect`'s SQL-writing methods and subclasses of it;
 - the members of `Native`, `Scan` and `EqualityDelete`, while the native
   scans move into the engine packages;
-- the plugin types: `EnginePlugin`, its parts `Profile`, `SQLFrontEnd` and
-  `Runtime`, their `Setting`, `Lifted` and `Finite`, and `PLUGIN_API` and
+- the plugin types: `EnginePlugin`, its parts `Profile`, `SQLFrontEnd`,
+  `Runner` and `Store`, their `Setting`, `Lifted` and `Finite`, and `PLUGIN_API` and
   `PLUGIN_API_OLDEST`; and `plugins`, `installed` and `dialect_tables`, which
   read them. They follow the rule of the engine extension point below.
 
@@ -278,8 +278,9 @@ parts:
 
 - the entry-point group `sverify.engines`, and `EnginePlugin` and its
   parts: `Profile`, `SQLFrontEnd` (the SQL a plugin reads, which
-  `sverify-snowflake` builds on out of tree) and `Runtime`, all imported from
-  `sverify.engines`;
+  `sverify-snowflake` builds on out of tree), `Runner` and `Store`, all imported from
+  `sverify.engines`, with `sverify_duckdb.WeightedSQL`, which implements the
+  operations of a `Store` that group rows;
 - the checker's engine list (`EngineEntry`, `builtinEntries`,
   [engine profiles from outside](engine-profiles.md#engine-profiles-from-outside)).
 
@@ -293,8 +294,8 @@ ruling 428): the entry-point group `sverify.proposers`, `Proposer`,
 A plugin states the `PLUGIN_API` it was built for (`EnginePlugin.built_for`),
 and sverify loads it where that lies between `PLUGIN_API_OLDEST` and
 `PLUGIN_API`; an engine package also pins the sverify version it was built
-for. What `PLUGIN_API` versions, `EnginePlugin`, `Runtime` and their parts,
-gets one minor release of notice: a member that is to go or to change
+for. What `PLUGIN_API` versions, `EnginePlugin`, `Runner`, `Store`, their parts and
+`WeightedSQL`, gets one minor release of notice: a member that is to go or to change
 incompatibly is deprecated in one minor release, and the next one changes it,
 bumps `PLUGIN_API` and raises `PLUGIN_API_OLDEST` past the revisions that
 relied on it. The release that deprecates it supports

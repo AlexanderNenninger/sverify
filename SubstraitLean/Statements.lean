@@ -125,7 +125,8 @@ theorem runs_exact_allowed {E : Engine} {p : Profile} {L : Lowering p} {Fl : L.L
     (hkd : DataKinds R data) (hsm : T.root.SmallAllI E.table.approx data)
     (hex : R.exactRoute E L Fl = true) {out : Relation} (hrun : E.RunsWritten data T.root out) :
     T.root.Allowed data out := by
-  simp only [Request.exactRoute, hC.transform, Engine.exactRouteB, Bool.and_eq_true] at hex
+  simp only [Request.exactRoute, hC.transform, Request.kenv_memo, Engine.exactRouteB,
+    Bool.and_eq_true] at hex
   obtain ⟨⟨hb, htr⟩, -⟩ := hex
   have hK : R.kenv.Sound data :=
     R.kenv_eq ▸ KnowledgeEnv.ofSpec_sound hD.schemas hD.pre hD.keys hD.ranges hD.minRows

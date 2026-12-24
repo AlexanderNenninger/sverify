@@ -286,6 +286,11 @@ def lazy_plan(lf: pl.LazyFrame) -> Lazy:
 class PolarsStore(PartsRows, WeightedSQL, PartsStore):
     """A view's state as parts of Parquet files that Polars writes."""
 
+    @classmethod
+    def limits(cls, budget: str) -> str | None:
+        # Polars has no memory cap sverify can set (#783).
+        return "the memory limit bounds DuckDB and Spark's driver; it does not reach Polars"
+
     def footer_bounds(self, t: pa.DataType) -> bool:
         # `polars-parquet-writer`: every probed type; NaN is left out of a
         # double's bounds, and -0.0 sits below 0.0 in them.

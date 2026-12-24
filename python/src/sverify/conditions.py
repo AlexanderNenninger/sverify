@@ -36,7 +36,7 @@ from sverify.observation import Lenses
 if TYPE_CHECKING:
     import pyarrow as pa
 
-    from sverify._plugins import Runtime
+    from sverify._plugins import Store
     from sverify.report import Condition, Needed, UnprovedReason
 
 
@@ -108,11 +108,11 @@ class TableCondition:
         raise NotImplementedError
 
     def _check_batch(
-        self, t: str, inserts: pa.Table, new: pa.Table | Any, *, runtime: Runtime
+        self, t: str, inserts: pa.Table, new: pa.Table | Any, *, store: Store
     ) -> Discharged | None:
         """Check it on a batch of source `t` that inserts `inserts`, against
         the `new` table, raising `PreconditionError`; None if the batch is
-        checked elsewhere. `runtime` is the pipeline's, which reads `new`
+        checked elsewhere. `store` is the pipeline's, which reads `new`
         where its engine holds it (ruling 403, amendment E)."""
         return None
 
@@ -172,14 +172,14 @@ class Unique(TableCondition):
         return Postcondition(self._label, ok, value, cex)
 
     def _check_batch(
-        self, t: str, inserts: pa.Table, new: pa.Table | Any, *, runtime: Runtime
+        self, t: str, inserts: pa.Table, new: pa.Table | Any, *, store: Store
     ) -> Discharged | None:
-        if inserts.num_rows and (clash := runtime.duplicate_keys(new, self.cols, inserts)):
+        if inserts.num_rows and (clash := store.duplicate_keys(new, self.cols, inserts)):
             raise PreconditionError(
                 f"{clash} inserted key(s) of {t} violate {self._label}{ROWS_ASIDE}",
                 source=t,
                 condition=self,
-                rows=_duplicate_rows(inserts, new, self.cols, runtime=runtime),
+                rows=_duplicate_rows(inserts, new, self.cols, store=store),
             )
         return Discharged(t, self._label, ON_DATA)
 
@@ -711,9 +711,9 @@ class MaxRows(TableCondition):
         return Postcondition(self._label, n is not None and n <= self.n, value)
 
     def _check_batch(
-        self, t: str, inserts: pa.Table, new: pa.Table | Any, *, runtime: Runtime
+        self, t: str, inserts: pa.Table, new: pa.Table | Any, *, store: Store
     ) -> Discharged | None:
-        if (n := runtime.row_count(new)) > self.n:
+        if (n := store.row_count(new)) > self.n:
             raise PreconditionError(
                 f"{n - self.n} row(s) of {t} violate {self._label}{ROWS_HELD}",
                 source=t,
@@ -1859,12 +1859,12 @@ def _duplicate_rows(
     cols: Sequence[str],
     limit: int = ROWS_SHOWN,
     *,
-    runtime: Runtime,
+    store: Store,
 ) -> pa.Table | None:
     """Up to `limit` inserted rows whose key `cols` occurs more than once in
     the `new` table (None if they cannot be fetched)."""
     try:
-        return runtime.duplicate_key_rows(new, cols, inserts, limit)
+        return store.duplicate_key_rows(new, cols, inserts, limit)
     except Exception:
         return None
 

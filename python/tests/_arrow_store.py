@@ -10,12 +10,12 @@ import pyarrow as pa
 
 from sverify._store import State
 from sverify._weighted import arrow_of
-from sverify.engines import Runtime
+from sverify.engines import Store
 from sverify_duckdb.weighted import WeightedSQL, consolidated
 
 
-class ArrowStore(WeightedSQL, Runtime[Any]):
-    """A `Runtime` whose state is an Arrow table in the Python process."""
+class ArrowStore(WeightedSQL, Store[Any]):
+    """A `Store` whose state is an Arrow table in the Python process."""
 
     def merge(
         self, plan: str, schema: pa.Schema, a: State, b: State, *, keep: bool

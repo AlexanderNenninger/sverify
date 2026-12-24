@@ -75,8 +75,6 @@ from dataclasses import dataclass
 from typing import ClassVar, Literal
 
 from sverify.sql.core import (
-    BITWISE,
-    FMATH,
     Dec,
     Dialect,
     GuardIssue,
@@ -131,17 +129,6 @@ class SnowflakeDialect(Dialect):
         "starts_with": "STARTSWITH({0}, {1})",
         "ends_with": "ENDSWITH({0}, {1})",
         "levenshtein": "EDITDISTANCE({0}, {1})",
-    }
-    # Its elementary functions of doubles are not documented to be C's libm, which
-    # the Lean model uses, and its bit shifts are not 64-bit.
-    refusals: ClassVar[Mapping[str, str]] = {
-        **{
-            f: f"Snowflake's {f.upper()} is not documented to be C's libm, "
-            "which the Lean model uses"
-            for f in FMATH
-        },
-        "atan2": "Snowflake's ATAN2 is not documented to be C's libm",
-        **{f: f"Snowflake's bit shifts are not 64-bit ({f})" for f in BITWISE if "shift" in f},
     }
     # Snowflake tables have no row order, so ties and the rows of a `LIMIT` are open.
     rows = "multiset"

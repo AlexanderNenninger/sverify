@@ -211,8 +211,9 @@ engine and with no engine's name. `ContractCheck.polars_runs_exact_allowed` read
 def ContractCheck.Request.exactRoute (R : ContractCheck.Request) (E : Engine) {p : Profile}
     (L : Lowering p) (Fl : L.LeanFlags) : Bool :=
   match R.transform with
-  | some T => E.exactRouteB L Fl R.cat R.kenv.cols R.kenv.facts (R.kenv.windows R.cat) R.kenv.keys
-      R.tableKinds T.root
+  | some T =>
+    let K := ContractCheck.Request.memoKnowledge R.knowsTable R.know
+    E.exactRouteB L Fl R.cat K.cols K.facts (K.windows R.cat) K.keys R.tableKinds T.root
   | none => false
 
 /-- Why the plan gets no native run on `E`, in the census's words: none exactly where

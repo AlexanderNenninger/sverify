@@ -27,10 +27,11 @@ def test_the_package_registers_snowflake() -> None:
 
     plugin = plugins()["snowflake"]
     assert plugin is sverify_snowflake.PROFILE
-    assert plugin.profile is not None and plugin.runtime is sverify_snowflake.SnowflakeRuntime
+    assert plugin.profile is not None and plugin.runner is sverify_snowflake.RUNNER
+    assert plugin.store is None  # it keeps no pipeline state
     assert plugin.dialect is not None and plugin.dialect() is SNOWFLAKE
     assert plugin.guards == (RANGE_GUARD,)
-    assert plugin.fired_check is not None
+    assert plugin.runner.fired_check is not None
 
 
 def test_the_substring_bound_is_the_plan_readers() -> None:
@@ -185,13 +186,13 @@ class _Connection:
 
 
 def test_the_version_is_read_on_the_connection_a_run_uses(monkeypatch) -> None:
-    """`Runtime.run_version` (#4276): on a caller's connection each time; on
+    """`Runner.run_version` (#4276): on a caller's connection each time; on
     this package's, opened for the run and read once."""
     import sverify_snowflake
     from sverify import routes
     from sverify_snowflake import engine
 
-    read = sverify_snowflake.SnowflakeRuntime.run_version
+    read = sverify_snowflake.RUNNER.run_version
     assert read is not None
     caller = _Connection("1.0.0")
     assert read(caller) == "1.0.0" and read(caller) == "1.0.0"

@@ -325,11 +325,6 @@ class SparkDialect(Dialect):
         "ends_with": "endswith({0}, {1})",
         "sha256": "sha2({0}, 256)",
     }
-    # Spark adds 0.0 to ATAN2's arguments, so -0.0 is 0.0 and atan2(-0.0, -1) is π,
-    # where the reference gives -π (spark-zero-sign).
-    refusals: ClassVar[Mapping[str, str]] = {
-        "atan2": "Spark's ATAN2 adds 0.0 to its arguments, so -0.0 is 0.0 (zero_sign)",
-    }
     # Decimals (#27), as the module's docstring says.
     decimals: bool = True
     # Strings by code point, `false < true` (spark-string-order).
@@ -1083,7 +1078,7 @@ def _sorted(v: str, order: Sequence[str], keep: str | None = None) -> str:
 __all__ = ["SPARK", "SPARK_CONF"]
 
 
-#: Spark's error for `raise_`'s guard (`EnginePlugin.fired_check`): the guard
+#: Spark's error for `raise_`'s guard (`Runner.fired_check`): the guard
 #: writes `sverify: <message>: <value>` and Spark puts its error class before
 #: it. Anchored at the start of the error's text, as DuckDB's is: another
 #: error may quote the SQL that holds the guard's literal. The value is data,

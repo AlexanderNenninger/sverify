@@ -88,7 +88,7 @@ _W = ibis.table(
 def test_a_route_refuses_what_its_runner_cannot_translate(expr) -> None:
     """#4359, U41, U42, U44: Polars's route admitted these by their function
     names, and the run then refused them. The route asks the runner's own
-    check (`Runtime.refuse_plan`, a translation that runs nothing)."""
+    check (`Runner.refuse_plan`, a translation that runs nothing)."""
     pytest.importorskip("sverify_polars")
     route = sv.verify(expr, on_inferred="ignore").route("polars")
     assert route.refused, route.why

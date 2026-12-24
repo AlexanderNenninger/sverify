@@ -27,8 +27,8 @@
    "line": 18,
    "query": "180f51d267251475",
    "cls": "refused",
-   "construct": "CAST",
-   "issue": 3499
+   "construct": "TIMESTAMPTZ",
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 26,

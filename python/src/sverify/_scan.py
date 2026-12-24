@@ -321,10 +321,10 @@ class Scan(Native):
     def to_arrow(self) -> pa.Table:
         """The rows as an Arrow table in the scan's schema: the reader of the portable semantics,
         what an engine's scan of this descriptor must equal, as the default
-        engine's runtime reads it (`Runtime.read`)."""
-        from sverify._store import default_runtime
+        engine's store reads it (`Store.read`)."""
+        from sverify._store import default_store
 
-        return default_runtime().read(self)
+        return default_store().read(self)
 
 
 @dataclass(frozen=True)

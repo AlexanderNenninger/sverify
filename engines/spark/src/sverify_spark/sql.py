@@ -275,9 +275,21 @@ def _ansi_cast(tree: Any) -> Any:
     """Read Spark's `CAST` as ANSI's: SQLGlot's Spark dialect parses it as
     `TryCast` (Spark's legacy reading), where under `SPARK_CONF`'s ANSI mode it
     raises (spark-cast-double-to-int). A written `TRY_CAST` (`safe`) stays a
-    `TryCast`, which the lift does not read."""
-    for node in list(tree.find_all(sge.TryCast)):
-        if not node.args.get("safe"):
+    `TryCast`, which the lift does not read. A plain `TIMESTAMP` as the target, in a
+    `CAST` or as a function, is refused: `spark.sql.timestampType` says which of
+    two types it is (spark-temporal-literals). The literal `TIMESTAMP '…'`, a
+    `Cast` to SQLGlot, stays."""
+    for node in list(tree.find_all(sge.Cast)):
+        cast = isinstance(node, sge.TryCast)
+        if node.to.is_type(sge.DType.TIMESTAMPTZ if cast else sge.DType.TIMESTAMP):
+            raise SqlUnsupported(
+                f"{node.sql(dialect='spark')}: TIMESTAMP is TIMESTAMP_LTZ or TIMESTAMP_NTZ by "
+                "the setting spark.sql.timestampType",
+                hint="write CAST(… AS TIMESTAMP_NTZ) for a time without a zone, or "
+                "CAST(… AS TIMESTAMP_LTZ) for an instant",
+                construct="CAST",
+            )
+        if cast and not node.args.get("safe"):
             node.replace(sge.Cast(**node.args))
     return tree
 
@@ -320,6 +332,14 @@ def _check_windows(tree: Any) -> Any:
     G2). Read the ranking functions
     Spark types INT under a `CAST` to INT (ruling 481 amendment F): the cast
     raises where Spark's counter does, past 2^31 - 1 rows."""
+    for w in tree.find_all(sge.Window):
+        order = w.find_ancestor(sge.Order, sge.Select)
+        if isinstance(order, sge.Order) and isinstance(order.parent, sge.Query):
+            raise _rejects(
+                f"{w.sql(dialect='spark')} is a window function in an ORDER BY",
+                "give it an alias in the SELECT and order by the alias",
+                construct="ORDER BY",
+            )
     ints: dict[int, sge.Window] = {}
     for select in tree.find_all(sge.Select):
         named = {d.this.name: d for d in select.args.get("windows") or []}
@@ -332,7 +352,7 @@ def _check_windows(tree: Any) -> Any:
         order = select.args.get("order")
         if wins and select.args.get("group") and order is not None:
             for agg in order.find_all(sge.AggFunc):
-                if isinstance(agg.find_ancestor(sge.Window, sge.Select), sge.Select):
+                if agg.find_ancestor(sge.Select) is select:
                     raise _rejects(
                         f"{agg.sql(dialect='spark')} in the ORDER BY of a GROUP BY query with a "
                         "window function",
@@ -940,9 +960,10 @@ DOUBLES = frozenset(
 )
 
 #: The constructs that read a `DATE`, a `TIMESTAMP` or a `TIMESTAMP_NTZ` and
-#: give it back or compare two of one type (spark-temporal-order): a column, the
-#: comparisons, the keys, `min`, `max` and `count`, and the choices. Literals,
-#: casts and arithmetic wait for #3499's slices.
+#: give it back or compare it (spark-temporal-order): a column, the
+#: comparisons, the keys, `min`, `max` and `count`, and the choices. `values` has
+#: the casts and the constants (spark-temporal-literals); arithmetic, scalar
+#: subqueries and the clock wait for #3499's slices.
 TEMPORAL = frozenset(
     {
         *("Column", "Paren", "Alias", "Is", "Not"),
@@ -1068,6 +1089,13 @@ def _decimal_values(construct: str, operands: Sequence[Any], result: Any) -> boo
     return construct in DECIMALS
 
 
+def _zoned(t: Any) -> bool | None:
+    """Whether the timestamp `t` has a time zone; False for a date, None for others."""
+    if t.is_timestamp():
+        return t.timezone is not None
+    return False if t.is_date() else None
+
+
 def values(construct: str, operands: Sequence[Any], result: Any) -> bool:
     """The signatures the lift reads Spark's SQL at: values of plain types
     (`_plain`), doubles in the constructs of `DOUBLES` only, and dates and
@@ -1094,6 +1122,14 @@ def values(construct: str, operands: Sequence[Any], result: Any) -> bool:
             t.is_integer() or t.is_string() or t.is_null() for t in operands
         ):
             return True
+        if result.is_date() or result.is_timestamp():
+            # Between dates and timestamps without a zone, and a constant's text
+            # (`_cast`); one with a zone only from its own type or such a text.
+            return all(
+                t.is_null() or t.is_string() or _zoned(t) == _zoned(result)
+                for t in operands
+                if not (t.is_date() and not _zoned(result))
+            )
         if result.is_float64():
             # The generated table's `CAST(BIGINT AS DOUBLE)` (spark-bigint-to-double)
             return all(t.is_int64() for t in operands)
@@ -1107,8 +1143,11 @@ def values(construct: str, operands: Sequence[Any], result: Any) -> bool:
     if any(t.is_float64() for t in types):
         return construct in DOUBLES
     if any(t.is_date() or t.is_timestamp() for t in types):
-        # Spark converts a string beside one, which waits for a fact.
-        return construct in TEMPORAL and not any(t.is_string() for t in types)
+        # A string beside one is a constant that `_temporal_literals` read as one
+        # (spark-temporal-literals); no other construct converts it here.
+        return construct in TEMPORAL and (
+            construct in COMPARISONS or not any(t.is_string() for t in types)
+        )
     return _plain(result)
 
 
@@ -1251,6 +1290,57 @@ def _division(lf: Any, node: sge.Div, sub: Any, scope: Any) -> E:
 _SPARK_INTEGER = re.compile(r"[ \t\n]*([+-]?[0-9]+)[ \t\n]*")
 
 
+#: A timestamp's text that says its instant, by an offset.
+_OFFSET = re.compile(
+    r"\s*\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?P<second>:\d{2}(?:\.\d+)?)?"
+    r"(?:Z|[+-](?P<h>\d{2})(?::?(?P<m>\d{2}))?(?::?(?P<s>\d{2}))?)\s*",
+    re.ASCII,
+)
+
+
+def _check_offsets(tree: Any) -> Any:
+    """Refuse a timestamp's text whose offset Spark rejects and the shared reader
+    takes: after a time without seconds, past 18 hours, or with 60 minutes
+    (spark-temporal-literals)."""
+    beside = (*_EQUALITY, *_ORDER, sge.NullSafeEQ, sge.NullSafeNEQ, sge.Between, sge.In, sge.Cast)
+    for node in tree.find_all(sge.Literal):
+        if not node.is_string or not isinstance(node.parent, beside):
+            continue
+        if (m := _OFFSET.fullmatch(node.this)) is None:
+            continue
+        h, mi, sec = (int(m[g] or 0) for g in ("h", "m", "s"))
+        if m["second"] is None or max(mi, sec) > 59 or (h, mi, sec) > (18, 0, 0):
+            raise SqlUnsupported(
+                f"the text '{node.this}' of a timestamp, which Spark rejects",
+                hint="write the seconds, and an offset of at most 18:00: "
+                "'2024-01-01 12:00:00+02:00'",
+                construct="TIMESTAMPTZ",
+            )
+    return tree
+
+
+def _check_temporal_text(a: E, target: sge.DataType, shown: str) -> None:
+    """Refuse a string column as a date or a timestamp, which Spark parses in more
+    spellings than the model, and a `TIMESTAMP` constant without an offset, which
+    is an instant of the session's time zone (spark-temporal-literals). Other
+    constants are read where they are written in full (`read_temporal`)."""
+    if not a.constant:
+        raise SqlUnsupported(
+            f"{shown} parses a string column as Spark does ('2024-2-9' and '2024' are dates "
+            "there), which the lift does not state",
+            hint="cast a string constant, or declare the column as a date",
+            issue=ISSUE,
+            construct="CAST",
+        )
+    zoned = target.is_type(sge.DType.TIMESTAMPTZ, sge.DType.TIMESTAMPLTZ)
+    if zoned and a.value is not None and not _OFFSET.fullmatch(a.value):
+        raise SqlUnsupported(
+            f"{shown} is an instant of the session's time zone, which the text does not say",
+            hint=f"write TIMESTAMP_NTZ '{a.value}' for a time without a zone, or add an offset",
+            construct="TIMESTAMPTZ",
+        )
+
+
 def _cast(lf: Any, node: sge.Cast, sub: Any, scope: Any) -> E:
     """`CAST` of a string to an integer, which Spark parses as its own
     (spark-cast-string), where the shared rule reads DuckDB's parsing
@@ -1260,10 +1350,12 @@ def _cast(lf: Any, node: sge.Cast, sub: Any, scope: Any) -> E:
     sub = read_once(sub)
     a = sub(node.this)
     target = node.to
+    shown = node.sql("spark")
+    if a.type.is_string() and target.is_type(*sge.DataType.TEMPORAL_TYPES):
+        _check_temporal_text(a, target, shown)
     if not (a.type.is_string() and target.is_type(*sge.DataType.INTEGER_TYPES)):
         return SHARED[sge.Cast](lf, node, sub, scope)
     t = lf.surface.types.to_ibis(target).copy(nullable=True)
-    shown = node.sql("spark")
     if not a.constant:
         raise SqlUnsupported(
             f"{shown} parses a string column as Spark does, which differs from the "
@@ -1288,6 +1380,36 @@ def _cast(lf: Any, node: sge.Cast, sub: Any, scope: Any) -> E:
     return E(literal(n, t), t, n)
 
 
+def _between(lf: Any, node: sge.Between, sub: Any, scope: Any) -> E:
+    """`x BETWEEN lo AND hi`, which Spark compares pair by pair, each at its own type
+    (spark-temporal-literals), where the shared rule brings the three to one. They
+    differ for a string constant `x` between bounds of two types: beside a DATE its
+    time is cut off, beside a string it is compared as text. Refused."""
+    sub = read_once(sub)
+    x = sub(node.this)
+    if x.constant and x.type.is_string():
+        saved, lf.shared = lf.shared, None  # as the shared rule reads the upper bound
+        try:
+            bounds = [sub(node.args[k]).type for k in ("low", "high")]
+        finally:
+            lf.shared = saved
+        low, high = bounds
+        if not (low.is_null() or high.is_null()) and _kind(low) != _kind(high):
+            raise SqlUnsupported(
+                f"{node.sql(dialect='spark')}: Spark compares the text with a {low} and a "
+                f"{high}, each in its own way",
+                hint="write the text as DATE '…' or TIMESTAMP_NTZ '…'",
+                issue=ISSUE,
+                construct="BETWEEN",
+            )
+    return SHARED[sge.Between](lf, node, sub, scope)
+
+
+def _kind(t: Any) -> tuple[bool, bool | None]:
+    """A type by how a string beside it is read: a date, a timestamp by its zone, or neither."""
+    return t.is_date(), _zoned(t)
+
+
 #: The Spark hand rules, read in place of the shared rules.
 TRANSLATIONS: Mapping[type, Any] = {
     sge.Literal: _literal,
@@ -1298,6 +1420,7 @@ TRANSLATIONS: Mapping[type, Any] = {
     **dict.fromkeys((*(getattr(sge, n) for n in ELEMENTARY), sge.Pow), generated_elementary),
     # Integers from strings (#3260)
     sge.Cast: _cast,
+    sge.Between: _between,
 }
 
 
@@ -1334,6 +1457,8 @@ def coerces(source: Any, target: Any) -> bool:
     (spark-bigint-to-double); and a decimal or an integer to a decimal that
     holds it (`_wider`)."""
     widens = source.is_int32() and target.is_int64()
+    # A date beside a timestamp without a zone is its midnight (spark-temporal-literals).
+    widens = widens or (source.is_date() and _zoned(target) is False and target.is_timestamp())
     return widens or (source.is_integer() and target.is_float64()) or _wider(source, target)
 
 
@@ -1393,6 +1518,7 @@ def spark_sql() -> Surface:
             _lazy_coalesce,
             _check_subqueries,
             _check_spark_rejects,
+            _check_offsets,
         ),
         checks=(
             _check_unary_plus,

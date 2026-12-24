@@ -15,6 +15,7 @@ import ibis
 import pytest
 from hypothesis import HealthCheck, given, settings
 
+from sverify import routes, verify
 from sverify_dev import fuzz
 from sverify_dev.checked import tag_of
 from sverify_dev.fuzz import Finding, Query, Refused, check, check_contract, same_rows
@@ -403,7 +404,9 @@ def test_a_raise_the_data_or_the_report_does_not_explain_stays_a_finding():
         ("i = (- i)", 1, ["rows:spark"]),
     ],
 )
-def test_an_engines_own_raise_is_a_finding_where_verify_predicts_none(monkeypatch, where, i, found):
+def test_an_engines_own_raise_is_a_finding_where_verify_predicts_none(
+    monkeypatch, tmp_path, capsys, where, i, found
+):
     class SparkError(ArithmeticError):
         def getCondition(self) -> str:  # noqa: N802 - PySpark's name
             return condition
@@ -412,9 +415,8 @@ def test_an_engines_own_raise_is_a_finding_where_verify_predicts_none(monkeypatc
         raise SparkError("long overflow")
 
     condition = "ARITHMETIC_OVERFLOW"
-    monkeypatch.setattr(fuzz, "EXCUSED", [])
-    monkeypatch.setattr(fuzz, "HELD", [])
-    monkeypatch.setattr(fuzz, "ADDED", [])
+    for kept_here in ("EXCUSED", "REPORT_ONLY", "HELD", "ADDED"):
+        monkeypatch.setattr(fuzz, kept_here, [])
     monkeypatch.setattr(fuzz, "_run_plan", overflow)
     joined = "SELECT t.i, u.k FROM t JOIN u ON t.i = u.k"
     sql = f"SELECT COUNT(i) AS c0 FROM ({joined}) AS q WHERE {where}"
@@ -426,18 +428,39 @@ def test_an_engines_own_raise_is_a_finding_where_verify_predicts_none(monkeypatc
 
     assert oracles() == found
     # No row of the plan overflows, so the checker finds none: the query is kept.
-    kept = [] if found else [f"spark: {q.sql}"]
-    assert fuzz.excused_record() == {
-        "tagged": 0,
-        "on the data": 0,
-        "guard": 0,
-        "report only": kept,
-        "held": [],
-        "added": 0,
-    }
+    record = json.loads(json.dumps(fuzz.excused_record()))
+    kept = record.pop("report only")
+    assert record == {"tagged": 0, "on the data": 0, "guard": 0, "held": [], "added": 0}
+    assert [k["engine"] for k in kept] == ([] if found else ["spark"])
+    for k in kept:  # with its data, so that it can run again
+        query, data = fuzz.case_of(k)
+        assert query == q and data["t"] == tables["t"] and data["u"] == tables["u"]
+        (tmp_path / "case.json").write_text(json.dumps(k))
+        with pytest.raises(SystemExit) as again:  # on Spark, the engine it was kept for
+            fuzz.main(["--replay", str(tmp_path / "case.json")])
+        assert again.value.code == 0
+        assert "spark raises, excused" in (said := capsys.readouterr().out)
+        assert "long overflow" in said
     # An error class that the table does not hold explains nothing.
     condition = "INTERNAL_ERROR"
     assert oracles() == ["rows:spark"]
+
+
+@pytest.mark.parametrize("engine", fuzz.ENGINES)
+def test_a_plan_of_the_fuzz_has_no_check_that_a_route_keeps(monkeypatch, engine):
+    """Ruling 236's amendment H explains a raise of a check that a route keeps though the plan is
+    proved (`Route.kept_checks`): of an operation's overflow to infinity. The fuzz runs plans as
+    `Report.run` does under DuckDB's semantics, `finite="aggregates"`, which writes no such check,
+    so it has no such rule. Under the portable semantics the check is there, and it needs one."""
+    kept = "SELECT AVG(CASE WHEN d BETWEEN 0 AND 1e290 THEN d ELSE 0.0 END) * 1e18 AS c0 FROM t"
+    route = routes.choose(verify(kept, tables=fuzz.SCHEMAS, counterexamples=0), "duckdb")
+    assert route.kept_checks == ("overflow to infinity (multiply)",)
+    q = Query("SELECT d * 1e18 AS c0 FROM t", {"c0": fuzz.DOUBLE})
+    tables = {"t": [(None, None, 1e300, None, None, None)], "u": []}
+    assert check(q, tables, ("rows", "engines"), engines=(engine,)) == []
+    monkeypatch.setattr(fuzz, "_finite", lambda _portable: True)
+    [found] = check(q, tables, ("rows", "engines"), engines=(engine,))
+    assert found.oracle == f"rows:{engine}" and "infinity" in found.detail
 
 
 def test_an_error_class_outside_the_table_is_a_finding(monkeypatch):
@@ -454,6 +477,7 @@ def test_an_error_class_outside_the_table_is_a_finding(monkeypatch):
     need = SimpleNamespace(table="t", sql="i < 0", issue=None)
     monkeypatch.setattr(fuzz, "report_of", lambda _sql: SimpleNamespace(errors=[], needs=[need]))
     monkeypatch.setattr(fuzz, "EXCUSED", [])
+    monkeypatch.setattr(fuzz, "REPORT_ONLY", [])
     monkeypatch.setattr(fuzz, "_run_plan", fails)
     q = Query("SELECT i AS c0 FROM t", {"c0": fuzz.INT})
     tables = {"t": [(1, None, None, None, None, None)]}
