@@ -20,7 +20,10 @@ open Lean (Json toJson)
 /-- An engine's lowering and what is proved of it. All of it is taken as written: nothing ties the
 lowering, `guardFree` or `marks` to the entry's `Engine`, and an engine package answers for them as it
 does for its translation (`docs/trusted-base.md`, plugins). What is checked is that each name is a
-theorem's, and that `decision` proves its claim of this lowering (`#check_engine_profiles`). -/
+theorem's, and that `decision` proves its claim of this lowering (`#check_engine_profiles`). Nothing
+ties `decision` to `Engine.lower` either: an engine that selects a kind must lower the plan the kind
+rewrites (`ExactKind.rewrite`), not the plan as written, or the checker calls a plan exact that the
+engine never runs. -/
 structure LoweredEntry where
   profile : ∀ [Boxes.Ambient], Profile
   lowering : ∀ [Boxes.Ambient], Lowering profile
