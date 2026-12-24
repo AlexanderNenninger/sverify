@@ -944,7 +944,7 @@ def open_members(engine: str, report: Report) -> str | None:
     if not at:
         at = [f"the {t.op} at relation {t.relation}" for t in places] or ["a place of the plan"]
     way = 'state sv.equivalent(zeros="canon") in ensures, which reads them as one'
-    # A key, a product or a pick beside a LIMIT stays open whatever stands above it.
+    # A key, a product, and a MIN or MAX beside a LIMIT stay open whatever stands above them.
     if all(p["tie_down"] for p in found):
         way += f", or fix the member in an outer query: {TIE_DOWN}, with c the column"
     return (

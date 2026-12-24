@@ -1030,9 +1030,10 @@ def enginesJson (es : List EngineProfile) (P : Epsilon.Parsed) (rowsExact : Json
         let picks := rep.tiePlaces.any fun (_, _, kind, _) => kind == "class" || kind == "zero"
         let members := openMembers (!picks) st
           (ds.map fun d => (d, E.rerunAt? d.group d.option))
-        let members := members.map fun p => p.setObjVal! "tie_down" (toJson (tiedPicks.get &&
-          !tied.any fun d => (p.getObjValAs? String "group").toOption == some d.group &&
-            (p.getObjValAs? String "option").toOption == some d.option))
+        let members := members.map fun p => p.setObjVal! "tie_down" (toJson <|
+          if (p.getObjValAs? String "code").toOption == some "class_picks" then tiedPicks.get
+          else !tied.any fun d => (p.getObjValAs? String "group").toOption == some d.group &&
+            (p.getObjValAs? String "option").toOption == some d.option)
         v.setObjVal! "realized" realized |>.setObjVal! "floats_added" (Json.arr added.toArray)
           |>.setObjVal! "open_members" (Json.arr members.toArray)
       | none => v
