@@ -1,7 +1,7 @@
 ### Some stored tables are computed again
 
-Three fixes change the result of a query that 0.12.0 may have stored wrongly. The first
-refresh with this release computes such a node again, and `started` in the refresh's
+This release corrects the result of some queries that 0.12.0 may have stored wrongly. The
+first refresh with it computes such a node again, and `started` in the refresh's
 report says `sverify changed what this plan computes`, with the issue. Every other
 node resumes as before. These queries are touched, on every engine, also where the
 engine computed them right:
