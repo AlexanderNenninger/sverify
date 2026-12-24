@@ -593,6 +593,20 @@ class Source(Pipeable, ABC):
         entry = st.log.at(version)
         return UNRECORDED if entry is None else entry.cursor
 
+    def _restored_as(self, cursor: Any) -> int | None:
+        """The version this process restored the source at, if a sink's record
+        with `cursor` (its JSON form) names that very state: the source was
+        restored with this cursor, so a source object of the node's own would
+        have been given the same table. The record's number doesn't matter
+        (#5384, ruling 534). None for another cursor, or once the log has
+        dropped the state."""
+        st = self._state
+        if st is None or st.start is UNRECORDED or cursor is UNRECORDED:
+            return None
+        if st.log.floor > st.oldest or cursor_json(st.start) != cursor:
+            return None
+        return st.oldest
+
     def _stands_at(self, version: int, cursor: Any, digest: str | None) -> bool:
         """Whether a sink's record is this source's state at `version`, for a
         source this process restored: whether it had the `cursor` recorded (its
@@ -600,6 +614,8 @@ class Source(Pipeable, ABC):
         with the `digest`. The number alone says nothing: two processes, or two
         nodes of one job refreshed apart, number their reads independently
         (#4315, #5368). A record without either is no state of it."""
+        if self._restored_as(cursor) is not None:
+            return True
         st = self._state
         if st is None or not st.restored or not max(st.log.floor, st.oldest) <= version:
             return False
@@ -666,6 +682,12 @@ class Source(Pipeable, ABC):
         if st is not None and not st.fresh:
             if not self._stands_at(version, cursor, digest):
                 self._above(version, keeps=st.restored)
+            elif version >= st.version:
+                # The record's number may be the higher one. A later write of
+                # its node must be above it; the read it names may be at it.
+                read = {repr(cursor_json(c)) for c in (st.named, st.cursor)}
+                latest = version == st.version if cursor is UNRECORDED else repr(cursor) in read
+                self._above(version - 1 if latest else version, keeps=True)
             return
         highest = version >= self._base
         self._base = max(self._base, version)

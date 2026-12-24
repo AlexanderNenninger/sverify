@@ -1,0 +1,3 @@
+### Nodes refreshed one by one resume from one read under two version numbers
+
+If the nodes of a job over one `from_query` or `from_files` source were refreshed separately, two sinks could end with the same rows and the same recorded cursor under two version numbers. After a restart, the node with the lower number was computed again, or stopped at every start if it had final time buckets. It now resumes where its record names the read that the source was restored with ([#5384](https://github.com/AlexanderNenninger/sverify/issues/5384)). A node whose record is of another read is still computed again, so a source object for each node stays the safe choice for nodes that you refresh separately.

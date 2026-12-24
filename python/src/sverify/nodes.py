@@ -901,6 +901,22 @@ def _set_aside(
     return _set_apart(sink, leaves, record)
 
 
+def _renumbered(sink: Sink, leaves: Sequence[Node], stored: Stored) -> Stored:
+    """`stored` under the numbers its sources have now: two nodes of one job,
+    refreshed apart, can record one read of a source under two versions
+    (#5384, ruling 534)."""
+    if (record := sink.contract()) is None:
+        return stored
+    numbers = dict(stored.sources)
+    for leaf in leaves:
+        restored = getattr(getattr(leaf, "source", None), "_restored_as", None)
+        if restored is None or leaf.name not in numbers:
+            continue
+        if (n := restored(record.cursors.get(leaf.name, UNRECORDED))) is not None:
+            numbers[leaf.name] = n
+    return replace(stored, sources=numbers)
+
+
 def _set_apart(sink: Sink, leaves: Sequence[Node], record: Stored | Contract) -> str | None:
     """`_set_aside` for a reason that is sverify's own numbering of reads, and
     no change by the user (ruling 535, R3)."""
@@ -1396,7 +1412,7 @@ class _Stage:
         found = sink._stored() if sink is not None else None
         if found is not None and sink is not None:
             found = replace(found, keeps_retired=sink.keeps_retired)
-        stored = found
+        stored = None if found is None or sink is None else _renumbered(sink, leaves, found)
         why: str | None = None
         apart = same = False
         unread: Contract | None = None
@@ -1431,7 +1447,7 @@ class _Stage:
                 if sink is not None:
                     _expired_on_load(stage.view, sink, stored)
                     _check_forgotten(stage.view, sink, stored)
-                    sink._attach(stage.view, stored)
+                    sink._attach(stage.view, found)
                 if audit and (line := stage.view._compare_resumed()):
                     stage.view.resumed = f"{stage.view.resumed}; {line}"
                 return stage

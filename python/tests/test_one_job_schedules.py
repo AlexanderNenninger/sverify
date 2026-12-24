@@ -210,6 +210,66 @@ def test_an_empty_batch_moves_no_node_apart(tmp_path: pathlib.Path, kind: str) -
     job.right()
 
 
+def one_read_two_numbers(tmp: pathlib.Path, kind: str) -> Job:
+    """A job whose sinks hold every row at one cursor, `hourly` as v2 and
+    `keep` as v3 (#5384)."""
+    job = Job(tmp, kind, ["keep", "hourly"])
+    job.add(*range(1, 21))
+    job.start()
+    job.refresh()
+    job.add(21, 22)
+    job.refresh("keep")  # v2, up to 22
+    job.add(23, 24)
+    job.start()
+    job.refresh("hourly")  # from v1; 21 to 24 are its v2
+    job.refresh("keep")  # its v2 is another read, so v3
+    return job
+
+
+@KINDS
+@pytest.mark.parametrize("order", [("keep", "hourly"), ("hourly", "keep")])
+@pytest.mark.parametrize("new", [False, True])
+def test_one_read_under_two_numbers_resumes(
+    tmp_path: pathlib.Path, kind: str, order: tuple[str, str], new: bool
+) -> None:
+    """The node with final buckets has the lower number, and would stop."""
+    job = one_read_two_numbers(tmp_path, kind)
+    records = [DeltaTable(str(tmp_path / n)).version() for n in order]
+    if new:
+        job.add(25)
+    job.start()
+    for n in order:
+        assert job.refresh(n)[0].startswith("resumed")
+    job.right()
+    after = [DeltaTable(str(tmp_path / n)).version() for n in order]
+    assert after == [v + new for v in records]  # nothing new, nothing written
+    job.add(26 if new else 25)
+    for n in reversed(order):
+        job.refresh(n)
+    job.right()
+    job.start()
+    assert all(s.startswith("resumed") for s in job.refresh())
+
+
+@KINDS
+def test_a_later_read_at_the_same_cursor_is_computed_again(
+    tmp_path: pathlib.Path, kind: str
+) -> None:
+    """Only the read the source was restored with counts (ruling 534, R2)."""
+    job = Job(tmp_path, kind, ["keep", "evens", "totals"])
+    job.add(1, 2)
+    job.start()
+    job.refresh()
+    job.add(3)
+    job.refresh("evens")
+    job.add(4)
+    job.refresh("evens")  # v3, at 4
+    job.start()
+    assert job.refresh("keep")[0].startswith("resumed")  # from v1; 3 and 4 are its v2
+    assert job.refresh("evens")[0].startswith("computed")
+    job.right("keep", "evens")
+
+
 class Down(Exception):
     pass
 
@@ -271,7 +331,7 @@ def schedule(seed: int, tmp: pathlib.Path, patch: pytest.MonkeyPatch) -> None:
         job.right(*current)
 
 
-@pytest.mark.parametrize("seed", [24, 32, 34, 133, 184])
+@pytest.mark.parametrize("seed", [24, 32, 34, 133, 184, 546])
 def test_random_schedules_of_one_job(
     tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, seed: int
 ) -> None:
