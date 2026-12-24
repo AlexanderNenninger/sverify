@@ -1135,6 +1135,8 @@ def values(construct: str, operands: Sequence[Any], result: Any) -> bool:
         if found is None or not all(map(found[1], operands)):
             return False
     types = [*operands, result]
+    if construct in ("Except", "Intersect") and all(t.is_null() for t in types):
+        return False  # Spark matches no two NULLs without a type (spark-void-equality)
     if any(t.is_decimal() for t in types) and not any(t.is_float64() for t in types):
         return _decimal_values(construct, operands, result)
     if construct == "Cast":
@@ -1428,6 +1430,22 @@ def _between(lf: Any, node: sge.Between, sub: Any, scope: Any) -> E:
     return SHARED[sge.Between](lf, node, sub, scope)
 
 
+def _compared(lf: Any, node: sge.Binary, sub: Any, scope: Any) -> E:
+    """`x <=> y`, `IS DISTINCT FROM`, `=` or `<>`, refused over two columns without a
+    type, such as `NULL AS n`: as a join's condition or in a correlated `EXISTS` Spark
+    matches none of their NULLs, also where its optimizer writes `<=>` for
+    `x = y OR (x IS NULL AND y IS NULL)` (spark-void-equality, SP-13)."""
+    sub = read_once(sub)
+    if all(e.type.is_null() and not e.constant for e in (sub(node.this), sub(node.expression))):
+        raise SqlUnsupported(
+            f"{node.sql(dialect='spark')} compares two columns of NULLs without a type, for "
+            "which Spark can give wrong rows in a join (SP-13)",
+            hint="give one a type: CAST(NULL AS …)",
+            construct="<=>",
+        )
+    return SHARED[type(node)](lf, node, sub, scope)
+
+
 def _kind(t: Any) -> tuple[bool, bool | None]:
     """A type by how a string beside it is read: a date, a timestamp by its zone, or neither."""
     return t.is_date(), _zoned(t)
@@ -1444,6 +1462,7 @@ TRANSLATIONS: Mapping[type, Any] = {
     # Integers from strings (#3260)
     sge.Cast: _cast,
     sge.Between: _between,
+    **dict.fromkeys((*_EQUALITY, sge.NullSafeEQ, sge.NullSafeNEQ), _compared),
 }
 
 
