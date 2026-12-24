@@ -4,9 +4,9 @@
  "license": "Apache-2.0",
  "file": "results/cte-legacy.sql.out",
  "summary": {
-  "agree": 7,
+  "agree": 8,
   "disagree": 0,
-  "refused": 6,
+  "refused": 5,
   "skipped": 11
  },
  "agree_ambiguous": 0,
@@ -24,22 +24,20 @@
   {
    "line": 25,
    "query": "fdbcb1b8d8a335d8",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 36,
    "query": "f042f51164312b33",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "function range",
    "issue": 3499
   },
   {
    "line": 47,
    "query": "0206f64bafb3c3df",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "function range",
    "issue": 3499
   },
   {
