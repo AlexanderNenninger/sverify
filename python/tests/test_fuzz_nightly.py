@@ -493,3 +493,34 @@ def test_a_raise_of_another_kind_than_the_flagged_issue_is_a_finding(tmp_path):
     }
     assert not nightly.covered_by_verify(other)
     assert nightly.covered_by_verify({**other, "raises": ["division by zero"]})
+
+
+@pytest.mark.parametrize(
+    ("counts", "why"),
+    [
+        ({"cases": 900, "compared": 400, "broken": 45}, None),
+        ({"cases": 900, "compared": 400, "broken": 46}, "failed on 46 of 900 cases"),
+        ({"cases": 900, "compared": 0, "broken": 0}, "compared nothing in 900 cases"),
+        ({"cases": 0, "compared": 0, "broken": 0}, "compared nothing in 0 cases"),
+        ({}, None),  # pytest's, which fails its own tests
+    ],
+)
+def test_a_suite_that_tests_nothing_fails_its_job(tmp_path, monkeypatch, capsys, counts, why):
+    """Findings leave the run green. A suite that is broken does not: after #5003 `decisions` had
+    2,003 findings, all its own error, in a green run."""
+    record = {"suite": "decisions", "status": "ok", "counts": counts}
+    monkeypatch.setattr(nightly, "batch", lambda *a: record)
+    argv = ["batch", "decisions", "--seed", "1", "--out", str(tmp_path)]
+    if why is None:
+        nightly.main(argv)
+        assert "::error" not in capsys.readouterr().out
+    else:
+        with pytest.raises(SystemExit) as failed:
+            nightly.main(argv)
+        assert failed.value.code == 1 and why in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("suite", ["core", "core:spark", "decisions", "sql", "duckdb:int_overflow"])
+def test_every_search_writes_its_counts(tmp_path, suite):
+    argv, _env = nightly.command(suite, 7, 60, tmp_path)
+    assert argv[argv.index("--counts") + 1] == str(tmp_path / "counts.json")

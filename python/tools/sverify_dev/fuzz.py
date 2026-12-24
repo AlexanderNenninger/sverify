@@ -51,7 +51,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import ibis
 import pyarrow as pa
@@ -1082,16 +1082,25 @@ def checker_memory(case: tuple, e: CheckerMemoryError) -> Finding:
     return Finding("checker", query.sql, dict(tables), f"memory cap: {e}", {"plan": plan}, case)
 
 
+#: What a suite did, for the nightly (`fuzz_nightly.broken`), and here what `_findings` did: its
+#: cases, those compared with an oracle, and those the harness itself failed on.
+Counts = dict[Literal["cases", "compared", "broken"], int]
+COUNTS: Counts = {"cases": 0, "compared": 0, "broken": 0}
+
+
 def _findings(case: tuple, engines: Sequence[str] = ENGINES) -> list[Finding]:
     """The findings on a case, the written plans run on `engines`."""
     note(case)
+    COUNTS["cases"] += 1
     try:
         found = check_contract(*case) if len(case) == 4 else check(*case, engines=engines)
+        COUNTS["compared"] += 1
     except Refused:
         return []
     except CheckerMemoryError as e:
         return [checker_memory(case, e)]
     except Exception as e:  # noqa: BLE001 - a harness error is a finding; it must not end the run
+        COUNTS["broken"] += 1
         query, tables = case[0], case[1]
         return [Finding("harness", query.sql, dict(tables), f"{type(e).__name__}: {e}", {}, case)]
     return found
@@ -1245,6 +1254,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--budget", type=float, default=60.0, help="seconds (default 60)")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--json", type=Path, help="also write the findings, with their cases, here")
+    parser.add_argument("--counts", type=Path, help="also write `COUNTS` here")
     parser.add_argument(
         "--replay",
         type=Path,
@@ -1272,6 +1282,8 @@ def main(argv: Sequence[str] | None = None) -> None:
         raise SystemExit(1 if again else 0)
     engines = tuple(args.engine or ENGINES)
     findings = search(args.budget, args.seed, engines=engines)
+    if args.counts:
+        args.counts.write_text(json.dumps(COUNTS))
     if args.json:
         args.json.write_text(
             json.dumps([to_json(f, args.seed, engines) for f in findings], indent=1)
