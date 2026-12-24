@@ -1243,9 +1243,9 @@ class DeltaSink(_TableSink[DeltaTable]):
                 return dt.to_pyarrow_table(), record
         return None
 
-    def write(self, change: SinkChange) -> SinkWrite:
+    def _write(self, change: SinkChange) -> SinkWrite:
         change.schema = _micros(change, self.location)
-        return super().write(change)
+        return super()._write(change)
 
     def _open(self) -> DeltaTable | None:
         return self._table()
