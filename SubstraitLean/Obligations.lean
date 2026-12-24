@@ -319,9 +319,12 @@ def EngineProfile.problem? (e : EngineProfile) : Option String :=
       s!"rows[{i}]: {whereAt g o}: its class doesn't fit its observation or shim",
     fun _ => unless' e.rowsWf
       "rows: not well-formed: a row is stated twice, or a rerun has no evidence",
-    fun _ => (options.find? fun o =>
+    -- `leCore` decides; the options are walked only to name the place.
+    fun _ => if e.leCore then none else
+      let wide := options.find? fun o =>
         let at_ : ProfileTable := { e.table with choices := e.table.choices.filter (·.2.1 == o.id) }
-        !at_.leB Profile.core.table).map fun o => s!"table.choices: {o.id}: allows what the core doesn't",
+        !at_.leB Profile.core.table
+      some s!"table.choices: {((wide.map (·.id)).getD "an option")}: allows what the core doesn't",
     fun _ => (os.find? (·.case == .inconsistent)).map fun r =>
       s!"rows: {whereAt r.group r.option}: differs from the portable semantics with no shim",
     fun _ => unless' e.evidenced "rows: a shim or row without evidence or cost",
