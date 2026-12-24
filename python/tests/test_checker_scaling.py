@@ -96,21 +96,19 @@ WIDE = textwrap.dedent(
 )
 
 
-def test_a_wide_named_table_costs_about_linearly_in_its_width():
+def test_a_wide_named_table_stays_within_its_scaling_limits():
     """A named table is read from the table's facts, and the checker once
     described its input again for each column and each measure, so the time
     grew with the square of the width: `describe()` took 3.4 s at 100 columns
     in 0.11.0 and 76 s on main, and a GROUP BY with a SUM and an AVG per column,
     or arithmetic on every column, about three times as long as before (#5420,
-    #5421). The limit is the ratio of the time at four times the width, the
-    minimum of three calls with the proof cache off, so that a second run
-    doesn't hide the cost. On main `describe()` doubles its time about 2.4
-    times per doubling of the width (about 6 for four times), and a square law
-    takes 16, so its limit is 12. Arithmetic on every column and the GROUP BY
-    over a mixed table are cubic in the width and were so in 0.11.0 (7.5 to 10
-    times per doubling, 56 to 100 for four times); main takes about 5 times per
-    doubling (25 for four times), and their limit is 45, which 0.11.0 would
-    not meet. No absolute time decides."""
+    #5421). The limit is the ratio of the time at 180 columns to the time at
+    60, each the minimum of up to three calls with the proof cache off and a
+    query of its own, so that neither a second run nor the checker's memory of
+    a query hides the cost. Measured on one box: main takes 4.6 times as long
+    for `describe()`, 16 for the GROUP BY and 24 for the arithmetic (the last
+    two are cubic in the width, as they were in 0.11.0); 0.12.0 took 9.2, 63
+    and 56. The limits, 7 and 35, lie between."""
     env = {**os.environ, "SVERIFY_CACHE": "off"}
     out = subprocess.run(
         [sys.executable, "-c", WIDE],
@@ -122,5 +120,5 @@ def test_a_wide_named_table_costs_about_linearly_in_its_width():
     ).stdout
     seconds = json.loads(out.splitlines()[-1])
     for kind, by_width in seconds.items():
-        limit = 12 if kind == "describe" else 45
-        assert by_width["120"] / by_width["30"] < limit, (kind, by_width)
+        limit = 7 if kind == "describe" else 35
+        assert by_width["180"] / by_width["60"] < limit, (kind, by_width)
