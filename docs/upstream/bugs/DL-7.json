@@ -1,0 +1,36 @@
+{
+  "id": "DL-7",
+  "project": "deltalake",
+  "kind": "bug",
+  "version": "1.7.0",
+  "status": "confirmed",
+  "status_note": "Reproduced on deltalake 1.7.0; right on 1.6.6. A search of delta-io/delta-rs's issues for the message on 2026-12-24 found nothing; the full duplicate search is left to the upstream-report pass.",
+  "title": "`get_add_actions(flatten=True)` raises where a file with a deletion vector is listed before one without",
+  "summary": "Where `DeltaTable.get_add_actions` lists a file with a deletion vector before one without, `get_add_actions(flatten=True)` raises `TypeError: Invalid argument error: Column 'deletion_vector.storageType' is declared as non-nullable but contains null values`. The latest commit's files come first, so that is the state after a DELETE by Spark on one of several files. Where the file without a vector is listed first, the call works. `get_add_actions()` without `flatten` lists both tables, and so does 1.6.6 in both ways.",
+  "repro": "Take a table whose one file got a deletion vector at v2, written by Spark 4.0.1 with Delta 4.0.0 (sverify's `python/tests/data/delta_deletion_vectors`, copied to `p`), and append a second file with `write_deltalake(p, pa.table({'id': [5], 'customer': ['eve'], 'amount': [7]}).cast(pa.schema(DeltaTable(p).schema().to_arrow())), mode='append')`. `DeltaTable(p).get_add_actions(flatten=True)` works. Then swap the log entries of v2 and v3, so that the DELETE comes last, and the same call raises.",
+  "handling": "sverify lists the files unflattened, leaves out the vectors, which it reads from `deletion_vectors()`, and flattens the rest itself (`_add_actions` in `io/delta.py`).",
+  "found_by": "reviewer B on #5527",
+  "issues": [
+    5528
+  ],
+  "files": [
+    "python/src/sverify/io/delta.py",
+    "python/tests/test_io_delta.py"
+  ],
+  "checked": [
+    {
+      "checked_at": "2026-12-24",
+      "against": {
+        "deltalake": "1.7.0"
+      },
+      "note": "raises"
+    },
+    {
+      "checked_at": "2026-12-24",
+      "against": {
+        "deltalake": "1.6.6"
+      },
+      "note": "lists the table both ways"
+    }
+  ]
+}
