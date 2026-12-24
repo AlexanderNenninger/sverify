@@ -149,6 +149,36 @@ def test_other_types_beside_a_date(tmp_path: Path, engine: str, ty: str, want: A
         assert (str(got["p"]).replace("element", "item"), got["q"]) == (str(want), pa.date32())
 
 
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("ids", [(1, 2), ()], ids=["only NULLs", "no row"])
+def test_a_column_that_starts_empty_holds_later_values(
+    tmp_path: Path, engine: str, ids: tuple[int, ...]
+) -> None:
+    """`Report.output` calls a lone NULL an int8 (#5403, reviewer B)."""
+    source, out = str(tmp_path / "in"), tmp_path / "out"
+    feed = {"delta.enableChangeDataFeed": "true"}
+
+    def add(ids: Any, x: Any) -> None:
+        columns = {"a": pa.array(ids, pa.int64()), "x": pa.array(x, pa.int64())}
+        write_deltalake(source, pa.table(columns), mode="append", configuration=feed)
+
+    @sv.transform()
+    def node(t: Any) -> Any:
+        return t.select("a", "x", lone=ibis.null("int64"), twice=t.x * 2)
+
+    def refresh() -> None:
+        node(DeltaSource(source)).write(DeltaSink(str(out))).refresh(engine=engine)
+
+    add(ids, [None] * len(ids))
+    refresh()
+    first = types(out)
+    assert first["lone"] == first["x"] == first["twice"] == pa.int64()
+    add([3], [2**40])
+    refresh()
+    assert types(out) == first
+    assert rows(out)[-1] == {"a": 3, "x": 2**40, "lone": None, "twice": 2**41}
+
+
 @pytest.mark.parametrize("engine", [e for e in PROFILED if e != "spark"])
 def test_a_time_is_stored_as_the_engine_gives_it(tmp_path: Path, engine: str) -> None:
     """Delta has no such type, so the stated one would stop the refresh."""

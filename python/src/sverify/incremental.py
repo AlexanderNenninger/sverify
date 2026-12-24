@@ -2517,15 +2517,16 @@ class IncrementalView:
         self.table = self.con.table(self.name)
 
     def _stated(self, schema: pa.Schema, asks: Callable[[str, pa.DataType], bool]) -> pa.Schema:
-        """`schema`, the engine's, with the type the node states of each column
+        """`schema`, the engine's, with the type the query states of each column
         that has another one (`_other_type`), where `asks` says so of its name
         and the stated type: a column of typed NULLs, whose type the plan lost
         (#5452)."""
-        report = None if self._prov is None else self._prov.report
-        if report is not None:
-            stated = dict(report.output)
+        # The query's schema, not `Report.output`, which gives a NULL the
+        # narrowest integer: values that come later need the stated width.
+        if not isinstance(self.query, str):
+            stated = dict(self.query.schema().items())
         else:
-            stated = {} if isinstance(self.query, str) else dict(self.query.schema().items())
+            stated = {} if self._prov is None else dict(self._prov.report.output)
         fields = []
         for f in schema:
             # A time stays as the engine gives it: Delta has no such type.
