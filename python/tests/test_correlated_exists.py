@@ -150,6 +150,7 @@ def test_an_equality_is_hashed(engine, anti, condition):
     assert written == own and {j.replace(" ", "") for j in written} == {"hashjoin"}
 
 
+MAX = 2**63 - 1
 #: Conditions that hold for some row of `t`, raise on none, and would raise on `u`'s keys.
 COPIED = (
     "t.i + t.i = 2",
@@ -160,6 +161,9 @@ COPIED = (
     "abs(t.i) = 1",
     "t.i + u.v = 2",
     "t.j > 0 AND 10 % t.i = 0",
+    # In two steps: the key and the constant give `t.i + t.i = 2`.
+    "u.v = t.i + t.i AND u.v = 2",
+    "u.v = t.i + 1 AND u.v <> 7",
 )
 JOINED = {
     "inner": "SELECT t.i, u.v FROM t JOIN u ON t.i = u.k AND {}",
@@ -167,23 +171,28 @@ JOINED = {
     "full": "SELECT t.i, u.v FROM t FULL JOIN u ON t.i = u.k AND {}",
     "two keys": "SELECT t.i, u.v FROM t JOIN u ON t.i = u.k AND t.j = u.v AND {}",
     "where": "SELECT t.i, u.v FROM t JOIN u ON t.i = u.k WHERE {}",
+    # No key of two columns: only the first key may stay plain.
+    "expression key": "SELECT t.i, u.v FROM t JOIN u ON t.i = u.w + 1 AND {}",
     "exists": "SELECT i FROM t WHERE EXISTS (SELECT 1 FROM u WHERE u.k = t.i AND {})",
     "not exists": "SELECT i FROM t WHERE NOT EXISTS (SELECT 1 FROM u WHERE u.k = t.i AND {})",
 }
 
 
 @pytest.mark.parametrize(
-    ("shape", "engine"),
-    [(shape, engine) for shape in JOINED for engine in DUCKDB_POLARS]
-    + [("exists", "spark"), ("not exists", "spark")],
+    ("shape", "engine", "semantics"),
+    [(shape, engine, "portable") for shape in JOINED for engine in DUCKDB_POLARS]
+    + [(shape, "duckdb", "duckdb") for shape in JOINED]
+    + [("exists", "spark", "portable"), ("not exists", "spark", "portable")],
 )
-def test_a_proved_condition_raises_on_no_row_that_the_join_drops(engine, shape):
+def test_a_proved_condition_raises_on_no_row_that_the_join_drops(engine, shape, semantics):
     """From `t.i = u.k AND t.i + t.i = 2` DuckDB makes `u.k + u.k = 2` and evaluates it on all of
     `u`, where it overflows (#5464). Spark does it over a join, where it needs a setting (#5151).
     The last condition is written as `(CASE …) = 1` for its guard, which says nothing of `t.i`."""
     tables = {
         "t": pa.table({"i": [1, 2], "j": [1, 2]}),
-        "u": pa.table({"k": [1, 2**63 - 1, 0, -(2**63)], "v": [1, 1, 2, 2]}),
+        "u": pa.table(
+            {"k": [1, 1, MAX, 0, -MAX], "v": [1, 2, 2, 2, 2], "w": [0, 0, MAX - 1, -1, -MAX]}
+        ),
     }
     con = sv.connect()
     db = duckdb.connect()
@@ -196,9 +205,32 @@ def test_a_proved_condition_raises_on_no_row_that_the_join_drops(engine, shape):
         report = sv.verify(
             query,
             tables={name: table.schema for name, table in tables.items()},
-            requires={"t": ["i BETWEEN 1 AND 100"], "u": ["v BETWEEN 1 AND 100"]},
+            requires={
+                "t": ["i BETWEEN 1 AND 100"],
+                "u": ["v BETWEEN 1 AND 100", f"w < {MAX}"],
+            },
+            semantics=semantics,
         )
         assert report.verdict is sv.Verdict.PROVED, query
         own = db.execute(query).fetchall()
         got = [tuple(row.values()) for row in report.run(con, engine).to_pylist()]
         assert canonical(got) == canonical(own), query
+
+
+def test_the_terms_an_engine_joins_on_are_plain():
+    """A key of two columns, or without one the first key with an expression."""
+    types = {"t": {"i": "int64"}, "u": {"k": "int64", "v": "int64"}}
+    needs = {"t": ["i BETWEEN 1 AND 100"]}
+
+    def written(condition):
+        query = f"SELECT t.i FROM t JOIN u ON {condition}"
+        report = sv.verify(query, tables=types, requires=needs, semantics="duckdb")
+        return report.to_sql("duckdb").count("THEN TRUE ELSE FALSE END")
+
+    assert written("u.k = t.i + 1") == 0
+    assert written("u.k = t.i + 1 AND u.v = t.i + 2") == 1
+    assert written("t.i = u.k AND u.v = t.i + 2") == 1
+    assert written("t.i = u.k AND u.v <> 7") == 0
+    # An order across the sides stays, for a range join.
+    assert written("t.i = u.k AND u.v >= t.i - 10 AND u.v < t.i + 10") == 0
+    assert written("t.i = u.k AND t.i + 1 < 7") == 1

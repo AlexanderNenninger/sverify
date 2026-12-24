@@ -2757,7 +2757,7 @@ def _conjuncts(e: Expr) -> list[Expr]:
 
 
 def _only_compares(e: Expr) -> bool:
-    """Does `e` only compare columns and constants, and combine that? It can't raise."""
+    """Does `e` only read, compare and combine columns and constants? It can't raise."""
     match e:
         case Field() | Lit() | DecOp(op="lit"):
             return True
@@ -2768,14 +2768,33 @@ def _only_compares(e: Expr) -> bool:
     return False
 
 
-def _is_key(e: Expr, nl: int) -> bool:
-    """Is `e` an equality of a value of one side and a value of the other, which an
-    engine hashes? `nl` is the left side's arity."""
+def _across(e: Expr, nl: int) -> Literal["eq", "lt"] | None:
+    """How `e` compares a value of one side with a value of the other: an equality, a key
+    that an engine hashes, or an order, by which it joins ranges (also under NOT). None for
+    any other term. `nl` is the left side's arity."""
     match e:
-        case Bin(op="eq", left=a, right=b):
+        case Un(op="not", arg=Bin(op="eq" | "lt") as c):
+            return "lt" if _across(c, nl) else None
+        case Bin(op="eq" | "lt" as op, left=a, right=b):
             sides = [{j < nl for j in expr_refs(x)} for x in (a, b)]
-            return sides in ([{True}, {False}], [{False}, {True}])
-    return False
+            return op if sides in ([{True}, {False}], [{False}, {True}]) else None
+    return None
+
+
+def _plain_terms(on: Expr, nl: int) -> set[int]:
+    """The conjuncts (by `id`) of a join's condition that are written as they stand: those
+    that only compare columns and constants, the orders across the sides, and one key at
+    least, so that the engine still hashes: a key of two columns, else the first one.
+
+    An engine that copies a term over a key to the other side (`Dialect.join_term`) then
+    copies none that can raise. It copies what is compared with a constant, and an equality
+    passes the constant on, so that a second key with an expression counts as one."""
+    terms = _conjuncts(on)
+    keys = [c for c in terms if _across(c, nl) == "eq"]
+    plain = [c for c in terms if _only_compares(c) or _across(c, nl) == "lt"]
+    if not any(_only_compares(k) for k in keys):
+        plain += keys[:1]
+    return {id(c) for c in plain}
 
 
 def _asof_other(c: Expr, nl: int) -> bool:
@@ -6643,16 +6662,19 @@ class _Writer:
         return d.int_lit(v)
 
     def join_condition(
-        self, e: Expr, col: Callable[[int], str], ks: list[Kind | None], nl: int
+        self, on: Expr, col: Callable[[int], str], ks: list[Kind | None], nl: int
     ) -> str:
-        """The condition `e` of a join or an `EXISTS` whose left side has `nl` columns. The
-        keys and the comparisons of columns stay plain, for the engine to hash and to push
-        down, and any other conjunct is the dialect's `join_term`."""
-        if isinstance(e, Bin) and e.op == "and":
-            sides = (self.join_condition(x, col, ks, nl) for x in (e.left, e.right))
-            return self.d.and3(*sides)
-        sql = self.expr(e, col, ks, "bool")
-        return sql if _only_compares(e) or _is_key(e, nl) else self.d.join_term(sql)
+        """The condition `on` of a join or an `EXISTS` whose left side has `nl` columns:
+        `_plain_terms` as they stand, and any other conjunct as the dialect's `join_term`."""
+        plain = _plain_terms(on, nl)
+
+        def write(e: Expr) -> str:
+            if isinstance(e, Bin) and e.op == "and":
+                return self.d.and3(write(e.left), write(e.right))
+            sql = self.expr(e, col, ks, "bool")
+            return sql if id(e) in plain else self.d.join_term(sql)
+
+        return write(on)
 
     def expr(
         self, e: Expr, ref: Callable[[int], str], cols: list[Kind | None], ctx: Kind | None
