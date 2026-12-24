@@ -1,9 +1,12 @@
 """The search for decisions on rounded doubles (`sverify_dev.decision_fuzz`)."""
 
 import random
+from collections import Counter
 
 import pytest
 
+from _default_engine import as_a_user
+from sverify.engine import ENGINES
 from sverify_dev import decision_fuzz as fuzz
 
 TIE = {
@@ -36,9 +39,17 @@ STEP = {
 }
 
 
+@pytest.fixture(autouse=True)
+def without_a_default_engine(monkeypatch):
+    """The night runs the search where both engines are installed and none is the default
+    (#5003): each call has to name its own."""
+    as_a_user(monkeypatch)
+
+
+@pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize("case", [TIE, EDGE, STEP], ids=lambda c: c["class"])
-def test_each_class_has_a_plan_that_gives_the_references_rows(case):
-    assert fuzz.outcome(case) == ("right", "")
+def test_each_class_has_a_plan_that_gives_the_references_rows(case, engine):
+    assert fuzz.outcome({**case, "engine": engine}) == ("right", "")
 
 
 def test_a_wrong_sum_is_a_finding(monkeypatch):
@@ -61,3 +72,12 @@ def test_every_drawn_case_is_well_formed():
         for _ in range(50):
             case = draw(rng)
             assert set(named) <= set(case), name
+
+
+def test_the_counts_say_what_was_compared():
+    right = Counter({"right": 5, "unproved": 3, "wrong rows": 1})
+    counts = {"cases": 9, "compared": 6, "broken": 0, "without_rows": []}
+    assert fuzz.summed({"ties": right}) == counts
+    lost = Counter({"error": 7, "unproved": 2})
+    counts = {"cases": 18, "compared": 6, "broken": 7, "without_rows": ["edges"]}
+    assert fuzz.summed({"ties": right, "edges": lost}) == counts
