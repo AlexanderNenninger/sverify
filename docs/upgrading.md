@@ -7,6 +7,23 @@ a deprecation, and its note appears here in the release that deprecates it
 ([Deprecations](stability.md#deprecations)). Each release's last section
 names the engine fact or upstream record behind its soundness fixes.
 
+## From 0.12.1 to 0.12.2
+
+0.12.2 fixes one wrong result of 0.12.1 and changes no API.
+
+### A table that Polars wrote from widened arithmetic
+
+If Polars wrote a stored table from a query that widens integer columns with a cast
+before it adds, subtracts, multiplies or negates them, the table may hold wrong rows if
+the query has an aggregate, a window function, `QUALIFY`, `DISTINCT`, `UNION`,
+`INTERSECT`, `EXCEPT`, `NOT IN` or a scalar subquery with an aggregate anywhere in it.
+An example is `max(a::BIGINT + b::BIGINT)` over `INTEGER` columns. It concerns results
+past the columns' own type, past 2,147,483,647 for `INTEGER`, and versions 0.10.0 to
+0.12.1 at least ([#5543](https://github.com/AlexanderNenninger/sverify/issues/5543)).
+The upgrade doesn't correct such a table: its node goes on from the stored rows. Write
+the node to a new sink, and keep the old table until you have compared the two. Tables
+written by DuckDB or Spark aren't affected, since the run stopped there.
+
 ## From 0.12.0 to 0.12.1
 
 0.12.1 fixes results and times of 0.12.0 and changes no API, so no call of
@@ -25,19 +42,6 @@ If a refresh with 0.12.0 stopped with a `DeltaError` that names `timestampNtz`, 
 If you added the table feature by hand with `add_feature`, as the issue first advised, install 0.12.1 before the next refresh: 0.12.0 forgot the node's record after that and could lose stored rows over a source that has purged rows ([#5513](https://github.com/AlexanderNenninger/sverify/issues/5513)). 0.12.1 keeps the record.
 
 Earlier versions of the table open with `DeltaTable(path, version=n)`. A table that 0.12.0 hasn't touched needs nothing: 0.12.1 writes it right. If you stay on 0.12.0, write a node that gains such a column to a new table.
-
-### A table that Polars wrote from widened arithmetic
-
-If Polars wrote a stored table from a query that widens integer columns with a cast
-before it adds, subtracts, multiplies or negates them, the table may hold wrong rows if
-the query has an aggregate, a window function, `QUALIFY`, `DISTINCT`, `UNION`,
-`INTERSECT`, `EXCEPT`, `NOT IN` or a scalar subquery with an aggregate anywhere in it.
-An example is `max(a::BIGINT + b::BIGINT)` over `INTEGER` columns. It concerns results
-past the columns' own type, past 2,147,483,647 for `INTEGER`, and versions 0.10.0 to
-0.12.0 at least ([#5543](https://github.com/AlexanderNenninger/sverify/issues/5543)).
-The upgrade doesn't correct such a table: its node goes on from the stored rows. Write
-the node to a new sink, and keep the old table until you have compared the two. Tables
-written by DuckDB or Spark aren't affected, since the run stopped there.
 
 ### On Spark, add the rule that 0.13 will require
 
