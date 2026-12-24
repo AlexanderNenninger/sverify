@@ -1479,6 +1479,7 @@ table 20 times slower (#825, #2873, #5420). So it is for statements only, and `n
 code binds `memoKnowledge R.knowsTable R.know` once and passes it on (`kenv_memo`). -/
 noncomputable def kenv : KnowledgeEnv := memoKnowledge R.knowsTable R.know
 
+omit [Boxes.Ambient] in
 /-- What compiled code binds is `kenv`. -/
 theorem kenv_memo : memoKnowledge R.knowsTable R.know = R.kenv := rfl
 
