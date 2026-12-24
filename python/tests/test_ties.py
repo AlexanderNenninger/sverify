@@ -602,6 +602,24 @@ def test_a_tie_down_carries_an_added_zero_to_polars() -> None:
             assert [math.copysign(1, v) for v in got] == [1.0] * 500, engine
 
 
+@pytest.mark.parametrize("expr", ["x + 0.0", "x - 0.0", "0.0 - x"])
+def test_every_zero_the_check_drops_is_the_portable_one(expr) -> None:
+    """The shapes `Epsilon.memberRead` drops, run on DuckDB and Polars over both zeros: a
+    sum or a difference under a tie-down, and one that only a comparison with a literal reads."""
+    import math
+
+    rows = [0.0, -0.0] * 250
+    con = sv.connect()
+    con.put("t", pa.table({"k": range(500), "x": rows, "n": range(500)}))
+    inner = f"(SELECT k, {expr} AS m FROM t) AS s"
+    tied = sv.verify(_tied(inner), tables={"t": _T}, ensures=[_EXACT])
+    kept = sv.verify(f"SELECT k FROM {inner} WHERE m > -1", tables={"t": _T}, ensures=[_EXACT])
+    for engine in ("duckdb", "polars"):
+        got = tied.run(con, engine)["m"].to_pylist()
+        assert [math.copysign(1, v) for v in got] == [1.0] * 500, engine
+        assert kept.run(con, engine).num_rows == 500, engine
+
+
 def test_a_tie_down_in_the_same_select_leaves_the_zero_open() -> None:
     """The analysis knows a tested column, not a tested expression, so the message says to
     write the `CASE` in an outer query."""
