@@ -38,6 +38,8 @@ read differently, in these cases:
   under 0.12.0 and are refused too.
 - A `PIVOT` or `UNPIVOT` directly on a `VALUES`: put the `VALUES` in a CTE and,
   for an `UNPIVOT`, label the columns, `UNPIVOT (x FOR k IN (a AS 'a', b AS 'b'))`.
+- On Spark, `rank(sum(a)) OVER (…)`: write `rank()`, since Spark's `rank`
+  ignores the argument.
 - A cast to an `ENUM` written in the query: rank the text instead, as the
   known issue of [0.12.0](CHANGELOG.md#0120-2026-12-23) says.
 - A name in a star's `EXCLUDE`, `EXCEPT`, `REPLACE` or `RENAME` that is no
