@@ -14,6 +14,10 @@ sverify's API needs to change. A pipeline that ran on 0.12.0 may now stop with a
 for a query that the SQL lift used to read wrongly, and a few plans read
 differently. [The changelog](CHANGELOG.md) lists the cases.
 
+### Stored tables that 0.12.1 doesn't correct
+
+Two fixes of 0.12.1 change values, and neither corrects rows that a table already holds, since the plan's digest stays and a refresh resumes. A query with two `float32` columns cast to `DOUBLE` and added, subtracted, multiplied or divided, run on DuckDB, could store other values than 0.12.1 computes ([#5538](https://github.com/AlexanderNenninger/sverify/issues/5538)). A query with arithmetic on narrow integer columns cast to `BIGINT` can store wrong values on Polars; 0.12.1 doesn't change that, and 0.12.2 will fix it ([#5543](https://github.com/AlexanderNenninger/sverify/issues/5543)). For such a node, write it to a new sink and keep the old table until you have compared the two: the source may no longer hold every row.
+
 ### A Delta table that a refresh with 0.12.0 broke
 
 If a refresh with 0.12.0 stopped with a `DeltaError` that names `timestampNtz`, after the node's query gained a timestamp column, the table can't be opened ([#5503](https://github.com/AlexanderNenninger/sverify/issues/5503)). No data is lost, and 0.12.1 doesn't repair the table by itself: a refresh with it fails, and the error names these steps.
