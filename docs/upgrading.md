@@ -14,6 +14,18 @@ to change. A pipeline that ran on 0.12.0 may now stop with an `UnsupportedError`
 for a query that the SQL lift used to read wrongly, and a few plans read
 differently. [The changelog](CHANGELOG.md#0121-unreleased) lists the cases.
 
+### Upgrade the engine packages with sverify
+
+`sverify-duckdb`, `sverify-polars`, `sverify-spark`, `sverify-dbt` and
+`sverify-snowflake` pin the sverify of their own release, so install them at one
+version. Name each package you use:
+
+```bash
+pip install -U sverify sverify-spark
+```
+
+An engine plugin of your own, built for `PLUGIN_API` 19, needs no change.
+
 ### A query that the SQL lift read wrongly is refused
 
 Run the queries of your pipelines again with 0.12.1. A query is refused, or

@@ -2,7 +2,7 @@
 
 ## 0.12.1 (unreleased)
 
-0.12.1 fixes wrong results and slow checks that 0.12.0 had, and changes nothing else. Its plugin interface (`PLUGIN_API` 19) and its checker protocol are those of 0.12.0, so an engine package built for 0.12.0 keeps working. The cases below are refused or give the right value; the upgrading page says what to change.
+0.12.1 fixes wrong results and slow checks that 0.12.0 had, and changes nothing else. Its plugin interface (`PLUGIN_API` 19) and its checker protocol are those of 0.12.0, so an engine plugin of your own, built for 0.12.0, keeps working. The packages of sverify itself (`sverify-duckdb`, `sverify-polars`, `sverify-spark`, `sverify-dbt`) pin the exact sverify version: upgrade them together. The cases below are refused or give the right value; the upgrading page says what to change.
 
 ### SQL that the lift read wrong
 
@@ -17,6 +17,8 @@ The SQL lift now has a list of the clauses and options it reads for each kind of
 - A `PIVOT`, `SUMMARIZE` or `DESCRIBE` in `FROM` is refused with a message, not an `AssertionError` ([#5362](https://github.com/AlexanderNenninger/sverify/issues/5362)). A few calls that DuckDB rejects, such as `ceil(x, 1)` or `string_agg(s, ',', 'z')`, are refused too.
 
 All of these were confirmed on 0.11.0 and 0.12.0.
+
+Over 50,746 test queries, 160 that 0.12.0 read are refused now. The engine rejects 129 of them itself. For 20 of the others 0.12.0 gave wrong rows or no run, and for 11 it gave the right rows by chance, in the forms above. Spark's `rank(a) OVER (…)`, which Spark ignores the arguments of, and `* RENAME (zz AS y)` stay read, as in 0.12.0.
 
 ### Column types of a query that keeps no row, and of a full join
 
