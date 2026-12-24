@@ -11,7 +11,7 @@ import pyarrow as pa
 import pytest
 
 import sverify as sv
-from sverify.engine import written_plan
+from sverify.engine import run_plan, written_plan
 from sverify.incremental import plan_digest
 
 T = pa.table(
@@ -94,13 +94,14 @@ def test_widened_arithmetic_is_not_checked_narrow(name, engine):
 
 
 def outcome(query, table, engine):
-    """The rows `query` gives over `table` on `engine`, or `"stops"`."""
+    """The rows the engine's plan of `query` gives over `table`, or `"stops"`. The plan runs by
+    itself: a report's run would stop at an inferred precondition before the engine's check."""
     con = sv.connect(engine)
     con.put("t", table)
-    report = sv.verify(query, tables={"t": T.schema}, on_inferred="ignore")
-    assert report.verdict in ("proved", "proved_with_checks"), report
+    plan = sv.verify(query, tables={"t": T.schema}).internal_plan
+    assert plan is not None
     try:
-        return rows(report.run(con, engine))
+        return rows(run_plan(con, written_plan(plan), engine))
     except Exception as error:
         if not re.search("out of range|conversion|overflow", str(error), re.I):
             raise
