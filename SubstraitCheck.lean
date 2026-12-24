@@ -418,11 +418,12 @@ def write (plan : Plan) : IO UInt32 := do
 (`Rel.writeSorts`) and nothing else rewritten: no arguments bound to columns
 and no decimal gate (#27), so a plan a writer ran before is not refused
 (ruling 289 O1). `sverify.engine.stated_plan` asks it for a plan whose keys
-are not all stated. -/
+are not all stated. It reads the written form (`Parse.parsePlan`). -/
 def writeSortsMode (plan : Plan) : IO UInt32 :=
   printWritten plan plan.root.writeSorts
 
-/-- `--write-engine`: the plan an engine runs, for a plan the checker wrote, in a request
+/-- `--write-engine`: the plan an engine runs, for a plan in the written form
+(`Parse.parsePlan`), in a request
 `{"engine": E, "plan": P}`: `P` with the aggregate shims of `E`'s table
 written (`Rel.aggShims`, `Rel.AllowedI.aggShims`) and every sort key's NULL
 placement stated (`Rel.writeSorts`). An engine whose table opens none of
@@ -739,9 +740,10 @@ def confirm (input : String) : IO UInt32 := do
   | .error e => IO.eprintln s!"error: {e}"; return 1
   | .ok out => IO.println out.compress; return 0
 
-/-- `mode` on the plan the input parses to. -/
-def onPlan (mode : Plan → IO UInt32) (input : String) : IO UInt32 :=
-  match parsePlan input with
+/-- `mode` on the plan the input parses to, a front end's or, with `written`, one in the
+written form (`Parse.parsePlan`). -/
+def onPlan (mode : Plan → IO UInt32) (written : Bool) (input : String) : IO UInt32 :=
+  match parsePlan input written with
   | .ok plan => mode plan
   | .error e => do IO.eprintln s!"error: {e}"; return 1
 
@@ -770,9 +772,9 @@ def Flag.usage (f : Flag α) : String :=
   if f.flag.isEmpty then f.arg else if f.arg.isEmpty then f.flag else s!"{f.flag} {f.arg}"
 
 /-- A mode that reads a plan. -/
-def planMode (flag : String) (group : Group) (help : String) (mode : Plan → IO UInt32) :
-    Flag (String → IO UInt32) :=
-  { flag, group, arg := "<plan.json>", help, run := onPlan mode }
+def planMode (flag : String) (group : Group) (help : String) (mode : Plan → IO UInt32)
+    (written : Bool := false) : Flag (String → IO UInt32) :=
+  { flag, group, arg := "<plan.json>", help, run := onPlan mode written }
 
 /-- A table entry's template as JSON, or `null` where the table has none. -/
 def entryJsonUn {p : Profile} (L : Lowering p) (f : UnFn) : Lean.Json :=
@@ -841,7 +843,7 @@ def modes (es : List EngineProfile) : List (Flag (String → IO UInt32)) := [
     evalChoices,
   planMode "--write" .check "the plan Rel.eval runs, as Substrait JSON" write,
   planMode "--write-sorts" .check "the plan with every sort key's NULL placement stated"
-    writeSortsMode,
+    writeSortsMode (written := true),
   { flag := "--write-engine", group := .check, arg := "<request.json>",
     help := "the plan an engine runs: its aggregate shims written, its sorts stated",
     run := writeEngine es },

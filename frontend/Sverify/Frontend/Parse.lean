@@ -3917,8 +3917,12 @@ private def avgWindow (k : UnFn) (fr : Frame) : Rel :=
   (avgWindow (.dkind 24 6) { Frame.all with range := true }).settleDivs (decTable 20 2) ==
     avgWindow (.decimal 24 6) { Frame.all with range := true }
 
-/-- Read a plan. `written` says that the checker wrote it, so arithmetic without a type is
-64-bit (`bareOperands`): `--write-engine` reads such plans. -/
+/-- Read a plan. A plan has two forms: a front end's, which `--contract` and the checks read,
+and, with `written`, the written form, which `--write` gives and an engine's runner takes. They
+differ in integer arithmetic without an output type: in the written form `+`, `-`, `*` and a
+negation are 64-bit and a narrower check is the cast around the call (`bareOperands`), in a
+front end's they are as wide as their arguments. A division is read alike in both.
+`--write-engine` and `--write-sorts` read the written form (#5543). -/
 def parsePlan (s : String) (written : Bool := false) : J Plan := do
   let j ← Json.parse s
   let fns ← parseExtensions j
