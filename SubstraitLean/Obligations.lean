@@ -223,6 +223,46 @@ def EngineProfile.answersAll (e : EngineProfile) : Bool :=
     (keyReads ++ [("rel.sort", "null_order", []), ("rel.sort", "clustered", []),
       ("win.agg", "window_sum_algo", [])]).all (!e.table.refuses ·)
 
+/-- Both checks of this repository's engines, decided by the kernel at once:
+it computes each engine's `obligations` once for the two. -/
+theorem obligations_checked : builtinEngines.all (fun e => e.consistent && e.evidenced) := by
+  decide +kernel
+
+theorem obligations_consistent : builtinEngines.all (·.consistent) := by
+  have h := obligations_checked
+  simp only [List.all_eq_true, Bool.and_eq_true] at h ⊢
+  exact fun e he => (h e he).1
+
+theorem obligations_evidenced : builtinEngines.all (·.evidenced) := by
+  have h := obligations_checked
+  simp only [List.all_eq_true, Bool.and_eq_true] at h ⊢
+  exact fun e he => (h e he).2
+
+/-- A row's evidence and its reruns' name the issue tracking their proof,
+where they are no proof (#1131). -/
+def ObsRow.Tracked (r : ObsRow) : Prop :=
+  (∀ ids i, r.evidence = .tested ids i ∨ r.evidence = .probed ids i → i.isSome) ∧
+    ∀ ids i, r.rerunEvidence = .tested ids i ∨ r.rerunEvidence = .probed ids i → i.isSome
+
+theorem Evidence.tracked_iff (e : Evidence) :
+    e.tracked = true ↔ ∀ ids i, e = .tested ids i ∨ e = .probed ids i → i.isSome := by
+  cases e <;> simp [Evidence.tracked]
+
+/-- Every row of `e` that rests on no theorem, and every rerun claim, of its
+rows or of its reruns table, names the issue tracking its proof: the checker
+`#check_engine_profiles` runs (#4277). -/
+def EngineProfile.tracked (e : EngineProfile) : Bool :=
+  (e.obs.all fun (_, _, r) => r.evidence.tracked && r.rerunEvidence.tracked) &&
+    e.reruns.all fun (_, _, _, ev) => ev.tracked
+
+/-- **`tracked` decides `ObsRow.Tracked`** of every row, and the tracking of
+every claim of the reruns table. -/
+theorem EngineProfile.tracked_iff (e : EngineProfile) :
+    e.tracked = true ↔ (∀ x ∈ e.obs, x.2.2.Tracked) ∧
+      ∀ x ∈ e.reruns, ∀ ids i, x.2.2.2 = .tested ids i ∨ x.2.2.2 = .probed ids i → i.isSome := by
+  simp only [EngineProfile.tracked, List.all_eq_true, Bool.and_eq_true, ObsRow.Tracked,
+    Evidence.tracked_iff]
+
 /-- The groups an option may be stated for: a function's, and those of the relational options. -/
 def knownGroups : List String :=
   (Functions.groups.map (·.1) ++ relationalReads.map (·.1) ++
@@ -291,46 +331,6 @@ def EngineProfile.problem? (e : EngineProfile) : Option String :=
     fun _ => unless' e.elemBounded
       "profile.elemUlps: an elementary function with no bound: state sameLibm or its elemUlps"]
   checks.findSome? (· ())
-
-/-- Both checks of this repository's engines, decided by the kernel at once:
-it computes each engine's `obligations` once for the two. -/
-theorem obligations_checked : builtinEngines.all (fun e => e.consistent && e.evidenced) := by
-  decide +kernel
-
-theorem obligations_consistent : builtinEngines.all (·.consistent) := by
-  have h := obligations_checked
-  simp only [List.all_eq_true, Bool.and_eq_true] at h ⊢
-  exact fun e he => (h e he).1
-
-theorem obligations_evidenced : builtinEngines.all (·.evidenced) := by
-  have h := obligations_checked
-  simp only [List.all_eq_true, Bool.and_eq_true] at h ⊢
-  exact fun e he => (h e he).2
-
-/-- A row's evidence and its reruns' name the issue tracking their proof,
-where they are no proof (#1131). -/
-def ObsRow.Tracked (r : ObsRow) : Prop :=
-  (∀ ids i, r.evidence = .tested ids i ∨ r.evidence = .probed ids i → i.isSome) ∧
-    ∀ ids i, r.rerunEvidence = .tested ids i ∨ r.rerunEvidence = .probed ids i → i.isSome
-
-theorem Evidence.tracked_iff (e : Evidence) :
-    e.tracked = true ↔ ∀ ids i, e = .tested ids i ∨ e = .probed ids i → i.isSome := by
-  cases e <;> simp [Evidence.tracked]
-
-/-- Every row of `e` that rests on no theorem, and every rerun claim, of its
-rows or of its reruns table, names the issue tracking its proof: the checker
-`#check_engine_profiles` runs (#4277). -/
-def EngineProfile.tracked (e : EngineProfile) : Bool :=
-  (e.obs.all fun (_, _, r) => r.evidence.tracked && r.rerunEvidence.tracked) &&
-    e.reruns.all fun (_, _, _, ev) => ev.tracked
-
-/-- **`tracked` decides `ObsRow.Tracked`** of every row, and the tracking of
-every claim of the reruns table. -/
-theorem EngineProfile.tracked_iff (e : EngineProfile) :
-    e.tracked = true ↔ (∀ x ∈ e.obs, x.2.2.Tracked) ∧
-      ∀ x ∈ e.reruns, ∀ ids i, x.2.2.2 = .tested ids i ∨ x.2.2.2 = .probed ids i → i.isSome := by
-  simp only [EngineProfile.tracked, List.all_eq_true, Bool.and_eq_true, ObsRow.Tracked,
-    Evidence.tracked_iff]
 
 /-- This repository's tables refine the core (`Profile.duckdb_le_core`, …): each
 engine's test, from `Profile.duckdb_leB`, `Profile.polars_leB` and

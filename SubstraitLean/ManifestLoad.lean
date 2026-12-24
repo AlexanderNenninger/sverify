@@ -110,8 +110,10 @@ private def withoutProof (m : Manifest) : Manifest :=
   bare.cites.isEmpty && whyNot bare == "" &&
     whyNot { bare with header := { bare.header with model := some { aModel with hash := "x" } } } == ""
 
--- What a manifest that names something unknown, or claims too much, is refused with.
+-- What a manifest that names something unknown, or claims too much, is refused with. An edited one is
+-- none of the checker's own, so it may select no decision (`Manifest.decisionProblem?`).
 #guard (builtinManifests aBuild).all fun m =>
+  let m := { m with lowering := { m.lowering with decisions := [] } }
   let has (s part : String) : Bool := (s.splitOn part).length > 1
   let row (o : String) (e : Evidence) : Option String × String × ObsRow := (none, o, { cls := .refines, evidence := e })
   has (whyNot (edited m (row "no_such" (.tested ["f"] (some 1)) :: ·)))

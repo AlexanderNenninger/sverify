@@ -285,20 +285,22 @@ def ofEntry (b : Build) (e : EngineEntry) (l : LoweringTable) (axioms : List Str
     (lift : Option Lift := none) : Manifest :=
   let r := e.rows
   let named (n? : Option Lean.Name) : Option String := n?.map reportedName
-  let m : Manifest := { header := { schema, engine := r.name, versions := r.table.version :: r.alsoProbed,
+  let m : Manifest := {
+    header := { schema, engine := r.name, versions := r.table.version :: r.alsoProbed,
                 model := b.model, toolchain := b.toolchain, generated_proofs := b.generatedProofs,
                 axioms, source := b.source }
     lowering := l
     table := some { choices := r.table.choices, facts := r.table.facts }
     rows := some (letI := Boxes.Ambient.none; e.engine.obs)
     profile := some { shims := r.shims, executes := r.executes, missing := r.missing,
-                      sameLibm := r.sameLibm, exactRuns := r.exactRuns.map reportedName, elemUlps := r.elemUlps,
-                      reruns := r.reruns, «unmodelled» := e.«unmodelled» }
+                      sameLibm := r.sameLibm, exactRuns := named r.exactRuns,
+                      elemUlps := r.elemUlps, reruns := r.reruns, «unmodelled» := e.«unmodelled» }
     lift := lift.map fun l => { l with ownVerdict := r.ownVerdict }
-    theorems := some { sound := reportedName e.soundName, side := reportedName e.sideName
-                       guardFree := named (e.lowered.bind (·.guardFree))
+    theorems := some { sound := reportedName e.soundName, side := reportedName e.sideName,
+                       guardFree := named (e.lowered.bind (·.guardFree)),
                        marks := named (e.lowered.bind (·.marks)), cited := [] } }
-  { m with theorems := m.theorems.map ({ · with cited := (m.cites.map (·.2)).eraseDups }) }
+  let cited := (m.cites.map (·.2)).eraseDups
+  { m with theorems := m.theorems.map fun t => { t with cited } }
 
 /-- The engine's rows as the reports read them (`EngineEntry.rows`), from its manifest: none for
 an engine without a profile. -/
