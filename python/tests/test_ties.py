@@ -648,6 +648,17 @@ def test_a_picked_double_is_not_exact_under_exact_zeros(engine) -> None:
         assert not _route(bare, engine, canon, requires=requires).refused
 
 
+def test_a_limit_keeps_a_tied_down_pick_open() -> None:
+    """The analysis doesn't carry a fixed member through a `LIMIT`, so the message offers
+    `zeros="canon"` and no `CASE` there."""
+    least = "(SELECT k, MIN(x) AS m FROM t GROUP BY k) AS s"
+    query = f"{_tied(least)} ORDER BY k LIMIT 3"
+    r = _route(query, "duckdb", _EXACT, tables={"t": _T})
+    assert r.refused and "CASE" not in r.why and 'zeros="canon"' in r.why
+    canon = sv.equivalent(zeros="canon")
+    assert not _route(query, "duckdb", canon, tables={"t": _T}).refused
+
+
 def test_the_tie_down_is_the_checkers() -> None:
     (place,) = sv.verify(_T.group_by("k").aggregate(m=_T.x.min()))._tie_places
     assert routes.TIE_DOWN in place.what

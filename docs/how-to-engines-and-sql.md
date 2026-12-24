@@ -322,7 +322,9 @@ tied.run(db, "duckdb", reproducible=sv.equivalent(zeros="exact"))
 The `CASE` goes into an outer query, as here. In the same `SELECT` as the
 `MIN` or the addition it doesn't fix the member, and neither does it for a
 `GROUP BY` or `DISTINCT` key, where only `zeros="canon"` helps. It fixes a sum
-or a difference; a product stays open on Polars.
+or a difference; a product stays open on Polars. In a query with a `LIMIT`,
+sverify doesn't follow the `CASE` through the rows the `LIMIT` picks, so there
+too only `zeros="canon"` helps, wherever the `CASE` stands.
 
 The `CASE` needs both its tests: without the NaN test the NaN stays open, and the
 plan is still refused.

@@ -974,6 +974,12 @@ def enginesJson (es : List EngineProfile) (P : Epsilon.Parsed) (rowsExact : Json
   let ab := plan.root.absorbers P.R.cat K.cols K.facts (K.windows P.R.cat)
     P.R.tableKinds .anyByZero (ds.map (·.option))
   let based : List (Dep × String) := ds.filterMap fun d => (ab.basis d.option).map (d, ·)
+  -- Whether a tie-down above each output column closes the plan's picks: a `LIMIT` beside one
+  -- keeps it open (`Rel.fixedCols`), wherever the tie-down stands.
+  let tiedPicks : Thunk Bool := Thunk.mk fun _ =>
+    let cols := List.range (plan.root.arity P.R.cat)
+    (Rel.emit (.project plan.root (cols.map Expr.tieDown)) (cols.map (· + cols.length))).allFixed
+      P.R.cat K.cols K.facts K.keys
   let profiled := es.map fun E =>
     let gone := based.filter fun (d, b) => (keptAt E d b).isNone
     let ds := ds.filter fun d => !gone.any fun (g, _) => g.group == d.group && g.option == d.option
@@ -1006,8 +1012,8 @@ def enginesJson (es : List EngineProfile) (P : Epsilon.Parsed) (rowsExact : Json
         let picks := rep.tiePlaces.any fun (_, _, kind, _) => kind == "class" || kind == "zero"
         let members := openMembers (!picks) st
           (ds.map fun d => (d, E.rerunAt? d.group d.option))
-        let members := members.map fun p => p.setObjVal! "tie_down" (toJson (!tied.any fun d =>
-          (p.getObjValAs? String "group").toOption == some d.group &&
+        let members := members.map fun p => p.setObjVal! "tie_down" (toJson (tiedPicks.get &&
+          !tied.any fun d => (p.getObjValAs? String "group").toOption == some d.group &&
             (p.getObjValAs? String "option").toOption == some d.option))
         v.setObjVal! "realized" realized |>.setObjVal! "floats_added" (Json.arr added.toArray)
           |>.setObjVal! "open_members" (Json.arr members.toArray)
