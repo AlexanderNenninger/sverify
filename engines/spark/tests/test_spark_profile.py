@@ -395,7 +395,11 @@ def test_a_filter_stays_on_its_own_side_of_a_join(spark, excluded, shape) -> Non
     assert report.run(con, spark).column("i").to_pylist() == rows
     sql = re.sub(r"`([tu])`", r"`copied_\1`", report.to_sql("spark"))
     excluded("")
-    with pytest.raises(EngineSettingsError, match="InferFiltersFromConstraints"):
+    # 0.12.1 warns, and runs as 0.12.0 did.
+    with (
+        pytest.warns(routes.EngineSettingsWarning, match="arithmetic overflow"),
+        pytest.raises(Exception, match="ARITHMETIC_OVERFLOW"),
+    ):
         report.run(con, spark)
     for name in ("t", "u"):
         table = con.get(name)
@@ -415,9 +419,11 @@ def test_a_callers_own_excluded_rules_are_kept(spark, excluded, report: sv.Repor
     assert _engine_settings.differences("spark", found) == []
     check_pinned(spark)  # as for the session sverify starts
     excluded(other)
-    with pytest.raises(EngineSettingsError, match="ColumnPruning") as refused:
-        routes.check_settings("spark", _engine_settings.current("spark", spark), report._depends)
-    restore = re.search(r"restore it with `(.*)`", str(refused.value))
+    with pytest.warns(routes.EngineSettingsWarning, match="ColumnPruning"):
+        (note,) = routes.check_settings(
+            "spark", _engine_settings.current("spark", spark), report._depends
+        )
+    restore = re.search(r"Leave the rule out with `(.*)`", note)
     assert restore is not None
     exec(restore[1], {"spark": spark})  # noqa: S102 - the line the message gives
     assert spark.conf.get(EXCLUDED_RULES) == f"{other},{INFERRED_FILTERS}"

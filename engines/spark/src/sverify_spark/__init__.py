@@ -38,6 +38,13 @@ from sverify_spark.store import SparkStore
 ISSUE_2849 = "see #2849, https://github.com/AlexanderNenninger/sverify/issues/2849"
 
 #: The settings Spark's profile assumes.
+#: Adds `sverify_spark.dialect.INFERRED_FILTERS` to the rules a caller's session leaves out.
+_EXCLUDE_RULE = (
+    'spark.conf.set("spark.sql.optimizer.excludedRules", '
+    'spark.conf.get("spark.sql.optimizer.excludedRules", "") + '
+    '",org.apache.spark.sql.catalyst.optimizer.InferFiltersFromConstraints")'
+)
+
 SETTINGS: tuple[Setting, ...] = (
     Setting(
         "spark.sql.ansi.enabled",
@@ -78,12 +85,16 @@ SETTINGS: tuple[Setting, ...] = (
         affects="whether `${name}` in a string literal or a name of the written SQL is "
         "replaced by a setting's value",
     ),
+    # Every plan with a join relies on this one, so it would refuse; 0.12.1 only warns, since a
+    # patch release stops no job that ran on 0.12.0. 0.13 refuses (ruling 537, amendment C).
     Setting(
         "spark.sql.optimizer.excludedRules",
         ("org.apache.spark.sql.catalyst.optimizer.inferfiltersfromconstraints",),
-        "refuse",
-        affects="whether Spark copies a filter over a join's equality to the other input, where "
-        "it may raise on rows that the join drops",
+        "warn",
+        affects="whether Spark copies a filter over a join's equality to the other input. A "
+        "proved run may then stop with an arithmetic overflow on a row that the join drops; it "
+        f"returns no wrong rows. Leave the rule out with `{_EXCLUDE_RULE}`: sverify 0.13 will "
+        "refuse a session that has it",
     ),
     Setting(
         "spark.sql.legacy.statisticalAggregate",
@@ -255,9 +266,8 @@ def _read_settings(names: Sequence[str], session: Any) -> dict[str, Any]:
 def _restore(setting: Setting) -> str:
     from sverify_spark.dialect import EXCLUDED_RULES, SPARK_CONF
 
-    if setting.name == EXCLUDED_RULES:  # added to the caller's own rules
-        rules = f'spark.conf.get("{EXCLUDED_RULES}", "") + ",{SPARK_CONF[EXCLUDED_RULES]}"'
-        return f'spark.conf.set("{EXCLUDED_RULES}", {rules})'
+    if setting.name == EXCLUDED_RULES:
+        return _EXCLUDE_RULE
     v = SPARK_CONF.get(setting.name, DEFAULTS.get(setting.name, setting.expected[0]))
     return f'spark.conf.set("{setting.name}", "{v}")'
 

@@ -690,12 +690,14 @@ Two groups of settings refuse runs:
 
 - ANSI mode, `timestampType`, the session time zone, `caseSensitive`,
   `escapedStringLiterals` and `variable.substitute` refuse every run when
-  they differ from `SPARK_CONF`, and so does `optimizer.excludedRules`
-  unless its list holds `InferFiltersFromConstraints`
-  (spark-exec-evaluation-order).
+  they differ from `SPARK_CONF`.
 - `legacy.statisticalAggregate`, `decimalOperations.allowPrecisionLoss` and
   `legacy.percentileDiscCalculation` refuse the plans whose options they
   change.
+
+`optimizer.excludedRules` only warns when its list lacks
+`InferFiltersFromConstraints` (spark-exec-evaluation-order): a run may then
+stop with an overflow, as it could on 0.12.0. From 0.13 it refuses every run.
 
 A plan with a time of day (TIME) needs `spark.sql.timeType.enabled`, which
 `SPARK_CONF` sets and Spark 4.3 leaves off. On a session without it, the run
