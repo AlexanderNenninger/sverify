@@ -445,7 +445,8 @@ def test_no_route_of_the_fuzz_keeps_a_check():
     sql = "SELECT AVG(CASE WHEN d BETWEEN 0 AND 1e290 THEN d ELSE 0.0 END) * 1e18 AS c0 FROM t"
     portable = verify(sql, tables=fuzz.SCHEMAS, counterexamples=0)
     assert routes.choose(portable, "duckdb").kept_checks == ("overflow to infinity (multiply)",)
-    assert routes.choose(fuzz.report_of(sql), "duckdb").kept_checks == ()
+    for engine in fuzz.ENGINES:
+        assert routes.choose(fuzz.report_of(sql), engine).kept_checks == ()
 
 
 def test_an_error_class_outside_the_table_is_a_finding(monkeypatch):
