@@ -4,7 +4,8 @@ A plan that casts a float32 column to DOUBLE lost the cast in the SQL, so
 `f::DOUBLE + g::DOUBLE` over two FLOAT columns ran in single precision in DuckDB
 and Spark and gave another value than the proved plan (and a filter on it could
 return another row). The SQL now keeps the cast, also for a column that is only
-passed on. Results of queries with such a cast can differ from before, and a
-stored table built from one should be computed again (drop the table, or refresh
-with a full rebuild). A plan's digest does not change
+passed on. Results of queries with such a cast can differ from before. A plan's
+digest does not change, so a stored table resumes, and rows it already holds stay as they are.
+To have every row computed again, write the node to a new sink and keep the old
+table until you've compared them, since the source may no longer have every row
 ([#5538](https://github.com/AlexanderNenninger/sverify/issues/5538)).
