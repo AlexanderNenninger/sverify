@@ -1,0 +1,65 @@
+{
+  "id": "spark-temporal-literals",
+  "engine": "spark",
+  "engine_version": "4.3.0",
+  "title": "Text beside a DATE or a TIMESTAMP_NTZ is one of its type; a TIMESTAMP's text is an instant of the session's zone",
+  "verdict": "A date or a timestamp written in full means the same in a literal, a CAST and beside a column; many shorter spellings parse too, and beside a DATE a time of day is cut off",
+  "area": "temporal",
+  "constructs": [
+    "DATE '…'",
+    "TIMESTAMP_NTZ '…'",
+    "TIMESTAMP '…'",
+    "CAST",
+    "=",
+    "<=>",
+    "<",
+    "IN",
+    "BETWEEN",
+    "CASE",
+    "COALESCE",
+    "UNION"
+  ],
+  "settings": {
+    "spark.sql.ansi.enabled": "true",
+    "spark.sql.session.timeZone": "Europe/Berlin",
+    "spark.sql.timestampType": "TIMESTAMP_LTZ"
+  },
+  "description": [
+    "A string constant beside a DATE (`=`, `<=>`, `<`, `IN`, `BETWEEN`, CASE, COALESCE, UNION) is cast to a DATE, and beside a TIMESTAMP_NTZ to a TIMESTAMP_NTZ, as `CAST` and the typed literal read it: `2024-02-29`, and `2024-02-29 10:30[:00[.ffffff]]` with a space or a `T`. Spaces around it are trimmed, and digits past the microsecond are cut.",
+    "Spark also reads `2024-2-29`, `2024-02`, `2024`, `+2024-02-29`, years before 1 and past 9999, `epoch`, `today` and `now`. As a DATE, text with a time of day loses it: `d = '2024-02-29 10:30:00'` is true for 2024-02-29. As a TIMESTAMP_NTZ, text with an offset loses the offset.",
+    "`TIMESTAMP '…'` is a timestamp with a local time zone by default: text without an offset is an instant of the session's zone, and text with one is that instant.",
+    "A DATE beside a TIMESTAMP_NTZ is its midnight, in a comparison, a COALESCE and a UNION. `CAST(d AS TIMESTAMP_NTZ)` is midnight, `CAST(n AS DATE)` the day.",
+    "Text that is no date raises CAST_INVALID_INPUT, and INVALID_TYPED_LITERAL in a typed literal: `2024-02-30`, `20240229` and the empty text."
+  ],
+  "reference": "The same for text written in full. The lift refuses the other spellings, a time of day beside a DATE, a TIMESTAMP's text without an offset, and a string column as a date.",
+  "status": "decided",
+  "evidence": "probe",
+  "issues": [
+    3499
+  ],
+  "provenance": [
+    {
+      "checked_at": "2026-12-24",
+      "method": "probe",
+      "checked_by": "Claude session for #3499 (pyspark 4.3.0, Python 3.12, macOS arm64, local[2], ANSI on)",
+      "evidence": [
+        {
+          "file": "engines/spark/probes/temporal_literals.py",
+          "note": "python engines/spark/probes/temporal_literals.py; 19 spellings of a date and 18 of a timestamp, each as a literal, in a CAST and beside a column read from Parquet, then the comparisons, choices and casts of two types"
+        },
+        {
+          "sql": "SELECT id FROM t WHERE d = '2024-02-29 10:30:00'",
+          "observed": "the row of 2024-02-29"
+        },
+        {
+          "sql": "SELECT TIMESTAMP '2024-02-29 10:30:00Z' AS r, with the session's zone Europe/Berlin",
+          "observed": "2024-02-29 11:30:00, the instant 10:30 UTC"
+        },
+        {
+          "file": "engines/spark/tests/test_sql_lift_spark.py",
+          "note": "test_temporal_constants_are_sparks: the forms the lift reads, compared with Spark's rows"
+        }
+      ]
+    }
+  ]
+}

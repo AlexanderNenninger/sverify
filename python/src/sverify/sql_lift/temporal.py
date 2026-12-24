@@ -115,7 +115,9 @@ def read_temporal(text: Any, t: Any, issue: int | None) -> Any:
             text = text.strip()
         elif text != text.rstrip():
             raise Unsupported(
-                f"DuckDB cannot read {text!r} as a {t}", issue=issue, construct="CAST"
+                f"cannot read {text!r} as a {t}: it ends in a space",
+                issue=issue,
+                construct="CAST",
             )
         text = text.lstrip()
     shape = _DATE if t.is_date() else _TIMESTAMP

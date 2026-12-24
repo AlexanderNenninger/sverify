@@ -332,7 +332,8 @@ def _check_windows(tree: Any) -> Any:
         order = select.args.get("order")
         if wins and select.args.get("group") and order is not None:
             for agg in order.find_all(sge.AggFunc):
-                if isinstance(agg.find_ancestor(sge.Window, sge.Select), sge.Select):
+                own = not (isinstance(agg.parent, sge.Window) and agg.arg_key == "this")
+                if own and agg.find_ancestor(sge.Select) is select:
                     raise _rejects(
                         f"{agg.sql(dialect='spark')} in the ORDER BY of a GROUP BY query with a "
                         "window function",
@@ -940,9 +941,10 @@ DOUBLES = frozenset(
 )
 
 #: The constructs that read a `DATE`, a `TIMESTAMP` or a `TIMESTAMP_NTZ` and
-#: give it back or compare two of one type (spark-temporal-order): a column, the
-#: comparisons, the keys, `min`, `max` and `count`, and the choices. Literals,
-#: casts and arithmetic wait for #3499's slices.
+#: give it back or compare it (spark-temporal-order): a column, the
+#: comparisons, the keys, `min`, `max` and `count`, and the choices. `values` has
+#: the casts and the constants (spark-temporal-literals); arithmetic, scalar
+#: subqueries and the clock wait for #3499's slices.
 TEMPORAL = frozenset(
     {
         *("Column", "Paren", "Alias", "Is", "Not"),
@@ -1068,6 +1070,13 @@ def _decimal_values(construct: str, operands: Sequence[Any], result: Any) -> boo
     return construct in DECIMALS
 
 
+def _zoned(t: Any) -> bool | None:
+    """Whether the timestamp `t` has a time zone; False for a date, None for others."""
+    if t.is_timestamp():
+        return t.timezone is not None
+    return False if t.is_date() else None
+
+
 def values(construct: str, operands: Sequence[Any], result: Any) -> bool:
     """The signatures the lift reads Spark's SQL at: values of plain types
     (`_plain`), doubles in the constructs of `DOUBLES` only, and dates and
@@ -1094,6 +1103,14 @@ def values(construct: str, operands: Sequence[Any], result: Any) -> bool:
             t.is_integer() or t.is_string() or t.is_null() for t in operands
         ):
             return True
+        if result.is_date() or result.is_timestamp():
+            # Between dates and timestamps without a zone, and a constant's text
+            # (`_cast`); one with a zone only from its own type or such a text.
+            return all(
+                t.is_null() or t.is_string() or _zoned(t) == _zoned(result)
+                for t in operands
+                if not (t.is_date() and not _zoned(result))
+            )
         if result.is_float64():
             # The generated table's `CAST(BIGINT AS DOUBLE)` (spark-bigint-to-double)
             return all(t.is_int64() for t in operands)
@@ -1107,8 +1124,11 @@ def values(construct: str, operands: Sequence[Any], result: Any) -> bool:
     if any(t.is_float64() for t in types):
         return construct in DOUBLES
     if any(t.is_date() or t.is_timestamp() for t in types):
-        # Spark converts a string beside one, which waits for a fact.
-        return construct in TEMPORAL and not any(t.is_string() for t in types)
+        # A string beside one is a constant that `_temporal_literals` read as one
+        # (spark-temporal-literals); no other construct converts it here.
+        return construct in TEMPORAL and (
+            construct in COMPARISONS or not any(t.is_string() for t in types)
+        )
     return _plain(result)
 
 
@@ -1251,6 +1271,32 @@ def _division(lf: Any, node: sge.Div, sub: Any, scope: Any) -> E:
 _SPARK_INTEGER = re.compile(r"[ \t\n]*([+-]?[0-9]+)[ \t\n]*")
 
 
+#: The end of a timestamp's text that says its instant: an offset.
+_OFFSET = re.compile(r"\d{2}:\d{2}.*(?:Z|[+-]\d{2}(?::?\d{2})?)\s*$")
+
+
+def _check_temporal_text(a: E, target: sge.DataType, shown: str) -> None:
+    """Refuse a string column as a date or a timestamp, which Spark parses in more
+    spellings than the model, and a `TIMESTAMP` constant without an offset, which
+    is an instant of the session's time zone (spark-temporal-literals). Other
+    constants are read where they are written in full (`read_temporal`)."""
+    if not a.constant:
+        raise SqlUnsupported(
+            f"{shown} parses a string column as Spark does ('2024-2-9' and '2024' are dates "
+            "there), which the lift does not state",
+            hint="cast a string constant, or declare the column as a date",
+            issue=ISSUE,
+            construct="CAST",
+        )
+    zoned = target.is_type(sge.DType.TIMESTAMPTZ, sge.DType.TIMESTAMPLTZ)
+    if zoned and a.value is not None and not _OFFSET.search(a.value):
+        raise SqlUnsupported(
+            f"{shown} is an instant of the session's time zone, which the text does not say",
+            hint=f"write TIMESTAMP_NTZ '{a.value}' for a time without a zone, or add an offset",
+            construct="TIMESTAMPTZ",
+        )
+
+
 def _cast(lf: Any, node: sge.Cast, sub: Any, scope: Any) -> E:
     """`CAST` of a string to an integer, which Spark parses as its own
     (spark-cast-string), where the shared rule reads DuckDB's parsing
@@ -1260,10 +1306,12 @@ def _cast(lf: Any, node: sge.Cast, sub: Any, scope: Any) -> E:
     sub = read_once(sub)
     a = sub(node.this)
     target = node.to
+    shown = node.sql("spark")
+    if a.type.is_string() and target.is_type(*sge.DataType.TEMPORAL_TYPES):
+        _check_temporal_text(a, target, shown)
     if not (a.type.is_string() and target.is_type(*sge.DataType.INTEGER_TYPES)):
         return SHARED[sge.Cast](lf, node, sub, scope)
     t = lf.surface.types.to_ibis(target).copy(nullable=True)
-    shown = node.sql("spark")
     if not a.constant:
         raise SqlUnsupported(
             f"{shown} parses a string column as Spark does, which differs from the "
@@ -1334,6 +1382,8 @@ def coerces(source: Any, target: Any) -> bool:
     (spark-bigint-to-double); and a decimal or an integer to a decimal that
     holds it (`_wider`)."""
     widens = source.is_int32() and target.is_int64()
+    # A date beside a timestamp without a zone is its midnight (spark-temporal-literals).
+    widens = widens or (source.is_date() and _zoned(target) is False and target.is_timestamp())
     return widens or (source.is_integer() and target.is_float64()) or _wider(source, target)
 
 

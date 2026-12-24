@@ -1635,34 +1635,80 @@ def test_temporal_columns_are_sparks(spark, column: str, query: str) -> None:
     assert _counted(_lean_rows(query, tables)) == _counted(want)
 
 
+RANGED = "SELECT count(*) OVER (ORDER BY {} RANGE BETWEEN {} PRECEDING AND CURRENT ROW) AS r FROM t"
+
+#: Constants beside the columns `d` and `n`, and casts between them.
+CONSTANT_QUERIES = [
+    "SELECT id FROM t WHERE d = '2024-02-29' OR d <=> ' 0001-01-01 '",
+    "SELECT id FROM t WHERE '2024-02-29' > d",
+    "SELECT id FROM t WHERE d >= DATE '1582-10-15' AND d <> '9999-12-31'",
+    "SELECT id FROM t WHERE d IN ('2024-02-29', DATE '0001-01-01')",
+    "SELECT id FROM t WHERE d NOT IN ('2024-02-29', NULL)",
+    "SELECT id FROM t WHERE d BETWEEN '1582-10-04' AND '1970-01-01'",
+    "SELECT id FROM t WHERE n = '2024-03-10 02:30:00.000001' OR n < '1582-10-04'",
+    "SELECT id FROM t WHERE n > TIMESTAMP_NTZ '2024-03-10T02:30' OR n = '0001-01-01'",
+    "SELECT id FROM t WHERE z = TIMESTAMP '2024-03-10 04:30:00+02:00'",
+    "SELECT id FROM t WHERE d = TIMESTAMP_NTZ '2024-02-29 00:00:00' OR d < n",
+    "SELECT id, coalesce(d, n) AS r, CASE WHEN id > 3 THEN d ELSE DATE '2024-01-01' END AS q"
+    " FROM t",
+    "SELECT d AS r FROM t UNION SELECT n FROM t",
+    "SELECT id, CAST(d AS TIMESTAMP_NTZ) AS r, CAST(n AS DATE) AS q FROM t",
+    "SELECT CAST(n AS DATE) AS r, count(*) AS c FROM t GROUP BY CAST(n AS DATE)",
+    "SELECT CAST('2024-02-29' AS DATE) AS r, TIMESTAMP_NTZ '2024-02-29' AS q,"
+    " CAST(NULL AS DATE) AS s",
+]
+
+
+@pytest.mark.parametrize("query", CONSTANT_QUERIES)
+def test_temporal_constants_are_sparks(spark, query: str) -> None:
+    """spark-temporal-literals."""
+    tables = {"t": _temporal_table()}
+    put_tables(tables, spark)
+    try:
+        want = [tuple(r.values()) for r in spark.sql(query).toArrow().to_pylist()]
+    finally:
+        put_tables({"t": TABLES["t"]}, spark)
+    assert _counted(_lean_rows(query, tables)) == _counted(want)
+
+
 @pytest.mark.parametrize(
-    "query",
+    ("query", "says"),
     [
-        "SELECT d < n AS r FROM t",
-        "SELECT n = z AS r FROM t",
-        "SELECT d < '2024-01-01' AS r FROM t",
-        "SELECT d = '2024-02-29' AS r FROM t",
-        "SELECT '2024-02-29' <=> d AS r FROM t",
-        "SELECT n IN ('2024-03-10 02:30:00') AS r FROM t",
-        "SELECT d BETWEEN '2024-01-01' AND d AS r FROM t",
-        "SELECT coalesce(d, '2024-02-29') AS r FROM t",
-        "SELECT CASE WHEN id > 3 THEN z ELSE '2024-02-29' END AS r FROM t",
-        "SELECT d FROM t UNION ALL SELECT '2024-02-29' FROM t",
-        "SELECT t.id FROM t JOIN (SELECT '2024-02-29' AS d) u USING (d)",
-        "SELECT coalesce(d, n) AS r FROM t",
-        "SELECT d FROM t UNION ALL SELECT n FROM t",
-        "SELECT d + 1 AS r FROM t",
-        "SELECT count(*) OVER (ORDER BY d RANGE BETWEEN 1 PRECEDING AND CURRENT ROW) AS r FROM t",
-        "SELECT count(*) OVER (ORDER BY n RANGE BETWEEN 1 PRECEDING AND CURRENT ROW) AS r FROM t",
-        "SELECT count(*) OVER (ORDER BY z RANGE BETWEEN 0 PRECEDING AND CURRENT ROW) AS r FROM t",
+        # Spark reads these spellings, and cuts the time of day off.
+        ("SELECT d = '2024-2-29' AS r FROM t", "cannot read '2024-2-29' as a date"),
+        ("SELECT DATE '2024' AS r", "cannot read '2024' as a date"),
+        ("SELECT d = '2024-02-29 10:00:00' AS r FROM t", "as a date"),
+        ("SELECT n = '2024-02-29 10:00:00Z' AS r FROM t", "has a time zone"),
+        ("SELECT d = 'epoch' AS r FROM t", "cannot read 'epoch'"),
+        # The session's time zone decides.
+        ("SELECT TIMESTAMP '2024-02-29 10:00:00' AS r", "session's time zone"),
+        ("SELECT z > '2024-02-29' AS r FROM t", "session time zone"),
+        ("SELECT n = z AS r FROM t", "session time zone"),
+        ("SELECT d < z AS r FROM t", "session time zone"),
+        ("SELECT CAST(z AS DATE) AS r FROM t", "session time zone"),
+        # Spark rejects these.
+        ("SELECT DATE '2024-02-30' AS r", "cannot read '2024-02-30'"),
+        ("SELECT CAST(id AS DATE) AS r FROM t", "is not read with yet"),
+        # What waits for a fact, or for the model.
+        ("SELECT CAST(b AS DATE) AS r FROM s", "parses a string column as Spark does"),
+        ("SELECT d + 1 AS r FROM t", "is not read with yet"),
+        ("SELECT (SELECT max(d) FROM t) AS r FROM t", "is not read with yet"),
+        ("SELECT coalesce(d, '2024-02-29') AS r FROM t", "CASE of date, string"),
+        ("SELECT d FROM t UNION ALL SELECT '2024-02-29'", "UNION of date, string"),
+        ("SELECT t.id FROM t JOIN (SELECT '2024-02-29' AS d) u USING (d)", "date, string"),
+        (RANGED.format("d", 1), "frame offset 1 over a key of type date"),
+        (RANGED.format("n", 1), "frame offset 1 over a key of type timestamp"),
+        (RANGED.format("z", 0), "frame offset 0 over a key of type timestamp"),
     ],
 )
-def test_temporal_values_beside_another_type_are_refused(query: str) -> None:
-    """Spark converts one of them, which waits for a fact (#3499), or rejects the
-    query: an integer RANGE offset over a timestamp."""
-    schema = ibis.Schema.from_pyarrow(_temporal_table().schema)
-    with pytest.raises(Unsupported):
-        lift_spark(query, {"t": schema})
+def test_temporal_values_the_lift_does_not_state_are_refused(query: str, says: str) -> None:
+    schemas = {
+        "t": ibis.Schema.from_pyarrow(_temporal_table().schema),
+        "s": ibis.schema({"b": "string"}),
+    }
+    with pytest.raises(Unsupported) as e:
+        lift_spark(query, schemas)
+    assert says in str(e.value)
 
 
 @pytest.mark.parametrize(
@@ -2038,3 +2084,17 @@ def test_a_name_except_does_not_find_is_refused(spark, query: str, says: str) ->
         spark.sql(query).collect()
     with pytest.raises(Unsupported, match=says):
         lift_spark(query, SCHEMAS)
+
+
+def test_an_aggregate_in_the_order_by_is_judged_by_its_own_query(spark) -> None:
+    """Beside a window, Spark rejects the query's own aggregate in the ORDER BY, in a
+    window too, and runs a subquery's (#5437)."""
+    head = "SELECT a, row_number() OVER (ORDER BY a) AS r FROM t GROUP BY a ORDER BY "
+    query = head + "(SELECT count(*) FROM u), a"
+    assert _lean_rows(query, TABLES) == _spark_rows(spark, query, TABLES)
+    put_tables(TABLES, spark)
+    for key in ("count(*), a", "rank() OVER (ORDER BY count(*)), a"):
+        with pytest.raises(Exception, match="UNSUPPORTED_EXPR_FOR_OPERATOR"):
+            spark.sql(head + key).collect()
+        with pytest.raises(Unsupported, match="in the ORDER BY of a GROUP BY query"):
+            lift_spark(head + key, SCHEMAS)
