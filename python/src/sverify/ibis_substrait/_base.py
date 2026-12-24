@@ -13,6 +13,7 @@ import math
 from collections.abc import Callable, Iterable, Mapping
 from contextvars import ContextVar
 from decimal import Decimal, localcontext
+from functools import wraps
 from keyword import iskeyword
 from typing import Any
 
@@ -223,6 +224,29 @@ def _const_decimal(op: Any) -> Decimal:
 # result a float64 all the same, so `exact` says where a value is a float32.
 
 
+#: What `exact` and `_written` found for the plan being built, None outside one:
+#: a memo across plans would keep every expression's tables alive, in-memory
+#: data included (#4352, M51).
+_TYPES: ContextVar[dict[Any, Any] | None] = ContextVar("_TYPES", default=None)
+
+
+def _remembered(typed: Callable[[Any], Any]) -> Callable[[Any], Any]:
+    """`typed`, computed once for each operation of a plan: it follows columns to
+    their definitions, and a pipeline that uses each column twice would double
+    the work at every step."""
+
+    def look(op: Any) -> Any:
+        memo = _TYPES.get()
+        if memo is None:
+            return typed(op)
+        if (typed, op) not in memo:
+            memo[typed, op] = typed(op)
+        return memo[typed, op]
+
+    return wraps(typed)(look)
+
+
+@_remembered
 def _written(op: Any) -> Any:
     """The type DuckDB reads `op` at in Ibis's SQL: `exact`, except that a
     float constant is a DECIMAL (a DOUBLE with an exponent), and so is what
@@ -427,23 +451,6 @@ def _field_exact(rel: Any, name: str) -> Any:
     return schema[name]
 
 
-#: `exact`'s memo for the plan being built, None outside one: a memo across
-#: plans would keep every expression's tables alive, in-memory data included
-#: (#4352, M51).
-_EXACT: ContextVar[dict[Any, Any] | None] = ContextVar("_EXACT", default=None)
-
-
-def exact(op: Any) -> Any:
-    """The type of `op`'s value in the plan: Ibis's, except for decimals, and
-    for a float32 that Ibis types a float64 (`_exact_float`)."""
-    memo = _EXACT.get()
-    if memo is None:
-        return _exact(op)
-    if op not in memo:
-        memo[op] = _exact(op)
-    return memo[op]
-
-
 def _branches(op: Any) -> list[Any]:
     """The operands of `op` that its result takes the type of: a `CASE`'s results, the
     arguments of `COALESCE`, `GREATEST`, `LEAST` and `NULLIF`."""
@@ -459,7 +466,10 @@ def _branches(op: Any) -> list[Any]:
     return []
 
 
-def _exact(op: Any) -> Any:
+@_remembered
+def exact(op: Any) -> Any:
+    """The type of `op`'s value in the plan: Ibis's, except for decimals, and
+    for a float32 that Ibis types a float64 (`_exact_float`)."""
     t = op.dtype
     branches = _branches(op)
     _common(*(b.dtype for b in branches))  # refuses an instant mixed with a timestamp
@@ -547,14 +557,15 @@ def _exact_float(op: Any) -> Any:
     return dt.float32 if _is_single(*_branches(op)) else op.dtype
 
 
-def at_types(op: Any, to: Mapping[str, Any]) -> Json:
-    """An input of a set operation or `IN`, its floating columns at the types `to`:
-    a float32 beside a double is widened, which changes no value."""
+def at_types(input: Json, op: Any, to: Mapping[str, Any]) -> Json:
+    """`input`, the plan of `op` below a set operation or `IN`, its floating
+    columns at the types `to`: a float32 beside a double is widened, which
+    changes no value."""
     at = {n: t for n, t in to.items() if t.is_floating()}
     if all(same_type(_field_exact(op, n), t) for n, t in at.items()):
-        return rel(op)
+        return input
     x, names = Exprs({op: 0}), op.schema.names
-    return select(rel(op), len(names), [x(ops.Field(op, n), at.get(n)) for n in names])
+    return select(input, len(names), [x(ops.Field(op, n), at.get(n)) for n in names])
 
 
 def refuse_nested_single(op: Any, *elements: Any) -> None:
@@ -661,13 +672,13 @@ def to_substrait(expr: ir.Table, semantics: str = "portable") -> Json:
     from sverify.ibis_substrait.prune import prune_unmentioned
 
     expr = prune_unmentioned(expr)
-    memo = _EXACT.set({})
+    memo = _TYPES.set({})
     try:
         with compiling(semantics) as compiler:
             op: Any = expr.op()
             return plan(compiler, rel(op), list(op.schema.names))
     finally:
-        _EXACT.reset(memo)
+        _TYPES.reset(memo)
 
 
 def to_substrait_json(expr: ir.Table, semantics: str = "portable") -> str:

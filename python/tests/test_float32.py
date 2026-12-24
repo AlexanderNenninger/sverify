@@ -577,3 +577,24 @@ def test_a_float32_cast_to_an_integer_truncates_on_every_engine(engine):
     con = sv.connect()
     con.put("t", pa.table({"f": pa.array([0.55, 1.5, -1.5, 99.9], pa.float32())}))
     assert report.run(con, engine).column("x").to_pylist() == [0, 1, -1, 99]
+
+
+#: One step of a pipeline that reads its last column twice.
+TWICE = {
+    "sum": lambda v: v + v,
+    "coalesce": lambda v: ibis.coalesce(v, v + 1),
+    "ifelse": lambda v: ibis.ifelse(v > 0, v, -v),
+}
+
+
+@pytest.mark.parametrize("name", TWICE)
+def test_a_long_pipeline_beside_a_float32_is_written(name):
+    """Following a column to its definition does not double the work at each
+    step, nor recurse through the whole pipeline: 40 steps would not end, and
+    120 stopped at Python's recursion limit, also below a union."""
+    t = ibis.table({"f": "float32", "d": "float64"}, name="t")
+    x = t.mutate(v=t.d)
+    for _step in range(150):
+        x = x.mutate(v=TWICE[name](x.v))
+    to_substrait_json(x.filter(x.f > x.v))
+    to_substrait_json(x.union(x.mutate(v=x.v + 1)))
