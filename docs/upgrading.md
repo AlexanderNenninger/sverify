@@ -29,7 +29,13 @@ have checked the first refresh. A sink with `vacuum_retention` (Delta) or
 Keep the engine's version and your nodes as they are during the upgrade. Refresh once,
 check the result, and change them afterwards: a node that loses its `arrives_within` and
 is rewritten in the same step loses its final time buckets without a message
-([#5250](https://github.com/AlexanderNenninger/sverify/issues/5250)). If two jobs may have refreshed one node at once, look for
+([#5250](https://github.com/AlexanderNenninger/sverify/issues/5250)). A job that stores several nodes over one `from_query` or `from_files` source, where a node after
+the first keeps final time buckets (`arrives_within`), and that is started again for each run,
+can stop after the upgrade although the source has every row, and although it ran under 0.11
+([#5356](https://github.com/AlexanderNenninger/sverify/issues/5356)). The error's advice, to
+bring back a version or write the node to a new sink, isn't enough on its own: give each node a
+source object of its own. Over `from_query`, also write the node with final time buckets to a
+new sink, and keep the old one as the record; over `from_files` it goes on with its sink. If two jobs may have refreshed one node at once, look for
 [doubled rows](#tables-that-two-jobs-refreshed-at-once-may-hold-rows-twice) first.
 
 If rows are missing afterwards, copy the old version into a table of its own. For a
@@ -387,6 +393,12 @@ node's `ensures`, so that sverify can bound the new sum. Write the last node to 
 sink too, and [keep the old one](#split-a-node-0-12)
 ([#5200](https://github.com/AlexanderNenninger/sverify/issues/5200), [#5201](https://github.com/AlexanderNenninger/sverify/issues/5201)).
 
+The first two cases are about plans verified under the portable semantics;
+`semantics="polars"` and `semantics="spark"` count as portable here. A plan verified
+under `semantics="duckdb"` still runs on DuckDB, since its verdict is about DuckDB's own
+values, unless the run has `reproducible=` or writes a sink. A postcondition that the
+rounding can change is not proved under it.
+
 ### A sign computed from a rounded double can be refused
 
 A postcondition on the sign of a double computed from a `SUM`, `AVG` or variance runs only where
@@ -406,6 +418,8 @@ names the function and says what to change. Keep the
 argument inside by a margin, for example `ibis.greatest(0.1 - mean, 0.0).sqrt()`, or compute it
 from exact values such as decimals. 0.11 proved such plans, and DuckDB
 could return NaN and Polars NULL ([#5204](https://github.com/AlexanderNenninger/sverify/issues/5204)).
+Under `semantics="duckdb"` such a plan is not refused, and its run on DuckDB can stop with a
+domain error or a division by zero.
 
 An operation that may overflow on the engine alone is refused as well, which concerns only
 values close to the largest double, about 1.8e308. State a tighter bound on the column in
@@ -580,10 +594,17 @@ for a list element, an unnested element, a column of `greatest` or `least`, and 
 that reads no column. Such a query is no longer proved unless a bound in `requires` rules
 the overflow out. State the bound, or cast the operand to BIGINT:
 `CAST(any_value(a) AS BIGINT) + 1` ([#5257](https://github.com/AlexanderNenninger/sverify/issues/5257)).
-A `CASE` that starts with NULL and ends in a literal, a `nullif` of a literal, and a
-`coalesce` of NULL and a literal are still computed at 64 bits. Cast the literal itself
-there, as in `ELSE CAST(2147483647 AS BIGINT)`
-([#5262](https://github.com/AlexanderNenninger/sverify/issues/5262)).
+A `CASE` of literals whose last `THEN` is NULL is still computed at 64 bits, so
+`verify` can prove arithmetic on it that overflows. The same holds for a `CASE` with a
+branch that is such a `CASE` itself, or one of NULLs only; for `nullif` of a literal; for
+`coalesce(NULL, 2147483647)`; and for `greatest` or `least` of a literal and NULL, or of
+a literal and a `CASE` of NULLs. DuckDB stops the original SQL there; sverify's own run
+returns the exact number or, in a few forms, stops too. Cast the literal to BIGINT, as in
+`ELSE CAST(2147483647 AS BIGINT)`, and the sum is computed at 64 bits, as DuckDB does;
+with a `CASE` of NULLs in the expression, `verify` refuses the query after the cast. To
+keep the INTEGER and have the overflow reported, write the `CASE` with only literals and
+NULL as its branches, and make its last `THEN` a literal. A cast to INTEGER around the
+sum doesn't help ([#5262](https://github.com/AlexanderNenninger/sverify/issues/5262)).
 
 ### Three exit codes change
 
@@ -962,6 +983,22 @@ plugin](build-an-engine-plugin.md) builds one for 19.
   profile's Lean side](engine-profiles.md#a-profiles-lean-side),
   [#5008](https://github.com/AlexanderNenninger/sverify/issues/5008)).
 
+### QUALIFY in a CTE, and other clauses that 0.11 ignored
+
+0.11 dropped or misread some clauses of a SQL query, among them a `QUALIFY` in a CTE or a
+derived table and a `LIMIT` after a query in parentheses, so a proved plan could return other
+rows than its SQL. The rows of these fixes are in the table of soundness fixes below, under
+Checker, from "A nested `QUALIFY` keeps its filter" on. Rows that a plan with one of these
+returned or stored under 0.11.0 can be wrong. Run the plan again with 0.12.0 and compare. Where
+0.12.0 refuses the query now, rewrite it first. Otherwise, the first refresh with 0.12.0
+computes the stored node again and replaces its table. It stops with a `ValueError` and writes
+nothing for a node with an `arrives_within` on a `DeltaSink`, and for one over `from_query` or
+`from_files` if a stored row isn't in the new result. Write such a node to a new sink and
+compare, or stay at the same place: move the old table away and refresh. The old table keeps its
+rows; the new table, as with a new sink, holds only what the source still has. A node that keeps
+final time buckets and reads a corrected table keeps the wrong values in those buckets, with
+only a general warning: write it to a new sink too.
+
 <a id="soundness-fixes-and-their-evidence-0-12"></a>
 ### Soundness fixes and their evidence
 
@@ -1033,14 +1070,26 @@ The tables below list the other fixes, by area.
 | Value functions over RANGE frames follow the window's order of ties (#4492) | value | with `rows="sequence"`, or beside a function that reads the order of ties such as `ROW_NUMBER`, `FIRST_VALUE` over a running RANGE frame could pick another of the tied rows |
 | Constants mean what a column holding them means (#4441) | proof | a plan that negates the smallest value of a narrower integer type, written as a cast constant, was proved without reporting the overflow |
 | A timestamp column's range follows its precision (#4475) | proof | 0.11 may have done this: a count of nanoseconds was taken to lie within the microseconds' calendar bounds |
-| A window function over distinct values (#4438) | misread | `SUM(DISTINCT x) OVER` was read as `SUM(x) OVER` |
+| A window function over distinct values (#4438) | misread | in a Substrait plan of your own, a window sum over distinct values was read as a sum over all of them |
 | A decimal cast to FLOAT (#4440) | proof | it was read as a cast to DOUBLE |
 | A list cast narrows each element (#4382) | value | the cast was dropped, so an `array<int8>` could hold 300 |
 | Five malformed plans (#4441) | misread | sverify read them as another plan, where it now refuses them |
 | Bounds cover subnormal results (#3958) | proof | an engine function's error bound was 0 there |
 | Rewritten plans read back (#4260) | misread | an emptied `UNION ALL` branch became integer, so a double `SUM` above it ran as integers |
-| A cast of a window's average reads its result type (#4439) | value | `CAST(AVG(d) OVER () AS BIGINT)` of a decimal gave 1.50000 for 1.5, where it should give 1 |
+| A cast of a window's average reads its result type (#4439) | value | in a Substrait plan of your own, a cast of a decimal window average to an integer read the average at another scale, and could give a far too large value |
 | Narrow integer arithmetic overflows at its declared width (#5257) | proof | `any_value(a) + 1` with an INTEGER `a` was proved free of overflow and computed at 64 bits, where DuckDB raises past 2147483647 |
+| Pipe syntax is refused (#5276) | misread | `FROM t \|> ORDER BY x \|> LIMIT 1 \|> WHERE x > 1` was read with its steps in another order and filtered before the limit, so a proved plan could return other rows than Spark; write each step as a CTE |
+| A nested `QUALIFY` keeps its filter (#5335) | misread | in a CTE, a derived table, a side of a join, a `UNION ALL` or an `EXISTS` the filter was dropped, so a deduplication kept every row; compute again what 0.11 computed that way |
+| A clause after a query in parentheses is refused (#5329, #5332) | misread | `SELECT a FROM ((SELECT a FROM t) LIMIT 1) s` was read without the `LIMIT`, `ORDER BY` or `OFFSET`, also in an OpenLineage event's statement, so a proved plan returned every row; write the clause inside the parentheses, or select from the query: `SELECT * FROM (…) AS q LIMIT 1` |
+| A join in parentheses without an alias is refused (#5350) | misread | `FROM ((SELECT a FROM t) y JOIN u z ON …)` was read as its first side alone; give the parentheses an alias, `(… JOIN …) AS s` |
+| `UNION (SELECT …)` right after `GROUP BY ALL` is refused (#5354) | misread | the second query was dropped; put the first query in parentheses too: `(SELECT a FROM t GROUP BY ALL) UNION (SELECT a FROM u)` |
+| `TABLE t` keeps its clauses (#5340) | misread | `(TABLE t ORDER BY c LIMIT 1)` was read as every row of `t` |
+| `VALUES` keeps the columns its alias doesn't name (#5331) | misread | `SELECT * FROM (VALUES (1, 2)) v(x)` lost the second column, which DuckDB names `col1` |
+| A position in parentheses sorts (#5336) | misread | `ORDER BY (2)` was read as a constant and sorted nothing; `ORDER BY +2`, a constant, was read as the position, and `ORDER BY +c` as the output column `c` instead of the table's; both are refused |
+| Sorting by a replaced column is refused (#5337) | misread | `SELECT * REPLACE (0 - c AS c) FROM t ORDER BY c` sorted by the table's `c`; sort by the column's position, or in a `SELECT` around it |
+| Spark's `count` of a changed or distinct `*` is refused (#5329) | misread | `count(* EXCEPT (b))`, `count(DISTINCT *)` and `count(*, a)` were read as `count(*)`, which also counts rows Spark leaves out; write `count(CASE WHEN a IS NOT NULL AND … THEN 1 END)` with the columns named, or count the rows of a CTE `SELECT DISTINCT a, … WHERE a IS NOT NULL AND …` |
+| An ODCS rule that counts groups of changed rows is unread (#5333) | misread | a rule over a sample, an `UNPIVOT` or a renamed column was read as `rows_per` of the object's own rows |
+| Runs of one Spark session read their own tables (#4499) | value | runs in several threads that each had a table of the same name registered it under that name, and could read each other's rows; compute again what 0.11 computed that way |
 
 #### Contracts and reports
 
