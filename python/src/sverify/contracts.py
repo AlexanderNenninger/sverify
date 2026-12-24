@@ -1603,9 +1603,14 @@ def _confirm_hints(report: Report, requires, once) -> Report:
         return out
 
     pending = Confirmation(refuted, {k: os.environ.get(k) for k in _VERIFY_ENV})
-    issues = [replace(i, _pending=pending) if i.suggested_requires else i for i in report.issues]
-    pending.issues = [i for i in issues if i.suggested_requires]
-    return replace(report, issues=issues) if pending.issues else report
+    issues, held = [], []
+    for i in report.issues:
+        if i.suggested_requires:
+            i = replace(i, _pending=pending)  # reading its advice now would run the proofs
+            held.append(i)
+        issues.append(i)
+    pending.issues = held
+    return replace(report, issues=issues) if held else report
 
 
 def _key_sources(
