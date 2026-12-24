@@ -1,5 +1,49 @@
 # Changelog
 
+## 0.12.1 (unreleased)
+
+0.12.1 fixes wrong results and slow checks that 0.12.0 had, and changes nothing else. Its plugin interface (`PLUGIN_API` 19) and its checker protocol are those of 0.12.0, so an engine package built for 0.12.0 keeps working. The cases below are refused or give the right value; the upgrading page says what to change.
+
+### SQL that the lift read wrong
+
+The SQL lift now has a list of the clauses and options it reads for each kind of SQL expression, and refuses a query with any other. 0.12.0 ignored an option that nothing looked at, and the query could be proved without it ([#5376](https://github.com/AlexanderNenninger/sverify/issues/5376), [#5377](https://github.com/AlexanderNenninger/sverify/issues/5377)). Queries that may now be refused, or read differently, and what to do:
+
+- A `PIVOT` or `UNPIVOT` directly on a `VALUES` was dropped: `SELECT count(*) AS n FROM (VALUES (1, 2), (1, 3)) v(a, b) UNPIVOT (x FOR k IN (a, b))` gave 2 where DuckDB gives 4. It is refused. For an `UNPIVOT`, put the `VALUES` in a CTE and label the columns, `UNPIVOT (x FOR k IN (a AS 'a', b AS 'b'))`.
+- A cast to an `ENUM` written in the query was read as text, so `max`, `ORDER BY` and a comparison used the alphabet's order, and a text outside the values didn't raise. It is refused. A table's own `ENUM` column is still read as text, see Known issues.
+- A `ROLLUP`, `CUBE` or `GROUPING SETS` that names one column in two ways, such as `ROLLUP (b, t.b)` or `GROUPING SETS ((b), (t.b))`, is refused: DuckDB counts two grouping columns there, and 0.12.0 read one and proved the plan ([#5338](https://github.com/AlexanderNenninger/sverify/issues/5338)). Write each column once. This also refuses two forms where the rows agreed, `ROLLUP (k, b)` and `ROLLUP (1, b)`.
+- A column in parentheses beside the same column in another grouping set, as in `GROUPING SETS (((a), b), (a))`, counted as a second key, so a proved plan had NULL where DuckDB has the value. Parentheses around a key no longer matter, and `ROLLUP ((a), b)`, refused before, is read ([#5351](https://github.com/AlexanderNenninger/sverify/issues/5351)).
+- A column written with quotes in one place and without in another, as in `GROUPING SETS ((a, b), ("a"))`, counted as two columns, with the same wrong NULL. It is one column now, and a plain `GROUP BY "a"` beside `SELECT a`, refused before, is read ([#5382](https://github.com/AlexanderNenninger/sverify/issues/5382)).
+- A name in a star's `EXCLUDE`, `EXCEPT`, `REPLACE` or `RENAME` that is no column of the star was ignored: `SELECT * EXCLUDE (sssn) FROM t` was proved and kept the column `ssn`. It is refused with the closest column's name, also a name that a list gives twice, and a `RENAME` of a name that isn't there, which DuckDB runs and changes nothing ([#5408](https://github.com/AlexanderNenninger/sverify/issues/5408)).
+- A `PIVOT`, `SUMMARIZE` or `DESCRIBE` in `FROM` is refused with a message, not an `AssertionError` ([#5362](https://github.com/AlexanderNenninger/sverify/issues/5362)). A few calls that DuckDB rejects, such as `ceil(x, 1)` or `string_agg(s, ',', 'z')`, are refused too.
+
+All of these were confirmed on 0.11.0 and 0.12.0.
+
+### Column types of a query that keeps no row, and of a full join
+
+- Where a precondition or a constant rules every row out, such as `SELECT s FROM t WHERE FALSE`, the run returned each column as BIGINT, whatever its type, on DuckDB, Polars and Spark, and `coalesce(s, i::VARCHAR)` over such a filter was proved and stopped with a `BinderException` ([#5339](https://github.com/AlexanderNenninger/sverify/issues/5339)). The columns keep their types now. No value was wrong, since the result has no rows, but a table created from it had the wrong column types.
+- An integer column of a `FULL JOIN` could come back as text on DuckDB where the query also had a `ROLLUP`, `CUBE`, `GROUPING SETS` or a `SELECT` of only `NULL`s, and the plan was proved. `max`, `ORDER BY` and `LIMIT` then compared as text: over 9 and 10 the largest was `'9'` ([#5398](https://github.com/AlexanderNenninger/sverify/issues/5398)). Polars refused such a run. The rows the join pads have their own columns' types now.
+
+### Checking a plan over a wide table takes less time
+
+0.12.0 took longer than 0.11.0 to check some plans over wide named tables, with the same results ([#5420](https://github.com/AlexanderNenninger/sverify/issues/5420), [#5421](https://github.com/AlexanderNenninger/sverify/issues/5421)). The checker built a table's knowledge again at each read of it, and described a node's input again for each column or measure. It does each once now. On one machine, over 100 mixed columns, without a cache:
+
+| Plan | 0.11.0 | 0.12.0 | 0.12.1 |
+|---|---|---|---|
+| `describe()` | 2.4 s | 44.8 s | 2.9 s |
+| arithmetic on every column | 12.7 s | 36.9 s | 16.6 s |
+| `SUM` and `AVG` of every number | 7.9 s | 18.7 s | 10.6 s |
+
+These are the numbers of the first fix (#5422); the table is replaced by the release's own timing before the tag.
+
+### Known issues
+
+The known issues of 0.12.0 remain, except those fixed above (#5376, #5338, #5351, #5382, #5408, #5398, #5339, #5420 and #5421). These are added or still open:
+
+- A table's own `ENUM` column, and a column declared as `ENUM` in `tables=`, is read as text: `min`, `max`, `ORDER BY` and a comparison of two enums use the alphabetical order, and a text outside the values doesn't raise ([#5377](https://github.com/AlexanderNenninger/sverify/issues/5377)). Rank the text instead, as the 0.12.0 entry says. 0.11.0 and 0.12.0 behave the same.
+- A proved join can raise on DuckDB where a condition beside the key equality can overflow or divide by zero: DuckDB copies the condition to the other table and evaluates it on rows the join drops. `orders o LEFT JOIN stores s ON o.store = s.store AND 100 % o.store = 0`, with `orders.store > 0` stated in `requires` and a `stores` row with `store = 0`, is proved and raises `Division by zero`. No wrong rows are known, only the raise. For an inner join, a `WHERE` above it was right in the cases tried ([#5464](https://github.com/AlexanderNenninger/sverify/issues/5464)). 0.11.0 and 0.12.0 behave the same. Spark has the same kind of raise ([#5151](https://github.com/AlexanderNenninger/sverify/issues/5151), see 0.12.0).
+- A comparison of a `float32` column with a constant like 0.1 in an Ibis expression gives other rows than Ibis on DuckDB, and the plan is proved: Ibis writes the constant as a bare `0.1`, which DuckDB reads as a DECIMAL and compares as FLOAT, and sverify compares at double, where 0.1 as a float32 is a little above 0.1. `t.f <= 0.1`, `t.f == 0.1` and `t.f.isin([0.1])` are true for the float32 value 0.1 in Ibis on DuckDB and false in sverify; `between(0.1, 0.3)` differs at 0.3. Write the constant as a float32, `ibis.literal(0.1, "float32")`, or cast the column to `float64` ([#5483](https://github.com/AlexanderNenninger/sverify/issues/5483)). A SQL query follows DuckDB there.
+- Every other known issue of 0.12.0, among them #5356, #5368, #5369, #4315, #5249, #5250, #5262, #5295, #5352, #5230, #5296 and #5309, is unchanged.
+
 ## 0.12.0 (2026-12-23)
 
 0.11.0 can return wrong values and rows under a proved verdict, and 0.12.0 fixes the cases we know of, except those under Known issues. Most fixes now raise or refuse where the old release answered; the others return the right value. The upgrading page lists every case. The main groups are these.

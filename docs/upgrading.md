@@ -7,6 +7,40 @@ a deprecation, and its note appears here in the release that deprecates it
 ([Deprecations](stability.md#deprecations)). Each release's last section
 names the engine fact or upstream record behind its soundness fixes.
 
+## From 0.12.0 to 0.12.1
+
+0.12.1 fixes results and times of 0.12.0 and changes no API, so no code needs
+to change. A pipeline that ran on 0.12.0 may now stop with an `UnsupportedError`
+for a query that the SQL lift used to read wrongly, and a few plans read
+differently. [The changelog](CHANGELOG.md#0121-unreleased) lists the cases.
+
+### A query that the SQL lift read wrongly is refused
+
+Run the queries of your pipelines again with 0.12.1. A query is refused, or
+read differently, in these cases:
+
+- `ROLLUP`, `CUBE` or `GROUPING SETS` that names one column in two ways, as in
+  `ROLLUP (b, t.b)`: write each column once, under one name and without
+  parentheses of its own.
+- A `PIVOT` or `UNPIVOT` directly on a `VALUES`: put the `VALUES` in a CTE and,
+  for an `UNPIVOT`, label the columns, `UNPIVOT (x FOR k IN (a AS 'a', b AS 'b'))`.
+- A cast to an `ENUM` written in the query: rank the text instead, as the
+  known issue of [0.12.0](CHANGELOG.md#known-issues) says.
+- A name in a star's `EXCLUDE`, `EXCEPT`, `REPLACE` or `RENAME` that is no
+  column of the star: correct the name. `report.output` lists the columns a plan
+  gives.
+
+A table that a pipeline wrote from such a query under 0.12.0 can have wrong
+rows. Run the plan again with 0.12.1 and compare the two tables before you
+delete the old one.
+
+### Column types of a query that keeps no row
+
+A query over a filter that keeps no row, `WHERE FALSE` or a filter that a
+precondition rules out, now returns its columns in their own types, where
+0.12.0 returned BIGINT. Code that read such a result as integers needs the
+type of the column.
+
 ## From 0.11 to 0.12
 
 ### Sverify needs SQLGlot 30.35 and Ibis 12
