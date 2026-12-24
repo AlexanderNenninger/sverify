@@ -12,7 +12,7 @@ import pyarrow as pa
 import pytest
 
 import sverify as sv
-from _engines import PROFILED
+from _engines import DUCKDB_POLARS, PROFILED
 from sverify.testing import canonical
 
 SCHEMAS = {
@@ -148,3 +148,53 @@ def test_an_equality_is_hashed(engine, anti, condition):
         for text in (sql, query)
     )
     assert written == own and {j.replace(" ", "") for j in written} == {"hashjoin"}
+
+
+#: Conditions that hold for some row of `t`, raise on none, and would raise on `u`'s keys.
+COPIED = (
+    "t.i + t.i = 2",
+    "t.i + t.i <> 7",
+    "t.i + t.i > 1",
+    "10 // t.i = 10",
+    "10 % t.i = 0",
+    "abs(t.i) = 1",
+    "t.i + u.v = 2",
+    "t.j > 0 AND 10 % t.i = 0",
+)
+JOINED = {
+    "inner": "SELECT t.i, u.v FROM t JOIN u ON t.i = u.k AND {}",
+    "left": "SELECT t.i, u.v FROM t LEFT JOIN u ON t.i = u.k AND {}",
+    "full": "SELECT t.i, u.v FROM t FULL JOIN u ON t.i = u.k AND {}",
+    "two keys": "SELECT t.i, u.v FROM t JOIN u ON t.i = u.k AND t.j = u.v AND {}",
+    "where": "SELECT t.i, u.v FROM t JOIN u ON t.i = u.k WHERE {}",
+    "exists": "SELECT i FROM t WHERE EXISTS (SELECT 1 FROM u WHERE u.k = t.i AND {})",
+    "not exists": "SELECT i FROM t WHERE NOT EXISTS (SELECT 1 FROM u WHERE u.k = t.i AND {})",
+}
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+@pytest.mark.parametrize("shape", JOINED)
+def test_a_proved_condition_raises_on_no_row_that_the_join_drops(engine, shape):
+    """From `t.i = u.k AND t.i + t.i = 2` DuckDB makes `u.k + u.k = 2` and evaluates it on all of
+    `u`, where it overflows (#5464). Spark needs a setting for it (#5151)."""
+    tables = {
+        "t": pa.table({"i": [1, 2], "j": [1, 2]}),
+        "u": pa.table({"k": [1, 2**63 - 1, 0, -(2**63)], "v": [1, 1, 2, 2]}),
+    }
+    con = sv.connect()
+    db = duckdb.connect()
+    db.execute("SET disabled_optimizers = 'filter_pullup,filter_pushdown'")  # it copies nothing
+    for name, table in tables.items():
+        con.put(name, table)
+        db.register(name, table)
+    for condition in COPIED:
+        query = JOINED[shape].format(condition)
+        report = sv.verify(
+            query,
+            tables={name: table.schema for name, table in tables.items()},
+            requires={"t": ["i BETWEEN 1 AND 100"], "u": ["v BETWEEN 1 AND 100"]},
+        )
+        assert report.verdict is sv.Verdict.PROVED, query
+        own = db.execute(query).fetchall()
+        got = [tuple(row.values()) for row in report.run(con, engine).to_pylist()]
+        assert canonical(got) == canonical(own), query

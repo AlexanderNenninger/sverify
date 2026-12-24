@@ -1208,6 +1208,12 @@ class Dialect:
         `is_true(a)`, or `a` itself (Snowflake), which says the same in a `WHERE`."""
         return self.is_true(a)
 
+    def join_term(self, a: str) -> str:
+        """The conjunct `a` of a join's condition, or of an `EXISTS`'s, that is more than
+        a comparison of columns: as it stands, or in a form that the engine evaluates
+        only there (DuckDB). Both keep a pair of rows only when `a` is TRUE."""
+        return a
+
     def case_when(self, c: str, t: str, e: str) -> str:
         """`t` when `c` is TRUE, else `e` (also when `c` is NULL)."""
         return f"(CASE WHEN {c} THEN {t} ELSE {e} END)"
@@ -2748,6 +2754,28 @@ def _conjuncts(e: Expr) -> list[Expr]:
         case Bin(op="and", left=a, right=b):
             return _conjuncts(a) + _conjuncts(b)
     return [e]
+
+
+def _only_compares(e: Expr) -> bool:
+    """Does `e` only compare columns and constants, and combine that? It can't raise."""
+    match e:
+        case Field() | Lit() | DecOp(op="lit"):
+            return True
+        case Un(op="not" | "is_null", arg=a):
+            return _only_compares(a)
+        case Bin(op="eq" | "lt" | "and" | "or", left=a, right=b):
+            return _only_compares(a) and _only_compares(b)
+    return False
+
+
+def _is_key(e: Expr, nl: int) -> bool:
+    """Is `e` an equality of a value of one side and a value of the other, which an
+    engine hashes? `nl` is the left side's arity."""
+    match e:
+        case Bin(op="eq", left=a, right=b):
+            sides = [{j < nl for j in expr_refs(x)} for x in (a, b)]
+            return sides in ([{True}, {False}], [{False}, {True}])
+    return False
 
 
 def _asof_other(c: Expr, nl: int) -> bool:
@@ -5576,7 +5604,7 @@ class _Writer:
                     return self.ref(la, self.c(j)) if j < nl else self.ref(ra, self.c(j - nl))
 
                 with self.slot(r, 0):
-                    on = self.expr(r.on, side, ks, "bool")
+                    on = self.join_condition(r.on, side, ks, nl)
                 join = "INNER JOIN" if r.type == "inner" else "LEFT JOIN"
                 return self.select(items, f"{lsub} {join} {rsub} ON {on}")
             case Fetch(input=OrderBy(input=src, keys=sort), offset=off, count=cnt) if sort:
@@ -5657,7 +5685,7 @@ class _Writer:
                     return self.ref(la, self.c(j)) if j < nl else self.ref(ra, self.c(j - nl))
 
                 with self.slot(r, 0):
-                    cond = self.expr(on, side, kinds(left) + kinds(right), "bool")
+                    cond = self.join_condition(on, side, kinds(left) + kinds(right), nl)
                 rsub = d.subquery(self.rel(right, False), ra)
                 exists = f"{'NOT ' if anti else ''}EXISTS (SELECT 1 FROM {rsub} WHERE {cond})"
                 return self.select(
@@ -6613,6 +6641,18 @@ class _Writer:
             case "interval":
                 return d.interval_lit(v)
         return d.int_lit(v)
+
+    def join_condition(
+        self, e: Expr, col: Callable[[int], str], ks: list[Kind | None], nl: int
+    ) -> str:
+        """The condition `e` of a join or an `EXISTS` whose left side has `nl` columns. The
+        keys and the comparisons of columns stay plain, for the engine to hash and to push
+        down, and any other conjunct is the dialect's `join_term`."""
+        if isinstance(e, Bin) and e.op == "and":
+            sides = (self.join_condition(x, col, ks, nl) for x in (e.left, e.right))
+            return self.d.and3(*sides)
+        sql = self.expr(e, col, ks, "bool")
+        return sql if _only_compares(e) or _is_key(e, nl) else self.d.join_term(sql)
 
     def expr(
         self, e: Expr, ref: Callable[[int], str], cols: list[Kind | None], ctx: Kind | None

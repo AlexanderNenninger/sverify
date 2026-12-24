@@ -3,7 +3,7 @@
   "engine": "duckdb",
   "engine_version": "2.0.0",
   "title": "Filter pushdown: a raising filter crosses a join or a set operation, and runs on rows that aren't in the result",
-  "verdict": "raising filters kept above projections; pushed into join inputs, outside the reference's loose model only when the other input is empty; pushed into both inputs of a set operation, outside it for the second input of INTERSECT and EXCEPT (probed: both raise)",
+  "verdict": "raising filters kept above projections; copied over a join's key equality to the other input, on rows the join drops (probed: raises); pushed into join inputs, outside the reference's loose model only when the other input is empty; pushed into both inputs of a set operation, outside it for the second input of INTERSECT and EXCEPT (probed: both raise)",
   "area": "execution",
   "options": [
     "evaluation_order"
@@ -24,6 +24,7 @@
     "Round 3 (engine tests): test_barrier.test pins it: with `join_filter_pushdown` off, `SELECT … FROM secrets JOIN allowed ON … WHERE s::INT = 42` raises on the secret row the join removes, and `__internal_barrier` keeps the filter above the join. A `LIMIT` above a raising scan filter stops the scan before the bad rows (test_throwing_filter_pushdown.test).",
     "Round 4 (probes): with `b` empty, `SELECT * FROM a JOIN b ON a.k = b.k WHERE 10 // a.x > 1` raises `Division by zero` on `a`'s row with `x = 0`; so do the cast `a.s::INTEGER > 1` and `b LEFT JOIN a` with the filter on `a` (the filter makes the join inner). `EXPLAIN` shows the filter in `a`'s scan. With `b = {2}`, the row `k = 1, x = 0` is removed by the dynamic join filter in the scan before the division runs, and nothing raises; with `join_filter_pushdown` disabled it raises, on a row the reference's loose model also evaluates. So the empty other input is the case outside the reference (DD-24).",
     "Set operations (probes): a filter over `UNION`, `INTERSECT` or `EXCEPT` is copied into every input with no `CanThrow` test (`pushdown_set_operation.cpp`). For `INTERSECT` and `EXCEPT` a value found only in the second input is never in the result, and the reference never evaluates the filter on it: `verify` states its precondition for the first input only, and DuckDB raises on a zero of the second (DD-26). With `filter_pushdown` disabled neither probe raises. `INTERSECT` also raises on a value found only in the first input, which the precondition covers.",
+    "Copied over an equality (probes on 2.0.1): from `t.i = u.k AND t.i + t.i = 2` DuckDB makes `u.k + u.k = 2` and evaluates it in `u`'s scan, on rows the join drops, where it can overflow, divide by zero or fail a cast. `EXPLAIN` shows it, and with `filter_pullup` or `filter_pushdown` disabled nothing is copied. It holds for an inner and a left join, for a correlated `EXISTS` and `NOT EXISTS`, and for the filter in `WHERE`; not for a right or a full join, nor for `SEMI JOIN` as syntax. Of the conditions probed, comparisons with a constant are copied (`=` and `<>` of `+`, `//`, `%`, a cast and a function, and in a left join `t.i + u.v = 5`); `IN`, `BETWEEN`, `IS NOT NULL`, an `OR` and a `CASE WHEN c THEN TRUE ELSE FALSE END` are not. `c IS TRUE` beside the key in one condition is copied all the same. sverify writes a conjunct of a join's condition that is more than a comparison of columns as that `CASE` (`DuckDBDialect.join_term`, DD-28).",
     "No upstream test pins a raising filter pushed below a join whose other input is empty; it may change between versions."
   ],
   "reference": "The reference evaluates an expression only on the rows its operator sees: a `CASE` branch on the rows that reach it, a filter's condition on the rows below it, a join condition on the pairs it forms. Its issue analysis (`Rel.HasIssue`, `analysis/Sverify/Analysis/Safety.lean`; docs/how-it-works.md) trusts the engine's evaluation order: `CASE` is lazy, `AND`/`OR` are not, and filter and join conditions may run before the filters below them. A plan `verify` reports error-free must run without error, so an engine that evaluates a raising expression on rows outside that model breaks the guarantee. sverify's DuckDB SQL writes a filter over a join as a `WHERE` over the join, which the optimizer is then free to push.",
@@ -240,6 +241,25 @@
         }
       ],
       "notes": "The nightly fuzz found it. `INTERSECT ALL` and `EXCEPT ALL` raise too, and all four give 5 with `filter_pushdown` disabled."
+    },
+    {
+      "checked_at": "2026-12-24",
+      "method": "probe",
+      "checked_by": "session for #5464, DuckDB 2.0.1 (Python), macOS arm64",
+      "evidence": [
+        {
+          "sql": "CREATE TABLE t AS SELECT unnest([1, 2])::BIGINT AS i;\nCREATE TABLE u AS SELECT unnest([1, 9223372036854775807])::BIGINT AS k;\nSELECT t.i FROM t JOIN u ON t.i = u.k AND t.i + t.i = 2;",
+          "observed": "Out of Range Error: Overflow in addition of INT64 (9223372036854775807 + 9223372036854775807)!"
+        },
+        {
+          "sql": "CREATE TABLE t AS SELECT unnest([1, 2])::BIGINT AS i;\nCREATE TABLE u AS SELECT unnest([1, 9223372036854775807])::BIGINT AS k;\nSELECT t.i FROM t JOIN u ON t.i = u.k AND CASE WHEN t.i + t.i = 2 THEN TRUE ELSE FALSE END;",
+          "observed": "[(1,)]"
+        },
+        {
+          "test": "python/tests/test_correlated_exists.py::test_a_proved_condition_raises_on_no_row_that_the_join_drops"
+        }
+      ],
+      "notes": "Found while probing Spark's inferred filters (spark-exec-evaluation-order, #5151)."
     }
   ]
 }
