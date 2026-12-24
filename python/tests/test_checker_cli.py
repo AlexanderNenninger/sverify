@@ -18,8 +18,8 @@ from sverify.engine import checker_path
 CALLED = [
     "--assumed", "--build", "--contract", "--delta", "--dependencies", "--eval-choices",
     "--functions", "--lift-table", "--lowering-table", "--may-raise", "--options", "--outcomes",
-    "--outcomes-duckdb-stopgap", "--profile-diff", "--raises", "--realizability", "--rows",
-    "--rows-codes",
+    "--outcomes-duckdb", "--outcomes-polars", "--outcomes-spark", "--profile-diff", "--raises",
+    "--realizability", "--rows", "--rows-codes",
     "--serve", "--shard", "--transfer", "--version", "--write", "--write-sorts",
 ]  # fmt: skip
 

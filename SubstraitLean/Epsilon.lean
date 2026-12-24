@@ -1669,7 +1669,7 @@ def BinFn.opName : BinFn → String
   | .fpow => "power" | _ => "operation"
 
 /-- `"unchecked_on"` of the root `r`: for each of `engines` (those with a marks theorem,
-`marksTheorems`: the others write every check) whose run keeps a check the reference leaves
+`LoweredEntry.marks`: the others write every check) whose run keeps a check the reference leaves
 out (`Rel.marks`, with `ok` taking it out), its marks as `Rel.marksJson` and the checks it keeps,
 each by its kind and operation (#5230, ruling 521 T1). -/
 def uncheckedOnJson (es : List EngineProfile) (engines : List String) (cat : Catalog)

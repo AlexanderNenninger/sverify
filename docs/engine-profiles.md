@@ -800,10 +800,16 @@ groups:
   with `rerun_unknown`. `ownVerdict` (whether a
   verdict under the engine's own semantics stands for its own run; `false`
   unless your package runs the SQL as written), `sameLibm`, `exactRuns` and `elemUlps` (whether
-  the engine's doubles call the reference's `libm`, whether a theorem covers
+  the engine's doubles call the reference's `libm`, the theorem that covers
   its run of a plan on its exact route end to end, and its elementary
   functions' bounds in ulps) have no default on purpose: `engine_entry%` writes `false` and
   none, so an entry that states nothing claims no bound.
+
+An entry's `lowered` (`LoweredEntry`) holds how the engine's plans are lowered: the
+lowering, its entries flagged Lean-exact, and the theorems by which the translation
+leaves out checks. The checker's per-plan answers read it. Without it each is the
+cautious one: no plan is lowered exactly, none takes the exact route, and every check
+is written.
 
 `engine_entry% thm` builds an entry from the theorem `thm` alone, reading
 the engine and the side condition off its type. It refuses a theorem that

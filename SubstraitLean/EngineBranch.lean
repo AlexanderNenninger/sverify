@@ -255,26 +255,26 @@ def Engine.branchJson (E : Engine) {p : Profile} (L : Lowering p) (Fl : L.LeanFl
 
 open Lean (Json toJson) in
 /-- **The report's `d77_branch`** (ruling 342 B3): per engine, branch (i) or (ii), and
-why a plan stays on (ii). -/
-def _root_.Substrait.Rel.d77BranchJson (r : Rel) (cat : Catalog) (A : String → List AVal)
-    (F : String → List Fact) (T : WindowKeys) (K : TableCond) (tk : String → List Kind)
-    (cols : List Bool) : Json :=
-  Json.mkObj [
-    ("duckdb", (Engine.duckdb {} rfl).branchJson Lowering.duckdb Lowering.duckdbFlags cat A F T K
-      tk cols r),
-    ("polars", Engine.polars.branchJson Lowering.polars Lowering.polarsFlags cat A F T K tk cols r),
-    ("spark", Engine.spark.branchJson Lowering.spark Lowering.sparkFlags cat A F T K tk cols r)]
+why a plan stays on (ii). An engine whose entry holds no lowering is on (ii). -/
+def _root_.Substrait.Rel.d77BranchJson (r : Rel) (entries : List EngineEntry) (cat : Catalog)
+    (A : String → List AVal) (F : String → List Fact) (T : WindowKeys) (K : TableCond)
+    (tk : String → List Kind) (cols : List Bool) : Json :=
+  Json.mkObj <| entries.map fun e => (e.name, match e.lowered with
+    | some l => e.engine.branchJson l.lowering l.flags cat A F T K tk cols r
+    | none =>
+      let why := toJson ["no lowering in the engine's entry"]
+      Json.mkObj [("branch", "ii"), ("reasons", why), ("native_run", toJson (cols.map fun _ => false)),
+        ("native_lost", why), ("double_agg", toJson (r.reads.any (·.1 == "agg.fsum")))])
 
 open Lean (Json toJson) in
 /-- **The checker's `exact_route`** (ruling 478 amendments F and G): per engine, the decision
 `Request.exactRoute`, the hypothesis of `ContractCheck.runs_exact_allowed`, and per
 postcondition column whether a run on that route carries it (`cols`). No route reads it. -/
-def ContractCheck.Request.exactRouteJson (R : ContractCheck.Request) (cols : List Bool) : Json :=
+def ContractCheck.Request.exactRouteJson (R : ContractCheck.Request) (entries : List EngineEntry)
+    (cols : List Bool) : Json :=
   let one (b : Bool) := Json.mkObj [("route", toJson b), ("columns", toJson cols)]
-  Json.mkObj [
-    ("duckdb", one (R.exactRoute (Engine.duckdb {} rfl) Lowering.duckdb Lowering.duckdbFlags)),
-    ("polars", one (R.exactRoute Engine.polars Lowering.polars Lowering.polarsFlags)),
-    ("spark", one (R.exactRoute Engine.spark Lowering.spark Lowering.sparkFlags))]
+  Json.mkObj <| entries.map fun e =>
+    (e.name, one (e.lowered.any fun l => R.exactRoute e.engine l.lowering l.flags))
 
 /-- Per postcondition column, in the order of `"ensures"`: whether its own expression has no
 possible issue over the transformation's output (ruling 478 E4; a column of the output
