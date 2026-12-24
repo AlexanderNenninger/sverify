@@ -129,9 +129,8 @@ def test_a_masked_boolean_does_not_undo_the_binding():
     under a filter's mask doesn't parse back and the whole plan would be written unbound (#5315).
     A repeated boolean stays in the arguments, and a filtered measure of a boolean as it is."""
     seen = (T.x == 1) | (T.x == 2)
-    amounts = {
-        f"v{i}": ibis.ifelse(seen & (T.y == i), T.y, 0).sum(where=T.s == "a") for i in range(8)
-    }
+    parts: list[Any] = [ibis.ifelse(seen & (T.y == i), T.y, 0) for i in range(8)]
+    amounts = {f"v{i}": part.sum(where=T.s == "a") for i, part in enumerate(parts)}
     amounts["any"] = (T.y > 3).any(where=T.s == "a")
     written = written_plan(plan_json(connect(), T.group_by("k").aggregate(**amounts)))
     rel = json.loads(written)["relations"][0]["root"]["input"]
