@@ -357,6 +357,33 @@ def test_a_filter_carries_no_key_that_can_raise_to_another_column():
     assert "+ 5)" in plan and "+ 5) = 6" not in plan, plan
 
 
+@pytest.mark.parametrize("statistics", [True, False], ids=["tables", "arrow"])
+def test_a_key_carried_to_a_third_table_does_not_raise(statistics):
+    """From `t.i = 2`, `t.i = u.w - 1` and `u.w = z.n` DuckDB makes `z.n - 1 = 2` (#5525). It
+    raises on the tables as they are, and not in the form sverify writes, though its plan has it
+    too: no rule of DuckDB is known that says so. Where this fails, on a new release's canary run
+    too, a proved plan can raise."""
+    tables = {
+        "t": pa.table({"i": range(200)}),
+        "u": pa.table({"w": range(200)}),
+        "z": pa.table({"n": [n if i % 5 else -MAX - 1 for i, n in enumerate(range(3000))]}),
+    }
+    db = duckdb.connect()
+    for name, rows in tables.items():
+        if statistics:
+            db.execute(f"CREATE TABLE {name} AS SELECT * FROM rows")
+        else:
+            db.register(name, rows)
+    query = "SELECT t.i FROM u JOIN z ON u.w = z.n JOIN t ON t.i = u.w - 1 WHERE t.i = 2"
+    if statistics:
+        with pytest.raises(duckdb.OutOfRangeException):
+            db.execute(query).fetchall()
+    schemas = {"t": {"i": "int64"}, "u": {"w": "int64"}, "z": {"n": "int64"}}
+    report = sv.verify(query, tables=schemas, requires={"u": ["w BETWEEN 0 AND 1000"]})
+    assert report.verdict is sv.Verdict.PROVED
+    assert db.execute(report.to_sql("duckdb")).fetchall() == [(2,)]
+
+
 PAIR = {"t": {"i": "int64", "j": "int64"}, "u": {"k": "int64", "v": "int64"}}
 BOUNDED = {"t": ["i BETWEEN 0 AND 100", "j BETWEEN 0 AND 100"]}
 
