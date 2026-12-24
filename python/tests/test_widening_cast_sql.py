@@ -75,3 +75,13 @@ def test_a_cast_of_a_literal_is_not_written():
     ).internal_plan
     assert internal is not None
     assert "CAST(1" not in to_sql(internal, "duckdb")
+
+
+@pytest.mark.parametrize("dialect", ["duckdb", "spark"])
+def test_a_join_on_two_cast_float_keys_stays_an_equality(dialect):
+    left = ibis.table({"a": "float32", "b": "float32"}, name="l")
+    right = ibis.table({"c": "float64", "d": "float64"}, name="r")
+    query = left.join(right, [left.a.cast("float64") == right.c, left.b.cast("float64") == right.d])
+    internal = sv.verify(query, on_inferred="ignore").internal_plan
+    assert internal is not None
+    assert "CASE" not in to_sql(internal, dialect)
