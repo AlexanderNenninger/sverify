@@ -14,7 +14,8 @@ import pytest
 
 import sverify as sv
 from _engines import PROFILED
-from sverify.io import DeltaSink, DeltaSource, from_query
+from sverify.io import Batch, DeltaSink, DeltaSource, Source, from_query
+from sverify.nodes import SinkKept
 
 pytest.importorskip("deltalake")
 from deltalake import DeltaTable, Field, TableFeatures, write_deltalake  # noqa: E402
@@ -62,11 +63,41 @@ OPERATIONS: dict[str, Any] = {
 SAME = list(OPERATIONS)[: list(OPERATIONS).index("ADD COLUMN")]
 
 
+class Own(Source):
+    """The same as `from_query`, written by a user."""
+
+    def __init__(self, rows: Any) -> None:
+        super().__init__("t", assumes="a only grows")
+        self.rows = rows
+
+    def read(self, since: Any) -> Batch | None:
+        new = self.rows(since)
+        return Batch(table=new, cursor=max(new["a"].to_pylist(), default=since))
+
+    def restore(self, cursor: Any) -> Any:
+        return ids(*(a for a in self.rows(None)["a"].to_pylist() if a <= cursor))
+
+
+def by_query(rows: Any) -> Any:
+    return from_query(rows, cursor_on="a", name="t")
+
+
+def same(t: Any) -> Any:
+    return t.select("a")
+
+
+def counts(t: Any) -> Any:
+    return t.group_by(a=t.a % 2).aggregate(n=t.count())
+
+
 class Job:
     """A node over a source that forgets. Its table has two files."""
 
-    def __init__(self, tmp: Path, engine: str = "duckdb") -> None:
+    def __init__(
+        self, tmp: Path, engine: str = "duckdb", source: Any = by_query, query: Any = same
+    ) -> None:
         self.path, self.engine, self.held = tmp / "out", engine, list(range(1, 6))
+        self.source, self.query = source, query
         node = self.start()
         node.refresh(engine=engine)
         self.held += range(6, 11)
@@ -76,12 +107,12 @@ class Job:
         def read(since: int | None) -> pa.Table:
             return ids(*(a for a in self.held if a > (since or 0)))
 
-        node = from_query(read, cursor_on="a", name="t").pipe(sv.transform()(lambda t: t))
+        node = self.source(read).pipe(sv.transform()(self.query))
         return node.write(DeltaSink(str(self.path)))
 
-    def restart(self) -> Any:
-        """After the source has dropped five rows and gained one."""
-        self.held = list(range(6, 12))
+    def restart(self, purge: bool = True) -> Any:
+        """After the source has gained a row and, with `purge`, dropped five."""
+        self.held = list(range(6 if purge else 1, 12))
         return self.start().refresh(engine=self.engine)
 
     def table(self) -> DeltaTable:
@@ -106,8 +137,8 @@ def test_the_reading_agrees_with_the_rows(tmp_path: Path, operation: str) -> Non
     before = Counter(map(str, job.table().to_pyarrow_table().to_pylist()))
     OPERATIONS[operation](job.table())
     assert next(iter(job.table().history(1)))["operation"] == operation
-    same = Counter(map(str, job.table().to_pyarrow_table().to_pylist())) == before
-    assert job.stands() == same == (operation in SAME)
+    unchanged = Counter(map(str, job.table().to_pyarrow_table().to_pylist())) == before
+    assert job.stands() == unchanged == (operation in SAME)
 
 
 @pytest.mark.parametrize("engine", PROFILED)
@@ -161,3 +192,113 @@ def test_a_commit_that_cannot_be_read_counts_as_a_change(tmp_path: Path) -> None
     table = job.table()
     why = delta._changed_since(table, table.version(), [table.version() + 1], lambda v: table)
     assert why is not None and "can't be read" in why
+
+
+SOURCES = pytest.mark.parametrize("source", [by_query, Own])
+CHANGES = pytest.mark.parametrize("operation", ["WRITE", "DELETE", "ADD COLUMN"])
+
+
+@SOURCES
+@CHANGES
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_real_change_over_a_purged_source_stops(
+    tmp_path: Path, engine: str, source: Any, operation: str
+) -> None:
+    """The table may have the only copy of rows 1 to 5."""
+    job = Job(tmp_path, engine, source)
+    OPERATIONS[operation](job.table())
+    before, version = job.rows(), job.table().version()
+    for _ in range(2):
+        with pytest.raises(SinkKept, match="in the sink .* after sverify's last commit") as e:
+            job.restart()
+        assert f"v{version}, {operation}" in str(e.value)
+        assert e.value.rows is not None and e.value.rows.num_rows > 0
+        assert (job.rows(), job.table().version()) == (before, version)
+
+
+@SOURCES
+@CHANGES
+def test_a_real_change_over_a_whole_source_is_computed_again(
+    tmp_path: Path, source: Any, operation: str
+) -> None:
+    """The source still gives every row the record held, so nothing is lost but
+    the other writer's change."""
+    job = Job(tmp_path, source=source)
+    OPERATIONS[operation](job.table())
+    job.restart(purge=False)
+    assert job.rows() == list(range(1, 12))
+    assert job.table().to_pyarrow_table().column_names == ["a"]
+
+
+def test_newer_data_in_a_group_stops_nothing(tmp_path: Path) -> None:
+    """Row 11 changes a count, so the old one isn't in the result."""
+    job = Job(tmp_path, query=counts)
+    write_deltalake(job.table(), pa.table({"a": [7], "n": [1]}), mode="append")
+    job.restart(purge=False)
+    held = {r["a"]: r["n"] for r in job.table().to_pyarrow_table().to_pylist()}
+    assert held == {0: 5, 1: 6}
+
+
+def test_a_group_that_lost_rows_stops(tmp_path: Path) -> None:
+    job = Job(tmp_path, query=counts)
+    write_deltalake(job.table(), pa.table({"a": [7], "n": [1]}), mode="append")
+    with pytest.raises(SinkKept):
+        job.restart()
+
+
+def test_without_the_recorded_version_what_is_there_decides(tmp_path: Path) -> None:
+    """A vacuum took the files of the record's version."""
+    job = Job(tmp_path)
+    job.table().delete("a = 3")
+    job.table().vacuum(0, dry_run=False, enforce_retention_duration=False)
+    with pytest.raises(SinkKept, match="5 row|4 row"):
+        job.restart()
+    job.restart(purge=False)
+    assert job.rows() == list(range(1, 12))
+
+
+def test_a_source_with_history_is_computed_again(tmp_path: Path) -> None:
+    source, out = str(tmp_path / "in"), str(tmp_path / "out")
+    write_deltalake(source, ids(1, 2))
+
+    def refresh() -> None:
+        node = DeltaSource(source, name="t").pipe(sv.transform()(same))
+        node.write(DeltaSink(out)).refresh(engine="duckdb")
+
+    refresh()
+    write_deltalake(out, ids(99), mode="append")
+    DeltaTable(source).delete("a = 1")
+    refresh()
+    assert DeltaTable(out).to_pyarrow_table()["a"].to_pylist() == [2]
+
+
+@pytest.mark.parametrize("purge", [True, False])
+def test_an_iceberg_sink_too(tmp_path: Path, purge: bool) -> None:
+    pytest.importorskip("pyiceberg")
+    pytest.importorskip("sqlalchemy")
+    from pyiceberg.catalog.sql import SqlCatalog
+
+    from sverify.io import IcebergSink
+
+    (tmp_path / "w").mkdir()
+    place = {"uri": f"sqlite:///{tmp_path}/c.db", "warehouse": f"file://{tmp_path}/w"}
+    catalog = SqlCatalog("c", **place)
+    catalog.create_namespace("n")
+    held = list(range(1, 11))
+
+    def refresh() -> None:
+        source = by_query(lambda since: ids(*(a for a in held if a > (since or 0))))
+        node = source.pipe(sv.transform()(same)).write(IcebergSink(catalog, "n.out"))
+        node.refresh(engine="duckdb")
+
+    refresh()
+    catalog.load_table("n.out").append(ids(99))
+    held[: 5 if purge else 0] = []
+    held.append(11)
+    if purge:
+        with pytest.raises(SinkKept, match="append"):
+            refresh()
+    else:
+        refresh()
+    rows = sorted(catalog.load_table("n.out").scan().to_arrow()["a"].to_pylist())
+    assert rows == ([*range(1, 11), 99] if purge else list(range(1, 12)))

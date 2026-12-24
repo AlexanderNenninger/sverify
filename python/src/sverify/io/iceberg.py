@@ -785,6 +785,17 @@ class IcebergSource(_TableSource):
         where = f"{self.identifier}@v{_version(s)}"
         return Stored.of(where, self.identifier, c, _read(t, s))
 
+    def _record_version(self) -> int | None:
+        last = _last_record(self.table(), lambda m: m.get(APP), lambda m: True)
+        return None if last.record is None else _version(last.walked[-1])
+
+    def _last_change(self) -> str:
+        *later, _ = _last_record(self.table(), lambda m: m.get(APP), lambda m: True).walked
+        s = next((s for s in later if s.summary is None or not _rewrites(s.summary)), later[0])
+        operation = "unknown" if s.summary is None else s.summary.operation.value
+        when = datetime.fromtimestamp(s.timestamp_ms / 1000, UTC)
+        return f"v{_version(s)}, {operation}, {when:%Y-%m-%d %H:%M:%S} UTC"
+
     def _gone(self, version: int) -> bool:
         # Sequence numbers grow along the current snapshot's ancestry, newest
         # first. Where it reaches back past `version` without it, a rollback

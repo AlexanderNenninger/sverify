@@ -719,6 +719,19 @@ class DeltaSource(_TableSource):
         where = f"{where_key}@v{dt.version()}"
         return Stored.of(where, where_key, c, _read(dt))
 
+    def _record_version(self) -> int | None:
+        last = last_record(_history(self.table()), _recorded, lambda c: True)
+        return None if last.record is None else last.walked[-1]["version"]
+
+    def _last_change(self) -> str:
+        dt = self.table()
+        *later, own = last_record(_history(dt), _recorded, lambda c: True).walked
+        at = own["version"]
+        changes = (c for c in later if _changed_since(dt, at, [c["version"]], self.table))
+        c = next(changes, later[0])
+        when = datetime.fromtimestamp(c.get("timestamp", 0) / 1000, UTC)
+        return f"v{c['version']}, {c.get('operation')}, {when:%Y-%m-%d %H:%M:%S} UTC"
+
     def _check_cdf(self, dt: DeltaTable, since: int, end: int) -> None:
         """Raise unless every commit after `since` up to `end` wrote its
         changes to the feed. delta-rs reads appends of a table without CDF
