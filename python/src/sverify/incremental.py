@@ -58,7 +58,7 @@ import math
 import re
 import uuid
 import warnings
-from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
@@ -744,6 +744,41 @@ def can_move(change: str, plan: str) -> bool:
     unless its test in `MEANING_TESTS` says it cannot."""
     test = MEANING_TESTS.get(change)
     return test is None or test(json.loads(_canonical(plan)))
+
+
+def marked(text: str, plans: Iterable[str]) -> str:
+    """The text a record keeps of a condition that sets rows aside
+    (`condition_text`), with each narrow entry of `MEANING_CHANGES` that can
+    move one of the `plans` that check it. A condition is no part of the view's
+    plan, so its digest can't say so (ruling 544 R6)."""
+    moving = {c for p in plans for c in changes_of(p)[BEFORE_NARROW:]}
+    moved = [c for c in MEANING_CHANGES if c in moving]
+    return json.dumps([*json.loads(text), *moved]) if moved else text
+
+
+def remarked(
+    stored: Mapping[str, Mapping[str, str]], now: Mapping[str, Mapping[str, str]]
+) -> str | None:
+    """Why the conditions that a record `stored` differ from those of `now`, if
+    only by the entries that `marked` adds; None if a condition changed."""
+    entries: set[str] = set()
+
+    def plain(conds: Mapping[str, Mapping[str, str]]) -> dict[str, dict[str, str]]:
+        out: dict[str, dict[str, str]] = {}
+        for table, texts in conds.items():
+            for text, policy in texts.items():
+                parts = json.loads(text)
+                entries.symmetric_difference_update(
+                    f"{table} {parts[1]} {p}" for p in parts[2:] if p in MEANING_CHANGES
+                )
+                rest = [p for i, p in enumerate(parts) if i < 2 or p not in MEANING_CHANGES]
+                out.setdefault(table, {})[json.dumps(rest)] = policy
+        return out
+
+    if plain(stored) != plain(now) or not entries:
+        return None
+    what = sorted({e.rsplit(" ", 1)[1] for e in entries})
+    return f"sverify changed what a condition that sets rows aside computes ({', '.join(what)})"
 
 
 def plan_digest(
@@ -1803,7 +1838,8 @@ class IncrementalView:
                 "deferred (`_.amount >= 0`) or SQL to resume"
             )
         if stored.conditions != now:
-            return "the conditions that set rows aside changed"
+            changed = remarked(stored.conditions, now)
+            return changed or "the conditions that set rows aside changed"
         return None
 
     def set_aside(self) -> tuple[dict[str, dict[str, str]], list[str]]:
@@ -1827,8 +1863,18 @@ class IncrementalView:
                         # process's record never matches it, so its sink
                         # replaces rows another callable kept (#3688).
                         text = json.dumps(["opaque", label(c), self._token])
-                    out.setdefault(base, {})[text] = p
+                    out.setdefault(base, {})[marked(text, self._plans_of(base, c))] = p
         return out, sorted(set(opaque))
+
+    def _plans_of(self, base: str, c: Condition) -> list[str]:
+        """The plans that check `c` on the source table `base`. One without a
+        plan runs as the user's SQL or Ibis's, which no entry changes."""
+        return [
+            json.dumps(plan)
+            for name, request in self.pipeline.checks.get(base, [])
+            for stated, plan in zip(request["labels"]["requires"], request["requires"], strict=True)
+            if stated == f"{name}: {label(c)}"
+        ]
 
     def _engine_change(self, stored: Stored) -> tuple[str | None, str | None]:
         """What a record that names other engines or releases than this run's

@@ -24,7 +24,14 @@ from sverify._scan import Native, Scan, widens
 from sverify._state import arrow_of
 from sverify._unsupported import SverifyWarning
 from sverify._weighted import ChangeLog, after, expanded, split, weighted
-from sverify.incremental import Snapshot, SourceBatch, Stored, VersionedSource, first_line
+from sverify.incremental import (
+    Snapshot,
+    SourceBatch,
+    Stored,
+    VersionedSource,
+    first_line,
+    remarked,
+)
 from sverify.io._common import (
     ConcurrentWriteError,
     Contract,
@@ -982,7 +989,8 @@ def _cause(
     if done.plan != contract.plan:
         return "the table holds another plan's rows"
     if done.conditions != contract.conditions:
-        return "the table holds rows kept by other conditions"
+        changed = remarked(done.conditions or {}, contract.conditions or {})
+        return changed or "the table holds rows kept by other conditions"
     if rolled:
         return (
             f"source {', '.join(sorted(rolled))} no longer holds the version the table's rows read"
