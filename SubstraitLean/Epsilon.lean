@@ -951,12 +951,17 @@ def anyOfKind (a : AVal) : AVal :=
 
 /-- What the engine's own value of `e` may be, natively: `Expr.absD` over a description `env` of its
 own columns, under the conditions `ks` that hold of them, but any value of its kind for a call that
-isn't the reference's (`same`). A clamp around such a call still bounds it. -/
+isn't the reference's (`same`). A clamp around such a call still bounds it. An engine casts a number
+with a fraction to one of the integers beside it: which is `float_to_int`. -/
 def _root_.Substrait.Expr.ownAbs (same : Expr → Bool) (env : List AVal) (ks : Assumptions)
     (e : Expr) : AVal :=
   if e.allSame same then e.absD env [] ks else
   let described (v : AVal) : AVal := if same e then v else anyOfKind v
   match e with
+  | .un .ftoi a =>
+    let v := a.ownAbs same env ks
+    (UnFn.ftoi.abs v).join ((UnFn.ftoi.abs (UnFn.fround.abs v)).join
+      (UnFn.ftoi.abs (UnFn.froundEven.abs v)))
   | .un f a => described (f.abs (a.ownAbs same env ks))
   | .bin f a b => described (f.abs (a.ownAbs same env ks) (b.ownAbs same env ks))
   | .ifThen c t e =>
@@ -1005,24 +1010,24 @@ def engineDesc (es : List EngineProfile) (engine : String) (cat : Catalog) (A : 
   | n@(.project r xs) =>
     let d := engineDesc es engine cat A F T same r
     let zs := zeros n
-    if d.isNone && zs.all id then none else
+    if d.isNone && zs.all id && xs.all alike then none else
       let env := d.getD (ref r)
-      let fs := r.facts cat F T ++ r.ratioPart cat A F T
+      let fs := r.facts cat F T ++ r.ratioPart cat A F T same.isSome
       some <| env ++ xs.zipIdx.map fun (x, i) =>
-        if d.isNone && zs.getD (env.length + i) false then x.absF env fs
+        if d.isNone && zs.getD (env.length + i) false && alike x then x.absF env fs
         else x.onEngine (divRecip es engine) same env
   | n@(.aggregate r gs ms) =>
     let d := engineDesc es engine cat A F T same r
     let zs := zeros n
-    if d.isNone && zs.all id then none else
+    if d.isNone && zs.all id && (gs ++ ms.map (·.arg)).all alike then none else
       let env := d.getD (ref r)
       let fs := r.facts cat F T
       let ne := aggNonEmpty gs (r.minRows fun _ => 0)
       let own := if d.isNone then inputEps es engine cat A F T r else none
       let val (i : Nat) (x : Expr) : AVal :=
-        if d.isNone && zs.getD i false then x.absD env fs else x.onEngine (divRecip es engine) same env
+        if d.isNone && zs.getD i false && alike x then x.absD env fs else x.onEngine (divRecip es engine) same env
       some <| gs.zipIdx.map (fun (g, i) => val i g) ++ ms.zipIdx.map fun (m, i) =>
-        if d.isNone && zs.getD (gs.length + i) false then m.abs env fs ne r.maxRows
+        if d.isNone && zs.getD (gs.length + i) false && alike m.arg then m.abs env fs ne r.maxRows
         else engineMeasure trees (arg own fs env m.arg) m ne r.maxRows
   | .window r _ _ fns =>
     let d := engineDesc es engine cat A F T same r
@@ -1033,12 +1038,14 @@ def engineDesc (es : List EngineProfile) (engine : String) (cat : Catalog) (A : 
       | .agg m _ _ =>
         if (m.fn == .fsum || m.fn == .avg) && !windowSumsBounded es then AVal.top
         else engineMeasure trees (arg own fs env m.arg) m false r.maxRows
-      | f => f.abs false env r.maxRows
+      | f => f.abs same.isSome env r.maxRows
 where
   /-- Are the engine's sums trees? -/
   trees : Bool := (engineNamed? es engine).any treeSums
-  /-- The reference's description. -/
-  ref (r : Rel) : List AVal := r.aeval cat A F T
+  /-- The reference's description, natively with the size of a table, as `Rel.mayIssues`. -/
+  ref (r : Rel) : List AVal := r.aeval cat A F T same.isSome
+  /-- Natively, is every call the reference's? A translated route writes them so. -/
+  alike (e : Expr) : Bool := same.all fun s => e.allSame s
   /-- Is each column of the node the reference's on `engine`? -/
   zeros (n : Rel) : List Bool :=
     ((colEps es engine cat A F T n).getD ((List.range (n.arity cat)).map fun _ => none)).map
@@ -1056,7 +1063,7 @@ where
   shows it so. -/
   arg (own : Option (List AVal × List (Option (Rat × Bool)) × List Bool)) (fs : List Fact)
       (env : List AVal) (e : Expr) : AVal :=
-    if zeroIn own e then e.absD env fs else e.onEngine (divRecip es engine) same env
+    if zeroIn own e && alike e then e.absD env fs else e.onEngine (divRecip es engine) same env
   /-- Two inputs, described by `f`. -/
   both (x y : Option (List AVal)) (a b : Rel) (same : Bool)
       (f : List AVal → List AVal → List AVal) : Option (List AVal) :=
@@ -1066,7 +1073,7 @@ where
 def engineEnv (es : List EngineProfile) (engine : String) (cat : Catalog) (A : String → List AVal)
     (F : String → List Fact) (T : WindowKeys) (r : Rel) (same : Option (Expr → Bool) := none) :
     List AVal :=
-  (engineDesc es engine cat A F T same r).getD (r.aeval cat A F T)
+  (engineDesc es engine cat A F T same r).getD (r.aeval cat A F T same.isSome)
 
 /-- Does what `Expr.refine` of `c` says of column `i` come from comparisons of the column itself with
 constants, from its tests for NULL, and from its equality with columns `own` names? The engine

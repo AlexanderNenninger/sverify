@@ -59,13 +59,19 @@ def raiseSites : Bool → Rel → List RaiseSite
         -- What the rows below the conditions give, as `Rel.mayIssues` asks it.
         ⟨r, [], "an aggregate", ms⟩]
 
-/-- The options whose other choices `engineEnv` describes: how doubles are added, what an
-operation gives where the reference raises (the report lists that issue), and which rows come
+/-- The options that move a value only where the reference raises, or raise where it gives the value
+the engine gives otherwise. They move no operand: the report lists the reference's issue, a
+call on the engine's own operands is asked here, and what only the engine raises is an error of its
+option (ruling 378, R1). -/
+def raiseOptions : List String :=
+  ["nan_creation", "float_overflow", "on_domain_error", "on_log_zero", "on_division_by_zero",
+    "date_range", "overflow", "min_mod_neg_one"]
+
+/-- The options whose other choices `engineEnv` describes: how doubles are added, and which rows come
 first. -/
 def describedOptions : List String :=
-  ["sum_order", "window_sum_algo", "stat_algo", "nan_creation", "float_overflow",
-    "on_domain_error", "on_log_zero", "on_division_by_zero", "date_range", "overflow",
-    "zero_sign", "round_zero_sign", "null_order", "clustered", "tie_order", "tie_pick"]
+  ["sum_order", "window_sum_algo", "stat_algo", "zero_sign", "round_zero_sign", "null_order",
+    "clustered", "tie_order", "tie_pick"]
 
 /-- `r` without the conditions the sources `S` can move, a call or a column of theirs: `engineEnv`
 narrows the rows by a condition as the reference computes it. More rows pass, so a range that
@@ -164,9 +170,12 @@ double, such as one with a domain or a cast, may read what comes of it, in the s
 def ownIssues (es : List EngineProfile) (E : EngineProfile) (cat : Catalog) (A : String → List AVal)
     (F : String → List Fact) (T : WindowKeys) (X : List String) (root : Rel) : OwnIssues :=
   if X.isEmpty then ⟨[], false⟩ else
-  let X := if castsWhole root then X.filter (· != "float_to_int") else X
+  let X := X.filter fun o => !raiseOptions.contains o && !(o == "float_to_int" && castsWhole root)
   let S := TaintSources.ofReset E.table X
   let S' := TaintSources.ofReset E.table (X.filter fun o => !describedOptions.contains o)
+  -- `Expr.ownAbs` describes a cast's value, but not which rows a condition on it keeps.
+  let S'' := TaintSources.ofReset E.table
+    (X.filter fun o => !describedOptions.contains o && o != "float_to_int")
   -- Every other call is the reference's function of the engine's own operands.
   let same : Expr → Bool
     | .un f _ => !S'.call (.un f)
@@ -175,11 +184,11 @@ def ownIssues (es : List EngineProfile) (E : EngineProfile) (cat : Catalog) (A :
     | _ => true
   let found : List SiteIssues := (raiseSites false root).map fun s =>
     let t := s.input.taint S cat
-    let t' := s.input.taint S' cat
+    let t' := s.input.taint S'' cat
     -- Other rows give a value that reads a column of theirs other values, a constant none.
     let exact (y : Expr) : Bool := (!t.rows || y.cols.isEmpty) && !y.tainted S t
     if s.exprs.all exact && s.measures.all (exact ·.arg) then {} else
-      let env := s.input.aeval cat A F T
+      let env := s.input.aeval cat A F T true
       let eenv := (engineEnv es E.name cat A F T (describedRows S' cat s.input) (some same)).zipIdx.map
         fun (a, k) => if t'.col k then anyOfKind (env.getD k AVal.top) else a
       let own := ownCols es E.name cat A F T s.input
@@ -234,6 +243,7 @@ def ownIssuesJson (es : List EngineProfile) (E : EngineProfile) (P : Parsed) (X 
 `f(AVG(x))` over `x` in `[0, 0.1]`, at most 1,000 rows, on DuckDB, whose sums have an order of
 their own. -/
 
+private def int (i : Int) : Expr := .lit (.int i)
 private def dbl (x : Float) : Expr := .lit (.float (FloatCode.ofFloat x))
 private def means : Rel :=
   .aggregate (.fetch (.read "t") 0 (some 1000)) [.field 0] [{ fn := .avg, arg := .field 1 }]
@@ -271,18 +281,21 @@ private def raisesOn (r : Rel) (X : List String := ["sum_order"]) (most : Float 
 #guard raisesOn (.filter means (.bin .lt (.un (.fmath .sqrt) overMean) (dbl 0.1))) == [.domain]
 -- Nothing moves the values: the report's issues are the plan's.
 #guard raisesOn (.project means [.un (.fmath .sqrt) overMean]) [] == []
--- A cast rounds on DuckDB, which the engine's description doesn't say: its value may be anything,
--- and a clamp still bounds it.
+-- A cast rounds on DuckDB: of a mean up to 0.6 it is 0 on the reference and may be 1 there.
 private def cast : Expr := .un .itof (.un .ftoi (.field 1))
-#guard raisesOn (.project means [.un (.fmath .sqrt) (.bin .fadd cast (dbl 1))])
-  ["sum_order", "float_to_int"] == [.domain]
-#guard raisesOn (.project means [.un (.fmath .sqrt) (.bin .greatest cast (dbl 0))])
-  ["sum_order", "float_to_int"] == []
+#guard raisesOn (.project means [.un (.fmath .sqrt) (.bin .fsub (dbl 0) cast)])
+  ["sum_order", "float_to_int"] (most := 0.6) == [.domain]
+#guard raisesOn (.project means [.un (.fmath .sqrt) (.bin .greatest (.bin .fsub (dbl 0) cast) (dbl 0))])
+  ["sum_order", "float_to_int"] (most := 0.6) == []
+-- In a later step as well.
+#guard raisesOn (.project (.project (.read "t") [.un .ftoi (.field 1)])
+  [.bin .idiv (int 1) (.bin .sub (int 1) (.field 2))]) ["float_to_int"] (most := 0.6) == [.divByZero]
+#guard raisesOn (.project (.project (.read "t") [.un .ftoi (.field 1)])
+  [.bin .idiv (int 1) (.bin .sub (int 2) (.field 2))]) ["float_to_int"] (most := 0.6) == []
 
 -- A cast at the edge of its type, the arithmetic on its result, and a sum of it: `CEIL(10 · m)` is
 -- `1` on the reference and `2` on DuckDB.
 private def ceiled : Expr := .un .ftoi (.un .fceil (.bin .fmul (.field 1) (dbl 10)))
-private def int (i : Int) : Expr := .lit (.int i)
 #guard raisesOn (.project means [ceiled]) == []
 #guard raisesOn (.project means [.bin .add (int (2 ^ 63 - 2)) ceiled]) == [.wraps]
 #guard raisesOn (.project means [.bin .add (int (2 ^ 63 - 3)) ceiled]) == []
