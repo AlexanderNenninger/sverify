@@ -2758,11 +2758,12 @@ def _conjuncts(e: Expr) -> list[Expr]:
 
 def _is_plain(e: Expr) -> bool:
     """`Expr.plain`: columns and constants, joined by `=`, `<`, `IS NULL`, `NOT`, `AND` and
-    `OR`. It raises on no row (`Expr.issues_plain`), whichever columns stand in it."""
+    `OR`; a widening cast of a float stands for its input. It raises on no row
+    (`Expr.issues_plain`), whichever columns stand in it."""
     match e:
         case Field() | Lit() | DecOp(op="lit"):
             return True
-        case Un(op="not" | "is_null", arg=a):
+        case Un(op="not" | "is_null" | "fwiden", arg=a):
             return _is_plain(a)
         case Bin(op="eq" | "lt" | "and" | "or", left=a, right=b):
             return _is_plain(a) and _is_plain(b)
