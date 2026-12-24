@@ -238,13 +238,13 @@ again. A node that can't be computed again, since it dropped final time buckets
 or its source no longer has the old rows, stops with a message instead, so keep
 the test as narrow as its reason allows.
 
-The test may err only towards yes. Count every function whose result the change can move, also one
-that the model or a writer computes through the changed one, and say why in
-one line. Leave the test out where that line can't be written: the entry then
-moves every plan, which is safe. A released test is never changed, and the
-entries stand in the same order on `main` and on a release branch: otherwise a
-stored node's digest is found by no later release. Correct a test with a new
-entry.
+The test may err only towards yes. Count every function whose result the change
+can move, also one that the model or a writer computes through the changed one,
+and say why in one line. Leave the test out where that line can't be written:
+the entry then moves every plan, which is safe. A released test is never
+changed, and the entries stand in the same order on `main` and on a release
+branch: otherwise a stored node's digest is found by no later release. Correct
+a test with a new entry.
 
 ## Adding a function, a fact or an engine
 
