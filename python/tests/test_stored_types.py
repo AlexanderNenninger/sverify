@@ -164,7 +164,7 @@ def test_a_column_that_starts_empty_holds_later_values(
 
     @sv.transform()
     def node(t: Any) -> Any:
-        return t.select("a", "x", lone=ibis.null("int64"), twice=t.x * 2)
+        return t.select("a", "x", lone=ibis.null("int64"), either=ibis.coalesce(t.x, t.a))
 
     def refresh() -> None:
         node(DeltaSource(source)).write(DeltaSink(str(out))).refresh(engine=engine)
@@ -172,11 +172,11 @@ def test_a_column_that_starts_empty_holds_later_values(
     add(ids, [None] * len(ids))
     refresh()
     first = types(out)
-    assert first["lone"] == first["x"] == first["twice"] == pa.int64()
+    assert first["lone"] == first["x"] == first["either"] == pa.int64()
     add([3], [2**40])
     refresh()
     assert types(out) == first
-    assert rows(out)[-1] == {"a": 3, "x": 2**40, "lone": None, "twice": 2**41}
+    assert rows(out)[-1] == {"a": 3, "x": 2**40, "lone": None, "either": 2**40}
 
 
 @pytest.mark.parametrize("engine", [e for e in PROFILED if e != "spark"])

@@ -1578,6 +1578,18 @@ class IncrementalView:
             # stored without it, and its merge compares the two.
             stored = resume.table.schema
             schema = self._stated(given, lambda c, t: not _other_type(stored.field(c).type, t))
+            # Such a one holds only NULLs, and an engine may give it another
+            # type for no row than for some (Polars: boolean, and an integer).
+            schema = pa.schema(
+                [
+                    f.with_type(stored.field(f.name).type)
+                    if _kind(stored.field(f.name).type) != _kind(f.type)
+                    and resume.table.column(f.name).null_count == resume.table.num_rows
+                    else f
+                    for f in schema
+                ],
+                metadata=schema.metadata,
+            )
             self._lost_types = not schema.equals(given)
             result = fitted(resume.table.select(schema.names), schema)
             self.resumed = f"resumed from {resume.location}" + (f" ({note})" if note else "")
