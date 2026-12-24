@@ -880,9 +880,9 @@ Sverify's words claim no more than these theorems give
      ([D76](decisions.md#d76-the-reference-raises-where-a-zeros-member-decides-the-result)).
 
      Lenses that count the two zeros as one (`zeros="canon"`) don't see the
-     difference. Under `zeros="exact"` a double `SUM` or `AVG` isn't carried to
-     Polars as exact. An addition of a literal zero still is, which is a bug
-     ([#5394](https://github.com/AlexanderNenninger/sverify/issues/5394)).
+     difference. Under `zeros="exact"` neither place is carried to Polars as
+     exact (`Realize.openMembers`): the run is refused until a tie-down fixes
+     the zero or the lenses read both as one.
 
      The claim speaks of a result the engine returned, and says nothing of a
      run that raises. A call may ask for a behaviour the engine doesn't have:
