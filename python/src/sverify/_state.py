@@ -4,8 +4,8 @@ Internal: not part of sverify's public API.
 
 A view's state (`IncrementalView.state`) is a weighted table
 (`sverify._weighted`): its rows, each once, with its number of copies. The
-engine a pipeline runs on keeps it, in its own form: its plugin's `Runtime`
-(`EnginePlugin.runtime`; `store_for`). sverify holds no state of its own and
+engine a pipeline runs on keeps it, in its own form: its plugin's `Store`
+(`EnginePlugin.store`; `store_for`). sverify holds no state of its own and
 picks no store (#1189, #1288). DuckDB's (`sverify_duckdb.DuckDBStore`)
 is a table DuckDB holds between calls (`Resident`), so the state never passes
 through Python; Polars's and Spark's are parts of Parquet files the engine
@@ -19,7 +19,7 @@ other plan, so each engine's lowering groups rows as the model compares them
 elements), and a store for another engine runs the same plan there.
 
 Where no plan adds the states up, the rows are added up in Arrow, in the
-driver's memory, with the store's `Runtime.consolidated`, and the refresh
+driver's memory, with the store's `Store.consolidated`, and the refresh
 says so when it builds the view's state (a `SverifyWarning`, once per
 `Merger`). That is a view with an opaque
 column (binary, map; D67 refuses one as a grouping key), or one whose
@@ -37,7 +37,7 @@ from __future__ import annotations
 
 import pyarrow as pa
 
-from sverify._plugins import MERGE_A, MERGE_B, Runtime
+from sverify._plugins import MERGE_A, MERGE_B, Store
 from sverify._store import State, store_for
 from sverify._weighted import WEIGHT, arrow_of, by_keys
 
@@ -54,7 +54,7 @@ class Merger:
             the tables are then added up in Arrow, in the driver's memory.
     """
 
-    def __init__(self, con, schema: pa.Schema, store: Runtime, name: str = "a view"):
+    def __init__(self, con, schema: pa.Schema, store: Store, name: str = "a view"):
         self.con, self.schema, self.store, self.name = con, schema, store, name
         self._plan: str | None = None
         self.refused: str | None = None
@@ -93,7 +93,7 @@ class Merger:
     def __call__(self, a: State, b: State | None = None, *, keep: bool = False) -> State:
         """`a` plus `b` (default: nothing), consolidated: as the store's own
         state with `keep`, else as an Arrow table. The store runs the plan on
-        its engine (`Runtime.merge`).
+        its engine (`Store.merge`).
 
         Raises:
             UnsupportedError: No plan adds the states up and their engine

@@ -754,8 +754,8 @@ the design above:
   engine computes, proved in a Lean package of the plugin's own;
 - a `SQLFrontEnd` reads the engine's SQL into a plan, so it belongs to the
   [trusted base](trusted-base.md);
-- a `Runtime` runs plans on the engine and keeps an incremental pipeline's
-  state there;
+- a `Runner` runs plans on the engine;
+- a `Store` keeps an incremental pipeline's state there;
 - a dialect writes verified plans as the engine's SQL.
 
 An installed plugin works as sverify's own engines do
@@ -765,13 +765,14 @@ An installed plugin works as sverify's own engines do
   comes first;
 - `verify(semantics=<engine>)` checks under its profile;
 - `sverify.routes.choose` routes plans to the engine with their class;
-- a runtime and a dialect give the engine `connect`, `run` and `to_sql`.
+- a runner and a dialect give the engine `connect`, `run` and `to_sql`, and
+  a store gives it incremental refreshes.
 
 A plugin without a profile claims nothing about its engine's values, so
 its plans are verified under the portable semantics. The
 [API reference](https://alexandernenninger.github.io/sverify/reference/)'s
 Plugin API section states each field, and [Build an engine plugin](build-an-engine-plugin.md)
-builds a plugin with a front-end, a runtime and a profile.
+builds a plugin with a front-end, a runner and a profile.
 
 ### A profile's Lean side
 
@@ -922,7 +923,7 @@ The Python part is the package
 - its front-end reads Toy SQL under `semantics="toysql"` or `"portable"`;
 - its `Profile` names the checker of the outside package, which holds the
   entries of `dummy` and `toysql`;
-- its runtime is DuckDB's, behind a token.
+- its runner is DuckDB's, behind a token, and its store is DuckDB's.
 
 Its tests verify a Toy SQL query under `semantics="toysql"`, run it on the
 engine, and read `toysql`'s theorem and side condition from

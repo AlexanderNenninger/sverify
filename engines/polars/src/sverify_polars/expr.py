@@ -97,7 +97,7 @@ class RuntimeIssue(ArithmeticError):
 
 
 def fired_check(error: BaseException) -> str | None:
-    """The check a `RuntimeIssue` names (`EnginePlugin.fired_check`)."""
+    """The check a `RuntimeIssue` names (`Runner.fired_check`)."""
     return str(error.issue) if isinstance(error, RuntimeIssue) else None
 
 

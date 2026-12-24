@@ -88,15 +88,13 @@ def test_an_engine_error_commits_nothing(tmp_path, monkeypatch, kind):
     before = state()
 
     duckdb = _plugins.find("duckdb")
-    assert duckdb is not None and duckdb.runtime is not None
+    assert duckdb is not None and duckdb.runner is not None
 
     def fails(*args, **kwargs):
         raise RuntimeError("the engine died mid-run")
 
-    class Failing(duckdb.runtime):  # type: ignore[name-defined, misc]
-        run = staticmethod(fails)
-
-    found = {**_plugins.plugins(), "duckdb": dataclasses.replace(duckdb, runtime=Failing)}
+    failing = dataclasses.replace(duckdb.runner, run=fails)
+    found = {**_plugins.plugins(), "duckdb": dataclasses.replace(duckdb, runner=failing)}
     monkeypatch.setattr(_plugins, "plugins", lambda: found)
     src.apply(Changes(inserts=_table([(2, 2.0)])))
     # The batch's checked plan is the first to run: a plan that raises refuses

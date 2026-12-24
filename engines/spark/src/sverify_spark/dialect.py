@@ -1078,7 +1078,7 @@ def _sorted(v: str, order: Sequence[str], keep: str | None = None) -> str:
 __all__ = ["SPARK", "SPARK_CONF"]
 
 
-#: Spark's error for `raise_`'s guard (`EnginePlugin.fired_check`): the guard
+#: Spark's error for `raise_`'s guard (`Runner.fired_check`): the guard
 #: writes `sverify: <message>: <value>` and Spark puts its error class before
 #: it. Anchored at the start of the error's text, as DuckDB's is: another
 #: error may quote the SQL that holds the guard's literal. The value is data,

@@ -120,7 +120,7 @@ def refusal(plan: str, engine: str) -> str | None:
         if plugin.dialect is not None:
             plan_sql(json.loads(plan), plugin.dialect())
         else:
-            run = plugin.runtime.run_tables if plugin.runtime is not None else None
+            run = plugin.runner.run_tables if plugin.runner is not None else None
             assert run is not None, engine
             tables = {t.get_name(): t.schema().to_pyarrow().empty_table() for t in TABLES}
             run(plan, tables)
