@@ -281,6 +281,12 @@ def fitted(table: pa.Table, schema: pa.Schema) -> pa.Table:
     return pa.table(columns, schema=schema)
 
 
+def _type_lost(t: pa.DataType, stated: dt.DataType) -> bool:
+    """Whether `t` is what an engine gives a column of NULLs whose type the
+    plan lost: none, or an integer's in place of the `stated` one."""
+    return pa.types.is_null(t) or (pa.types.is_integer(t) and not stated.is_integer())
+
+
 def _in_order(new: pa.Table, names: Sequence[str]) -> pa.Table:
     """`new` with its columns in the order of `names`, where it has the same
     columns in another order (a source whose columns were reordered): an
@@ -1547,7 +1553,7 @@ class IncrementalView:
             # The schema the engine gives the view, from a run on no rows.
             empty = {t: con.schema(t).empty_table() for t in self.tables}
             given = self._result_on(empty).schema
-            schema = self._stated(given)
+            schema = self._stated(given, resume.table.schema)
             self._lost_types = not schema.equals(given)
             result = fitted(resume.table.select(schema.names), schema)
             self.resumed = f"resumed from {resume.location}" + (f" ({note})" if note else "")
@@ -2486,16 +2492,18 @@ class IncrementalView:
         self._publish()
         self.table = self.con.table(self.name)
 
-    def _stated(self, schema: pa.Schema) -> pa.Schema:
+    def _stated(self, schema: pa.Schema, stored: pa.Schema | None = None) -> pa.Schema:
         """`schema`, the engine's, with the type the query states of each column
         that has none there, or an integer's in place of another: a column of
-        typed NULLs, whose type the plan lost (#5452)."""
+        typed NULLs, whose type the plan lost (#5452). Not of a column that an
+        earlier release `stored` without it: a sink keeps a column's type, and
+        its merge compares the two."""
         if isinstance(self.query, str):
             return schema
         fields = []
         for f, (name, ty) in zip(schema, self.query.schema().items(), strict=True):
-            lost = pa.types.is_integer(f.type) and not ty.is_integer()
-            if f.name == name and (lost or pa.types.is_null(f.type)):
+            kept = stored is not None and _type_lost(stored.field(f.name).type, ty)
+            if f.name == name and _type_lost(f.type, ty) and not kept:
                 f = instants_schema(pa.schema([f.with_type(ty.to_pyarrow())])).field(0)
             fields.append(f)
         return pa.schema(fields, metadata=schema.metadata)
