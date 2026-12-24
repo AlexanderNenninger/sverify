@@ -17,8 +17,10 @@ from sverify import _checker
 
 
 def _query():
-    t = ibis.table({"a": "decimal(18,2)", "b": "decimal(18,2)", "c": "decimal(18,2)"}, name="t")
-    return t.select(a2=t.a * 2, b2=t.b * 2, c2=t.c * 2)
+    """Doubles whose sums may leave the finite range: the assumed issues carry the
+    hints."""
+    t = ibis.table({"a": "float64", "b": "float64", "c": "float64"}, name="t")
+    return t.select(a2=t.a + 1, b2=t.b + 1, c2=t.c + 1)
 
 
 @pytest.fixture
@@ -60,7 +62,7 @@ def test_the_proofs_run_once(requests):
 
 def test_a_copy_has_the_hints_and_a_report_read_later_has_the_same_text(requests):
     report = sv.verify(_query())
-    issue = report.issues[0]
+    issue = report.assumed[0]
     assert issue._pending is not None  # the proofs have not run
     clone = copy.copy(issue)  # settles the proofs: a pickled issue needs no checker
     assert clone.hint == issue.hint
@@ -86,7 +88,7 @@ def test_a_failed_proof_leaves_the_hint_unconfirmed(requests, monkeypatch):
 
     monkeypatch.setattr(contracts, "_verify_once", fail)
     text = str(report)  # prints
-    assert all(not i.suggested_requires and not i.needs for i in report.issues)
+    assert all(not i.suggested_requires and not i.needs for i in report.assumed)
     assert text
 
 
