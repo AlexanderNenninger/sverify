@@ -368,7 +368,11 @@ b0d0b1db5: `EngineProfile`, `EngineEntry`, `Digest.sha256`. Nothing run.
   the same reason.
 - A loaded engine has tables and no Lean model. `exact_lowering` and `exact_route` are false for
   it, and `d77_branch` is (ii).
-- Its proved rows count as tested where its build did not check the generated proofs, or its
-  soundness rests on an axiom outside sverify's trusted base.
+- Its proved rows count as tested, and its theorems grant nothing, where its build did not check
+  the generated proofs, or they rest on an axiom outside sverify's trusted base
+  (`trustedAxioms`). While the schema is 0 that holds of every manifest from outside, since the
+  header lists the axioms of the soundness theorem alone. The load answer says so with
+  `"preview": "schema 0"`. This replaces the line of 2026-12-23 that a version-0 manifest is
+  loaded only for the checker's own engines.
 - `--options`, `--realizability`, `--lowering-table`, `--lift-table` and `--transfer` are answered in
   `--serve` too, over the loaded engines. As commands they speak of sverify's own.

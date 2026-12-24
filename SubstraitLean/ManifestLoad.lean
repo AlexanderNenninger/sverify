@@ -1,5 +1,6 @@
 import SubstraitLean.Manifests
 import SubstraitLean.Obligations
+import SubstraitLean.Realize
 
 /-!
 # The checks a manifest passes when it is loaded (#5011)
@@ -65,10 +66,18 @@ def load (text : String) (model : Option Model) (own : Unit → List Manifest :=
   if let some why := m.claimProblem? model then throw why
   return m
 
-/-- `m` with its proofs counted as tests where the build that printed it did not check the generated
-ones, or its soundness rests on an axiom outside sverify's trusted base (`trustedAxioms`). -/
-def capped (m : Manifest) : Manifest :=
-  if m.header.generated_proofs && m.header.axioms.all ((trustedAxioms.map toString).contains ·) then m
+/-- Is the format still a preview? Its header then lists the axioms of the soundness theorem alone, so
+a proved row could rest on one it does not name, and no manifest from outside has a proof that counts.
+The version that completes the format is 1 (#4928). -/
+def isPreview : Bool := schema == 0
+
+/-- `m`, from outside, with its proofs counted as tests, and what its theorems grant withheld, where
+nothing says that they hold: in a preview of the format, where the build that printed it did not check
+the generated proofs, and where they rest on an axiom outside sverify's trusted base
+(`trustedAxioms`). -/
+def capped (m : Manifest) (preview : Bool := isPreview) : Manifest :=
+  if !preview && m.header.generated_proofs &&
+      m.header.axioms.all ((trustedAxioms.map toString).contains ·) then m
   else
     let tested : Evidence → Evidence
       | .proved _ ids => .tested ids none
@@ -77,7 +86,9 @@ def capped (m : Manifest) : Manifest :=
       rows := m.rows.map (·.map fun (g, o, r) =>
         (g, o, { r with evidence := tested r.evidence, rerunEvidence := tested r.rerunEvidence }))
       profile := m.profile.map fun p =>
-        { p with exactRuns := none, reruns := p.reruns.map fun (g, o, s, e) => (g, o, s, tested e) } }
+        { p with exactRuns := none, reruns := p.reruns.map fun (g, o, s, e) => (g, o, s, tested e) }
+      lift := m.lift.map ({ · with ownVerdict := false })
+      theorems := none }
 
 end Manifest
 
@@ -144,6 +155,8 @@ def Loaded.Answer.json (a : Answer) : Json :=
   Json.mkObj [("engine", toJson a.engine), match a.result with
     | .ok (_, s) => ("seal", toJson s)
     | .error why => ("refused", toJson why)]
+  |> fun j => if a.result.toBool && Manifest.isPreview
+    then j.setObjVal! "preview" s!"schema {Manifest.schema}" else j
 
 /-! ## What is loaded, and what is refused -/
 
@@ -244,6 +257,17 @@ private def asEngine (name : String) (m : Manifest) : Manifest :=
       ([(some "mydb", true), (none, false), (some "duckdb", false), (some "other", true)],
         ["mydb", "other"], ["duckdb"]) &&
     load [text "mydb", text "mydb"] == ([(some "mydb", false), (some "mydb", false)], [], ["mydb"])
+
+-- While the format is a preview, a manifest from outside has no proof that counts and grants nothing. In
+-- the version after it, that holds of one whose build left proofs unchecked or added an axiom.
+#guard (builtinManifests aBuild).all fun m =>
+  let proved (m : Manifest) : Bool :=
+    m.theorems.isSome || (m.lift.any (·.ownVerdict)) || (m.toRows.any fun e => e.exactRuns.isSome ||
+      e.obs.any fun (_, _, r) => r.evidence.theorem?.isSome || r.rerunEvidence.theorem?.isSome)
+  let checked := { m with header := { m.header with generated_proofs := true, axioms := ["propext"] } }
+  let own := { checked with header := { checked.header with axioms := ["my.axiom"] } }
+  proved m && !proved m.capped && !proved (checked.capped true) && proved (checked.capped false) &&
+    !proved (own.capped false) && !proved ({ m with header := { m.header with generated_proofs := false } }.capped false)
 
 -- `--lowering-table` prints a loaded engine's templates as it prints Polars's and Spark's.
 #guard
