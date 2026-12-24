@@ -1484,8 +1484,9 @@ def foreignKeysOf : ForeignKeys :=
 
 /-- The semantics a request may name whose verdict a native run realizes: SQL lifted
 with the engine's own meaning (D54) and checked under its own profile (ruling 375 S1).
-The one statement of the fact: Python's `NATIVE_VERDICT` is pinned to it
-(`test_duckdb_own_verdict.py`, ruling 451). -/
+An engine's profile states it (`EngineProfile.ownVerdict`), and a `#guard` over the built-in
+engines (`SubstraitCheck.lean`) holds this list to that: `Request.underReference` is a function of the
+request alone, so it reads the list here until the checker loads its engines' manifests (#5012). -/
 def _root_.Substrait.ContractCheck.liftedSemantics : List String := ["duckdb"]
 
 /-- Is the request's plan read under the reference, with its run the portable route? It
@@ -1497,8 +1498,8 @@ Spark, one from outside: ruling 152 F1, ruling 308 V1), though its table may cho
 `±∞` of a scalar operation is the value and no issue, and the rewrite gates
 (`Confirm`, `RunPlan`) stay shut (ruling 152 R1). An aggregate measure over doubles keeps
 the issue (`Rel.aggArgs`, ruling 200 A4(2)): the engine's running sum overflows where the
-exact sum, which the model gives, does not. No engine field states it: an engine from
-outside has no verdict of its own that a native run realizes (ruling 451). -/
+exact sum, which the model gives, does not. An engine from outside has no such verdict until
+its manifest is loaded (#5012). -/
 def underReference : Bool :=
   let name := (R.input.getObjValAs? String "profile").toOption.getD "reference"
   name != "substrait" && !liftedSemantics.contains name

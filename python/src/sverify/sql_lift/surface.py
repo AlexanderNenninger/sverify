@@ -155,7 +155,7 @@ class Surface:
         generated: The generated lift table's semantics (`substrait-check
             --lift-table`) by `semantics` name: the table's entries are proved
             for this dialect only (DuckDB's: `{"duckdb": "duckdb", "portable":
-            "reference"}`). A dialect without one refuses every construct the
+            "duckdb-portable"}`). A dialect without one refuses every construct the
             table lifts, naming `issue`.
         checks: Run on the text and its tokens before parsing: each refuses
             (`Unsupported`) a construct SQLGlot's tree cannot tell from another.

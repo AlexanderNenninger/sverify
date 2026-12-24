@@ -121,7 +121,7 @@ def _builtin_schemas(tree: sge.Expr) -> sge.Expr:
 
 
 #: DuckDB's SQL as the lift reads it: its own semantics is `DUCKDB`, and its
-#: generated lift table's semantics are `duckdb` and `reference`.
+#: generated lift table's semantics are `duckdb` and `duckdb-portable`.
 DUCKDB_SQL = Surface(
     "duckdb",
     "DuckDB",
@@ -134,7 +134,7 @@ DUCKDB_SQL = Surface(
     types=DuckDBType,
     catalog="memory",
     db="main",
-    generated={"duckdb": "duckdb", "portable": "reference"},
+    generated={"duckdb": "duckdb", "portable": "duckdb-portable"},
     checks=(_check_numbers, _check_intervals, _check_date_bin, _check_date_units),
     rewrites=(_builtin_schemas,),
     known=_KNOWN,
