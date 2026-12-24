@@ -64,11 +64,11 @@ def test_the_checker_answers_for_engines_from_their_manifests(engines) -> None:
     stated = {e: [(r["group"], r["option"], r["choice"]) for r in choices[e]] for e in choices}
     assert stated["mydb"] == stated["polars"] != stated["sparky"] == stated["spark"]
     # The format is a preview, so a proof from outside counts as a test.
-    evidence = {e: {r["evidence"] for r in choices[e]} for e in choices}
+    evidence = {e: {r.get("evidence") for r in choices[e]} for e in choices}
     assert "proved" in evidence["polars"] and "proved" not in evidence["mydb"]
     templates = _checker.lean_table("lowering-table")
     assert templates["mydb"] == templates["polars"]
-    assert routes.lean_transfer("portable", "mydb", []) is not None
+    assert routes.lean_transfer("reference", "mydb", []) == {"ok": True, "failures": []}
 
 
 def test_the_checker_says_that_the_format_is_a_preview(engines) -> None:
