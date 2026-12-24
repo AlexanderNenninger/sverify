@@ -362,6 +362,87 @@ theorem StdModel.FitSum.size (hg : M.Grid) (hn : M.Nearest) {B : ℝ} (hB : 0 �
   have h0 : (0 : ℝ) ≤ xs.length := Nat.cast_nonneg _
   gcongr; linarith
 
+/-- The addition of two sums that did not overflow does not overflow either, where `3 · 2⁶⁴ · B` is
+in range and they hold at most `2⁶⁴` values together. -/
+theorem StdModel.FitSum.fits_add (hg : M.Grid) (hn : M.Nearest) {B : ℝ} (hB : 0 ≤ B)
+    (hmax : 3 * 2 ^ 64 * B ≤ maxFinite) {xs ys : List ℝ} {a b : ℝ} (ha : M.FitSum xs a)
+    (hb : M.FitSum ys b) (hx : ∀ x ∈ xs, |x| ≤ B) (hy : ∀ y ∈ ys, |y| ≤ B)
+    (hl : xs.length + ys.length ≤ 2 ^ 64) : M.Fits (a + b) := by
+  have h1 := ha.size hg hn hB hx (by omega)
+  have h2 := hb.size hg hn hB hy (by omega)
+  have hl' : (xs.length : ℝ) + ys.length ≤ 2 ^ 64 := by exact_mod_cast hl
+  refine .inl ((abs_add_le a b).trans ((add_le_add h1 h2).trans (le_trans ?_ hmax)))
+  calc 3 * (xs.length : ℝ) * B + 3 * ys.length * B = 3 * (xs.length + ys.length) * B := by ring
+    _ ≤ 3 * 2 ^ 64 * B := by gcongr
+
+/-- **A sum of at most `2⁶⁴` small doubles does not overflow** (ruling 536): where their magnitude is
+at most `B` and `3 · 2⁶⁴ · B` is in range, every sum of theirs (`TreeSum`) is a `FitSum`. So the
+sizes `FitSum.size` and `FitSum.mean_size` need no check of the sum itself there. -/
+theorem StdModel.TreeSum.fitSum (hg : M.Grid) (hn : M.Nearest) {B : ℝ} (hB : 0 ≤ B)
+    (hmax : 3 * 2 ^ 64 * B ≤ maxFinite) {xs : List ℝ} {s : ℝ} (h : M.TreeSum xs s) :
+    (∀ x ∈ xs, M.fl x = x ∧ OnGrid x) → (∀ x ∈ xs, |x| ≤ B) → xs.length ≤ 2 ^ 64 →
+      M.FitSum xs s := by
+  induction h with
+  | @seq xs ws hp =>
+    intro hd hx hl
+    rw [← hp.length_eq] at hl
+    replace hd := fun w hw => hd w (hp.subset hw)
+    replace hx := fun w hw => hx w (hp.subset hw)
+    refine .seq hp hd ?_
+    -- Each prefix's sum is a `FitSum`, by induction on the prefix.
+    have pre : ∀ ys : List ℝ, ys <+: ws → M.FitSum ys (M.sum ys) := by
+      intro ys
+      induction ys using List.reverseRecOn with
+      | nil => exact fun _ => .nil
+      | append_singleton ys y ih =>
+        intro hz
+        have hs := hz.subset
+        have hl' := hz.length_le
+        rw [List.length_append] at hl'
+        have hy := hd y (hs (by simp))
+        have e : M.sum (ys ++ [y]) = M.fl (M.sum ys + y) := by
+          simp [StdModel.sum, StdModel.sumFrom, StdModel.add]
+        have h1 := ih ((List.prefix_append _ _).trans hz)
+        have h2 : M.FitSum [y] y := .leaf hy.1 hy.2
+        rw [e]
+        exact .node (List.Perm.refl _) h1 h2
+          (h1.fits_add hg hn hB hmax h2 (fun x hm => hx x (hs (by simp [hm])))
+            (fun x hm => hx x (hs (by simp_all))) (by omega))
+    intro ys y hz
+    have hs := hz.subset
+    have hl' := hz.length_le
+    rw [List.length_append] at hl'
+    have hy := hd y (hs (by simp))
+    exact (pre ys ((List.prefix_append _ _).trans hz)).fits_add hg hn hB hmax (.leaf hy.1 hy.2)
+      (fun x hm => hx x (hs (by simp [hm]))) (fun x hm => hx x (hs (by simp_all))) (by omega)
+  | @split zs xs ys a b hp _ _ iha ihb =>
+    intro hd hx hl
+    have hlen : zs.length = xs.length + ys.length := by rw [hp.length_eq, List.length_append]
+    have l : ∀ x ∈ xs, x ∈ zs := fun x h => hp.symm.subset (by simp [h])
+    have r : ∀ x ∈ ys, x ∈ zs := fun x h => hp.symm.subset (by simp [h])
+    have ha := iha (fun x h => hd x (l x h)) (fun x h => hx x (l x h)) (by omega)
+    have hb := ihb (fun x h => hd x (r x h)) (fun x h => hx x (r x h)) (by omega)
+    exact .node hp ha hb (ha.fits_add hg hn hB hmax hb (fun x h => hx x (l x h))
+      (fun x h => hx x (r x h)) (by omega))
+  | const k x =>
+    intro hd hx hl
+    rw [List.length_replicate] at hl
+    rcases Nat.eq_zero_or_pos k with rfl | hk
+    · -- No copy: `x` is no value of the sum, which is `0`.
+      simpa [M.zero] using StdModel.FitSum.nil (M := M)
+    have hm : x ∈ List.replicate k x := List.mem_replicate.mpr ⟨by omega, rfl⟩
+    refine .const k (hd x hm).1 (hd x hm).2 (.inl (le_trans ?_ hmax))
+    have hk' : (k : ℝ) ≤ 2 ^ 64 := by exact_mod_cast hl
+    have hxB := hx x hm
+    rw [abs_mul, Nat.abs_cast]
+    calc (k : ℝ) * |x| ≤ 2 ^ 64 * B := by gcongr
+      _ ≤ 3 * 2 ^ 64 * B := by nlinarith
+
+/-- Values that fit an integer type or a `DECIMAL(38, s)` are below `2¹²⁸`, far inside
+`TreeSum.fitSum`'s bound. -/
+theorem three_mul_two_pow_le : 3 * 2 ^ 64 * (2 : ℝ) ^ 128 ≤ maxFinite := by
+  unfold maxFinite; norm_num
+
 /-- **A mean of `n ≤ 2⁶⁴` doubles of magnitude at most `B` is at most `3 · B`**, up to half the
 least positive double: the rounded sum over the count as a double. The quotient is no multiple of
 `2⁻¹⁰⁷⁴`, so it may underflow, which `u · tiny` covers. -/
