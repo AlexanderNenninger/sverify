@@ -579,7 +579,7 @@ core trusts about doubles ([float error bounds](float-bounds.md)).
 | `Link.lean` | `NativeLink`, the trusted link to Lean's `Float` |
 | `Sum.lean` | Rounded sums and means in list order |
 | `Tree.lean` | Sums in any order the reference allows: their error, their sign (`TreeSum.sign`), and that a sum of values `≥ m ≥ 0` is `≥ m` (`TreeSum.bound`) and an average of values away from 0 isn't 0 (`TreeSum.avg_away`) |
-| `MeanSize.lean` | How large an engine's sum and mean can get with no cap on the rows, over any tree of additions that rounds to nearest: `3 · n · B` and `3 · B` for values of magnitude at most `B` (`FitSum.size`, `FitSum.mean_size`, ruling 532) |
+| `MeanSize.lean` | How large an engine's sum and mean can get with no cap on the rows, over any tree of additions that rounds to nearest: `3 · n · B` and `3 · B` for values of magnitude at most `B` (`FitSum.size`, `FitSum.mean_size`, ruling 532); and that values with `3 · 2⁶⁴ · B` in range have no sum that overflows (`TreeSum.fitSum`, ruling 536) |
 | `Kahan.lean` | Kahan's compensated sum |
 | `Core.lean` | The core's trusted sum and mean bounds, proved |
 | `Epsilon.lean` | The `epsilon` bounds `--contract` reports |

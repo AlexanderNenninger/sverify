@@ -524,7 +524,10 @@ An `AVG` with no row cap still has a bound on its size
 | `FitSum.size` | a `SUM` of `n` values: `3 · n · B` |
 | `FitSum.mean_size` | an `AVG`: `3 · B + 2⁻¹⁰⁷⁵` |
 
-They say nothing of the distance to the exact value, of its sign or of a lower end.
+No addition overflows where `3 · 2⁶⁴ · B` is a double's size, as for values that fit an integer or a
+decimal type (`TreeSum.fitSum`).
+
+The two bounds say nothing of the distance to the exact value, of its sign or of a lower end.
 They hold for every tree of additions of up to 2⁶⁴ values, as `TreeSum.avg_away` does:
 these theorems about an engine's aggregate speak of no more rows than its 64-bit
 counter holds. The checker uses them for one question: whether an operation on such a
