@@ -32,8 +32,10 @@ Run the queries of your pipelines again with 0.12.1. A query is refused, or
 read differently, in these cases:
 
 - `ROLLUP`, `CUBE` or `GROUPING SETS` that names one column in two ways, as in
-  `ROLLUP (b, t.b)`: write each column once, under one name and without
-  parentheses of its own.
+  `ROLLUP (b, t.b)`, also an expression, as in
+  `ROLLUP (coalesce(s, 'k'), coalesce("s", 'k'))`: write each column once, under
+  one name and without parentheses of its own. Some of these gave the right rows
+  under 0.12.0 and are refused too.
 - A `PIVOT` or `UNPIVOT` directly on a `VALUES`: put the `VALUES` in a CTE and,
   for an `UNPIVOT`, label the columns, `UNPIVOT (x FOR k IN (a AS 'a', b AS 'b'))`.
 - A cast to an `ENUM` written in the query: rank the text instead, as the
