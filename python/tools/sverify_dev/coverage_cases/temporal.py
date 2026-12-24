@@ -131,6 +131,7 @@ CASES: list[Case] = [
     case("time", "time parts", V, lambda: t.select(h=t.ts.time().hour(), m=t.ts.time().minute())),
     case("time", "compare times", V, lambda: t.filter(t.ts.time() > dt.time(9, 30))),
     case("time", "strftime", V, lambda: t.select(x=t.ts.strftime("%Y-%m-%d %H:%M:%S"))),
+    case("time", "strftime of a date", V, lambda: t.select(x=t.ts.date().strftime("%Y-%m"))),
     case("time", "timestamp from unix", V, lambda: t.select(x=t.qty.as_timestamp("ms"))),
     case(
         "time", "date from constants", V, lambda: t.select(x=t.ts.date() < ibis.date(2024, 2, 29))
@@ -180,6 +181,7 @@ CASES: list[Case] = [
 DATE_GUARDS = {"polars": "outgrows memory", "snowflake": "208 MB", "spark": "heap"}
 REFUSED: dict[str, dict[str, str]] = {
     "timestamp + column interval": {"snowflake": "see the open coverage issues"},
+    "strftime of a date": {"snowflake": "see the open coverage issues"},
     "time + interval": {"snowflake": "see the open coverage issues"},
     "time truncate": {"snowflake": "see the open coverage issues"},
     "date + column months": DATE_GUARDS,

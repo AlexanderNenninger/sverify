@@ -16,6 +16,12 @@ from sverify_dev.coverage_cases._common import (
 CASES: list[Case] = [
     case("numbers", "+, -, *", V, lambda: t.select(x=t.qty * 2 - t.id + 1)),
     case("numbers", "float division", V, lambda: t.select(x=t.qty / 2)),
+    case(
+        "numbers",
+        "bucket of numbers",
+        V,
+        lambda: t.select(a=t.qty.bucket([0, 5, 10]), b=t.amount.bucket([0, 2.5])),
+    ),
     case("numbers", "integer division", V, lambda: t.select(x=t.qty // 2)),
     case("numbers", "mod", V, lambda: t.select(x=t.qty % 3)),
     case(

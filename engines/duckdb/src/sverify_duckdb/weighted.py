@@ -275,9 +275,10 @@ def key_indices(z: pa.Table, cols: Sequence[str], keys: pa.Table) -> pa.Array:
 
 class WeightedSQL:
     """The nine operations of a `sverify.engines.Store` that group rows or
-    match whole rows, over Arrow tables, in DuckDB's SQL in this process:
-    DuckDB's store's, and Polars's and Spark's until they implement them
-    natively (C-3). A store of another engine takes them too, and then needs
+    match whole rows, over Arrow tables, in DuckDB's SQL in this process, and
+    `row_count` for a table DuckDB holds or reads itself. DuckDB's store takes
+    them, and Polars's and Spark's until they implement them natively (C-3). A
+    store of another engine takes them too, and then needs
     `sverify-duckdb[run]`: name it before the base class,
     `class MyStore(WeightedSQL, Store[MyHandle])`."""
 
