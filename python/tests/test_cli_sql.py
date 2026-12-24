@@ -157,7 +157,7 @@ def test_a_type_the_dialect_does_not_name_is_a_usage_error(tmp_path, capsys) -> 
 
 
 def _dialects() -> list[str]:
-    from sverify.profiles import sql_front_ends
+    from sverify._plugins import sql_front_ends
 
     return sorted(sql_front_ends())
 

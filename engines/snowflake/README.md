@@ -12,7 +12,7 @@ portable semantics, and runs it on a Snowflake connection.
 `pip install sverify-snowflake[run]` installs the package with the Snowflake
 connector. `sverify-snowflake` alone verifies under Snowflake's profile and
 writes its SQL, without the connector. Sverify finds the package through its
-`ProfilePlugin` in the entry-point group `sverify.profiles`.
+`EnginePlugin` in the entry-point group `sverify.engines`.
 `pip install 'sverify[snowflake]'` installs it with the connector.
 
 The directory holds the whole engine package:

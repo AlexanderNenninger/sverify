@@ -135,10 +135,10 @@ def checker_record() -> dict[str, Any]:
     same on every machine that ran the same checker on the same platform and libm."""
     path, source = _checker_source()
     if source not in ("env", "bundled"):  # an engine's name: its package names it
-        from sverify import profiles
+        from sverify import _plugins
 
         # Its package alone: the engine's version would ask the engine (#4278).
-        source = profiles._package(source) or source
+        source = _plugins._package(source) or source
     try:
         sha256: str | None = _proof_cache.binary_hash(str(path))
     except OSError:
@@ -156,7 +156,7 @@ def checker_record() -> dict[str, Any]:
 
 def checker_path() -> Path:
     """`$SVERIFY_CHECKER` if set, else the checker an installed engine
-    profile from outside names (`sverify.profiles`), else the
+    profile from outside names (`sverify.engines`), else the
     `substrait-check` the wheel ships with (a symlink to the lake build in
     an editable install). The first call for a build checks that the checker
     speaks this sverify's protocol
@@ -236,10 +236,10 @@ def _checker_source() -> tuple[Path, str]:
     whose profile names it, or `"bundled"`."""
     if env := os.environ.get("SVERIFY_CHECKER"):
         return Path(env), "env"
-    from sverify import profiles
+    from sverify import _plugins
 
     # A profile from outside ships a checker over the built-in profiles and its own.
-    if plugged := profiles.checker():
+    if plugged := _plugins.checker():
         return plugged
     name = "substrait-check.exe" if os.name == "nt" else "substrait-check"
     path = Path(__file__).parent / "_bin" / name

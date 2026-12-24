@@ -64,7 +64,7 @@ import ibis.expr.types as ir
 import pyarrow as pa
 from ibis import _
 
-from sverify import _engines, profiles
+from sverify import _engines, _plugins
 from sverify.engine import (
     Connection,
     canonical,
@@ -608,7 +608,7 @@ def probe_engines(
                     continue
         out[engine] = "runs" if ok else "differs"
     for engine in WRITES:
-        dialect = profiles.plugins()[engine].dialect()  # pyrefly: ignore[not-callable]
+        dialect = _plugins.plugins()[engine].dialect()  # pyrefly: ignore[not-callable]
         try:
             text = plan_sql(json.loads(plan), dialect)
             out[engine] = "sql"

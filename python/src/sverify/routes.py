@@ -374,7 +374,7 @@ class Route:
 def installed_version(engine: str) -> str | None:
     """The version of `engine` this process runs, None if it has no profile
     or is not installed."""
-    from sverify import profiles as plugged
+    from sverify import _plugins as plugged
 
     return plugged._installed_version(engine)
 
@@ -391,7 +391,7 @@ def run_version(engine: Any) -> str | None:
             profile states the versions its facts were probed at: the runtime
             reads none on the connection, the session has none and none is
             installed. D70's check would be skipped (#4992)."""
-    from sverify import profiles as plugged
+    from sverify import _plugins as plugged
 
     p = plugged.find(engine)
     if p is None or p.runtime is None:
@@ -420,7 +420,7 @@ def session_version(engine: Any) -> str | None:
     """The engine version of a session of the caller's (a Spark session's
     `version`), None for an engine given by name: that one is installed
     (`installed_version`)."""
-    from sverify import profiles as plugged
+    from sverify import _plugins as plugged
 
     return plugged._session_version(engine)
 
@@ -592,7 +592,7 @@ def profiles() -> dict[str, EngineProfile]:
     """The engine profiles: the checker's (`--options`, "profiles"), whose
     versions are those its facts were probed at, over those of the installed
     profiles from outside sverify."""
-    from sverify import profiles as plugged
+    from sverify import _plugins as plugged
 
     out: dict[str, EngineProfile] = {}
     for e, p in plugged.plugins().items():
@@ -1337,7 +1337,7 @@ def engine_name(engine: Any) -> str:
     """
     if isinstance(engine, str):
         return engine.lower()
-    from sverify import profiles as plugged
+    from sverify import _plugins as plugged
 
     if (p := plugged.find(engine)) is None:
         raise ValueError(f"no installed engine takes {type(engine).__name__} as a session")
@@ -1607,7 +1607,7 @@ def _cited_profile(kind: RouteKind, engine: str, source: str) -> str:
 
 
 def written_by(report: Report, target: Any, *, rewrite: bool) -> str | None:
-    """Why `target` (a `Dialect` or a `ProfilePlugin`) can't write or run
+    """Why `target` (a `Dialect` or an `EnginePlugin`) can't write or run
     `report`'s plan, or None (`sverify.engine.writer_refusal`, #4359). The
     plan is the one a run takes: with `rewrite`, the checker's plan to run,
     and where `target` refuses that, or without it, the plan as written
@@ -1733,7 +1733,7 @@ def choose(
             "order: its result is not sorted on a key of its input; sort the result with "
             'order_by on a key, or state sv.equivalent(rows="multiset")'
         )
-    from sverify import profiles
+    from sverify import _plugins
 
     try:
         _support.check(plan, e)
@@ -1744,7 +1744,7 @@ def choose(
         """The route `kind`, refused where the engine can't write or run the
         plan (`written_by`), which is asked last: it costs a write."""
         r = claimed(kind, profile, reason)
-        p = profiles.find(e)
+        p = _plugins.find(e)
         if r.taken is None or p is None:
             return r
         why = written_by(report, p, rewrite=runs_rewrite(kind))

@@ -56,7 +56,7 @@ from sverify._weighted import (
 )
 
 if TYPE_CHECKING:
-    from sverify.profiles import Runtime
+    from sverify._plugins import Runtime
 
 type Policy = Literal["error", "quarantine", "hold"]
 """What a refresh does with a batch that breaks a precondition: raise

@@ -1,0 +1,18 @@
+{
+  "id": "U-2026-12-22-plugin-types-module",
+  "date": "2026-12-22",
+  "decided_by": "user",
+  "scope": "api",
+  "status": "in-force",
+  "summary": "#5004: the plugin's public types (`EnginePlugin` and the classes a plugin implements) are imported from the module `sverify.engines`, and the module `sverify.profiles` goes, in the same PR as the rename to `EnginePlugin`, after the 0.12.0 cut.",
+  "issues": [
+    5004,
+    4928
+  ],
+  "amends": [
+    "U-2026-12-22-engine-plugin-name",
+    "F403"
+  ],
+  "source": "The maintainer's answer (b) of 2026-12-22 to the theory advisor's import question, relayed by the coordinator.",
+  "note": "Settles the point U-2026-12-22-engine-plugin-name left open. The advisor recommended (a), keeping `sverify.profiles`; the maintainer chose (b). F403's Amendment G names `profiles` among the public modules an engine may import: that list loses it and names `sverify.engines`. F403's Amendment I stays in its point, that the types are defined below `_scan` and `_store` (`profiles -> _scan -> _store -> profiles` was a cycle); its I-3, which declined a private module with a public front, is amended: the types are defined in a private module and `sverify.engines` re-exports them. No alias stays (F423)."
+}

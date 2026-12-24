@@ -189,8 +189,9 @@ def ownIssues (es : List EngineProfile) (E : EngineProfile) (cat : Catalog) (A :
     let exact (y : Expr) : Bool := (!t.rows || y.cols.isEmpty) && !y.tainted S t
     if s.exprs.all exact && s.measures.all (exact ·.arg) then {} else
       let env := s.input.aeval cat A F T true
-      let eenv := (engineEnv es E.name cat A F T (describedRows S' cat s.input) (some same)).zipIdx.map
-        fun (a, k) => if t'.col k then anyOfKind (env.getD k AVal.top) else a
+      let eenv := (engineEnv es E.name cat A F T (describedRows S' cat s.input)
+        (sized := true) (some same)).zipIdx.map fun (a, k) =>
+          if t'.col k then anyOfKind (env.getD k AVal.top) else a
       let own := ownCols es E.name cat A F T s.input
       let byRule (y : Expr) : Bool :=
         !exact y && !(match y with | .field k => own.getD k false | _ => false)

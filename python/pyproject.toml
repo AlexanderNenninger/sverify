@@ -110,8 +110,8 @@ sverify = "sverify.cli:main"
 sverify = "sverify.pytest_plugin"
 
 # sverify's own engines, registered as a package from outside registers one
-# (`sverify.profiles`, #1189); each moves to its engine's package with step 5.
-[project.entry-points."sverify.profiles"]
+# (`sverify.engines`, #1189); each moves to its engine's package with step 5.
+[project.entry-points."sverify.engines"]
 substrait = "sverify._builtin.substrait:PLUGIN"
 
 # sverify's own proposers (`sverify.proposers`, #2247), registered as a package

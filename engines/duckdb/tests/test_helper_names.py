@@ -7,8 +7,8 @@ import pytest
 
 from sverify import _duckdb
 from sverify._scan import Resident, Scan
+from sverify.engines.parts import WEIGHT
 from sverify.errors import UnsupportedError
-from sverify.profiles import WEIGHT
 from sverify_duckdb.engine import run
 from sverify_duckdb.sink import positions
 from sverify_duckdb.weighted import duplicate_key_rows, duplicate_keys

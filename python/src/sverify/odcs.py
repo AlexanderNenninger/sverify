@@ -48,9 +48,9 @@ import sqlglot as sg
 
 from sverify._meta import VERSION
 from sverify._plan_read import simple_regex
+from sverify._plugins import SQL_DIALECT
 from sverify._unsupported import SverifyWarning
 from sverify.io._common import public_uri
-from sverify.profiles import SQL_DIALECT
 
 if TYPE_CHECKING:
     import ibis
