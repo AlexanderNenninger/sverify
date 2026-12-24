@@ -373,6 +373,8 @@ the guard. The modules below it import it as
 | `LiftProof.lean` | A lift entry and its proof, for any SQL surface (#866): `LiftSurface`, its entries and table, and the proof tactic (`LiftGen.liftTac`). It imports no parser, and the generated entries import it (#3392) |
 | `LiftSearch.lean` | The lift search for any SQL surface (#866): the candidates, the parser's reading of them, the `--lift-table` rows (`Table.rows`, `liftTableJson`), and the generated modules' writer (`LiftGen`) |
 | `SumGuard.lean` | A lifted `SUM` and `AVG` of doubles (DuckDB's and Spark's) as a guarded sum and the extremes: `SumGuard.agree` (it is the aggregate's value, for every group of doubles, `SumGuard.Has`) and `SumGuard.noNan` (no measure has a domain error, #341) |
+| `Manifest.lean` | An engine's manifest (#5010): its table, rows, lowering and theorems as one sealed JSON file, printed and read back (`Manifest.print`, `Manifest.read`) |
+| `Families.lean` | The entries of the functions with a parameter, as cases with holes (`Family`), and what it means that they are a lowering's own entries (`Family.Of`); each engine proves it of its own (`Lowering.duckdb_families`, `Lowering.polars_families`, `Lowering.spark_families`) |
 | `LoweringExport.lean` | A generated lowering's table as JSON (`substrait-check --lowering-table`), for every engine's table interpreter |
 | `LoweringRaises.lean` | A lowered plan raises only where the reference may (`Lowering.lowerRel_raises`, and `Lowering.lowerRel?_raises` for a partial table); dropping the guards of issues a plan never meets (`Lowering.lowerRelWith_sound`, `Lowering.lowerRelWith_mayIssues_sound`) |
 | `LoweringBounds.lean` | A one-sided entry is exact where the inputs' descriptions bound its operands (`Rel.ExactOnAB`, `Lowering.lowerRel?_raises_bounds`, ruling 296) |
@@ -536,6 +538,8 @@ build as the guard.
 | `Assumed.lean` | The assumed check beside the run (#4641, T7): `Rel.allowed_pair_perm` (two results of a plan without choices are permutations) `assumed_pass_reference` (a passing check, run as its own statement, gives `Rel.AssumedHold` under the reference, the premise of `contract_sound_profile_assumed`), `assumed_pass_standalone` (the same with the check plan's premises read from the report's `standalone`), and `#guard`s that the key is true on a scalar product and false below a `ROW_NUMBER` filter over ties |
 | `EngineBranch.lean` | Each plan's branch of D77 per engine (#2987, ruling 349 D3): the checker's decision `Engine.branchB` (the plan clause and only Lean-exact entries), the side it gives branch (i) (`Engine.loweredSide_of_branchB`), the report's `d77_branch` with the reasons a plan stays on (ii), the bridge from a run on branch (i) to a result Polars's approximate table allows (`Engine.polars_allowedP_of_runs`, ruling 419), and the decision's congruence from the request's catalog to the data's (`Engine.branchB_congr`) and the exact route's field (`Request.exactRoute`, #3811, ruling 478) |
 | `ProvedOn.lean` | From the checker's verdict to each engine's model (#1484, A6): `check_proved_on` and its DuckDB, Polars and Spark corollaries, the side conditions taken from the report |
+| `Manifests.lean` | The built-in engines' manifests, each checked to be itself again when it is printed and read back, and the hash of the model's sources (`modelSources`) |
+| `Version.lean` | sverify's version, for a manifest's header |
 | `Engine.lean` | The engines' `Engine` values together: the check that each one's certificate is non-empty, and DuckDB's side condition from an empty `Rel.mayIssues` |
 | `Lipschitz.lean` | Tolerance composition (#929): the fold of a plan's tolerance, `plan_near`, the pipeline rule and the `M₁` metric |
 | `Lipschitz/Basic.lean` | Tolerance composition (#929): cells, rows and matchings within a tolerance, the operators row by row |
@@ -545,6 +549,7 @@ build as the guard.
 | `EngineTables.lean` | `builtinEntries`, the engines with their soundness proofs, `builtinEngines`, their tables, and the dependency and transfer reports over them |
 | `Obligations.lean` | The realizability table: how each engine discharges each option |
 | `Epsilon.lean` | The float tolerance of a plan's double outputs |
+| `OwnRaises.lean` | What an engine's own values may raise under its own verdict: every position that evaluates an expression, asked with the engine's description of its operands (#5309) |
 | `EngineRobust.lean` | Postconditions that hold on every engine's doubles: each bounded column widened by its `ε`, in the sign the engine's own value keeps (#1045) |
 | `Realize.lean` | Each engine's verdict on a plan for `--contract` (`"engines"`): its class over the options the proof depends on, the evidence and its theorems and facts, the shims, the transfer check per profile (`transferB`), #568's threshold rule (#1166), and how the rows meet the postcondition's observation: the observation the plan realizes, the doubles held to the reference's value, and the plan's bound against a stated tolerance (#1071) |
 

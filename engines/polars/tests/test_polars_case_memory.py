@@ -32,7 +32,7 @@ from sverify.engine import connect
 schema = ibis.schema({"x": "float64", "y": "float64"})
 rows = [(float(i % 5) if i % 7 else None, float(i % 3) if i % 11 else None) for i in range(64)]
 report = sv.verify(sys.argv[1], tables={"t": schema})
-con = connect()
+con = connect("duckdb")
 con.create("t", schema, rows)
 out = report.run(con, engine="polars").to_pylist()
 peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss

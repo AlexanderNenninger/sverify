@@ -70,7 +70,7 @@ def main() -> None:
     print("| plan | engine | run | plan alone | check alone |")
     print("|---|---|---|---|---|")
     for name, report, data in (repro(), from_catalogue()):
-        con = connect()
+        con = connect("duckdb")
         for t, table in data.items():
             put_table(con, t, table)
         for engine in ENGINES:

@@ -498,12 +498,13 @@ def contract_facts(t: Table, version: int | None = None) -> list[Fact]:
 
 
 def _default_reads(scan: Scan) -> bool:
-    """Whether the default engine's runtime reaches the files of `scan`
-    (`Runtime.reads`): a source's own read is that runtime's (ruling 403, E-2)."""
-    from sverify import _engines
-    from sverify._store import default_runtime
+    """Whether the runtime of the engine the call runs on, else the default
+    engine's, reaches the files of `scan` (`Runtime.reads`): a source's own
+    read is that runtime's (ruling 403, E-2, as ruling 514 amends it)."""
+    from sverify._store import engineless
 
-    return default_runtime().reads(scan, _engines.default())
+    engine, runtime = engineless()
+    return runtime.reads(scan, engine)
 
 
 class IcebergSource(_TableSource):
@@ -861,10 +862,8 @@ class IcebergSource(_TableSource):
             ops = sorted({str(s.summary.operation.value) for s in between if s.summary})
             try:
                 gone, came = _changed_tasks(t, old, current)
-                diff = snapshot_diff(
-                    self._filter(_scan(t, gone).cast(schema)),
-                    self._filter(_scan(t, came).cast(schema)),
-                )
+                before = self._filter(_scan(t, gone).cast(schema))
+                after = self._filter(_scan(t, came).cast(schema))
             except Exception as e:
                 return self._full(
                     since,
@@ -876,7 +875,8 @@ class IcebergSource(_TableSource):
                 )
             paths = {task.file.file_path for task in came}
             changed = [e for e in files if e["data_file"]["file_path"] in paths]
-            inserts, deletes = split(diff)
+            # Outside the `try`: a refusal for want of an engine is no unreadable file.
+            inserts, deletes = split(snapshot_diff(before, after))
             return SourceBatch.from_changes(
                 since,
                 end,

@@ -205,7 +205,7 @@ def _replay_expr(backend: Any, expr: Any, original_to_pyarrow: Any) -> dict[str,
         expr = expr.as_table()
     if not isinstance(expr, ir.Table):
         return {"outcome": "skipped", "reason": f"a {type(expr).__name__}"}
-    con = connect()
+    con = connect("duckdb")
     for t in cast(Any, expr.op()).find(ops.DatabaseTable):
         key = (id(backend), t.name)  # per test: `pytest_runtest_setup` clears them
         if key not in _tables:

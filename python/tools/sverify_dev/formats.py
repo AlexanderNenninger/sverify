@@ -99,10 +99,10 @@ def _write_sink(out: Path) -> None:
         ):
             src = StaticSource(ORDERS, version=1, name="orders")
             node = doubled(src).write(make())
-            node.refresh()
+            node.refresh(engine="duckdb")
             more = pa.table({"id": [4], "amount": [11], "region": ["us"]}).cast(ORDERS.schema)
             src.replace(pa.concat_tables([ORDERS, more]), version=2)
-            node.refresh()
+            node.refresh(engine="duckdb")
         table = cat.load_table("db.doubled")
         meta = Path(table.metadata_location.removeprefix("file://"))
         (sink / "iceberg").mkdir()
@@ -164,7 +164,7 @@ def _write_report(out: Path) -> None:
     orders = ibis.table({"id": "int64", "qty": "int64", "total": "int64"}, name="orders")
     bounded = {"orders": [_.total >= 0, _.total < 1000, sv.unique("id")]}
     ran = sv.verify(orders.select("id", d=_.total * 2), requires=bounded)
-    con = sv.connect()
+    con = sv.connect("duckdb")
     con.put("orders", pa.table({"id": [1, 2], "qty": [1, 1], "total": [3, 4]}))
     ran.run(con)
     cases = {
@@ -204,7 +204,7 @@ def _write_quarantine(out: Path) -> None:
     rows = pa.concat_tables([ORDERS, dirty.cast(ORDERS.schema)])
     src = StaticSource(rows, version=1, name="orders", on_violation="quarantine")  # type: ignore[call-arg]
     node = doubled(src).write(DeltaSink(str(folder / "doubled")))
-    report = node.refresh()
+    report = node.refresh(engine="duckdb")
     (folder / "refresh.json").write_text(_pretty(report.to_json()))
     shutil.rmtree(folder / "doubled")
 
@@ -347,6 +347,24 @@ def by_hour_busy(samples):
     counts = busy.group_by(busy.ts.truncate("h").name("hour")).aggregate(n=busy.count())
     return counts.filter(counts.n > 1)
 
+
+@sv.transform()
+def prefixed(samples):  # `substr`, whose plan had another form in 0.11 (#4352)
+    return samples.select("ts", "cpu", rack=samples.host.substr(0, 1))
+
+
+@sv.transform(requires={"samples": _SAMPLES[1:]})
+def recent(samples):  # a DATE less an INTERVAL, in SQL (#4334)
+    return sv.sql(
+        "SELECT host, ts, cpu FROM samples "
+        "WHERE CAST(ts AS DATE) > CAST(ts AS DATE) - INTERVAL 7 DAY",
+        tables={"samples": samples},
+    )
+
+
+#: Nodes that drop no bucket, whose plan a later release reads in another
+#: form, with the same rows.
+REREAD = {"prefixed": prefixed, "recent": recent}
 
 #: Nodes by a time bucket that never had an `arrives_within`.
 PLAIN = {
@@ -504,7 +522,7 @@ def _write_restart(out: Path) -> None:
 
 
 def _write_plain(out: Path) -> None:
-    """Each node of `PLAIN` on a Delta table that loses and gains samples; and
+    """Each node of `PLAIN` and `REREAD` on a Delta table that loses and gains samples; and
     `by_hour` in `stopped` and `stopped_half`, whose `arrives_within` its user
     removed after the source had expired two hours, or one and a half, that
     the sink still holds."""
@@ -513,7 +531,7 @@ def _write_plain(out: Path) -> None:
     from sverify.io import DeltaSink, DeltaSource
 
     expired = {"stopped": 120, "stopped_half": 90}
-    for name, node in {**PLAIN, **dict.fromkeys(expired, by_hour_late)}.items():
+    for name, node in {**PLAIN, **REREAD, **dict.fromkeys(expired, by_hour_late)}.items():
         folder = out / "restart" / name
         folder.mkdir(parents=True)
         source, stored = str(folder / "samples"), str(folder / "stored")

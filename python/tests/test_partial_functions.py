@@ -13,6 +13,7 @@ from ibis import _
 
 import sverify as sv
 from sverify import routes
+from sverify.report_json import route_json
 
 T = ibis.table({"g": "!int64", "x": "!float64", "y": "!float64"}, name="t")
 G = T.group_by("g")
@@ -103,6 +104,57 @@ def test_the_refusal_names_the_function_or_the_overflow(engine):
     ):
         text = refusal(other, TENTH, engine)
         assert text.startswith("a filter, grouping key or sort on a double"), text
+
+
+def marked(report, engine=None):
+    """The (path, slot) pairs of the root the engine's run leaves unchecked (`Report._marks_of`)."""
+    from sverify.engine import written_plan
+
+    plan = written_plan(report.internal_plan)
+
+    def slots(node, path=()):
+        here = {(path, i) for i in node["slots"]}
+        return here.union(*(slots(n, (*path, k)) for k, n in enumerate(node["inputs"])))
+
+    return slots(report._marks_of(plan, engine or "") or {"slots": [], "inputs": []})
+
+
+RECIPROCAL = MEAN.select("g", v=1.0 / MEAN.a)
+SUMS = T.group_by("g").aggregate(s=_.x.sum(), c=_.x.count())
+QUOTIENT = SUMS.select("g", v=SUMS.s / SUMS.c.cast("float64"))
+BIG = [_.x.between(1, 1e300)]
+
+
+def test_a_route_lists_the_check_it_keeps_where_the_engine_is_not_shown_finite():
+    """`1.0 / avg(x)` with no row cap has no finite range for the engine's mean, and DuckDB's run
+    keeps the quotient's check against an infinity (#5230); the route says so, in its line and
+    its JSON, and the other engines, which always write it, have nothing to add."""
+    report = sv.verify(RECIPROCAL, requires={"t": BIG})
+    assert report.verdict == sv.Verdict.PROVED
+    route = routes.choose(report, "duckdb")
+    assert not route.refused
+    assert route.kept_checks == ("overflow to infinity (divide)",)
+    assert "checks at run time: overflow to infinity (divide)" in str(route)
+    assert marked(report) - marked(report, "duckdb")
+    assert marked(report, "duckdb") <= marked(report)
+    assert route_json(route)["kept_checks"] == ["overflow to infinity (divide)"]
+    for engine in ("polars", "spark"):
+        assert routes.choose(report, engine).kept_checks == ()
+
+
+def test_a_quotient_by_a_count_keeps_nothing():
+    """A double over a count cannot overflow, whatever the sum is."""
+    report = sv.verify(QUOTIENT, requires={"t": BIG})
+    assert routes.choose(report, "duckdb").kept_checks == ()
+    assert marked(report, "duckdb") == marked(report)
+
+
+def test_a_range_that_shows_the_operation_finite_keeps_nothing():
+    """With a row cap the engine's mean has a range, and a product it shows finite goes
+    without the check."""
+    report = sv.verify(MEAN.select("g", v=MEAN.a * 100.0), requires={"t": [_.x.between(0, 1), CAP]})
+    assert routes.choose(report, "duckdb").kept_checks == ()
+    assert marked(report, "duckdb") == marked(report)
 
 
 #: Just below the largest double over 1e100: by 0.01 %, and by one part in 1e15.

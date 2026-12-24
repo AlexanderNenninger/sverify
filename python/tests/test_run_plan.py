@@ -7,9 +7,11 @@ by default (`Rule.onByDefault`); these tests turn them on through
 `sverify.contracts._RULES`, as the bench does.
 """
 
+import datetime as dt
 import json
 import re
 import subprocess
+from decimal import Decimal
 
 import ibis
 import pyarrow as pa
@@ -182,9 +184,9 @@ EXACT = [sv.equivalent(floats="exact")]
 
 
 def test_a_ruled_out_union_branch_keeps_the_other_branchs_doubles():
-    # The filter the contract rules out leaves an empty VALUES, which the writer
-    # types as the union's other branch, so `/` reads back as a double division
-    # and the run gives the plan's 1.5, not an integer division's (#4260).
+    # The filter the contract rules out keeps its input, so its column stays a
+    # double, `/` reads back as a double division and the run gives the plan's
+    # 1.5, not an integer division's (#4260).
     report = sv.verify(
         "SELECT x / 2 AS s FROM (SELECT x FROM a WHERE x < 0 UNION ALL SELECT x FROM b)",
         tables=DOUBLES,
@@ -198,13 +200,68 @@ def test_a_ruled_out_union_branch_keeps_the_other_branchs_doubles():
     assert report.run(c).to_pylist() == [{"s": 1.5}]
 
 
-def test_a_rewrite_that_does_not_read_back_keeps_the_plan_as_written():
-    # Without a union nothing tells the writer the empty VALUES holds doubles:
-    # as BIGINT, `/` would read back as an integer division (#4260).
+def test_a_ruled_out_filter_keeps_its_column_types():
+    # An empty VALUES in its place had BIGINT columns: a text column came back as
+    # one, and a CASE of text and a cast to text stopped the run (#5339).
     report = sv.verify(
-        "SELECT x / 2 AS s FROM a WHERE x < 0", tables=DOUBLES, requires=IN_RANGE, ensures=EXACT
+        "SELECT x / 2 AS s FROM a WHERE x < 0",
+        tables={"a": DOUBLES["a"]},
+        requires={"a": IN_RANGE["a"]},
+        ensures=EXACT,
     )
-    assert report._run_gate == "written" and report._run_plan is None
+    assert report._run_gate is None and report.rewrites.rules == ("filter_ruled_out",)
+    text = {"t": {"s": "string", "i": "int64"}}
+    c = sv.connect()
+    c.put("a", pa.table({"x": [2.5]}))
+    c.put("t", pa.table({"s": ["x"], "i": [1]}))
+    assert report.run(c).schema.types == [pa.float64()]
+    for query in (
+        "SELECT s FROM t WHERE FALSE",
+        "SELECT s FROM t WHERE 1 = 2",
+        "SELECT coalesce(s, i::VARCHAR) AS s FROM t WHERE FALSE",
+        "SELECT s FROM t WHERE i > 1 AND i < 1",
+        "SELECT t.s FROM t, t AS u WHERE FALSE",
+        "SELECT t.s FROM t JOIN t AS u ON FALSE",
+    ):
+        out = sv.verify(query, tables=text).run(c)
+        assert out.num_rows == 0 and out.schema.types == [pa.string()], query
+
+
+#: A column of each type a table may have, and its Ibis type.
+TYPED: dict[str, pa.Array] = {
+    "int8": pa.array([1], pa.int8()),
+    "int16": pa.array([1], pa.int16()),
+    "int32": pa.array([1], pa.int32()),
+    "int64": pa.array([1], pa.int64()),
+    "float32": pa.array([1.5], pa.float32()),
+    "float64": pa.array([1.5]),
+    "decimal(10, 2)": pa.array([Decimal("1.50")], pa.decimal128(10, 2)),
+    "string": pa.array(["x"]),
+    "boolean": pa.array([True]),
+    "date": pa.array([dt.date(2024, 1, 1)]),
+    "timestamp(6)": pa.array([dt.datetime(2024, 1, 1)], pa.timestamp("us")),
+    "timestamp('UTC', 6)": pa.array([dt.datetime(2024, 1, 1)], pa.timestamp("us", tz="UTC")),
+    "time": pa.array([dt.time(1)], pa.time64("us")),
+    "array<int64>": pa.array([[1]], pa.list_(pa.int64())),
+    "array<string>": pa.array([["x"]], pa.list_(pa.string())),
+    "binary": pa.array([b"x"]),
+}
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars", "spark"])
+def test_an_empty_result_has_the_types_of_the_rows_it_could_have(engine):
+    """`WHERE FALSE` gave text, decimal, boolean, date, time and list columns as
+    BIGINT on every engine (#5339). A filter the precondition rules out did too."""
+    pytest.importorskip({"spark": "pyspark"}.get(engine, engine))
+    for ty, column in TYPED.items():
+        c = sv.connect()
+        c.put("t", pa.table({"c": column, "k": [1]}))
+        tables = {"t": {"c": ty, "k": "int64"}}
+        want = sv.verify("SELECT * FROM t", tables=tables).run(c, engine).schema.types
+        for where, requires in (("FALSE", {}), ("k < 0", {"t": [_.k >= 0]})):
+            query = f"SELECT * FROM t WHERE {where}"
+            out = sv.verify(query, tables=tables, requires=requires).run(c, engine)
+            assert out.num_rows == 0 and out.schema.types == want, (ty, where)
 
 
 def test_an_issue_in_the_rewrite_keeps_the_plan_as_written(rules):
@@ -448,3 +505,50 @@ def test_a_transform_proves_again_under_other_rules(rules):
     distinct(T)
     seen.append(distinct.report)
     assert [r is not None and r._run_plan is not None for r in seen] == [False, True]
+
+
+#: Two projections of `NULL, NULL` whose types differ: a grouping set's, or a query's
+#: own, and the padding of a `FULL JOIN`.
+CLASHES = {
+    "rollup": "(SELECT b, a FROM u GROUP BY ROLLUP (b, a))",
+    "cube": "(SELECT a FROM u GROUP BY CUBE (b, a))",
+    "grouping sets": "(SELECT b, a FROM u GROUP BY GROUPING SETS ((b, a), ()))",
+    "union": "(SELECT b, a FROM u UNION ALL SELECT CAST(NULL AS VARCHAR), CAST(NULL AS BIGINT))",
+}
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars", "spark"])
+@pytest.mark.parametrize("other", CLASHES)
+def test_a_full_joins_padding_has_its_own_types(engine, other):
+    """It took the other projection's, so on DuckDB `p` came back as text and the
+    largest of 9 and 10 was '9', proved (#5398)."""
+    pytest.importorskip({"spark": "pyspark"}.get(engine, engine))
+    rows = pa.table({"a": [9, 10], "b": ["x", "y"], "c": [7, 20]})
+    c = sv.connect()
+    c.put("t", rows)
+    c.put("u", rows)
+    columns = {"a": "int64", "b": "string", "c": "int64"}
+    left = "(SELECT a AS p, c AS q FROM t) x"
+    for joined in (f"{left} FULL JOIN {CLASHES[other]} y", f"{CLASHES[other]} y FULL JOIN {left}"):
+        source = f"{joined} ON x.p = y.a"
+        tables = {"t": columns, "u": columns}
+        top = sv.verify(f"SELECT max(x.p) AS m, max(y.a) AS n FROM {source}", tables=tables)
+        assert top.verdict is sv.Verdict.PROVED
+        assert top.run(c, engine).to_pylist() == [{"m": 10, "n": 10}]
+        plain = sv.verify(f"SELECT x.p, x.q, y.a FROM {source}", tables=tables)
+        assert plain.run(c, engine).schema.types == [pa.int64()] * 3
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars", "spark"])
+def test_a_full_join_with_a_query_of_only_nulls_keeps_its_types(engine):
+    """No grouping set is needed for the clash of #5398."""
+    pytest.importorskip({"spark": "pyspark"}.get(engine, engine))
+    c = sv.connect()
+    c.put("t", pa.table({"a": [9, 10]}))
+    c.put("u", pa.table({"a": [1]}))
+    source = "(SELECT a FROM t) x FULL JOIN (SELECT CAST(NULL AS VARCHAR) AS d FROM u) y ON FALSE"
+    tables = {"t": {"a": "int64"}, "u": {"a": "int64"}}
+    report = sv.verify(f"SELECT max(x.a) AS m FROM {source}", tables=tables)
+    assert report.verdict is sv.Verdict.PROVED
+    out = report.run(c, engine)
+    assert out.to_pylist() == [{"m": 10}] and out.schema.types == [pa.int64()]

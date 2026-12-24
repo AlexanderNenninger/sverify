@@ -931,9 +931,10 @@ def _source(folder: Path):
 
 
 @pytest.mark.parametrize("version", RESTARTS)
-def test_a_source_with_history_is_computed_again_and_not_compared(version, tmp_path) -> None:
-    """A Delta source's snapshots and deletes say what left it, so a
-    difference is a correction: also where the sums are of other values."""
+def test_a_source_with_history_is_computed_again(version, tmp_path) -> None:
+    """A Delta source's snapshots and deletes say what left it, so where only
+    sverify changed the plan, a difference is a correction. A query that the
+    user changed in the step of the upgrade is compared (#5250)."""
     formats = pytest.importorskip("sverify_dev.formats")
     _, job, stored = _restart(version, "totals", tmp_path)
     before = stored()[0]
@@ -950,9 +951,9 @@ def test_a_source_with_history_is_computed_again_and_not_compared(version, tmp_p
             n=samples.count(), cpu=(samples.cpu * 2).sum()
         )
     )
-    started = _entry(job(doubled)).started
-    assert "the plan changed: the query, or how sverify reads it since" in started, started
-    assert stored()[0] != before
+    with pytest.raises(SinkKept, match="the plan changed: the query, or how sverify reads it"):
+        job(doubled).refresh()
+    assert stored()[0] == before
 
 
 @pytest.mark.parametrize("version", RESTARTS)
@@ -995,6 +996,68 @@ def test_each_shape_that_dropped_buckets_is_compared(version, name, tmp_path) ->
     assert len(kept) < len(was.requires["samples"])
     with pytest.raises(SinkKept, match="had an `arrives_within`"):
         job(formats.sv.transform(requires={"samples": kept})(was.fn)).refresh()
+    assert stored() == before
+
+
+@pytest.mark.parametrize("version", RESTARTS)
+@pytest.mark.parametrize("how", ["sql", "join"])
+def test_a_rewritten_node_without_its_arrives_within_is_compared(version, how, tmp_path) -> None:
+    """#5250: three changes in the step of the upgrade. The new query says
+    nothing of the buckets that the old one dropped into the sink."""
+    formats = pytest.importorskip("sverify_dev.formats")
+    sv = formats.sv
+    _, job, stored = _restart(version, "hourly", tmp_path)
+    before = stored()
+    text = (
+        "SELECT host, date_trunc('hour', ts) AS bucket, count(*) AS n, sum(cpu) AS cpu "
+        "FROM samples GROUP BY 1, 2"
+    )
+
+    @sv.transform(requires={"samples": formats._SAMPLES[1:]})
+    def in_sql(samples):
+        return sv.sql(text, tables={"samples": samples})
+
+    @sv.transform(requires={"samples": formats._SAMPLES[1:]})
+    def with_a_join(samples):
+        hosts = samples.select("host").distinct()
+        return formats.by_hour(samples.semi_join(hosts, "host"))
+
+    node = {"sql": in_sql, "join": with_a_join}[how]
+    for _again in range(2):
+        with pytest.raises(SinkKept, match="may have had an `arrives_within`"):
+            job(node).refresh()
+        assert stored() == before
+
+
+@pytest.mark.parametrize("version", RESTARTS)
+@pytest.mark.parametrize("name", ["prefixed", "recent"])
+def test_a_plan_that_only_sverify_reads_anew_is_replaced(version, name, tmp_path) -> None:
+    """Ruling 525 R4's proviso: the user changed nothing, the plan has another
+    form than 0.11 stored, and every stored row comes back."""
+    formats = pytest.importorskip("sverify_dev.formats")
+    _, job, stored = _restart(version, name, tmp_path)
+    before = stored()[0]
+    started = _entry(job(formats.REREAD[name])).started
+    assert started.startswith("computed: the plan changed"), started
+    assert stored()[0] == before
+
+
+@pytest.mark.parametrize("version", RESTARTS)
+@pytest.mark.parametrize("made", ["StaticSource", "from_frame"])
+def test_a_node_pointed_at_a_table_in_memory_stops_once(version, made, tmp_path) -> None:
+    """#5252: its record names a Delta table, so nothing starts over there."""
+    formats = pytest.importorskip("sverify_dev.formats")
+    from sverify.io import DeltaSink, StaticSource, from_frame
+
+    folder, _, stored = _restart(version, "hourly", tmp_path)
+    before = stored()
+    table = formats.samples([305])
+    if made == "StaticSource":
+        source = formats.hourly(StaticSource(table, name="samples"))
+    else:
+        source = formats.hourly(from_frame(lambda: table, name="samples"))
+    with pytest.raises(SinkKept):
+        source.write(DeltaSink(str(folder / "stored"))).refresh()
     assert stored() == before
 
 
@@ -1152,14 +1215,30 @@ def test_a_changed_plan_over_a_query_says_what_the_sink_is_rebuilt_from(tmp_path
     for held in ([1, 2, 3], [3, 4]):
         formats.ids(formats.query(held)).write(DeltaSink(out)).refresh()
     some = formats.sv.transform()(lambda events: events.filter(events.id > 0).select("id"))
-    with pytest.warns(SverifyWarning, match="to keep them, write a changed node to a new one"):
+    with pytest.warns(SverifyWarning, match=r"computed again \(the plan changed.*to a new sink"):
         report = some(formats.query([3, 4])).write(DeltaSink(out)).refresh()
     says = (
-        "rebuilt from what events returns now: 4 row(s) before, 2 of them not in the result, "
-        "2 after"
+        "rebuilt from what events returns now: 4 row(s) before, 2 of them not in the result (no "
+        "longer returned, or computed differently now), 2 after"
     )
     assert says in str(report) and says in report.to_json()
     assert sorted(DeltaTable(out).to_pyarrow_table()["id"].to_pylist()) == [3, 4]
+
+
+def test_the_warning_of_a_rebuilt_sink_says_why(tmp_path) -> None:
+    """Nobody changed this node: a condition without a stable text computes it
+    again at each restart."""
+    formats = pytest.importorskip("sverify_dev.formats")
+    from sverify.io import DeltaSink
+
+    out = str(tmp_path / "stored")
+    rule = {"events": [lambda t: t.id < 100]}
+    some = formats.sv.transform(requires=rule, on_violation="quarantine")(
+        lambda events: events.select("id")
+    )
+    some(formats.query([1, 2, 3])).write(DeltaSink(out)).refresh()
+    with pytest.warns(SverifyWarning, match=r"computed again \(a condition that sets rows aside"):
+        some(formats.query([3])).write(DeltaSink(out)).refresh()
 
 
 def test_a_node_that_keeps_every_bucket_records_that_it_dropped_none(tmp_path) -> None:

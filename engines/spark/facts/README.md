@@ -105,7 +105,7 @@ type. A query enters the gate only where sverify's own Spark session, under
 one per golden file:
 
 <!-- replay:start -->
-Totals over 16290 queries of Spark's `v4.3.0` golden files: 930 agree, 0 disagree, 9034 refused, 6326 skipped; skipped by reason: settings 4293, setup 1860, nondeterministic 120, ties 53; refused by what each waits on: #3499 7409, design 1173, #1725 267, #27 98, #320 39, SG-12 30, SG-15 18. 4 of the agreements rest on a cell whose text is ambiguous (a string `NULL`). Spark, running the lowered plan, gives the golden rows for 886 of the 926 agreements on rows ([engine.json](../replay/engine.json)); refused 40.
+Totals over 16290 queries of Spark's `v4.3.0` golden files: 935 agree, 0 disagree, 9029 refused, 6326 skipped; skipped by reason: settings 4293, setup 1860, nondeterministic 120, ties 53; refused by what each waits on: #3499 7404, design 1173, #1725 267, #27 98, #320 39, SG-12 30, SG-15 18. 4 of the agreements rest on a cell whose text is ambiguous (a string `NULL`). Spark, running the lowered plan, gives the golden rows for 891 of the 931 agreements on rows ([engine.json](../replay/engine.json)); refused 40.
 
 | File | Agree | Disagree | Refused | Skipped | Refused by |
 |---|---:|---:|---:|---:|---|
@@ -161,7 +161,7 @@ Totals over 16290 queries of Spark's `v4.3.0` golden files: 930 agree, 0 disagre
 | [postgreSQL__text](../replay/postgreSQL__text.json) | 1 | 0 | 32 | 5 | #3499 31, design 1 |
 | [postgreSQL__union](../replay/postgreSQL__union.json) | 13 | 0 | 23 | 32 | #3499 23 |
 | [postgreSQL__with](../replay/postgreSQL__with.json) | 8 | 0 | 36 | 21 | #3499 18, #320 13, design 5 |
-| [predicate-functions](../replay/predicate-functions.json) | 26 | 0 | 65 | 2 | #3499 56, design 9 |
+| [predicate-functions](../replay/predicate-functions.json) | 31 | 0 | 60 | 2 | #3499 51, design 9 |
 | [query_regex_column](../replay/query_regex_column.json) | 2 | 0 | 14 | 12 | design 14 |
 | [selectExcept](../replay/selectExcept.json) | 1 | 0 | 1 | 35 | #3499 1 |
 | [sql-compatibility-functions](../replay/sql-compatibility-functions.json) | 2 | 0 | 11 | 1 | #3499 11 |
@@ -260,7 +260,7 @@ and for an open deviation the fuzzed results that came out as it says. The table
 is written from the facts and from [fuzz.json](../probes/fuzz.json) on main.
 
 <!-- evidence:start -->
-Of the 141 facts, 101 on probe, 37 on fuzz, 2 on source, 1 on engine_test; 61 link cases of Spark's tests.
+Of the 142 facts, 102 on probe, 37 on fuzz, 2 on source, 1 on engine_test; 61 link cases of Spark's tests.
 
 | Fact | Status | Evidence | Spark's tests | Fuzz |
 |---|---|---|---|---|
@@ -384,6 +384,7 @@ Of the 141 facts, 101 on probe, 37 on fuzz, 2 on source, 1 on engine_test; 61 li
 | [sum-negative-zero](spark-sum-negative-zero.json) | no-finding | probe | none | — |
 | [sum-partial-overflow](spark-sum-partial-overflow.json) | shimmed | probe | none | — |
 | [temporal-micros](spark-temporal-micros.json) | no-finding | probe | none | — |
+| [temporal-order](spark-temporal-order.json) | no-finding | probe | none | — |
 | [temporal-renderings](spark-temporal-renderings.json) | shimmed | probe | none | — |
 | [time-type](spark-time-type.json) | no-finding | probe | 2 cases | — |
 | [time-zones](spark-time-zones.json) | no-finding | probe | 4 cases | — |

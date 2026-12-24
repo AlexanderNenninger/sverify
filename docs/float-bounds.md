@@ -292,14 +292,21 @@ the bound the checker proves on that column (`ε`, below).
   constant close to the largest double
   ([#5204](https://github.com/AlexanderNenninger/sverify/issues/5204)).
 
-  One corner stays open. An engine's `AVG` without a row cap (`sv.max_rows`),
-  or of values past about 2.6e120, has no proved upper end. There an operation
-  is refused only where it would overflow with a value 0.1 % larger than the
-  exact range allows, which is a precaution and not a proof. Past that, or
-  where such a mean divides and comes out far too small, the operation may overflow on the engine although
-  the exact result is finite, and give an infinity, or a NaN where that
-  infinity meets a zero or an opposite infinity
-  ([#5230](https://github.com/AlexanderNenninger/sverify/issues/5230)).
+  One corner stays a precaution. An engine's `AVG` without a row cap
+  (`sv.max_rows`), or of values past about 2.6e120, has no proved upper end.
+  There an operation is refused only where it would overflow with a value
+  0.1 % larger than the exact range allows. Past that, the operation may
+  overflow on the engine although the exact result is finite, and give an
+  infinity, or a NaN where that infinity meets a zero or an opposite infinity.
+  Where neither that range nor the engine's own one shows the result finite,
+  the run keeps the operation's check against an infinity, so it raises
+  ([#5230](https://github.com/AlexanderNenninger/sverify/issues/5230)). The
+  route lists that check (`Route.kept_checks`), and a run may stop on it with
+  the verdict standing. The verdict and `Report.assumed` still speak of the
+  portable semantics. A kept check writes every guard of its operation today,
+  so a quotient also keeps its division-by-zero guard. On `1.0 / avg(x)` per
+  group, over 10 million rows in 100,000 groups, the run takes 1 % longer
+  (the PR that added it gives the measurements).
 
   A `HAVING` on a `SUM` or `AVG` of doubles runs with a check on the data:
   `report.run` refuses the batch where a group's sum lies within its bound of
@@ -324,6 +331,14 @@ the bound the checker proves on that column (`ε`, below).
   may decide on its own rounded value. Two runs may then decide differently, so
   a run that must reproduce (`reproducible=`, a sink's default included) is
   refused.
+
+  A function with a domain, or a divisor, that reads such a double is an error
+  of kind `own_raise` there, where the engine's rounded value may leave the
+  domain ([#5309](https://github.com/AlexanderNenninger/sverify/issues/5309)).
+  Clamp the argument, as in `sqrt(greatest(0.1 - m, 0))`, or ask first in a
+  `CASE` (`CASE WHEN d <> 0 THEN x / d END`, `x / NULLIF(d, 0)`). A `WHERE` on
+  the computed value doesn't count. A cast of a rounded double at the edge of
+  its type isn't asked about yet.
 
 [Notebook 05](notebooks/05_pipelines_and_engines.py) ("Averages round")
 runs both.
