@@ -21,6 +21,7 @@ Feed.
 
 from __future__ import annotations
 
+import itertools
 import json
 import math
 import os
@@ -29,6 +30,7 @@ import tempfile
 import time
 import uuid
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import PurePosixPath, PureWindowsPath
@@ -226,8 +228,16 @@ def _last_state(
     return last.record, _changed_since(dt, own, later, at) if later else None
 
 
+def _in_batches[R](read: Callable[[int], R], versions: Sequence[int]) -> Iterator[tuple[int, R]]:
+    """Each version with what `read` gives, 16 read at a time: an object store
+    takes as long for each as for all."""
+    with ThreadPoolExecutor(16) as pool:
+        for batch in itertools.batched(versions, 16):
+            yield from zip(batch, pool.map(read, batch), strict=True)
+
+
 def _changed_since(
-    dt: DeltaTable, own: int, later: Iterable[int], at: Callable[[int], DeltaTable]
+    dt: DeltaTable, own: int, later: Sequence[int], at: Callable[[int], DeltaTable]
 ) -> str | None:
     """Why the commits `later` than sverify's `own`, newest first, may have
     changed rows; None if they didn't. A commit's actions say so, and not its
@@ -237,13 +247,18 @@ def _changed_since(
     in the same atomic version only rearranges existing data or adds new
     statistics." """
     log = pafs.PyFileSystem(DeltaStorageHandler.from_table(dt._table))
-    metadata = False
-    for version in later:
+
+    def read(version: int) -> list[dict[str, Any]] | str:
         try:
             with log.open_input_stream(f"_delta_log/{version:020d}.json") as f:
-                actions = [json.loads(line) for line in f.read().splitlines()]
+                return [json.loads(line) for line in f.read().splitlines()]
         except (OSError, ValueError) as e:
             return f"another writer's commit v{version} can't be read ({first_line(e)})"
+
+    metadata = False
+    for version, actions in _in_batches(read, later):
+        if isinstance(actions, str):
+            return actions
         for kind, action in (item for a in actions for item in a.items()):
             if kind in ("add", "remove", "cdc"):
                 if action.get("dataChange") is not False:
