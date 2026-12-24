@@ -387,7 +387,8 @@ which readers replay and open. Its options keep the table small:
 carry the contract. A restarted job resumes past them, as it does past
 another writer's commit that changes no rows: an `OPTIMIZE`, a `VACUUM`, a
 property, a constraint, a table feature, a description or a comment. Sverify
-reads that from what the commit did, not from its name. A commit that changes
+reads that from what the commit did, not from its name, and takes the word of a
+writer that marks its commit as no change of data (`dataChange = false`). A commit that changes
 rows or columns, by anyone else, makes the job compute the node again. If the
 sink holds [final time buckets](how-to-time-buckets.md), a restarted job stops
 instead and writes nothing, since the source may no longer have their rows.

@@ -18,6 +18,7 @@ from sverify.io import DeltaSink, DeltaSource, from_query
 
 pytest.importorskip("deltalake")
 from deltalake import DeltaTable, Field, TableFeatures, write_deltalake  # noqa: E402
+from deltalake.exceptions import DeltaError  # noqa: E402
 from deltalake.schema import PrimitiveType  # noqa: E402
 
 
@@ -134,30 +135,130 @@ def test_the_actions_of_sparks_operations(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize(
     "action",
-    [{"add": {}}, {"someNewKind": {"a": 1}}],
-    ids=["an add that doesn't say", "an unknown kind"],
+    [{"add": {"path": "x"}}, {"cdc": {"dataChange": True}}, {"someNewKind": {}}],
+    ids=["an add that doesn't say", "a change", "an unknown kind"],
 )
 def test_what_a_commit_does_not_say_counts_as_a_change(
-    tmp_path: Path, action: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, action: dict[str, Any]
 ) -> None:
-    from sverify.io import delta
+    from sverify.io.delta import _changed_since
 
-    job, read = Job(tmp_path), json.loads
-    OPERATIONS["UPDATE TABLE METADATA"](job.table())
-    assert job.stands()
-
-    def loads(line: bytes) -> Any:
-        return {**read(line), **action} if b"commitInfo" in line else read(line)
-
-    monkeypatch.setattr(delta.json, "loads", loads)
-    table = job.table()
-    assert delta._changed_since(table, 1, [table.version()], lambda v: table) is not None
+    table = Job(tmp_path).table()
+    commits = [{"version": 9, "actions": [{"commitInfo": {}}, action]}]
+    assert _changed_since(table, 1, commits, lambda v: table) is not None
 
 
-def test_a_commit_that_cannot_be_read_counts_as_a_change(tmp_path: Path) -> None:
-    from sverify.io import delta
-
+@pytest.mark.parametrize("operation", ["UPDATE TABLE METADATA", "WRITE", "DELETE"])
+@pytest.mark.parametrize("later", [None, "SET TBLPROPERTIES"])
+def test_a_commit_without_a_commit_info(tmp_path: Path, operation: str, later: Any) -> None:
+    """The protocol makes it optional, and delta-rs's `history` skips it."""
     job = Job(tmp_path)
-    table = job.table()
-    why = delta._changed_since(table, table.version(), [table.version() + 1], lambda v: table)
-    assert why is not None and "can't be read" in why
+    OPERATIONS[operation](job.table())
+    entry = job.path / "_delta_log" / f"{job.table().version():020d}.json"
+    lines = [x for x in entry.read_text().splitlines() if "commitInfo" not in x]
+    entry.write_text("\n".join(lines) + "\n")
+    if later is not None:
+        OPERATIONS[later](job.table())
+    assert job.stands() == (operation in SAME)
+    assert DeltaSource(str(job.path)).contract() is not None
+
+
+class Mapped:
+    """A node whose table gets a column mapping by name, as Databricks and Spark
+    write one; deltalake can't, so the commits are made by hand."""
+
+    def __init__(self, path: Path, engine: str) -> None:
+        self.path, self.engine, self.held = path, engine, [1, 2, 3]
+        self.refresh("a", "b", "c")
+
+    def rows(self, since: int = 0) -> pa.Table:
+        a = [x for x in self.held if x > since]
+        columns = {"a": a, "b": [x * 10 for x in a], "c": [x * 100 for x in a]}
+        return pa.table({n: pa.array(v, pa.int64()) for n, v in columns.items()})
+
+    def refresh(self, *columns: str) -> None:
+        source = from_query(lambda since: self.rows(since or 0), cursor_on="a", name="t")
+        node = source.pipe(sv.transform()(lambda t: t.select(*columns)))
+        node.write(DeltaSink(str(self.path))).refresh(engine=self.engine)
+
+    def metadata(self, change: Any = None, partitions: tuple[str, ...] = ()) -> None:
+        log = self.path / "_delta_log"
+        entries = [f.read_text().splitlines() for f in sorted(log.glob("*.json"))]
+        last = [json.loads(x)["metaData"] for e in entries for x in e if "metaData" in x][-1]
+        schema = json.loads(last["schemaString"])
+        for i, f in enumerate(schema["fields"]):
+            f["metadata"].setdefault("delta.columnMapping.id", i + 1)
+            f["metadata"].setdefault("delta.columnMapping.physicalName", f["name"])
+        if change is not None:
+            schema["fields"] = change(*schema["fields"])
+        mode = {"delta.columnMapping.mode": "name", "delta.columnMapping.maxColumnId": "9"}
+        last |= {
+            "schemaString": json.dumps(schema),
+            "partitionColumns": list(partitions),
+            "configuration": {**last["configuration"], **mode},
+        }
+        protocol = {"minReaderVersion": 2, "minWriterVersion": 5}
+        entry = log / f"{len(entries):020d}.json"
+        actions = [{"protocol": protocol}, {"metaData": last}]
+        entry.write_text("\n".join(map(json.dumps, actions)) + "\n")
+
+    def state(self) -> tuple[int, dict[str, Any]]:
+        from sverify.io.delta import _read
+
+        table = DeltaTable(str(self.path))
+        return table.version(), _read(table).sort_by("a").to_pydict()
+
+
+def readded(a: Any, b: Any, c: Any) -> list[Any]:
+    new = {"delta.columnMapping.id": 7, "delta.columnMapping.physicalName": "col-new"}
+    return [a, {**b, "metadata": new}, c]
+
+
+def swapped(a: Any, b: Any, c: Any) -> list[Any]:
+    return [a, {**c, "name": "b"}, {**b, "name": "c"}]
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_mapping_switched_on_changes_nothing(tmp_path: Path, engine: str) -> None:
+    job = Mapped(tmp_path / "out", engine)
+    job.metadata()
+    job.held.append(4)
+    job.refresh("a", "b", "c")
+    assert job.state()[1] == job.rows().to_pydict()
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("change", [readded, swapped], ids=lambda f: f.__name__)
+def test_a_column_with_other_values_is_a_change(tmp_path: Path, engine: str, change: Any) -> None:
+    """The names, their order and the types stay, and the values don't. delta-rs
+    can't replace the rows of such a table, so it stays as it is."""
+    job = Mapped(tmp_path / "out", engine)
+    job.metadata()
+    job.metadata(change)
+    assert DeltaSource(str(job.path)).stored() is None
+    before = job.state()
+    assert before[1] != job.rows().to_pydict()
+    job.held.append(4)
+    with pytest.raises(DeltaError, match="column-mapped"):
+        job.refresh("a", "b", "c")
+    assert job.state() == before
+
+
+def test_another_partition_column_is_a_change(tmp_path: Path) -> None:
+    job = Mapped(tmp_path / "out", "duckdb")
+    job.metadata(partitions=("b",))
+    assert DeltaSource(str(job.path)).stored() is None
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_changed_query_leaves_a_mapped_table_whole(tmp_path: Path, engine: str) -> None:
+    """#5526: 0.12.0 left it unreadable."""
+    job = Mapped(tmp_path / "out", engine)
+    job.metadata()
+    before = job.state()
+    with pytest.raises(DeltaError, match="column-mapped"):
+        job.refresh("a", "b")
+    assert job.state() == before
+    job.held.append(4)
+    job.refresh("a", "b", "c")  # the old query goes on
+    assert job.state()[1] == job.rows().to_pydict()
