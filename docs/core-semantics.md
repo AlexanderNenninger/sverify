@@ -1084,7 +1084,8 @@ reference's.
 
 The engine's actual output rests on two things: D16's claim
 (`Engine.Runs`), and the transfer check from the engine's table to the
-reference's (`Engine.contract_sound_runs`). The transfer check fails today
+reference's (`Engine.contract_sound_runs`). Both are about the table alone
+(`ProfileTable.Runs`), so they also cover an engine without a Lean model. The transfer check fails today
 in these places
 ([#900](https://github.com/AlexanderNenninger/sverify/issues/900), PR 3):
 
