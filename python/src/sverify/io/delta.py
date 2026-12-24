@@ -59,7 +59,7 @@ from sverify._duration import Duration, duration
 from sverify._meta import fresh
 from sverify._quarantine import Policy
 from sverify._scan import Native, Scan, ScanSnapshot, local_path
-from sverify._weighted import WEIGHT, expanded, rows_of
+from sverify._weighted import WEIGHT, arrow_of, expanded, rows_of
 from sverify.contracts import Fact
 from sverify.incremental import Snapshot, SourceBatch, Stored, first_line
 from sverify.io._common import (
@@ -272,6 +272,37 @@ def _features(schema: pa.Schema) -> set[str]:
     with tempfile.TemporaryDirectory() as folder:
         protocol = DeltaTable.create(folder, schema).protocol()
     return {*(protocol.reader_features or ()), *(protocol.writer_features or ())}
+
+
+def _in_micros(t: pa.DataType) -> pa.DataType:
+    """`t` with its timestamps in nanoseconds in microseconds, nested ones too."""
+    if pa.types.is_timestamp(t) and t.unit == "ns":
+        return pa.timestamp("us", t.tz)
+    if pa.types.is_list(t):
+        return pa.list_(_in_micros(t.value_type))
+    if pa.types.is_map(t):
+        return pa.map_(_in_micros(t.key_type), _in_micros(t.item_type))
+    return t
+
+
+def _micros(change: SinkChange, location: str) -> pa.Schema:
+    """The change's schema with microseconds for nanoseconds: readers of Delta,
+    sverify's own included, don't read those. Raises `ValueError` where a row to
+    write has finer digits, which the writers would cut in silence (#5512)."""
+    schema = pa.schema([f.with_type(_in_micros(f.type)) for f in change.schema])
+    fine = [n for n in schema.names if schema.field(n).type != change.schema.field(n).type]
+    if fine:
+        rows = arrow_of(change._view.state) if change.replace else change.change
+        for n in fine:
+            try:
+                rows.column(n).cast(schema.field(n).type)
+            except pa.ArrowInvalid as e:
+                raise ValueError(
+                    f"{location}: column {n!r} has timestamps finer than a microsecond, and a "
+                    f"Delta table holds microseconds ({first_line(e)}). Nothing was written. Cast "
+                    "the column to microseconds before sverify reads it: a query can't"
+                ) from e
+    return schema
 
 
 def _file_uris(root: str, paths: Iterable[str]) -> dict[str, str] | None:
@@ -1210,6 +1241,10 @@ class DeltaSink(_TableSink[DeltaTable]):
                 record = _quarantine.read_record(json.loads(c[_quarantine.RECORD_KEY]))
                 return dt.to_pyarrow_table(), record
         return None
+
+    def write(self, change: SinkChange) -> SinkWrite:
+        change.schema = _micros(change, self.location)
+        return super().write(change)
 
     def _open(self) -> DeltaTable | None:
         return self._table()
