@@ -135,8 +135,9 @@ def Loaded.answer (model : Option Manifest.Model) (builtin : List String) (text 
         | none => (Manifest.load text model).map fun m => (m.capped, Manifest.sealOf m.contents) }
 
 /-- The process's engines after `answers`, and the answers with two for one engine both refused. The
-order of the texts changes nothing but the order of the answers. -/
-def Loaded.of (answers : List Answer) : List Answer × Loaded :=
+order of the texts changes nothing but the order of the answers. A refused text for an engine of
+`builtin` leaves that engine as it is, so a request may name it. -/
+def Loaded.of (builtin : List String) (answers : List Answer) : List Answer × Loaded :=
   let named := answers.filterMap (·.engine)
   let answers := answers.map fun a => match a.engine with
     | some n => if (named.filter (· == n)).length > 1 then
@@ -145,7 +146,7 @@ def Loaded.of (answers : List Answer) : List Answer × Loaded :=
     | none => a
   let ms := answers.filterMap fun a => a.result.toOption.map (·.1)
   let refused := answers.filterMap fun a => match a.engine, a.result with
-    | some n, .error why => some (n, why)
+    | some n, .error why => if builtin.contains n then none else some (n, why)
     | _, _ => none
   (answers, { manifests := ms.mergeSort fun a b => decide (a.header.engine ≤ b.header.engine)
               refused := refused.eraseDups })
@@ -244,18 +245,19 @@ private def evidenceOf (e : Evidence) (rows : ObsTable) : ObsTable :=
 private def asEngine (name : String) (m : Manifest) : Manifest :=
   { m with header := { m.header with engine := name }, lowering := { m.lowering with decisions := [] } }
 
--- An engine from outside is loaded beside one that is refused, a second manifest for it refuses both, and
--- none replaces an engine of sverify's own.
+-- An engine from outside is loaded beside one that is refused, and a second manifest for it refuses both.
+-- None replaces an engine of sverify's own, which a request may name as before.
 #guard
   let ms := builtinManifests aBuild
   let text (name : String) : String := ((ms.find? (·.header.engine == "polars")).map fun m =>
     (asEngine name m).print.compress).getD ""
+  let own := ms.map (·.header.engine)
   let load (ts : List String) : List (Option String × Bool) × List String × List String :=
-    let (as, l) := Loaded.of (ts.map (Loaded.answer (some aModel) (ms.map (·.header.engine))))
+    let (as, l) := Loaded.of own (ts.map (Loaded.answer (some aModel) own))
     (as.map fun a => (a.engine, a.result.toBool), l.rows.map (·.name), l.refused.map (·.1))
   load [text "mydb", "{", text "duckdb", text "other"] ==
       ([(some "mydb", true), (none, false), (some "duckdb", false), (some "other", true)],
-        ["mydb", "other"], ["duckdb"]) &&
+        ["mydb", "other"], []) &&
     load [text "mydb", text "mydb"] == ([(some "mydb", false), (some "mydb", false)], [], ["mydb"])
 
 -- While the format is a preview, a manifest from outside has no proof that counts and grants nothing. In

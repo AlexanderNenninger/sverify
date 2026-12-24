@@ -977,17 +977,18 @@ def loadManifests (entries : List EngineEntry) (src : ManifestSource) (input : S
   let texts ← match Lean.Json.parse input >>= Lean.fromJson? (α := List String) with
     | .ok ts => pure ts
     | .error e => IO.eprintln s!"error: --load-manifests: not a list of texts: {e}"; return (1, {})
+  let builtin := entries.map (·.name)
   let answers ← texts.mapM fun text => do
     let found ← IO.mkRef (none : Option Loaded.Answer)
     let (_, _, err) ← capture do
-      found.set (some (← IO.lazyPure fun _ => Loaded.answer src.model (entries.map (·.name)) text))
+      found.set (some (← IO.lazyPure fun _ => Loaded.answer src.model builtin text))
       pure 0
     let panic := (((String.fromUTF8? err).getD "").splitOn "\n").find? (·.startsWith "PANIC")
     return match panic, ← found.get with
       | none, some a => a
       | why, _ => { engine := Loaded.engineOf text
                     result := .error s!"file: the checker can't read it: {why.getD "no answer"}" }
-  let (answers, loaded) := Loaded.of answers
+  let (answers, loaded) := Loaded.of builtin answers
   IO.println (Lean.Json.mkObj [("manifests", Lean.Json.arr (answers.map (·.json)).toArray)]).compress
   return (0, loaded)
 
