@@ -19,7 +19,7 @@ import ibis
 import ibis.expr.operations as ops
 import pytest
 
-from sverify import profiles
+from sverify import _plugins
 from sverify.errors import UnsupportedError
 from sverify.ibis_substrait import relations, to_substrait
 from sverify.plan_json import ProducerUnsupported
@@ -107,7 +107,7 @@ def test_a_backend_is_matched_by_a_module_its_engine_runs_on() -> None:
 
 
 def _spark() -> None:
-    if "spark" not in profiles.sql_front_ends():
+    if "spark" not in _plugins.sql_front_ends():
         pytest.skip("sverify-spark is not installed")
 
 
@@ -133,7 +133,7 @@ def test_unbound_tables_under_another_engines_semantics_are_refused() -> None:
 
 def test_unbound_tables_keep_sverifys_sql_dialect(lifts) -> None:
     to_substrait(_view(T.op(), "SELECT a FROM v"))
-    assert lifts[-1] == ("portable", profiles.SQL_DIALECT)
+    assert lifts[-1] == ("portable", _plugins.SQL_DIALECT)
 
 
 @pytest.mark.parametrize("backend", ["polars", "sqlite"])

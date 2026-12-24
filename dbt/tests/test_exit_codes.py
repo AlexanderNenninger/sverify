@@ -133,7 +133,7 @@ def test_the_scratch_database_runs_under_the_memory_budget(monkeypatch):
     """The adapter's DuckDB takes `--memory-limit`, and running out of it is
     the budget's error, not a model DuckDB cannot plan (#4270)."""
     import duckdb
-    from sverify.profiles import plugins
+    from sverify.engines import plugins
 
     from sverify_dbt.adapters import DuckDBEngine, Unplannable
 

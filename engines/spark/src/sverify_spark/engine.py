@@ -31,8 +31,8 @@ from typing import TYPE_CHECKING, Any
 
 import pyarrow as pa
 
+from sverify.engines import Finite
 from sverify.engines import UnsupportedError as Unsupported
-from sverify.profiles import Finite
 from sverify.sql.core import to_sql
 from sverify_spark.dialect import DUCKDB_ONLY, SPARK, SPARK_CONF
 

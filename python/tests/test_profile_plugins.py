@@ -1,5 +1,5 @@
-"""Engine profiles from outside sverify (`sverify.profiles`): a package
-registers a `ProfilePlugin` under the entry-point group `sverify.profiles`,
+"""Engine profiles from outside sverify (`sverify.engines`): a package
+registers an `EnginePlugin` under the entry-point group `sverify.engines`,
 beside sverify's own engines, and the routes, the settings check, the version
 check and `semantics=` take it in. The Lean side, a checker over `builtinEntries ++ [an entry]`, is
 `docs/templates/engine/SubstraitCheckExamples/DummyEngine.lean`.
@@ -7,7 +7,9 @@ check and `semantics=` take it in. The Lean side, a checker over `builtinEntries
 
 from __future__ import annotations
 
+import warnings
 from collections.abc import Callable
+from importlib.metadata import entry_points
 from importlib.util import find_spec
 from pathlib import Path
 from typing import Any
@@ -19,30 +21,30 @@ import pytest
 import sverify as sv
 from _arrow_store import ArrowStore
 from _repo import ROOT, needs_repo
-from sverify import _checker, _engine_settings, _engines, profiles, routes
+from sverify import _checker, _engine_settings, _engines, _plugins, routes
 from sverify.cli import _sql
 from sverify.cli._common import UsageError
-from sverify.errors import PluginConflictError
-from sverify.profiles import (
+from sverify.engines import (
     PLUGIN_API,
     PLUGIN_API_OLDEST,
+    EnginePlugin,
     Profile,
-    ProfilePlugin,
     Setting,
     SQLFrontEnd,
 )
+from sverify.errors import EngineMissingError, PluginConflictError
 from sverify.routes import EngineSettingsError, EngineVersionError
 
 
 class DummyRuntime(ArrowStore):
-    """The dummy engine's runtime (`ProfilePlugin.runtime`): its instances keep
+    """The dummy engine's runtime (`EnginePlugin.runtime`): its instances keep
     its incremental views' state, as its own handles."""
 
     version = staticmethod(lambda: "1.2.3")
     restore = staticmethod(lambda s: f"dummy.set({s.name!r}, {s.expected[0]!r})")
 
 
-DUMMY = ProfilePlugin(
+DUMMY = EnginePlugin(
     engine="dummy",
     runtime=DummyRuntime,
     # It has no checker of its own here: the tests use sverify's.
@@ -67,12 +69,12 @@ def installed(install_plugins: Callable[..., None]) -> None:
 
 
 def test_no_profile_from_outside_by_default() -> None:
-    assert "dummy" not in profiles.plugins()
+    assert "dummy" not in _plugins.plugins()
 
 
 def test_a_profile_from_outside_is_loaded(installed: None) -> None:
-    with pytest.warns(profiles.ProfilePluginWarning) as warned:
-        found = profiles.plugins.__wrapped__()
+    with pytest.warns(_plugins.EnginePluginWarning) as warned:
+        found = _plugins.plugins.__wrapped__()
     # `sverify-fabric` (#3016) is a plugin only where it is installed: the
     # wheel tests don't install it yet.
     fabric = {"fabric"} if find_spec("sverify_fabric") else set()
@@ -80,7 +82,7 @@ def test_a_profile_from_outside_is_loaded(installed: None) -> None:
     assert {str(w.message).split("'")[1] for w in warned} == {"broken", "other"}
 
 
-@pytest.mark.filterwarnings("ignore::sverify.profiles.ProfilePluginWarning")
+@pytest.mark.filterwarnings("ignore::sverify._plugins.EnginePluginWarning")
 def test_the_routes_take_it_in(installed: None) -> None:
     assert routes.profiles()["dummy"].versions == ("1.2.0",)
     assert DUMMY.profile is not None
@@ -91,14 +93,14 @@ def test_the_routes_take_it_in(installed: None) -> None:
         routes.check_version("dummy", "2.0.0")
 
 
-@pytest.mark.filterwarnings("ignore::sverify.profiles.ProfilePluginWarning")
+@pytest.mark.filterwarnings("ignore::sverify._plugins.EnginePluginWarning")
 def test_its_settings_are_checked(installed: None) -> None:
     assert _engine_settings.differences("dummy", {"dummy_mode": "strict"}) == []
     with pytest.raises(EngineSettingsError, match=r"dummy_mode.*dummy\.set\('dummy_mode'"):
         routes.check_settings("dummy", {"dummy_mode": "loose"})
 
 
-@pytest.mark.filterwarnings("ignore::sverify.profiles.ProfilePluginWarning")
+@pytest.mark.filterwarnings("ignore::sverify._plugins.EnginePluginWarning")
 def test_semantics_needs_a_checker_with_the_profile(installed: None) -> None:
     con = sv.connect()
     con.put("t", pa.table({"i": [1, 2]}))
@@ -115,10 +117,10 @@ def _toy_lift(query, schemas, semantics):
     return lift(query, schemas, "portable" if semantics == "toy" else semantics)
 
 
-TOY = ProfilePlugin(
+TOY = EnginePlugin(
     engine="toy", profile=Profile(), sql=SQLFrontEnd("toy", _toy_lift), built_for=PLUGIN_API
 )
-NO_PROFILE = ProfilePlugin(engine="bare", sql=SQLFrontEnd("bare", _toy_lift), built_for=PLUGIN_API)
+NO_PROFILE = EnginePlugin(engine="bare", sql=SQLFrontEnd("bare", _toy_lift), built_for=PLUGIN_API)
 
 
 @pytest.fixture
@@ -127,11 +129,11 @@ def sql_dialects(install_plugins: Callable[..., None]) -> None:
 
 
 def test_duckdb_reads_sql_through_the_same_registry_entry() -> None:
-    plugin, front = profiles.sql_front_end("duckdb")
+    plugin, front = _plugins.sql_front_end("duckdb")
     assert plugin.engine == "duckdb" and front.read == "duckdb"
 
 
-@pytest.mark.filterwarnings("ignore::sverify.profiles.ProfilePluginWarning")
+@pytest.mark.filterwarnings("ignore::sverify._plugins.EnginePluginWarning")
 def test_a_dialect_from_outside_is_lifted_through_the_seam(sql_dialects: None) -> None:
     t = ibis.table({"a": "int64"}, name="t")
     via_toy = sv.sql("SELECT a + 1 AS b FROM t", dialect="toy", semantics="toy", tables={"t": t})  # type: ignore[call-overload]
@@ -146,9 +148,9 @@ def test_a_dialect_from_outside_is_lifted_through_the_seam(sql_dialects: None) -
     assert op.dialect == "toy"
 
 
-@pytest.mark.filterwarnings("ignore::sverify.profiles.ProfilePluginWarning")
+@pytest.mark.filterwarnings("ignore::sverify._plugins.EnginePluginWarning")
 def test_an_unknown_dialect_names_the_installed_ones(sql_dialects: None) -> None:
-    from sverify.profiles import sql_front_ends
+    from sverify._plugins import sql_front_ends
 
     t = ibis.table({"a": "int64"}, name="t")
     # Spark's package reads its SQL too, where it is installed (#866).
@@ -158,7 +160,7 @@ def test_an_unknown_dialect_names_the_installed_ones(sql_dialects: None) -> None
         sv.sql("SELECT a FROM t", dialect="postgres", tables={"t": t})
 
 
-@pytest.mark.filterwarnings("ignore::sverify.profiles.ProfilePluginWarning")
+@pytest.mark.filterwarnings("ignore::sverify._plugins.EnginePluginWarning")
 def test_a_dialect_whose_plugin_has_no_checker_profile_is_refused(sql_dialects: None) -> None:
     t = ibis.table({"a": "int64"}, name="t")
     with pytest.raises(ValueError, match="brings no checker profile"):
@@ -174,10 +176,14 @@ def test_the_checker_precedence(monkeypatch: pytest.MonkeyPatch, tmp_path: Path)
     monkeypatch.delenv("SVERIFY_CHECKER", raising=False)
     monkeypatch.delenv("SVERIFY_CHECK", raising=False)
     monkeypatch.setattr(
-        profiles,
+        _plugins,
         "plugins",
         lambda: {
-            "dummy": ProfilePlugin("dummy", profile=Profile(checker=mine), built_for=PLUGIN_API)
+            "dummy": EnginePlugin(
+                engine="dummy",
+                profile=Profile(checker=mine),
+                built_for=PLUGIN_API,
+            )
         },
     )
     assert _checker._checker_file() == mine
@@ -185,12 +191,12 @@ def test_the_checker_precedence(monkeypatch: pytest.MonkeyPatch, tmp_path: Path)
     assert _checker._checker_file() == tmp_path / "env-checker"
     monkeypatch.delenv("SVERIFY_CHECKER")
     monkeypatch.setattr(
-        profiles,
+        _plugins,
         "plugins",
         lambda: {
-            "a": ProfilePlugin("a", profile=Profile(checker=mine), built_for=PLUGIN_API),
-            "b": ProfilePlugin(
-                "b", profile=Profile(checker=tmp_path / "other"), built_for=PLUGIN_API
+            "a": EnginePlugin(engine="a", profile=Profile(checker=mine), built_for=PLUGIN_API),
+            "b": EnginePlugin(
+                engine="b", profile=Profile(checker=tmp_path / "other"), built_for=PLUGIN_API
             ),
         },
     )
@@ -203,14 +209,16 @@ def test_an_installed_record_replaces_the_built_in_one_whole(
 ) -> None:
     """One engine has one record (#3396): a package's record for an engine
     sverify has a record of its own for (`substrait`) replaces that one whole."""
-    own = ProfilePlugin(
-        "substrait", profile=Profile(checker=tmp_path / "substrait-check-own"), built_for=PLUGIN_API
+    own = EnginePlugin(
+        engine="substrait",
+        profile=Profile(checker=tmp_path / "substrait-check-own"),
+        built_for=PLUGIN_API,
     )
     install_plugins(("substrait", own), first=True)
-    assert profiles.plugins()["substrait"] is own
+    assert _plugins.plugins()["substrait"] is own
 
 
-@pytest.mark.filterwarnings("ignore::sverify.profiles.ProfilePluginWarning")
+@pytest.mark.filterwarnings("ignore::sverify._plugins.EnginePluginWarning")
 def test_an_engine_two_records_claim_is_refused_by_name(
     install_plugins: Callable[..., None],
 ) -> None:
@@ -218,17 +226,17 @@ def test_an_engine_two_records_claim_is_refused_by_name(
     amendment B): any use of the name raises, naming both, and the reference
     and the other engines work as before. So does an engine whose record did
     not load."""
-    with pytest.warns(profiles.ProfilePluginWarning, match="both register the engine 'twin'"):
+    with pytest.warns(_plugins.EnginePluginWarning, match="both register the engine 'twin'"):
         install_plugins(
-            ("twin", ProfilePlugin("twin", title="One", built_for=PLUGIN_API)),
-            ("twin", ProfilePlugin("twin", title="Two", built_for=PLUGIN_API)),
+            ("twin", EnginePlugin(engine="twin", title="One", built_for=PLUGIN_API)),
+            ("twin", EnginePlugin(engine="twin", title="Two", built_for=PLUGIN_API)),
             ("gone", ImportError("no module named gone_engine")),
             first=True,
         )
-        assert "twin" not in profiles.plugins()
+        assert "twin" not in _plugins.plugins()
     for use in (
-        lambda: profiles.find("twin"),
-        lambda: profiles.sql_front_end("twin"),
+        lambda: _plugins.find("twin"),
+        lambda: _plugins.sql_front_end("twin"),
         lambda: sv.verify(ibis.table({"a": "int64"}, name="t"), semantics="twin"),  # type: ignore[arg-type]
     ):
         with pytest.raises(ValueError, match="both register the engine 'twin'.*uninstall one"):
@@ -236,8 +244,8 @@ def test_an_engine_two_records_claim_is_refused_by_name(
     with pytest.raises(UsageError, match="both register the engine 'twin'"):
         _sql.read_query(Path("q.sql"), "twin")  # sverify check --dialect twin
     with pytest.raises(ValueError, match="'gone'.*did not load: no module named gone_engine"):
-        profiles.find("gone")
-    assert profiles.find("duckdb") is not None
+        _plugins.find("gone")
+    assert _plugins.find("duckdb") is not None
     sv.verify(ibis.table({"a": "int64"}, name="t"))
 
 
@@ -250,28 +258,28 @@ def test_a_dialect_two_engines_read_is_refused(install_plugins: Callable[..., No
     def front(read: str) -> SQLFrontEnd:
         return SQLFrontEnd(read=read, lift=_toy_lift)
 
-    with pytest.warns(profiles.ProfilePluginWarning, match="'one' and 'two' both read"):
+    with pytest.warns(_plugins.EnginePluginWarning, match="'one' and 'two' both read"):
         install_plugins(
-            ("one", ProfilePlugin("one", sql=front("twinql"), built_for=PLUGIN_API)),
-            ("two", ProfilePlugin("two", sql=front("twinql"), built_for=PLUGIN_API)),
+            ("one", EnginePlugin(engine="one", sql=front("twinql"), built_for=PLUGIN_API)),
+            ("two", EnginePlugin(engine="two", sql=front("twinql"), built_for=PLUGIN_API)),
         )
-    assert "twinql" not in profiles.sql_front_ends()
+    assert "twinql" not in _plugins.sql_front_ends()
     with pytest.raises(PluginConflictError, match="'one' and 'two' both read.*'twinql'"):
-        profiles.sql_front_end("twinql")
+        _plugins.sql_front_end("twinql")
     # `sv.sql` keeps the type and its code (#4271).
     with pytest.raises(PluginConflictError, match="'one' and 'two' both read"):
         sv.sql("SELECT 1 AS x", dialect="twinql")
     assert PluginConflictError.code == "plugin_conflict"
     assert issubclass(PluginConflictError, ValueError)
-    assert profiles.sql_front_end("duckdb")[0].engine == "duckdb"
+    assert _plugins.sql_front_end("duckdb")[0].engine == "duckdb"
 
 
 def test_the_state_store_is_the_engine_s(installed: None) -> None:
     """The engine a view runs on keeps its state: an instance of its plugin's
-    runtime (`ProfilePlugin.runtime`, #1189). sverify has none of its own,
+    runtime (`EnginePlugin.runtime`, #1189). sverify has none of its own,
     and an engine without one runs no incremental view."""
     from sverify._state import store_for
-    from sverify.profiles import Runtime
+    from sverify.engines import Runtime
     from sverify_duckdb import DuckDBStore
 
     assert isinstance(store_for("dummy"), DummyRuntime)
@@ -288,7 +296,7 @@ def test_a_runtime_that_only_runs_plans_keeps_no_state() -> None:
     one may) is refused by name, not with Python's `TypeError` (ruling 403,
     amendment C)."""
     from sverify._store import _keeps_state
-    from sverify.profiles import Runtime
+    from sverify.engines import Runtime
 
     class RunsOnly(Runtime):
         def merge(self, plan, schema, a, b, *, keep):
@@ -320,7 +328,7 @@ def test_the_oldest_plugin_api_has_its_upgrading_note():
     assert any(f"`PLUGIN_API_OLDEST` is {PLUGIN_API_OLDEST}" in p.read_text() for p in pages)
 
 
-#: PLUGIN_API and ProfilePlugin's fields; change both together.
+#: PLUGIN_API and EnginePlugin's fields; change both together.
 PINNED = (
     20,
     (
@@ -339,7 +347,7 @@ PINNED = (
     ),
 )
 
-#: The fields of the records a plugin builds inside `ProfilePlugin`, and
+#: The fields of the records a plugin builds inside `EnginePlugin`, and
 #: `Runtime`'s class attributes and public methods (sorted), at `PINNED`'s
 #: revision (#3596); change them with it.
 PINNED_PARTS = {
@@ -410,14 +418,14 @@ PINNED_PARTS = {
 
 def test_plugin_api_is_bumped_with_the_plugin_fields():
     """Engine packages check `_meta.PLUGIN_API` (#1585). Changing
-    `ProfilePlugin`'s fields, or those of the records inside it, or what a
+    `EnginePlugin`'s fields, or those of the records inside it, or what a
     `Runtime` defines, means bumping it, and the pins below with it."""
     import dataclasses
 
     from sverify import _meta
-    from sverify.profiles import Lifted, Profile, ProfilePlugin, Runtime, Setting, SQLFrontEnd
+    from sverify.engines import EnginePlugin, Lifted, Profile, Runtime, Setting, SQLFrontEnd
 
-    fields = tuple(f.name for f in dataclasses.fields(ProfilePlugin))
+    fields = tuple(f.name for f in dataclasses.fields(EnginePlugin))
     assert (_meta.PLUGIN_API, fields) == PINNED
     parts = {
         c.__name__: tuple(f.name for f in dataclasses.fields(c))
@@ -430,7 +438,7 @@ def test_plugin_api_is_bumped_with_the_plugin_fields():
     assert parts == PINNED_PARTS
 
 
-@pytest.mark.filterwarnings("ignore::sverify.profiles.ProfilePluginWarning")
+@pytest.mark.filterwarnings("ignore::sverify._plugins.EnginePluginWarning")
 def test_the_report_names_the_front_end_that_read_the_sql(sql_dialects: None) -> None:
     """Ruling 427, amendment A (Q7): `Report.sql_front_ends` holds one record
     per dialect, DuckDB's included, in the report and in its JSON; the text
@@ -457,27 +465,27 @@ def test_a_lifted_query_needs_its_plan_and_schema_only() -> None:
     that `sverify.sql_lift` re-exports, and each optional field claims
     nothing by default."""
     from sverify import sql_lift
-    from sverify.profiles import Lifted
+    from sverify.engines import Lifted
 
-    assert "Lifted" in profiles.__all__ and sql_lift.Lifted is Lifted
+    assert sql_lift.Lifted is Lifted
     lifted = Lifted({"relations": []}, ibis.schema({"a": "int64"}))
     assert (lifted.differences, lifted.context, dict(lifted.partial_sums)) == ((), None, {})
 
 
-@pytest.mark.parametrize("dialect", sorted(profiles.sql_front_ends()))
+@pytest.mark.parametrize("dialect", sorted(_plugins.sql_front_ends()))
 def test_the_core_refuses_another_engine_s_semantics(dialect: str) -> None:
     """Ruling 427 (Q2): a dialect's text is read under its engine's semantics
     or the portable one. The core refuses any other before the lift, by
     `sverify.sql` and by the lift itself."""
-    plugin, _ = profiles.sql_front_end(dialect)
+    plugin, _ = _plugins.sql_front_end(dialect)
     other = next(e for e in ("duckdb", "spark", "polars") if e != plugin.engine)
     with pytest.raises(ValueError, match=f"semantics must be .*, not '{other}'"):
         sv.sql("SELECT 1 AS a FROM t", dialect=dialect, semantics=other)  # type: ignore[call-overload]
     with pytest.raises(ValueError, match=f"read under semantics '{plugin.engine}' or 'portable'"):
-        profiles.lift_sql(dialect, "SELECT 1 AS a", {}, other)
+        _plugins.lift_sql(dialect, "SELECT 1 AS a", {}, other)
 
 
-@pytest.mark.filterwarnings("ignore::sverify.profiles.ProfilePluginWarning")
+@pytest.mark.filterwarnings("ignore::sverify._plugins.EnginePluginWarning")
 def test_the_lift_is_not_called_for_another_engine_s_semantics(
     install_plugins: Callable[..., None], tmp_path: Path
 ) -> None:
@@ -494,13 +502,13 @@ def test_the_lift_is_not_called_for_another_engine_s_semantics(
     install_plugins(
         (
             "lax",
-            ProfilePlugin(
-                "lax", profile=Profile(), sql=SQLFrontEnd("lax", lift), built_for=PLUGIN_API
+            EnginePlugin(
+                engine="lax", profile=Profile(), sql=SQLFrontEnd("lax", lift), built_for=PLUGIN_API
             ),
         )
     )
     with pytest.raises(ValueError, match="read under semantics 'lax' or 'portable', not 'duckdb'"):
-        profiles.lift_sql("lax", "SELECT 1 AS a", {}, "duckdb")
+        _plugins.lift_sql("lax", "SELECT 1 AS a", {}, "duckdb")
     t = ibis.table({"a": "int64"}, name="t")
     with pytest.raises(ValueError, match="semantics must be 'lax' or 'portable', not 'duckdb'"):
         sv.sql("SELECT a FROM t", dialect="lax", semantics="duckdb", tables={"t": t})  # type: ignore[call-overload]
@@ -532,7 +540,7 @@ class ToyRuntime(ArrowStore):
     credentials = {"token": "toyrun-token"}
 
 
-TOY_RUNNER = ProfilePlugin(engine="toyrun", runtime=ToyRuntime, built_for=PLUGIN_API)
+TOY_RUNNER = EnginePlugin(engine="toyrun", runtime=ToyRuntime, built_for=PLUGIN_API)
 
 
 @pytest.fixture
@@ -549,12 +557,12 @@ def test_a_record_registered_in_code_is_an_engine_until_the_block_ends() -> None
     class Local(ToyRuntime):
         local = True
 
-    toy = ProfilePlugin(engine="toyrun", runtime=Local, built_for=PLUGIN_API)
+    toy = EnginePlugin(engine="toyrun", runtime=Local, built_for=PLUGIN_API)
     assert "toyrun" not in sverify.engines.ENGINES
-    with profiles.installed(toy):
-        assert profiles.plugins()["toyrun"] is toy
+    with _plugins.installed(toy):
+        assert _plugins.plugins()["toyrun"] is toy
         assert "toyrun" in sverify.engines.ENGINES
-    assert "toyrun" not in profiles.plugins()
+    assert "toyrun" not in _plugins.plugins()
     assert "toyrun" not in sverify.engines.ENGINES
     from sverify.sql import DIALECTS
 
@@ -563,13 +571,13 @@ def test_a_record_registered_in_code_is_an_engine_until_the_block_ends() -> None
 
 def test_two_records_in_code_for_one_engine_conflict() -> None:
     """Two records of one engine conflict as two packages' do: neither is used."""
-    twin = ProfilePlugin(engine="toyrun", runtime=ToyRuntime, built_for=PLUGIN_API)
+    twin = EnginePlugin(engine="toyrun", runtime=ToyRuntime, built_for=PLUGIN_API)
     with (
-        pytest.warns(profiles.ProfilePluginWarning, match="both register the engine 'toyrun'"),
-        profiles.installed(TOY_RUNNER, twin),
+        pytest.warns(_plugins.EnginePluginWarning, match="both register the engine 'toyrun'"),
+        _plugins.installed(TOY_RUNNER, twin),
         pytest.raises(PluginConflictError),
     ):
-        profiles.plugins()["toyrun"]
+        _plugins.plugins()["toyrun"]
 
 
 @sv.transform()
@@ -630,8 +638,8 @@ def test_the_plugins_load_whichever_module_is_imported_first():
                 "-c",
                 "import warnings; warnings.simplefilter('error')\n"
                 f"import {first}\n"
-                "from sverify import profiles\n"
-                "print(sorted(profiles.plugins()))\n",
+                "from sverify.engines import plugins\n"
+                "print(sorted(plugins()))\n",
             ],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -657,16 +665,16 @@ def test_no_plugin_takes_the_portable_semantics_name(
         raise AssertionError("the portable semantics read a plugin's refusal")
 
     # A record registered in code is checked as it registers (`installed`).
-    with pytest.warns(profiles.ProfilePluginWarning, match=f"{name!r} is the portable"):
+    with pytest.warns(_plugins.EnginePluginWarning, match=f"{name!r} is the portable"):
         install_plugins(
-            (name, ProfilePlugin(name, profile=Profile(refuse=refuse), built_for=PLUGIN_API))
+            (name, EnginePlugin(engine=name, profile=Profile(refuse=refuse), built_for=PLUGIN_API))
         )
-    found = profiles.plugins()
-    assert name not in found and profiles.find(name) is None
+    found = _plugins.plugins()
+    assert name not in found and _plugins.find(name) is None
     assert sv.verify(ibis.table({"a": "int64"}, name="t")).verdict == sv.Verdict.PROVED
     install_plugins((name, ImportError("no module named acme")))
-    with pytest.warns(profiles.ProfilePluginWarning, match=f"{name!r} is the portable"):
-        assert profiles.find(name) is None
+    with pytest.warns(_plugins.EnginePluginWarning, match=f"{name!r} is the portable"):
+        assert _plugins.find(name) is None
 
 
 def test_a_writers_plan_refusal_holds_without_a_route() -> None:
@@ -688,9 +696,9 @@ def test_a_plugin_that_names_itself_portable_is_skipped(
 ) -> None:
     """#4277: the record's own name is checked too, not only its entry
     point's."""
-    install_plugins(("acme", ProfilePlugin("portable", built_for=PLUGIN_API)))
-    with pytest.warns(profiles.ProfilePluginWarning, match="'portable' is the portable"):
-        found = profiles.plugins()
+    install_plugins(("acme", EnginePlugin(engine="portable", built_for=PLUGIN_API)))
+    with pytest.warns(_plugins.EnginePluginWarning, match="'portable' is the portable"):
+        found = _plugins.plugins()
     assert "portable" not in found and "acme" not in found
 
 
@@ -699,24 +707,80 @@ def test_a_skipped_portable_entry_point_leaves_its_value_to_the_next(
 ) -> None:
     """#4277: an entry point skipped for its reserved name is not read, so
     another entry point of the same module:attribute still loads."""
-    from importlib.metadata import entry_points
 
     class Named:
         def __init__(self, name: str) -> None:
             self.name, self.value = name, "pkg:PLUGIN"
 
-        def load(self) -> ProfilePlugin:
-            return ProfilePlugin("acme", built_for=PLUGIN_API)
+        def load(self) -> EnginePlugin:
+            return EnginePlugin(engine="acme", built_for=PLUGIN_API)
 
-    eps = [*entry_points(group=profiles.GROUP), Named("portable"), Named("acme")]
-    monkeypatch.setattr(profiles, "entry_points", lambda group: eps)
-    profiles.plugins.cache_clear()
+    eps = [*entry_points(group=_plugins.GROUP), Named("portable"), Named("acme")]
+    monkeypatch.setattr(
+        _plugins, "entry_points", lambda group: eps if group == _plugins.GROUP else []
+    )
+    _plugins.plugins.cache_clear()
     try:
-        with pytest.warns(profiles.ProfilePluginWarning, match="'portable' is the portable"):
-            found = profiles.plugins()
+        with pytest.warns(_plugins.EnginePluginWarning, match="'portable' is the portable"):
+            found = _plugins.plugins()
         assert "acme" in found
     finally:
-        profiles.plugins.cache_clear()
+        _plugins.plugins.cache_clear()
+
+
+def test_an_engine_under_the_old_group_is_skipped_and_named(monkeypatch) -> None:
+    """#5004: sverify no longer reads the group `sverify.profiles`. It loads
+    nothing from there, warns once, and a call that names the engine says why
+    it is missing."""
+
+    class Old:
+        name, value = "acme", "acme_pkg:PLUGIN"
+
+        def load(self) -> None:
+            raise AssertionError("the old group is not loaded")
+
+    old = {_plugins.GROUP: list(entry_points(group=_plugins.GROUP)), "sverify.profiles": [Old()]}
+    monkeypatch.setattr(_plugins, "entry_points", lambda group: old[group])
+    _plugins._old_group.cache_clear()
+    _plugins.plugins.cache_clear()
+    try:
+        with pytest.warns(_plugins.EnginePluginWarning, match="'acme'.*no longer reads") as seen:
+            assert "acme" not in _plugins.plugins()
+            _plugins.plugins.cache_clear()
+            _plugins.plugins()
+        assert len([w for w in seen if "acme" in str(w.message)]) == 1
+        t = ibis.table({"x": "int64"}, name="t")
+        with pytest.raises(EngineMissingError, match="under 'sverify.engines'"):
+            sv.verify(t.select(t.x), semantics="acme")
+    finally:
+        _plugins._old_group.cache_clear()
+        _plugins.plugins.cache_clear()
+
+
+def test_a_package_under_both_groups_loads_without_a_warning(monkeypatch) -> None:
+    """#5004: a release that works with sverify 0.12 and 0.13 registers its
+    engine under both groups. It loads from the new one, and is not said to be
+    skipped."""
+
+    class Both:
+        name, value = "acme", "acme_pkg:PLUGIN"
+
+        def load(self) -> EnginePlugin:
+            return EnginePlugin(engine="acme", built_for=PLUGIN_API)
+
+    new = [*entry_points(group=_plugins.GROUP), Both()]
+    groups = {_plugins.GROUP: new, "sverify.profiles": [Both()]}
+    monkeypatch.setattr(_plugins, "entry_points", lambda group: groups[group])
+    _plugins._old_group.cache_clear()
+    _plugins.plugins.cache_clear()
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", _plugins.EnginePluginWarning)
+            assert "acme" in _plugins.plugins()
+        assert _plugins.not_installed("acme") is None
+    finally:
+        _plugins._old_group.cache_clear()
+        _plugins.plugins.cache_clear()
 
 
 def test_a_writers_refusal_without_a_message_still_refuses() -> None:
@@ -748,8 +812,8 @@ def _lift_acme(sql: str, tables: Any, semantics: str) -> Any:
     raise AssertionError("acme's front-end is never asked here")
 
 
-ACME = ProfilePlugin(
-    "acme",
+ACME = EnginePlugin(
+    engine="acme",
     runtime=_AcmeRuntime,
     sql=SQLFrontEnd("acme", _lift_acme),
     guards=("make_date",),
@@ -773,8 +837,8 @@ def test_a_sink_records_the_version_routing_reads(acme: None) -> None:
         acme = True
         version = "4.3.0"
 
-    assert profiles.runtime("acme")["engine_version"] == "4.2.1"
-    assert profiles.runtime(Session())["engine_version"] == "4.3.0"
+    assert _plugins.runtime("acme")["engine_version"] == "4.2.1"
+    assert _plugins.runtime(Session())["engine_version"] == "4.3.0"
     assert routes.installed_version("acme") == "4.2.1"
 
 
@@ -806,14 +870,17 @@ def test_an_alias_does_not_make_an_engines_sql_ambiguous(acme: None) -> None:
     assert relations._backend_sql([SimpleNamespace(name="duckdb")]) == ("portable", "duckdb")
     assert relations._backend_sql([SimpleNamespace(name="acme")]) == ("portable", "acme")
     with pytest.raises(ProducerUnsupported, match="pyarrow.*acme.*twin"):
-        twin = ProfilePlugin(
-            "twin", runtime=_AcmeRuntime, sql=SQLFrontEnd("twin", _lift_acme), built_for=PLUGIN_API
+        twin = EnginePlugin(
+            engine="twin",
+            runtime=_AcmeRuntime,
+            sql=SQLFrontEnd("twin", _lift_acme),
+            built_for=PLUGIN_API,
         )
         with pytest.MonkeyPatch.context() as m:
             from sverify import _engines
 
-            found = {**profiles.plugins(), "twin": twin}
-            m.setattr(profiles, "plugins", lambda: found)
+            found = {**_plugins.plugins(), "twin": twin}
+            m.setattr(_plugins, "plugins", lambda: found)
             m.setattr(_engines, "MODULES", {**_engines.MODULES, "twin": _AcmeRuntime.modules})
             relations._backend_sql([SimpleNamespace(name="pyarrow")])
 
@@ -858,7 +925,7 @@ def test_an_engine_without_sql_keeps_its_backend_from_an_alias(
     from sverify.ibis_substrait import relations
     from sverify.plan_json import ProducerUnsupported
 
-    if "polars" not in profiles.plugins():
+    if "polars" not in _plugins.plugins():
         pytest.skip("needs the polars engine")
     monkeypatch.setattr(_engines, "MODULES", {**_engines.MODULES, "acme": ("polars",)})
     with pytest.raises(ProducerUnsupported, match="Ibis backend polars"):
@@ -889,7 +956,7 @@ def test_the_runtime_names_every_keyword_the_core_passes_its_runners():
     import re
 
     from sverify import engine
-    from sverify.profiles import Runtime
+    from sverify.engines import Runtime
 
     source = inspect.getsource(engine._run_plan) + inspect.getsource(engine.run_guard_free)
     passed = set(re.findall(r'extra\["(\w+)"\]', source)) | set(
@@ -908,7 +975,7 @@ def test_the_runtime_names_every_keyword_the_core_passes_its_runners():
 def test_the_registry_is_read_only() -> None:
     """Z69: the front-ends and the engine lists are derived from it once, so an
     edit would leave a lookup by name disagreeing with them."""
-    found = profiles.plugins()
+    found = _plugins.plugins()
     record = found["duckdb"]
     edits: tuple[Callable[[], object], ...] = (
         lambda: found.__setitem__("x", record),
@@ -939,33 +1006,36 @@ class _LocalWithoutRun(ArrowStore):
 @pytest.mark.parametrize(
     ("record", "reason"),
     [
-        (ProfilePlugin("MyDB", built_for=PLUGIN_API), "an engine's name is lower case"),
+        (EnginePlugin(engine="MyDB", built_for=PLUGIN_API), "an engine's name is lower case"),
         (
-            ProfilePlugin("norun", runtime=_LocalWithoutRun, built_for=PLUGIN_API),
+            EnginePlugin(engine="norun", runtime=_LocalWithoutRun, built_for=PLUGIN_API),
             "`local` and has no `run`",
         ),
-        (ProfilePlugin("unstated"), "states no built_for; this sverify takes plugin interface"),
         (
-            ProfilePlugin("newer", built_for=PLUGIN_API + 1),
+            EnginePlugin(engine="unstated"),
+            "states no built_for; this sverify takes plugin interface",
+        ),
+        (
+            EnginePlugin(engine="newer", built_for=PLUGIN_API + 1),
             f"built for plugin interface {PLUGIN_API + 1}, newer than this sverify",
         ),
         (
-            ProfilePlugin("older", built_for=PLUGIN_API_OLDEST - 1),
+            EnginePlugin(engine="older", built_for=PLUGIN_API_OLDEST - 1),
             f"built for plugin interface {PLUGIN_API_OLDEST - 1}, older than this sverify takes",
         ),
     ],
     ids=["mixed case", "local without run", "no built_for", "newer", "older"],
 )
 def test_a_record_sverify_cannot_use_is_skipped(
-    install_plugins: Callable[..., None], record: ProfilePlugin, reason: str
+    install_plugins: Callable[..., None], record: EnginePlugin, reason: str
 ) -> None:
     """Z71, Z73: a mixed-case name is unreachable by a connection's lookup, and
     a local runtime with no `run` could become the default engine."""
     # Registered in code, a record warns where it is registered.
-    with pytest.warns(profiles.ProfilePluginWarning, match=reason):
+    with pytest.warns(_plugins.EnginePluginWarning, match=reason):
         install_plugins((record.engine, record))
-    found = profiles.plugins()
-    assert record.engine not in found and profiles.find(record.engine) is None
+    found = _plugins.plugins()
+    assert record.engine not in found and _plugins.find(record.engine) is None
 
 
 def test_a_session_two_engines_recognise_is_refused(
@@ -976,11 +1046,11 @@ def test_a_session_two_engines_recognise_is_refused(
     class Session:
         acme = True
 
-    twin = ProfilePlugin("twin", runtime=_AcmeRuntime, built_for=PLUGIN_API)
+    twin = EnginePlugin(engine="twin", runtime=_AcmeRuntime, built_for=PLUGIN_API)
     install_plugins(("acme", ACME), ("twin", twin))
     with pytest.raises(PluginConflictError, match="'acme', 'twin' each recognise this Session"):
-        profiles.find(Session())
-    assert profiles.find("twin") is twin and profiles.find(object()) is None
+        _plugins.find(Session())
+    assert _plugins.find("twin") is twin and _plugins.find(object()) is None
 
 
 def test_a_refused_writer_registration_adds_nothing() -> None:
@@ -1030,12 +1100,12 @@ def test_a_misspelt_name_is_refused_at_first_use(
     by name where the engine is first used, not silently never matched
     (#5002); loading the record checks nothing, so importing sverify starts
     no checker."""
-    install_plugins(("typo", ProfilePlugin("typo", built_for=PLUGIN_API, **fields)))
-    assert "typo" in profiles.plugins()
+    install_plugins(("typo", EnginePlugin(engine="typo", built_for=PLUGIN_API, **fields)))
+    assert "typo" in _plugins.plugins()
     with pytest.raises(PluginConflictError, match=f"the record of the engine 'typo' {message}"):
-        profiles.find("typo")
+        _plugins.find("typo")
     with pytest.raises(PluginConflictError, match=message):
-        profiles.plugins()["typo"]  # and at every use after
+        _plugins.plugins()["typo"]  # and at every use after
 
 
 def test_an_entry_point_named_for_another_engine_is_skipped(
@@ -1044,14 +1114,14 @@ def test_an_entry_point_named_for_another_engine_is_skipped(
     """The entry point's name is its engine's (#5002): a record under another
     name warns and is skipped, so no engine registers under a name nothing
     looks up."""
-    with pytest.warns(profiles.ProfilePluginWarning, match="'typos'.*registers the engine 'typo'"):
-        install_plugins(("typos", ProfilePlugin("typo", built_for=PLUGIN_API)))
-        assert "typo" not in profiles.plugins()
-    assert "typos" not in profiles.plugins()
+    with pytest.warns(_plugins.EnginePluginWarning, match="'typos'.*registers the engine 'typo'"):
+        install_plugins(("typos", EnginePlugin(engine="typo", built_for=PLUGIN_API)))
+        assert "typo" not in _plugins.plugins()
+    assert "typos" not in _plugins.plugins()
 
 
 def test_the_installed_records_name_only_what_sverify_knows() -> None:
     """Every installed record, sverify's own engines' among them, passes the
     first-use check (#5002)."""
-    unknown = {e: profiles._unknown_name(p) for e, p in profiles.plugins().items()}
+    unknown = {e: _plugins._unknown_name(p) for e, p in _plugins.plugins().items()}
     assert {e: r for e, r in unknown.items() if r} == {}

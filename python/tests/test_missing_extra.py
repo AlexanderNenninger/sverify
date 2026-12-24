@@ -112,9 +112,9 @@ def test_an_installed_engine_is_not_missing() -> None:
     modules import here."""
     from importlib.util import find_spec
 
-    from sverify import _engines, profiles
+    from sverify import _engines, _plugins
 
-    for engine, p in profiles.plugins().items():
+    for engine, p in _plugins.plugins().items():
         if engine in _engines._engine_extras() and all(
             find_spec(m) for m in (p.runtime.modules if p.runtime else ())
         ):

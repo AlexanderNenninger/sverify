@@ -14,7 +14,7 @@ in a minor release (`docs/stability.md`).
 * `delta_plans` are the weighted delta plans the checker derives for
   incremental maintenance.
 
-For an engine's runtime (`sverify.profiles.Runtime`), which gets a plan in
+For an engine's runtime (`sverify.engines.Runtime`), which gets a plan in
 this form:
 
 * `read_tables` names the tables a plan reads, and `rename_tables` renames
@@ -33,6 +33,9 @@ For an engine that reads the plan itself, outside SQL:
   that finds its neighbours by integer arithmetic.
 * `sum_digits`, `avg_digits` and `mod_digits` are the model's decimal
   types of `SUM`, `AVG` and `%`, as `(precision, scale)`.
+* `MIN_MOD_GUARD` and `RANGE_GUARD` are the messages of the guards an engine
+  lists (`EnginePlugin.guards`), and `DECIMAL_MOD_38` the model's refusal of a
+  decimal `%` past 38 digits, which an engine's own refusal repeats.
 """
 
 from __future__ import annotations
@@ -44,6 +47,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from sverify._decimals import avg_digits, mod_digits, sum_digits
 from sverify._plan_read import function_names, objects, quantile_fraction
+from sverify._unsupported import DECIMAL_MOD_38, MIN_MOD_GUARD, RANGE_GUARD
 
 if TYPE_CHECKING:
     from sverify.engine import engine_plan, read_tables, substrait_json, written_plan
@@ -153,6 +157,9 @@ def rename_tables(plan: dict, names: dict[str, str]) -> None:
 
 
 __all__ = [
+    "DECIMAL_MOD_38",
+    "MIN_MOD_GUARD",
+    "RANGE_GUARD",
     "asof_joins",
     "avg_digits",
     "mod_digits",

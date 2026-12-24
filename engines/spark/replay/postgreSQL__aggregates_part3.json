@@ -39,7 +39,7 @@
    "line": 51,
    "query": "6c040da5a533cf69",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "VALUES",
    "issue": 3499
   }
  ]

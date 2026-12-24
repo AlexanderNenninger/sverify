@@ -40,7 +40,7 @@ def _loader(yaml: Any) -> Any:
 def read_schemas(path: Path, dialect: str) -> dict[str, ibis.Schema]:
     """`{table: {column: type}}` from a YAML or JSON file, each type a name of
     `dialect`'s (`"BIGINT"`, `"VARCHAR NOT NULL"`), read by
-    `sverify.profiles.dialect_tables`: `INT8` is DuckDB's BIGINT (#3128)."""
+    `sverify.engines.dialect_tables`: `INT8` is DuckDB's BIGINT (#3128)."""
     if not path.is_file():
         raise UsageError(f"{path}: no such schema file")
     text = path.read_text(encoding="utf-8")
@@ -67,7 +67,7 @@ def read_schemas(path: Path, dialect: str) -> dict[str, ibis.Schema]:
     )
     if not ok:
         raise UsageError(f"{path}: the schemas are `{{table: {{column: type}}}}`, types as strings")
-    from sverify.profiles import dialect_tables
+    from sverify._plugins import dialect_tables
 
     named = {str(t): {str(c): n for c, n in cols.items()} for t, cols in raw.items()}
     try:
@@ -96,10 +96,10 @@ def read_query(path: Path, dialect: str) -> str:
     import sqlglot
     from sqlglot.dialects.dialect import Dialect
 
-    from sverify import profiles
+    from sverify import _plugins
 
     try:
-        profiles.find(dialect)  # an engine two records claim is refused by name
+        _plugins.find(dialect)  # an engine two records claim is refused by name
     except ValueError as e:
         raise UsageError(str(e)) from None
     from sqlglot.tokens import TokenType

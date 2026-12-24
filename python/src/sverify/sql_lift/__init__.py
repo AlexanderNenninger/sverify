@@ -2,7 +2,7 @@
 
 A toolkit for engine packages, documented and outside the 1.x promise
 (`docs/stability.md`): it may change in any minor release. What a front-end
-returns, `Lifted`, is `sverify.profiles.Lifted`, part of the plugin interface.
+returns, `Lifted`, is `sverify.engines.Lifted`, part of the plugin interface.
 Users reach the lift through `sv.sql(query, dialect="duckdb", semantics=...)`.
 
     import ibis
@@ -55,10 +55,9 @@ functions (`Anonymous`) included, raises `Unsupported` saying what.
 
 import importlib
 
-from sverify.plan_json import SqlUnsupported, literal
-
 # Re-exported: what other modules, tests and tools import from `sverify.sql_lift`.
-from sverify.profiles import Lifted  # noqa: F401
+from sverify._plugins import Lifted  # noqa: F401
+from sverify.plan_json import SqlUnsupported, literal
 from sverify.sql_lift._base import lift  # noqa: F401
 from sverify.sql_lift.parse import expand_table_shorthand, parse  # noqa: F401
 from sverify.sql_lift.surface import (  # noqa: F401

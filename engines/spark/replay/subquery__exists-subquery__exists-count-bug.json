@@ -15,92 +15,92 @@
    "line": 26,
    "query": "b091b567f81a4ae2",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS",
+   "issue": 345
   },
   {
    "line": 35,
    "query": "c4a0e2a08c543fb1",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS",
+   "issue": 345
   },
   {
    "line": 43,
    "query": "affd3a93e64eb466",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS SUBQUERY",
+   "design": "EXISTS as a value, NULL in Spark beside an empty aggregate"
   },
   {
    "line": 52,
    "query": "105cdd5f80a06c3e",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS SUBQUERY",
+   "design": "EXISTS as a value, NULL in Spark beside an empty aggregate"
   },
   {
    "line": 61,
    "query": "0e78e3b52b478cfe",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 72,
    "query": "5458eece53470370",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS",
+   "issue": 345
   },
   {
    "line": 84,
    "query": "7298f728012ac4f7",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS",
+   "issue": 345
   },
   {
    "line": 101,
    "query": "b091b567f81a4ae2",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS",
+   "issue": 345
   },
   {
    "line": 109,
    "query": "c4a0e2a08c543fb1",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS",
+   "issue": 345
   },
   {
    "line": 117,
    "query": "affd3a93e64eb466",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS SUBQUERY",
+   "design": "EXISTS as a value, NULL in Spark beside an empty aggregate"
   },
   {
    "line": 126,
    "query": "105cdd5f80a06c3e",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS SUBQUERY",
+   "design": "EXISTS as a value, NULL in Spark beside an empty aggregate"
   },
   {
    "line": 135,
    "query": "0e78e3b52b478cfe",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 146,
    "query": "7298f728012ac4f7",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS",
+   "issue": 345
   }
  ]
 }

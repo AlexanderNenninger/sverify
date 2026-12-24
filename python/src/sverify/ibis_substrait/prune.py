@@ -26,8 +26,8 @@ import ibis.expr.operations as ops
 import ibis.expr.types as ir
 
 from sverify._plan_read import holds_opaque
+from sverify._plugins import SQL_DIALECT
 from sverify.plan_json import Unsupported, type_json
-from sverify.profiles import SQL_DIALECT
 
 EVERYTHING = "*"
 """In a set of mentioned names: every column is mentioned (a plan that carries

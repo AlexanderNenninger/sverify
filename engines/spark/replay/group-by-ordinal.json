@@ -204,14 +204,14 @@
    "line": 511,
    "query": "8324d22fbe0d2a9d",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "VALUES",
    "issue": 3499
   },
   {
    "line": 526,
    "query": "31c7f5e88eda5cdb",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "VALUES",
    "issue": 3499
   },
   {

@@ -4,9 +4,9 @@
  "license": "Apache-2.0",
  "file": "results/subquery/in-subquery/simple-in.sql.out",
  "summary": {
-  "agree": 0,
+  "agree": 2,
   "disagree": 0,
-  "refused": 2,
+  "refused": 0,
   "skipped": 7
  },
  "agree_ambiguous": 0,
@@ -56,16 +56,12 @@
   {
    "line": 191,
    "query": "b50ad24d66db535e",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 204,
    "query": "b5739f9a38353796",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   }
  ]
 }

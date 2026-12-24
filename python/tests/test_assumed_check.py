@@ -269,10 +269,10 @@ def test_the_assumed_check_over_open_rows_is_refused_where_the_runner_leaves_the
     """The check speaks of the reference's choices (`assumedCheck_sound`): on a runner
     whose rows are open (Spark's `rows="multiset"`), a check over a `LIMIT` is refused
     with the margin check's rule, and warns under `on_inferred="warn"` (#4261)."""
-    from sverify import profiles
+    from sverify import _plugins
     from sverify.errors import InferredWarning
 
-    if profiles.find("spark") is None:
+    if _plugins.find("spark") is None:
         pytest.skip("Spark is not installed")
     r = _over_a_limit()
     assert r.assumed and r._assumed_check is not None and not r.deterministic
@@ -304,10 +304,10 @@ def test_the_assumed_check_over_a_window_warns_where_the_runner_leaves_ties_open
     runner with open rows the check runs and warns, naming the ways out; with
     the order key declared unique the report is deterministic and nothing warns
     (ruling 463, amendment A)."""
-    from sverify import profiles
+    from sverify import _plugins
     from sverify.errors import InferredWarning
 
-    if profiles.find("spark") is None:
+    if _plugins.find("spark") is None:
         pytest.skip("Spark is not installed")
     monkeypatch.setattr("sverify.report.run_plan", lambda *a, **k: pa.table({"c0": [0]}))
     con = connect()
@@ -371,10 +371,10 @@ def test_a_filter_on_a_row_number_over_ties_is_refused_where_the_runner_leaves_t
     site, as a `LIMIT` does: on a runner whose rows are open the check is
     refused, it warns under `on_inferred="warn"`, and with the order key
     declared unique it runs (ruling 480 B1, D1)."""
-    from sverify import profiles
+    from sverify import _plugins
     from sverify.errors import InferredWarning
 
-    if profiles.find("spark") is None:
+    if _plugins.find("spark") is None:
         pytest.skip("Spark is not installed")
     monkeypatch.setattr("sverify.report.run_plan", lambda *a, **k: pa.table({"c0": [0]}))
     con = connect()
@@ -465,7 +465,7 @@ def test_a_determined_report_over_a_limit_keeps_no_choice(monkeypatch):
     returned: the report is determined, so its one result is what every choice
     free of the issue gives. No refusal on an open-rows runner and no numbering
     kept (ruling 480, amendment B, E1)."""
-    from sverify import profiles
+    from sverify import _plugins
 
     t = ibis.table({"x": "float64", "y": "int64"}, name="t")
     inner = t.order_by("y").limit(1)
@@ -475,7 +475,7 @@ def test_a_determined_report_over_a_limit_keeps_no_choice(monkeypatch):
     assert r.assumed and r.deterministic
     assert r._assumed_choices() == []
     assert r._run_rows("duckdb", checked=True, reproducible=None) == ("multiset", None)
-    if profiles.find("spark") is not None:
+    if _plugins.find("spark") is not None:
         monkeypatch.setattr("sverify.report.run_plan", lambda *a, **k: pa.table({"c0": [0]}))
         r._check_assumed(connect(), "spark")
 
@@ -502,13 +502,13 @@ def test_a_standalone_check_below_the_class_level_runs_where_the_runner_leaves_r
     runs as a statement of its own on a runner whose rows are open, and the run
     drops the numbering on DuckDB, although the report is not determined: its
     `LAG` is not below a site (ruling 482, amendment R Y1, Y8)."""
-    from sverify import profiles
+    from sverify import _plugins
 
     r = _over_a_unique_limit_beside_ties()
     assert r.assumed and not r.deterministic and r._standalone
     assert r._assumed_choices() == []
     assert r._run_rows("duckdb", checked=True, reproducible=None) == ("multiset", None)
-    if profiles.find("spark") is not None:
+    if _plugins.find("spark") is not None:
         monkeypatch.setattr("sverify.report.run_plan", lambda *a, **k: pa.table({"c0": [0]}))
         r._check_assumed(connect(), "spark")
 
@@ -517,11 +517,11 @@ def test_ruling_480s_row_number_check_is_not_standalone(monkeypatch):
     """`WHERE ROW_NUMBER() OVER (ORDER BY k) = 0` over a `k` that may tie: the
     checker finds a choice in the check's plan, and the run on a runner whose
     rows are open is refused (ruling 480, ruling 482 amendment R Y8)."""
-    from sverify import profiles
+    from sverify import _plugins
 
     r = _over_row_numbers()
     assert r.assumed and not r._standalone and not r.deterministic
-    if profiles.find("spark") is None:
+    if _plugins.find("spark") is None:
         pytest.skip("Spark is not installed")
     monkeypatch.setattr("sverify.report.run_plan", lambda *a, **k: pa.table({"c0": [0]}))
     with pytest.raises(PreconditionError, match="a window that chooses rows on spark"):
@@ -567,7 +567,7 @@ def test_a_check_over_an_open_measure_is_refused_where_the_runner_leaves_rows_op
     are open the check is refused, naming only the exits that hold for any
     choice, and warns under `on_inferred="warn"`; DuckDB keeps the numbering
     (ruling 482, amendments R Y3 and S V4)."""
-    from sverify import profiles
+    from sverify import _plugins
     from sverify.errors import InferredWarning
 
     r = _over_a_quantile()
@@ -575,7 +575,7 @@ def test_a_check_over_an_open_measure_is_refused_where_the_runner_leaves_rows_op
     assert r._assumed_choices() == ["a choice the checker finds in the check's plan"]
     rows, why = r._run_rows("duckdb", checked=True, reproducible=None)
     assert rows is None and why is not None and "declare" not in why
-    if profiles.find("spark") is None:
+    if _plugins.find("spark") is None:
         pytest.skip("Spark is not installed")
     monkeypatch.setattr("sverify.report.run_plan", lambda *a, **k: pa.table({"c0": [0]}))
     con = connect()
