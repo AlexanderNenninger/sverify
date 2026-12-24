@@ -421,6 +421,7 @@ def test_a_callers_session_is_told_once_of_the_rule(spark, excluded) -> None:
     con = sv.connect()
     con.create("t", ibis.schema({"i": "int64"}), [(1,)])
     plan = sv.verify("SELECT i FROM t", tables={"t": {"i": "int64"}}).internal_plan
+    assert plan is not None
     other = "org.apache.spark.sql.catalyst.optimizer.ColumnPruning"
     excluded(other)
     _TOLD.discard(spark)
