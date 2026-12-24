@@ -1537,6 +1537,10 @@ class IncrementalView:
         self._lost_from: str | None = None
         """Where the stored rows are that a batch may only replace if the view
         still gives them (`_lost_at`)."""
+        self.by_row = False
+        """Each row that a batch adds or removes is compared too, not only the
+        groups, partitions and join keys it touches: the batch may bring back a
+        row that is stored (`nodes._caught_up`)."""
         self._differing: pa.Table | None = None
         """The rows by which they differ, once compared (`_unlike`)."""
         self._halves: dict[str, tuple[str, str]] = {}
@@ -2149,6 +2153,8 @@ class IncrementalView:
         if self._unlike() is None:
             return
         found = _joins.sides_of(self.query)
+        if isinstance(found, str) and self.by_row:
+            self._refuse_lost()
         if isinstance(found, str):
             self.differs = (
                 f"stored rows differ from what the sources return now, not refused: {found}"
@@ -4742,6 +4748,8 @@ class Pipeline:
             else:
                 v._refuse_lost_joined(deltas)
                 delta = v._delta(deltas)
+                if v.by_row and (unlike := v._unlike()) is not None:
+                    v._refuse_rows(v.store.matching(unlike, delta))
             v._refuse_final(delta)
             deltas[v.name] = delta
             # A checked key is checked on the whole new state.

@@ -16,6 +16,8 @@ on it are checked on the rows.
 
 from __future__ import annotations
 
+import copy
+import json
 import os
 import weakref
 from abc import ABC, abstractmethod
@@ -257,6 +259,10 @@ class Source(Pipeable, ABC):
     True unless a kind says otherwise. A source without `restore` isn't asked:
     a restart reads it whole and replaces the sink, on an upgrade as ever."""
 
+    _adds_only: ClassVar[bool] = False
+    """Whether every batch only adds rows, by construction. False where it is
+    not known: rows may leave such a source."""
+
     assumes: str | None = None
     credentials: tuple[Secret | Storage, ...] = ()
     """The secrets the source reads with, by name (#778)."""
@@ -288,6 +294,12 @@ class Source(Pipeable, ABC):
         self._declared = schema
         if assumes is not None:
             self.assumes = assumes
+
+    _caught_up = False
+    """This is a node's own copy, which took over the state the others read."""
+    _at_cursors: dict[str, pa.Table] | None = None
+    """During a refresh, the table at each cursor asked for (`_restored`):
+    `restore` is called once for each, whatever the number of nodes."""
 
     _restarts = 0
     """How often the source started over (`_start_over`): a node whose state
@@ -343,10 +355,11 @@ class Source(Pipeable, ABC):
         with the recomputation (`AuditError`).
 
         It may be called between two reads, too, on a shallow copy of the
-        source, which shares its consumer or connection: a node's stored rows
-        are compared with the table at its own cursor before the node is
-        computed again. So `read` must start at the cursor it is given, and
-        not where a consumer stands after its last call.
+        source, which shares its consumer or connection: a node that is at
+        another read than the job's source catches up from the table at its
+        own cursor, and its stored rows are compared with it. So `read` must
+        start at the cursor it is given, and not where a consumer stands after
+        its last call.
 
         Args:
             cursor: The cursor the sink recorded, as `read` returned it
@@ -448,7 +461,9 @@ class Source(Pipeable, ABC):
         if "snapshot" in kinds:
             texts.append(f"Δ = the difference of full reads of {span}")
         trusted = "; ".join(texts)
-        if texts and self.assumes and kinds != {"snapshot"}:
+        if self._caught_up:
+            trusted = f"Δ = the latest read of {self.name} − its table at the recorded cursor"
+        if texts and not self._caught_up and self.assumes and kinds != {"snapshot"}:
             trusted += f", assuming {self.assumes}"
         schema = st.table.schema
         return SourceBatch.from_changes(
@@ -613,6 +628,36 @@ class Source(Pipeable, ABC):
             return None
         return st.oldest
 
+    def _at(self, version: int, cursor: Any, digest: str | None) -> Source | None:
+        """A copy of this source that stands where a node's record says, as a
+        source object of the node's own would (ruling 538). None where the
+        source can't be restored there."""
+        own = copy.copy(self)
+        own._start_over()
+        own._resume_after(version, cursor, digest=digest)
+        return own if own._state is not None and own._state.restored else None
+
+    def _catch_up(self, shared: Source) -> str | None:
+        """Take over the state of `shared`, which this is a copy of: one batch,
+        the difference of the two tables. Never the batches `shared` holds
+        since this version, whose number is another read's (#4315). Why not, if
+        it can't."""
+        st, now = self._state, shared._state
+        if st is None or now is None or not st.restored or st.version >= now.version:
+            return "the source has no later read"
+        inserts, deletes = split(snapshot_diff(st.table, now.table))
+        if deletes.num_rows and self._adds_only:
+            return (
+                f"{self.name}'s table at the recorded cursor has {deletes.num_rows} row(s) that "
+                "its latest read lacks: rows below the cursor changed, or the read hasn't got "
+                "to that cursor yet"
+            )
+        st.log.add(now.version, _Entry(inserts, deletes, "snapshot", now.named))
+        st.version, st.table = now.version, now.table
+        st.cursor, st.named = now.cursor, now.named
+        self._caught_up = True
+        return None
+
     def _stands_at(self, version: int, cursor: Any, digest: str | None) -> bool:
         """Whether a sink's record is this source's state at `version`, for a
         source this process restored: whether it had the `cursor` recorded (its
@@ -759,9 +804,12 @@ class Source(Pipeable, ABC):
         if cursor is UNRECORDED or not self._durable():
             return None
         value = cursor_value(cursor)
-        data = self.restore(value)
+        held, key = self._at_cursors, json.dumps(cursor, sort_keys=True)
+        data = self.restore(value) if held is None or key not in held else held[key]
         if data is None:
             return None
+        if held is not None:
+            held[key] = data = as_arrow(data)
         table = as_arrow(data)
         schema = self._declared if self._declared is not None else table.schema
         rows = self._fit(table, plain_schema(schema))
@@ -778,6 +826,8 @@ class Source(Pipeable, ABC):
 
 
 class _Query(Source):
+    _adds_only = True  # a cursor that only grows
+
     def __init__(
         self,
         fn: Callable[[Any], Any],
@@ -978,6 +1028,8 @@ def from_frame(
 
 
 class _Files(Source):
+    _adds_only = True  # files are only added
+
     def __init__(
         self,
         path: str,

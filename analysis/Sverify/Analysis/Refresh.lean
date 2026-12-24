@@ -16,7 +16,9 @@ What it models of `python/src/sverify`:
 
 * `World.refresh`: `Group.refresh` up to the write (`_Stage.build` resumes from
   the sink's record on a process's first refresh, when no other commit
-  followed it and the plan is the same).
+  followed it and the plan is the same). The source must also still hold the
+  changes since the record, or give the table at the record's cursor; a
+  process starts over where it does neither.
 * `next`: `Sink._commit`'s decision: skip, replace, or write the change on
   the record this process wrote, skipped to or resumed from (`_synced`, #963),
   never on rows another application changed (`_foreign`, #966).
