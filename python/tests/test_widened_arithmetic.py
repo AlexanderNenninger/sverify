@@ -1,0 +1,77 @@
+"""Arithmetic widened by a cast to BIGINT runs at 64 bits wherever it stands (#5543).
+
+The model's integers have no width, so the checker's written plan must say that
+`CAST(a AS BIGINT) + CAST(b AS BIGINT)` is wide: written as `a + b`, an engine's plan read
+it back at the columns' width, and checked the proved query against 32 bits."""
+
+import ibis
+import pyarrow as pa
+import pytest
+
+import sverify as sv
+
+T = pa.table(
+    {
+        "g": pa.array([1, 1, 2], pa.int64()),
+        "a": pa.array([2_000_000_000, -(2**31), 7], pa.int32()),
+        "b": pa.array([2_000_000_000, -1, 3], pa.int32()),
+        "s": pa.array([32_000, -(2**15), 7], pa.int16()),
+        "i": pa.array([120, -128, 7], pa.int8()),
+    }
+)
+
+WIDE = "a::BIGINT + b::BIGINT"
+QUERIES = {
+    "max": f"SELECT max({WIDE}) AS q FROM t",
+    "min": f"SELECT min({WIDE}) AS q FROM t",
+    "sum": f"SELECT sum({WIDE}) AS q FROM t",
+    "avg": f"SELECT avg({WIDE}) AS q FROM t",
+    "one-cast": "SELECT max(a::BIGINT + b) AS q FROM t",
+    "difference": "SELECT min(a::BIGINT - s::BIGINT) AS q FROM t",
+    "negated": "SELECT max(-(a::BIGINT)) AS q FROM t",
+    "smallint": "SELECT max(s::BIGINT + s::BIGINT) AS q FROM t",
+    "smallint-product": "SELECT max(s::BIGINT * s::BIGINT) AS q FROM t",
+    "tinyint": "SELECT max(i::BIGINT + i::BIGINT) AS q FROM t",
+    "smallint-as-integer": "SELECT max(s::INTEGER + s::INTEGER) AS q FROM t",
+    "group-key": f"SELECT {WIDE} AS q, count(*) AS n FROM t GROUP BY 1",
+    "case": f"SELECT max(CASE WHEN g = 1 THEN {WIDE} ELSE 0 END) AS q FROM t",
+    "coalesce": f"SELECT max(coalesce({WIDE}, 0)) AS q FROM t",
+    "filter": f"SELECT max(a) FILTER (WHERE {WIDE} > 5) AS q FROM t",
+    "window": f"SELECT a, sum({WIDE}) OVER (PARTITION BY g) AS q FROM t",
+    "cte": f"WITH c AS (SELECT {WIDE} AS x FROM t) SELECT max(x) AS q FROM c",
+    "over-a-cte": f"WITH c AS (SELECT {WIDE} AS x, a FROM t) SELECT max(x + a) AS q FROM c",
+    "over-a-max": "WITH c AS (SELECT max(a::BIGINT) AS x, max(b) AS y FROM t)"
+    " SELECT x + y AS q FROM c",
+}
+
+
+def rows(result):
+    return sorted(tuple(r.values()) for r in result.to_pylist())
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+@pytest.mark.parametrize("name", QUERIES)
+def test_widened_arithmetic_is_not_checked_narrow(name, engine):
+    duckdb = pytest.importorskip("duckdb")
+    pytest.importorskip(engine)
+    con = sv.connect()
+    con.create_table("t", T)
+    raw = duckdb.connect()
+    raw.register("t", T)
+    query = QUERIES[name]
+    report = sv.verify(query, tables={"t": T.schema})
+    assert report.verdict in ("proved", "proved_with_checks"), report
+    assert rows(report.run(con, engine)) == rows(raw.sql(query).to_arrow_table())
+
+
+def test_arithmetic_on_a_widened_column_is_64_bit():
+    """Ibis casts no operand of `x + x`: the sum was read at 32 bits, and refused."""
+    t = ibis.table(T.schema, name="t")
+    x = t.select(x=t.a.cast("int64") + t.b.cast("int64"))
+    assert sv.verify(x.select(q=x.x + x.x)).verdict == "proved"
+
+
+def test_arithmetic_on_a_narrow_column_stays_narrow():
+    r = sv.verify("SELECT max(a % b + a) AS q FROM t", tables={"t": T.schema})
+    assert r.verdict == "unproved"
+    assert "WRAP32" in str(r.errors), r.errors

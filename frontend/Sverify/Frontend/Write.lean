@@ -498,9 +498,21 @@ def inOptions (v : Expr) (acc : List Value) : Expr → Option (List Value)
   | .bin .eq v' (.lit o) => if v' == v then some (o :: acc) else none
   | _ => none
 
-/-- Write `e` over input columns of kinds `cols`; `ctx` is the kind a literal
-at the top should be written as. -/
-def writeExpr (cols : List WKind) (ctx : WKind) : Expr → Json
+/-- The operands `a` and `b` of 64-bit integer arithmetic, written as `ja` and `jb`: the
+first as a `BIGINT` where the parser would read narrower arithmetic (`Parse.argBits`).
+The model's integers have no width, so `CAST(i AS BIGINT) + CAST(j AS BIGINT)` of
+`INTEGER`s is `i + j` without a mark, and written so it would read back as 32-bit (#5543). -/
+def wideArgs (bits : List Nat) (a b : Expr) (ja jb : Json) : List Json :=
+  if max (Parse.argBits bits ja a) (Parse.argBits bits jb b) < 64 then [castTo i64Type ja, jb]
+  else [ja, jb]
+
+/-- `wideArgs` of one operand. -/
+def wideArg (bits : List Nat) (a : Expr) (ja : Json) : Json :=
+  if Parse.argBits bits ja a < 64 then castTo i64Type ja else ja
+
+/-- Write `e` over input columns of kinds `cols` and integer widths `bits`; `ctx` is the
+kind a literal at the top should be written as. -/
+def writeExpr (bits : List Nat) (cols : List WKind) (ctx : WKind) : Expr → Json
   | .lit v => writeLit ctx v
   | .field i => obj [("selection", obj [
       ("directReference", obj [("structField", obj [("field", toJson i)])]),
@@ -512,249 +524,254 @@ def writeExpr (cols : List WKind) (ctx : WKind) : Expr → Json
   | .un (.decimal p s) (.lit .null) => writeLit (.dec p s) .null
   -- `abs(a)`: `Parse.decimalCall` makes it `CASE WHEN a < 0 THEN 0 - a ELSE a END`.
   | .un (.decimal p s) (.ifThen (.bin .lt a (.lit z)) (.bin .dsub (.lit z') a') a'') =>
-    let wa := writeExpr cols (wkind cols a) a
+    let wa := writeExpr bits cols (wkind cols a) a
     if a == a' && a == a'' && z.unscaled? == some 0 && z == z' then call (fn "abs") [wa]
     else
       let zero := writeLit .int (.int 0)
       castTo (decType p s) (obj [("ifThen", obj [
         ("ifs", Json.arr #[obj [("if", call (fn "lt") [wa, zero]),
-          ("then", call (fn "subtract") [zero, writeExpr cols (wkind cols a') a'])]]),
-        ("else", writeExpr cols (wkind cols a'') a'')])])
+          ("then", call (fn "subtract") [zero, writeExpr bits cols (wkind cols a') a'])]]),
+        ("else", writeExpr bits cols (wkind cols a'') a'')])])
   -- `a / b` at scale `s`, rounded half away from zero (`Parse.decimalCall`'s
   -- `sverify_decimal_div`): a decimal `AVG` over a window.
   | .un (.dkind p s) (.bin .ddiv (.bin .dmul a (.lit (.int n))) b)
   | .un (.decimal p s) (.bin .ddiv (.bin .dmul a (.lit (.int n))) b) =>
-    callTyped (fn "sverify_decimal_div") [upscaled n (writeExpr cols (wkind cols a) a), writeExpr cols (wkind cols b) b]
+    callTyped (fn "sverify_decimal_div") [upscaled n (writeExpr bits cols (wkind cols a) a), writeExpr bits cols (wkind cols b) b]
       (decType p s)
   | .un (.dkind p s) (.bin .ddiv a b) | .un (.decimal p s) (.bin .ddiv a b) =>
-    callTyped (fn "sverify_decimal_div") [writeExpr cols (wkind cols a) a, writeExpr cols (wkind cols b) b] (decType p s)
+    callTyped (fn "sverify_decimal_div") [writeExpr bits cols (wkind cols a) a, writeExpr bits cols (wkind cols b) b] (decType p s)
   | .un (.decimal p s) (.bin .dadd (.bin .dmul x (.lit (.int n))) b) =>
-    let wa := upscaled n (writeExpr cols (wkind cols x) x)
-    callTyped (fn "add") [wa, writeExpr cols (wkind cols b) b] (decType p s)
+    let wa := upscaled n (writeExpr bits cols (wkind cols x) x)
+    callTyped (fn "add") [wa, writeExpr bits cols (wkind cols b) b] (decType p s)
   | .un (.decimal p s) (.bin .dadd a (.bin .dmul x (.lit (.int n)))) =>
-    let wb := upscaled n (writeExpr cols (wkind cols x) x)
-    callTyped (fn "add") [writeExpr cols (wkind cols a) a, wb] (decType p s)
+    let wb := upscaled n (writeExpr bits cols (wkind cols x) x)
+    callTyped (fn "add") [writeExpr bits cols (wkind cols a) a, wb] (decType p s)
   | .un (.decimal p s) (.bin .dadd a b) =>
-    callTyped (fn "add") [writeExpr cols (wkind cols a) a, writeExpr cols (wkind cols b) b] (decType p s)
+    callTyped (fn "add") [writeExpr bits cols (wkind cols a) a, writeExpr bits cols (wkind cols b) b] (decType p s)
   | .un (.decimal p s) (.bin .dsub (.bin .dmul x (.lit (.int n))) b) =>
-    let wa := upscaled n (writeExpr cols (wkind cols x) x)
-    callTyped (fn "subtract") [wa, writeExpr cols (wkind cols b) b] (decType p s)
+    let wa := upscaled n (writeExpr bits cols (wkind cols x) x)
+    callTyped (fn "subtract") [wa, writeExpr bits cols (wkind cols b) b] (decType p s)
   | .un (.decimal p s) (.bin .dsub a (.bin .dmul x (.lit (.int n)))) =>
-    let wb := upscaled n (writeExpr cols (wkind cols x) x)
-    callTyped (fn "subtract") [writeExpr cols (wkind cols a) a, wb] (decType p s)
+    let wb := upscaled n (writeExpr bits cols (wkind cols x) x)
+    callTyped (fn "subtract") [writeExpr bits cols (wkind cols a) a, wb] (decType p s)
   | .un (.decimal p s) (.bin .dsub a b) =>
-    let wb := writeExpr cols (wkind cols b) b
+    let wb := writeExpr bits cols (wkind cols b) b
     -- `negate`: `0 - b` at `b`'s own type.
     if (a == .lit (.int 0) || a == .lit (.dec s 0)) && wkind cols b == .dec p s then call (fn "negate") [wb]
-    else callTyped (fn "subtract") [writeExpr cols (wkind cols a) a, wb] (decType p s)
+    else callTyped (fn "subtract") [writeExpr bits cols (wkind cols a) a, wb] (decType p s)
   -- `CAST(a AS DECIMAL(p, s))` to a larger scale is an `upscale`; otherwise
   -- this is a product.
   | .un (.decimal p s) (.bin .dmul a (.lit (.int n))) =>
-    let wa := writeExpr cols (wkind cols a) a
+    let wa := writeExpr bits cols (wkind cols a) a
     let k := (toString n).length - 1
     if isPow10 n && (decScale? (wkind cols a)).map (· + k) == some s then castTo (decType p s) wa
     else callTyped (fn "multiply") [wa, writeLit .int (.int n)] (decType p s)
   | .un (.decimal p s) (.bin .dmul a b) =>
-    callTyped (fn "multiply") [writeExpr cols (wkind cols a) a, writeExpr cols (wkind cols b) b] (decType p s)
+    callTyped (fn "multiply") [writeExpr bits cols (wkind cols a) a, writeExpr bits cols (wkind cols b) b] (decType p s)
   -- `a % b` (D62): its operands without their `upscale`, as for `+` and `-`.
   | .un (.decimal p s) (.bin .dmod (.bin .dmul x (.lit (.int n))) b) =>
-    let wa := upscaled n (writeExpr cols (wkind cols x) x)
-    callTyped (fn "modulus") [wa, writeExpr cols (wkind cols b) b] (decType p s)
+    let wa := upscaled n (writeExpr bits cols (wkind cols x) x)
+    callTyped (fn "modulus") [wa, writeExpr bits cols (wkind cols b) b] (decType p s)
   | .un (.decimal p s) (.bin .dmod a (.bin .dmul x (.lit (.int n)))) =>
-    let wb := upscaled n (writeExpr cols (wkind cols x) x)
-    callTyped (fn "modulus") [writeExpr cols (wkind cols a) a, wb] (decType p s)
+    let wb := upscaled n (writeExpr bits cols (wkind cols x) x)
+    callTyped (fn "modulus") [writeExpr bits cols (wkind cols a) a, wb] (decType p s)
   | .un (.decimal p s) (.bin .dmod a b) =>
-    callTyped (fn "modulus") [writeExpr cols (wkind cols a) a, writeExpr cols (wkind cols b) b] (decType p s)
+    callTyped (fn "modulus") [writeExpr bits cols (wkind cols a) a, writeExpr bits cols (wkind cols b) b] (decType p s)
   -- `a % b` with `division_type` = `FLOOR` (`Expr.floorDModOf`): the call with the option.
   | .un (.decimal p s) (.ifThen (.bin .lt (.bin .dmod a b) (.lit (.int 0))) t e) =>
     -- Each operand without its `upscale`, as for `+` and `-`.
-    let da := writeExpr cols (wkind cols a) a
-    let db := writeExpr cols (wkind cols b) b
+    let da := writeExpr bits cols (wkind cols a) a
+    let db := writeExpr bits cols (wkind cols b) b
     if Expr.ifThen (.bin .lt (.bin .dmod a b) (.lit (.int 0))) t e == Expr.floorDModOf a b then
       let wa := match a with
-        | .bin .dmul a' (.lit (.int n)) => upscaled n (writeExpr cols (wkind cols a') a')
+        | .bin .dmul a' (.lit (.int n)) => upscaled n (writeExpr bits cols (wkind cols a') a')
         | _ => da
       let wb := match b with
-        | .bin .dmul b' (.lit (.int n)) => upscaled n (writeExpr cols (wkind cols b') b')
+        | .bin .dmul b' (.lit (.int n)) => upscaled n (writeExpr bits cols (wkind cols b') b')
         | _ => db
       callTypedOpt (fn "modulus") [wa, wb] (decType p s) "division_type" "FLOOR"
     else
       -- Never parsed: the `CASE` as it stands.
       castTo (decType p s) (caseChain
         (call (BinFn.anchor .lt) [call (BinFn.anchor .dmod) [da, db], writeLit .int (.int 0)])
-        (writeExpr cols (wkind cols t) t) (writeExpr cols (wkind cols e) e))
+        (writeExpr bits cols (wkind cols t) t) (writeExpr bits cols (wkind cols e) e))
   | .un (.decimal p s) (.un (.dround _) a) | .un (.decimal p s) (.un (.ftod _) a) =>
-    castTo (decType p s) (writeExpr cols (wkind cols a) a)
-  | .un (.decimal p s) a => castTo (decType p s) (writeExpr cols (wkind cols a) a)
+    castTo (decType p s) (writeExpr bits cols (wkind cols a) a)
+  | .un (.decimal p s) a => castTo (decType p s) (writeExpr bits cols (wkind cols a) a)
   | .un (.narrow n) (.un (.dtrunc _) a) =>
     let ty := Parse.intTagFor n
-    castTo (obj [(ty, obj [("nullability", "NULLABILITY_NULLABLE")])]) (writeExpr cols (wkind cols a) a)
-  | .un (.dtrunc _) a => castTo i64Type (writeExpr cols (wkind cols a) a)
-  | .un (.dtof _) a => castTo fp64Type (writeExpr cols (wkind cols a) a)
+    castTo (obj [(ty, obj [("nullability", "NULLABILITY_NULLABLE")])]) (writeExpr bits cols (wkind cols a) a)
+  | .un (.dtrunc _) a => castTo i64Type (writeExpr bits cols (wkind cols a) a)
+  | .un (.dtof _) a => castTo fp64Type (writeExpr bits cols (wkind cols a) a)
   -- A decimal comparison: both sides tagged with the common scale
   -- (`Parse.decimalCall`), one of them maybe upscaled.
   | .bin .lt (.un (.dkind _ _) (.bin .dmul a (.lit (.int n)))) (.un (.dkind _ _) b) =>
-    decimalCompare 8 n true (writeExpr cols (wkind cols a) a) (writeExpr cols (wkind cols b) b)
+    decimalCompare 8 n true (writeExpr bits cols (wkind cols a) a) (writeExpr bits cols (wkind cols b) b)
   | .bin .eq (.un (.dkind _ _) (.bin .dmul a (.lit (.int n)))) (.un (.dkind _ _) b) =>
-    decimalCompare 7 n true (writeExpr cols (wkind cols a) a) (writeExpr cols (wkind cols b) b)
+    decimalCompare 7 n true (writeExpr bits cols (wkind cols a) a) (writeExpr bits cols (wkind cols b) b)
   | .bin .lt (.un (.dkind _ _) a) (.un (.dkind _ _) (.bin .dmul b (.lit (.int n)))) =>
-    decimalCompare 8 n false (writeExpr cols (wkind cols a) a) (writeExpr cols (wkind cols b) b)
+    decimalCompare 8 n false (writeExpr bits cols (wkind cols a) a) (writeExpr bits cols (wkind cols b) b)
   | .bin .eq (.un (.dkind _ _) a) (.un (.dkind _ _) (.bin .dmul b (.lit (.int n)))) =>
-    decimalCompare 7 n false (writeExpr cols (wkind cols a) a) (writeExpr cols (wkind cols b) b)
+    decimalCompare 7 n false (writeExpr bits cols (wkind cols a) a) (writeExpr bits cols (wkind cols b) b)
   | .bin .lt (.un (.dkind _ _) a) (.un (.dkind _ _) b) =>
-    call (fn "lt") [writeExpr cols (wkind cols a) a, writeExpr cols (wkind cols b) b]
+    call (fn "lt") [writeExpr bits cols (wkind cols a) a, writeExpr bits cols (wkind cols b) b]
   | .bin .eq (.un (.dkind _ _) a) (.un (.dkind _ _) b) =>
-    call (fn "equal") [writeExpr cols (wkind cols a) a, writeExpr cols (wkind cols b) b]
+    call (fn "equal") [writeExpr bits cols (wkind cols a) a, writeExpr bits cols (wkind cols b) b]
   -- One side tagged: the other is a decimal at the common scale already.
   | .bin .lt (.un (.dkind _ _) (.bin .dmul a (.lit (.int n)))) b =>
-    decimalCompare 8 n true (writeExpr cols (wkind cols a) a) (writeExpr cols (wkind cols b) b)
+    decimalCompare 8 n true (writeExpr bits cols (wkind cols a) a) (writeExpr bits cols (wkind cols b) b)
   | .bin .eq (.un (.dkind _ _) (.bin .dmul a (.lit (.int n)))) b =>
-    decimalCompare 7 n true (writeExpr cols (wkind cols a) a) (writeExpr cols (wkind cols b) b)
+    decimalCompare 7 n true (writeExpr bits cols (wkind cols a) a) (writeExpr bits cols (wkind cols b) b)
   | .bin .lt a (.un (.dkind _ _) (.bin .dmul b (.lit (.int n)))) =>
-    decimalCompare 8 n false (writeExpr cols (wkind cols a) a) (writeExpr cols (wkind cols b) b)
+    decimalCompare 8 n false (writeExpr bits cols (wkind cols a) a) (writeExpr bits cols (wkind cols b) b)
   | .bin .eq a (.un (.dkind _ _) (.bin .dmul b (.lit (.int n)))) =>
-    decimalCompare 7 n false (writeExpr cols (wkind cols a) a) (writeExpr cols (wkind cols b) b)
+    decimalCompare 7 n false (writeExpr bits cols (wkind cols a) a) (writeExpr bits cols (wkind cols b) b)
   | .bin .lt (.un (.dkind _ _) a) b | .bin .lt a (.un (.dkind _ _) b) =>
-    call (fn "lt") [writeExpr cols (wkind cols a) a, writeExpr cols (wkind cols b) b]
+    call (fn "lt") [writeExpr bits cols (wkind cols a) a, writeExpr bits cols (wkind cols b) b]
   | .bin .eq (.un (.dkind _ _) a) b | .bin .eq a (.un (.dkind _ _) b) =>
-    call (fn "equal") [writeExpr cols (wkind cols a) a, writeExpr cols (wkind cols b) b]
-  | .un .itof a => obj [("cast", obj [("type", fp64Type), ("input", writeExpr cols .int a)])]
+    call (fn "equal") [writeExpr bits cols (wkind cols a) a, writeExpr bits cols (wkind cols b) b]
+  | .un .itof a => obj [("cast", obj [("type", fp64Type), ("input", writeExpr bits cols .int a)])]
   | .un .toDate a => obj [("cast", obj [("type", obj [("date", obj [("nullability", "NULLABILITY_NULLABLE")])]),
-      ("input", writeExpr cols .time a)])]
-  | .un .fneg a => call (fn "negate") [writeExpr cols .float a]
-  | .un .ftoi a => obj [("cast", obj [("type", i64Type), ("input", writeExpr cols .float a),
+      ("input", writeExpr bits cols .time a)])]
+  | .un .fneg a => call (fn "negate") [writeExpr bits cols .float a]
+  | .un .ftoi a => obj [("cast", obj [("type", i64Type), ("input", writeExpr bits cols .float a),
       ("failureBehavior", "FAILURE_BEHAVIOR_THROW_EXCEPTION")])]
   | .un (.narrow n) a =>
     let ty := Parse.intTagFor n
     obj [("cast", obj [("type", obj [(ty, obj [("nullability", "NULLABILITY_NULLABLE")])]),
-      ("input", writeExpr cols .int a), ("failureBehavior", "FAILURE_BEHAVIOR_THROW_EXCEPTION")])]
+      ("input", writeExpr bits cols .int a), ("failureBehavior", "FAILURE_BEHAVIOR_THROW_EXCEPTION")])]
   -- `TRY_CAST` (#58).
-  | .un .ftoiOrNull a => obj [("cast", obj [("type", i64Type), ("input", writeExpr cols .float a),
+  | .un .ftoiOrNull a => obj [("cast", obj [("type", i64Type), ("input", writeExpr bits cols .float a),
       ("failureBehavior", "FAILURE_BEHAVIOR_RETURN_NULL")])]
   | .un (.narrowOrNull n) a =>
     let ty := Parse.intTagFor n
     obj [("cast", obj [("type", obj [(ty, obj [("nullability", "NULLABILITY_NULLABLE")])]),
-      ("input", writeExpr cols .int a), ("failureBehavior", "FAILURE_BEHAVIOR_RETURN_NULL")])]
+      ("input", writeExpr bits cols .int a), ("failureBehavior", "FAILURE_BEHAVIOR_RETURN_NULL")])]
   -- Arithmetic at `n` bits: its integer literals are written at that width,
   -- which is what makes the engine compute at it, and the result is cast to
   -- it, which raises where it does not fit (#202). The parser reads the cast
   -- back as the same `wrap`.
   | .un (.wrap n) (.bin f x y) => checkedNarrow n
-    (call (BinFn.anchor f) [narrowLit n x (writeExpr cols .int x), narrowLit n y (writeExpr cols .int y)])
-  | .un (.wrap n) (.un .neg x) => checkedNarrow n (call (fn "negate") [narrowLit n x (writeExpr cols .int x)])
-  | .un (.wrap _) a => writeExpr cols ctx a
+    (call (BinFn.anchor f) [narrowLit n x (writeExpr bits cols .int x), narrowLit n y (writeExpr bits cols .int y)])
+  | .un (.wrap n) (.un .neg x) => checkedNarrow n (call (fn "negate") [narrowLit n x (writeExpr bits cols .int x)])
+  | .un (.wrap _) a => writeExpr bits cols ctx a
   -- `overflow` = `SILENT` or `SATURATE` (#241): the arithmetic at the width,
   -- with the option; the parser reads it back as the same `fit`.
   | .un (.fit m w) (.bin .dsub (.lit (.int 0)) x) =>
-    callOpt (fn "negate") [fitArg w x (writeExpr cols .int x)] "overflow" m.name
+    let jx := fitArg w x (writeExpr bits cols .int x)
+    callOpt (fn "negate") [if w.bits < 64 then jx else wideArg bits x jx] "overflow" m.name
   | .un (.fit m w) (.bin f x y) =>
-    callOpt (BinFn.anchor f) [fitArg w x (writeExpr cols .int x), fitArg w y (writeExpr cols .int y)]
+    let jx := fitArg w x (writeExpr bits cols .int x)
+    let jy := fitArg w y (writeExpr bits cols .int y)
+    callOpt (BinFn.anchor f) (if w.bits < 64 then [jx, jy] else wideArgs bits x y jx jy)
       "overflow" m.name
-  | .un .widen a => obj [("cast", obj [("type", fp64Type), ("input", writeExpr cols .float a)])]
+  | .un .widen a => obj [("cast", obj [("type", fp64Type), ("input", writeExpr bits cols .float a)])]
   | .un (.atUtc inst) a =>
     obj [("cast", obj [("type", kindType (if inst then .timeTz else .time)),
-      ("input", writeExpr cols (if inst then .time else .instant) a),
+      ("input", writeExpr bits cols (if inst then .time else .instant) a),
       ("failureBehavior", "FAILURE_BEHAVIOR_THROW_EXCEPTION")])]
   | .un .dtext a | .un .dtextFull a =>
     castTo (obj [("string", obj [("nullability", "NULLABILITY_NULLABLE")])])
-      (writeExpr cols (wkind cols a) a)
+      (writeExpr bits cols (wkind cols a) a)
   -- The decimal at one more digit of precision (D72); the argument as it is otherwise.
   | .un .dwiden a => match (wkind cols a).toKind with
-    | .dec p s => castTo (decType (p + 1) s) (writeExpr cols (wkind cols a) a)
-    | _ => writeExpr cols (wkind cols a) a
+    | .dec p s => castTo (decType (p + 1) s) (writeExpr bits cols (wkind cols a) a)
+    | _ => writeExpr bits cols (wkind cols a) a
   | .un .itos a => obj [("cast", obj [("type", obj [("string", obj [("nullability", "NULLABILITY_NULLABLE")])]),
-      ("input", writeExpr cols .int a), ("failureBehavior", "FAILURE_BEHAVIOR_THROW_EXCEPTION")])]
+      ("input", writeExpr bits cols .int a), ("failureBehavior", "FAILURE_BEHAVIOR_THROW_EXCEPTION")])]
   | .un (.froundTo d) a =>
-    call (fn "round") [writeExpr cols .float a, obj [("literal", obj [("i64", toJson (toString d))])]]
+    call (fn "round") [writeExpr bits cols .float a, obj [("literal", obj [("i64", toJson (toString d))])]]
   | .un (.approx k) a =>
-    call (fn "sverify_approx") [writeExpr cols .float a, obj [("literal", obj [("i64", toJson (toString k))])]]
-  | .un .ffloor a => call (fn "floor") [writeExpr cols .float a]
-  | .un .fceil a => call (fn "ceil") [writeExpr cols .float a]
-  | .un .fround a => call (fn "round") [writeExpr cols .float a]
-  | .un .froundEven a => callOpt (fn "round") [writeExpr cols .float a] "rounding" "TIE_TO_EVEN"
-  | .un (.fmath f) a => call (UnFn.anchor (.fmath f)) [writeExpr cols .float a]
-  | .un .neg a => call (fn "negate") [writeExpr cols ctx a]
+    call (fn "sverify_approx") [writeExpr bits cols .float a, obj [("literal", obj [("i64", toJson (toString k))])]]
+  | .un .ffloor a => call (fn "floor") [writeExpr bits cols .float a]
+  | .un .fceil a => call (fn "ceil") [writeExpr bits cols .float a]
+  | .un .fround a => call (fn "round") [writeExpr bits cols .float a]
+  | .un .froundEven a => callOpt (fn "round") [writeExpr bits cols .float a] "rounding" "TIE_TO_EVEN"
+  | .un (.fmath f) a => call (UnFn.anchor (.fmath f)) [writeExpr bits cols .float a]
+  | .un .neg a => call (fn "negate") [wideArg bits a (writeExpr bits cols ctx a)]
   | .un (.regexMatch p) a =>
-    call (fn "array_length") [call (fn "regexp_match") [writeExpr cols .str a, obj [("literal", writeValue (.str p))]]]
+    call (fn "array_length") [call (fn "regexp_match") [writeExpr bits cols .str a, obj [("literal", writeValue (.str p))]]]
   | .un (.datePart p) a =>
     let k := if wkind cols a == .tod then .tod else .time
-    call (fn "date_part") [obj [("literal", writeValue (.str p.name))], writeExpr cols k a]
+    call (fn "date_part") [obj [("literal", writeValue (.str p.name))], writeExpr bits cols k a]
   -- A time of day plus a constant (`temporalArith`): the time plus an interval,
   -- which wraps around midnight.
   -- A constant's time of day is the same, so it is written as a TIME.
   | .un .timeOfDay (.bin .add a (.lit (.int c))) =>
     if let .lit (.tod x) := a then
       call (BinFn.anchor .add) [writeLit .tod (.tod (x % Time.usPerDay)), writeInterval c]
-    else if wkind cols a == .tod then call (BinFn.anchor .add) [writeExpr cols .tod a, writeInterval c]
+    else if wkind cols a == .tod then call (BinFn.anchor .add) [writeExpr bits cols .tod a, writeInterval c]
     else obj [("cast", obj [("type", obj [("precisionTime", obj [("precision", toJson 6),
       ("nullability", "NULLABILITY_NULLABLE")])]),
-      ("input", writeExpr cols .time (.bin .add a (.lit (.int c))))])]
+      ("input", writeExpr bits cols .time (.bin .add a (.lit (.int c))))])]
   | .un .timeOfDay a => obj [("cast", obj [("type", obj [("precisionTime", obj [("precision", toJson 6),
-      ("nullability", "NULLABILITY_NULLABLE")])]), ("input", writeExpr cols .time a)])]
+      ("nullability", "NULLABILITY_NULLABLE")])]), ("input", writeExpr bits cols .time a)])]
   | .un .asTime a => obj [("cast", obj [("type", obj [("precisionTimestamp", obj [("precision", toJson 6),
-      ("nullability", "NULLABILITY_NULLABLE")])]), ("input", writeExpr cols .int a)])]
+      ("nullability", "NULLABILITY_NULLABLE")])]), ("input", writeExpr bits cols .int a)])]
   | .un .dateTime a => obj [("cast", obj [("type", obj [("precisionTimestamp", obj [("precision", toJson 6),
-      ("nullability", "NULLABILITY_NULLABLE")])]), ("input", writeExpr cols .date a)])]
-  | .un .epochUs a => obj [("cast", obj [("type", i64Type), ("input", writeExpr cols .time a)])]
-  | .un (.strftime fmt) a => call (fn "strftime") [writeExpr cols .time a, obj [("literal", writeValue (.str fmt))]]
-  | .un (.bucket k o) a => call (fn "date_bin") [writeInterval k, writeExpr cols .time a, writeLit .time (.int o)]
+      ("nullability", "NULLABILITY_NULLABLE")])]), ("input", writeExpr bits cols .date a)])]
+  | .un .epochUs a => obj [("cast", obj [("type", i64Type), ("input", writeExpr bits cols .time a)])]
+  | .un (.strftime fmt) a => call (fn "strftime") [writeExpr bits cols .time a, obj [("literal", writeValue (.str fmt))]]
+  | .un (.bucket k o) a => call (fn "date_bin") [writeInterval k, writeExpr bits cols .time a, writeLit .time (.int o)]
   | .un (.dateTrunc u) a =>
     let k := if wkind cols a == .tod then .tod else .time
-    call (fn "date_trunc") [obj [("literal", writeValue (.str u.name))], writeExpr cols k a]
-  | .un (.dayPart p) a => call (fn "date_part") [obj [("literal", writeValue (.str p.name))], writeExpr cols .date a]
-  | .un (.dayTrunc u) a => call (fn "date_trunc") [obj [("literal", writeValue (.str u.name))], writeExpr cols .date a]
-  | .un (.addMonths m t) a => call (fn "add") [writeExpr cols (if t then .time else .date) a, writeMonths m]
+    call (fn "date_trunc") [obj [("literal", writeValue (.str u.name))], writeExpr bits cols k a]
+  | .un (.dayPart p) a => call (fn "date_part") [obj [("literal", writeValue (.str p.name))], writeExpr bits cols .date a]
+  | .un (.dayTrunc u) a => call (fn "date_trunc") [obj [("literal", writeValue (.str u.name))], writeExpr bits cols .date a]
+  | .un (.addMonths m t) a => call (fn "add") [writeExpr bits cols (if t then .time else .date) a, writeMonths m]
   -- The argument's kind from the function, for a bare `NULL` (#96).
-  | .un .not a => call (UnFn.anchor .not) [writeExpr cols .bool a]
-  | .un .upper a => call (UnFn.anchor .upper) [writeExpr cols .str a]
-  | .un .lower a => call (UnFn.anchor .lower) [writeExpr cols .str a]
-  | .un .length a => call (UnFn.anchor .length) [writeExpr cols .str a]
-  | .un (.raise msg) a => call (fn "sverify_raise") [writeExpr cols (wkind cols a) a, writeLit .str (.str msg)]
-  | .un (.replace p r) a => call (fn "replace") [writeExpr cols .str a, writeLit .str (.str p), writeLit .str (.str r)]
+  | .un .not a => call (UnFn.anchor .not) [writeExpr bits cols .bool a]
+  | .un .upper a => call (UnFn.anchor .upper) [writeExpr bits cols .str a]
+  | .un .lower a => call (UnFn.anchor .lower) [writeExpr bits cols .str a]
+  | .un .length a => call (UnFn.anchor .length) [writeExpr bits cols .str a]
+  | .un (.raise msg) a => call (fn "sverify_raise") [writeExpr bits cols (wkind cols a) a, writeLit .str (.str msg)]
+  | .un (.replace p r) a => call (fn "replace") [writeExpr bits cols .str a, writeLit .str (.str p), writeLit .str (.str r)]
   | .un (.regexExtract p g) a =>
-    call (fn "regexp_extract") [writeExpr cols .str a, writeLit .str (.str p), writeLit .int (.int g)]
+    call (fn "regexp_extract") [writeExpr bits cols .str a, writeLit .str (.str p), writeLit .int (.int g)]
   -- DuckDB's and DataFusion's flags argument: `'g'` replaces every match.
   | .un (.regexReplace p r g) a =>
-    call (fn "regexp_replace") ([writeExpr cols .str a, writeLit .str (.str p), writeLit .str (.str r)] ++
+    call (fn "regexp_replace") ([writeExpr bits cols .str a, writeLit .str (.str p), writeLit .str (.str r)] ++
       if g then [writeLit .str (.str "g")] else [])
-  | .un .md5 a => call (fn "md5") [writeExpr cols .str a]
-  | .un .sha256 a => call (fn "sha256") [writeExpr cols .str a]
+  | .un .md5 a => call (fn "md5") [writeExpr bits cols .str a]
+  | .un .sha256 a => call (fn "sha256") [writeExpr bits cols .str a]
   -- A reference into the value of `a` (#94).
   | .un (.structField i) a => reference (obj [("structField", obj [("field", toJson i)])])
-      (writeExpr cols (wkind cols a) a)
+      (writeExpr bits cols (wkind cols a) a)
   | .un (.listElement off) a => reference (obj [("listElement", obj [("offset", toJson off)])])
-      (writeExpr cols (wkind cols a) a)
-  | .un f a => call (UnFn.anchor f) [writeExpr cols (wkind cols a) a]
+      (writeExpr bits cols (wkind cols a) a)
+  | .un f a => call (UnFn.anchor f) [writeExpr bits cols (wkind cols a) a]
   | .bin f a b =>
     let ka := if isConst a then wkind cols b else wkind cols a
     let kb := if isConst b then wkind cols a else wkind cols b
     match f with
     | .fadd | .fsub | .fmul | .fdiv | .fmod | .fpow | .fatan2 | .flogb =>
-      call (BinFn.anchor f) [writeExpr cols .float a, writeExpr cols .float b]
+      call (BinFn.anchor f) [writeExpr bits cols .float a, writeExpr bits cols .float b]
     -- IEEE division (D39): `divide` with `on_division_by_zero` = `IEEE`.
     | .fdivIeee =>
-      callOpt (BinFn.anchor .fdiv) [writeExpr cols .float a, writeExpr cols .float b]
+      callOpt (BinFn.anchor .fdiv) [writeExpr bits cols .float a, writeExpr bits cols .float b]
         "on_division_by_zero" "IEEE"
     | .add | .sub =>
       -- `timestamp ± constant`: the constant is an interval in microseconds.
       let (ka, kb) := sumKinds (f matches .sub) cols ctx a b
-      call (BinFn.anchor f) [writeExpr cols ka a, writeExpr cols kb b]
+      call (BinFn.anchor f) (wideArgs bits a b (writeExpr bits cols ka a) (writeExpr bits cols kb b))
+    | .mul | .idiv =>
+      call (BinFn.anchor f) (wideArgs bits a b (writeExpr bits cols ka a) (writeExpr bits cols kb b))
     -- Days added to a date: an interval of days, or a count of them.
     | .dateAdd => match b with
-      | .lit (.int k) => call (fn "add") [writeExpr cols .date a, writeInterval (k * Time.usPerDay)]
-      | _ => call (fn "add") [writeExpr cols .date a, call (fn "multiply") [writeExpr cols .int b, writeInterval Time.usPerDay]]
-    | .dateDiff => call (fn "date_diff") [writeExpr cols .date a, writeExpr cols .date b]
+      | .lit (.int k) => call (fn "add") [writeExpr bits cols .date a, writeInterval (k * Time.usPerDay)]
+      | _ => call (fn "add") [writeExpr bits cols .date a, call (fn "multiply") [writeExpr bits cols .int b, writeInterval Time.usPerDay]]
+    | .dateDiff => call (fn "date_diff") [writeExpr bits cols .date a, writeExpr bits cols .date b]
     -- `WRAP_FROM_END` is what a plan without the option means.
     | .substr n wrap =>
-      let args := [writeExpr cols .str a, writeExpr cols .int b] ++
+      let args := [writeExpr bits cols .str a, writeExpr bits cols .int b] ++
         (n.map fun n => obj [("literal", writeValue (.int n))]).toList
       if wrap then call (fn "substring") args else callOpt (fn "substring") args "negative_start" "LEFT_OF_BEGINNING"
-    | .strRepeat => call (fn "repeat") [writeExpr cols .str a, writeExpr cols .int b]
+    | .strRepeat => call (fn "repeat") [writeExpr bits cols .str a, writeExpr bits cols .int b]
     | .lt => match ka, kb with
-      | .list _, _ | _, .list _ => call (fn "list_lt") [writeExpr cols ka a, writeExpr cols kb b]
-      | _, _ => call (BinFn.anchor f) [writeExpr cols ka a, writeExpr cols kb b]
+      | .list _, _ | _, .list _ => call (fn "list_lt") [writeExpr bits cols ka a, writeExpr bits cols kb b]
+      | _, _ => call (BinFn.anchor f) [writeExpr bits cols ka a, writeExpr bits cols kb b]
     | .concat | .strpos | .startsWith | .endsWith | .like | .trim _ _ | .ilike | .levenshtein =>
-      call (BinFn.anchor f) [writeExpr cols .str a, writeExpr cols .str b]
+      call (BinFn.anchor f) [writeExpr bits cols .str a, writeExpr bits cols .str b]
     -- DuckDB's list functions (#812): a constant list or element takes its
     -- kind from the other operand.
     | .listFn .prepend | .listFn .concat =>
@@ -765,7 +782,7 @@ def writeExpr (cols : List WKind) (ctx : WKind) : Expr → Json
         | .listFn .prepend, .list k => if isConst a then k else wkind cols a
         | .listFn .prepend, _ => wkind cols a
         | _, _ => kl
-      call (BinFn.anchor f) [writeExpr cols ke a, writeExpr cols kl b]
+      call (BinFn.anchor f) [writeExpr bits cols ke a, writeExpr bits cols kl b]
     | .listFn .contains | .listFn .position =>
       let kl := match wkind cols a with
         | .list .other => .list (wkind cols b)
@@ -773,12 +790,12 @@ def writeExpr (cols : List WKind) (ctx : WKind) : Expr → Json
       let ke := match kl with
         | .list k => if isConst b then k else wkind cols b
         | _ => wkind cols b
-      call (BinFn.anchor f) [writeExpr cols kl a, writeExpr cols ke b]
+      call (BinFn.anchor f) [writeExpr bits cols kl a, writeExpr bits cols ke b]
     -- Lists are written as the conditional they equal (`Expr.eval_greatest`):
     -- the engines order lists otherwise than `lt` (`listLt3`'s undecided).
     | .greatest | .least => match ka, kb with
       | .list _, _ | _, .list _ =>
-        let (ja, jb) := (writeExpr cols ka a, writeExpr cols kb b)
+        let (ja, jb) := (writeExpr bits cols ka a, writeExpr bits cols kb b)
         let better := if f matches .greatest then call (fn "list_lt") [ja, jb] else call (fn "list_lt") [jb, ja]
         caseChain (call (UnFn.anchor .isNull) [ja]) jb
           (caseChain (call (UnFn.anchor .isNull) [jb]) ja (caseChain better jb ja))
@@ -786,7 +803,7 @@ def writeExpr (cols : List WKind) (ctx : WKind) : Expr → Json
       -- integer to the model, but not to the engines (#381).
       | _, _ =>
         let (ka, kb) := if isConst a && isConst b then (ctx, ctx) else (ka, kb)
-        call (BinFn.anchor f) [writeExpr cols ka a, writeExpr cols kb b]
+        call (BinFn.anchor f) [writeExpr bits cols ka a, writeExpr bits cols kb b]
     -- `v IN (o₁, …)` as one `or` of its equalities, which `Parse` reads back
     -- as the same chain: flat, where the chain of `OR`s nests a level per
     -- option (#3370), and `v` written once, where each level would ask the
@@ -794,50 +811,51 @@ def writeExpr (cols : List WKind) (ctx : WKind) : Expr → Json
     -- chain's own level writes. A `singularOrList` would need its options'
     -- nullability to match `v`'s, which the writer does not know.
     | .or =>
-      let dflt := fun (_ : Unit) => call (BinFn.anchor f) [writeExpr cols ka a, writeExpr cols kb b]
+      let dflt := fun (_ : Unit) => call (BinFn.anchor f) [writeExpr bits cols ka a, writeExpr bits cols kb b]
       match b with
       | .bin .eq v (.lit o) =>
         let chain := if isConst v || v matches .un (.dkind _ _) _ then none else inOptions v [o] a
         match chain with
         | some os =>
           let k := wkind cols v
-          let wv := writeExpr cols k v
+          let wv := writeExpr bits cols k v
           call (BinFn.anchor .or) (os.map fun o => call (BinFn.anchor .eq) [wv, writeLit k o])
         | none => dflt ()
       | _ => dflt ()
-    | _ => call (BinFn.anchor f) [writeExpr cols ka a, writeExpr cols kb b]
+    | _ => call (BinFn.anchor f) [writeExpr bits cols ka a, writeExpr bits cols kb b]
   -- A double's negation and `ABS` (`Expr.absOf`), as the parser reads `negate`
   -- and `abs` of a double (`Parse.mkFloatCall`): written as those calls, so
   -- that they read back as they were.
   | .ifThen (.bin .eq a (.lit (.float k))) t (.un .fneg e) =>
-    if k == FloatCode.nan && t == a && e == a then call (fn "negate") [writeExpr cols .float a]
+    if k == FloatCode.nan && t == a && e == a then call (fn "negate") [writeExpr bits cols .float a]
     else obj [("ifThen", obj [
-      ("ifs", Json.arr #[obj [("if", writeExpr cols .bool (.bin .eq a (.lit (.float k)))),
-        ("then", writeExpr cols ctx t)]]),
-      ("else", writeExpr cols ctx (.un .fneg e))])]
+      ("ifs", Json.arr #[obj [("if", writeExpr bits cols .bool (.bin .eq a (.lit (.float k)))),
+        ("then", writeExpr bits cols ctx t)]]),
+      ("else", writeExpr bits cols ctx (.un .fneg e))])]
   | .ifThen (.bin .lt a (.lit (.float 0))) (.un .fneg t) e =>
     -- `Expr.absOf`, and the `|x|` of a bound (`Partition.fabsExpr`), which differs on `-0.0` only.
     if t == a && (e == a || e == .ifThen (.bin .eq a (.lit (.float 0))) (.lit (.float 0)) a) &&
-        wkind cols a == .float then call (fn "abs") [writeExpr cols .float a]
+        wkind cols a == .float then call (fn "abs") [writeExpr bits cols .float a]
     else obj [("ifThen", obj [
-      ("ifs", Json.arr #[obj [("if", writeExpr cols .bool (.bin .lt a (.lit (.float 0)))),
-        ("then", writeExpr cols ctx (.un .fneg t))]]),
-      ("else", writeExpr cols ctx e)])]
+      ("ifs", Json.arr #[obj [("if", writeExpr bits cols .bool (.bin .lt a (.lit (.float 0)))),
+        ("then", writeExpr bits cols ctx (.un .fneg t))]]),
+      ("else", writeExpr bits cols ctx e)])]
   -- Integer `//` and `%` with `division_type` = `FLOOR`, as the parser reads
   -- them (`Expr.floorDivOf`, `Expr.floorModOf`): written back as the calls
   -- with the option the plan stated. Polars runs them as its own `//` and
   -- `%`; the SQL writer computes them in truncating operations.
   | .ifThen c t e =>
-    let dflt := caseChain (writeExpr cols .bool c) (writeExpr cols ctx t) (writeExpr cols ctx e)
+    let dflt := caseChain (writeExpr bits cols .bool c) (writeExpr bits cols ctx t) (writeExpr bits cols ctx e)
     match c, t with
     | .bin .lt a (.lit (.int 0)), .ifThen (.bin .lt (.lit (.int 0)) b) _ _ =>
       let ka := if isConst a then wkind cols b else wkind cols a
       let kb := if isConst b then wkind cols a else wkind cols b
-      let args := [writeExpr cols ka a, writeExpr cols kb b]
+      let ja := writeExpr bits cols ka a
+      let jb := writeExpr bits cols kb b
       if Expr.ifThen c t e == Expr.floorDivOf a b then
-        callOpt (BinFn.anchor .idiv) args "division_type" "FLOOR"
+        callOpt (BinFn.anchor .idiv) (wideArgs bits a b ja jb) "division_type" "FLOOR"
       else if Expr.ifThen c t e == Expr.floorModOf a b then
-        callOpt (BinFn.anchor .imod) args "division_type" "FLOOR"
+        callOpt (BinFn.anchor .imod) [ja, jb] "division_type" "FLOOR"
       else dflt
     | _, _ => dflt
   | .hof f l b =>
@@ -846,8 +864,8 @@ def writeExpr (cols : List WKind) (ctx : WKind) : Expr → Json
     let lam := obj [("lambda", obj [
       ("parameters", obj [("types", Json.arr #[kindType elem.toKind]),
         ("nullability", "NULLABILITY_REQUIRED")]),
-      ("body", closeRefs 0 (writeExpr (elem :: cols) (wkind (elem :: cols) b) b))])]
-    call (HoFn.anchor f) [writeExpr cols kl l, lam]
+      ("body", closeRefs 0 (writeExpr (64 :: bits) (elem :: cols) (wkind (elem :: cols) b) b))])]
+    call (HoFn.anchor f) [writeExpr bits cols kl l, lam]
 
 /-- `baseSchema` of each table: the parsed one, or a placeholder of `i64`
 columns for tables the parser never saw. -/
@@ -1004,7 +1022,7 @@ def writeSortKey (cols : List WKind) (k : SortKey) : Json :=
     | false, false => "SORT_DIRECTION_ASC_NULLS_LAST"
     | true, true => "SORT_DIRECTION_DESC_NULLS_FIRST"
     | true, false => "SORT_DIRECTION_DESC_NULLS_LAST"
-  obj [("expr", writeExpr cols .other (.field k.col)), ("direction", dir)]
+  obj [("expr", writeExpr [] cols .other (.field k.col)), ("direction", dir)]
 
 def writeBound : FrameBound → Json
   | .unboundedPreceding | .unboundedFollowing => obj [("unbounded", obj [])]
@@ -1014,12 +1032,12 @@ def writeBound : FrameBound → Json
 
 /-- A measure's argument. A decimal `SUM`'s is marked by `UnFn.decimal` at
 its own type (`Parse.parseMeasure`), which the parser adds again (#27). -/
-def measureArg (cols : List WKind) (m : Measure) : Json :=
+def measureArg (bits : List Nat) (cols : List WKind) (m : Measure) : Json :=
   match m.fn, m.arg with
   | .sum, .un (.decimal p s) x =>
-    if wkind cols x == .dec p s then writeExpr cols (wkind cols x) x
-    else writeExpr cols (wkind cols m.arg) m.arg
-  | _, _ => writeExpr cols (wkind cols m.arg) m.arg
+    if wkind cols x == .dec p s then writeExpr bits cols (wkind cols x) x
+    else writeExpr bits cols (wkind cols m.arg) m.arg
+  | _, _ => writeExpr bits cols (wkind cols m.arg) m.arg
 
 /-- Is `c` `NOT arg IS NULL`, or an `AND` of such conditions: the `nulls` shim
 applied to a measure that already skips NULLs ANDs a second one on (#4441 W30). -/
@@ -1051,9 +1069,9 @@ def _root_.Substrait.Rel.windowFiltersWritable : Rel → Bool
   | .window r _ _ fns => r.windowFiltersWritable &&
     fns.all fun | .agg m _ _ => (windowSkip? m).isSome | _ => true
 
-/-- A window function over input columns of kinds `cols`. -/
-def writeWindow (cols : List WKind) (part : List Nat) (sort : List SortKey) (f : WinFn) : Json :=
-  let col (i : Nat) := writeExpr cols .other (.field i)
+/-- A window function over input columns of kinds `cols` and widths `bits`. -/
+def writeWindow (bits : List Nat) (cols : List WKind) (part : List Nat) (sort : List SortKey) (f : WinFn) : Json :=
+  let col (i : Nat) := writeExpr [] cols .other (.field i)
   let (anchor, args, fr) : Nat × List Json × Frame := match f with
     | .rowNumber => (fn "row_number", [], .all)
     | .lag c k d | .lead c k d =>
@@ -1065,7 +1083,7 @@ def writeWindow (cols : List WKind) (part : List Nat) (sort : List SortKey) (f :
     | .percentRank _ => (fn "percent_rank", [], .all)
     | .cumeDist _ => (fn "cume_dist", [], .all)
     | .ntile k => (fn "ntile", [writeLit .int (.int k)], .all)
-    | .agg m _ fr => (Write.AggFn.anchor m.fn, measureArg cols m ::
+    | .agg m _ fr => (Write.AggFn.anchor m.fn, measureArg bits cols m ::
         -- `STRING_AGG`'s separator is its second argument (#1915).
         (match m.fn with | .concat sep => [writeLit .str (.str sep)] | _ => []), fr)
     | .firstValue c _ fr => (fn "first_value", [col c], fr)
@@ -1095,16 +1113,17 @@ def writeWindow (cols : List WKind) (part : List Nat) (sort : List SortKey) (f :
           (if opts.isEmpty then [] else [("options", Json.arr opts.toArray)])
       | _ => [])))]
 
-/-- An `AggregateRel` measure over input columns of kinds `cols`. -/
-def writeMeasure (cols : List WKind) (m : Measure) : Json :=
-  let arg := measureArg cols m
+/-- An `AggregateRel` measure over input columns of kinds `cols` and widths
+`bits`. -/
+def writeMeasure (bits : List Nat) (cols : List WKind) (m : Measure) : Json :=
+  let arg := measureArg bits cols m
   let measure := obj [
     ("functionReference", toJson (AggFn.anchor m.fn)),
     ("invocation", if m.distinct then "AGGREGATION_INVOCATION_DISTINCT" else "AGGREGATION_INVOCATION_ALL"),
     -- A two-argument aggregate's `pair x y` is its two arguments (#54).
     ("arguments", match m.arg with
-      | .bin .pair x y => Json.arr #[obj [("value", writeExpr cols .float x)],
-          obj [("value", writeExpr cols .float y)]]
+      | .bin .pair x y => Json.arr #[obj [("value", writeExpr bits cols .float x)],
+          obj [("value", writeExpr bits cols .float y)]]
       -- `STRING_AGG`'s separator is its second argument (#55).
       | _ => match m.fn with
         | .concat sep => Json.arr #[obj [("value", arg)], obj [("value", writeLit .str (.str sep))]]
@@ -1121,18 +1140,18 @@ def writeMeasure (cols : List WKind) (m : Measure) : Json :=
         ("preference", Json.arr #[if sample then "SAMPLE" else "POPULATION"])]])
     | _ => measure
   obj ([("measure", measure)] ++
-    (m.filter.map fun c => [("filter", writeExpr cols .bool c)]).getD [])
+    (m.filter.map fun c => [("filter", writeExpr bits cols .bool c)]).getD [])
 
 /-- An `AggregateRel` of the written input `input`, whose columns have kinds
-`ks`. -/
-def aggregateJson (input : Json) (ks : List WKind) (gs : List Expr)
+`ks` and widths `bs`. -/
+def aggregateJson (input : Json) (bs : List Nat) (ks : List WKind) (gs : List Expr)
     (ms : List Measure) (out : Option (List Nat)) : Json :=
   let agg := withCommon "aggregate" [
     ("input", input),
-    ("groupingExpressions", Json.arr (gs.map fun g => writeExpr ks (wkind ks g) g).toArray),
+    ("groupingExpressions", Json.arr (gs.map fun g => writeExpr bs ks (wkind ks g) g).toArray),
     ("groupings", if gs.isEmpty then Json.arr #[] else
       Json.arr #[obj [("expressionReferences", toJson (List.range gs.length))]]),
-    ("measures", Json.arr (ms.map (writeMeasure ks)).toArray)]
+    ("measures", Json.arr (ms.map (writeMeasure bs ks)).toArray)]
   agg out
 
 /-- The decimal `AVG`s of `Parse.decimalAvgs` (#27): an emit `m` of the
@@ -1170,33 +1189,37 @@ def decimalAvgsOf (g : Nat) (ms : List Measure) (qs : List Expr) (m : List Nat) 
   return (written, emit)
 
 /-- Write a relation; `emit` is an output mapping to put on its `RelCommon`.
-Gives its column kinds (`relKinds`) too, so each node's kinds are computed
-once, from its inputs', and not again at every node above it (#2904). -/
+Gives its column kinds (`relKinds`) and integer widths (`Rel.bitsOver`) too, so each
+node's are computed once, from its inputs', and not again at every node above it
+(#2904). The widths are the ones the parser reads back, or less where the written plan
+declares more: then an operand is cast that needn't be. -/
 def writeRelKinds (schemas : Schemas) (cat : Catalog)
-    (hint : List WKind := []) : Rel → Option (List Nat) → Json × List WKind
+    (hint : List WKind := []) : Rel → Option (List Nat) → Json × List WKind × List Nat
   -- Decimal `AVG`s, written back as `avg` measures (`decimalAvgsOf`).
   | r@(.emit p@(.project a@(.aggregate r' gs ms) qs) m), out =>
     match decimalAvgsOf gs.length ms qs m with
     | some (ms', m') =>
-      let (j, kr) := writeRelKinds schemas cat [] r' none
+      let (j, kr, br) := writeRelKinds schemas cat [] r' none
       let kp := kindsOver schemas cat p (kindsOver schemas cat a kr []) []
-      (aggregateJson j kr gs ms' (some (match out with
+      let bp := over p (over a br [] []) [] []
+      (aggregateJson j br kr gs ms' (some (match out with
           | none => m'
           | some o => o.map (m'.getD · 0))),
-        kindsOver schemas cat r kp [])
+        kindsOver schemas cat r kp [], over r bp [] [])
     | none =>
-      let (j, kp) := writeRelKinds schemas cat (emitHint hint m) p (some (match out with
+      let (j, kp, bp) := writeRelKinds schemas cat (emitHint hint m) p (some (match out with
         | none => m
         | some o => o.map (m.getD · 0)))
-      (j, kindsOver schemas cat r kp [])
+      (j, kindsOver schemas cat r kp [], over r bp [] [])
   | r@(.emit p m), out =>
-    let (j, kp) := writeRelKinds schemas cat (emitHint hint m) p (some (match out with
+    let (j, kp, bp) := writeRelKinds schemas cat (emitHint hint m) p (some (match out with
       | none => m
       | some o => o.map (m.getD · 0)))
-    (j, kindsOver schemas cat r kp [])
+    (j, kindsOver schemas cat r kp [], over r bp [] [])
   | r@(.read t), out => (withCommon "read" [
       ("baseSchema", schemas t (cat t).arity),
-      ("namedTable", obj [("names", toJson (t.splitOn "."))])] out, kindsOver schemas cat r [] [])
+      ("namedTable", obj [("names", toJson (t.splitOn "."))])] out, kindsOver schemas cat r [] [],
+      Parse.schemaBits (schemas t (cat t).arity))
   | .values n rows, out =>
     -- The parsed `baseSchema`, and literals of its types: DataFusion checks
     -- the rows against the schema.
@@ -1207,83 +1230,86 @@ def writeRelKinds (schemas : Schemas) (cat : Catalog)
       ("virtualTable", obj [("expressions", Json.arr (rows.map fun row =>
         obj [("fields", Json.arr (row.zipIdx.map fun (v, i) =>
           valuesLit (tys.getD i i64Type) v).toArray)]).toArray)])] out,
-      (Parse.schemaKinds s).map .ofKind)
+      (Parse.schemaKinds s).map .ofKind, Parse.schemaBits s)
   | .filter r c, out =>
-    let (j, ks) := writeRelKinds schemas cat hint r none
-    (withCommon "filter" [("input", j), ("condition", writeExpr ks .bool c)] out, ks)
-  | .project r es, out =>
-    let (j, ks) := writeRelKinds schemas cat (hint.take (r.arity cat)) r none
+    let (j, ks, bs) := writeRelKinds schemas cat hint r none
+    (withCommon "filter" [("input", j), ("condition", writeExpr bs ks .bool c)] out, ks, bs)
+  | p@(.project r es), out =>
+    let (j, ks, bs) := writeRelKinds schemas cat (hint.take (r.arity cat)) r none
     let pks := projKinds schemas cat r ks es
     (withCommon "project" [
       ("input", j),
       ("expressions", Json.arr ((es.zip pks).zipIdx.map fun ((e, k), i) =>
-        writeExpr ks (if k == .other then hint.getD (ks.length + i) .other else k) e).toArray)] out,
-      ks ++ pks)
+        writeExpr bs ks (if k == .other then hint.getD (ks.length + i) .other else k) e).toArray)] out,
+      ks ++ pks, over p bs [] [])
   | .cross a b, out =>
-    let (ja, ka) := writeRelKinds schemas cat (hint.take (a.arity cat)) a none
-    let (jb, kb) := writeRelKinds schemas cat (hint.drop (a.arity cat)) b none
-    (withCommon "cross" [("left", ja), ("right", jb)] out, ka ++ kb)
+    let (ja, ka, ba) := writeRelKinds schemas cat (hint.take (a.arity cat)) a none
+    let (jb, kb, bb) := writeRelKinds schemas cat (hint.drop (a.arity cat)) b none
+    (withCommon "cross" [("left", ja), ("right", jb)] out, ka ++ kb, ba ++ bb)
   | .join a b ty on, out =>
-    let (ja, ka) := writeRelKinds schemas cat (hint.take (a.arity cat)) a none
-    let (jb, kb) := writeRelKinds schemas cat (hint.drop (a.arity cat)) b none
+    let (ja, ka, ba) := writeRelKinds schemas cat (hint.take (a.arity cat)) a none
+    let (jb, kb, bb) := writeRelKinds schemas cat (hint.drop (a.arity cat)) b none
     (withCommon "join" [
       ("left", ja), ("right", jb),
-      ("expression", writeExpr (ka ++ kb) .bool on),
+      ("expression", writeExpr (ba ++ bb) (ka ++ kb) .bool on),
       ("type", match ty with | .inner => "JOIN_TYPE_INNER" | .left => "JOIN_TYPE_LEFT")] out,
-      ka ++ kb)
+      ka ++ kb, ba ++ bb)
   -- The current encoding, `offsetExpr`/`countExpr`: DataFusion's protobuf no
   -- longer has the deprecated `offset`/`count`.
   | .fetch r off cnt, out =>
-    let (j, ks) := writeRelKinds schemas cat hint r none
+    let (j, ks, bs) := writeRelKinds schemas cat hint r none
     (withCommon "fetch" ([
       ("input", j),
       ("offsetExpr", obj [("literal", writeValue (.int off))])] ++
-      (cnt.map fun c => [("countExpr", obj [("literal", writeValue (.int c))])]).getD []) out, ks)
+      (cnt.map fun c => [("countExpr", obj [("literal", writeValue (.int c))])]).getD []) out, ks, bs)
   -- A branch's bare `NULL`s take the other branch's column kinds: a FULL
   -- JOIN's padding (#96). Each branch's kinds are
   -- needed before the other is written, so they come from `relKinds`. The
   -- parser takes the union's kinds from its first input, as written.
   | .unionAll a b, out =>
-    let (ja, ka) := writeRelKinds schemas cat (relKinds schemas cat b) a none
+    let (ja, ka, ba) := writeRelKinds schemas cat (relKinds schemas cat b) a none
     (withCommon "set" [
       ("inputs", Json.arr #[ja, (writeRelKinds schemas cat ka b none).1]),
-      ("op", "SET_OP_UNION_ALL")] out, ka)
+      ("op", "SET_OP_UNION_ALL")] out, ka, ba)
   | .semi a b anti on, out =>
-    let (ja, ka) := writeRelKinds schemas cat hint a none
-    let (jb, kb) := writeRelKinds schemas cat [] b none
+    let (ja, ka, ba) := writeRelKinds schemas cat hint a none
+    let (jb, kb, bb) := writeRelKinds schemas cat [] b none
     (withCommon "join" [
       ("left", ja), ("right", jb),
-      ("expression", writeExpr (ka ++ kb) .bool on),
-      ("type", if anti then "JOIN_TYPE_LEFT_ANTI" else "JOIN_TYPE_LEFT_SEMI")] out, ka)
+      ("expression", writeExpr (ba ++ bb) (ka ++ kb) .bool on),
+      ("type", if anti then "JOIN_TYPE_LEFT_ANTI" else "JOIN_TYPE_LEFT_SEMI")] out, ka, ba)
   | .orderBy r keys, out =>
-    let (j, ks) := writeRelKinds schemas cat hint r none
+    let (j, ks, bs) := writeRelKinds schemas cat hint r none
     (withCommon "sort" [("input", j), ("sorts", Json.arr (keys.map (writeSortKey ks)).toArray)] out,
-      ks)
+      ks, bs)
   -- Grouping by every column, with no measures.
   | .distinct r, out =>
-    let (j, ks) := writeRelKinds schemas cat hint r none
+    let (j, ks, bs) := writeRelKinds schemas cat hint r none
     (withCommon "aggregate" [
       ("input", j),
       ("groupingExpressions", Json.arr ((List.range ks.length).map fun i =>
-        writeExpr ks .other (.field i)).toArray),
+        writeExpr bs ks .other (.field i)).toArray),
       ("groupings", Json.arr #[obj [("expressionReferences",
-        Json.arr ((List.range ks.length).map toJson).toArray)]])] out, ks)
+        Json.arr ((List.range ks.length).map toJson).toArray)]])] out, ks, bs)
   | r@(.aggregate r' gs ms), out =>
-    let (j, ks) := writeRelKinds schemas cat [] r' none
-    (aggregateJson j ks gs ms out, kindsOver schemas cat r ks [])
+    let (j, ks, bs) := writeRelKinds schemas cat [] r' none
+    (aggregateJson j bs ks gs ms out, kindsOver schemas cat r ks [], over r bs [] [])
   | r@(.unnest r' c), out =>
-    let (j, ks) := writeRelKinds schemas cat [] r' none
+    let (j, ks, bs) := writeRelKinds schemas cat [] r' none
     (withCommon "extensionSingle" [
       ("input", j),
       ("detail", obj [("@type", "type.googleapis.com/sverify.Unnest"), ("column", toJson c)])] out,
-      kindsOver schemas cat r ks [])
+      kindsOver schemas cat r ks [], over r bs [] [])
   | r@(.window r' part sort fns), out =>
-    let (j, ks) := writeRelKinds schemas cat (hint.take (r'.arity cat)) r' none
+    let (j, ks, bs) := writeRelKinds schemas cat (hint.take (r'.arity cat)) r' none
     (withCommon "project" [
       ("input", j),
-      ("expressions", Json.arr (fns.map (writeWindow ks part sort)).toArray)] out,
-      kindsOver schemas cat r ks [])
+      ("expressions", Json.arr (fns.map (writeWindow bs ks part sort)).toArray)] out,
+      kindsOver schemas cat r ks [], over r bs [] [])
 where
+  /-- A node's widths from its inputs'. -/
+  over (r : Rel) (ba bb leaf : List Nat) : List Nat :=
+    r.bitsOver Expr.colBits leaf (fun bs es => es.map (·.colBits bs)) ba bb
   /-- The hint for an emit's input: its column `c` is emitted at `m.idxOf c`,
   and a column it doesn't emit has none. -/
   emitHint (hint : List WKind) (m : List Nat) : List WKind :=
@@ -1338,6 +1364,28 @@ def writeReadBack (schemas : Schemas) (cat : Catalog) (root : Rel) (names : List
   match Parse.parsePlan j.compress with
   | .ok p => if p.root == root then some j else none
   | .error _ => none
+
+-- 64-bit arithmetic over narrower columns reads back as it was, wherever it stands: the
+-- written plan was checked at the columns' width (#5543).
+#guard letI := Boxes.Ambient.none
+  let ty (t : String) := obj [(t, obj [("nullability", "NULLABILITY_NULLABLE")])]
+  let schemas : Schemas := { lookup := fun _ _ => obj [("names", toJson ["a", "b", "c"]),
+    ("struct", obj [("types", Json.arr #[ty "i32", ty "i16", ty "i64"]),
+      ("nullability", "NULLABILITY_REQUIRED")])] }
+  let (a, b) : Expr × Expr := (.field 0, .field 1)
+  let sum : Expr := .bin .add a b
+  let wide : List Expr := [sum, .bin .sub a b, .bin .mul b b, .bin .idiv a b, .un .neg a,
+    .bin .add (.bin .imod a b) b, .bin .add (.un (.wrap 32) sum) a, .un (.wrap 32) sum,
+    Expr.floorDivOf a b, .bin .mul (Expr.floorModOf a b) a, .un (.fit .silent .w64) (.bin .dadd a b),
+    .ifThen (.bin .lt a b) sum (.lit (.int 0)), .bin .add (.field 2) a]
+  let t : Rel := .read "t"
+  let cat : Catalog := tablesCatalog [("t", 3, schemas "t" 3)]
+  let back (r : Rel) (n : Nat) := (writeReadBack schemas cat r (List.replicate n "q")).isSome
+  wide.all fun e =>
+    back (.aggregate t [] [{ fn := .max, arg := e }]) 1 &&
+    back (.aggregate t [e] [{ fn := .count, arg := a }]) 2 &&
+    back (.emit (.project (.emit (.project t [e]) [3]) [.bin .add (.field 0) (.field 0)]) [1]) 1 &&
+    back (.filter t (.bin .lt e (.lit (.int 5)))) 3
 
 /-- Does writing `p.root` and parsing it back give the same plan? -/
 def roundtrips (p : Parse.Plan) : Bool :=
