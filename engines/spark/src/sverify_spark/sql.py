@@ -64,6 +64,7 @@ from sverify.sql_lift import (
     _overflow,
     fn,
     generated_elementary,
+    ignore_argument,
     input_names,
     lift,
     literal,
@@ -72,7 +73,6 @@ from sverify.sql_lift import (
     transform_up,
 )
 from sverify.sql_lift import RULES as SHARED
-from sverify.sql_lift.arguments import SAYS_NOTHING
 from sverify_spark import SparkType
 
 #: The `Profile` fields the lift reads from `Profile.spark`, by the (group,
@@ -447,7 +447,7 @@ def _rank_arguments(tree: Any) -> Any:
     for node in tree.find_all(sge.Rank, sge.DenseRank, sge.PercentRank):
         plain = all(isinstance(n, _NEVER_RAISES) for e in node.expressions for n in e.walk())
         if plain and isinstance(node.parent, sge.Window):
-            node.meta[SAYS_NOTHING] = ("expressions",)
+            ignore_argument(node, "expressions")
     return tree
 
 
