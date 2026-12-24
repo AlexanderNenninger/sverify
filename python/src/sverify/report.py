@@ -2441,9 +2441,9 @@ class Report:
             if exact is not chosen and self._one_snapshot(con, plan):
                 chosen = self.routes[chosen.engine] = exact
         plugin = _plugins.find(target)
-        if plugin is not None and plugin.runtime is not None and chosen is not None:
-            chosen = self._record_reads(con, chosen, plugin.runtime, target, plan)
-        fallbacks = plugin.runtime.fallbacks if plugin is not None and plugin.runtime else None
+        if plugin is not None and plugin.runner is not None and chosen is not None:
+            chosen = self._record_reads(con, chosen, plugin.runner, target, plan)
+        fallbacks = plugin.runner.fallbacks if plugin is not None and plugin.runner else None
         if (
             plugin is not None
             and fallbacks is not None
@@ -2585,19 +2585,28 @@ class Report:
         declared width (a native cast, exact: the values came from that width,
         ruling 121). A float32 column is the same (#1908): the checker refuses
         arithmetic on float32, so a float32 result holds float32 values, and a
-        double the plan widened from one stays a double."""
+        double the plan widened from one stays a double. A column of only NULLs that
+        the engine gave no type (DuckDB), or an integer's in place of another
+        (Polars), has the declared one (#5403)."""
         want = dict(self.output)
-        fields = []
-        for f in out.schema:
+        fields, columns = [], []
+        for f, column in zip(out.schema, out.columns, strict=True):
             ty = want.get(f.name)
-            if ty is not None and (
-                (ty.is_integer() and pa.types.is_integer(f.type))
-                or (ty.is_floating() and pa.types.is_floating(f.type))
+            integer = pa.types.is_integer(f.type)
+            if ty is None:
+                pass
+            elif column.null_count == len(column) and (integer or pa.types.is_null(f.type)):
+                f = f.with_type(ty.to_pyarrow())
+                column = pa.nulls(len(column), f.type)
+            elif (ty.is_integer() and integer) or (
+                ty.is_floating() and pa.types.is_floating(f.type)
             ):
                 f = f.with_type(ty.to_pyarrow())
+                column = column.cast(f.type)
             fields.append(f)
+            columns.append(column)
         schema = pa.schema(fields, metadata=out.schema.metadata)
-        return out if schema.equals(out.schema) else out.cast(schema)
+        return out if schema.equals(out.schema) else pa.table(columns, schema=schema)
 
     def _check_margins(
         self,
@@ -2774,17 +2783,17 @@ class Report:
         return " (inferred)" if issue is None else f" (inferred from {issue.what})"
 
     def _record_reads(
-        self, con: Connection, chosen: Any, runtime: Any, target: Any, plan_text: str
+        self, con: Connection, chosen: Any, runner: Any, target: Any, plan_text: str
     ) -> Any:
         """Record in the chosen route how the engine reads each input table
-        (`Runtime.read_route`, F53's N11): natively, through Arrow and why,
+        (`Runner.read_route`, F53's N11): natively, through Arrow and why,
         or refused."""
         from sverify.engine import read_tables
 
-        if runtime.read_route is None:
+        if runner.read_route is None:
             return chosen
         session = None if isinstance(target, str) else target
-        reads = {t: runtime.read_route(con, t, session) for t in read_tables(json.loads(plan_text))}
+        reads = {t: runner.read_route(con, t, session) for t in read_tables(json.loads(plan_text))}
         chosen = dataclasses.replace(chosen, read_routes=reads)
         self.routes[chosen.engine] = chosen
         return chosen
@@ -2799,7 +2808,7 @@ class Report:
         plan_text: str,
     ) -> None:
         """Record the nodes of the plan the engine runs outside its chosen
-        executor (`Runtime.fallbacks`: Polars's in-memory nodes of its
+        executor (`Runner.fallbacks`: Polars's in-memory nodes of its
         streaming plan) in its route, and refuse it with
         `streaming="require"` if it has any."""
         from sverify import _plugins, routes
@@ -2807,9 +2816,9 @@ class Report:
 
         assert self.internal_plan is not None
         plugin = _plugins.find(engine)
-        runtime = plugin.runtime if plugin is not None else None
+        runner = plugin.runner if plugin is not None else None
         plan = json.loads(plan_text)
-        tables = _as_read(con, read_tables(plan), runtime)
+        tables = _as_read(con, read_tables(plan), runner)
         nodes = tuple(fallbacks(plan, tables))
         if chosen is not None:
             chosen = dataclasses.replace(chosen, fallbacks=nodes)
@@ -3975,6 +3984,17 @@ def _unparen(code: str) -> str:
 OnInferred = Literal["error", "warn", "ignore", "off"]
 
 
+def _raw_source(table: ir.Table) -> tuple[Any, str]:
+    """The backend of `table` and its SQL there, to run with `raw_sql`. That registers no memtable
+    the query reads, as an Ibis run does, so it is registered here.
+
+    The hook is Ibis's own, which every run of its goes through. If a later Ibis drops it,
+    `table.limit(0).to_pyarrow()` registers the same, at the cost of planning the query."""
+    backend: Any = ibis.get_backend(table)
+    backend._run_pre_execute_hooks(table)
+    return backend, str(ibis.to_sql(table, dialect=backend.name))
+
+
 def violations(
     table: ir.Table, cond: Condition, engine: Engine | None = None, semantics: str = "portable"
 ) -> int:
@@ -4001,8 +4021,7 @@ def violations(
     if isinstance(cond, TableCondition):
         return _table_violations(table, cond, engine)
     if isinstance(cond, str):
-        backend: Any = ibis.get_backend(table)
-        sql = ibis.to_sql(table, dialect=backend.name)
+        backend, sql = _raw_source(table)
         query = f'SELECT count(*) FROM ({sql}) AS "t" WHERE NOT coalesce(({cond}), FALSE)'
         # On the backend's own connection: Ibis 12's `backend.sql` asks DuckDB 2
         # for the query's schema with a method it no longer has.
@@ -4440,8 +4459,7 @@ def violating_rows(table: ir.Table, cond: Condition, limit: int = ROWS_SHOWN) ->
         if isinstance(cond, TableCondition):
             return None
         if isinstance(cond, str):
-            backend: Any = ibis.get_backend(table)
-            sql = ibis.to_sql(table, dialect=backend.name)
+            backend, sql = _raw_source(table)
             query = (
                 f'SELECT * FROM ({sql}) AS "t" WHERE NOT coalesce(({cond}), FALSE) LIMIT {limit}'
             )

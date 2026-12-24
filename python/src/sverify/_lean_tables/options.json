@@ -14882,6 +14882,7 @@
    "exact_runs": false,
    "executes": "",
    "missing": [],
+   "own_verdict": true,
    "unmodelled": [],
    "versions": [
     "2.0.0",
@@ -14924,6 +14925,7 @@
      "function": "ilike"
     }
    ],
+   "own_verdict": false,
    "unmodelled": [],
    "versions": [
     "2.2.0"
@@ -14937,6 +14939,7 @@
    "exact_runs": false,
    "executes": "batch",
    "missing": [],
+   "own_verdict": false,
    "unmodelled": [],
    "versions": [
     "4.3.0"

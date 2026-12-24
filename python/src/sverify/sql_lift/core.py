@@ -391,7 +391,8 @@ def _list_order(lf: _Lift, node: sge.Expression, operands: list[sge.Expression])
 
 def _compare(lf: _Lift, node: sge.Expression, sub: Sub, scope: list[Column]) -> E:
     name = _COMPARISONS[type(node)]
-    a, b = sub(node.this), sub(node.expression)
+    # A string constant beside a date is one before its order is asked for.
+    a, b = _temporal_literals([sub(node.this), sub(node.expression)], lf.surface.issue)
     if name not in ("equal", "not_equal"):
         for x in (a, b):
             lf.ordered_by(x.type, node)
@@ -471,6 +472,7 @@ def _between(lf: _Lift, node: sge.Between, sub: Sub, scope: list[Column]) -> E:
         es.append(sub(node.args["high"]))
     finally:
         lf.shared = saved
+    es = _temporal_literals(es, lf.surface.issue)
     for e in es:
         if not e.type.is_null():
             lf.ordered_by(e.type, node)

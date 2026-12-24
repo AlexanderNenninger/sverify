@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import warnings
 from collections.abc import Callable
+from dataclasses import replace
 from importlib.metadata import entry_points
 from importlib.util import find_spec
 from pathlib import Path
@@ -29,24 +30,32 @@ from sverify.engines import (
     PLUGIN_API_OLDEST,
     EnginePlugin,
     Profile,
+    Runner,
     Setting,
     SQLFrontEnd,
+    Store,
 )
 from sverify.errors import EngineMissingError, PluginConflictError
 from sverify.routes import EngineSettingsError, EngineVersionError
 
 
-class DummyRuntime(ArrowStore):
-    """The dummy engine's runtime (`EnginePlugin.runtime`): its instances keep
-    its incremental views' state, as its own handles."""
+class DummyStore(ArrowStore):
+    """The dummy engine's store (`EnginePlugin.store`): it keeps its
+    incremental views' state, as its own handles."""
 
-    version = staticmethod(lambda: "1.2.3")
-    restore = staticmethod(lambda s: f"dummy.set({s.name!r}, {s.expected[0]!r})")
+
+def _no_run(*args: Any, **kwargs: Any) -> Any:
+    raise NotImplementedError("the dummy engine runs no plan")
 
 
 DUMMY = EnginePlugin(
     engine="dummy",
-    runtime=DummyRuntime,
+    runner=Runner(
+        run=_no_run,
+        version=lambda: "1.2.3",
+        restore=lambda s: f"dummy.set({s.name!r}, {s.expected[0]!r})",
+    ),
+    store=DummyStore,
     # It has no checker of its own here: the tests use sverify's.
     profile=Profile(
         versions=("1.2.0",),
@@ -276,35 +285,31 @@ def test_a_dialect_two_engines_read_is_refused(install_plugins: Callable[..., No
 
 def test_the_state_store_is_the_engine_s(installed: None) -> None:
     """The engine a view runs on keeps its state: an instance of its plugin's
-    runtime (`EnginePlugin.runtime`, #1189). sverify has none of its own,
+    store (`EnginePlugin.store`, #1189). sverify has none of its own,
     and an engine without one runs no incremental view."""
     from sverify._state import store_for
-    from sverify.engines import Runtime
+    from sverify.engines import Store
     from sverify_duckdb import DuckDBStore
 
-    assert isinstance(store_for("dummy"), DummyRuntime)
+    assert isinstance(store_for("dummy"), DummyStore)
     assert isinstance(store_for("duckdb"), DuckDBStore)
     with pytest.raises(TypeError):
-        Runtime()  # type: ignore[abstract]
+        Store()  # type: ignore[abstract]
     with pytest.raises(ValueError, match=r"'snowflake' keeps no pipeline state .*'duckdb'"):
         store_for("snowflake")
 
 
-def test_a_runtime_that_only_runs_plans_keeps_no_state() -> None:
-    """A runtime that leaves the operations that group rows abstract (an
-    engine that runs plans and keeps no pipeline state, as an out-of-tree
-    one may) is refused by name, not with Python's `TypeError` (ruling 403,
-    amendment C)."""
-    from sverify._store import _keeps_state
-    from sverify.engines import Runtime
+def test_an_engine_that_only_runs_plans_names_no_store(
+    install_plugins: Callable[..., None],
+) -> None:
+    """An engine that runs plans and keeps no pipeline state names no store,
+    and a refresh on it is refused by name (#5006)."""
+    from sverify._store import store_for
 
-    class RunsOnly(Runtime):
-        def merge(self, plan, schema, a, b, *, keep):
-            raise NotImplementedError
-
-    assert not _keeps_state(RunsOnly)
-    assert not _keeps_state(None)
-    assert _keeps_state(DummyRuntime)
+    runs = EnginePlugin(engine="runsonly", runner=Runner(run=_no_run), built_for=PLUGIN_API)
+    install_plugins(("runsonly", runs))
+    with pytest.raises(ValueError, match=r"'runsonly' keeps no pipeline state .*'duckdb'"):
+        store_for("runsonly")
 
 
 @pytest.mark.parametrize(
@@ -337,18 +342,18 @@ PINNED = (
         "profile",
         "dialect",
         "sql",
-        "runtime",
+        "runner",
+        "store",
         "functions",
         "window_functions",
         "refuses",
         "guards",
-        "fired_check",
         "built_for",
     ),
 )
 
 #: The fields of the records a plugin builds inside `EnginePlugin`, and
-#: `Runtime`'s class attributes and public methods (sorted), at `PINNED`'s
+#: `Store`'s public methods (sorted), at `PINNED`'s
 #: revision (#3596); change them with it.
 PINNED_PARTS = {
     "Setting": ("name", "expected", "action", "affects", "options"),
@@ -363,26 +368,27 @@ PINNED_PARTS = {
         "floor_division",
         "context_fact",
         "context_refused",
-        "refuse",
+        "refuse_plan",
     ),
-    "Runtime attributes": (
-        "credentials",
-        "fallbacks",
-        "issue_free",
+    "Runner": (
+        "run",
         "local",
         "modules",
-        "read_route",
-        "read_settings",
-        "refuse_declared_types",
-        "refuse_plan",
-        "restore",
-        "run",
+        "credentials",
+        "issue_free",
         "run_tables",
-        "run_version",
+        "fallbacks",
+        "read_route",
         "session",
         "version",
+        "run_version",
+        "read_settings",
+        "restore",
+        "refuse_plan",
+        "refuse_declared_types",
+        "fired_check",
     ),
-    "Runtime methods": (
+    "Store methods": (
         "apply",
         "consolidated",
         "copy",
@@ -419,21 +425,20 @@ PINNED_PARTS = {
 def test_plugin_api_is_bumped_with_the_plugin_fields():
     """Engine packages check `_meta.PLUGIN_API` (#1585). Changing
     `EnginePlugin`'s fields, or those of the records inside it, or what a
-    `Runtime` defines, means bumping it, and the pins below with it."""
+    `Store` defines, means bumping it, and the pins below with it."""
     import dataclasses
 
     from sverify import _meta
-    from sverify.engines import EnginePlugin, Lifted, Profile, Runtime, Setting, SQLFrontEnd
+    from sverify.engines import EnginePlugin, Lifted, Profile, Setting, SQLFrontEnd, Store
 
     fields = tuple(f.name for f in dataclasses.fields(EnginePlugin))
     assert (_meta.PLUGIN_API, fields) == PINNED
     parts = {
         c.__name__: tuple(f.name for f in dataclasses.fields(c))
-        for c in (Setting, SQLFrontEnd, Lifted, Profile)
+        for c in (Setting, SQLFrontEnd, Lifted, Profile, Runner)
     }
-    parts["Runtime attributes"] = tuple(sorted(vars(Runtime)["__annotations__"]))
-    parts["Runtime methods"] = tuple(
-        sorted(n for n, v in vars(Runtime).items() if callable(v) and not n.startswith("_"))
+    parts["Store methods"] = tuple(
+        sorted(n for n, v in vars(Store).items() if callable(v) and not n.startswith("_"))
     )
     assert parts == PINNED_PARTS
 
@@ -522,7 +527,7 @@ def test_the_lift_is_not_called_for_another_engine_s_semantics(
 
 
 # An engine from outside that runs plans (#852): a runtime and the secrets
-# its runs take. The toy runtime hands the plan to DuckDB and keeps what it
+# its runs take. The toy runner hands the plan to DuckDB and keeps what it
 # was given.
 
 _GIVEN: dict[str, Any] = {}
@@ -535,12 +540,12 @@ def _toy_runner(con, plan_json, session, *, keep, finite, tie_free, credentials=
     return run(con, plan_json, "duckdb", finite=finite, tie_free=tie_free)
 
 
-class ToyRuntime(ArrowStore):
-    run = staticmethod(_toy_runner)
-    credentials = {"token": "toyrun-token"}
-
-
-TOY_RUNNER = EnginePlugin(engine="toyrun", runtime=ToyRuntime, built_for=PLUGIN_API)
+TOY_RUNNER = EnginePlugin(
+    engine="toyrun",
+    runner=Runner(run=_toy_runner, credentials={"token": "toyrun-token"}),
+    store=ArrowStore,
+    built_for=PLUGIN_API,
+)
 
 
 @pytest.fixture
@@ -554,10 +559,8 @@ def test_a_record_registered_in_code_is_an_engine_until_the_block_ends() -> None
     engine lists included, and takes it away again."""
     import sverify.engines
 
-    class Local(ToyRuntime):
-        local = True
-
-    toy = EnginePlugin(engine="toyrun", runtime=Local, built_for=PLUGIN_API)
+    assert TOY_RUNNER.runner is not None
+    toy = replace(TOY_RUNNER, runner=replace(TOY_RUNNER.runner, local=True))
     assert "toyrun" not in sverify.engines.ENGINES
     with _plugins.installed(toy):
         assert _plugins.plugins()["toyrun"] is toy
@@ -571,7 +574,7 @@ def test_a_record_registered_in_code_is_an_engine_until_the_block_ends() -> None
 
 def test_two_records_in_code_for_one_engine_conflict() -> None:
     """Two records of one engine conflict as two packages' do: neither is used."""
-    twin = EnginePlugin(engine="toyrun", runtime=ToyRuntime, built_for=PLUGIN_API)
+    twin = replace(TOY_RUNNER)
     with (
         pytest.warns(_plugins.EnginePluginWarning, match="both register the engine 'toyrun'"),
         _plugins.installed(TOY_RUNNER, twin),
@@ -667,7 +670,14 @@ def test_no_plugin_takes_the_portable_semantics_name(
     # A record registered in code is checked as it registers (`installed`).
     with pytest.warns(_plugins.EnginePluginWarning, match=f"{name!r} is the portable"):
         install_plugins(
-            (name, EnginePlugin(engine=name, profile=Profile(refuse=refuse), built_for=PLUGIN_API))
+            (
+                name,
+                EnginePlugin(
+                    engine=name,
+                    profile=Profile(refuse_plan=refuse),
+                    built_for=PLUGIN_API,
+                ),
+            )
         )
     found = _plugins.plugins()
     assert name not in found and _plugins.find(name) is None
@@ -799,13 +809,14 @@ def test_a_writers_refusal_without_a_message_still_refuses() -> None:
 # -- one engine's install leaves the others as they were (#4278) ----------------
 
 
-class _AcmeRuntime(ArrowStore):
-    """An engine that runs on PyArrow and DuckDB's modules and knows its own
-    version better than their distributions do."""
-
-    modules = ("pyarrow", "duckdb")
-    version = staticmethod(lambda: "4.2.1")
-    session = staticmethod(lambda obj: getattr(obj, "acme", False))
+#: An engine that runs on PyArrow and DuckDB's modules and knows its own
+#: version better than their distributions do.
+_ACME_RUNNER = Runner(
+    run=_no_run,
+    modules=("pyarrow", "duckdb"),
+    version=lambda: "4.2.1",
+    session=lambda obj: getattr(obj, "acme", False),
+)
 
 
 def _lift_acme(sql: str, tables: Any, semantics: str) -> Any:
@@ -814,7 +825,8 @@ def _lift_acme(sql: str, tables: Any, semantics: str) -> Any:
 
 ACME = EnginePlugin(
     engine="acme",
-    runtime=_AcmeRuntime,
+    runner=_ACME_RUNNER,
+    store=ArrowStore,
     sql=SQLFrontEnd("acme", _lift_acme),
     guards=("make_date",),
     built_for=PLUGIN_API,
@@ -826,11 +838,11 @@ def acme(install_plugins: Callable[..., None], monkeypatch: pytest.MonkeyPatch) 
     from sverify import _engines
 
     install_plugins(("acme", ACME))
-    monkeypatch.setattr(_engines, "MODULES", {**_engines.MODULES, "acme": _AcmeRuntime.modules})
+    monkeypatch.setattr(_engines, "MODULES", {**_engines.MODULES, "acme": _ACME_RUNNER.modules})
 
 
 def test_a_sink_records_the_version_routing_reads(acme: None) -> None:
-    """The runtime's own version, then a session's, as the routes read them,
+    """The runner's own version, then a session's, as the routes read them,
     not the first module's distribution."""
 
     class Session:
@@ -872,7 +884,7 @@ def test_an_alias_does_not_make_an_engines_sql_ambiguous(acme: None) -> None:
     with pytest.raises(ProducerUnsupported, match="pyarrow.*acme.*twin"):
         twin = EnginePlugin(
             engine="twin",
-            runtime=_AcmeRuntime,
+            runner=_ACME_RUNNER,
             sql=SQLFrontEnd("twin", _lift_acme),
             built_for=PLUGIN_API,
         )
@@ -881,7 +893,7 @@ def test_an_alias_does_not_make_an_engines_sql_ambiguous(acme: None) -> None:
 
             found = {**_plugins.plugins(), "twin": twin}
             m.setattr(_plugins, "plugins", lambda: found)
-            m.setattr(_engines, "MODULES", {**_engines.MODULES, "twin": _AcmeRuntime.modules})
+            m.setattr(_engines, "MODULES", {**_engines.MODULES, "twin": _ACME_RUNNER.modules})
             relations._backend_sql([SimpleNamespace(name="pyarrow")])
 
 
@@ -943,20 +955,20 @@ def test_the_checker_record_asks_no_engine_for_its_version(
     def gone() -> str:
         raise RuntimeError("the connection is gone")
 
-    monkeypatch.setattr(_AcmeRuntime, "version", staticmethod(gone))
+    monkeypatch.setitem(vars(_ACME_RUNNER), "version", gone)
     monkeypatch.setattr(_checker, "_checker_source", lambda: (Path(sys.executable), "acme"))
     assert _checker.checker_record()["source"] == "acme"
 
 
-def test_the_runtime_names_every_keyword_the_core_passes_its_runners():
-    """`Runtime.run` and `run_tables` get keywords beyond the three every
+def test_the_runner_names_every_keyword_the_core_passes_its_runners():
+    """`Runner.run` and `run_tables` get keywords beyond the three every
     runner takes; each is in the contract, so a plugin written from it
     accepts them (#4279)."""
     import inspect
     import re
 
     from sverify import engine
-    from sverify.engines import Runtime
+    from sverify.engines import Runner, Store
 
     source = inspect.getsource(engine._run_plan) + inspect.getsource(engine.run_guard_free)
     passed = set(re.findall(r'extra\["(\w+)"\]', source)) | set(
@@ -964,9 +976,9 @@ def test_the_runtime_names_every_keyword_the_core_passes_its_runners():
     )
     assert passed >= {"rows", "unchecked", "issue_free", "credentials"}
     # The class's text: its docstring and its attributes' (`issue_free`'s).
-    doc = inspect.getsource(Runtime)
+    doc = inspect.getsource(Runner)
     assert {k for k in passed if f"`{k}`" not in doc} == set()
-    assert "put(name, table, calendar)" in doc
+    assert "put(name, table, calendar)" in inspect.getsource(Store)
 
 
 # -- the registry's own consistency (#4502) --------------------------------------
@@ -993,14 +1005,17 @@ def test_the_registry_is_read_only() -> None:
     assert found["duckdb"] is record and "x" not in found
 
 
-def test_a_runtimes_default_credentials_cannot_be_edited() -> None:
-    """Z70: one mapping shared by every runtime that names none."""
+def test_a_runners_default_credentials_cannot_be_edited() -> None:
+    """Z70: one mapping shared by every runner that names none."""
     with pytest.raises(TypeError):
-        DummyRuntime.credentials["token"] = "x"  # type: ignore[index]
+        Runner(run=_no_run).credentials["token"] = "x"  # type: ignore[index]
 
 
-class _LocalWithoutRun(ArrowStore):
-    local = True
+class _PartOfAStore(Store):
+    """It implements `merge` and leaves out the operations that group rows."""
+
+    def merge(self, plan, schema, a, b, *, keep):
+        raise NotImplementedError
 
 
 @pytest.mark.parametrize(
@@ -1008,8 +1023,8 @@ class _LocalWithoutRun(ArrowStore):
     [
         (EnginePlugin(engine="MyDB", built_for=PLUGIN_API), "an engine's name is lower case"),
         (
-            EnginePlugin(engine="norun", runtime=_LocalWithoutRun, built_for=PLUGIN_API),
-            "`local` and has no `run`",
+            EnginePlugin(engine="part", store=_PartOfAStore, built_for=PLUGIN_API),
+            "has a store that leaves out consolidated, duplicate_key_rows",
         ),
         (
             EnginePlugin(engine="unstated"),
@@ -1024,13 +1039,13 @@ class _LocalWithoutRun(ArrowStore):
             f"built for plugin interface {PLUGIN_API_OLDEST - 1}, older than this sverify takes",
         ),
     ],
-    ids=["mixed case", "local without run", "no built_for", "newer", "older"],
+    ids=["mixed case", "part of a store", "no built_for", "newer", "older"],
 )
 def test_a_record_sverify_cannot_use_is_skipped(
     install_plugins: Callable[..., None], record: EnginePlugin, reason: str
 ) -> None:
     """Z71, Z73: a mixed-case name is unreachable by a connection's lookup, and
-    a local runtime with no `run` could become the default engine."""
+    an engine with part of a store would fail in the middle of a refresh."""
     # Registered in code, a record warns where it is registered.
     with pytest.warns(_plugins.EnginePluginWarning, match=reason):
         install_plugins((record.engine, record))
@@ -1046,7 +1061,7 @@ def test_a_session_two_engines_recognise_is_refused(
     class Session:
         acme = True
 
-    twin = EnginePlugin(engine="twin", runtime=_AcmeRuntime, built_for=PLUGIN_API)
+    twin = EnginePlugin(engine="twin", runner=_ACME_RUNNER, built_for=PLUGIN_API)
     install_plugins(("acme", ACME), ("twin", twin))
     with pytest.raises(PluginConflictError, match="'acme', 'twin' each recognise this Session"):
         _plugins.find(Session())

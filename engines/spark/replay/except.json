@@ -4,9 +4,9 @@
  "license": "Apache-2.0",
  "file": "results/except.sql.out",
  "summary": {
-  "agree": 5,
+  "agree": 6,
   "disagree": 0,
-  "refused": 2,
+  "refused": 1,
   "skipped": 2
  },
  "agree_ambiguous": 1,
@@ -41,15 +41,13 @@
    "line": 76,
    "query": "0d9942fa938fa656",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "function min",
    "issue": 3499
   },
   {
    "line": 87,
    "query": "f7e9ec1efcae16db",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 113,

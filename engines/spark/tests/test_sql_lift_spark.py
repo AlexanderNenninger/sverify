@@ -24,6 +24,7 @@ from typing import Any
 import ibis
 import ibis.expr.datatypes as dt
 import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 import sqlglot as sg
 import sqlglot.expressions as sge
@@ -85,6 +86,9 @@ DOUBLE_QUERIES = {
     "Subquery operand": "(SELECT a FROM t ORDER BY a DESC LIMIT 1) UNION ALL (SELECT k FROM u)",
     "Subquery CTE": "WITH q AS ((SELECT a FROM t)) SELECT a FROM q",
     "Subquery joined": "SELECT s.v FROM ((SELECT a FROM t) y JOIN u ON y.a = u.k) s",
+    "Exists": "SELECT a FROM t WHERE EXISTS (SELECT 1 FROM u WHERE u.k = t.a)",
+    "Subquery scalar": "SELECT a, (SELECT max(k) FROM u) AS m FROM t",
+    "Subquery in": "SELECT a FROM t WHERE a NOT IN (SELECT k FROM u WHERE k > 1) OR p",
     "Subquery rank": "SELECT b, c FROM (SELECT b, c, row_number() OVER (PARTITION BY b"
     " ORDER BY a DESC) AS r FROM t) s WHERE r = 1",
     "EQ": "SELECT k, x = y AS r, x = x AS s FROM z",
@@ -394,7 +398,7 @@ def test_doubles_are_read_in_arms_and_negation(query: str, semantics: str) -> No
 def test_portable_reads_the_generated_constructs(query: str) -> None:
     """#3120: the reference has a generated table of Spark's SQL too, so
     `"portable"` reads what `"spark"` reads through Spark's."""
-    assert spark_sql().generated == {"spark": "spark", "portable": "spark-reference"}
+    assert spark_sql().generated == {"spark": "spark", "portable": "spark-portable"}
     assert lift_spark(query, SCHEMAS, "portable").plan
 
 
@@ -402,7 +406,7 @@ def test_portable_has_a_guarded_power() -> None:
     """Ruling 389: the reference's table lifts `power` guarded on `pow_one_inf`'s class
     (`SparkFn.meaningIn`), not refused. Under Spark's own semantics it is refused: no
     fact pins its domain behaviour yet (the amendment to ruling 389)."""
-    assert "template" in lift_table().scalars["spark-reference"]["power(DOUBLE, DOUBLE)"]
+    assert "template" in lift_table().scalars["spark-portable"]["power(DOUBLE, DOUBLE)"]
     entry = lift_table().scalars["spark"].get("power(DOUBLE, DOUBLE)")
     assert entry is None or "refused" in entry
     with pytest.raises(Unsupported, match="power"):
@@ -1327,6 +1331,66 @@ def test_a_windowed_sum_of_doubles_is_read() -> None:
     assert lifted.schema["s"].is_float64() and lifted.schema["v"].is_float64()
 
 
+#: Subqueries in expressions over `t(a, b)`, `u(k, v)` with a NULL key and `w`
+#: without one (spark-in-subquery, spark-scalar-subquery).
+SUBQUERY_QUERIES = [
+    "SELECT a FROM t WHERE a IN (SELECT k FROM u)",
+    "SELECT a FROM t WHERE a NOT IN (SELECT k FROM u)",
+    "SELECT a FROM t WHERE a NOT IN (SELECT k FROM w)",
+    "SELECT a FROM t WHERE NOT (a IN (SELECT k FROM w)) AND b IS NULL",
+    "SELECT a FROM t WHERE a NOT IN (SELECT k FROM u WHERE k > 9)",
+    "SELECT a FROM t WHERE a IN (SELECT k FROM u) OR b = 40",
+    "SELECT a FROM t WHERE a NOT IN (SELECT k FROM w) OR (b > 10 AND a IN (SELECT k FROM u))",
+    "SELECT a FROM t WHERE a IN (SELECT w.k FROM w WHERE w.v < t.b)",
+    "SELECT a FROM t WHERE a NOT IN (SELECT w.k FROM w WHERE w.v > t.b)",
+    "SELECT a FROM t WHERE EXISTS (SELECT 1 FROM u WHERE u.k = t.a)",
+    "SELECT a FROM t WHERE NOT EXISTS (SELECT 1 FROM u WHERE u.k = t.a)",
+    "SELECT a FROM t WHERE EXISTS (SELECT k FROM u WHERE k > 9) OR a = 1",
+    "SELECT a, (SELECT max(k) FROM u) AS m FROM t",
+    "SELECT a, (SELECT max(k) FROM u WHERE k > 9) AS m FROM t",
+    "SELECT a FROM t WHERE b > (SELECT max(v) FROM w)",
+    "SELECT a, (SELECT max(v) FROM u WHERE u.k = t.a) AS m FROM t",
+    "SELECT a, (SELECT count(*) FROM u WHERE u.k = t.a) AS n FROM t",
+    "SELECT a, (SELECT count(*) + 1 FROM u WHERE u.k = t.a) AS n FROM t",
+    "SELECT a FROM t WHERE (SELECT count(*) FROM u WHERE u.k = t.a) = 0",
+    "SELECT a, (SELECT k FROM w ORDER BY k DESC LIMIT 1) AS k FROM t",
+    "SELECT s.a FROM (SELECT a FROM t WHERE a IN (SELECT k FROM w)) s ORDER BY s.a",
+]
+
+
+@pytest.mark.parametrize("query", SUBQUERY_QUERIES)
+def test_subqueries_in_expressions_are_sparks(spark, tmp_path, query: str) -> None:
+    """Over Parquet files, so Spark runs its joins and folds no table of constants."""
+    data = {
+        "t": {"a": [1, 2, 3, None], "b": [10, 20, None, 40]},
+        "u": {"k": [1, 1, 2, None], "v": [1, 2, 3, 4]},
+        "w": {"k": [1, 2], "v": [5, 60]},
+    }
+    tables = {
+        name: pa.table({c: pa.array(xs, pa.int64()) for c, xs in columns.items()})
+        for name, columns in data.items()
+    }
+    try:
+        for name, table in tables.items():
+            pq.write_table(table, tmp_path / f"{name}.parquet")
+            spark.read.parquet(str(tmp_path / f"{name}.parquet")).createOrReplaceTempView(name)
+        want = [tuple(r) for r in spark.sql(query).collect()]
+    finally:
+        put_tables({n: TABLES[n] for n in tables if n in TABLES}, spark)
+    assert sorted(_lean_rows(query, tables), key=str) == sorted(want, key=str)
+
+
+def test_spark_gives_false_for_a_null_in(spark) -> None:
+    """The pin of the refusal: 3 is not among 1, 2 and NULL, and NULL not known
+    to be (SPARK-60026)."""
+    tables = {
+        "t": pa.table({"a": pa.array([1, 3, None], pa.int64())}),
+        "u": pa.table({"k": pa.array([1, 2, None], pa.int64())}),
+    }
+    q = "SELECT a, a IN (SELECT k FROM u) AS r FROM t"
+    assert set(_spark_rows(spark, q, tables)) == {(1, True), (3, False), (None, False)}
+
+
 @pytest.mark.parametrize(
     ("query", "says"),
     [
@@ -1336,13 +1400,23 @@ def test_a_windowed_sum_of_doubles_is_read() -> None:
         ("WITH s(x) AS (SELECT a, c FROM t) SELECT x FROM s", "names 1 columns of a query of 2"),
         # Without LATERAL a derived table reads no column of its neighbour.
         ("SELECT * FROM t, (SELECT v FROM u WHERE k = t.a) s", "cannot resolve"),
-        # In an expression, a subquery waits for its facts.
-        ("SELECT (SELECT max(k) FROM u) AS m FROM t", "in an expression"),
-        ("SELECT a FROM t WHERE a IN (SELECT k FROM u)", "in an expression"),
+        # As a value, Spark's `IN` is FALSE for NULL, and `EXISTS` beside an
+        # aggregate of no rows NULL (spark-in-subquery).
+        ("SELECT a IN (SELECT k FROM u) AS r FROM t", "only in WHERE"),
+        ("SELECT a FROM t WHERE (a IN (SELECT k FROM u)) IS NULL", "only in WHERE"),
+        # Spark's rows are none here, and every row with one pair of parentheses.
+        ("SELECT a FROM t WHERE a NOT IN ((SELECT k FROM u WHERE k > 99))", "doubled parentheses"),
+        ("SELECT a FROM t WHERE NOT (p AND a IN (SELECT k FROM u))", "only in WHERE"),
+        ("SELECT a FROM t WHERE NOT (NOT a IN (SELECT k FROM u))", "only in WHERE"),
+        ("SELECT a FROM t WHERE coalesce(a IN (SELECT k FROM u), true)", "only in WHERE"),
+        ("SELECT b, count(*) AS n FROM t GROUP BY b HAVING b IN (SELECT v FROM u)", "only in"),
+        ("SELECT t.a FROM t JOIN u ON t.a = u.k AND t.a IN (SELECT k FROM u)", "only in WHERE"),
+        ("SELECT count(*) AS n, EXISTS (SELECT 1 FROM u) AS r FROM t", "only in WHERE"),
         ("SELECT a FROM (t JOIN u ON t.a = u.k)", "a join in parentheses"),
         ("SELECT count(*) AS r FROM ((SELECT a FROM t) y, u) s", "a comma or a CROSS JOIN"),
         ("SELECT p FROM ((SELECT a FROM t) y JOIN u ON y.a = u.k) s(p)", "or of a join"),
-        ("SELECT t.a FROM t JOIN u ON ((SELECT true))", "in an expression"),
+        ("SELECT t.a FROM t JOIN u ON ((SELECT true))", "in a join's condition"),
+        ("SELECT t.a FROM t JOIN u ON t.a > (SELECT min(k) FROM u)", "in a join's condition"),
         # The shared lift's refusals (#5329, #5350) hold here too.
         ("SELECT a FROM ((SELECT a FROM t) LIMIT 1) s", "LIMIT after a query"),
         ("SELECT a FROM t UNION ALL ((SELECT k FROM u) ORDER BY k LIMIT 1)", "after a query"),
@@ -1561,34 +1635,97 @@ def test_temporal_columns_are_sparks(spark, column: str, query: str) -> None:
     assert _counted(_lean_rows(query, tables)) == _counted(want)
 
 
+RANGED = "SELECT count(*) OVER (ORDER BY {} RANGE BETWEEN {} PRECEDING AND CURRENT ROW) AS r FROM t"
+
+#: Constants beside the columns `d` and `n`, and casts between them.
+CONSTANT_QUERIES = [
+    "SELECT id FROM t WHERE d = '2024-02-29' OR d <=> ' 0001-01-01 '",
+    "SELECT id FROM t WHERE '2024-02-29' > d",
+    "SELECT id FROM t WHERE d >= DATE '1582-10-15' AND d <> '9999-12-31'",
+    "SELECT id FROM t WHERE d IN ('2024-02-29', DATE '0001-01-01')",
+    "SELECT id FROM t WHERE d NOT IN ('2024-02-29', NULL)",
+    "SELECT id FROM t WHERE d BETWEEN '1582-10-04' AND '1970-01-01'",
+    "SELECT id FROM t WHERE '2024-02-29' BETWEEN d AND d OR n BETWEEN d AND '2024-03-10 02:30:00'",
+    "SELECT id FROM t WHERE d BETWEEN n AND DATE '9999-12-31' OR '1582-10-04' BETWEEN d AND NULL",
+    "SELECT id FROM t WHERE n = '2024-03-10 02:30:00.000001' OR n < '1582-10-04'",
+    "SELECT id FROM t WHERE n > TIMESTAMP_NTZ '2024-03-10T02:30' OR n = '0001-01-01'",
+    "SELECT id FROM t WHERE z = TIMESTAMP '2024-03-10 04:30:00+02:00'",
+    "SELECT CAST('2024-03-10 04:30:00+18:00' AS TIMESTAMP_LTZ) AS r, TIMESTAMP_LTZ"
+    " '2024-03-10 04:30:00.5Z' AS q",
+    "SELECT id FROM t WHERE d = TIMESTAMP_NTZ '2024-02-29 00:00:00' OR d < n",
+    "SELECT id, coalesce(d, n) AS r, CASE WHEN id > 3 THEN d ELSE DATE '2024-01-01' END AS q"
+    " FROM t",
+    "SELECT d AS r FROM t UNION SELECT n FROM t",
+    "SELECT id, CAST(d AS TIMESTAMP_NTZ) AS r, CAST(n AS DATE) AS q FROM t",
+    "SELECT CAST(n AS DATE) AS r, count(*) AS c FROM t GROUP BY CAST(n AS DATE)",
+    "SELECT CAST('2024-02-29' AS DATE) AS r, TIMESTAMP_NTZ '2024-02-29' AS q,"
+    " CAST(NULL AS DATE) AS s",
+]
+
+
+@pytest.mark.parametrize("query", CONSTANT_QUERIES)
+def test_temporal_constants_are_sparks(spark, query: str) -> None:
+    """spark-temporal-literals."""
+    tables = {"t": _temporal_table()}
+    put_tables(tables, spark)
+    try:
+        want = [tuple(r.values()) for r in spark.sql(query).toArrow().to_pylist()]
+    finally:
+        put_tables({"t": TABLES["t"]}, spark)
+    assert _counted(_lean_rows(query, tables)) == _counted(want)
+
+
 @pytest.mark.parametrize(
-    "query",
+    ("query", "says"),
     [
-        "SELECT d < n AS r FROM t",
-        "SELECT n = z AS r FROM t",
-        "SELECT d < '2024-01-01' AS r FROM t",
-        "SELECT d = '2024-02-29' AS r FROM t",
-        "SELECT '2024-02-29' <=> d AS r FROM t",
-        "SELECT n IN ('2024-03-10 02:30:00') AS r FROM t",
-        "SELECT d BETWEEN '2024-01-01' AND d AS r FROM t",
-        "SELECT coalesce(d, '2024-02-29') AS r FROM t",
-        "SELECT CASE WHEN id > 3 THEN z ELSE '2024-02-29' END AS r FROM t",
-        "SELECT d FROM t UNION ALL SELECT '2024-02-29' FROM t",
-        "SELECT t.id FROM t JOIN (SELECT '2024-02-29' AS d) u USING (d)",
-        "SELECT coalesce(d, n) AS r FROM t",
-        "SELECT d FROM t UNION ALL SELECT n FROM t",
-        "SELECT d + 1 AS r FROM t",
-        "SELECT count(*) OVER (ORDER BY d RANGE BETWEEN 1 PRECEDING AND CURRENT ROW) AS r FROM t",
-        "SELECT count(*) OVER (ORDER BY n RANGE BETWEEN 1 PRECEDING AND CURRENT ROW) AS r FROM t",
-        "SELECT count(*) OVER (ORDER BY z RANGE BETWEEN 0 PRECEDING AND CURRENT ROW) AS r FROM t",
+        # Spark reads these spellings, and cuts the time of day off.
+        ("SELECT d = '2024-2-29' AS r FROM t", "cannot read '2024-2-29' as a date"),
+        ("SELECT DATE '2024' AS r", "cannot read '2024' as a date"),
+        ("SELECT d = '2024-02-29 10:00:00' AS r FROM t", "as a date"),
+        ("SELECT n = '2024-02-29 10:00:00Z' AS r FROM t", "has a time zone"),
+        ("SELECT d = 'epoch' AS r FROM t", "cannot read 'epoch'"),
+        # Spark compares the text with each bound at that bound's type.
+        ("SELECT '2024-02-29 10:30:00' BETWEEN n AND d AS r FROM t", "each in its own way"),
+        ("SELECT '2024-02-29' NOT BETWEEN d AND n AS r FROM t", "each in its own way"),
+        ("SELECT '2024-02-29' BETWEEN ' 2024-03-01' AND d AS r FROM t", "each in its own way"),
+        # The session's time zone decides.
+        ("SELECT TIMESTAMP '2024-02-29 10:00:00' AS r", "session's time zone"),
+        # The setting `spark.sql.timestampType` decides.
+        ("SELECT CAST('2024-02-29 10:00:00+02:00' AS TIMESTAMP) AS r", "spark.sql.timestampType"),
+        ("SELECT z::TIMESTAMP AS r FROM t", "spark.sql.timestampType"),
+        ("SELECT CAST(d AS TIMESTAMP) AS r FROM t", "spark.sql.timestampType"),
+        ("SELECT TIMESTAMP('2024-02-29 10:00:00') AS r", "spark.sql.timestampType"),
+        ("SELECT z > '2024-02-29' AS r FROM t", "session time zone"),
+        ("SELECT n = z AS r FROM t", "session time zone"),
+        ("SELECT d < z AS r FROM t", "session time zone"),
+        ("SELECT CAST(z AS DATE) AS r FROM t", "session time zone"),
+        # Spark rejects these.
+        ("SELECT DATE '2024-02-30' AS r", "cannot read '2024-02-30'"),
+        ("SELECT d = '\u00a02024-02-29' AS r FROM t", "as a date"),
+        ("SELECT TIMESTAMP '2024-02-29 10:30+02:00' AS r", "which Spark rejects"),
+        ("SELECT z > '2024-02-29 10:30:00+19:00' AS r FROM t", "which Spark rejects"),
+        ("SELECT CAST('2024-02-29 10:30:00-02:60' AS TIMESTAMP_LTZ) AS r", "which Spark rejects"),
+        ("SELECT CAST(id AS DATE) AS r FROM t", "is not read with yet"),
+        # What waits for a fact, or for the model.
+        ("SELECT CAST(b AS DATE) AS r FROM s", "parses a string column as Spark does"),
+        ("SELECT d + 1 AS r FROM t", "is not read with yet"),
+        ("SELECT (SELECT max(d) FROM t) AS r FROM t", "is not read with yet"),
+        ("SELECT coalesce(d, '2024-02-29') AS r FROM t", "CASE of date, string"),
+        ("SELECT d FROM t UNION ALL SELECT '2024-02-29'", "UNION of date, string"),
+        ("SELECT t.id FROM t JOIN (SELECT '2024-02-29' AS d) u USING (d)", "date, string"),
+        (RANGED.format("d", 1), "frame offset 1 over a key of type date"),
+        (RANGED.format("n", 1), "frame offset 1 over a key of type timestamp"),
+        (RANGED.format("z", 0), "frame offset 0 over a key of type timestamp"),
     ],
 )
-def test_temporal_values_beside_another_type_are_refused(query: str) -> None:
-    """Spark converts one of them, which waits for a fact (#3499), or rejects the
-    query: an integer RANGE offset over a timestamp."""
-    schema = ibis.Schema.from_pyarrow(_temporal_table().schema)
-    with pytest.raises(Unsupported):
-        lift_spark(query, {"t": schema})
+def test_temporal_values_the_lift_does_not_state_are_refused(query: str, says: str) -> None:
+    schemas = {
+        "t": ibis.Schema.from_pyarrow(_temporal_table().schema),
+        "s": ibis.schema({"b": "string"}),
+    }
+    with pytest.raises(Unsupported) as e:
+        lift_spark(query, schemas)
+    assert says in str(e.value)
 
 
 @pytest.mark.parametrize(
@@ -1926,6 +2063,26 @@ def test_a_grouped_column_beside_a_having_over_a_natural_join_is_not_refused_as_
 
 
 @pytest.mark.parametrize(
+    "query",
+    [
+        "SELECT * FROM (SELECT a, count(*) OVER w AS n FROM t WINDOW w AS (PARTITION BY a)) x",
+        "WITH x AS (SELECT a, count(*) OVER w AS n FROM t WINDOW w AS (PARTITION BY a))"
+        " SELECT a, count(*) OVER w AS m FROM x WINDOW w AS (ORDER BY a)",
+        "SELECT a, count(*) AS n FROM (SELECT a, row_number() OVER (ORDER BY a) AS r FROM t) x"
+        " GROUP BY a ORDER BY count(*), a",
+        "WITH x AS (SELECT a, max(c) OVER (PARTITION BY a) AS m FROM t)"
+        " SELECT a, max(m) AS n FROM x GROUP BY a ORDER BY max(m), a",
+    ],
+)
+def test_a_nested_querys_windows_are_its_own(spark, query: str) -> None:
+    """The outer SELECT judged them by its own WINDOW and GROUP BY, and refused
+    what Spark runs (#5431)."""
+    assert sorted(_lean_rows(query, TABLES), key=str) == sorted(
+        _spark_rows(spark, query, TABLES), key=str
+    )
+
+
+@pytest.mark.parametrize(
     ("query", "says"),
     [
         ("SELECT * EXCEPT (bb) FROM t", "did you mean 'b'"),
@@ -1944,3 +2101,23 @@ def test_a_name_except_does_not_find_is_refused(spark, query: str, says: str) ->
         spark.sql(query).collect()
     with pytest.raises(Unsupported, match=says):
         lift_spark(query, SCHEMAS)
+
+
+def test_an_order_by_takes_a_subquerys_aggregate_and_no_window(spark) -> None:
+    """spark-window-analysis: Spark rejects a window function in an ORDER BY, and beside
+    one in the SELECT the query's own aggregate; it runs a subquery's (#5437)."""
+    head = "SELECT a, row_number() OVER (ORDER BY a) AS r FROM t GROUP BY a ORDER BY "
+    query = head + "(SELECT count(*) FROM u), r"
+    assert _lean_rows(query, TABLES) == _spark_rows(spark, query, TABLES)
+    put_tables(TABLES, spark)
+    for query, says in (
+        (head + "count(*), a", "in the ORDER BY of a GROUP BY query"),
+        (head + "rank() OVER (ORDER BY count(*)), a", "a window function in an ORDER BY"),
+        (head + "first_value(a) IGNORE NULLS OVER (ORDER BY a)", "a window function in an"),
+        ("SELECT a FROM t ORDER BY row_number() OVER (ORDER BY a, b, c)", "a window function in"),
+        ("SELECT a FROM t UNION SELECT k FROM u ORDER BY max(a) OVER ()", "a window function in"),
+    ):
+        with pytest.raises(Exception, match="UNSUPPORTED_EXPR_FOR_OPERATOR"):
+            spark.sql(query).collect()
+        with pytest.raises(Unsupported, match=says):
+            lift_spark(query, SCHEMAS)

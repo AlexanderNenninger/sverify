@@ -1,3 +1,0 @@
-### Scans keep their rows and refuse the names they read by
-
-An equality delete on a DuckDB scan matches the values the scan's rows have: a partition column's value comes from the table's partitions, and a column read by its physical name from the file. Before, both raised a binder error. A Polars or Spark scan of a table with a column named `__sverify_file`, `__sverify_pos` or `__sverify_hit` is refused, where it overwrote the column. Polars reads files with different physical types of one column in separate runs, and its incremental store reads column names whole, not as wildcards or regular expressions ([#4492](https://github.com/AlexanderNenninger/sverify/issues/4492)).

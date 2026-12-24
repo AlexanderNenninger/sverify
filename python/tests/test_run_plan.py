@@ -552,3 +552,27 @@ def test_a_full_join_with_a_query_of_only_nulls_keeps_its_types(engine):
     assert report.verdict is sv.Verdict.PROVED
     out = report.run(c, engine)
     assert out.to_pylist() == [{"m": 10}] and out.schema.types == [pa.int64()]
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars", "spark"])
+@pytest.mark.parametrize("rows", [2, 0])
+def test_columns_of_only_nulls_have_their_declared_types(engine, rows):
+    """Typed NULLs beside each other lose their types in the plan (#5403): DuckDB gives no
+    type back, and Polars an integer's."""
+    pytest.importorskip({"spark": "pyspark"}.get(engine, engine))
+    c = sv.connect()
+    c.put("t", pa.table({"a": pa.array(range(rows), pa.int64())}))
+    types = {
+        "n": "BIGINT",
+        "s": "VARCHAR",
+        "d": "DATE",
+        "m": "DECIMAL(10, 2)",
+        "x": "DOUBLE",
+    }
+    nulls = [f"(SELECT CAST(NULL AS {ty}) AS {name} FROM t) q{name}" for name, ty in types.items()]
+    report = sv.verify(f"SELECT * FROM {', '.join(nulls)}", tables={"t": {"a": "int64"}})
+    out = report.run(c, engine)
+    assert out.num_rows == rows ** len(types)
+    assert out.schema.field("s").type in (pa.string(), pa.large_string())
+    declared = {name: ty.to_pyarrow() for name, ty in report.output.items()}
+    assert {**declared, "s": out.schema.field("s").type} == {f.name: f.type for f in out.schema}

@@ -4,9 +4,9 @@
  "license": "Apache-2.0",
  "file": "results/column-resolution-aggregate.sql.out",
  "summary": {
-  "agree": 1,
+  "agree": 2,
   "disagree": 0,
-  "refused": 8,
+  "refused": 7,
   "skipped": 0
  },
  "agree_ambiguous": 0,
@@ -22,7 +22,7 @@
    "line": 34,
    "query": "0a042e8c3281eb79",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "TUPLE",
    "issue": 3499
   },
   {
@@ -68,9 +68,7 @@
   {
    "line": 123,
    "query": "dfe0933726f65ab2",
-   "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "cls": "agree"
   }
  ]
 }

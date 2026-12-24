@@ -360,6 +360,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--budget", type=float, default=60.0, help="seconds (default 60)")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--out", type=Path, default=slt.REPLAY_DIR)
+    parser.add_argument("--counts", type=Path, help="also write the cases' counts here")
     parser.add_argument(
         "--replay", type=Path, help="check a recorded case (`fuzz.case_json`) again"
     )
@@ -373,6 +374,10 @@ def main(argv: Sequence[str] | None = None) -> None:
         parser.error("a target is required without --replay")
     found, checked = search(args.target, args.budget, args.seed)
     path = write(args.target, duckdb.__version__, found, checked, args.out)
+    if args.counts:
+        broken = len(HARNESS)
+        counts: fuzz.Counts = {"cases": checked + broken, "compared": checked, "broken": broken}
+        args.counts.write_text(json.dumps(counts))
     print(f"{len(found)} distinct finding(s) in {checked} cases -> {path}")
     if HARNESS:
         print(f"{len(HARNESS)} harness error(s), the first: {HARNESS[0]}", file=sys.stderr)

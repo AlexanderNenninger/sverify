@@ -4,7 +4,7 @@ A plan's run-time checks (the guards that raise, `Dialect.raise_`, Polars's
 `RuntimeIssue`, and sverify's own `CheckFired`) stop a run on data that breaks
 a condition the proof assumed, before anything is committed. A refresh holds
 such a node; any other error stays an error. This is the one place that tells
-the two apart, by asking each installed engine (`EnginePlugin.fired_check`,
+the two apart, by asking each installed engine (`Runner.fired_check`,
 ruling 408).
 """
 
@@ -20,9 +20,10 @@ def fired_check(error: BaseException) -> str | None:
 
     The error, or the error it was raised from, is sverify's own check
     (`CheckFired`), or else asked of every installed engine's
-    `EnginePlugin.fired_check`.
+    `Runner.fired_check`.
     """
-    checks = [p.fired_check for p in plugins().values() if p.fired_check is not None]
+    runners = [p.runner for p in plugins().values() if p.runner is not None]
+    checks = [r.fired_check for r in runners if r.fired_check is not None]
     for e in (error, error.__cause__):
         if isinstance(e, CheckFired):
             return e.check

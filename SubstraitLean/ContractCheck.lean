@@ -1473,10 +1473,15 @@ def knowsTable : List (String × Knowledge) :=
 
 /-- The description of the inputs the analyses start from
 (`KnowledgeEnv.ofSpec`, sound by `KnowledgeEnv.ofSpec_sound`). A
-`KnowledgeEnv` is a function, so the compiler gives `kenv` the table as a
-second argument and evaluates its body at every call: `Request.check` builds
-it once from `knowsTable`, a value, and passes it on (#825). -/
-def kenv : KnowledgeEnv := memoKnowledge R.knowsTable R.know
+`KnowledgeEnv` is a function, so the compiler would give `kenv` the table as a
+second argument and evaluate its body at every read of it, which made a check over a wide
+table 20 times slower (#825, #2873, #5420). So it is for statements only, and `noncomputable`:
+code binds `memoKnowledge R.knowsTable R.know` once and passes it on (`kenv_memo`). -/
+noncomputable def kenv : KnowledgeEnv := memoKnowledge R.knowsTable R.know
+
+omit [Boxes.Ambient] in
+/-- What compiled code binds is `kenv`. -/
+theorem kenv_memo : memoKnowledge R.knowsTable R.know = R.kenv := rfl
 
 /-- The input foreign keys (`references`). -/
 def foreignKeysOf : ForeignKeys :=
@@ -1484,8 +1489,9 @@ def foreignKeysOf : ForeignKeys :=
 
 /-- The semantics a request may name whose verdict a native run realizes: SQL lifted
 with the engine's own meaning (D54) and checked under its own profile (ruling 375 S1).
-The one statement of the fact: Python's `NATIVE_VERDICT` is pinned to it
-(`test_duckdb_own_verdict.py`, ruling 451). -/
+An engine's profile states it (`EngineProfile.ownVerdict`), and a `#guard` over the built-in
+engines (`SubstraitCheck.lean`) holds this list to that: `Request.underReference` is a function of the
+request alone, so it reads the list here until the checker loads its engines' manifests (#5012). -/
 def _root_.Substrait.ContractCheck.liftedSemantics : List String := ["duckdb"]
 
 /-- Is the request's plan read under the reference, with its run the portable route? It
@@ -1497,8 +1503,8 @@ Spark, one from outside: ruling 152 F1, ruling 308 V1), though its table may cho
 `±∞` of a scalar operation is the value and no issue, and the rewrite gates
 (`Confirm`, `RunPlan`) stay shut (ruling 152 R1). An aggregate measure over doubles keeps
 the issue (`Rel.aggArgs`, ruling 200 A4(2)): the engine's running sum overflows where the
-exact sum, which the model gives, does not. No engine field states it: an engine from
-outside has no verdict of its own that a native run realizes (ruling 451). -/
+exact sum, which the model gives, does not. An engine from outside has no such verdict until
+its manifest is loaded (#5012). -/
 def underReference : Bool :=
   let name := (R.input.getObjValAs? String "profile").toOption.getD "reference"
   name != "substrait" && !liftedSemantics.contains name
@@ -1532,7 +1538,7 @@ def ensureEnvIn (K : KnowledgeEnv) (q : Plan) : List AVal :=
     | _ => [])
 
 /-- A postcondition plan's abstract values, the rows it reads capped. -/
-def ensureEnv (q : Plan) : List AVal := R.ensureEnvIn R.kenv q
+def ensureEnv (q : Plan) : List AVal := R.ensureEnvIn (memoKnowledge R.knowsTable R.know) q
 
 /-- For each column of postcondition plan `q`, the issues its condition may
 raise that the profile counts (`raisesOf`): the report's reason where such a
@@ -2468,7 +2474,7 @@ private theorem check_proved_raises_not_row {input : Json} {R : Request} {rep : 
   obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hj
   have henv : R.ensureEnv pq = maskIssues (R.ensureEnvRawIn R.kenv pq)
       (safeCols R.keepIssue p.exprs p.mapping t) := by
-    simp only [Request.ensureEnv, Request.ensureEnvIn, pq, Post.plan, t]
+    simp only [Request.ensureEnv, Request.kenv_memo, Request.ensureEnvIn, pq, Post.plan, t]
   have hrawlen : (R.ensureEnvRawIn R.kenv pq).length = p.mapping.length := by
     simp [Request.ensureEnvRawIn, pq, Post.plan, Rel.capReads, Rel.fkLeft, Rel.aeval]
   have hsafe := maskIssues_safe (henv ▸ hall) (i := i) (hrawlen ▸ hi)

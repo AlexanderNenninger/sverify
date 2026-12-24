@@ -104,6 +104,18 @@ def test_a_sort_key_outside_the_output_is_not_read() -> None:
     assert keys("SELECT a, b FROM t ORDER BY a + 1") is None
 
 
+def test_a_views_column_list_names_its_columns() -> None:
+    session = _session(
+        "CREATE TEMPORARY VIEW v(a, b) AS VALUES (1, 2), (3, 4)",
+        "CREATE TEMPORARY VIEW w(x) AS SELECT b FROM v",
+        "CREATE TEMPORARY VIEW short(x) AS SELECT a, b FROM v",
+    )
+    v, w = session.tables["v"], session.tables["w"]
+    assert v is not None and v.schema.names == ("a", "b") and v.rows == [(1, 2), (3, 4)]
+    assert w is not None and w.schema.names == ("x",) and w.rows == [(2,), (4,)]
+    assert session.tables["short"] is None  # Spark rejects it
+
+
 def test_a_view_is_unknown_once_a_table_it_reads_changes() -> None:
     s = _session(
         "CREATE TABLE t (k INT)",

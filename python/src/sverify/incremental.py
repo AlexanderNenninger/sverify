@@ -102,7 +102,7 @@ from sverify._retention import RetentionReport
 from sverify._run_schema import table_problems
 from sverify._scan import Native, Resident, Scan, ScanSnapshot, _q
 from sverify._state import Merger, State, arrow_of, by_keys, store_for
-from sverify._store import default_runtime
+from sverify._store import default_store
 from sverify._unsupported import (
     ROWS_ASIDE,
     CheckFired,
@@ -262,12 +262,12 @@ def change_table(ch: Changes, schema: pa.Schema) -> pa.Table:
     )
 
 
-def snapshot_diff(old: pa.Table, new: pa.Table, store: _plugins.Runtime | None = None) -> pa.Table:
+def snapshot_diff(old: pa.Table, new: pa.Table, store: _plugins.Store | None = None) -> pa.Table:
     """The change turning `old` into `new` (bag difference), as a weighted
     table, grouped by `store`, the store of the engine the call runs on, or
-    else the default engine's (`default_runtime`)."""
+    else the default engine's (`default_store`)."""
     new = _in_order(new, old.column_names)
-    return default_runtime(store).consolidated(weighted(new, 1), weighted(old.cast(new.schema), -1))
+    return default_store(store).consolidated(weighted(new, 1), weighted(old.cast(new.schema), -1))
 
 
 def _in_order(new: pa.Table, names: Sequence[str]) -> pa.Table:
@@ -1052,7 +1052,7 @@ class StaticSource(Pipeable):
         if since == self.version:
             return SourceBatch.unchanged(since)
         if (applied := self._log.since(since)) is not None:
-            inserts, deletes = split(default_runtime().consolidated(*applied))
+            inserts, deletes = split(default_store().consolidated(*applied))
             return SourceBatch.from_changes(
                 since,
                 self.version,
@@ -1508,7 +1508,7 @@ class IncrementalView:
         refresh report has said so (`_refuse_lost_joined`)."""
         self.stored: tuple[str, State] | None = None
         """Where the view's state was restored from, and that state."""
-        self.store: _plugins.Runtime = store_for(self.engine)
+        self.store: _plugins.Store = store_for(self.engine)
         self.serial = 0
         """How many times the view's state has changed: the sinks writing it
         record the serial they wrote."""
@@ -1977,19 +1977,43 @@ class IncrementalView:
         by_group = self.linear is not None or self.touched is not None or self.semi is not None
         if self.fallback is None and not by_group and not _joins.joined(self.query):
             return None  # each row comes from one input row, and none is replaced
-        why = None
-        if self._open_engine or not (self.deterministic or not _open_choices(self.plan)):
-            why = "the plan leaves a value open"
-        elif self.unchecked_since is not None:
-            why = f"sverify {self.unchecked_since} stored them"
-        if why is not None:
+        if (why := self._incomparable()) is not None:
             self.resumed = f"{self.resumed}; stored rows not compared, {why}"
             return None
         return location
 
+    def _incomparable(self) -> str | None:
+        """Why the resumed rows can differ from the view's although every
+        source gives what it gave; None where they can't."""
+        if self._open_engine or not (self.deterministic or not _open_choices(self.plan)):
+            return "the plan leaves a value open"
+        if self.unchecked_since is not None:
+            return f"sverify {self.unchecked_since} stored them"
+        return None
+
     def _forgetful(self) -> list[str]:
         """The sources that may no longer return rows the stored ones came from."""
         return sorted(t for t, src in self.pipeline.sources.items() if forgets(src))
+
+    def _all_differing(self) -> pa.Table:
+        """The rows by which the state differs from the view on the tables as
+        they are (`_difference`)."""
+        if self.linear is not None:
+            return self._difference(self._finished_on({}), self.state)
+        # On the engine: only the rows that differ come to the process.
+        given = self.store.weighted(
+            run_plan_on(
+                self.con,
+                self.plan,
+                self.engine,
+                {},
+                self.tables,
+                rows=self.lens_rows,
+                keep=self.store.keep,
+            )
+        )
+        stored = self.store.negated(self._kept(self.state))
+        return arrow_of(self._merge(self._kept(given), stored))
 
     def _unlike(self) -> pa.Table | None:
         """The rows by which the stored state differs from the view on the
@@ -2001,23 +2025,7 @@ class IncrementalView:
             return None
         rows = self._differing
         if rows is None:
-            if self.linear is not None:
-                rows = self._difference(self._finished_on({}), self.state)
-            else:
-                # On the engine: only the rows that differ come to the process.
-                given = self.store.weighted(
-                    run_plan_on(
-                        self.con,
-                        self.plan,
-                        self.engine,
-                        {},
-                        self.tables,
-                        rows=self.lens_rows,
-                        keep=self.store.keep,
-                    )
-                )
-                stored = self.store.negated(self._kept(self.state))
-                rows = arrow_of(self._merge(self._kept(given), stored))
+            rows = self._all_differing()
             self._differing = rows
         if self._returned is not None:
             rows = pa.concat_tables([rows, self._returned])
@@ -2814,7 +2822,7 @@ class IncrementalView:
     def _groups_after(self, full: State, old: pa.Table, new: pa.Table) -> State:
         """The state per group with the touched groups' rows `old` replaced
         by `new`: a change of weight -1 and 1, added by the merge plan on
-        the engine (`Runtime.merge`)."""
+        the engine (`Store.merge`)."""
         change = pa.concat_tables([negated(weighted(old, 1)), weighted(new, 1)])
         return self._group_merge(full, change, keep=self.store.keep)
 
@@ -3180,7 +3188,7 @@ def _sums_checked(spec: _linear.Linear | None) -> Iterator[None]:
 
 @dataclass
 class _Held:
-    """A state the store retires rows of (`Runtime.retire` reads and sets
+    """A state the store retires rows of (`Store.retire` reads and sets
     `state`): a view's state per group."""
 
     state: State
@@ -3374,8 +3382,8 @@ class Pipeline:
     """
 
     @property
-    def runtime(self) -> _plugins.Runtime:
-        """The runtime of the pipeline's engine, which reads the data that
+    def store(self) -> _plugins.Store:
+        """The store of the pipeline's engine, which reads the data that
         engine holds (ruling 403, amendment E, E-1): its views' store, or
         with none yet, the store of the engine it runs on."""
         if self._views:
@@ -3476,7 +3484,7 @@ class Pipeline:
         stays as it is."""
         if not self._views:
             return
-        store = self.runtime
+        store = self.store
         for t, src in self.sources.items():
             table = self.con.get(t)
             if isinstance(table, Scan) and t not in self.inputs and not self._engines_read(table):
@@ -3546,14 +3554,14 @@ class Pipeline:
 
     def _pruned(self, t: str, rows: pa.Table) -> pa.Table:
         """`rows` of source `t` as its store holds them, the columns it does
-        not keep left out (`Runtime.prune`)."""
+        not keep left out (`Store.prune`)."""
         keep = self.kept.get(t)
-        return rows if keep is None else self.runtime.prune(rows, keep)
+        return rows if keep is None else self.store.prune(rows, keep)
 
     def _expanded(self, t: str, state: State) -> pa.Table | Native:
         """Source `t`'s rows from its store, with every column of the table
-        (`Runtime.widen`: a column it does not keep is NULL, `Rel.pruneRead`)."""
-        store = self.runtime
+        (`Store.widen`: a column it does not keep is NULL, `Rel.pruneRead`)."""
+        store = self.store
         rows = store.expanded(state)
         return rows if t not in self.kept else store.widen(rows, self.con.schema(t))
 
@@ -3583,7 +3591,7 @@ class Pipeline:
 
     def _engines_read(self, scan: Scan) -> bool:
         """Whether each engine the views run on (the pipeline's, before there
-        are views) reads `scan` itself (`Runtime.reads`): a Spark session that
+        are views) reads `scan` itself (`Store.reads`): a Spark session that
         does not share the driver's filesystem does not (#2907)."""
         engines = {v.engine for v in self._views} or {self.engine or self.con.engine}
         return all(store_for(e).reads(scan, e) for e in engines)
@@ -3714,7 +3722,7 @@ class Pipeline:
             keys,
             version,
             old=self.seed.get(t),
-            runtime=self.runtime,
+            store=self.store,
             check=self._row_check(t),
         )
         self._judge(t, list(q.entries.values()))
@@ -3788,13 +3796,13 @@ class Pipeline:
             table = self.con.table(t)
             for c in new:
                 if isinstance(c, Unique):
-                    if dup := self.runtime.duplicate_keys(self.con.get(t), c.cols):
+                    if dup := self.store.duplicate_keys(self.con.get(t), c.cols):
                         raise PreconditionError(
                             f"{dup} row(s) of {t} violate {label(c)}",
                             source=t,
                             condition=c,
                             rows=_rows(
-                                self.runtime.duplicate_key_rows,
+                                self.store.duplicate_key_rows,
                                 self.con.get(t),
                                 c.cols,
                                 None,
@@ -4042,7 +4050,7 @@ class Pipeline:
             for c in conds:
                 if isinstance(c, TableCondition):
                     found += filter(
-                        None, [c._check_batch(t, inserts, new_tables[t], runtime=self.runtime)]
+                        None, [c._check_batch(t, inserts, new_tables[t], store=self.store)]
                     )
         return found
 
@@ -4203,12 +4211,12 @@ class Pipeline:
                     # empty diff changes nothing.
                     recompute.add(t)
             else:
-                ch = self.runtime.consolidated(change_table(batch.changes, schema))
+                ch = self.store.consolidated(change_table(batch.changes, schema))
                 summed.add(t)
                 facts[t] = batch.facts
                 mode, detail = batch.mode, batch.assumes
                 if native is not None and not audit:
-                    if (lost := self.runtime.missing(current, ch)).num_rows:
+                    if (lost := self.store.missing(current, ch)).num_rows:
                         (row,) = arrow_rows(rows_of(lost.slice(0, 1)))
                         raise ValueError(f"cannot delete {row!r} from {t}: no such row")
                     whole[t] = native.scan
@@ -4340,10 +4348,10 @@ class Pipeline:
         if t not in self.inputs:
             current = self._with_quarantined(t, self.con.get(t))
             if applying is not None:
-                current = _apply_change(current, applying, t, self.runtime)
-            return snapshot_diff(current, new, self.runtime)
+                current = _apply_change(current, applying, t, self.store)
+            return snapshot_diff(current, new, self.store)
         state, merge = self.inputs[t]
-        store = self.runtime
+        store = self.store
         if applying is not None:
             state = merge(
                 state, store.kept(self._pruned(t, applying).cast(merge.schema)), keep=True
@@ -4398,7 +4406,7 @@ class Pipeline:
             row_conds,
             keys,
             version,
-            runtime=self.runtime,
+            store=self.store,
             check=self._row_check(t),
         )
         self._judge(t, moves.set_aside)
@@ -4432,7 +4440,7 @@ class Pipeline:
         inputs = dict(self.inputs)
         for t, (state, merge) in inputs.items():
             if isinstance(state, Resident):
-                inputs[t] = (self.runtime.copy(state), merge)
+                inputs[t] = (self.store.copy(state), merge)
                 tables[t] = self._expanded(t, inputs[t][0])
         return (
             tables,
@@ -4518,7 +4526,7 @@ class Pipeline:
         in `summed` is consolidated already, and is not added up again.
 
         A view whose state DuckDB holds is updated in place at the commit,
-        at the cost of its change (`Runtime.apply`), unless its new
+        at the cost of its change (`Store.apply`), unless its new
         contents are read before then: by a view recomputed on the new
         tables, or by the `audit`. Then its new state is a full merge."""
         fresh = True
@@ -4533,12 +4541,12 @@ class Pipeline:
         for t, ch in changes.items():
             given = (whole or {}).get(t)
             if given is None and t not in self.inputs:
-                given = _apply_change(_as_arrow(self.con.get(t)), ch, t, self.runtime)
+                given = _apply_change(_as_arrow(self.con.get(t)), ch, t, self.store)
             if given is not None:
                 new_tables[t] = given
-        runtime = self.runtime
+        store = self.store
         deltas: dict[str, pa.Table] = {
-            t: ch if t in summed else runtime.consolidated(ch) for t, ch in changes.items()
+            t: ch if t in summed else store.consolidated(ch) for t, ch in changes.items()
         }
         stale = set(recompute or ())
         checked: list[Discharged] = []
@@ -4572,7 +4580,7 @@ class Pipeline:
             if t in new_tables:
                 continue
             state, merge = self.inputs[t]
-            store = self.runtime
+            store = self.store
             rows = self._pruned(t, ch).cast(merge.schema)
             if (
                 isinstance(state, Resident)
@@ -4755,7 +4763,7 @@ class Pipeline:
                 # view's store applies them all, also where the pipeline's
                 # first view runs on another engine (#4321).
                 stores = [views[n].store for n in pending.in_place]
-                stores += [self.runtime] * bool(pending.input_updates)
+                stores += [self.store] * bool(pending.input_updates)
                 store = stores[0]
                 if any(type(s) is not type(store) for s in stores):
                     raise RuntimeError(f"one commit updates states of two stores: {stores}")
@@ -4878,9 +4886,7 @@ def _deletes(rows: pa.Table) -> bool:
     return low is not None and low < 0
 
 
-def _delete(
-    store: _plugins.Runtime, state: State, merge: Merger, rows: pa.Table, what: str
-) -> State:
+def _delete(store: _plugins.Store, state: State, merge: Merger, rows: pa.Table, what: str) -> State:
     """`state` with the weighted change `rows`, which deletes, added in. The
     state's rows equal to the change's, found by a filter that streams on the
     engine, are added to it in the driver, so the driver holds the change's
@@ -4903,7 +4909,7 @@ def _delete(
     return merge(rest, store.kept(left), keep=True)
 
 
-def _refuse_missing(store: _plugins.Runtime, merged: State, what: str) -> None:
+def _refuse_missing(store: _plugins.Store, merged: State, what: str) -> None:
     """Raise `ValueError` if a delete found no row: `merged` has a negative
     weight, and the message names the first such row."""
     if not store.has_negative(merged):
@@ -4969,22 +4975,22 @@ def _as_arrow(table: pa.Table | Native) -> pa.Table:
 
 
 def _apply_change(
-    current: pa.Table, change: pa.Table, t: str, store: _plugins.Runtime | None = None
+    current: pa.Table, change: pa.Table, t: str, store: _plugins.Store | None = None
 ) -> pa.Table:
     """`current` with the rows of `change` (a weighted table) deleted (one
     occurrence each) and inserted, grouped by `store` or else the default
-    engine's (`default_runtime`). Raises `ValueError`, naming a row, if a
+    engine's (`default_store`). Raises `ValueError`, naming a row, if a
     delete is not in `current`, even where the change also inserts it."""
     deletes = negative(change)
     inserts = positive(change)
     if not deletes.num_rows:
         return concat([current, expanded(inserts)])
     # Only the rows equal to a deleted row change, at the cost of the change.
-    runtime = default_runtime(store)
-    hit, rest = runtime.split_matching(current, deletes)
-    kept = runtime.consolidated(weighted(hit, 1), deletes)
+    store = default_store(store)
+    hit, rest = store.split_matching(current, deletes)
+    kept = store.consolidated(weighted(hit, 1), deletes)
     missing = negative(kept)
     if missing.num_rows:
         (row,) = arrow_rows(rows_of(missing.slice(0, 1)))
         raise ValueError(f"cannot delete {row!r} from {t}: no such row")
-    return concat([rest, expanded(runtime.consolidated(kept, inserts))])
+    return concat([rest, expanded(store.consolidated(kept, inserts))])

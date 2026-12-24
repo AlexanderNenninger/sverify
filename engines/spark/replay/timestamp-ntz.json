@@ -4,19 +4,18 @@
  "license": "Apache-2.0",
  "file": "results/timestamp-ntz.sql.out",
  "summary": {
-  "agree": 0,
+  "agree": 3,
   "disagree": 0,
-  "refused": 26,
-  "skipped": 4
+  "refused": 22,
+  "skipped": 5
  },
  "agree_ambiguous": 0,
  "results": [
   {
    "line": 2,
    "query": "c95c9fc5ffdb673d",
-   "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "unparsed: schema"
   },
   {
    "line": 10,
@@ -172,44 +171,38 @@
   {
    "line": 282,
    "query": "c26f6663527676be",
-   "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 290,
    "query": "b77566ad5a180743",
-   "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 298,
    "query": "5aa2b47e41526d8a",
-   "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 306,
    "query": "1316808374c5efe1",
    "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "construct": "TIMESTAMPTZ",
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 314,
    "query": "a9a6a069c5ca8107",
    "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "construct": "TIMESTAMPTZ",
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 322,
    "query": "708d30e1caf13e5d",
    "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "construct": "TIMESTAMPTZ",
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 370,

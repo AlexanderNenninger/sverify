@@ -81,7 +81,7 @@ def test_toysql_keeps_duckdbs_settings_and_refusals() -> None:
     duckdb = engines.plugins()["duckdb"].profile
     assert toysql is not None and duckdb is not None
     assert toysql.settings == duckdb.settings and toysql.settings
-    assert toysql.refuse is duckdb.refuse is not None
+    assert toysql.refuse_plan is duckdb.refuse_plan is not None
 
 
 @needs_checker
