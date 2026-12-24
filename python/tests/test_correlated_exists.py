@@ -5,11 +5,15 @@ The lift writes it as a semi or anti join (`sql_lift`, the eval and round-trip c
 and gives the rows SQL gives: a NULL key matches nothing, so `EXISTS` is false
 and `NOT EXISTS` true for it."""
 
+import re
+
+import duckdb
 import pyarrow as pa
 import pytest
 
 import sverify as sv
 from _engines import PROFILED
+from sverify.testing import canonical
 
 SCHEMAS = {
     "orders": pa.schema([("id", pa.int64()), ("customer", pa.string())]),
@@ -60,3 +64,87 @@ def test_the_semi_and_anti_joins_agree_on_every_engine(engine, query, ids):
     con.put("customers", CUSTOMERS)
     got = report.run(con, engine)
     assert sorted(r["id"] for r in got.to_pylist()) == ids
+
+
+#: The conditions of an `EXISTS` over `t` and `u`, and whether each has an equality to hash on.
+CONDITIONS = {
+    "one equality": ("u.a = t.a", True),
+    "two equalities": ("u.a = t.a AND u.b = t.b", True),
+    "an equality and an inequality": ("u.a = t.a AND u.b <> t.b", True),
+    "an inequality": ("u.b < t.b", False),
+    "an equality under OR": ("u.a = t.a OR u.b = t.b", False),
+    "an equality under NOT": ("NOT (u.a = t.a)", False),
+}
+PAIRS = pa.schema([("a", pa.int64()), ("b", pa.string())])
+FULL = [(1, "x"), (1, "y"), (2, "x"), (3, "z")]
+NULLS = [(None, "x"), (2, None), (None, None)]
+
+
+def pairs(rows: list[tuple]) -> pa.Table:
+    return pa.table({n: [r[i] for r in rows] for i, n in enumerate(PAIRS.names)}, schema=PAIRS)
+
+
+def exists(condition: str, anti: bool) -> str:
+    return f"SELECT a, b FROM t WHERE {'NOT ' * anti}EXISTS (SELECT 1 FROM u WHERE {condition})"
+
+
+def query_itself(engine: str, query: str, tables: dict[str, pa.Table]) -> list[tuple]:
+    """The rows the engine itself gives for `query`."""
+    if engine == "duckdb":
+        db = duckdb.connect()
+        for name, table in tables.items():
+            db.register(name, table)
+        return db.execute(query).fetchall()
+    from sverify_spark.engine import session
+
+    spark = session().newSession()  # its views are its own
+    for name, table in tables.items():
+        spark.createDataFrame(table).createOrReplaceTempView(name)
+    return [tuple(row) for row in spark.sql(query).collect()]
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("anti", [False, True], ids=["exists", "not exists"])
+@pytest.mark.parametrize("condition", CONDITIONS)
+def test_null_keys_give_the_rows_of_the_query_itself(engine, anti, condition):
+    """The written condition stands in the `EXISTS`'s `WHERE` without `IS TRUE` (#5244): the row
+    stays or goes for NULL as for FALSE, with NULLs on either side, on both, and beside no row."""
+    query = exists(CONDITIONS[condition][0], anti)
+    report = sv.verify(query, tables={"t": PAIRS, "u": PAIRS}, on_inferred="off")
+    for left, right in (
+        (FULL, FULL[1:]),
+        (FULL + NULLS, FULL[1:]),
+        (FULL, FULL[1:] + NULLS),
+        (FULL + NULLS, FULL[1:] + NULLS),
+        (FULL + NULLS, NULLS),
+        (FULL + NULLS, []),
+    ):
+        tables = {"t": pairs(left), "u": pairs(right)}
+        con = sv.connect()
+        for name, table in tables.items():
+            con.put(name, table)
+        own = query_itself("spark" if engine == "spark" else "duckdb", query, tables)
+        got = [tuple(row.values()) for row in report.run(con, engine).to_pylist()]
+        assert canonical(got) == canonical(own), (left, right)
+
+
+#: The join operators of an `EXPLAIN`, DuckDB's and Spark's.
+JOINS = r"(?:hash|nested ?loop|blockwise nl|merge|cartesian|cross) ?(?:join|product)"
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "spark"])
+@pytest.mark.parametrize("anti", [False, True], ids=["exists", "not exists"])
+@pytest.mark.parametrize("condition", [c for c, (_, hashed) in CONDITIONS.items() if hashed])
+def test_an_equality_is_hashed(engine, anti, condition):
+    """The engine's own plan of the written SQL has the joins of the query itself, hash joins.
+    Comparing every pair of rows took TPC-H's q18 over ten minutes on Spark and q21 over a minute
+    on DuckDB (#5244)."""
+    pytest.importorskip(f"sverify_{engine}")
+    query = exists(CONDITIONS[condition][0], anti)
+    sql = sv.verify(query, tables={"t": PAIRS, "u": PAIRS}, on_inferred="off").to_sql(engine)
+    tables = {name: pairs(FULL * 50) for name in ("t", "u")}
+    written, own = (
+        re.findall(JOINS, str(query_itself(engine, f"EXPLAIN {text}", tables)).lower())
+        for text in (sql, query)
+    )
+    assert written == own and {j.replace(" ", "") for j in written} == {"hashjoin"}
