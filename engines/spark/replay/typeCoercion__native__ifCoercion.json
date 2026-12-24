@@ -85,8 +85,8 @@
    "line": 122,
    "query": "2d62f4f4c86dcd6f",
    "cls": "refused",
-   "construct": "TIMESTAMPTZ",
-   "design": "a TIMESTAMP whose text gives no offset"
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 146,
@@ -169,8 +169,8 @@
    "line": 282,
    "query": "211c8be5e0d0a594",
    "cls": "refused",
-   "construct": "TIMESTAMPTZ",
-   "design": "a TIMESTAMP whose text gives no offset"
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 306,
@@ -249,8 +249,8 @@
    "line": 442,
    "query": "bafacadb192f1427",
    "cls": "refused",
-   "construct": "TIMESTAMPTZ",
-   "design": "a TIMESTAMP whose text gives no offset"
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 466,
@@ -329,8 +329,8 @@
    "line": 602,
    "query": "67241b7b4c95a870",
    "cls": "refused",
-   "construct": "TIMESTAMPTZ",
-   "design": "a TIMESTAMP whose text gives no offset"
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 626,
@@ -413,8 +413,8 @@
    "line": 762,
    "query": "a468922f9345a24a",
    "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 786,
@@ -497,8 +497,8 @@
    "line": 922,
    "query": "ae09a0b9f6703643",
    "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 946,
@@ -581,8 +581,8 @@
    "line": 1082,
    "query": "2417b0f6ae49873f",
    "cls": "refused",
-   "construct": "TIMESTAMPTZ",
-   "design": "a TIMESTAMP whose text gives no offset"
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 1106,
@@ -665,8 +665,8 @@
    "line": 1210,
    "query": "b6e8c2d8f179c44e",
    "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 1235,
@@ -749,8 +749,8 @@
    "line": 1468,
    "query": "dc4ff31c56fdbe00",
    "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 1492,
@@ -833,8 +833,8 @@
    "line": 1724,
    "query": "f8c5bdd475321c49",
    "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 1748,
@@ -847,85 +847,85 @@
    "line": 1772,
    "query": "079ecb2c5bece824",
    "cls": "refused",
-   "construct": "TIMESTAMPTZ",
-   "design": "a TIMESTAMP whose text gives no offset"
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 1796,
    "query": "92f8a8962d026c08",
    "cls": "refused",
-   "construct": "TIMESTAMPTZ",
-   "design": "a TIMESTAMP whose text gives no offset"
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 1820,
    "query": "eedf83ab6cfe34c2",
    "cls": "refused",
-   "construct": "TIMESTAMPTZ",
-   "design": "a TIMESTAMP whose text gives no offset"
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 1844,
    "query": "cf5a0f7bdb6519e2",
    "cls": "refused",
-   "construct": "TIMESTAMPTZ",
-   "design": "a TIMESTAMP whose text gives no offset"
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 1868,
    "query": "d27b13e167ca9428",
    "cls": "refused",
-   "construct": "TIMESTAMPTZ",
-   "design": "a TIMESTAMP whose text gives no offset"
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 1892,
    "query": "81a79df2437d6fbd",
    "cls": "refused",
-   "construct": "TIMESTAMPTZ",
-   "design": "a TIMESTAMP whose text gives no offset"
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 1916,
    "query": "c984fda58f1621c8",
    "cls": "refused",
-   "construct": "TIMESTAMPTZ",
-   "design": "a TIMESTAMP whose text gives no offset"
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 1940,
    "query": "b52179ab362bc75a",
    "cls": "refused",
-   "construct": "TIMESTAMPTZ",
-   "design": "a TIMESTAMP whose text gives no offset"
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 1948,
    "query": "1bd18615eac80dde",
    "cls": "refused",
-   "construct": "TIMESTAMPTZ",
-   "design": "a TIMESTAMP whose text gives no offset"
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 1972,
    "query": "16471a2062b109a3",
    "cls": "refused",
-   "construct": "TIMESTAMPTZ",
-   "design": "a TIMESTAMP whose text gives no offset"
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 1996,
    "query": "0bf937e6ec7940c8",
    "cls": "refused",
-   "construct": "TIMESTAMPTZ",
-   "design": "a TIMESTAMP whose text gives no offset"
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 2004,
    "query": "35a5c1997adf838c",
    "cls": "refused",
-   "construct": "TIMESTAMPTZ",
-   "design": "a TIMESTAMP whose text gives no offset"
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 2012,
@@ -1002,7 +1002,7 @@
    "query": "12bdd8747a6a6266",
    "cls": "refused",
    "construct": "CAST",
-   "issue": 3499
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 2244,

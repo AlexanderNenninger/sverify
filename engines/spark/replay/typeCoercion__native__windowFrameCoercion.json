@@ -75,8 +75,8 @@
    "line": 90,
    "query": "3eadf1563e773f03",
    "cls": "refused",
-   "construct": "TIMESTAMPTZ",
-   "design": "a TIMESTAMP whose text gives no offset"
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 98,
@@ -151,8 +151,8 @@
    "line": 236,
    "query": "8d7c9adb5191b739",
    "cls": "refused",
-   "construct": "TIMESTAMPTZ",
-   "design": "a TIMESTAMP whose text gives no offset"
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 260,

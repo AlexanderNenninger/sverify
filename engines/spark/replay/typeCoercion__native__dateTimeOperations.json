@@ -92,8 +92,8 @@
    "line": 260,
    "query": "2d6b6d9cacddc4f1",
    "cls": "refused",
-   "construct": "INTERVAL",
-   "issue": 3499
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 268,
@@ -183,8 +183,8 @@
    "line": 526,
    "query": "f9785997609de727",
    "cls": "refused",
-   "construct": "INTERVAL",
-   "issue": 3499
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 534,
@@ -274,8 +274,8 @@
    "line": 792,
    "query": "55cabe899e5ade14",
    "cls": "refused",
-   "construct": "INTERVAL",
-   "issue": 3499
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 800,

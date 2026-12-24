@@ -457,15 +457,15 @@
    "line": 765,
    "query": "97bfc67b526d75ab",
    "cls": "refused",
-   "construct": "function str_to_time",
-   "issue": 3499
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 773,
    "query": "37b8da6331805048",
    "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 798,

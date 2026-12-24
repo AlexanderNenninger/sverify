@@ -72,7 +72,7 @@
    "query": "b7cb13bf51062b7e",
    "cls": "refused",
    "construct": "CAST",
-   "issue": 3499
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 235,
@@ -114,7 +114,7 @@
    "query": "85c1a91bfea4e45f",
    "cls": "refused",
    "construct": "CAST",
-   "issue": 3499
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 365,

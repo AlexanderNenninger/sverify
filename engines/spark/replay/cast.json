@@ -440,15 +440,15 @@
    "line": 1225,
    "query": "e30652dd9ba6acda",
    "cls": "refused",
-   "construct": "TIMESTAMPTZ",
-   "design": "a TIMESTAMP whose text gives no offset"
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 1233,
    "query": "678e39de26a30293",
    "cls": "refused",
-   "construct": "TIMESTAMPTZ",
-   "design": "a TIMESTAMP whose text gives no offset"
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 1258,
@@ -1222,8 +1222,8 @@
    "line": 2478,
    "query": "12c29d2e25b0c18f",
    "cls": "refused",
-   "construct": "TIMESTAMPTZ",
-   "design": "a TIMESTAMP whose text gives no offset"
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 2486,
