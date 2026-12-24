@@ -204,15 +204,15 @@
    "line": 218,
    "query": "6014f81c8b084efa",
    "cls": "refused",
-   "construct": "function try_cast",
-   "issue": 3499
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 226,
    "query": "0a6abde7f8fb28fe",
    "cls": "refused",
-   "construct": "function try_cast",
-   "issue": 3499
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 234,

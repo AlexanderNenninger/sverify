@@ -28,7 +28,7 @@
     "NULLs are as for any key: first ascending, last descending (spark-null-order), one group, no match in `=`. `min` and `max` skip them.",
     "`CASE`, `COALESCE`, `lag` and `first_value` give the value back unchanged."
   ],
-  "reference": "The same. The lift reads columns of these types, compared with one of the same type only: a DATE beside a TIMESTAMP, or a string beside either, is converted in Spark and waits for #3499. The checker takes a timestamp with a time zone in no CASE and in no window function but MIN, MAX and COUNT.",
+  "reference": "The same. What Spark converts beside one, a string constant or a DATE beside a TIMESTAMP_NTZ, is in spark-temporal-literals. The checker takes a timestamp with a time zone in no CASE and in no window function but MIN, MAX and COUNT.",
   "status": "no-finding",
   "evidence": "probe",
   "issues": [

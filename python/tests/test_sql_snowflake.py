@@ -31,6 +31,7 @@ import sqlglot
 
 import sverify as sv
 from _repo import needs_repo
+from sverify import _support
 from sverify.engine import run_checker
 from sverify.engines.plan import substrait_json
 from sverify.ibis_substrait import to_substrait_json
@@ -286,8 +287,8 @@ def test_zero_sign_readers_are_refused_or_guarded():
         return to_sql(json.loads(plan), SNOWFLAKE)
 
     def atan2() -> None:
-        # Refused: Snowflake's dialect does not write it.
-        assert "atan2" in SNOWFLAKE.refusals
+        # Refused: Snowflake's plugin says so.
+        assert _support.reason("atan2", "snowflake")
 
     def fdiv_ieee() -> None:
         # The plain `/`, which raises at a zero divisor of either sign.

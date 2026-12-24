@@ -6,17 +6,16 @@
  "summary": {
   "agree": 0,
   "disagree": 0,
-  "refused": 189,
-  "skipped": 50
+  "refused": 188,
+  "skipped": 51
  },
  "agree_ambiguous": 0,
  "results": [
   {
    "line": 10,
    "query": "7cdd1398634ded82",
-   "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "unparsed: schema"
   },
   {
    "line": 18,
@@ -419,14 +418,14 @@
    "line": 726,
    "query": "172fbf45aa64e915",
    "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "construct": "ADD",
+   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
   },
   {
    "line": 752,
    "query": "95780aca988e9730",
    "cls": "refused",
-   "construct": "function cast",
+   "construct": "ADD",
    "issue": 3499
   },
   {
@@ -440,85 +439,85 @@
    "line": 768,
    "query": "7ed71a41326072ee",
    "cls": "refused",
-   "construct": "function cast",
+   "construct": "SUB",
    "issue": 3499
   },
   {
    "line": 776,
    "query": "2de1327058696a65",
    "cls": "refused",
-   "construct": "function cast",
+   "construct": "SUB",
    "issue": 3499
   },
   {
    "line": 784,
    "query": "0e0577ba50aaa2a3",
    "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "construct": "SUBTRACT",
+   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
   },
   {
    "line": 792,
    "query": "7c7581c9a6b53e97",
    "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "construct": "SUBTRACT",
+   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
   },
   {
    "line": 800,
    "query": "bb4ef24bf54f06ce",
    "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "construct": "SUBTRACT",
+   "issue": 319
   },
   {
    "line": 808,
    "query": "fc7d2bf1ab100542",
    "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "construct": "SUBTRACT",
+   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
   },
   {
    "line": 816,
    "query": "12422c7539be01d9",
    "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "construct": "SUBTRACT",
+   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
   },
   {
    "line": 824,
    "query": "0d19c13a4852b090",
    "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "construct": "SUBTRACT",
+   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
   },
   {
    "line": 832,
    "query": "d183e616a1b5b317",
    "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "construct": "ADD",
+   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
   },
   {
    "line": 858,
    "query": "99652a91bd6a182c",
    "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "construct": "ADD",
+   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
   },
   {
    "line": 884,
    "query": "0a58cafe374e6acb",
    "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "construct": "ADD",
+   "issue": 319
   },
   {
    "line": 892,
    "query": "11ffbafeb3d401e1",
    "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "construct": "ADD",
+   "issue": 319
   },
   {
    "line": 900,
@@ -717,29 +716,29 @@
    "line": 1193,
    "query": "92ea59d26f4b3ec8",
    "cls": "refused",
-   "construct": "CAST",
-   "issue": 3499
+   "construct": "TIMESTAMPTZ",
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 1201,
    "query": "f29663f634c47826",
    "cls": "refused",
-   "construct": "CAST",
-   "issue": 3499
+   "construct": "TIMESTAMPTZ",
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 1224,
    "query": "901a857a0120dec3",
    "cls": "refused",
-   "construct": "CAST",
-   "issue": 3499
+   "construct": "TIMESTAMPTZ",
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 1247,
    "query": "63c5097231e65953",
    "cls": "refused",
-   "construct": "CAST",
-   "issue": 3499
+   "construct": "TIMESTAMPTZ",
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 1270,
@@ -1158,8 +1157,8 @@
    "line": 1956,
    "query": "97bfc67b526d75ab",
    "cls": "refused",
-   "construct": "function str_to_time",
-   "issue": 3499
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 1964,
@@ -1372,91 +1371,91 @@
    "query": "a327c7a9b85e16cc",
    "cls": "refused",
    "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 2404,
    "query": "2544460ed16bb42d",
    "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "construct": "TIMESTAMPTZ",
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 2412,
    "query": "9491c2eadf1196fb",
    "cls": "refused",
    "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 2420,
    "query": "6fb71c5493d30f28",
    "cls": "refused",
    "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 2428,
    "query": "0ab5d0da9b70d099",
    "cls": "refused",
    "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 2436,
    "query": "22cc2783d9378fb2",
    "cls": "refused",
    "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 2444,
    "query": "0211d0234fdc882a",
    "cls": "refused",
    "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 2460,
    "query": "3f54a52ce87f49b3",
    "cls": "refused",
    "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 2468,
    "query": "48455d79507bb0ad",
    "cls": "refused",
    "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 2476,
    "query": "c57c081012523c31",
    "cls": "refused",
    "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 2500,
    "query": "1668bcc646874cc2",
    "cls": "refused",
    "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 2524,
    "query": "27e279fd2a4948db",
    "cls": "refused",
    "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 2532,
    "query": "5965720ba76524ee",
    "cls": "refused",
    "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 2540,
