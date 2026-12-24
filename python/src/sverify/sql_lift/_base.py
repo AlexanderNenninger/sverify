@@ -34,6 +34,7 @@ from sverify.plan_json import (
     emit_rel,
     field_ref,
     if_then,
+    join_condition,
     literal,
     numbered_rel,
     plan,
@@ -599,7 +600,7 @@ class _Lift:
                 raise SqlUnsupported(
                     f"{what} JOIN is not supported yet", construct=" ".join([what.upper(), "JOIN"])
                 )
-            cond = self.condition(on, scope + cols)
+            cond = join_condition(self.condition(on, scope + cols))
             rel = {"join": {"left": rel, "right": right, "expression": cond, "type": how}}
             # A semi or anti join keeps the left side's columns only.
             if kind not in ("SEMI", "ANTI"):
@@ -1032,7 +1033,7 @@ class _Lift:
                         this=match, expression=sge.Is(this=side.copy(), expression=sge.Null())
                     )
             corr = [match, *corr]
-        return right, self.condition(_and(corr), both), negated
+        return right, join_condition(self.condition(_and(corr), both)), negated
 
     @staticmethod
     def reads_outer(conj: sge.Expression, inner: list[Column], scope: list[Column]) -> bool:
