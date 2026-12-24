@@ -108,7 +108,7 @@ def rowsAt (E : EngineProfile) (ds : List Dep) : List (Dep × ObsRow) :=
 
 /-- The options the plan reads that `E`'s table does not state. Sverify's own engines state every one
 (`EngineProfile.answersAll`); a manifest may leave one out, and nothing is known of the engine there. -/
-def unstated (E : EngineProfile) (ds : List Dep) : List Dep :=
+def unstatedAt (E : EngineProfile) (ds : List Dep) : List Dep :=
   ds.filter fun d => d.option != "base" && (E.table.choice? d.group d.option).isNone
 
 /-- The plan's class on `E`: refused where it reads an option `E` does not state, else the worst over
@@ -116,7 +116,7 @@ its rows, `exact` without any. -/
 def planClass (E : EngineProfile) (ds : List Dep) (rows : List (Dep × ObsRow)) (rowsExact : Bool) :
     RouteClass :=
   let worst := rows.foldl (fun c (d, r) => c.max (rowClass E d r)) .exact
-  if threshold E rows rowsExact || !(unstated E ds).isEmpty then .refused else worst
+  if threshold E rows rowsExact || !(unstatedAt E ds).isEmpty then .refused else worst
 where
   /-- #568: a double the engine computes only within a bound, under a filter,
   key or sort that may keep other rows. -/
@@ -131,7 +131,7 @@ where
   let silent := { E with table := { E.table with choices := E.table.choices.filter (·.2.1 != "overflow") } }
   planClass silent ds (rowsAt silent ds) true == .refused &&
     planClass silent [] [] true == .exact &&
-    Functions.groups.all fun (g, os) => (unstated E (os.map (⟨g, ·, [], true⟩))).isEmpty
+    Functions.groups.all fun (g, os) => (unstatedAt E (os.map (⟨g, ·, [], true⟩))).isEmpty
 
 /-- The dependencies without a row, which rest on the translation's tests. A
 call's base entry (`(g, "base")`, D34: the group's, where its options may be
@@ -192,7 +192,7 @@ def engineJson (es : List EngineProfile) (E : EngineProfile) (ds : List Dep) (re
       some (Json.mkObj ([("code", toJson "option_refused")] ++ where_ d ++
         [("facts", toJson r.evidence.facts)]))
     else none
-  let unstated := (unstated E ds).map fun d =>
+  let unstated := (unstatedAt E ds).map fun d =>
     Json.mkObj ([("code", toJson "option_unstated")] ++ where_ d)
   -- A floor of a quotient the engine divides through the reciprocal (ruling 441) is the
   -- threshold's cause the report names; computed only where the threshold refuses.

@@ -309,7 +309,7 @@ private def whereAt (g : Option String) (o : String) : String :=
 /-- **Why `e`'s tables are not an engine's**, by the key that is wrong in a manifest, or none: the
 checks of `#check_engine_profiles` and of a loaded manifest (`Manifest.load`), the first that fails.
 An option the table does not state is no reason here: a plan that reads it is refused
-(`Realize.unstated`), and `#check_engine_profiles` asks for `answersAll` beside this. -/
+(`Realize.unstatedAt`), and `#check_engine_profiles` asks for `answersAll` beside this. -/
 def EngineProfile.problem? (e : EngineProfile) : Option String :=
   let os := obligations e.table e.obs
   let unless' (ok : Bool) (why : String) : Option String := if ok then none else some why

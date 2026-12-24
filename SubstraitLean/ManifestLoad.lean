@@ -15,7 +15,7 @@ that an engine from outside answers for itself as the built-in ones do:
   `unmodelled` is what they give.
 
 A refusal is `<key>: <reason>`, the first that is found. An option a table leaves out is refused
-where a plan reads it (`Realize.unstated`), not here.
+where a plan reads it (`Realize.unstatedAt`), not here.
 -/
 
 namespace Substrait
@@ -97,39 +97,55 @@ private def withoutProof (m : Manifest) : Manifest :=
       { p with exactRuns := none, reruns := p.reruns.map fun (g, o, s, e) => (g, o, s, tested e) }
     lowering := { m.lowering with decisions := [] }, lift := none, theorems := none }
 
--- This repository's engines load, and under another model none does.
-#guard (builtinManifests aBuild).all (whyNot · == "")
-#guard (builtinManifests aBuild).all fun m =>
-  (whyNot m (some { aModel with hash := "fedcba9876543210" })).startsWith
-      "header.model: sverify 1.0.0 (0123456789ab), and this checker's is sverify 1.0.0 (fedcba987654)" &&
-    (whyNot { m with header := { m.header with model := none } }).startsWith "header.model: no model"
+/-- The manifests of this repository's engines whose refusal `why` gives doesn't hold `part` (isn't
+empty, where `part` is), each with what it says. -/
+private def expect (what : String) (why : Manifest → String) (part : String) : List String :=
+  (builtinManifests aBuild).filterMap fun m =>
+    let got := why m
+    if (if part.isEmpty then got.isEmpty else (got.splitOn part).length > 1) then none
+    else some s!"{what}, {m.header.engine}: expected '{part}', and it says '{got}'"
 
--- Without a proof one loads whatever its model says, and is told apart by its evidence.
-#guard (builtinManifests aBuild).all fun m =>
-  let bare := withoutProof m
-  bare.cites.isEmpty && whyNot bare == "" &&
-    whyNot { bare with header := { bare.header with model := some { aModel with hash := "x" } } } == ""
+/-- An edited manifest is none of the checker's own, so it may select no decision
+(`Manifest.decisionProblem?`). -/
+private def plain (m : Manifest) : Manifest :=
+  { m with lowering := { m.lowering with decisions := [] } }
 
--- What a manifest that names something unknown, or claims too much, is refused with. An edited one is
--- none of the checker's own, so it may select no decision (`Manifest.decisionProblem?`).
-#guard (builtinManifests aBuild).all fun m =>
-  let m := { m with lowering := { m.lowering with decisions := [] } }
-  let has (s part : String) : Bool := (s.splitOn part).length > 1
-  let row (o : String) (e : Evidence) : Option String × String × ObsRow := (none, o, { cls := .refines, evidence := e })
-  has (whyNot (edited m (row "no_such" (.tested ["f"] (some 1)) :: ·)))
-      "rows[0]: no_such: an option this sverify does not know" &&
-    has (whyNot (edited m (choices := ((some "no.group", "overflow", .any) :: ·))))
-      "table.choices[0]: no.group: a group this sverify does not know" &&
-    has (whyNot (edited m (choices := ((none, "overflow", .oneOf ["NO_SUCH"]) :: ·))))
-      "table.choices[0]: NO_SUCH: a behaviour of overflow this sverify does not know" &&
-    has (whyNot { m with profile := m.profile.map fun p => { p with missing := ("no_such", []) :: p.missing } })
-      "profile.missing[0]: no_such: a function this sverify does not know" &&
-    has (whyNot (edited m (·.map fun (g, o, r) => (g, o, { r with evidence := .proved "NoSuchTheorem" []}))))
-      "NoSuchTheorem: no theorem of the manifest's or of this sverify's" &&
-    has (whyNot (edited m (·.map fun (g, o, r) => (g, o, { r with evidence := .tested ["f"] none }))))
-      "names no issue tracking its proof" &&
-    has (whyNot { m with profile := m.profile.map fun p => { p with «unmodelled» := [("rel.sort", "x")] } })
-      "profile.unmodelled"
+private def evidenceOf (e : Evidence) (rows : ObsTable) : ObsTable :=
+  rows.map fun (g, o, r) => (g, o, { r with evidence := e })
+
+-- This repository's engines load, and under another model none does. Without a proof one loads whatever
+-- its model says. What names something unknown, or claims too much, is refused by its key.
+#eval show IO Unit from do
+  let wrong := [
+    expect "as printed" (fun m => whyNot m) "",
+    expect "another model" (fun m => whyNot m (some { aModel with hash := "fedcba9876543210" }))
+      "header.model: sverify 1.0.0 (0123456789ab), and this checker's is sverify 1.0.0 (fedcba987654)",
+    expect "no model" (fun m => whyNot { m with header := { m.header with model := none } })
+      "header.model: no model",
+    expect "names in it without a proof"
+      (fun m => ", ".intercalate ((withoutProof m).cites.map (·.2))) "",
+    expect "without a proof" (fun m => whyNot (withoutProof m)) "",
+    expect "without a proof, from another model" (fun m =>
+      let bare := withoutProof m
+      whyNot { bare with header := { bare.header with model := some { aModel with hash := "x" } } }) "",
+    expect "an unknown option" (fun m => whyNot <| edited (plain m)
+        ((none, "no_such", { cls := .refines, evidence := .tested ["f"] (some 1) }) :: ·))
+      "rows[0]: no_such: an option this sverify does not know",
+    expect "an unknown group" (fun m => whyNot <| edited (plain m) (choices := ((some "no.group", "overflow", .any) :: ·)))
+      "table.choices[0]: no.group: a group this sverify does not know",
+    expect "an unknown behaviour" (fun m => whyNot <| edited (plain m) (choices := ((none, "overflow", .oneOf ["NO_SUCH"]) :: ·)))
+      "table.choices[0]: NO_SUCH: a behaviour of overflow this sverify does not know",
+    expect "an unknown function" (fun m => whyNot { plain m with profile := m.profile.map fun p =>
+        { p with missing := ("no_such", []) :: p.missing } })
+      "profile.missing[0]: no_such: a function this sverify does not know",
+    expect "an unknown theorem" (fun m => whyNot <| edited (plain m) (evidenceOf (.proved "NoSuchTheorem" [])))
+      "NoSuchTheorem: no theorem of the manifest's or of this sverify's",
+    expect "an untracked row" (fun m => whyNot <| edited (plain m) (evidenceOf (.tested ["f"] none)))
+      "names no issue tracking its proof",
+    expect "a list of unmodelled options" (fun m => whyNot { plain m with profile := m.profile.map fun p =>
+        { p with «unmodelled» := [("rel.sort", "x")] } })
+      "profile.unmodelled"].flatten
+  unless wrong.isEmpty do throw <| IO.userError ("\n".intercalate wrong)
 
 -- A function of the lowering that is unknown is named with its place.
 #guard (builtinManifests aBuild).all fun m =>
