@@ -10,13 +10,16 @@ layers are in `docs/layers.md`.
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import json
 import math
+import os
 import re
+import threading
 import uuid
 import warnings
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
@@ -552,33 +555,72 @@ class Confirmation:
     proof for each distinct hint, which dominated the time of `verify` on a
     wide table and which only the report's text, JSON and `suggested_requires`
     read. They run once, when the first of those reads an `Issue`'s advice
-    (`_ADVICE`) or the issue is pickled or copied; `refuted` gives the
+    (`_ADVICE`) or the issue is pickled or copied, so a pickled report arrives
+    with its hints confirmed and needs no checker; `refuted` gives the
     positions of the issues whose hint no proof confirms, and those fall back
-    to their `unconfirmed` text."""
+    to their `unconfirmed` text. So do all of them where a proof fails (no
+    checker, a timeout): printing the report still works.
 
-    def __init__(self, refuted: Callable[[Sequence[Issue]], set[int]]) -> None:
+    `env` is what the proofs read of the environment (the checker, the proof
+    cache) as `verify` saw it; they run under it, whatever the caller has set
+    since. Two threads that read advice at once confirm once."""
+
+    def __init__(
+        self, refuted: Callable[[Sequence[Issue]], set[int]], env: Mapping[str, str | None]
+    ) -> None:
         self.refuted = refuted
+        self.env = dict(env)
         self.issues: list[Issue] = []
+        self._lock = threading.RLock()
         self._running = False
+        self._done = False
 
     def settle(self) -> None:
-        if self._running:  # the proofs read the issues' hints themselves
-            return
-        self._running = True
-        try:
-            refuted = self.refuted(self.issues)
-            for k, i in enumerate(self.issues):
-                if k in refuted:
-                    for name, value in (
-                        ("hint", i.unconfirmed),
-                        ("suggested_requires", {}),
-                        ("unconfirmed", None),
-                        ("needs", []),
-                    ):
-                        object.__setattr__(i, name, value)
-                object.__setattr__(i, "_pending", None)
-        finally:
-            self._running = False
+        with self._lock:
+            if self._running or self._done:  # the proofs read the issues' advice themselves
+                return
+            self._running = True
+            try:
+                try:
+                    with _environment(self.env):
+                        refuted = self.refuted(self.issues)
+                except Exception:  # noqa: BLE001 - advice is not worth a failed print
+                    refuted = set(range(len(self.issues)))
+                for k, i in enumerate(self.issues):
+                    if k in refuted:
+                        for name, value in (
+                            ("hint", i.unconfirmed),
+                            ("suggested_requires", {}),
+                            ("unconfirmed", None),
+                            ("needs", []),
+                        ):
+                            object.__setattr__(i, name, value)
+                    object.__setattr__(i, "_pending", None)
+                self._done = True
+            finally:
+                self._running = False
+
+    def __getstate__(self) -> dict[str, Any]:
+        raise TypeError("a Confirmation is settled before its issues are pickled")
+
+
+@contextlib.contextmanager
+def _environment(env: Mapping[str, str | None]) -> Iterator[None]:
+    """`os.environ` with `env`'s variables as they were (`None`: unset)."""
+    saved = {k: os.environ.get(k) for k in env}
+    try:
+        for k, v in env.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        yield
+    finally:
+        for k, v in saved.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
 
 
 @dataclass(frozen=True)

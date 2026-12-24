@@ -1,0 +1,106 @@
+"""A report's hints are confirmed when one is first read, not in `verify` (#5515).
+
+A hint (`Issue.hint`, `needs`, `suggested_requires`) is advice that a proof
+confirms, one proof for each distinct hint, and on a wide table those proofs
+were most of the time of `verify`. No verdict, digest or contract reads them,
+so they run when the report's text, JSON or `suggested_requires` first does.
+"""
+
+import copy
+import threading
+
+import ibis
+import pytest
+
+import sverify as sv
+from sverify import _checker
+
+
+def _query():
+    t = ibis.table({"a": "decimal(18,2)", "b": "decimal(18,2)", "c": "decimal(18,2)"}, name="t")
+    return t.select(a2=t.a * 2, b2=t.b * 2, c2=t.c * 2)
+
+
+@pytest.fixture
+def requests(monkeypatch):
+    """The `--contract` requests the checker gets, as a list."""
+    monkeypatch.setenv("SVERIFY_CACHE", "off")
+    seen: list[int] = []
+    real = _checker._run_checker
+
+    def spy(path, build, flags, stdin):
+        if "--contract" in flags:
+            seen.append(len(stdin))
+        return real(path, build, flags, stdin)
+
+    spy.cache_info = real.cache_info  # type: ignore[attr-defined]
+    spy.cache_clear = real.cache_clear  # type: ignore[attr-defined]
+    monkeypatch.setattr(_checker, "_run_checker", spy)
+    return seen
+
+
+def test_the_verdict_needs_no_confirming_proof(requests):
+    report = sv.verify(_query())
+    first = len(requests)
+    assert str(report.verdict)  # reads no hint
+    assert len(requests) == first
+    str(report)  # reads them
+    assert len(requests) > first
+
+
+def test_the_proofs_run_once(requests):
+    report = sv.verify(_query())
+    first = len(requests)
+    text, again = str(report), str(report)
+    after = len(requests)
+    assert text == again
+    str(report), report.to_json(), report.suggested_requires
+    assert len(requests) == after > first
+
+
+def test_a_copy_has_the_hints_and_a_report_read_later_has_the_same_text(requests):
+    report = sv.verify(_query())
+    issue = report.issues[0]
+    assert issue._pending is not None  # the proofs have not run
+    clone = copy.copy(issue)  # settles the proofs: a pickled issue needs no checker
+    assert clone.hint == issue.hint
+    assert clone.suggested_requires == issue.suggested_requires
+    assert clone._pending is None
+    assert str(sv.verify(_query())) == str(report)
+
+
+def test_the_proofs_use_the_environment_of_verify(requests, monkeypatch, tmp_path):
+    expected = str(sv.verify(_query()))
+    report = sv.verify(_query())
+    monkeypatch.setenv("SVERIFY_CHECKER", str(tmp_path / "no-such-checker"))
+    assert str(report) == expected
+
+
+def test_a_failed_proof_leaves_the_hint_unconfirmed(requests, monkeypatch):
+    from sverify import contracts
+
+    report = sv.verify(_query())
+
+    def fail(*args, **kwargs):
+        raise RuntimeError("no checker")
+
+    monkeypatch.setattr(contracts, "_verify_once", fail)
+    text = str(report)  # prints
+    assert all(not i.suggested_requires and not i.needs for i in report.issues)
+    assert text
+
+
+def test_two_threads_confirm_once(requests):
+    one = sv.verify(_query())
+    before = len(requests)
+    str(one)
+    single = len(requests) - before
+    assert single > 0
+    many = sv.verify(_query())
+    before = len(requests)
+    threads = [threading.Thread(target=lambda: str(many)) for _ in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert len(requests) - before == single

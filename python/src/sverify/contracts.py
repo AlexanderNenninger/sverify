@@ -1425,6 +1425,12 @@ def _infer_bounds(
     semantics: Semantics,
     observed: _observation.Lenses | None = None,
 ) -> Report:
+    # The hints' proofs run when a report is first read (`_confirm_hints`), with
+    # what held now, not what the caller has changed since.
+    tables = dict(tables) if tables is not None else None
+    ensures = list(ensures)
+    params = list(params)
+
     def once(reqs: Mapping[str, Sequence[Condition]], n: int, later: list | None = None):
         return _verify_once(
             transform, reqs, ensures, tables, n, params, inputs, semantics, observed, later=later
@@ -1561,6 +1567,16 @@ def _null_preconditions(
     return again
 
 
+#: The variables a proof reads: the checker and the proof cache.
+_VERIFY_ENV = (
+    "SVERIFY_CHECKER",
+    "SVERIFY_CHECKER_MEMORY_MB",
+    "SVERIFY_CACHE",
+    "SVERIFY_CACHE_DIR",
+    "XDG_CACHE_HOME",
+)
+
+
 def _confirm_hints(report: Report, requires, once) -> Report:
     """`report` whose hints are confirmed by a proof (#688): each possible
     runtime error whose hint proposes preconditions is verified again with
@@ -1568,7 +1584,8 @@ def _confirm_hints(report: Report, requires, once) -> Report:
     dropped if the error remains. The proofs, one for each distinct hint, run
     when a hint is first read (`Confirmation`): a verdict, a digest and
     `contract_json` read none, so a caller that only reads those pays nothing."""
-    inferred = report._inferred
+    inferred = {t: list(cs) for t, cs in report._inferred.items()}
+    requires = {t: list(cs) for t, cs in requires.items()}
 
     def refuted(issues: Sequence[Issue]) -> set[int]:
         tried: dict[str, set[tuple[str, str]]] = {}
@@ -1585,7 +1602,7 @@ def _confirm_hints(report: Report, requires, once) -> Report:
                 out.add(k)
         return out
 
-    pending = Confirmation(refuted)
+    pending = Confirmation(refuted, {k: os.environ.get(k) for k in _VERIFY_ENV})
     issues = [replace(i, _pending=pending) if i.suggested_requires else i for i in report.issues]
     pending.issues = [i for i in issues if i.suggested_requires]
     return replace(report, issues=issues) if pending.issues else report
