@@ -1,0 +1,146 @@
+{
+ "agree": [
+  "SELECT * FROM t PIVOT (sum(b) FOR a IN (1, 2))",
+  "SELECT * FROM (SELECT a, b FROM t) PIVOT (sum(b) FOR a IN (1, 2))",
+  "SELECT * FROM (SELECT a, b, s FROM t) PIVOT (sum(b) FOR a IN (1, 2) GROUP BY s)",
+  "PIVOT t ON a USING sum(b) GROUP BY s",
+  "SELECT * FROM (SELECT a, b FROM t) UNPIVOT (v FOR n IN (a, b))",
+  "SELECT * FROM (SELECT a, b FROM t) UNPIVOT INCLUDE NULLS (v FOR n IN (a, b))",
+  "SELECT count(*) AS n FROM ((SELECT a, b FROM t) PIVOT (sum(b) FOR a IN (1))) x",
+  "SELECT count(*) AS n FROM ((SELECT a, b FROM t) UNPIVOT (v FOR n IN (a, b))) x",
+  "SELECT * FROM ((SELECT a, b FROM t) PIVOT (sum(b) FOR a IN (1))) x",
+  "SELECT * FROM ((SELECT a, b FROM t) PIVOT (sum(b) FOR a IN (1)))",
+  "SELECT count(*) AS n FROM (SELECT a, b FROM t) PIVOT (sum(b) FOR a IN (1))",
+  "SELECT count(*) AS n FROM (SELECT a, b FROM t) PIVOT (sum(b) FOR a IN (1)) x",
+  "SELECT count(*) AS n FROM (t PIVOT (sum(b) FOR a IN (1))) x",
+  "SELECT count(*) AS n FROM t PIVOT (sum(b) FOR a IN (1)) x",
+  "SELECT count(*) AS n FROM ((SELECT a, b FROM t) q PIVOT (sum(b) FOR a IN (1))) x",
+  "SELECT count(*) AS n FROM ((SELECT a, b FROM t) q PIVOT (sum(b) FOR a IN (1)))",
+  "SELECT count(*) AS n FROM (((SELECT a, b FROM t) PIVOT (sum(b) FOR a IN (1)))) x",
+  "WITH w AS ((SELECT a, b FROM t) PIVOT (sum(b) FOR a IN (1))) SELECT count(*) AS n FROM w",
+  "SELECT count(*) AS n FROM ((SELECT a, b FROM t) UNPIVOT (v FOR n IN (b))) x",
+  "SELECT * FROM ((SELECT a, b FROM t) UNPIVOT (v FOR n IN (b))) x",
+  "SELECT sum(v) AS n FROM ((SELECT a, b FROM t) UNPIVOT (v FOR n IN (a, b))) x",
+  "SELECT count(*) AS n FROM ((SELECT a, b FROM t) UNPIVOT INCLUDE NULLS (v FOR n IN (a, b))) x",
+  "SELECT count(*) AS n FROM u JOIN ((SELECT a, b FROM t) UNPIVOT (v FOR n IN (b))) x ON u.a = x.v",
+  "SELECT count(*) AS n FROM ((SELECT a, b FROM t) UNPIVOT (v FOR n IN (b)) JOIN u ON v = u.a) x",
+  "SELECT count(*) AS n FROM ((SELECT a, b FROM t) q JOIN u USING (a)) PIVOT (sum(b) FOR a IN (1))",
+  "SELECT count(*) AS n FROM (t JOIN u USING (a)) PIVOT (sum(b) FOR a IN (1))",
+  "SELECT count(*) AS n FROM (SELECT a, b FROM t) UNPIVOT (v FOR n IN (b)) JOIN u ON v = u.a",
+  "SELECT count(*) AS n FROM (SELECT a, b FROM t) UNPIVOT (v FOR n IN (b)) x JOIN u ON x.v = u.a",
+  "SELECT count(*) AS n FROM ((SELECT a, b FROM t) UNPIVOT (v FOR n IN (b)) x JOIN u ON x.v = u.a) y",
+  "SELECT count(*) AS n FROM ((SELECT a, b FROM t) UNPIVOT (v FOR n IN (b)) x CROSS JOIN u) y",
+  "SELECT count(*) AS n FROM ((SELECT a, b FROM t) UNPIVOT (v FOR n IN (b)) x, u) y",
+  "SELECT count(*) AS n FROM (t UNPIVOT (v FOR n IN (a, b)) CROSS JOIN u) y",
+  "SELECT count(*) AS n FROM t UNPIVOT (v FOR n IN (a, b)) CROSS JOIN u",
+  "SELECT t.b, count(*) AS n FROM t GROUP BY GROUPING SETS ((b), (t.b))",
+  "SELECT b, count(*) AS n FROM t GROUP BY GROUPING SETS ((b), (1))",
+  "SELECT b, count(*) AS n FROM t GROUP BY GROUPING SETS ((1), (b))",
+  "SELECT b, count(*) AS n FROM t GROUP BY CUBE (b, (1))",
+  "SELECT b, count(*) AS n FROM t GROUP BY CUBE (b, 1)",
+  "SELECT b, count(*) AS n FROM t GROUP BY ROLLUP (b, (1))",
+  "SELECT b, count(*) AS n FROM t GROUP BY ROLLUP (b, t.b)",
+  "SELECT b, count(*) AS n FROM t GROUP BY CUBE (b, t.b)",
+  "SELECT a, b, count(*) AS n FROM t GROUP BY GROUPING SETS ((a, b), (b, a), (t.a))",
+  "SELECT a, b, count(*) AS n FROM t GROUP BY GROUPING SETS (((a), b), (a))",
+  "SELECT count(*) AS n FROM (PIVOT t ON a USING sum(b)) x"
+ ],
+ "known": [
+  {
+   "sql": "SELECT * FROM range(2) AS q",
+   "why": "the column name of a table function's alias",
+   "gives": {
+    "names": [
+     "range"
+    ],
+    "rows": [
+     "[0]",
+     "[1]"
+    ]
+   }
+  },
+  {
+   "sql": "SELECT * FROM generate_series(1, 2) AS q",
+   "why": "the column name of a table function's alias",
+   "gives": {
+    "names": [
+     "generate_series"
+    ],
+    "rows": [
+     "[1]",
+     "[2]"
+    ]
+   }
+  },
+  {
+   "sql": "SELECT b, first_value(b) IGNORE NULLS OVER (ORDER BY b DESC NULLS FIRST) AS r FROM t",
+   "why": "read with its usual meaning, though DuckDB rejects the spelling",
+   "gives": null
+  },
+  {
+   "sql": "SELECT string_agg(s, '|') WITHIN GROUP (ORDER BY s DESC) AS r FROM t",
+   "why": "read with its usual meaning, though DuckDB rejects the spelling",
+   "gives": null
+  },
+  {
+   "sql": "SELECT listagg(s, '|') WITHIN GROUP (ORDER BY s DESC) AS r FROM t",
+   "why": "read with its usual meaning, though DuckDB rejects the spelling",
+   "gives": null
+  },
+  {
+   "sql": "SELECT t.a FROM t LEFT SEMI JOIN u ON t.a = u.a",
+   "why": "read with its usual meaning, though DuckDB rejects the spelling",
+   "gives": null
+  },
+  {
+   "sql": "SELECT t.a FROM t LEFT ANTI JOIN u ON t.a = u.a",
+   "why": "read with its usual meaning, though DuckDB rejects the spelling",
+   "gives": null
+  },
+  {
+   "sql": "SELECT count(*) AS n FROM (t) x",
+   "why": "read with its usual meaning, though DuckDB rejects the spelling",
+   "gives": null
+  },
+  {
+   "sql": "SELECT * FROM (t) x(k)",
+   "why": "read with its usual meaning, though DuckDB rejects the spelling",
+   "gives": null
+  },
+  {
+   "sql": "TABLE t WHERE a = 1",
+   "why": "read with its usual meaning, though DuckDB rejects the spelling",
+   "gives": null
+  },
+  {
+   "sql": "SELECT a AS k, count(*) AS n FROM t GROUP BY +a",
+   "why": "read with its usual meaning, though DuckDB rejects the spelling",
+   "gives": null
+  },
+  {
+   "sql": "SELECT a, count(*) AS n FROM t GROUP BY +a",
+   "why": "read with its usual meaning, though DuckDB rejects the spelling",
+   "gives": null
+  },
+  {
+   "sql": "SELECT b % 20 AS k, count(*) AS n FROM t GROUP BY +k",
+   "why": "read with its usual meaning, though DuckDB rejects the spelling",
+   "gives": null
+  },
+  {
+   "sql": "SELECT a, b FROM t ORDER BY -(2) DESC NULLS LAST, b, a LIMIT 1",
+   "why": "read with its usual meaning, though DuckDB rejects the spelling",
+   "gives": null
+  },
+  {
+   "sql": "SELECT a, b FROM t ORDER BY (2.0) DESC NULLS LAST, b, a LIMIT 1",
+   "why": "read with its usual meaning, though DuckDB rejects the spelling",
+   "gives": null
+  },
+  {
+   "sql": "SELECT a, b FROM t ORDER BY NULL, b NULLS LAST, a LIMIT 1",
+   "why": "read with its usual meaning, though DuckDB rejects the spelling",
+   "gives": null
+  }
+ ]
+}

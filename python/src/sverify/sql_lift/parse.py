@@ -9,7 +9,7 @@ import functools
 import itertools
 import re
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import sqlglot as sg
 import sqlglot.expressions as sge
@@ -500,6 +500,7 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
     _name_unnest_columns(tree)
     for c in tree.find_all(sge.Coalesce):
         c.meta[_WRITTEN] = True
+    _check_star_lists(tree, catalog, s.read)
     try:
         tree = qualify(
             tree,
@@ -527,6 +528,71 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
     _own_keys(s, tree)
     _decorrelate(tree, catalog, s.read)
     return tree
+
+
+def _check_star_lists(tree: sge.Expr, catalog: dict[str, object], read: str) -> None:
+    """Refuse a name in a star's `EXCLUDE`, `EXCEPT`, `REPLACE` or `RENAME` that is
+    no column of the star: `qualify` passes over it, so a misspelt name left the column in
+    the output (#5408). The star's columns are those `qualify` expands it to,
+    alone in its SELECT; where it can't, the star is refused later. A name listed
+    twice is refused too, as the engines do. DuckDB runs a `RENAME` of a name that
+    isn't there and changes nothing; that is refused as the misspelling it is."""
+    for at, item in enumerate(tree.walk()):
+        if not isinstance(item, sge.Star):
+            continue
+        leave = "EXCEPT" if " EXCEPT (" in item.sql(dialect=read) else "EXCLUDE"
+        listed = [(leave, n) for n in item.args.get("except_") or []]
+        listed += [("REPLACE", n) for n in item.args.get("replace") or []]
+        listed += [("RENAME", n.this) for n in item.args.get("rename") or []]
+        if not listed or item.find_ancestor(sge.Select) is None:
+            continue
+        copy = tree.copy()
+        star = next(itertools.islice(copy.walk(), at, None))
+        select = cast(sge.Select, star.find_ancestor(sge.Select))
+        for key in ("except_", "replace", "rename"):
+            star.set(key, None)
+        alone = star.parent if isinstance(star.parent, sge.Column) else star
+        select.set("expressions", [alone])
+        for clause in ("group", "having", "order", "distinct", "qualify"):
+            select.set(clause, None)
+        # A column list around the query, `(SELECT * …) q(k)`, would name them.
+        around: Any = select
+        while (around := around.parent) is not None:
+            if isinstance(alias := around.args.get("alias"), sge.TableAlias):
+                alias.set("columns", None)
+        try:
+            qualify(copy, schema=catalog, dialect=read, validate_qualify_columns=False)
+        except sg.errors.OptimizeError:
+            continue  # The query's own `qualify` says why.
+        if select.is_star:
+            continue
+        columns = {_normalized(n) for n in select.named_selects}
+        # Each with its table, a USING key with both: `EXCLUDE (t.a)`.
+        owned = {
+            (_normalized(c.table), _normalized(e.alias_or_name))
+            for e in select.expressions
+            for c in e.find_all(sge.Column)
+        }
+        seen: set[str] = set()
+        for word, node in listed:
+            name = _normalized(node.alias_or_name)
+            key = _written(node) if isinstance(node, sge.Column) else name
+            table = _normalized(node.table) if isinstance(node, sge.Column) and node.table else ""
+            if name not in columns or (table and (table, name) not in owned):
+                raise SqlUnsupported(
+                    f"* {word} ({_shown(node)}): the * gives no column "
+                    f"{_sql(node) if table else node.alias_or_name}",
+                    hint="check the name"
+                    + ("" if name in columns else did_you_mean(name, sorted(columns))),
+                    construct="SELECT",
+                )
+            if key in seen and word != "RENAME":
+                raise SqlUnsupported(
+                    f"* {word} ({_shown(node)}): the * lists {node.alias_or_name} twice",
+                    hint="name each column once",
+                    construct="SELECT",
+                )
+            seen.add(key)
 
 
 #: The mark on a `COALESCE` the query writes, before `qualify` adds its own.

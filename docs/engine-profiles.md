@@ -205,6 +205,12 @@ template, and the regeneration tries that template first.
 as DuckDB SQL. The DuckDB printer asks it first (`Dialect.lowered`), so the
 guards in DuckDB's SQL are the proved ones.
 
+`round(x, d)`, a decimal cast by its scale and `substring` by its length have an entry for each
+value of the parameter. The table states them as cases, each for a range of values, whose template
+may have holes: the parameter plus a constant, or a constant minus the parameter
+([`Families.lean`](../engines/Sverify/Engines/Families.lean)). `sverify.sql.lowering.entry` picks
+the case and fills the holes, and Lean proves that the result is the entry the lowering uses.
+
 `engines/Sverify/Engines/Lowering.lean` proves once that lowering with any
 such table is correct. Under the engine's profile, the lowered expression
 has the portable profile's outcome, the same value or an error
