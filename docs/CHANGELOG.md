@@ -39,28 +39,18 @@ Where a precondition or a constant rules every row out, such as `SELECT s FROM t
 
 ### Checking a plan over a wide table takes less time
 
-0.12.0 took longer than 0.11.0 to check some plans over wide named tables, with the same results ([#5420](https://github.com/AlexanderNenninger/sverify/issues/5420), [#5421](https://github.com/AlexanderNenninger/sverify/issues/5421)). The checker built a table's knowledge again at each read of it, and described a node's input again for each column or measure. It does each once now. The times below are the checker alone, summed over the requests of one plan, over 100 columns on one machine (homelab). They are not the times of one call, which add Python's own work and the engine:
+0.12.0 took longer than 0.11.0 to check some plans over wide named tables, with the same results ([#5420](https://github.com/AlexanderNenninger/sverify/issues/5420), [#5421](https://github.com/AlexanderNenninger/sverify/issues/5421)). The checker built a table's knowledge again at each read of it, and described a node's input again for each column or measure. It does each once now. Whole `verify` calls over 100 columns of mixed types, one process each, no cache, on a 12-core Linux machine with other jobs running; seconds, the fastest run of several:
 
-| Plan | 0.12.0 | 0.12.1 |
-|---|---|---|
-| `describe()` | 70.0 s | 1.7 s |
-| arithmetic on every column | 175.7 s | 24.2 s |
-| `GROUP BY` with `SUM` and `AVG` | 63.7 s | 5.1 s |
+| Query | 0.11.0 | 0.12.0 | 0.12.1 |
+|---|---|---|---|
+| `describe()` of integer columns | 3.9 | 74.9 | 3.1 |
+| `GROUP BY` with `SUM` and `AVG` of every number | 7.8 | 18.5 | 2.1 |
+| arithmetic on every number | 9.2 | 14.0 | 8.6 |
+| a cast or `* 2` of every column | 2.8 | 4.8 | 2.6 |
+| arithmetic on 10 columns, the rest as they are | 1.5 | 2.1 | 1.5 |
+| `row_number` and a filter on it | 0.7 | 1.2 | 0.7 |
 
-The comparison with 0.11.0 is added when the release's timing gate has run.
-
-### A proved join no longer raises on rows it drops
-
-- On DuckDB, a condition in a join's `ON` over the key equality is copied to the other table, so a condition such as `t.i = u.k AND t.i + t.i = 2` could overflow on a row of `u` that meets no row of `t`, although the plan was proved ([#5464](https://github.com/AlexanderNenninger/sverify/issues/5464)). sverify now writes such a condition in a form that DuckDB leaves in place. The proof holds for the SQL sverify writes; your own SQL, run on DuckDB directly, can still raise.
-- On Spark, a copied filter on a join key could stop a proved plan with an arithmetic overflow, as in `t JOIN u ON t.i = u.k WHERE t.i + t.i > 1` ([#5151](https://github.com/AlexanderNenninger/sverify/issues/5151)). sverify's own Spark session now leaves out the rule that does this. A session of your own, passed or already running in the process, runs as before, with one `EngineSettingsWarning`: add the rule to its list to be safe from the overflow. From 0.13 sverify refuses a session without it.
-
-### Semi and anti joins run as hash joins on Spark and DuckDB
-
-The SQL written for `EXISTS`, `IN`, and semi and anti joins hid the equality of its keys from the engine, which then compared every pair of rows. TPC-H's q21 at scale 1 took over a minute on DuckDB and now takes 0.4 seconds ([#5244](https://github.com/AlexanderNenninger/sverify/issues/5244)). The rows are the same.
-
-### The same SQL text in every process
-
-`to_sql` of a plan with a window numbered the window's columns (`w0`, `w1`, …) in an order that depended on Python's hash seed, so the same plan gave another text, with the same meaning, in another process ([#5460](https://github.com/AlexanderNenninger/sverify/issues/5460)). It matters where a text is kept or compared: generated SQL in a repository, a cache by query text, a golden test. The text is the same in every process now.
+Eleven other queries (a filter, a join, `UNION ALL`, renames, `not_null` of each column) take 0.6 to 1.3 seconds in every version, within 5 % of 0.12.0. The verdicts are the same in the three versions.
 
 ### Known issues
 
