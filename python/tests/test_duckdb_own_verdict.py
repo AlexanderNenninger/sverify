@@ -491,7 +491,7 @@ def _sevens() -> pa.Table:
 
     for n in range(2, 100):
         mean = f"SELECT avg(x) > 0.7 FROM (SELECT 0.7::DOUBLE AS x FROM range({n}))"
-        if duckdb.sql(mean).fetchone() == (True,):
+        if duckdb.connect().execute(mean).fetchone() == (True,):
             return pa.table({"g": pa.array([1] * n, pa.int32()), "x": [0.7] * n})
     raise AssertionError("DuckDB rounds no mean of 0.7s up")
 
