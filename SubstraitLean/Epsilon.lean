@@ -903,11 +903,12 @@ def sizeBound (a : AVal) (m : Measure) (rows : Option Nat) : Option Bound := do
   let most : Int := (meanSize * n * size + 1 : Nat)
   return ⟨some (FloatCode.codeLo (-most)), some (FloatCode.codeHi most)⟩
 
-/-- The largest double a size may be read up to where no check stops an overflow of the sum
-(ruling 536, R4): `2⁶⁴` values within it add up to less than the largest double. -/
-def ownSize : Nat := 2 ^ 900
+/-- The size of a sum or mean that is read where no check stops an overflow of the sum itself: no
+sum of up to `2⁶⁴` values below `2¹²⁸` overflows (`FloatBounds.StdModel.TreeSum.fitSum`,
+`three_mul_two_pow_le`; ruling 536, R4). Every integer and decimal type fits. -/
+def ownSize : Nat := 2 ^ 128
 
-#guard 2 ^ 64 * ownSize < 2 ^ 1023 && ownSize > 10 ^ 38
+#guard ownSize > 10 ^ 38
 
 /-- Does the size stay within `ownSize`? -/
 def smallSize (b : Bound) : Bool :=
