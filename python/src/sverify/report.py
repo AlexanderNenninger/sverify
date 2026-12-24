@@ -3977,7 +3977,10 @@ OnInferred = Literal["error", "warn", "ignore", "off"]
 
 def _raw_source(table: ir.Table) -> tuple[Any, str]:
     """The backend of `table` and its SQL there, to run with `raw_sql`. That registers no memtable
-    the query reads, as an Ibis run does, so it is registered here."""
+    the query reads, as an Ibis run does, so it is registered here.
+
+    The hook is Ibis's own, which every run of its goes through. If a later Ibis drops it,
+    `table.limit(0).to_pyarrow()` registers the same, at the cost of planning the query."""
     backend: Any = ibis.get_backend(table)
     backend._run_pre_execute_hooks(table)
     return backend, str(ibis.to_sql(table, dialect=backend.name))
