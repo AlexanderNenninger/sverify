@@ -640,40 +640,41 @@ def _root_.Substrait.Expr.colBits (cols : List Nat) : Expr → Nat
   | .lit _ => 64
   | e => e.bits cols
 
-/-- The widths of a relation's columns, given the widths `ba` of its first input and `bb`
-of its second; `leaf` for a relation without inputs. `eb` is an expression's width and
-`proj` a projection's. -/
-def _root_.Substrait.Rel.bitsOver (eb : List Nat → Expr → Nat) (leaf : List Nat)
-    (proj : List Nat → List Expr → List Nat) (r : Rel) (ba bb : List Nat) : List Nat :=
-  let minMax (m : Measure) : Nat := match m.fn with
-    | .min | .max => eb ba m.arg
-    | _ => 64
-  match r with
-  | .read _ | .values _ _ => leaf
-  | .filter .. | .fetch .. | .unionAll .. | .semi .. | .orderBy .. | .distinct _ => ba
-  | .project _ es => ba ++ proj ba es
-  | .emit _ m => m.map (ba.getD · 64)
-  | .cross .. | .join .. => ba ++ bb
-  | .window _ _ _ fns => ba ++ fns.map fun
-    | .lag c _ _ | .lead c _ _ | .firstValue c _ _ | .lastValue c _ _ | .nthValue c _ _ _ =>
-      ba.getD c 64
-    | .agg m _ _ => minMax m
-    | _ => 64
-  -- A list element's width is not tracked.
-  | .unnest _ c => ba.set c 64
-  | .aggregate _ gs ms => gs.map (eb ba) ++ ms.map minMax
-
 def _root_.Substrait.Rel.bitsBy (eb : List Nat → Expr → Nat) (tables : Tables)
-    (proj : List Nat → List Expr → List Nat) : Rel → List Nat
-  | r@(.read t) => r.bitsOver eb (((tables.lookup t).map (schemaBits ·.2)).getD []) proj [] []
-  | r@(.values n rows) =>
-    r.bitsOver eb (((tables.lookup (valuesKey n rows)).map (schemaBits ·.2)).getD
-      (List.replicate n 64)) proj [] []
-  | r@(.filter a _) | r@(.fetch a _ _) | r@(.orderBy a _) | r@(.distinct a) | r@(.semi a _ _ _)
-  | r@(.unionAll a _) | r@(.project a _) | r@(.emit a _) | r@(.window a _ _ _)
-  | r@(.aggregate a _ _) | r@(.unnest a _) => r.bitsOver eb [] proj (a.bitsBy eb tables proj) []
-  | r@(.cross a b) | r@(.join a b _ _) =>
-    r.bitsOver eb [] proj (a.bitsBy eb tables proj) (b.bitsBy eb tables proj)
+    (proj : List Nat → List Expr → List Nat := fun bs es => es.map (eb bs)) : Rel → List Nat
+  | .read t => match tables.lookup t with
+    | some (_, s) => schemaBits s
+    | none => []
+  | .values n rows => match tables.lookup (valuesKey n rows) with
+    | some (_, s) => schemaBits s
+    | none => List.replicate n 64
+  | .filter r _ | .fetch r _ _ => r.bitsBy eb tables proj
+  | .project r es =>
+      let bs := r.bitsBy eb tables proj
+      bs ++ proj bs es
+  | .emit r m =>
+      let bs := r.bitsBy eb tables proj
+      m.map (bs.getD · 64)
+  | .cross a b | .join a b _ _ => a.bitsBy eb tables proj ++ b.bitsBy eb tables proj
+  | .unionAll a _ => a.bitsBy eb tables proj
+  | .window r _ _ fns =>
+      let bs := r.bitsBy eb tables proj
+      bs ++ fns.map fun
+        | .lag c _ _ | .lead c _ _ | .firstValue c _ _ | .lastValue c _ _ | .nthValue c _ _ _ =>
+          bs.getD c 64
+        | .agg m _ _ => match m.fn with
+          | .min | .max => eb bs m.arg
+          | _ => 64
+        | _ => 64
+  | .semi a _ _ _ => a.bitsBy eb tables proj
+  | .orderBy r _ | .distinct r => r.bitsBy eb tables proj
+  -- A list element's width is not tracked.
+  | .unnest r c => (r.bitsBy eb tables proj).set c 64
+  | .aggregate r gs ms =>
+      let bs := r.bitsBy eb tables proj
+      gs.map (eb bs) ++ ms.map fun m => match m.fn with
+        | .min | .max => eb bs m.arg
+        | _ => 64
 
 /-- The entry in `Tables` of the integer widths a projection's source plan
 declares where `Expr.colBits` cannot see them (a `CASE` of literals, #1968):
@@ -789,6 +790,30 @@ def argBits (cols : List Nat) (j : Json) (e : Expr) : Nat :=
     | some ty => if (narrowIntBits? ty).isSome
         then intBits ty else if e.readsField then e.bits cols else 64
     | none => if e.readsField then max (e.bits cols) (branchBits j) else 64
+
+/-- The operands of a call as sverify's writer writes 64-bit arithmetic: `+`, `-`, `*`, `/`
+or a negation without an output type, which Substrait requires. The writer states a narrower
+check as a cast around the call (`Write.checkedNarrow`), so without one the arithmetic is
+64-bit over columns of any width (#5543). `[]` for any other expression. -/
+def bareOperands (j : Json) (e : Expr) : List (Json × Expr) :=
+  match field? j "scalarFunction" with
+  | none => []
+  | some f =>
+    if (field? f "outputType").isSome then [] else
+    let args := (((field? f "arguments").bind (·.getArr? |>.toOption)).getD #[]).toList.map
+      fun a => (field? a "value").getD .null
+    match e, args with
+    | .bin .add a b, [ja, jb] | .bin .sub a b, [ja, jb] | .bin .mul a b, [ja, jb]
+    | .bin .idiv a b, [ja, jb] => [(ja, a), (jb, b)]
+    | .un .neg a, [ja] => [(ja, a)]
+    | _, _ => []
+
+/-- `e` as a cast around it reads it: 64-bit arithmetic of the writer's under a cast to a
+narrower type is that type's arithmetic, checked at its operands' width. -/
+def checkedOperands (bits : List Nat) (j : Json) (e : Expr) : Expr :=
+  let ops := bareOperands j e
+  let w := (ops.map fun (j, e) => argBits bits j e).foldl max 8
+  if !ops.isEmpty && w < 64 then .un (.wrap w) e else e
 
 /-- Is the double `f` halfway between two adjacent singles? A value rounded
 to `f` and then to a single rounds twice there, and may land on the other
@@ -2326,7 +2351,7 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
         | none => throw s!"{baseName name}: overflow {ov} is only modelled for integers"
       -- Division too: `MIN / -1` does not fit the width (#334); a remainder always does.
       if ["add", "subtract", "multiply", "negate", "divide"].contains (baseName name) && w < 64 &&
-          call.kind cols == .int then
+          call.kind cols == .int && (bareOperands j call).isEmpty then
         return .un (.wrap w) call
       -- `ABS(MIN)` neither (#616): its branch that negates, as the writer
       -- writes it and reads it back.
@@ -2479,12 +2504,13 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
     if target == .int && k == .time && intBits (← field c "type") == 64 then return .un .epochUs e
     -- Fails where the value does not fit (`analysis/Sverify/Analysis/Safety.lean`).
     if target == .int && k == .int then
-      let bits := intBits (← field c "type")
+      let bits' := intBits (← field c "type")
       -- Arithmetic already checked at a width that fits (the writer's
       -- `checkedNarrow`): the cast changes nothing.
+      let e := if bits' < 64 then checkedOperands bits input e else e
       if let .un (.wrap n) _ := e then
-        if n ≤ bits then return e
-      return if bits < 64 then .un (if orNull then .narrowOrNull bits else .narrow bits) e else e
+        if n ≤ bits' then return e
+      return if bits' < 64 then .un (if orNull then .narrowOrNull bits' else .narrow bits') e else e
     if target == k && target != .other then return e
     throw s!"unsupported cast from {repr k} to {repr target}"
   | ("singularOrList", l) =>

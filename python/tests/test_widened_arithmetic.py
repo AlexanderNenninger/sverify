@@ -27,6 +27,11 @@ QUERIES = {
     "sum": f"SELECT sum({WIDE}) AS q FROM t",
     "avg": f"SELECT avg({WIDE}) AS q FROM t",
     "one-cast": "SELECT max(a::BIGINT + b) AS q FROM t",
+    "product": "SELECT max(a::BIGINT * b::BIGINT) AS q FROM t",
+    "count-distinct": f"SELECT count(DISTINCT {WIDE}) AS q FROM t",
+    "distinct": f"SELECT DISTINCT {WIDE} AS q FROM t",
+    "having": f"SELECT g FROM t GROUP BY g HAVING max({WIDE}) > 3000000000",
+    "subquery": f"SELECT a FROM t WHERE a < (SELECT max({WIDE}) FROM t)",
     "difference": "SELECT min(a::BIGINT - s::BIGINT) AS q FROM t",
     "negated": "SELECT max(-(a::BIGINT)) AS q FROM t",
     "smallint": "SELECT max(s::BIGINT + s::BIGINT) AS q FROM t",
@@ -37,6 +42,7 @@ QUERIES = {
     "case": f"SELECT max(CASE WHEN g = 1 THEN {WIDE} ELSE 0 END) AS q FROM t",
     "coalesce": f"SELECT max(coalesce({WIDE}, 0)) AS q FROM t",
     "filter": f"SELECT max(a) FILTER (WHERE {WIDE} > 5) AS q FROM t",
+    "window-max": f"SELECT a, max({WIDE}) OVER (PARTITION BY g) AS q FROM t",
     "window": f"SELECT a, sum({WIDE}) OVER (PARTITION BY g) AS q FROM t",
     "cte": f"WITH c AS (SELECT {WIDE} AS x FROM t) SELECT max(x) AS q FROM c",
     "over-a-cte": f"WITH c AS (SELECT {WIDE} AS x, a FROM t) SELECT max(x + a) AS q FROM c",
@@ -62,6 +68,20 @@ def test_widened_arithmetic_is_not_checked_narrow(name, engine):
     report = sv.verify(query, tables={"t": T.schema})
     assert report.verdict in ("proved", "proved_with_checks"), report
     assert rows(report.run(con, engine)) == rows(raw.sql(query).to_arrow_table())
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+@pytest.mark.parametrize("mutate", [False, True], ids=["inline", "mutate"])
+def test_ibis_aggregates_a_widened_sum(mutate, engine):
+    pytest.importorskip(engine)
+    con = sv.connect()
+    con.put("t", T)
+    t = ibis.table(T.schema, name="t")
+    x = t.a.cast("int64") + t.b.cast("int64")
+    m = t.mutate(x=x)
+    report = sv.verify(m.aggregate(q=m.x.max()) if mutate else t.aggregate(q=x.max()))
+    assert report.verdict == "proved", report
+    assert rows(report.run(con, engine)) == [(4_000_000_000,)]
 
 
 def test_arithmetic_on_a_widened_column_is_64_bit():
