@@ -664,7 +664,7 @@ def _root_.Substrait.Rel.bitsOver (eb : List Nat → Expr → Nat) (leaf : List 
   | .aggregate _ gs ms => gs.map (eb ba) ++ ms.map minMax
 
 def _root_.Substrait.Rel.bitsBy (eb : List Nat → Expr → Nat) (tables : Tables)
-    (proj : List Nat → List Expr → List Nat := fun bs es => es.map (eb bs)) : Rel → List Nat
+    (proj : List Nat → List Expr → List Nat) : Rel → List Nat
   | r@(.read t) => r.bitsOver eb (((tables.lookup t).map (schemaBits ·.2)).getD []) proj [] []
   | r@(.values n rows) =>
     r.bitsOver eb (((tables.lookup (valuesKey n rows)).map (schemaBits ·.2)).getD

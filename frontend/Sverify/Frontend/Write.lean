@@ -1376,10 +1376,10 @@ def writeReadBack (schemas : Schemas) (cat : Catalog) (root : Rel) (names : List
   let sum : Expr := .bin .add a b
   let wide : List Expr := [sum, .bin .sub a b, .bin .mul b b, .bin .idiv a b, .un .neg a,
     .bin .add (.bin .imod a b) b, .bin .add (.un (.wrap 32) sum) a, .un (.wrap 32) sum,
-    Expr.floorDivOf a b, .bin .mul (Expr.floorModOf a b) a, .un (.fit .silent .w64) (.bin .dadd a b),
+    Expr.floorDivOf a b, .bin .mul (Expr.floorModOf a b) a, .un (.fit .silent .i64) (.bin .dadd a b),
     .ifThen (.bin .lt a b) sum (.lit (.int 0)), .bin .add (.field 2) a]
   let t : Rel := .read "t"
-  let cat : Catalog := tablesCatalog [("t", 3, schemas "t" 3)]
+  let cat : Catalog := Parse.tablesCatalog [("t", 3, schemas "t" 3)]
   let back (r : Rel) (n : Nat) := (writeReadBack schemas cat r (List.replicate n "q")).isSome
   wide.all fun e =>
     back (.aggregate t [] [{ fn := .max, arg := e }]) 1 &&
@@ -1435,7 +1435,7 @@ open Lean (Json)
 
 /-- A window measure written and parsed back. -/
 private def windowBack (f : WinFn) : Parse.J (List WinFn) := do
-  let some w := (writeWindow [.int] [] [] f).getObjVal? "windowFunction" |>.toOption
+  let some w := (writeWindow [64] [.int] [] [] f).getObjVal? "windowFunction" |>.toOption
     | throw "no windowFunction"
   let (_, _, fs, _) ← Parse.parseWindow functions [.int] [] w
   return fs
