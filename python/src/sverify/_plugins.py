@@ -675,7 +675,8 @@ class EnginePlugin:
     """Runs plans on the engine. None: the engine runs no plan."""
     store: type[Store] | None = None
     """Keeps an incremental pipeline's state on the engine. None: the engine
-    keeps none, and a node refreshed on it is an error."""
+    keeps none, and a node refreshed on it is an error. A plugin with a store
+    names a runner too. `sverify.testing.assert_store` tests a store."""
     functions: frozenset[str] = frozenset()
     """The functions it runs that not every engine runs, by plan name
     (`sverify._support`): a function some engine lists here runs only on the
@@ -739,6 +740,8 @@ def _invalid(plugin: EnginePlugin) -> str | None:
     if plugin.store is not None and inspect.isabstract(plugin.store):
         left = ", ".join(sorted(plugin.store.__abstractmethods__))
         return f"has a store that leaves out {left}; an engine that keeps no state names no store"
+    if plugin.store is not None and plugin.runner is None:
+        return "has a store and no runner, and only an engine that runs plans keeps state"
     return None
 
 
@@ -1073,7 +1076,14 @@ def not_installed(name: object) -> EngineMissingError | None:
     # install (`MISSING_BUILTINS`), which no extra fixes.
     own = p.runner.modules if p is not None and p.runner else ()
     modules = (*(own or (name.lower(),)), module) if p is not None else (module,)
-    if all(find_spec(m) is not None for m in modules):
+
+    def found(module: str) -> bool:
+        try:
+            return find_spec(module) is not None
+        except ModuleNotFoundError:  # the parent of a dotted name is missing
+            return False
+
+    if all(map(found, modules)):
         return None
     return EngineMissingError(
         f"engine {name!r} is not installed: pip install 'sverify[{name.lower()}]'"
