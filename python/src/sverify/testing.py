@@ -55,6 +55,7 @@ import ibis.expr.types as ir
 import pyarrow as pa
 
 from sverify import _engines, _store, counterexample, observation
+from sverify._keys import value_key
 from sverify._unsupported import EngineMissingError
 from sverify.conditions import References, TableCondition, label, resolve
 from sverify.contracts import Provenance, _lookup, leaf_tables
@@ -347,23 +348,6 @@ def _requirements(node: Node, leaves: Sequence[Node]) -> dict[str, list[Conditio
     return out
 
 
-def _key(v: object, *, approx: bool = False) -> object:
-    """A value compared as a bag element or key: one zero and one NaN, and
-    doubles exactly, or to 12 significant digits when `approx` (output rows,
-    whose last digits engines may rightly differ in)."""
-    if isinstance(v, bool):
-        return ("bool", v)
-    if isinstance(v, float):
-        if math.isnan(v):
-            return "NaN"
-        return float(f"{v + 0.0:.12g}") if approx else v + 0.0
-    if isinstance(v, list | tuple):
-        return tuple(_key(x, approx=approx) for x in v)
-    if isinstance(v, dict):
-        return tuple((k, _key(x, approx=approx)) for k, x in v.items())
-    return v
-
-
 def _violations(
     con: Connection, name: str, conds: Sequence[Condition], rows_of: str | None = None
 ) -> list[str]:
@@ -386,7 +370,7 @@ def _violations(
     out = []
     for i, c in enumerate(conds):
         if isinstance(c, TableCondition):
-            bad = c._violating(rows, _key, lambda t: con._arrow[t].to_pylist())
+            bad = c._violating(rows, value_key, lambda t: con._arrow[t].to_pylist())
         elif isinstance(c, str):
             sql = f"SELECT * FROM {quote(name)} WHERE NOT coalesce(({c}), FALSE)"
             cur = con._ibis.raw_sql(sql)
@@ -547,7 +531,7 @@ def _diff(got: pa.Table, expected: Rows, lenses: observation.Lenses | None = Non
     have = got.to_pylist()
 
     def key(r: Mapping[str, Any]) -> object:
-        return _key(tuple(r[n] for n in names), approx=True)
+        return value_key(tuple(r[n] for n in names), approx=True)
 
     want_keys, have_keys = [key(r) for r in want], [key(r) for r in have]
 
@@ -952,7 +936,7 @@ def cases(node: Node, *, max_rows: int = 5) -> SearchStrategy[dict[str, pa.Table
         kept: list[dict] = []
         for r in rows:
             row = dict(zip(names, r, strict=True))
-            if not any(c._violating([*kept, row], _key, lambda _: []) for c in whole[t]):
+            if not any(c._violating([*kept, row], value_key, lambda _: []) for c in whole[t]):
                 kept.append(row)
         return [tuple(r.values()) for r in kept]
 
@@ -966,11 +950,11 @@ def cases(node: Node, *, max_rows: int = 5) -> SearchStrategy[dict[str, pa.Table
         # is repaired again, and what still matches nothing is dropped.
         for t, cols, other, other_cols in foreign:
             present = [tuple(r[i] for i in other_cols) for r in drawn[other]]
-            known = {_key(p) for p in present}
+            known = {value_key(p) for p in present}
             fixed = []
             for r in raw[t]:
                 p = parts(r, cols)
-                if p is not None and _key(p) not in known and present:
+                if p is not None and value_key(p) not in known and present:
                     row = list(r)
                     for i, v in zip(cols, draw(st.sampled_from(present)), strict=True):
                         row[i] = v
@@ -982,8 +966,10 @@ def cases(node: Node, *, max_rows: int = 5) -> SearchStrategy[dict[str, pa.Table
         while changed:
             changed = False
             for t, cols, other, other_cols in foreign:
-                known = {_key(tuple(r[i] for i in other_cols)) for r in drawn[other]}
-                kept = [r for r in drawn[t] if (p := parts(r, cols)) is None or _key(p) in known]
+                known = {value_key(tuple(r[i] for i in other_cols)) for r in drawn[other]}
+                kept = [
+                    r for r in drawn[t] if (p := parts(r, cols)) is None or value_key(p) in known
+                ]
                 changed |= len(kept) < len(drawn[t])
                 drawn[t] = kept
         return {

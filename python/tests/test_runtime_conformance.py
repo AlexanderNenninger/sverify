@@ -15,10 +15,11 @@ import pytest
 
 from _arrow_store import ArrowStore
 from sverify import _plugins, _store_checks
+from sverify._keys import value_key
 from sverify._weighted import WEIGHT
 from sverify.engines import Store
 from sverify.incremental import arrow_rows
-from sverify.testing import _key, assert_store, installed_engines
+from sverify.testing import assert_store, installed_engines
 
 
 @pytest.mark.parametrize(
@@ -90,9 +91,9 @@ def _apart(value: object) -> Callable[[object], object]:
             return tuple((k, key(v)) for k, v in x.items())
         if x is None and value is None:
             return object()
-        if isinstance(x, float) and _key(x) == _key(value):
+        if isinstance(x, float) and value_key(x) == value_key(value):
             return ("sign", math.copysign(1, x))
-        return _key(x)
+        return value_key(x)
 
     return key
 
@@ -136,7 +137,7 @@ def _named(store: type[Store[Any]]) -> set[str]:
 
 
 def test_a_store_that_compares_as_the_model_does_passes():
-    assert not _named(_by(_key))
+    assert not _named(_by(value_key))
 
 
 @pytest.mark.parametrize("value", [0.0, float("nan"), None], ids=["zeros", "NaNs", "NULLs"])

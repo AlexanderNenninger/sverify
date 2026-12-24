@@ -1,7 +1,7 @@
 """What `sverify.testing.assert_store` checks: the operations of a
 `sverify.engines.Store` that group rows, match whole rows or read files, each
 against the same operation written over Python rows, compared as the model
-compares them (`sverify.testing._key`: NaN equals NaN, -0.0 equals 0.0, NULLs
+compares them (`sverify._keys.value_key`: NaN equals NaN, -0.0 equals 0.0, NULLs
 equal, lists and structs by element). No engine's result is the reference, so
 DuckDB's store is checked as any other (rulings 403, R4, and 514, R6).
 
@@ -19,11 +19,11 @@ from typing import Any
 import pyarrow as pa
 import pyarrow.parquet as pq
 
+from sverify._keys import value_key
+from sverify._plugins import Store
 from sverify._scan import EqualityDelete, Scan
 from sverify._weighted import WEIGHT, arrow_of
-from sverify.engines import Store
 from sverify.incremental import arrow_rows
-from sverify.testing import _key
 
 NAN = float("nan")
 
@@ -58,7 +58,7 @@ Check = tuple[str, Callable[[], object], object]
 
 
 def _keys(t: pa.Table) -> list[object]:
-    return [_key(row) for row in arrow_rows(t)]
+    return [value_key(row) for row in arrow_rows(t)]
 
 
 def _bag(t: pa.Table) -> Counter[object]:
@@ -188,7 +188,7 @@ def _reads(store: Store[Any], directory: str) -> Iterator[tuple[str, Check]]:
             t = store.read(scan)
             return t.schema.names, t.schema.types, _bag(t)
 
-        types = (scan.schema.names, scan.schema.types, Counter(map(_key, want)))
+        types = (scan.schema.names, scan.schema.types, Counter(map(value_key, want)))
         return what, ("read", got, types)
 
     yield check("two files", Scan((a, b), schema), [one, two, three, *late])
