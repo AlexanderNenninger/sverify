@@ -327,11 +327,19 @@ def Expr.terms : Expr → List Expr
   | e@(.ifThen c t x) => e :: (c.terms ++ t.terms ++ x.terms)
   | e@(.hof _ l _) => e :: l.terms
 
+/-- Is `e` a boolean, as far as its functions tell (`UnFn.out`)? -/
+def Expr.isBool : Expr → Bool
+  | .lit (.bool _) | .hof .anyMatch _ _ | .hof .allMatch _ _ => true
+  | .un f _ => f.out == .bool
+  | .bin f _ _ => f.out == .bool
+  | .ifThen _ t e => t.isBool || e.isBool
+  | _ => false
+
 /-- Is `e` a call or a `CASE` whose value can go under a filter's mask? The parser reads a
 boolean `CASE` as evaluating its branches on every row (`Parse.eagerly`), so a masked boolean
 wouldn't parse back as it was written. -/
 def Expr.canMask (e : Expr) : Bool :=
-  !e.terms.isEmpty && e.kind [] != .bool
+  !e.terms.isEmpty && !e.isBool
 
 /-- The repeated terms of `es` worth a column: read a column, occur at least
 twice, at least once eagerly, and copy enough (`Expr.cost`); the innermost
@@ -1063,7 +1071,7 @@ theorem Rel.raises_pullArgs {p : Profile} {cat : Catalog} {n fuel : Nat} {r : Re
           rcases Measure.readPulled_field (m := m) (base := b) with hs | hcol
           · -- A measure that stays reads the columns it read.
             rw [hs] at he
-            exact ⟨e, .inr ⟨m, hm, (heval m hm e).mp he⟩, (happ e (he.refsLt (hms m hm))).mp hr'⟩
+            exact ⟨e, .inr ⟨m, hm, (heval m hm e).mp he⟩, (happ e (Measure.Evaluates.refsLt he (hms m hm))).mp hr'⟩
           · -- What a pulled measure evaluates is a column: it does not raise.
             have : ∃ j, e = .field j := by
               rcases he with h | ⟨rfl, _⟩
@@ -1091,7 +1099,7 @@ theorem Rel.raises_pullArgs {p : Profile} {cat : Catalog} {n fuel : Nat} {r : Re
             · have hstay : ∀ b, m.readPulled b = m := fun b => by
                 simp only [Measure.readPulled, hf, hmask, Bool.false_eq_true, ↓reduceIte]
               exact .inr ⟨e, .inr ⟨m, mem_pullMeasures_of_stay hstay hm, (heval m hm e).mpr he⟩,
-                (happ e (he.refsLt (hms m hm))).mpr hr'⟩
+                (happ e (Measure.Evaluates.refsLt he (hms m hm))).mpr hr'⟩
     constructor
     · rintro ((hr | ⟨row, hrow, h⟩) | ⟨_, ⟨row, hrow, rfl⟩, h⟩)
       · exact .inl hr
