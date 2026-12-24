@@ -163,3 +163,17 @@ def test_an_engine_writes_the_files_where_nothing_is_missing(
     assert len(arrow) == 2 * first + 1
     job(path, engine, lambda t: t.select("a", x=t.ntz, y=t.ntz))
     assert len(arrow) == 3 * first + 1
+
+
+def test_a_table_that_0_12_0_broke_names_its_repair(tmp_path: Path) -> None:
+    path = tmp_path / "out"
+    job(path, "duckdb", lambda t: t.select("a"))
+    with pytest.raises(DeltaError):  # as 0.12.0 committed the new schema
+        DeltaTable(str(path)).create_write_transaction(
+            [], mode="overwrite", schema=pa.schema([("a", pa.int64()), ("x", NTZ)])
+        )
+    with pytest.raises(DeltaError, match="move the last file of its _delta_log away"):
+        job(path, "duckdb", lambda t: t.select("a", x=t.ntz))
+    max((path / "_delta_log").glob("*.json")).rename(tmp_path / "moved.json")
+    job(path, "duckdb", lambda t: t.select("a", x=t.ntz))
+    assert opens(path).column_names == ["a", "x"]

@@ -1,3 +1,9 @@
 ### A new timestamp column no longer breaks a Delta table
 
-0.12.0 made a local Delta table unreadable when a node's changed query gave it a timestamp column without a time zone: the table lacked the feature `timestampNtz`, and neither sverify nor deltalake could open it ([#5503](https://github.com/AlexanderNenninger/sverify/issues/5503)). The same held for such a timestamp in a map, and for one in nanoseconds. 0.11.0 wrote these tables right, and so does this release. No rows were lost: the issue shows how to repair a table that 0.12.0 left behind.
+0.12.0 can leave a local Delta table that nothing can open, neither sverify nor deltalake ([#5503](https://github.com/AlexanderNenninger/sverify/issues/5503)). It happens when a node's changed query gives a table its first timestamp column without a time zone, its first one in nanoseconds, or its first map that holds such a timestamp. No rows are lost. To repair a table:
+
+1. Upgrade to this release, and stop everything that writes the table.
+2. Move the last file of the table's `_delta_log` folder away, the one whose `metaData` has the new column. Keep it until the table is right.
+3. Refresh the node. The refresh writes the new column with the table feature it needs.
+
+A refresh of such a table now stops with an error that names this repair.

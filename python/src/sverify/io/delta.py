@@ -1166,6 +1166,14 @@ class DeltaSink(_TableSink[DeltaTable]):
             return DeltaTable(self.uri, storage_options=options)
         except TableNotFoundError:
             return None
+        except DeltaError as e:
+            if "does not have the required" not in str(e):
+                raise
+            raise DeltaError(
+                f"{self.location} can't be opened: {first_line(e)}. If sverify 0.12.0 wrote it "
+                "last, no row is lost: stop its writers, move the last file of its _delta_log away and "
+                "refresh again (https://github.com/AlexanderNenninger/sverify/issues/5503)"
+            ) from e
 
     def _version(self) -> int | None:
         dt = self._table()
