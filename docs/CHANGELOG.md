@@ -4,6 +4,10 @@
 
 0.12.1 fixes wrong results and slow checks that 0.12.0 had, and changes nothing else. Its plugin interface (`PLUGIN_API` 19) and its checker protocol are those of 0.12.0, so an engine plugin of your own, built for 0.12.0, keeps working. The packages of sverify itself (`sverify-duckdb`, `sverify-polars`, `sverify-spark`, `sverify-dbt`) pin the exact sverify version: upgrade them together. The cases below are refused or give the right value; the upgrading page says what to change.
 
+### A node whose query gains a timestamp column broke its Delta table
+
+On 0.12.0, a refresh of a node whose changed query gives a new column of type `TIMESTAMP` (without a time zone), or turns a text column into one, stopped with a `DeltaError` ("Table contains TIMESTAMP_NTZ columns but does not have the required 'timestampNtz' feature"), and the table could not be opened afterwards: not by sverify, not with the old query, not by `deltalake` ([#5503](https://github.com/AlexanderNenninger/sverify/issues/5503)). 0.11.0 wrote the same change correctly. It concerns a node on a local Delta table that was created without such a column, where the engine writes the files itself. No data is lost: the files stay, and the versions before the bad commit open with `DeltaTable(path, version=n)`. A timestamp column added to a table that has one already, text turned into a date, and an integer into text were not affected. 0.12.1 writes the table right. It doesn't repair a table that 0.12.0 broke; the upgrading page gives the repair.
+
 ### SQL that the lift read wrong
 
 The SQL lift now has a list of the clauses and options it reads for each kind of SQL expression, and refuses a query with any other. 0.12.0 ignored an option that nothing looked at, and the query could be proved without it ([#5376](https://github.com/AlexanderNenninger/sverify/issues/5376), [#5377](https://github.com/AlexanderNenninger/sverify/issues/5377)). Queries that may now be refused, or read differently, and what to do:

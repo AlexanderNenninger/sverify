@@ -14,6 +14,20 @@ sverify's API needs to change. A pipeline that ran on 0.12.0 may now stop with a
 for a query that the SQL lift used to read wrongly, and a few plans read
 differently. [The changelog](CHANGELOG.md) lists the cases.
 
+### A Delta table that a refresh with 0.12.0 broke
+
+If a refresh with 0.12.0 stopped with a `DeltaError` that names `timestampNtz`, after the node's query gained a timestamp column, the table can't be opened ([#5503](https://github.com/AlexanderNenninger/sverify/issues/5503)). No data is lost. 0.12.1 doesn't repair such a table. To repair it, stop everything that writes the table, move the last file of its `_delta_log` away (the one whose `metaData` holds the timestamp column), and add the feature before the next refresh:
+
+```python
+from deltalake import DeltaTable, TableFeatures
+
+DeltaTable(path).alter.add_feature(
+    [TableFeatures.TimestampWithoutTimezone], allow_protocol_versions_increase=True
+)
+```
+
+Or write the node to a new table; the earlier versions open with `DeltaTable(path, version=n)`. A table that 0.12.0 hasn't touched needs nothing: 0.12.1 writes it right.
+
 ### Upgrade the engine packages with sverify
 
 `sverify-duckdb`, `sverify-polars`, `sverify-spark`, `sverify-dbt` and
