@@ -1,4 +1,5 @@
 import Sverify.Engines.LoweringHint
+import Sverify.Engines.Families
 import Sverify.Engines.LoweringExport
 import Sverify.DuckDB.LoweringOn.Table
 import Sverify.DuckDB.LoweringOn.Guards
@@ -85,17 +86,6 @@ def Lowering.duckdbTableJson : Lean.Json :=
 
 /-- The generated lowering to DuckDB under its default settings. -/
 def Lowering.duckdb : Lowering (Profile.duckdb {}) := duckdbOn
-
-/-- DuckDB's entry of a decimal cast to an integer, exported (`--entry`): the template
-`dtrunc k (x − x % 10ᵏ)`, its argument marked `"renders": "trunc"`, the variant the writer
-writes, `trunc(x)` (duckdb-decimal-trunc), as data on the entry (ruling 284 V4 as amended). -/
-def Lowering.dtruncJson (k : Nat) : Lean.Json :=
-  (LoweringExport.exprJson (Lowering.dtruncTemplate k)).setObjVal! "args"
-    (Lean.Json.arr #[(LoweringExport.exprJson (Lowering.dtruncArg k)).setObjVal! "renders" "trunc"])
-
--- The marked template is DuckDB's entry at every scale (`Lowering.dtruncEntry`).
-#guard letI := Boxes.Ambient.none; [0, 2, 18, 38].all fun k =>
-  (Lowering.duckdb.un (.dtrunc k)).map (·.tmpl) == some (Lowering.dtruncTemplate k)
 
 theorem Lowering.duckdb_total : Lowering.duckdb.Total := duckdbOn.total
 /-- Every entry is exact, the hand-built ones included (`Lowering.dtruncEntry`,
@@ -185,5 +175,45 @@ theorem Rel.duckdb_guardFree_sound {cat : Catalog} (hcat : cat.WF) {A : String �
       (List.range (hi - lo + 1).toNat).all (fun i =>
         (Lowering.duckdb.un (.froundTo (lo + i))).any (·.tmpl == .un (.froundTo (lo + i)) (.field 0)))
     | _, _ => true
+
+/-! ## The entries with a parameter, as cases (#5013) -/
+
+/-- **DuckDB's functions with a parameter**: a decimal cast to an integer by its scale, and every
+other as DuckDB's own. -/
+def Lowering.duckdbFamilies : List Family := Family.all [
+  { fn := "Substrait.UnFn.dtrunc",
+    cases := (List.range (Family.maxScale + 1)).map fun (k : Nat) =>
+      ⟨.range k (some k), .template (.expr (Lowering.dtruncTemplate k)) true false⟩ }]
+
+#guard Lowering.duckdbFamilies.all Family.wf
+
+omit [Boxes.Ambient] in
+theorem Lowering.dtruncFamily_entryAt : ∀ k < Family.maxScale + 1,
+    ((Lowering.duckdbFamilies.find? (·.fn == "Substrait.UnFn.dtrunc")).bind
+      (·.entryAt (.un (.dtrunc k) (.field 0)) (some (k : Int)))) =
+        some (Lowering.dtruncTemplate k, true, false) := by
+  decide +kernel
+
+/-- **The families are the entries of DuckDB's lowering** (`Family.Of`). -/
+theorem Lowering.duckdb_families : Family.Of Lowering.duckdbFamilies Lowering.duckdb where
+  un f t hk h := by
+    cases f <;> simp only [Family.un, UnFn.family?, Option.map_none, Option.map_some, reduceCtorEq] at h <;>
+      cases h
+    all_goals first | rfl | skip
+    case dtrunc.refl k =>
+      exact (Lowering.dtruncFamily_entryAt k (Nat.lt_succ_of_le (hk k (.inl rfl)))).symm
+  bin f t h := by
+    cases f <;> simp only [Family.bin, BinFn.family?, Option.map_none, Option.map_some, reduceCtorEq] at h <;>
+      cases h
+    all_goals rfl
+
+/-- The argument of DuckDB's decimal cast to an integer, `x − x % 10ᵏ`, is marked
+`"renders": "trunc"`: the variant the writer writes, `trunc(x)` (duckdb-decimal-trunc), as data on
+the entry (ruling 284 V4 as amended). -/
+def Lowering.dtruncMark (F : Family) (t : Lean.Json) : Lean.Json :=
+  if F.fn != "Substrait.UnFn.dtrunc" then t else
+    match (t.getObjVal? "args").toOption.bind (·.getArr?.toOption) with
+    | some #[a] => t.setObjVal! "args" (Lean.Json.arr #[a.setObjVal! "renders" "trunc"])
+    | _ => t
 
 end Substrait

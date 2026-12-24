@@ -1,6 +1,6 @@
 import Sverify.Core.Digest
 import Sverify.Engines.Entry
-import Sverify.Engines.LoweringExport
+import Sverify.Engines.Families
 
 /-!
 # An engine's manifest (#5010, ruling 494 Amendment A)
@@ -51,6 +51,7 @@ deriving instance ToJson, FromJson for BinFn
 deriving instance ToJson, FromJson for Value
 deriving instance ToJson, FromJson for Substrait.Expr
 deriving instance BEq for Rendering
+deriving instance ToJson, FromJson for Hole, Template, Values, Form, Family.Case, Family
 
 /-! ## The sections -/
 
@@ -105,24 +106,12 @@ structure Manifest.Traits where
   «unmodelled» : List (String × String)
   deriving ToJson, FromJson, BEq
 
-/-- How the engine computes one function of the model: its own function, a template over the
-call's arguments, or not at all. `exact` and `onDbl` are the entry's (`UnEntry`). -/
-inductive Manifest.Form where
-  | native (exact onDbl : Bool)
-  | template (tmpl : Substrait.Expr) (exact onDbl : Bool)
-  /-- `reason` is none where Lean states none: Python's texts move here with #5012. -/
-  | refused (reason : Option String)
-  deriving ToJson, FromJson, BEq
-
-/-- An engine's lowering, for every function whose parameters are finite, in the types' order
-(`LoweringExport.unFns`, `binFns`). -/
+/-- An engine's lowering: an entry for every function whose parameters are finite, in the types'
+order (`LoweringExport.unFns`, `binFns`), and the families of the others. -/
 structure Manifest.LoweringTable where
-  un : List (UnFn × Manifest.Form) := []
-  bin : List (BinFn × Manifest.Form) := []
-  /-- The functions with a parameter of infinitely many values (`froundTo`'s digits), by
-  constructor, and what the coverage says of them. No entry here states how a call of one is
-  written: the checker answers that for each value (`--entry`) until #5013. -/
-  families : List (String × String) := []
+  un : List (UnFn × Form Substrait.Expr) := []
+  bin : List (BinFn × Form Substrait.Expr) := []
+  families : List Family := []
   renderings : List Rendering := []
   deriving ToJson, FromJson, BEq
 
@@ -150,38 +139,48 @@ structure Manifest where
 
 /-! ## From a build -/
 
-open Lean Elab Term Meta in
-/-- `parameter_families% T`: the constructors of `T` (`UnFn`, `BinFn`) that `finite_values% T`
-leaves out, as the coverage names them (`"UnFn.froundTo"`). -/
-elab "parameter_families% " t:ident : term => do
-  let ind ← realizeGlobalConstNoOverloadWithInfo t
-  let mut out : Array Lean.Expr := #[]
-  for c in (← getConstInfoInduct ind).ctors do
-    if (← getConstInfoCtor c).numFields != 0 && (← LoweringSearch.instances c true).isNone then
-      out := out.push (mkStrLit s!"{ind.getString!}.{c.getString!}")
-  mkListLit (Lean.mkConst ``String) out.toList
-
 namespace Manifest
 
-/-- The schema this checker prints and reads: 0 until every section of the design is there and
-`lowering.families` is gone (#5013, #5014), so that 1 names one format. -/
+/-- The schema this checker prints and reads: 0 until every section of the design is there
+(#5012, #5014), so that 1 names one format. -/
 def schema : Nat := 0
 
+/-- The reason a function in `missing` is refused with. -/
+def missingReason (missing : List (String × List String)) (c : Functions.Ctor) : Option String := do
+  let row ← Functions.rowOf c
+  let facts ← missing.lookup row.name
+  return s!"the engine has no such function ({", ".intercalate facts})"
+
 variable [Boxes.Ambient] in
-/-- The lowering `L` with its coverage and renderings, as the manifest states it. -/
-def LoweringTable.of {p : Profile} (L : Lowering p) (coverage : List (String × String × Nat))
-    (renderings : List Rendering) : LoweringTable where
-  un := LoweringExport.unFns.map fun f => (f, match L.un f with
-    | some e => if e.tmpl == .un f (.field 0) then .native e.exact e.onDbl
+/-- The lowering `L` as the manifest states it. `missing` are the functions the engine has no
+expression for: the lowering speaks of the model's profile of the engine, which may give them a
+value, and the manifest says that the engine refuses them. -/
+def LoweringTable.of {p : Profile} (L : Lowering p) (families : List Family)
+    (renderings : List Rendering) (missing : List (String × List String)) : LoweringTable where
+  un := LoweringExport.unFns.map fun f => (f, match missingReason missing (.un f), L.un f with
+    | some why, _ => .refused (some why)
+    | none, some e => if e.tmpl == .un f (.field 0) then .native e.exact e.onDbl
       else .template e.tmpl e.exact e.onDbl
-    | none => .refused none)
-  bin := LoweringExport.binFns.map fun f => (f, match L.bin f with
-    | some e => if e.tmpl == .bin f (.field 0) (.field 1) then .native e.exact e.onDbl
+    | none, none => .refused none)
+  bin := LoweringExport.binFns.map fun f => (f, match missingReason missing (.bin f), L.bin f with
+    | some why, _ => .refused (some why)
+    | none, some e => if e.tmpl == .bin f (.field 0) (.field 1) then .native e.exact e.onDbl
       else .template e.tmpl e.exact e.onDbl
-    | none => .refused none)
-  families := (parameter_families% UnFn ++ parameter_families% BinFn).map fun c =>
-    (c, ((coverage.find? (·.1 == c)).map (·.2.1)).getD "refused")
+    | none, none => .refused none)
+  families
   renderings
+
+/-- The first function in `missing` that the lowering does not refuse, by its name in a plan. -/
+def LoweringTable.missing? (l : LoweringTable) (missing : List (String × List String)) : Option String :=
+  let named (c : Functions.Ctor) : Option String :=
+    (Functions.rowOf c).bind fun r => (missing.lookup r.name).map fun _ => r.name
+  let runs {T : Type} : Form T → Bool := fun | .refused _ => false | _ => true
+  let family (fn? : Option String) (c : Functions.Ctor) : Option String :=
+    if l.families.any fun F => fn? == some F.fn && F.cases.any (runs ·.form) then named c else none
+  l.un.findSome? (fun (f, x) => if runs x then named (.un f) else none) <|>
+    l.bin.findSome? (fun (f, x) => if runs x then named (.bin f) else none) <|>
+    Family.unCalls.findSome? (fun f => family (f.family?.map (·.1)) (.un f)) <|>
+    Family.binCalls.findSome? (fun f => family (f.family?.map (·.1)) (.bin f))
 
 /-- What a build knows of itself. -/
 structure Build where
@@ -279,6 +278,10 @@ def read (text : String) : Except String Manifest := do
   if let some (k, _) := sections.find? (!·.2) then
     if let some (k', _) := sections.find? (·.2) then
       throw s!"{k}: missing: a manifest with {k'} has it too"
+  if let some (_, i) := m.lowering.families.zipIdx.find? fun (F, _) => !F.wf then
+    throw s!"lowering.families[{i}]: two cases share a value, or a length or scale falls below 0"
+  if let some fn := m.profile.bind fun p => m.lowering.missing? p.missing then
+    throw s!"profile.missing: {fn}, which the lowering runs"
   return m
 
 /-- Printed and read back, `m` is itself. -/

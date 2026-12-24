@@ -16,11 +16,10 @@ This interpreter is trusted, as the printer is: keep it small.
 from __future__ import annotations
 
 import functools
-import json
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
-from sverify._checker import decode_double, lean_table, run_checker, tables_at
+from sverify._checker import decode_double, lean_table, tables_at
 
 Json = Any
 
@@ -57,25 +56,55 @@ def _asked(engine: str, at: object) -> Mapping[tuple[str, str], str]:
 
 
 def round_digits(engine: str) -> int | None:
-    """The most digits an engine's generated `round(x, d)` takes, from
-    `--lowering-table`'s `"<engine>_round_digits"` (`Polars.roundDigitsMax`):
-    the entry covers `0 ≤ d ≤` it and refuses any other `d`. None for an
-    engine without one."""
-    d = _export().get(f"{engine}_round_digits")
-    return None if d is None else int(d)
+    """The most digits an engine's `round(x, d)` takes: the end of its family's
+    range (`Polars.froundToFamily`), past which the entry refuses. None for an
+    engine that takes any."""
+    ends = [c.get("to") for c in _family(engine, "Substrait.UnFn.froundTo", None)]
+    return None if None in ends else max(ends)
 
 
-def entry(engine: str, fn: str, **params: Any) -> Json | None:
-    """One lowering table entry's template, as the checker writes it (`--entry`): the
-    function by its export name, with its parameters for those that take one (`substr`'s
-    `n` and `wrap`, `froundTo`'s `d`, `dtrunc`'s and `dround`'s `k`); None where the table
-    has no entry. A request to the `--serve` process every check uses (`run_checker`,
-    memoized), so a writer renders the proved template and rebuilds none of its own."""
-    request = json.dumps({"engine": engine, "fn": fn, "params": params}, sort_keys=True)
-    code, out, err = run_checker(("--entry",), request)
-    if code != 0:
-        raise RuntimeError(f"substrait-check --entry {request}: {err.strip()}")
-    return json.loads(out)
+def _family(engine: str, fn: str, wrap: bool | None) -> Sequence[Json]:
+    """The cases of an engine's family `fn`, under the start rule `wrap` where it has one
+    (`Family.json`)."""
+    for f in _export()[f"{engine}_families"]:
+        if f["fn"] == fn and f["wrap"] in (None, wrap):
+            return f["cases"]
+    raise KeyError(f"the lowering table has no family {fn} for {engine}")
+
+
+def entry(engine: str, fn: str, p: int | None, *, wrap: bool | None = None) -> Json | None:
+    """The template of one of `round(x, d)`, a decimal cast by its scale or `substring` by
+    its length, at the parameter `p` (None: `substring` without a length): the case of the
+    engine's family that holds `p`, with its holes filled in. None where the engine refuses
+    `p`. Lean proves that this is the entry the lowering uses (`Lowering.polars_families`), so
+    a writer renders the proved template and rebuilds none of its own."""
+    for case in _family(engine, fn, wrap):
+        if _holds(case, p):
+            return None if case["template"] is None else _fill(case["template"], p)
+    return None
+
+
+def _holds(case: Json, p: int | None) -> bool:
+    """`Values.has`: whether the case is for `p`."""
+    if case.get("absent"):
+        return p is None
+    if "from" not in case:
+        return True
+    return p is not None and case["from"] <= p and (case["to"] is None or p <= case["to"])
+
+
+def _fill(t: Json, p: int | None) -> Json:
+    """`Template.fill`: `t` with `p + plus`, or `plus - p` where `neg`, for each hole."""
+    if isinstance(t, list):
+        return [_fill(x, p) for x in t]
+    if not isinstance(t, dict):
+        return t
+    if (hole := t.get("hole")) is not None:
+        if p is None:
+            raise ValueError("lowering table: a hole in the case without a value")
+        return hole["plus"] - p if hole["neg"] else p + hole["plus"]
+    # An integer literal is written as text, as every literal of the table is.
+    return {k: str(_fill(v, p)) if k == "int" else _fill(v, p) for k, v in t.items()}
 
 
 def floor_table() -> Mapping[str, Json]:

@@ -558,7 +558,8 @@ class Contract:
     retention: dict[str, Any] | None = None
     """For a node that drops its final time buckets (`arrives_within`), its
     bucket `column`; `final_through`, the start of the last bucket final at
-    this commit (ISO 8601; None while none is); and `expired`, how many rows
+    this commit (ISO 8601; None while the sink holds none, and for a node that
+    filters its groups while the watermark has passed none); and `expired`, how many rows
     of final buckets the sources expired over the sink's history (None where
     that is not known). The sink may be the only copy of those buckets, so a
     restart that cannot resume from this record refuses to compute the node
@@ -870,9 +871,11 @@ def _retention(view: IncrementalView) -> dict[str, Any] | None:
         return {"column": late, "final_through": None, "expired": 0}
     cutoff = spec.cutoff(view.pipeline.latest.get((spec.table, spec.ts)))
     # Nothing retired yet: the state holds every bucket, and one is final only
-    # if it starts at or before the cutoff.
+    # if it starts at or before the cutoff. A filter over the groups may have
+    # left a final bucket out, so there the cutoff alone names it (#5172).
     if (
         cutoff is not None
+        and not spec.filtered
         and not view.retired_rows
         and not through(arrow_of(view.state), spec.column, cutoff).num_rows
     ):
