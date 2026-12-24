@@ -76,7 +76,7 @@
    "query": "3eadf1563e773f03",
    "cls": "refused",
    "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 98,
@@ -152,7 +152,7 @@
    "query": "8d7c9adb5191b739",
    "cls": "refused",
    "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 260,

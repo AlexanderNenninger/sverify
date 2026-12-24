@@ -149,15 +149,15 @@
    "line": 170,
    "query": "aac64af4f37550c1",
    "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "construct": "function ||",
+   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
   },
   {
    "line": 178,
    "query": "8f4ae79a4c593879",
    "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "construct": "function ||",
+   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
   },
   {
    "line": 186,

@@ -81,8 +81,8 @@
    "line": 82,
    "query": "f6c5bcd409967582",
    "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "construct": "DUPLICATE OUTPUT COLUMN",
+   "design": "an ambiguous output name the user renames"
   },
   {
    "line": 90,

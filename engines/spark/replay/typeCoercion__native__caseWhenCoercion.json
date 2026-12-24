@@ -86,7 +86,7 @@
    "query": "357ac9422d28f45c",
    "cls": "refused",
    "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 146,
@@ -170,7 +170,7 @@
    "query": "b89900ac8a9de282",
    "cls": "refused",
    "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 306,
@@ -250,7 +250,7 @@
    "query": "2fb2b5a8d1c0b4cf",
    "cls": "refused",
    "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 466,
@@ -330,7 +330,7 @@
    "query": "867de60859dfbf3a",
    "cls": "refused",
    "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 626,
@@ -582,7 +582,7 @@
    "query": "b673c4d6c86f9c06",
    "cls": "refused",
    "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 1106,
@@ -848,84 +848,84 @@
    "query": "03f484b47dd2ab26",
    "cls": "refused",
    "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 1796,
    "query": "f79e28f3e8036699",
    "cls": "refused",
    "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 1820,
    "query": "caa9ecab8695f526",
    "cls": "refused",
    "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 1844,
    "query": "6a60410ae7e52854",
    "cls": "refused",
    "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 1868,
    "query": "67ffef47cfb79cc7",
    "cls": "refused",
    "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 1892,
    "query": "b44f054cd3e0253c",
    "cls": "refused",
    "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 1916,
    "query": "d158c1903e2239da",
    "cls": "refused",
    "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 1940,
    "query": "b3fe334514d4f079",
    "cls": "refused",
    "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 1948,
    "query": "2df9f54ba3efe79c",
    "cls": "refused",
    "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 1972,
    "query": "64b3f844f64c34f1",
    "cls": "refused",
    "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 1996,
    "query": "6d8bda796abdb5b9",
    "cls": "refused",
    "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 2004,
    "query": "457bc333ec372b3c",
    "cls": "refused",
    "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 2012,

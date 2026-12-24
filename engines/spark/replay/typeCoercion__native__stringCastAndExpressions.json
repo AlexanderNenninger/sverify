@@ -72,13 +72,13 @@
    "query": "b7cb13bf51062b7e",
    "cls": "refused",
    "construct": "CAST",
-   "issue": 1725
+   "issue": 3499
   },
   {
    "line": 235,
    "query": "6636b5551f2af25b",
    "cls": "refused",
-   "construct": "function cast",
+   "construct": "CAST",
    "issue": 3499
   },
   {
@@ -113,7 +113,7 @@
    "line": 340,
    "query": "85c1a91bfea4e45f",
    "cls": "refused",
-   "construct": "function cast",
+   "construct": "CAST",
    "issue": 3499
   },
   {

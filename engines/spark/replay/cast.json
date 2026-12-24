@@ -6,8 +6,8 @@
  "summary": {
   "agree": 13,
   "disagree": 0,
-  "refused": 159,
-  "skipped": 98
+  "refused": 157,
+  "skipped": 100
  },
  "agree_ambiguous": 0,
  "results": [
@@ -426,9 +426,8 @@
   {
    "line": 1192,
    "query": "861138843930d64a",
-   "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "unparsed: schema"
   },
   {
    "line": 1200,
@@ -442,21 +441,20 @@
    "query": "e30652dd9ba6acda",
    "cls": "refused",
    "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 1233,
    "query": "678e39de26a30293",
    "cls": "refused",
-   "construct": "CAST",
-   "issue": 3499
+   "construct": "TIMESTAMPTZ",
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 1258,
    "query": "9d0610835674b029",
-   "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "unparsed: schema"
   },
   {
    "line": 1266,
@@ -765,15 +763,15 @@
    "line": 1717,
    "query": "af6077741232be62",
    "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "construct": "CAST",
+   "issue": 1725
   },
   {
    "line": 1725,
    "query": "f034f63b51f9d647",
    "cls": "refused",
    "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 1733,
@@ -1225,7 +1223,7 @@
    "query": "12c29d2e25b0c18f",
    "cls": "refused",
    "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 2486,

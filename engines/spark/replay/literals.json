@@ -6,8 +6,8 @@
  "summary": {
   "agree": 15,
   "disagree": 0,
-  "refused": 45,
-  "skipped": 1
+  "refused": 44,
+  "skipped": 2
  },
  "agree_ambiguous": 0,
  "results": [
@@ -223,9 +223,8 @@
   {
    "line": 385,
    "query": "1eb37f6826cdb159",
-   "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "unparsed: schema"
   },
   {
    "line": 393,
@@ -239,14 +238,14 @@
    "query": "b0969ec33389494f",
    "cls": "refused",
    "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 424,
    "query": "076f93853ea8ae1a",
    "cls": "refused",
-   "construct": "CAST",
-   "issue": 3499
+   "construct": "TIMESTAMPTZ",
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 447,
@@ -343,15 +342,15 @@
    "line": 704,
    "query": "540d18550c6edc06",
    "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "construct": "NEGATION",
+   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
   },
   {
    "line": 730,
    "query": "9bb6e42428021d17",
    "cls": "refused",
    "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 756,
