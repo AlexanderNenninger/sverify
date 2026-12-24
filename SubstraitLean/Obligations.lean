@@ -298,7 +298,7 @@ def EngineProfile.unknown? (e : EngineProfile) : Option String :=
       if named.contains f then none
       else some s!"profile.missing[{i}]: {f}: a function this sverify does not know",
     fun _ => e.elemUlps.zipIdx.findSome? fun ((f, _), i) =>
-      if FMath.all.any (·.name == f) then none
+      if elemNames.contains f then none
       else some s!"profile.elemUlps[{i}]: {f}: a function this sverify does not know"]
   checks.findSome? (· ())
 
