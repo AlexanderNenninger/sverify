@@ -137,50 +137,6 @@ theorem Expr.evalI_eq_of {I : Impl} (hI : I.Faithful) {row : Row} {e : Expr}
 
 /-! ## Congruence -/
 
-theorem aggregateEvalI_eq {I : Impl} {gs : List Expr} {ms : List Measure} {rows : Relation}
-    (h : ∀ row ∈ rows, ∀ e ∈ gs ++ ms.flatMap Measure.exprs, e.eval row I = e.eval row) :
-    aggregateEval gs ms rows I = aggregateEval gs ms rows := by
-  have hk : ∀ row ∈ rows, groupKey gs row I = groupKey gs row := fun row hr =>
-    List.map_congr_left fun g hg => h row hr g (List.mem_append_left _ hg)
-  -- A measure on rows of `rows`.
-  have hin : ∀ m ∈ ms, ∀ sub : Relation, (∀ row ∈ sub, row ∈ rows) →
-      m.inputs sub I = m.inputs sub := by
-    intro m hm sub hsub
-    have he : ∀ row ∈ sub, ∀ e ∈ m.exprs, e.eval row I = e.eval row := fun row hr e he =>
-      h row (hsub row hr) e (List.mem_append_right _ (List.mem_flatMap.mpr ⟨m, hm, he⟩))
-    have hkept : m.kept sub I = m.kept sub := by
-      cases hc : m.filter with
-      | none => simp only [Measure.kept, hc]
-      | some c =>
-        simp only [Measure.kept, hc]
-        exact List.filter_congr fun row hr => by
-          rw [he row hr c (by simp [Measure.exprs, hc])]
-    have hsub' : ∀ row ∈ m.kept sub, row ∈ sub := fun row hr => by
-      unfold Measure.kept at hr; split at hr
-      · exact hr
-      · exact (List.mem_filter.mp hr).1
-    simp only [Measure.inputs, hkept]
-    rw [List.map_congr_left fun row hr => he row (hsub' row hr) m.arg (by simp [Measure.exprs])]
-  have hm : ∀ m ∈ ms, ∀ sub : Relation, (∀ row ∈ sub, row ∈ rows) → m.eval sub I = m.eval sub := by
-    intro m hm sub hsub
-    cases hf : m.fn
-    all_goals simp only [Measure.eval, hf]
-    case collect => rw [hin m hm _ fun row hr => hsub row (List.mem_mergeSort.mp hr)]
-    case pick => rw [hin m hm _ fun row hr => hsub row (List.mem_mergeSort.mp hr)]
-    case concat => rw [hin m hm _ fun row hr => hsub row (List.mem_mergeSort.mp hr)]
-    case mode => rw [hin m hm _ fun row hr => hsub row (List.mem_mergeSort.mp hr)]
-    all_goals rw [hin m hm sub hsub]
-  unfold aggregateEval
-  split
-  · exact congrArg (fun x => [x]) (List.map_congr_left fun m hmm => hm m hmm rows fun _ h => h)
-  · rw [List.map_congr_left hk]
-    refine List.map_congr_left fun k _ => ?_
-    have hf : groupRows gs rows k I = groupRows gs rows k :=
-      List.filter_congr fun row hr => by rw [hk row hr]
-    rw [hf]
-    exact congrArg (k ++ ·) (List.map_congr_left fun m hmm =>
-      hm m hmm _ fun _ hr => (List.mem_filter.mp hr).1)
-
 theorem leftJoinRowI_eq {I : Impl} {on : Expr} {n : Nat} {ys : Relation} {x : Row}
     (h : ∀ y ∈ ys, on.eval (x ++ y) I = on.eval (x ++ y)) :
     leftJoinRow on n ys x I = leftJoinRow on n ys x := by
@@ -369,8 +325,8 @@ theorem Rel.evalI_eq {I : Impl} (hI : I.Faithful) {cat : Catalog} :
     simp only [looseSub] at hs
     have ih := evalI_eq hI (u := u) (r := r) hs fun p hp => h p (.inl hp)
     simp only [eval, ih]
-    exact aggregateEvalI_eq fun row hr e he =>
-      Expr.evalI_eq_of hI fun p hp => h p (.inr (.inl ⟨row, mem_loose_if (r := r) hs u hr, e, he, hp⟩))
+    exact aggregateEval_congr fun row hr e he => Expr.evalI_eq_of hI fun p hp =>
+      h p (.inr (.inl ⟨row, mem_loose_if (r := r) hs u hr, e, he.mem, hp⟩))
 
 /-- **Guard elimination from contracts**: when `Rel.mayIssues` reports
 nothing but assumed issues (integer `SUM`s, overflows to `±∞`), on every catalog that satisfies the
@@ -755,9 +711,9 @@ theorem Rel.evalG_marks {ok : Rel → Expr → Bool} :
     simp only [evalG, marks, Marks.input, Marks.slots, List.getD_cons_zero, eval, ih]
     refine ite_eq_right_of fun hc => ?_
     have hall := contains_zero_ite_append hc
-    exact aggregateEvalI_eq fun row hr e he =>
+    exact aggregateEval_congr fun row hr e he =>
       Expr.evalI_of_safe hcat hA hF hT hI (loose_if_wf hwf.1) (loose_if_small hsm.2)
-        (and_left_of (List.all_eq_true.mp hall e he)) (mem_loose_if (r := r) hs u hr)
+        (and_left_of (List.all_eq_true.mp hall e he.mem)) (mem_loose_if (r := r) hs u hr)
 
 end
 

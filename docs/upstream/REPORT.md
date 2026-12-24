@@ -2,7 +2,7 @@
 
 <!-- Generated from `bugs/*.json` by `python -m sverify_dev.bugs --write`. -->
 
-Sverify's upstream ledger holds 162 entries ([README](README.md)). 37 are bugs to report: each reproduces on the version named, and no upstream issue reports it. Each entry has the repro, what was searched and how sverify handles it. The `upstream-report` skill drafts the issue.
+Sverify's upstream ledger holds 163 entries ([README](README.md)). 37 are bugs to report: each reproduces on the version named, and no upstream issue reports it. Each entry has the repro, what was searched and how sverify handles it. The `upstream-report` skill drafts the issue.
 
 ## To report
 
@@ -131,7 +131,7 @@ What was reported upstream and where it stands, with how sverify handles each.
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | DuckDB | 5 | 6 | 10 | 2 | 2 | 0 | 3 | 28 |
 | Polars | 5 | 0 | 2 | 5 | 4 | 0 | 8 | 24 |
-| Spark | 8 | 2 | 0 | 1 | 0 | 0 | 1 | 12 |
+| Spark | 8 | 2 | 0 | 1 | 0 | 0 | 2 | 13 |
 | SQLGlot | 4 | 5 | 9 | 0 | 1 | 0 | 0 | 19 |
 | Ibis | 11 | 0 | 0 | 6 | 0 | 0 | 9 | 26 |
 | delta-rs | 1 | 0 | 2 | 2 | 0 | 0 | 1 | 6 |
@@ -139,7 +139,7 @@ What was reported upstream and where it stands, with how sverify handles each.
 | Great Docs | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 1 |
 | DataFusion | 3 | 5 | 7 | 4 | 5 | 0 | 1 | 25 |
 | Substrait | 0 | 3 | 0 | 1 | 0 | 15 | 0 | 19 |
-| total | 37 | 21 | 31 | 22 | 12 | 15 | 24 | 162 |
+| total | 37 | 21 | 31 | 22 | 12 | 15 | 25 | 163 |
 
 The classes:
 

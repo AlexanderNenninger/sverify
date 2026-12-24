@@ -33,6 +33,14 @@ theorem Measure.mem_mapExpr_exprs {f : Expr → Expr} (hf : ∀ i, f (.field i) 
   · exact ⟨e, List.mem_cons_of_mem _ (List.mem_append_left _ he), rfl⟩
   · exact ⟨.field k.col, List.mem_cons_of_mem _ (List.mem_append_right _ (List.mem_map_of_mem hk)), hf _⟩
 
+/-- Functions that give every plan's rows where it does not raise give an expression's value
+where it does not raise: the plan that projects it over the one row. -/
+theorem Expr.eval_of_rel {q : Profile} {cat : Catalog}
+    (hq : ∀ r : Rel, ¬r.Raises q cat → r.eval cat q.impl = r.eval cat) {e : Expr} {row : Row}
+    (h : ¬e.RaisesOn q row) : e.eval row q.impl = e.eval row := by
+  have := hq (.project (.values row.length [row]) [e]) (by simpa [Rel.Raises, Rel.eval] using h)
+  simpa [Rel.eval] using this
+
 /-- **A plan whose expressions raise only where the originals do raises only where the
 original does**, with `f` exact on each expression at each row `P` holds of, and `P` holding
 of every row the plan evaluates each expression on (`Rel.ExprRowsAt`, ruling 296). With
@@ -40,46 +48,45 @@ of every row the plan evaluates each expression on (`Rel.ExprRowsAt`, ruling 296
 expression is evaluated on are rows the original one is evaluated on. -/
 theorem Rel.raises_mapExprs_at {p q : Profile} {f : Expr → Expr} {P : Expr → Row → Prop}
     (hx : ∀ e row, P e row → Expr.ExactAt p (f e) e row)
-    (hf : ∀ i, f (.field i) = .field i)
     (hr : ∀ e row, P e row → (f e).RaisesOn p row → e.RaisesOn q row) {cat : Catalog}
     (hq : ∀ r : Rel, ¬r.Raises q cat → r.eval cat q.impl = r.eval cat) :
     ∀ {r : Rel}, r.ExprRowsAt P cat → (r.mapExprs f).Raises p cat → r.Raises q cat
   | .read _, _, h | .values _ _, _, h => h.elim
   | .filter r c, hR, h => by
     simp only [mapExprs, Raises] at h ⊢
-    have ih := raises_mapExprs_at hx hf hr hq hR.1
+    have ih := raises_mapExprs_at hx hr hq hR.1
     by_cases h0 : r.Raises q cat
     · exact .inl h0
     · refine .inr ?_
       rcases h with h | ⟨row, hrow, hc⟩
       · exact absurd (ih h) h0
-      · rw [evalI_mapExprs_at hx hf hR.1 (fun h' => h0 (ih h'))] at hrow
+      · rw [evalI_mapExprs_at hx hR.1 (fun h' => h0 (ih h'))] at hrow
         exact ⟨row, by rw [hq r h0]; exact hrow,
           hr c row (hR.2 row hrow) hc⟩
   | .project r es, hR, h => by
     simp only [mapExprs, Raises] at h ⊢
-    have ih := raises_mapExprs_at hx hf hr hq hR.1
+    have ih := raises_mapExprs_at hx hr hq hR.1
     by_cases h0 : r.Raises q cat
     · exact .inl h0
     · refine .inr ?_
       rcases h with h | ⟨row, hrow, e', he', hc⟩
       · exact absurd (ih h) h0
-      · rw [evalI_mapExprs_at hx hf hR.1 (fun h' => h0 (ih h'))] at hrow
+      · rw [evalI_mapExprs_at hx hR.1 (fun h' => h0 (ih h'))] at hrow
         obtain ⟨e, he, rfl⟩ := List.mem_map.mp he'
         exact ⟨row, by rw [hq r h0]; exact hrow, e, he,
           hr e row (hR.2 row hrow e he) hc⟩
   | .emit r _, hR, h | .orderBy r _, hR, h | .distinct r, hR, h
   | .unnest r _, hR, h | .window r _ _ _, hR, h | .fetch r _ _, hR, h => by
     simp only [mapExprs, Raises] at h ⊢
-    exact raises_mapExprs_at hx hf hr hq hR h
+    exact raises_mapExprs_at hx hr hq hR h
   | .cross a b, hR, h | .unionAll a b, hR, h => by
     simp only [mapExprs, Raises] at h ⊢
-    exact h.imp (raises_mapExprs_at hx hf hr hq hR.1)
-      (raises_mapExprs_at hx hf hr hq hR.2)
+    exact h.imp (raises_mapExprs_at hx hr hq hR.1)
+      (raises_mapExprs_at hx hr hq hR.2)
   | .join a b _ on, hR, h | .semi a b _ on, hR, h => by
     simp only [mapExprs, Raises] at h ⊢
-    have iha := raises_mapExprs_at hx hf hr hq hR.1
-    have ihb := raises_mapExprs_at hx hf hr hq hR.2.1
+    have iha := raises_mapExprs_at hx hr hq hR.1
+    have ihb := raises_mapExprs_at hx hr hq hR.2.1
     by_cases ha : a.Raises q cat
     · exact .inl ha
     · by_cases hb : b.Raises q cat
@@ -88,29 +95,40 @@ theorem Rel.raises_mapExprs_at {p q : Profile} {f : Expr → Expr} {P : Expr →
         rcases h with h | h | ⟨x, hx', y, hy, hc⟩
         · exact absurd (iha h) ha
         · exact absurd (ihb h) hb
-        · rw [evalI_mapExprs_at hx hf hR.1 (fun h' => ha (iha h'))] at hx'
-          rw [evalI_mapExprs_at hx hf hR.2.1 (fun h' => hb (ihb h'))] at hy
+        · rw [evalI_mapExprs_at hx hR.1 (fun h' => ha (iha h'))] at hx'
+          rw [evalI_mapExprs_at hx hR.2.1 (fun h' => hb (ihb h'))] at hy
           exact ⟨x, by rw [hq a ha]; exact hx', y, by rw [hq b hb]; exact hy,
             hr on _ (hR.2.2 x hx' y hy) hc⟩
   | .aggregate r gs ms, hR, h => by
     simp only [mapExprs, Raises] at h ⊢
-    have ih := raises_mapExprs_at hx hf hr hq hR.1
+    have ih := raises_mapExprs_at hx hr hq hR.1
     by_cases h0 : r.Raises q cat
     · exact .inl h0
     · refine .inr ?_
       rcases h with h | ⟨row, hrow, e', he', hc⟩
       · exact absurd (ih h) h0
-      · rw [evalI_mapExprs_at hx hf hR.1 (fun h' => h0 (ih h'))] at hrow
+      · rw [evalI_mapExprs_at hx hR.1 (fun h' => h0 (ih h'))] at hrow
         refine ⟨row, by rw [hq r h0]; exact hrow, ?_⟩
-        simp only [List.mem_append, List.mem_flatMap, List.mem_map] at he'
-        rcases he' with ⟨e, he, rfl⟩ | ⟨m', hm', he'⟩
-        · exact ⟨e, List.mem_append_left _ he,
-            hr e row (hR.2 row hrow e (List.mem_append_left _ he)) hc⟩
-        · obtain ⟨m, hm, rfl⟩ := hm'
-          obtain ⟨e, he, rfl⟩ := Measure.mem_mapExpr_exprs hf he'
-          have hme : e ∈ ms.flatMap Measure.exprs := List.mem_flatMap.mpr ⟨m, hm, he⟩
-          exact ⟨e, List.mem_append_right _ hme,
-            hr e row (hR.2 row hrow e (List.mem_append_right _ hme)) hc⟩
+        rcases he' with he' | ⟨m', hm', he'⟩
+        · obtain ⟨e, he, rfl⟩ := List.mem_map.mp he'
+          exact ⟨e, .inl he, hr e row (hR.2 row hrow e (List.mem_append_left _ he)) hc⟩
+        · obtain ⟨m, hm, rfl⟩ := List.mem_map.mp hm'
+          have hP : ∀ e ∈ m.exprs, P e row := fun e he =>
+            hR.2 row hrow e (List.mem_append_right _ (List.mem_flatMap.mpr ⟨m, hm, he⟩))
+          rcases he' with he' | ⟨rfl, hk⟩
+          · obtain ⟨c, hcm, rfl⟩ := Measure.mem_mapExpr_filter.mp he'
+            exact ⟨c, .inr ⟨m, hm, .inl hcm⟩, hr c row (hP c (Measure.filter_mem_exprs hcm)) hc⟩
+          · -- The argument raises on a row the mapped filter keeps: the filter raises there
+            -- under `q`, or keeps the row there too.
+            by_cases hfr : ∃ c ∈ m.filter, c.RaisesOn q row
+            · obtain ⟨c, hcm, hcr⟩ := hfr
+              exact ⟨c, .inr ⟨m, hm, .inl hcm⟩, hcr⟩
+            · refine ⟨m.arg, .inr ⟨m, hm, .inr ⟨rfl, fun c hcm => ?_⟩⟩,
+                hr m.arg row (hP _ m.arg_mem_exprs) hc⟩
+              have hcr : ¬c.RaisesOn q row := fun h => hfr ⟨c, hcm, h⟩
+              have hPc := hP c (Measure.filter_mem_exprs hcm)
+              rw [Expr.eval_of_rel hq hcr, ← (hx c row hPc).eq fun h => hcr (hr c row hPc h)]
+              exact hk (f c) (Measure.mem_mapExpr_filter.mpr ⟨c, hcm, rfl⟩)
 
 /-- **A plan whose expressions raise only where the originals do raises only
 where the original does.** With `q`'s functions giving `Rel.eval`'s rows
@@ -121,30 +139,28 @@ they are evaluated on (`R`, `Rel.ExprRows`), as for entries stated on doubles
 (`Rel.evalI_mapExprs_rows`). -/
 theorem Rel.raises_mapExprs_rows {p q : Profile} {f : Expr → Expr} {Q : Expr → Prop}
     {R : Row → Prop} (hx : ∀ e, Q e → ∀ row, R row → Expr.ExactAt p (f e) e row)
-    (hf : ∀ i, f (.field i) = .field i)
     (hr : ∀ e row, Q e → R row → (f e).RaisesOn p row → e.RaisesOn q row) {cat : Catalog}
     (hq : ∀ r : Rel, ¬r.Raises q cat → r.eval cat q.impl = r.eval cat) {r : Rel}
     (hR : r.ExprRows R cat) (hQ : ∀ e ∈ r.mappedExprs, Q e) (h : (r.mapExprs f).Raises p cat) :
     r.Raises q cat :=
-  raises_mapExprs_at (P := fun e row => Q e ∧ R row) (fun e row h => hx e h.1 row h.2) hf
+  raises_mapExprs_at (P := fun e row => Q e ∧ R row) (fun e row h => hx e h.1 row h.2)
     (fun e row h => hr e row h.1 h.2) hq (Rel.exprRowsAt_of hR hQ) h
 
 /-- `Rel.raises_mapExprs_rows` on every row: `f` exact on the plan's own
 expressions. -/
 theorem Rel.raises_mapExprs_on {p q : Profile} {f : Expr → Expr} {Q : Expr → Prop}
-    (hx : ∀ e, Q e → Expr.Exact p (f e) e) (hf : ∀ i, f (.field i) = .field i)
+    (hx : ∀ e, Q e → Expr.Exact p (f e) e)
     (hr : ∀ e row, Q e → (f e).RaisesOn p row → e.RaisesOn q row) {cat : Catalog}
     (hq : ∀ r : Rel, ¬r.Raises q cat → r.eval cat q.impl = r.eval cat) {r : Rel}
     (hQ : ∀ e ∈ r.mappedExprs, Q e) (h : (r.mapExprs f).Raises p cat) : r.Raises q cat :=
-  raises_mapExprs_rows (R := fun _ => True) (fun e he row _ v hv => hx e he row v hv) hf
+  raises_mapExprs_rows (R := fun _ => True) (fun e he row _ v hv => hx e he row v hv)
     (fun e row he _ => hr e row he) hq (Rel.exprRows_true cat r) hQ h
 
 theorem Rel.raises_mapExprs {p q : Profile} {f : Expr → Expr} (hx : ∀ e, Expr.Exact p (f e) e)
-    (hf : ∀ i, f (.field i) = .field i)
     (hr : ∀ e row, (f e).RaisesOn p row → e.RaisesOn q row) {cat : Catalog}
     (hq : ∀ r : Rel, ¬r.Raises q cat → r.eval cat q.impl = r.eval cat) {r : Rel}
     (h : (r.mapExprs f).Raises p cat) : r.Raises q cat :=
-  raises_mapExprs_on (Q := fun _ => True) (fun e _ => hx e) hf (fun e row _ => hr e row) hq
+  raises_mapExprs_on (Q := fun _ => True) (fun e _ => hx e) (fun e row _ => hr e row) hq
     (fun _ _ => trivial) h
 
 /-- A lowered expression raises only where the reference does (`agree`), for a
@@ -163,7 +179,7 @@ theorem Lowering.lowerE_raises {p : Profile} {L : Lowering p} (hL : L.Total) (hX
 theorem Lowering.lowerRel_raises {p : Profile} {L : Lowering p} (hL : L.Total) (hX : L.AllExact)
     (hN : L.NoneOnDbl) {cat : Catalog} {r : Rel} (h : (L.lowerRel r).Raises p cat) :
     r.Raises Profile.reference cat :=
-  Rel.raises_mapExprs (lowerE_exact hL hN) (fun _ => rfl) (lowerE_raises hL hX hN)
+  Rel.raises_mapExprs (lowerE_exact hL hN) (lowerE_raises hL hX hN)
     (fun _ h => Rel.evalI_reference h) h
 
 /-- A lowered expression raises only where the reference does, wherever the
@@ -201,7 +217,7 @@ theorem Lowering.lowerRel?_raises_at {p : Profile} {L : Lowering p}
   · rename_i hall
     cases hr
     exact Rel.raises_mapExprs_at (P := fun e row => (L.lower e).isSome = true ∧ L.ExactRow e row)
-      (fun e _ he => L.lowerE_exactAt_of he.1 (.inl (dblFree_of_noneOnDbl hN e))) (fun _ => rfl)
+      (fun e _ he => L.lowerE_exactAt_of he.1 (.inl (dblFree_of_noneOnDbl hN e)))
       (fun e _ he => L.lowerE_raises_row he.1 he.2 (.inl (dblFree_of_noneOnDbl hN e)))
       (fun _ h => Rel.evalI_reference h)
       (hx.imp_mapped (fun _ _ hs hX => ⟨hs, hX⟩) fun e he => List.all_eq_true.mp hall e he) h
@@ -267,7 +283,6 @@ theorem Lowering.lowerRel?_raises_dbl {p : Profile} {L : Lowering p} {cat : Cata
     exact Rel.raises_mapExprs_rows
       (Q := fun e => (L.lower e).isSome = true ∧ e.litDbl = true ∧ L.exactOn e = true)
       (R := Row.Dbl) (fun _ he _ hrow => L.lowerE_exactAt_of he.1 (.inr ⟨hrow, he.2.1⟩))
-      (fun _ => rfl)
       (fun e row he hrow => L.lowerE_raises_of he.1 he.2.2 row (.inr ⟨hrow, he.2.1⟩))
       (fun _ h => Rel.evalI_reference h) (Rel.exprRows_dbl hcat r hc.1)
       (fun e he => ⟨List.all_eq_true.mp hall e he, hc.2 e he, hx e he⟩) h
@@ -451,21 +466,21 @@ theorem Lowering.lower_not_mem_ctors {p : Profile} {L : Lowering p} {c : Functio
 `Rel.eval`. -/
 theorem Rel.evalI_mapExprs_of {p : Profile} {f : Expr → Expr} {P : Issue → Prop}
     (hx : ∀ e row, (∀ q ∈ e.issues row, P q.1) → Expr.ExactAt p (f e) e row)
-    (hf : ∀ i, f (.field i) = .field i) {cat : Catalog} :
+    {cat : Catalog} :
     ∀ {u : Bool} {r : Rel}, r.looseSub = true → (∀ q, r.HasIssue cat u q → P q.1) →
       ¬(r.mapExprs f).Raises p cat → (r.mapExprs f).eval cat p.impl = r.eval cat
   | _, .read _, _, _, _ | _, .values _ _, _, _, _ => rfl
   | _, .unnest _ _, hs, _, _ => by simp [looseSub] at hs
   | _, .filter r c, hs, hP, h => by
     simp only [mapExprs, Raises, not_or, not_exists, not_and] at h
-    have ih := evalI_mapExprs_of hx hf (u := true) (r := r) hs (fun q hq => hP q (.inl hq)) h.1
+    have ih := evalI_mapExprs_of hx (u := true) (r := r) hs (fun q hq => hP q (.inl hq)) h.1
     have h2 := h.2; rw [ih] at h2
     simp only [mapExprs, eval, ih]
     exact List.filter_congr fun row hr => by
       rw [(hx c row fun q hq => hP q (.inr ⟨row, mem_loose (r := r) hs row hr, hq⟩)).eq (h2 row hr)]
   | u, .project r es, hs, hP, h => by
     simp only [mapExprs, Raises, not_or, not_exists, not_and] at h
-    have ih := evalI_mapExprs_of hx hf (u := u) (r := r) hs (fun q hq => hP q (.inl hq)) h.1
+    have ih := evalI_mapExprs_of hx (u := u) (r := r) hs (fun q hq => hP q (.inl hq)) h.1
     have h2 := h.2; rw [ih] at h2
     simp only [mapExprs, eval, ih, List.map_map]
     exact List.map_congr_left fun row hr => congrArg (row ++ ·) (List.map_congr_left fun e he =>
@@ -473,27 +488,27 @@ theorem Rel.evalI_mapExprs_of {p : Profile} {f : Expr → Expr} {P : Issue → P
         (h2 row hr (f e) (List.mem_map_of_mem he)))
   | u, .emit r _, hs, hP, h | u, .orderBy r _, hs, hP, h | u, .distinct r, hs, hP, h => by
     simp only [mapExprs, Raises] at h
-    simp only [mapExprs, eval, evalI_mapExprs_of hx hf (u := u) (r := r) hs hP h]
+    simp only [mapExprs, eval, evalI_mapExprs_of hx (u := u) (r := r) hs hP h]
   | u, .window r _ _ _, hs, hP, h => by
     simp only [looseSub] at hs
     simp only [mapExprs, Raises] at h
-    simp only [mapExprs, eval, evalI_mapExprs_of hx hf (u := u) (r := r) hs (fun q hq => hP q (.inl hq)) h]
+    simp only [mapExprs, eval, evalI_mapExprs_of hx (u := u) (r := r) hs (fun q hq => hP q (.inl hq)) h]
   | u, .fetch r _ cnt, hs, hP, h => by
     simp only [looseSub] at hs
     simp only [mapExprs, Raises] at h
-    have ih := evalI_mapExprs_of hx hf (u := u) (r := r) hs hP h
+    have ih := evalI_mapExprs_of hx (u := u) (r := r) hs hP h
     cases cnt <;> simp only [mapExprs, eval, ih]
   | u, .cross a b, hs, hP, h | u, .unionAll a b, hs, hP, h => by
     simp only [looseSub, Bool.and_eq_true] at hs
     simp only [mapExprs, Raises, not_or] at h
     simp only [mapExprs, eval,
-      evalI_mapExprs_of hx hf (u := u) (r := a) hs.1 (fun q hq => hP q (.inl hq)) h.1,
-      evalI_mapExprs_of hx hf (u := u) (r := b) hs.2 (fun q hq => hP q (.inr hq)) h.2]
+      evalI_mapExprs_of hx (u := u) (r := a) hs.1 (fun q hq => hP q (.inl hq)) h.1,
+      evalI_mapExprs_of hx (u := u) (r := b) hs.2 (fun q hq => hP q (.inr hq)) h.2]
   | _, .join a b .inner on, hs, hP, h => by
     simp only [looseSub, Bool.and_eq_true] at hs
     simp only [mapExprs, Raises, not_or, not_exists, not_and] at h
-    have iha := evalI_mapExprs_of hx hf (u := true) (r := a) hs.1 (fun q hq => hP q (.inl hq)) h.1
-    have ihb := evalI_mapExprs_of hx hf (u := true) (r := b) hs.2
+    have iha := evalI_mapExprs_of hx (u := true) (r := a) hs.1 (fun q hq => hP q (.inl hq)) h.1
+    have ihb := evalI_mapExprs_of hx (u := true) (r := b) hs.2
       (fun q hq => hP q (.inr (.inl hq))) h.2.1
     have h2 := h.2.2; rw [iha, ihb] at h2
     simp only [mapExprs, eval, iha, ihb]
@@ -504,8 +519,8 @@ theorem Rel.evalI_mapExprs_of {p : Profile} {f : Expr → Expr} {P : Issue → P
   | _, .join a b .left on, hs, hP, h => by
     simp only [looseSub, Bool.and_eq_true] at hs
     simp only [mapExprs, Raises, not_or, not_exists, not_and] at h
-    have iha := evalI_mapExprs_of hx hf (u := true) (r := a) hs.1 (fun q hq => hP q (.inl hq)) h.1
-    have ihb := evalI_mapExprs_of hx hf (u := true) (r := b) hs.2
+    have iha := evalI_mapExprs_of hx (u := true) (r := a) hs.1 (fun q hq => hP q (.inl hq)) h.1
+    have ihb := evalI_mapExprs_of hx (u := true) (r := b) hs.2
       (fun q hq => hP q (.inr (.inl hq))) h.2.1
     have h2 := h.2.2; rw [iha, ihb] at h2
     simp only [mapExprs, eval, iha, ihb, arity_mapExprs]
@@ -515,8 +530,8 @@ theorem Rel.evalI_mapExprs_of {p : Profile} {f : Expr → Expr} {P : Issue → P
   | _, .semi a b _ on, hs, hP, h => by
     simp only [looseSub, Bool.and_eq_true] at hs
     simp only [mapExprs, Raises, not_or, not_exists, not_and] at h
-    have iha := evalI_mapExprs_of hx hf (u := true) (r := a) hs.1 (fun q hq => hP q (.inl hq)) h.1
-    have ihb := evalI_mapExprs_of hx hf (u := true) (r := b) hs.2
+    have iha := evalI_mapExprs_of hx (u := true) (r := a) hs.1 (fun q hq => hP q (.inl hq)) h.1
+    have ihb := evalI_mapExprs_of hx (u := true) (r := b) hs.2
       (fun q hq => hP q (.inr (.inl hq))) h.2.1
     have h2 := h.2.2; rw [iha, ihb] at h2
     simp only [mapExprs, eval, iha, ihb]
@@ -526,26 +541,11 @@ theorem Rel.evalI_mapExprs_of {p : Profile} {f : Expr → Expr} {P : Issue → P
   | u, .aggregate r gs ms, hs, hP, h => by
     simp only [looseSub] at hs
     simp only [mapExprs, Raises, not_or, not_exists, not_and] at h
-    have ih := evalI_mapExprs_of hx hf (u := u) (r := r) hs (fun q hq => hP q (.inl hq)) h.1
+    have ih := evalI_mapExprs_of hx (u := u) (r := r) hs (fun q hq => hP q (.inl hq)) h.1
     have h2 := h.2; rw [ih] at h2
     simp only [mapExprs, eval, ih]
-    refine aggregateEvalI_map fun row hr e he => ?_
-    have hPe : ∀ q ∈ e.issues row, P q.1 := fun q hq =>
-      hP q (.inr (.inl ⟨row, mem_loose_if (r := r) hs u hr, e, he, hq⟩))
-    have hmem : ∀ e' ∈ gs.map f ++ (ms.map (Measure.mapExpr f)).flatMap Measure.exprs,
-        ¬e'.RaisesOn p row := h2 row hr
-    simp only [List.mem_append, List.mem_flatMap] at he
-    rcases he with he | ⟨m, hm, he⟩
-    · exact (hx e row hPe).eq (hmem _ (List.mem_append_left _ (List.mem_map_of_mem he)))
-    · have hin : ∀ e' ∈ (m.mapExpr f).exprs, ¬e'.RaisesOn p row := fun e' he' =>
-        hmem e' (List.mem_append_right _ (List.mem_flatMap.mpr ⟨_, List.mem_map_of_mem hm, he'⟩))
-      rw [Measure.mapExpr_exprs] at hin
-      simp only [Measure.exprs, List.mem_cons, List.mem_append, List.mem_map] at he
-      rcases he with (rfl | he) | ⟨k, _, rfl⟩
-      · exact (hx _ row hPe).eq (hin _ (List.mem_cons_self ..))
-      · exact (hx e row hPe).eq
-          (hin _ (List.mem_cons_of_mem _ (List.mem_append_left _ (List.mem_map_of_mem he))))
-      · rw [hf]; rfl
+    exact aggregateEval_mapExpr_of_exact (fun row hr e he => hx e row fun q hq =>
+      hP q (.inr (.inl ⟨row, mem_loose_if (r := r) hs u hr, e, he, hq⟩))) h2
 
 /-- **Dropping the guards of issues a plan never meets is sound.** Where
 every issue the plan meets (`Rel.HasIssue`) is assumed or has its guard kept,
@@ -562,7 +562,7 @@ theorem Lowering.lowerRelWith_sound {p : Profile} {L : Lowering p} (hL : L.Total
     (L.lowerRelWith keep r).eval cat p.impl = r.eval cat :=
   Rel.evalI_mapExprs_of (P := fun i => i.assumed = true ∨ keep i.name = true)
     (fun e row he => lowerEWith_exactAt hL hG e row he (exactOn_of_allExact hX e)
-      (.inl (dblFree_of_noneOnDbl hN e))) (fun _ => rfl) hs hk h
+      (.inl (dblFree_of_noneOnDbl hN e))) hs hk h
 
 /-- **`Lowering.lowerRelWith_sound` from the checker's report**, in the shape of
 `Rel.guardFree_sound`: on a catalog that satisfies the preconditions, a guard
