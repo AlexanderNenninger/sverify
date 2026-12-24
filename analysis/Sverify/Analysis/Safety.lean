@@ -2711,21 +2711,6 @@ def Rel.mayIssuesOnce (cat : Catalog) (A : String → List AVal) (F : String →
         if m.mayInf (m.abs env fs false (some r.sumRows)) then some (.infinite, m.arg) else none) ++
       (if u then (gs ++ ms.flatMap Measure.exprs).flatMap (r.loose.viewIssues cat A F T) else [])
 
-/-- `ratioFacts`, as compiled code runs it: only a `SUM` has a ratio to a count. -/
-def ratioFactsOnce (g : Nat) (env : List AVal) (fs : List Fact) (ms : List Measure) : List Fact :=
-  pairsAt ms (·.fn = .sum) fun i mi j mj => ratioPair (g + i) (g + j) env fs mi mj
-
-omit [Boxes.Ambient] in
-@[csimp] theorem ratioFacts_csimp : @ratioFacts = @ratioFactsOnce := by
-  funext _ g env fs ms
-  unfold ratioFacts ratioFactsOnce
-  refine Eq.trans ?_ <| pairsAt_eq ms _ (fun i mi j mj => ratioPair (g + i) (g + j) env fs mi mj)
-    fun i mi j mj h => ?_
-  · congr 1; funext i; congr 1; funext j
-    cases ms[i]? <;> cases ms[j]? <;> rfl
-  · simp only [decide_eq_false_iff_not] at h
-    simp [ratioPair, h]
-
 omit [Boxes.Ambient] in
 @[csimp] theorem Rel.mayIssues_csimp : @Rel.mayIssues = @Rel.mayIssuesOnce := by
   funext _ cat A F T u r
