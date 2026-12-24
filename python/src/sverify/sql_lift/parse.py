@@ -9,7 +9,7 @@ import functools
 import itertools
 import re
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import sqlglot as sg
 import sqlglot.expressions as sge
@@ -23,6 +23,7 @@ from sverify.plan_json import (
     SqlUnsupported,
     Unsupported,
 )
+from sverify.sql_lift.arguments import ARGUMENTS, check_arguments
 from sverify.sql_lift.surface import (
     CONTEXT,
     PARSE_SCHEMAS,
@@ -34,6 +35,7 @@ from sverify.sql_lift.surface import (
     _keywords,
     _normalized,
     _shown,
+    _sql,
     context_column,
     full_name,
 )
@@ -45,6 +47,7 @@ from sverify.sql_lift.toolkit import (
     _conjuncts,
     _find,
 )
+from sverify.sql_lift.windows import WRITTEN_KEYS, grouping_keys
 
 if TYPE_CHECKING:
     from sverify.sql_lift.surface import Surface
@@ -151,10 +154,6 @@ def _check_pipe(s: Surface, tokens: Sequence[Any]) -> None:
         )
 
 
-#: What the lift reads of a query in parentheses, SQLGlot's `Subquery`.
-_SUBQUERY_ARGS = frozenset({"this", "alias", "joins", "pivots", "sample", "with_"})
-
-
 def _named(around: sge.Expr | None) -> bool:
     """Whether the parentheses `around` a join, or a pair around those, have an
     alias. Then the lift reads the join, else only its first side (#5350)."""
@@ -179,6 +178,18 @@ def _check_dropped(tree: sge.Expr) -> None:
             source = isinstance(node.parent, sge.From | sge.Join)
             lost = bool(node.args.get("joins")) or not all(p.args.get("unpivot") for p in pivots)
             unread = lost and not source
+            if not isinstance(node.this, sge.Query | sge.Table | sge.Values):
+                raise SqlUnsupported(
+                    f"{_keywords(node.this)} in parentheses is not supported: only a query is",
+                    hint="write it as a SELECT",
+                    construct=_category(node.this),
+                )
+            if node.args.get("joins") and isinstance(node.parent, sge.From):
+                raise SqlUnsupported(
+                    "a join in a query that starts with FROM is not supported yet",
+                    hint="write the SELECT first: SELECT … FROM (…) AS q JOIN …",
+                    construct="JOIN",
+                )
             if node.args.get("joins") and not _named(node.parent):
                 raise SqlUnsupported(
                     "a join in parentheses that starts with a query and has no alias is not "
@@ -187,7 +198,7 @@ def _check_dropped(tree: sge.Expr) -> None:
                     construct="JOIN",
                 )
             for arg, value in node.args.items():
-                if value and (arg not in _SUBQUERY_ARGS or (arg == "pivots" and unread)):
+                if value and (arg not in ARGUMENTS["Subquery"] or (arg == "pivots" and unread)):
                     clause = {"order": "ORDER BY", "pivots": "PIVOT"}.get(
                         arg, arg.rstrip("_").upper()
                     )
@@ -214,24 +225,25 @@ def _check_dropped(tree: sge.Expr) -> None:
 
 
 def _check_ignored(tree: sge.Expr) -> None:
-    """Refuse words SQLGlot parses and the lift read past (#5329), most of which
-    no engine sverify reads takes, and a sort key that names a column its
-    `* REPLACE` or `* RENAME` makes: DuckDB sorts by the new column, the lift by
-    the table's (#5337)."""
+    """Refuse what the lift read past (#5329) although it knows each argument
+    (`check_arguments`): a value of one, or two that don't go together, and a sort
+    key that names a column its `* REPLACE` or `* RENAME` makes: DuckDB sorts by
+    the new column, the lift by the table's (#5337). Keep how each grouping key
+    is written, for `_grouping_sets` (#5338)."""
 
     def refuse(what: str, node: sge.Expr, hint: str) -> None:
         raise SqlUnsupported(
             f"{what} is not supported", hint=hint, construct=_category(node), sql=_shown(node)
         )
 
-    for node in tree.find_all(sge.Group, sge.Limit, sge.Offset, sge.Ordered, sge.Select):
-        if isinstance(node, sge.Group):
+    for node in tree.find_all(sge.Group, sge.Select, sge.DataType):
+        if isinstance(node, sge.DataType):
+            if node.this in (sge.DType.ENUM, sge.DType.ENUM8, sge.DType.ENUM16):
+                # Read as text, it lost its order and its values (#5377).
+                refuse("a cast to an ENUM", node, "write its order as a number: CASE s WHEN …")
+        elif isinstance(node, sge.Group):
             if node.args.get("all") is False:
                 refuse("GROUP BY DISTINCT", node, "drop the DISTINCT, and select DISTINCT rows")
-            for arg in ("rollup", "cube", "grouping_sets", "totals"):
-                if node.args.get(arg):
-                    name = arg.replace("_", " ").upper()
-                    refuse(f"{name} after the grouping keys", node, "write GROUP BY ROLLUP (a)")
             if node.args.get("all") and node.expressions:
                 # SQLGlot reads the `UNION (SELECT …)` after it as a key, a call of `union`.
                 refuse(
@@ -239,16 +251,7 @@ def _check_ignored(tree: sge.Expr) -> None:
                     node,
                     "put the first query in parentheses too: (SELECT … GROUP BY ALL) UNION (…)",
                 )
-            for sets in node.find_all(sge.GroupingSets):
-                # `((a))` is the set of a, which the lift read as the empty one.
-                if any(isinstance(k, sge.Paren) and _wrapped(k.this) for k in sets.expressions):
-                    refuse("a grouping set in double parentheses", node, "write one pair")
-        elif isinstance(node, sge.Limit | sge.Offset):
-            if node.expressions:
-                refuse("LIMIT … BY", node, "filter on row_number() OVER (PARTITION BY …)")
-        elif isinstance(node, sge.Ordered):
-            if node.args.get("with_fill"):
-                refuse("ORDER BY … WITH FILL", node, "join the rows to fill in")
+            node.meta[WRITTEN_KEYS] = [_written(k) for k in grouping_keys(node)]
         elif (order := node.args.get("order")) is not None:
             made = star_names(node)
             for o in order.expressions:
@@ -261,9 +264,13 @@ def _check_ignored(tree: sge.Expr) -> None:
                     )
 
 
-def _wrapped(key: sge.Expr) -> bool:
-    """Whether `key` stands in parentheses of its own."""
-    return isinstance(key, sge.Paren | sge.Tuple)
+def _written(key: sge.Expr) -> str:
+    """A grouping key as the query names it, in one spelling for the names that
+    DuckDB takes for one: without parentheses, quotes and case."""
+    key = key.unnest()
+    if isinstance(key, sge.Column):
+        return ".".join(p.name for p in key.parts).lower()
+    return _sql(key).lower()
 
 
 def star_names(select: sge.Expr) -> set[str]:
@@ -376,7 +383,7 @@ def _key_clause(tokens: Sequence[Any], start: int) -> Any | None:
         elif clause is not None:
             if kind == T.L_PAREN:
                 return None  # a window's or an aggregate's own ORDER BY
-            if kind in {T.SELECT, T.FROM, T.UNION, T.EXCEPT, T.INTERSECT}:
+            if kind in {T.SELECT, T.FROM, T.UNION, T.EXCEPT, T.INTERSECT, T.VALUES, T.TABLE}:
                 return clause
         elif kind in {T.ORDER_BY, T.GROUP_BY}:
             clause = kind
@@ -450,6 +457,7 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
             tree = rewrite(tree)
         if s.rules is not None:
             _check_rules(s, tree)
+        check_arguments(tree)
         _check_ignored(tree)
         _positions(tree)
         present = {type(n) for n in tree.walk()}
@@ -497,6 +505,7 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
     _name_unnest_columns(tree)
     for c in tree.find_all(sge.Coalesce):
         c.meta[_WRITTEN] = True
+    _check_star_lists(tree, catalog, s.read)
     try:
         tree = qualify(
             tree,
@@ -520,13 +529,88 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
         ) from e
     if not isinstance(tree, sge.Select | sge.SetOperation):
         raise Unsupported(_ONLY_SELECT.format(type(tree).__name__), construct=_keywords(tree))
+    _one_spelling(tree)
     _own_keys(s, tree)
     _decorrelate(tree, catalog, s.read)
     return tree
 
 
+def _check_star_lists(tree: sge.Expr, catalog: dict[str, object], read: str) -> None:
+    """Refuse a name in a star's `EXCLUDE`, `EXCEPT` or `REPLACE` that is no
+    column of the star: `qualify` passes over it, so a misspelt name left the column in
+    the output (#5408). The star's columns are those `qualify` expands it to,
+    alone in its SELECT; where it can't, the star is refused later. A name listed
+    twice is refused too, as the engines do. DuckDB runs a `RENAME` of a name that
+    isn't there and changes nothing, which is what the lift reads."""
+    for at, item in enumerate(tree.walk()):
+        if not isinstance(item, sge.Star):
+            continue
+        leave = "EXCEPT" if " EXCEPT (" in item.sql(dialect=read) else "EXCLUDE"
+        listed = [(leave, n) for n in item.args.get("except_") or []]
+        listed += [("REPLACE", n) for n in item.args.get("replace") or []]
+        if not listed or item.find_ancestor(sge.Select) is None:
+            continue
+        copy = tree.copy()
+        star = next(itertools.islice(copy.walk(), at, None))
+        select = cast(sge.Select, star.find_ancestor(sge.Select))
+        for key in ("except_", "replace", "rename"):
+            star.set(key, None)
+        alone = star.parent if isinstance(star.parent, sge.Column) else star
+        select.set("expressions", [alone])
+        for clause in ("group", "having", "order", "distinct", "qualify"):
+            select.set(clause, None)
+        # A column list around the query, `(SELECT * …) q(k)`, would name them.
+        around: Any = select
+        while (around := around.parent) is not None:
+            if isinstance(alias := around.args.get("alias"), sge.TableAlias):
+                alias.set("columns", None)
+        try:
+            qualify(copy, schema=catalog, dialect=read, validate_qualify_columns=False)
+        except sg.errors.OptimizeError:
+            continue  # The query's own `qualify` says why.
+        if select.is_star:
+            continue
+        columns = {_normalized(n) for n in select.named_selects}
+        # Each with its table, a USING key with both: `EXCLUDE (t.a)`.
+        owned = {
+            (_normalized(c.table), _normalized(e.alias_or_name))
+            for e in select.expressions
+            for c in e.find_all(sge.Column)
+        }
+        seen: set[str] = set()
+        for word, node in listed:
+            name = _normalized(node.alias_or_name)
+            key = _written(node) if isinstance(node, sge.Column) else name
+            table = _normalized(node.table) if isinstance(node, sge.Column) and node.table else ""
+            if name not in columns or (table and (table, name) not in owned):
+                raise SqlUnsupported(
+                    f"* {word} ({_shown(node)}): the * gives no column "
+                    f"{_sql(node) if table else node.alias_or_name}",
+                    hint="check the name"
+                    + ("" if name in columns else did_you_mean(name, sorted(columns))),
+                    construct="SELECT",
+                )
+            if key in seen:
+                raise SqlUnsupported(
+                    f"* {word} ({_shown(node)}): the * lists {node.alias_or_name} twice",
+                    hint="name each column once",
+                    construct="SELECT",
+                )
+            seen.add(key)
+
+
 #: The mark on a `COALESCE` the query writes, before `qualify` adds its own.
 _WRITTEN = "sverify_written"
+
+
+def _one_spelling(tree: sge.Expr) -> None:
+    """Quote a column's name only where the name needs it. `qualify` has settled
+    the case, and quotes say nothing more, but SQLGlot takes `"a"` and `a` for two
+    expressions, so a grouping key was not found under the other (#5382)."""
+    for col in tree.find_all(sge.Column):
+        for part in col.parts:
+            if isinstance(part, sge.Identifier):
+                part.set("quoted", sge.SAFE_IDENTIFIER_RE.match(part.name) is None)
 
 
 def _own_keys(s: Surface, tree: sge.Expr) -> None:

@@ -400,6 +400,16 @@ def _check_windows(tree: Any) -> Any:
     return tree
 
 
+def _rank_arguments(tree: Any) -> Any:
+    """Read `rank(a) OVER (…)` as `rank() OVER (…)`: Spark takes arguments in `rank`,
+    `dense_rank` and `percent_rank`, and ranks by the window's ORDER BY alone."""
+    for node in tree.find_all(sge.Rank, sge.DenseRank, sge.PercentRank):
+        ordered = any(isinstance(e, sge.Order) for e in node.expressions)
+        if isinstance(node.parent, sge.Window) and not ordered:
+            node.set("expressions", None)
+    return tree
+
+
 def _lazy_coalesce(tree: Any) -> Any:
     """Read `COALESCE(a, b, c)` as `CASE WHEN a IS NOT NULL THEN a WHEN b IS NOT
     NULL THEN b ELSE c END`: Spark evaluates an argument only on the rows the
@@ -1175,6 +1185,7 @@ def spark_sql() -> Surface:
         rewrites=(
             _ansi_cast,
             _count_of_nothing,
+            _rank_arguments,
             _check_windows,
             _comparison_chain,
             _literal_sort_names,

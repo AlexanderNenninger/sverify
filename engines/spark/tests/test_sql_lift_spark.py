@@ -1621,3 +1621,34 @@ def test_a_grouped_column_beside_a_having_over_a_natural_join_is_not_refused_as_
             SCHEMAS,
         )
     assert "NATURAL JOIN" not in str(e.value)
+
+
+@pytest.mark.parametrize(
+    ("query", "says"),
+    [
+        ("SELECT * EXCEPT (bb) FROM t", "did you mean 'b'"),
+        ("SELECT t.* EXCEPT (v) FROM t JOIN u ON t.a = u.k", "no column v"),
+        ("SELECT * EXCEPT (zz) FROM t JOIN u ON t.a = u.k", "no column zz"),
+        ("WITH q AS (SELECT a FROM t) SELECT * EXCEPT (b) FROM q", "no column b"),
+        ("SELECT * EXCEPT (a, a) FROM t", "lists a twice"),
+    ],
+)
+def test_a_name_except_does_not_find_is_refused(spark, query: str, says: str) -> None:
+    """Spark rejects each, UNRESOLVED_COLUMN or EXCEPT_OVERLAPPING_COLUMNS; the
+    lift left a misspelt column in the output (#5408)."""
+    put_tables(TABLES, spark)
+    with pytest.raises(Exception, match="UNRESOLVED_COLUMN|EXCEPT_OVERLAPPING_COLUMNS"):
+        spark.sql(query).collect()
+    with pytest.raises(Unsupported, match=says):
+        lift_spark(query, SCHEMAS)
+
+
+@pytest.mark.parametrize("function", ["rank", "dense_rank", "percent_rank"])
+def test_a_ranks_arguments_say_nothing(spark, function: str) -> None:
+    """Spark takes them and ranks by the window's ORDER BY; 0.12.0 read them so."""
+    query = f"SELECT a, {function}(c) OVER (ORDER BY a, b, c) AS r FROM t"
+    assert sorted(_lean_rows(query, TABLES), key=str) == sorted(
+        _spark_rows(spark, query, TABLES), key=str
+    )
+    with pytest.raises(Unsupported, match="its own ORDER BY"):
+        lift_spark(f"SELECT {function}(ORDER BY c) OVER (ORDER BY a) AS r FROM t", SCHEMAS)
