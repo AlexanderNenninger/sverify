@@ -38,13 +38,6 @@ from sverify_spark.store import SparkStore
 ISSUE_2849 = "see #2849, https://github.com/AlexanderNenninger/sverify/issues/2849"
 
 #: The settings Spark's profile assumes.
-#: Adds `sverify_spark.dialect.INFERRED_FILTERS` to the rules a caller's session leaves out.
-_EXCLUDE_RULE = (
-    'spark.conf.set("spark.sql.optimizer.excludedRules", '
-    'spark.conf.get("spark.sql.optimizer.excludedRules", "") + '
-    '",org.apache.spark.sql.catalyst.optimizer.InferFiltersFromConstraints")'
-)
-
 SETTINGS: tuple[Setting, ...] = (
     Setting(
         "spark.sql.ansi.enabled",
@@ -85,17 +78,6 @@ SETTINGS: tuple[Setting, ...] = (
         affects="whether `${name}` in a string literal or a name of the written SQL is "
         "replaced by a setting's value",
     ),
-    # Every plan with a join relies on this one, so it would refuse; 0.12.1 only warns, since a
-    # patch release stops no job that ran on 0.12.0. 0.13 refuses (ruling 537, amendment C).
-    Setting(
-        "spark.sql.optimizer.excludedRules",
-        ("org.apache.spark.sql.catalyst.optimizer.inferfiltersfromconstraints",),
-        "warn",
-        affects="whether Spark copies a filter over a join's equality to the other input. A "
-        "proved run may then stop with an arithmetic overflow on a row that the join drops; it "
-        f"returns no wrong rows. Leave the rule out with `{_EXCLUDE_RULE}`: sverify 0.13 will "
-        "refuse a session that has it",
-    ),
     Setting(
         "spark.sql.legacy.statisticalAggregate",
         (False,),
@@ -127,7 +109,6 @@ DEFAULTS: Mapping[str, str] = {
     "spark.sql.caseSensitive": "false",
     "spark.sql.parser.escapedStringLiterals": "false",
     "spark.sql.variable.substitute": "true",
-    "spark.sql.optimizer.excludedRules": "",
     "spark.sql.legacy.statisticalAggregate": "false",
     "spark.sql.decimalOperations.allowPrecisionLoss": "true",
     "spark.sql.legacy.percentileDiscCalculation": "false",
@@ -258,16 +239,12 @@ def _read_settings(names: Sequence[str], session: Any) -> dict[str, Any]:
     spark = session if session is not None else _local_session()
     if spark is None:
         return {}
-    from sverify_spark.dialect import setting_of
-
-    return {n: setting_of(n, spark.conf.get(n, DEFAULTS.get(n))) for n in names}
+    return {n: spark.conf.get(n, DEFAULTS.get(n)) for n in names}
 
 
 def _restore(setting: Setting) -> str:
-    from sverify_spark.dialect import EXCLUDED_RULES, SPARK_CONF
+    from sverify_spark.dialect import SPARK_CONF
 
-    if setting.name == EXCLUDED_RULES:
-        return _EXCLUDE_RULE
     v = SPARK_CONF.get(setting.name, DEFAULTS.get(setting.name, setting.expected[0]))
     return f'spark.conf.set("{setting.name}", "{v}")'
 

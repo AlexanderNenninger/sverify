@@ -24,6 +24,7 @@ import re
 import sys
 import threading
 import uuid
+import warnings
 import weakref
 from collections.abc import Iterator, Mapping
 from dataclasses import replace
@@ -34,7 +35,14 @@ import pyarrow as pa
 from sverify.engines import UnsupportedError as Unsupported
 from sverify.profiles import Finite
 from sverify.sql.core import to_sql
-from sverify_spark.dialect import DUCKDB_ONLY, SPARK, SPARK_CONF, setting_of
+from sverify_spark.dialect import (
+    DUCKDB_ONLY,
+    EXCLUDED_RULES,
+    INFERRED_FILTERS,
+    SPARK,
+    SPARK_CONF,
+    setting_of,
+)
 
 try:
     import pyspark  # noqa: F401
@@ -422,6 +430,34 @@ def _start(
     return df
 
 
+#: The sessions that `_warn_of_copied_filters` has told.
+_TOLD: weakref.WeakSet[Any] = weakref.WeakSet()
+
+
+def _warn_of_copied_filters(spark: Any) -> None:
+    """Warn, once for a session, where Spark may copy a filter over a join's equality to the
+    other input (#5151). Every plan with a join relies on the setting, so sverify 0.13 refuses
+    such a session; 0.12.1 stops no job that ran on 0.12.0 (ruling 537, amendment C)."""
+    from sverify.errors import EngineSettingsWarning
+
+    rules = spark.conf.get(EXCLUDED_RULES, "")
+    if spark in _TOLD or setting_of(EXCLUDED_RULES, rules) == INFERRED_FILTERS:
+        return
+    _TOLD.add(spark)
+    line = (
+        f'spark.conf.set("{EXCLUDED_RULES}", spark.conf.get("{EXCLUDED_RULES}", "") '
+        f'+ ",{INFERRED_FILTERS}")'
+    )
+    warnings.warn(
+        f"spark's {EXCLUDED_RULES} is {rules!r}. Spark may copy a filter on a join key to the "
+        "other table, and a proved run may then stop with an arithmetic overflow on a row that "
+        f"the join drops; it returns no wrong rows. Leave the rule out with `{line}`: sverify "
+        "0.13 will refuse a session that has it",
+        EngineSettingsWarning,
+        stacklevel=2,
+    )
+
+
 def check_session(spark: Any) -> None:
     """Refuse a run on a session whose settings the written SQL assumes
     otherwise (`SETTINGS`, the ones every plan relies on): `run` and `run_df`
@@ -449,6 +485,7 @@ def check_session(spark: Any) -> None:
         )
     if off:
         raise EngineSettingsError("; ".join(off))
+    _warn_of_copied_filters(spark)
 
 
 #: The setting a plan with a time of day needs (spark-time-type, F287).

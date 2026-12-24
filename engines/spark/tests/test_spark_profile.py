@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import math
 import re
+import warnings
 
 import ibis
 import pyarrow as pa
@@ -385,6 +386,8 @@ def excluded(spark):
 def test_a_filter_stays_on_its_own_side_of_a_join(spark, excluded, shape) -> None:
     """`u.k + u.k` overflows on a row the query drops: the proved run returns its row, and Spark
     raises once the rule that copies the filter is back."""
+    from sverify_spark.engine import _TOLD
+
     query, rows = COPIED[shape]
     types = {"t": {"i": "int64"}, "u": {"k": "int64"}}
     report = sv.verify(query, tables=types, requires={"t": ["i BETWEEN 0 AND 100"]})
@@ -395,6 +398,7 @@ def test_a_filter_stays_on_its_own_side_of_a_join(spark, excluded, shape) -> Non
     assert report.run(con, spark).column("i").to_pylist() == rows
     sql = re.sub(r"`([tu])`", r"`copied_\1`", report.to_sql("spark"))
     excluded("")
+    _TOLD.discard(spark)
     # 0.12.1 warns, and runs as 0.12.0 did.
     with (
         pytest.warns(routes.EngineSettingsWarning, match="arithmetic overflow"),
@@ -408,23 +412,28 @@ def test_a_filter_stays_on_its_own_side_of_a_join(spark, excluded, shape) -> Non
         spark.sql(sql).collect()
 
 
-def test_a_callers_own_excluded_rules_are_kept(spark, excluded, report: sv.Report) -> None:
-    """The setting is a list (ruling 519 A3): sverify asks for its rule in it, and says how to
-    add it to the caller's others."""
-    from sverify_spark.engine import check_pinned
+def test_a_callers_session_is_told_once_of_the_rule(spark, excluded) -> None:
+    """The setting is a list (ruling 519 A3): a session without the rule in it is told once,
+    whatever the filters of warnings, how to add it to the caller's others, and runs."""
+    from sverify.engines import run
+    from sverify_spark.engine import _TOLD, check_pinned, check_session
 
+    con = sv.connect()
+    con.create("t", ibis.schema({"i": "int64"}), [(1,)])
+    plan = sv.verify("SELECT i FROM t", tables={"t": {"i": "int64"}}).internal_plan
     other = "org.apache.spark.sql.catalyst.optimizer.ColumnPruning"
-    excluded(f"{other} , {INFERRED_FILTERS}")
-    found = _engine_settings.current("spark", spark)
-    assert _engine_settings.differences("spark", found) == []
-    check_pinned(spark)  # as for the session sverify starts
     excluded(other)
-    with pytest.warns(routes.EngineSettingsWarning, match="ColumnPruning"):
-        (note,) = routes.check_settings(
-            "spark", _engine_settings.current("spark", spark), report._depends
-        )
-    restore = re.search(r"Leave the rule out with `(.*)`", note)
-    assert restore is not None
-    exec(restore[1], {"spark": spark})  # noqa: S102 - the line the message gives
+    _TOLD.discard(spark)
+    with warnings.catch_warnings(record=True) as told:
+        warnings.simplefilter("always")
+        assert [run(con, plan, spark).num_rows for _ in range(2)] == [1, 1]
+    (told,) = [w for w in told if w.category is routes.EngineSettingsWarning]
+    line = re.search(r"Leave the rule out with `(.*)`", str(told.message))
+    assert "ColumnPruning" in str(told.message) and line is not None
+    exec(line[1], {"spark": spark})  # noqa: S102 - the line the message gives
     assert spark.conf.get(EXCLUDED_RULES) == f"{other},{INFERRED_FILTERS}"
-    routes.check_settings("spark", _engine_settings.current("spark", spark), report._depends)
+    check_pinned(spark)  # as for the session sverify starts
+    _TOLD.discard(spark)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", routes.EngineSettingsWarning)
+        check_session(spark)
