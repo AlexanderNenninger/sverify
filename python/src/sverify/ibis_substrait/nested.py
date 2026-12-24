@@ -28,6 +28,7 @@ from sverify.plan_json import (
     Unsupported,
     call,
     cast_json,
+    chain,
     field_ref,
     if_then,
     literal,
@@ -171,6 +172,68 @@ def _keep_empty(source: Json, schema: Any, col: int) -> Json:
     }
 
 
+def _elements(x: Exprs, op: Any, elem: Any) -> Json:
+    """The list `op` with its elements at the type `elem`. The model casts no
+    list: a constant is written at that type, and integers of another width
+    are the same values, which DuckDB widens itself."""
+    if op.dtype.is_null():
+        return literal(None, dt.Array(value_type=elem))
+    if isinstance(op, ops.Literal):
+        return x(ops.Literal(op.value, dt.Array(value_type=elem)))
+    own = op.dtype.value_type
+    if not (same_type(own, elem) or (own.is_integer() and elem.is_integer())):
+        raise ProducerUnsupported(
+            f"a list of {own} where one of {elem} is needed is not supported",
+            f"store the list with elements of type {elem}",
+            construct="CAST",
+            issue=348,
+        )
+    return x(op)
+
+
+def _array_concat(x: Exprs, op: Any) -> Json:
+    """`a.concat(b, …)`: Ibis's is NULL where a list is, and `list_concat`
+    reads a NULL list as empty."""
+    if op.dtype.value_type.is_decimal():
+        raise ProducerUnsupported(
+            "concat of lists of decimals is not supported",
+            "store the lists with float64 elements",
+            construct="function list_concat",
+            issue=348,
+        )
+    lists = [_elements(x, a, op.dtype.value_type) for a in op.arg]
+    nulls = [
+        call("is_null", [e])
+        for a, e in zip(op.arg, lists, strict=True)
+        if not isinstance(a, ops.Literal) or a.value is None
+    ]
+    joined = chain("list_concat", lists)
+    if not nulls:
+        return joined
+    return if_then([(chain("or", nulls), literal(None, op.dtype))], joined)
+
+
+def _array_position(x: Exprs, op: Any) -> Json:
+    """`a.index(v)` from 0: -1 where no element is `v`, NULL where the list or
+    `v` is. `list_position` counts from 1 and finds a NULL."""
+    elem = _common(op.arg.dtype.value_type, op.other.dtype)
+    if elem.is_floating() or elem.is_nested() or elem.is_decimal():
+        # As in SQL: DuckDB has `-0.0 = 0.0` and NaN = NaN there.
+        raise ProducerUnsupported(
+            f"index() compares {elem} values here, which is not supported",
+            "store the list with integer or string elements, and look for one of those",
+            construct="function list_position",
+            issue=348,
+        )
+    lst, value = _elements(x, op.arg, elem), x(op.other, elem)
+    found = cast_json(call("list_position", [lst, value]), dt.int64)
+    # The checker knows no bounds for a position, so the subtraction is
+    # unproved, for an overflow that can't happen (#5415).
+    at = call("subtract", [call("coalesce", [found, literal(0, dt.int64)]), literal(1, dt.int64)])
+    null = call("or", [call("is_null", [lst]), call("is_null", [value])])
+    return if_then([(null, literal(None, dt.int64))], at)
+
+
 def _array(x: Exprs, op: Any) -> Json:
     """`[a, b]` as `list_prepend(a, list_prepend(b, []))`, the elements of a
     list that are not constants (#1910)."""
@@ -187,6 +250,8 @@ register(
         ops.ArrayIndex: _array_index,
         ops.ArrayLength: _unary("cardinality"),
         ops.ArrayContains: _array_contains,
+        ops.ArrayConcat: _array_concat,
+        ops.ArrayPosition: _array_position,
         ops.ArrayFlatten: _unary("flatten"),
         ops.ArrayMap: _higher_order("transform"),
         ops.ArrayFilter: _higher_order("filter"),

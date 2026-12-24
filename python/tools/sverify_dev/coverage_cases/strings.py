@@ -7,6 +7,7 @@ from typing import cast
 import ibis
 import ibis.expr.types as ir
 
+from sverify._engines import SUPPORTED
 from sverify_dev.coverage_cases._common import (
     Case,
     R,
@@ -22,6 +23,7 @@ CASES: list[Case] = [
     case("strings", "length", V, lambda: t.select(x=t.name.length())),
     case("strings", "concat", V, lambda: t.select(x=t.name + "!")),
     case("strings", "substr", V, lambda: t.select(x=t.name.substr(0, 2))),
+    case("strings", "split", V, lambda: t.select(x=t.name.split("a"), y=t.name.split("a")[0])),
     case("strings", "contains", V, lambda: t.filter(t.name.contains("a"))),
     case("strings", "startswith", V, lambda: t.filter(t.name.startswith("a"))),
     case("strings", "like", V, lambda: t.filter(t.name.like("a%"))),
@@ -67,6 +69,11 @@ REFUSED: dict[str, dict[str, str]] = {
     "capitalize": CASE_MAPPING,
     "re_extract": {"snowflake": "see the open coverage issues"},
     "re_replace": {"snowflake": "see the open coverage issues"},
+    # A black box of DuckDB's own.
+    "split": {
+        **{e: "the black box string_split" for e in SUPPORTED if e != "duckdb"},
+        "snowflake": "see the open coverage issues",
+    },
     # Polars has no digests (polars-string-functions-missing).
     "hexdigest": {
         "polars": "polars-string-functions-missing",
