@@ -1,6 +1,8 @@
 """Nodes that a narrow change of meaning touches, and others, over sinks that
-sverify 0.12.0 from PyPI wrote (ruling 544 R7). `python -I nodes.py` with that
-release and deltalake writes `tables/` beside this file; tests/test_narrow_changes.py
+sverify 0.12.0 from PyPI wrote (ruling 544 R7). `python -I nodes.py 0.12.0` with
+that release and deltalake writes `tables-0.12.0/` beside this file, and the
+same with 0.12.1, which has #5538's fix without its entry (written before its
+release, by the release branch at a81148848); tests/test_narrow_changes.py
 goes on from them. On DuckDB, 0.12.0 added two float32 columns that a query casts
 to float64 in single precision (#5538): 0.1 + 0.7 came out above 0.8."""
 
@@ -87,10 +89,11 @@ NAMES = ("plain", "where", "sums", "query", "hourly", "aside")
 if __name__ == "__main__":
     from importlib.metadata import version
 
-    assert version("sverify") == "0.12.0", version("sverify")
+    release = sys.argv[1]
+    assert version("sverify") == release, version("sverify")
     warnings.filterwarnings("ignore")
-    tables = Path(__file__).parent / "tables"
-    root = Path("/tmp/narrow_0_12_0")  # Delta records where a table was made
+    tables = Path(__file__).parent / f"tables-{release}"
+    root = Path(f"/tmp/narrow-{release}")  # Delta records where a table was made
     for old in (root, tables):
         shutil.rmtree(old, ignore_errors=True)
     feed = {"delta.enableChangeDataFeed": "true"}

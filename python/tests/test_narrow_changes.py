@@ -21,7 +21,7 @@ from sverify.nodes import SinkKept
 pytest.importorskip("deltalake")
 from deltalake import DeltaTable  # noqa: E402
 
-DATA = Path(__file__).parent / "data" / "narrow_0_12_0"
+DATA = Path(__file__).parent / "data" / "narrow_changes"
 CHANGED = "sverify changed what this plan computes (#5538)"
 EVEN = 0.10000000149011612 + 0.699999988079071  # float32s, added as doubles: below 0.8
 ODD = 0.5 + 0.30000001192092896
@@ -38,7 +38,7 @@ def nodes() -> Any:
 
 @pytest.fixture
 def root(tmp_path: Path) -> Path:
-    shutil.copytree(DATA / "tables", tmp_path / "t")
+    shutil.copytree(DATA / "tables-0.12.0", tmp_path / "t")
     return tmp_path / "t"
 
 
@@ -118,6 +118,28 @@ def test_a_touched_condition_sets_its_rows_aside(nodes: Any, root: Path, engine:
     assert len(stored(root, "aside_quarantine")) == 5
     started, write = refresh(nodes, root, "aside", engine)
     assert started.startswith("resumed") and write.mode == "skipped"
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_sink_that_already_had_the_fix(nodes: Any, tmp_path: Path, engine: str) -> None:
+    """0.12.1 has #5538's fix and not its entry. Its rows are right, but its record
+    is the same as over a table that 0.12.0 began, so the node is computed again:
+    to the same rows, and it stops where they can't all be had again."""
+    root = tmp_path / "t"
+    shutil.copytree(DATA / "tables-0.12.1", root)
+    before = {n: stored(root, n) for n in nodes.NAMES}
+    assert [r["s"] for r in before["sums"]] == [EVEN, ODD] * 5
+    for name in ("plain", "where"):
+        assert refresh(nodes, root, name, engine)[0].startswith("resumed")
+    for name in ("sums", "query", "aside"):
+        assert "sverify changed what" in refresh(nodes, root, name, engine)[0]
+    for name, held in (("query", range(4, 10)), ("hourly", range(10))):
+        if name == "query":
+            shutil.rmtree(root / name)
+            shutil.copytree(DATA / "tables-0.12.1" / name, root / name)
+        with pytest.raises(SinkKept):
+            refresh(nodes, root, name, engine, held=held)
+    assert {n: stored(root, n) for n in nodes.NAMES} == before
 
 
 def test_only_a_marker_is_sverifys_change(monkeypatch: pytest.MonkeyPatch) -> None:
