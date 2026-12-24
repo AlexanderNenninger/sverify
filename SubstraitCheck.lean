@@ -468,9 +468,11 @@ without a basis unproves the conditions that read a column it can move
 proof (`contract_sound_profile_reset`). An option `AllowedP` does not model is never absorbed
 (`ProfileTable.unmodelled`). A sort on a key that may hold a list
 leaves them unproved too, where the table leaves the reference's order of lists
-(`listSortOpen`). -/
+(`listSortOpen`). For a semantics a native run realizes, `raises` adds what the engine's own
+values may raise, given the options that move them (`Epsilon.ownIssuesJson`, ruling 527). -/
 def profileMeaning (R : ContractCheck.Request) (K : KnowledgeEnv) (u : ProfileTable)
-    (name : String) (report : Json) : Json := Id.run do
+    (name : String) (report : Json) (raises : List String → List (String × Json) := fun _ => []) :
+    Json := Id.run do
   let some p := R.transform | return Json.null
   let T := p.root
   let os := T.untransferred u
@@ -536,7 +538,7 @@ def profileMeaning (R : ContractCheck.Request) (K : KnowledgeEnv) (u : ProfileTa
     ("with_checks", toJson (ok && !ok0)),
     ("ensures", mark "ensures" true fun i _ => postCols.getD i []),
     ("keys", mark "keys" T.closedB fun _ x => (x.getObjValAs? (List Nat) "cols").toOption.getD []),
-    ("options", Json.arr rows.toArray)]
+    ("options", Json.arr rows.toArray)] |>.mergeObj (Json.mkObj (raises X))
 
 open Lean (Json toJson) in
 /-- A `--contract` report under the profile the request names (`"profile"`).
@@ -741,7 +743,11 @@ def contract (es : List EngineProfile) (input : String) : IO UInt32 := do
           (Lean.toJson (R.rewriteReads (ds.toList.map ContractCheck.Request.PreEntry.ofJson?)))
       | none => base
     match underProfile es j (engines.foldl (fun r (k, v) => r.setObjVal! k v) base)
-        (report.allProved && source.isEmpty) (fun e rep => profileMeaning R K e.table e.name rep) with
+        (report.allProved && source.isEmpty) (fun e rep =>
+          profileMeaning R K e.table e.name rep fun X =>
+            if ContractCheck.liftedSemantics.contains e.name then
+              Epsilon.ownIssuesJson es e P X rep
+            else []) with
     | .error e => IO.eprintln s!"error: {e}"; return 1
     | .ok (out, proved) =>
       IO.println out.compress
