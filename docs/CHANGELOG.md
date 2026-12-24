@@ -29,15 +29,15 @@ Over 50,746 test queries, 160 that 0.12.0 read are refused now. The engine rejec
 
 ### Checking a plan over a wide table takes less time
 
-0.12.0 took longer than 0.11.0 to check some plans over wide named tables, with the same results ([#5420](https://github.com/AlexanderNenninger/sverify/issues/5420), [#5421](https://github.com/AlexanderNenninger/sverify/issues/5421)). The checker built a table's knowledge again at each read of it, and described a node's input again for each column or measure. It does each once now. On one machine, over 100 mixed columns, without a cache:
+0.12.0 took longer than 0.11.0 to check some plans over wide named tables, with the same results ([#5420](https://github.com/AlexanderNenninger/sverify/issues/5420), [#5421](https://github.com/AlexanderNenninger/sverify/issues/5421)). The checker built a table's knowledge again at each read of it, and described a node's input again for each column or measure. It does each once now. The times below are the checker alone, summed over the requests of one plan, over 100 columns on one machine (homelab). They are not the times of one call, which add Python's own work and the engine:
 
-| Plan | 0.11.0 | 0.12.0 | 0.12.1 |
-|---|---|---|---|
-| `describe()` | 2.4 s | 44.8 s | 2.9 s |
-| arithmetic on every column | 12.7 s | 36.9 s | 16.6 s |
-| `SUM` and `AVG` of every number | 7.9 s | 18.7 s | 10.6 s |
+| Plan | 0.12.0 | 0.12.1 |
+|---|---|---|
+| `describe()` | 70.0 s | 1.7 s |
+| arithmetic on every column | 175.7 s | 24.2 s |
+| `GROUP BY` with `SUM` and `AVG` | 63.7 s | 5.1 s |
 
-These are the numbers of the first fix (#5422); the table is replaced by the release's own timing before the tag.
+The comparison with 0.11.0 is added when the release's timing gate has run.
 
 ### Known issues
 
