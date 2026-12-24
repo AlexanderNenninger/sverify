@@ -2017,3 +2017,24 @@ def test_a_nested_querys_windows_are_its_own(spark, query: str) -> None:
     assert sorted(_lean_rows(query, TABLES), key=str) == sorted(
         _spark_rows(spark, query, TABLES), key=str
     )
+
+
+@pytest.mark.parametrize(
+    ("query", "says"),
+    [
+        ("SELECT * EXCEPT (bb) FROM t", "did you mean 'b'"),
+        ("SELECT t.* EXCEPT (v) FROM t JOIN u ON t.a = u.k", "no column v"),
+        ("SELECT * EXCEPT (zz) FROM t JOIN u ON t.a = u.k", "no column zz"),
+        ("WITH q AS (SELECT a FROM t) SELECT * EXCEPT (b) FROM q", "no column b"),
+        ("SELECT * EXCEPT (b) FROM (SELECT * EXCEPT (b) FROM t) s", "no column b"),
+        ("SELECT * EXCEPT (a, a) FROM t", "lists a twice"),
+    ],
+)
+def test_a_name_except_does_not_find_is_refused(spark, query: str, says: str) -> None:
+    """Spark rejects each, UNRESOLVED_COLUMN or EXCEPT_OVERLAPPING_COLUMNS; the
+    lift left a misspelt column in the output (#5408)."""
+    put_tables(TABLES, spark)
+    with pytest.raises(Exception, match="UNRESOLVED_COLUMN|EXCEPT_OVERLAPPING_COLUMNS"):
+        spark.sql(query).collect()
+    with pytest.raises(Unsupported, match=says):
+        lift_spark(query, SCHEMAS)

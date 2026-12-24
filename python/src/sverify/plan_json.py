@@ -20,7 +20,7 @@ import contextvars
 import datetime as dt_
 import math
 import struct
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from decimal import Decimal
 from typing import Any
 
@@ -838,6 +838,29 @@ def read_rel(name: str, schema: Any) -> Json:
             "namedTable": {"names": [name]},
         }
     }
+
+
+#: The most rows a `range` or `generate_series` of constants is written as (#321).
+SERIES_ROWS = 10_000
+
+
+def series(
+    start: Any, end: Any, advance: Callable[[Any], Any], *, forward: bool, closed: bool = False
+) -> list[Any] | None:
+    """The values of `range(start, end, step)` with constant bounds, or of
+    `generate_series` (`closed`: `end` included), each `advance` of the one
+    before, as DuckDB steps; None past `SERIES_ROWS`."""
+    values: list[Any] = []
+    at = start
+    while (at < end if forward else at > end) or (closed and at == end):
+        values.append(at)
+        if len(values) > SERIES_ROWS:
+            return None
+        try:
+            at = advance(at)
+        except OverflowError:  # past year 9999, so past `end` too (#4351, L69)
+            break
+    return values
 
 
 def values_rel(schema: Any, rows: list[list[Json]]) -> Json:
