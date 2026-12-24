@@ -1,0 +1,955 @@
+{
+  "assumed": [],
+  "black_boxes": [],
+  "checker": {
+    "generated_proofs": true,
+    "libm": "glibc 2.39",
+    "platform": "Linux-x86_64",
+    "sha256": "51598366ffe6471eea642567a1a3c3a85bc940bdd2f549759032608e801d882d",
+    "source": "bundled",
+    "sverify": "0.12.0"
+  },
+  "class_places": [],
+  "context": null,
+  "depends": [
+    {
+      "behaviours": [
+        "ERROR"
+      ],
+      "group": "int.arith",
+      "option": "overflow",
+      "stated": false
+    },
+    {
+      "behaviours": [
+        "ERROR"
+      ],
+      "group": "int.div",
+      "option": "overflow",
+      "stated": false
+    },
+    {
+      "behaviours": [
+        "ERROR"
+      ],
+      "group": "int.div",
+      "option": "on_division_by_zero",
+      "stated": false
+    },
+    {
+      "behaviours": [
+        "NAN",
+        "NULL",
+        "ERROR"
+      ],
+      "group": "int.div",
+      "option": "on_domain_error",
+      "stated": false
+    },
+    {
+      "behaviours": [
+        "TRUNCATE"
+      ],
+      "group": "int.div",
+      "option": "division_type",
+      "stated": false
+    }
+  ],
+  "deterministic": true,
+  "deterministic_exact": true,
+  "dialect": "ibis",
+  "dialect_differences": [],
+  "engine_version": null,
+  "engines": {
+    "duckdb": {
+      "class": "exact",
+      "class_basis": "computed",
+      "epsilon": {},
+      "evidence": "proved",
+      "facts": [
+        "duckdb-R2",
+        "duckdb-R15-int-divide",
+        "duckdb-R3",
+        "duckdb-R4",
+        "duckdb-R15-double-modulus",
+        "duckdb-int-div-domain",
+        "duckdb-R15-int-modulus"
+      ],
+      "floats_added": [],
+      "guard_free_theorem": null,
+      "issues": [],
+      "marks_theorem": "Rel.duckdb_marks_written",
+      "observed": [],
+      "problems": [],
+      "profile": true,
+      "proved_facts": [
+        "duckdb-R2",
+        "duckdb-R15-int-divide",
+        "duckdb-R3",
+        "duckdb-R4",
+        "duckdb-R15-double-modulus",
+        "duckdb-int-div-domain",
+        "duckdb-R15-int-modulus"
+      ],
+      "realized": {
+        "bound_proved": null,
+        "class": "exact",
+        "evidence": "proved",
+        "observation": null,
+        "problems": [],
+        "shims": []
+      },
+      "rerun": {
+        "evidence": "tested",
+        "problems": []
+      },
+      "rows": 2,
+      "shims": [],
+      "tested_because": [],
+      "theorems": [
+        "Lowering.duckdb_exact",
+        "Rel.allowed_of_basisOn"
+      ],
+      "transfer": {
+        "polars": {
+          "failures": [
+            {
+              "facts": [
+                "duckdb-R1",
+                "duckdb-R15-int-arith",
+                "duckdb-R1-min",
+                "duckdb-R15-int-modulus"
+              ],
+              "from": [
+                "SILENT"
+              ],
+              "group": "int.arith",
+              "option": "overflow",
+              "preferences": [],
+              "to": [
+                "ERROR"
+              ]
+            },
+            {
+              "facts": [
+                "duckdb-R1",
+                "duckdb-R15-int-arith",
+                "duckdb-R1-min",
+                "duckdb-R15-int-modulus"
+              ],
+              "from": [
+                "SILENT"
+              ],
+              "group": "int.div",
+              "option": "overflow",
+              "preferences": [],
+              "to": [
+                "ERROR"
+              ]
+            },
+            {
+              "facts": [
+                "duckdb-R2",
+                "duckdb-R15-int-divide",
+                "duckdb-R3",
+                "duckdb-R4",
+                "duckdb-R15-double-modulus"
+              ],
+              "from": [
+                "NULL"
+              ],
+              "group": "int.div",
+              "option": "on_division_by_zero",
+              "preferences": [],
+              "to": [
+                "ERROR"
+              ]
+            },
+            {
+              "facts": [
+                "duckdb-R2",
+                "duckdb-int-div-domain",
+                "duckdb-R3",
+                "duckdb-R15-double-modulus",
+                "duckdb-R15-int-divide",
+                "duckdb-R15-int-modulus"
+              ],
+              "from": [
+                "FLOOR"
+              ],
+              "group": "int.div",
+              "option": "division_type",
+              "preferences": [],
+              "to": [
+                "TRUNCATE"
+              ]
+            }
+          ],
+          "ok": false
+        },
+        "spark": {
+          "failures": [],
+          "ok": true
+        },
+        "substrait": {
+          "failures": [
+            {
+              "facts": [
+                "duckdb-nan-equality",
+                "duckdb-nan-is-null"
+              ],
+              "from": [
+                "NAN_IS_NOT_NAN"
+              ],
+              "group": "cmp",
+              "option": "nan_equality",
+              "preferences": [],
+              "to": [
+                "NAN_IS_NAN"
+              ]
+            },
+            {
+              "facts": [
+                "duckdb-arg-min-nulls",
+                "duckdb-nan-order",
+                "duckdb-quantile-disc"
+              ],
+              "from": [
+                "UNORDERED"
+              ],
+              "group": "cmp",
+              "option": "nan_order",
+              "preferences": [],
+              "to": [
+                "GREATEST"
+              ]
+            },
+            {
+              "facts": [
+                "duckdb-R14",
+                "duckdb-float-signs",
+                "duckdb-minmax-zero-sign",
+                "duckdb-float-round-floor-fp32",
+                "duckdb-signbit"
+              ],
+              "from": [
+                "IEEE"
+              ],
+              "group": "cmp",
+              "option": "zero_sign",
+              "preferences": [],
+              "to": [
+                "ONE_ZERO"
+              ]
+            },
+            {
+              "facts": [
+                "duckdb-R15-double-arith",
+                "duckdb-int-div-domain",
+                "duckdb-R15-math-domain",
+                "duckdb-R15-atan2",
+                "duckdb-float-math-double"
+              ],
+              "from": [
+                "NULL",
+                "ERROR"
+              ],
+              "group": "int.div",
+              "option": "on_domain_error",
+              "preferences": [],
+              "to": [
+                "NAN",
+                "NULL",
+                "ERROR"
+              ]
+            }
+          ],
+          "ok": false
+        }
+      },
+      "translated_evidence": "proved",
+      "unreached": [
+        {
+          "basis": "unreached: issue",
+          "group": "int.arith",
+          "kept": null,
+          "option": "overflow"
+        },
+        {
+          "basis": "unreached: issue",
+          "group": "int.div",
+          "kept": null,
+          "option": "overflow"
+        },
+        {
+          "basis": "unreached: issue",
+          "group": "int.div",
+          "kept": null,
+          "option": "on_domain_error"
+        }
+      ],
+      "version": "2.0.0",
+      "without_row": []
+    },
+    "polars": {
+      "class": "shim",
+      "class_basis": "computed",
+      "epsilon": {},
+      "evidence": "proved",
+      "facts": [
+        "polars-int-divide",
+        "polars-int-modulus",
+        "polars-double-modulus"
+      ],
+      "floats_added": [],
+      "guard_free_theorem": "Rel.polars_sound_divided",
+      "issues": [],
+      "marks_theorem": null,
+      "observed": [],
+      "problems": [],
+      "profile": true,
+      "proved_facts": [
+        "polars-int-divide",
+        "polars-int-modulus",
+        "polars-double-modulus"
+      ],
+      "realized": {
+        "bound_proved": null,
+        "class": "shim",
+        "evidence": "proved",
+        "observation": null,
+        "problems": [],
+        "shims": [
+          {
+            "group": "int.div",
+            "option": "division_type",
+            "shim": "int_div_trunc",
+            "text": "integer division rewritten to truncate"
+          }
+        ]
+      },
+      "rerun": {
+        "evidence": "tested",
+        "problems": []
+      },
+      "rows": 2,
+      "shims": [
+        {
+          "group": "int.div",
+          "option": "division_type",
+          "shim": "int_div_trunc",
+          "text": "integer division rewritten to truncate"
+        }
+      ],
+      "tested_because": [],
+      "theorems": [
+        "Rel.polars_sound",
+        "Lowering.polars_exact",
+        "Rel.allowed_of_basisOn"
+      ],
+      "transfer": {
+        "duckdb": {
+          "failures": [
+            {
+              "facts": [
+                "polars-int-arith",
+                "polars-int-divide",
+                "polars-int-abs",
+                "polars-int-mod-overflow"
+              ],
+              "from": [
+                "ERROR"
+              ],
+              "group": "int.arith",
+              "option": "overflow",
+              "preferences": [],
+              "to": [
+                "SILENT"
+              ]
+            },
+            {
+              "facts": [
+                "polars-int-arith",
+                "polars-int-divide",
+                "polars-int-abs",
+                "polars-int-mod-overflow"
+              ],
+              "from": [
+                "ERROR"
+              ],
+              "group": "int.div",
+              "option": "overflow",
+              "preferences": [],
+              "to": [
+                "SILENT"
+              ]
+            },
+            {
+              "facts": [
+                "polars-int-divide",
+                "polars-int-modulus",
+                "polars-double-modulus"
+              ],
+              "from": [
+                "ERROR"
+              ],
+              "group": "int.div",
+              "option": "on_division_by_zero",
+              "preferences": [],
+              "to": [
+                "NULL"
+              ]
+            },
+            {
+              "facts": [
+                "polars-int-divide"
+              ],
+              "from": [
+                "TRUNCATE"
+              ],
+              "group": "int.div",
+              "option": "division_type",
+              "preferences": [],
+              "to": [
+                "FLOOR"
+              ]
+            }
+          ],
+          "ok": false
+        },
+        "spark": {
+          "failures": [
+            {
+              "facts": [
+                "polars-int-arith",
+                "polars-int-divide",
+                "polars-int-abs",
+                "polars-int-mod-overflow"
+              ],
+              "from": [
+                "ERROR"
+              ],
+              "group": "int.arith",
+              "option": "overflow",
+              "preferences": [],
+              "to": [
+                "SILENT"
+              ]
+            },
+            {
+              "facts": [
+                "polars-int-arith",
+                "polars-int-divide",
+                "polars-int-abs",
+                "polars-int-mod-overflow"
+              ],
+              "from": [
+                "ERROR"
+              ],
+              "group": "int.div",
+              "option": "overflow",
+              "preferences": [],
+              "to": [
+                "SILENT"
+              ]
+            },
+            {
+              "facts": [
+                "polars-int-divide",
+                "polars-int-modulus",
+                "polars-double-modulus"
+              ],
+              "from": [
+                "ERROR"
+              ],
+              "group": "int.div",
+              "option": "on_division_by_zero",
+              "preferences": [],
+              "to": [
+                "NULL"
+              ]
+            },
+            {
+              "facts": [
+                "polars-int-divide"
+              ],
+              "from": [
+                "TRUNCATE"
+              ],
+              "group": "int.div",
+              "option": "division_type",
+              "preferences": [],
+              "to": [
+                "FLOOR"
+              ]
+            }
+          ],
+          "ok": false
+        },
+        "substrait": {
+          "failures": [
+            {
+              "facts": [
+                "polars-nan-equality",
+                "polars-nan-is-null"
+              ],
+              "from": [
+                "NAN_IS_NOT_NAN"
+              ],
+              "group": "cmp",
+              "option": "nan_equality",
+              "preferences": [],
+              "to": [
+                "NAN_IS_NAN"
+              ]
+            },
+            {
+              "facts": [
+                "polars-nan-order",
+                "polars-min-max-nan",
+                "polars-nan-is-null"
+              ],
+              "from": [
+                "UNORDERED"
+              ],
+              "group": "cmp",
+              "option": "nan_order",
+              "preferences": [],
+              "to": [
+                "GREATEST"
+              ]
+            },
+            {
+              "facts": [
+                "polars-zero-sign-streaming",
+                "polars-zero-order",
+                "polars-double-modulus",
+                "polars-float-round-floor-elem"
+              ],
+              "from": [
+                "IEEE"
+              ],
+              "group": "cmp",
+              "option": "zero_sign",
+              "preferences": [],
+              "to": [
+                "ONE_ZERO"
+              ]
+            },
+            {
+              "facts": [
+                "polars-double-divide",
+                "polars-atan2",
+                "polars-int-div-domain",
+                "polars-int-pow-exponent",
+                "polars-math-domain"
+              ],
+              "from": [
+                "NULL",
+                "ERROR"
+              ],
+              "group": "int.div",
+              "option": "on_domain_error",
+              "preferences": [],
+              "to": [
+                "NAN",
+                "NULL",
+                "ERROR"
+              ]
+            },
+            {
+              "facts": [
+                "polars-int-divide"
+              ],
+              "from": [
+                "TRUNCATE"
+              ],
+              "group": "int.div",
+              "option": "division_type",
+              "preferences": [],
+              "to": [
+                "FLOOR"
+              ]
+            }
+          ],
+          "ok": false
+        }
+      },
+      "translated_evidence": "proved",
+      "unreached": [
+        {
+          "basis": "unreached: issue",
+          "group": "int.arith",
+          "kept": null,
+          "option": "overflow"
+        },
+        {
+          "basis": "unreached: issue",
+          "group": "int.div",
+          "kept": null,
+          "option": "overflow"
+        },
+        {
+          "basis": "unreached: issue",
+          "group": "int.div",
+          "kept": null,
+          "option": "on_domain_error"
+        }
+      ],
+      "version": "2.2.0",
+      "without_row": []
+    },
+    "spark": {
+      "class": "exact",
+      "class_basis": "computed",
+      "epsilon": {},
+      "evidence": "proved",
+      "facts": [
+        "spark-int-divide",
+        "spark-int-modulus",
+        "spark-double-modulus"
+      ],
+      "floats_added": [],
+      "guard_free_theorem": null,
+      "issues": [],
+      "marks_theorem": null,
+      "observed": [],
+      "problems": [],
+      "profile": true,
+      "proved_facts": [
+        "spark-int-divide",
+        "spark-int-modulus",
+        "spark-double-modulus"
+      ],
+      "realized": {
+        "bound_proved": null,
+        "class": "exact",
+        "evidence": "proved",
+        "observation": null,
+        "problems": [],
+        "shims": []
+      },
+      "rerun": {
+        "evidence": "tested",
+        "problems": []
+      },
+      "rows": 2,
+      "shims": [],
+      "tested_because": [],
+      "theorems": [
+        "Rel.spark_sound_or_raises",
+        "Rel.spark_sound",
+        "Rel.allowed_of_basisOn"
+      ],
+      "transfer": {
+        "duckdb": {
+          "failures": [],
+          "ok": true
+        },
+        "polars": {
+          "failures": [
+            {
+              "facts": [
+                "spark-int-arith",
+                "spark-int-abs",
+                "spark-int-modulus",
+                "spark-int-pow"
+              ],
+              "from": [
+                "SILENT"
+              ],
+              "group": "int.arith",
+              "option": "overflow",
+              "preferences": [],
+              "to": [
+                "ERROR"
+              ]
+            },
+            {
+              "facts": [
+                "spark-int-divide"
+              ],
+              "from": [
+                "SILENT"
+              ],
+              "group": "int.div",
+              "option": "overflow",
+              "preferences": [],
+              "to": [
+                "ERROR"
+              ]
+            },
+            {
+              "facts": [
+                "spark-int-divide",
+                "spark-int-modulus",
+                "spark-double-modulus"
+              ],
+              "from": [
+                "NULL"
+              ],
+              "group": "int.div",
+              "option": "on_division_by_zero",
+              "preferences": [],
+              "to": [
+                "ERROR"
+              ]
+            },
+            {
+              "facts": [
+                "spark-int-divide"
+              ],
+              "from": [
+                "FLOOR"
+              ],
+              "group": "int.div",
+              "option": "division_type",
+              "preferences": [],
+              "to": [
+                "TRUNCATE"
+              ]
+            }
+          ],
+          "ok": false
+        },
+        "substrait": {
+          "failures": [
+            {
+              "facts": [
+                "spark-nan-equality",
+                "spark-nan-is-null"
+              ],
+              "from": [
+                "NAN_IS_NOT_NAN"
+              ],
+              "group": "cmp",
+              "option": "nan_equality",
+              "preferences": [],
+              "to": [
+                "NAN_IS_NAN"
+              ]
+            },
+            {
+              "facts": [
+                "spark-nan-order",
+                "spark-nan-is-null"
+              ],
+              "from": [
+                "UNORDERED"
+              ],
+              "group": "cmp",
+              "option": "nan_order",
+              "preferences": [],
+              "to": [
+                "GREATEST"
+              ]
+            },
+            {
+              "facts": [
+                "spark-zero-sign",
+                "spark-zero-order",
+                "spark-double-modulus",
+                "spark-float-power-atan2",
+                "spark-math-domain"
+              ],
+              "from": [
+                "IEEE"
+              ],
+              "group": "cmp",
+              "option": "zero_sign",
+              "preferences": [],
+              "to": [
+                "ONE_ZERO"
+              ]
+            },
+            {
+              "facts": [
+                "spark-math-domain",
+                "spark-double-divide",
+                "spark-int-divide",
+                "spark-int-pow"
+              ],
+              "from": [
+                "NULL",
+                "ERROR"
+              ],
+              "group": "int.div",
+              "option": "on_domain_error",
+              "preferences": [],
+              "to": [
+                "NAN",
+                "NULL",
+                "ERROR"
+              ]
+            }
+          ],
+          "ok": false
+        }
+      },
+      "translated_evidence": "proved",
+      "unreached": [
+        {
+          "basis": "unreached: issue",
+          "group": "int.arith",
+          "kept": null,
+          "option": "overflow"
+        },
+        {
+          "basis": "unreached: issue",
+          "group": "int.div",
+          "kept": null,
+          "option": "overflow"
+        },
+        {
+          "basis": "unreached: issue",
+          "group": "int.div",
+          "kept": null,
+          "option": "on_domain_error"
+        }
+      ],
+      "version": "4.3.0",
+      "without_row": []
+    }
+  },
+  "ensures": [],
+  "facts": {
+    "r": {
+      "lower": null,
+      "nullable": true,
+      "text": "any integer or NULL",
+      "upper": null
+    }
+  },
+  "fk_joins": [],
+  "floats_on": {},
+  "format": 7,
+  "implied": {},
+  "inferred": {
+    "orders": [
+      {
+        "column": "total",
+        "label": "_.total.isnull() | (_.total >= -9 * 10**18)",
+        "sql": "\"total\" IS NULL OR \"total\" >= -9000000000000000000"
+      },
+      {
+        "column": "qty",
+        "label": "_.qty.isnull() | (_.qty != 0)",
+        "sql": "\"qty\" IS NULL OR \"qty\" <> 0"
+      }
+    ]
+  },
+  "issues": [],
+  "lenses": {
+    "components": {
+      "decimals": "exact",
+      "elements": "multiset",
+      "errors": "exact",
+      "floats": "plan",
+      "rows": "multiset",
+      "strings": "exact",
+      "timestamps": "ns",
+      "zeros": "canon"
+    },
+    "text": "equivalent(elements='multiset', floats=plan, zeros='canon')"
+  },
+  "needs": [
+    {
+      "code": "_.total.isnull() | (_.total >= -9 * 10**18)",
+      "column": "total",
+      "issue": {
+        "kind": "fail",
+        "level": "error",
+        "message": {
+          "text": "overflow: total // qty"
+        },
+        "properties": {
+          "column": null,
+          "constant": false,
+          "hint": "state `_.total.isnull() | (_.total >= -9 * 10**18)` in the requires of 'orders'",
+          "needs": [
+            {
+              "label": "_.total.isnull() | (_.total >= -9 * 10**18)",
+              "table": "orders"
+            }
+          ],
+          "shown": "total // qty",
+          "under_and_or": false
+        },
+        "ruleId": "overflow"
+      },
+      "label": "_.total.isnull() | (_.total >= -9 * 10**18)",
+      "op": ">=",
+      "sql": "\"total\" IS NULL OR \"total\" >= -9000000000000000000",
+      "table": "orders",
+      "value": "-9000000000000000000"
+    },
+    {
+      "code": "_.qty.isnull() | (_.qty != 0)",
+      "column": "qty",
+      "issue": {
+        "kind": "fail",
+        "level": "error",
+        "message": {
+          "text": "division by zero: total // qty"
+        },
+        "properties": {
+          "column": null,
+          "constant": false,
+          "hint": "state `_.qty.isnull() | (_.qty != 0)` in the requires of 'orders'",
+          "needs": [
+            {
+              "label": "_.qty.isnull() | (_.qty != 0)",
+              "table": "orders"
+            }
+          ],
+          "shown": "total // qty",
+          "under_and_or": false
+        },
+        "ruleId": "division_by_zero"
+      },
+      "label": "_.qty.isnull() | (_.qty != 0)",
+      "op": "<>",
+      "sql": "\"qty\" IS NULL OR \"qty\" <> 0",
+      "table": "orders",
+      "value": "0"
+    }
+  ],
+  "no_facts": null,
+  "not_null": [],
+  "on_inferred": "error",
+  "output": {
+    "r": "int64"
+  },
+  "params": [],
+  "proved": false,
+  "requires": {
+    "orders": [
+      "_.total.isnull() | (_.total >= -9 * 10**18)",
+      "_.qty.isnull() | (_.qty != 0)"
+    ]
+  },
+  "rewrites": {
+    "gate": "no_rewrite",
+    "rules": [],
+    "runs": {}
+  },
+  "routes": {},
+  "rows": null,
+  "run_checks": {
+    "asof": [],
+    "asof_max_pairs": null,
+    "margin": []
+  },
+  "semantics": "portable",
+  "sequence_determined": false,
+  "sorted": false,
+  "sql_front_ends": [],
+  "summary": "NOT proved: 2 preconditions needed",
+  "sverify": "0.12.0",
+  "ties": {
+    "needs": [],
+    "places": []
+  },
+  "transfer": null,
+  "verdict": "unproved"
+}

@@ -1,6 +1,7 @@
 import Lean.Elab.Term
 import Sverify.Engines.Sound
 import Sverify.Engines.Tables
+import Sverify.Engines.Lowered
 
 /-!
 # The checker's registry entry for an engine (#1443)
@@ -67,9 +68,9 @@ structure EngineEntry where
   No default: `engine_entry%` writes `false`, so an entry that states nothing has no bound
   on an elementary function (ruling 409). -/
   sameLibm : Bool
-  /-- Is the engine's exact run (a plan on `Request.exactRoute`, as written) covered by a theorem?
-  (`EngineProfile.exactRuns`) No default: `engine_entry%` writes `false`. -/
-  exactRuns : Bool
+  /-- The theorem that covers the engine's exact run (a plan on `Request.exactRoute`, as written).
+  (`EngineProfile.exactRuns`) No default: `engine_entry%` writes `none`. -/
+  exactRuns : Option Lean.Name
   /-- Does a verdict under the engine's own semantics stand for its own run?
   (`EngineProfile.ownVerdict`) No default: `engine_entry%` writes `false`. -/
   ownVerdict : Bool
@@ -81,6 +82,10 @@ structure EngineEntry where
   read: where neither a row's `rerun` nor this list says, the rerun check refuses the plan
   under every lens (`rerun_unknown`). -/
   reruns : RerunTable := []
+  /-- How the engine's plans are lowered, for the checker's per-plan answers and the engine's
+  manifest (`LoweredEntry`). Without it each of them is the cautious one: no plan is lowered
+  exactly, none takes branch (i) of D77 or the exact route, and every check is written. -/
+  lowered : Option LoweredEntry := none
 
 open Lean Elab Term Meta in
 /-- The entry whose proof is the constant `thm`, with `ps` its unmodelled list. -/
@@ -94,7 +99,7 @@ def elabEngineEntry (thm : Ident) (ps : TSyntax `term) : TermElabM Lean.Expr := 
   let some side := side? | throwError
     "engine_entry%: the side condition of {n} is no named predicate; state it as a definition"
   let stx ← `(EngineEntry.mk _ _ @$(mkCIdent n) $(quote n) $(quote side) $ps
-    (by decide +kernel) [] "" [] [] false false false [] [])
+    (by decide +kernel) [] "" [] [] false none false [] [] none)
   elabTermEnsuringType stx (some (mkConst ``EngineEntry))
 
 /-- `engine_entry% thm`: the entry whose proof is `thm`, with `soundName` the

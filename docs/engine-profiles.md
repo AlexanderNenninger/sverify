@@ -716,7 +716,9 @@ Two groups of settings refuse runs:
 
 - ANSI mode, `timestampType`, the session time zone, `caseSensitive`,
   `escapedStringLiterals` and `variable.substitute` refuse every run when
-  they differ from `SPARK_CONF`.
+  they differ from `SPARK_CONF`, and so does `optimizer.excludedRules`
+  unless its list holds `InferFiltersFromConstraints`
+  (spark-exec-evaluation-order).
 - `legacy.statisticalAggregate`, `decimalOperations.allowPrecisionLoss` and
   `legacy.percentileDiscCalculation` refuse the plans whose options they
   change.
@@ -801,10 +803,16 @@ groups:
   with `rerun_unknown`. `ownVerdict` (whether a
   verdict under the engine's own semantics stands for its own run; `false`
   unless your package runs the SQL as written), `sameLibm`, `exactRuns` and `elemUlps` (whether
-  the engine's doubles call the reference's `libm`, whether a theorem covers
+  the engine's doubles call the reference's `libm`, the theorem that covers
   its run of a plan on its exact route end to end, and its elementary
   functions' bounds in ulps) have no default on purpose: `engine_entry%` writes `false` and
   none, so an entry that states nothing claims no bound.
+
+An entry's `lowered` (`LoweredEntry`) holds how the engine's plans are lowered: the
+lowering, its entries flagged Lean-exact, and the theorems by which the translation
+leaves out checks. The checker's per-plan answers read it. Without it each is the
+cautious one: no plan is lowered exactly, none takes the exact route, and every check
+is written.
 
 `engine_entry% thm` builds an entry from the theorem `thm` alone, reading
 the engine and the side condition off its type. It refuses a theorem that
@@ -1189,7 +1197,9 @@ engine. The session needs the settings of `SPARK_CONF`:
 - NTZ timestamps;
 - case-sensitive names;
 - backslash escapes in string literals;
-- for a time of day, `spark.sql.timeType.enabled`.
+- for a time of day, `spark.sql.timeType.enabled`;
+- `InferFiltersFromConstraints` in `spark.sql.optimizer.excludedRules`,
+  without which a proved join can overflow on a row it drops.
 
 The SQL matches Lean where Spark differs:
 

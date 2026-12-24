@@ -76,20 +76,22 @@ elab "axioms_of% " thm:ident : term => do
   mkListLit (Lean.mkConst ``String)
     ((axs.toList.map (·.toString)).mergeSort.map mkStrLit)
 
-/-- The manifests of `builtinEntries`, printed by the build `b`. -/
+/-- What a manifest prints that a build reads off an engine's theorems: the axioms its soundness
+rests on, and how its SQL is read. By the engine's name. -/
+def builtinClaims : List (String × List String × Option Manifest.Lift) := [
+  ("duckdb", axioms_of% Engine.duckdb_sound, some (Lift.manifest ``liftReference_refines_duckdb)),
+  ("polars", axioms_of% Engine.polars_sound, none),
+  ("spark", axioms_of% Engine.spark_sound,
+    some (SparkLift.manifest ``liftSparkReference_refines_spark))]
+
+/-- The manifests of `builtinEntries`, printed by the build `b`: of each entry that holds a
+lowering and has its claims in `builtinClaims`. -/
 def builtinManifests (b : Manifest.Build) : List Manifest :=
   letI := Boxes.Ambient.none
-  let lowered (e : EngineEntry) (l : Manifest.LoweringTable) (axioms : List String)
-      (lift : Option Manifest.Lift) := Manifest.ofEntry b e l axioms lift
-  match builtinEntries with
-  | [duckdb, polars, spark] => [
-      lowered duckdb (.of Lowering.duckdb Lowering.duckdbFamilies Lowering.duckdbRenderings duckdbRows.missing)
-        (axioms_of% Engine.duckdb_sound) (Lift.manifest ``liftReference_refines_duckdb),
-      lowered polars (.of Lowering.polars Lowering.polarsFamilies Lowering.polarsRenderings polarsRows.missing)
-        (axioms_of% Engine.polars_sound) none,
-      lowered spark (.of Lowering.spark Lowering.sparkFamilies Lowering.sparkRenderings sparkRows.missing)
-        (axioms_of% Engine.spark_sound) (SparkLift.manifest ``liftSparkReference_refines_spark)]
-  | _ => []
+  builtinEntries.filterMap fun e => do
+    let l ← e.lowered
+    let (axioms, lift) ← builtinClaims.lookup e.name
+    return Manifest.ofEntry b e (.of l.lowering l.families l.renderings e.missing) axioms lift
 
 /-- A build that knows nothing of itself. -/
 private def noBuild : Manifest.Build :=
@@ -120,9 +122,9 @@ private def withoutProofs (l : Manifest.Lift) : Manifest.Lift :=
     | .ok _ => !l.ownVerdict
     | .error e => l.ownVerdict && e.startsWith "lift.ownVerdict"
 
--- One manifest for each engine. `builtinManifests` gives the entries their lowerings and axioms by
--- position, so the names are written out: a registry in another order fails here.
-#guard (builtinManifests noBuild).map (·.header.engine) == ["duckdb", "polars", "spark"]
+-- One manifest for each engine, found by its name: an entry without a lowering or without claims in
+-- `builtinClaims` would have none.
+#guard (builtinManifests noBuild).map (·.header.engine) == builtinEntries.map (·.name)
 #guard builtinEntries.map (·.name) == ["duckdb", "polars", "spark"]
 
 -- Printed and read back, each is itself, and gives the rows the reports read.

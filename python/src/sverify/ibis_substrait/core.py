@@ -256,6 +256,14 @@ def _searched_case(x: Exprs, op: Any) -> Json:
     return if_then(ifs, x(op.default, t))
 
 
+def _bucket(x: Exprs, op: Any) -> Json:
+    """`x.bucket(edges)` as the `CASE` Ibis's SQL compiler makes of it."""
+    # Internal to Ibis: a release that moves it breaks `bucket()` alone.
+    from ibis.backends.sql.rewrites import lower_bucket
+
+    return x(op.replace(lower_bucket), op.dtype)
+
+
 def _simple_case(x: Exprs, op: Any) -> Json:
     # DuckDB reads `CASE b WHEN c` as `b = c`, one comparison for each case:
     # an integer against `9007199254740992.0` compares exactly (M16).
@@ -386,6 +394,7 @@ register(
         ops.IfElse: _if_else,
         ops.SearchedCase: _searched_case,
         ops.SimpleCase: _simple_case,
+        ops.Bucket: _bucket,
         ops.Coalesce: _variadic("coalesce"),
         ops.Greatest: _variadic("greatest"),
         ops.Least: _variadic("least"),
