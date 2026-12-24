@@ -464,6 +464,24 @@ def test_a_double_sum_is_open_at_the_exact_level_only(expr):
     assert "isnan(c)" in report._tie_places[0].what and report._class_places == []
 
 
+@pytest.mark.parametrize("fn", ["sum", "mean"])
+def test_a_double_sum_is_not_exact_on_polars_under_exact_zeros(fn):
+    """Polars returns `-0.0` for a group whose only value is `-0.0`, where its table allows
+    `0.0` (polars-sum-negative-zero). `docs/trusted-base.md` names the place, and no route
+    claims the sign: exact doubles refuse the sum, the plan's bound carries it as
+    observed, and a rerun that reads the sign is refused (#5115)."""
+    query = _T.group_by("k").aggregate(m=getattr(_T.x, fn)())
+    requires = [_T.x.between(-1e6, 1e6), sv.max_rows(1000)]
+    reads_sign = sv.equivalent(zeros="exact")
+    exact = routes.choose(sv.verify(query, requires=requires, ensures=[reads_sign]), "polars")
+    assert exact.refused and "sum_order" in exact.why
+    lenses = sv.equivalent(floats="plan", zeros="exact")
+    bound = sv.verify(query, requires=requires, ensures=[lenses])
+    assert bound.verdict == "proved" and routes.choose(bound, "polars").cls == "observed"
+    problems, _ = routes.reproducibility(bound, "polars", reads_sign)
+    assert any("gives -0.0 or 0.0" in p for p in problems), problems
+
+
 @pytest.mark.parametrize("inner", [_SUMMED, _WINDOWED], ids=["sum", "window sum"])
 def test_the_suggested_tie_down_makes_a_double_sum_exact(inner):
     """Ruling 411 Z5, Z6, C2 (#3029): the report's tie-down, written over the

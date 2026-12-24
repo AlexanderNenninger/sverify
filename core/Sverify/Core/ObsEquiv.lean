@@ -67,6 +67,21 @@ structure ObsCtx.Comp (c₁ c₂ c₃ : ObsCtx) : Prop where
   near : ∀ n c a b d, c₁.near n c a b → c₂.near n c b d → c₃.near n c a d
   str : ∀ s a b d, c₁.strEq s a b → c₂.strEq s b d → c₃.strEq s a d
 
+/-- `ctx` with every number and string compared by equality: two values are equal under it
+only where they are the same or in one class the observation reads as one (the two zeros
+under `zeros="canon"`). -/
+def ObsCtx.classOnly (ctx : ObsCtx) : ObsCtx :=
+  { ctx with near := fun _ _ a b => a = b, strEq := fun _ a b => a = b }
+
+/-- A step within a class adds nothing to `ctx`'s tolerance. -/
+theorem ObsCtx.Comp.classOnly (ctx : ObsCtx) : ObsCtx.Comp ctx ctx.classOnly ctx where
+  keys₁ := rfl
+  keys₂ := rfl
+  kind₁ := rfl
+  kind₂ := rfl
+  near _ _ _ _ _ h e := e ▸ h
+  str _ _ _ _ h e := e ▸ h
+
 theorem ObsCtx.WF.default : ObsCtx.WF {} where
   near_refl _ _ _ := rfl
   near_symm _ _ _ _ h := h.symm
