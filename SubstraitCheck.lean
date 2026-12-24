@@ -798,10 +798,22 @@ def planMode (flag : String) (group : Group) (help : String) (mode : Plan → IO
     Flag (String → IO UInt32) :=
   { flag, group, arg := "<plan.json>", help, run := onPlan mode }
 
+/-- What a checker's package knows for `--manifest`: the sources its claims were proved against
+(`modelAt`), and its engines' manifests as this build prints them. A package that adds an engine to
+`checkerMain` leaves it out until its own build prints one (#5017). -/
+structure ManifestSource where
+  model : Option Manifest.Model := none
+  manifests : Manifest.Build → List Manifest := fun _ => []
+
+/-- The manifests, as this build prints them. -/
+def ManifestSource.printed (src : ManifestSource) : List Manifest :=
+  src.manifests
+    { model := src.model, toolchain := some Lean.toolchain, generatedProofs := generatedChecked }
+
 /-- `--check-manifest`: read an engine's manifest (`Manifest.read`) and print its engine, schema
 and seal, or why it is refused. -/
-def checkManifest (text : String) : IO UInt32 := do
-  match Manifest.read text with
+def checkManifest (src : ManifestSource) (text : String) : IO UInt32 := do
+  match Manifest.read text fun _ => src.printed with
   | .ok m =>
     IO.println (Lean.Json.mkObj [("engine", Lean.toJson m.header.engine),
       ("schema", Lean.toJson m.header.schema), ("seal", Lean.toJson (Manifest.sealOf m.contents))]).compress
@@ -810,7 +822,8 @@ def checkManifest (text : String) : IO UInt32 := do
 
 /-- The modes that read an input: from the file named after the flag, or as a
 `--serve` request. The default check's flag is empty. -/
-def modes (entries : List EngineEntry) : List (Flag (String → IO UInt32)) :=
+def modes (entries : List EngineEntry) (src : ManifestSource := {}) :
+    List (Flag (String → IO UInt32)) :=
   let es := entries.map (·.rows)
   [
   planMode "" .check "parse the plan, check it is well-formed, and evaluate it" (check · false),
@@ -851,7 +864,7 @@ def modes (entries : List EngineEntry) : List (Flag (String → IO UInt32)) :=
   planMode "--may-raise" .diagnostics
     "the first assumed issue an engine may raise on the plan's data (ruling 417); for sverify_dev's oracles only" (assumed true),
   { flag := "--check-manifest", group := .tables, arg := "<manifest.json>",
-    help := "whether an engine's manifest decodes and matches its seal (#5010)", run := checkManifest },
+    help := "whether an engine's manifest decodes and matches its seal (#5010)", run := checkManifest src },
   { flag := "--law-break-selftest", group := .diagnostics, arg := "<text>",
     help := "call a law-breaking black box, which must be refused (internal)",
     run := fun input => do IO.println (repr (lawBreakRow.call [.str input])); return 0 }] ++
@@ -861,8 +874,9 @@ def modes (entries : List EngineEntry) : List (Flag (String → IO UInt32)) :=
 
 /-- One request of `--serve`: the mode flag (empty for the default check)
 and the input text. -/
-def runModes (entries : List EngineEntry) (flag : String) (input : String) : IO UInt32 := do
-  match (modes entries).find? (·.flag == flag) with
+def runModes (entries : List EngineEntry) (src : ManifestSource) (flag : String) (input : String) :
+    IO UInt32 := do
+  match (modes entries src).find? (·.flag == flag) with
   | some m => m.run input
   | none => IO.eprintln s!"unknown mode {flag}"; return 1
 
@@ -880,8 +894,9 @@ expressions Rust and RE2 read differently; the black boxes) prints `PANIC` to
 stderr and goes on with a placeholder, which would be printed as a result. The
 request is refused instead, in every mode (`--outcomes` included), with the
 panic's message (#70, R6). -/
-def runOn (entries : List EngineEntry) (flag : String) (input : String) : IO UInt32 := do
-  let (code, out, err) ← capture (runModes entries flag input)
+def runOn (entries : List EngineEntry) (src : ManifestSource) (flag : String) (input : String) :
+    IO UInt32 := do
+  let (code, out, err) ← capture (runModes entries src flag input)
   let some errText := String.fromUTF8? err
     | IO.eprintln "error: rows not evaluated: the checker's stderr is not UTF-8"
       return 1
@@ -903,7 +918,7 @@ A request is a line `<flag> <n>` (flag `-` for the default check) and then
 `n` bytes of input; the reply is a line `<exit code> <m> <k>` and then `m`
 bytes of stdout and `k` bytes of stderr. Saves a process start (most of it
 Lean's module initialization) per plan. -/
-partial def serve (entries : List EngineEntry) : IO UInt32 := do
+partial def serve (entries : List EngineEntry) (src : ManifestSource) : IO UInt32 := do
   let stdin ← IO.getStdin
   let stdout ← IO.getStdout
   repeat
@@ -913,7 +928,7 @@ partial def serve (entries : List EngineEntry) : IO UInt32 := do
     | [flag, n] =>
       let input ← readExactly stdin n.toNat!
       let flag := if flag == "-" then "" else flag
-      let run := try runOn entries flag (String.fromUTF8! input) catch e => do
+      let run := try runOn entries src flag (String.fromUTF8! input) catch e => do
         IO.eprintln s!"error: {e}"; pure 1
       let (code, out, err) ← capture run
       stdout.putStr s!"{code} {out.size} {err.size}\n"
@@ -949,24 +964,26 @@ def prints (flag : String) (group : Group) (help : String) (out : Unit → Strin
     Flag (Unit → IO UInt32) :=
   { flag, group, help, run := fun _ => do IO.print (out ()); return 0 }
 
-/-- What a checker's package knows for `--manifest`: the sources its claims were proved against
-(`modelAt`), and its engines' manifests as this build prints them. A package that adds an engine to
-`checkerMain` leaves it out until its own build prints one (#5017). -/
-structure ManifestSource where
-  model : Option Manifest.Model := none
-  manifests : Manifest.Build → List Manifest := fun _ => []
+-- This repository's engines: their rows, and the theorems their entries name.
+#check_engine_profiles builtinEntries
 
--- The theorem an engine's exact runs rest on is one, by the name its entry gives
--- (`EngineProfile.exactRuns`).
-#guard builtinEntries.filterMap (·.exactRuns) == [``ContractCheck.verified_polars_runs_exact]
+-- An entry's names must be theorems, and its decision's must state the claim of the kind.
+/-- error: polars: lowered.guardFree: Substrait.Profile.polars is no theorem -/
+#guard_msgs in
+#check_engine_profiles [{ (engine_entry% Engine.polars_sound).withRows polarsRows with
+  lowered := some { polarsLowered with guardFree := some ``Profile.polars } }]
+/-- error: polars: lowered.decision: Substrait.Rel.polars_sound_divided does not state its kind's claim -/
+#guard_msgs in
+#check_engine_profiles [{ (engine_entry% Engine.polars_sound).withRows polarsRows with
+  lowered := some { polarsLowered with
+    decision := some { Lowering.polarsChoice with claimName := ``Rel.polars_sound_divided } } }]
 
 -- `ContractCheck.liftedSemantics`, which `Request.underReference` reads, is what the engines state.
 #guard (builtinEntries.filter (·.ownVerdict)).map (·.name) == ContractCheck.liftedSemantics
 
 /-- `--manifest ENGINE`: the engine's manifest on one line. -/
 def printManifest (src : ManifestSource) (engine : String) : IO UInt32 := do
-  let ms := src.manifests
-    { model := src.model, toolchain := some Lean.toolchain, generatedProofs := generatedChecked }
+  let ms := src.printed
   match ms.find? (·.header.engine == engine) with
   | some m => IO.println m.print.compress; return 0
   | none =>
@@ -985,7 +1002,7 @@ def commands (entries : List EngineEntry) (src : ManifestSource := {}) : List (F
   let es := entries.map (·.rows)
   [{ flag := "--serve", group := .serve,
      help := "answer requests for the modes above on stdin, one process for many plans",
-     run := fun _ => serve entries },
+     run := fun _ => serve entries src },
    { flag := "--transfer", group := .serve, arg := "< report.json",
      help := "the option-wise transfer check on a dependency report (#444)",
      run := fun _ => do
@@ -1088,12 +1105,12 @@ def usageError (msg : String) : IO UInt32 := do
 `builtinEntries`, or a package's own checker with its engine added. -/
 def checkerMain (entries : List EngineEntry) (args : List String) (src : ManifestSource := {}) :
     IO UInt32 := do
-  let ms := modes entries
+  let ms := modes entries src
   let cs := commands entries src
   -- A mode on the file `path`, or one line naming it when it can't be read.
   let onFile := fun (flag path : String) => do
     match ← (IO.FS.readFile path).toBaseIO with
-    | .ok input => runOn entries flag input
+    | .ok input => runOn entries src flag input
     | .error e =>
       IO.eprintln s!"substrait-check: cannot read {path}: {(toString e).splitOn "\n" |>.headD ""}"
       return 2

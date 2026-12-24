@@ -454,7 +454,7 @@ own where the profile raises (a wrapped integer, `NULL` for a zero divisor,
 NaN). A plan that `verify` proves free of issues, up to the assumed ones
 whose guards stay, runs on Polars as `Rel.eval` once lowered by Polars's
 table (`Rel.polars_sound`), when its expressions lower to exact entries: a
-product of decimals only where it is proved to fit (`Polars.dmulSafe`).
+product of decimals only where it is proved to fit (`Decimal128.productSafe`).
 
 Integer `//` and `%`, `round` and `ceil` have no shims of their own. The
 translation writes them from the generated lowering table
@@ -809,10 +809,16 @@ groups:
   none, so an entry that states nothing claims no bound.
 
 An entry's `lowered` (`LoweredEntry`) holds how the engine's plans are lowered: the
-lowering, its entries flagged Lean-exact, and the theorems by which the translation
-leaves out checks. The checker's per-plan answers read it. Without it each is the
+lowering, its entries flagged Lean-exact, the theorems by which the translation
+leaves out checks, and the kind of exactness decision it selects, if any
+(`ExactKind`). The checker's per-plan answers read it. Without it each is the
 cautious one: no plan is lowered exactly, none takes the exact route, and every check
 is written.
+
+The checker takes `lowered` as written: nothing ties the lowering or the two theorems to
+the engine's `Engine`. An engine that selects a kind must lower the plan the kind
+rewrites, which nothing checks. `#check_engine_profiles` refuses a name that is no
+theorem's, and a decision whose theorem doesn't state the kind's claim.
 
 `engine_entry% thm` builds an entry from the theorem `thm` alone, reading
 the engine and the side condition off its type. It refuses a theorem that
