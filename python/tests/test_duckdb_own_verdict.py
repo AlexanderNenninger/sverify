@@ -486,13 +486,16 @@ SEVEN = {"t": ["x >= 0", "x <= 0.7", sv.max_rows(1000)]}
 
 
 def _sevens() -> pa.Table:
-    """The fewest 0.7s whose mean DuckDB rounds above 0.7."""
+    """The fewest 0.7s whose mean by group DuckDB rounds above 0.7. It adds up a mean without
+    groups otherwise."""
     import duckdb
 
     for n in range(2, 100):
-        mean = f"SELECT avg(x) > 0.7 FROM (SELECT 0.7::DOUBLE AS x FROM range({n}))"
-        if duckdb.connect().execute(mean).fetchone() == (True,):
-            return pa.table({"g": pa.array([1] * n, pa.int32()), "x": [0.7] * n})
+        t = pa.table({"g": pa.array([1] * n, pa.int32()), "x": [0.7] * n})
+        con = duckdb.connect()
+        con.register("t", t)
+        if con.execute("SELECT AVG(x) > 0.7::DOUBLE FROM t GROUP BY g").fetchone() == (True,):
+            return t
     raise AssertionError("DuckDB rounds no mean of 0.7s up")
 
 
