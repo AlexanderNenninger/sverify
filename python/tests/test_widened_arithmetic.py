@@ -81,7 +81,7 @@ def rows(result):
 def test_widened_arithmetic_is_not_checked_narrow(name, engine):
     duckdb = pytest.importorskip("duckdb")
     pytest.importorskip(engine)
-    con = sv.connect()
+    con = sv.connect(engine)
     con.put("t", T)
     raw = duckdb.connect()
     raw.register("t", T)
@@ -95,7 +95,7 @@ def test_widened_arithmetic_is_not_checked_narrow(name, engine):
 @pytest.mark.parametrize("mutate", [False, True], ids=["inline", "mutate"])
 def test_ibis_aggregates_a_widened_sum(mutate, engine):
     pytest.importorskip(engine)
-    con = sv.connect()
+    con = sv.connect(engine)
     con.put("t", T)
     t = ibis.table(T.schema, name="t")
     x = t.a.cast("int64") + t.b.cast("int64")
@@ -113,16 +113,28 @@ def test_arithmetic_on_a_narrow_column_stays_narrow():
 
 @pytest.mark.parametrize("engine", ["duckdb", "polars"])
 @pytest.mark.parametrize("column", ["a", "s", "i"])
-@pytest.mark.parametrize("term", ["{0} + {0}", "{0} * {0}", "-{0}"])
-def test_an_overflow_of_a_narrow_column_stops(term, column, engine):
-    """Without a cast the arithmetic is the column's own width, as in DuckDB."""
+def test_an_ibis_negation_of_a_narrow_column_stops(column, engine):
+    """The Ibis front end writes neither a type nor a cast on `-x`: its check comes from the
+    column, so only the checker's own text may be read at 64 bits."""
     pytest.importorskip(engine)
     con = sv.connect(engine)
     con.put("t", T)
-    query = f"SELECT max({term.format(column)}) AS q FROM t"
-    report = sv.verify(query, tables={"t": T.schema}, on_inferred="ignore")
+    t = ibis.table(T.schema, name="t")
+    report = sv.verify(t.aggregate(q=(-t[column]).max()), on_inferred="ignore")
     with pytest.raises(Exception, match="out of range|conversion|[Oo]verflow"):
         report.run(con, engine)
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+@pytest.mark.parametrize(("column", "most"), [("a", 4_000_000_000), ("s", 64_000), ("i", 240)])
+def test_an_ibis_sum_of_a_narrow_column_is_wide(column, most, engine):
+    """Ibis widens `x + x` by itself, so a query without a cast was wrong too."""
+    pytest.importorskip(engine)
+    con = sv.connect(engine)
+    con.put("t", T)
+    t = ibis.table(T.schema, name="t")
+    report = sv.verify(t.aggregate(q=(t[column] + t[column]).max()))
+    assert report.run(con, engine).to_pylist() == [{"q": most}]
 
 
 @pytest.mark.xfail(strict=True, reason="a widened division is checked narrow, #5552")

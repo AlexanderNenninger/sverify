@@ -422,7 +422,7 @@ are not all stated. -/
 def writeSortsMode (plan : Plan) : IO UInt32 :=
   printWritten plan plan.root.writeSorts
 
-/-- `--write-engine`: the plan an engine runs, for a request
+/-- `--write-engine`: the plan an engine runs, for a plan the checker wrote, in a request
 `{"engine": E, "plan": P}`: `P` with the aggregate shims of `E`'s table
 written (`Rel.aggShims`, `Rel.AllowedI.aggShims`) and every sort key's NULL
 placement stated (`Rel.writeSorts`). An engine whose table opens none of
@@ -433,7 +433,7 @@ def writeEngine (es : List EngineProfile) (input : String) : IO UInt32 := do
       let j ← Lean.Json.parse input
       let name ← j.getObjValAs? String "engine"
       let some e := engineNamed? es name | throw s!"no engine {name}"
-      let plan ← parsePlan (← j.getObjVal? "plan").compress
+      let plan ← parsePlan (← j.getObjVal? "plan").compress (written := true)
       return (plan, e) : Except String _) with
   | .error e => IO.eprintln s!"error: {e}"; return 1
   | .ok (plan, e) => printWritten plan (plan.root.aggShims e.table plan.catalog).writeSorts
