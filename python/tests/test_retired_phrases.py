@@ -42,7 +42,6 @@ _THE_REFERENCE = re.compile(r"\bthe\s+reference\b(?!\s+(?:to|for)\b)", re.IGNORE
 #: the generated lowering tables, and Spark's `date_add` schema label, which
 #: changes with the next lowering regeneration (#4227).
 _LEAN_BUILD_TIME = (
-    "a row differs from the reference with no shim",
     "the functions the engine computes as the reference does",
     "date_add: error past the reference's dates",
 )
