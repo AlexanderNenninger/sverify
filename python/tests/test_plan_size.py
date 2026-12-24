@@ -122,3 +122,22 @@ def test_a_product_under_a_filter_is_computed_once():
     for d in ("duckdb", "spark"):
         assert size[d, True] <= 9_000, size
         assert size[d, False] <= 2 * size[d, True], size
+
+
+def test_a_masked_boolean_does_not_undo_the_binding():
+    """The parser reads a boolean `CASE` as evaluating its branches on every row, so a boolean
+    under a filter's mask doesn't parse back and the whole plan would be written unbound (#5315).
+    A repeated boolean stays in the arguments, and a filtered measure of a boolean as it is."""
+    seen = (T.x == 1) | (T.x == 2)
+    amounts = {
+        f"v{i}": ibis.ifelse(seen & (T.y == i), T.y, 0).sum(where=T.s == "a") for i in range(8)
+    }
+    amounts["any"] = (T.y > 3).any(where=T.s == "a")
+    written = written_plan(plan_json(connect(), T.group_by("k").aggregate(**amounts)))
+    rel = json.loads(written)["relations"][0]["root"]["input"]
+    while "aggregate" not in rel:
+        rel = next(iter(rel.values()))["input"]
+    read = [
+        "selection" in m["measure"]["arguments"][0]["value"] for m in rel["aggregate"]["measures"]
+    ]
+    assert read == [True] * 8 + [False]
