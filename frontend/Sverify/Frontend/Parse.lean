@@ -750,12 +750,14 @@ def bareOperands (j : Json) (e : Expr) : List (Json × Expr) :=
     | .un .neg a, [ja] => [(ja, a)]
     | _, _ => []
 
-/-- `e` as a cast around it reads it: 64-bit arithmetic of the writer's under a cast to a
-narrower type is that type's arithmetic, checked at its operands' width. -/
-def checkedOperands (bits : List Nat) (j : Json) (e : Expr) : Expr :=
+/-- `e` under a cast to `n` bits: the writer's 64-bit arithmetic over operands of just that
+width is that width's own arithmetic, checked (`Write.checkedNarrow`). Over any other operands
+the cast alone says what is checked: `CAST(CAST(s AS BIGINT) + s AS INTEGER)` of a `SMALLINT`
+`s` is no 16-bit arithmetic. -/
+def checkedOperands (bits : List Nat) (n : Nat) (j : Json) (e : Expr) : Expr :=
   let ops := bareOperands j e
   let w := (ops.map fun (j, e) => argBits bits j e).foldl max 8
-  if !ops.isEmpty && w < 64 then .un (.wrap w) e else e
+  if !ops.isEmpty && w == n then .un (.wrap n) e else e
 
 /-- Is the double `f` halfway between two adjacent singles? A value rounded
 to `f` and then to a single rounds twice there, and may land on the other
@@ -2438,7 +2440,7 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
       let bits' := intBits (← field c "type")
       -- Arithmetic already checked at a width that fits (the writer's
       -- `checkedNarrow`): the cast changes nothing.
-      let e := if bits' < 64 then checkedOperands bits input e else e
+      let e := if bits' < 64 && !orNull then checkedOperands bits bits' input e else e
       if let .un (.wrap n) _ := e then
         if n ≤ bits' then return e
       return if bits' < 64 then .un (if orNull then .narrowOrNull bits' else .narrow bits') e else e

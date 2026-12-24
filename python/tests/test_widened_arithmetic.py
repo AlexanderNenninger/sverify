@@ -32,6 +32,10 @@ QUERIES = {
     "distinct": f"SELECT DISTINCT {WIDE} AS q FROM t",
     "having": f"SELECT g FROM t GROUP BY g HAVING max({WIDE}) > 3000000000",
     "subquery": f"SELECT a FROM t WHERE a < (SELECT max({WIDE}) FROM t)",
+    "cast-back": "SELECT max((s::BIGINT + s::BIGINT)::INTEGER) AS q FROM t",
+    "cast-back-negated": "SELECT min((-(s::BIGINT) - s::BIGINT)::INTEGER) AS q FROM t",
+    "cast-back-product": "SELECT max((i::BIGINT * i::BIGINT)::SMALLINT) AS q FROM t",
+    "cast-below": "SELECT max((a::BIGINT - a::BIGINT)::SMALLINT) AS q FROM t",
     "difference": "SELECT min(a::BIGINT - s::BIGINT) AS q FROM t",
     "negated": "SELECT max(-(a::BIGINT)) AS q FROM t",
     "smallint": "SELECT max(s::BIGINT + s::BIGINT) AS q FROM t",
@@ -109,3 +113,12 @@ def test_an_overflow_of_a_narrow_column_stops(term, column, engine):
     report = sv.verify(query, tables={"t": T.schema}, on_inferred="ignore")
     with pytest.raises(Exception, match="out of range|conversion|[Oo]verflow"):
         report.run(con, engine)
+
+
+@pytest.mark.xfail(strict=True, reason="a widened division is checked narrow, #5552")
+def test_a_widened_division_is_not_checked_narrow():
+    con = sv.connect("duckdb")
+    con.put("t", T)
+    query = "SELECT max(a::BIGINT // b::BIGINT) AS q FROM t"
+    report = sv.verify(query, tables={"t": T.schema})
+    assert rows(report.run(con, "duckdb")) == [(2**31,)]
