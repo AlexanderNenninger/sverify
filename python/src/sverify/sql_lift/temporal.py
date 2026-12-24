@@ -105,24 +105,28 @@ _DATE = r"\d{4}-\d{2}-\d{2}"
 _TIMESTAMP = _DATE + r"(?:[ T]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}(?::?\d{2}){0,2})?)?"
 
 
+_SPACES = " \t\n\r\v\f"
+
+
 def read_temporal(text: Any, t: Any, issue: int | None) -> Any:
     """The string constant `text` as the date or timestamp of type `t` it is
     in DuckDB, refused where DuckDB raises or the model has no reading."""
     # DuckDB reads a date with spaces around it, and a timestamp with spaces
     # before it, or after it if it has a time of day (DD-16).
     if isinstance(text, str):
-        if t.is_date() or re.search(r"\d[ T]\d", text.strip()):
-            text = text.strip()
-        elif text != text.rstrip():
+        # The spaces are ASCII's, as the digits are: neither engine trims another.
+        if t.is_date() or re.search(r"\d[ T]\d", text.strip(_SPACES)):
+            text = text.strip(_SPACES)
+        elif text != text.rstrip(_SPACES):
             raise Unsupported(
                 f"cannot read {text!r} as a {t}: it ends in a space",
                 issue=issue,
                 construct="CAST",
             )
-        text = text.lstrip()
+        text = text.lstrip(_SPACES)
     shape = _DATE if t.is_date() else _TIMESTAMP
     try:
-        if not isinstance(text, str) or not re.fullmatch(shape, text):
+        if not isinstance(text, str) or not re.fullmatch(shape, text, re.ASCII):
             raise ValueError(text)
         if t.is_date():
             return dt_.date.fromisoformat(text)

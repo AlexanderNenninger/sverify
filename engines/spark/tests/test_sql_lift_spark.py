@@ -1648,6 +1648,8 @@ CONSTANT_QUERIES = [
     "SELECT id FROM t WHERE n = '2024-03-10 02:30:00.000001' OR n < '1582-10-04'",
     "SELECT id FROM t WHERE n > TIMESTAMP_NTZ '2024-03-10T02:30' OR n = '0001-01-01'",
     "SELECT id FROM t WHERE z = TIMESTAMP '2024-03-10 04:30:00+02:00'",
+    "SELECT CAST('2024-03-10 04:30:00+18:00' AS TIMESTAMP_LTZ) AS r, TIMESTAMP_LTZ"
+    " '2024-03-10 04:30:00.5Z' AS q",
     "SELECT id FROM t WHERE d = TIMESTAMP_NTZ '2024-02-29 00:00:00' OR d < n",
     "SELECT id, coalesce(d, n) AS r, CASE WHEN id > 3 THEN d ELSE DATE '2024-01-01' END AS q"
     " FROM t",
@@ -1682,12 +1684,21 @@ def test_temporal_constants_are_sparks(spark, query: str) -> None:
         ("SELECT d = 'epoch' AS r FROM t", "cannot read 'epoch'"),
         # The session's time zone decides.
         ("SELECT TIMESTAMP '2024-02-29 10:00:00' AS r", "session's time zone"),
+        # The setting `spark.sql.timestampType` decides.
+        ("SELECT CAST('2024-02-29 10:00:00+02:00' AS TIMESTAMP) AS r", "spark.sql.timestampType"),
+        ("SELECT z::TIMESTAMP AS r FROM t", "spark.sql.timestampType"),
+        ("SELECT CAST(d AS TIMESTAMP) AS r FROM t", "spark.sql.timestampType"),
+        ("SELECT TIMESTAMP('2024-02-29 10:00:00') AS r", "spark.sql.timestampType"),
         ("SELECT z > '2024-02-29' AS r FROM t", "session time zone"),
         ("SELECT n = z AS r FROM t", "session time zone"),
         ("SELECT d < z AS r FROM t", "session time zone"),
         ("SELECT CAST(z AS DATE) AS r FROM t", "session time zone"),
         # Spark rejects these.
         ("SELECT DATE '2024-02-30' AS r", "cannot read '2024-02-30'"),
+        ("SELECT d = '\u00a02024-02-29' AS r FROM t", "as a date"),
+        ("SELECT TIMESTAMP '2024-02-29 10:30+02:00' AS r", "which Spark rejects"),
+        ("SELECT z > '2024-02-29 10:30:00+19:00' AS r FROM t", "which Spark rejects"),
+        ("SELECT CAST('2024-02-29 10:30:00-02:60' AS TIMESTAMP_LTZ) AS r", "which Spark rejects"),
         ("SELECT CAST(id AS DATE) AS r FROM t", "is not read with yet"),
         # What waits for a fact, or for the model.
         ("SELECT CAST(b AS DATE) AS r FROM s", "parses a string column as Spark does"),
@@ -2086,15 +2097,21 @@ def test_a_name_except_does_not_find_is_refused(spark, query: str, says: str) ->
         lift_spark(query, SCHEMAS)
 
 
-def test_an_aggregate_in_the_order_by_is_judged_by_its_own_query(spark) -> None:
-    """Beside a window, Spark rejects the query's own aggregate in the ORDER BY, in a
-    window too, and runs a subquery's (#5437)."""
+def test_an_order_by_takes_a_subquerys_aggregate_and_no_window(spark) -> None:
+    """spark-window-analysis: Spark rejects a window function in an ORDER BY, and beside
+    one in the SELECT the query's own aggregate; it runs a subquery's (#5437)."""
     head = "SELECT a, row_number() OVER (ORDER BY a) AS r FROM t GROUP BY a ORDER BY "
-    query = head + "(SELECT count(*) FROM u), a"
+    query = head + "(SELECT count(*) FROM u), r"
     assert _lean_rows(query, TABLES) == _spark_rows(spark, query, TABLES)
     put_tables(TABLES, spark)
-    for key in ("count(*), a", "rank() OVER (ORDER BY count(*)), a"):
+    for query, says in (
+        (head + "count(*), a", "in the ORDER BY of a GROUP BY query"),
+        (head + "rank() OVER (ORDER BY count(*)), a", "a window function in an ORDER BY"),
+        (head + "first_value(a) IGNORE NULLS OVER (ORDER BY a)", "a window function in an"),
+        ("SELECT a FROM t ORDER BY row_number() OVER (ORDER BY a, b, c)", "a window function in"),
+        ("SELECT a FROM t UNION SELECT k FROM u ORDER BY max(a) OVER ()", "a window function in"),
+    ):
         with pytest.raises(Exception, match="UNSUPPORTED_EXPR_FOR_OPERATOR"):
-            spark.sql(head + key).collect()
-        with pytest.raises(Unsupported, match="in the ORDER BY of a GROUP BY query"):
-            lift_spark(head + key, SCHEMAS)
+            spark.sql(query).collect()
+        with pytest.raises(Unsupported, match=says):
+            lift_spark(query, SCHEMAS)

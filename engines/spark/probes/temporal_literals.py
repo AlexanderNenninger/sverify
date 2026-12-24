@@ -6,6 +6,7 @@ Spark's columns, types and rows, or the error class Spark raises.
 - beside: a string constant compared with a DATE and a TIMESTAMP_NTZ column, by its spelling.
 - types: a DATE compared with a TIMESTAMP_NTZ, in a CASE and in a UNION.
 - cast: `CAST` of a constant, of a string column and between the types.
+- setting: what a plain `TIMESTAMP` is under each `spark.sql.timestampType`, and the offsets.
 
 The table is read from Parquet, so no optimizer rule folds the columns away."""
 
@@ -100,7 +101,33 @@ CASES += [
     "SELECT id FROM t WHERE s = DATE '2024-02-29'",
     "SELECT id FROM t WHERE id < 2 AND s = d",
 ]
-for sql in CASES:
+OFFSETS = ["10:30:00Z", "10:30:00+02", "10:30:00+0200", "10:30:00+02:00", "10:30:00+18:00"] + [
+    "10:30:00+18:01",
+    "10:30:00+02:60",
+    "10:30+02:00",
+    "10:30Z",
+    "10:30:00 UTC",
+]
+SETTING = [
+    f"SELECT {form} AS r"
+    for x in (f"2024-02-29 {time}" for time in OFFSETS)
+    for form in (f"TIMESTAMP '{x}'", f"CAST('{x}' AS TIMESTAMP)", f"CAST('{x}' AS TIMESTAMP_LTZ)")
+]
+SETTING += [
+    "SELECT TIMESTAMP('2024-02-29 10:30:00') AS r",
+    "SELECT TIMESTAMP('2024-02-29 10:30:00+02:00') AS r",
+    "SELECT CAST(TIMESTAMP_LTZ '2024-02-29 10:30:00+02:00' AS TIMESTAMP) AS r",
+    "SELECT CAST(DATE '2024-02-29' AS TIMESTAMP) AS r",
+    "SELECT TIMESTAMP '2024-02-29 10:30:00' AS r",
+    "SELECT DATE '\u00a02024-02-29' AS r",
+]
+setting = "spark.sql.timestampType"
+runs = [("TIMESTAMP_LTZ", q) for q in CASES]
+runs += [(kind, q) for kind in ("TIMESTAMP_LTZ", "TIMESTAMP_NTZ") for q in SETTING]
+for kind, sql in runs:
+    if spark.conf.get(setting) != kind:
+        spark.conf.set(setting, kind)
+        print("##", setting, kind)
     print("--", sql)
     try:
         df = spark.sql(sql)

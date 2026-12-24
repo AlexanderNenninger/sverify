@@ -275,9 +275,21 @@ def _ansi_cast(tree: Any) -> Any:
     """Read Spark's `CAST` as ANSI's: SQLGlot's Spark dialect parses it as
     `TryCast` (Spark's legacy reading), where under `SPARK_CONF`'s ANSI mode it
     raises (spark-cast-double-to-int). A written `TRY_CAST` (`safe`) stays a
-    `TryCast`, which the lift does not read."""
-    for node in list(tree.find_all(sge.TryCast)):
-        if not node.args.get("safe"):
+    `TryCast`, which the lift does not read. A plain `TIMESTAMP` as the target, in a
+    `CAST` or as a function, is refused: `spark.sql.timestampType` says which of
+    two types it is (spark-temporal-literals). The literal `TIMESTAMP '…'`, a
+    `Cast` to SQLGlot, stays."""
+    for node in list(tree.find_all(sge.Cast)):
+        cast = isinstance(node, sge.TryCast)
+        if node.to.is_type(sge.DType.TIMESTAMPTZ if cast else sge.DType.TIMESTAMP):
+            raise SqlUnsupported(
+                f"{node.sql(dialect='spark')}: TIMESTAMP is TIMESTAMP_LTZ or TIMESTAMP_NTZ by "
+                "the setting spark.sql.timestampType",
+                hint="write CAST(… AS TIMESTAMP_NTZ) for a time without a zone, or "
+                "CAST(… AS TIMESTAMP_LTZ) for an instant",
+                construct="CAST",
+            )
+        if cast and not node.args.get("safe"):
             node.replace(sge.Cast(**node.args))
     return tree
 
@@ -320,6 +332,14 @@ def _check_windows(tree: Any) -> Any:
     G2). Read the ranking functions
     Spark types INT under a `CAST` to INT (ruling 481 amendment F): the cast
     raises where Spark's counter does, past 2^31 - 1 rows."""
+    for w in tree.find_all(sge.Window):
+        order = w.find_ancestor(sge.Order, sge.Select)
+        if isinstance(order, sge.Order) and isinstance(order.parent, sge.Query):
+            raise _rejects(
+                f"{w.sql(dialect='spark')} is a window function in an ORDER BY",
+                "give it an alias in the SELECT and order by the alias",
+                construct="ORDER BY",
+            )
     ints: dict[int, sge.Window] = {}
     for select in tree.find_all(sge.Select):
         named = {d.this.name: d for d in select.args.get("windows") or []}
@@ -332,8 +352,7 @@ def _check_windows(tree: Any) -> Any:
         order = select.args.get("order")
         if wins and select.args.get("group") and order is not None:
             for agg in order.find_all(sge.AggFunc):
-                own = not (isinstance(agg.parent, sge.Window) and agg.arg_key == "this")
-                if own and agg.find_ancestor(sge.Select) is select:
+                if agg.find_ancestor(sge.Select) is select:
                     raise _rejects(
                         f"{agg.sql(dialect='spark')} in the ORDER BY of a GROUP BY query with a "
                         "window function",
@@ -1271,8 +1290,33 @@ def _division(lf: Any, node: sge.Div, sub: Any, scope: Any) -> E:
 _SPARK_INTEGER = re.compile(r"[ \t\n]*([+-]?[0-9]+)[ \t\n]*")
 
 
-#: The end of a timestamp's text that says its instant: an offset.
-_OFFSET = re.compile(r"\d{2}:\d{2}.*(?:Z|[+-]\d{2}(?::?\d{2})?)\s*$")
+#: A timestamp's text that says its instant, by an offset.
+_OFFSET = re.compile(
+    r"\s*\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?P<second>:\d{2}(?:\.\d+)?)?"
+    r"(?:Z|[+-](?P<h>\d{2})(?::?(?P<m>\d{2}))?(?::?(?P<s>\d{2}))?)\s*",
+    re.ASCII,
+)
+
+
+def _check_offsets(tree: Any) -> Any:
+    """Refuse a timestamp's text whose offset Spark rejects and the shared reader
+    takes: after a time without seconds, past 18 hours, or with 60 minutes
+    (spark-temporal-literals)."""
+    beside = (*_EQUALITY, *_ORDER, sge.NullSafeEQ, sge.NullSafeNEQ, sge.Between, sge.In, sge.Cast)
+    for node in tree.find_all(sge.Literal):
+        if not node.is_string or not isinstance(node.parent, beside):
+            continue
+        if (m := _OFFSET.fullmatch(node.this)) is None:
+            continue
+        h, mi, sec = (int(m[g] or 0) for g in ("h", "m", "s"))
+        if m["second"] is None or max(mi, sec) > 59 or (h, mi, sec) > (18, 0, 0):
+            raise SqlUnsupported(
+                f"the text '{node.this}' of a timestamp, which Spark rejects",
+                hint="write the seconds, and an offset of at most 18:00: "
+                "'2024-01-01 12:00:00+02:00'",
+                construct="TIMESTAMPTZ",
+            )
+    return tree
 
 
 def _check_temporal_text(a: E, target: sge.DataType, shown: str) -> None:
@@ -1289,7 +1333,7 @@ def _check_temporal_text(a: E, target: sge.DataType, shown: str) -> None:
             construct="CAST",
         )
     zoned = target.is_type(sge.DType.TIMESTAMPTZ, sge.DType.TIMESTAMPLTZ)
-    if zoned and a.value is not None and not _OFFSET.search(a.value):
+    if zoned and a.value is not None and not _OFFSET.fullmatch(a.value):
         raise SqlUnsupported(
             f"{shown} is an instant of the session's time zone, which the text does not say",
             hint=f"write TIMESTAMP_NTZ '{a.value}' for a time without a zone, or add an offset",
@@ -1443,6 +1487,7 @@ def spark_sql() -> Surface:
             _lazy_coalesce,
             _check_subqueries,
             _check_spark_rejects,
+            _check_offsets,
         ),
         checks=(
             _check_unary_plus,
