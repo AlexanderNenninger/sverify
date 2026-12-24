@@ -1377,6 +1377,10 @@ class DeltaSink(_TableSink[DeltaTable]):
         if root is None:
             return None
         if not created:
+            if _mapping(table) != "none":
+                # The new schema would lack the mapping's annotations, and
+                # nobody could open the table (#5526). delta-rs refuses.
+                return None
             # `create_write_transaction` writes the new schema and leaves the
             # protocol: nobody could open the table again (#5503). The Arrow
             # path adds the features.
