@@ -8,7 +8,8 @@ subquery with an aggregate anywhere in it
 ([#5543](https://github.com/AlexanderNenninger/sverify/issues/5543)). On DuckDB and
 Spark the run stopped with `CAST to a 32-bit integer out of range`. On Polars it could
 return wrong values without a message: a sum past the narrower type became NULL, so
-`max`, `min`, `avg`, `count(DISTINCT)`, a group key or a `HAVING` was wrong. These
+`max`, `min`, `avg`, `count(DISTINCT)`, a group key or a `HAVING` was wrong. In Ibis no
+cast is needed to meet it, since `(t.a + t.a).max()` widens by itself. These
 queries now run at 64 bits, and one cast is enough, as in `a::BIGINT + b`. Results in
 the narrower type are right too, as in `max((s::BIGINT + s::BIGINT)::INTEGER)` of a
 `SMALLINT`. Arithmetic without a cast still stops past its column's width, as in DuckDB.
