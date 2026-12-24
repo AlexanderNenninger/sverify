@@ -356,6 +356,7 @@ register(
     {
         ops.Field: _field,
         ops.Literal: _literal,
+        ops.Alias: lambda x, op: x(op.arg),  # a name, not another value
         ops.Add: _arith("add"),
         ops.Subtract: _arith("subtract"),
         ops.Multiply: _arith("multiply"),
