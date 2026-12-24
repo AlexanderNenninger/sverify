@@ -108,6 +108,7 @@ import Sverify.Substrait.Profile
 import Sverify.Engines.Transfer
 import SubstraitLean.Obligations
 import SubstraitLean.Epsilon
+import SubstraitLean.OwnRaises
 import SubstraitLean.EngineRobust
 import SubstraitLean.Realize
 import Sverify.Frontend.Parse

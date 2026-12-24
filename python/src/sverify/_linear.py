@@ -611,7 +611,7 @@ def _split(
     found = _under(op, lambda o: isinstance(o, ops.Distinct))
     if found is None:
         return NOT_AGGREGATE
-    node, names = found
+    node, names, _filtered = found
     parent = node.parent  # type: ignore[attr-defined]
     groups = {c: ops.Field(parent, c) for c in parent.schema.names}
     return node, groups, [], names, "distinct"  # type: ignore[return-value]
