@@ -1646,9 +1646,18 @@ def test_a_name_except_does_not_find_is_refused(spark, query: str, says: str) ->
 @pytest.mark.parametrize("function", ["rank", "dense_rank", "percent_rank"])
 def test_a_ranks_arguments_say_nothing(spark, function: str) -> None:
     """Spark takes them and ranks by the window's ORDER BY; 0.12.0 read them so."""
-    query = f"SELECT a, {function}(c) OVER (ORDER BY a, b, c) AS r FROM t"
-    assert sorted(_lean_rows(query, TABLES), key=str) == sorted(
-        _spark_rows(spark, query, TABLES), key=str
-    )
-    with pytest.raises(Unsupported, match="its own ORDER BY"):
-        lift_spark(f"SELECT {function}(ORDER BY c) OVER (ORDER BY a) AS r FROM t", SCHEMAS)
+    for query in (
+        f"SELECT a, {function}(c) OVER (ORDER BY a, b, c) AS r FROM t",
+        # The aggregate groups the query: one row.
+        f"SELECT {function}(count(*)) OVER (ORDER BY 1) AS r FROM t",
+        f"SELECT a, {function}(max(c)) OVER (ORDER BY a) AS r FROM t GROUP BY a",
+    ):
+        assert sorted(_lean_rows(query, TABLES), key=str) == sorted(
+            _spark_rows(spark, query, TABLES), key=str
+        )
+    with pytest.raises(Unsupported, match="zz"):
+        lift_spark(f"SELECT {function}(zz) OVER (ORDER BY a) AS r FROM t", SCHEMAS)
+    # Spark evaluates the argument, so a division in it can raise.
+    for argument in ("ORDER BY c", "a / 0", "DISTINCT a"):
+        with pytest.raises(Unsupported, match="its own ORDER BY"):
+            lift_spark(f"SELECT {function}({argument}) OVER (ORDER BY a) AS r FROM t", SCHEMAS)
