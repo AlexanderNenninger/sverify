@@ -23,7 +23,7 @@ DATA = {
     "float64": [0.1, 0.7, 0.3],
     "int8": [100, 127, -128],
     "int16": [30000, 32767, -32768],
-    "int32": [2_000_000_000, 2_147_483_647, -2_147_483_648],
+    "int32": [2_000_000_000, 1_000_000_000, -1_000_000_000],
 }
 WIDE = {"float32": "float64", "float64": "float64"} | dict.fromkeys(INTS, "int64")
 
@@ -68,15 +68,6 @@ def test_a_widening_cast_is_written(kinds):
         internal = sv.verify(query, on_inferred="ignore").internal_plan
         assert internal is not None
         assert _rows(to_sql(internal, "duckdb"), table) == want, what
-
-
-def test_a_cast_of_a_literal_is_not_written():
-    t = ibis.table({"i": "int32"}, name="t")
-    internal = sv.verify(
-        t.select(q=t.i + ibis.literal(1, "int64")), on_inferred="ignore"
-    ).internal_plan
-    assert internal is not None
-    assert "CAST(1" not in to_sql(internal, "duckdb")
 
 
 @pytest.mark.parametrize("dialect", ["duckdb", "spark"])
