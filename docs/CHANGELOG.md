@@ -20,6 +20,8 @@ All of these were confirmed on 0.11.0 and 0.12.0.
 
 Over 50,746 test queries, 160 that 0.12.0 read are refused now. The engine rejects 129 of them itself. For 20 of the others 0.12.0 gave wrong rows or no run, and for 11 it gave the right rows by chance, in the forms above. Two more forms that 0.12.0 read are refused: one grouping column written in two ways inside several `GROUPING SETS`, and on Spark a `rank(sum(a)) OVER (…)`, whose sum can overflow there; Spark's `rank` ignores its argument, so write `rank()`. `* RENAME (zz AS y)` stays read, as in 0.12.0.
 
+`sverify.sql_lift` has one new public name, `ignore_argument(node, argument)`, for a dialect's lift to let an argument that its engine ignores pass the guard. `sverify-spark` uses it for the argument of `rank`.
+
 ### Column types of a query that keeps no row, and of a full join
 
 - Where a precondition or a constant rules every row out, such as `SELECT s FROM t WHERE FALSE`, the run returned each column as BIGINT, whatever its type, on DuckDB, Polars and Spark, and `coalesce(s, i::VARCHAR)` over such a filter was proved and stopped with a `BinderException` ([#5339](https://github.com/AlexanderNenninger/sverify/issues/5339)). The columns keep their types now. No value was wrong, since the result has no rows, but a table created from it had the wrong column types.
