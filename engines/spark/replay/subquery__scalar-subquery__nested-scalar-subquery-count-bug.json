@@ -15,25 +15,29 @@
    "line": 42,
    "query": "ef263a174e7622dc",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 51,
    "query": "2c93e70cd5e2d304",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 60,
    "query": "4391586237c07e28",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 74,
    "query": "0e8387e796b78540",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   }
  ]
 }

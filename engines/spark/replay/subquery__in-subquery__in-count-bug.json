@@ -22,19 +22,22 @@
    "line": 34,
    "query": "d18c91553503469e",
    "cls": "refused",
-   "construct": "IN SUBQUERY"
+   "construct": "IN SUBQUERY",
+   "upstream": "SP-12"
   },
   {
    "line": 44,
    "query": "4f7d4f82466f3748",
    "cls": "refused",
-   "construct": "IN SUBQUERY"
+   "construct": "IN SUBQUERY",
+   "upstream": "SP-12"
   },
   {
    "line": 54,
    "query": "36007577fa148c13",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 65,
@@ -78,13 +81,15 @@
    "line": 124,
    "query": "d18c91553503469e",
    "cls": "refused",
-   "construct": "IN SUBQUERY"
+   "construct": "IN SUBQUERY",
+   "upstream": "SP-12"
   },
   {
    "line": 134,
    "query": "4f7d4f82466f3748",
    "cls": "refused",
-   "construct": "IN SUBQUERY"
+   "construct": "IN SUBQUERY",
+   "upstream": "SP-12"
   },
   {
    "line": 144,

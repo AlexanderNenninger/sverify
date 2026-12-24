@@ -141,7 +141,8 @@
    "line": 230,
    "query": "ed2ea26dba7da1e6",
    "cls": "refused",
-   "construct": "EXISTS SUBQUERY"
+   "construct": "EXISTS SUBQUERY",
+   "design": "EXISTS as a value, NULL in Spark beside an empty aggregate"
   },
   {
    "line": 238,
@@ -280,25 +281,29 @@
    "line": 504,
    "query": "51b33b031b63eaf5",
    "cls": "refused",
-   "construct": "EXISTS SUBQUERY"
+   "construct": "EXISTS SUBQUERY",
+   "design": "EXISTS as a value, NULL in Spark beside an empty aggregate"
   },
   {
    "line": 530,
    "query": "b1a5e09bc5c72d4b",
    "cls": "refused",
-   "construct": "EXISTS SUBQUERY"
+   "construct": "EXISTS SUBQUERY",
+   "design": "EXISTS as a value, NULL in Spark beside an empty aggregate"
   },
   {
    "line": 556,
    "query": "18c44709642c2b98",
    "cls": "refused",
-   "construct": "EXISTS SUBQUERY"
+   "construct": "EXISTS SUBQUERY",
+   "design": "EXISTS as a value, NULL in Spark beside an empty aggregate"
   },
   {
    "line": 582,
    "query": "5ed1f7ef696141fc",
    "cls": "refused",
-   "construct": "EXISTS SUBQUERY"
+   "construct": "EXISTS SUBQUERY",
+   "design": "EXISTS as a value, NULL in Spark beside an empty aggregate"
   },
   {
    "line": 608,

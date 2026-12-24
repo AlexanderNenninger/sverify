@@ -119,19 +119,22 @@
    "line": 229,
    "query": "e0d46b47361f9581",
    "cls": "refused",
-   "construct": "GROUP BY ALL"
+   "construct": "GROUP BY ALL",
+   "design": "GROUP BY ALL beside a subquery; the hint names the keys"
   },
   {
    "line": 240,
    "query": "4beb9eb7c2b79f9d",
    "cls": "refused",
-   "construct": "GROUP BY ALL"
+   "construct": "GROUP BY ALL",
+   "design": "GROUP BY ALL beside a subquery; the hint names the keys"
   },
   {
    "line": 251,
    "query": "7628162da578b05a",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 270,

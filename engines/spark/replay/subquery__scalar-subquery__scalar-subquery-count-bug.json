@@ -20,13 +20,15 @@
    "line": 50,
    "query": "cb1ef152e282d228",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 65,
    "query": "4e31bbe576104160",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 80,
@@ -37,19 +39,22 @@
    "line": 99,
    "query": "7dbdfdb91b965e38",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 119,
    "query": "ed28b6a630d14814",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 134,
    "query": "2eeaa0e51bea3e93",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 157,
@@ -96,13 +101,15 @@
    "line": 347,
    "query": "cb1ef152e282d228",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 362,
    "query": "4e31bbe576104160",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   }
  ]
 }

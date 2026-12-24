@@ -15,31 +15,36 @@
    "line": 26,
    "query": "25802f285240a373",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 44,
    "query": "e27e9e193f9ff27b",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 61,
    "query": "c35498c766dde257",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 79,
    "query": "aff0df23186a2117",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 97,
    "query": "650c8726aa9e4b9e",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 115,
@@ -52,49 +57,57 @@
    "line": 133,
    "query": "827b1c22e8a0ad8a",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 151,
    "query": "6e57dadb43b54588",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 167,
    "query": "1a95a21003601213",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 196,
    "query": "057f67be9bc0e601",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 214,
    "query": "3cd5564f465b4c36",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 231,
    "query": "e5ac357936091aac",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 249,
    "query": "68eff2bf629607a6",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 267,
    "query": "e60b8a1e470c6633",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 285,
@@ -107,49 +120,57 @@
    "line": 303,
    "query": "268899fa672be60e",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 321,
    "query": "8999f4bbaea1957c",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 337,
    "query": "bbab29de933e6ade",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 366,
    "query": "fd31e2af62ebba5e",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 384,
    "query": "ad5842c74f9bafb3",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 401,
    "query": "a5238e58b27a6262",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 419,
    "query": "a2c2e9b55854b759",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 437,
    "query": "018181ce8efc688e",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 455,
@@ -162,49 +183,57 @@
    "line": 473,
    "query": "56deaa611df0fcc4",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 491,
    "query": "301432b7e23df7cd",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 507,
    "query": "5505fd0ee2553687",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 536,
    "query": "0f0a5141fd4c9df2",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 554,
    "query": "8b1f75efa7857448",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 571,
    "query": "3affe01ac2233f4c",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 589,
    "query": "ca2fef58fada72bb",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 607,
    "query": "32a44d7b2e221ebe",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 625,
@@ -217,49 +246,57 @@
    "line": 643,
    "query": "806fdc3e79019fbf",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 661,
    "query": "3ec58277ab1bbb12",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 677,
    "query": "9f92be474a0a564f",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 706,
    "query": "e594e816afb9f325",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 724,
    "query": "d800f49ea5d16ae4",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 741,
    "query": "1796538156a1e870",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 759,
    "query": "c0abc67289a51749",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 777,
    "query": "4f979ee6b5abec07",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 795,
@@ -272,49 +309,57 @@
    "line": 813,
    "query": "17753b711ba6f190",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 831,
    "query": "bd618e00f404f237",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 847,
    "query": "7ca1b6d0d7a3827d",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 876,
    "query": "67031f60ef7a8a24",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 894,
    "query": "ddc41e1037f9ec3f",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 911,
    "query": "b3bae6d4a2425097",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 929,
    "query": "65134d31c9747d34",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 947,
    "query": "3d30cdc92a513d84",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 965,
@@ -327,31 +372,36 @@
    "line": 983,
    "query": "bc0167d23d70ac6d",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 1001,
    "query": "d2cd6935f6c96b83",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 1017,
    "query": "0c80670381c84441",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 1046,
    "query": "a173d2b0d4001ee7",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 1062,
    "query": "e7c608860a509795",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   }
  ]
 }

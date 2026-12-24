@@ -108,19 +108,22 @@
    "line": 200,
    "query": "936851846ae0df2c",
    "cls": "refused",
-   "construct": "IN SUBQUERY"
+   "construct": "IN SUBQUERY",
+   "upstream": "SP-12"
   },
   {
    "line": 213,
    "query": "4e9857e66586eaf8",
    "cls": "refused",
-   "construct": "IN SUBQUERY"
+   "construct": "IN SUBQUERY",
+   "upstream": "SP-12"
   },
   {
    "line": 224,
    "query": "5c85435e5f973fcb",
    "cls": "refused",
-   "construct": "EXISTS SUBQUERY"
+   "construct": "EXISTS SUBQUERY",
+   "design": "EXISTS as a value, NULL in Spark beside an empty aggregate"
   },
   {
    "line": 235,

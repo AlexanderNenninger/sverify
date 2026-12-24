@@ -578,13 +578,15 @@
    "line": 2023,
    "query": "d624d0e215dd9eaa",
    "cls": "refused",
-   "construct": "IN SUBQUERY"
+   "construct": "IN SUBQUERY",
+   "upstream": "SP-12"
   },
   {
    "line": 2037,
    "query": "88c608fcc1202826",
    "cls": "refused",
-   "construct": "IN SUBQUERY"
+   "construct": "IN SUBQUERY",
+   "upstream": "SP-12"
   },
   {
    "line": 2051,
@@ -758,7 +760,8 @@
    "line": 2433,
    "query": "85872c157ceca825",
    "cls": "refused",
-   "construct": "IN SUBQUERY"
+   "construct": "IN SUBQUERY",
+   "upstream": "SP-12"
   },
   {
    "line": 2447,

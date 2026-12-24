@@ -29,19 +29,22 @@
    "line": 43,
    "query": "affd3a93e64eb466",
    "cls": "refused",
-   "construct": "EXISTS SUBQUERY"
+   "construct": "EXISTS SUBQUERY",
+   "design": "EXISTS as a value, NULL in Spark beside an empty aggregate"
   },
   {
    "line": 52,
    "query": "105cdd5f80a06c3e",
    "cls": "refused",
-   "construct": "EXISTS SUBQUERY"
+   "construct": "EXISTS SUBQUERY",
+   "design": "EXISTS as a value, NULL in Spark beside an empty aggregate"
   },
   {
    "line": 61,
    "query": "0e78e3b52b478cfe",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 72,
@@ -75,19 +78,22 @@
    "line": 117,
    "query": "affd3a93e64eb466",
    "cls": "refused",
-   "construct": "EXISTS SUBQUERY"
+   "construct": "EXISTS SUBQUERY",
+   "design": "EXISTS as a value, NULL in Spark beside an empty aggregate"
   },
   {
    "line": 126,
    "query": "105cdd5f80a06c3e",
    "cls": "refused",
-   "construct": "EXISTS SUBQUERY"
+   "construct": "EXISTS SUBQUERY",
+   "design": "EXISTS as a value, NULL in Spark beside an empty aggregate"
   },
   {
    "line": 135,
    "query": "0e78e3b52b478cfe",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 146,

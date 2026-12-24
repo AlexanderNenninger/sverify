@@ -15,7 +15,8 @@
    "line": 52,
    "query": "0b9fd977f0fd0511",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 80,

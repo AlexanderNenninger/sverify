@@ -75,13 +75,15 @@
    "line": 167,
    "query": "6204fb9d0186be8e",
    "cls": "refused",
-   "construct": "IN SUBQUERY"
+   "construct": "IN SUBQUERY",
+   "upstream": "SP-12"
   },
   {
    "line": 189,
    "query": "05bfca7fe62d698a",
    "cls": "refused",
-   "construct": "EXISTS SUBQUERY"
+   "construct": "EXISTS SUBQUERY",
+   "design": "EXISTS as a value, NULL in Spark beside an empty aggregate"
   },
   {
    "line": 211,

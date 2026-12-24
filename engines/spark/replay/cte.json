@@ -160,7 +160,8 @@
    "line": 428,
    "query": "b60aae74cc898d6f",
    "cls": "refused",
-   "construct": "IN SUBQUERY"
+   "construct": "IN SUBQUERY",
+   "upstream": "SP-12"
   },
   {
    "line": 436,
@@ -186,7 +187,8 @@
    "line": 486,
    "query": "b0f3d63ddcf3d16c",
    "cls": "refused",
-   "construct": "CORRELATED SUBQUERY"
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 496,
