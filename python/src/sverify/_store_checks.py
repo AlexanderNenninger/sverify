@@ -28,21 +28,30 @@ from sverify.testing import _key
 NAN = float("nan")
 
 #: Rows whose equal members differ in their bits or their nesting: each case
-#: is a column of values and the weight each row carries.
-CASES: dict[str, tuple[list[Any], list[int]]] = {
-    "doubles": ([0.0, -0.0, NAN, -NAN, None, None, 1.5, 2.5], [1, 2, 1, 1, 2, -2, 3, 1]),
-    "lists": ([[1, 2], [1, 2], None, [None], [], [None]], [1, 1, 1, 1, 2, 1]),
-    "lists of doubles": ([[0.0], [-0.0], [NAN], [NAN], None], [1, 1, 1, -1, 1]),
+#: is a table, whose columns are the keys, and the weight each row carries.
+CASES: dict[str, tuple[pa.Table, list[int]]] = {
+    "doubles": (
+        pa.table({"k": [0.0, -0.0, NAN, -NAN, None, None, 1.5, 2.5]}),
+        [1, 2, 1, 1, 2, -2, 3, 1],
+    ),
+    "lists": (pa.table({"k": [[1, 2], [1, 2], None, [None], [], [None]]}), [1, 1, 1, 1, 2, 1]),
+    "lists of doubles": (pa.table({"k": [[0.0], [-0.0], [NAN], [NAN], None]}), [1, 1, 1, -1, 1]),
     "structs": (
-        [{"a": 0.0, "b": "x"}, {"a": -0.0, "b": "x"}, {"a": NAN, "b": None}, None],
+        pa.table({"k": [{"a": 0.0, "b": "x"}, {"a": -0.0, "b": "x"}, {"a": NAN, "b": None}, None]}),
         [1, 1, 1, 1],
     ),
-    "strings": (["a", "a", None, "", None], [1, -1, 1, 1, 1]),
+    "strings": (pa.table({"k": ["a", "a", None, "", None]}), [1, -1, 1, 1, 1]),
+    # Rows that agree in one column and differ in the other.
+    "two columns": (
+        pa.table({"k": [1, 1, 2, 2, None, None, 1], "l": ["a", "b", "a", None, "a", None, "a"]}),
+        [1, 2, 3, 1, 1, 2, 1],
+    ),
+    "no rows": (pa.table({"k": pa.array([], pa.float64())}), []),
 }
 
 #: The cases a state's rows are kept by key on: the keyed state path refuses
 #: nested keys (ruling 403, amendment D, D-3).
-FLAT = ("doubles", "strings")
+FLAT = ("doubles", "strings", "two columns", "no rows")
 
 #: A check: the operation, what it gives, and what it should give.
 Check = tuple[str, Callable[[], object], object]
@@ -56,92 +65,96 @@ def _bag(t: pa.Table) -> Counter[object]:
     return Counter(_keys(t))
 
 
+def _weighted(t: pa.Table) -> Counter[object]:
+    weights = t.column(WEIGHT).to_pylist()
+    return Counter(zip(_keys(t.drop_columns([WEIGHT])), weights, strict=True))
+
+
 def _operations(store: Store[Any], case: str) -> Iterator[Check]:
-    """The operations on one case. `z` is its weighted table, and `probe` its
-    first three rows, which other rows of `z` equal in other bits."""
-    values, weights = CASES[case]
-    plain = pa.table({"k": values})
+    """The operations on one case, whose weighted table is `z`."""
+    plain, weights = CASES[case]
+    cols = plain.column_names
     z = plain.append_column(WEIGHT, pa.array(weights, pa.int64()))
-    probe = plain.slice(0, 3)
-    keys, wanted = _keys(plain), set(_keys(probe))
-    pairs = list(zip(keys, weights, strict=True))
+    keys = _keys(plain)
     total: Counter[object] = Counter()
-    for k, w in pairs:
+    for k, w in zip(keys, weights, strict=True):
         total[k] += w
     rows = Counter(keys)
-
-    def weighted(z: pa.Table) -> Counter[object]:
-        return Counter(zip(_keys(z.select(["k"])), z.column(WEIGHT).to_pylist(), strict=True))
-
     yield (
         "consolidated",
-        lambda: weighted(store.consolidated(z.slice(0, 2), z.slice(2))),
+        lambda: _weighted(store.consolidated(z.slice(0, 2), z.slice(2))),
         Counter((k, w) for k, w in total.items() if w),
-    )
-    yield (
-        "matching",
-        lambda: weighted(store.matching(z, probe)),
-        Counter(p for p in pairs if p[0] in wanted),
-    )
-    yield (
-        "split_matching",
-        lambda: tuple(map(_bag, store.split_matching(plain, probe))),
-        (
-            Counter(k for k in keys if k in wanted),
-            Counter(k for k in keys if k not in wanted),
-        ),
     )
     # Two copies of each row deleted.
     change = plain.append_column(WEIGHT, pa.array([-2] * len(keys), pa.int64()))
-    yield (
-        "missing",
-        lambda: weighted(store.missing(plain, change)),
-        Counter((k, n) for k, n in rows.items()),
-    )
-    yield (
-        "weights_in",
-        lambda: store.weights_in(z, probe).to_pylist(),
-        [total[k] for k in _keys(probe)],
-    )
+    yield "missing", lambda: _weighted(store.missing(plain, change)), Counter(rows.items())
     yield (
         "duplicate_keys",
-        lambda: (
-            store.duplicate_keys(plain, ["k"]),
-            store.duplicate_keys(plain, ["k"], probe),
-        ),
-        (
-            sum(n - 1 for n in rows.values()),
-            sum(n - 1 for k, n in rows.items() if k in wanted),
-        ),
+        lambda: store.duplicate_keys(plain, cols),
+        sum(n - 1 for n in rows.values()),
     )
     yield (
         "duplicate_key_rows",
         lambda: (
-            _bag(store.duplicate_key_rows(plain, ["k"], None, 100)),
-            _bag(store.duplicate_key_rows(plain, ["k"], probe, 100)),
-            store.duplicate_key_rows(plain, ["k"], None, 1).num_rows,
+            _bag(store.duplicate_key_rows(plain, cols, None, 100)),
+            store.duplicate_key_rows(plain, cols, None, 1).num_rows,
         ),
-        (
-            Counter(k for k in keys if rows[k] > 1),
-            Counter(k for k in _keys(probe) if rows[k] > 1),
-            min(1, sum(n > 1 for n in rows.values())),
-        ),
+        (Counter(k for k in keys if rows[k] > 1), min(1, sum(n > 1 for n in rows.values()))),
     )
-    yield "key_counts", lambda: store.key_counts(z, ["k"]), [total[k] for k in keys]
+    yield "key_counts", lambda: store.key_counts(z, cols), [total[k] for k in keys]
+    # The first rows, some of them equal; the same without an equal row, so
+    # that 0.0 alone must find -0.0; and none.
+    head = _keys(plain.slice(0, 3))
+    for at in (range(len(head)), [head.index(k) for k in dict.fromkeys(head)], []):
+        yield from _matches(store, z, total, plain.take(pa.array(at, pa.int64())), case in FLAT)
+
+
+def _matches(
+    store: Store[Any], z: pa.Table, total: Counter[object], probe: pa.Table, flat: bool
+) -> Iterator[Check]:
+    """The operations that look the rows of `probe` up in the weighted table
+    `z`, whose rows have the weights `total`; with `flat`, by key in a state."""
+    plain = z.drop_columns([WEIGHT])
+    cols = plain.column_names
+    keys, sought = _keys(plain), _keys(probe)
+    rows, wanted = Counter(keys), set(sought)
+    pairs = list(zip(keys, z.column(WEIGHT).to_pylist(), strict=True))
+    hit = Counter(p for p in pairs if p[0] in wanted)
+    yield "matching", lambda: _weighted(store.matching(z, probe)), hit
+    yield (
+        "split_matching",
+        lambda: tuple(map(_bag, store.split_matching(plain, probe))),
+        (Counter(k for k in keys if k in wanted), Counter(k for k in keys if k not in wanted)),
+    )
+    yield (
+        "weights_in",
+        lambda: store.weights_in(z, probe).to_pylist(),
+        [total[k] for k in sought],
+    )
+    yield (
+        "duplicate_keys",
+        lambda: store.duplicate_keys(plain, cols, probe),
+        sum(n - 1 for k, n in rows.items() if k in wanted),
+    )
+    yield (
+        "duplicate_key_rows",
+        lambda: _bag(store.duplicate_key_rows(plain, cols, probe, 100)),
+        Counter(k for k in sought if rows[k] > 1),
+    )
     yield (
         "key_indices",
-        lambda: store.key_indices(z, ["k"], probe).to_pylist(),
+        lambda: store.key_indices(z, cols, probe).to_pylist(),
         [i for i, k in enumerate(keys) if k in wanted],
     )
-    if case in FLAT:
+    if flat:
         yield (
             "with_keys",
-            lambda: weighted(arrow_of(store.with_keys(store.kept(z), ["k"], probe))),
-            Counter(p for p in pairs if p[0] in wanted),
+            lambda: _weighted(arrow_of(store.with_keys(store.kept(z), cols, probe))),
+            hit,
         )
         yield (
             "without_keys",
-            lambda: weighted(arrow_of(store.without_keys(store.kept(z), ["k"], probe))),
+            lambda: _weighted(arrow_of(store.without_keys(store.kept(z), cols, probe))),
             Counter(p for p in pairs if p[0] not in wanted),
         )
 
