@@ -1,0 +1,50 @@
+{
+  "id": "spark-temporal-order",
+  "engine": "spark",
+  "engine_version": "4.3.0",
+  "title": "A DATE compares by its day, a TIMESTAMP_NTZ by its microseconds, a TIMESTAMP by its instant",
+  "verdict": "One total order per type, the calendar's; NULL as for any key; equal values are one group and one join key",
+  "area": "temporal",
+  "constructs": [
+    "ORDER BY",
+    "GROUP BY",
+    "DISTINCT",
+    "JOIN ON =",
+    "=",
+    "<=>",
+    "<",
+    "min",
+    "max",
+    "BETWEEN",
+    "PARTITION BY"
+  ],
+  "settings": {
+    "spark.sql.ansi.enabled": "true",
+    "spark.sql.session.timeZone": "UTC",
+    "spark.sql.timestampType": "TIMESTAMP_NTZ"
+  },
+  "description": [
+    "`=`, `<=>`, `<`, `BETWEEN`, `min`, `max`, `GROUP BY`, `DISTINCT`, `UNION`, a join key and the order of a window or of ORDER BY read a DATE as its day number, a TIMESTAMP_NTZ as its count of microseconds and a TIMESTAMP (with a local time zone) as its instant's. The order is the calendar's from 0001-01-01 to 9999-12-31, before 1582 and before 1970 too, and values a microsecond apart are distinct.",
+    "NULLs are as for any key: first ascending, last descending (spark-null-order), one group, no match in `=`. `min` and `max` skip them.",
+    "`CASE`, `COALESCE`, `lag` and `first_value` give the value back unchanged."
+  ],
+  "reference": "The same. The lift reads columns of these types, compared with one of the same type only: a DATE beside a TIMESTAMP, or a string beside either, is converted in Spark and waits for #3499. The checker takes a timestamp with a time zone in no CASE and in no window function but MIN, MAX and COUNT.",
+  "status": "no-finding",
+  "evidence": "probe",
+  "issues": [
+    3499
+  ],
+  "provenance": [
+    {
+      "checked_at": "2026-12-23",
+      "method": "probe",
+      "checked_by": "engines/spark/tests/test_sql_lift_spark.py against pyspark 4.3.0 (macOS arm64, ANSI on, session time zone UTC)",
+      "evidence": [
+        {
+          "file": "engines/spark/tests/test_sql_lift_spark.py",
+          "note": "test_temporal_columns_are_sparks: 21 queries over a DATE, a TIMESTAMP_NTZ and a TIMESTAMP column, each with the first and the last day of the range, days around 1582 and 1970, two values a microsecond apart, a tie and a NULL; the rows read through Arrow"
+        }
+      ]
+    }
+  ]
+}

@@ -141,6 +141,7 @@ RULES: Mapping[str, str] = {
     "Or": "spark-kleene",
     "Not": "spark-kleene",
     "In": "spark-kleene",
+    "Between": "spark-kleene",
     "Is": "spark-is-null",
     "EQ": "spark-nan-equality",
     "NEQ": "spark-nan-equality",
@@ -504,6 +505,35 @@ def _check_unary_plus(query: str, tokens: Sequence[Any]) -> None:
         prev = t
 
 
+#: What stands before the `*` of a select list, and not before a product's.
+_BEFORE_STAR = frozenset({"SELECT", "DISTINCT", "ALL", "COMMA", "DOT"})
+
+
+def _check_select_list(query: str, tokens: Sequence[Any]) -> None:
+    """Refuse a select list Spark rejects and SQLGlot reads (#5397): `EXCLUDE`,
+    `REPLACE`, `RENAME` or `ILIKE` after a `*`, an `EXCEPT` without parentheses,
+    and a comma with nothing after it, before FROM (TRAILING_COMMA_IN_SELECT), a
+    closing parenthesis, another comma or the end."""
+    types = [t.token_type.name for t in tokens] + ["END", "END"]
+    for i, t in enumerate(types):
+        if t == "COMMA" and types[i + 1] in ("FROM", "R_PAREN", "COMMA", "SEMICOLON", "END"):
+            raise SqlUnsupported(
+                "a comma with nothing after it, which Spark rejects",
+                hint="drop the comma",
+                construct="SELECT",
+            )
+        if t != "STAR" or i == 0 or types[i - 1] not in _BEFORE_STAR or types[i + 1] == "END":
+            continue
+        word = tokens[i + 1].text.upper()
+        bare = types[i + 1] == "EXCEPT" and types[i + 2] != "L_PAREN"
+        if bare or word in ("EXCLUDE", "REPLACE", "RENAME", "ILIKE"):
+            raise SqlUnsupported(
+                f"* {word}{' without parentheses' if bare else ''}, which Spark rejects",
+                hint="write * EXCEPT (…) to leave columns out, or name the columns",
+                construct=f"* {word}",
+            )
+
+
 #: The constructs that read a `TINYINT` or `SMALLINT`, where no literal stands
 #: beside it: the lift would type one at the narrow type as DuckDB does, where
 #: Spark widens it (`_plain`). `sum` returns a `BIGINT` (spark-sum-int), `count`
@@ -623,6 +653,8 @@ def _width(tree: Any, query: Any, seen: tuple[Any, ...] = ()) -> int | None:
     its left side's; None where the lift can't tell. It counts a `*` only alone,
     over one relation: a table, a derived table or a CTE that hides no table."""
     while isinstance(query, sge.Subquery | sge.SetOperation):
+        if query.args.get("joins"):
+            return None
         query = query.this
     if not isinstance(query, sge.Select):
         return None
@@ -668,14 +700,21 @@ def _check_subqueries(tree: Any) -> Any:
                 issue=ISSUE,
                 construct="JOIN",
             )
+        if any(j.text("kind") == "CROSS" for j in node.args.get("joins") or ()):
+            raise SqlUnsupported(
+                "a comma or a CROSS JOIN in parentheses that start with a query: SQLGlot "
+                "reads both alike, and Spark rejects the comma",
+                hint="write JOIN … ON true, or the inner join as a CTE",
+                construct="JOIN",
+            )
     for node in tree.find_all(sge.Subquery, sge.CTE):
         listed, width = node.alias_column_names, _width(tree, node.this)
         if not listed:
             continue
-        if width is None and node.this.is_star:
+        if width is None:
             raise SqlUnsupported(
-                f"{node.alias}({', '.join(listed)}) names the columns of a query with a `*`, "
-                "which the lift can't count, and Spark rejects a list of another length",
+                f"{node.alias}({', '.join(listed)}) names the columns of a query with a `*` or "
+                "of a join, which the lift can't count, and Spark rejects a list of another length",
                 hint="write the query's columns out",
                 issue=ISSUE,
                 construct="TABLE ALIAS",
@@ -695,6 +734,11 @@ def _check_spark_rejects(tree: Any) -> Any:
     rule reads (#4667):
 
     - `IN ()` with no values (INVALID_SQL_SYNTAX.EMPTY_IN_PREDICATE);
+    - `* EXCEPT (…) REPLACE (…)` or `RENAME (…)` (PARSE_SYNTAX_ERROR);
+    - `BETWEEN ASYMMETRIC`, and a predicate on another without parentheses,
+      `a IN (1) IS NULL` (PARSE_SYNTAX_ERROR). SQLGlot puts parentheses of its
+      own around a negated one, `a NOT IN (1) IS NULL`, and one before `=`,
+      which are read;
     - a CTE that reads a CTE defined after it in the same WITH
       (TABLE_OR_VIEW_NOT_FOUND: Spark binds every CTE, read or not), unless
       an input table has that name, which the CTE then reads;
@@ -718,6 +762,27 @@ def _check_spark_rejects(tree: Any) -> Any:
                 "IN () with no values, which Spark rejects",
                 hint="write at least one value, or drop the predicate",
                 construct="IN",
+            )
+    for node in tree.find_all(sge.Is, sge.In, sge.Between):
+        if isinstance(node, sge.Between) and node.args.get("symmetric") is False:
+            raise SqlUnsupported(
+                "BETWEEN ASYMMETRIC, which Spark rejects",
+                hint="drop ASYMMETRIC: BETWEEN means the same",
+                construct="BETWEEN",
+            )
+        if type(node.this).__name__ in LOOSE:
+            raise SqlUnsupported(
+                f"{node.sql(dialect='spark')}: a predicate on another without parentheses, "
+                "which Spark rejects",
+                hint="write the inner predicate in parentheses",
+                construct="PREDICATE",
+            )
+    for star in tree.find_all(sge.Star):
+        if star.args.get("replace") or star.args.get("rename"):
+            raise SqlUnsupported(
+                "* EXCEPT (…) with a REPLACE or RENAME after it, which Spark rejects",
+                hint="name the columns",
+                construct="* REPLACE",
             )
     for with_ in tree.find_all(sge.With):
         names = [c.alias.lower() for c in with_.expressions]
@@ -819,7 +884,7 @@ def _plain(t: Any) -> bool:
 DOUBLES = frozenset(
     {
         *("Column", "Paren", "Alias", "Literal", "Add", "Sub", "Mul", "Div", "Mod", "Neg"),
-        *("EQ", "NEQ", "NullSafeEQ", "NullSafeNEQ", "LT", "LTE", "GT", "GTE"),
+        *("EQ", "NEQ", "NullSafeEQ", "NullSafeNEQ", "LT", "LTE", "GT", "GTE", "Between"),
         *("Avg", "Sum", "Min", "Max", "Count"),
         *("Group", "Distinct", "Union", "Intersect", "Except"),
         *("Case", "If", "Coalesce", "Is", "Not"),
@@ -828,10 +893,26 @@ DOUBLES = frozenset(
     }
 )
 
+#: The constructs that read a `DATE`, a `TIMESTAMP` or a `TIMESTAMP_NTZ` and
+#: give it back or compare two of one type (spark-temporal-order): a column, the
+#: comparisons, the keys, `min`, `max` and `count`, and the choices. Literals,
+#: casts and arithmetic wait for #3499's slices.
+TEMPORAL = frozenset(
+    {
+        *("Column", "Paren", "Alias", "Is", "Not"),
+        *("EQ", "NEQ", "NullSafeEQ", "NullSafeNEQ", "LT", "LTE", "GT", "GTE", "In", "Between"),
+        *("Min", "Max", "Count"),
+        *("Group", "Distinct", "Union", "Intersect", "Except"),
+        *("Case", "If", "Coalesce"),
+    }
+)
+
 #: The comparisons, whose decimal operands Spark brings to a common type
 #: (spark-decimal-compare-scale), and the set operations, whose columns it brings
 #: to one.
-COMPARISONS = frozenset({"EQ", "NEQ", "NullSafeEQ", "NullSafeNEQ", "LT", "LTE", "GT", "GTE", "In"})
+COMPARISONS = frozenset(
+    {"EQ", "NEQ", "NullSafeEQ", "NullSafeNEQ", "LT", "LTE", "GT", "GTE", "In", "Between"}
+)
 SET_OPERATIONS = frozenset({"Union", "Intersect", "Except"})
 
 #: The constructs that read or give a `DECIMAL`, beside `COMPARISONS` and
@@ -943,7 +1024,8 @@ def _decimal_values(construct: str, operands: Sequence[Any], result: Any) -> boo
 
 def values(construct: str, operands: Sequence[Any], result: Any) -> bool:
     """The signatures the lift reads Spark's SQL at: values of plain types
-    (`_plain`), and doubles in the constructs of `DOUBLES` only. The generated
+    (`_plain`), doubles in the constructs of `DOUBLES` only, and dates and
+    timestamps in those of `TEMPORAL`. The generated
     table's `CAST(DOUBLE AS BIGINT)` and `CAST(BIGINT AS DOUBLE)`, `sum` of a
     `DOUBLE`, and `avg` of a `DOUBLE` or an integer (ruling 304); `sum` of an
     integer, `BIGINT` as Spark types it, with the partial sums that raise in
@@ -978,6 +1060,9 @@ def values(construct: str, operands: Sequence[Any], result: Any) -> bool:
         return all(t.is_float64() or t.is_integer() for t in operands)
     if any(t.is_float64() for t in types):
         return construct in DOUBLES
+    if any(t.is_date() or t.is_timestamp() for t in types):
+        # Spark converts a string beside one, which waits for a fact.
+        return construct in TEMPORAL and not any(t.is_string() for t in types)
     return _plain(result)
 
 
@@ -1220,10 +1305,11 @@ def _wider(source: Any, target: Any) -> bool:
 def orders(t: Any) -> bool:
     """The types whose order a Spark fact states, for `<`, `min`, `max` and
     sort keys: integers, and doubles, NaN the largest and the two zeros equal
-    (spark-nan-order, spark-zero-order). Strings wait for spark-string-order
-    (#2629), booleans for a fact of their own. Decimals of one type by their
-    value (spark-decimal-compare-scale)."""
-    return t.is_integer() or t.is_float64() or t.is_decimal()
+    (spark-nan-order, spark-zero-order). Decimals of one type by their value
+    (spark-decimal-compare-scale). Dates by the day and timestamps by the
+    microsecond, one with a time zone by its instant (spark-temporal-order).
+    Strings wait for spark-string-order (#2629), booleans for a fact of their own."""
+    return t.is_integer() or t.is_float64() or t.is_decimal() or t.is_date() or t.is_timestamp()
 
 
 @functools.cache
@@ -1262,7 +1348,12 @@ def spark_sql() -> Surface:
             _check_subqueries,
             _check_spark_rejects,
         ),
-        checks=(_check_unary_plus, _check_two_argument_log, _check_literal_ranges),
+        checks=(
+            _check_unary_plus,
+            _check_select_list,
+            _check_two_argument_log,
+            _check_literal_ranges,
+        ),
         # One value per query, fixed by the optimizer (spark-current-timestamp-per-query):
         # a `TIMESTAMP_LTZ` and a `DATE`.
         context={"now": dt.Timestamp(timezone="UTC"), "today": dt.date},

@@ -1,0 +1,20 @@
+{
+  "id": "F514",
+  "date": "2026-12-22",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "#5003: work that belongs to no engine (grouping a source's change log, reading a table format's files, a connection's Ibis backend) is done by the store of the engine the call runs on, where the call runs on one and that store has the operation; otherwise by the default engine's; otherwise it refuses with the default engine's refusal, which names the installed engines and `SVERIFY_ENGINE`. A refresh, a pipeline, a view, a sink and a `Connection` carry an engine; `Scan.to_arrow` and a bare `snapshot_diff` carry none. A fixed runtime chosen by the base is refused, since it names an engine there, and so is a silent pick among several installed engines.",
+  "issues": [
+    5003,
+    4928
+  ],
+  "prs": [
+    5073
+  ],
+  "amends": [
+    "F403"
+  ],
+  "source": "fable-ruling-514-403-engineless-work-follows-the-call.md",
+  "note": "Amends F403's Amendment E-2, whose first condition had `default_runtime()` follow 405 D1, and F-C, where a `Connection` asked the default engine's runtime for its Ibis backend. The maintainer's default-engine ruling of 2026-12-22 replaced 405 D1 with a rule that refuses where several local engines are installed and none is named, so engine-less work refused under a call that named its engine. E-2's reason stands: a shared change log does not depend on which reader's store grouped it, because the operations give equal Arrow tables on every store and return Arrow. R6 asks the PR to name the test that holds each store's operations equal to DuckDB's; `test_runtime_conformance.py` covers grouping and matching, `read` rests on Polars and Spark taking DuckDB's (403 C-3), and a plugin's store waits for #5006. Read: 403's Amendments E and F, the call sites of `default_runtime` on main, and the store and Iceberg changes of #5073; nothing was run."
+}

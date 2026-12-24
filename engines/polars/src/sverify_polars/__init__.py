@@ -280,7 +280,7 @@ PLUGIN = ProfilePlugin(
     # Only the integer `%` guard (#2058); the date and RANGE guards stay refused.
     guards=(MIN_MOD_GUARD,),
     fired_check=_fired_check,
-    built_for=19,
+    built_for=20,
 )
 
 __all__ = ["PLUGIN", "SETTINGS"]

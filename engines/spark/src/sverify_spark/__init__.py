@@ -365,7 +365,7 @@ PLUGIN = ProfilePlugin(
     # The variance over a frame: Spark's own `VAR_*` and `STDDEV_*` (spark-var-stddev),
     # and `string_agg` in the window's order (spark-string-agg).
     window_functions=frozenset({"variance", "std_dev", "string_agg"}),
-    built_for=19,
+    built_for=20,
 )
 
 __all__ = ["PLUGIN", "SETTINGS"]

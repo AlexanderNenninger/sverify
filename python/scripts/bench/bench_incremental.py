@@ -70,7 +70,7 @@ def rows(table: pa.Table) -> list[tuple]:
 
 def case(view: str, engine: str, n: int, out: mp.Queue) -> None:
     orders = orders_table(n)
-    con = sv.connect()
+    con = sv.connect("duckdb")
     put_table(con, "orders", orders)
     put_table(con, "customers", customers_table())
     pipe = Pipeline(con, engine)  # type: ignore[arg-type]

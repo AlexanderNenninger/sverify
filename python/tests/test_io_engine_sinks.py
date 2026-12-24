@@ -182,10 +182,13 @@ def test_a_delta_sink_commits_no_row_that_breaks_its_constraints(tmp_path, monke
 
     sink = tmp_path / "paid"
     node = paid(DeltaSource(str(src), name="payments")).write(DeltaSink(str(sink)))
+    # Neither engine's rows reach the table: on Polars, whose store writes no
+    # files, the default engine's writer checks them first (ruling 514, R1),
+    # and not only delta-rs after its write.
+    monkeypatch.setenv("SVERIFY_ENGINE", "duckdb")
     with monkeypatch.context() as m, warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        if engine == "duckdb":
-            no_arrow_writes(m)
+        no_arrow_writes(m)
         with pytest.raises(sverify.errors.PostconditionError, match="1 row.s. break amount >= 0"):
             node.refresh(engine=engine)
     assert DeltaTable(str(sink)).to_pyarrow_table().num_rows == 0

@@ -205,6 +205,12 @@ template, and the regeneration tries that template first.
 as DuckDB SQL. The DuckDB printer asks it first (`Dialect.lowered`), so the
 guards in DuckDB's SQL are the proved ones.
 
+`round(x, d)`, a decimal cast by its scale and `substring` by its length have an entry for each
+value of the parameter. The table states them as cases, each for a range of values, whose template
+may have holes: the parameter plus a constant, or a constant minus the parameter
+([`Families.lean`](../engines/Sverify/Engines/Families.lean)). `sverify.sql.lowering.entry` picks
+the case and fills the holes, and Lean proves that the result is the entry the lowering uses.
+
 `engines/Sverify/Engines/Lowering.lean` proves once that lowering with any
 such table is correct. Under the engine's profile, the lowered expression
 has the portable profile's outcome, the same value or an error
@@ -308,6 +314,24 @@ faithfully, `isNum` as `IS NOT NULL` included. The lift's spec, the parser's
 reading of a lift entry and the writer's interpreter of the lowering
 (`sverify.sql.lowering`) are trusted too, as the sections above say;
 [the trusted base](trusted-base.md) lists every trusted part.
+
+### An engine's manifest
+
+`substrait-check --manifest ENGINE` prints everything the checker holds for a built-in engine as one
+line of JSON: its choice table and rows with their evidence, its shims, what reruns give, how each
+function is lowered, and the theorems its soundness rests on. `substrait-check --check-manifest FILE`
+reads such a file back, and says why where it refuses one. `Manifest`
+([`Manifest.lean`](../engines/Sverify/Engines/Manifest.lean)) is the format: each section is a Lean
+structure, with one key per field.
+
+The header names the engine and its versions, the schema, the build, and the sverify whose sources the
+claims were proved against (`substrait-check --model` prints the checker's own). Its seal is the
+SHA-256 of the contents. It finds a file that was edited, cut short or merged by hand, and it is no
+signature: whoever writes the file can compute it.
+
+Sverify doesn't load manifests yet, and the format is not final, so the schema is 0. An engine from
+outside will bring its manifest instead of a checker of its own
+([#4928](https://github.com/AlexanderNenninger/sverify/issues/4928)).
 
 ## Polars and Spark as profiles
 

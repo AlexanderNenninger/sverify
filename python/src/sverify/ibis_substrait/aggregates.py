@@ -108,14 +108,15 @@ def collect(x: Exprs, op: Any) -> Json:
     """`ARRAY_AGG(x ORDER BY …) FILTER (WHERE x IS NOT NULL [AND where])`: the
     non-NULL values, in `order_by`'s order, as Ibis on DuckDB collects them.
     Without `order_by` the order of the elements is the engine's choice."""
-    if op.include_null:
-        raise Unsupported(
-            "collect(include_null=True) is not supported; use collect(), which skips nulls",
-            construct="function collect",
-        )
     if op.distinct:
         raise ProducerUnsupported(
             "collect(distinct=True) is not supported", construct="function collect"
+        )
+    if op.include_null:
+        raise ProducerUnsupported(
+            "collect(include_null=True) over a window is not supported",
+            "collect in group_by(...).aggregate(...) and join the result back on the key",
+            construct="function collect",
         )
     arg = x(op.arg)
     sorts = []
@@ -191,10 +192,6 @@ def first_last(x: Exprs, op: Any) -> Json:
     reported as the engine's choice unless the group is a key. `arbitrary()`
     is that choice, a non-NULL value of the group (#1920)."""
     name = "last" if isinstance(op, ops.Last) else "first"
-    if not isinstance(op, ops.Arbitrary) and op.include_null:
-        raise ProducerUnsupported(
-            f"{name}(include_null=True) is not supported", construct=f"function {name}"
-        )
     sorts = []
     for k in () if isinstance(op, ops.Arbitrary) else op.order_by:
         key = _sort_key(x, k)
@@ -278,6 +275,32 @@ def _refuse_approximate(op: Any) -> None:
             "use median() or quantile() for the exact value",
             construct=op_construct(op),
         )
+
+
+def keep_nulls(metric: Any) -> Any:
+    """`metric` with each `first`, `last` and `collect` of `include_null=True`
+    over `[x]`, which is never NULL (#505, #2156): `first([x])[0]` and
+    `flatten(collect([x]))`, as the SQL lift writes DuckDB's `first(x)` and
+    `list(x)`, which keep NULLs."""
+    swap: dict[Any, Any] = {}
+    for m in metric.find((ops.First, ops.Last, ops.ArrayCollect), filter=ops.Value):
+        if not m.include_null or getattr(m, "distinct", False):
+            continue  # `collect` refuses `distinct=True`
+        name = {ops.First: "first", ops.Last: "last"}.get(type(m), "collect")
+        if m.arg.dtype.is_decimal():
+            # The model holds a decimal unscaled; inside a list nothing rescales it.
+            raise ProducerUnsupported(
+                f"{name}(include_null=True) of a decimal is not supported",
+                "cast the column to float64, or leave out the NULLs",
+                construct=f"function {name}",
+            )
+        boxed = m.copy(arg=ops.Array((m.arg,)), include_null=False)
+        swap[m] = (
+            ops.ArrayFlatten(boxed)
+            if isinstance(m, ops.ArrayCollect)
+            else ops.ArrayIndex(boxed, ops.Literal(0, dt.int64))
+        )
+    return metric.replace(swap, filter=ops.Value) if swap else metric
 
 
 def split_multi_quantiles(metric: Any) -> Any:

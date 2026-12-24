@@ -17,7 +17,7 @@ except PackageNotFoundError:  # a source tree without an install
 #: bumped with it whenever a mode's output changes shape, sverify starts reading
 #: a new key or row of it, the plans the checker writes change (#3843), or a
 #: proof is corrected so that a verdict changes (#4990).
-PROTOCOL = 11
+PROTOCOL = 13
 
 #: The plugin interface revision: what `ProfilePlugin` takes and what an engine
 #: package imports from sverify. A plugin states the revision it is built for
@@ -26,18 +26,22 @@ PROTOCOL = 11
 #: could see (ruling 416). A new member is additive only if a plugin without
 #: it behaves as before, nothing is claimed for it, and its default is the
 #: conservative reading. A member whose absence would weaken a check, or a
-#: change to what an existing member means, bumps it.
+#: change to what an existing member means, bumps it. The changes between two
+#: releases share one bump.
 #: 19: `Runtime.run_version`, without which a run on an engine whose version
 #: only a connection tells skipped D70's check (#4992), and
 #: `ProfilePlugin.built_for` (#5001). `Runtime.refuse_plan` is additive: a
 #: runtime without it is refused nothing at the route, as before (#4359).
-PLUGIN_API = 19
+#: 20: `ProfilePlugin.default` is gone; `SVERIFY_ENGINE` names the default
+#: engine (#5003).
+PLUGIN_API = 20
 
 #: The oldest revision a plugin may be built for. It goes up only where
 #: something a plugin relied on is removed or changes meaning, which a 1.x
 #: release does one minor release after deprecating it (F423), with a note in
-#: `docs/upgrading.md`. 19 is the first revision with `built_for`.
-PLUGIN_API_OLDEST = 19
+#: `docs/upgrading.md`. 19 was the first revision with `built_for`,
+#: and 20 drops `ProfilePlugin.default` (#5003).
+PLUGIN_API_OLDEST = 20
 
 #: The column of a weighted table that holds each row's copies (int64),
 #: negative for a change that deletes them (`sverify._weighted`): part of the

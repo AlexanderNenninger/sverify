@@ -4,7 +4,7 @@ Internal: not part of sverify's public API (`docs/stability.md`); it may
 change in any release.
 
 `connect()` gives a `Connection`: named Arrow tables, the engine that runs
-plans over them (DuckDB by default), and Ibis tables bound to them
+plans over them, and Ibis tables bound to them
 (`con.table(name)`). `plan_json` compiles Ibis expressions with the vendored
 producer (`sverify.ibis_substrait`, typed and engine-neutral) and SQL strings
 (DuckDB's SQL) with sverify's lift (`sverify.sql_lift`). `run_plan` runs a plan in Lean's
@@ -94,8 +94,9 @@ class _NoBackend:
 
 
 class _Refusal:
-    """What a member of `_NoBackend` is without DuckDB: calling it, or reading
-    a member of it (`compiler.to_sqlglot`), raises the refusal."""
+    """What a member of `_NoBackend` is where neither the connection's engine
+    nor the default one gives an Ibis backend: calling it, or reading a member
+    of it (`compiler.to_sqlglot`), raises the refusal."""
 
     def __init__(self, engine: Engine):
         self._engine = engine
@@ -104,7 +105,8 @@ class _Refusal:
         raise NotImplementedError(
             f"an Ibis expression on a {self._engine} connection is not executed through Ibis "
             f"without DuckDB: run the plan with `Report.run(con, {self._engine!r})`, or "
-            f"install sverify[duckdb]"
+            f"install sverify[duckdb], and set SVERIFY_ENGINE=duckdb where several engines "
+            f"are installed"
         )
 
     def __getattr__(self, attr: str) -> Any:
@@ -123,7 +125,10 @@ class _Arrow(MutableMapping[str, pa.Table]):
     def __getitem__(self, name: str) -> pa.Table:
         table = self._con._tables[name]
         if isinstance(table, Native):
-            self._con.put(name, table.to_arrow())
+            from sverify._store import running_on
+
+            with running_on(self._con.engine):  # its files are read by the connection's engine
+                self._con.put(name, table.to_arrow())
             table = self._con._tables[name]
         assert isinstance(table, pa.Table)
         return table
@@ -164,8 +169,8 @@ class Connection:
       another.
 
     Args:
-        engine: `"duckdb"` or `"polars"`. Default: the installed default engine
-            (`ProfilePlugin.default`: DuckDB).
+        engine: `"duckdb"` or `"polars"`. Default: the engine
+            `SVERIFY_ENGINE` names, or else the only one installed.
 
     Attributes:
         engine: The engine that runs plans unless a call names another.
@@ -191,13 +196,13 @@ class Connection:
         self._arrow: MutableMapping[str, pa.Table] = _Arrow(self)
         # The tables in Ibis (`Runtime.ibis`), asked for on first need.
         self._ibis_tables: Any = _UNASKED
-        # The backend a bound table reads through: the Ibis backend on the
-        # default engine's connection, a stub that runs nothing on the others.
-        self._source: Any = (
-            self._ibis
-            if plugin.default and self._in_ibis() is not None
-            else _NoBackend(self, self.engine)
-        )
+        # The backend a bound table reads through: the engine's own Ibis
+        # backend where its runtime gives one (DuckDB's), and a stub that runs
+        # nothing where the tables are in another engine's (Polars's are in
+        # DuckDB's). Which engine is the default changes nothing (#5003).
+        tables = self._in_ibis()
+        own = tables is not None and tables.name == self.engine
+        self._source: Any = self._ibis if own else _NoBackend(self, self.engine)
         # A bound table keeps its backend alive, and the backend its connection.
         self._source._sverify_connection = self
         # Held while a run binds its context row (`Report.run`, D80): the row
@@ -223,15 +228,13 @@ class Connection:
         return ops.DatabaseTable(name, schema=schema, source=self._source).to_expr()
 
     def _in_ibis(self) -> Any:
-        """The connection's tables in Ibis (`Runtime.ibis`): the default
-        engine's runtime's, asked once; None where there is none."""
+        """The connection's tables in Ibis (`Runtime.ibis`): its own engine's
+        runtime's, else the default engine's, asked once; None where there is
+        none."""
         if self._ibis_tables is _UNASKED:
-            from sverify._store import default_runtime
+            from sverify._store import _shared, optional
 
-            try:
-                tables = default_runtime().ibis()
-            except ValueError:  # no engine that runs plans is the default
-                tables = None
+            tables = optional(lambda store: store.ibis(), _shared(self.engine))
             if tables is not None:
                 for name, table in self._tables.items():
                     tables.put(name, table, _calendar_columns(name, table, rows_checked=True))
@@ -241,9 +244,9 @@ class Connection:
     @property
     def _ibis(self) -> Any:
         """The Ibis backend, made on first need with the tables the
-        connection holds. The default engine's connection asks for it at
-        once; the others only when something executes SQL over their
-        tables through Ibis."""
+        connection holds. A connection on the engine the backend is of
+        (DuckDB) asks for it at once; the others only when something
+        executes SQL over their tables through Ibis."""
         tables = self._in_ibis()
         if tables is None:
             return _Refusal(self.engine)()  # raises
@@ -345,8 +348,8 @@ def connect(engine: Engine | None = None) -> Connection:
 
     Args:
         engine: `"duckdb"` or `"polars"` (see
-            `sverify.engines.ENGINES`). Default: the installed default
-            engine (`ProfilePlugin.default`: DuckDB).
+            `sverify.engines.ENGINES`). Default: the engine
+            `SVERIFY_ENGINE` names, or else the only one installed.
 
     Returns:
         A connection with no tables. Add them with

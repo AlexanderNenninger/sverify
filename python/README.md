@@ -44,7 +44,7 @@ def big_orders(orders):
 
 
 big = orders.pipe(big_orders)  # proved here, before any data runs
-big.refresh()  # computed, on DuckDB by default
+big.refresh()  # computed on DuckDB
 orders.apply(Changes(inserts=[(3, "cy", 50)], deletes=[(1, "ada", 30)]))
 big.refresh(engine="polars", route="auto")  # updated from the changes alone, on Polars
 assert big.to_arrow().to_pylist() == [{"id": 3, "doubled": 100}]
@@ -65,7 +65,7 @@ Sverify refuses a postcondition that does not follow before anything runs. The r
 
 ```bash
 # skip: installs software on the reader's machine
-pip install 'sverify[duckdb]'      # or: uv add 'sverify[duckdb]'; verifies and runs plans on DuckDB, the default engine
+pip install 'sverify[duckdb]'      # or: uv add 'sverify[duckdb]'; verifies and runs plans on DuckDB
 pip install sverify                # verifies only, runs nothing
 pip install 'sverify[all]'         # with every engine in the 1.x promise and both table formats
 ```

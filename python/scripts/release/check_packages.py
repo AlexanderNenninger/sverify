@@ -205,14 +205,9 @@ def _testing(tmp: str) -> None:
         return t
 
     node = StaticSource(pa.table({"a": [1]}), name="t").pipe(kept)
-    # `cases` checks the preconditions on an engine, which the extra leaves to
-    # the user (`sverify[testing,duckdb]`); alone, it names the engine's extra.
-    try:
-        cases(node, max_rows=3).example()
-    except ValueError as e:
-        assert "sverify[duckdb]" in str(e), e
-    else:
-        raise AssertionError("cases() drew an example with no engine installed")
+    # Lean evaluates the preconditions, so `cases` needs no engine.
+    drawn = cases(node, max_rows=3).example()["t"]
+    assert all(a > 0 for a in drawn["a"].to_pylist()), drawn
 
 
 def _odcs(tmp: str) -> None:

@@ -194,7 +194,7 @@ def catalogue_sizes() -> Iterator[Size]:
 
     schemas = cat.load_schemas()
     status = json.loads((cat.ROOT / "status.json").read_text())
-    con = connect()
+    con = connect("duckdb")
     loaded: set[str] = set()
     for q in cat.load_queries():
         if status.get(q.id, {}).get("checker") != "verified":

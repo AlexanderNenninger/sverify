@@ -11,6 +11,7 @@ from pyiceberg.catalog.sql import SqlCatalog
 from pyiceberg.table.snapshots import Operation
 
 import sverify as sv
+from _default_engine import as_a_user
 from _pipelines import batch, discharged, recomputed, rows
 from sverify import routes
 from sverify.conditions import ON_DATA
@@ -257,6 +258,21 @@ def test_double_statistics_use_the_nan_count(catalog):
     assert [f.condition for f in stats_facts([no_nan, some_nan], price, "s")] == [
         '"price" IS NULL OR ("price" >= -1.0)'
     ]
+
+
+def test_changes_without_an_engine_are_refused_not_read_in_full(catalog, monkeypatch):
+    """`changes()` called by hand, with two engines and no default, refuses
+    (ruling 514, R5): it no longer reports the snapshots unreadable and reads
+    the whole table (#5003)."""
+    pytest.importorskip("sverify_polars")
+    src = make_orders(catalog, [(1, "ada", 5), (2, "bob", 7)])
+    since = src.latest()
+    src.table().delete("id = 2")
+    as_a_user(monkeypatch)
+    with pytest.raises(ValueError, match="several engines run plans here"):
+        src.changes(since)
+    monkeypatch.setenv("SVERIFY_ENGINE", "polars")
+    assert src.changes(since).mode == "snapshot_diff"
 
 
 # -- Row-level changes: reading only changed files, writing position deletes --

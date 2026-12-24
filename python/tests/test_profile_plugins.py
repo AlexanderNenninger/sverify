@@ -314,18 +314,18 @@ def test_an_engine_package_is_built_for_this_plugin_api(package):
 def test_the_oldest_plugin_api_has_its_upgrading_note():
     """Raising `PLUGIN_API_OLDEST` drops the plugins built for the revisions
     below it, which F423 allows one minor release after their deprecation: the
-    release says so in `docs/upgrading.md` (#5001)."""
-    upgrading = (ROOT / "docs/upgrading.md").read_text()
-    assert f"`PLUGIN_API_OLDEST` is {PLUGIN_API_OLDEST}" in upgrading
+    release says so in `docs/upgrading.md`, or until it is cut in a note in
+    `docs/upgrading.d/` (#5001)."""
+    pages = [ROOT / "docs/upgrading.md", *sorted((ROOT / "docs/upgrading.d").glob("*.md"))]
+    assert any(f"`PLUGIN_API_OLDEST` is {PLUGIN_API_OLDEST}" in p.read_text() for p in pages)
 
 
 #: PLUGIN_API and ProfilePlugin's fields; change both together.
 PINNED = (
-    19,
+    20,
     (
         "engine",
         "title",
-        "default",
         "profile",
         "dialect",
         "sql",

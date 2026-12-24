@@ -129,7 +129,7 @@ def measure(fmt: str, view_kind: str, root: Path, n: int, out: mp.Queue) -> None
         src = DeltaSource(str(root / "orders"))
     else:
         src = IcebergSource(catalog(root), "db.orders")
-    pipe = Pipeline(sv.connect())
+    pipe = Pipeline(sv.connect("duckdb"))
     o = timed("read", lambda: pipe.source("orders", src))
     if view_kind == "filter":
         query = o.filter(o.amount.notnull()).select(o.id, o.customer, double=o.amount * 2)

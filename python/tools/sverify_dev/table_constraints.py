@@ -560,7 +560,7 @@ CASES: dict[str, Case] = {
 def _run(node: Any) -> dict[str, Any]:
     """How a node's first refresh established each precondition, or why it raised."""
     try:
-        report = node.refresh()[node.name]
+        report = node.refresh(engine="duckdb")[node.name]
     except Exception as e:  # noqa: BLE001 - a refusal is part of the record
         return {"raised": _first_line(e)}
     return {"preconditions": {p.condition: p.source for p in report.preconditions}}
@@ -605,7 +605,7 @@ def _sink(node: Any, d: Path) -> dict[str, Any]:
 
     uri = d / "sink"
     try:
-        node.write(DeltaSink(str(uri))).refresh()
+        node.write(DeltaSink(str(uri))).refresh(engine="duckdb")
     except Exception as e:  # noqa: BLE001 - a refusal is part of the record
         return {"raised": _first_line(e, uri)}
     sink = DeltaTable(uri)

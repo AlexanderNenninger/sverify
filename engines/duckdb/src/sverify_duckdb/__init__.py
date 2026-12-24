@@ -498,7 +498,6 @@ class DuckDBRuntime(DuckDBStore):
 PLUGIN = ProfilePlugin(
     "duckdb",
     title="DuckDB",
-    default=True,
     profile=Profile(
         context_fact="duckdb-current-timestamp-per-statement",
         translation="sverify's DuckDB lowering, proved for every plan, and its SQL writer",
@@ -544,7 +543,7 @@ PLUGIN = ProfilePlugin(
     window_functions=frozenset({"variance", "std_dev", "first", "last", "string_agg"}),
     guards=(RANGE_GUARD, MIN_MOD_GUARD),
     fired_check=_fired_check,
-    built_for=19,
+    built_for=20,
 )
 
 __all__ = ["PLUGIN", "SETTINGS"]

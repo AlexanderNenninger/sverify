@@ -86,19 +86,7 @@
       "issue": 326
     },
     {
-      "match": "collect(include_null=True)",
-      "issue": 505
-    },
-    {
       "match": "collect(distinct=True)",
-      "issue": 2156
-    },
-    {
-      "match": "first(include_null=True)",
-      "issue": 2156
-    },
-    {
-      "match": "last(include_null=True)",
       "issue": 2156
     },
     {
