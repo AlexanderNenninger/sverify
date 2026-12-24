@@ -2585,19 +2585,28 @@ class Report:
         declared width (a native cast, exact: the values came from that width,
         ruling 121). A float32 column is the same (#1908): the checker refuses
         arithmetic on float32, so a float32 result holds float32 values, and a
-        double the plan widened from one stays a double."""
+        double the plan widened from one stays a double. A column of only NULLs that
+        the engine gave no type (DuckDB), or an integer's in place of another
+        (Polars), has the declared one (#5403)."""
         want = dict(self.output)
-        fields = []
-        for f in out.schema:
+        fields, columns = [], []
+        for f, column in zip(out.schema, out.columns, strict=True):
             ty = want.get(f.name)
-            if ty is not None and (
-                (ty.is_integer() and pa.types.is_integer(f.type))
-                or (ty.is_floating() and pa.types.is_floating(f.type))
+            integer = pa.types.is_integer(f.type)
+            if ty is None:
+                pass
+            elif column.null_count == len(column) and (integer or pa.types.is_null(f.type)):
+                f = f.with_type(ty.to_pyarrow())
+                column = pa.nulls(len(column), f.type)
+            elif (ty.is_integer() and integer) or (
+                ty.is_floating() and pa.types.is_floating(f.type)
             ):
                 f = f.with_type(ty.to_pyarrow())
+                column = column.cast(f.type)
             fields.append(f)
+            columns.append(column)
         schema = pa.schema(fields, metadata=out.schema.metadata)
-        return out if schema.equals(out.schema) else out.cast(schema)
+        return out if schema.equals(out.schema) else pa.table(columns, schema=schema)
 
     def _check_margins(
         self,
