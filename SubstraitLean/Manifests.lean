@@ -79,13 +79,14 @@ elab "axioms_of% " thm:ident : term => do
 /-- The manifests of `builtinEntries`, printed by the build `b`. -/
 def builtinManifests (b : Manifest.Build) : List Manifest :=
   letI := Boxes.Ambient.none
-  let lowered := Manifest.ofEntry b
+  let lowered (e : EngineEntry) (l : Manifest.LoweringTable) (axioms : List String)
+      (lift : Option Manifest.Lift) := Manifest.ofEntry b e l axioms lift
   match builtinEntries with
   | [duckdb, polars, spark] => [
       lowered duckdb (.of Lowering.duckdb Lowering.duckdbFamilies Lowering.duckdbRenderings duckdbRows.missing)
         (axioms_of% Engine.duckdb_sound) (Lift.manifest ``liftReference_refines_duckdb),
       lowered polars (.of Lowering.polars Lowering.polarsFamilies Lowering.polarsRenderings polarsRows.missing)
-        (axioms_of% Engine.polars_sound),
+        (axioms_of% Engine.polars_sound) none,
       lowered spark (.of Lowering.spark Lowering.sparkFamilies Lowering.sparkRenderings sparkRows.missing)
         (axioms_of% Engine.spark_sound) (SparkLift.manifest ``liftSparkReference_refines_spark)]
   | _ => []
@@ -110,7 +111,7 @@ def builtinLiftTable : Lean.Json := liftTableJson (Manifest.lifts (builtinManife
 #guard (builtinManifests noBuild).all fun m => match m.lift with
   | none => m.header.engine == "polars"
   | some l =>
-    let bare := { m with lift := some { l with own.scalars := l.own.scalars.map ({ · with «proved» := none }) } }
+    let bare := { m with lift := some { l with own.scalars := l.own.scalars.map fun r => { r with «proved» := none } } }
     match Manifest.read bare.print.compress with
     | .ok _ => !l.ownVerdict
     | .error e => l.ownVerdict && e.startsWith "lift.ownVerdict"
