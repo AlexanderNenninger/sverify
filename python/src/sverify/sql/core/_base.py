@@ -6363,7 +6363,7 @@ class _Writer:
         found: dict[int, tuple[str, str, dict[str, str]]] = {}
         for j in range(m, len(items) - (1 if ordered else 0)):
             expr, _, alias = items[j].rpartition(" AS ")
-            calls = {c for c in _window_calls(expr) if expr.count(c) > 1}
+            calls = list(dict.fromkeys(c for c in _window_calls(expr) if expr.count(c) > 1))
             if not calls:
                 continue
             names = {}
