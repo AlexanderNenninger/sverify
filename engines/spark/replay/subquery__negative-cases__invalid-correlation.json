@@ -15,43 +15,43 @@
    "line": 32,
    "query": "4b24704538d8d621",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 59,
    "query": "ba9716914aa0fcf1",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "IN SUBQUERY",
+   "upstream": "SP-12"
   },
   {
    "line": 91,
    "query": "ca88fe5c95190916",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS SUBQUERY",
+   "design": "EXISTS as a value, NULL in Spark beside an empty aggregate"
   },
   {
    "line": 119,
    "query": "8a28efa005e3cb34",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 148,
    "query": "8ad71a486182e666",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 185,
    "query": "78f5878b316c0ad0",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS SUBQUERY",
+   "design": "EXISTS as a value, NULL in Spark beside an empty aggregate"
   }
  ]
 }

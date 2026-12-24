@@ -1,4 +1,5 @@
 import Sverify.DuckDB.LiftCache
+import Sverify.Engines.LiftSection
 import Sverify.DuckDB.Lift.Duckdb.Table
 import Sverify.DuckDB.Lift.Reference.Table
 import Sverify.DuckDB.Lift.Duckdb.Guards
@@ -34,12 +35,17 @@ theorem Lift.duckdb_marked (s : Semantics) (g : DuckAgg) {k : Nat} (hk : DuckAgg
   subst he
   exact ⟨_, rfl⟩
 
-/-- The lift tables' rows of `substrait-check --lift-table`
-(`LiftSurface.Table.rows`), DuckDB's semantics first, then the reference's. -/
-def Lift.rows : List (List Lean.Json × List Lean.Json) :=
-  [Semantics.duckdb, .reference].map fun s =>
-    LiftSurface.Table.rows (Lift.duckdb s) s.name DuckFn.all DuckFn.sql (DuckFn.refused s)
-      DuckAgg.all DuckAgg.sql
+/-- How DuckDB's SQL is read, as its manifest states it: with DuckDB's meaning, and with the
+portable one. `Manifest.ofEntry` fills in `ownVerdict` from the engine's entry.
+`refines` is the theorem that ties the two, which imports this module. -/
+def Lift.manifest (refines : Lean.Name) : Manifest.Lift :=
+  { own := LiftSurface.Table.manifest liftDuckDB DuckFn.all DuckFn.sql (DuckFn.refused .duckdb)
+      (lift_entries% (liftDuckDB.entry) over DuckFn.all)
+      DuckAgg.all DuckAgg.sql (lift_entries% (liftDuckDB.agg) over DuckAgg.all)
+    portable := LiftSurface.Table.manifest liftReference DuckFn.all DuckFn.sql (DuckFn.refused .reference)
+      (lift_entries% (liftReference.entry) over DuckFn.all)
+      DuckAgg.all DuckAgg.sql (lift_entries% (liftReference.agg) over DuckAgg.all)
+    refines := reportedName refines, ownVerdict := false }
 
 /-- A new cache (`engines/duckdb/Sverify/DuckDB/LiftCache.lean`) from the tables this build
 found (`substrait-check --lift-cache`): each function's template, where it

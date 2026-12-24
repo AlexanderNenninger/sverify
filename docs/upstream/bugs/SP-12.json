@@ -1,0 +1,40 @@
+{
+  "id": "SP-12",
+  "project": "spark",
+  "kind": "bug",
+  "version": "4.3.0",
+  "status": "duplicate",
+  "status_note": "Covered by SPARK-60026, SPARK-58442 and SPARK-59862, all open when read on 2026-12-23. Nothing to report.",
+  "title": "x IN (SELECT …) as a value is FALSE where SQL and Spark's own reference give NULL",
+  "summary": [
+    "As a value, such as a column of the output, `x IN (SELECT k FROM u)` is FALSE where it should be NULL: for an `x` that matches no `k` beside a NULL `k`, and for a NULL `x` over any row. `NOT IN` is FALSE there too. An IN over a list gives NULL, and Spark's sql-ref-null-semantics says UNKNOWN.",
+    "As a conjunct of WHERE the rows are SQL's."
+  ],
+  "repro": "`SELECT a, a IN (SELECT k FROM u) AS r FROM t`, with `t.a` holding 1, 2, 3, NULL and `u.k` 1, 1, 2, NULL (pyspark 4.3.0, ANSI on): 3 and NULL give `false`; SQL gives NULL for both.",
+  "handling": "The Spark SQL lift reads `[NOT] IN` of a subquery in WHERE only, under AND and OR, where FALSE in place of NULL changes no row that is kept. It refuses it elsewhere (`_check_subqueries`).",
+  "found_by": "#3499: the probe of subqueries in expressions",
+  "issues": [
+    3499
+  ],
+  "files": [
+    "engines/spark/src/sverify_spark/sql.py",
+    "engines/spark/probes/subquery_expressions.py"
+  ],
+  "facts": [
+    "spark-in-subquery"
+  ],
+  "checked": [
+    {
+      "checked_at": "2026-12-23",
+      "against": {
+        "pyspark": "4.3.0"
+      },
+      "note": "repro run on the pinned release; Spark's master not checked"
+    }
+  ],
+  "upstream": [
+    "https://issues.apache.org/jira/browse/SPARK-60026",
+    "https://issues.apache.org/jira/browse/SPARK-58442",
+    "https://issues.apache.org/jira/browse/SPARK-59862"
+  ]
+}
