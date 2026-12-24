@@ -1370,7 +1370,7 @@ def spark_sql() -> Surface:
         types=SparkType,
         catalog="spark_catalog",
         db="default",
-        generated={"spark": "spark", "portable": "spark-reference"},
+        generated={"spark": "spark", "portable": "spark-portable"},
         rules=RULES,
         syntax=SYNTAX,
         values=values,

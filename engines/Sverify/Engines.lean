@@ -14,6 +14,7 @@ import Sverify.Engines.LiftHint
 import Sverify.Engines.LiftLemmas
 import Sverify.Engines.LiftProof
 import Sverify.Engines.LiftSearch
+import Sverify.Engines.LiftSection
 import Sverify.Engines.NoDouble
 import Sverify.Engines.NonzeroDivisor
 import Sverify.Engines.OpenSums

@@ -1,2 +1,0 @@
-- Two `Report.run` calls on one connection, each binding its own parameters, take turns: before, the second run's binding could replace the first's while the first ran, or drop it ([#4502](https://github.com/AlexanderNenninger/sverify/issues/4502)).
-- `Connection.put` refuses a table out of the calendar without losing the table already under its name ([#4502](https://github.com/AlexanderNenninger/sverify/issues/4502)).

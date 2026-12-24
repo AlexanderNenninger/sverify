@@ -16,7 +16,7 @@ Every session posts as the same GitHub account, and GitHub won't let an account 
 | `reviewed` | a reviewer | Ready. mergeq admits the PR once the gate below passes, and swaps the label for `queued`. |
 | `queued` | mergeq | In the queue, the running batch or a bisection. |
 | `mergeq-dropped` | mergeq, with a comment | A bisection found it failing on the base, or its push was refused. Out of the queue until it's fixed and labelled `reviewed` again. |
-| `queue-first` | the coordinator | Ahead of every other queued PR. |
+| `queue-first` | the coordinator | Ahead of every other queued PR. mergeq doesn't hold its own CI run back for a running batch (homelab#256); a PR whose run is already held when the label is added is rerun at mergeq's next tick. |
 | `queue-alone` | the coordinator | For a PR that changes a verdict, a refusal or an expectation. It may share a batch with PRs whose changed files don't overlap its own (homelab#240); if that batch fails, it is tested on its own. |
 | `do-not-merge` | anyone | Held: never admitted, and a queued PR that gets it leaves the next batch. Use it to hold a PR. |
 | `do-not-batch` | anyone | Tested and merged in a batch of its own, never beside another PR. Use it for a PR that must stay alone, such as one that re-records a shared table. |
