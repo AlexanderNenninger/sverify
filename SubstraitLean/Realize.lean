@@ -716,6 +716,31 @@ def Seen.planBound : Seen :=
 doubles and exact zeros. -/
 def Seen.readsMembers (s : Seen) : Bool := s.floats == .exact && s.q.zeros == .exact
 
+/-- The problem of a plan that picks a member of a class of doubles (`exact` false), under lenses
+that read the members. -/
+def classPicks (exact : Bool) (required : Seen) : List Json :=
+  if !exact && required.readsMembers then [Json.mkObj [("code", toJson "class_picks")]] else []
+
+/-- The problem of a dependency where the engine gives one value only up to `v`, coarser than
+`required` on some component but the doubles. -/
+def rerunMissed (required : Seen) (d : Dep) (v : Obs) : Option Json :=
+  let rest := { v with floats := .exact }
+  let missed := rest.coarserThan required.q
+  if missed.isEmpty then none else some (Json.mkObj ([("code", toJson "rerun_missed"),
+    ("components", toJson missed), ("observed", rest.sparseJson)] ++ where_ d))
+
+/-- **Where the engine leaves open which member of a class of doubles it returns**, under lenses
+that read the members: a class pick, and a dependency whose zeros the engine's rerun statement
+gives only up to their class. No route carries such a plan as exact (ruling 517, J3): the
+statement is a fact of the engine, whichever profile the verdict is under. The rerun check words
+the same two problems (`classPicks`, `rerunMissed`), beside those about two runs. -/
+def openMembers (exact : Bool) (required : Seen)
+    (rows : List (Dep × Option (RerunStmt × Evidence))) : List Json :=
+  if !required.readsMembers then [] else
+    classPicks exact required ++ rows.filterMap fun
+      | (d, some (.upTo v, _)) => if v.zeros == .exact then none else rerunMissed required d v
+      | _ => none
+
 /-- The rerun check's problems, as data, and whether its answer is proved. `det` is the
 report's `class_determined`, `exact` its `deterministic`, `rowsExact` whether every row
 decision reads the reference's value on the engine (`Epsilon.rowsExact`); `rows` pairs each
@@ -724,8 +749,7 @@ def rerunCheck (det exact rowsExact : Bool) (required : Seen) (eps : List (Strin
     (rows : List (Dep × Option (RerunStmt × Evidence))) : List Json × Bool := Id.run do
   let mut problems : List Json :=
     if !det then [Json.mkObj [("code", toJson "not_determined")]]
-    else if !exact && required.readsMembers then [Json.mkObj [("code", toJson "class_picks")]]
-    else []
+    else classPicks exact required
   let varies := rows.any fun (_, s?) => match s? with
     | some (.upTo v, _) => v.floats != .exact
     | _ => false
@@ -746,12 +770,7 @@ def rerunCheck (det exact rowsExact : Bool) (required : Seen) (eps : List (Strin
     let (pb, unproved) :=
       if v.floats != .exact then planBound required.floats runs [] else ([], false)
     if unproved || ev.theorem?.isNone then proved := false
-    let rest := { v with floats := .exact }
-    let missed := rest.coarserThan required.q
-    if !missed.isEmpty then
-      problems := problems ++ [Json.mkObj ([("code", toJson "rerun_missed"),
-        ("components", toJson missed), ("observed", rest.sparseJson)] ++ where_ d)]
-    problems := problems ++ pb.map fun p => (PProb.json p).mergeObj (Json.mkObj (where_ d))
+    problems := problems ++ (rerunMissed required d v).toList ++ pb.map fun p => (PProb.json p).mergeObj (Json.mkObj (where_ d))
   return (problems, proved)
 
 /-- `rerunCheck` as the request's `"rerun"` per engine. An engine without a profile here
@@ -838,6 +857,17 @@ private def sums (s : Seen) : List String × Bool :=
   [(sumDep, sumRow (some {}) (.tested [] none))]) == ([], false)
 #guard codes (rerunCheck true true true equivalent eps [(sumDep, sumRow (some {}) .none)]) ==
   ([], false)
+-- A route is refused for an open member and for nothing else the rerun check finds: not for a
+-- summation order, a row order or an option without a statement, and under no lens that reads
+-- one zero.
+#guard (openMembers true equivalent
+    [(sumDep, sumRow (some { zeros := .canon })), (sumDep, planVaries), (sumDep, none),
+      (sumDep, sumRow (some { rows := .multiset }))]).map
+  (fun j => (j.getObjValAs? String "code").toOption) == [some "rerun_missed"]
+#guard (openMembers false equivalent [(sumDep, sumRow (some {}))]).length == 1
+#guard (openMembers false Seen.planBound [(sumDep, sumRow (some { zeros := .canon }))]).isEmpty &&
+  (openMembers false { equivalent with q := { equivalent.q with zeros := .canon } }
+    [(sumDep, sumRow (some { zeros := .canon }))]).isEmpty
 -- Rows ranked by a double sum: no output column has a bound, and two runs may rank otherwise,
 -- under every lens; doubles that are one on every run decide the same rows.
 #guard codes (rerunCheck true true false equivalent [] [(sumDep, planVaries)]) ==
@@ -966,7 +996,13 @@ def enginesJson (es : List EngineProfile) (P : Epsilon.Parsed) (rowsExact : Json
         let added : List Json := if st.floats == .plan then [] else
           let (_, base) := realizeJson E rows v { st with floats := .plan } cols []
           asked.filter (!base.contains ·)
+        -- The report's places that leave a member open, beside ties of rows, which every
+        -- route carries: a place tied down is dropped only where all are.
+        let picks := rep.tiePlaces.any fun (_, _, kind, _) => kind == "class" || kind == "zero"
+        let members := openMembers (!picks) st
+          (ds.map fun d => (d, E.rerunAt? d.group d.option))
         v.setObjVal! "realized" realized |>.setObjVal! "floats_added" (Json.arr added.toArray)
+          |>.setObjVal! "open_members" (Json.arr members.toArray)
       | none => v
     (E.name, v)
   let named : List String :=

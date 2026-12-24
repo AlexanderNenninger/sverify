@@ -2403,6 +2403,7 @@ knows more, the columns' types and what the preconditions rule out, and its
 * `zero_sign` in `agg.order` at a `MIN`, `MAX` or `QUANTILE_DISC` whose result
   reaches the output only up to its class, through a tie-down above it
   (`liveReads`'s class-only columns, ruling 301);
+* `zero_sign` in `fp.arith` at the outermost `+` or `-` of such a column (ruling 517);
 * a value-side or open option of an expression whose result reaches neither
   the output nor the rows kept (`liveReads`): a projected column nothing reads.
   An error-side option counts wherever it is met, since an engine may still
@@ -2565,9 +2566,21 @@ def usedLiveCls {α : Type} (live cls : List Nat) (base : Nat) (xs : List α) : 
   ((ys.filter fun (_, i) => live.contains (base + i)).map (·.1),
     (ys.filter fun (_, i) => !live.contains (base + i) && cls.contains (base + i)).map (·.1))
 
-/-- `MIN`, `MAX` and `QUANTILE_DISC`'s `zero_sign` (`agg.order`): which zero a pick
-returns, which a consumer that reads only the class does not see. -/
-def pickZeroSign (r : Read) : Bool := r.1 == "agg.order" && r.2.1 == "zero_sign"
+/-- Does the read `r` of the function `c` choose only which member of its class `c`'s result is
+(`-0.0` or `0.0`), so that a consumer that reads only the class does not see it? `zero_sign` at a
+class pick (`MIN`, `MAX`, `QUANTILE_DISC`, ruling 301) and at an addition or subtraction of
+doubles (ruling 517, K1: Polars keeps `-0.0` in `x + 0.0`). -/
+def memberRead (c : Functions.Ctor) (r : Read) : Bool := r.2.1 == "zero_sign" && match c with
+  | .agg f => f.classPick && r.1 == "agg.order"
+  | .bin .fadd | .bin .fsub => r.1 == "fp.arith"
+  | _ => false
+
+/-- The reads of an expression whose value is consumed only up to its class: its outermost
+function's without the choice of a member (`memberRead`), its operands' in full, since
+`1 / (x + 0.0)` tells the two zeros apart. -/
+def classReads : Expr → List Read
+  | .bin f a b => (ctorReads (.bin f)).filter (!memberRead (.bin f) ·) ++ a.reads ++ b.reads
+  | e => e.reads
 
 /-- The options whose behaviour can reach the plan's output columns or decide
 which rows it keeps: those of the expressions computing live columns, filters,
@@ -2576,8 +2589,8 @@ projected column nothing reads. `live` are the columns whose values reach the
 output; `cls` those that reach it only up to their class, through a tie-down
 (`classOnly`) or a class-congruent expression above it, or a condition that reads
 its input up to the class (`Expr.canonSafe`). A class pick (`MIN`, `MAX`,
-`QUANTILE_DISC`) whose result is only in `cls` does not read `agg.order`'s
-`zero_sign` (ruling 301). -/
+`QUANTILE_DISC`) or an outermost `+` or `-` of doubles whose result is only in `cls` does
+not read its `zero_sign` (`memberRead`; rulings 301 and 517). -/
 def liveReads (cat : Catalog) (A : String → List AVal) (F : String → List Fact)
     (T : WindowKeys) : Rel → List Nat → List Nat → List Read
   | .read _, _, _ | .values _ _, _, _ => []
@@ -2591,7 +2604,7 @@ def liveReads (cat : Catalog) (A : String → List AVal) (F : String → List Fa
     let (usedL, usedC) := usedLiveCls live cls n es
     let toCls (e : Expr) : Bool := !(e matches .field _) && classOnly env.get e
     let toClsC (e : Expr) : Bool := e.classCongr || classOnly env.get e
-    (usedL ++ usedC).flatMap Expr.reads ++
+    usedL.flatMap Expr.reads ++ usedC.flatMap classReads ++
       liveReads cat A F T r
         (live.filter (· < n) ++ (usedL.filter (!toCls ·)).flatMap colRefs ++
           (usedC.filter (!toClsC ·)).flatMap colRefs)
@@ -2625,11 +2638,40 @@ def liveReads (cat : Catalog) (A : String → List AVal) (F : String → List Fa
       (m.filter.map colRefs).getD [] ++ m.sort.map (·.col)
     gs.flatMap Expr.reads ++ (if gs.isEmpty then [] else keyReads) ++
       (usedL ++ others).flatMap Measure.reads ++
-      picks.flatMap (fun m => (Measure.reads m).filter (!pickZeroSign ·)) ++
+      picks.flatMap (fun m => (Measure.reads m).filter (!memberRead (.agg m.fn) ·)) ++
       liveReads cat A F T r
         (gs.flatMap colRefs ++ (usedL ++ others).flatMap (fun m => colRefs m.arg ++ rowRefs m) ++
-          picks.flatMap rowRefs)
-        (picks.flatMap fun m => colRefs m.arg)
+          picks.flatMap rowRefs ++ (picks.filter (!·.arg.classCongr)).flatMap (colRefs ·.arg))
+        ((picks.filter (·.arg.classCongr)).flatMap (colRefs ·.arg))
+
+section liveReadsExamples
+/-- `x + 0.0` over a table of one column `x`, as column 1. -/
+private def added (e : Expr := .bin .fadd (.field 0) (.lit (.float 0))) : Rel :=
+  .project (.read "t") [e]
+/-- Does the plan read the sign of an addition's zero, where the columns `live` are its output? -/
+private def seesSign (r : Rel) (live : List Nat) : Bool :=
+  letI := Boxes.Ambient.none
+  (liveReads (fun _ => ⟨1, []⟩) (fun _ => []) (fun _ => []) WindowKeys.none r live []).any
+    fun p => p.1 == "fp.arith" && p.2.1 == "zero_sign"
+
+-- A tie-down above the addition closes it; the addition alone, or beside its tie-down, is open.
+#guard seesSign added [1] && !seesSign (.project added [.tieDown 1]) [2] &&
+  seesSign (.project added [.tieDown 1]) [1, 2]
+-- What stands above the addition may tell the zeros apart: `1 / (x + 0.0)`, within the column
+-- or between the column and its tie-down.
+#guard seesSign (.project (added (.bin .fdiv (.lit (.float FloatCode.one))
+    (.bin .fadd (.field 0) (.lit (.float 0))))) [.tieDown 1]) [2] &&
+  seesSign (.project (.project added
+    [.bin .fdiv (.lit (.float FloatCode.one)) (.field 1)]) [.tieDown 2]) [3]
+-- A comparison with a literal reads the class; another condition may not.
+#guard !seesSign (.filter added (.bin .lt (.field 1) (.lit (.float FloatCode.one)))) [0] &&
+  seesSign (.filter added (.bin .lt (.bin .fatan2 (.field 1) (.field 0)) (.lit (.float 0)))) [0]
+-- `MIN` of the column itself passes the class on, `MIN` of a function of it does not.
+#guard
+  let least (e : Expr) : Rel :=
+    .project (.aggregate added [] [{ fn := .min, arg := e }]) [.tieDown 0]
+  !seesSign (least (.field 1)) [1] && seesSign (least (.bin .fdiv (.field 0) (.field 1))) [1]
+end liveReadsExamples
 
 /-- The reads `"depends"` reports for a `--contract` request: those that can
 reach the output, or raise; none without a transformation. -/
