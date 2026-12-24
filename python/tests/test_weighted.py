@@ -111,6 +111,20 @@ def test_snapshot_diff_is_the_bag_difference():
     assert pairs(snapshot_diff(old, new)) == [((1,), -1), ((3,), 2), ((2,), -1)]
 
 
+@pytest.mark.parametrize("more", [[], [3.0, 3.0, 1.0], [math.nan, None, -0.0]])
+@pytest.mark.parametrize("held", [[], [1.0, 1.0, None], [math.nan, 0.0]])
+def test_the_change_of_a_table_that_only_grew(held, more):
+    """The rows after the old ones, each with its copies: what the whole
+    difference gives, for which the same rows are put in another order."""
+    old = pa.table({"a": pa.array(held, pa.float64()), "b": pa.array(range(len(held)), pa.int64())})
+    rest = pa.table({"a": pa.array(more, pa.float64()), "b": pa.array([7] * len(more), pa.int64())})
+    new = pa.concat_tables([old, rest.cast(old.schema)])
+    turned = new.take(pa.array(range(new.num_rows)[::-1], pa.int64()))
+    got, want = (sorted(map(repr, pairs(snapshot_diff(old, t)))) for t in (new, turned))
+    assert got == want
+    assert sum(w for _, w in pairs(snapshot_diff(old, new))) == len(more)
+
+
 def test_apply_change_checks_deletes_first():
     s = pa.schema([("a", pa.int64())])
     current = pa.table({"a": [1, 1, 2]}, schema=s)

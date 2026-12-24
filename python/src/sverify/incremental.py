@@ -265,9 +265,13 @@ def change_table(ch: Changes, schema: pa.Schema) -> pa.Table:
 def snapshot_diff(old: pa.Table, new: pa.Table, store: _plugins.Store | None = None) -> pa.Table:
     """The change turning `old` into `new` (bag difference), as a weighted
     table, grouped by `store`, the store of the engine the call runs on, or
-    else the default engine's (`default_store`)."""
+    else the default engine's (`default_store`). Where `new` starts with the
+    rows of `old`, as a table that only grows does, the rest is the change."""
     new = _in_order(new, old.column_names)
-    return default_store(store).consolidated(weighted(new, 1), weighted(old.cast(new.schema), -1))
+    old = old.cast(new.schema)
+    if new.slice(0, old.num_rows).equals(old):
+        return default_store(store).consolidated(weighted(new.slice(old.num_rows), 1))
+    return default_store(store).consolidated(weighted(new, 1), weighted(old, -1))
 
 
 def fitted(table: pa.Table, schema: pa.Schema) -> pa.Table:
