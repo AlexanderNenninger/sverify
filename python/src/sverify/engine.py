@@ -689,7 +689,9 @@ def engine_plan(plan_json: str, engine: str) -> str:
     """The plan `engine`'s runner runs: `plan_json` with the aggregate shims
     of `engine`'s profile written into it and every sort key's NULL placement
     stated (`substrait-check --write-engine`: `Rel.aggShims`, proved by
-    `Rel.AllowedI.aggShims`, then `Rel.writeSorts`). Where the engine's table
+    `Rel.AllowedI.aggShims`, then `Rel.writeSorts`). `plan_json` is in the checker's
+    written form (`written_plan`), where arithmetic without a type is 64-bit (#5543).
+    Where the engine's table
     allows an aggregate a behaviour the portable semantics does not, at an option the
     shims decide (`aggShimOptions`: a `SUM` or `AVG` of no values), the plan
     computes the portable profile's value itself, so the writer renders the native

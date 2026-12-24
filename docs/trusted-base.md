@@ -499,9 +499,10 @@ Sverify's words claim no more than these theorems give
   - a boolean `CASE` evaluates its branches eagerly (`case_eager.expected`);
   - decimals of two scales meet at the larger one
     (`python/tests/test_decimal.py`'s comparisons across scales);
-  - an integer `add`, `subtract`, `multiply` or `negate` without an output type, which
-    Substrait requires, is 64-bit arithmetic over columns of any width, as the writer
-    writes it (`python/tests/test_widened_arithmetic.py`);
+  - in the checker's own text, which `--write-engine` reads, an integer `add`, `subtract`,
+    `multiply` or `negate` without an output type is 64-bit arithmetic over columns of any
+    width, as the writer writes it; in any other plan it is as wide as its arguments
+    (`python/tests/test_widened_arithmetic.py`);
   - defaults such as `common.direct` are dropped.
 
   So `write (parse j)` matched `j` on none of the 22 fixtures the parser

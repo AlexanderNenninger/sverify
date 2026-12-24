@@ -1339,8 +1339,9 @@ def writeReadBack (schemas : Schemas) (cat : Catalog) (root : Rel) (names : List
   | .ok p => if p.root == root then some j else none
   | .error _ => none
 
--- 64-bit arithmetic over narrower columns reads back as it was, wherever it stands: the
--- engines' plan was checked at the columns' width (#5543). Narrow arithmetic keeps its check.
+-- 64-bit arithmetic over narrower columns reads back as it was in `--write-engine`, wherever
+-- it stands: the engines' plan was checked at the columns' width (#5543). Narrow arithmetic
+-- keeps its check.
 #guard letI := Boxes.Ambient.none
   let ty (t : String) := obj [(t, obj [("nullability", "NULLABILITY_NULLABLE")])]
   let schemas : Schemas := { lookup := fun _ _ => obj [("names", toJson ["a", "b", "c"]),
@@ -1354,7 +1355,10 @@ def writeReadBack (schemas : Schemas) (cat : Catalog) (root : Rel) (names : List
     .bin .add (.un (.wrap 32) sum) a, .un (.wrap 32) (.bin .add (.un (.wrap 32) sum) b)]
   let t : Rel := .read "t"
   let cat : Catalog := Parse.tablesCatalog [("t", 3, schemas "t" 3)]
-  let back (r : Rel) (n : Nat) := (writeReadBack schemas cat r (List.replicate n "q")).isSome
+  let back (r : Rel) (n : Nat) : Bool :=
+    match Parse.parsePlan (writePlan schemas cat r (List.replicate n "q")).compress true with
+    | .ok p => p.root == r
+    | .error _ => false
   es.all fun e =>
     back (.aggregate t [] [{ fn := .max, arg := e }]) 1 &&
     back (.aggregate t [e] [{ fn := .count, arg := a }]) 2 &&
@@ -1372,7 +1376,7 @@ def writeReadBack (schemas : Schemas) (cat : Catalog) (root : Rel) (names : List
   let cat : Catalog := Parse.tablesCatalog [("t", 2, schemas "t" 2)]
   let plan (e : Expr) : Rel := .aggregate (.read "t") [] [{ fn := .max, arg := e }]
   let reads (e e' : Expr) : Bool :=
-    match Parse.parsePlan (writePlan schemas cat (plan e) ["q"]).compress with
+    match Parse.parsePlan (writePlan schemas cat (plan e) ["q"]).compress true with
     | .ok p => p.root == plan e'
     | .error _ => false
   let (a, b) : Expr × Expr := (.bin .add (.field 0) (.field 0), .bin .add (.field 1) (.field 1))

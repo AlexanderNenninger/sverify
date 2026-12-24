@@ -15,9 +15,7 @@ the narrower type are right too, as in `max((s::BIGINT + s::BIGINT)::INTEGER)` o
 Division isn't covered: `max(a::BIGINT // b)` still goes wrong for `-2147483648 // -1`
 ([#5552](https://github.com/AlexanderNenninger/sverify/issues/5552)).
 
-Ibis's `x + x` over such a sum is no longer refused as 32-bit arithmetic. In a Substrait
-plan of your own, `add`, `subtract`, `multiply` or `negate` on integers without an output
-type, which Substrait requires, is now 64-bit arithmetic; it was as wide as its arguments.
+Ibis's `x + x` over such a sum is no longer refused as 32-bit arithmetic.
 
 Stored tables keep their digests, so nothing is computed again: the upgrading page says
 which tables that Polars wrote to check.

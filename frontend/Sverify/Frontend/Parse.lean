@@ -791,12 +791,18 @@ def argBits (cols : List Nat) (j : Json) (e : Expr) : Nat :=
         then intBits ty else if e.readsField then e.bits cols else 64
     | none => if e.readsField then max (e.bits cols) (branchBits j) else 64
 
+/-- The entry of the function list that says the plan is one the checker wrote
+(`parsePlan`'s `written`): at no function's anchor, it reaches every expression. -/
+def writtenMark : Nat × String := (0, "$written")
+
 /-- The operands of a call as sverify's writer writes 64-bit arithmetic: `+`, `-`, `*` or a
-negation without an output type, which Substrait requires. The writer states a narrower
-check as a cast around the call (`Write.checkedNarrow`), so without one the arithmetic is
-64-bit over columns of any width (#5543). `[]` for any other expression, a division too:
-one that is NULL on zero is written without a cast at any width. -/
-def bareOperands (j : Json) (e : Expr) : List (Json × Expr) :=
+negation without an output type. The writer states a narrower check as a cast around the call
+(`Write.checkedNarrow`), so without one the arithmetic is 64-bit over columns of any width
+(#5543). `[]` in a plan the checker didn't write: the Ibis front end leaves out the type of
+narrow arithmetic too. `[]` for any other expression, a division too: one that is NULL on
+zero is written without a cast at any width. -/
+def bareOperands (fns : List (Nat × String)) (j : Json) (e : Expr) : List (Json × Expr) :=
+  if !fns.contains writtenMark then [] else
   match field? j "scalarFunction" with
   | none => []
   | some f =>
@@ -813,8 +819,9 @@ def bareOperands (j : Json) (e : Expr) : List (Json × Expr) :=
 width is that width's own arithmetic, checked (`Write.checkedNarrow`). Over any other operands
 the cast alone says what is checked: `CAST(CAST(s AS BIGINT) + s AS INTEGER)` of a `SMALLINT`
 `s` is no 16-bit arithmetic. -/
-def checkedOperands (bits : List Nat) (n : Nat) (j : Json) (e : Expr) : Expr :=
-  let ops := bareOperands j e
+def checkedOperands (fns : List (Nat × String)) (bits : List Nat) (n : Nat) (j : Json)
+    (e : Expr) : Expr :=
+  let ops := bareOperands fns j e
   let w := (ops.map fun (j, e) => argBits bits j e).foldl max 8
   if !ops.isEmpty && w == n then .un (.wrap n) e else e
 
@@ -2354,7 +2361,7 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
         | none => throw s!"{baseName name}: overflow {ov} is only modelled for integers"
       -- Division too: `MIN / -1` does not fit the width (#334); a remainder always does.
       if ["add", "subtract", "multiply", "negate", "divide"].contains (baseName name) && w < 64 &&
-          call.kind cols == .int && (bareOperands j call).isEmpty then
+          call.kind cols == .int && (bareOperands fns j call).isEmpty then
         return .un (.wrap w) call
       -- `ABS(MIN)` neither (#616): its branch that negates, as the writer
       -- writes it and reads it back.
@@ -2510,7 +2517,7 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
       let bits' := intBits (← field c "type")
       -- Arithmetic already checked at a width that fits (the writer's
       -- `checkedNarrow`): the cast changes nothing.
-      let e := if bits' < 64 && !orNull then checkedOperands bits bits' input e else e
+      let e := if bits' < 64 && !orNull then checkedOperands fns bits bits' input e else e
       if let .un (.wrap n) _ := e then
         if n ≤ bits' then return e
       return if bits' < 64 then .un (if orNull then .narrowOrNull bits' else .narrow bits') e else e
@@ -2540,26 +2547,29 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
 
 -- What `Expr.bits` rests on (#5543, ruling 543): every arithmetic the parser reads over 32-bit
 -- columns is 32 bits, also where it builds the expression itself (floor division and
--- remainder, `ABS`, a division that is NULL on zero), and the writer's bare call 64.
+-- remainder, `ABS`, a division that is NULL on zero). A bare call is 64 bits in
+-- the checker's own text alone.
 #guard letI := Boxes.Ambient.none
   let field (i : Nat) := Json.mkObj [("value", Json.mkObj [("selection", Json.mkObj
     [("directReference", Json.mkObj [("structField", Json.mkObj [("field", Lean.toJson i)])]),
       ("rootReference", Json.mkObj [])])])]
-  let width (typed : Bool) : String × Nat × List (String × String) → Option Nat
+  let width (typed : Bool) (mark : List (Nat × String)) :
+      String × Nat × List (String × String) → Option Nat
     | (f, n, opts) =>
       let call := [("functionReference", Lean.toJson 1),
         ("arguments", Json.arr ((List.range n).map field).toArray),
         ("options", Json.arr (opts.map fun (k, v) => Json.mkObj
           [("name", Lean.toJson k), ("preference", Json.arr #[Lean.toJson v])]).toArray)] ++
         if typed then [("outputType", Json.mkObj [("i32", Json.mkObj [])])] else []
-      (parseExpr [(1, f)] [.int, .int] [32, 32]
+      (parseExpr ((1, f) :: mark) [.int, .int] [32, 32]
         (Json.mkObj [("scalarFunction", Json.mkObj call)])).toOption.map (·.bits [32, 32])
-  [("add", 2, []), ("subtract", 2, []), ("multiply", 2, []), ("negate", 1, []), ("abs", 1, []),
-    ("divide", 2, []), ("divide", 2, [("division_type", "FLOOR")]),
+  let bare := [("add", 2, []), ("subtract", 2, []), ("multiply", 2, []), ("negate", 1, [])]
+  (bare ++ [("abs", 1, []), ("divide", 2, []), ("divide", 2, [("division_type", "FLOOR")]),
     ("divide", 2, [("on_division_by_zero", "NULL")]), ("modulus", 2, []),
-    ("modulus", 2, [("division_type", "FLOOR")])].all (fun f => width true f == some 32) &&
-    [("add", 2, []), ("subtract", 2, []), ("multiply", 2, []), ("negate", 1, [])].all fun f =>
-      width false f == some 64
+    ("modulus", 2, [("division_type", "FLOOR")])]).all (fun f =>
+      width true [] f == some 32 && width false [] f == some 32 &&
+        width true [writtenMark] f == some 32) &&
+    bare.all fun f => width false [writtenMark] f == some 64
 
 def parseColumn (fns : List (Nat × String)) (cols : List Kind) (what : String) (j : Json) : J Nat := do
   match ← parseExpr fns cols [] j with
@@ -4011,14 +4021,16 @@ private def avgWindow (k : UnFn) (fr : Frame) : Rel :=
   (avgWindow (.dkind 24 6) { Frame.all with range := true }).settleDivs (decTable 20 2) ==
     avgWindow (.decimal 24 6) { Frame.all with range := true }
 
-def parsePlan (s : String) : J Plan := do
+/-- Read a plan. `written` says that the checker wrote it, so arithmetic without a type is
+64-bit (`bareOperands`): `--write-engine` reads such plans. -/
+def parsePlan (s : String) (written : Bool := false) : J Plan := do
   let j ← Json.parse s
   let fns ← parseExtensions j
   let some root := (← arrD j "relations").findSome? (field? · "root")
     | throw "plan has no root relation"
   -- The eager connectives the cap writes below `liftLevels`, at fresh anchors.
   let fresh := fns.foldl (fun m (a, _) => max m (a + 1)) 0
-  let fns := fns ++ [(fresh, "and"), (fresh + 1, "or")]
+  let fns := fns ++ [(fresh, "and"), (fresh + 1, "or")] ++ if written then [writtenMark] else []
   let input := capPlan fns fresh (fresh + 1) (← field root "input")
   let (rel, tables) ← (parseRel fns input).run []
   let rel := rel.settleDivs tables
