@@ -490,12 +490,22 @@ partial def _root_.Substrait.Rel.marksJson (r : Rel) (m : Marks) : Json :=
   Json.mkObj [("node", Lean.toJson r.nodeName), ("slots", Lean.toJson m.slots),
     ("inputs", Json.arr (r.inputs.zipIdx.map fun (x, i) => x.marksJson (m.input i)).toArray)]
 
+/-- The plan with its arguments bound (`Rel.bindArgs`) at the catalog `cat`. A filtered measure
+of a strict timestamp (`Kind.isStrictTime`) keeps its argument: under the filter's mask it would
+stand beside a NULL, which the parser refuses, so no argument of the plan would be bound
+(#5493). -/
+def _root_.Substrait.Parse.Plan.boundRoot [Boxes.Ambient] (plan : Parse.Plan) (cat : Catalog) : Rel :=
+  let ps := Write.planSchemas plan
+  plan.root.bindArgs cat fun r =>
+    let ks := (Write.relKinds ps cat r).map Write.WKind.toKind
+    fun e => !(e.kind ks).isStrictTime
+
 /-- **The root the checker writes for a plan** (`--write`): the plan with the
 arguments of nested calls bound as columns (`Rel.bindArgs`, #821), so the
 writers' guards read a column where they would copy a call, where that parses
 back as itself; decimal arithmetic stays as the parser read it (#27). -/
 def _root_.Substrait.Parse.Plan.writtenRoot [Boxes.Ambient] (plan : Parse.Plan) : Rel :=
-  let bound := plan.root.bindArgs plan.catalog
+  let bound := plan.boundRoot plan.catalog
   if plan.root.decimalOps || !Write.roundtrips { plan with root := bound } then plan.root
   else bound
 
@@ -2087,7 +2097,7 @@ def Request.analyses (R : Request) (envs : List (List AVal))
     | some p =>
       if p.root.checkWF cat then
         let w := p.writtenRoot
-        if w.looseSub && (w == p.root || w == p.root.bindArgs cat) then
+        if w.looseSub && (w == p.root || w == p.boundRoot cat) then
           w.marksJson (w.marks cat A F T caps false)
         else .null
       else .null
