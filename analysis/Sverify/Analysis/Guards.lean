@@ -504,47 +504,36 @@ def Rel.marks (cat : Catalog) (A : String → List AVal) (F : String → List Fa
 /-- `Rel.marks`, as compiled code runs it (`Rel.marks_csimp`): the input is described once, as in
 `Rel.mayIssuesOnce` (#5421). -/
 def Rel.marksOnce (cat : Catalog) (A : String → List AVal) (F : String → List Fact) (T : WindowKeys)
-    (caps : String → Option Nat) (u : Bool) (ok : Rel → Expr → Bool := fun _ _ => true) :
-    Rel → Marks
-  | .read _ | .values _ _ => .checked
-  | .filter r c =>
+    (caps : String → Option Nat) : Bool → Rel → Marks
+  | _, .read _ | _, .values _ _ => .checked
+  | _, .filter r c =>
     .mk (if (c.mayIssues (r.loose.aeval cat A F T true) (r.loose.facts cat F T)).isEmpty
-        && ok r c then [0] else []) [r.marksOnce cat A F T caps true ok]
-  | .project r es =>
+      then [0] else []) [r.marksOnce cat A F T caps true]
+  | u, .project r es =>
     let s := if u then r.loose else r
     let env := s.aeval cat A F T true
     let fs := s.facts cat F T
-    let k := ok r
-    .mk (okSlots es fun e =>
-        (e.mayIssues env fs).isEmpty && k e)
-      [r.marksOnce cat A F T caps u ok]
-  | .emit r _ | .fetch r _ _ | .orderBy r _ | .distinct r | .unnest r _
-  | .window r _ _ _ => .mk [] [r.marksOnce cat A F T caps u ok]
-  | .cross a b | .unionAll a b =>
-    .mk [] [a.marksOnce cat A F T caps u ok, b.marksOnce cat A F T caps u ok]
-  | .join a b _ on | .semi a b _ on =>
+    .mk (okSlots es fun e => (e.mayIssues env fs).isEmpty) [r.marksOnce cat A F T caps u]
+  | u, .emit r _ | u, .fetch r _ _ | u, .orderBy r _ | u, .distinct r
+  | u, .unnest r _ | u, .window r _ _ _ => .mk [] [r.marksOnce cat A F T caps u]
+  | u, .cross a b | u, .unionAll a b =>
+    .mk [] [a.marksOnce cat A F T caps u, b.marksOnce cat A F T caps u]
+  | _, .join a b _ on | _, .semi a b _ on =>
     let ab := Rel.cross a.loose b.loose
-    .mk (if (on.mayIssues (ab.aeval cat A F T true) (ab.facts cat F T)).isEmpty
-        && ok (Rel.cross a b) on then [0] else [])
-      [a.marksOnce cat A F T caps true ok, b.marksOnce cat A F T caps true ok]
-  | .aggregate r gs ms =>
+    .mk (if (on.mayIssues (ab.aeval cat A F T true) (ab.facts cat F T)).isEmpty then [0] else [])
+      [a.marksOnce cat A F T caps true, b.marksOnce cat A F T caps true]
+  | u, .aggregate r gs ms =>
     let s := if u then r.loose else r
     let env := s.aeval cat A F T true
     let fs := s.facts cat F T
-    let k := ok r
-    -- Slot 0: the grouping expressions and the measures' arguments and
-    -- filters. Slot `i + 1`: measure `i`'s own check against `±∞`, where no
-    -- summation order overflows (`Measure.finiteAnyOrder`, ruling 238).
-    .mk ((if (gs ++ ms.flatMap Measure.exprs).all
-        (fun e => (e.mayIssues env fs).isEmpty && k e)
+    .mk ((if (gs ++ ms.flatMap Measure.exprs).all (fun e => (e.mayIssues env fs).isEmpty)
       then [0] else []) ++
-      (okMeasures ms fun m => m.finiteAnyOrder
-        (·.absD env fs) (r.capReads caps).maxRows).map (· + 1))
-      [r.marksOnce cat A F T caps u ok]
+      (okMeasures ms fun m => m.finiteAnyOrder (·.absD env fs) (r.capReads caps).maxRows).map (· + 1))
+      [r.marksOnce cat A F T caps u]
 
 omit [Boxes.Ambient] in
 @[csimp] theorem Rel.marks_csimp : @Rel.marks = @Rel.marksOnce := by
-  funext _ cat A F T caps u ok r
+  funext _ cat A F T caps u r
   induction r generalizing u <;> simp_all only [Rel.marks, Rel.marksOnce]
 
 omit [Boxes.Ambient] in
