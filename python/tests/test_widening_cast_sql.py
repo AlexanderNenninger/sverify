@@ -85,3 +85,13 @@ def test_a_join_on_two_cast_float_keys_stays_an_equality(dialect):
     internal = sv.verify(query, on_inferred="ignore").internal_plan
     assert internal is not None
     assert "CASE" not in to_sql(internal, dialect)
+
+
+@pytest.mark.parametrize("dialect", ["duckdb", "spark"])
+def test_the_sql_of_two_float_columns_cast_to_double_has_both_casts(dialect):
+    t = ibis.table({"f": "float32", "g": "float32"}, name="t")
+    query = t.select(q=t.f.cast("float64") + t.g.cast("float64"))
+    internal = sv.verify(query, on_inferred="ignore").internal_plan
+    assert internal is not None
+    sql = to_sql(internal, dialect).upper()
+    assert sql.count("AS DOUBLE") + sql.count("::DOUBLE") >= 2
