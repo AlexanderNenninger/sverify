@@ -2095,8 +2095,18 @@ def expr_kind(e: Expr, cols: list[Kind | None]) -> Kind | None:
         case Bin():
             return "bool"
         case If(then=t, orelse=o):
+            if _is_null_lit(t):
+                t, o = o, t
             kt = expr_kind(t, cols)
+            if _is_null_lit(o):
+                return kt or expr_kind(o, cols)
             return _widest(kt, lambda: expr_kind(o, cols)) if kt else expr_kind(o, cols)
+
+
+def _is_null_lit(e: Expr) -> bool:
+    """A `NULL` constant. Its kind says little: the checker writes one without a type as an
+    integer, so beside another branch of an `If` it has that branch's (#5504)."""
+    return isinstance(e, Lit) and e.value is None
 
 
 # --------------------------------------------------------------------------
@@ -6876,6 +6886,7 @@ class _Writer:
                     if (sql := d.not_distinct(go(ab[0], k), go(ab[1], k))) is not None:
                         return sql
                 k = kind(e) or ctx
+                t, o = (Lit(None, k) if k and _is_null_lit(x) else x for x in (t, o))
                 return d.case_when(go(c, "bool"), go(t, k), go(o, k))
         for case in EXPRS:
             if (sql := case(self, e, ref, cols, ctx)) is not None:
