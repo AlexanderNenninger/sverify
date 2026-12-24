@@ -57,14 +57,21 @@ WIDE = textwrap.dedent(
     import ibis
     import sverify as sv
 
+    KINDS = ["!int64", "int64", "decimal(18,2)", "string", "float64"]
+
     def query(kind, n):
-        t = ibis.table({f"c{i}": "int64" for i in range(n)}, name="t")
-        if kind == "describe":
+        if kind == "describe":  # decimals and text have no `describe()` yet
+            t = ibis.table({f"c{i}": ["!int64", "int64", "float64"][i % 3] for i in range(n)}, name="t")
             return t.describe()
-        cols = [f"c{i}" for i in range(1, n)]
-        return t.group_by("c0").aggregate(
-            **{f"s_{c}": t[c].sum() for c in cols}, **{f"a_{c}": t[c].mean() for c in cols}
-        )
+        t = ibis.table({f"c{i}": KINDS[i % 5] for i in range(n)}, name="t")
+        numeric = [c for c in t.columns if c != "c0" and t[c].type().is_numeric()]
+        if kind == "groupby":
+            return t.group_by("c0").aggregate(
+                **{f"s_{c}": t[c].sum() for c in numeric}, **{f"a_{c}": t[c].mean() for c in numeric}
+            )
+        return t.select(
+            **{c: t[c] * 2 if c in numeric else t[c] for c in t.columns}
+        )  # arithmetic on every numeric column
 
     def seconds(kind, n):
         best = None
@@ -78,7 +85,7 @@ WIDE = textwrap.dedent(
         return best
 
     seconds("describe", 4)  # starts the checker and loads its tables outside the timing
-    print(json.dumps({k: {n: seconds(k, n) for n in (30, 120)} for k in ("describe", "groupby")}))
+    print(json.dumps({k: {n: seconds(k, n) for n in (30, 120)} for k in ("describe", "groupby", "arithmetic")}))
     """
 )
 
@@ -87,8 +94,9 @@ def test_a_wide_named_table_costs_about_linearly_in_its_width():
     """A named table is read from the table's facts, and the checker once
     described its input again for each column and each measure, so the time
     grew with the square of the width: `describe()` took 3.4 s at 100 columns
-    in 0.11.0 and 76 s on main, and a GROUP BY with a SUM and an AVG per column
-    three times as long as before (#5420, #5421). Four times the width may
+    in 0.11.0 and 76 s on main, and a GROUP BY with a SUM and an AVG per column,
+    or arithmetic on every column, about three times as long as before (#5420,
+    #5421). Four times the width may
     take about four times as long (the minimum of three calls, the proof cache
     off, so that a second run doesn't hide the cost), and a square law takes
     sixteen; the bound is eight, which noise on a runner does not reach. No
