@@ -374,8 +374,8 @@ def elemKey : Expr → Option String
   | _ => none
 
 -- `elemNames`, which a manifest's bounds are held to, are the keys.
-#guard ((FMath.all.map fun f => .un (.fmath f) (.field 0)) ++
-    [BinFn.flogb, .fpow, .fatan2].map (.bin · (.field 0) (.field 1))).filterMap elemKey == elemNames
+#guard ((FMath.all.map fun f => Expr.un (.fmath f) (.field 0)) ++
+    [BinFn.flogb, .fpow, .fatan2].map fun f => Expr.bin f (.field 0) (.field 1)).filterMap elemKey == elemNames
 
 /-- An engine's own error at one call, beyond the reference's, relative to `u`
 and the result's bound: twice its `elemUlps` entry. An elementary function
