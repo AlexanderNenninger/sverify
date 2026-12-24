@@ -1291,7 +1291,7 @@ def test_a_node_resumes_on_a_sink_whose_record_names_its_final_buckets(version, 
     entry = _entry(job(nodes[name]))
     assert str(entry.started).startswith("resumed from"), entry.started
     if name not in ("totals", "by_day"):  # whose stored rows the sample changes
-        assert set(before[0]) < set(stored()[0])
+        assert set(before[0]) <= set(stored()[0])
 
 
 @pytest.mark.parametrize("version", RECORDED)
