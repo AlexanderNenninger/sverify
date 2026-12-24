@@ -251,6 +251,27 @@ def _literal_divisors(plan: Mapping[str, Any]) -> bool:
     return bool(divisors) and all((v := value(d)) is not None and v != -1 for d in divisors)
 
 
+def _own_value_raises(
+    out: Mapping[str, Any], semantics: str, shown: Callable[[str], str | None]
+) -> list[Issue]:
+    """Under `semantics`'s own verdict, an error per operation that may raise on the engine's own
+    values and not on the exact ones, as the checker lists them (`meaning["raises"]`,
+    `Epsilon.ownIssues`; ruling 527): `sqrt(0.1 - AVG(x))`, whose mean DuckDB rounds."""
+    from sverify.routes import own_raise_text
+
+    engine = _engines.title(semantics)
+
+    def where(row: Mapping[str, Any]) -> str:
+        # The lift's own guards make the checker's text long: the call's name then says enough.
+        named = shown(row["expr"])
+        return f"{named}, in {row['at']}" if named and len(named) <= 80 else f"in {row['at']}"
+
+    return [
+        _Issue(OWN_RAISE, row["expr"], True, shown=f"{where(row)}: {own_raise_text(engine, row)}")
+        for row in out["meaning"]["raises"]
+    ]
+
+
 def _own_raises(
     out: Mapping[str, Any], semantics: str, lifted: bool, plan: Mapping[str, Any]
 ) -> list[Issue]:
@@ -297,12 +318,13 @@ def _own_verdict(out: dict, semantics: str) -> dict:
     Raises:
         ValueError: The answer has no verdict labelled `semantics`."""
     meaning = out.get("meaning") or {}
-    if meaning.get("profile") != semantics:
+    if meaning.get("profile") != semantics or "raises" not in meaning:
         raise ValueError(
             f"the checker in use gives no verdict under {semantics}'s own profile: "
             "set SVERIFY_CHECKER to a checker built with it"
         )
     from sverify import _user_text
+    from sverify.routes import BY_RULE
 
     unbased = [o for o in meaning.get("options") or [] if not o.get("basis")]
     opened = list(dict.fromkeys(o["option"] for o in unbased))
@@ -337,8 +359,18 @@ def _own_verdict(out: dict, semantics: str) -> dict:
         for ref, own in zip(out["keys"], meaning["keys"], strict=True)
     ]
     portable = all(e.get("proved") for e in [*out["ensures"], *out["keys"]])
+    # The engine's verdict says why a run rests on tests, the translated route's reason at
+    # first: a native run's is the profile's own (ruling 527, R7).
+    engines = dict(out.get("engines") or {})
+    if (v := engines.get(semantics)) is not None:
+        because = [b for b in v.get("tested_because") or () if b != BY_RULE]
+        engines[semantics] = {
+            **v,
+            "tested_because": because + [BY_RULE] * bool(meaning["raises_tested"]),
+        }
     return {
         **out,
+        "engines": engines,
         "ensures": ensures,
         "keys": keys,
         "profile": semantics,
@@ -2186,6 +2218,7 @@ def _prove_once(
         )
         + (
             _own_raises(out, semantics, dialect == "sql", transform_plan)
+            + _own_value_raises(out, semantics, shown)
             if semantics in NATIVE_VERDICT
             else []
         ),

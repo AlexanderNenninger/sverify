@@ -504,6 +504,35 @@ def _check_unary_plus(query: str, tokens: Sequence[Any]) -> None:
         prev = t
 
 
+#: What stands before the `*` of a select list, and not before a product's.
+_BEFORE_STAR = frozenset({"SELECT", "DISTINCT", "ALL", "COMMA", "DOT"})
+
+
+def _check_select_list(query: str, tokens: Sequence[Any]) -> None:
+    """Refuse a select list Spark rejects and SQLGlot reads (#5397): `EXCLUDE`,
+    `REPLACE`, `RENAME` or `ILIKE` after a `*`, an `EXCEPT` without parentheses,
+    and a comma with nothing after it, before FROM (TRAILING_COMMA_IN_SELECT), a
+    closing parenthesis, another comma or the end."""
+    types = [t.token_type.name for t in tokens] + ["END", "END"]
+    for i, t in enumerate(types):
+        if t == "COMMA" and types[i + 1] in ("FROM", "R_PAREN", "COMMA", "SEMICOLON", "END"):
+            raise SqlUnsupported(
+                "a comma with nothing after it, which Spark rejects",
+                hint="drop the comma",
+                construct="SELECT",
+            )
+        if t != "STAR" or i == 0 or types[i - 1] not in _BEFORE_STAR or types[i + 1] == "END":
+            continue
+        word = tokens[i + 1].text.upper()
+        bare = types[i + 1] == "EXCEPT" and types[i + 2] != "L_PAREN"
+        if bare or word in ("EXCLUDE", "REPLACE", "RENAME", "ILIKE"):
+            raise SqlUnsupported(
+                f"* {word}{' without parentheses' if bare else ''}, which Spark rejects",
+                hint="write * EXCEPT (…) to leave columns out, or name the columns",
+                construct=f"* {word}",
+            )
+
+
 #: The constructs that read a `TINYINT` or `SMALLINT`, where no literal stands
 #: beside it: the lift would type one at the narrow type as DuckDB does, where
 #: Spark widens it (`_plain`). `sum` returns a `BIGINT` (spark-sum-int), `count`
@@ -704,6 +733,7 @@ def _check_spark_rejects(tree: Any) -> Any:
     rule reads (#4667):
 
     - `IN ()` with no values (INVALID_SQL_SYNTAX.EMPTY_IN_PREDICATE);
+    - `* EXCEPT (…) REPLACE (…)` or `RENAME (…)` (PARSE_SYNTAX_ERROR);
     - `BETWEEN ASYMMETRIC`, and a predicate on another without parentheses,
       `a IN (1) IS NULL` (PARSE_SYNTAX_ERROR). SQLGlot puts parentheses of its
       own around a negated one, `a NOT IN (1) IS NULL`, and one before `=`,
@@ -745,6 +775,13 @@ def _check_spark_rejects(tree: Any) -> Any:
                 "which Spark rejects",
                 hint="write the inner predicate in parentheses",
                 construct="PREDICATE",
+            )
+    for star in tree.find_all(sge.Star):
+        if star.args.get("replace") or star.args.get("rename"):
+            raise SqlUnsupported(
+                "* EXCEPT (…) with a REPLACE or RENAME after it, which Spark rejects",
+                hint="name the columns",
+                construct="* REPLACE",
             )
     for with_ in tree.find_all(sge.With):
         names = [c.alias.lower() for c in with_.expressions]
@@ -1310,7 +1347,12 @@ def spark_sql() -> Surface:
             _check_subqueries,
             _check_spark_rejects,
         ),
-        checks=(_check_unary_plus, _check_two_argument_log, _check_literal_ranges),
+        checks=(
+            _check_unary_plus,
+            _check_select_list,
+            _check_two_argument_log,
+            _check_literal_ranges,
+        ),
         # One value per query, fixed by the optimizer (spark-current-timestamp-per-query):
         # a `TIMESTAMP_LTZ` and a `DATE`.
         context={"now": dt.Timestamp(timezone="UTC"), "today": dt.date},

@@ -93,7 +93,7 @@
       "type": "string"
     },
     "retention": {
-      "description": "For a node that drops its final time buckets (arrives_within): its bucket column and the start of the last bucket final at this commit (ISO 8601, null while none is), and how many rows of final buckets the sources expired over the sink's history (null where unknown). A restart that cannot resume from this record refuses to compute the node again over those buckets, and one that recomputes from the recorded versions refuses where expired is not 0. Absent for other nodes and in records written before this field.",
+      "description": "For a node that drops its final time buckets (arrives_within): its bucket column and the start of the last bucket final at this commit (ISO 8601, null while the sink holds none, and for a node that filters its groups while the watermark has passed none), and how many rows of final buckets the sources expired over the sink's history (null where unknown). A restart that cannot resume from this record refuses to compute the node again over those buckets, and one that recomputes from the recorded versions refuses where expired is not 0. Absent for other nodes and in records written before this field.",
       "type": "object",
       "properties": {
         "column": {"type": "string"},

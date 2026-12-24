@@ -105,21 +105,31 @@ def litJson : Value → Json
   | .str s => Json.mkObj [("str", s)]
   | v => Json.mkObj [("unsupported", reprStr v)]
 
+/-- A call as JSON, of the argument `a`: the function's name and its parameters. -/
+def unJson (f : UnFn) (a : Json) : Json :=
+  Json.mkObj ([("fn", Json.str (unName f)), ("args", Json.arr #[a])] ++
+    match f with
+    | .raise m => [("message", Json.str m)]
+    | .froundTo d => [("d", Lean.toJson d)]
+    | .dtrunc k | .dround k => [("k", Lean.toJson k)]
+    | _ => [])
+
+@[inherit_doc unJson]
+def binJson (f : BinFn) (a b : Json) : Json :=
+  Json.mkObj ([("fn", Json.str (binName f)), ("args", Json.arr #[a, b])] ++
+    match f with
+    | .substr n _ => [("n", match n with | some k => Lean.toJson k | none => Json.null)]
+    | _ => [])
+
+def ifJson (c t e : Json) : Json := Json.mkObj [("if", c), ("then", t), ("else", e)]
+
 /-- A template as JSON: fields, literals, calls and `CASE`s. -/
 def exprJson : Expr → Json
   | .field i => Json.mkObj [("field", i)]
   | .lit v => litJson v
-  | .un f a => Json.mkObj ([("fn", Json.str (unName f)), ("args", Json.arr #[exprJson a])] ++
-      match f with
-      | .raise m => [("message", Json.str m)]
-      | .froundTo d => [("d", Lean.toJson d)]
-      | .dtrunc k | .dround k => [("k", Lean.toJson k)]
-      | _ => [])
-  | .bin f a b => Json.mkObj ([("fn", Json.str (binName f)),
-      ("args", Json.arr #[exprJson a, exprJson b])] ++
-      match f with | .substr n _ => [("n", match n with | some k => Lean.toJson k | none => Json.null)] | _ => [])
-  | .ifThen c t e => Json.mkObj [("if", exprJson c), ("then", exprJson t),
-      ("else", exprJson e)]
+  | .un f a => unJson f (exprJson a)
+  | .bin f a b => binJson f (exprJson a) (exprJson b)
+  | .ifThen c t e => ifJson (exprJson c) (exprJson t) (exprJson e)
   | .hof .. => Json.mkObj [("unsupported", "a higher-order function")]
 
 /-- The `FLOOR` templates of the core (`Expr.floorDivOf`, `Expr.floorModOf`,

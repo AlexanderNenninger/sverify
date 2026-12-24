@@ -7,6 +7,8 @@ from __future__ import annotations
 import json
 import sys
 
+import duckdb
+import ibis
 import pyarrow as pa
 import pytest
 import sqlglot.expressions as sge
@@ -99,6 +101,91 @@ def test_a_list_of_one_scalar_subquery_is_read() -> None:
 )
 def test_quotes_make_no_second_column(sql: str) -> None:
     """DuckDB reads `"A"`, `"a"` and `a` as one name (#5382)."""
+    result = check(sql, FORMS)
+    assert result.ok, result.detail
+
+
+#: Stars over a table, a join, a CTE and derived tables, `zz` no column of any.
+STARS = [
+    "SELECT * {} FROM t",
+    "SELECT t.* {} FROM t",
+    "SELECT t.* {}, d FROM t JOIN u ON t.a = u.a",
+    "SELECT * {} FROM t JOIN u USING (a)",
+    "SELECT * {} FROM t SEMI JOIN u USING (a)",
+    "WITH q AS (SELECT a, b FROM t) SELECT * {} FROM q",
+    "WITH q AS (SELECT * {} FROM t) SELECT a FROM q",
+    "SELECT * {} FROM (SELECT a, b AS z FROM t) q",
+    "SELECT * {} FROM t QUALIFY row_number() OVER (ORDER BY c) = 1",
+    "SELECT a AS zz, * {} FROM t",
+    # The list around the query names its output `zz`, not the star's columns.
+    "SELECT zz FROM (SELECT * {} FROM t) q(zz, y, x)",
+    "WITH q(zz, y, x) AS (SELECT * {} FROM t UNION ALL SELECT * FROM t) SELECT zz FROM q",
+]
+
+
+def _runs(sql: str) -> bool:
+    with duckdb.connect() as con:
+        for name, table in FORMS.items():
+            con.register(name, table)
+        try:
+            con.execute(sql)
+        except duckdb.Error:
+            return False
+    return True
+
+
+def _refused(sql: str, says: str) -> None:
+    with pytest.raises(Refused, match=says):
+        lift(sql, {n: ibis.Schema.from_pyarrow(t.schema) for n, t in FORMS.items()})
+
+
+@pytest.mark.parametrize("names", ["EXCLUDE (zz)", "REPLACE (0 AS zz)", "RENAME (zz AS y)"])
+@pytest.mark.parametrize("star", STARS)
+def test_a_name_the_star_does_not_give_is_refused(star: str, names: str) -> None:
+    """It was ignored, so a misspelt column stayed in the output (#5408). DuckDB
+    rejects it, but in a RENAME, which changes nothing there."""
+    sql = star.format(names)
+    assert _runs(sql) == names.startswith("RENAME")
+    _refused(sql, "gives no column zz")
+
+
+@pytest.mark.parametrize(
+    ("sql", "says"),
+    [
+        ("SELECT * EXCLUDE (bb) FROM t", "no column bb; check the name; did you mean 'b'"),
+        ("SELECT t.* EXCLUDE (d) FROM t JOIN u ON t.a = u.a", "no column d"),
+        ("SELECT * EXCLUDE (a) FROM (SELECT * EXCLUDE (a) FROM t) q", "no column a"),
+        ("SELECT t.* EXCLUDE (u.a) FROM t JOIN u ON t.a = u.a", "no column u.a; check the name"),
+        ("SELECT * EXCLUDE (z.a) FROM t", "no column z.a; check the name"),
+        ("SELECT * EXCLUDE (a, A) FROM t", "lists A twice"),
+        ("SELECT * EXCLUDE (a) REPLACE (1 AS a) FROM t", "lists a twice"),
+    ],
+)
+def test_a_stars_list_names_its_columns_once(sql: str, says: str) -> None:
+    assert not _runs(sql)
+    _refused(sql, says)
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        'SELECT * EXCLUDE ("A") FROM t',
+        "SELECT * EXCLUDE (t.a, b) FROM t JOIN u ON t.a = u.a",
+        "SELECT * EXCLUDE (t.a, u.a) FROM t JOIN u ON t.a = u.a",
+        "SELECT * EXCLUDE (a) FROM t LEFT JOIN u USING (a)",
+        "SELECT * EXCLUDE (z) FROM t q(z, y, x)",
+        "SELECT * EXCLUDE (b) FROM t QUALIFY row_number() OVER (ORDER BY c) = 1",
+        "SELECT * EXCLUDE (a) REPLACE (c + 1 AS c) FROM t",
+        "SELECT t.* RENAME (a AS k), d FROM t JOIN u ON t.a = u.a",
+        "SELECT y FROM (SELECT * EXCLUDE (a) FROM t) q(y, x)",
+        "WITH q(y, x) AS (SELECT * EXCLUDE (a) FROM t) SELECT y FROM q",
+        "WITH q(y, x) AS (SELECT b, c FROM t UNION SELECT * EXCLUDE (a) FROM t) SELECT x FROM q",
+        "SELECT x FROM (SELECT * REPLACE (c + 1 AS c) FROM t) q(z, y, x)",
+        "SELECT * EXCLUDE (t.a) FROM t LEFT JOIN u USING (a)",
+        "SELECT x.* EXCLUDE (x.a) FROM t x JOIN u ON x.a = u.a",
+    ],
+)
+def test_a_stars_list_of_its_columns_is_read(sql: str) -> None:
     result = check(sql, FORMS)
     assert result.ok, result.detail
 
