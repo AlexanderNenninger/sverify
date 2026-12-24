@@ -965,11 +965,17 @@ def _differing_at_record(
         if not (view.resumed or "").startswith("resumed") or view._incomparable() is not None:
             return None
         return view._all_differing()  # which may be the first to read a table's files
-    except Exception:
+    except Exception as e:
         # Any other failure, such as the engine out of memory, goes to the
         # user: going on would write over the rows this is to compare.
         if _versions_gone(own, stored):
             return None
+        e.add_note(
+            f"sverify was comparing the rows {node.name} stored at {stored.location} with its "
+            "sources up to the recorded cursor, before it computes the node again after a "
+            "restart. Nothing was written. A source object of its own for this node avoids the "
+            "comparison, and refreshing the job's nodes together (sv.group) does from now on"
+        )
         raise
 
 
