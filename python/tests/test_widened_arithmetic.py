@@ -254,3 +254,12 @@ def test_a_stored_view_keeps_its_digest(name, digest):
     report = sv.verify(QUERIES[name], tables={"t": T.schema})
     assert report.internal_plan is not None
     assert plan_digest(written_plan(report.internal_plan)) == digest
+
+
+def test_a_stored_ibis_view_keeps_its_digest():
+    """`x + x` meets #5543 without a cast; the digest is again the one 0.12.0 stored."""
+    t = ibis.table(T.schema, name="t")
+    plan = sv.verify(t.aggregate(q=(t.a + t.a).max())).internal_plan
+    assert plan is not None
+    digest = "7df35fd659143625485229e57e705d3f5fd1e23b17da5dd3dd784a48976e58b6"
+    assert plan_digest(written_plan(plan)) == digest
