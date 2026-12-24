@@ -1204,9 +1204,8 @@ class Dialect:
         return f"({a} IS TRUE)"
 
     def where(self, a: str) -> str:
-        """The condition `a` in a `WHERE`, which keeps a row only when it is
-        TRUE: `is_true(a)`, or `a` itself where `is_true` would hide a
-        correlation from the engine (Snowflake's `EXISTS`)."""
+        """The condition `a` of a filter, which keeps a row only when it is TRUE:
+        `is_true(a)`, or `a` itself (Snowflake), which says the same in a `WHERE`."""
         return self.is_true(a)
 
     def case_when(self, c: str, t: str, e: str) -> str:
@@ -5647,6 +5646,9 @@ class _Writer:
             case Semi(left=left, right=right, anti=anti, on=on):
                 # A correlated `EXISTS`: true when the condition is TRUE for
                 # some right row (`hasMatch`); the left rows keep their order.
+                # Its `WHERE` drops NULL as it drops FALSE, so the condition stands
+                # there as in a join's `ON`: under `IS TRUE` an engine sees no
+                # equality to hash on and compares every pair of rows (#5244).
                 la, ra = self.alias(), self.alias()
                 nl = arity(left)
                 self.check_refs(on, nl + arity(right))
@@ -5655,7 +5657,7 @@ class _Writer:
                     return self.ref(la, self.c(j)) if j < nl else self.ref(ra, self.c(j - nl))
 
                 with self.slot(r, 0):
-                    cond = d.where(self.expr(on, side, kinds(left) + kinds(right), "bool"))
+                    cond = self.expr(on, side, kinds(left) + kinds(right), "bool")
                 rsub = d.subquery(self.rel(right, False), ra)
                 exists = f"{'NOT ' if anti else ''}EXISTS (SELECT 1 FROM {rsub} WHERE {cond})"
                 return self.select(
