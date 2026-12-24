@@ -252,6 +252,34 @@ def test_one_read_under_two_numbers_resumes(
 
 
 @KINDS
+def test_a_node_that_fails_first_still_resumes(
+    tmp_path: pathlib.Path, kind: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """It has the lower number, and the source is restored again for the other
+    one, which goes on alone: the log keeps what the first one needs."""
+    job = one_read_two_numbers(tmp_path, kind)
+    job.start()
+    build = stages._Stage.build
+
+    def down(node: Any, *args: Any, **kw: Any) -> Any:
+        if node is job.nodes["hourly"]:
+            raise Down
+        return build(node, *args, **kw)
+
+    monkeypatch.setattr(stages._Stage, "build", staticmethod(down))
+    job.add(25)
+    with pytest.raises(Down):
+        job.refresh("hourly", "keep")
+    for k in (26, 27, 28):
+        job.refresh("keep")
+        job.add(k)
+    monkeypatch.undo()
+    assert job.refresh("hourly")[0].startswith("resumed")
+    job.refresh("keep")
+    job.right()
+
+
+@KINDS
 def test_a_later_read_at_the_same_cursor_is_computed_again(
     tmp_path: pathlib.Path, kind: str
 ) -> None:

@@ -707,6 +707,9 @@ class Source(Pipeable, ABC):
         restored = self._restored(version, cursor)
         self._unrestored = restored is None
         if restored is not None:
+            if st is not None:
+                # A node whose record came first still waits (`_awaits`).
+                restored.log.readers.update(st.log.readers)
             self._state = restored
         elif st is not None and st.restored:
             self._state = None  # read the whole table, above `version`
