@@ -14,7 +14,6 @@ from typing import Any
 import ibis.expr.datatypes as dt
 import ibis.expr.operations as ops
 import ibis.expr.rules as rlz
-from ibis.backends.sql.rewrites import lower_bucket
 
 from sverify.ibis_substrait._base import (
     Exprs,
@@ -259,6 +258,9 @@ def _searched_case(x: Exprs, op: Any) -> Json:
 
 def _bucket(x: Exprs, op: Any) -> Json:
     """`x.bucket(edges)` as the `CASE` Ibis's SQL compiler makes of it."""
+    # Internal to Ibis: a release that moves it breaks `bucket()` alone.
+    from ibis.backends.sql.rewrites import lower_bucket
+
     return x(op.replace(lower_bucket), op.dtype)
 
 
