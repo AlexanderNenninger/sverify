@@ -1,0 +1,3 @@
+### Spark SQL: `EXCEPT` and `INTERSECT` over two untyped `NULL` columns are refused
+
+Spark doesn't match the `NULL`s of two columns without a type: `SELECT a, NULL AS n FROM t EXCEPT SELECT a, NULL AS n FROM t` can return every row, and `INTERSECT` none. A join on `x.n <=> y.n` has the same bug. The Spark SQL lift read these as SQL's, so a verdict stated other rows than Spark gives for your own text. It refuses them now: give one side a type, `CAST(NULL AS INT)`. A plan that sverify runs or writes was right before, since it gives every `NULL` a type ([#5471](https://github.com/AlexanderNenninger/sverify/issues/5471)).

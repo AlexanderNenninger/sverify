@@ -1,0 +1,35 @@
+{
+  "id": "SP-13",
+  "project": "spark",
+  "kind": "bug",
+  "version": "4.3.0",
+  "status": "unverified",
+  "status_note": "Reproduces on 4.3.0. Not yet searched for in Spark's tracker, nor tried on its master.",
+  "title": "EXCEPT and INTERSECT over two untyped NULL columns do not match the NULLs",
+  "summary": [
+    "With a column of the type void on both sides, such as `NULL AS n`, EXCEPT returns rows that the right side holds, and INTERSECT drops rows that both hold. A join on `x.n <=> y.n` matches nothing.",
+    "The physical plan's keys for a null-safe equality are `coalesce(n, <default>)` and `isnull(n)`. The default of a void column is NULL, so the first key is NULL, and a hash or a sort-merge join matches no NULL key."
+  ],
+  "repro": "`SELECT * FROM (SELECT a, NULL AS n FROM VALUES (1), (2) AS t(a)) EXCEPT SELECT * FROM (SELECT a, NULL AS n FROM VALUES (1), (2) AS t(a))` returns (1, NULL) and (2, NULL); no row is right. With `CAST(NULL AS INT) AS n` it returns none.",
+  "handling": "sverify's Spark SQL gives every NULL a type, so its runs are right. The Spark SQL lift refuses EXCEPT, INTERSECT and `<=>` over two columns without a type (`values`, `_null_safe`).",
+  "found_by": "#5471: reviewer A's comparison of set operations with Spark",
+  "issues": [
+    5471
+  ],
+  "files": [
+    "engines/spark/src/sverify_spark/sql.py",
+    "engines/spark/probes/void_equality.py"
+  ],
+  "facts": [
+    "spark-void-equality"
+  ],
+  "checked": [
+    {
+      "checked_at": "2026-12-24",
+      "against": {
+        "pyspark": "4.3.0"
+      },
+      "note": "repro run on the pinned release"
+    }
+  ]
+}

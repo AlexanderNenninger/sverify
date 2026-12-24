@@ -1774,6 +1774,7 @@ class _Lift:
             raise SqlUnsupported(
                 f"{_shown(node)} compares {t} values, which {self.surface.title} SQL is not "
                 "read with yet",
+                hint="give the column a type: CAST(NULL AS …)" if t.is_null() else None,
                 issue=self.surface.issue,
                 construct=_category(node),
             )

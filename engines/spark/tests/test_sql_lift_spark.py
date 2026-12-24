@@ -2121,3 +2121,46 @@ def test_an_order_by_takes_a_subquerys_aggregate_and_no_window(spark) -> None:
             spark.sql(query).collect()
         with pytest.raises(Unsupported, match=says):
             lift_spark(query, SCHEMAS)
+
+
+#: A column without a type, Spark's void.
+VOID = "(SELECT a, NULL AS n FROM t)"
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "SELECT a, {} AS n FROM t EXCEPT SELECT a, {} AS n FROM t",
+        "SELECT a, {} AS n FROM t INTERSECT SELECT a, {} AS n FROM t",
+        "SELECT x.a FROM (SELECT a, {} AS n FROM t) x"
+        " JOIN (SELECT a, {} AS n FROM t) y ON x.a <=> y.a AND x.n <=> y.n",
+        "SELECT a FROM (SELECT a, {} AS n FROM t) x"
+        " WHERE EXISTS (SELECT 1 FROM (SELECT a, {} AS n FROM t) y WHERE x.n <=> y.n)",
+    ],
+)
+def test_an_equality_of_two_untyped_null_columns_is_refused(spark, query: str) -> None:
+    """spark-void-equality, SP-13: Spark matches none of their NULLs, and with a type on
+    one side it gives SQL's rows, as the lift does."""
+    typed = query.format("CAST(NULL AS INT)", "NULL")
+    right = _spark_rows(spark, typed, TABLES)
+    assert sorted(_lean_rows(typed, TABLES), key=str) == sorted(right, key=str)
+    for null in ("NULL", "CASE WHEN a > 99 THEN NULL END"):
+        bare = query.format(null, null)
+        assert sorted(_spark_rows(spark, bare, TABLES), key=str) != sorted(right, key=str)
+        with pytest.raises(Unsupported, match="CAST\\(NULL AS"):
+            lift_spark(bare, SCHEMAS)
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        f"SELECT * FROM {VOID} UNION SELECT * FROM {VOID}",
+        f"SELECT n, count(*) AS c FROM {VOID} x GROUP BY n",
+        f"SELECT a, n <=> NULL AS r FROM {VOID} x",
+        f"SELECT count(*) AS c FROM {VOID} x JOIN {VOID} y ON x.n = y.n",
+    ],
+)
+def test_other_uses_of_an_untyped_null_column_are_sparks(spark, query: str) -> None:
+    assert sorted(_lean_rows(query, TABLES), key=str) == sorted(
+        _spark_rows(spark, query, TABLES), key=str
+    )
