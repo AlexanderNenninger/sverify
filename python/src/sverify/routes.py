@@ -935,6 +935,9 @@ def _problem(engine: str, p: Mapping[str, Any], report: Report) -> str:
     if code == "option_refused":
         where = _where(p.get("group"), p["option"])
         return f"{where} is refused on {engine}{_cited(p.get('facts'))}"
+    if code == "option_unstated":
+        where = _where(p.get("group"), p["option"])
+        return f"{engine}'s profile doesn't state what {where} does, and the plan reads it"
     if code == "threshold":
         return _threshold(engine, report)
     if code == "scalar_divisor":

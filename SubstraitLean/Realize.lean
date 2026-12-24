@@ -106,16 +106,32 @@ def _root_.Substrait.Evidence.theorem? : Evidence → Option String
 def rowsAt (E : EngineProfile) (ds : List Dep) : List (Dep × ObsRow) :=
   ds.filterMap fun d => (E.obs.row? d.group d.option).map (d, ·)
 
-/-- The plan's class on `E`: the worst over its rows, `exact` without any. -/
-def planClass (E : EngineProfile) (rows : List (Dep × ObsRow)) (rowsExact : Bool) : RouteClass :=
+/-- The options the plan reads that `E`'s table does not state. Sverify's own engines state every one
+(`EngineProfile.answersAll`); a manifest may leave one out, and nothing is known of the engine there. -/
+def unstated (E : EngineProfile) (ds : List Dep) : List Dep :=
+  ds.filter fun d => d.option != "base" && (E.table.choice? d.group d.option).isNone
+
+/-- The plan's class on `E`: refused where it reads an option `E` does not state, else the worst over
+its rows, `exact` without any. -/
+def planClass (E : EngineProfile) (ds : List Dep) (rows : List (Dep × ObsRow)) (rowsExact : Bool) :
+    RouteClass :=
   let worst := rows.foldl (fun c (d, r) => c.max (rowClass E d r)) .exact
-  if threshold E rows rowsExact then .refused else worst
+  if threshold E rows rowsExact || !(unstated E ds).isEmpty then .refused else worst
 where
   /-- #568: a double the engine computes only within a bound, under a filter,
   key or sort that may keep other rows. -/
   threshold (E : EngineProfile) (rows : List (Dep × ObsRow)) (rowsExact : Bool) : Bool :=
     !rowsExact && rows.any fun (d, r) =>
       rowClass E d r == .observed && r.q.floats != .exact
+
+-- An engine that leaves an option out is refused a plan that reads it, and no other; sverify's own
+-- engines state every option a function reads.
+#guard builtinEngines.all fun E =>
+  let ds : List Dep := [⟨"int.arith", "overflow", [], true⟩]
+  let silent := { E with table := { E.table with choices := E.table.choices.filter (·.2.1 != "overflow") } }
+  planClass silent ds (rowsAt silent ds) true == .refused &&
+    planClass silent [] [] true == .exact &&
+    Functions.groups.all fun (g, os) => (unstated E (os.map (⟨g, ·, [], true⟩))).isEmpty
 
 /-- The dependencies without a row, which rest on the translation's tests. A
 call's base entry (`(g, "base")`, D34: the group's, where its options may be
@@ -159,7 +175,7 @@ def engineJson (es : List EngineProfile) (E : EngineProfile) (ds : List Dep) (re
     (floorsReciprocal : Unit → Bool := fun _ => false) (basisTheorems : List String := []) :
     Json :=
   let rows := rowsAt E ds
-  let cls := planClass E rows rowsExact
+  let cls := planClass E ds rows rowsExact
   let facts := (rows.flatMap fun (_, r) => r.evidence.facts).eraseDups
   let theorems := ((rows.filterMap fun (_, r) => r.evidence.theorem?) ++ basisTheorems).eraseDups
   let shims := rows.filterMap fun (d, r) =>
@@ -176,6 +192,8 @@ def engineJson (es : List EngineProfile) (E : EngineProfile) (ds : List Dep) (re
       some (Json.mkObj ([("code", toJson "option_refused")] ++ where_ d ++
         [("facts", toJson r.evidence.facts)]))
     else none
+  let unstated := (unstated E ds).map fun d =>
+    Json.mkObj ([("code", toJson "option_unstated")] ++ where_ d)
   -- A floor of a quotient the engine divides through the reciprocal (ruling 441) is the
   -- threshold's cause the report names; computed only where the threshold refuses.
   let threshold := if planClass.threshold E rows rowsExact
@@ -203,7 +221,7 @@ def engineJson (es : List EngineProfile) (E : EngineProfile) (ds : List Dep) (re
     ("marks_theorem", toJson ((lowered.bind (·.marks)).map reportedName)),
     ("version", toJson E.table.version),
     ("shims", Json.arr shims.toArray), ("observed", Json.arr observed.toArray),
-    ("problems", Json.arr (refused ++ threshold).toArray)] ++
+    ("problems", Json.arr (refused ++ unstated ++ threshold).toArray)] ++
     (if exceptions.isEmpty then [] else
       [("exceptions", Json.arr (exceptions.map fun (f, facts) =>
         Json.mkObj [("function", toJson f), ("facts", toJson facts)]).toArray)]) ++ [
