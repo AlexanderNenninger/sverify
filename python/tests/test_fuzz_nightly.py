@@ -498,6 +498,7 @@ def test_a_raise_of_another_kind_than_the_flagged_issue_is_a_finding(tmp_path):
 @pytest.mark.parametrize(
     ("counts", "why"),
     [
+        ({"cases": 900, "compared": 400, "broken": 0, "without_rows": ["edges"]}, "case of edges"),
         ({"cases": 900, "compared": 400, "broken": 45}, None),
         ({"cases": 900, "compared": 400, "broken": 46}, "failed on 46 of 900 cases"),
         ({"cases": 900, "compared": 0, "broken": 0}, "compared nothing in 900 cases"),
@@ -518,6 +519,25 @@ def test_a_suite_that_tests_nothing_fails_its_job(tmp_path, monkeypatch, capsys,
         with pytest.raises(SystemExit) as failed:
             nightly.main(argv)
         assert failed.value.code == 1 and why in capsys.readouterr().out
+
+
+def test_a_suite_that_crashes_fails_its_job_and_leaves_the_night_incomplete(tmp_path, monkeypatch):
+    """The release gate reads `unexplained` and `incomplete`: a night whose suite fell over at its
+    first line must not read clean."""
+    crash = ([nightly.sys.executable, "-c", "import no_such_module"], {})
+    monkeypatch.setattr(nightly, "command", lambda *a: crash)
+    batches = tmp_path / "batches"
+    with pytest.raises(SystemExit):
+        nightly.main(["batch", "core", "--seed", "1", "--out", str(batches / "b")])
+    ledger, report = tmp_path / "ledger.json", tmp_path / "report.md"
+    nightly.main(["merge", "--ledger", str(ledger), "--report", str(report), str(batches)])
+    text = report.read_text()
+    assert "incomplete: 1\n" in text and "`core`: the suite ended by itself (exit 1)" in text
+
+
+@pytest.mark.parametrize("status", ["memory", "timeout"])
+def test_a_batch_stopped_at_its_limit_leaves_the_job_green(status):
+    assert nightly.broken({"suite": "core", "status": status, "counts": {}}) is None
 
 
 @pytest.mark.parametrize("suite", ["core", "core:spark", "decisions", "sql", "duckdb:int_overflow"])

@@ -558,12 +558,16 @@ def search(
 
 
 def summed(counts: Mapping[str, Counter[str]]) -> Counts:
-    """The classes' outcomes together. A class that gave no rows leaves nothing compared:
-    the classes test different things."""
+    """The classes' outcomes together, and the classes that gave no rows: each tests
+    something else, so one doesn't stand for another."""
     total: Counter[str] = sum(counts.values(), Counter())
     skipped = total["unproved"] + total["refused"] + total["error"]
-    compared = total.total() - skipped if all(c["right"] for c in counts.values()) else 0
-    return {"cases": total.total(), "compared": compared, "broken": total["error"]}
+    return {
+        "cases": total.total(),
+        "compared": total.total() - skipped,
+        "broken": total["error"],
+        "without_rows": [name for name, c in counts.items() if not c["right"]],
+    }
 
 
 def main(argv: Sequence[str] | None = None) -> None:

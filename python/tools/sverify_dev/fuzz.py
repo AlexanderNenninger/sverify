@@ -51,7 +51,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, NotRequired, TypedDict
 
 import ibis
 import pyarrow as pa
@@ -1082,9 +1082,19 @@ def checker_memory(case: tuple, e: CheckerMemoryError) -> Finding:
     return Finding("checker", query.sql, dict(tables), f"memory cap: {e}", {"plan": plan}, case)
 
 
-#: What a suite did, for the nightly (`fuzz_nightly.broken`), and here what `_findings` did: its
-#: cases, those compared with an oracle, and those the harness itself failed on.
-Counts = dict[Literal["cases", "compared", "broken"], int]
+class Counts(TypedDict):
+    """What a suite did, for the nightly (`fuzz_nightly.broken`)."""
+
+    cases: int
+    compared: int
+    """Those compared with an oracle."""
+    broken: int
+    """Those the suite itself failed on."""
+    without_rows: NotRequired[list[str]]
+    """The classes of case of which none was compared, for a suite that has classes."""
+
+
+#: What `_findings` did.
 COUNTS: Counts = {"cases": 0, "compared": 0, "broken": 0}
 
 

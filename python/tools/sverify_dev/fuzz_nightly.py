@@ -234,10 +234,15 @@ BROKEN = 0.05
 
 
 def broken(record: dict[str, Any]) -> str | None:
-    """Why a batch tested too little to say anything, if it did. A finding is no reason."""
+    """Why a batch says too little to be trusted, if it does. A finding is no reason, nor a
+    batch stopped at its memory or its time, which the report lists with the case it was on."""
+    if record["status"].startswith("exit"):
+        return f"the suite ended by itself ({record['status']}); its `log.txt` says why"
     counts = record.get("counts")
     if not counts:
         return None
+    if empty := counts.get("without_rows"):
+        return f"the suite compared no case of {', '.join(empty)}"
     if not counts["compared"]:
         return f"the suite compared nothing in {counts['cases']} cases"
     if counts["broken"] > BROKEN * counts["cases"]:

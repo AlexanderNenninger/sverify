@@ -10,8 +10,8 @@ name: Fuzz
 # open issue, an engine fact or an upstream record, #747), each also a
 # warning, then the new ones. The run reports and never fails on them, and
 # nothing is filed anywhere. It fails where a suite itself is broken: one that
-# compared nothing, or failed on more than 5 % of its cases (`broken` in
-# python/tools/sverify_dev/fuzz_nightly.py).
+# crashed, compared nothing, or failed on more than 5 % of its cases (`broken`
+# in python/tools/sverify_dev/fuzz_nightly.py).
 #
 # Pause: set the repository variable FUZZ_PAUSED to `true` (or
 # `gh workflow disable fuzz.yml`). Snowflake stays out of this run.

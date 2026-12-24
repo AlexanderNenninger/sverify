@@ -76,7 +76,8 @@ def test_every_drawn_case_is_well_formed():
 
 def test_the_counts_say_what_was_compared():
     right = Counter({"right": 5, "unproved": 3, "wrong rows": 1})
-    assert fuzz.summed({"ties": right}) == {"cases": 9, "compared": 6, "broken": 0}
-    # A class whose every case is an error leaves nothing that the suite could vouch for.
+    counts = {"cases": 9, "compared": 6, "broken": 0, "without_rows": []}
+    assert fuzz.summed({"ties": right}) == counts
     lost = Counter({"error": 7, "unproved": 2})
-    assert fuzz.summed({"ties": right, "edges": lost}) == {"cases": 18, "compared": 0, "broken": 7}
+    counts = {"cases": 18, "compared": 6, "broken": 7, "without_rows": ["edges"]}
+    assert fuzz.summed({"ties": right, "edges": lost}) == counts
