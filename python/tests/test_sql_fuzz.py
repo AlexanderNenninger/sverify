@@ -2,6 +2,7 @@
 
 import json
 import random
+import re
 from collections import Counter
 
 import duckdb
@@ -43,11 +44,11 @@ def lost_qualify():
 def test_the_search_finds_a_clause_the_lift_loses(lost_qualify, tmp_path):
     """It can fail: the batch's own search reports it, shorter and with its seed. The
     seed is one that draws such a query early; a changed grammar may need another."""
-    found, counts, _refused = fuzz.search(600, seed=86, queries=12)
+    found, counts, _refused = fuzz.search(600, seed=21, queries=12)
     lost = [f for f in found if f["oracle"] == "wrong rows"]
     assert lost, counts
     for f in lost:
-        assert "QUALIFY" in f["sql"] and len(f["sql"]) < len(f["query"]) and f["seed"] == 86
+        assert "QUALIFY" in f["sql"] and len(f["sql"]) < len(f["query"]) and f["seed"] == 21
     record = tmp_path / "f.json"
     record.write_text(json.dumps(lost[0]))
     with pytest.raises(SystemExit) as again:
@@ -55,8 +56,24 @@ def test_the_search_finds_a_clause_the_lift_loses(lost_qualify, tmp_path):
     assert again.value.code == 1
 
 
+def test_the_search_sees_arithmetic_at_the_wrong_width():
+    """#5538: a sum of two float32 columns cast to DOUBLE, computed in single precision. Queries of
+    that form are drawn, and such a value is another one, though a double's last digits aren't."""
+    drawn = [fuzz.draw(random.Random(seed)) for seed in range(400)]
+    cast = r"(?:CAST\((?:\w+\.)?[fg] AS DOUBLE\)|\(?(?:\w+\.)?[fg]\)?::DOUBLE)"
+    assert any(re.search(rf"{cast} [-+*] {cast}", query) for query in drawn)
+    con = duckdb.connect()
+    values = "(VALUES (0.1::FLOAT, 0.7::FLOAT)) v(f, g)"
+    wide, narrow = (
+        fuzz.result(con.execute(f"SELECT ({x})::DOUBLE AS s FROM {values}").to_arrow_table())
+        for x in ("f::DOUBLE + g::DOUBLE", "f + g")
+    )
+    assert fuzz.differs(wide, narrow, ordered=False) == "wrong rows"
+    assert fuzz.shown(0.1 + 0.2) == fuzz.shown(0.3)
+
+
 def test_the_search_finds_nothing_without_it():
-    found, counts, _refused = fuzz.search(600, seed=18, queries=100)
+    found, counts, _refused = fuzz.search(600, seed=1, queries=100)
     assert found == [] and fuzz.compared(counts) > 40
 
 

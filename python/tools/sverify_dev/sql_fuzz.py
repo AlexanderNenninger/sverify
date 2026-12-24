@@ -38,6 +38,7 @@ import time
 import warnings
 from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
+from decimal import Decimal
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -51,7 +52,7 @@ if TYPE_CHECKING:
     from sverify_dev.fuzz import Counts
 
 Type = str
-"""`i`: an integer, `s`: text, `b`: a boolean."""
+"""`i`: an integer, `s`: text, `b`: a boolean, `r`: a double, `f`: a float32, `m`: a decimal."""
 Col = tuple[str, str, Type]
 """A column in scope: the name of its relation (or none), its own, its type."""
 Out = tuple[str, Type]
@@ -59,12 +60,23 @@ Out = tuple[str, Type]
 TABLES: dict[str, list[Out]] = {
     "t": [("a", "i"), ("b", "s"), ("c", "i")],
     "u": [("a", "i"), ("d", "i"), ("e", "s")],
+    # The other widths, on a table of their own: the queries over the first two stay as many.
+    "v": [("h", "i"), ("f", "f"), ("g", "f"), ("x", "r"), ("m", "m")],
 }
 SCHEMAS = {
     "t": {"a": "int32", "b": "string", "c": "int64"},
     "u": {"a": "int32", "d": "int64", "e": "string"},
+    "v": {"h": "int16", "f": "float32", "g": "float32", "x": "float64", "m": "decimal(8, 2)"},
 }
-ARROW = {"int32": pa.int32(), "int64": pa.int64(), "string": pa.string()}
+ARROW = {
+    "int16": pa.int16(),
+    "int32": pa.int32(),
+    "int64": pa.int64(),
+    "float32": pa.float32(),
+    "float64": pa.float64(),
+    "decimal(8, 2)": pa.decimal128(8, 2),
+    "string": pa.string(),
+}
 #: Rows with NULLs, repeated values and values the two tables share; the second set
 #: has an empty table, the third is one row each.
 DATA: list[dict[str, list[tuple]]] = [
@@ -78,14 +90,27 @@ DATA: list[dict[str, list[tuple]]] = [
             (5, "y", None),
         ],
         "u": [(2, 5, "y"), (3, 1, "x"), (3, 4, "q"), (7, 2, None), (None, 9, "z")],
+        # Sums, differences and products that round to another side of `REALS` as float32.
+        "v": [
+            (1, 0.1, 0.7, 0.8, Decimal("0.80")),
+            (2, 0.5, 0.3, 0.1, Decimal("0.10")),
+            (3, 0.3, 0.1, 1 / 3, Decimal("2.50")),
+            (3, 0.7, 0.7, None, Decimal("1.00")),
+            (None, None, 0.2, 0.2, None),
+            (5, 1.0, None, 1.0, Decimal("0.30")),
+        ],
     },
-    {"t": [(1, "x", 1), (1, "y", 2), (None, None, 3)], "u": []},
-    {"t": [(2, "y", 2)], "u": [(2, 3, "y")]},
+    {"t": [(1, "x", 1), (1, "y", 2), (None, None, 3)], "u": [], "v": []},
+    {"t": [(2, "y", 2)], "u": [(2, 3, "y")], "v": [(2, 0.1, 0.2, 0.3, Decimal("0.30"))]},
 ]
+#: The doubles that comparisons use.
+REALS = ["0.1", "0.2", "0.3", "0.4", "0.5", "0.8", "1.0", "1.4"]
 #: Bounds under which the arithmetic drawn here mostly stays in its types, so that
 #: most queries are proved.
 REQUIRES = {
-    name: [f"{c} IS NULL OR {c} BETWEEN 0 AND 100" for c, ty in cols if ty == "i"]
+    name: [
+        f"{c} IS NULL OR {c} BETWEEN 0 AND {1 if ty == 'f' else 100}" for c, ty in cols if ty != "s"
+    ]
     for name, cols in TABLES.items()
 }
 
@@ -147,8 +172,17 @@ class Grammar:
                 "i": ["0", "1", "2", "3", "-1", "NULL"],
                 "s": ["'x'", "'y'", "''"],
                 "b": ["TRUE", "FALSE", "NULL"],
+                "r": [f"{x}::DOUBLE" for x in REALS] + ["CAST(1 AS DOUBLE)", "NULL::DOUBLE"],
+                "f": ["0.5::FLOAT", "NULL::FLOAT"],
+                "m": ["0.30", "1.5", "NULL::DECIMAL(8, 2)"],
             }[ty]
         )
+
+    def types(self, scope: Iterable[Col], often: str) -> str:
+        """The types to draw from: `often`, with doubles where a column in scope has a
+        fraction, as many as the rest."""
+        fractions = any(c[2] in "rfm" for c in scope)
+        return often + "r" * len(often) if fractions else often
 
     def expr(self, scope: Sequence[Col], ty: Type, depth: int = 2, sub: bool = True) -> str:
         if depth <= 0 or self.p(0.3):
@@ -163,7 +197,39 @@ class Grammar:
         if sub and ty != "b" and self.p(0.06):
             query, [(name, _)] = self.query(1, scope if self.odd else (), want=[ty])
             return f"(SELECT max({name}) FROM ({query}) AS {self.name('s')})"
-        return {"i": self.integer, "s": self.text, "b": self.condition}[ty](e, scope, sub)
+        forms = {"i": self.integer, "s": self.text, "b": self.condition, "r": self.real}
+        if ty in forms:
+            return forms[ty](e, scope, sub)
+        # A float32 or a decimal is a column, a literal or a cast.
+        own = {"f": "FLOAT", "m": "DECIMAL(8, 2)"}[ty]
+        return (self.column(scope, ty) or self.literal(ty)) if self.p(0.7) else f"({e('r')})::{own}"
+
+    def real(self, e: Callable[..., str], scope: Sequence[Col], sub: bool) -> str:
+        """A double: a column of any width cast to it, and arithmetic on two such."""
+
+        def wide() -> str:
+            ty = self.pick("ffffim")
+            x = self.column(scope, ty) or e(ty)
+            return self.pick([f"{x}::DOUBLE", f"CAST({x} AS DOUBLE)", f"({x})::DOUBLE"])
+
+        def x() -> str:
+            return wide() if self.p(0.6) else e()
+
+        op = self.pick("+-*")
+        return self.pick(
+            [
+                *[lambda: f"{x()} {op} {x()}"] * 4,
+                *[lambda: f"({x()} {op} {x()})"] * 3,
+                *[wide] * 2,
+                lambda: f"{x()} / {self.pick(['2', '3.0::DOUBLE', '4'])}",
+                lambda: f"{x()} / ({x()} + 200)",
+                lambda: f"CASE WHEN {e('b')} THEN {x()} ELSE {x()} END",
+                lambda: f"coalesce({x()}, {x()})",
+                lambda: f"abs({x()})",
+                lambda: f"-({x()})",
+                lambda: f"{self.pick(['greatest', 'least'])}({x()}, {x()})",
+            ]
+        )()
 
     def integer(self, e: Callable[..., str], scope: Sequence[Col], sub: bool) -> str:
         op = self.pick("+-*")
@@ -177,7 +243,12 @@ class Grammar:
             ),
             "case of": lambda: f"CASE {e()} WHEN {e()} THEN {e()} ELSE {e()} END",
             "cast": lambda: self.pick(
-                [f"CAST({e()} AS BIGINT)", f"({e()})::BIGINT", f"({e()})::INTEGER::BIGINT"]
+                [
+                    f"CAST({e()} AS BIGINT)",
+                    f"({e()})::BIGINT",
+                    f"({e()})::INTEGER::BIGINT",
+                    f"({e()})::{self.pick(['SMALLINT', 'INTEGER'])}",
+                ]
             ),
             "of a condition": lambda: f"({e('b')})::INTEGER",
             "try_cast": lambda: f"TRY_CAST({e('s')} AS INTEGER)",
@@ -207,13 +278,17 @@ class Grammar:
     def condition(self, e: Callable[..., str], scope: Sequence[Col], sub: bool) -> str:
         op = self.pick(["=", "<>", "<", "<=", ">", ">=", "!=", "=="])
         no = self.pick(["", "NOT "])
-        ty = self.pick("iis")
+        ty = self.pick(self.types(scope, "iis"))
 
         def among() -> str:
             return self.query(1, scope if self.odd else (), want=["i"])[0]
 
         forms: dict[str, Callable[[], str]] = {
-            "compare": lambda: f"{e(ty)} {op} {e(ty)}",
+            "compare": lambda: (
+                f"{e(ty)} {op} {self.pick(REALS)}"
+                if ty == "r" and self.p(0.5)
+                else f"{e(ty)} {op} {e(ty)}"
+            ),
             "and": lambda: f"{e()} {self.pick(['AND', 'OR'])} {e()}",
             "in parentheses": lambda: f"({e()} {self.pick(['AND', 'OR'])} {e()})",
             "not": lambda: f"NOT {e()}" if self.p(0.5) else f"NOT ({e()})",
@@ -267,7 +342,7 @@ class Grammar:
             at = self.rng.randint(1, outputs)
             form = self.draw(["{}", "{}", "({})", "(({}))"], ["-(-{})", "+{}"])
             return form.format(at)
-        key = self.expr(scope, self.pick("iis"), self.pick([0, 0, 1]), sub=False)
+        key = self.expr(scope, self.pick(self.types(scope, "iis")), self.pick([0, 0, 1]), sub=False)
         # A bare literal is a position, or a key DuckDB rejects.
         bare = re.fullmatch(r"[-( ]*(\d+|'\w*'|NULL)[) ]*", key)
         return (self.column(scope, "i") or "1 + 1") if bare else key
@@ -325,6 +400,8 @@ class Grammar:
             keys = ", ".join(self.total(scope))
             joined = [f"string_agg({x}, ',' ORDER BY {keys})"] if keys else []
             return self.draw([f"min({x})", f"max({x})"], joined) + keep
+        if ty in "rfm":
+            return self.pick(["min", "max", *["sum", "avg"] * (ty == "r")]) + f"({x})" + keep
         plain = ["count(*)", "count()", f"count({x})", f"sum({x})", f"min({x})", f"max({x})"]
         return self.pick([*plain, f"count(DISTINCT {x})", f"sum(DISTINCT {x})"]) + keep
 
@@ -489,7 +566,8 @@ class Grammar:
         source, scope = self.joined(depth, ctes)
         reads = [*scope, *outer]
         where = f" WHERE {self.expr(reads, 'b')}" if self.p(0.45) else ""
-        types = want or [self.pick("iiis") for _ in range(self.rng.randint(1, 3))]
+        drawn = self.types(scope, "iiis")
+        types = want or [self.pick(drawn) for _ in range(self.rng.randint(1, 3))]
         outs: list[Out] = [(self.name("o"), ty) for ty in types]
         names = [c[1] for c in scope]
         distinct, below = "", list(scope)
@@ -506,7 +584,7 @@ class Grammar:
             for i, ty in enumerate(types):
                 earlier = [c for c, t in outs[:i] if t == ty]
                 if earlier and self.p(0.12):
-                    items.append(earlier[0] + (" + 1" if ty == "i" else " || 'k'"))
+                    items.append(earlier[0] + (" || 'k'" if ty == "s" else " + 1"))
                 elif ty == "i" and self.p(0.6 if named else 0.2):
                     items.append(self.window(scope, named))
                 else:
@@ -650,6 +728,8 @@ def kind_of(ty: pa.DataType) -> str:
     a HUGEINT, sverify's a BIGINT."""
     if pa.types.is_integer(ty) or pa.types.is_decimal(ty):
         return "number"
+    if pa.types.is_floating(ty):
+        return "float"
     if pa.types.is_string(ty) or pa.types.is_large_string(ty):
         return "text"
     # DuckDB gives a bare NULL no type, and sverify an integer's.
@@ -663,7 +743,15 @@ def result(tab: pa.Table) -> Result:
     """The columns, by name and kind, and the rows as text."""
     cols = [(f.name.lower(), kind_of(f.type)) for f in tab.schema]
     values = [tab.column(i).to_pylist() for i in range(tab.num_columns)]
-    return cols, [tuple(map(str, row)) for row in zip(*values, strict=True)]
+    return cols, [tuple(map(shown, row)) for row in zip(*values, strict=True)]
+
+
+def shown(x: Any) -> str:
+    """A value as text: a double to 12 digits, since a sum's last ones depend on the order of
+    its rows (float32 arithmetic differs from the eighth on), a decimal without its zeros."""
+    if isinstance(x, float):
+        return f"{x + 0.0:.12g}"
+    return f"{x.normalize():f}" if isinstance(x, Decimal) else str(x)
 
 
 def ends_ordered(query: str) -> bool:
