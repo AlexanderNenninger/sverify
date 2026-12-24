@@ -16,17 +16,13 @@ differently. [The changelog](CHANGELOG.md) lists the cases.
 
 ### A Delta table that a refresh with 0.12.0 broke
 
-If a refresh with 0.12.0 stopped with a `DeltaError` that names `timestampNtz`, after the node's query gained a timestamp column, the table can't be opened ([#5503](https://github.com/AlexanderNenninger/sverify/issues/5503)). No data is lost. 0.12.1 doesn't repair such a table. To repair it, stop everything that writes the table, move the last file of its `_delta_log` away (the one whose `metaData` holds the timestamp column), and add the feature before the next refresh:
+If a refresh with 0.12.0 stopped with a `DeltaError` that names `timestampNtz`, after the node's query gained a timestamp column, the table can't be opened ([#5503](https://github.com/AlexanderNenninger/sverify/issues/5503)). No data is lost, and 0.12.1 doesn't open the table by itself. To repair it:
 
-```python
-from deltalake import DeltaTable, TableFeatures
+1. Stop everything that writes the table.
+2. Move the last file of its `_delta_log` away: the one whose `metaData` holds the new timestamp column.
+3. Refresh with 0.12.1.
 
-DeltaTable(path).alter.add_feature(
-    [TableFeatures.TimestampWithoutTimezone], allow_protocol_versions_increase=True
-)
-```
-
-Or write the node to a new table; the earlier versions open with `DeltaTable(path, version=n)`. A table that 0.12.0 hasn't touched needs nothing: 0.12.1 writes it right.
+Don't add the table feature by hand with `add_feature`: it makes the node forget its record, and over a source that has purged rows, stored rows are then lost without a message. Earlier versions of the table open with `DeltaTable(path, version=n)`. A table that 0.12.0 hasn't touched needs nothing: 0.12.1 writes it right. If you stay on 0.12.0, don't add such a column, or write the changed node to a new table.
 
 ### Upgrade the engine packages with sverify
 
