@@ -19,8 +19,10 @@ differently. [The changelog](CHANGELOG.md) lists the cases.
 If a refresh with 0.12.0 stopped with a `DeltaError` that names `timestampNtz`, after the node's query gained a timestamp column, the table can't be opened ([#5503](https://github.com/AlexanderNenninger/sverify/issues/5503)). No data is lost, and 0.12.1 doesn't repair the table by itself: a refresh with it fails, and the error names these steps.
 
 1. Upgrade, and stop everything that writes the table.
-2. Move the last file of its `_delta_log` away: the one whose `metaData` holds the new timestamp column.
+2. In `_delta_log`, find the file whose `metaData` names a `timestamp_ntz` column that the table didn't have. It is normally the last one. Move it away, and every later one too, if another writer has committed since. A good file moved by mistake can be put back.
 3. Refresh the node. The refresh adds the table feature itself.
+
+If you added the table feature by hand with `add_feature`, as the issue first advised, install 0.12.1 before the next refresh: 0.12.0 forgot the node's record after that and could lose stored rows over a source that has purged rows ([#5513](https://github.com/AlexanderNenninger/sverify/issues/5513)). 0.12.1 keeps the record.
 
 Earlier versions of the table open with `DeltaTable(path, version=n)`. A table that 0.12.0 hasn't touched needs nothing: 0.12.1 writes it right. If you stay on 0.12.0, write a node that gains such a column to a new table.
 
