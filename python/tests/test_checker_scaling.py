@@ -61,13 +61,15 @@ WIDE = textwrap.dedent(
 
     def query(kind, n):
         if kind == "describe":  # decimals and text have no `describe()` yet
-            t = ibis.table({f"c{i}": ["!int64", "int64", "float64"][i % 3] for i in range(n)}, name="t")
+            types = ["!int64", "int64", "float64"]
+            t = ibis.table({f"c{i}": types[i % 3] for i in range(n)}, name="t")
             return t.describe()
         t = ibis.table({f"c{i}": KINDS[i % 5] for i in range(n)}, name="t")
         numeric = [c for c in t.columns if c != "c0" and t[c].type().is_numeric()]
         if kind == "groupby":
             return t.group_by("c0").aggregate(
-                **{f"s_{c}": t[c].sum() for c in numeric}, **{f"a_{c}": t[c].mean() for c in numeric}
+                **{f"s_{c}": t[c].sum() for c in numeric},
+                **{f"a_{c}": t[c].mean() for c in numeric},
             )
         return t.select(
             **{c: t[c] * 2 if c in numeric else t[c] for c in t.columns}
@@ -85,7 +87,8 @@ WIDE = textwrap.dedent(
         return best
 
     seconds("describe", 4)  # starts the checker and loads its tables outside the timing
-    print(json.dumps({k: {n: seconds(k, n) for n in (30, 120)} for k in ("describe", "groupby", "arithmetic")}))
+    kinds = ("describe", "groupby", "arithmetic")
+    print(json.dumps({k: {n: seconds(k, n) for n in (30, 120)} for k in kinds}))
     """
 )
 
