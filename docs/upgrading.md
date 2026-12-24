@@ -9,10 +9,10 @@ names the engine fact or upstream record behind its soundness fixes.
 
 ## From 0.12.0 to 0.12.1
 
-0.12.1 fixes results and times of 0.12.0 and changes no API, so no code needs
-to change. A pipeline that ran on 0.12.0 may now stop with an `UnsupportedError`
+0.12.1 fixes results and times of 0.12.0 and changes no API, so no call of
+sverify's API needs to change. A pipeline that ran on 0.12.0 may now stop with an `UnsupportedError`
 for a query that the SQL lift used to read wrongly, and a few plans read
-differently. [The changelog](CHANGELOG.md#0121-unreleased) lists the cases.
+differently. [The changelog](CHANGELOG.md) lists the cases.
 
 ### Upgrade the engine packages with sverify
 
@@ -37,10 +37,16 @@ read differently, in these cases:
 - A `PIVOT` or `UNPIVOT` directly on a `VALUES`: put the `VALUES` in a CTE and,
   for an `UNPIVOT`, label the columns, `UNPIVOT (x FOR k IN (a AS 'a', b AS 'b'))`.
 - A cast to an `ENUM` written in the query: rank the text instead, as the
-  known issue of [0.12.0](CHANGELOG.md#known-issues) says.
+  known issue of [0.12.0](CHANGELOG.md#0120-2026-12-23) says.
 - A name in a star's `EXCLUDE`, `EXCEPT`, `REPLACE` or `RENAME` that is no
   column of the star: correct the name. `report.output` lists the columns a plan
   gives.
+
+A grouping set with a column in parentheses, or with quotes in one place only,
+now gives the column's value where 0.12.0 gave NULL, as in
+`GROUPING SETS ((a, b), ("a"))` and `GROUPING SETS (((a), b), (a))`. Nothing is
+refused there, so a table that 0.12.0 stored from such a query holds the NULLs:
+run the plan again and compare.
 
 A table that a pipeline wrote from such a query under 0.12.0 can have wrong
 rows. Run the plan again with 0.12.1 and compare the two tables before you
