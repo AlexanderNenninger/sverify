@@ -24,6 +24,7 @@ from typing import Any
 import ibis
 import ibis.expr.datatypes as dt
 import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 import sqlglot as sg
 import sqlglot.expressions as sge
@@ -85,6 +86,9 @@ DOUBLE_QUERIES = {
     "Subquery operand": "(SELECT a FROM t ORDER BY a DESC LIMIT 1) UNION ALL (SELECT k FROM u)",
     "Subquery CTE": "WITH q AS ((SELECT a FROM t)) SELECT a FROM q",
     "Subquery joined": "SELECT s.v FROM ((SELECT a FROM t) y JOIN u ON y.a = u.k) s",
+    "Exists": "SELECT a FROM t WHERE EXISTS (SELECT 1 FROM u WHERE u.k = t.a)",
+    "Subquery scalar": "SELECT a, (SELECT max(k) FROM u) AS m FROM t",
+    "Subquery in": "SELECT a FROM t WHERE a NOT IN (SELECT k FROM u WHERE k > 1) OR p",
     "Subquery rank": "SELECT b, c FROM (SELECT b, c, row_number() OVER (PARTITION BY b"
     " ORDER BY a DESC) AS r FROM t) s WHERE r = 1",
     "EQ": "SELECT k, x = y AS r, x = x AS s FROM z",
@@ -394,7 +398,7 @@ def test_doubles_are_read_in_arms_and_negation(query: str, semantics: str) -> No
 def test_portable_reads_the_generated_constructs(query: str) -> None:
     """#3120: the reference has a generated table of Spark's SQL too, so
     `"portable"` reads what `"spark"` reads through Spark's."""
-    assert spark_sql().generated == {"spark": "spark", "portable": "spark-reference"}
+    assert spark_sql().generated == {"spark": "spark", "portable": "spark-portable"}
     assert lift_spark(query, SCHEMAS, "portable").plan
 
 
@@ -402,7 +406,7 @@ def test_portable_has_a_guarded_power() -> None:
     """Ruling 389: the reference's table lifts `power` guarded on `pow_one_inf`'s class
     (`SparkFn.meaningIn`), not refused. Under Spark's own semantics it is refused: no
     fact pins its domain behaviour yet (the amendment to ruling 389)."""
-    assert "template" in lift_table().scalars["spark-reference"]["power(DOUBLE, DOUBLE)"]
+    assert "template" in lift_table().scalars["spark-portable"]["power(DOUBLE, DOUBLE)"]
     entry = lift_table().scalars["spark"].get("power(DOUBLE, DOUBLE)")
     assert entry is None or "refused" in entry
     with pytest.raises(Unsupported, match="power"):
@@ -1327,6 +1331,66 @@ def test_a_windowed_sum_of_doubles_is_read() -> None:
     assert lifted.schema["s"].is_float64() and lifted.schema["v"].is_float64()
 
 
+#: Subqueries in expressions over `t(a, b)`, `u(k, v)` with a NULL key and `w`
+#: without one (spark-in-subquery, spark-scalar-subquery).
+SUBQUERY_QUERIES = [
+    "SELECT a FROM t WHERE a IN (SELECT k FROM u)",
+    "SELECT a FROM t WHERE a NOT IN (SELECT k FROM u)",
+    "SELECT a FROM t WHERE a NOT IN (SELECT k FROM w)",
+    "SELECT a FROM t WHERE NOT (a IN (SELECT k FROM w)) AND b IS NULL",
+    "SELECT a FROM t WHERE a NOT IN (SELECT k FROM u WHERE k > 9)",
+    "SELECT a FROM t WHERE a IN (SELECT k FROM u) OR b = 40",
+    "SELECT a FROM t WHERE a NOT IN (SELECT k FROM w) OR (b > 10 AND a IN (SELECT k FROM u))",
+    "SELECT a FROM t WHERE a IN (SELECT w.k FROM w WHERE w.v < t.b)",
+    "SELECT a FROM t WHERE a NOT IN (SELECT w.k FROM w WHERE w.v > t.b)",
+    "SELECT a FROM t WHERE EXISTS (SELECT 1 FROM u WHERE u.k = t.a)",
+    "SELECT a FROM t WHERE NOT EXISTS (SELECT 1 FROM u WHERE u.k = t.a)",
+    "SELECT a FROM t WHERE EXISTS (SELECT k FROM u WHERE k > 9) OR a = 1",
+    "SELECT a, (SELECT max(k) FROM u) AS m FROM t",
+    "SELECT a, (SELECT max(k) FROM u WHERE k > 9) AS m FROM t",
+    "SELECT a FROM t WHERE b > (SELECT max(v) FROM w)",
+    "SELECT a, (SELECT max(v) FROM u WHERE u.k = t.a) AS m FROM t",
+    "SELECT a, (SELECT count(*) FROM u WHERE u.k = t.a) AS n FROM t",
+    "SELECT a, (SELECT count(*) + 1 FROM u WHERE u.k = t.a) AS n FROM t",
+    "SELECT a FROM t WHERE (SELECT count(*) FROM u WHERE u.k = t.a) = 0",
+    "SELECT a, (SELECT k FROM w ORDER BY k DESC LIMIT 1) AS k FROM t",
+    "SELECT s.a FROM (SELECT a FROM t WHERE a IN (SELECT k FROM w)) s ORDER BY s.a",
+]
+
+
+@pytest.mark.parametrize("query", SUBQUERY_QUERIES)
+def test_subqueries_in_expressions_are_sparks(spark, tmp_path, query: str) -> None:
+    """Over Parquet files, so Spark runs its joins and folds no table of constants."""
+    data = {
+        "t": {"a": [1, 2, 3, None], "b": [10, 20, None, 40]},
+        "u": {"k": [1, 1, 2, None], "v": [1, 2, 3, 4]},
+        "w": {"k": [1, 2], "v": [5, 60]},
+    }
+    tables = {
+        name: pa.table({c: pa.array(xs, pa.int64()) for c, xs in columns.items()})
+        for name, columns in data.items()
+    }
+    try:
+        for name, table in tables.items():
+            pq.write_table(table, tmp_path / f"{name}.parquet")
+            spark.read.parquet(str(tmp_path / f"{name}.parquet")).createOrReplaceTempView(name)
+        want = [tuple(r) for r in spark.sql(query).collect()]
+    finally:
+        put_tables({n: TABLES[n] for n in tables if n in TABLES}, spark)
+    assert sorted(_lean_rows(query, tables), key=str) == sorted(want, key=str)
+
+
+def test_spark_gives_false_for_a_null_in(spark) -> None:
+    """The pin of the refusal: 3 is not among 1, 2 and NULL, and NULL not known
+    to be (SPARK-60026)."""
+    tables = {
+        "t": pa.table({"a": pa.array([1, 3, None], pa.int64())}),
+        "u": pa.table({"k": pa.array([1, 2, None], pa.int64())}),
+    }
+    q = "SELECT a, a IN (SELECT k FROM u) AS r FROM t"
+    assert set(_spark_rows(spark, q, tables)) == {(1, True), (3, False), (None, False)}
+
+
 @pytest.mark.parametrize(
     ("query", "says"),
     [
@@ -1336,13 +1400,23 @@ def test_a_windowed_sum_of_doubles_is_read() -> None:
         ("WITH s(x) AS (SELECT a, c FROM t) SELECT x FROM s", "names 1 columns of a query of 2"),
         # Without LATERAL a derived table reads no column of its neighbour.
         ("SELECT * FROM t, (SELECT v FROM u WHERE k = t.a) s", "cannot resolve"),
-        # In an expression, a subquery waits for its facts.
-        ("SELECT (SELECT max(k) FROM u) AS m FROM t", "in an expression"),
-        ("SELECT a FROM t WHERE a IN (SELECT k FROM u)", "in an expression"),
+        # As a value, Spark's `IN` is FALSE for NULL, and `EXISTS` beside an
+        # aggregate of no rows NULL (spark-in-subquery).
+        ("SELECT a IN (SELECT k FROM u) AS r FROM t", "only in WHERE"),
+        ("SELECT a FROM t WHERE (a IN (SELECT k FROM u)) IS NULL", "only in WHERE"),
+        # Spark's rows are none here, and every row with one pair of parentheses.
+        ("SELECT a FROM t WHERE a NOT IN ((SELECT k FROM u WHERE k > 99))", "doubled parentheses"),
+        ("SELECT a FROM t WHERE NOT (p AND a IN (SELECT k FROM u))", "only in WHERE"),
+        ("SELECT a FROM t WHERE NOT (NOT a IN (SELECT k FROM u))", "only in WHERE"),
+        ("SELECT a FROM t WHERE coalesce(a IN (SELECT k FROM u), true)", "only in WHERE"),
+        ("SELECT b, count(*) AS n FROM t GROUP BY b HAVING b IN (SELECT v FROM u)", "only in"),
+        ("SELECT t.a FROM t JOIN u ON t.a = u.k AND t.a IN (SELECT k FROM u)", "only in WHERE"),
+        ("SELECT count(*) AS n, EXISTS (SELECT 1 FROM u) AS r FROM t", "only in WHERE"),
         ("SELECT a FROM (t JOIN u ON t.a = u.k)", "a join in parentheses"),
         ("SELECT count(*) AS r FROM ((SELECT a FROM t) y, u) s", "a comma or a CROSS JOIN"),
         ("SELECT p FROM ((SELECT a FROM t) y JOIN u ON y.a = u.k) s(p)", "or of a join"),
-        ("SELECT t.a FROM t JOIN u ON ((SELECT true))", "in an expression"),
+        ("SELECT t.a FROM t JOIN u ON ((SELECT true))", "in a join's condition"),
+        ("SELECT t.a FROM t JOIN u ON t.a > (SELECT min(k) FROM u)", "in a join's condition"),
         # The shared lift's refusals (#5329, #5350) hold here too.
         ("SELECT a FROM ((SELECT a FROM t) LIMIT 1) s", "LIMIT after a query"),
         ("SELECT a FROM t UNION ALL ((SELECT k FROM u) ORDER BY k LIMIT 1)", "after a query"),
@@ -1923,6 +1997,26 @@ def test_a_grouped_column_beside_a_having_over_a_natural_join_is_not_refused_as_
             SCHEMAS,
         )
     assert "NATURAL JOIN" not in str(e.value)
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "SELECT * FROM (SELECT a, count(*) OVER w AS n FROM t WINDOW w AS (PARTITION BY a)) x",
+        "WITH x AS (SELECT a, count(*) OVER w AS n FROM t WINDOW w AS (PARTITION BY a))"
+        " SELECT a, count(*) OVER w AS m FROM x WINDOW w AS (ORDER BY a)",
+        "SELECT a, count(*) AS n FROM (SELECT a, row_number() OVER (ORDER BY a) AS r FROM t) x"
+        " GROUP BY a ORDER BY count(*), a",
+        "WITH x AS (SELECT a, max(c) OVER (PARTITION BY a) AS m FROM t)"
+        " SELECT a, max(m) AS n FROM x GROUP BY a ORDER BY max(m), a",
+    ],
+)
+def test_a_nested_querys_windows_are_its_own(spark, query: str) -> None:
+    """The outer SELECT judged them by its own WINDOW and GROUP BY, and refused
+    what Spark runs (#5431)."""
+    assert sorted(_lean_rows(query, TABLES), key=str) == sorted(
+        _spark_rows(spark, query, TABLES), key=str
+    )
 
 
 @pytest.mark.parametrize(

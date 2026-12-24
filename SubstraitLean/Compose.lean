@@ -57,7 +57,8 @@ theorem dataMeets_iff {R : Request} {data : Catalog} :
 /-- The abstract values `G`'s analysis gives the rows of its transformation
 `U`'s results, from `G`'s description of its inputs. -/
 def Request.outEnv (G : Request) (U : Plan) : List AVal :=
-  U.root.aeval G.cat G.kenv.cols G.kenv.facts (G.kenv.windows G.cat)
+  let K := Request.memoKnowledge G.knowsTable G.know
+  U.root.aeval G.cat K.cols K.facts (K.windows G.cat)
 
 /-- `a` lies within `b`: `b` leaves a list's elements and a struct's fields
 open, and joining `a` to it changes none of its other fields. -/

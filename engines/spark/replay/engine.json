@@ -18,7 +18,8 @@
   "934": "agree"
  },
  "results/column-resolution-aggregate.sql.out": {
-  "115": "agree"
+  "115": "agree",
+  "123": "agree"
  },
  "results/column-resolution-sort.sql.out": {
   "18": "agree"
@@ -61,27 +62,36 @@
   "163": "agree",
   "2": "agree",
   "232": "agree",
+  "25": "agree",
   "303": "agree"
  },
  "results/cte-nested.sql.out": {
+  "101": "agree",
   "119": "agree",
   "137": "agree",
   "14": "agree",
   "149": "agree",
   "163": "agree",
+  "178": "agree",
+  "190": "agree",
   "2": "agree",
+  "204": "agree",
+  "219": "agree",
   "232": "agree",
+  "25": "agree",
   "272": "agree",
   "288": "agree",
   "304": "agree",
   "87": "agree"
  },
  "results/cte-nonlegacy.sql.out": {
+  "110": "agree",
   "14": "agree",
   "155": "agree",
   "167": "agree",
   "181": "agree",
   "2": "agree",
+  "25": "agree",
   "286": "agree",
   "344": "agree",
   "360": "agree",
@@ -100,6 +110,7 @@
   "175": "agree",
   "272": "agree",
   "411": "agree",
+  "420": "agree",
   "506": "agree",
   "516": "agree",
   "603": "agree",
@@ -145,7 +156,8 @@
   "38": "agree",
   "48": "agree",
   "56": "agree",
-  "67": "agree"
+  "67": "agree",
+  "87": "agree"
  },
  "results/group-by-alias.sql.out": {
   "23": "agree",
@@ -506,6 +518,45 @@
  },
  "results/string-functions.sql.out": {
   "38": "agree"
+ },
+ "results/subquery/in-subquery/in-count-bug.sql.out": {
+  "100": "agree",
+  "161": "agree",
+  "169": "agree",
+  "92": "agree"
+ },
+ "results/subquery/in-subquery/in-nullability.sql.out": {
+  "26": "agree",
+  "42": "agree"
+ },
+ "results/subquery/in-subquery/not-in-unit-tests-single-column-literal.sql.out": {
+  "13": "agree",
+  "23": "agree",
+  "34": "agree",
+  "45": "agree"
+ },
+ "results/subquery/in-subquery/not-in-unit-tests-single-column.sql.out": {
+  "103": "agree",
+  "116": "agree",
+  "24": "agree",
+  "38": "agree",
+  "50": "agree",
+  "63": "agree",
+  "76": "agree",
+  "89": "agree"
+ },
+ "results/subquery/in-subquery/simple-in.sql.out": {
+  "191": "agree",
+  "204": "agree"
+ },
+ "results/subquery/scalar-subquery/scalar-subquery-count-bug.sql.out": {
+  "332": "agree",
+  "35": "agree",
+  "80": "agree"
+ },
+ "results/subquery/scalar-subquery/scalar-subquery-predicate.sql.out": {
+  "18": "agree",
+  "899": "agree"
  },
  "results/table-aliases.sql.out": {
   "10": "agree",
@@ -1077,5 +1128,8 @@
  "results/view-schema-type-evolution.sql.out": {
   "207": "agree",
   "34": "agree"
+ },
+ "results/window.sql.out": {
+  "1464": "agree"
  }
 }

@@ -592,7 +592,7 @@ theorem Rel.aeval_sound_approxWith {t : ProfileTable} (hap : t.Approx) {cat : Ca
       r.AllowedI t Impl.lean cat out → ∀ row ∈ out, EnvMem (r.aeval cat A F T sz true L) row
   | .read tb, _, _, _, h, row, hr =>
       useFacts_sound (hF tb row (h.mem_iff.mp hr)) ((hA tb row (h.mem_iff.mp hr)).fit _)
-  | .values _ _, _, _, _, _, row, _ => EnvMem.replicate _ row
+  | .values _ _, _, _, _, h, _, hr => EnvMem.ofRows _ (h.mem_iff.mp hr)
   | .filter r c, hwf, hsz, _, ⟨i, hi, rfl⟩, row, hr => by
       rw [List.mem_filter] at hr
       exact useFacts_sound ((Rel.facts_sound_allI hap hcat hF hT hwf.1 hi row hr.1).append

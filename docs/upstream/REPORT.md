@@ -2,7 +2,7 @@
 
 <!-- Generated from `bugs/*.json` by `python -m sverify_dev.bugs --write`. -->
 
-Sverify's upstream ledger holds 160 entries ([README](README.md)). 36 are bugs to report: each reproduces on the version named, and no upstream issue reports it. Each entry has the repro, what was searched and how sverify handles it. The `upstream-report` skill drafts the issue.
+Sverify's upstream ledger holds 161 entries ([README](README.md)). 36 are bugs to report: each reproduces on the version named, and no upstream issue reports it. Each entry has the repro, what was searched and how sverify handles it. The `upstream-report` skill drafts the issue.
 
 ## To report
 
@@ -58,6 +58,7 @@ An open upstream issue covers these; the case is worth a comment there.
 | [PL-6](bugs/PL-6.json) | Polars | [pola-rs/polars#30746](https://github.com/pola-rs/polars/issues/30746) |
 | [PL-16](bugs/PL-16.json) | Polars | [pola-rs/polars#25491](https://github.com/pola-rs/polars/issues/25491) |
 | [PL-18](bugs/PL-18.json) | Polars | [pola-rs/polars#22435](https://github.com/pola-rs/polars/issues/22435) |
+| [SP-12](bugs/SP-12.json) | Spark | https://issues.apache.org/jira/browse/SPARK-60026 |
 | [IB-1](bugs/IB-1.json) | Ibis | [ibis-project/ibis#12219](https://github.com/ibis-project/ibis/issues/12219) |
 | [IB-7](bugs/IB-7.json) | Ibis | [ibis-project/ibis#12038](https://github.com/ibis-project/ibis/pull/12038) |
 | [IB-8](bugs/IB-8.json) | Ibis | [ibis-project/ibis#10029](https://github.com/ibis-project/ibis/issues/10029) |
@@ -129,7 +130,7 @@ What was reported upstream and where it stands, with how sverify handles each.
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | DuckDB | 4 | 6 | 10 | 2 | 2 | 0 | 3 | 27 |
 | Polars | 5 | 0 | 2 | 5 | 4 | 0 | 8 | 24 |
-| Spark | 8 | 2 | 0 | 0 | 0 | 0 | 1 | 11 |
+| Spark | 8 | 2 | 0 | 1 | 0 | 0 | 1 | 12 |
 | SQLGlot | 4 | 5 | 9 | 0 | 1 | 0 | 0 | 19 |
 | Ibis | 11 | 0 | 0 | 6 | 0 | 0 | 9 | 26 |
 | delta-rs | 1 | 0 | 2 | 2 | 0 | 0 | 1 | 6 |
@@ -137,7 +138,7 @@ What was reported upstream and where it stands, with how sverify handles each.
 | Great Docs | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 1 |
 | DataFusion | 3 | 5 | 7 | 4 | 5 | 0 | 1 | 25 |
 | Substrait | 0 | 3 | 0 | 1 | 0 | 15 | 0 | 19 |
-| total | 36 | 21 | 31 | 21 | 12 | 15 | 24 | 160 |
+| total | 36 | 21 | 31 | 22 | 12 | 15 | 24 | 161 |
 
 The classes:
 

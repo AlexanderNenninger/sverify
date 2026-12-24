@@ -298,8 +298,10 @@ the bound the checker proves on that column (`ε`, below).
   0.1 % larger than the exact range allows. Past that, the operation may
   overflow on the engine although the exact result is finite, and give an
   infinity, or a NaN where that infinity meets a zero or an opposite infinity.
-  Where neither that range nor the engine's own one shows the result finite,
-  the run keeps the operation's check against an infinity, so it raises
+  So the run keeps the operation's check against an infinity, and raises, unless
+  a theorem shows the result finite: an engine's mean is at most three times the
+  size of its values, whatever the number of rows ([`FitSum.mean_size`](#the-engines-orders-and-epsilon)).
+  `avg(x) * 1e7` with `x` up to 1e300 runs without the check, and `avg(x) * 1e8` keeps it
   ([#5230](https://github.com/AlexanderNenninger/sverify/issues/5230)). The
   route lists that check (`Route.kept_checks`), and a run may stop on it with
   the verdict standing. The verdict and `Report.assumed` still speak of the
@@ -525,7 +527,8 @@ An `AVG` with no row cap still has a bound on its size
 They say nothing of the distance to the exact value, of its sign or of a lower end.
 They hold for every tree of additions of up to 2⁶⁴ values, as `TreeSum.avg_away` does:
 these theorems about an engine's aggregate speak of no more rows than its 64-bit
-counter holds. The checker doesn't use them yet
+counter holds. The checker uses them for one question: whether an operation on such a
+`SUM` or `AVG` can overflow, so that its run needs no check
 ([#5230](https://github.com/AlexanderNenninger/sverify/issues/5230)).
 
 They need rounding to nearest itself (`StdModel.Nearest`): no double is nearer to an
@@ -534,9 +537,9 @@ them. The standard model allows a rounding that always goes up, and under it a l
 sum can grow without limit. The engines' facts state rounding to nearest for an addition:
 [DuckDB](../engines/duckdb/facts/duckdb-float-ieee.json),
 [Polars](../engines/polars/facts/polars-fp-ieee.json) and
-[Spark](../engines/spark/facts/spark-double-arith.json). For Polars that is `+` on two
-columns; the fact on the additions inside its sum and its mean comes with
-[#5375](https://github.com/AlexanderNenninger/sverify/pull/5375).
+[Spark](../engines/spark/facts/spark-double-arith.json). The additions inside
+Polars's own sum and mean have [a fact](../engines/polars/facts/polars-sum-addition-rounding.json)
+of their own.
 
 Each column whose range leaves out zero also has a relative bound: `ε` over
 the least magnitude of the portable profile's value. A difference of nearly equal

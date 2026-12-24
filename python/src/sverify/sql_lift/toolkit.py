@@ -51,8 +51,8 @@ class LiftTable:
 
     Attributes:
         functions: The templates' function anchors: the functions' names.
-        scalars: By the table's semantics (`"duckdb"`, `"reference"`, `"spark"`,
-            `"spark-reference"`: `Surface.generated`), then by construct (`"DOUBLE / DOUBLE"`): the
+        scalars: By the table's semantics (`"duckdb"`, `"duckdb-portable"`, `"spark"`,
+            `"spark-portable"`: `Surface.generated`), then by construct (`"DOUBLE / DOUBLE"`): the
             entry, with its `args` and `result` types and its `template` or
             why it is `refused`.
         aggregates: By the table's semantics, then by construct
