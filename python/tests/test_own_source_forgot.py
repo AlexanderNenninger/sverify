@@ -243,8 +243,9 @@ def test_a_comparison_that_fails_writes_nothing(
         return load(node, leaves, versions, engine, resume, *a, **kw)
 
     monkeypatch.setattr(stages._Stage, "_load", staticmethod(fails))
-    with pytest.raises(MemoryError, match="nothing was committed"):
+    with pytest.raises(MemoryError, match="nothing was committed") as e:
         again.refresh()
+    assert "A source object of its own for this node avoids" in e.value.__notes__[0]
     assert held(job.out) == job.stored
     monkeypatch.undo()
     with pytest.raises(SinkKept):

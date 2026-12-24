@@ -80,11 +80,11 @@ theorem Engine.contract_sound_rewrite (hE : E.Sound side) (hcat : cat.WF)
     hout.postRows row hm
 
 /-- **A verified contract holds on the engine's actual result for a rewrite**,
-the twin of `Engine.contract_sound_runs`: where `E`'s choices are the
+the twin of `Engine.contract_sound_runs`: where the choices of its table `u` are the
 reference's at every option the rewrite `R` reads (`htr`), D16's claim holds of
-the result (`Engine.Runs`), and `R` refines the written plan `T` up to the
+the result (`ProfileTable.Runs`), and `R` refines the written plan `T` up to the
 order of rows. Every other hypothesis is about `T`. -/
-theorem Engine.contract_sound_runs_rewrite (hcat : cat.WF)
+theorem Engine.contract_sound_runs_rewrite {u : ProfileTable} (hcat : cat.WF)
     {S : String → List AVal} {pre : String → List Expr} {T : Rel} {es : List Expr}
     {mp : List Nat}
     (hS : ∀ t, ∀ row ∈ (cat t).rows, EnvMem (S t) row)
@@ -99,8 +99,8 @@ theorem Engine.contract_sound_runs_rewrite (hcat : cat.WF)
       (fun t => tableEnv (S t) (pre t)) (fun t => (pre t).flatMap Expr.factsOf) W).all
         AVal.certainlyTrue = true)
     {R : Rel} (hR : R.RefinesBag cat T)
-    (htr : transferB R Profile.reference.table E.table = true) {out : Relation}
-    (hrun : E.Runs cat R out) :
+    (htr : transferB R Profile.reference.table u = true) {out : Relation}
+    (hrun : u.Runs cat R out) :
     ∀ row ∈ postRows es mp out, ∀ v ∈ row, v = .bool true := by
   obtain ⟨out', hout, hp⟩ :=
     Rel.refinesBag_iff.1 hR out (Rel.allowedP_reference.mp (Rel.transfer_of_transferB htr hrun))

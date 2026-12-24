@@ -902,6 +902,22 @@ def _set_aside(
     return _set_apart(sink, leaves, record)
 
 
+def _renumbered(sink: Sink, leaves: Sequence[Node], stored: Stored) -> Stored:
+    """`stored` under the numbers its sources have now: two nodes of one job,
+    refreshed apart, can record one read of a source under two versions
+    (#5384, ruling 534)."""
+    if (record := sink.contract()) is None:
+        return stored
+    numbers = dict(stored.sources)
+    for leaf in leaves:
+        restored = getattr(getattr(leaf, "source", None), "_restored_as", None)
+        if restored is None or leaf.name not in numbers:
+            continue
+        if (n := restored(record.cursors.get(leaf.name, UNRECORDED))) is not None:
+            numbers[leaf.name] = n
+    return replace(stored, sources=numbers)
+
+
 def _set_apart(sink: Sink, leaves: Sequence[Node], record: Stored | Contract) -> str | None:
     """`_set_aside` for a reason that is sverify's own numbering of reads, and
     no change by the user (ruling 535, R3)."""
@@ -949,11 +965,17 @@ def _differing_at_record(
         if not (view.resumed or "").startswith("resumed") or view._incomparable() is not None:
             return None
         return view._all_differing()  # which may be the first to read a table's files
-    except Exception:
+    except Exception as e:
         # Any other failure, such as the engine out of memory, goes to the
         # user: going on would write over the rows this is to compare.
         if _versions_gone(own, stored):
             return None
+        e.add_note(
+            f"sverify was comparing the rows {node.name} stored at {stored.location} with its "
+            "sources up to the recorded cursor, before it computes the node again after a "
+            "restart. Nothing was written. A source object of its own for this node avoids the "
+            "comparison, and refreshing the job's nodes together (sv.group) does from now on"
+        )
         raise
 
 
@@ -1427,7 +1449,7 @@ class _Stage:
         found = sink._stored() if sink is not None else None
         if found is not None and sink is not None:
             found = replace(found, keeps_retired=sink.keeps_retired)
-        stored = found
+        stored = None if found is None or sink is None else _renumbered(sink, leaves, found)
         why: str | None = None
         apart = same = False
         unread: Contract | None = None
@@ -1462,7 +1484,7 @@ class _Stage:
                 if sink is not None:
                     _expired_on_load(stage.view, sink, stored)
                     _check_forgotten(stage.view, sink, stored)
-                    sink._attach(stage.view, stored)
+                    sink._attach(stage.view, found)
                 if audit and (line := stage.view._compare_resumed()):
                     stage.view.resumed = f"{stage.view.resumed}; {line}"
                 return stage
@@ -2437,9 +2459,12 @@ def _continue_versions(node: _Stored) -> None:
     for name, src in resumes.items():
         if (version := contract.sources.get(name)) is None:
             continue
-        src._resume_after(version, cursors.get(name, UNRECORDED), digest=digests.get(name))
+        cursor = cursors.get(name, UNRECORDED)
+        src._resume_after(version, cursor, digest=digests.get(name))
         if hasattr(src, "_awaits"):  # not a stored node held in memory (`_Kept`)
-            src._awaits(node, version)
+            # At the version it will resume from, whatever its record's number.
+            restored = src._restored_as(cursor)
+            src._awaits(node, version if restored is None else restored)
 
 
 def _proof(node: Node) -> Report | None:
