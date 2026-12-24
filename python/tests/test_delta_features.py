@@ -14,11 +14,11 @@ import pytest
 
 import sverify as sv
 from _engines import PROFILED
-from sverify.io import DeltaSink, StaticSource
+from sverify.io import DeltaSink, StaticSource, from_query
 from sverify.io.delta import _features
 
 pytest.importorskip("deltalake")
-from deltalake import DeltaTable, write_deltalake  # noqa: E402
+from deltalake import DeltaTable, TableFeatures, write_deltalake  # noqa: E402
 from deltalake.exceptions import DeltaError  # noqa: E402
 
 DAY = datetime(2024, 1, 1)
@@ -163,3 +163,27 @@ def test_a_table_that_0_12_0_broke_names_its_repair(tmp_path: Path) -> None:
     max((path / "_delta_log").glob("*.json")).rename(tmp_path / "moved.json")
     job(path, "duckdb", lambda t: t.select("a", x=t.ntz))
     assert opens(path).column_names == ["a", "x"]
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_node_keeps_its_rows_after_add_feature(tmp_path: Path, engine: str) -> None:
+    """The commit changes no row, so the record below it still stands. A node
+    that forgot it would be computed again from a source that has purged half
+    of the rows (#5513, reviewer B)."""
+    path, held = tmp_path / "out", list(range(1, 11))
+
+    def read(since: int | None) -> pa.Table:
+        return pa.table({"a": pa.array([a for a in held if a > (since or 0)], pa.int64())})
+
+    def restart() -> Any:
+        node = from_query(read, cursor_on="a", name="t").pipe(sv.transform()(lambda t: t))
+        return node.write(DeltaSink(str(path))).refresh(engine=engine)
+
+    restart()
+    DeltaTable(str(path)).alter.add_feature(
+        [TableFeatures.TimestampWithoutTimezone], allow_protocol_versions_increase=True
+    )
+    held[:5] = []
+    held.append(11)
+    restart()
+    assert opens(path).column("a").sort().to_pylist() == list(range(1, 12))
