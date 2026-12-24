@@ -51,11 +51,11 @@ def _refresh() -> None:
     global LOCAL, SUPPORTED, DIALECTS, NAMED, MODULES, CONTEXT, CONTEXT_BACKENDS
     global CONTEXT_REFUSED
     found = plugins()
-    LOCAL = tuple(e for e, p in found.items() if p.runtime and p.runtime.local)
-    SUPPORTED = tuple(e for e, p in found.items() if p.runtime or p.dialect)
+    LOCAL = tuple(e for e, p in found.items() if p.runner and p.runner.local)
+    SUPPORTED = tuple(e for e, p in found.items() if p.runner or p.dialect)
     DIALECTS = tuple(e for e, p in found.items() if p.dialect)
     NAMED = frozenset(found)
-    MODULES = {e: p.runtime.modules if p.runtime else () for e, p in found.items()}
+    MODULES = {e: p.runner.modules if p.runner else () for e, p in found.items()}
     CONTEXT = frozenset(e for e, p in found.items() if p.profile and p.profile.context_fact)
     CONTEXT_BACKENDS = frozenset(name for e in CONTEXT for name in (e, *MODULES[e]))
     CONTEXT_REFUSED = {
@@ -100,14 +100,14 @@ def default() -> str:
     from sverify import _plugins
 
     found = _plugins.plugins()
-    local = sorted(e for e, p in found.items() if p.runtime and p.runtime.local)
+    local = sorted(e for e, p in found.items() if p.runner and p.runner.local)
     installed = ", ".join(local) or "none"
     if named := os.environ.get(ENGINE_VARIABLE):
         if named in local:
             return named
         if missing := not_installed(named):
             raise missing
-        if (p := found.get(named)) is not None and p.runtime:
+        if (p := found.get(named)) is not None and p.runner:
             raise ValueError(
                 f"{named!r} can't be the default engine ({ENGINE_VARIABLE}={named!r}): name it "
                 f"in the call, engine={named!r}, or set the variable to one of: {installed}"
@@ -141,7 +141,7 @@ def sql_dialect() -> Callable[[], Any]:
     """
     from sverify import _plugins
 
-    local = any(p.runtime and p.runtime.local for p in _plugins.plugins().values())
+    local = any(p.runner and p.runner.local for p in _plugins.plugins().values())
     return _dialect(default() if local else None)
 
 

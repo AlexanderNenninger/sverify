@@ -2441,9 +2441,9 @@ class Report:
             if exact is not chosen and self._one_snapshot(con, plan):
                 chosen = self.routes[chosen.engine] = exact
         plugin = _plugins.find(target)
-        if plugin is not None and plugin.runtime is not None and chosen is not None:
-            chosen = self._record_reads(con, chosen, plugin.runtime, target, plan)
-        fallbacks = plugin.runtime.fallbacks if plugin is not None and plugin.runtime else None
+        if plugin is not None and plugin.runner is not None and chosen is not None:
+            chosen = self._record_reads(con, chosen, plugin.runner, target, plan)
+        fallbacks = plugin.runner.fallbacks if plugin is not None and plugin.runner else None
         if (
             plugin is not None
             and fallbacks is not None
@@ -2783,17 +2783,17 @@ class Report:
         return " (inferred)" if issue is None else f" (inferred from {issue.what})"
 
     def _record_reads(
-        self, con: Connection, chosen: Any, runtime: Any, target: Any, plan_text: str
+        self, con: Connection, chosen: Any, runner: Any, target: Any, plan_text: str
     ) -> Any:
         """Record in the chosen route how the engine reads each input table
-        (`Runtime.read_route`, F53's N11): natively, through Arrow and why,
+        (`Runner.read_route`, F53's N11): natively, through Arrow and why,
         or refused."""
         from sverify.engine import read_tables
 
-        if runtime.read_route is None:
+        if runner.read_route is None:
             return chosen
         session = None if isinstance(target, str) else target
-        reads = {t: runtime.read_route(con, t, session) for t in read_tables(json.loads(plan_text))}
+        reads = {t: runner.read_route(con, t, session) for t in read_tables(json.loads(plan_text))}
         chosen = dataclasses.replace(chosen, read_routes=reads)
         self.routes[chosen.engine] = chosen
         return chosen
@@ -2808,7 +2808,7 @@ class Report:
         plan_text: str,
     ) -> None:
         """Record the nodes of the plan the engine runs outside its chosen
-        executor (`Runtime.fallbacks`: Polars's in-memory nodes of its
+        executor (`Runner.fallbacks`: Polars's in-memory nodes of its
         streaming plan) in its route, and refuse it with
         `streaming="require"` if it has any."""
         from sverify import _plugins, routes
@@ -2816,9 +2816,9 @@ class Report:
 
         assert self.internal_plan is not None
         plugin = _plugins.find(engine)
-        runtime = plugin.runtime if plugin is not None else None
+        runner = plugin.runner if plugin is not None else None
         plan = json.loads(plan_text)
-        tables = _as_read(con, read_tables(plan), runtime)
+        tables = _as_read(con, read_tables(plan), runner)
         nodes = tuple(fallbacks(plan, tables))
         if chosen is not None:
             chosen = dataclasses.replace(chosen, fallbacks=nodes)

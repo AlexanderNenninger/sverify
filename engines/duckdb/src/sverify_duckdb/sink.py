@@ -1,4 +1,4 @@
-"""Sinks written by DuckDB (#173): DuckDB's sink writer (`Runtime.sink_writer`).
+"""Sinks written by DuckDB (#173): DuckDB's sink writer (`Store.sink_writer`).
 
 Internal: not part of sverify's public API.
 

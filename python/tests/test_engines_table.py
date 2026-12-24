@@ -23,7 +23,7 @@ from _default_engine import as_a_user
 from _repo import needs_repo
 from sverify import _engines, _plugins, engines, routes
 from sverify.contracts import semantics_names
-from sverify.engines import PLUGIN_API, EnginePlugin, Runtime
+from sverify.engines import PLUGIN_API, EnginePlugin, Runner
 from sverify.routes import _options_json
 from sverify.sql import DIALECTS
 
@@ -139,17 +139,17 @@ def twin(install_plugins: Callable[..., None]) -> EnginePlugin:
     """An engine from outside, `twin`, beside sverify's own: DuckDB's runner
     and dialect under another name, with a setting of its own."""
     duckdb = _plugins.plugins()["duckdb"]
-    assert duckdb.profile is not None and duckdb.runtime is not None
-
-    class TwinRuntime(duckdb.runtime):  # type: ignore[name-defined, misc]
-        version = staticmethod(lambda: "0.1.0")
-        read_settings = staticmethod(lambda names, session: {"twin_mode": "loose"})
-        restore = staticmethod(lambda s: f"twin.set({s.name!r})")
+    assert duckdb.profile is not None and duckdb.runner is not None
 
     plugin = replace(
         duckdb,
         engine="twin",
-        runtime=TwinRuntime,
+        runner=replace(
+            duckdb.runner,
+            version=lambda: "0.1.0",
+            read_settings=lambda names, session: {"twin_mode": "loose"},
+            restore=lambda s: f"twin.set({s.name!r})",
+        ),
         profile=replace(
             duckdb.profile,
             settings=(_plugins.Setting("twin_mode", ("strict",), "refuse", affects="every value"),),
@@ -299,7 +299,7 @@ def test_the_default_engine_is_the_variable_s_or_the_only_one(
     monkeypatch.setenv(_engines.ENGINE_VARIABLE, "acme")
     with pytest.raises(ValueError, match=r"SVERIFY_ENGINE='acme' names no installed engine"):
         _engines.default()
-    remote = EnginePlugin(engine="remote", runtime=Runtime, built_for=PLUGIN_API)
+    remote = EnginePlugin(engine="remote", runner=Runner(run=print), built_for=PLUGIN_API)
     monkeypatch.setattr(_plugins, "plugins", lambda: {**two, "remote": remote})
     monkeypatch.setenv(_engines.ENGINE_VARIABLE, "remote")
     with pytest.raises(ValueError, match=r"'remote' can't be the default engine.*duckdb, other"):
@@ -323,7 +323,7 @@ def test_the_sql_dialect_agrees_with_the_default_engine(monkeypatch: pytest.Monk
     with pytest.raises(ValueError, match=r"several engines run plans here \(duckdb, other\)"):
         _engines.sql_dialect()
     assert _engines.condition_dialect() is duckdb.dialect  # `verify` needs no engine
-    none = {"duckdb": replace(duckdb, runtime=None), "substrait": found["substrait"]}
+    none = {"duckdb": replace(duckdb, runner=None, store=None), "substrait": found["substrait"]}
     monkeypatch.setattr(_plugins, "plugins", lambda: none)
     assert _engines.sql_dialect() is found["duckdb"].dialect
 
@@ -355,7 +355,7 @@ def test_an_unnamed_engine_or_dialect_is_the_default_engine_s(
 
 
 def test_a_runner_that_reads_its_version_late_is_checked_before_the_run(monkeypatch) -> None:
-    """`Runtime.run_version` (#4276): a verified run and a node's refresh read
+    """`Runner.run_version` (#4276): a verified run and a node's refresh read
     the version on the run's connection before anything runs, and refuse one
     outside the range; `unverified=True` runs it with a warning."""
     import pyarrow as pa
@@ -365,14 +365,12 @@ def test_a_runner_that_reads_its_version_late_is_checked_before_the_run(monkeypa
     from sverify.routes import EngineVersionError, UnverifiedRunWarning
 
     duckdb = _plugins.plugins()["duckdb"]
-    assert duckdb.runtime is not None and duckdb.runtime.run is not None
+    assert duckdb.runner is not None
     asked: list[Any] = []
 
-    # DuckDB's runtime, made to read its version late, on the run's connection.
-    monkeypatch.setattr(duckdb.runtime, "version", staticmethod(lambda: None))
-    monkeypatch.setattr(
-        duckdb.runtime, "run_version", staticmethod(lambda s: asked.append(s) or "0.0.1")
-    )
+    # DuckDB's runner, made to read its version late, on the run's connection.
+    monkeypatch.setitem(vars(duckdb.runner), "version", lambda: None)
+    monkeypatch.setitem(vars(duckdb.runner), "run_version", lambda s: asked.append(s) or "0.0.1")
     con = sv.connect("duckdb")
     con.put("t", pa.table({"i": [1, 2, 3]}))
     t = con.table("t")
@@ -389,8 +387,8 @@ def test_a_runner_that_reads_its_version_late_is_checked_before_the_run(monkeypa
 
 
 def test_a_runner_that_reads_no_version_is_refused_a_verified_run(monkeypatch) -> None:
-    """A runtime that tells no version before the run and reads none on the
-    run's connection, as a plugin from before `Runtime.run_version` (#4992):
+    """A runner that tells no version before the run and reads none on the
+    run's connection, as a plugin from before `Runner.run_version` (#4992):
     a verified run and a node's refresh are refused, not run unchecked (D70);
     `unverified=True` runs it with a warning."""
     import pyarrow as pa
@@ -400,8 +398,8 @@ def test_a_runner_that_reads_no_version_is_refused_a_verified_run(monkeypatch) -
     from sverify.routes import EngineVersionError, UnverifiedRunWarning
 
     duckdb = _plugins.plugins()["duckdb"]
-    assert duckdb.runtime is not None and duckdb.runtime.run_version is None
-    monkeypatch.setattr(duckdb.runtime, "version", staticmethod(lambda: None))
+    assert duckdb.runner is not None and duckdb.runner.run_version is None
+    monkeypatch.setitem(vars(duckdb.runner), "version", lambda: None)
     con = sv.connect("duckdb")
     con.put("t", pa.table({"i": [1, 2, 3]}))
     t = con.table("t")
@@ -529,14 +527,14 @@ def test_an_operation_the_running_engine_lacks_is_the_default_engine_s(
 def test_a_connection_whose_engine_has_no_ibis_backend_takes_the_default_engine_s(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """An engine whose store gives no Ibis tables (`Runtime.ibis`): its
+    """An engine whose store gives no Ibis tables (`Store.ibis`): its
     connection takes the default engine's, also inside a refresh on that
     engine, and has none where no engine is the default (ruling 514, R1)."""
     pytest.importorskip("sverify_duckdb")
     polars = pytest.importorskip("sverify_polars")
     from sverify import _store
 
-    monkeypatch.setattr(polars.PolarsRuntime, "ibis", lambda self: None)
+    monkeypatch.setattr(polars.PolarsStore, "ibis", lambda self: None)
     with _store.running_on("polars"):
         monkeypatch.setenv(_engines.ENGINE_VARIABLE, "duckdb")
         assert sv.connect("polars")._in_ibis() is not None

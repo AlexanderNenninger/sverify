@@ -130,7 +130,7 @@ def _digest(text: str) -> str:
 def _data_file(io: Any, metadata: Any, uri: str, change: SinkChange) -> DataFile:
     """The data file at `uri`, its metrics read from its footer by
     pyiceberg; its bounds only where the engine's writer fact says the
-    footer's bound the values (`Runtime.footer_bounds`, ruling 449)."""
+    footer's bound the values (`Store.footer_bounds`, ruling 449)."""
     f = parquet_file_to_data_file(io, metadata, uri)
     types = {field.name: field.type for field in change.schema}
     bounded = change._view.store.footer_bounds
@@ -143,7 +143,7 @@ def _data_file(io: Any, metadata: Any, uri: str, change: SinkChange) -> DataFile
 
 
 class _NoFiles(Exception):
-    """The engine writes no sink files (`Runtime.write_files`): the Arrow
+    """The engine writes no sink files (`Store.write_files`): the Arrow
     path writes, and the transaction is not committed."""
 
 
@@ -498,13 +498,13 @@ def contract_facts(t: Table, version: int | None = None) -> list[Fact]:
 
 
 def _default_reads(scan: Scan) -> bool:
-    """Whether the runtime of the engine the call runs on, else the default
-    engine's, reaches the files of `scan` (`Runtime.reads`): a source's own
-    read is that runtime's (ruling 403, E-2, as ruling 514 amends it)."""
+    """Whether the store of the engine the call runs on, else the default
+    engine's, reaches the files of `scan` (`Store.reads`): a source's own
+    read is that store's (ruling 403, E-2, as ruling 514 amends it)."""
     from sverify._store import engineless
 
-    engine, runtime = engineless()
-    return runtime.reads(scan, engine)
+    engine, store = engineless()
+    return store.reads(scan, engine)
 
 
 class IcebergSource(_TableSource):

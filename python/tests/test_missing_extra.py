@@ -116,7 +116,7 @@ def test_an_installed_engine_is_not_missing() -> None:
 
     for engine, p in _plugins.plugins().items():
         if engine in _engines._engine_extras() and all(
-            find_spec(m) for m in (p.runtime.modules if p.runtime else ())
+            find_spec(m) for m in (p.runner.modules if p.runner else ())
         ):
             assert _engines.not_installed(engine) is None, engine
     assert "spark" in _engines._engine_extras() and "all" not in _engines._engine_extras()

@@ -7,7 +7,8 @@ runs plans on DuckDB, so its profile is DuckDB's under another name
 
 - the front-end (`dialect`): Toy SQL read under `semantics="toysql"` or
   `"portable"`;
-- the runtime (`runtime`): DuckDB's, at Toy SQL's version, behind a token;
+- the runner (`runner`): DuckDB's, at Toy SQL's version, behind a token, and
+  DuckDB's store for a pipeline's state;
 - the profile, which names the checker built over the built-in engines and
   `toysql` (`docs/templates/engine/outside/`).
 
@@ -22,7 +23,7 @@ from sverify.engines import EnginePlugin, SQLFrontEnd
 from sverify_duckdb import PLUGIN as DUCKDB
 
 from sverify_toysql.dialect import lift_toysql
-from sverify_toysql.runtime import VERSION, ToysqlRuntime
+from sverify_toysql.runner import RUNNER, VERSION
 
 #: `sverify.engines.PLUGIN_API` in the release this package is built against.
 BUILT_FOR = 20
@@ -35,7 +36,8 @@ PLUGIN = EnginePlugin(
     engine="toysql",
     title="Toy SQL",
     sql=SQLFrontEnd("toysql", lift_toysql, assumes="Toy SQL 0.1.0"),
-    runtime=ToysqlRuntime,
+    runner=RUNNER,
+    store=DUCKDB.store,
     built_for=BUILT_FOR,
     # DuckDB's profile, so its settings and refusals hold here too: Toy SQL
     # runs on DuckDB (#4277). Only the checker, the version and the
