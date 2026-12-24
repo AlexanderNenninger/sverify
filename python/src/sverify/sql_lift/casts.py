@@ -250,8 +250,8 @@ def _cast(lf: _Lift, node: sge.Cast, sub: Sub, scope: list[Column]) -> E:
         # DuckDB's cast rounds half to even (R9, D55); the generated table has the cast of a
         # DOUBLE to BIGINT. Narrower targets wait for their probe (#322).
         hint = (
-            "write CAST(x AS BIGINT), or CAST(round(x) AS the type), CAST(floor(x) AS the type) "
-            "or CAST(ceil(x) AS the type)"
+            f"write CAST(x AS BIGINT), or CAST(round(x) AS {_sql(node.args['to'])}) (or floor, "
+            "ceil), with a bound on x in `requires` that fits the type"
         )
         if a.type.is_float32():
             # `round` of a REAL lifts once it is a DOUBLE, which holds it exactly (#2152).
