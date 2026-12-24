@@ -402,6 +402,27 @@ def test_a_key_carried_to_a_third_table_does_not_raise(statistics):
             db.execute(query).fetchall()
 
 
+def test_a_key_of_two_widths_is_carried_in_the_wider_one():
+    """Above the join `z.n` is `u.w`, but `z.n - 1` would leave an INTEGER where `u.w - 1`
+    doesn't leave a BIGINT. DuckDB carries `CAST(z.n AS BIGINT)` (#5525)."""
+    least = -(2**31)
+    db = duckdb.connect()
+    db.execute(f"CREATE TABLE t AS SELECT unnest([{least - 1}, 5])::BIGINT AS i")
+    db.execute(f"CREATE TABLE u AS SELECT unnest([{least}, 6])::BIGINT AS w")
+    db.execute(f"CREATE TABLE z AS SELECT unnest([{least}, 6, 7])::INTEGER AS n")
+    report = sv.verify(
+        "SELECT t.i, z.n FROM u JOIN z ON u.w = z.n JOIN t ON t.i = u.w - 1 "
+        f"WHERE t.i = {least - 1}",
+        tables={"t": {"i": "int64"}, "u": {"w": "int64"}, "z": {"n": "int32"}},
+        requires={"u": [f"w BETWEEN {least} AND 100"]},
+    )
+    assert report.verdict is sv.Verdict.PROVED
+    written = report.to_sql("duckdb")
+    assert db.execute(written).fetchall() == [(least - 1, least)]
+    plan = db.execute(f"EXPLAIN (FORMAT JSON) {written}").fetchall()[0][1]
+    assert re.search(r"CAST\(c\d+ AS BIGINT\) - 1\) = ", plan), plan
+
+
 PAIR = {"t": {"i": "int64", "j": "int64"}, "u": {"k": "int64", "v": "int64"}}
 BOUNDED = {"t": ["i BETWEEN 0 AND 100", "j BETWEEN 0 AND 100"]}
 
