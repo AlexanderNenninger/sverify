@@ -35,7 +35,7 @@ PROTOCOL = 13
 #: 20: `ProfilePlugin.default` is gone; `SVERIFY_ENGINE` names the default
 #: engine (#5003). The record is `EnginePlugin`, keyword-only, registered
 #: under `sverify.engines`, where its types are public (#5004).
-#: `Dialect.refusals` is gone into `EnginePlugin.refuses`, and
+#: `Dialect.refusals` moved into `EnginePlugin.refuses`, and
 #: `Profile.refuse` is `refuse_plan` (#5005).
 PLUGIN_API = 20
 
