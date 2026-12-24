@@ -24,11 +24,9 @@ version. Name each package you use:
 pip install -U sverify sverify-spark
 ```
 
-`pip install -U sverify` alone upgrades sverify and `sverify-duckdb` and leaves
-an installed `sverify-spark` at 0.12.0. pip then prints that `sverify-spark 0.12.0
-requires sverify==0.12.0`, and `pip check` fails: install the engine package again,
-or name it in the same command. `pip install -U "sverify[spark]"` and
-`pip install -U sverify-spark` bring every package to 0.12.1.
+Upgrading sverify alone, `pip install -U sverify`, leaves an installed
+`sverify-spark` at 0.12.0. pip then prints that `sverify-spark 0.12.0 requires
+sverify==0.12.0`, and `pip check` fails. Run the command above to fix it.
 
 An engine plugin of your own, built for `PLUGIN_API` 19, needs no change.
 
