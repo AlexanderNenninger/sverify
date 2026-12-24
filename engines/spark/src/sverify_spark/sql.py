@@ -324,11 +324,16 @@ def _check_windows(tree: Any) -> Any:
     ints: dict[int, sge.Window] = {}
     for select in tree.find_all(sge.Select):
         named = {d.this.name: d for d in select.args.get("windows") or []}
-        wins = [w for w in select.find_all(sge.Window) if w.arg_key != "windows"]
+        # Its own: a nested query's windows are judged by that query (#5431).
+        wins = [
+            w
+            for w in select.find_all(sge.Window)
+            if w.arg_key != "windows" and w.find_ancestor(sge.Select) is select
+        ]
         order = select.args.get("order")
         if wins and select.args.get("group") and order is not None:
             for agg in order.find_all(sge.AggFunc):
-                if agg.find_ancestor(sge.Window) is None:
+                if isinstance(agg.find_ancestor(sge.Window, sge.Select), sge.Select):
                     raise _rejects(
                         f"{agg.sql(dialect='spark')} in the ORDER BY of a GROUP BY query with a "
                         "window function",

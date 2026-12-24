@@ -1997,3 +1997,23 @@ def test_a_grouped_column_beside_a_having_over_a_natural_join_is_not_refused_as_
             SCHEMAS,
         )
     assert "NATURAL JOIN" not in str(e.value)
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "SELECT * FROM (SELECT a, count(*) OVER w AS n FROM t WINDOW w AS (PARTITION BY a)) x",
+        "WITH x AS (SELECT a, count(*) OVER w AS n FROM t WINDOW w AS (PARTITION BY a))"
+        " SELECT a, count(*) OVER w AS m FROM x WINDOW w AS (ORDER BY a)",
+        "SELECT a, count(*) AS n FROM (SELECT a, row_number() OVER (ORDER BY a) AS r FROM t) x"
+        " GROUP BY a ORDER BY count(*), a",
+        "WITH x AS (SELECT a, max(c) OVER (PARTITION BY a) AS m FROM t)"
+        " SELECT a, max(m) AS n FROM x GROUP BY a ORDER BY max(m), a",
+    ],
+)
+def test_a_nested_querys_windows_are_its_own(spark, query: str) -> None:
+    """The outer SELECT judged them by its own WINDOW and GROUP BY, and refused
+    what Spark runs (#5431)."""
+    assert sorted(_lean_rows(query, TABLES), key=str) == sorted(
+        _spark_rows(spark, query, TABLES), key=str
+    )
