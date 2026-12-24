@@ -300,7 +300,10 @@ incompatibly is deprecated in one minor release, and the next one changes it,
 bumps `PLUGIN_API` and raises `PLUGIN_API_OLDEST` past the revisions that
 relied on it. The release that deprecates it supports
 both forms. A new optional member needs neither notice nor a bump; a new
-member every plugin must provide is an incompatible change. The toolkits
+member every plugin must provide is an incompatible change.
+`sverify.testing.assert_store` keeps its name and its parameter through 1.x, but
+what it checks follows `Store`: a release that checks another operation or
+another row can fail a store that passed before. The toolkits
 beside it (`sverify.engines.plan`, `sverify.engines.parts`, `sverify.sql_lift`,
 `Dialect`'s methods) stay outside the promise. Custom sources and sinks are the stable extension
 points.
