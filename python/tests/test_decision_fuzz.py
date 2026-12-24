@@ -4,6 +4,8 @@ import random
 
 import pytest
 
+from _default_engine import as_a_user
+from sverify.engine import ENGINES
 from sverify_dev import decision_fuzz as fuzz
 
 TIE = {
@@ -36,9 +38,17 @@ STEP = {
 }
 
 
+@pytest.fixture(autouse=True)
+def without_a_default_engine(monkeypatch):
+    """The night runs the search where both engines are installed and none is the default
+    (#5003): each call has to name its own."""
+    as_a_user(monkeypatch)
+
+
+@pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize("case", [TIE, EDGE, STEP], ids=lambda c: c["class"])
-def test_each_class_has_a_plan_that_gives_the_references_rows(case):
-    assert fuzz.outcome(case) == ("right", "")
+def test_each_class_has_a_plan_that_gives_the_references_rows(case, engine):
+    assert fuzz.outcome({**case, "engine": engine}) == ("right", "")
 
 
 def test_a_wrong_sum_is_a_finding(monkeypatch):

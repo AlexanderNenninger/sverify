@@ -102,7 +102,7 @@ def table(groups: Groups, order: int) -> pa.Table:
 
 
 def rows_of(report: sv.Report, tab: pa.Table, engine: str) -> list[dict[str, Any]]:
-    con = sv.connect()
+    con = sv.connect(engine)
     con.put("t", tab)
     return report.run(con, engine).to_pylist()
 
