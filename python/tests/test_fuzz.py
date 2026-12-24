@@ -15,6 +15,7 @@ import ibis
 import pytest
 from hypothesis import HealthCheck, given, settings
 
+from sverify import routes, verify
 from sverify_dev import fuzz
 from sverify_dev.checked import tag_of
 from sverify_dev.fuzz import Finding, Query, Refused, check, check_contract, same_rows
@@ -435,6 +436,16 @@ def test_an_engines_own_raise_is_a_finding_where_verify_predicts_none(monkeypatc
     # An error class that the table does not hold explains nothing.
     condition = "INTERNAL_ERROR"
     assert oracles() == ["rows:spark"]
+
+
+def test_no_route_of_the_fuzz_keeps_a_check():
+    """Ruling 236's amendment H explains a raise of a check that a route keeps though the plan is
+    proved (`Route.kept_checks`). Those check for an overflow to infinity, a value under the
+    fuzz's semantics, so `fuzz` has no such rule. Under the portable semantics it needs one."""
+    sql = "SELECT AVG(CASE WHEN d BETWEEN 0 AND 1e290 THEN d ELSE 0.0 END) * 1e18 AS c0 FROM t"
+    portable = verify(sql, tables=fuzz.SCHEMAS, counterexamples=0)
+    assert routes.choose(portable, "duckdb").kept_checks == ("overflow to infinity (multiply)",)
+    assert routes.choose(fuzz.report_of(sql), "duckdb").kept_checks == ()
 
 
 def test_an_error_class_outside_the_table_is_a_finding(monkeypatch):
