@@ -866,8 +866,10 @@ Sverify's words claim no more than these theorems give
      Polars returns `-0.0` in two places where its table allows only `0.0`,
      so there the claim holds up to the class of zeros
      ([equivalence classes](portable-semantics.md#equivalence-classes)):
-     - a grouped `SUM` or `AVG` of a group whose only value is `-0.0`
-       (`polars-sum-negative-zero`);
+     - a double `SUM` or `AVG` over a group or a window frame whose only value
+       is `-0.0` (`polars-sum-negative-zero`). Sverify's window aggregates give
+       it. Its grouped ones run on the streaming engine and gave `0.0` where
+       they were probed, but nothing rules `-0.0` out there;
      - an addition or subtraction with a literal zero, such as `x + 0.0`
        (`polars-zero-sign-streaming`).
 
