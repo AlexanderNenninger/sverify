@@ -1,18 +1,23 @@
 """The manifests of installed engines, handed to the checker (#5012): each
 process loads them before any other request, an engine whose manifest is
 refused raises wherever it is used, and nothing kept from an earlier answer
-stands in for the load. A stand-in for `substrait-check --serve` answers
-`--load-manifests` in the format the design note fixes."""
+stands in for the load. The first tests ask the checker itself, with copies of
+sverify's own manifests under another engine's name. The others need manifests
+that end the process or change between requests, and a log of the requests: a
+stand-in for `substrait-check --serve` answers them in the same format."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import stat
+import subprocess
 import sys
 from collections import Counter
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import Any
 
 import ibis
 import pytest
@@ -23,6 +28,66 @@ from sverify import _checker, _lean_tables, _manifests, _plugins, routes
 from sverify._checker import _CHECKER, PROTOCOL, run_checker
 from sverify._plugins import PLUGIN_API, EnginePlugin, Profile
 from sverify.errors import PluginConflictError
+
+T = ibis.table({"id": "int64", "x": "int64"}, name="t")
+
+
+def _copy(engine: str, name: str) -> dict[str, Any]:
+    """The checker's manifest of its own `engine` as one of `name`, sealed
+    again. It selects no decision, which the checker applies to its own engines
+    alone (#5482)."""
+    path = str(_checker.checker_path())
+    text = subprocess.run([path, "--manifest", engine], capture_output=True, check=True).stdout
+    manifest = json.loads(text)
+    manifest["header"]["engine"] = name
+    manifest["lowering"]["decisions"] = []
+    return _sealed(manifest)
+
+
+def _sealed(manifest: dict[str, Any]) -> dict[str, Any]:
+    header = {k: v for k, v in manifest["header"].items() if k != "seal"}
+    text = json.dumps(
+        manifest | {"header": header}, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    )
+    return manifest | {"header": header | {"seal": hashlib.sha256(text.encode()).hexdigest()}}
+
+
+@pytest.mark.filterwarnings("ignore:the manifest of the engine")
+def test_the_checker_answers_for_engines_from_their_manifests(engines) -> None:
+    """Two engines from outside, side by side, each judged by its own table."""
+    engines(mydb=_copy("polars", "mydb"), sparky=_copy("spark", "sparky"))
+    doubled = lambda t: t.mutate(y=t.x + 1)  # noqa: E731
+    for name in ("mydb", "sparky"):
+        assert _plugins.plugins()[name].engine == name
+        report = sv.verify(doubled, tables={"t": T}, requires=[ibis._.x < 100], semantics=name)
+        assert report.verdict == "proved", report
+    choices = _checker.lean_table("options")["choices"]
+    assert choices["mydb"] == choices["polars"] != choices["sparky"] == choices["spark"]
+    templates = _checker.lean_table("lowering-table")
+    assert templates["mydb"] == templates["polars"]
+    assert routes.lean_transfer("portable", "mydb", []) is not None
+
+
+def test_the_checker_says_that_the_format_is_a_preview(engines) -> None:
+    _checker._warn_preview.cache_clear()
+    engines(mydb=_copy("polars", "mydb"))
+    with pytest.warns(_plugins.EnginePluginWarning, match=r"a preview \(schema 0\)"):
+        _plugins.plugins()["mydb"]
+
+
+@pytest.mark.filterwarnings("ignore:the manifest of the engine")
+def test_the_checker_refuses_an_edited_manifest_alone(engines) -> None:
+    edited = _copy("polars", "mydb")
+    edited["header"]["generated_proofs"] = not edited["header"]["generated_proofs"]
+    engines(mydb=edited, sparky=_copy("spark", "sparky"), broken="{")
+    with pytest.raises(PluginConflictError, match=r"is refused: header\.seal: "):
+        _plugins.plugins()["mydb"]
+    with pytest.raises(PluginConflictError, match="is refused: not JSON"):
+        _plugins.plugins()["broken"]
+    assert _plugins.plugins()["sparky"].engine == "sparky"
+    # sverify's own engines answer as before.
+    assert sv.verify(lambda t: t.select("id"), tables={"t": T}).verdict == "proved"
+
 
 #: A stand-in for the checker. A manifest here is `{"engine", "seal"}`, with
 #: `refused` for one it refuses and `dies` for one that ends the process. Its
