@@ -5,6 +5,7 @@ The lift writes it as a semi or anti join (`sql_lift`, the eval and round-trip c
 and gives the rows SQL gives: a NULL key matches nothing, so `EXISTS` is false
 and `NOT EXISTS` true for it."""
 
+import json
 import re
 
 import duckdb
@@ -275,3 +276,59 @@ def test_a_proved_filter_above_a_join_raises_on_no_row_that_it_drops(shape, sema
     for name, table in tables.items():
         con.put(name, table)
     assert report.run(con, "duckdb").num_rows > 0
+    # A run without a raise shows little: DuckDB evaluates what can't raise first. Its plan has
+    # the filter once for each input of the union, and no copy of it for another column.
+    doubled = re.findall(r"\((\w+) \+ \1\) (?:=|!=) \d", plan_of(report.to_sql("duckdb"), tables))
+    assert len(doubled) <= (2 if shape == "union" else 1)
+
+
+def plan_of(sql: str, tables: dict[str, pa.Table]) -> str:
+    """The conditions in DuckDB's plan of `sql` on tables of its own, but those in a CASE."""
+    db = duckdb.connect()
+    for name, table in tables.items():
+        db.register("source", table)
+        db.execute(f"CREATE TABLE {name} AS SELECT * FROM source")
+        db.unregister("source")
+    todo = json.loads(db.execute(f"EXPLAIN (FORMAT JSON) {sql}").fetchall()[0][1])
+    found = []
+    while todo:
+        node = todo.pop()
+        todo += node.get("children", [])
+        info = node.get("extra_info", {})
+        found += [str(info[k]) for k in ("Filters", "Expression", "Conditions") if k in info]
+    return " ".join(text for text in found if "CASE" not in text)
+
+
+@pytest.mark.parametrize(
+    ("sql", "copied"),
+    [
+        ("SELECT t.i FROM t JOIN u ON t.i = u.k AND t.i + t.i = 2", "(k + k) = 2"),
+        ("SELECT t.i FROM t JOIN u ON t.i = u.w - 9 AND u.w = u.k AND t.i = 1", "(k - 9) = 1"),
+        (
+            "SELECT t.i FROM t JOIN w ON t.i = w.k JOIN u ON t.i - 9 = u.v AND u.v = 2",
+            "(k - 9) = 2",
+        ),
+        # What sverify's form leaves open (ruling 537 B2, #5464): both terms stand above the join.
+        (
+            "SELECT i FROM (SELECT t.i, u.w, u.k FROM t JOIN u ON t.i = u.w - 9) q "
+            "WHERE (w = k) IS TRUE AND (i = 1) IS TRUE",
+            "(k - 9) = 1",
+        ),
+        # An order across the sides is not copied, nor a CASE.
+        ("SELECT t.i FROM t JOIN u ON t.i = u.k AND u.v >= t.i - 9 AND u.v <= 5", None),
+        ("SELECT t.i FROM t JOIN u ON t.i = u.k AND u.v >= t.i - 9 AND u.v = 5", None),
+        (
+            "SELECT t.i FROM t JOIN u ON t.i = u.k AND "
+            "CASE WHEN t.i - 9 = 1 THEN TRUE ELSE FALSE END",
+            None,
+        ),
+    ],
+)
+def test_what_duckdb_copies_over_a_key(sql, copied):
+    """The rule of duckdb-exec-filter-pushdown, by DuckDB's plan: one that copies more or less
+    fails here, on the engine canary's run of a new release too."""
+    some = list(range(20))
+    columns = {"t": ("i",), "u": ("k", "v", "w"), "w": ("k",)}
+    tables = {name: pa.table(dict.fromkeys(cs, some)) for name, cs in columns.items()}
+    plan = plan_of(sql, tables)
+    assert copied in plan if copied else "(k - 9)" not in plan, plan
