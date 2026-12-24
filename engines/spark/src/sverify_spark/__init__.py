@@ -323,7 +323,9 @@ PLUGIN = EnginePlugin(
             "Spark's SQL of the date guards exhausts its JVM's heap (a date from columns "
             "is 38 KB of nested CASEs)",
             ISSUE_2849,
-        )
+        ),
+        # atan2(-0.0, -1) is π, where the reference gives -π (spark-zero-sign).
+        "atan2": ("Spark's ATAN2 adds 0.0 to its arguments, so -0.0 is 0.0 (zero_sign)", ""),
     },
     guards=(RANGE_GUARD, MIN_MOD_GUARD),
     fired_check=_fired_check,

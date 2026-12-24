@@ -139,8 +139,8 @@
    "line": 244,
    "query": "2e753402cc4b54e1",
    "cls": "refused",
-   "construct": "VALUES",
-   "issue": 3499
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 252,

@@ -1,3 +1,0 @@
-### DuckDB's COVAR_* and CORR and all of Spark's statistics are tested, not proved
-
-The tables say tested, where 0.11.0 said proved, for DuckDB's `COVAR_SAMP`, `COVAR_POP` and `CORR` and for Spark's `VAR_SAMP`, `VAR_POP`, `STDDEV_SAMP`, `STDDEV_POP`, `COVAR_SAMP`, `COVAR_POP` and `CORR`. The proofs were about a step that DuckDB's covariance update (rounded once) and Spark's variance update (`delta * (delta - deltaN)`) do not run, and 0.11.0's Spark rows cited a theorem about DuckDB's functions. No result changes. DuckDB's `VAR_*` and `STDDEV_*` and all of Polars's statistics stay proved. `Report.epsilon`'s `proved_on` no longer lists DuckDB for `COVAR_*` and `CORR`, or Spark for any statistic.

@@ -1708,7 +1708,7 @@
           {"rootReference": {},
            "directReference": {"structField": {"field": 1}}}},
          "failureBehavior": "FAILURE_BEHAVIOR_THROW_EXCEPTION"}}}]}},
-   "semantics": "reference",
+   "semantics": "duckdb-portable",
    "result": "fp64",
    "construct": "BIGINT / BIGINT",
    "args": ["i64", "i64"]},
@@ -1726,7 +1726,7 @@
        {"selection":
         {"rootReference": {},
          "directReference": {"structField": {"field": 1}}}}}]}},
-   "semantics": "reference",
+   "semantics": "duckdb-portable",
    "result": "fp64",
    "construct": "DOUBLE / DOUBLE",
    "args": ["fp64", "fp64"]},
@@ -1744,7 +1744,7 @@
        {"selection":
         {"rootReference": {},
          "directReference": {"structField": {"field": 1}}}}}]}},
-   "semantics": "reference",
+   "semantics": "duckdb-portable",
    "result": "fp64",
    "construct": "DOUBLE % DOUBLE",
    "args": ["fp64", "fp64"]},
@@ -1762,7 +1762,7 @@
        {"selection":
         {"rootReference": {},
          "directReference": {"structField": {"field": 1}}}}}]}},
-   "semantics": "reference",
+   "semantics": "duckdb-portable",
    "result": "fp64",
    "construct": "DOUBLE + DOUBLE",
    "args": ["fp64", "fp64"]},
@@ -1780,7 +1780,7 @@
        {"selection":
         {"rootReference": {},
          "directReference": {"structField": {"field": 1}}}}}]}},
-   "semantics": "reference",
+   "semantics": "duckdb-portable",
    "result": "fp64",
    "construct": "DOUBLE - DOUBLE",
    "args": ["fp64", "fp64"]},
@@ -1798,7 +1798,7 @@
        {"selection":
         {"rootReference": {},
          "directReference": {"structField": {"field": 1}}}}}]}},
-   "semantics": "reference",
+   "semantics": "duckdb-portable",
    "result": "fp64",
    "construct": "DOUBLE * DOUBLE",
    "args": ["fp64", "fp64"]},
@@ -1812,7 +1812,7 @@
        {"selection":
         {"rootReference": {},
          "directReference": {"structField": {"field": 0}}}}}]}},
-   "semantics": "reference",
+   "semantics": "duckdb-portable",
    "result": "fp64",
    "construct": "sqrt(DOUBLE)",
    "args": ["fp64"]},
@@ -1826,7 +1826,7 @@
        {"selection":
         {"rootReference": {},
          "directReference": {"structField": {"field": 0}}}}}]}},
-   "semantics": "reference",
+   "semantics": "duckdb-portable",
    "result": "fp64",
    "construct": "exp(DOUBLE)",
    "args": ["fp64"]},
@@ -1840,7 +1840,7 @@
        {"selection":
         {"rootReference": {},
          "directReference": {"structField": {"field": 0}}}}}]}},
-   "semantics": "reference",
+   "semantics": "duckdb-portable",
    "result": "fp64",
    "construct": "ln(DOUBLE)",
    "args": ["fp64"]},
@@ -1854,7 +1854,7 @@
        {"selection":
         {"rootReference": {},
          "directReference": {"structField": {"field": 0}}}}}]}},
-   "semantics": "reference",
+   "semantics": "duckdb-portable",
    "result": "fp64",
    "construct": "log(DOUBLE)",
    "args": ["fp64"]},
@@ -1868,7 +1868,7 @@
        {"selection":
         {"rootReference": {},
          "directReference": {"structField": {"field": 0}}}}}]}},
-   "semantics": "reference",
+   "semantics": "duckdb-portable",
    "result": "fp64",
    "construct": "log2(DOUBLE)",
    "args": ["fp64"]},
@@ -1882,7 +1882,7 @@
        {"selection":
         {"rootReference": {},
          "directReference": {"structField": {"field": 0}}}}}]}},
-   "semantics": "reference",
+   "semantics": "duckdb-portable",
    "result": "fp64",
    "construct": "sin(DOUBLE)",
    "args": ["fp64"]},
@@ -1896,7 +1896,7 @@
        {"selection":
         {"rootReference": {},
          "directReference": {"structField": {"field": 0}}}}}]}},
-   "semantics": "reference",
+   "semantics": "duckdb-portable",
    "result": "fp64",
    "construct": "cos(DOUBLE)",
    "args": ["fp64"]},
@@ -1910,7 +1910,7 @@
        {"selection":
         {"rootReference": {},
          "directReference": {"structField": {"field": 0}}}}}]}},
-   "semantics": "reference",
+   "semantics": "duckdb-portable",
    "result": "fp64",
    "construct": "tan(DOUBLE)",
    "args": ["fp64"]},
@@ -1924,7 +1924,7 @@
        {"selection":
         {"rootReference": {},
          "directReference": {"structField": {"field": 0}}}}}]}},
-   "semantics": "reference",
+   "semantics": "duckdb-portable",
    "result": "fp64",
    "construct": "asin(DOUBLE)",
    "args": ["fp64"]},
@@ -1938,7 +1938,7 @@
        {"selection":
         {"rootReference": {},
          "directReference": {"structField": {"field": 0}}}}}]}},
-   "semantics": "reference",
+   "semantics": "duckdb-portable",
    "result": "fp64",
    "construct": "acos(DOUBLE)",
    "args": ["fp64"]},
@@ -1952,7 +1952,7 @@
        {"selection":
         {"rootReference": {},
          "directReference": {"structField": {"field": 0}}}}}]}},
-   "semantics": "reference",
+   "semantics": "duckdb-portable",
    "result": "fp64",
    "construct": "atan(DOUBLE)",
    "args": ["fp64"]},
@@ -1970,7 +1970,7 @@
        {"selection":
         {"rootReference": {},
          "directReference": {"structField": {"field": 1}}}}}]}},
-   "semantics": "reference",
+   "semantics": "duckdb-portable",
    "result": "fp64",
    "construct": "power(DOUBLE, DOUBLE)",
    "args": ["fp64", "fp64"]},
@@ -2021,7 +2021,7 @@
          "else":
          {"literal":
           {"null": {"i8": {"nullability": "NULLABILITY_NULLABLE"}}}}}}}}}},
-   "semantics": "reference",
+   "semantics": "duckdb-portable",
    "result": "i8",
    "construct": "sign(BIGINT)",
    "args": ["i64"]},
@@ -2096,7 +2096,7 @@
          "else":
          {"literal":
           {"null": {"i8": {"nullability": "NULLABILITY_NULLABLE"}}}}}}}}}},
-   "semantics": "reference",
+   "semantics": "duckdb-portable",
    "result": "i8",
    "construct": "sign(DOUBLE)",
    "args": ["fp64"]},
@@ -2114,7 +2114,7 @@
        {"selection":
         {"rootReference": {},
          "directReference": {"structField": {"field": 1}}}}}]}},
-   "semantics": "reference",
+   "semantics": "duckdb-portable",
    "result": "i64",
    "construct": "greatest(BIGINT, BIGINT)",
    "args": ["i64", "i64"]},
@@ -2132,7 +2132,7 @@
        {"selection":
         {"rootReference": {},
          "directReference": {"structField": {"field": 1}}}}}]}},
-   "semantics": "reference",
+   "semantics": "duckdb-portable",
    "result": "i64",
    "construct": "least(BIGINT, BIGINT)",
    "args": ["i64", "i64"]},
@@ -2150,7 +2150,7 @@
        {"selection":
         {"rootReference": {},
          "directReference": {"structField": {"field": 1}}}}}]}},
-   "semantics": "reference",
+   "semantics": "duckdb-portable",
    "result": "fp64",
    "construct": "greatest(DOUBLE, DOUBLE)",
    "args": ["fp64", "fp64"]},
@@ -2168,7 +2168,7 @@
        {"selection":
         {"rootReference": {},
          "directReference": {"structField": {"field": 1}}}}}]}},
-   "semantics": "reference",
+   "semantics": "duckdb-portable",
    "result": "fp64",
    "construct": "least(DOUBLE, DOUBLE)",
    "args": ["fp64", "fp64"]},
@@ -2186,7 +2186,7 @@
           {"rootReference": {},
            "directReference": {"structField": {"field": 0}}}}}]}},
      "failureBehavior": "FAILURE_BEHAVIOR_THROW_EXCEPTION"}},
-   "semantics": "reference",
+   "semantics": "duckdb-portable",
    "result": "i64",
    "construct": "CAST(DOUBLE AS BIGINT)",
    "args": ["fp64"]},
@@ -2197,7 +2197,7 @@
      {"selection":
       {"rootReference": {}, "directReference": {"structField": {"field": 0}}}},
      "failureBehavior": "FAILURE_BEHAVIOR_THROW_EXCEPTION"}},
-   "semantics": "reference",
+   "semantics": "duckdb-portable",
    "result": "fp64",
    "construct": "CAST(BIGINT AS DOUBLE)",
    "args": ["i64"]},
@@ -2215,7 +2215,7 @@
           {"rootReference": {},
            "directReference": {"structField": {"field": 0}}}}}]}},
      "failureBehavior": "FAILURE_BEHAVIOR_THROW_EXCEPTION"}},
-   "semantics": "reference",
+   "semantics": "duckdb-portable",
    "result": "i64",
    "construct": "CAST(round(DOUBLE) AS BIGINT)",
    "args": ["fp64"]},
@@ -2233,7 +2233,7 @@
           {"rootReference": {},
            "directReference": {"structField": {"field": 0}}}}}]}},
      "failureBehavior": "FAILURE_BEHAVIOR_THROW_EXCEPTION"}},
-   "semantics": "reference",
+   "semantics": "duckdb-portable",
    "result": "i64",
    "construct": "CAST(floor(DOUBLE) AS BIGINT)",
    "args": ["fp64"]},
@@ -2251,7 +2251,7 @@
           {"rootReference": {},
            "directReference": {"structField": {"field": 0}}}}}]}},
      "failureBehavior": "FAILURE_BEHAVIOR_THROW_EXCEPTION"}},
-   "semantics": "reference",
+   "semantics": "duckdb-portable",
    "result": "i64",
    "construct": "CAST(ceil(DOUBLE) AS BIGINT)",
    "args": ["fp64"]},
@@ -3273,7 +3273,7 @@
           {"rootReference": {},
            "directReference": {"structField": {"field": 1}}}},
          "failureBehavior": "FAILURE_BEHAVIOR_THROW_EXCEPTION"}}}]}},
-   "semantics": "spark-reference",
+   "semantics": "spark-portable",
    "result": "fp64",
    "construct": "BIGINT / BIGINT",
    "args": ["i64", "i64"]},
@@ -3291,7 +3291,7 @@
        {"selection":
         {"rootReference": {},
          "directReference": {"structField": {"field": 1}}}}}]}},
-   "semantics": "spark-reference",
+   "semantics": "spark-portable",
    "result": "fp64",
    "construct": "DOUBLE / DOUBLE",
    "args": ["fp64", "fp64"]},
@@ -3309,7 +3309,7 @@
        {"selection":
         {"rootReference": {},
          "directReference": {"structField": {"field": 1}}}}}]}},
-   "semantics": "spark-reference",
+   "semantics": "spark-portable",
    "result": "fp64",
    "construct": "DOUBLE % DOUBLE",
    "args": ["fp64", "fp64"]},
@@ -3327,7 +3327,7 @@
        {"selection":
         {"rootReference": {},
          "directReference": {"structField": {"field": 1}}}}}]}},
-   "semantics": "spark-reference",
+   "semantics": "spark-portable",
    "result": "fp64",
    "construct": "DOUBLE + DOUBLE",
    "args": ["fp64", "fp64"]},
@@ -3345,7 +3345,7 @@
        {"selection":
         {"rootReference": {},
          "directReference": {"structField": {"field": 1}}}}}]}},
-   "semantics": "spark-reference",
+   "semantics": "spark-portable",
    "result": "fp64",
    "construct": "DOUBLE - DOUBLE",
    "args": ["fp64", "fp64"]},
@@ -3363,7 +3363,7 @@
        {"selection":
         {"rootReference": {},
          "directReference": {"structField": {"field": 1}}}}}]}},
-   "semantics": "spark-reference",
+   "semantics": "spark-portable",
    "result": "fp64",
    "construct": "DOUBLE * DOUBLE",
    "args": ["fp64", "fp64"]},
@@ -3377,7 +3377,7 @@
        {"selection":
         {"rootReference": {},
          "directReference": {"structField": {"field": 0}}}}}]}},
-   "semantics": "spark-reference",
+   "semantics": "spark-portable",
    "result": "fp64",
    "construct": "sqrt(DOUBLE)",
    "args": ["fp64"]},
@@ -3391,7 +3391,7 @@
        {"selection":
         {"rootReference": {},
          "directReference": {"structField": {"field": 0}}}}}]}},
-   "semantics": "spark-reference",
+   "semantics": "spark-portable",
    "result": "fp64",
    "construct": "exp(DOUBLE)",
    "args": ["fp64"]},
@@ -3405,7 +3405,7 @@
        {"selection":
         {"rootReference": {},
          "directReference": {"structField": {"field": 0}}}}}]}},
-   "semantics": "spark-reference",
+   "semantics": "spark-portable",
    "result": "fp64",
    "construct": "ln(DOUBLE)",
    "args": ["fp64"]},
@@ -3419,7 +3419,7 @@
        {"selection":
         {"rootReference": {},
          "directReference": {"structField": {"field": 0}}}}}]}},
-   "semantics": "spark-reference",
+   "semantics": "spark-portable",
    "result": "fp64",
    "construct": "log10(DOUBLE)",
    "args": ["fp64"]},
@@ -3433,7 +3433,7 @@
        {"selection":
         {"rootReference": {},
          "directReference": {"structField": {"field": 0}}}}}]}},
-   "semantics": "spark-reference",
+   "semantics": "spark-portable",
    "result": "fp64",
    "construct": "log2(DOUBLE)",
    "args": ["fp64"]},
@@ -3447,7 +3447,7 @@
        {"selection":
         {"rootReference": {},
          "directReference": {"structField": {"field": 0}}}}}]}},
-   "semantics": "spark-reference",
+   "semantics": "spark-portable",
    "result": "fp64",
    "construct": "sin(DOUBLE)",
    "args": ["fp64"]},
@@ -3461,7 +3461,7 @@
        {"selection":
         {"rootReference": {},
          "directReference": {"structField": {"field": 0}}}}}]}},
-   "semantics": "spark-reference",
+   "semantics": "spark-portable",
    "result": "fp64",
    "construct": "cos(DOUBLE)",
    "args": ["fp64"]},
@@ -3475,7 +3475,7 @@
        {"selection":
         {"rootReference": {},
          "directReference": {"structField": {"field": 0}}}}}]}},
-   "semantics": "spark-reference",
+   "semantics": "spark-portable",
    "result": "fp64",
    "construct": "tan(DOUBLE)",
    "args": ["fp64"]},
@@ -3489,7 +3489,7 @@
        {"selection":
         {"rootReference": {},
          "directReference": {"structField": {"field": 0}}}}}]}},
-   "semantics": "spark-reference",
+   "semantics": "spark-portable",
    "result": "fp64",
    "construct": "asin(DOUBLE)",
    "args": ["fp64"]},
@@ -3503,7 +3503,7 @@
        {"selection":
         {"rootReference": {},
          "directReference": {"structField": {"field": 0}}}}}]}},
-   "semantics": "spark-reference",
+   "semantics": "spark-portable",
    "result": "fp64",
    "construct": "acos(DOUBLE)",
    "args": ["fp64"]},
@@ -3517,7 +3517,7 @@
        {"selection":
         {"rootReference": {},
          "directReference": {"structField": {"field": 0}}}}}]}},
-   "semantics": "spark-reference",
+   "semantics": "spark-portable",
    "result": "fp64",
    "construct": "atan(DOUBLE)",
    "args": ["fp64"]},
@@ -3656,7 +3656,7 @@
          {"selection":
           {"rootReference": {},
            "directReference": {"structField": {"field": 1}}}}}]}}}},
-   "semantics": "spark-reference",
+   "semantics": "spark-portable",
    "result": "fp64",
    "construct": "power(DOUBLE, DOUBLE)",
    "args": ["fp64", "fp64"]},
@@ -3705,7 +3705,7 @@
      {"selection":
       {"rootReference": {},
        "directReference": {"structField": {"field": 0}}}}}},
-   "semantics": "spark-reference",
+   "semantics": "spark-portable",
    "result": "fp64",
    "construct": "sign(DOUBLE)",
    "args": ["fp64"]},
@@ -3716,7 +3716,7 @@
      {"selection":
       {"rootReference": {}, "directReference": {"structField": {"field": 0}}}},
      "failureBehavior": "FAILURE_BEHAVIOR_THROW_EXCEPTION"}},
-   "semantics": "spark-reference",
+   "semantics": "spark-portable",
    "result": "fp64",
    "construct": "CAST(BIGINT AS DOUBLE)",
    "args": ["i64"]},
@@ -3727,7 +3727,7 @@
      {"selection":
       {"rootReference": {}, "directReference": {"structField": {"field": 0}}}},
      "failureBehavior": "FAILURE_BEHAVIOR_THROW_EXCEPTION"}},
-   "semantics": "spark-reference",
+   "semantics": "spark-portable",
    "result": "i64",
    "construct": "CAST(DOUBLE AS BIGINT)",
    "args": ["fp64"]}],
@@ -4181,7 +4181,7 @@
           {"selection":
            {"rootReference": {},
             "directReference": {"structField": {"field": 0}}}}}}}}}}}},
-  {"semantics": "reference",
+  {"semantics": "duckdb-portable",
    "result": "fp64",
    "construct": "avg(BIGINT)",
    "args": ["i64"],
@@ -4200,7 +4200,7 @@
     "finish":
     {"selection":
      {"rootReference": {}, "directReference": {"structField": {"field": 0}}}}}},
-  {"semantics": "reference",
+  {"semantics": "duckdb-portable",
    "result": "fp64",
    "construct": "sum(DOUBLE)",
    "args": ["fp64"],
@@ -4219,7 +4219,7 @@
     "finish":
     {"selection":
      {"rootReference": {}, "directReference": {"structField": {"field": 0}}}}}},
-  {"semantics": "reference",
+  {"semantics": "duckdb-portable",
    "result": "fp64",
    "construct": "avg(DOUBLE)",
    "args": ["fp64"],
@@ -4503,7 +4503,7 @@
     "finish":
     {"selection":
      {"rootReference": {}, "directReference": {"structField": {"field": 0}}}}}},
-  {"semantics": "spark-reference",
+  {"semantics": "spark-portable",
    "result": "fp64",
    "construct": "sum(DOUBLE)",
    "args": ["fp64"],
@@ -4626,7 +4626,7 @@
           {"selection":
            {"rootReference": {},
             "directReference": {"structField": {"field": 0}}}}}}}}}}}},
-  {"semantics": "spark-reference",
+  {"semantics": "spark-portable",
    "result": "fp64",
    "construct": "avg(DOUBLE)",
    "args": ["fp64"],
@@ -4749,7 +4749,7 @@
           {"selection":
            {"rootReference": {},
             "directReference": {"structField": {"field": 0}}}}}}}}}}}},
-  {"semantics": "spark-reference",
+  {"semantics": "spark-portable",
    "result": "fp64",
    "construct": "avg(BIGINT)",
    "args": ["i64"],

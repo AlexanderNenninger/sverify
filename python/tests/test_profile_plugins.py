@@ -363,7 +363,7 @@ PINNED_PARTS = {
         "floor_division",
         "context_fact",
         "context_refused",
-        "refuse",
+        "refuse_plan",
     ),
     "Runtime attributes": (
         "credentials",
@@ -667,7 +667,14 @@ def test_no_plugin_takes_the_portable_semantics_name(
     # A record registered in code is checked as it registers (`installed`).
     with pytest.warns(_plugins.EnginePluginWarning, match=f"{name!r} is the portable"):
         install_plugins(
-            (name, EnginePlugin(engine=name, profile=Profile(refuse=refuse), built_for=PLUGIN_API))
+            (
+                name,
+                EnginePlugin(
+                    engine=name,
+                    profile=Profile(refuse_plan=refuse),
+                    built_for=PLUGIN_API,
+                ),
+            )
         )
     found = _plugins.plugins()
     assert name not in found and _plugins.find(name) is None

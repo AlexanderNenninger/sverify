@@ -7,9 +7,13 @@ a second. The test runs the check in a subprocess with a timeout, so a
 regression fails it rather than stalling the worker.
 """
 
+import json
+import os
 import subprocess
 import sys
 import textwrap
+
+import pytest
 
 SCRIPT = textwrap.dedent(
     """
@@ -45,3 +49,79 @@ def test_a_list_of_5000_literals_verifies():
     3,000 literals Python's JSON decoder raised `RecursionError` (#3370);
     the checker's time grew with the square of the list's length (#1902)."""
     subprocess.run([sys.executable, "-c", LONG], check=True, timeout=60)
+
+
+WIDE = textwrap.dedent(
+    """
+    import json
+    import sys
+    import time
+
+    import ibis
+    import sverify as sv
+
+    KINDS = ["!int64", "int64", "decimal(18,2)", "string", "float64"]
+
+    def query(kind, n, rep):
+        # Each repetition has column names of its own: the checker answers a
+        # query it has seen in this process from memory, the proof cache off.
+        c = lambda i: f"r{rep}_c{i}"
+        if kind == "describe":  # decimals and text have no `describe()` yet
+            types = ["!int64", "int64", "float64"]
+            t = ibis.table({c(i): types[i % 3] for i in range(n)}, name="t")
+            return t.describe()
+        t = ibis.table({c(i): KINDS[i % 5] for i in range(n)}, name="t")
+        numeric = [x for x in t.columns if x != c(0) and t[x].type().is_numeric()]
+        if kind == "groupby":
+            return t.group_by(c(0)).aggregate(
+                **{f"s_{x}": t[x].sum() for x in numeric},
+                **{f"a_{x}": t[x].mean() for x in numeric},
+            )
+        return t.select(
+            **{x: t[x] * 2 if x in numeric else t[x] for x in t.columns}
+        )  # arithmetic on every numeric column
+
+    def seconds(kind, n):
+        best = None
+        for rep in range(3):
+            start = time.perf_counter()
+            sv.verify(query(kind, n, rep))
+            took = time.perf_counter() - start
+            best = took if best is None else min(best, took)
+            if took > 10:  # past the noise of a runner: one call is evidence enough
+                break
+        return best
+
+    seconds("describe", 4)  # starts the checker and loads its tables outside the timing
+    kind = sys.argv[1]
+    print(json.dumps({n: seconds(kind, n) for n in (60, 180)}))
+    """
+)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(("kind", "limit"), [("describe", 7), ("groupby", 35), ("arithmetic", 35)])
+def test_a_wide_named_table_stays_within_its_scaling_limit(kind, limit):
+    """A named table is read from the table's facts, and the checker once
+    described its input again for each column and each measure, so the time
+    grew with the square of the width: `describe()` of 100 columns took 2.4 s in
+    0.11.0 and 44.8 s in 0.12.0, and a GROUP BY with a SUM and an AVG per
+    column, or arithmetic on every column, about three times as long as before
+    (#5420, #5421). The limit is the ratio of the time at 180 columns to the
+    time at 60, each the minimum of up to three calls with the proof cache off
+    and a query of its own, so that neither a second run nor the checker's
+    memory of a query hides the cost. Measured on one box: main takes 4.6 times
+    as long for `describe()`, 16 for the GROUP BY and 24 for the arithmetic
+    (the last two are cubic in the width, as they were in 0.11.0); 0.12.0 took
+    9.2, 63 and 56. The limits, 7 and 35, lie between."""
+    env = {**os.environ, "SVERIFY_CACHE": "off"}
+    out = subprocess.run(
+        [sys.executable, "-c", WIDE, kind],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=900,
+        env=env,
+    ).stdout
+    by_width = json.loads(out.splitlines()[-1])
+    assert by_width["180"] / by_width["60"] < limit, (kind, by_width)

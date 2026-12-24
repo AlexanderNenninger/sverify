@@ -118,9 +118,12 @@ jobs:
             echo "::notice::$NIGHTLY already holds $GITHUB_SHA"
             echo "build=false" >> "$GITHUB_OUTPUT"; exit 0
           fi
-          release=$(git describe --tags --abbrev=0 --match 'v[0-9]*')
-          IFS=. read -r major minor _ <<< "${release#v}"
-          version="$major.$((minor + 1)).0.dev$(git rev-list --count HEAD)+g$(git rev-parse --short=7 HEAD)"
+          # The base is the development version `python/pyproject.toml` carries (#5283).
+          base=$(sed -n 's/^version = "\(.*\)"$/\1/p' python/pyproject.toml | head -n 1)
+          if [[ "$base" != *.dev0 ]]; then
+            echo "::error::python/pyproject.toml has $base, and a nightly builds from a .dev0 version"; exit 1
+          fi
+          version="${base%.dev0}.dev$(git rev-list --count HEAD)+g$(git rev-parse --short=7 HEAD)"
           echo "::notice::$NIGHTLY: sverify $version"
           { echo "build=true"; echo "tag=$NIGHTLY"; echo "version=$version"; } >> "$GITHUB_OUTPUT"
 
