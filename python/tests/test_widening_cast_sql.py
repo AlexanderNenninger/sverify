@@ -73,4 +73,5 @@ def test_a_cast_of_a_literal_is_not_written():
     internal = sv.verify(
         t.select(q=t.i + ibis.literal(1, "int64")), on_inferred="ignore"
     ).internal_plan
+    assert internal is not None
     assert "CAST(1" not in to_sql(internal, "duckdb")
