@@ -278,7 +278,7 @@ theorem Rel.aeval_sound_allowedSzWith {cat : Catalog} (hcat : cat.WF) {A : Strin
       ∀ {out : Relation}, r.Allowed cat out → ∀ row ∈ out, EnvMem (r.aeval cat A F T sz false L) row
   | .read t, _, _, _, h, row, hr =>
       useFacts_sound (hF t row (h.mem_iff.mp hr)) ((hA t row (h.mem_iff.mp hr)).fit _)
-  | .values _ _, _, _, _, _, row, _ => EnvMem.replicate _ row
+  | .values _ _, _, _, _, h, _, hr => EnvMem.ofRows _ (h.mem_iff.mp hr)
   | .filter r c, hwf, hsz, _, ⟨i, hi, rfl⟩, row, hr => by
       rw [List.mem_filter] at hr
       exact useFacts_sound ((Rel.facts_sound_allI .reference hcat hF hT

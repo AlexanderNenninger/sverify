@@ -4,9 +4,9 @@
  "license": "Apache-2.0",
  "file": "results/subquery/in-subquery/in-count-bug.sql.out",
  "summary": {
-  "agree": 0,
+  "agree": 4,
   "disagree": 0,
-  "refused": 16,
+  "refused": 12,
   "skipped": 0
  },
  "agree_ambiguous": 0,
@@ -15,113 +15,105 @@
    "line": 26,
    "query": "51c3efeaf6cf3c8e",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "function count",
+   "design": "an aggregate where SQL allows none"
   },
   {
    "line": 34,
    "query": "d18c91553503469e",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "IN SUBQUERY",
+   "upstream": "SP-12"
   },
   {
    "line": 44,
    "query": "4f7d4f82466f3748",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "IN SUBQUERY",
+   "upstream": "SP-12"
   },
   {
    "line": 54,
    "query": "36007577fa148c13",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 813
   },
   {
    "line": 65,
    "query": "d1f22d63ddbd0bbb",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "function count",
+   "design": "an aggregate where SQL allows none"
   },
   {
    "line": 76,
    "query": "0dcc3d391a356981",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 345
   },
   {
    "line": 84,
    "query": "e630172780b1bcb8",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 345
   },
   {
    "line": 92,
    "query": "06b497e3a42913aa",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 100,
    "query": "8994b074ff26ab20",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 116,
    "query": "51c3efeaf6cf3c8e",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "function count",
+   "design": "an aggregate where SQL allows none"
   },
   {
    "line": 124,
    "query": "d18c91553503469e",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "IN SUBQUERY",
+   "upstream": "SP-12"
   },
   {
    "line": 134,
    "query": "4f7d4f82466f3748",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "IN SUBQUERY",
+   "upstream": "SP-12"
   },
   {
    "line": 144,
    "query": "0dcc3d391a356981",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 345
   },
   {
    "line": 152,
    "query": "e630172780b1bcb8",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "CORRELATED SUBQUERY",
+   "issue": 345
   },
   {
    "line": 161,
    "query": "06b497e3a42913aa",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 169,
    "query": "8994b074ff26ab20",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   }
  ]
 }
