@@ -1,4 +1,5 @@
 import Lean.Data.Json
+import Sverify.Engines.ExactKind
 import Sverify.Engines.Families
 import Sverify.Engines.LeanExact
 import Sverify.Engines.LoweringRaises
@@ -16,7 +17,10 @@ namespace Substrait
 
 open Lean (Json toJson)
 
-/-- An engine's lowering and what is proved of it. -/
+/-- An engine's lowering and what is proved of it. All of it is taken as written: nothing ties the
+lowering, `guardFree` or `marks` to the entry's `Engine`, and an engine package answers for them as it
+does for its translation (`docs/trusted-base.md`, plugins). What is checked is that each name is a
+theorem's, and that `decision` proves its claim of this lowering (`#check_engine_profiles`). -/
 structure LoweredEntry where
   profile : ∀ [Boxes.Ambient], Profile
   lowering : ∀ [Boxes.Ambient], Lowering profile
@@ -26,11 +30,10 @@ structure LoweredEntry where
   families : List Family := []
   /-- The functions a writer hook renders, each with its facts and its test. -/
   renderings : List Rendering := []
-  /-- Whether a plan that is not lowered by exact entries alone is still lowered exactly, given its
-  inputs' descriptions: the engine's own decision, under a theorem of its soundness. The answer
-  without one is no. -/
-  exactAlso : ∀ [Boxes.Ambient], Catalog → (String → List AVal) → (String → List Fact) →
-    WindowKeys → Rel → Bool := fun _ _ _ _ _ => false
+  /-- The kind of exactness decision the engine selects, beside its exact entries (#5015), with the
+  proof of what the kind claims of the engine. Without one a plan is lowered exactly by exact entries
+  alone. -/
+  decision : ∀ [Boxes.Ambient], Option lowering.ExactChoice := none
   /-- The theorem by which the engine's translation runs a plan whose report is `guard_free`
   without its other guards, keeping the assumed issues'. Without one it keeps every guard. -/
   guardFree : Option Lean.Name := none
@@ -48,11 +51,11 @@ def LoweredEntry.oneSided (l : LoweredEntry) : Bool :=
   (LoweringExport.unFns.any fun f => (l.lowering.un f).any (!·.exact)) ||
     LoweringExport.binFns.any fun f => (l.lowering.bin f).any (!·.exact)
 
-/-- Is the plan lowered exactly: by exact entries (`Rel.ExactOnB`), or by the engine's own decision
-(`exactAlso`)? -/
+/-- Is the plan lowered exactly: by exact entries (`Rel.ExactOnB`), or by the kind the engine
+selects (`decision`)? -/
 def LoweredEntry.exactly (l : LoweredEntry) (cat : Catalog) (A : String → List AVal)
     (F : String → List Fact) (T : WindowKeys) (r : Rel) : Bool :=
-  r.ExactOnB l.lowering || l.exactAlso cat A F T r
+  r.ExactOnB l.lowering || l.decision.any (·.kind.decide l.lowering cat A F T r)
 
 omit [Boxes.Ambient] in
 /-- The engine's named exceptions (ruling 369, K1): the function's name and the facts behind the

@@ -30,7 +30,7 @@ theorem Rel.polars_sound {cat : Catalog} (hcat : cat.WF) {A : String → List AV
     (hsmall : r.Small cat) (hs : r.looseSub = true)
     (hm : (r.mayIssues cat A F T false).all (·.1.assumed) = true)
     (hx : r.ExactOnB Lowering.polars = true ∨
-      r.ExactOnAB Lowering.polars Polars.dmulSafe cat A F T = true) :
+      r.ExactOnAB Lowering.polars Decimal128.productSafe cat A F T = true) :
     r'.eval cat Polars.impl = r.eval cat
 ```
 
@@ -60,7 +60,7 @@ theorem Rel.polars_sound {cat : Catalog} (hcat : cat.WF) {A : String → List AV
   product could wrap, where the portable semantics has a value. `Rel.ExactOnAB` takes
   it where `A`'s bounds on the operands, as the analysis carries them to each
   node (`Rel.aeval`, `Expr.abs`), keep the product below 2¹²⁶, so the guard
-  cannot fire (`Polars.dmulSafe`). Any other plan with a decimal product keeps
+  cannot fire (`Decimal128.productSafe`). Any other plan with a decimal product keeps
   its guards on Polars, and `Rel.polars_sound_or_raises` covers it: the
   lowered plan gives the portable profile's rows wherever it does not raise.
   The engine lowers the plan with its decimal `AVG`s divided first

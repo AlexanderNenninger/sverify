@@ -5,9 +5,9 @@ import Sverify.Analysis.ProfileImpl
 # A decimal `AVG` divided first (rulings 320 (b), 323 and 355)
 
 The parser writes a decimal `AVG` as `SUM · 10⁴ ÷ COUNT` (`Parse.decimalAvgs`). An engine whose
-product of decimals has 128 bits can't form `SUM · 10⁴` for every sum. Polars never does: its writer calls `sverify_decimal_div(SUM, COUNT)`, which divides first
-(`Polars.decimal_div_half_away`). `DecimalAvg.divideFirst` writes the same into the plan the table
-lowers: with `q = SUM tdiv COUNT` and `r = SUM tmod COUNT`, the quotient is
+product of decimals has 128 bits can't form `SUM · 10⁴` for every sum. Polars never does: its writer
+calls `sverify_decimal_div(SUM, COUNT)`, which divides first. `DecimalAvg.divideFirst` writes the same
+into the plan the table lowers: with `q = SUM tdiv COUNT` and `r = SUM tmod COUNT`, the quotient is
 `q · 10⁴ + (r · 10⁴ ÷ COUNT)`. It rewrites nothing else, and gives `Rel.eval`'s rows on every
 catalog (`Rel.eval_divideFirst`).
 -/

@@ -107,6 +107,14 @@ structure Manifest.Traits where
   «unmodelled» : List (String × String)
   deriving ToJson, FromJson, BEq
 
+/-- An exactness decision the engine selects (`Lowering.ExactChoice`). -/
+structure Manifest.Decision where
+  /-- The kind, by name (`ExactKind.all`). -/
+  kind : String
+  /-- The theorem that the engine meets the kind's claim, by name. -/
+  claim : String
+  deriving ToJson, FromJson, BEq
+
 /-- An engine's lowering: an entry for every function whose parameters are finite, in the types'
 order (`LoweringExport.unFns`, `binFns`), and the families of the others. -/
 structure Manifest.LoweringTable where
@@ -114,7 +122,15 @@ structure Manifest.LoweringTable where
   bin : List (BinFn × Form Substrait.Expr) := []
   families : List Family := []
   renderings : List Rendering := []
+  /-- At most one: no theorem composes two. -/
+  decisions : List Manifest.Decision := []
   deriving ToJson, FromJson, BEq
+
+/-- `Lowering.exact?` of a stated lowering. -/
+def Manifest.LoweringTable.exact? (l : Manifest.LoweringTable) (f : BinFn) : Option Bool :=
+  match l.bin.lookup f with
+  | some (.native exact _) | some (.template _ exact _) => some exact
+  | some (.refused _) | none => none
 
 /-- How a SQL construct lifts: the Substrait expression over its arguments (field references `0`,
 `1`, …), or for an aggregate its measures and the expression that finishes them, as
@@ -204,7 +220,8 @@ variable [Boxes.Ambient] in
 expression for: the lowering speaks of the model's profile of the engine, which may give them a
 value, and the manifest says that the engine refuses them. -/
 def LoweringTable.of {p : Profile} (L : Lowering p) (families : List Family)
-    (renderings : List Rendering) (missing : List (String × List String)) : LoweringTable where
+    (renderings : List Rendering) (missing : List (String × List String))
+    (decision : Option L.ExactChoice := none) : LoweringTable where
   un := LoweringExport.unFns.map fun f => (f, match missingReason missing (.un f), L.un f with
     | some why, _ => .refused (some why)
     | none, some e => if e.tmpl == .un f (.field 0) then .native e.exact e.onDbl
@@ -217,6 +234,7 @@ def LoweringTable.of {p : Profile} (L : Lowering p) (families : List Family)
     | none, none => .refused none)
   families
   renderings
+  decisions := decision.toList.map fun d => { kind := d.kind.name, claim := reportedName d.claimName }
 
 /-- The first function in `missing` that the lowering does not refuse, by its name in a plan. -/
 def LoweringTable.missing? (l : LoweringTable) (missing : List (String × List String)) : Option String :=
@@ -306,9 +324,26 @@ partial def diff? (path : String) (read file : Json) : Option String :=
       diff? s!"{path}[{i}]" (a[i]?.getD .null) (b[i]?.getD .null)
   | a, b => if a == b then none else some s!"{path}: {b.compress} was read as {a.compress}"
 
+/-- Why `m`'s decisions are refused, or none. An engine selects at most one kind, one this sverify
+knows, whose needs its own entries meet. Only the manifests the checker prints itself (`own`) may
+select one: nobody would apply the kind's rewrite to the plan another engine runs (#5482). Their
+headers are not compared, since they say which build printed the file. -/
+def decisionProblem? (m : Manifest) (own : Unit → List Manifest) : Option String :=
+  letI := Boxes.Ambient.none
+  match m.lowering.decisions with
+  | [] => none
+  | [d] => match ExactKind.all.find? (·.name == d.kind) with
+    | none => some s!"{d.kind}: a kind this sverify does not know"
+    | some k =>
+      if !k.needs m.lowering.exact? then
+        some s!"{d.kind}: the lowering's entries are not what the kind needs"
+      else if (own ()).any fun b => { m with header := b.header } == b then none
+      else some "only sverify's own engines select a kind, until every engine runs the plan the checker rewrites (https://github.com/AlexanderNenninger/sverify/issues/5482)"
+  | ds => some s!"{ds.length} kinds: an engine selects at most one"
+
 /-- Read a manifest: its JSON, its schema's version, its sections, and its seal. Why not
-otherwise, by the key that is wrong. -/
-def read (text : String) : Except String Manifest := do
+otherwise, by the key that is wrong. `own` are the manifests the checker prints itself. -/
+def read (text : String) (own : Unit → List Manifest := fun _ => []) : Except String Manifest := do
   let j ← (Json.parse text).mapError fun e => s!"not JSON, or cut short: {e}"
   let h ← (j.getObjVal? "header").mapError fun _ => "header: missing"
   let version ← (h.getObjVal? "schema").mapError fun _ => "header.schema: missing"
@@ -338,11 +373,12 @@ def read (text : String) : Except String Manifest := do
         throw s!"lift.ownVerdict: {c} has no proof, and a verdict that stands for the engine's own run rests on every row of lift.own"
   if let some fn := m.profile.bind fun p => m.lowering.missing? p.missing then
     throw s!"profile.missing: {fn}, which the lowering runs"
+  if let some why := m.decisionProblem? own then throw s!"lowering.decisions: {why}"
   return m
 
 /-- Printed and read back, `m` is itself. -/
 def roundTrips (m : Manifest) : Bool :=
-  match read m.print.compress with
+  match read m.print.compress fun _ => [m] with
   | .ok m' => m' == m
   | .error _ => false
 

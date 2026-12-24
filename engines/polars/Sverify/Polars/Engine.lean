@@ -1,6 +1,6 @@
 import Sverify.Polars.Profile
 import Sverify.Polars.Shims
-import Sverify.Engines.DivideFirst
+import Sverify.Engines.ExactKind
 import Sverify.Polars.Lowering
 import Sverify.Polars.LoweringLemmas
 import Sverify.Engines.LoweringRaises
@@ -630,263 +630,28 @@ theorem Rel.polars_sound_or_raises {cat : Catalog} {r r' : Rel}
     (Lowering.polars_no_fmod hr) h1]
   exact Lowering.lowerRel?_sound Lowering.polars_noneOnDbl hr h1
 
-/-- The bounds of an abstract value of integers and decimals only (an integer's own, a
-decimal's unscaled one), where both are finite. A value that may be NULL is left out: the
-contracts ruling 296 serves read columns declared NOT NULL, and the template's NULL case
-stays on the guarded branch. -/
-def Polars.decBound? (a : AVal) : Option (Int × Int) :=
-  if a.null || a.str || a.tt || a.ff || a.list || a.struct then none
-  else match a.nk, a.int with
-    | some .int, some ⟨some l, some h⟩ | some (.dec _), some ⟨some l, some h⟩ => some (l, h)
-    | _, _ => none
+/-- **Polars's decimal product** (ruling 296): its entry is the reference's product where that is
+within `2¹²⁶ - 1`, where the template's guard holds, and for a `NULL`. The claim of
+`ExactKind.decimalAvg`. -/
+theorem Lowering.polars_productWithin : Lowering.polars.ProductWithin where
+  agrees en hen _ _ _ _ hx hy hb := by
+    simp only [Lowering.polars, polarsOn, Option.some.injEq] at hen
+    subst hen
+    exact Polars.dmul_agree_of_bound hx hy hb
+  null en hen := by
+    simp only [Lowering.polars, polarsOn, Option.some.injEq] at hen
+    subst hen
+    exact Polars.dmul_agree_null
 
-/-- **Where `Polars.dmulEntry` cannot raise** (ruling 296): a decimal product whose operands'
-descriptions bound `|i · j|` by `2¹²⁶ - 1`, where the template's guard holds. -/
-def Polars.dmulSafe : BinFn → AVal → AVal → Bool
-  | .dmul, a, b => match decBound? a, decBound? b with
-    | some (l₁, h₁), some (l₂, h₂) =>
-      decide (max l₁.natAbs h₁.natAbs * max l₂.natAbs h₂.natAbs ≤ 2 ^ 126 - 1)
-    | _, _ => false
-  | _, _, _ => false
+/-- The decision Polars selects: a decimal `AVG` divided first. -/
+def Lowering.polarsChoice : Lowering.polars.ExactChoice :=
+  exact_choice% ExactKind.decimalAvg Lowering.polars_productWithin
 
-omit [Boxes.Ambient] in
-/-- A value `decBound?` describes is an integer or a decimal whose unscaled integer lies within
-the bounds. -/
-theorem Polars.decBound_mem {a : AVal} {l h : Int} (hb : Polars.decBound? a = some (l, h))
-    {x : Value} (hx : a.Mem x) : ∃ i, x.unscaled? = some i ∧ l ≤ i ∧ i ≤ h := by
-  unfold Polars.decBound? at hb
-  split at hb
-  · cases hb
-  rename_i hf
-  simp only [Bool.or_eq_true, not_or, Bool.not_eq_true] at hf
-  obtain ⟨⟨⟨⟨⟨hn, hs⟩, ht⟩, hff⟩, hl⟩, hst⟩ := hf
-  split at hb <;> (try cases hb) <;> rename_i hnk hint <;>
-    cases x <;> simp_all [AVal.Mem, AVal.MemNum, Bound.Mem, NumKind.norm]
-
-/-- **`Polars.dmulSafe` is sound** (ruling 296): where it accepts the operands' descriptions,
-the product of their unscaled integers is within `2¹²⁶ - 1`, where Polars's template is the
-reference's product (`Polars.dmul_agree_of_bound`). -/
-theorem Polars.dmulSafe_agrees : Lowering.polars.SafeAgrees Polars.dmulSafe := by
-  intro f en ea eb x y hen hs hx hy _
-  cases f <;> simp only [Polars.dmulSafe, Bool.false_eq_true] at hs
-  simp only [Lowering.polars, polarsOn, Option.some.injEq] at hen
-  subst hen
-  split at hs
-  · rename_i l₁ h₁ l₂ h₂ hb₁ hb₂
-    obtain ⟨i, hi, hli, hih⟩ := Polars.decBound_mem hb₁ hx
-    obtain ⟨j, hj, hlj, hjh⟩ := Polars.decBound_mem hb₂ hy
-    have hM := of_decide_eq_true hs
-    have hai : i.natAbs ≤ max l₁.natAbs h₁.natAbs := by omega
-    have haj : j.natAbs ≤ max l₂.natAbs h₂.natAbs := by omega
-    have hp : (i * j).natAbs ≤ 2 ^ 126 - 1 := by
-      rw [Int.natAbs_mul]; exact Nat.le_trans (Nat.mul_le_mul hai haj) hM
-    refine Polars.dmul_agree_of_bound hi hj ?_
-    generalize i * j = m at hp
-    omega
-  · cases hs
-
-/-! ## A decimal `AVG` divided first (rulings 321 and 355) -/
-
-/-- Where the products of the divide-first quotient on columns `s` and `c` fit: a `ratio` fact
-of the aggregate (its `SUM` is of as many integers as its `COUNT`, each within `[l, h]`,
-ruling 321) with `max |l| |h| · 10⁴ ≤ 2¹²⁶ - 1`. -/
-def Polars.quotientBounded (fs : List Fact) (s c : Nat) : Bool :=
-  fs.any fun
-    | .ratio s' c' ⟨some l, some h⟩ =>
-      s' == s && c' == c && decide (max l.natAbs h.natAbs * 10000 ≤ 2 ^ 126 - 1)
-    | _ => false
-
-/-- **Where Polars's table lowers the divided plan exactly** (ruling 355, S4), decided on the
-plan as written: `Rel.ExactOnAB` with `Polars.dmulSafe`, except that a decimal `AVG` divided
-first (`DecimalAvg.avg?`) asks only that its argument be bounded (`Polars.quotientBounded`). -/
+/-- **Where Polars's table lowers the divided plan exactly** (ruling 355, S4), decided on the plan as
+written: the decision of its kind. -/
 def Rel.ExactOnDiv (cat : Catalog) (A : String → List AVal) (F : String → List Fact)
     (T : WindowKeys) (r : Rel) : Bool :=
-  r.ExactOnABWith Lowering.polars Polars.dmulSafe cat A F T fun r env e =>
-    match DecimalAvg.avg? r e with
-    | some (_, s, c) => Polars.quotientBounded (r.ratioPart cat A F T) s c
-    | none => Lowering.polars.exactOnA Polars.dmulSafe env e
-
-/-- A binary call whose entry is exact is exact where its operands are. -/
-theorem Polars.exactRow_bin {f : BinFn} {a b : Expr} {row : Row}
-    (hf : (Lowering.polars.bin f).all (·.exact) = true)
-    (ha : Lowering.polars.ExactRow a row) (hb : Lowering.polars.ExactRow b row) :
-    Lowering.polars.ExactRow (.bin f a b) row :=
-  ⟨fun en hen hd => en.agree_exact (by simpa [hen] using hf) _ _ hd, ha, hb⟩
-
-/-- A decimal product is exact on a row where its operands are `NULL` and `10⁴`, or numbers
-within the bound. -/
-theorem Polars.exactRow_dmul {a : Expr} {row : Row} (ha : Lowering.polars.ExactRow a row)
-    (h : a.eval row = .null ∨ ∃ i : Int, a.eval row = .int i ∧ i.natAbs * 10000 ≤ 2 ^ 126 - 1) :
-    Lowering.polars.ExactRow (.bin .dmul a (.lit (.int 10000))) row := by
-  refine ⟨fun en hen _ => ?_, ha, trivial⟩
-  simp only [Lowering.polars, polarsOn, Option.some.injEq] at hen
-  subst hen
-  show (Polars.dmulTemplate.evalP Profile.polars [a.eval row, .int 10000]).Agree
-    (Profile.reference.bin .dmul (a.eval row) (.int 10000))
-  rcases h with h | ⟨i, h, hi⟩
-  · rw [h]; exact Polars.dmul_agree_null
-  · rw [h]
-    refine Polars.dmul_agree_of_bound (i := i) (j := 10000) rfl rfl ?_
-    omega
-
-/-- **The divide-first quotient is exact on the aggregate's rows** whose `SUM` and `COUNT`
-carry a bounded `ratio` fact, over fewer than `2⁶³` rows (ruling 320, B2). -/
-theorem Polars.exactRow_quotient {s c : Nat} {row : Row} {l h : Int}
-    (hM : max l.natAbs h.natAbs * 10000 ≤ 2 ^ 126 - 1) (hfact : (Fact.ratio s c ⟨some l, some h⟩).Holds row)
-    (hn : ∀ x, (row.getD s .null).unscaled? = some x →
-      ∃ n : Nat, 0 < n ∧ n < 2 ^ 63 ∧ row.getD c .null = .int n) :
-    Lowering.polars.ExactRow (DecimalAvg.quotient s c) row := by
-  have hfield : ∀ i, Lowering.polars.ExactRow (.field i) row := fun _ => trivial
-  have hr : Lowering.polars.ExactRow (.bin .dmod (.field s) (.field c)) row :=
-    Polars.exactRow_bin rfl (hfield _) (hfield _)
-  have hq : Lowering.polars.ExactRow
-      (.bin .ddiv (.bin .dsub (.field s) (.bin .dmod (.field s) (.field c))) (.field c)) row :=
-    Polars.exactRow_bin rfl (Polars.exactRow_bin rfl (hfield _) hr) (hfield _)
-  have hval : ((Expr.bin .dmod (.field s) (.field c)).eval row = .null ∧
-        (Expr.bin .ddiv (.bin .dsub (.field s) (.bin .dmod (.field s) (.field c))) (.field c)).eval
-          row = .null) ∨
-      ∃ q m : Int, (Expr.bin .dmod (.field s) (.field c)).eval row = .int m ∧
-        (Expr.bin .ddiv (.bin .dsub (.field s) (.bin .dmod (.field s) (.field c))) (.field c)).eval
-          row = .int q ∧ q.natAbs * 10000 ≤ 2 ^ 126 - 1 ∧ m.natAbs * 10000 ≤ 2 ^ 126 - 1 := by
-    cases hx : (row.getD s .null).unscaled? with
-    | none =>
-      left
-      generalize hv : row.getD s .null = v at hx
-      generalize hw : row.getD c .null = w
-      cases v <;> simp [Value.unscaled?] at hx <;>
-        simp only [Expr.eval, hv, hw] <;> cases w <;> exact ⟨rfl, rfl⟩
-    | some x =>
-      right
-      obtain ⟨n, hn0, hlt, hc⟩ := hn x hx
-      have hne : (n : Int) ≠ 0 := by omega
-      have hnn : n ≠ 0 := by omega
-      obtain ⟨-, hlo, hhi⟩ := hfact x n hx (by rw [hc]; rfl)
-      have hlo := hlo l rfl
-      have hhi := hhi h rfl
-      have hsub : x - x.tmod n = x.tdiv n * n := by
-        have := Int.tmod_add_tdiv_mul x n; omega
-      have hex := DecimalAvg.roundDivInt?_exact (x.tdiv n) hne
-      have hxM : x.natAbs ≤ n * max l.natAbs h.natAbs := by
-        have h1 : (n : Int) * h ≤ n * (max l.natAbs h.natAbs : Nat) :=
-          Int.mul_le_mul_of_nonneg_left (by omega) (by omega)
-        have h2 : (n : Int) * (-(max l.natAbs h.natAbs : Nat)) ≤ n * l :=
-          Int.mul_le_mul_of_nonneg_left (by omega) (by omega)
-        rw [Int.mul_neg] at h2
-        rw [← Int.natCast_mul] at h1 h2
-        omega
-      have hqM : (x.tdiv n).natAbs ≤ max l.natAbs h.natAbs := by
-        rw [Int.natAbs_tdiv, Int.natAbs_natCast]
-        exact Nat.div_le_of_le_mul hxM
-      have hrn : (x.tmod n).natAbs < n := by
-        rw [Int.natAbs_tmod, Int.natAbs_natCast]
-        exact Nat.mod_lt _ hn0
-      have hrM : (x.tmod n).natAbs * 10000 ≤ 2 ^ 126 - 1 :=
-        Nat.le_trans (Nat.mul_le_mul_right _ (Nat.le_of_lt (Nat.lt_trans hrn hlt))) (by decide)
-      refine ⟨x.tdiv n, x.tmod n, ?_, ?_, ?_, hrM⟩
-      · generalize hv : row.getD s .null = v at hx
-        rw [List.getD_eq_getElem?_getD] at hv hc
-        cases v <;> simp [Value.unscaled?] at hx <;> subst hx <;>
-          simp [Expr.eval, hv, hc, BinFn.apply, hnn]
-      · generalize hv : row.getD s .null = v at hx
-        rw [List.getD_eq_getElem?_getD] at hv hc
-        cases v <;> simp [Value.unscaled?] at hx <;> subst hx <;>
-          simp [Expr.eval, hv, hc, BinFn.apply, hnn, hsub, hex]
-      · exact Nat.le_trans (Nat.mul_le_mul_right _ hqM) hM
-  refine Polars.exactRow_bin rfl (Polars.exactRow_dmul hq ?_)
-    (Polars.exactRow_bin rfl (Polars.exactRow_dmul hr ?_) (hfield _))
-  · rcases hval with ⟨-, h⟩ | ⟨q, m, -, h, hb, -⟩
-    · exact .inl h
-    · exact .inr ⟨q, h, hb⟩
-  · rcases hval with ⟨h, -⟩ | ⟨q, m, h, -, -, hb⟩
-    · exact .inl h
-    · exact .inr ⟨m, h, hb⟩
-
-/-- **A plan `Rel.ExactOnDiv` accepts, divided first, is exact** on the rows it evaluates each
-expression on, where the inputs are described by `A` and `F` and the windows by `T`. -/
-theorem Rel.exprRowsAt_divideFirst {cat : Catalog} (hcat : cat.WF) {A : String → List AVal}
-    {F : String → List Fact}
-    (hA : ∀ t, ∀ row ∈ (cat t).rows, EnvMem (A t) row)
-    (hF : ∀ t, ∀ row ∈ (cat t).rows, FactsHold (F t) row) {T : WindowKeys} (hT : T.SoundAll cat) :
-    ∀ {r : Rel}, r.WF cat → r.Small cat → r.ExactOnDiv cat A F T = true →
-      (DecimalAvg.divideFirst r).ExprRowsAt (fun e row => Lowering.polars.ExactRow e row) cat := by
-  have ok : ∀ {r : Rel}, r.WF cat → ∀ {e : Expr},
-      Lowering.polars.exactOnA Polars.dmulSafe (r.aeval cat A F T) e = true →
-      ∀ row ∈ r.eval cat, Lowering.polars.ExactRow e row := fun hw _ he row hr =>
-    Lowering.polars.exactRow_of_exactOnA Polars.dmulSafe_agrees
-      (Rel.aeval_sound (sz := false) hcat hA hF hT hw (by simp) row hr) he
-  intro r
-  induction r with
-  | read _ | values _ _ => exact fun _ _ _ => trivial
-  | filter r c ih =>
-    intro hw hs h
-    simp only [Rel.ExactOnDiv, Rel.ExactOnABWith, Bool.and_eq_true] at h
-    refine ⟨ih hw.1 hs h.2, fun row hr => ?_⟩
-    rw [Rel.eval_divideFirst] at hr
-    exact ok hw.1 h.1 row hr
-  | project r es ih =>
-    intro hw hs h
-    simp only [Rel.ExactOnDiv, Rel.ExactOnABWith, Bool.and_eq_true, List.all_eq_true] at h
-    refine ⟨ih hw.1 hs h.2, fun row hr e' he' => ?_⟩
-    rw [Rel.eval_divideFirst] at hr
-    obtain ⟨e, he, rfl⟩ := List.mem_map.mp he'
-    have hx := h.1 e he
-    unfold DecimalAvg.divided
-    cases ha : DecimalAvg.avg? r e with
-    | none =>
-      simp only [ha] at hx
-      exact ok hw.1 hx row hr
-    | some p =>
-    obtain ⟨k, s, c⟩ := p
-    simp only [ha] at hx
-    obtain ⟨⟨inp, gs, ms, rfl, hav⟩, -⟩ := DecimalAvg.avg?_some ha
-    obtain ⟨f, hf, hfb⟩ := List.any_eq_true.mp hx
-    obtain ⟨s', c', l, h', rfl⟩ : ∃ s' c' l h', f = Fact.ratio s' c' ⟨some l, some h'⟩ := by
-      split at hfb
-      · exact ⟨_, _, _, _, rfl⟩
-      · cases hfb
-    simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hfb
-    obtain ⟨⟨rfl, rfl⟩, hM⟩ := hfb
-    have hfact := Rel.ratioPart_sound (sz := false) hcat hA hF hT hw.1 (by simp) row hr _ hf
-    have hsize : (inp.eval cat).length < 2 ^ 63 := by
-      cases inp <;> exact hs.1
-    have hk : (Lowering.polars.un k).all (·.exact) = true := Lowering.polars_exact_except.1 k
-    exact ⟨hk, Polars.exactRow_quotient hM hfact (DecimalAvg.counted_of_mem hav hsize hr)⟩
-  | aggregate r gs ms ih =>
-    intro hw hs h
-    simp only [Rel.ExactOnDiv, Rel.ExactOnABWith, Bool.and_eq_true, List.all_eq_true] at h
-    refine ⟨ih hw.1 hs.2 h.2, fun row hr e he => ?_⟩
-    rw [Rel.eval_divideFirst] at hr
-    exact ok hw.1 (h.1 e he) row hr
-  | emit r _ ih | orderBy r _ ih | unnest r _ ih => exact fun hw hs h => ih hw.1 hs h
-  | window r _ _ _ ih => exact fun hw hs h => ih hw.1 hs.2 h
-  | distinct r ih | fetch r _ _ ih => exact fun hw hs h => ih hw hs h
-  | cross a b iha ihb =>
-    intro hw hs h
-    simp only [Rel.ExactOnDiv, Rel.ExactOnABWith, Bool.and_eq_true] at h
-    exact ⟨iha hw.1 hs.1 h.1, ihb hw.2 hs.2 h.2⟩
-  | unionAll a b iha ihb =>
-    intro hw hs h
-    simp only [Rel.ExactOnDiv, Rel.ExactOnABWith, Bool.and_eq_true] at h
-    exact ⟨iha hw.1 hs.1 h.1, ihb hw.2.1 hs.2 h.2⟩
-  | join a b _ _ iha ihb | semi a b _ _ iha ihb =>
-    intro hw hs h
-    simp only [Rel.ExactOnDiv, Rel.ExactOnABWith, Bool.and_eq_true] at h
-    exact ⟨iha hw.1 hs.1 h.1.2, ihb hw.2.1 hs.2 h.2,
-      fun _ _ _ _ => Lowering.polars.exactRow_of_exactOn h.1.1 _⟩
-
-/-- A plan Polars's table lowers by exact entries multiplies no decimals, so dividing first
-leaves it alone. -/
-theorem Rel.divideFirst_of_exactOnB {r : Rel} (h : r.ExactOnB Lowering.polars = true) :
-    DecimalAvg.divideFirst r = r :=
-  Rel.divideFirst_eq_self fun e he r0 => by
-    unfold DecimalAvg.divided
-    cases ha : DecimalAvg.avg? r0 e with
-    | none => rfl
-    | some p =>
-    obtain ⟨k, s, c⟩ := p
-    obtain ⟨-, rfl⟩ := DecimalAvg.avg?_some ha
-    have := Rel.exactOn_of_exactOnB h _ he
-    simp [Lowering.exactOn, Lowering.polars, polarsOn, Polars.dmulEntry] at this
+  Lowering.polarsChoice.kind.decide Lowering.polars cat A F T r
 
 /-- **A verified plan runs on Polars, guards dropped** (ruling 277's first
 branch, 256 A). When `Rel.mayIssues` reports nothing but assumed issues
@@ -906,13 +671,13 @@ theorem Rel.polars_sound {cat : Catalog} (hcat : cat.WF) {A : String → List AV
     (hsmall : r.Small cat) (hs : r.looseSub = true)
     (hm : (r.mayIssues cat A F T false).all (·.1.assumed) = true)
     (hx : r.ExactOnB Lowering.polars = true ∨
-      r.ExactOnAB Lowering.polars Polars.dmulSafe cat A F T = true) :
+      r.ExactOnAB Lowering.polars Decimal128.productSafe cat A F T = true) :
     r'.eval cat Polars.impl = r.eval cat := by
   have h0 := Rel.not_raises_of_assumed hcat hA hF hT hwf hsmall hs hm
   refine Rel.polars_sound_or_raises hr fun h => h0 ?_
   rcases hx with hx | hx
   · exact Lowering.lowerRel?_raises Lowering.polars_noneOnDbl (Rel.exactOn_of_exactOnB hx) hr h
-  · exact Lowering.lowerRel?_raises_bounds Lowering.polars_noneOnDbl Polars.dmulSafe_agrees hcat
+  · exact Lowering.lowerRel?_raises_bounds Lowering.polars_noneOnDbl (Decimal128.productSafe_agrees Lowering.polars_productWithin) hcat
       hA hF hT hwf hx hr h
 
 /-- **A verified plan runs on Polars with its decimal `AVG`s divided first, guards dropped**
@@ -928,13 +693,14 @@ theorem Rel.polars_sound_divided {cat : Catalog} (hcat : cat.WF) {A : String →
     (hx : r.ExactOnB Lowering.polars = true ∨ r.ExactOnDiv cat A F T = true) :
     r'.eval cat Polars.impl = r.eval cat := by
   rcases hx with hx | hx
-  · rw [Rel.divideFirst_of_exactOnB hx] at hr
+  · rw [Rel.divideFirst_of_exactOnB (L := Lowering.polars) Lowering.polarsChoice.needs hx] at hr
     exact Rel.polars_sound hcat hA hF hT hr hwf hsmall hs hm (.inl hx)
   · have h0 := Rel.not_raises_divideFirst (Rel.not_raises_of_assumed hcat hA hF hT hwf hsmall hs hm)
     rw [← Rel.eval_divideFirst cat r]
     exact Rel.polars_sound_or_raises hr fun h => h0
       (Lowering.polars.lowerRel?_raises_at Lowering.polars_noneOnDbl
-        (Rel.exprRowsAt_divideFirst hcat hA hF hT hwf hsmall hx) hr h)
+        (Rel.exprRowsAt_divideFirst (L := Lowering.polars) Lowering.polarsChoice.needs
+          Lowering.polars_productWithin hcat hA hF hT hwf hsmall hx) hr h)
 
 /-- Polars: the plan's decimal `AVG`s divided first (`DecimalAvg.divideFirst`), lowered by
 `Lowering.polars`, run with `Polars.impl`. -/
