@@ -155,12 +155,19 @@ _SAID |= {
 }
 
 
+#: The key of a node's `meta` under which a dialect's rewrite names the arguments
+#: that say nothing in its engine. They stay in the tree, since their names must
+#: resolve and an aggregate in one still groups the query.
+SAYS_NOTHING = "sverify_says_nothing"
+
+
 def unread_argument(node: sge.Expr) -> str | None:
     """The first argument set on `node` that the lift neither reads nor refuses
     itself; None too where the type isn't listed, for which it has no rule."""
     known = ARGUMENTS.get(type(node).__name__)
     if known is None:
         return None
+    known = {*known, *node.meta.get(SAYS_NOTHING, ())}
     return next((name for name, value in node.args.items() if value and name not in known), None)
 
 

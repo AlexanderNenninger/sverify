@@ -72,6 +72,7 @@ from sverify.sql_lift import (
     transform_up,
 )
 from sverify.sql_lift import RULES as SHARED
+from sverify.sql_lift.arguments import SAYS_NOTHING
 from sverify_spark import SparkType
 
 #: The `Profile` fields the lift reads from `Profile.spark`, by the (group,
@@ -435,13 +436,18 @@ def _check_windows(tree: Any) -> Any:
     return tree
 
 
+#: What an argument of a ranking function may hold: Spark evaluates it, so one that
+#: can raise (`rank(a / b)`) isn't read.
+_NEVER_RAISES = (sge.Column, sge.Identifier, sge.Star, sge.Literal, sge.Count, sge.Max, sge.Min)
+
+
 def _rank_arguments(tree: Any) -> Any:
-    """Read `rank(a) OVER (…)` as `rank() OVER (…)`: Spark takes arguments in `rank`,
+    """Let the arguments of `rank(a) OVER (…)` pass: Spark takes them in `rank`,
     `dense_rank` and `percent_rank`, and ranks by the window's ORDER BY alone."""
     for node in tree.find_all(sge.Rank, sge.DenseRank, sge.PercentRank):
-        ordered = any(isinstance(e, sge.Order) for e in node.expressions)
-        if isinstance(node.parent, sge.Window) and not ordered:
-            node.set("expressions", None)
+        plain = all(isinstance(n, _NEVER_RAISES) for e in node.expressions for n in e.walk())
+        if plain and isinstance(node.parent, sge.Window):
+            node.meta[SAYS_NOTHING] = ("expressions",)
     return tree
 
 
