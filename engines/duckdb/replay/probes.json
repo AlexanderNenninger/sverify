@@ -7473,6 +7473,106 @@
    "observed": "error InvalidInputException: Invalid Input Error: Division by zero in expression (10 // x). Use TRY(...) to return NULL for this expression, or SET error_on_division_by_zero=false to return NULL for all divisions by zero."
   },
   {
+   "construct": "exec-copied-over-key",
+   "area": "execution",
+   "setup": [
+    "CREATE TABLE a AS SELECT * FROM (VALUES (1, 0), (2, 5)) t(k, x)",
+    "CREATE TABLE c AS SELECT * FROM (VALUES (1, 2, 0), (2147483647, 2, 2147483646)) t(k, v, w)"
+   ],
+   "sql": "SELECT a.k FROM a JOIN c ON a.k = c.k AND a.k + a.k = 2",
+   "observed": "error OutOfRangeException: Out of Range Error: Overflow in addition of INT32 (2147483647 + 2147483647)!"
+  },
+  {
+   "construct": "exec-copied-over-key-left",
+   "area": "execution",
+   "setup": [
+    "CREATE TABLE a AS SELECT * FROM (VALUES (1, 0), (2, 5)) t(k, x)",
+    "CREATE TABLE c AS SELECT * FROM (VALUES (1, 2, 0), (2147483647, 2, 2147483646)) t(k, v, w)"
+   ],
+   "sql": "SELECT a.k FROM a LEFT JOIN c ON a.k = c.k AND a.k + a.k = 2",
+   "observed": "error OutOfRangeException: Out of Range Error: Overflow in addition of INT32 (2147483647 + 2147483647)!"
+  },
+  {
+   "construct": "exec-copied-over-key-exists",
+   "area": "execution",
+   "setup": [
+    "CREATE TABLE a AS SELECT * FROM (VALUES (1, 0), (2, 5)) t(k, x)",
+    "CREATE TABLE c AS SELECT * FROM (VALUES (1, 2, 0), (2147483647, 2, 2147483646)) t(k, v, w)"
+   ],
+   "sql": "SELECT k FROM a WHERE EXISTS (SELECT 1 FROM c WHERE a.k = c.k AND a.k + a.k = 2)",
+   "observed": "error OutOfRangeException: Out of Range Error: Overflow in addition of INT32 (2147483647 + 2147483647)!"
+  },
+  {
+   "construct": "exec-copied-over-key-is-true",
+   "area": "execution",
+   "setup": [
+    "CREATE TABLE a AS SELECT * FROM (VALUES (1, 0), (2, 5)) t(k, x)",
+    "CREATE TABLE c AS SELECT * FROM (VALUES (1, 2, 0), (2147483647, 2, 2147483646)) t(k, v, w)"
+   ],
+   "sql": "SELECT a.k FROM a JOIN c ON a.k = c.k AND (a.k + a.k = 2) IS TRUE",
+   "observed": "error OutOfRangeException: Out of Range Error: Overflow in addition of INT32 (2147483647 + 2147483647)!"
+  },
+  {
+   "construct": "exec-copied-over-key-case",
+   "area": "execution",
+   "setup": [
+    "CREATE TABLE a AS SELECT * FROM (VALUES (1, 0), (2, 5)) t(k, x)",
+    "CREATE TABLE c AS SELECT * FROM (VALUES (1, 2, 0), (2147483647, 2, 2147483646)) t(k, v, w)"
+   ],
+   "sql": "SELECT a.k FROM a JOIN c ON a.k = c.k AND CASE WHEN a.k + a.k = 2 THEN TRUE ELSE FALSE END",
+   "observed": "1"
+  },
+  {
+   "construct": "exec-copied-over-key-case-exists",
+   "area": "execution",
+   "setup": [
+    "CREATE TABLE a AS SELECT * FROM (VALUES (1, 0), (2, 5)) t(k, x)",
+    "CREATE TABLE c AS SELECT * FROM (VALUES (1, 2, 0), (2147483647, 2, 2147483646)) t(k, v, w)"
+   ],
+   "sql": "SELECT k FROM a WHERE EXISTS (SELECT 1 FROM c WHERE a.k = c.k AND CASE WHEN a.k + a.k = 2 THEN TRUE ELSE FALSE END)",
+   "observed": "1"
+  },
+  {
+   "construct": "exec-copied-through-second-key",
+   "area": "execution",
+   "setup": [
+    "CREATE TABLE a AS SELECT * FROM (VALUES (1, 0), (2, 5)) t(k, x)",
+    "CREATE TABLE c AS SELECT * FROM (VALUES (1, 2, 0), (2147483647, 2, 2147483646)) t(k, v, w)"
+   ],
+   "sql": "SELECT a.k FROM a JOIN c ON a.k = c.k AND c.v = a.k + a.k AND c.v = 2",
+   "observed": "error OutOfRangeException: Out of Range Error: Overflow in addition of INT32 (2147483647 + 2147483647)!"
+  },
+  {
+   "construct": "exec-copied-through-second-key-case",
+   "area": "execution",
+   "setup": [
+    "CREATE TABLE a AS SELECT * FROM (VALUES (1, 0), (2, 5)) t(k, x)",
+    "CREATE TABLE c AS SELECT * FROM (VALUES (1, 2, 0), (2147483647, 2, 2147483646)) t(k, v, w)"
+   ],
+   "sql": "SELECT a.k FROM a JOIN c ON a.k = c.k AND CASE WHEN c.v = a.k + a.k THEN TRUE ELSE FALSE END AND c.v = 2",
+   "observed": "1"
+  },
+  {
+   "construct": "exec-copied-through-expression-keys",
+   "area": "execution",
+   "setup": [
+    "CREATE TABLE a AS SELECT * FROM (VALUES (1, 0), (2, 5)) t(k, x)",
+    "CREATE TABLE c AS SELECT * FROM (VALUES (1, 2, 0), (2147483647, 2, 2147483646)) t(k, v, w)"
+   ],
+   "sql": "SELECT a.k FROM a JOIN c ON a.k = c.w + 1 AND c.v = a.k + a.k AND c.v = 2",
+   "observed": "error OutOfRangeException: Out of Range Error: Overflow in addition of INT32 (2147483647 + 2147483647)!"
+  },
+  {
+   "construct": "exec-copied-through-expression-keys-case",
+   "area": "execution",
+   "setup": [
+    "CREATE TABLE a AS SELECT * FROM (VALUES (1, 0), (2, 5)) t(k, x)",
+    "CREATE TABLE c AS SELECT * FROM (VALUES (1, 2, 0), (2147483647, 2, 2147483646)) t(k, v, w)"
+   ],
+   "sql": "SELECT a.k FROM a JOIN c ON a.k = c.w + 1 AND CASE WHEN c.v = a.k + a.k THEN TRUE ELSE FALSE END AND c.v = 2",
+   "observed": "1"
+  },
+  {
    "construct": "exec-pushdown-intersect",
    "area": "execution",
    "setup": [

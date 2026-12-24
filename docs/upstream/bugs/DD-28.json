@@ -1,0 +1,33 @@
+{
+  "id": "DD-28",
+  "project": "duckdb",
+  "kind": "bug",
+  "version": "2.0.1",
+  "status": "confirmed",
+  "status_note": "Reproduces on 2.0.1. Not run on a nightly or on main. Two searches of DuckDB's issues found no duplicate.",
+  "title": "A raising condition on a join key is copied to the other table, and raises on a row that the join drops",
+  "summary": "From `t.i = u.k AND t.i + t.i = 2` the optimizer makes `u.k + u.k = 2` and evaluates it in `u`'s scan. It raises there on a row that no row of `t` meets: an overflow, a division by zero, a failed cast. An inner and a left join do it, and a correlated `EXISTS` and `NOT EXISTS`, for a comparison of the expression with a constant, also where the constant comes through a second equality (`u.v = t.i + t.i AND u.v = 2`). Unlike DD-24, neither input has to be empty.",
+  "repro": "```sql\nCREATE TABLE t AS SELECT unnest([1, 2])::BIGINT AS i;\nCREATE TABLE u AS SELECT unnest([1, 9223372036854775807])::BIGINT AS k;\nSELECT t.i FROM t JOIN u ON t.i = u.k AND t.i + t.i = 2;\n-- Overflow in addition of INT64 (9223372036854775807 + 9223372036854775807)!\n-- with SET disabled_optimizers = 'filter_pullup' (or 'filter_pushdown'): 1\n```",
+  "handling": "On DuckDB sverify writes a term of a join's condition, or of an `EXISTS`'s, that can raise as `CASE WHEN c THEN TRUE ELSE FALSE END`, which DuckDB doesn't copy (`DuckDBDialect.join_term`). One key at least and the orders between the sides stay as they are, so the join is still hashed. The user's own SQL, run on DuckDB directly, can raise although `verify` proves the query.",
+  "found_by": "a probe for #5151",
+  "issues": [
+    5464
+  ],
+  "files": [
+    "engines/duckdb/src/sverify_duckdb/dialect.py",
+    "engines/duckdb/facts/duckdb-exec-filter-pushdown.json",
+    "python/tests/test_correlated_exists.py"
+  ],
+  "facts": [
+    "duckdb-exec-filter-pushdown"
+  ],
+  "checked": [
+    {
+      "checked_at": "2026-12-24",
+      "against": {
+        "duckdb": "2.0.1"
+      },
+      "note": "the repro above, with each of the two optimizers disabled too."
+    }
+  ]
+}

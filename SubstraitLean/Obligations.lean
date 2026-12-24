@@ -409,23 +409,58 @@ def untrustedSound (env : Environment) (engine : String) (thm : Name) : Option S
     some s!"{engine}: {thm} rests on the axiom {a}, outside sverify's trusted base"
   | [], [] => none
 
+/-- What the decision `e` selects claims of its lowering: nothing without one. -/
+def EngineEntry.Claim [Boxes.Ambient] (e : EngineEntry) : Prop :=
+  match e.lowered with
+  | none => True
+  | some l => match l.decision with
+    | none => True
+    | some d => d.kind.Claim l.lowering
+
+/-- `EngineEntry.Claim` of the `i`-th entry, as a theorem states it. -/
+def EngineEntry.ClaimAt : List EngineEntry → Nat → Prop
+  | [], _ => False
+  | e :: _, 0 => ∀ [Boxes.Ambient], e.Claim
+  | _ :: es, i + 1 => ClaimAt es i
+
+/-- The theorem that `e`'s decision meets its kind's claim, by the name its entry gives. -/
+def EngineEntry.claimName? (e : EngineEntry) : Option Lean.Name :=
+  letI := Boxes.Ambient.none
+  e.lowered.bind fun l => l.decision.map (·.claimName)
+
+/-- The theorems `e` names beside its soundness, each with its field. -/
+def EngineEntry.cited (e : EngineEntry) : List (String × Lean.Name) :=
+  [("exactRuns", e.exactRuns), ("lowered.guardFree", e.lowered.bind (·.guardFree)),
+    ("lowered.marks", e.lowered.bind (·.marks)), ("lowered.decision", e.claimName?)].filterMap
+      fun (field, n?) => n?.map (field, ·)
+
 open Lean Elab Command Meta in
 /-- `#check_engine_profiles es`: fail the build unless the theorems the rows
 of every engine of `es` name exist (in `Substrait` or at the root, or
 `float-bounds`'s, `floatBoundsTheorems`), and its rows are well-formed
 (`EngineProfile.rowsWf`), within the core (`leCore`), consistent, evidenced
 and tracked (the reruns' evidence and the reruns table included, #4277), with a bound on every elementary function (`elemBounded`, ruling 409), an answer at every option (`answersAll`) and a raise at every read it refuses (`refusalsRaise`, ruling 517 F). That the engine is sound is the entry's type (`EngineEntry.sound`); that the proof is no `sorry` and rests on no axiom of its own is `untrustedSound`.
+The theorems the entry names beside it (`EngineEntry.cited`) must be theorems, held to
+`untrustedSound` too, and its decision's must state the claim (`EngineEntry.ClaimAt`).
 For this repository's engines the checks are also theorems, by `decide`; a
 profile from outside states its own. -/
 elab "#check_engine_profiles " t:term : command => do
-  let es ← liftTermElabM do
+  let (es, list) ← liftTermElabM do
     let e ← Term.elabTermEnsuringType t
       (mkApp (mkConst ``List [.zero]) (mkConst ``EngineEntry))
     Term.synthesizeSyntheticMVarsNoPostponing
-    evalEngines (← instantiateMVars e)
+    let e ← instantiateMVars e
+    return (← evalEngines e, e)
   let env ← getEnv
-  for e in es do
+  for (e, i) in es.zipIdx do
     if let some why := untrustedSound env e.rows.name e.soundName then throwError why
+    for (field, n) in e.cited do
+      let some (.thmInfo _) := env.find? n | throwError "{e.name}: {field}: {n} is no theorem"
+      if let some why := untrustedSound env e.name n then throwError why
+    if let some n := e.claimName? then
+      let states ← liftTermElabM do
+        isDefEq (← inferType (mkConst n)) (mkApp2 (mkConst ``EngineEntry.ClaimAt) list (toExpr i))
+      unless states do throwError "{e.name}: lowered.decision: {n} does not state its kind's claim"
   let known (thm : String) : Bool :=
     env.contains (`Substrait ++ thm.toName) || env.contains thm.toName ||
       floatBoundsTheorems.contains thm

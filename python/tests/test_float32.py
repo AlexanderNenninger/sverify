@@ -4,18 +4,23 @@ them rounds to 32 bits, which the model does not have yet (#417), so it is
 refused with the step named. A run returns float32 where `Report.output` says
 float32, on every engine."""
 
+import json
 import math
+import re
 import struct
 
 import duckdb
 import ibis
 import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 from ibis import _
 
 import sverify as sv
 from _engines import PROFILED
 from sverify._unsupported import Unsupported
+from sverify.engine import plan_json_over
+from sverify.ibis_substrait import to_substrait_json
 
 T = ibis.table({"f": "float32", "d": "float64", "i": "int64"}, name="t")
 DATA = pa.table(
@@ -35,8 +40,14 @@ READS = {
         [F32[0], F32[4]],
         pa.float32(),
     ),
-    "compared with a double": (
+    # Ibis writes a bare `0.1`, a DECIMAL to DuckDB, which compares at FLOAT (#5483).
+    "compared with a float constant": (
         lambda t: t.filter(t.f > 0.1).select(x=t.f),
+        [F32[0], F32[4]],
+        pa.float32(),
+    ),
+    "compared as a double": (
+        lambda t: t.filter(t.f.cast("float64") > 0.1).select(x=t.f),
         [F32[0], F32[1], F32[4]],
         pa.float32(),
     ),
@@ -104,6 +115,151 @@ def test_a_width_dependent_use_of_float32_is_refused(name):
     build, words = WIDTH_DEPENDENT[name]
     with pytest.raises(Unsupported, match=words):
         sv.verify(build(T))
+
+
+#: A float32 beside a constant (#5483): the comparisons, `x`, have
+#: Ibis's own rows on DuckDB, which brings a DECIMAL or an integer to a REAL.
+SINGLES = pa.table(
+    {
+        "f": pa.array([0.1, 0.3, 0.5, 0.7, 16777216.0, 1e-05, None], pa.float32()),
+        "d": [0.1, 0.3, 0.5, 0.7, 16777217.0, 1e-05, 0.1],
+        "i": list(range(7)),
+        "l": pa.array([[0.1, 0.5], [], None, [0.7], [1.0], [None], [0.1]], pa.list_(pa.float32())),
+    }
+)
+BESIDE_A_CONSTANT = {
+    "equal": lambda t: t.f == 0.1,
+    "not equal": lambda t: t.f != 0.1,
+    "at most": lambda t: t.f <= 0.1,
+    "less": lambda t: t.f < 0.3,
+    "at least, below the double": lambda t: t.f >= 0.7,
+    "identical": lambda t: t.f.identical_to(0.1),
+    "isin": lambda t: t.f.isin([0.1, 0.5]),
+    "isin with an exponent": lambda t: t.f.isin([0.1, 1e-05]),
+    "between": lambda t: t.f.between(0.1, 0.3),
+    "between with a double": lambda t: t.f.between(0.1, t.d),
+    "bucket": lambda t: t.f.bucket([0, 0.1, 0.3, 1]),
+    "simple case": lambda t: t.f.cases((0.1, "a"), (0.7, "b"), else_="c"),
+    "an exponent": lambda t: t.f == 1e-05,
+    "a float32 constant": lambda t: t.f == ibis.literal(0.1, "float32"),
+    "a float32 constant with an exponent": lambda t: t.f == ibis.literal(1e-05, "float32"),
+    "a constant cast to float32": lambda t: t.f == ibis.literal(0.1).cast("float32"),
+    "an exponent cast to float32": lambda t: t.f == ibis.literal(1e-05).cast("float32"),
+    "a double beside a float32 constant": lambda t: t.d == ibis.literal(0.1, "float32"),
+    "an integer": lambda t: t.f == 16777217,
+    "a double column": lambda t: t.f == t.d,
+    "nullif": lambda t: t.f.nullif(0.1),
+    "nullif with an exponent": lambda t: t.f.nullif(ibis.literal(1e-05, "float32")),
+    "contains": lambda t: t.l.contains(0.1),
+    "cast to double": lambda t: t.f.cast("float64") == 0.1,
+}
+
+
+@pytest.fixture
+def own(tmp_path):
+    """Ibis's own answer on DuckDB for an expression over `SINGLES`."""
+    pq.write_table(SINGLES, tmp_path / "t.parquet")
+    con = ibis.duckdb.connect()
+    t = con.read_parquet(tmp_path / "t.parquet", table_name="t")
+    return lambda build: con.to_pyarrow(build(t).order_by("i"))
+
+
+@pytest.mark.parametrize("name", list(BESIDE_A_CONSTANT))
+def test_a_float32_beside_a_constant_is_ibis_on_duckdb(name, own):
+    def build(t):
+        return t.select("i", x=BESIDE_A_CONSTANT[name](t))
+
+    report = sv.verify(build(ibis.table(SINGLES.schema, name="t")).order_by("i"))
+    assert report.verdict == sv.Verdict.PROVED, report.errors
+    con = sv.connect()
+    con.put("t", SINGLES)
+    engine = "polars" if name == "contains" else "duckdb"  # a lambda has no SQL form (#348)
+    assert report.run(con, engine).to_pylist() == own(build).to_pylist()
+
+
+#: What DuckDB computes at FLOAT from a float32, and sverify in double: the
+#: row of 0.7, sverify's and then Ibis's on DuckDB (#5507).
+IN_DOUBLE = {
+    "plus a constant": (lambda t: t.f + 0.1, 0.799999988079071, 0.800000011920929),
+    "divided": (lambda t: t.f / 0.1, 6.9999998807907104, 7.0),
+    "divided and compared": (lambda t: t.f / 0.1 >= 7, False, True),
+    "a constant filled in, compared": (lambda t: t.f.fill_null(0.1) >= 0.7, False, True),
+}
+
+
+@pytest.mark.parametrize("name", list(IN_DOUBLE))
+def test_arithmetic_on_a_float32_and_a_constant_is_in_double(name, own):
+    build, ours, ibis_s = IN_DOUBLE[name]
+    report = sv.verify(build(ibis.table(SINGLES.schema, name="t")).name("x").as_table())
+    con = sv.connect()
+    con.put("t", SINGLES)
+    assert report.run(con, "duckdb").column("x").to_pylist()[3] == ours
+    assert own(lambda t: t.select("i", x=build(t))).column("x").to_pylist()[3] == ibis_s
+
+
+def test_sql_and_ibis_give_one_plan_for_a_float32_and_a_constant():
+    t = ibis.table({"f": "float32"}, name="t")
+    for build, sql in [
+        (t.f <= 0.1, "f <= 0.1"),
+        (t.f.between(0.1, 0.3), "f BETWEEN 0.1 AND 0.3"),
+        (t.f == 1e-05, "f = 1e-05"),
+    ]:
+        lifted = sv.sql(f"SELECT f FROM t WHERE {sql}", tables={"t": t})
+        assert _condition(t.filter(build)) == _condition(lifted), sql
+
+
+def _condition(expr):
+    """The filter condition of a plan, its functions by name, without what the
+    front ends spell their own way: the output types SQL states, and the digits
+    of a decimal constant (`0.1` is a DECIMAL(2, 1) in SQL) that is cast."""
+    plan = json.loads(plan_json_over({}, expr, "portable"))
+    names = {
+        f["functionAnchor"]: f["name"] for f in (e["extensionFunction"] for e in plan["extensions"])
+    }
+
+    def plain(o):
+        o.pop("outputType", None)
+        o.pop("precision", None)
+        if "functionReference" in o:
+            o["functionReference"] = names[o["functionReference"]]
+        return o
+
+    found = re.search(r'"condition": (.*)', json.dumps(plan))
+    assert found
+    return json.JSONDecoder(object_hook=plain).raw_decode(found[1])[0]
+
+
+def test_a_float32_cast_to_double_has_the_plan_of_0_12():
+    """The plan sverify 0.12.0 wrote for `f.cast("float64") > 0.1`: a node
+    stored with the cast resumes (#5483)."""
+    nullable = {"nullability": "NULLABILITY_NULLABLE"}
+    f = {"directReference": {"structField": {"field": 0}}, "rootReference": {}}
+    cast = {
+        "type": {"fp64": nullable},
+        "input": {"selection": f},
+        "failureBehavior": "FAILURE_BEHAVIOR_THROW_EXCEPTION",
+    }
+    read = {
+        "baseSchema": {
+            "names": ["f"],
+            "struct": {"types": [{"fp32": nullable}], "nullability": "NULLABILITY_REQUIRED"},
+        },
+        "namedTable": {"names": ["t"]},
+    }
+    arguments = [{"value": {"cast": cast}}, {"value": {"literal": {"fp64": 0.1}}}]
+    condition = {"scalarFunction": {"functionReference": 1, "arguments": arguments}}
+    t = ibis.table({"f": "float32"}, name="t")
+    assert json.loads(to_substrait_json(t.filter(t.f.cast("float64") > 0.1))) == {
+        "extensions": [{"extensionFunction": {"functionAnchor": 1, "name": "gt"}}],
+        "relations": [
+            {
+                "root": {
+                    "input": {"filter": {"input": {"read": read}, "condition": condition}},
+                    "names": ["f"],
+                }
+            }
+        ],
+    }
 
 
 def test_a_decimal_cast_to_float32_is_refused():
