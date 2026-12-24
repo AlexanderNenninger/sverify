@@ -308,7 +308,7 @@ def plan_of(sql: str, tables: dict[str, pa.Table]) -> str:
             "SELECT t.i FROM t JOIN w ON t.i = w.k JOIN u ON t.i - 9 = u.v AND u.v = 2",
             "(k - 9) = 2",
         ),
-        # What sverify's form leaves open (ruling 537 B2, #5469): both terms stand above the join.
+        # Both terms in filters above the join, where `IS TRUE` hides nothing (#5469).
         (
             "SELECT i FROM (SELECT t.i, u.w, u.k FROM t JOIN u ON t.i = u.w - 9) q "
             "WHERE (w = k) IS TRUE AND (i = 1) IS TRUE",
@@ -334,10 +334,10 @@ def test_what_duckdb_copies_over_a_key(sql, copied):
     assert copied in plan if copied else "(k - 9)" not in plan, plan
 
 
-def test_the_gap_that_filters_leave_does_not_raise_in_the_form_sverify_writes():
-    """A filter equates two columns of `u` above a join on `u.w + 5` (#5469). DuckDB computes
-    `u.x + 5` too. It raises on the tables as they are, and not where each has a `SELECT` of its
-    own, as sverify writes it. Where this fails, a proved plan can raise."""
+def test_a_filter_carries_no_key_that_can_raise_to_another_column():
+    """A filter equates two columns of `u` above a join on `u.w + 5` (#5469). From the tables as
+    they are DuckDB computes `u.x + 5` too, and raises. sverify puts the equality in a CASE, and
+    the plan has no such expression."""
     db = duckdb.connect()
     db.execute("CREATE TABLE t AS SELECT range::BIGINT AS i FROM range(200)")
     db.execute(
@@ -353,3 +353,47 @@ def test_the_gap_that_filters_leave_does_not_raise_in_the_form_sverify_writes():
     report = sv.verify(query.format("w = x", "i = 6"), tables=schemas, requires=needs)
     assert report.verdict is sv.Verdict.PROVED
     assert set(db.execute(report.to_sql("duckdb")).fetchall()) == {(6,)}
+    plan = plan_of(report.to_sql("duckdb"), {n: db.table(n).to_arrow_table() for n in schemas})
+    assert "+ 5)" in plan and "+ 5) = 6" not in plan, plan
+
+
+PAIR = {"t": {"i": "int64", "j": "int64"}, "u": {"k": "int64", "v": "int64"}}
+BOUNDED = {"t": ["i BETWEEN 0 AND 100", "j BETWEEN 0 AND 100"]}
+
+
+@pytest.mark.parametrize(
+    "where", ["t.i = u.k AND t.j = u.v", "t.i = u.k AND t.j > 5", "t.i = u.k AND t.i + t.i = 2"]
+)
+def test_a_join_written_with_commas_is_hashed(where):
+    """Its filter stands over a cross join, and DuckDB finds no key under `IS TRUE` (#5519). A term
+    that can raise is in a CASE: over the key DuckDB would compute `u.k + u.k`."""
+    query = f"SELECT t.i FROM t, u WHERE {where}"
+    report = sv.verify(query, tables=PAIR, requires=BOUNDED)
+    assert report.verdict is sv.Verdict.PROVED
+    tables = {
+        "t": pa.table({"i": [1, 2, 7], "j": [1, 2, 7]}),
+        "u": pa.table({"k": [1, 7, MAX], "v": [1, 7, 0]}),
+    }
+    db = duckdb.connect()
+    for name, table in tables.items():
+        db.register(name, table)
+    written = report.to_sql("duckdb")
+    explained = db.execute(f"EXPLAIN (FORMAT JSON) {written}").fetchall()[0][1]
+    assert "HASH_JOIN" in explained and " + " not in plan_of(written, tables), explained
+    expected = {"t.j = u.v": {(1,), (7,)}, "t.j > 5": {(7,)}, "t.i + t.i = 2": {(1,)}}
+    assert set(db.execute(written).fetchall()) == expected[where.split(" AND ")[1]]
+
+
+@pytest.mark.parametrize(
+    ("query", "hidden"),
+    [
+        ("SELECT i FROM t WHERE i + 1 > 5", False),
+        ("SELECT i FROM t WHERE i + 1 > 5 AND i = j", True),
+        ("SELECT i FROM (SELECT * FROM t WHERE i = j) q WHERE i + 1 > 5", True),
+    ],
+)
+def test_a_term_that_can_raise_is_hidden_only_where_two_columns_are_equated(query, hidden):
+    """DuckDB compares `i + 1 > 5` with a file's statistics, and not a CASE. With `i = j` in the
+    plan it would compute `j + 1` too."""
+    report = sv.verify(query, tables=PAIR, requires=BOUNDED)
+    assert ("THEN TRUE ELSE FALSE END" in report.to_sql("duckdb")) == hidden

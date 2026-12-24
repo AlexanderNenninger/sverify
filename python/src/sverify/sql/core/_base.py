@@ -2830,6 +2830,56 @@ def _stay(on: Expr, nl: int) -> set[int]:
     return {id(c) for c in stay}
 
 
+def _stay_in_filter(cond: Expr, nl: int, equates: bool, keyed_by_risk: bool) -> set[int]:
+    """`_stay` of a filter, whose terms an engine combines with those of the joins around it.
+    Over a cross join, whose left side has `nl` columns, a filter is a join's condition (#5519);
+    over anything else `nl` is 0 and no term is a key. Every term stays in a plan that equates
+    no columns (`_equates`), so that the engine compares `x + 1 > 5` with a file's statistics.
+    Otherwise any term that raises on no value stays,
+    but one: where a join of the plan has a key that can raise (`_keyed_by_risk`), an equality
+    of two columns would carry that key's expression to the other column (#5469)."""
+    terms = _conjuncts(cond)
+    if not equates:
+        return {id(c) for c in terms}
+    stay = _stay(cond, nl)
+    if not any(_is_risky_key(c, nl) for c in terms if id(c) in stay):
+        stay |= {id(c) for c in terms if _never_raises(c)}
+    if keyed_by_risk:
+        stay -= {id(c) for c in terms if _links(c) and not _across(c, nl)}
+    return stay
+
+
+def _equates(r: Rel) -> bool:
+    """May a condition in `r` equate two columns? Only then can an engine evaluate another
+    condition on a column that it wasn't written for. Any term over two columns counts."""
+    match r:
+        case Join(on=on) | Semi(on=on) | Filter(cond=on):
+            if any(len(expr_refs(c)) > 1 for c in _conjuncts(on)):
+                return True
+    return any(map(_equates, inputs(r)))
+
+
+def _links(e: Expr) -> bool:
+    """Does `e` equate two columns?"""
+    return isinstance(e, Bin) and e.op == "eq" and len(expr_refs(e)) > 1
+
+
+def _is_risky_key(e: Expr, nl: int) -> bool:
+    return _across(e, nl) == "eq" and not _never_raises(e)
+
+
+def _keyed_by_risk(r: Rel) -> bool:
+    """Does a join in `r`, or a filter over a cross join, keep a key that can raise (`_stay`)?"""
+    match r:
+        case (Join(left=left, on=on) | Semi(left=left, on=on)) | Filter(
+            input=Cross(left=left), cond=on
+        ):
+            nl, stay = arity(left), _stay(on, arity(left))
+            if any(_is_risky_key(c, nl) for c in _conjuncts(on) if id(c) in stay):
+                return True
+    return any(map(_keyed_by_risk, inputs(r)))
+
+
 def _asof_other(c: Expr, nl: int) -> bool:
     """Is the conjunct `c` of an as-of join's condition neither a key (a left
     column equal to a right one) nor the `on` conjunct (`NOT (left < right)`)?
@@ -5299,6 +5349,10 @@ class _Writer:
     need: dict[int, frozenset[int]] = field(default_factory=dict)
     """The columns of each node (`id`) something above it reads
     (`needed_columns`); a node not in it writes all of its columns."""
+    equates: bool = False
+    """Whether a condition of the plan may equate two columns (`_equates`)."""
+    keyed_by_risk: bool = False
+    """Whether a join of the plan has a key that can raise (`_keyed_by_risk`)."""
     seq: bool = True
     """Write Lean's row order (`rows="sequence"`): every relation carries its
     ordinal and ties break by it. Off, only the rows an `OrderBy` orders carry
@@ -5562,8 +5616,10 @@ class _Writer:
                 a = self.alias()
                 ks = kinds(i)
                 self.check_refs(cond, len(ks))
+                nl = arity(i.left) if isinstance(i, Cross) else 0
+                stay = _stay_in_filter(cond, nl, self.equates, self.keyed_by_risk)
                 with self.slot(r, 0):
-                    where = d.where(self.expr(cond, lambda j: self.ref(a, self.c(j)), ks, "bool"))
+                    where = self.terms(cond, lambda j: self.ref(a, self.c(j)), ks, stay)
                 return self.select(
                     self.passthrough(a, n, ordered, keep=self.keep(r)),
                     d.subquery(self.rel(i, ordered), a),
@@ -6702,8 +6758,15 @@ class _Writer:
         self, on: Expr, col: Callable[[int], str], ks: list[Kind | None], nl: int
     ) -> str:
         """The condition `on` of a join or an `EXISTS` whose left side has `nl` columns:
-        the terms of `_stay` as they stand, and any other as the dialect's `join_term`."""
-        stay = _stay(on, nl)
+        `terms` with those of `_stay`."""
+        return self.terms(on, col, ks, _stay(on, nl))
+
+    def terms(
+        self, on: Expr, col: Callable[[int], str], ks: list[Kind | None], stay: set[int]
+    ) -> str:
+        """The condition `on` of a filter, a join or an `EXISTS`, each of which keeps a row
+        only when it is TRUE: the conjuncts of `stay` as they stand, and any other as the
+        dialect's `join_term`."""
 
         def write(e: Expr) -> str:
             if isinstance(e, Bin) and e.op == "and":
@@ -7694,6 +7757,7 @@ def _write(
     for k in kinds(p.root):
         dialect.result_kind(k)
     w = _Writer(dialect, deterministic, seq=rows == "sequence")
+    w.equates, w.keyed_by_risk = _equates(p.root), _keyed_by_risk(p.root)
     w.native = p.native
     if PRUNE_COLUMNS:
         w.need = needed_columns(p.root, p.native)
