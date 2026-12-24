@@ -6,9 +6,9 @@ from typing import Any
 import sqlglot
 import sqlglot.expressions as exp
 from sqlglot.dialects.duckdb import DuckDB
-from sverify import profiles
+from sverify import engines
+from sverify.engines import Lifted
 from sverify.errors import UnsupportedError
-from sverify.profiles import Lifted
 
 
 class Toysql(DuckDB):
@@ -43,6 +43,6 @@ def lift_toysql(query: str, schemas: Mapping[str, Any], semantics: str) -> Lifte
     reading = {"toysql": "duckdb", "portable": "portable"}.get(semantics)
     if reading is None:
         raise ValueError(f"Toy SQL reads semantics 'toysql' or 'portable', not {semantics!r}")
-    duckdb_sql = profiles.plugins()["duckdb"].sql
+    duckdb_sql = engines.plugins()["duckdb"].sql
     assert duckdb_sql is not None
     return duckdb_sql.lift(tree.sql("duckdb"), schemas, reading)

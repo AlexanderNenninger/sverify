@@ -11,8 +11,8 @@ cover the shims ([what a proved run covers](https://github.com/AlexanderNenninge
 
 `pip install sverify[spark]` installs the package with PySpark.
 `sverify-spark` alone writes Spark SQL (`sverify_spark.dialect.SPARK`)
-without PySpark. Sverify finds the package through its `ProfilePlugin` in
-the entry-point group `sverify.profiles`.
+without PySpark. Sverify finds the package through its `EnginePlugin` in
+the entry-point group `sverify.engines`.
 
 The directory holds the whole engine package:
 

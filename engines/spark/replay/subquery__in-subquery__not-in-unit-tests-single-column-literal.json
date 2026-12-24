@@ -4,9 +4,9 @@
  "license": "Apache-2.0",
  "file": "results/subquery/in-subquery/not-in-unit-tests-single-column-literal.sql.out",
  "summary": {
-  "agree": 0,
+  "agree": 4,
   "disagree": 0,
-  "refused": 4,
+  "refused": 0,
   "skipped": 0
  },
  "agree_ambiguous": 0,
@@ -14,30 +14,22 @@
   {
    "line": 13,
    "query": "3a0f7ee1b06df85c",
-   "cls": "refused",
-   "construct": "NAME RESOLUTION",
-   "design": "a name the declared schemas lack"
+   "cls": "agree"
   },
   {
    "line": 23,
    "query": "d3bcb638dcb866e2",
-   "cls": "refused",
-   "construct": "NAME RESOLUTION",
-   "design": "a name the declared schemas lack"
+   "cls": "agree"
   },
   {
    "line": 34,
    "query": "138bc231d44d274a",
-   "cls": "refused",
-   "construct": "NAME RESOLUTION",
-   "design": "a name the declared schemas lack"
+   "cls": "agree"
   },
   {
    "line": 45,
    "query": "0b1fb82e799ecbb0",
-   "cls": "refused",
-   "construct": "NAME RESOLUTION",
-   "design": "a name the declared schemas lack"
+   "cls": "agree"
   }
  ]
 }

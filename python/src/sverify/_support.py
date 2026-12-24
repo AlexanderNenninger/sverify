@@ -1,5 +1,5 @@
 """Which engines run each function, as their plugins say
-(`ProfilePlugin.functions`, `window_functions`, `refuses`, `guards`; #271,
+(`EnginePlugin.functions`, `window_functions`, `refuses`, `guards`; #271,
 #1189), checked in one walk over the functions a plan calls, before `to_sql`
 and `run_plan` dispatch.
 
@@ -26,13 +26,13 @@ from sverify._unsupported import (  # noqa: F401  (re-exported)
 def _engines() -> dict[str, Any]:
     """The installed engines' plugins: those that run plans or write their
     SQL (a profile alone is no engine)."""
-    from sverify import profiles
+    from sverify import _plugins
 
-    return {e: p for e, p in profiles.plugins().items() if p.runtime or p.dialect}
+    return {e: p for e, p in _plugins.plugins().items() if p.runtime or p.dialect}
 
 
 #: The standard functions that some engines run and others don't (ruling 409
-#: R1): each runs only on an engine that lists it (`ProfilePlugin.functions`).
+#: R1): each runs only on an engine that lists it (`EnginePlugin.functions`).
 #: A plugin's list grants a name to its own engine and takes none from another.
 EXTRAS = frozenset(
     {
@@ -44,7 +44,7 @@ EXTRAS = frozenset(
 )
 
 #: The functions some engines run over a window and others don't: each runs
-#: over one only on an engine that lists it (`ProfilePlugin.window_functions`).
+#: over one only on an engine that lists it (`EnginePlugin.window_functions`).
 WINDOW_EXTRAS = frozenset({"variance", "std_dev", "first", "last", "string_agg"})
 
 
@@ -73,7 +73,7 @@ def _guard_message(call: dict) -> str | None:
 
 def _guard_runs(msg: str | None, engine: str, ok: Any) -> bool:
     """Whether `engine` runs the guard with message `msg`: it lists the guard
-    (`ProfilePlugin.guards`) or runs every guard (`sverify_raise` as a
+    (`EnginePlugin.guards`) or runs every guard (`sverify_raise` as a
     function). What other engines list changes nothing for it."""
     p = _engines().get(engine.lower())
     return p is not None and (_lists(p, msg) or ok("sverify_raise", engine))
@@ -138,7 +138,7 @@ _NO_PLUGIN = _NoPlugin()
 
 def supported(name: str, engine: str) -> bool:
     """Does `engine` run the function `name` (a plan name, its signature
-    aside)? Its plugin says so (`ProfilePlugin.functions`, `refuses`)."""
+    aside)? Its plugin says so (`EnginePlugin.functions`, `refuses`)."""
     return _runs(_plan_read.base_name(name), engine, "functions")
 
 

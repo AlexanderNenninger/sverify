@@ -56,7 +56,8 @@ and `check_engine=` on a transform pick where checks on data run.
 
 A call that names no engine runs on the engine the environment variable
 `SVERIFY_ENGINE` names, or else on the only engine installed that runs plans.
-With DuckDB and Polars both installed and the variable unset, such a call
+With DuckDB and Polars both installed, as the `polars` extra installs them, and
+the variable unset, such a call
 raises and names the installed engines. Set the variable once, for example
 `export SVERIFY_ENGINE=duckdb`, or name the engine in the call
 ([#5003](https://github.com/AlexanderNenninger/sverify/issues/5003)).

@@ -89,7 +89,7 @@ LEGACY_METADATA_KEY = "sverify"
 TIMESTAMP_SLACK = timedelta(microseconds=999)
 
 if TYPE_CHECKING:
-    from sverify.profiles import Runtime
+    from sverify._plugins import Runtime
 
 
 def _arrow_schema(dt: DeltaTable) -> pa.Schema:

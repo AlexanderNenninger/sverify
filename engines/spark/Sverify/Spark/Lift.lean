@@ -1,3 +1,4 @@
+import Sverify.Engines.LiftSection
 import Sverify.Spark.Lift.Table
 import Sverify.Spark.Lift.Reference.Table
 import Sverify.Spark.Lift.Guards
@@ -16,16 +17,16 @@ per area. A build checks those modules without searching.
 
 namespace Substrait
 
-/-- The generated lift table of the semantics. -/
-def SparkLift.table : (s : SparkSem) → SparkLift s
-  | .spark => liftSpark
-  | .reference => liftSparkReference
-
-/-- The lift tables' rows of `substrait-check --lift-table`
-(`LiftSurface.Table.rows`), Spark's semantics first, then the reference's. -/
-def SparkLift.rows : List (List Lean.Json × List Lean.Json) :=
-  [SparkSem.spark, .reference].map fun s =>
-    LiftSurface.Table.rows (SparkLift.table s) s.name SparkFn.all SparkFn.sql (SparkFn.refused s)
-      SparkAgg.all SparkAgg.sql
+/-- How Spark's SQL is read, as its manifest states it: with Spark's meaning, and with the
+portable one. `Manifest.ofEntry` fills in `ownVerdict` from the engine's entry.
+`refines` is the theorem that ties the two, which imports this module. -/
+def SparkLift.manifest (refines : Lean.Name) : Manifest.Lift :=
+  { own := LiftSurface.Table.manifest liftSpark SparkFn.all SparkFn.sql (SparkFn.refused .spark)
+      (lift_entries% (liftSpark.entry) over SparkFn.all)
+      SparkAgg.all SparkAgg.sql (lift_entries% (liftSpark.agg) over SparkAgg.all)
+    portable := LiftSurface.Table.manifest liftSparkReference SparkFn.all SparkFn.sql (SparkFn.refused .reference)
+      (lift_entries% (liftSparkReference.entry) over SparkFn.all)
+      SparkAgg.all SparkAgg.sql (lift_entries% (liftSparkReference.agg) over SparkAgg.all)
+    refines := reportedName refines, ownVerdict := false }
 
 end Substrait

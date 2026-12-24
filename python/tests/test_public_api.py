@@ -34,7 +34,7 @@ PUBLIC = [
 
 #: Documented modules outside the 1.x promise (#881 1.6): their names are in
 #: the API reference under a heading that says so, and in no public module.
-OUTSIDE = ["sverify.engines.parts", "sverify.engines.plan", "sverify.profiles"]
+OUTSIDE = ["sverify.engines.parts", "sverify.engines.plan"]
 
 
 def documented(module, name: str) -> bool:
@@ -219,11 +219,11 @@ def _sverify(cls: type) -> bool:
     return cls.__module__.partition(".")[0] == "sverify"
 
 
-def _resolved(annotations: dict, module: str, where: str, unresolved: set):
+def _resolved(annotations: dict, module: str, where: str, unresolved: set, params: tuple = ()):
     """Each annotation of `annotations` resolved on its own, in `module`'s
-    scope (`_scope`); one that cannot be goes to `unresolved` as
-    `where.name`."""
-    scope = _scope(module)
+    scope (`_scope`) with its class's type parameters `params`; one that
+    cannot be goes to `unresolved` as `where.name`."""
+    scope = _scope(module) | {p.__name__: p for p in params}
     for name, hint in annotations.items():
         if isinstance(hint, str):
             try:
@@ -258,7 +258,10 @@ def _reached(obj, unresolved: set):
     for base in filter(_sverify, obj.__mro__):
         own = vars(base).get("__annotations__", {})
         public = {n: h for n, h in own.items() if not n.startswith("_") and n not in done}
-        for _name, hint in _resolved(public, base.__module__, base.__qualname__, unresolved):
+        params = base.__type_params__
+        for _name, hint in _resolved(
+            public, base.__module__, base.__qualname__, unresolved, params
+        ):
             yield hint
         for name, member in vars(base).items():
             f = _function(member)
@@ -266,7 +269,10 @@ def _reached(obj, unresolved: set):
                 continue
             done.add(name)
             yield from (
-                h for _, h in _resolved(f.__annotations__, f.__module__, f.__qualname__, unresolved)
+                h
+                for _, h in _resolved(
+                    f.__annotations__, f.__module__, f.__qualname__, unresolved, params
+                )
             )
         done |= set(own)
 
@@ -326,6 +332,8 @@ UNPROMISED = {
     # Their members are outside the promise (`docs/stability.md`).
     "sverify.engines.Native",
     "sverify.engines.Dialect",
+    # Its attributes are described in its docstring; #5006 splits it.
+    "sverify.engines.Runtime",
 }
 
 

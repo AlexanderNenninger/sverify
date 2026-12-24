@@ -6,6 +6,7 @@ checker sees."""
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -146,6 +147,10 @@ def test_the_formats_keys_are_as_pinned() -> None:
             for case in family["cases"]:
                 if "template" in case["form"]:
                     case["form"]["template"]["tmpl"] = None
+        for table in ("own", "portable") if "lift" in m else ():
+            for row in m["lift"][table]["scalars"] + m["lift"][table]["aggregates"]:
+                if "template" in row["form"]:
+                    row["form"]["template"]["tmpl"] = None
     found = set().union(*map(_keys, manifests))
     pinned = set(KEYS.read_text(encoding="utf-8").split())
     assert found <= pinned, sorted(found - pinned)
@@ -160,6 +165,24 @@ def test_an_engine_that_lacks_a_function_refuses_it_in_its_lowering() -> None:
     entries = {json.dumps(f): form for f, form in manifest["lowering"]["un"]}
     reason = entries['"md5"']["refused"]["reason"]
     assert "polars-string-functions-missing" in reason
+
+
+def test_an_own_verdict_needs_a_proof_of_every_row(tmp_path: Path) -> None:
+    """DuckDB's verdict under its own semantics stands for its run, so each row of its own lift
+    is proved or refused (#5014). Spark's says nothing of its run, and Polars has no SQL."""
+    stated = {e: printed(e).get("lift", {}).get("ownVerdict") for e in ENGINES}
+    assert stated == {"duckdb": True, "polars": None, "spark": False}
+    manifest = printed("duckdb")
+    row = manifest["lift"]["own"]["scalars"][0]
+    assert row["proved"] == "liftDuckDB.divInt"
+    row["proved"] = None
+    done = checked(tmp_path, json.dumps(manifest))
+    assert done.returncode == 1 and done.stderr.startswith("error: manifest: header.seal: ")
+    # Sealed anew, as whoever writes a file can.
+    manifest["header"]["seal"] = re.findall(r"[0-9a-f]{64}", done.stderr)[1]
+    done = checked(tmp_path, json.dumps(manifest))
+    assert done.returncode == 1
+    assert done.stderr.startswith(f"error: manifest: lift.ownVerdict: {row['construct']} has no")
 
 
 def test_a_manifest_without_one_of_its_sections_is_refused(tmp_path: Path) -> None:

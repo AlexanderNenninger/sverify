@@ -15,7 +15,7 @@
    "line": 50,
    "query": "fc402547872a9cdf",
    "cls": "refused",
-   "construct": "function exists",
+   "construct": "OFFSET",
    "issue": 3499
   },
   {
@@ -29,21 +29,21 @@
    "line": 66,
    "query": "c552290e07f5465e",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "OFFSET",
    "issue": 3499
   },
   {
    "line": 74,
    "query": "958d06754393bb63",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "OFFSET",
    "issue": 3499
   },
   {
    "line": 82,
    "query": "5f9dcb7be1610b84",
    "cls": "refused",
-   "construct": "function exists",
+   "construct": "OFFSET",
    "issue": 3499
   },
   {
@@ -57,14 +57,14 @@
    "line": 98,
    "query": "387570f45731881f",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "OFFSET",
    "issue": 3499
   },
   {
    "line": 106,
    "query": "190ce571e27c1f1a",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "OFFSET",
    "issue": 3499
   },
   {

@@ -453,7 +453,7 @@ def to_substrait(expr: ir.Table, semantics: str = "portable") -> Json:
     """The Substrait plan of an Ibis table expression, as protobuf JSON. Under
     `semantics="polars"`, integer `//` and `%` are Polars's: they state
     `division_type` = `FLOOR` (`Profile.polars`)."""
-    from sverify.profiles import check_declared_types
+    from sverify._plugins import check_declared_types
 
     check_declared_types(expr)
     leaves(expr.op())

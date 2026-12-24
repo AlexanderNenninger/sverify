@@ -10,7 +10,7 @@ import pyarrow as pa
 import pytest
 
 import sverify as sv
-from sverify import incremental, profiles
+from sverify import _plugins, incremental
 from sverify.incremental import Pipeline, Stored, plan_digest
 from sverify.io import Changes, Contract, StaticSource
 
@@ -36,8 +36,8 @@ def view(engine: str, query, *, resume: Stored | None = None):
 
 def stored_by(v, **fields: Any) -> Stored:
     """What a sink that held `v`'s state under `fields` stored."""
-    now = profiles.runtime(v.engine)
-    base: dict[str, Any] = {f: now[f] for f in profiles.RUNTIME_FIELDS}
+    now = _plugins.runtime(v.engine)
+    base: dict[str, Any] = {f: now[f] for f in _plugins.RUNTIME_FIELDS}
     base["semantics"] = v.semantics
     base["conditions"] = {}
     stored = Stored(
@@ -56,7 +56,7 @@ def under_duckdb(query, **fields: Any) -> Stored:
 
 
 def test_the_runtime_names_the_engine_its_library_and_the_release() -> None:
-    now = profiles.runtime("duckdb")
+    now = _plugins.runtime("duckdb")
     assert now["engine"] == "duckdb"
     assert now["engine_version"] and now["sverify"] == sv.__version__
 
@@ -94,17 +94,17 @@ def test_a_version_the_engine_cannot_tell_yet_is_no_change(monkeypatch) -> None:
     """Snowflake reads its version from its first connection (#4278): before it,
     a resume neither recomputes nor records another engine."""
     stored = under_duckdb(lambda t: positive(t), engine_version="0.0.1")
-    duckdb = profiles.find("duckdb")
+    duckdb = _plugins.find("duckdb")
     assert duckdb is not None
     monkeypatch.setattr(duckdb.runtime, "version", staticmethod(lambda: None))
-    assert profiles.runtime("duckdb")["engine_version"] is None
+    assert _plugins.runtime("duckdb")["engine_version"] is None
     v = view("duckdb", lambda t: positive(t), resume=stored)
     assert v.resumed == "resumed from x@v1"
     assert "engine_version" not in v.record_changes
 
 
 def test_a_record_without_the_fields_resumes_with_no_line() -> None:
-    bare = dict.fromkeys(profiles.RUNTIME_FIELDS)
+    bare = dict.fromkeys(_plugins.RUNTIME_FIELDS)
     stored = under_duckdb(lambda t: positive(t), **bare, semantics=None)
     v = view("polars", lambda t: positive(t), resume=stored)
     assert v.resumed == "resumed from x@v1"
@@ -161,12 +161,12 @@ def test_a_contract_with_the_fields_is_in_the_schema_and_an_old_one_still_reads(
         not_null=[],
         checks={},
         unique=[],
-        **dict[str, Any](profiles.runtime("duckdb"), semantics="portable"),
+        **dict[str, Any](_plugins.runtime("duckdb"), semantics="portable"),
     )
     record = json.loads(c.to_json())
     jsonschema.validate(record, schema)
     assert record["engine"] == "duckdb" and record["sverify"] == sv.__version__
-    old = {k: v for k, v in record.items() if k not in {*profiles.RUNTIME_FIELDS, "semantics"}}
+    old = {k: v for k, v in record.items() if k not in {*_plugins.RUNTIME_FIELDS, "semantics"}}
     jsonschema.validate(old, schema)
     read = Contract.from_json(json.dumps(old))
     assert read.engine is None and read.semantics is None
@@ -179,7 +179,7 @@ def test_a_version_the_engine_cannot_tell_yet_recomputes_a_view_with_an_open_val
     """An unknown version could be another one, and a view whose plan leaves a
     value open is recomputed for that, as for a known change (#4278)."""
     stored = under_duckdb(lambda t: t.filter(t.k > 0), engine_version="0.0.1")
-    duckdb = profiles.find("duckdb")
+    duckdb = _plugins.find("duckdb")
     assert duckdb is not None
     monkeypatch.setattr(duckdb.runtime, "version", staticmethod(lambda: None))
     v = view("duckdb", lambda t: t.filter(t.k > 0), resume=stored)

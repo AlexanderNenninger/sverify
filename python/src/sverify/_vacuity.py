@@ -59,7 +59,7 @@ def _sql_atoms(text: str, out: list[Atom]) -> None:
     import sqlglot
     from sqlglot import exp
 
-    from sverify.profiles import SQL_DIALECT
+    from sverify._plugins import SQL_DIALECT
 
     try:
         tree = sqlglot.parse_one(text, read=SQL_DIALECT)

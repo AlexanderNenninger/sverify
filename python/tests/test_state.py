@@ -156,7 +156,7 @@ def test_duckdb_leaves_out_keyed_rows_in_duckdb():
     """#4321: the rows of a DuckDB state whose columns equal no key, NULLs
     equal, stay in DuckDB (a MIN view's delete from a sealed input) and are
     the rows the Arrow default gives."""
-    from sverify.profiles import Runtime
+    from sverify.engines import Runtime
     from sverify_duckdb import Resident
 
     store = DuckDBStore()

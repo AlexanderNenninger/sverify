@@ -28,11 +28,11 @@ import sqlglot as sg
 from ibis.common.deferred import Deferred
 
 from sverify import _engines
+from sverify._plugins import SQL_DIALECT, lift_sql, sql_front_end
 from sverify.ibis_substrait._base import _REFUSED
 from sverify.ibis_substrait._constructs import op_construct, op_label
 from sverify.ibis_substrait.numbers import exact_text
 from sverify.plan_json import ProducerUnsupported, Unsupported
-from sverify.profiles import SQL_DIALECT, lift_sql, sql_front_end
 from sverify.sql_lift.surface import CONTEXT, CONTEXT_WORDS, context_column, context_schema
 
 __all__ = [

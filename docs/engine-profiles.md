@@ -735,8 +735,8 @@ is tested and trusted (`engines/spark/tests/test_spark_profile.py`,
 
 ## Engine profiles from outside
 
-A package can add an engine without changing sverify. It registers a
-`ProfilePlugin` under the entry-point group `sverify.profiles`, and sverify
+A package can add an engine without changing sverify. It registers an
+`EnginePlugin` under the entry-point group `sverify.engines`, and sverify
 finds engines in that group and nowhere else. Sverify's own engines
 register there too:
 Snowflake's dialect and Substrait's profile from `sverify._builtin`, and
@@ -797,7 +797,9 @@ groups:
   the profile holds at; `missing`, functions the engine has no expression
   for; and `reruns`, what two runs give at options without an observation
   row. Where neither a row nor `reruns` says, the checker refuses a rerun
-  with `rerun_unknown`. `sameLibm`, `exactRuns` and `elemUlps` (whether
+  with `rerun_unknown`. `ownVerdict` (whether a
+  verdict under the engine's own semantics stands for its own run; `false`
+  unless your package runs the SQL as written), `sameLibm`, `exactRuns` and `elemUlps` (whether
   the engine's doubles call the reference's `libm`, whether a theorem covers
   its run of a plan on its exact route end to end, and its elementary
   functions' bounds in ulps) have no default on purpose: `engine_entry%` writes `false` and
