@@ -35,8 +35,7 @@ function, the table may hold wrong rows. An example is `max(a::BIGINT + b::BIGIN
 `INTEGER`, and versions 0.10.0 to 0.12.0 at least
 ([#5543](https://github.com/AlexanderNenninger/sverify/issues/5543)). The upgrade doesn't
 correct such a table: its node goes on from the stored rows. Write the node to a new sink,
-and keep the old table until you have compared the two
-([Move a node to a new sink](how-to-time-buckets.md#move-a-node-to-a-new-sink)). Tables
+and keep the old table until you have compared the two. Tables
 written by DuckDB or Spark aren't affected, since the run stopped there.
 
 ### On Spark, add the rule that 0.13 will require
