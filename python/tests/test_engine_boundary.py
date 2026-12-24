@@ -67,7 +67,8 @@ TOOLKIT_USE = {
     # `Surface.values` reads (ruling 481 N2).
     # `parse_schemas` since #4667: the input schemas a dialect's rewrite reads.
     # `input_names` since #4879: the source column names a dialect's GROUP BY ALL check reads.
-    "sverify.sql_lift": 18,
+    # `ignore_argument` since #5376: an argument the dialect's engine ignores, `rank(a)`.
+    "sverify.sql_lift": 19,
     # `kinds` since #4359: Snowflake types its results from the plan's kinds.
     "sverify.sql.core": 14,
     # One of them since #3824: `asof_joins`, a public name an engine that
