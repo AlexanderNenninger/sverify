@@ -202,7 +202,7 @@ The source's cursor is `{"seq": n, "floor": f}`, with `"log": id` where the serv
 
 A refresh appends the new batches, as they arrived and without a copy. The batches below the floor, which the server dropped past its retention, come back as deletes. So the source holds the server's window of rows. A restarted job resumes at the cursor its sink recorded. If the server dropped batches since, the job reads the whole log again.
 
-The report states what the source assumes: the server numbers batches in order of arrival, never changes one, drops only whole batches below its floor, and names a new log when it numbers batches from 1 again. [sverify.testing.FlightLog()](../reference/testing.FlightLog.md#sverify.testing.FlightLog) is a small in-memory server that keeps such a log (`keep=` batches per table, or `drop(table, below=n)`). [The tests](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_io_flight.py) run against it. With `schema=`, a [FlightSource](../reference/io.FlightSource.md#sverify.io.FlightSource) proves contracts without asking the server. `credentials=` names a bearer token ([Credentials](how-to-credentials.md#credentials)):
+The report states what the source assumes: the server numbers batches in order of arrival, never changes one, drops only whole batches below its floor, and names a new log when it numbers batches from 1 again. [sverify.testing.FlightLog()](../reference/testing.FlightLog.md#sverify.testing.FlightLog) is a small in-memory server that keeps such a log (`keep=` batches per table, or `drop(table, below=n)`). [The tests](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_io_flight.py) run against it. With `schema=`, a [FlightSource](../reference/io.FlightSource.md#sverify.io.FlightSource) proves contracts without asking the server. `credentials=` names a bearer token ([Credentials](how-to-credentials.md)):
 
 ``` python
 import pyarrow.flight as fl
@@ -261,7 +261,7 @@ A [DeltaSink](../reference/io.DeltaSink.md#sverify.io.DeltaSink) that writes eve
 - `compact_every=n` compacts the table after every `n` writes;
 - `vacuum_retention` then removes the files older versions needed.
 
-`sink.maintain(vacuum_retention=...)` does the same by hand. These commits carry the contract. A restarted job resumes past them, as it does past another writer's `OPTIMIZE`, `VACUUM`, property or constraint change. A commit that changes rows, by anyone else, makes the job compute the node again. Keep the log retention longer than the gap between two writes, since the contract is read from the log.
+`sink.maintain(vacuum_retention=...)` does the same by hand. These commits carry the contract. A restarted job resumes past them, as it does past another writer's `OPTIMIZE`, `VACUUM`, property or constraint change. A commit that changes rows, by anyone else, makes the job compute the node again. If the sink holds [final time buckets](how-to-time-buckets.md), a restarted job stops instead and writes nothing, since the source may no longer have their rows. Write the node to a new sink then, and keep the old table for its final buckets. Keep the log retention longer than the gap between two writes, since the contract is read from the log.
 
 
 # What a refresh trusts and proves

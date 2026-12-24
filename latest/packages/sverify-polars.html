@@ -85,7 +85,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-aec29a0959bc413fe359110d515c4398.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -123,7 +123,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 
 
 <link rel="stylesheet" href="../brand.css">
@@ -194,7 +194,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     </a>
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
-    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+    <a class="dropdown-item" href="../semantics/portable-semantics.html">
  <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
@@ -230,7 +230,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="2" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="2"></div>
     </span>
   </li>  
 </ul>
@@ -346,7 +346,7 @@ main section.level2 {
 </style>
 <section id="sverify_polars" class="level1">
 <h1><code>sverify_polars</code></h1>
-<p>sverify’s Polars engine (#1189): plans translated to lazy frames (<code>sverify_polars.engine</code>), with shims where Polars differs from the reference (<code>sverify_polars.shims</code>), registered as the <a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin" class="gdls-link gdls-code">ProfilePlugin</a> <code>PLUGIN</code> under the entry-point group <code>sverify.profiles</code>.</p>
+<p>sverify’s Polars engine (#1189): plans translated to lazy frames (<code>sverify_polars.engine</code>), with shims where Polars differs from the portable semantics (<code>sverify_polars.shims</code>), registered as the <a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin" class="gdls-link gdls-code">ProfilePlugin</a> <code>PLUGIN</code> under the entry-point group <code>sverify.profiles</code>.</p>
 <p>Polars’s settings: sverify runs the streaming engine (<code>collect(engine= "streaming")</code>, #605); the in-memory engine is legacy. The check refuses an engine affinity that forces another engine (<code>pl.Config.set_engine_affinity( "in-memory")</code>, which writes <code>POLARS_ENGINE_AFFINITY</code>). With the engine pinned, it is defence in depth.</p>
 <section id="PLUGIN" class="level2">
 <h2 class="anchored" data-anchor-id="PLUGIN"><code>PLUGIN</code></h2>
@@ -370,11 +370,11 @@ main section.level2 {
 <li>Rows come out in <code>Rel.eval</code>’s list order: joins are left-major (each left row with its matches in right order, a left join’s unmatched row in its place), unions concatenate and windows emit rows in their sort order. <code>FetchRel</code> then takes the same rows as Lean.</li>
 <li>Doubles have one zero and one NaN as identity, as the float codes of <code>core/Sverify/Core/Float.lean</code> do: <code>-inf &lt; … &lt; 0.0 &lt; … &lt; inf &lt; NaN</code>, <code>-0.0</code> is <code>0.0</code> and NaN equals itself. Comparisons, join keys, window partitions and sort keys use a key with that order (<code>_float_key</code>: the one zero and the one positive NaN, which Polars orders and compares that way). Values stay raw (D31, #1461): a read and a scalar result keep <code>-0.0</code>, so <code>cot(-0.0)</code> is <code>-inf</code>. A double <code>SUM</code> or <code>AVG</code> of zeros, and a <code>+</code>, <code>-</code> or power of zeros, gives Polars’s zero, a member of the class (D47 rule 1, as amended): its order of additions, literal kernels and morsels pick it (polars-zero-add, polars-sum-negative-zero, polars-zero-sign-streaming). The exact level names such a <code>SUM</code> or <code>AVG</code> open until a tie-down fixes it (ruling 411).</li>
 <li>Integers are unbounded in Lean. Columns are widened to <code>Int64</code> on read. <code>+</code>, <code>-</code> and <code>*</code> of <code>Int64</code> run natively, and a guard on 128 bits raises <code>IntegerOverflow</code> where Polars would wrap. Division and remainder truncate toward zero (<code>Int.tdiv</code>, <code>Int.tmod</code>; Polars floors).</li>
-<li>Where Polars’s native value differs from the reference’s on inputs the reference does not raise on, a shim of <code>sverify_polars.shims</code> gives the reference’s (#444): truncating division, <code>ROUND</code>’s halves, an empty <code>SUM</code>, the integer <code>AVG</code>, one zero, each sort key’s NULL placement and stable ties. <code>SUM</code> and <code>AVG</code> of a group run as Polars’s own aggregations, with those shims; Polars adds doubles in its own order (<code>sum_order</code>: <code>SEQUENTIAL</code> or <code>ANY</code>, polars-sum-float-streaming), within the plan’s bound of the reference’s correctly rounded sum (D25).</li>
+<li>Where Polars’s native value differs from the portable profile’s on inputs the portable semantics does not raise on, a shim of <code>sverify_polars.shims</code> gives the portable profile’s (#444): truncating division, <code>ROUND</code>’s halves, an empty <code>SUM</code>, the integer <code>AVG</code>, one zero, each sort key’s NULL placement and stable ties. <code>SUM</code> and <code>AVG</code> of a group run as Polars’s own aggregations, with those shims; Polars adds doubles in its own order (<code>sum_order</code>: <code>SEQUENTIAL</code> or <code>ANY</code>, polars-sum-float-streaming), within the plan’s bound of the portable profile’s correctly rounded sum (D25).</li>
 <li>Runtime errors are the <a href="../reference/types.Issue.html#sverify.types.Issue" class="gdls-link gdls-code">Issue</a>s of <code>analysis/Sverify/Analysis/Safety.lean</code>, which a checked plan is proved free of. Each expression carries a per-row flag for each issue, masked by <code>CASE</code> as <code>Expr.issues</code> masks it (both sides of <code>AND</code>/<code>OR</code> count), and the operator raises the matching <code>RuntimeIssue</code> if it hits on a row it evaluates: a filter on its input, a project on every expression and row, a join’s residual condition on the key matches.</li>
 <li>Sorts (<code>SortRel</code>, and the sort of a window) are stable and place NULLs as each key says; window partitions group NULLs together, as <code>samePart</code> does, and <code>DISTINCT</code> keeps the first of equal rows (<code>dedup</code>), NULLs equal.</li>
 <li>Strings are sequences of Unicode scalar values (<code>core/Sverify/Core/Text.lean</code>): positions and lengths count characters, not bytes. <code>UPPER</code>, <code>LOWER</code> and regular expressions are black boxes in Lean; Polars computes them with Rust’s <code>str::to_uppercase</code> and the <code>regex</code> crate.</li>
-<li><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.date_part" class="gdls-link gdls-code">date_part</a> and <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.date_trunc" class="gdls-link gdls-code">date_trunc</a> follow <code>core/Sverify/Core/Time.lean</code>: sub-day parts and truncations are integer arithmetic on the microseconds, calendar ones go through Polars’ calendar, and the calendar functions raise outside the reference’s timestamps, 0001-01-01 to 9999-12-31 (D32).</li>
+<li><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.date_part" class="gdls-link gdls-code">date_part</a> and <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.date_trunc" class="gdls-link gdls-code">date_trunc</a> follow <code>core/Sverify/Core/Time.lean</code>: sub-day parts and truncations are integer arithmetic on the microseconds, calendar ones go through Polars’ calendar, and the calendar functions raise outside the portable profile’s timestamps, 0001-01-01 to 9999-12-31 (D32).</li>
 </ul>
 <section id="RuntimeIssue" class="level2">
 <h2 class="anchored" data-anchor-id="RuntimeIssue"><code>RuntimeIssue</code></h2>

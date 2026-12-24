@@ -36,7 +36,9 @@ Polars has no SQL dialect in sverify: it runs the plan itself and writes no SQL.
 pip install 'sverify[polars]'
 ```
 
-The extra installs `sverify-polars[run]`, which requires `polars>=2.2.0,<2.3` and `numpy>=2.5.4`. The package is released with sverify at the same version and registers its [ProfilePlugin](../reference/profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin) in the entry-point group `sverify.profiles`.
+The extra installs `sverify-polars[run]`, which requires `polars>=2.2.0,<2.3` and `numpy>=2.5.4`. The package is released with sverify at the same version and registers its [EnginePlugin](../reference/engines.EnginePlugin.md#sverify.engines.EnginePlugin) in the entry-point group `sverify.engines`.
+
+The extra also installs DuckDB (`sverify-duckdb[run]`). With both installed, no engine is the default: set `SVERIFY_ENGINE=polars`, or name the engine in each call ([choosing an engine](../examples/how-to-engines-and-sql.md#engines-and-sql)).
 
 The engine is fixed to Polars 2.2, the minor its facts probe ([D70](https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d70-engine-versions-probed-in-range-out-of-range)). A run on an unprobed patch of 2.2 warns ([EngineVersionWarning](../reference/errors.EngineVersionWarning.md#sverify.errors.EngineVersionWarning)), and a run on another minor is refused ([EngineVersionError](../reference/errors.EngineVersionError.md#sverify.errors.EngineVersionError)). The [realizability table](../ledgers/realizability.md) names the probed patch.
 

@@ -56,7 +56,7 @@ source's latest when the refresh starts), sharing the stored nodes they read: ea
 
 
 `engine: Any = None`  
-What runs the plans: `"duckdb"`, `"polars"`, `"spark"` or a Spark session. Default None: DuckDB, in memory.
+What runs the plans: `"duckdb"`, `"polars"`, `"spark"` or a Spark session. Default None: the engine `SVERIFY_ENGINE` names, or else the only one installed.
 
 `audit: bool = ``False`  
 Whether to compare every batch with recomputation before applying it. Default False.

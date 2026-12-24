@@ -20,7 +20,7 @@ Sverify-dbt reads a dbt project's compiled SQL, its data tests and its enforced 
 
 # Adapters
 
-Sverify-dbt reads a project whose adapter has a SQL front-end in an installed sverify profile. The front-end is [sverify.profiles.ProfilePlugin.sql](../reference/profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin.sql), matched by the manifest's `adapter_type`. Sverify-dbt refuses any other adapter and names the ones it reads. Sverify ships two:
+Sverify-dbt reads a project whose adapter has a SQL front-end in an installed sverify profile. The front-end is [sverify.engines.EnginePlugin.sql](../reference/engines.EnginePlugin.md#sverify.engines.EnginePlugin.sql), matched by the manifest's `adapter_type`. Sverify-dbt refuses any other adapter and names the ones it reads. Sverify ships two:
 
 | Adapter | Read as | Verified under | Column types of a model |
 |----|----|----|----|
@@ -33,7 +33,7 @@ A test is proved only from the verdict on its adapter's engine ([F375](https://g
 
 On Spark, sverify-dbt checks a test's own SQL only within a subset. A test's own SQL is an `expression_is_true` expression, a [where](../reference/sql.Dialect.md#sverify.sql.Dialect.where) or a `check` constraint. The subset is columns, literals, comparisons, `AND`, `OR`, `NOT`, `IS`, `IN`, `BETWEEN`, `+`, `-`, `*` and `coalesce`. Those read alike in DuckDB's SQL, the language of sverify's conditions. dbt still runs any other.
 
-Sverify-dbt refuses the `databricks` adapter, because Databricks SQL's defaults differ from the settings Spark's profile reads. A profile plugin from outside adds an adapter by registering a SQL front-end whose dialect is the adapter's name ([\#2450](https://github.com/AlexanderNenninger/sverify/issues/2450), [Build an engine plugin](../design/build-an-engine-plugin.md)).
+Sverify-dbt refuses the `databricks` adapter, because Databricks SQL's defaults differ from the settings Spark's profile reads. An engine plugin from outside adds an adapter by registering a SQL front-end whose dialect is the adapter's name ([\#2450](https://github.com/AlexanderNenninger/sverify/issues/2450), [Build an engine plugin](../design/build-an-engine-plugin.md)).
 
 
 # How a project becomes contracts
@@ -85,7 +85,7 @@ dbt's [unique](../reference/unique.md#sverify.unique) lets NULLs repeat, while a
 
 - A table or view is checked.
 - An incremental model is checked as its full refresh, as `dbt compile --full-refresh` renders it. Sverify-dbt takes its `is_incremental()` block to only filter that query. A plain `dbt compile` after a `dbt run` renders the block, which reads `{ this }`. Sverify-dbt refuses that model and asks for `--full-refresh`. A filter that does not read `{ this }` it cannot see, so always compile with `--full-refresh`.
-- An incremental model's tests are never skippable (`--selectors`). An incremental run, whatever its strategy, can write rows the full refresh does not give: a [merge](../reference/profiles.Runtime.md#sverify.profiles.Runtime.merge) that updates some columns, a NULL in a `delete+insert` key, rows of an older model version ([\#3694](https://github.com/AlexanderNenninger/sverify/issues/3694)). Its proved tests are listed as proved of its SELECT, and `dbt build` still runs them.
+- An incremental model's tests are never skippable (`--selectors`). An incremental run, whatever its strategy, can write rows the full refresh does not give: a [merge](../reference/engines.Runtime.md#sverify.engines.Runtime.merge) that updates some columns, a NULL in a `delete+insert` key, rows of an older model version ([\#3694](https://github.com/AlexanderNenninger/sverify/issues/3694)). Its proved tests are listed as proved of its SELECT, and `dbt build` still runs them.
 - A model with a materialization other than table, view, incremental or ephemeral is checked as its SELECT. The materialization may change the table before dbt tests it, so its proved tests are listed as proved of its SELECT, and `dbt build` still runs them.
 - In a project where any node has a pre-hook or post-hook, no proved test is skippable. dbt runs a node's hooks right before and after it, after the tests of its inputs, and a hook may write to any relation, such as a table another model reads ([\#3801](https://github.com/AlexanderNenninger/sverify/issues/3801)). The report lists each hook with its node, and the tests as proved of their SELECT. An `on-run-start` or `on-run-end` hook doesn't count: dbt runs it once, before the first node or after the last.
 - Where a project or package overrides the [table](../reference/Node.table.md#sverify.Node.table) or `incremental` materialization, sverify-dbt doesn't rely on what the default one guarantees: a contract's `not_null` constraint is no guarantee, and a model whose contract lists the columns in another order than its SELECT is refused.
@@ -105,7 +105,7 @@ dbt's [unique](../reference/unique.md#sverify.unique) lets NULLs repeat, while a
   - sverify cannot read its SQL, such as `WITH RECURSIVE`;
   - it reads a table that is no [ref](../reference/io.Secret.md#sverify.io.Secret.ref) or [source](../reference/io.Sink.md#sverify.io.Sink.source);
   - its inputs have no column types.
-- Sverify tracks a column's strings while they are few (up to 64). It learns them from constants, `IN` lists, `=` and `<>` filters, `CASE`, `COALESCE` and `UNION ALL`, and proves `accepted_values` from them. Sverify does not track what is inside a string (`LIKE`, regexes, lengths). Those tests are proved where the same test holds upstream and the column passes through ([the contracts guide](../examples/how-to-contracts.md#contracts)).
+- Sverify tracks a column's strings while they are few (up to 64). It learns them from constants, `IN` lists, `=` and `<>` filters, `CASE`, `COALESCE` and `UNION ALL`, and proves `accepted_values` from them. Sverify does not track what is inside a string (`LIKE`, regexes, lengths). Those tests are proved where the same test holds upstream and the column passes through ([the contracts guide](../examples/how-to-contracts.md)).
 - Sverify reads no regex flags, so a regex test with `flags` is not checked.
 
 

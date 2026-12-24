@@ -47,7 +47,7 @@ print(first.to_arrow().to_pylist())
 # [{'id': 3, 'doubled': 100}]
 ```
 
-The [API reference](../index.md) documents every public function and class, for the released version. `poe docs-build` builds it from `python/great-docs.yml`. The [agent skills](../skills.md) document the same for coding agents that write sverify code. Install them with `npx skills add https://alexandernenninger.github.io/sverify/`, or find them in `sverify/skills/` in the wheel. The [tour](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/README.md#the-tour) covers each feature in notebooks 4 and 5.
+The [API reference](../index.md) documents every public function and class, for the released version. `poe docs-build` builds it from `python/great-docs.yml`. The [agent skills](../skills.md) document the same for coding agents that write sverify code. Install them with `npx skills add https://alexandernenninger.github.io/sverify/`, or find them in `sverify/skills/` in the wheel. The [tour](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/README.md#the-tour) covers each feature in notebooks 4 and 5.
 
 
 # Using the API, in brief
@@ -79,14 +79,14 @@ first.to_sql("snowflake")
 - `sv.equivalent(...)` in `ensures` names the lenses (what a comparison of results observes). `reproducible=` on a sink says what a rerun must reproduce.
 - `sverify.engines` has the engines, SQL dialects and plans. [run_sharded](../reference/engines.run_sharded.md#sverify.engines.run_sharded) runs a plan per shard and combines the results, with a proof that the result is the same. `sverify.errors` has the exceptions.
 
-Sverify refuses some operations for now, among those [the Ibis coverage table](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/coverage.md) marks ✗. They include correlated scalar subqueries in Ibis, `sample` and `random()`. An `ibis.param` is proved for every value and bound at each run, `report.run(con, params={p: 10})` ([parameters](../semantics/reference-semantics.md#parameters)).
+Sverify refuses some operations for now, among those [the Ibis coverage table](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/coverage.md) marks ✗. They include correlated scalar subqueries in Ibis, `sample` and `random()`. An `ibis.param` is proved for every value and bound at each run, `report.run(con, params={p: 10})` ([parameters](../semantics/portable-semantics.md#parameters)).
 
 [How it works](../design/how-it-works.md) says what is proved and what is trusted.
 
 
 # Finding a page
 
-Each how-to guide covers one task. [The map of the docs](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/README.md) lists every page by its kind.
+Each how-to guide covers one task. [The map of the docs](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/README.md) lists every page by its kind.
 
 | Page | Task |
 |----|----|
@@ -101,8 +101,7 @@ Each how-to guide covers one task. [The map of the docs](https://github.com/Alex
 | [Delta Lake and Iceberg](how-to-table-formats.md) | A complete job in outline, and Delta and Iceberg sources and sinks |
 | [Writing your own sources and sinks](how-to-custom-io.md) | Read and write any table with a source or sink of your own |
 | [A dbt project](../dbt/how-to-dbt.md) | Check a dbt project's tests and contracts, and skip the proved tests in `dbt build` |
-| [Add an engine from outside](../design/how-to-engine-from-outside.md) | Register a profile, runner or dialect from your own package |
-| [Add a SQL dialect from outside](../design/how-to-sql-dialect-plugin.md) | Read another dialect's SQL into a plan from your own package |
+| [Build an engine plugin](../design/build-an-engine-plugin.md) | Give sverify an engine from your own package: a SQL dialect, a runtime and a profile |
 | [Credentials](how-to-credentials.md) | Name the secrets a node uses |
 | [OpenLineage](how-to-openlineage.md) | Emit lineage events with the contract |
 | [Time buckets: bounded state](how-to-time-buckets.md) | Keep the state of a late-arriving stream bounded |

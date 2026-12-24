@@ -36,7 +36,27 @@ The tolerance in units in the last place, or None.
 
 | Name | Description |
 |----|----|
+| [moves()](#moves) | Whether the tolerance moves a bound of the condition over a table of |
 | [slack()](#slack) | How far a comparison with `k` moves: the largest of [abs](types.Within.md#sverify.types.Within.abs), |
+
+------------------------------------------------------------------------
+
+
+#### moves()
+
+
+Whether the tolerance moves a bound of the condition over a table of
+
+
+Usage
+
+``` python
+moves(schema)
+```
+
+
+[schema](Node.schema.md#sverify.Node.schema). A zero tolerance, or one below the doubles' spacing at each number, leaves an exact comparison, which the routes treat as one (#4475 X12); so does a condition it cannot read.
+
 
 ------------------------------------------------------------------------
 
@@ -54,4 +74,4 @@ slack(k)
 ```
 
 
-`rel · max(1, |k|)` and [ulps](types.Within.md#sverify.types.Within.ulps) units in the last place of `k`.
+`rel · max(1, |k|)` and [ulps](types.Within.md#sverify.types.Within.ulps) units in the last place of `k`. In doubles for a double `k`, else exact, from the tolerances as written.

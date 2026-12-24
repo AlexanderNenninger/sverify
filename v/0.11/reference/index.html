@@ -1,0 +1,3563 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.11.9">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+
+<title>API Reference – sverify (0.11.0)</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: 1.5em;}
+div.column{flex: auto;}
+@media screen {
+div.columns{gap: min(4vw, 1.5em);}
+div.column{overflow-x: auto;}
+}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+</style>
+
+
+<script src="../site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="../site_libs/quarto-nav/headroom.min.js"></script>
+<script src="../site_libs/clipboard/clipboard.min.js"></script>
+<script src="../site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="../site_libs/quarto-search/fuse.min.js"></script>
+<script src="../site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="../">
+<link href="../favicon.svg" rel="icon" type="image/svg+xml">
+<script src="../site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="../site_libs/quarto-html/scrollable-regions/scrollable-regions.js" type="module"></script>
+<script src="../site_libs/quarto-html/popper.min.js"></script>
+<script src="../site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="../site_libs/quarto-html/anchor.min.js"></script>
+<link href="../site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="../site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'termshow.css'}));</script>
+<script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox.css'}));</script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox.js';s.defer=true;document.head.appendChild(s);})();</script>
+<script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox-compare.css'}));</script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-compare.js';s.defer=true;document.head.appendChild(s);})();</script>
+<script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox-annotate.css'}));</script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-annotate.js';s.defer=true;document.head.appendChild(s);})();</script>
+<meta name="gd-logo-dark" content="logo-navbar-dark.svg">
+<link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
+<script src="../theme-init.js"></script>
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/0.11/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
+
+
+<link rel="stylesheet" href="../brand.css">
+  <link rel="alternate" type="text/markdown" href="index.md">
+  <meta name="description" content="State what a transformation assumes and promises, and have it proved before any data runs.">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareSourceCode",
+  "name": "sverify",
+  "description": "Contracts and incremental views, proved before they run, on DuckDB, Polars and Spark",
+  "license": "MPL-2.0 AND Apache-2.0",
+  "url": "https://alexandernenninger.github.io/sverify",
+  "documentation": "https://alexandernenninger.github.io/sverify",
+  "programmingLanguage": {
+    "@type": "ComputerLanguage",
+    "name": "Python"
+  }
+}
+</script>
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="API Reference – sverify (0.11.0)">
+  <meta property="og:description" content="State what a transformation assumes and promises, and have it proved before any data runs.">
+  <meta property="og:url" content="https://alexandernenninger.github.io/sverify/reference/">
+  <meta property="og:site_name" content="sverify">
+  <meta property="og:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="API Reference – sverify (0.11.0)">
+  <meta name="twitter:description" content="State what a transformation assumes and promises, and have it proved before any data runs.">
+  <meta name="twitter:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
+</head>
+
+<body class="gd-ref-sidebar nav-sidebar floating nav-fixed doc-reference doc-reference-index quarto-light"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">Skip to main content</a>
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+    <nav class="navbar navbar-expand-lg " data-bs-theme="dark" aria-label="Site">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a href="../index.html" class="navbar-brand navbar-brand-logo">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo light-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo dark-content">
+    </a>
+    <a class="navbar-brand" href="../index.html">
+    <span class="navbar-title">sverify (0.11.0)</span>
+    </a>
+  </div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll me-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../examples/examples.html"> 
+<span class="menu-text">Get started</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../engines/engine-duckdb.html"> 
+<span class="menu-text">Engines</span></a>
+  </li>  
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-integrations" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Integrations</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-integrations">    
+        <li>
+    <a class="dropdown-item" href="../dbt/how-to-dbt.html">
+ <span class="dropdown-text">dbt<span class="nav-about">Check a dbt project’s tests and contracts</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../ci/action-check.html">
+ <span class="dropdown-text">CI and containers<span class="nav-about">Run sverify check in a pipeline</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../examples/how-to-openlineage.html">
+ <span class="dropdown-text">OpenLineage<span class="nav-about">Emit lineage events with the contract</span></span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-concepts" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Concepts</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
+        <li>
+    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+ <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../design/what-sverify-proves.html">
+ <span class="dropdown-text">Design<span class="nav-about">What sverify proves, and how</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../ledgers/index.html">
+ <span class="dropdown-text">Ledgers<span class="nav-about">Engine facts and upstream bugs</span></span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-reference" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Reference</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-reference">    
+        <li>
+    <a class="dropdown-item" href="../reference/index.html">
+ <span class="dropdown-text">API<span class="nav-about">Every public name of sverify</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../packages/sverify-dbt.html">
+ <span class="dropdown-text">Packages<span class="nav-about">sverify-dbt and the engine packages</span></span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link" href="../changelog.html"> 
+<span class="menu-text">Changelog</span></a>
+  </li>  
+</ul>
+            <ul class="navbar-nav navbar-nav-scroll ms-auto">
+  <li class="nav-item">
+    <span class="nav-link">
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="2"></div>
+    </span>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+</div>
+            <div id="quarto-search" class=""></div>
+      </div> <!-- /container-fluid -->
+    </nav>
+  <nav class="quarto-secondary-nav" aria-label="Toolbar">
+    <div class="container-fluid d-flex">
+      <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+        <i class="bi bi-layout-text-sidebar-reverse"></i>
+      </button>
+        <h1 class="quarto-secondary-nav-title no-breadcrumbs gd-ref-title"><span class="gd-ref-title-prefix">API</span><span class="gd-ref-title-sep">/</span><span class="gd-ref-title-name">Index</span></h1>
+        <a class="flex-grow-1" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
+        </a>
+    </div>
+  </nav>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto" aria-label="Section">
+    <div class="sidebar-menu-container"> 
+    <ul class="list-unstyled mt-1">
+        <li class="sidebar-item">
+  <div class="sidebar-item-container" style="padding-bottom: 0.5rem; padding-top: 0.25rem;"> 
+  <a href="../reference/index.html" style="font-family: &quot;Open Sans&quot;, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, &quot;Helvetica Neue&quot;, Arial, sans-serif;" class="sidebar-item-text sidebar-link active">
+ <span class="menu-text">API Index</span></a>
+  </div>
+</li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <button type="button" class="sidebar-item-text sidebar-item-toggle sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-1" aria-controls="quarto-sidebar-section-1" aria-expanded="true">
+ <span class="menu-text" id="quarto-sidebar-section-1-label">Contracts</span><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+      </div>
+      <ul id="quarto-sidebar-section-1" aria-labelledby="quarto-sidebar-section-1-label" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/transform.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">transform</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/verify.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">verify</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/ContractedTransform.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">ContractedTransform</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/Report.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Report</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/Verdict.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Verdict</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/unique.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">unique</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/key.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">key</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/references.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">references</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/max_rows.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">max_rows</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/rows_per.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">rows_per</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/non_overlapping.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">non_overlapping</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/arrives_within.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">arrives_within</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/approx.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">approx</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/threshold.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">threshold</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/DATASET_KINDS.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">DATASET_KINDS</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/label.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">label</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/within.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">within</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/equivalent.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">equivalent</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/types.Unique.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">types.Unique</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/types.Key.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">types.Key</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/types.References.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">types.References</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/types.MaxRows.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">types.MaxRows</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/types.RowsPer.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">types.RowsPer</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/types.NonOverlapping.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">types.NonOverlapping</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/types.ArrivesWithin.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">types.ArrivesWithin</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/types.Approx.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">types.Approx</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/types.Threshold.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">types.Threshold</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/types.DatasetKind.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">types.DatasetKind</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/types.PlannedCondition.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">types.PlannedCondition</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <button type="button" class="sidebar-item-text sidebar-item-toggle sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-2" aria-controls="quarto-sidebar-section-2" aria-expanded="true">
+ <span class="menu-text" id="quarto-sidebar-section-2-label">Report Methods</span><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+      </div>
+      <ul id="quarto-sidebar-section-2" aria-labelledby="quarto-sidebar-section-2-label" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/Report.to_json.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Report.to_json</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/Report.from_json.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Report.from_json</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/Report.from_substrait.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Report.from_substrait</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/Report.to_substrait.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Report.to_substrait</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/Report.substrait_contract.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Report.substrait_contract</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/Report.to_sql.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Report.to_sql</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/Report.rewrites.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Report.rewrites</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/Report.check_inputs.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Report.check_inputs</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/Report.run.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Report.run</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/Report.verdict.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Report.verdict</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/Report.floats_unmet.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Report.floats_unmet</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/Report.needs.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Report.needs</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/Report.suggested_requires.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Report.suggested_requires</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/Report.errors.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Report.errors</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/Report.unproved.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Report.unproved</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/Report.notes.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Report.notes</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/Report.route.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Report.route</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/Report.__str__.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Report.__str__</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/Report.details.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Report.details</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <button type="button" class="sidebar-item-text sidebar-item-toggle sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-3" aria-controls="quarto-sidebar-section-3" aria-expanded="true">
+ <span class="menu-text" id="quarto-sidebar-section-3-label">What a report holds</span><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+      </div>
+      <ul id="quarto-sidebar-section-3" aria-labelledby="quarto-sidebar-section-3-label" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/types.Issue.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">types.Issue</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/types.Needed.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">types.Needed</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/types.Postcondition.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">types.Postcondition</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/types.Discharged.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">types.Discharged</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/types.Counterexample.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">types.Counterexample</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/types.ColumnFacts.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">types.ColumnFacts</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/types.Lenses.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">types.Lenses</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/types.Within.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">types.Within</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/types.Route.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">types.Route</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/types.Meaning.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">types.Meaning</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/types.Rewrites.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">types.Rewrites</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/types.DialectDifference.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">types.DialectDifference</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <button type="button" class="sidebar-item-text sidebar-item-toggle sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-4" aria-controls="quarto-sidebar-section-4" aria-expanded="true">
+ <span class="menu-text" id="quarto-sidebar-section-4-label">Transforms, nodes and refresh</span><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+      </div>
+      <ul id="quarto-sidebar-section-4" aria-labelledby="quarto-sidebar-section-4-label" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/Node.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Node</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/sql.Unsupported.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">sql.Unsupported</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/sql.Dialect.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">sql.Dialect</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/sql.parse_plan.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">sql.parse_plan</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/sql.to_sql.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">sql.to_sql</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/sql.dialect_of.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">sql.dialect_of</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/sql.DIALECTS.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">sql.DIALECTS</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/sql.Kind.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">sql.Kind</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/types.SQLStep.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">types.SQLStep</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/group.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">group</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/io.Changes.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">io.Changes</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/types.Group.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">types.Group</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/types.Refresh.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">types.Refresh</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/types.StageRefresh.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">types.StageRefresh</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/types.BatchRefresh.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">types.BatchRefresh</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/types.SourceRefresh.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">types.SourceRefresh</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/types.QuarantineReport.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">types.QuarantineReport</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/types.RetentionReport.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">types.RetentionReport</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/types.Status.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">types.Status</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/types.NodeStatus.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">types.NodeStatus</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <button type="button" class="sidebar-item-text sidebar-item-toggle sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-5" aria-controls="quarto-sidebar-section-5" aria-expanded="true">
+ <span class="menu-text" id="quarto-sidebar-section-5-label">Node Methods</span><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+      </div>
+      <ul id="quarto-sidebar-section-5" aria-labelledby="quarto-sidebar-section-5-label" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/Node.__repr__.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Node.__repr__</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/Node.schema.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Node.schema</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/Node.internal_plan.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Node.internal_plan</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/Node.report.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Node.report</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/Node.to_substrait.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Node.to_substrait</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/Node.to_sql.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Node.to_sql</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/Node.pipe.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Node.pipe</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/Node.write.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Node.write</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/Node.refresh.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Node.refresh</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/Node.status.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Node.status</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/Node.table.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Node.table</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/Node.versions.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Node.versions</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/Node.to_arrow.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Node.to_arrow</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/Node.quarantined.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Node.quarantined</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/Node.to_polars.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Node.to_polars</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/Node.to_pandas.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Node.to_pandas</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/Node.credentials.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Node.credentials</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <button type="button" class="sidebar-item-text sidebar-item-toggle sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-6" aria-controls="quarto-sidebar-section-6" aria-expanded="true">
+ <span class="menu-text" id="quarto-sidebar-section-6-label">Sources and sinks</span><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+      </div>
+      <ul id="quarto-sidebar-section-6" aria-labelledby="quarto-sidebar-section-6-label" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/io.DeltaSource.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">io.DeltaSource</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/io.DeltaSink.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">io.DeltaSink</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/io.IcebergSource.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">io.IcebergSource</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/io.IcebergSink.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">io.IcebergSink</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/io.StaticSource.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">io.StaticSource</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/io.FlightSource.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">io.FlightSource</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/io.SinkWrite.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">io.SinkWrite</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/io.Contract.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">io.Contract</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/io.Storage.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">io.Storage</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <button type="button" class="sidebar-item-text sidebar-item-toggle sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-7" aria-controls="quarto-sidebar-section-7" aria-expanded="true">
+ <span class="menu-text" id="quarto-sidebar-section-7-label">Credentials</span><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+      </div>
+      <ul id="quarto-sidebar-section-7" aria-labelledby="quarto-sidebar-section-7-label" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/io.Secret.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">io.Secret</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/io.Resolver.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">io.Resolver</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/io.set_resolver.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">io.set_resolver</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/io.CredentialUse.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">io.CredentialUse</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <button type="button" class="sidebar-item-text sidebar-item-toggle sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-8" aria-controls="quarto-sidebar-section-8" aria-expanded="true">
+ <span class="menu-text" id="quarto-sidebar-section-8-label">Your own sources and sinks</span><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+      </div>
+      <ul id="quarto-sidebar-section-8" aria-labelledby="quarto-sidebar-section-8-label" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/io.Source.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">io.Source</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/io.Batch.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">io.Batch</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/io.from_query.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">io.from_query</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/io.from_frame.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">io.from_frame</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/io.from_files.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">io.from_files</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/io.Sink.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">io.Sink</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/io.SinkChange.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">io.SinkChange</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/io.sink_from.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">io.sink_from</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/io.VersionedSource.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">io.VersionedSource</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/io.Snapshot.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">io.Snapshot</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/io.SourceBatch.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">io.SourceBatch</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/io.Fact.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">io.Fact</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/io.Stored.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">io.Stored</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <button type="button" class="sidebar-item-text sidebar-item-toggle sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-9" aria-controls="quarto-sidebar-section-9" aria-expanded="true">
+ <span class="menu-text" id="quarto-sidebar-section-9-label">Engines and SQL</span><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+      </div>
+      <ul id="quarto-sidebar-section-9" aria-labelledby="quarto-sidebar-section-9-label" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/connect.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">connect</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.run.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.run</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.ENGINES.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.ENGINES</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.Connection.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.Connection</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.Native.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.Native</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.Scan.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.Scan</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.EqualityDelete.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.EqualityDelete</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.Dialect.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.Dialect</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.UnsupportedError.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.UnsupportedError</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.run_sharded.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.run_sharded</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.Sharded.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.Sharded</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <button type="button" class="sidebar-item-text sidebar-item-toggle sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-10" aria-controls="quarto-sidebar-section-10" aria-expanded="true">
+ <span class="menu-text" id="quarto-sidebar-section-10-label">ASOF joins</span><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+      </div>
+      <ul id="quarto-sidebar-section-10" aria-labelledby="quarto-sidebar-section-10-label" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/asof_join.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">asof_join</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <button type="button" class="sidebar-item-text sidebar-item-toggle sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-11" aria-controls="quarto-sidebar-section-11" aria-expanded="true">
+ <span class="menu-text" id="quarto-sidebar-section-11-label">Plans</span><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+      </div>
+      <ul id="quarto-sidebar-section-11" aria-labelledby="quarto-sidebar-section-11-label" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.to_sql.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.to_sql</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.substrait_json.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.substrait_json</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.written_plan.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.written_plan</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.asof_joins.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.asof_joins</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.delta_plans.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.delta_plans</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.read_tables.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.read_tables</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.rename_tables.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.rename_tables</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.engine_plan.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.engine_plan</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.function_names.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.function_names</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.quantile_fraction.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.quantile_fraction</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.sum_digits.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.sum_digits</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.avg_digits.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.avg_digits</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.mod_digits.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.mod_digits</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <button type="button" class="sidebar-item-text sidebar-item-toggle sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-12" aria-controls="quarto-sidebar-section-12" aria-expanded="true">
+ <span class="menu-text" id="quarto-sidebar-section-12-label">Testing</span><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+      </div>
+      <ul id="quarto-sidebar-section-12" aria-labelledby="quarto-sidebar-section-12-label" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/testing.assert_contract.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">testing.assert_contract</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/testing.assert_engines_agree.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">testing.assert_engines_agree</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/testing.cases.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">testing.cases</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/testing.source.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">testing.source</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/testing.installed_engines.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">testing.installed_engines</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/testing.FlightLog.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">testing.FlightLog</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/testing.LeanRaised.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">testing.LeanRaised</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <button type="button" class="sidebar-item-text sidebar-item-toggle sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-13" aria-controls="quarto-sidebar-section-13" aria-expanded="true">
+ <span class="menu-text" id="quarto-sidebar-section-13-label">Command line</span><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+      </div>
+      <ul id="quarto-sidebar-section-13" aria-labelledby="quarto-sidebar-section-13-label" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/cli.main.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">cli.main</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/cli.discover.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">cli.discover</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/cli.summary.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">cli.summary</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/cli.Discovery.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">cli.Discovery</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/cli.Checked.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">cli.Checked</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/cli.ExitCode.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">cli.ExitCode</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/cli.budget.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">cli.budget</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/cli.github.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">cli.github</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/cli.sarif.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">cli.sarif</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/cli.junit.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">cli.junit</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <button type="button" class="sidebar-item-text sidebar-item-toggle sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-14" aria-controls="quarto-sidebar-section-14" aria-expanded="true">
+ <span class="menu-text" id="quarto-sidebar-section-14-label">Standards</span><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+      </div>
+      <ul id="quarto-sidebar-section-14" aria-labelledby="quarto-sidebar-section-14-label" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/odcs.export.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">odcs.export</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/odcs.write.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">odcs.write</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/odcs.read.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">odcs.read</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/odcs.ODCSContract.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">odcs.ODCSContract</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/odcs.Unread.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">odcs.Unread</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/odcs.UnreadRuleWarning.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">odcs.UnreadRuleWarning</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <button type="button" class="sidebar-item-text sidebar-item-toggle sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-15" aria-controls="quarto-sidebar-section-15" aria-expanded="true">
+ <span class="menu-text" id="quarto-sidebar-section-15-label">Lineage</span><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+      </div>
+      <ul id="quarto-sidebar-section-15" aria-labelledby="quarto-sidebar-section-15-label" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/openlineage.Lineage.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">openlineage.Lineage</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/openlineage.read.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">openlineage.read</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/openlineage.marquez.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">openlineage.marquez</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/openlineage.Events.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">openlineage.Events</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/openlineage.Upstream.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">openlineage.Upstream</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/openlineage.Assertion.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">openlineage.Assertion</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/openlineage.Query.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">openlineage.Query</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/openlineage.LineageWarning.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">openlineage.LineageWarning</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <button type="button" class="sidebar-item-text sidebar-item-toggle sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-16" aria-controls="quarto-sidebar-section-16" aria-expanded="true">
+ <span class="menu-text" id="quarto-sidebar-section-16-label">Plugin API</span><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+      </div>
+      <ul id="quarto-sidebar-section-16" aria-labelledby="quarto-sidebar-section-16-label" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.ProfilePlugin.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.ProfilePlugin</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.Profile.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.Profile</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.Runtime.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.Runtime</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.Setting.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.Setting</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.SQLFrontEnd.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.SQLFrontEnd</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.plugins.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.plugins</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.PLUGIN_API.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.PLUGIN_API</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.Finite.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.Finite</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.parts.PartsStore.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.PartsStore</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.parts.PartsRows.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.PartsRows</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.parts.Backend.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.Backend</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.parts.PartsState.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.PartsState</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.parts.Part.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.Part</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.parts.Lazy.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.Lazy</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.WEIGHT.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.WEIGHT</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.MERGE_A.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.MERGE_A</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.MERGE_B.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.MERGE_B</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.MIN_MOD_GUARD.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.MIN_MOD_GUARD</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.RANGE_GUARD.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.RANGE_GUARD</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.DECIMAL_MOD_38.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.DECIMAL_MOD_38</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <button type="button" class="sidebar-item-text sidebar-item-toggle sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-17" aria-controls="quarto-sidebar-section-17" aria-expanded="true">
+ <span class="menu-text" id="quarto-sidebar-section-17-label">Errors</span><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+      </div>
+      <ul id="quarto-sidebar-section-17" aria-labelledby="quarto-sidebar-section-17-label" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.SverifyError.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.SverifyError</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.VerificationError.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.VerificationError</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.CompositionError.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.CompositionError</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.UnverifiedRunError.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.UnverifiedRunError</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.PreconditionError.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.PreconditionError</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.PostconditionError.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.PostconditionError</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.ConditionError.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.ConditionError</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.SchemaError.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.SchemaError</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.AuditError.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.AuditError</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.RouteError.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.RouteError</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.NotIncrementalError.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.NotIncrementalError</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.ConcurrentWriteError.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.ConcurrentWriteError</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.UnsupportedError.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.UnsupportedError</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.SQLError.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.SQLError</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.ExportError.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.ExportError</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.MemoryLimitError.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.MemoryLimitError</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.NotShardable.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.NotShardable</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.CheckerVersionError.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.CheckerVersionError</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.EngineMissingError.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.EngineMissingError</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.EngineVersionError.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.EngineVersionError</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.EngineSettingsError.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.EngineSettingsError</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.PluginConflictError.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.PluginConflictError</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.SecretError.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.SecretError</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <button type="button" class="sidebar-item-text sidebar-item-toggle sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-18" aria-controls="quarto-sidebar-section-18" aria-expanded="true">
+ <span class="menu-text" id="quarto-sidebar-section-18-label">Warnings</span><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+      </div>
+      <ul id="quarto-sidebar-section-18" aria-labelledby="quarto-sidebar-section-18-label" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.SverifyWarning.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.SverifyWarning</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.UnverifiedRunWarning.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.UnverifiedRunWarning</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.UnprovedWarning.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.UnprovedWarning</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.InferredWarning.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.InferredWarning</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.EngineVersionWarning.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.EngineVersionWarning</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.EngineSettingsWarning.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.EngineSettingsWarning</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.ProfilePluginWarning.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.ProfilePluginWarning</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.SverifyDeprecationWarning.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.SverifyDeprecationWarning</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+    </ul>
+    </div>
+</nav>
+<div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" aria-labelledby="toc-title" class="toc-active">
+    <h2 id="toc-title">On this page</h2>
+   
+  <ul class="collapse">
+  <li><a href="#contracts" id="toc-contracts" class="nav-link active" data-scroll-target="#contracts">Contracts</a></li>
+  <li><a href="#report-methods" id="toc-report-methods" class="nav-link" data-scroll-target="#report-methods">Report Methods</a></li>
+  <li><a href="#what-a-report-holds" id="toc-what-a-report-holds" class="nav-link" data-scroll-target="#what-a-report-holds">What a report holds</a></li>
+  <li><a href="#transforms-nodes-and-refresh" id="toc-transforms-nodes-and-refresh" class="nav-link" data-scroll-target="#transforms-nodes-and-refresh">Transforms, nodes and refresh</a></li>
+  <li><a href="#node-methods" id="toc-node-methods" class="nav-link" data-scroll-target="#node-methods">Node Methods</a></li>
+  <li><a href="#sources-and-sinks" id="toc-sources-and-sinks" class="nav-link" data-scroll-target="#sources-and-sinks">Sources and sinks</a></li>
+  <li><a href="#credentials" id="toc-credentials" class="nav-link" data-scroll-target="#credentials">Credentials</a></li>
+  <li><a href="#your-own-sources-and-sinks" id="toc-your-own-sources-and-sinks" class="nav-link" data-scroll-target="#your-own-sources-and-sinks">Your own sources and sinks</a></li>
+  <li><a href="#engines-and-sql" id="toc-engines-and-sql" class="nav-link" data-scroll-target="#engines-and-sql">Engines and SQL</a></li>
+  <li><a href="#asof-joins" id="toc-asof-joins" class="nav-link" data-scroll-target="#asof-joins">ASOF joins</a></li>
+  <li><a href="#plans" id="toc-plans" class="nav-link" data-scroll-target="#plans">Plans</a></li>
+  <li><a href="#testing" id="toc-testing" class="nav-link" data-scroll-target="#testing">Testing</a></li>
+  <li><a href="#command-line" id="toc-command-line" class="nav-link" data-scroll-target="#command-line">Command line</a></li>
+  <li><a href="#standards" id="toc-standards" class="nav-link" data-scroll-target="#standards">Standards</a></li>
+  <li><a href="#lineage" id="toc-lineage" class="nav-link" data-scroll-target="#lineage">Lineage</a></li>
+  <li><a href="#plugin-api" id="toc-plugin-api" class="nav-link" data-scroll-target="#plugin-api">Plugin API</a></li>
+  <li><a href="#errors" id="toc-errors" class="nav-link" data-scroll-target="#errors">Errors</a></li>
+  <li><a href="#warnings" id="toc-warnings" class="nav-link" data-scroll-target="#warnings">Warnings</a></li>
+  </ul>
+</nav>
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content" tabindex="-1">
+
+<header id="title-block-header" class="quarto-title-block default">
+<div class="quarto-title">
+<h1 class="title">API Reference</h1>
+</div>
+
+
+
+<div class="quarto-title-meta">
+
+    
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<section id="contracts" class="level2 doc-group">
+<h2 class="doc-group">Contracts</h2>
+<div class="doc-description">
+<p>State what a transformation assumes and promises, and have it proved before any data runs.</p>
+</div>
+<dl>
+<dt><a href="../reference/transform.html#sverify.transform" class="doc-function doc-label doc-label-function">transform()</a></dt>
+<dd>
+<p>Decorate a function from Ibis tables to an Ibis table with a contract.</p>
+</dd>
+<dt><a href="../reference/verify.html#sverify.verify" class="doc-function doc-label doc-label-function">verify()</a></dt>
+<dd>
+<p>Try to prove <code>ensures</code> about <code>query</code> (an Ibis table expression or a</p>
+</dd>
+<dt><a href="../reference/ContractedTransform.html#sverify.ContractedTransform" class="doc-class doc-label doc-label-class">ContractedTransform</a></dt>
+<dd>
+<p>A transformation with a contract; see <code>transform</code>.</p>
+</dd>
+<dt><a href="../reference/Report.html#sverify.Report" class="doc-class doc-label doc-label-dataclass">Report</a></dt>
+<dd>
+<p>What the checker proved about a transformation, returned by <code>verify</code> and kept</p>
+</dd>
+<dt><a href="../reference/Verdict.html#sverify.Verdict" class="doc-class doc-label doc-label-enum">Verdict</a></dt>
+<dd>
+<p>What the checker proved about a transformation: <code>Report.verdict</code>.</p>
+</dd>
+<dt><a href="../reference/unique.html#sverify.unique" class="doc-function doc-label doc-label-function">unique()</a></dt>
+<dd>
+<p>A key: at most one row per combination of <code>cols</code>.</p>
+</dd>
+<dt><a href="../reference/key.html#sverify.key" class="doc-function doc-label doc-label-function">key()</a></dt>
+<dd>
+<p>A primary key: at most one row per combination of <code>cols</code>, and no NULL</p>
+</dd>
+<dt><a href="../reference/references.html#sverify.references" class="doc-function doc-label doc-label-function">references()</a></dt>
+<dd>
+<p>A foreign key: every row whose <code>cols</code> are all non-NULL has a row of the</p>
+</dd>
+<dt><a href="../reference/max_rows.html#sverify.max_rows" class="doc-function doc-label doc-label-function">max_rows()</a></dt>
+<dd>
+<p>A cap on an input’s row count: at most <code>n</code> rows.</p>
+</dd>
+<dt><a href="../reference/rows_per.html#sverify.rows_per" class="doc-function doc-label doc-label-function">rows_per()</a></dt>
+<dd>
+<p>A bound on the rows per key: at most <code>at_most</code> rows agree on <code>cols</code>,</p>
+</dd>
+<dt><a href="../reference/non_overlapping.html#sverify.non_overlapping" class="doc-function doc-label doc-label-function">non_overlapping()</a></dt>
+<dd>
+<p>The validity ranges <code>[lo, hi)</code> of a table do not overlap per combination</p>
+</dd>
+<dt><a href="../reference/arrives_within.html#sverify.arrives_within" class="doc-function doc-label doc-label-function">arrives_within()</a></dt>
+<dd>
+<p>A bound on lateness: every row a batch inserts or deletes has <code>col</code> at</p>
+</dd>
+<dt><a href="../reference/approx.html#sverify.approx" class="doc-function doc-label doc-label-function">approx()</a></dt>
+<dd>
+<p>A postcondition that holds up to rounding: every comparison of a column</p>
+</dd>
+<dt><a href="../reference/threshold.html#sverify.threshold" class="doc-function doc-label doc-label-function">threshold()</a></dt>
+<dd>
+<p>A check that lets some rows fail (Great Expectations’ <code>mostly</code>, Soda’s</p>
+</dd>
+<dt><a href="../reference/DATASET_KINDS.html#sverify.DATASET_KINDS" class="doc-attribute doc-label doc-label-constant">DATASET_KINDS</a></dt>
+<dd>
+<p>The kinds of dataset-level check sverify refuses, by reason code. Every</p>
+</dd>
+<dt><a href="../reference/label.html#sverify.label" class="doc-function doc-label doc-label-function">label()</a></dt>
+<dd>
+<p>The text <code>cond</code> is reported under, also its key in</p>
+</dd>
+<dt><a href="../reference/within.html#sverify.within" class="doc-function doc-label doc-label-function">within()</a></dt>
+<dd>
+<p>A tolerance for <code>equivalent(floats=...)</code>: two doubles are equal when</p>
+</dd>
+<dt><a href="../reference/equivalent.html#sverify.equivalent" class="doc-function doc-label doc-label-function">equivalent()</a></dt>
+<dd>
+<p>A postcondition naming what the result’s consumer observes.</p>
+</dd>
+<dt><a href="../reference/types.Unique.html#sverify.types.Unique" class="doc-class doc-label doc-label-dataclass">types.Unique</a></dt>
+<dd>
+<p>No two rows agree on these columns (see <code>unique</code>).</p>
+</dd>
+<dt><a href="../reference/types.Key.html#sverify.types.Key" class="doc-class doc-label doc-label-dataclass">types.Key</a></dt>
+<dd>
+<p>A key whose columns are never NULL (see <code>key</code>): <code>unique(*cols)</code> and</p>
+</dd>
+<dt><a href="../reference/types.References.html#sverify.types.References" class="doc-class doc-label doc-label-dataclass">types.References</a></dt>
+<dd>
+<p>A foreign key: every row whose <code>cols</code> are all non-NULL has a row of</p>
+</dd>
+<dt><a href="../reference/types.MaxRows.html#sverify.types.MaxRows" class="doc-class doc-label doc-label-dataclass">types.MaxRows</a></dt>
+<dd>
+<p>At most <code>n</code> rows (see <code>max_rows</code>).</p>
+</dd>
+<dt><a href="../reference/types.RowsPer.html#sverify.types.RowsPer" class="doc-class doc-label doc-label-dataclass">types.RowsPer</a></dt>
+<dd>
+<p>At most <code>n</code> rows per combination of <code>cols</code> (see <code>rows_per</code>).</p>
+</dd>
+<dt><a href="../reference/types.NonOverlapping.html#sverify.types.NonOverlapping" class="doc-class doc-label doc-label-dataclass">types.NonOverlapping</a></dt>
+<dd>
+<p>The ranges <code>[lo, hi)</code> do not overlap per combination of <code>by</code> (see</p>
+</dd>
+<dt><a href="../reference/types.ArrivesWithin.html#sverify.types.ArrivesWithin" class="doc-class doc-label doc-label-dataclass">types.ArrivesWithin</a></dt>
+<dd>
+<p>Rows arrive at most <code>lateness</code> late on <code>col</code> (see <code>arrives_within</code>).</p>
+</dd>
+<dt><a href="../reference/types.Approx.html#sverify.types.Approx" class="doc-class doc-label doc-label-dataclass">types.Approx</a></dt>
+<dd>
+<p>A condition relaxed by a tolerance (see <code>approx</code>).</p>
+</dd>
+<dt><a href="../reference/types.Threshold.html#sverify.types.Threshold" class="doc-class doc-label doc-label-dataclass">types.Threshold</a></dt>
+<dd>
+<p>A check that lets some rows fail, stated by its strict condition (see</p>
+</dd>
+<dt><a href="../reference/types.DatasetKind.html#sverify.types.DatasetKind" class="doc-class doc-label doc-label-dataclass">types.DatasetKind</a></dt>
+<dd>
+<p>A kind of check on a dataset as a whole, which sverify does not prove:</p>
+</dd>
+<dt><a href="../reference/types.PlannedCondition.html#sverify.types.PlannedCondition" class="doc-class doc-label doc-label-dataclass">types.PlannedCondition</a></dt>
+<dd>
+<p>A row condition read from a Substrait export (<code>Report.from_substrait</code>):</p>
+</dd>
+</dl>
+</section>
+<section id="report-methods" class="level2 doc-group">
+<h2 class="doc-group">Report Methods</h2>
+<div class="doc-description">
+<p>Methods for the Report class</p>
+</div>
+<dl>
+<dt><a href="../reference/Report.to_json.html#sverify.Report.to_json" class="doc-function doc-label doc-label-method">Report.to_json()</a></dt>
+<dd>
+<p>The report as a versioned JSON document, for CI jobs and tools,</p>
+</dd>
+<dt><a href="../reference/Report.from_json.html#sverify.Report.from_json" class="doc-function doc-label doc-label-method">Report.from_json()</a></dt>
+<dd>
+<p>A report from what <code>to_json</code> wrote, by this version of sverify or</p>
+</dd>
+<dt><a href="../reference/Report.from_substrait.html#sverify.Report.from_substrait" class="doc-function doc-label doc-label-method">Report.from_substrait()</a></dt>
+<dd>
+<p>Read a plan <code>to_substrait</code> exported, and prove its contract again</p>
+</dd>
+<dt><a href="../reference/Report.to_substrait.html#sverify.Report.to_substrait" class="doc-function doc-label doc-label-method">Report.to_substrait()</a></dt>
+<dd>
+<p>The verified plan for any conforming Substrait consumer, with its</p>
+</dd>
+<dt><a href="../reference/Report.substrait_contract.html#sverify.Report.substrait_contract" class="doc-function doc-label doc-label-method">Report.substrait_contract()</a></dt>
+<dd>
+<p>The contract <code>to_substrait</code> embeds, as JSON, for a sidecar file.</p>
+</dd>
+<dt><a href="../reference/Report.to_sql.html#sverify.Report.to_sql" class="doc-function doc-label doc-label-method">Report.to_sql()</a></dt>
+<dd>
+<p>The verified plan as SQL whose meaning is the proof’s, in</p>
+</dd>
+<dt><a href="../reference/Report.rewrites.html#sverify.Report.rewrites" class="doc-attribute doc-label doc-label-property">Report.rewrites</a></dt>
+<dd>
+<p>What the checker rewrote in the plan with the facts of <code>requires</code>, and</p>
+</dd>
+<dt><a href="../reference/Report.check_inputs.html#sverify.Report.check_inputs" class="doc-function doc-label doc-label-method">Report.check_inputs()</a></dt>
+<dd>
+<p>Check the tables of <code>con</code> against the schema the plan was verified</p>
+</dd>
+<dt><a href="../reference/Report.run.html#sverify.Report.run" class="doc-function doc-label doc-label-method">Report.run()</a></dt>
+<dd>
+<p>Run the plan this report checked (<code>plan</code>) over the tables of</p>
+</dd>
+<dt><a href="../reference/Report.verdict.html#sverify.Report.verdict" class="doc-attribute doc-label doc-label-property">Report.verdict</a></dt>
+<dd>
+<p>What the checker proved: <code>PROVED</code> (every postcondition holds and no</p>
+</dd>
+<dt><a href="../reference/Report.floats_unmet.html#sverify.Report.floats_unmet" class="doc-attribute doc-label doc-label-property">Report.floats_unmet</a></dt>
+<dd>
+<p>Why no engine’s doubles meet the observation’s <code>floats</code> (exact</p>
+</dd>
+<dt><a href="../reference/Report.needs.html#sverify.Report.needs" class="doc-attribute doc-label doc-label-property">Report.needs</a></dt>
+<dd>
+<p>The preconditions the proof needs that <code>requires</code> does not state,</p>
+</dd>
+<dt><a href="../reference/Report.suggested_requires.html#sverify.Report.suggested_requires" class="doc-attribute doc-label doc-label-property">Report.suggested_requires</a></dt>
+<dd>
+<p>The <code>requires=</code> mapping that states every precondition the proof</p>
+</dd>
+<dt><a href="../reference/Report.errors.html#sverify.Report.errors" class="doc-attribute doc-label doc-label-property">Report.errors</a></dt>
+<dd>
+<p>The <code>issues</code> an engine fails on at run time (<code>Issue.error</code> is true).</p>
+</dd>
+<dt><a href="../reference/Report.unproved.html#sverify.Report.unproved" class="doc-attribute doc-label doc-label-property">Report.unproved</a></dt>
+<dd>
+<p>The postconditions in <code>ensures</code> that were not proved.</p>
+</dd>
+<dt><a href="../reference/Report.notes.html#sverify.Report.notes" class="doc-attribute doc-label doc-label-property">Report.notes</a></dt>
+<dd>
+<p>What the report notes about the result as a whole, as <code>str(report)</code></p>
+</dd>
+<dt><a href="../reference/Report.route.html#sverify.Report.route" class="doc-function doc-label doc-label-method">Report.route()</a></dt>
+<dd>
+<p>The route by which <code>run</code> would take the plan to <code>engine</code>, and the</p>
+</dd>
+<dt><a href="../reference/Report.__str__.html#sverify.Report.__str__" class="doc-function doc-label doc-label-method">Report.__str__()</a></dt>
+<dd>
+
+</dd>
+<dt><a href="../reference/Report.details.html#sverify.Report.details" class="doc-function doc-label doc-label-method">Report.details()</a></dt>
+<dd>
+<p>The full text of the report: the preconditions and <code>needs</code>, each</p>
+</dd>
+</dl>
+</section>
+<section id="what-a-report-holds" class="level2 doc-group">
+<h2 class="doc-group">What a report holds</h2>
+<div class="doc-description">
+<p>The types a <code>Report</code> holds: its issues and the preconditions that would settle them, each postcondition and how it was established, the observation, and the routes to each engine (<code>sverify.types</code>).</p>
+</div>
+<dl>
+<dt><a href="../reference/types.Issue.html#sverify.types.Issue" class="doc-class doc-label doc-label-dataclass">types.Issue</a></dt>
+<dd>
+<p>Something that may go wrong when the transformation runs</p>
+</dd>
+<dt><a href="../reference/types.Needed.html#sverify.types.Needed" class="doc-class doc-label doc-label-dataclass">types.Needed</a></dt>
+<dd>
+<p>A precondition a proof needs that <code>requires</code> does not state: a bound</p>
+</dd>
+<dt><a href="../reference/types.Postcondition.html#sverify.types.Postcondition" class="doc-class doc-label doc-label-dataclass">types.Postcondition</a></dt>
+<dd>
+<p>One postcondition in a <code>Report</code>, and what became of its proof.</p>
+</dd>
+<dt><a href="../reference/types.Discharged.html#sverify.types.Discharged" class="doc-class doc-label doc-label-dataclass">types.Discharged</a></dt>
+<dd>
+<p>How a precondition on a table was established: proved from its</p>
+</dd>
+<dt><a href="../reference/types.Counterexample.html#sverify.types.Counterexample" class="doc-class doc-label doc-label-dataclass">types.Counterexample</a></dt>
+<dd>
+<p>Input tables that meet the preconditions, and the transformation’s</p>
+</dd>
+<dt><a href="../reference/types.ColumnFacts.html#sverify.types.ColumnFacts" class="doc-class doc-label doc-label-dataclass">types.ColumnFacts</a></dt>
+<dd>
+<p>What the checker proved about one output column (<code>Report.facts</code>), as</p>
+</dd>
+<dt><a href="../reference/types.Lenses.html#sverify.types.Lenses" class="doc-class doc-label doc-label-dataclass">types.Lenses</a></dt>
+<dd>
+<p>What a consumer of a result observes (<code>equivalent</code>), as a product of</p>
+</dd>
+<dt><a href="../reference/types.Within.html#sverify.types.Within" class="doc-class doc-label doc-label-dataclass">types.Within</a></dt>
+<dd>
+<p>A tolerance on doubles (<code>within</code>): two values are equal when they</p>
+</dd>
+<dt><a href="../reference/types.Route.html#sverify.types.Route" class="doc-class doc-label doc-label-dataclass">types.Route</a></dt>
+<dd>
+<p>How a plan reaches an engine (<code>choose</code>), or why it does not.</p>
+</dd>
+<dt><a href="../reference/types.Meaning.html#sverify.types.Meaning" class="doc-class doc-label doc-label-dataclass">types.Meaning</a></dt>
+<dd>
+<p>The verdict on the plan’s meaning under an engine’s own profile</p>
+</dd>
+<dt><a href="../reference/types.Rewrites.html#sverify.types.Rewrites" class="doc-class doc-label doc-label-dataclass">types.Rewrites</a></dt>
+<dd>
+<p>What the checker rewrote in the plan, and whether a run took the rewrite:</p>
+</dd>
+<dt><a href="../reference/types.DialectDifference.html#sverify.types.DialectDifference" class="doc-class doc-label doc-label-dataclass">types.DialectDifference</a></dt>
+<dd>
+<p>A construct of the SQL text whose reference reading differs from DuckDB’s.</p>
+</dd>
+</dl>
+</section>
+<section id="transforms-nodes-and-refresh" class="level2 doc-group">
+<h2 class="doc-group">Transforms, nodes and refresh</h2>
+<div class="doc-description">
+<p>A source piped into a contracted transform, <code>orders.pipe(paid)</code>, builds a node. Nodes compose left to right with <code>.pipe</code>, are stored with <code>.write(sink)</code>, and are kept up to date by <code>.refresh()</code>, with update plans proved equal to a full recompute.</p>
+</div>
+<dl>
+<dt><a href="../reference/Node.html#sverify.Node" class="doc-class doc-label doc-label-class">Node</a></dt>
+<dd>
+<p>The result of a contracted transform over sources or other nodes.</p>
+</dd>
+<dt><a href="../reference/sql.Unsupported.html#sverify.sql.Unsupported" class="doc-class doc-label doc-label-class">sql.Unsupported</a></dt>
+<dd>
+<p>The plan is outside the Lean model, or the dialect cannot express it.</p>
+</dd>
+<dt><a href="../reference/sql.Dialect.html#sverify.sql.Dialect" class="doc-class doc-label doc-label-dataclass">sql.Dialect</a></dt>
+<dd>
+<p>SQL syntax and semantics of one engine.</p>
+</dd>
+<dt><a href="../reference/sql.parse_plan.html#sverify.sql.parse_plan" class="doc-function doc-label doc-label-function">sql.parse_plan()</a></dt>
+<dd>
+<p>Read a Substrait JSON plan (as a dict) into the model, as <code>parsePlan</code> does.</p>
+</dd>
+<dt><a href="../reference/sql.to_sql.html#sverify.sql.to_sql" class="doc-function doc-label doc-label-function">sql.to_sql()</a></dt>
+<dd>
+<p>SQL for a Substrait JSON plan, with the semantics <code>Rel.eval</code> gives it.</p>
+</dd>
+<dt><a href="../reference/sql.dialect_of.html#sverify.sql.dialect_of" class="doc-function doc-label doc-label-function">sql.dialect_of()</a></dt>
+<dd>
+<p>The <code>Dialect</code> named <code>dialect</code> (an installed engine’s, <code>DIALECTS</code>:</p>
+</dd>
+<dt><a href="../reference/sql.DIALECTS.html#sverify.sql.DIALECTS" class="doc-attribute doc-label doc-label-constant">sql.DIALECTS</a></dt>
+<dd>
+
+</dd>
+<dt><a href="../reference/sql.Kind.html#sverify.sql.Kind" class="doc-attribute doc-label doc-label-constant">sql.Kind</a></dt>
+<dd>
+
+</dd>
+<dt><a href="../reference/types.SQLStep.html#sverify.types.SQLStep" class="doc-class doc-label doc-label-class">types.SQLStep</a></dt>
+<dd>
+<p><code>sv.sql(query)</code>: SQL as a step of <code>Node.pipe</code>, a transform with no</p>
+</dd>
+<dt><a href="../reference/group.html#sverify.group" class="doc-function doc-label doc-label-function">group()</a></dt>
+<dd>
+<p>Several nodes to refresh together, against the same source versions:</p>
+</dd>
+<dt><a href="../reference/io.Changes.html#sverify.io.Changes" class="doc-class doc-label doc-label-dataclass">io.Changes</a></dt>
+<dd>
+<p>Rows to insert into and delete from one table (bag semantics: each</p>
+</dd>
+<dt><a href="../reference/types.Group.html#sverify.types.Group" class="doc-class doc-label doc-label-class">types.Group</a></dt>
+<dd>
+<p>Nodes refreshed together; see <code>group</code>.</p>
+</dd>
+<dt><a href="../reference/types.Refresh.html#sverify.types.Refresh" class="doc-class doc-label doc-label-dataclass">types.Refresh</a></dt>
+<dd>
+<p>What a refresh did, node by node, upstream first: returned by</p>
+</dd>
+<dt><a href="../reference/types.StageRefresh.html#sverify.types.StageRefresh" class="doc-class doc-label doc-label-dataclass">types.StageRefresh</a></dt>
+<dd>
+<p>What one refresh did to one node: how its state started (on the first</p>
+</dd>
+<dt><a href="../reference/types.BatchRefresh.html#sverify.types.BatchRefresh" class="doc-class doc-label doc-label-dataclass">types.BatchRefresh</a></dt>
+<dd>
+<p>What one refresh did to a node’s state: what it read from each</p>
+</dd>
+<dt><a href="../reference/types.SourceRefresh.html#sverify.types.SourceRefresh" class="doc-class doc-label doc-label-dataclass">types.SourceRefresh</a></dt>
+<dd>
+<p>What one refresh read from one source: the versions it went from</p>
+</dd>
+<dt><a href="../reference/types.QuarantineReport.html#sverify.types.QuarantineReport" class="doc-class doc-label doc-label-dataclass">types.QuarantineReport</a></dt>
+<dd>
+<p>What one refresh did to the rows of one source set aside (#184).</p>
+</dd>
+<dt><a href="../reference/types.RetentionReport.html#sverify.types.RetentionReport" class="doc-class doc-label doc-label-dataclass">types.RetentionReport</a></dt>
+<dd>
+<p>What retention did to one node in a refresh: <code>str()</code> gives one line.</p>
+</dd>
+<dt><a href="../reference/types.Status.html#sverify.types.Status" class="doc-class doc-label doc-label-dataclass">types.Status</a></dt>
+<dd>
+<p>Where each node of a group stands: returned by <code>Node.status</code> and</p>
+</dd>
+<dt><a href="../reference/types.NodeStatus.html#sverify.types.NodeStatus" class="doc-class doc-label doc-label-dataclass">types.NodeStatus</a></dt>
+<dd>
+<p>Where one node stands; see <code>Node.status</code>. <code>str()</code> gives one line,</p>
+</dd>
+</dl>
+</section>
+<section id="node-methods" class="level2 doc-group">
+<h2 class="doc-group">Node Methods</h2>
+<div class="doc-description">
+<p>Methods for the Node class</p>
+</div>
+<dl>
+<dt><a href="../reference/Node.__repr__.html#sverify.Node.__repr__" class="doc-function doc-label doc-label-method">Node.__repr__()</a></dt>
+<dd>
+
+</dd>
+<dt><a href="../reference/Node.schema.html#sverify.Node.schema" class="doc-attribute doc-label doc-label-property">Node.schema</a></dt>
+<dd>
+<p>The node’s columns and their types, known when the node is built.</p>
+</dd>
+<dt><a href="../reference/Node.internal_plan.html#sverify.Node.internal_plan" class="doc-attribute doc-label doc-label-property">Node.internal_plan</a></dt>
+<dd>
+<p>The Substrait plan (JSON) of the node’s stage, as Lean checked and</p>
+</dd>
+<dt><a href="../reference/Node.report.html#sverify.Node.report" class="doc-attribute doc-label doc-label-property">Node.report</a></dt>
+<dd>
+<p>The <code>Report</code> of the contract that made the node’s result: the</p>
+</dd>
+<dt><a href="../reference/Node.to_substrait.html#sverify.Node.to_substrait" class="doc-function doc-label doc-label-method">Node.to_substrait()</a></dt>
+<dd>
+<p>The node’s verified plan for any conforming Substrait consumer,</p>
+</dd>
+<dt><a href="../reference/Node.to_sql.html#sverify.Node.to_sql" class="doc-function doc-label doc-label-method">Node.to_sql()</a></dt>
+<dd>
+<p>The node’s stage as SQL, in <code>dialect</code>: what <code>refresh</code> runs for a</p>
+</dd>
+<dt><a href="../reference/Node.pipe.html#sverify.Node.pipe" class="doc-function doc-label doc-label-method">Node.pipe()</a></dt>
+<dd>
+<p>Apply <code>step</code> to this node, left to right: <code>orders.pipe(paid)</code> is</p>
+</dd>
+<dt><a href="../reference/Node.write.html#sverify.Node.write" class="doc-function doc-label doc-label-method">Node.write()</a></dt>
+<dd>
+<p>Store this node in <code>sink</code> (<code>sverify.io.DeltaSink</code>, <code>IcebergSink</code>),</p>
+</dd>
+<dt><a href="../reference/Node.refresh.html#sverify.Node.refresh" class="doc-function doc-label doc-label-method">Node.refresh()</a></dt>
+<dd>
+<p>Bring this node and every node it reads up to date, and write the</p>
+</dd>
+<dt><a href="../reference/Node.status.html#sverify.Node.status" class="doc-function doc-label doc-label-method">Node.status()</a></dt>
+<dd>
+<p>Where the node stands: the source versions of its state, where it</p>
+</dd>
+<dt><a href="../reference/Node.table.html#sverify.Node.table" class="doc-attribute doc-label doc-label-property">Node.table</a></dt>
+<dd>
+<p>The node’s state as an Ibis table, to query further.</p>
+</dd>
+<dt><a href="../reference/Node.versions.html#sverify.Node.versions" class="doc-attribute doc-label doc-label-property">Node.versions</a></dt>
+<dd>
+<p>The version of every source the node’s state reflects, by name,</p>
+</dd>
+<dt><a href="../reference/Node.to_arrow.html#sverify.Node.to_arrow" class="doc-function doc-label doc-label-method">Node.to_arrow()</a></dt>
+<dd>
+<p>The node’s state as an Arrow table.</p>
+</dd>
+<dt><a href="../reference/Node.quarantined.html#sverify.Node.quarantined" class="doc-function doc-label doc-label-method">Node.quarantined()</a></dt>
+<dd>
+<p>The rows of the node’s sources set aside by `on_violation=</p>
+</dd>
+<dt><a href="../reference/Node.to_polars.html#sverify.Node.to_polars" class="doc-function doc-label doc-label-method">Node.to_polars()</a></dt>
+<dd>
+<p>The node’s state as a Polars DataFrame (needs <code>polars</code>).</p>
+</dd>
+<dt><a href="../reference/Node.to_pandas.html#sverify.Node.to_pandas" class="doc-function doc-label doc-label-method">Node.to_pandas()</a></dt>
+<dd>
+<p>The node’s state as a pandas DataFrame (needs <code>pandas</code>).</p>
+</dd>
+<dt><a href="../reference/Node.credentials.html#sverify.Node.credentials" class="doc-function doc-label doc-label-method">Node.credentials()</a></dt>
+<dd>
+<p>The credentials a refresh of this node uses, by name, never a</p>
+</dd>
+</dl>
+</section>
+<section id="sources-and-sinks" class="level2 doc-group">
+<h2 class="doc-group">Sources and sinks</h2>
+<div class="doc-description">
+<p>Delta Lake and Iceberg tables as versioned sources, sources of preconditions, and sinks that carry the contract (<code>sverify.io</code>).</p>
+</div>
+<dl>
+<dt><a href="../reference/io.DeltaSource.html#sverify.io.DeltaSource" class="doc-class doc-label doc-label-class">io.DeltaSource</a></dt>
+<dd>
+<p>A Delta table read by version, as the input of transforms.</p>
+</dd>
+<dt><a href="../reference/io.DeltaSink.html#sverify.io.DeltaSink" class="doc-class doc-label doc-label-class">io.DeltaSink</a></dt>
+<dd>
+<p>Stores a node in a Delta table, exactly once per state:</p>
+</dd>
+<dt><a href="../reference/io.IcebergSource.html#sverify.io.IcebergSource" class="doc-class doc-label doc-label-class">io.IcebergSource</a></dt>
+<dd>
+<p>An Iceberg table of a catalog, read by snapshot sequence number, as</p>
+</dd>
+<dt><a href="../reference/io.IcebergSink.html#sverify.io.IcebergSink" class="doc-class doc-label doc-label-class">io.IcebergSink</a></dt>
+<dd>
+<p>Stores a node in an Iceberg table, exactly once per state:</p>
+</dd>
+<dt><a href="../reference/io.StaticSource.html#sverify.io.StaticSource" class="doc-class doc-label doc-label-class">io.StaticSource</a></dt>
+<dd>
+<p>An in-memory Arrow table as a source, such as a small lookup table or</p>
+</dd>
+<dt><a href="../reference/io.FlightSource.html#sverify.io.FlightSource" class="doc-class doc-label doc-label-class">io.FlightSource</a></dt>
+<dd>
+<p>A table of a numbered batch log on an Arrow Flight server, such as</p>
+</dd>
+<dt><a href="../reference/io.SinkWrite.html#sverify.io.SinkWrite" class="doc-class doc-label doc-label-dataclass">io.SinkWrite</a></dt>
+<dd>
+<p>What storing a node’s state did, in any sink.</p>
+</dd>
+<dt><a href="../reference/io.Contract.html#sverify.io.Contract" class="doc-class doc-label doc-label-dataclass">io.Contract</a></dt>
+<dd>
+<p>What a sink records with each commit: which plan produced the data,</p>
+</dd>
+<dt><a href="../reference/io.Storage.html#sverify.io.Storage" class="doc-class doc-label doc-label-class">io.Storage</a></dt>
+<dd>
+<p>Options for the object store tables live in (credentials, region,</p>
+</dd>
+</dl>
+</section>
+<section id="credentials" class="level2 doc-group">
+<h2 class="doc-group">Credentials</h2>
+<div class="doc-description">
+<p>Credentials by reference: a <code>Secret</code> names where a value lives and is read through the <code>Resolver</code> that <code>set_resolver</code> installs, and a node lists the credentials it uses per table (<code>CredentialUse</code>; <code>sverify.io</code>).</p>
+</div>
+<dl>
+<dt><a href="../reference/io.Secret.html#sverify.io.Secret" class="doc-class doc-label doc-label-class">io.Secret</a></dt>
+<dd>
+<p>A secret, by reference: where its value lives, never the value.</p>
+</dd>
+<dt><a href="../reference/io.Resolver.html#sverify.io.Resolver" class="doc-class doc-label doc-label-class">io.Resolver</a></dt>
+<dd>
+<p>Looks secrets up: which backend reads each scheme, what each bare</p>
+</dd>
+<dt><a href="../reference/io.set_resolver.html#sverify.io.set_resolver" class="doc-function doc-label doc-label-function">io.set_resolver()</a></dt>
+<dd>
+<p>Install the resolver every <code>Secret</code> reads through; None goes back to</p>
+</dd>
+<dt><a href="../reference/io.CredentialUse.html#sverify.io.CredentialUse" class="doc-class doc-label doc-label-dataclass">io.CredentialUse</a></dt>
+<dd>
+<p>One credential a node uses: its name, never a value.</p>
+</dd>
+</dl>
+</section>
+<section id="your-own-sources-and-sinks" class="level2 doc-group">
+<h2 class="doc-group">Your own sources and sinks</h2>
+<div class="doc-description">
+<p>Read from an API, a database or a folder of files with one <code>read</code> method, and write anywhere with one <code>write</code> method; sverify keeps the versions, the changes, the contract and the exactly-once writes. Table formats with metadata implement the full <code>VersionedSource</code> protocol.</p>
+</div>
+<dl>
+<dt><a href="../reference/io.Source.html#sverify.io.Source" class="doc-class doc-label doc-label-abc">io.Source</a></dt>
+<dd>
+<p>A table you read yourself: subclass it and implement <code>read</code>.</p>
+</dd>
+<dt><a href="../reference/io.Batch.html#sverify.io.Batch" class="doc-class doc-label doc-label-dataclass">io.Batch</a></dt>
+<dd>
+<p>What a <code>Source</code> read: new rows and the cursor to read from next time.</p>
+</dd>
+<dt><a href="../reference/io.from_query.html#sverify.io.from_query" class="doc-function doc-label doc-label-function">io.from_query()</a></dt>
+<dd>
+<p>A source that reads new rows by a high-water mark: <code>fn(since)</code></p>
+</dd>
+<dt><a href="../reference/io.from_frame.html#sverify.io.from_frame" class="doc-function doc-label doc-label-function">io.from_frame()</a></dt>
+<dd>
+<p>A source that reads the whole table on every refresh: <code>fn()</code> returns</p>
+</dd>
+<dt><a href="../reference/io.from_files.html#sverify.io.from_files" class="doc-function doc-label doc-label-function">io.from_files()</a></dt>
+<dd>
+<p>A source that reads the files dropped in a directory: each refresh</p>
+</dd>
+<dt><a href="../reference/io.Sink.html#sverify.io.Sink" class="doc-class doc-label doc-label-class">io.Sink</a></dt>
+<dd>
+<p>Where <code>node.write(sink)</code> stores a node: subclass it and implement</p>
+</dd>
+<dt><a href="../reference/io.SinkChange.html#sverify.io.SinkChange" class="doc-class doc-label doc-label-class">io.SinkChange</a></dt>
+<dd>
+<p>What a sink writes for one state of its node: the change since the</p>
+</dd>
+<dt><a href="../reference/io.sink_from.html#sverify.io.sink_from" class="doc-function doc-label doc-label-function">io.sink_from()</a></dt>
+<dd>
+<p>A sink that hands the node’s whole table to <code>fn</code> whenever it</p>
+</dd>
+<dt><a href="../reference/io.VersionedSource.html#sverify.io.VersionedSource" class="doc-class doc-label doc-label-protocol">io.VersionedSource</a></dt>
+<dd>
+<p>What a pipeline needs of a source: a table with integer versions that</p>
+</dd>
+<dt><a href="../reference/io.Snapshot.html#sverify.io.Snapshot" class="doc-class doc-label doc-label-dataclass">io.Snapshot</a></dt>
+<dd>
+<p>A table at one version, as a source hands it to a pipeline: what</p>
+</dd>
+<dt><a href="../reference/io.SourceBatch.html#sverify.io.SourceBatch" class="doc-class doc-label doc-label-dataclass">io.SourceBatch</a></dt>
+<dd>
+<p>What a versioned source has between a recorded version and its latest</p>
+</dd>
+<dt><a href="../reference/io.Fact.html#sverify.io.Fact" class="doc-class doc-label doc-label-dataclass">io.Fact</a></dt>
+<dd>
+<p>What table metadata says about every row of a table, as a SQL</p>
+</dd>
+<dt><a href="../reference/io.Stored.html#sverify.io.Stored" class="doc-class doc-label doc-label-dataclass">io.Stored</a></dt>
+<dd>
+<p>A node’s state as a sink stored it, which a restarted job’s first</p>
+</dd>
+</dl>
+</section>
+<section id="engines-and-sql" class="level2 doc-group">
+<h2 class="doc-group">Engines and SQL</h2>
+<div class="doc-description">
+<p>Run a checked plan on DuckDB, Polars or Spark, or write it as DuckDB, Snowflake or Spark SQL (<code>Node.to_sql</code>, <code>Report.to_sql</code>; <code>sverify.engines</code>). <code>Dialect</code>’s SQL-writing methods change as functions land, so they are left out; subclassing it is outside the 1.x promise. So are the members of <code>Native</code> and of the <code>Scan</code> and <code>EqualityDelete</code> it holds, while the native scans move into the engine packages.</p>
+</div>
+<dl>
+<dt><a href="../reference/connect.html#sverify.connect" class="doc-function doc-label doc-label-function">connect()</a></dt>
+<dd>
+<p>A new, empty connection whose plans run on <code>engine</code>.</p>
+</dd>
+<dt><a href="../reference/engines.run.html#sverify.engines.run" class="doc-function doc-label doc-label-function">engines.run()</a></dt>
+<dd>
+<p>Run a plan in Lean’s written form on <code>engine</code> (default: the</p>
+</dd>
+<dt><a href="../reference/engines.ENGINES.html#sverify.engines.ENGINES" class="doc-attribute doc-label doc-label-constant">engines.ENGINES</a></dt>
+<dd>
+<p>The engines a <code>Connection</code> runs plans on: every installed plugin whose</p>
+</dd>
+<dt><a href="../reference/engines.Connection.html#sverify.engines.Connection" class="doc-class doc-label doc-label-class">engines.Connection</a></dt>
+<dd>
+<p>Named Arrow tables, and the engine that runs plans over them.</p>
+</dd>
+<dt><a href="../reference/engines.Native.html#sverify.engines.Native" class="doc-class doc-label doc-label-class">engines.Native</a></dt>
+<dd>
+<p>A table DuckDB reads where it is, with its Arrow <code>schema</code>.</p>
+</dd>
+<dt><a href="../reference/engines.Scan.html#sverify.engines.Scan" class="doc-class doc-label doc-label-dataclass">engines.Scan</a></dt>
+<dd>
+<p>The rows of a table at one version, as files to read.</p>
+</dd>
+<dt><a href="../reference/engines.EqualityDelete.html#sverify.engines.EqualityDelete" class="doc-class doc-label doc-label-dataclass">engines.EqualityDelete</a></dt>
+<dd>
+<p>An Iceberg equality delete file: the rows of <code>applies_to</code> (data files,</p>
+</dd>
+<dt><a href="../reference/engines.Dialect.html#sverify.engines.Dialect" class="doc-class doc-label doc-label-dataclass">engines.Dialect</a></dt>
+<dd>
+<p>SQL syntax and semantics of one engine.</p>
+</dd>
+<dt><a href="../reference/engines.UnsupportedError.html#sverify.engines.UnsupportedError" class="doc-class doc-label doc-label-exception">engines.UnsupportedError</a></dt>
+<dd>
+<p>Sverify refuses the input: the SQL lift or the Ibis producer cannot</p>
+</dd>
+<dt><a href="../reference/engines.run_sharded.html#sverify.engines.run_sharded" class="doc-function doc-label doc-label-function">engines.run_sharded()</a></dt>
+<dd>
+<p>The plan’s result on all the data, computed shard by shard on Polars.</p>
+</dd>
+<dt><a href="../reference/engines.Sharded.html#sverify.engines.Sharded" class="doc-class doc-label doc-label-dataclass">engines.Sharded</a></dt>
+<dd>
+<p><code>run_sharded(..., tolerance=True)</code>: the result, and how far its split</p>
+</dd>
+</dl>
+</section>
+<section id="asof-joins" class="level2 doc-group">
+<h2 class="doc-group">ASOF joins</h2>
+<div class="doc-description">
+<p>Align two time series, each row with the latest earlier row of the other.</p>
+</div>
+<dl>
+<dt><a href="../reference/asof_join.html#sverify.asof_join" class="doc-function doc-label doc-label-function">asof_join()</a></dt>
+<dd>
+<p>Match each left row with the latest right row at or before it.</p>
+</dd>
+</dl>
+</section>
+<section id="plans" class="level2 doc-group">
+<h2 class="doc-group">Plans</h2>
+<div class="doc-description">
+<p>The low-level layer: Substrait plans, Lean’s written form of them, the SQL of a plan, and the update plans of incremental maintenance (<code>sverify.engines.plan</code>). They take sverify’s internal plan, so the module is outside the 1.x promise and may change in a minor release; <code>Node.to_sql</code>, <code>Report.to_sql</code> and <code>Report.to_substrait</code> are the stable way to a plan. An engine’s runtime reads the tables a plan names and takes the plan with its own shims (<code>engine_plan</code>).</p>
+</div>
+<dl>
+<dt><a href="../reference/engines.plan.to_sql.html#sverify.engines.plan.to_sql" class="doc-function doc-label doc-label-function">engines.plan.to_sql()</a></dt>
+<dd>
+<p>SQL for a plan in sverify’s internal form, with the semantics</p>
+</dd>
+<dt><a href="../reference/engines.plan.substrait_json.html#sverify.engines.plan.substrait_json" class="doc-function doc-label doc-label-function">engines.plan.substrait_json()</a></dt>
+<dd>
+<p>Compile DuckDB’s SQL to a Substrait plan with sverify’s lift</p>
+</dd>
+<dt><a href="../reference/engines.plan.written_plan.html#sverify.engines.plan.written_plan" class="doc-function doc-label doc-label-function">engines.plan.written_plan()</a></dt>
+<dd>
+<p>The plan as Lean parsed it, written back out from its <code>Rel</code></p>
+</dd>
+<dt><a href="../reference/engines.plan.asof_joins.html#sverify.engines.plan.asof_joins" class="doc-function doc-label doc-label-function">engines.plan.asof_joins()</a></dt>
+<dd>
+<p>The as-of joins of a plan that an engine runs as its own as-of join.</p>
+</dd>
+<dt><a href="../reference/engines.plan.delta_plans.html#sverify.engines.plan.delta_plans" class="doc-function doc-label doc-label-function">engines.plan.delta_plans()</a></dt>
+<dd>
+<p>Ask Lean for the weighted delta plan of a Substrait JSON plan; its</p>
+</dd>
+<dt><a href="../reference/engines.plan.read_tables.html#sverify.engines.plan.read_tables" class="doc-function doc-label doc-label-function">engines.plan.read_tables()</a></dt>
+<dd>
+<p>Named tables a Substrait plan reads, each once, in the plan’s order.</p>
+</dd>
+<dt><a href="../reference/engines.plan.rename_tables.html#sverify.engines.plan.rename_tables" class="doc-function doc-label doc-label-function">engines.plan.rename_tables()</a></dt>
+<dd>
+<p>Rename the named tables a plan (parsed, <code>json.loads</code>) reads, in place:</p>
+</dd>
+<dt><a href="../reference/engines.plan.engine_plan.html#sverify.engines.plan.engine_plan" class="doc-function doc-label doc-label-function">engines.plan.engine_plan()</a></dt>
+<dd>
+<p>The plan <code>engine</code>’s runner runs: <code>plan_json</code> with the aggregate shims</p>
+</dd>
+<dt><a href="../reference/engines.plan.function_names.html#sverify.engines.plan.function_names" class="doc-function doc-label doc-label-function">engines.plan.function_names()</a></dt>
+<dd>
+<p>The plan’s function anchors and their full names; the first</p>
+</dd>
+<dt><a href="../reference/engines.plan.quantile_fraction.html#sverify.engines.plan.quantile_fraction" class="doc-function doc-label doc-label-function">engines.plan.quantile_fraction()</a></dt>
+<dd>
+<p>A quantile’s fraction <code>q</code>, a decimal read exactly, as `(numerator,</p>
+</dd>
+<dt><a href="../reference/engines.plan.sum_digits.html#sverify.engines.plan.sum_digits" class="doc-function doc-label doc-label-function">engines.plan.sum_digits()</a></dt>
+<dd>
+<p>The type of a decimal <code>SUM</code>: ten more digits (<code>Measure.kind</code>).</p>
+</dd>
+<dt><a href="../reference/engines.plan.avg_digits.html#sverify.engines.plan.avg_digits" class="doc-function doc-label doc-label-function">engines.plan.avg_digits()</a></dt>
+<dd>
+<p>The type of a decimal <code>AVG</code>: four more digits and decimal places</p>
+</dd>
+<dt><a href="../reference/engines.plan.mod_digits.html#sverify.engines.plan.mod_digits" class="doc-function doc-label doc-label-function">engines.plan.mod_digits()</a></dt>
+<dd>
+<p>The type of <code>a % b</code> (D62): the larger scale and the fewer integer digits, as the</p>
+</dd>
+</dl>
+</section>
+<section id="testing" class="level2 doc-group">
+<h2 class="doc-group">Testing</h2>
+<div class="doc-description">
+<p>Test transforms and their contracts with pytest (<code>sverify.testing</code>). Installing sverify registers a pytest plugin with the fixtures <code>sv_source</code> (in-memory sources) and <code>sv_engine</code> (a test per installed engine).</p>
+</div>
+<dl>
+<dt><a href="../reference/testing.assert_contract.html#sverify.testing.assert_contract" class="doc-function doc-label doc-label-function">testing.assert_contract()</a></dt>
+<dd>
+<p>Assert that a node’s contract is proved, and that it holds on <code>data</code>.</p>
+</dd>
+<dt><a href="../reference/testing.assert_engines_agree.html#sverify.testing.assert_engines_agree" class="doc-function doc-label doc-label-function">testing.assert_engines_agree()</a></dt>
+<dd>
+<p>Assert that every engine gives the same rows for a node on <code>data</code>.</p>
+</dd>
+<dt><a href="../reference/testing.cases.html#sverify.testing.cases" class="doc-function doc-label doc-label-function">testing.cases()</a></dt>
+<dd>
+<p>A Hypothesis strategy of input tables that meet a node’s preconditions.</p>
+</dd>
+<dt><a href="../reference/testing.source.html#sverify.testing.source" class="doc-function doc-label doc-label-function">testing.source()</a></dt>
+<dd>
+<p>An in-memory source (<code>sverify.io.StaticSource</code>) holding <code>rows</code>.</p>
+</dd>
+<dt><a href="../reference/testing.installed_engines.html#sverify.testing.installed_engines" class="doc-function doc-label doc-label-function">testing.installed_engines()</a></dt>
+<dd>
+<p>The engines of <code>sverify.engines.ENGINES</code> that can run here: the</p>
+</dd>
+<dt><a href="../reference/testing.FlightLog.html#sverify.testing.FlightLog" class="doc-class doc-label doc-label-class">testing.FlightLog</a></dt>
+<dd>
+<p>A Flight server that keeps tables as numbered batch logs in memory,</p>
+</dd>
+<dt><a href="../reference/testing.LeanRaised.html#sverify.testing.LeanRaised" class="doc-class doc-label doc-label-exception">testing.LeanRaised</a></dt>
+<dd>
+<p>The reference raises on a row of the plan (<code>Expr.evalP</code>), where <code>Rel.eval</code></p>
+</dd>
+</dl>
+</section>
+<section id="command-line" class="level2 doc-group">
+<h2 class="doc-group">Command line</h2>
+<div class="doc-description">
+<p>The <code>sverify</code> command (<code>sverify.cli</code>): <code>check</code> (with <code>--diff</code> and <code>--fix</code>) and <code>refresh</code> a pipeline’s file, <code>explain</code> a finding’s code, and <code>contract export</code>, from a shell, a CI job or an agent.</p>
+</div>
+<dl>
+<dt><a href="../reference/cli.main.html#sverify.cli.main" class="doc-function doc-label doc-label-function">cli.main()</a></dt>
+<dd>
+<p>Run the <code>sverify</code> command with <code>argv</code> (default: <code>sys.argv[1:]</code>) and</p>
+</dd>
+<dt><a href="../reference/cli.discover.html#sverify.cli.discover" class="doc-function doc-label doc-label-function">cli.discover()</a></dt>
+<dd>
+<p>Import the Python file at <code>path</code> without running its pipelines, and</p>
+</dd>
+<dt><a href="../reference/cli.summary.html#sverify.cli.summary" class="doc-function doc-label doc-label-function">cli.summary()</a></dt>
+<dd>
+<p>The plain-language contract of a report, as <code>check</code> prints it: its</p>
+</dd>
+<dt><a href="../reference/cli.Discovery.html#sverify.cli.Discovery" class="doc-class doc-label doc-label-dataclass">cli.Discovery</a></dt>
+<dd>
+<p>What <code>discover</code> found in a file.</p>
+</dd>
+<dt><a href="../reference/cli.Checked.html#sverify.cli.Checked" class="doc-class doc-label doc-label-dataclass">cli.Checked</a></dt>
+<dd>
+<p>One application of a contracted transform in the file, and its proof.</p>
+</dd>
+<dt><a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode" class="doc-class doc-label doc-label-enum">cli.ExitCode</a></dt>
+<dd>
+<p>The exit code of <code>sverify check</code>, <code>refresh</code> and <code>explain</code>, and the</p>
+</dd>
+<dt><a href="../reference/cli.budget.html#sverify.cli.budget" class="doc-function doc-label doc-label-function">cli.budget()</a></dt>
+<dd>
+<p>Bound the block as <code>sverify check</code> bounds a call: by a time budget.</p>
+</dd>
+<dt><a href="../reference/cli.github.html#sverify.cli.github" class="doc-function doc-label doc-label-function">cli.github()</a></dt>
+<dd>
+<p>One workflow command per finding: <code>::error file=…,line=…,title=…::…</code>,</p>
+</dd>
+<dt><a href="../reference/cli.sarif.html#sverify.cli.sarif" class="doc-function doc-label doc-label-function">cli.sarif()</a></dt>
+<dd>
+<p>A SARIF 2.1.0 log with one run: sverify’s rules (its codes, with</p>
+</dd>
+<dt><a href="../reference/cli.junit.html#sverify.cli.junit" class="doc-function doc-label doc-label-function">cli.junit()</a></dt>
+<dd>
+<p>JUnit XML: a suite per key, a case per entry.</p>
+</dd>
+</dl>
+</section>
+<section id="standards" class="level2 doc-group">
+<h2 class="doc-group">Standards</h2>
+<div class="doc-description">
+<p>Contracts in the Open Data Contract Standard (<code>sverify.odcs</code>): a node’s contract written as ODCS, and ODCS contracts read as conditions.</p>
+</div>
+<dl>
+<dt><a href="../reference/odcs.export.html#sverify.odcs.export" class="doc-function doc-label doc-label-function">odcs.export()</a></dt>
+<dd>
+<p>The contract of <code>node</code> as an ODCS document (<code>ODCS_VERSION</code>).</p>
+</dd>
+<dt><a href="../reference/odcs.write.html#sverify.odcs.write" class="doc-function doc-label doc-label-function">odcs.write()</a></dt>
+<dd>
+<p>Write <code>export(node, **kwargs)</code> to <code>path</code>: JSON for a <code>.json</code> file,</p>
+</dd>
+<dt><a href="../reference/odcs.read.html#sverify.odcs.read" class="doc-function doc-label doc-label-function">odcs.read()</a></dt>
+<dd>
+<p>Read an ODCS contract as conditions.</p>
+</dd>
+<dt><a href="../reference/odcs.ODCSContract.html#sverify.odcs.ODCSContract" class="doc-class doc-label doc-label-dataclass">odcs.ODCSContract</a></dt>
+<dd>
+<p>An ODCS contract as <code>read</code> gives it.</p>
+</dd>
+<dt><a href="../reference/odcs.Unread.html#sverify.odcs.Unread" class="doc-class doc-label doc-label-dataclass">odcs.Unread</a></dt>
+<dd>
+<p>A rule of an ODCS contract that <code>read</code> could not read as a condition.</p>
+</dd>
+<dt><a href="../reference/odcs.UnreadRuleWarning.html#sverify.odcs.UnreadRuleWarning" class="doc-class doc-label doc-label-class">odcs.UnreadRuleWarning</a></dt>
+<dd>
+<p><code>read</code> met rules it cannot read as conditions; <code>ODCSContract.unread</code></p>
+</dd>
+</dl>
+</section>
+<section id="lineage" class="level2 doc-group">
+<h2 class="doc-group">Lineage</h2>
+<div class="doc-description">
+<p>OpenLineage run events from <code>refresh</code>, and upstream events read back (<code>sverify.openlineage</code>).</p>
+</div>
+<dl>
+<dt><a href="../reference/openlineage.Lineage.html#sverify.openlineage.Lineage" class="doc-class doc-label doc-label-class">openlineage.Lineage</a></dt>
+<dd>
+<p>Where a refresh sends its OpenLineage events: `node.refresh(lineage=</p>
+</dd>
+<dt><a href="../reference/openlineage.read.html#sverify.openlineage.read" class="doc-function doc-label doc-label-function">openlineage.read()</a></dt>
+<dd>
+<p>Read OpenLineage events: a JSON lines file (one event per line, as</p>
+</dd>
+<dt><a href="../reference/openlineage.marquez.html#sverify.openlineage.marquez" class="doc-function doc-label doc-label-function">openlineage.marquez()</a></dt>
+<dd>
+<p>A dataset as a Marquez server (or another server with Marquez’s</p>
+</dd>
+<dt><a href="../reference/openlineage.Events.html#sverify.openlineage.Events" class="doc-class doc-label doc-label-class">openlineage.Events</a></dt>
+<dd>
+<p>OpenLineage events, as <code>read</code> gives them.</p>
+</dd>
+<dt><a href="../reference/openlineage.Upstream.html#sverify.openlineage.Upstream" class="doc-class doc-label doc-label-dataclass">openlineage.Upstream</a></dt>
+<dd>
+<p>A dataset as upstream jobs’ events describe it (<code>Events.dataset</code>).</p>
+</dd>
+<dt><a href="../reference/openlineage.Assertion.html#sverify.openlineage.Assertion" class="doc-class doc-label doc-label-dataclass">openlineage.Assertion</a></dt>
+<dd>
+<p>A check another job ran on a dataset: checked evidence, never proof.</p>
+</dd>
+<dt><a href="../reference/openlineage.Query.html#sverify.openlineage.Query" class="doc-class doc-label doc-label-dataclass">openlineage.Query</a></dt>
+<dd>
+<p>A SQL query a job ran, with the datasets it read (<code>Events.queries</code>).</p>
+</dd>
+<dt><a href="../reference/openlineage.LineageWarning.html#sverify.openlineage.LineageWarning" class="doc-class doc-label doc-label-class">openlineage.LineageWarning</a></dt>
+<dd>
+<p>An event could not be sent (the server is down, the file is not</p>
+</dd>
+</dl>
+</section>
+<section id="plugin-api" class="level2 doc-group">
+<h2 class="doc-group">Plugin API</h2>
+<div class="doc-description">
+<p>Engines from outside (<code>sverify.profiles</code>): a package registers a <code>ProfilePlugin</code> under the entry-point group <code>sverify.profiles</code>, and sverify finds its profile, runtime and dialect there. Outside the 1.x promise; a plugin checks <code>PLUGIN_API</code>.</p>
+</div>
+<dl>
+<dt><a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin" class="doc-class doc-label doc-label-dataclass">profiles.ProfilePlugin</a></dt>
+<dd>
+<p>An engine, as sverify needs it: the parts it brings, each optional</p>
+</dd>
+<dt><a href="../reference/profiles.Profile.html#sverify.profiles.Profile" class="doc-class doc-label doc-label-dataclass">profiles.Profile</a></dt>
+<dd>
+<p>How the checker’s profile of an engine is reached (Lean’s</p>
+</dd>
+<dt><a href="../reference/profiles.Runtime.html#sverify.profiles.Runtime" class="doc-class doc-label doc-label-abc">profiles.Runtime</a></dt>
+<dd>
+<p>Runs plans on an engine and keeps an incremental pipeline’s state there</p>
+</dd>
+<dt><a href="../reference/profiles.Setting.html#sverify.profiles.Setting" class="doc-class doc-label doc-label-dataclass">profiles.Setting</a></dt>
+<dd>
+<p>A setting a profile assumes. <code>affects</code> and <code>options</code> are keyword-only,</p>
+</dd>
+<dt><a href="../reference/profiles.SQLFrontEnd.html#sverify.profiles.SQLFrontEnd" class="doc-class doc-label doc-label-dataclass">profiles.SQLFrontEnd</a></dt>
+<dd>
+<p>The SQL an engine’s package reads (#1362): the dialect’s SQLGlot name and</p>
+</dd>
+<dt><a href="../reference/profiles.plugins.html#sverify.profiles.plugins" class="doc-function doc-label doc-label-function">profiles.plugins()</a></dt>
+<dd>
+<p>The installed engines, by name, sverify’s own among them. An entry</p>
+</dd>
+<dt><a href="../reference/profiles.PLUGIN_API.html#sverify.profiles.PLUGIN_API" class="doc-attribute doc-label doc-label-constant">profiles.PLUGIN_API</a></dt>
+<dd>
+
+</dd>
+<dt><a href="../reference/profiles.Finite.html#sverify.profiles.Finite" class="doc-attribute doc-label doc-label-constant">profiles.Finite</a></dt>
+<dd>
+<p>Which overflows to ±∞ a run checks: all, none, or only an aggregate’s.</p>
+</dd>
+<dt><a href="../reference/engines.parts.PartsStore.html#sverify.engines.parts.PartsStore" class="doc-class doc-label doc-label-class">engines.parts.PartsStore</a></dt>
+<dd>
+<p>A view’s state as parts of Parquet files that the engine writes</p>
+</dd>
+<dt><a href="../reference/engines.parts.PartsRows.html#sverify.engines.parts.PartsRows" class="doc-class doc-label doc-label-class">engines.parts.PartsRows</a></dt>
+<dd>
+<p><code>Runtime</code>’s operations that match whole rows or keys, where the</p>
+</dd>
+<dt><a href="../reference/engines.parts.Backend.html#sverify.engines.parts.Backend" class="doc-class doc-label doc-label-abc">engines.parts.Backend</a></dt>
+<dd>
+<p>What an engine supplies. A frame is the engine’s lazy table; the</p>
+</dd>
+<dt><a href="../reference/engines.parts.PartsState.html#sverify.engines.parts.PartsState" class="doc-class doc-label doc-label-class">engines.parts.PartsState</a></dt>
+<dd>
+<p>A weighted table held as parts of Parquet files.</p>
+</dd>
+<dt><a href="../reference/engines.parts.Part.html#sverify.engines.parts.Part" class="doc-class doc-label doc-label-class">engines.parts.Part</a></dt>
+<dd>
+<p>A directory of Parquet files, deleted with its last holder.</p>
+</dd>
+<dt><a href="../reference/engines.parts.Lazy.html#sverify.engines.parts.Lazy" class="doc-class doc-label doc-label-class">engines.parts.Lazy</a></dt>
+<dd>
+<p>A weighted table the engine has not computed yet (a run’s result,</p>
+</dd>
+<dt><a href="../reference/profiles.WEIGHT.html#sverify.profiles.WEIGHT" class="doc-attribute doc-label doc-label-constant">profiles.WEIGHT</a></dt>
+<dd>
+
+</dd>
+<dt><a href="../reference/profiles.MERGE_A.html#sverify.profiles.MERGE_A" class="doc-attribute doc-label doc-label-constant">profiles.MERGE_A</a></dt>
+<dd>
+
+</dd>
+<dt><a href="../reference/profiles.MERGE_B.html#sverify.profiles.MERGE_B" class="doc-attribute doc-label doc-label-constant">profiles.MERGE_B</a></dt>
+<dd>
+
+</dd>
+<dt><a href="../reference/profiles.MIN_MOD_GUARD.html#sverify.profiles.MIN_MOD_GUARD" class="doc-attribute doc-label doc-label-constant">profiles.MIN_MOD_GUARD</a></dt>
+<dd>
+
+</dd>
+<dt><a href="../reference/profiles.RANGE_GUARD.html#sverify.profiles.RANGE_GUARD" class="doc-attribute doc-label doc-label-constant">profiles.RANGE_GUARD</a></dt>
+<dd>
+
+</dd>
+<dt><a href="../reference/profiles.DECIMAL_MOD_38.html#sverify.profiles.DECIMAL_MOD_38" class="doc-attribute doc-label doc-label-constant">profiles.DECIMAL_MOD_38</a></dt>
+<dd>
+
+</dd>
+</dl>
+</section>
+<section id="errors" class="level2 doc-group">
+<h2 class="doc-group">Errors</h2>
+<div class="doc-description">
+<p>What sverify raises, and when (<code>sverify.errors</code>). Every exception is a <code>SverifyError</code> with a <code>code</code>; every warning a <code>SverifyWarning</code>.</p>
+</div>
+<dl>
+<dt><a href="../reference/errors.SverifyError.html#sverify.errors.SverifyError" class="doc-class doc-label doc-label-exception">errors.SverifyError</a></dt>
+<dd>
+<p>The base of every exception sverify raises on purpose: a refusal</p>
+</dd>
+<dt><a href="../reference/errors.VerificationError.html#sverify.errors.VerificationError" class="doc-class doc-label doc-label-class">errors.VerificationError</a></dt>
+<dd>
+<p>A postcondition, or the absence of runtime errors, could not be proved.</p>
+</dd>
+<dt><a href="../reference/errors.CompositionError.html#sverify.errors.CompositionError" class="doc-class doc-label doc-label-class">errors.CompositionError</a></dt>
+<dd>
+<p>A contracted transformation’s precondition on an input is not implied</p>
+</dd>
+<dt><a href="../reference/errors.UnverifiedRunError.html#sverify.errors.UnverifiedRunError" class="doc-class doc-label doc-label-class">errors.UnverifiedRunError</a></dt>
+<dd>
+<p>A run or refresh of a plan that is not proved, refused.</p>
+</dd>
+<dt><a href="../reference/errors.PreconditionError.html#sverify.errors.PreconditionError" class="doc-class doc-label doc-label-class">errors.PreconditionError</a></dt>
+<dd>
+<p>Input data violates a precondition.</p>
+</dd>
+<dt><a href="../reference/errors.PostconditionError.html#sverify.errors.PostconditionError" class="doc-class doc-label doc-label-class">errors.PostconditionError</a></dt>
+<dd>
+<p>Output data violates a postcondition (only raised by runtime checks).</p>
+</dd>
+<dt><a href="../reference/errors.ConditionError.html#sverify.errors.ConditionError" class="doc-class doc-label doc-label-class">errors.ConditionError</a></dt>
+<dd>
+<p>Conditions of <code>requires</code> or <code>ensures</code> that sverify cannot read: a</p>
+</dd>
+<dt><a href="../reference/errors.SchemaError.html#sverify.errors.SchemaError" class="doc-class doc-label doc-label-class">errors.SchemaError</a></dt>
+<dd>
+<p>A source’s new schema cannot be read in the old one, and a node</p>
+</dd>
+<dt><a href="../reference/errors.AuditError.html#sverify.errors.AuditError" class="doc-class doc-label doc-label-class">errors.AuditError</a></dt>
+<dd>
+<p>In audit mode, the change feed, a view or the table metadata disagrees</p>
+</dd>
+<dt><a href="../reference/errors.RouteError.html#sverify.errors.RouteError" class="doc-class doc-label doc-label-exception">errors.RouteError</a></dt>
+<dd>
+<p>No route takes the plan to the engine; <code>route</code> says why.</p>
+</dd>
+<dt><a href="../reference/errors.NotIncrementalError.html#sverify.errors.NotIncrementalError" class="doc-class doc-label doc-label-class">errors.NotIncrementalError</a></dt>
+<dd>
+<p>The plan is outside the fragment with verified delta rules.</p>
+</dd>
+<dt><a href="../reference/errors.ConcurrentWriteError.html#sverify.errors.ConcurrentWriteError" class="doc-class doc-label doc-label-exception">errors.ConcurrentWriteError</a></dt>
+<dd>
+<p>Another writer committed to a sink between the moment this refresh</p>
+</dd>
+<dt><a href="../reference/errors.UnsupportedError.html#sverify.errors.UnsupportedError" class="doc-class doc-label doc-label-exception">errors.UnsupportedError</a></dt>
+<dd>
+<p>Sverify refuses the input: the SQL lift or the Ibis producer cannot</p>
+</dd>
+<dt><a href="../reference/errors.SQLError.html#sverify.errors.SQLError" class="doc-class doc-label doc-label-exception">errors.SQLError</a></dt>
+<dd>
+<p>A SQL producer refused a query.</p>
+</dd>
+<dt><a href="../reference/errors.ExportError.html#sverify.errors.ExportError" class="doc-class doc-label doc-label-exception">errors.ExportError</a></dt>
+<dd>
+<p>The plan has no conforming Substrait form that keeps its proof: the</p>
+</dd>
+<dt><a href="../reference/errors.MemoryLimitError.html#sverify.errors.MemoryLimitError" class="doc-class doc-label doc-label-exception">errors.MemoryLimitError</a></dt>
+<dd>
+<p>A step ran out of the memory sverify or the engine allows it (#783):</p>
+</dd>
+<dt><a href="../reference/errors.NotShardable.html#sverify.errors.NotShardable" class="doc-class doc-label doc-label-exception">errors.NotShardable</a></dt>
+<dd>
+<p>The plan’s result would depend on how the rows are split.</p>
+</dd>
+<dt><a href="../reference/errors.CheckerVersionError.html#sverify.errors.CheckerVersionError" class="doc-class doc-label doc-label-exception">errors.CheckerVersionError</a></dt>
+<dd>
+<p>The <code>substrait-check</code> binary speaks another protocol than this sverify:</p>
+</dd>
+<dt><a href="../reference/errors.EngineMissingError.html#sverify.errors.EngineMissingError" class="doc-class doc-label doc-label-exception">errors.EngineMissingError</a></dt>
+<dd>
+<p>An engine a call names, as the engine to run on, the dialect to read</p>
+</dd>
+<dt><a href="../reference/errors.EngineVersionError.html#sverify.errors.EngineVersionError" class="doc-class doc-label doc-label-exception">errors.EngineVersionError</a></dt>
+<dd>
+<p>The engine’s version is outside its profile’s range, the minor</p>
+</dd>
+<dt><a href="../reference/errors.EngineSettingsError.html#sverify.errors.EngineSettingsError" class="doc-class doc-label doc-label-exception">errors.EngineSettingsError</a></dt>
+<dd>
+<p>An engine setting a profile’s choices depend on differs from the</p>
+</dd>
+<dt><a href="../reference/errors.PluginConflictError.html#sverify.errors.PluginConflictError" class="doc-class doc-label doc-label-exception">errors.PluginConflictError</a></dt>
+<dd>
+<p>The installed engine packages disagree: two register one engine or</p>
+</dd>
+<dt><a href="../reference/errors.SecretError.html#sverify.errors.SecretError" class="doc-class doc-label doc-label-exception">errors.SecretError</a></dt>
+<dd>
+<p>A secret could not be resolved: its name is not configured, its</p>
+</dd>
+</dl>
+</section>
+<section id="warnings" class="level2 doc-group">
+<h2 class="doc-group">Warnings</h2>
+<div class="doc-description">
+<p>What sverify warns about (<code>sverify.errors</code>).</p>
+</div>
+<dl>
+<dt><a href="../reference/errors.SverifyWarning.html#sverify.errors.SverifyWarning" class="doc-class doc-label doc-label-exception">errors.SverifyWarning</a></dt>
+<dd>
+<p>The base of every warning sverify issues. In a CI job,</p>
+</dd>
+<dt><a href="../reference/errors.UnverifiedRunWarning.html#sverify.errors.UnverifiedRunWarning" class="doc-class doc-label doc-label-class">errors.UnverifiedRunWarning</a></dt>
+<dd>
+<p>A plan runs unverified, because the caller passed <code>unverified=True</code></p>
+</dd>
+<dt><a href="../reference/errors.UnprovedWarning.html#sverify.errors.UnprovedWarning" class="doc-class doc-label doc-label-class">errors.UnprovedWarning</a></dt>
+<dd>
+<p>A transform with <code>on_unproved="warn"</code> is built although its contract</p>
+</dd>
+<dt><a href="../reference/errors.InferredWarning.html#sverify.errors.InferredWarning" class="doc-class doc-label doc-label-class">errors.InferredWarning</a></dt>
+<dd>
+<p>A precondition sverify inferred is assumed (<code>on_inferred="warn"</code>), or a</p>
+</dd>
+<dt><a href="../reference/errors.EngineVersionWarning.html#sverify.errors.EngineVersionWarning" class="doc-class doc-label doc-label-class">errors.EngineVersionWarning</a></dt>
+<dd>
+<p>The engine’s version is not one its profile’s facts were probed at,</p>
+</dd>
+<dt><a href="../reference/errors.EngineSettingsWarning.html#sverify.errors.EngineSettingsWarning" class="doc-class doc-label doc-label-class">errors.EngineSettingsWarning</a></dt>
+<dd>
+<p>An engine setting differs from its profile’s, where only behaviour</p>
+</dd>
+<dt><a href="../reference/errors.ProfilePluginWarning.html#sverify.errors.ProfilePluginWarning" class="doc-class doc-label doc-label-class">errors.ProfilePluginWarning</a></dt>
+<dd>
+<p>An entry point of <code>sverify.profiles</code> did not load.</p>
+</dd>
+<dt><a href="../reference/errors.SverifyDeprecationWarning.html#sverify.errors.SverifyDeprecationWarning" class="doc-class doc-label doc-label-exception">errors.SverifyDeprecationWarning</a></dt>
+<dd>
+<p>A deprecated name, parameter or form is used. It keeps working for at</p>
+</dd>
+</dl>
+
+
+</section>
+
+</main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp("https:\/\/alexandernenninger\.github\.io\/sverify\/v\/0\.11\/");
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+      window.quartoDecorateExternalLinks = function (root) {
+     var links = (root || window.document).querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+          if (!link.classList.contains('no-external-icon')) {
+          }
+        }
+      }
+      };
+      window.quartoDecorateExternalLinks(window.document);
+    // Esc closes the popup (WCAG 1.4.13) and focus leaving both trigger and
+    // popup closes it (WCAG 2.4.11); tippy handles neither for interactive popups.
+    const hideOnEscAndFocusOut = {
+      name: 'hideOnEscAndFocusOut',
+      defaultValue: true,
+      fn(instance) {
+        const dismiss = () => {
+          // A show scheduled by the trigger delay would otherwise reopen it
+          instance.clearDelayTimeouts();
+          instance.hide();
+        };
+        const onKeyDown = (event) => {
+          if (event.key !== 'Escape') {
+            return;
+          }
+          // Keep Esc from also reaching page handlers (e.g. reveal.js overview),
+          // except an open reveal.js slide menu, which Esc should close too.
+          // The menu handles keys only when its keyboard option is on.
+          const menuHandlesEsc = window.Reveal?.getPlugin?.('menu')?.isOpen() &&
+            window.Reveal.getConfig().menu?.keyboard !== false;
+          if (!menuHandlesEsc) {
+            event.stopPropagation();
+          }
+          if (instance.popper.contains(window.document.activeElement)) {
+            // Disabled while refocusing so the focus trigger does not reopen it
+            instance.disable();
+            instance.reference.focus();
+            instance.enable();
+          }
+          dismiss();
+        };
+        const onFocusOut = (event) => {
+          const target = event.relatedTarget;
+          if (target && !instance.reference.contains(target) &&
+              !instance.popper.contains(target)) {
+            dismiss();
+          }
+        };
+        // On the trigger too: a click trigger (code-annotations: select) has no
+        // blur handling. Attached for the instance's lifetime so leaving the
+        // trigger also cancels a show still pending on the trigger delay.
+        instance.reference.addEventListener('focusout', onFocusOut);
+        return {
+          onShow() {
+            window.document.addEventListener('keydown', onKeyDown, true);
+            instance.popper.addEventListener('focusout', onFocusOut);
+          },
+          onHide() {
+            window.document.removeEventListener('keydown', onKeyDown, true);
+            instance.popper.removeEventListener('focusout', onFocusOut);
+          },
+          onDestroy() {
+            instance.reference.removeEventListener('focusout', onFocusOut);
+          },
+        };
+      },
+    };
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+        plugins: [hideOnEscAndFocusOut],
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          // Each band is positioned against its own containing block, which is
+          // not the offsetParent of the lines, so place it from client rects.
+          const placeBand = (band, firstEl, lastEl, codeBlock) => {
+            const container = band.offsetParent;
+            if (container === null) {
+              return;
+            }
+            const containerRect = container.getBoundingClientRect();
+            // Reveal.js scales slides with a transform, so convert client
+            // pixels back to the CSS pixels of the container.
+            const scale = containerRect.height / container.offsetHeight || 1;
+            const firstRect = firstEl.getBoundingClientRect();
+            const lastRect = lastEl.getBoundingClientRect();
+            const top = (firstRect.top - containerRect.top) / scale - container.clientTop + container.scrollTop;
+            const height = (lastRect.bottom - firstRect.top) / scale;
+            band.style.top = top - 2 + "px";
+            band.style.height = height + 4 + "px";
+            if (codeBlock) {
+              // Without the copy button wrapper, the containing block is wider
+              // than the code block, so span the code block explicitly.
+              const blockRect = codeBlock.getBoundingClientRect();
+              band.style.left = (blockRect.left - containerRect.left) / scale - container.clientLeft + container.scrollLeft + "px";
+              band.style.width = blockRect.width / scale + "px";
+            }
+          };
+          if (lineIds.length > 0) {
+            const el = window.document.getElementById(lineIds[0]);
+            const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+            const parent = el.parentElement.parentElement;
+            // cook up a div (if necessary) and position it
+            let div = window.document.getElementById("code-annotation-line-highlight");
+            if (div === null) {
+              div = window.document.createElement("div");
+              div.setAttribute("id", "code-annotation-line-highlight");
+              div.style.position = 'absolute';
+              parent.appendChild(div);
+            }
+            placeBand(div, el, lastEl, parent.closest("div.sourceCode") || parent);
+            let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+            if (gutterDiv === null) {
+              gutterDiv = window.document.createElement("div");
+              gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+              gutterDiv.style.position = 'absolute';
+              const codeCell = window.document.getElementById(targetCell);
+              const gutter = codeCell.querySelector('.code-annotation-gutter');
+              gutter.appendChild(gutterDiv);
+            }
+            placeBand(gutterDiv, el, lastEl);
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+  <script type="application/javascript">
+  window.quartoScrollableRegionsLabels = {"code":"Scrollable code","output":"Scrollable output"};
+  </script>
+</div> <!-- /content -->
+<footer class="footer">
+  <div class="nav-footer">
+<div class="nav-footer-center">
+<p>Developed by <strong>Alexander&nbsp;Nenninger</strong>.<br>Site created with <strong>Great&nbsp;Docs</strong>.</p>
+</div>
+</div>
+</footer>
+<script src="../github-widget.js"></script>
+<script src="../sidebar-wrap.js"></script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'sidebar-float.js';document.body.appendChild(s);})();</script>
+<script src="../sidebar-filter.js"></script>
+<script src="../dark-mode-toggle.js"></script>
+<script src="../back-to-top.js"></script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'on-this-page.js';document.body.appendChild(s);})();</script>
+<script src="../keyboard-nav.js"></script>
+<script src="../copy-code.js"></script>
+<script src="../details.js"></script>
+<script src="../mermaid-renderer.js"></script>
+<script src="../tooltips.js"></script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'color-swatch.js';document.body.appendChild(s);})();</script>
+<script src="../responsive-tables.js"></script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'video-embed.js';document.body.appendChild(s);})();</script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'termshow.js';document.body.appendChild(s);})();</script>
+<script src="../version-selector.js"></script>
+<script src="../navbar-widgets.js"></script>
+<style>
+/* Great Docs: accent_color overrides */
+:root, html.quarto-light, :root[data-bs-theme='light'] {
+    --gd-accent: #1D4ED8;
+}
+html.quarto-dark, :root[data-bs-theme='dark'] {
+    --gd-accent: #60A5FA;
+}
+</style>
+<style>
+/* Great Docs: navbar_color overrides */
+html.quarto-light,
+:root[data-bs-theme='light'] {
+    --gd-navbar-bg: #f6f6f2;
+    --gd-navbar-text: #000000;
+}
+html.quarto-light .navbar,
+:root[data-bs-theme='light'] .navbar {
+    background: #f6f6f2 !important;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+}
+html.quarto-light .navbar .navbar-title,
+:root[data-bs-theme='light'] .navbar .navbar-title,
+html.quarto-light .navbar .nav-link,
+:root[data-bs-theme='light'] .navbar .nav-link {
+    color: #000000 !important;
+}
+html.quarto-light .navbar .nav-link:hover,
+:root[data-bs-theme='light'] .navbar .nav-link:hover {
+    background-color: rgba(0, 0, 0, 0.08) !important;
+    color: #000000 !important;
+}
+html.quarto-light .navbar .nav-item:has(#github-widget) .nav-link:hover,
+:root[data-bs-theme='light'] .navbar .nav-item:has(#github-widget) .nav-link:hover {
+    background-color: transparent !important;
+}
+html.quarto-light .navbar .nav-link.active,
+:root[data-bs-theme='light'] .navbar .nav-link.active {
+    text-decoration-color: rgba(0, 0, 0, 0.45) !important;
+}
+html.quarto-light .navbar .dark-mode-toggle,
+:root[data-bs-theme='light'] .navbar .dark-mode-toggle,
+html.quarto-light #quarto-search .aa-DetachedSearchButton,
+:root[data-bs-theme='light'] #quarto-search .aa-DetachedSearchButton {
+    background: rgba(0, 0, 0, 0.06);
+    border-color: rgba(0, 0, 0, 0.15);
+    color: #000000;
+}
+html.quarto-light .navbar .dark-mode-toggle:hover,
+:root[data-bs-theme='light'] .navbar .dark-mode-toggle:hover,
+html.quarto-light #quarto-search .aa-DetachedSearchButton:hover,
+:root[data-bs-theme='light'] #quarto-search .aa-DetachedSearchButton:hover {
+    background: rgba(0, 0, 0, 0.10);
+    border-color: rgba(0, 0, 0, 0.25);
+}
+html.quarto-light .navbar .gh-widget-trigger,
+:root[data-bs-theme='light'] .navbar .gh-widget-trigger {
+    background: rgba(0, 0, 0, 0.06);
+    border-color: rgba(0, 0, 0, 0.15);
+    color: #000000;
+}
+html.quarto-light .navbar .gh-widget-trigger:hover,
+:root[data-bs-theme='light'] .navbar .gh-widget-trigger:hover {
+    background: rgba(0, 0, 0, 0.10);
+    border-color: rgba(0, 0, 0, 0.25);
+}
+html.quarto-light .navbar .quarto-navbar-tools button,
+:root[data-bs-theme='light'] .navbar .quarto-navbar-tools button,
+html.quarto-light .navbar .quarto-navbar-tools .quarto-navigation-tool,
+:root[data-bs-theme='light'] .navbar .quarto-navbar-tools .quarto-navigation-tool {
+    background: rgba(0, 0, 0, 0.06);
+    border-color: rgba(0, 0, 0, 0.15);
+    color: #000000;
+}
+html.quarto-light .navbar .quarto-navbar-tools button:hover,
+:root[data-bs-theme='light'] .navbar .quarto-navbar-tools button:hover,
+html.quarto-light .navbar .quarto-navbar-tools .quarto-navigation-tool:hover,
+:root[data-bs-theme='light'] .navbar .quarto-navbar-tools .quarto-navigation-tool:hover {
+    background: rgba(0, 0, 0, 0.10);
+    border-color: rgba(0, 0, 0, 0.25);
+}
+html.quarto-light .navbar .nav-item.compact .nav-link,
+:root[data-bs-theme='light'] .navbar .nav-item.compact .nav-link,
+html.quarto-light .navbar .gd-navbar-icon,
+:root[data-bs-theme='light'] .navbar .gd-navbar-icon {
+    background: rgba(0, 0, 0, 0.06);
+    border: 1px solid rgba(0, 0, 0, 0.15);
+    border-radius: 6px;
+    color: #000000;
+}
+html.quarto-light .navbar .nav-item.compact .nav-link:hover,
+:root[data-bs-theme='light'] .navbar .nav-item.compact .nav-link:hover,
+html.quarto-light .navbar .gd-navbar-icon:hover,
+:root[data-bs-theme='light'] .navbar .gd-navbar-icon:hover {
+    background: rgba(0, 0, 0, 0.10);
+    border-color: rgba(0, 0, 0, 0.25);
+}
+html.quarto-light .navbar .navbar-toggler-icon,
+:root[data-bs-theme='light'] .navbar .navbar-toggler-icon {
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3e%3cpath stroke='rgba(0,0,0,0.65)' stroke-linecap='round' stroke-miterlimit='10' stroke-width='2' d='M4 7h22M4 15h22M4 23h22'/%3e%3c/svg%3e") !important;
+}
+html.quarto-light .navbar .bi,
+:root[data-bs-theme='light'] .navbar .bi,
+html.quarto-light .navbar .aa-SubmitIcon,
+:root[data-bs-theme='light'] .navbar .aa-SubmitIcon,
+html.quarto-light .navbar .aa-SearchIcon,
+:root[data-bs-theme='light'] .navbar .aa-SearchIcon,
+html.quarto-light .navbar .aa-DetachedSearchButtonIcon,
+:root[data-bs-theme='light'] .navbar .aa-DetachedSearchButtonIcon,
+html.quarto-light .navbar .aa-DetachedSearchButtonIcon svg,
+:root[data-bs-theme='light'] .navbar .aa-DetachedSearchButtonIcon svg {
+    color: #000000 !important;
+    fill: #000000 !important;
+}
+html.quarto-light .navbar .version-badge,
+:root[data-bs-theme='light'] .navbar .version-badge {
+    color: #000000;
+    opacity: 0.75;
+    background-color: rgba(0, 0, 0, 0.06);
+}
+html.quarto-dark,
+:root[data-bs-theme='dark'] {
+    --gd-navbar-bg: #16181d;
+    --gd-navbar-text: #FFFFFF;
+}
+html.quarto-dark .navbar,
+:root[data-bs-theme='dark'] .navbar {
+    background: #16181d !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+}
+html.quarto-dark .navbar .navbar-title,
+:root[data-bs-theme='dark'] .navbar .navbar-title,
+html.quarto-dark .navbar .nav-link,
+:root[data-bs-theme='dark'] .navbar .nav-link {
+    color: #FFFFFF !important;
+}
+html.quarto-dark .navbar .nav-link:hover,
+:root[data-bs-theme='dark'] .navbar .nav-link:hover {
+    background-color: rgba(255, 255, 255, 0.15) !important;
+    color: #FFFFFF !important;
+}
+html.quarto-dark .navbar .nav-item:has(#github-widget) .nav-link:hover,
+:root[data-bs-theme='dark'] .navbar .nav-item:has(#github-widget) .nav-link:hover {
+    background-color: transparent !important;
+}
+html.quarto-dark .navbar .nav-link.active,
+:root[data-bs-theme='dark'] .navbar .nav-link.active {
+    text-decoration-color: rgba(255, 255, 255, 0.75) !important;
+}
+html.quarto-dark .navbar .dark-mode-toggle,
+:root[data-bs-theme='dark'] .navbar .dark-mode-toggle,
+html.quarto-dark #quarto-search .aa-DetachedSearchButton,
+:root[data-bs-theme='dark'] #quarto-search .aa-DetachedSearchButton {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.15);
+    color: #FFFFFF;
+}
+html.quarto-dark .navbar .dark-mode-toggle:hover,
+:root[data-bs-theme='dark'] .navbar .dark-mode-toggle:hover,
+html.quarto-dark #quarto-search .aa-DetachedSearchButton:hover,
+:root[data-bs-theme='dark'] #quarto-search .aa-DetachedSearchButton:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.25);
+}
+html.quarto-dark .navbar .gh-widget-trigger,
+:root[data-bs-theme='dark'] .navbar .gh-widget-trigger {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.15);
+    color: #FFFFFF;
+}
+html.quarto-dark .navbar .gh-widget-trigger:hover,
+:root[data-bs-theme='dark'] .navbar .gh-widget-trigger:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.25);
+}
+html.quarto-dark .navbar .quarto-navbar-tools button,
+:root[data-bs-theme='dark'] .navbar .quarto-navbar-tools button,
+html.quarto-dark .navbar .quarto-navbar-tools .quarto-navigation-tool,
+:root[data-bs-theme='dark'] .navbar .quarto-navbar-tools .quarto-navigation-tool {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.15);
+    color: #FFFFFF;
+}
+html.quarto-dark .navbar .quarto-navbar-tools button:hover,
+:root[data-bs-theme='dark'] .navbar .quarto-navbar-tools button:hover,
+html.quarto-dark .navbar .quarto-navbar-tools .quarto-navigation-tool:hover,
+:root[data-bs-theme='dark'] .navbar .quarto-navbar-tools .quarto-navigation-tool:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.25);
+}
+html.quarto-dark .navbar .nav-item.compact .nav-link,
+:root[data-bs-theme='dark'] .navbar .nav-item.compact .nav-link,
+html.quarto-dark .navbar .gd-navbar-icon,
+:root[data-bs-theme='dark'] .navbar .gd-navbar-icon {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 6px;
+    color: #FFFFFF;
+}
+html.quarto-dark .navbar .nav-item.compact .nav-link:hover,
+:root[data-bs-theme='dark'] .navbar .nav-item.compact .nav-link:hover,
+html.quarto-dark .navbar .gd-navbar-icon:hover,
+:root[data-bs-theme='dark'] .navbar .gd-navbar-icon:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.25);
+}
+html.quarto-dark .navbar .navbar-toggler-icon,
+:root[data-bs-theme='dark'] .navbar .navbar-toggler-icon {
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3e%3cpath stroke='%23e0e0e0' stroke-linecap='round' stroke-miterlimit='10' stroke-width='2' d='M4 7h22M4 15h22M4 23h22'/%3e%3c/svg%3e") !important;
+}
+html.quarto-dark .navbar .bi,
+:root[data-bs-theme='dark'] .navbar .bi,
+html.quarto-dark .navbar .aa-SubmitIcon,
+:root[data-bs-theme='dark'] .navbar .aa-SubmitIcon,
+html.quarto-dark .navbar .aa-SearchIcon,
+:root[data-bs-theme='dark'] .navbar .aa-SearchIcon,
+html.quarto-dark .navbar .aa-DetachedSearchButtonIcon,
+:root[data-bs-theme='dark'] .navbar .aa-DetachedSearchButtonIcon,
+html.quarto-dark .navbar .aa-DetachedSearchButtonIcon svg,
+:root[data-bs-theme='dark'] .navbar .aa-DetachedSearchButtonIcon svg {
+    color: #FFFFFF !important;
+    fill: #FFFFFF !important;
+}
+html.quarto-dark .navbar .version-badge,
+:root[data-bs-theme='dark'] .navbar .version-badge {
+    color: #FFFFFF;
+    opacity: 0.75;
+    background-color: rgba(255, 255, 255, 0.08);
+}
+</style>
+
+
+
+
+</body></html>

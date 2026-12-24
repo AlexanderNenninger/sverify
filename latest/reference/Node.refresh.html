@@ -82,7 +82,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-aec29a0959bc413fe359110d515c4398.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -120,7 +120,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 
 
 <link rel="stylesheet" href="../brand.css">
@@ -219,7 +219,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     </a>
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
-    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+    <a class="dropdown-item" href="../semantics/portable-semantics.html">
  <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
@@ -255,7 +255,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="2" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="2"></div>
     </span>
   </li>  
 </ul>
@@ -668,6 +668,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../reference/types.DialectDifference.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">types.DialectDifference</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/types.Reading.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">types.Reading</span></a>
   </div>
 </li>
       </ul>
@@ -1228,6 +1234,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.widen_tables.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.widen_tables</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/engines.plan.engine_plan.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">engines.plan.engine_plan</span></a>
   </div>
@@ -1520,8 +1532,26 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.Lifted.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.Lifted</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/profiles.plugins.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">profiles.plugins</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.installed.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.installed</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.dialect_tables.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.dialect_tables</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1532,8 +1562,20 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.PLUGIN_API_OLDEST.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.PLUGIN_API_OLDEST</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/profiles.Finite.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">profiles.Finite</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.probed_footer_type.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.probed_footer_type</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1574,8 +1616,20 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/engines.parts.part_glob.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.part_glob</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/profiles.WEIGHT.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">profiles.WEIGHT</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.fresh.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.fresh</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1656,6 +1710,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../reference/errors.ConditionError.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">errors.ConditionError</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.ConditionFailure.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.ConditionFailure</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.ConditionTypeError.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.ConditionTypeError</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1856,7 +1922,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/src/sverify/nodes.py#L380-L489" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/src/sverify/nodes.py#L393-L509" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="sig-class">Node</span><span class="op">.</span><span class="sig-name">refresh</span>(</span>
@@ -1871,7 +1937,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-text">
 <p>stored ones. <a href="io.Stored.html#sverify.io.Stored.engine" class="gdls-link gdls-code">engine</a> runs the plans: <code>"duckdb"</code> (in memory, the default), <code>"polars"</code>, <code>"spark"</code> or a Spark session. With <code>audit</code>, every batch is compared with recomputation before it is applied (<a href="errors.AuditError.html#sverify.errors.AuditError" class="gdls-link gdls-code">AuditError</a>).</p>
-<p>A stored node’s sink commits each state once, by its epoch, so a rerun must reproduce its rows up to the sink’s <a href="types.Route.html#sverify.types.Route.reproducible" class="gdls-link gdls-code">reproducible</a> (by default rows and list elements as multisets, one zero and one NaN, doubles within the plan’s bound and other values exact, <code>sverify.observation.PLAN_BOUND</code>): a node whose result is not determined up to row order, or whose engine varies between runs more than that, is refused before anything runs. Each node with a contract is refused unless its report is proved, or <code>unverified=True</code> (<a href="Report.run.html#sverify.Report.run" class="gdls-link gdls-code">Report.run</a>), or its transform says <code>on_unproved="warn"</code>; its proof is taken to <a href="io.Stored.html#sverify.io.Stored.engine" class="gdls-link gdls-code">engine</a> by a route (<code>sverify.routes.choose</code>), or the refresh is refused. <a href="types.StageRefresh.html#sverify.types.StageRefresh.route" class="gdls-link gdls-code">StageRefresh.route</a> records it.</p>
+<p>A stored node’s sink commits each state once, by its epoch, so a rerun must reproduce its rows up to the sink’s <a href="types.Route.html#sverify.types.Route.reproducible" class="gdls-link gdls-code">reproducible</a> (by default rows and list elements as multisets, one zero and one NaN, doubles within the plan’s bound and other values exact, <code>sverify.observation.PLAN_BOUND</code>): a node whose result is not determined up to row order, or whose engine varies between runs more than that, is refused before anything runs. Each node with a contract is refused unless its report is proved, or <code>unverified=True</code> (<a href="Report.run.html#sverify.Report.run" class="gdls-link gdls-code">Report.run</a>), or its transform says <code>on_unproved="warn"</code>; its proof is taken to <a href="io.Stored.html#sverify.io.Stored.engine" class="gdls-link gdls-code">engine</a> by a route (<code>sverify.routes.choose</code>), or the refresh is refused. <a href="types.StageRefresh.html#sverify.types.StageRefresh.route" class="gdls-link gdls-code">StageRefresh.route</a> records it. A node fused into a later stage, one that is not written, is held to the same rule: storing it or not changes no refusal. Where that stage is stored, a rerun must reproduce the fused node’s values exactly, as the stage’s proof reads them as one fixed table; writing the node to a sink of its own fixes them.</p>
 <p>Each node is refreshed once per call, upstream first, against each source’s latest version when the call starts, and every stored node is written once. The first refresh computes a node in full, or resumes a stored node from its table; later ones apply the changes to the sources with the delta plans Lean derives, or recompute and diff a node that has none (<a href="Node.status.html#sverify.Node.status" class="gdls-link gdls-code">status</a> says which).</p>
 </div>
 <section id="parameters" class="level2 doc-parameters">
@@ -1888,7 +1954,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">route</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">RouteKind | Literal[<span class="st">"auto"</span>]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default"><span class="st">"auto"</span></span></code></dt>
 <dd>
-<p><code>"auto"</code> (the default) chooses a route for each node with a contract; <code>"native"</code>, <code>"translated"</code>, <code>"transfer"</code> or <code>"recheck"</code> takes that one or refuses.</p>
+<p><code>"auto"</code> (the default) chooses a route for each node with a contract; <code>"native"</code>, <code>"translated"</code> or <code>"transfer"</code> takes that one or refuses.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">unverified</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">bool</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default"><span class="va">False</span></span></code></dt>
 <dd>
@@ -1896,7 +1962,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">reproducible</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">Lenses | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
-<p>What a rerun must reproduce for every node (<code>sv.equivalent(...)</code>), over each sink’s own. Default None: a stored node needs its sink’s, another node nothing.</p>
+<p>What a rerun must reproduce for every node (<code>sv.equivalent(...)</code>), beside each sink’s own: a stored node meets both, and the refusal names the one it misses. Default None: a stored node needs its sink’s, another node nothing.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">lineage</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">Any</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>

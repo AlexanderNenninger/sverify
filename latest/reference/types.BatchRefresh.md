@@ -17,6 +17,7 @@ types.BatchRefresh(
     touched=dict(),
     framed=dict(),
     diffed=dict(),
+    assumed=dict(),
     quarantine=list()
 )
 ```
@@ -54,6 +55,9 @@ For each window view maintained by touched frames (`sverify._touched`): how many
 
 `diffed: dict[str, str] = dict()`  
 The views the batch recomputed in full and diffed, each with why.
+
+`assumed: dict[str, str] = dict()`  
+The views whose assumed preconditions the batch checked on every row of their inputs (`IncrementalView.assumed`): by view, what they assume, as text in the report's words (ruling 489 B7; not `Report.assumed`'s issues).
 
 `quarantine: list[QuarantineReport] = list()`  
 For each source with rows set aside (`on_violation="quarantine"`, \#184): what the batch set aside, released and deleted, and how many rows are held.

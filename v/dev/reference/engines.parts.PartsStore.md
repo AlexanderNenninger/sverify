@@ -19,7 +19,7 @@ engines.parts.PartsStore()
 | Name | Description |
 |----|----|
 | [default_backend()](#default_backend) | The engine's own backend, for a table that holds none. |
-| [expanded()](#expanded) | Each row as many times as its weight (without [WEIGHT](profiles.WEIGHT.md#sverify.profiles.WEIGHT)). Where |
+| [expanded()](#expanded) | Each row as many times as its weight (without [WEIGHT](engines.parts.WEIGHT.md#sverify.engines.parts.WEIGHT)). Where |
 | [kept()](#kept) | [table](Node.table.md#sverify.Node.table) as one part, taken as added up already; a table that may |
 
 ------------------------------------------------------------------------
@@ -44,7 +44,7 @@ default_backend()
 #### expanded()
 
 
-Each row as many times as its weight (without [WEIGHT](profiles.WEIGHT.md#sverify.profiles.WEIGHT)). Where
+Each row as many times as its weight (without [WEIGHT](engines.parts.WEIGHT.md#sverify.engines.parts.WEIGHT)). Where
 
 
 Usage

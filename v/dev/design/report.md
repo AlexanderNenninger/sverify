@@ -84,4 +84,4 @@ An entry in `report.routes` says which route a run took, not that its input pass
 
 `report.run` refuses a plan that is not proved ([UnverifiedRunError](../reference/errors.UnverifiedRunError.md#sverify.errors.UnverifiedRunError)), unless `unverified=True` says otherwise. A plan whose only unproved postconditions are `on_unproved="check"` runs without it: the run checks them on the output. `report.to_json()` writes the report for another tool, and `report.to_substrait()` exports the proved plan with its contract.
 
-[Contracts](../examples/how-to-contracts.md#contracts) shows reports in full. [The raise set](rejections.md) lists where a plan may raise and how a report names what it needs.
+[Contracts](../examples/how-to-contracts.md) shows reports in full. [The raise set](rejections.md) lists where a plan may raise and how a report names what it needs.

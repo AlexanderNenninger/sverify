@@ -1,7 +1,7 @@
 ## engines.parts.Part
 
 
-A directory of Parquet files, deleted with its last holder.
+A directory of Parquet files, deleted with its last holder in the
 
 
 Usage
@@ -13,6 +13,9 @@ engines.parts.Part(
     backend,
 )
 ```
+
+
+process that made this object.
 
 
 ## Attributes
@@ -29,3 +32,6 @@ The least weight in it, None if it has no weight column.
 
 `high`  
 The greatest weight in it, None if it has none.
+
+`checked`  
+A part with a negative weight that was checked against every part before it: added to them, no weight is negative (a delete, ruling 459). It answers [has_negative](profiles.Runtime.md#sverify.profiles.Runtime.has_negative) only.

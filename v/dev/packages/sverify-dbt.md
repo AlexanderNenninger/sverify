@@ -228,6 +228,15 @@ assumed
 The `SUM`s assumed to fit their type and the double operations assumed to stay finite. DuckDB checks neither: its integer `SUM` returns a `HUGEINT` (engine fact `duckdb-R6`), so only the data keeps a `SUM` within 64 bits.
 
 
+## `ModelResult.deterministic`
+
+``` python
+deterministic
+```
+
+Two runs on dbt's engine give the same result up to row order, as far as sverify proves it: no rows tie in an `ORDER BY` that picks among them, and the engine's own profile leaves no option of the model open (`Report.meaning`). A sum of doubles leaves the order of its additions open. False too where the report has no verdict under that profile.
+
+
 ## `ModelResult.not_assumed`
 
 ``` python

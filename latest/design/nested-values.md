@@ -34,7 +34,7 @@ inductive Value where
 
   Only nested NULLs see that position. Sort keys place top-level NULLs by `NULLS FIRST/LAST` before comparing values, and `MIN`/`MAX` skip them. `Value.le` stays a total order, proved by mutual recursion over values and lists (`Value.le_trans`, `Value.le_total`, `Value.le_antisymm`).
 
-- The comparison operators `<` and `<=` on lists are three-valued. `MIN` and `MAX` of lists order them as `ORDER BY` does ([Nested lists and structs](../semantics/reference-semantics.md#nested-lists-and-structs)). DuckDB says `[1, NULL] < [1, 2]` and `[NULL] < [1]` are FALSE.
+- The comparison operators `<` and `<=` on lists are three-valued. `MIN` and `MAX` of lists order them as `ORDER BY` does ([Nested lists and structs](../semantics/portable-semantics.md#nested-lists-and-structs)). DuckDB says `[1, NULL] < [1, 2]` and `[NULL] < [1]` are FALSE.
 
 
 # Abstract values
@@ -65,11 +65,11 @@ The abstraction does not describe relations between the elements of one list (so
 
 A list built from rows is determined only when the aggregate orders the rows. Substrait orders them with `AggregateFunction.sorts`, and Ibis with `collect(order_by=…)`. In the model, `Measure` gains `sort : List SortKey` (columns of the input). The group's rows are sorted stably before they are collected.
 
-Without a sort, `Rel.eval` collects in list order, which is the deterministic profile's order. The reference allows every order ([tie order](../semantics/reference-semantics.md#tie-order-and-determinism)). Such a plan still checks, and its postconditions are proved for every order. The abstract value of the result says nothing about its elements, so no fact about element order is proved.
+Without a sort, `Rel.eval` collects in list order, which is the deterministic profile's order. The portable semantics allows every order ([tie order](../semantics/portable-semantics.md#tie-order-and-determinism)). Such a plan still checks, and its postconditions are proved for every order. The abstract value of the result says nothing about its elements, so no fact about element order is proved.
 
 The differential tests compare unordered collects as multisets. The report marks the result as not [deterministic](../reference/types.Route.md#sverify.types.Route.deterministic) and names the aggregate in `tie_places`.
 
-Ibis writes `array_agg` with the filter `x IS NOT NULL`. The model's measure skips NULLs, as every other measure does. DuckDB's `list(x)` keeps NULLs, and the SQL lift reads it as `flatten(array_agg([x]))` ([NULLs and order](../semantics/reference-semantics.md#nulls-and-order)). [collect](../reference/sql.Dialect.md#sverify.sql.Dialect.collect) is not decomposable, so it is neither sharded nor maintained incrementally.
+Ibis writes `array_agg` with the filter `x IS NOT NULL`. The model's measure skips NULLs, as every other measure does. DuckDB's `list(x)` keeps NULLs, and the SQL lift reads it as `flatten(array_agg([x]))` ([NULLs and order](../semantics/portable-semantics.md#nulls-and-order)). [collect](../reference/sql.Dialect.md#sverify.sql.Dialect.collect) is not decomposable, so it is neither sharded nor maintained incrementally.
 
 
 # Unnest
@@ -105,7 +105,7 @@ The rules follow Substrait's spec and the backends (DuckDB, Polars, Spark):
 - A struct field is `UnFn.structField i`, Substrait's `StructField` reference segment. A struct is the list of its fields, so this is element `i` of it. A NULL struct's fields are NULL.
 - A list element is `UnFn.listElement off`, Substrait's `ListElement` segment. The offset is zero-based, and a negative offset counts from the end (`-1` is the last element). Out of range in either direction, the element is NULL, without wrapping (`Value.listElement`). The offset is a constant, so Ibis's `a[i]` needs a literal `i`. SQL's one-based `l[i]` is `i - 1`.
 - `cardinality(l)` (`functions_list.yaml`) counts NULL elements. A NULL list gives NULL, and `[]` gives 0.
-- `contains` is not a function of its own. Substrait has `any_match(l, x -> p)`, which ORs the predicate's results in Kleene logic. The frontend chooses the predicate. Ibis's `contains` is `x IS NOT DISTINCT FROM v`, so NULL matches NULL. SQL functions keep their engine's meaning: Spark's `array_contains` is `x = v`.
+- `contains` is not a function of its own. Substrait has `any_match(l, x -> p)`, which ORs the predicate's results in Kleene logic. The frontend chooses the predicate. Ibis's `contains` is `x IS NOT DISTINCT FROM v`, so a NULL element matches nothing. `contains(NULL)` is refused: Ibis on DuckDB gives NULL for a non-empty list ([\#4352](https://github.com/AlexanderNenninger/sverify/issues/4352)). SQL functions keep their engine's meaning: Spark's `array_contains` is `x = v`.
 
 The parser reads two kinds of reference. One points into the input row with nested segments (`structField` with a `child`). The other points into an expression's value (`"expression": …` with a segment). A struct field outside the struct makes an invalid plan, so the parser refuses it. The writer writes both kinds as references into the value.
 
@@ -114,7 +114,7 @@ The abstraction reads a list's elements and a struct's fields ([Abstract values]
 
 # Struct casts
 
-Sverify refuses a cast to a type that holds a struct: a struct or a list of structs (`casts of structs are not supported`). The core cannot build a struct from expressions. The three engines also pair a struct cast's fields differently: DuckDB by name ([DuckDB](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/duckdb/facts/duckdb-struct-cast-by-name.json)), Polars by position with the same names in the same order ([Polars](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-struct-cast-by-name-2.json)), and Spark by position ([Spark](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/spark/facts/spark-struct-cast-by-position.json)).
+Sverify refuses a cast to a type that holds a struct: a struct or a list of structs (`casts of structs are not supported`). The core cannot build a struct from expressions. The three engines also pair a struct cast's fields differently: DuckDB by name ([DuckDB](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/duckdb/facts/duckdb-struct-cast-by-name.json)), Polars by position with the same names in the same order ([Polars](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/polars/facts/polars-struct-cast-by-name-2.json)), and Spark by position ([Spark](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/facts/spark-struct-cast-by-position.json)).
 
 To change a struct's field types, cast its fields and read them with `s.a`. Or build the struct in SQL, `{'a': CAST(s.a AS BIGINT), 'b': s.b}`. Pairing a cast by name is planned after 1.0 ([\#2503](https://github.com/AlexanderNenninger/sverify/issues/2503)). The design is ruling 269: pair by name when the frontend reads the plan, then write positional Substrait.
 
@@ -123,7 +123,7 @@ To change a struct's field types, cast its fields and read them with `s.a`. Or b
 
 `Expr.hof f l body` is a higher-order function of the list `l` (`functions_list.yaml`). The functions are `any_match`, `all_match`, [transform](../reference/transform.md#sverify.transform) and `filter`. `any_match` and `all_match` OR and AND the predicate's results in Kleene logic, and give `FALSE` and `TRUE` for `[]`. `filter` keeps the elements the predicate is `TRUE` for. Each function is `NULL` for a NULL list (`HoFn.apply`).
 
-Lambdas have lexical scope ([lexical scope](../semantics/reference-semantics.md#nested-lists-and-structs)). The body is evaluated on `x :: row`. It reads its parameter as field 0 and the row's column `i` as field `i + 1`. A nested lambda reads its own parameter as 0 and the outer one as 1.
+Lambdas have lexical scope ([lexical scope](../semantics/portable-semantics.md#nested-lists-and-structs)). The body is evaluated on `x :: row`. It reads its parameter as field 0 and the row's column `i` as field `i + 1`. A nested lambda reads its own parameter as 0 and the outer one as 1.
 
 The functions that renumber a row's columns also renumber a body under one binder (`mapFields`, `shift`, `subst`, `dropCols`). The analyses read a body over the element in front of the row, that is, over the list's elements, without facts. Ibis's `contains(v)` still takes a constant `v`. Polars runs lambdas that read only their parameter, since `pl.element()` sees nothing else, and refuses the others.
 
@@ -145,7 +145,7 @@ DuckDB's SQL runs these:
 - [collect](../reference/sql.Dialect.md#sverify.sql.Dialect.collect), as `list(x ORDER BY …) FILTER (WHERE …)` with the plan's filter, which skips NULLs. The ordinal breaks ties as the model's list order does.
 - `UNNEST`, as a lateral `UNNEST(l) WITH ORDINALITY`. An order-dependent operation above it then sees each row's elements in order.
 
-Spark's SQL runs list literals, list elements (`try_element_at`), [cardinality](../reference/sql.Dialect.md#sverify.sql.Dialect.cardinality), [collect](../reference/sql.Dialect.md#sverify.sql.Dialect.collect) (`collect_list`) and `UNNEST` (`posexplode`), as [its dialect](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/spark/src/sverify_spark/dialect.py) writes them. Snowflake refuses them, and the message points to the [open coverage issues](https://github.com/AlexanderNenninger/sverify/issues?q=is%3Aopen+label%3Acoverage).
+Spark's SQL runs list literals, list elements (`try_element_at`), [cardinality](../reference/sql.Dialect.md#sverify.sql.Dialect.cardinality), [collect](../reference/sql.Dialect.md#sverify.sql.Dialect.collect) (`collect_list`) and `UNNEST` (`posexplode`), as [its dialect](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/src/sverify_spark/dialect.py) writes them. Snowflake refuses them, and the message points to the [open coverage issues](https://github.com/AlexanderNenninger/sverify/issues?q=is%3Aopen+label%3Acoverage).
 
 Polars also runs struct fields, list elements, [cardinality](../reference/sql.Dialect.md#sverify.sql.Dialect.cardinality) and the higher-order functions. It runs a body on `pl.element()` in `list.eval`, and a body's errors are checked over every element. The SQL dialects refuse struct columns and struct fields. They refuse lambdas too, DuckDB's included.
 

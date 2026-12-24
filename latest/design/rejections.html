@@ -6,7 +6,7 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
-<meta name="description" content="Where the reference raises, and the precondition that lifts each">
+<meta name="description" content="Where the portable semantics raises, and the precondition that lifts each">
 
 <title>The raise set – sverify</title>
 <style>
@@ -50,7 +50,7 @@ ul.task-list li input[type="checkbox"] {
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-aec29a0959bc413fe359110d515c4398.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -88,7 +88,7 @@ ul.task-list li input[type="checkbox"] {
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 
 
 <link rel="stylesheet" href="../brand.css">
@@ -96,13 +96,13 @@ ul.task-list li input[type="checkbox"] {
   <link rel="canonical" href="https://alexandernenninger.github.io/sverify/design/rejections.html">
   <meta property="og:type" content="website">
   <meta property="og:title" content="The raise set – sverify">
-  <meta property="og:description" content="Where the reference raises, and the precondition that lifts each">
+  <meta property="og:description" content="Where the portable semantics raises, and the precondition that lifts each">
   <meta property="og:url" content="https://alexandernenninger.github.io/sverify/design/rejections.html">
   <meta property="og:site_name" content="sverify">
   <meta property="og:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="The raise set – sverify">
-  <meta name="twitter:description" content="Where the reference raises, and the precondition that lifts each">
+  <meta name="twitter:description" content="Where the portable semantics raises, and the precondition that lifts each">
   <meta name="twitter:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
 </head>
 
@@ -159,7 +159,7 @@ ul.task-list li input[type="checkbox"] {
     </a>
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
-    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+    <a class="dropdown-item" href="../semantics/portable-semantics.html">
  <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
@@ -195,7 +195,7 @@ ul.task-list li input[type="checkbox"] {
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="2" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="2"></div>
     </span>
   </li>  
 </ul>
@@ -320,14 +320,8 @@ ul.task-list li input[type="checkbox"] {
 </li>
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../design/how-to-engine-from-outside.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Add an engine from outside</span></a>
-  </div>
-</li>
-        <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../design/how-to-sql-dialect-plugin.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Add a SQL dialect</span></a>
+  <a href="../design/build-an-engine-plugin.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Build an engine plugin</span></a>
   </div>
 </li>
     </ul>
@@ -340,7 +334,7 @@ ul.task-list li input[type="checkbox"] {
     <h2 id="toc-title">On this page</h2>
    
   <ul class="collapse">
-  <li><a href="#where-the-reference-raises" id="toc-where-the-reference-raises" class="nav-link active" data-scroll-target="#where-the-reference-raises">Where the reference raises</a></li>
+  <li><a href="#where-the-portable-semantics-raises" id="toc-where-the-portable-semantics-raises" class="nav-link active" data-scroll-target="#where-the-portable-semantics-raises">Where the portable semantics raises</a></li>
   <li><a href="#inferred-preconditions" id="toc-inferred-preconditions" class="nav-link" data-scroll-target="#inferred-preconditions">Inferred preconditions</a></li>
   <li><a href="#under-an-engines-profile" id="toc-under-an-engines-profile" class="nav-link" data-scroll-target="#under-an-engines-profile">Under an engine’s profile</a></li>
   <li><a href="#reading-a-refusal" id="toc-reading-a-refusal" class="nav-link" data-scroll-target="#reading-a-refusal">Reading a refusal</a></li>
@@ -357,7 +351,7 @@ ul.task-list li input[type="checkbox"] {
 
 <div>
   <div class="description">
-    Where the reference raises, and the precondition that lifts each
+    Where the portable semantics raises, and the precondition that lifts each
   </div>
 </div>
 
@@ -388,9 +382,9 @@ main section.level2 {
   margin-top: 2.25rem; padding-top: 0.75rem;
 }
 </style>
-<p>The reference raises on a short list of edge cases, its raise set: the cases where engines disagree on the answer. Each has a precondition that rules it out, and sverify works most of them out for you.</p>
-<section id="where-the-reference-raises" class="level1">
-<h1>Where the reference raises</h1>
+<p>The portable semantics raises on a short list of edge cases, its raise set: the cases where engines disagree on the answer. Each has a precondition that rules it out, and sverify works most of them out for you.</p>
+<section id="where-the-portable-semantics-raises" class="level1">
+<h1>Where the portable semantics raises</h1>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -403,11 +397,11 @@ main section.level2 {
 <tr class="odd">
 <td><code>division by zero</code></td>
 <td>an integer or double <code>/</code>, <code>//</code> or <code>%</code> by zero</td>
-<td>a precondition that the divisor is not zero (<code>_.n != 0</code>), a filter below the division, or a <code>CASE</code> that guards it</td>
+<td>a precondition that the divisor is not zero (<code>_.n != 0</code>), a filter below the division, or a <code>CASE</code> that guards it; an integer <code>//</code> also raises overflow at <code>MIN // -1</code>, below</td>
 </tr>
 <tr class="even">
 <td><code>overflow</code></td>
-<td>an integer <code>+ - *</code> or negation whose result leaves its declared width</td>
+<td>an integer <code>+ - *</code> or negation whose result leaves its declared width; a timestamp plus or minus an interval or a count of microseconds whose result is more than 2⁶³ − 2 microseconds from 1970, or that subtracts −2⁶³ microseconds, where engines differ</td>
 <td>bounds on the inputs (<code>_.amount &lt; 2**62</code>), which sverify infers</td>
 </tr>
 <tr class="odd">
@@ -437,7 +431,7 @@ main section.level2 {
 </tr>
 <tr class="even">
 <td><code>cast out of range</code></td>
-<td>a cast of a double to an integer that is NaN, <code>±∞</code> or out of range</td>
+<td>a cast of a double to an integer that is NaN, <code>±∞</code> or out of range, or of an integer to a narrower one (<code>i8</code>…<code>i32</code>) that does not fit</td>
 <td>bounds on the value cast</td>
 </tr>
 <tr class="odd">
@@ -447,8 +441,8 @@ main section.level2 {
 </tr>
 <tr class="even">
 <td><code>non-ASCII text</code></td>
-<td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.ilike" class="gdls-link gdls-code">ilike</a>, <code>reverse</code>, <code>ascii</code>, <code>levenshtein</code>, or a regular expression class (<code>\d</code>, <code>\w</code>, <code>\s</code>, <code>\b</code>) on text that is not ASCII, where each engine maps the text its own way</td>
-<td>a precondition that the column is ASCII, which sverify infers and checks on the data</td>
+<td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.ilike" class="gdls-link gdls-code">ilike</a>, <code>reverse</code>, <code>ascii</code>, <code>levenshtein</code>, or a regular expression class (<code>\d</code>, <code>\w</code>, <code>\s</code>, <code>\b</code>) on text that is not ASCII (a class also on text with a vertical tab), where each engine maps the text its own way</td>
+<td>a precondition that the column is ASCII, with no vertical tab for a class, which sverify infers and checks on the data</td>
 </tr>
 <tr class="odd">
 <td><code>text the engines' case mapping treats differently</code></td>
@@ -457,37 +451,38 @@ main section.level2 {
 </tr>
 <tr class="even">
 <td><code>raised by a guard</code></td>
-<td>a guard sverify writes into a lowered plan, where an engine would answer and the reference raises</td>
+<td>a guard sverify writes into a lowered plan, where an engine would answer and the portable semantics raises</td>
 <td>nothing to state: a plan <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> proves has none</td>
 </tr>
 </tbody>
 </table>
-<p>A constant that raises, such as <code>1 // 0</code> in a later <code>WHEN</code>, makes the whole plan raise on any data. Polars does the same: it evaluates a constant <code>when</code> branch once for the query, so it raises even where no row takes the branch (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-raising-constant.json">polars-raising-constant</a>). DuckDB 2.0.0 raised too (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/bugs/DD-7.json">DD-7</a>, fixed in 2.0.1). No precondition rules the raise out, and the report says to fix the constant.</p>
-<p><a href="../semantics/reference-semantics.html#errors">The reference semantics</a> states each case precisely. <a href="../semantics/reference-semantics.html#options">Options</a> gives the value each option takes.</p>
+<p>A constant that raises, such as <code>1 // 0</code> in a later <code>WHEN</code>, makes the whole plan raise on any data. Polars does the same: it evaluates a constant <code>when</code> branch once for the query, so it raises even where no row takes the branch (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/polars/facts/polars-raising-constant.json">polars-raising-constant</a>). DuckDB 2.0.0 raised too (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/DD-7.json">DD-7</a>, fixed in 2.0.1). No precondition rules the raise out, and the report says to fix the constant.</p>
+<p><a href="../semantics/portable-semantics.html#errors">The portable semantics</a> states each case precisely. <a href="../semantics/portable-semantics.html#options">Options</a> gives the value each option takes.</p>
 </section>
 <section id="inferred-preconditions" class="level1">
 <h1>Inferred preconditions</h1>
-<p>You can state every precondition in <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a>, but most you don’t have to. Sverify infers, from the operations the plan runs, the weakest preconditions that rule out each overflow and each division by zero it can. <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.on_inferred" class="gdls-link gdls-code">on_inferred</a> says what happens to them:</p>
+<p>You can state every precondition in <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a>, but most you don’t have to. Sverify infers, from the operations the plan runs, preconditions that rule out each overflow and each division by zero it can. It rounds each bound inward to a round number, so a bound is a little stronger than the weakest one: for <code>-amount</code> it proposes <code>amount &gt;= -9 * 10**18</code>, which also rejects values between that and the smallest BIGINT (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/test_infer_bounds.py">test_infer_bounds.py</a>). State the exact bound in <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> where those values occur. <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.on_inferred" class="gdls-link gdls-code">on_inferred</a> says what happens to inferred preconditions:</p>
 <ul>
 <li><code>on_inferred="error"</code>, the default: an inferred precondition makes the report not proved until you state it. <code>report.needs</code> lists each one, with the condition ready for <code>requires=</code>. A precondition you state is checked on each batch before the run, or proved from Delta and Iceberg metadata.</li>
 <li><code>"warn"</code> or <code>"ignore"</code>: sverify assumes them, checks them on the data before each run, and warns (or doesn’t).</li>
 <li><code>"off"</code>: nothing is inferred or assumed; each case is an error that makes the report unproved.</li>
 </ul>
 <p>A <code>SUM</code> that may leave its type, and a double operation that may overflow to <code>±∞</code>, don’t block a proof: the report lists them in <code>report.assumed</code>, and the run checks them on the data.</p>
-<p>A guard counts only where it holds on every engine. <code>AND</code> and <code>OR</code> evaluate both operands, as DuckDB and Polars do, so <code>(n != 0) &amp; (x // n &gt; 1)</code> still needs <code>n != 0</code> as a precondition. A <code>CASE</code> branch, <code>NULLIF</code> or a filter below the division guards it.</p>
+<p>A guard counts only where it holds on every engine: a <code>CASE</code> branch, <code>NULLIF</code>, a filter below the division, or the operand before it in the same <code>AND</code> or <code>OR</code>, so <code>(n != 0) &amp; (x // n &gt; 1)</code> needs no precondition for the zero divisor (a bound on <code>x</code> rules out the overflow at <code>MIN // -1</code>; <a href="../semantics/portable-semantics.html#null">errors under <code>AND</code> and <code>OR</code></a>). A guard in an earlier filter doesn’t count, since an optimizer may merge the two filters.</p>
+<p>A left join’s condition doesn’t guard an expression above the join. An engine may evaluate a filter above the join on pairs that the condition rejects, so <code>LEFT JOIN b ON a.k = b.k AND b.d != 0</code> under <code>WHERE 10 // b.d &gt; 1</code> lists the division. Guard the expression itself (<code>CASE WHEN b.d != 0 THEN 10 // b.d END &gt; 1</code>), or state <code>b.d != 0</code> as a precondition on <code>b</code>.</p>
 </section>
 <section id="under-an-engines-profile" class="level1">
 <h1>Under an engine’s profile</h1>
-<p>Under <code>semantics="duckdb"</code>, <code>"polars"</code> or <code>"spark"</code>, sverify checks the plan against that engine’s own profile (<a href="../design/verifying.html">Verifying: the two paths</a>). An engine may give a value where the reference raises, or raise where the reference gives a value. Where the engine’s recorded facts show this, its profile says so, and the matching precondition still rules the raise out. DuckDB’s profile records its probed double and integer behaviour. Polars’s profile floors integer <code>//</code> and <code>%</code>. An engine’s raise set differs from the reference’s only where its facts record a difference (<a href="../ledgers/">the ledgers</a>).</p>
+<p>Under <code>semantics="duckdb"</code>, <code>"polars"</code> or <code>"spark"</code>, sverify checks the plan against that engine’s own profile (<a href="../design/verifying.html">Verifying: the two paths</a>). An engine may give a value where the portable semantics raises, or raise where the portable semantics gives a value. Where the engine’s recorded facts show this, its profile says so, and the matching precondition still rules the raise out. DuckDB’s profile records its probed double and integer behaviour. Polars’s profile floors integer <code>//</code> and <code>%</code>. An engine’s raise set differs from the portable profile’s only where its facts record a difference (<a href="../ledgers/">the ledgers</a>).</p>
 </section>
 <section id="reading-a-refusal" class="level1">
 <h1>Reading a refusal</h1>
 <p>A report that is not proved names what is missing, and how to add it:</p>
 <pre class="text"><code>1 precondition needed (e.report has the details)
-  needs: (_.amount &lt; 2**62) on orders, inferred from `amount * 2` (overflow otherwise): declare it in requires ...</code></pre>
+  needs: _.amount.isnull() | (_.amount &lt; 2**62) on orders, inferred from `amount * 2` (overflow otherwise): declare it in requires ...</code></pre>
 <pre class="text"><code>1 possible runtime error (e.report has the details)
   may fail: division by zero: amount // (amount - 30)
-    hint: state `(_.amount != 30)` in the requires of 'orders'</code></pre>
+    hint: state `_.amount.isnull() | (_.amount != 30)` in the requires of 'orders'</code></pre>
 <p>State the precondition, or rewrite the plan so no row needs it. Sverify refuses a batch that breaks a stated precondition before anything runs. The error is a <a href="../reference/errors.PreconditionError.html#sverify.errors.PreconditionError" class="gdls-link gdls-code">PreconditionError</a>, with the rows that break the precondition.</p>
 
 

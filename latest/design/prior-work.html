@@ -50,7 +50,7 @@ ul.task-list li input[type="checkbox"] {
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-aec29a0959bc413fe359110d515c4398.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -88,7 +88,7 @@ ul.task-list li input[type="checkbox"] {
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 
 
 <link rel="stylesheet" href="../brand.css">
@@ -159,7 +159,7 @@ ul.task-list li input[type="checkbox"] {
     </a>
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
-    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+    <a class="dropdown-item" href="../semantics/portable-semantics.html">
  <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
@@ -195,7 +195,7 @@ ul.task-list li input[type="checkbox"] {
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="2" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="2"></div>
     </span>
   </li>  
 </ul>
@@ -320,14 +320,8 @@ ul.task-list li input[type="checkbox"] {
 </li>
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../design/how-to-engine-from-outside.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Add an engine from outside</span></a>
-  </div>
-</li>
-        <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../design/how-to-sql-dialect-plugin.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Add a SQL dialect</span></a>
+  <a href="../design/build-an-engine-plugin.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Build an engine plugin</span></a>
   </div>
 </li>
     </ul>
@@ -486,11 +480,11 @@ main section.level2 {
 </section>
 <section id="the-loose-cores-design" class="level1">
 <h1>The loose core’s design</h1>
-<p>The design of the loose core (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/core-semantics.md">core-semantics.md</a>) follows five lines of work, and departs from each where SQL engines need it. Full references are at the end of this section.</p>
+<p>The design of the loose core (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/core-semantics.md">core-semantics.md</a>) follows five lines of work, and departs from each where SQL engines need it. Full references are at the end of this section.</p>
 <section id="loose-specifications-and-profiles" class="level2">
 <h2 class="anchored" data-anchor-id="loose-specifications-and-profiles">Loose specifications and profiles</h2>
 <p>In CASL, a specification denotes the class of all its models, kept as large as possible to leave room for implementations [CASL, §3.1], and a refinement is correct when every model of the refined specification is a model of the original [MST04, §3]. The core is such a loose specification, a profile adds constraints, and <code>Allowed_P ⊆ Allowed_core</code> is model-class inclusion. The models here are the results of one evaluator per input, so the inclusion is a check over finite choice tables (<code>decide</code>), with no general theorem proving.</p>
-<p>WebAssembly’s spec is the closest precedent for profiles of one language [Wasm, Profiles]. Its full profile holds every behaviour: a NaN result is any element of a set the spec defines (<code>nans_N</code>). Wasm’s deterministic profile removes the rules that allow more than one, so that every NaN an operation creates is the positive canonical one, and every profile is a subset of the full one. The core is the full profile. The reference fixes the values Wasm’s deterministic profile fixes, NaNs among them, and leaves the order of ties open; sverify proves a plan’s result determined where no order is left open (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/decisions.md#d24-tie-order-is-open-and-determinism-is-proved">D24</a>), up to the member of each class of doubles (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/decisions.md#d48-a-result-is-determined-up-to-the-classes-its-observation-reads">D48</a>). The reference goes further on zeros: Wasm keeps <code>-0</code> and <code>+0</code> apart, and its <code>fmin(-0, +0)</code> is <code>-0</code>, while the reference has one zero (#89). D4’s NaN codes by sign follow Wasm’s treatment of the sign as a choice; IEEE 754 does not interpret a NaN’s sign and only recommends that payloads propagate [IEEE754, 6.3, 6.2.3].</p>
+<p>WebAssembly’s spec is the closest precedent for profiles of one language [Wasm, Profiles]. Its full profile holds every behaviour: a NaN result is any element of a set the spec defines (<code>nans_N</code>). Wasm’s deterministic profile removes the rules that allow more than one, so that every NaN an operation creates is the positive canonical one, and every profile is a subset of the full one. The core is the full profile. The portable semantics fixes the values Wasm’s deterministic profile fixes, NaNs among them, and leaves the order of ties open; sverify proves a plan’s result determined where no order is left open (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/decisions.md#d24-tie-order-is-open-and-determinism-is-proved">D24</a>), up to the member of each class of doubles (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/decisions.md#d48-a-result-is-determined-up-to-the-classes-its-observation-reads">D48</a>). The portable semantics goes further on zeros: Wasm keeps <code>-0</code> and <code>+0</code> apart, and its <code>fmin(-0, +0)</code> is <code>-0</code>, while the portable semantics has one zero (#89). D4’s NaN codes by sign follow Wasm’s treatment of the sign as a choice; IEEE 754 does not interpret a NaN’s sign and only recommends that payloads propagate [IEEE754, 6.3, 6.2.3].</p>
 </section>
 <section id="refinement-of-programs" class="level2">
 <h2 class="anchored" data-anchor-id="refinement-of-programs">Refinement of programs</h2>
@@ -509,7 +503,7 @@ main section.level2 {
 <h2 class="anchored" data-anchor-id="formal-semantics-of-sql">Formal semantics of SQL</h2>
 <p>Guagliardo and Libkin give SQL’s queries one semantics, with bags and three-valued logic but without aggregation, <code>ORDER BY</code> or <code>LIMIT</code>, and test it on 100,000 random queries against PostgreSQL and Oracle, with a variant for each where they differ [GL17, §4]. Benzaken and Contejean mechanise SQL with grouping and aggregates in Coq, with functions and aggregates as fixed interpretations passed as parameters [BC19, §3.2]. HoTTSQL and its successor U-semiring model relations as K-relations and prove rewrites, leaving functions uninterpreted, without NULLs [HoTTSQL, §7; UDP, §6.4], and Ricciotti and Cheney mechanise SQL with NULLs over two- and three-valued logic [RC22].</p>
 <p>Sverify follows them in bags, three-valued logic and NULLs equal in grouping, and in taking each function’s meaning as a parameter (here, the profile). None of them gives an engine’s choice a set of outcomes, and none models <code>ORDER BY</code> with ties, <code>LIMIT</code>, floating point, NaN or <code>-0.0</code>. Guagliardo and Libkin’s engine variants are separate semantics; here they are profiles of one core, so translations between them can be stated. Their random differential testing against two engines is the closest precedent for sverify’s engine facts.</p>
-<p>Substrait’s own function tests record one result per call, <code>&lt;!ERROR&gt;</code>, or <code>&lt;!UNDEFINED&gt;</code> for any result, and run an omitted option under each of its values (<a href="https://github.com/substrait-io/substrait/blob/main/tests/README.md">Substrait’s test format</a>). Sverify reads <code>&lt;!UNDEFINED&gt;</code> as the core’s whole set and an omitted option as the option left open (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/core-semantics.md#substraits-test-cases">Substrait’s test cases</a>).</p>
+<p>Substrait’s own function tests record one result per call, <code>&lt;!ERROR&gt;</code>, or <code>&lt;!UNDEFINED&gt;</code> for any result, and run an omitted option under each of its values (<a href="https://github.com/substrait-io/substrait/blob/main/tests/README.md">Substrait’s test format</a>). Sverify reads <code>&lt;!UNDEFINED&gt;</code> as the core’s whole set and an omitted option as the option left open (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/core-semantics.md#substraits-test-cases">Substrait’s test cases</a>).</p>
 </section>
 <section id="references" class="level2">
 <h2 class="anchored" data-anchor-id="references">References</h2>
@@ -598,7 +592,7 @@ main section.level2 {
 <tr class="odd">
 <td>SQLancer, SQLancer++</td>
 <td>Find engine bugs with metamorphic oracles</td>
-<td>Sverify’s oracle compares engines with a proved reference</td>
+<td>Sverify’s oracle compares engines with its proved portable semantics</td>
 </tr>
 <tr class="even">
 <td>“Bounded, Indeterminate, or a Bug” (Mandarapu, Kunkunuru, <a href="https://arxiv.org/abs/2609.00381">arXiv 2609.00381</a>)</td>

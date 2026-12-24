@@ -85,7 +85,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-aec29a0959bc413fe359110d515c4398.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -123,7 +123,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 
 
 <link rel="stylesheet" href="../brand.css">
@@ -194,7 +194,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     </a>
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
-    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+    <a class="dropdown-item" href="../semantics/portable-semantics.html">
  <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
@@ -230,7 +230,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="2" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="2"></div>
     </span>
   </li>  
 </ul>
@@ -334,7 +334,7 @@ main section.level2 {
   margin-top: 2.25rem; padding-top: 0.75rem;
 }
 </style>
-<p><code>distribution/docker/Dockerfile</code> builds an image with sverify and the DuckDB, Delta Lake and Iceberg extras, for CI that is not GitHub Actions and for refreshes run as jobs in your cloud. The wheel bundles the checker, so the image adds nothing to a release (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/distribution/docker/Dockerfile">the Dockerfile</a>).</p>
+<p><code>distribution/docker/Dockerfile</code> builds an image with sverify and the DuckDB, Delta Lake and Iceberg extras, for CI that is not GitHub Actions and for refreshes run as jobs in your cloud. The wheel bundles the checker, so the image adds nothing to a release (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/distribution/docker/Dockerfile">the Dockerfile</a>).</p>
 <section id="what-is-in-it" class="level1">
 <h1>What is in it</h1>
 <ul>
@@ -343,11 +343,11 @@ main section.level2 {
 <li>A user <a href="../reference/io.Stored.html#sverify.io.Stored.sverify" class="gdls-link gdls-code">sverify</a> (uid 1000), the working directory <code>/work</code> and <code>PYTHONUNBUFFERED=1</code>.</li>
 <li>The default command <code>sverify --help</code>.</li>
 </ul>
-<p>Polars, Spark and dbt are not in it. Add them in your own image on top, with <code>pip install sverify-polars</code> and the like (<a href="../design/engines.html">the engines</a>).</p>
+<p>Polars, Spark and dbt are not in it. Add them in your own image on top, with <code>pip install 'sverify[polars]'</code> and the like, which installs each engine package with its runtime (<a href="../design/engines.html">the engines</a>).</p>
 </section>
 <section id="tags" class="level1">
 <h1>Tags</h1>
-<p>No registry publishes the image yet (<a href="https://github.com/AlexanderNenninger/sverify/issues/770">#770</a>), so it has no published name or tags. Build it from a release and tag it yourself. The Wheels workflow builds it from each run’s wheels, checks the <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/templates/pipelines/README.md">pipelines template</a> in it on each platform, and pushes nothing (job <code>image</code> of <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/.github/workflows/wheels.yml">wheels.yml</a>).</p>
+<p>No registry publishes the image yet (<a href="https://github.com/AlexanderNenninger/sverify/issues/770">#770</a>), so it has no published name or tags. Build it from a release and tag it yourself. The Wheels workflow builds it from each run’s wheels, checks the <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/templates/pipelines/README.md">pipelines template</a> in it on each platform, and pushes nothing (job <code>image</code> of <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/.github/workflows/wheels.yml">wheels.yml</a>).</p>
 </section>
 <section id="build-it" class="level1">
 <h1>Build it</h1>
@@ -375,7 +375,7 @@ main section.level2 {
 <ul>
 <li><a href="../examples/how-to-install.html">Install</a> has the extras and the wheels the image is built from.</li>
 <li><a href="../ci/action-check.html">The check action</a> runs the same <code>check</code> on GitHub Actions.</li>
-<li><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/templates/pipelines/README.md">The pipelines template</a> describes the refresh as a job in your cloud, which this image is for; its <code>scripts/cloud-job.sh</code> waits for a published image.</li>
+<li><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/templates/pipelines/README.md">The pipelines template</a> describes the refresh as a job in your cloud, which this image is for; its <code>scripts/cloud-job.sh</code> waits for a published image.</li>
 </ul>
 
 

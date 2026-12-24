@@ -326,7 +326,7 @@ Attributes:
     name: The wrapped function's name; also the name of the nodes it
         builds.
 
-Report(*, requires: 'dict[str, list[str]]', ensures: 'list[Postcondition]', facts: 'dict[str, ColumnFacts]' = <factory>, deterministic: 'bool' = True, _exact: 'bool' = True, _class_places: 'list[TiePlace]' = <factory>, _windows_total: 'bool' = True, _table_ignores: 'list[tuple[list[str], list[str]]]' = <factory>, _tie_places: 'list[TiePlace]' = <factory>, issues: 'list[Issue]' = <factory>, _guard_free: 'bool' = False, _unchecked: 'dict | None' = None, _optimized: 'dict | None' = None, _optimized_rules: 'list[str]' = <factory>, _rewrite_rules: 'list[str]' = <factory>, _fk_joins: 'list[tuple[str, str, str, str, bool]]' = <factory>, _run_plan: 'dict | None' = None, _run_gate: 'RewriteGate | None' = None, _run_unchecked: 'dict | None' = None, _exact_lowering: 'dict[str, bool] | None' = None, _run_exact_lowering: 'dict[str, bool] | None' = None, _run_engines: 'dict[str, bool] | None' = None, _input_checks: 'list[dict] | None' = None, _assumed_check: 'tuple[dict, list[tuple[str, str]]] | None' = None, _standalone: 'bool' = False, _run_gates: 'dict[str, RewriteRunReason]' = <factory>, _proposals: 'list[Proposal]' = <factory>, _inferred: 'dict[str, list[Condition]]' = <factory>, _implied: 'dict[str, str]' = <factory>, assumed: 'list[Issue]' = <factory>, _table_params: 'dict[str, str]' = <factory>, _params: 'list[str]' = <factory>, _context: 'pa.Schema | None' = None, _context_bound: 'dict[str, str]' = <factory>, _unbound: 'dict[Any, str]' = <factory>, _hints: 'list[str]' = <factory>, _bounds: 'dict[str, tuple[int | None, int | None]]' = <factory>, rows: 'int | None' = None, _relations: 'list[RelationRows]' = <factory>, meaning: 'Meaning | None' = None, _profile: 'str | None' = 'reference', semantics: 'Semantics' = 'portable', engine_version: 'str | None' = None, internal_plan: 'str | None' = None, lenses: 'Lenses' = <factory>, _stated: 'bool' = False, _floats_on: 'dict[str, list[str]]' = <factory>, _depends: 'list[dict] | None' = None, routes: 'dict[str, Route]' = <factory>, _contract: 'dict | None' = None, _transfer: 'list[dict] | None' = None, output: 'dict[str, Any]' = <factory>, _epsilon: 'dict[str, dict[str, Any]] | None' = None, _asof_checks: 'list[dict[str, Any]]' = <factory>, _margin_checks: 'list[dict[str, Any]]' = <factory>, black_boxes: 'Mapping[str, tuple[Law, ...]]' = <factory>, _margin_flags: 'dict[str, int]' = <factory>, _rows_exact: 'dict[str, bool] | None' = None, _engines: 'dict[str, dict[str, Any]] | None' = None, _checker: 'Mapping[str, Any]' = <factory>, _sorted: 'bool | None' = None, _sequence_determined: 'bool' = False, _conditions: 'dict[str, list[Condition]]' = <factory>, _dialect: "Literal['ibis', 'sql']" = 'ibis', ties: 'dict[str, list[str]]' = <factory>, sql_front_ends: 'tuple[Reading, ...]' = (), dialect_differences: 'tuple[DialectDifference, ...]' = (), _no_facts: 'str | None' = None, _stated_facts: 'dict[str, ColumnFacts] | None' = None, _on_inferred: 'OnInferred' = 'error', _inferred_from: 'dict[str, Issue]' = <factory>, _postconditions: 'list[Condition]' = <factory>, inputs: 'dict[str, ibis.Schema]' = <factory>, preconditions: 'list[Discharged]' = <factory>) -> None
+Report(*, requires: 'dict[str, list[str]]', ensures: 'list[Postcondition]', facts: 'dict[str, ColumnFacts]' = <factory>, deterministic: 'bool' = True, _exact: 'bool' = True, _class_places: 'list[TiePlace]' = <factory>, _windows_total: 'bool' = True, _table_ignores: 'list[tuple[list[str], list[str]]]' = <factory>, _tie_places: 'list[TiePlace]' = <factory>, issues: 'list[Issue]' = <factory>, _guard_free: 'bool' = False, _unchecked: 'dict | None' = None, _optimized: 'dict | None' = None, _optimized_rules: 'list[str]' = <factory>, _rewrite_rules: 'list[str]' = <factory>, _fk_joins: 'list[tuple[str, str, str, str, bool]]' = <factory>, _run_plan: 'dict | None' = None, _run_gate: 'RewriteGate | None' = None, _run_unchecked: 'dict | None' = None, _unchecked_on: 'dict | None' = None, _exact_lowering: 'dict[str, bool] | None' = None, _run_exact_lowering: 'dict[str, bool] | None' = None, _run_engines: 'dict[str, bool] | None' = None, _input_checks: 'list[dict] | None' = None, _assumed_check: 'tuple[dict, list[tuple[str, str]]] | None' = None, _standalone: 'bool' = False, _run_gates: 'dict[str, RewriteRunReason]' = <factory>, _proposals: 'list[Proposal]' = <factory>, _inferred: 'dict[str, list[Condition]]' = <factory>, _implied: 'dict[str, str]' = <factory>, assumed: 'list[Issue]' = <factory>, _table_params: 'dict[str, str]' = <factory>, _params: 'list[str]' = <factory>, _context: 'pa.Schema | None' = None, _context_bound: 'dict[str, str]' = <factory>, _unbound: 'dict[Any, str]' = <factory>, _hints: 'list[str]' = <factory>, _bounds: 'dict[str, tuple[int | None, int | None]]' = <factory>, rows: 'int | None' = None, _relations: 'list[RelationRows]' = <factory>, meaning: 'Meaning | None' = None, _profile: 'str | None' = 'reference', semantics: 'Semantics' = 'portable', engine_version: 'str | None' = None, internal_plan: 'str | None' = None, lenses: 'Lenses' = <factory>, _stated: 'bool' = False, _floats_on: 'dict[str, list[str]]' = <factory>, _depends: 'list[dict] | None' = None, routes: 'dict[str, Route]' = <factory>, _contract: 'dict | None' = None, _transfer: 'list[dict] | None' = None, output: 'dict[str, Any]' = <factory>, _epsilon: 'dict[str, dict[str, Any]] | None' = None, _asof_checks: 'list[dict[str, Any]]' = <factory>, _margin_checks: 'list[dict[str, Any]]' = <factory>, black_boxes: 'Mapping[str, tuple[Law, ...]]' = <factory>, _margin_flags: 'dict[str, int]' = <factory>, _rows_exact: 'dict[str, bool] | None' = None, _engines: 'dict[str, dict[str, Any]] | None' = None, _checker: 'Mapping[str, Any]' = <factory>, _sorted: 'bool | None' = None, _sequence_determined: 'bool' = False, _conditions: 'dict[str, list[Condition]]' = <factory>, _dialect: "Literal['ibis', 'sql']" = 'ibis', ties: 'dict[str, list[str]]' = <factory>, sql_front_ends: 'tuple[Reading, ...]' = (), dialect_differences: 'tuple[DialectDifference, ...]' = (), _no_facts: 'str | None' = None, _stated_facts: 'dict[str, ColumnFacts] | None' = None, _on_inferred: 'OnInferred' = 'error', _inferred_from: 'dict[str, Issue]' = <factory>, _postconditions: 'list[Condition]' = <factory>, inputs: 'dict[str, ibis.Schema]' = <factory>, preconditions: 'list[Discharged]' = <factory>) -> None
 
 What the checker proved about a transformation, returned by `verify` and kept
 in `ContractedTransform.report`.
@@ -919,7 +919,11 @@ Args:
 
 Returns:
     One SQL query, reading the plan's tables by the names it was
-    verified with.
+    verified with. It starts with a comment for each condition that
+    `run` checks on the data before the plan and that this SQL leaves
+    to you: a `HAVING` on a `SUM` or `AVG` of doubles keeps the
+    proved rows only where no group lies within its bound of the
+    threshold (`docs/float-bounds.md`).
 
 Raises:
     ValueError: The report has no plan (it was not made by
@@ -1234,7 +1238,7 @@ Within(abs: 'float | None' = None, rel: 'float | None' = None, ulps: 'int | None
 A tolerance on doubles (`within`): two values are equal when they
 are within any one of the bounds given.
 
-Route(engine: 'str', taken: 'Taken | None', semantics: 'str', why: 'str', deterministic: 'bool' = True, warnings: 'tuple[str, ...]' = (), failures: 'tuple[dict, ...]' = (), cls: 'Class | None' = None, evidence: 'Evidence | None' = None, shims: 'tuple[str, ...]' = (), shim_texts: 'tuple[str, ...]' = (), reproducible: 'Lenses | None' = None, rerun_evidence: 'Evidence | None' = None, read_routes: 'dict[str, tuple[ReadRoute, str]]' = <factory>, fallbacks: 'tuple[str, ...]' = (), lenses: 'Lenses | None' = None, bound_proved: 'bool | None' = None, suggested: 'dict[str, list[str]]' = <factory>, engine_facts: 'tuple[str, ...]' = (), theorems: 'tuple[str, ...]' = (), exact_run: 'tuple[str, ...]' = (), probed_version: 'str | None' = None, unprobed_version: 'str | None' = None, issues: 'tuple[int, ...]' = (), theorem_facts: 'tuple[str, ...]' = (), settings: 'tuple[tuple[str, Any], ...]' = ()) -> None
+Route(engine: 'str', taken: 'Taken | None', semantics: 'str', why: 'str', deterministic: 'bool' = True, warnings: 'tuple[str, ...]' = (), failures: 'tuple[dict, ...]' = (), cls: 'Class | None' = None, evidence: 'Evidence | None' = None, shims: 'tuple[str, ...]' = (), shim_texts: 'tuple[str, ...]' = (), reproducible: 'Lenses | None' = None, rerun_evidence: 'Evidence | None' = None, read_routes: 'dict[str, tuple[ReadRoute, str]]' = <factory>, fallbacks: 'tuple[str, ...]' = (), lenses: 'Lenses | None' = None, bound_proved: 'bool | None' = None, suggested: 'dict[str, list[str]]' = <factory>, engine_facts: 'tuple[str, ...]' = (), theorems: 'tuple[str, ...]' = (), exact_run: 'tuple[str, ...]' = (), probed_version: 'str | None' = None, unprobed_version: 'str | None' = None, issues: 'tuple[int, ...]' = (), theorem_facts: 'tuple[str, ...]' = (), settings: 'tuple[tuple[str, Any], ...]' = (), kept_checks: 'tuple[str, ...]' = ()) -> None
 
 How a plan reaches an engine (`choose`), or why it does not.
 
@@ -1244,10 +1248,14 @@ The verdict on the plan's meaning under an engine's own profile
 (`verify(semantics="polars")`). The proof under the portable semantics
 carries over where every option the plan reads is within it on that
 engine, or is one where the engine's value never matters for this plan
-(`bases`). Under `semantics="polars"` or `"spark"` the report's other
-verdicts, and every run, rest on the portable route. Under
-`semantics="duckdb"` this is the report's verdict, the one its native run
-on DuckDB cites, and the portable route's is shown beside it
+(`bases`). So `verdict` says whether the whole plan means under the engine
+what it means under the portable semantics, and one option without a
+reason (`open`) makes it UNPROVED, also where every postcondition keeps
+its proof. No run cites it: under `semantics="polars"` or `"spark"` every
+run rests on the portable route, and under `semantics="duckdb"` a native
+run cites `Report.verdict`, which judges each postcondition under DuckDB's
+profile by the options that reach it. A rank by a sum of doubles, with no
+postcondition, is proved there and UNPROVED here
 ([engine profiles](https://github.com/AlexanderNenninger/sverify/blob/main/docs/engine-profiles.md)).
 
 Rewrites(rules: 'tuple[str, ...]', gate: 'RewriteGate | None', runs: 'Mapping[str, RewriteRunReason]', proposals: 'tuple[Proposal, ...]' = ()) -> None
@@ -1335,7 +1343,7 @@ Examples:
         return t.select(t.id, doubled=t.amount * 2)
 
     r = orders.pipe(paid).pipe(doubled)  # one fused plan, proved here
-    r.refresh()  # computed, on DuckDB by default
+    r.refresh()  # computed on DuckDB
     r.to_arrow().to_pylist()  # [{'id': 1, 'doubled': 60}]
 
     lake = tempfile.mkdtemp()
@@ -1560,7 +1568,10 @@ row-order tiebreak (`Report.to_sql`).
 The SQL reads the sources and stored nodes upstream by their names
 (`internal_plan`). A node whose contract is not proved is refused, as
 `refresh` refuses it; a node without a contract (a source, or a
-plain function's result) has no proof to check.
+plain function's result) has no proof to check. The SQL starts with a
+comment for each threshold on a sum of doubles that a refresh checks
+on the data, whichever step of the stage has it, as in
+`Report.to_sql`.
 
 Args:
     dialect: `"duckdb"`, `"snowflake"` or `"spark"`, or a `Dialect`
@@ -1720,11 +1731,13 @@ a node that has none (`status` says which).
 Args:
     engine: What runs the plans: `"duckdb"`, `"polars"`, `"spark"`
         or a Spark session. It may differ
-        from one refresh to the next. Default None: DuckDB, in
-        memory, the engine of the nodes' state (as `Report.run`'s
-        None is its connection's).
+        from one refresh to the next. Default None: the engine
+        `SVERIFY_ENGINE` names, or else the only one installed (as
+        `Report.run`'s None is its connection's).
     audit: Whether to compare every batch with recomputation before
-        applying it. Default False.
+        applying it. A restarted job's first audited refresh also
+        compares the rows its sink stored, except those in final
+        time buckets, and says so. Default False.
     route: `"auto"` (the default) chooses a route for each node
         with a contract; `"native"`, `"translated"` or `"transfer"`
         takes that one or refuses.
@@ -2725,6 +2738,13 @@ row with a NULL `cursor_on` is refused: no later read would return it.
 A sink records the cursor with its column, so a job restarted with
 another `cursor_on` reads the whole table.
 
+If old rows are purged from the table, an aggregate, window or join over
+it is right after a restart only where every group or key that still
+changes keeps all its rows. A refresh that would replace a stored row the
+view no longer gives raises `SinkKept`. It can't see every purge: an
+average of 2, 4 and 6 is that of 4 alone, and a purged row that had no
+match in a join left nothing in the sink.
+
 Args:
     fn: Called with the last cursor, or None; returns the new rows (an
         Arrow table, a Polars or pandas DataFrame, ...) or None.
@@ -3055,8 +3075,8 @@ A new, empty connection whose plans run on `engine`.
 
 Args:
     engine: `"duckdb"` or `"polars"` (see
-        `sverify.engines.ENGINES`). Default: the installed default
-        engine (`ProfilePlugin.default`: DuckDB).
+        `sverify.engines.ENGINES`). Default: the engine
+        `SVERIFY_ENGINE` names, or else the only one installed.
 
 Returns:
     A connection with no tables. Add them with
@@ -3071,7 +3091,7 @@ Run a plan in Lean's written form on `engine` (default: the
 connection's), over the tables of `con`. `"spark"` runs it
 on the local Spark session (`sverify_spark.engine.session`), and a Spark
 session as `engine` runs it there. Any other engine an installed package
-registers (`sverify.profiles`, `Runtime.run`) runs by its name,
+registers (`sverify.engines`, `Runtime.run`) runs by its name,
 or on a session of it, through that package's runner.
 
 DuckDB runs the SQL `sverify.engines.plan.to_sql` writes for the plan, Polars
@@ -3174,8 +3194,8 @@ Named Arrow tables, and the engine that runs plans over them.
   another.
 
 Args:
-    engine: `"duckdb"` or `"polars"`. Default: the installed default engine
-        (`ProfilePlugin.default`: DuckDB).
+    engine: `"duckdb"` or `"polars"`. Default: the engine
+        `SVERIFY_ENGINE` names, or else the only one installed.
 
 Attributes:
     engine: The engine that runs plans unless a call names another.
@@ -3249,7 +3269,7 @@ subclasses override what their engine writes differently and raise
 
 Name a dialect where SQL is written (`"duckdb"`, `"snowflake"`,
 `"spark"`); `sverify.sql.dialect_of` gives its object, as each engine's
-plugin provides it (`ProfilePlugin.dialect`). This is
+plugin provides it (`EnginePlugin.dialect`). This is
 `sverify.engines.Dialect`. Its fields (`name`, `guards`, `finite`,
 `decimals`) are public; its SQL-writing methods change whenever a
 function lands, so they and subclassing are outside the 1.x promise
@@ -4228,23 +4248,23 @@ writable): the refresh goes on, and the warning says why.
 
 ## Plugin API
 
-Engines from outside (`sverify.profiles`): a package registers a `ProfilePlugin` under the entry-point group `sverify.profiles`, and sverify finds its profile, runtime and dialect there. Outside the 1.x promise; a plugin states the `PLUGIN_API` it is built for.
+Engines from outside (`sverify.engines`): a package registers an `EnginePlugin` under the entry-point group `sverify.engines`, and sverify finds its profile, runtime and dialect there. Outside the 1.x promise; a plugin states the `PLUGIN_API` it is built for.
 
 
 
-ProfilePlugin(engine: 'str', title: 'str' = '', default: 'bool' = False, profile: 'Profile | None' = None, dialect: 'Callable[[], Any] | None' = None, sql: 'SQLFrontEnd | None' = None, runtime: 'type[Runtime] | None' = None, functions: 'frozenset[str]' = frozenset(), window_functions: 'frozenset[str]' = frozenset(), refuses: 'Mapping[str, tuple[str, str]]' = <factory>, guards: 'tuple[str, ...]' = (), fired_check: 'Callable[[BaseException], str | None] | None' = None, built_for: 'int | None' = None) -> None
+EnginePlugin(*, engine: 'str', title: 'str' = '', profile: 'Profile | None' = None, dialect: 'Callable[[], Any] | None' = None, sql: 'SQLFrontEnd | None' = None, runtime: 'type[Runtime] | None' = None, functions: 'frozenset[str]' = frozenset(), window_functions: 'frozenset[str]' = frozenset(), refuses: 'Mapping[str, tuple[str, str]]' = <factory>, guards: 'tuple[str, ...]' = (), fired_check: 'Callable[[BaseException], str | None] | None' = None, built_for: 'int | None' = None) -> None
 
 An engine, as sverify needs it: the parts it brings, each optional
-(`sverify.profiles`). This is the plugin interface; sverify's own engines
+(`sverify.engines`). This is the plugin interface; sverify's own engines
 use it as a package from outside does. A package registers its plugin
-under the entry-point group `sverify.profiles`, and
+under the entry-point group `sverify.engines`, and
 `docs/build-an-engine-plugin.md` builds one. A record needs only
 `engine`, but sverify skips one without `built_for`.
 
 An engine has one plugin. An installed package's plugin replaces a
 built-in plugin of the same engine whole, so it names every part, its
 dialect too. Where two installed packages register one engine, or its
-plugin does not load, sverify warns (`ProfilePluginWarning`) when it
+plugin does not load, sverify warns (`EnginePluginWarning`) when it
 reads its plugins, and any use of the engine's name raises
 `PluginConflictError`. The portable semantics and the other engines keep
 working.
@@ -4387,24 +4407,24 @@ schema, and what the reading states beside them. Each optional field's
 default claims nothing: no dialect difference, no context read, no
 partial sum.
 
-plugins() -> 'dict[str, ProfilePlugin]'
+plugins() -> 'dict[str, EnginePlugin]'
 
 The installed engines, by name, sverify's own among them. An entry
-point that loads no `ProfilePlugin` warns and is skipped, and so does a
+point that loads no `EnginePlugin` warns and is skipped, and so does a
 record whose engine name is not lower case or not the entry point's, or
 whose local runtime has no `run`. The first use of an engine checks the
 names its record states, and one sverify does not know raises
 `sverify.errors.PluginConflictError` wherever the engine is used
-(#5002). A use by name checks (`plugins()[e]`, `.get`, `find`);
+(#5002). A use by name checks (`plugins()[e]`, `.get`);
 iterating the mapping does not, so a lookup by name comes before a
 record is trusted. The mapping is read-only. An installed
 package's record replaces a built-in one of the same engine. An engine
 two installed records claim, or whose record does not load, warns here
 and raises `sverify.errors.PluginConflictError` wherever its name is
 used: neither record is registered (ruling 403, amendment B). So does a
-SQL dialect two engines read, wherever it is read (`sql_front_end`).
+SQL dialect two engines read, wherever it is read.
 
-installed(*records: 'ProfilePlugin') -> 'Iterator[None]'
+installed(*records: 'EnginePlugin') -> 'Iterator[None]'
 
 Register `records` as installed engines until the block ends, as an
 installed package's entry points register them: a notebook trying a
@@ -4416,7 +4436,7 @@ built-in engine of its name, and the engine lists are refreshed, so
 `sverify.engines.ENGINES` and `sverify.sql.DIALECTS` name a record's
 engine while the block runs.
 
-    with profiles.installed(PLUGIN):
+    with engines.installed(PLUGIN):
         sv.connect("toysql")
 
 dialect_tables(dialect: 'str', schemas: 'Mapping[str, Any]') -> 'dict[str, ir.Table]'
@@ -4432,7 +4452,7 @@ Raises:
     ValueError: The dialect does not name a type, or no installed
         package reads the dialect.
 
-profiles.PLUGIN_API
+engines.PLUGIN_API
 
 int([x]) -> integer
 int(x, base=10) -> integer
@@ -4449,7 +4469,7 @@ Base 0 means to interpret the base from the string as an integer literal.
 >>> int('0b100', base=0)
 4
 
-profiles.PLUGIN_API_OLDEST
+engines.PLUGIN_API_OLDEST
 
 int([x]) -> integer
 int(x, base=10) -> integer
@@ -4538,7 +4558,7 @@ Python and DuckDB both read: the directory's own `[`, `*` and `?` are
 escaped, so a state location named with them still finds its files
 (#4321).
 
-profiles.WEIGHT
+engines.parts.WEIGHT
 
 str(object='') -> str
 str(bytes_or_buffer[, encoding[, errors]]) -> str
@@ -4556,7 +4576,7 @@ fresh(base: str, taken: collections.abc.Iterable[str]) -> str
 `base`, or `base` with a number added: a name for a temporary column that
 none of `taken`, the user's columns beside it, has (#4322).
 
-profiles.MERGE_A
+engines.parts.MERGE_A
 
 str(object='') -> str
 str(bytes_or_buffer[, encoding[, errors]]) -> str
@@ -4569,7 +4589,7 @@ or repr(object).
 encoding defaults to sys.getdefaultencoding().
 errors defaults to 'strict'.
 
-profiles.MERGE_B
+engines.parts.MERGE_B
 
 str(object='') -> str
 str(bytes_or_buffer[, encoding[, errors]]) -> str
@@ -4582,7 +4602,7 @@ or repr(object).
 encoding defaults to sys.getdefaultencoding().
 errors defaults to 'strict'.
 
-profiles.MIN_MOD_GUARD
+engines.plan.MIN_MOD_GUARD
 
 str(object='') -> str
 str(bytes_or_buffer[, encoding[, errors]]) -> str
@@ -4595,7 +4615,7 @@ or repr(object).
 encoding defaults to sys.getdefaultencoding().
 errors defaults to 'strict'.
 
-profiles.RANGE_GUARD
+engines.plan.RANGE_GUARD
 
 str(object='') -> str
 str(bytes_or_buffer[, encoding[, errors]]) -> str
@@ -4608,7 +4628,7 @@ or repr(object).
 encoding defaults to sys.getdefaultencoding().
 errors defaults to 'strict'.
 
-profiles.DECIMAL_MOD_38
+engines.plan.DECIMAL_MOD_38
 
 str(object='') -> str
 str(bytes_or_buffer[, encoding[, errors]]) -> str
@@ -4921,9 +4941,9 @@ EngineSettingsWarning
 An engine setting differs from its profile's, where only behaviour
 sverify does not rely on changes.
 
-ProfilePluginWarning
+EnginePluginWarning
 
-An entry point of `sverify.profiles` did not load.
+An entry point of `sverify.engines` did not load.
 
 SverifyDeprecationWarning
 

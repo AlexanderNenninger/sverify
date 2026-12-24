@@ -48,7 +48,7 @@ The table's name in the views that read it.
 | [changes()](#changes) | The change from version `since` to `until` (default: the latest). |
 | [latest()](#latest) | The table's latest version. |
 | [schema()](#schema) | The table's schema at its latest version. |
-| [snapshot()](#snapshot) | The table at `version`, or at its latest version. |
+| [snapshot()](#snapshot) | The table at [version](types.Reading.md#sverify.types.Reading.version), or at its latest version. |
 
 ------------------------------------------------------------------------
 
@@ -104,7 +104,7 @@ schema()
 #### snapshot()
 
 
-The table at `version`, or at its latest version.
+The table at [version](types.Reading.md#sverify.types.Reading.version), or at its latest version.
 
 
 Usage

@@ -47,7 +47,7 @@ The engine that runs plans unless a call names another.
 | [drop()](#drop) | Remove table [name](io.Secret.md#sverify.io.Secret.name); nothing happens if there is none. |
 | [get()](#get) | Table [name](io.Secret.md#sverify.io.Secret.name) as it is held: an Arrow table, or a table DuckDB |
 | [has()](#has) | Whether the connection has a table [name](io.Secret.md#sverify.io.Secret.name). |
-| [put()](#put) | Add or replace table [name](io.Secret.md#sverify.io.Secret.name), as it is: no copy. The engines read |
+| [put()](#put) | Add or replace table [name](io.Secret.md#sverify.io.Secret.name). An Arrow table is held without a copy, |
 | [rows()](#rows) | The rows of table [name](io.Secret.md#sverify.io.Secret.name), as tuples in schema order, in the |
 | [schema()](#schema) | The Arrow schema of table [name](io.Secret.md#sverify.io.Secret.name). |
 | [table()](#table) | Table [name](io.Secret.md#sverify.io.Secret.name) as an Ibis table bound to the connection. Its schema is |
@@ -141,7 +141,7 @@ has(name)
 #### put()
 
 
-Add or replace table [name](io.Secret.md#sverify.io.Secret.name), as it is: no copy. The engines read
+Add or replace table [name](io.Secret.md#sverify.io.Secret.name). An Arrow table is held without a copy,
 
 
 Usage
@@ -151,7 +151,7 @@ put(name, table)
 ```
 
 
-`-0.0` as `0.0` and every NaN as one, as the model has them. A DuckDB connection registers the table with its Ibis backend.
+except that second and millisecond timestamp columns are cast to microseconds; the cast also drops the schema's own metadata (each field keeps its metadata). The engines read `-0.0` as `0.0` and every NaN as one, as the model has them. A DuckDB connection registers the table with its Ibis backend.
 
 
 ##### Parameters
@@ -162,6 +162,9 @@ The table's name.
 
 `table: pa.Table | Native`  
 Its contents, or a table DuckDB reads where it is (a [Scan](engines.Scan.md#sverify.engines.Scan) of files, a `Resident` table), which the Ibis backend views.
+
+
+A table the checks refuse leaves the one already under [name](io.Secret.md#sverify.io.Secret.name) as it was.
 
 
 ------------------------------------------------------------------------

@@ -23,7 +23,7 @@ Check a dbt project's tests and model contracts with sverify, before the models 
     print(result)
     result.write_selectors("path/to/project/selectors.yml")
 
-Each model's compiled SQL is proved with [sverify.verify](../reference/verify.md#sverify.verify) against the tests on the models and sources it reads. A test proved there holds on every run whose inputs pass their tests, so `dbt build` may skip it (`dbt build --exclude selector:sverify_proved`).
+Each model's compiled SQL is proved with [sverify.verify](../reference/verify.md#sverify.verify) against the tests on the models and sources it reads. A test proved there holds on every run whose inputs pass their tests. An incremental model's proved tests hold for its full refresh, and its incremental runs can still break them, so `dbt build` may skip only `result.skippable`, the tests the selector `sverify_proved` holds (`dbt build --exclude selector:sverify_proved`).
 
 
 # `__version__`
@@ -95,7 +95,7 @@ suggestions_yaml(self) -> str
 proved_tests
 ```
 
-The tests proved before any model runs: `dbt build` may skip them.
+The tests proved before any model runs. Not all of them may be skipped: an incremental model's incremental runs can still break its proved tests. `skippable` and `write_selectors` hold the ones `dbt build` may skip (#4270).
 
 
 ## `CheckResult.skippable`
@@ -104,7 +104,7 @@ The tests proved before any model runs: `dbt build` may skip them.
 skippable
 ```
 
-The proved tests `dbt build` may skip ([proved](../reference/types.Meaning.md#sverify.types.Meaning.proved) less an incremental model's tests that its incremental runs can still break).
+The proved tests `dbt build` may skip ([proved](../reference/types.Postcondition.md#sverify.types.Postcondition.proved) less an incremental model's tests that its incremental runs can still break).
 
 
 ## `CheckResult.refused_contracts`
@@ -128,10 +128,10 @@ The constraints that are not proved or, on a model that was read, not checked. A
 ## `CheckResult.to_dict`
 
 ``` python
-to_dict(self, exit_code: int = 0) -> dict[str, Any]
+to_dict(self, exit_code: int | None = None) -> dict[str, Any]
 ```
 
-The result as JSON-ready data: the envelope of `sverify check --format json` (`cli.schema.json`), with each model as an item and the dbt project's own keys beside it. `exit_code` is the exit the CLI returns.
+The result as JSON-ready data: the envelope of `sverify check --format json` (`cli.schema.json`), with each model as an item and the dbt project's own keys beside it. `exit_code` is the exit the CLI returns: by default the one `sverify-dbt check` returns, which fails on a contract that does not match, a constraint not proved and an enforced contract left unchecked (#4270).
 
 
 ## `CheckResult.selector`
@@ -318,6 +318,15 @@ hooks
 The non-empty hooks of every node, whatever its kind or package, but an `operation`: that is an `on-run-start` or `on-run-end` hook itself, and dbt runs no hook of its config.
 
 
+## `Project.materializations`
+
+``` python
+materializations
+```
+
+The materializations a project or an installed package overrides, each with the unique id of its macro ([view](../reference/engines.parts.PartsState.md#sverify.engines.parts.PartsState.view): `macro.proj.materialization_view_duckdb`): dbt builds a model so with that macro, not its own.
+
+
 ## `Project.models`
 
 ``` python
@@ -334,6 +343,15 @@ tests_on(self, uid: str | None) -> list[Test]
 ```
 
 The tests on relation `uid`; with None, those on no single one.
+
+
+## `Project.tests_by_relation`
+
+``` python
+tests_by_relation(self) -> dict[str | None, list[Test]]
+```
+
+The tests by the relation they are on, as `tests` holds them now. A check reads it once, since every model asks for its own tests and its inputs'; a cached index would go stale when a caller edits `tests` (#4530).
 
 
 # `ProjectError`
@@ -417,13 +435,13 @@ counterexample
 Inputs meeting every test upstream on which the model breaks it.
 
 
-## `TestResult.skippable`
+## `TestResult.must_run`
 
 ``` python
-skippable
+must_run
 ```
 
-Whether `dbt build` may skip the test once it is proved: False for a test of a model whose built table is not its SELECT's rows alone (an incremental model, or another materialization than a table or view), and for every test of a project with a pre-hook or post-hook.
+Whether `dbt build` must run the test though it is proved: True for a test of a model whose built table is not its SELECT's rows alone (an incremental model, or another materialization than a table or view), for every test of a project with a pre-hook or post-hook, for a test proved from tests that dbt may not run before it (an unordered upstream), and for a test that stores its failures (`store_failures`), which a skip would leave as the last run wrote them.
 
 
 ## `TestResult.would_hold`
@@ -442,6 +460,15 @@ reason
 ```
 
 sverify's code for why the condition is not proved (`may_be_false`, `not_a_key`, …): the one `sverify explain` takes; [why](../reference/types.Route.md#sverify.types.Route.why) is the prose. For a test not checked because it is on the model as a whole, the code of its kind in [sverify.DATASET_KINDS](../reference/DATASET_KINDS.md#sverify.DATASET_KINDS) (`aggregate_statistic`, …), on which a tool leaves the test to dbt.
+
+
+## `TestResult.skippable`
+
+``` python
+skippable
+```
+
+Whether `dbt build` may skip the test: it is proved, and nothing blocks it.
 
 
 # `check`

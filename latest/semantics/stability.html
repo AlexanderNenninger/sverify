@@ -38,7 +38,7 @@ ul.task-list li input[type="checkbox"] {
 <script src="../site_libs/quarto-search/quarto-search.js"></script>
 <meta name="quarto:offset" content="../">
 <link href="../semantics/upgrading.html" rel="next">
-<link href="../semantics/reference-semantics.html" rel="prev">
+<link href="../semantics/portable-semantics.html" rel="prev">
 <link href="../favicon.svg" rel="icon" type="image/svg+xml">
 <script src="../site_libs/quarto-html/quarto.js" type="module"></script>
 <script src="../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
@@ -50,7 +50,7 @@ ul.task-list li input[type="checkbox"] {
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-aec29a0959bc413fe359110d515c4398.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -88,7 +88,7 @@ ul.task-list li input[type="checkbox"] {
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 
 
 <link rel="stylesheet" href="../brand.css">
@@ -159,7 +159,7 @@ ul.task-list li input[type="checkbox"] {
     </a>
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
-    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+    <a class="dropdown-item" href="../semantics/portable-semantics.html">
  <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
@@ -195,7 +195,7 @@ ul.task-list li input[type="checkbox"] {
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="2" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="2"></div>
     </span>
   </li>  
 </ul>
@@ -224,8 +224,8 @@ ul.task-list li input[type="checkbox"] {
     <ul class="list-unstyled mt-1">
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../semantics/reference-semantics.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Reference semantics</span></a>
+  <a href="../semantics/portable-semantics.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Portable semantics</span></a>
   </div>
 </li>
         <li class="sidebar-item">
@@ -336,43 +336,43 @@ main section.level2 {
 <td>The sink’s contract record</td>
 <td>the key <code>sverify.contract</code> in a Delta commit’s <code>commitInfo</code> and in an Iceberg table’s properties, and the snapshot summary keys <code>sverify.plan</code>, <code>sverify.epoch</code> and <code>sverify.app</code>; wherever a <a href="../reference/io.Sink.html#sverify.io.Sink" class="gdls-link gdls-code">Sink</a> of your own stores <a href="../reference/io.Contract.html#sverify.io.Contract.to_json" class="gdls-link gdls-code">Contract.to_json()</a></td>
 <td><a href="../reference/io.Contract.html#sverify.io.Contract.format" class="gdls-link gdls-code">format</a> 3 in the record</td>
-<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/src/sverify/schemas/sink-contract.schema.json"><code>sink-contract.schema.json</code></a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/src/sverify/schemas/sink-contract.schema.json"><code>sink-contract.schema.json</code></a></td>
 </tr>
 <tr class="even">
 <td>The Substrait contract metadata</td>
 <td>the message <code>io.sverify.substrait.v1.Contract</code> in an exported plan’s <code>advanced_extensions</code>, from <a href="../reference/Report.to_substrait.html#sverify.Report.to_substrait" class="gdls-link gdls-code">Report.to_substrait</a>, and <a href="../reference/Report.substrait_contract.html#sverify.Report.substrait_contract" class="gdls-link gdls-code">Report.substrait_contract()</a></td>
 <td><a href="../reference/io.Contract.html#sverify.io.Contract.format" class="gdls-link gdls-code">format</a> 3 in the manifest</td>
-<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/src/sverify/substrait_contract.proto"><code>substrait_contract.proto</code></a> and <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/src/sverify/schemas/substrait-manifest.schema.json"><code>substrait-manifest.schema.json</code></a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/src/sverify/substrait_contract.proto"><code>substrait_contract.proto</code></a> and <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/src/sverify/schemas/substrait-manifest.schema.json"><code>substrait-manifest.schema.json</code></a></td>
 </tr>
 <tr class="odd">
 <td>The report’s JSON</td>
 <td><a href="../reference/Report.to_json.html#sverify.Report.to_json" class="gdls-link gdls-code">Report.to_json()</a>, read back by <a href="../reference/Report.from_json.html#sverify.Report.from_json" class="gdls-link gdls-code">Report.from_json()</a></td>
-<td><a href="../reference/io.Contract.html#sverify.io.Contract.format" class="gdls-link gdls-code">format</a> 6 in the document</td>
-<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/src/sverify/schemas/report.schema.json"><code>report.schema.json</code></a></td>
+<td><a href="../reference/io.Contract.html#sverify.io.Contract.format" class="gdls-link gdls-code">format</a> 7 in the document</td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/src/sverify/schemas/report.schema.json"><code>report.schema.json</code></a></td>
 </tr>
 <tr class="even">
 <td>The command line’s JSON</td>
-<td>what <code>sverify check</code>, <a href="../reference/Node.refresh.html#sverify.Node.refresh" class="gdls-link gdls-code">refresh</a> and <code>explain</code> print with <code>--format json</code>, with each node’s report as <a href="../reference/Report.to_json.html#sverify.Report.to_json" class="gdls-link gdls-code">Report.to_json()</a> writes it; the exit codes are part of it</td>
+<td>what <code>sverify check</code>, <a href="../reference/Node.refresh.html#sverify.Node.refresh" class="gdls-link gdls-code">refresh</a> and <code>explain</code> print with <code>--format json</code>, one compact document per line, one line for one target, with each node’s report as <a href="../reference/Report.to_json.html#sverify.Report.to_json" class="gdls-link gdls-code">Report.to_json()</a> writes it; the exit codes are part of it</td>
 <td><a href="../reference/io.Contract.html#sverify.io.Contract.format" class="gdls-link gdls-code">format</a> 2 in the document</td>
-<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/src/sverify/schemas/cli.schema.json"><code>cli.schema.json</code></a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/src/sverify/schemas/cli.schema.json"><code>cli.schema.json</code></a></td>
 </tr>
 <tr class="odd">
 <td>The quarantine table</td>
 <td>a Delta or Iceberg table next to a node’s sink; each write’s record in a Delta commit’s <code>commitInfo</code>, or an Iceberg snapshot’s summary, under the key <code>sverify.quarantine</code></td>
 <td><a href="../reference/io.Contract.html#sverify.io.Contract.format" class="gdls-link gdls-code">format</a> 1 in the record</td>
-<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/src/sverify/schemas/quarantine.schema.json"><code>quarantine.schema.json</code></a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/src/sverify/schemas/quarantine.schema.json"><code>quarantine.schema.json</code></a></td>
 </tr>
 <tr class="even">
 <td>The refresh report’s JSON</td>
 <td><a href="../reference/types.Refresh.html#sverify.types.Refresh.to_json" class="gdls-link gdls-code">Refresh.to_json()</a></td>
 <td><a href="../reference/io.Contract.html#sverify.io.Contract.format" class="gdls-link gdls-code">format</a> 2 in the document</td>
-<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/src/sverify/schemas/refresh.schema.json"><code>refresh.schema.json</code></a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/src/sverify/schemas/refresh.schema.json"><code>refresh.schema.json</code></a></td>
 </tr>
 <tr class="odd">
 <td>The OpenLineage facet</td>
 <td>the dataset facet <code>sverify_contract</code> of each refreshed node’s OpenLineage events (<code>sverify.openlineage</code>)</td>
 <td><a href="../reference/io.Contract.html#sverify.io.Contract.format" class="gdls-link gdls-code">format</a> 3 in the facet</td>
-<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/src/sverify/schemas/openlineage-contract-facet.schema.json"><code>openlineage-contract-facet.schema.json</code></a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/src/sverify/schemas/openlineage-contract-facet.schema.json"><code>openlineage-contract-facet.schema.json</code></a></td>
 </tr>
 </tbody>
 </table>
@@ -386,7 +386,7 @@ main section.level2 {
 <ul>
 <li>3 for the sink’s contract record, which 1.0 renamed twice;</li>
 <li>3 for the Substrait metadata, which 1.0 renamed twice;</li>
-<li>5 for the report’s JSON, which 1.0 renamed, gave a verdict, gave its lenses and facts their 1.0 shape, and then renamed a route’s keys;</li>
+<li>6 for the report’s JSON, which 1.0 renamed, gave a verdict, gave its lenses and facts their 1.0 shape, renamed a route’s keys and gave the rewrites their object;</li>
 <li>2 for the command line’s JSON and the refresh report, in which 1.0 renamed a write’s counts;</li>
 <li>3 for the OpenLineage facet, which 1.0 renamed twice;</li>
 <li>1 for the quarantine record, which has had one shape since it was added.</li>
@@ -397,26 +397,28 @@ main section.level2 {
 <ul>
 <li>the sink’s record of format 1 names the node <a href="../reference/engines.parts.PartsState.html#sverify.engines.parts.PartsState.view" class="gdls-link gdls-code">view</a>, and Delta keeps it under the key <a href="../reference/io.Stored.html#sverify.io.Stored.sverify" class="gdls-link gdls-code">sverify</a>; a record written before 0.5 has no <a href="../reference/io.Contract.html#sverify.io.Contract.format" class="gdls-link gdls-code">format</a>; records of formats 1 and 2 say <a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin.profile" class="gdls-link gdls-code">profile</a> for <a href="../reference/io.Stored.html#sverify.io.Stored.semantics" class="gdls-link gdls-code">semantics</a>;</li>
 <li>the manifest of format 1 says <a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin.profile" class="gdls-link gdls-code">profile</a>, <code>observation</code> and <code>observation_components</code>, and of format 2 <code>equivalence</code> and <code>equivalence_components</code> (in an <code>up_to</code> entry too), for <a href="../reference/io.Stored.html#sverify.io.Stored.semantics" class="gdls-link gdls-code">semantics</a>, <a href="../reference/types.Route.html#sverify.types.Route.lenses" class="gdls-link gdls-code">lenses</a> and <code>lenses_components</code>;</li>
-<li>the report’s JSON of formats 2 and 3 says <code>equivalence</code> (in a route too) for <a href="../reference/types.Route.html#sverify.types.Route.lenses" class="gdls-link gdls-code">lenses</a>. It writes each column’s <a href="../reference/io.Snapshot.html#sverify.io.Snapshot.facts" class="gdls-link gdls-code">facts</a> as its text alone, with <code>not_null</code> listing the columns proved never NULL. It writes a postcondition’s <a href="../reference/Report.needs.html#sverify.Report.needs" class="gdls-link gdls-code">needs</a> as their tables and labels. Format 4 writes <a href="../reference/io.Snapshot.html#sverify.io.Snapshot.facts" class="gdls-link gdls-code">facts</a> as objects (text, nullability, bounds) and <a href="../reference/Report.needs.html#sverify.Report.needs" class="gdls-link gdls-code">needs</a> as whole <code>needed</code> objects. A route of formats 2 to 4 says <a href="../reference/types.Issue.html#sverify.types.Issue.kind" class="gdls-link gdls-code">kind</a>, <a href="../reference/types.Postcondition.html#sverify.types.Postcondition.reason" class="gdls-link gdls-code">reason</a>, <a href="../reference/io.Snapshot.html#sverify.io.Snapshot.facts" class="gdls-link gdls-code">facts</a>, <code>version</code> and <code>proved_facts</code> for <a href="../reference/types.Route.html#sverify.types.Route.taken" class="gdls-link gdls-code">taken</a>, <a href="../reference/types.Route.html#sverify.types.Route.why" class="gdls-link gdls-code">why</a>, <a href="../reference/types.Route.html#sverify.types.Route.engine_facts" class="gdls-link gdls-code">engine_facts</a>, <a href="../reference/types.Route.html#sverify.types.Route.probed_version" class="gdls-link gdls-code">probed_version</a> and <a href="../reference/types.Route.html#sverify.types.Route.theorem_facts" class="gdls-link gdls-code">theorem_facts</a>, in that order.</li>
+<li>the report’s JSON of formats 2 and 3 says <code>equivalence</code> (in a route too) for <a href="../reference/types.Route.html#sverify.types.Route.lenses" class="gdls-link gdls-code">lenses</a>. It writes each column’s <a href="../reference/io.Snapshot.html#sverify.io.Snapshot.facts" class="gdls-link gdls-code">facts</a> as its text alone, with <code>not_null</code> listing the columns proved never NULL. It writes a postcondition’s <a href="../reference/Report.needs.html#sverify.Report.needs" class="gdls-link gdls-code">needs</a> as their tables and labels. Format 4 writes <a href="../reference/io.Snapshot.html#sverify.io.Snapshot.facts" class="gdls-link gdls-code">facts</a> as objects (text, nullability, bounds) and <a href="../reference/Report.needs.html#sverify.Report.needs" class="gdls-link gdls-code">needs</a> as whole <code>needed</code> objects. A route of formats 2 to 4 says <a href="../reference/types.Issue.html#sverify.types.Issue.kind" class="gdls-link gdls-code">kind</a>, <a href="../reference/types.Postcondition.html#sverify.types.Postcondition.reason" class="gdls-link gdls-code">reason</a>, <a href="../reference/io.Snapshot.html#sverify.io.Snapshot.facts" class="gdls-link gdls-code">facts</a>, <a href="../reference/types.Reading.html#sverify.types.Reading.version" class="gdls-link gdls-code">version</a> and <code>proved_facts</code> for <a href="../reference/types.Route.html#sverify.types.Route.taken" class="gdls-link gdls-code">taken</a>, <a href="../reference/types.Route.html#sverify.types.Route.why" class="gdls-link gdls-code">why</a>, <a href="../reference/types.Route.html#sverify.types.Route.engine_facts" class="gdls-link gdls-code">engine_facts</a>, <a href="../reference/types.Route.html#sverify.types.Route.probed_version" class="gdls-link gdls-code">probed_version</a> and <a href="../reference/types.Route.html#sverify.types.Route.theorem_facts" class="gdls-link gdls-code">theorem_facts</a>, in that order.</li>
 <li>the command line’s JSON and the refresh report of format 1 say a write’s <code>inserted</code> and <code>deleted</code> for <a href="../reference/io.SinkChange.html#sverify.io.SinkChange.inserts" class="gdls-link gdls-code">inserts</a> and <a href="../reference/io.SinkChange.html#sverify.io.SinkChange.deletes" class="gdls-link gdls-code">deletes</a>.</li>
 <li>a report of format 2 or 3 and a manifest of format 1 or 2 say <code>"reference"</code> for the semantics 1.0 calls <code>"portable"</code> (<a href="../reference/io.Stored.html#sverify.io.Stored.semantics" class="gdls-link gdls-code">semantics</a>, and a route’s <a href="../reference/io.Stored.html#sverify.io.Stored.semantics" class="gdls-link gdls-code">semantics</a>), and a reader maps it.</li>
 </ul>
 <p>The report’s format 6 writes <a href="../reference/Report.rewrites.html#sverify.Report.rewrites" class="gdls-link gdls-code">rewrites</a> as <code>report.rewrites</code> gives it, an object of the rules by id, the gate and each run’s reason; format 5 wrote the checker’s rule sentences, with the gate in a top-level <code>run_gate</code>, and a reader maps them.</p>
+<p>The report’s format 7 writes a postcondition <code>pass</code> only where it holds for the verdict. One the checker proves but that rests on what the lenses ignore is <code>fail</code>, with rule <a href="../reference/types.Route.html#sverify.types.Route.lenses" class="gdls-link gdls-code">lenses</a> and level <a href="../reference/types.Issue.html#sverify.types.Issue.error" class="gdls-link gdls-code">error</a> (<code>warning</code> where the data is checked); format 6 wrote it <code>pass</code> with level <code>note</code>. <a href="../reference/Report.from_json.html#sverify.Report.from_json" class="gdls-link gdls-code">Report.from_json</a> reads both to the same report (<a href="https://github.com/AlexanderNenninger/sverify/issues/4936">#4936</a>).</p>
 <p>The OpenLineage facet <code>sverify_contract</code> follows the same names: its format 2 says <a href="../reference/types.Route.html#sverify.types.Route.lenses" class="gdls-link gdls-code">lenses</a> where format 1 said <code>equivalence</code>, and its format 3 says a route’s <a href="../reference/types.Route.html#sverify.types.Route.taken" class="gdls-link gdls-code">taken</a> where format 2 said <a href="../reference/types.Issue.html#sverify.types.Issue.kind" class="gdls-link gdls-code">kind</a>.</p>
-<p>The report’s JSON of format 1 was in no release, and <a href="../reference/Report.from_json.html#sverify.Report.from_json" class="gdls-link gdls-code">Report.from_json</a> refuses it. Format 3 replaced the key <a href="../reference/types.Meaning.html#sverify.types.Meaning.proved" class="gdls-link gdls-code">proved</a> with <a href="../reference/Report.verdict.html#sverify.Report.verdict" class="gdls-link gdls-code">verdict</a>. The key <a href="../reference/Report.verdict.html#sverify.Report.verdict" class="gdls-link gdls-code">verdict</a> holds <a href="../reference/types.Meaning.html#sverify.types.Meaning.proved" class="gdls-link gdls-code">proved</a>, <code>proved_with_checks</code> or <a href="../reference/Report.unproved.html#sverify.Report.unproved" class="gdls-link gdls-code">unproved</a>. In format 2 the key held the report’s first line, which <a href="../reference/cli.summary.html#sverify.cli.summary" class="gdls-link gdls-code">summary</a> holds now. The JSON key <a href="../reference/types.Meaning.html#sverify.types.Meaning.proved" class="gdls-link gdls-code">proved</a> stays until 2.0, derived from <a href="../reference/Report.verdict.html#sverify.Report.verdict" class="gdls-link gdls-code">verdict</a>. The Python attribute <code>Report.proved</code> is gone (<a href="../semantics/upgrading.html#reportverdict-replaces-reportproved">Upgrading</a>).</p>
-<p><a href="../reference/Report.from_json.html#sverify.Report.from_json" class="gdls-link gdls-code">Report.from_json</a> reads format 2 as well. In format 2, a report’s postconditions, issues and assumptions take the shape of a SARIF 2.1.0 result, so <code>sverify check --format sarif</code> only wraps them in a run. Each result has these fields:</p>
+<p>The report’s JSON of format 1 is what sverify 0.6 and 0.7 wrote, and <a href="../reference/Report.from_json.html#sverify.Report.from_json" class="gdls-link gdls-code">Report.from_json</a> refuses it: verify the plan again to get a report of today’s format. Format 3 replaced the key <a href="../reference/types.Postcondition.html#sverify.types.Postcondition.proved" class="gdls-link gdls-code">proved</a> with <a href="../reference/Report.verdict.html#sverify.Report.verdict" class="gdls-link gdls-code">verdict</a>. The key <a href="../reference/Report.verdict.html#sverify.Report.verdict" class="gdls-link gdls-code">verdict</a> holds <a href="../reference/types.Postcondition.html#sverify.types.Postcondition.proved" class="gdls-link gdls-code">proved</a>, <code>proved_with_checks</code> or <a href="../reference/Report.unproved.html#sverify.Report.unproved" class="gdls-link gdls-code">unproved</a>. In format 2 the key held the report’s first line, which <a href="../reference/cli.summary.html#sverify.cli.summary" class="gdls-link gdls-code">summary</a> holds now. The JSON key <a href="../reference/types.Postcondition.html#sverify.types.Postcondition.proved" class="gdls-link gdls-code">proved</a> stays until 2.0, derived from <a href="../reference/Report.verdict.html#sverify.Report.verdict" class="gdls-link gdls-code">verdict</a>. The Python attribute <code>Report.proved</code> is gone (<a href="../semantics/upgrading.html#reportverdict-replaces-reportproved">Upgrading</a>).</p>
+<p>A report’s top-level <a href="../reference/io.Stored.html#sverify.io.Stored.sverify" class="gdls-link gdls-code">sverify</a> names the version that wrote it, and <code>checker.sverify</code> the version that verified the plan. Writing a report again keeps <code>checker.sverify</code>; a report written before 0.11 and written again since holds <code>null</code> there, since the version that verified it is unknown (<a href="https://github.com/AlexanderNenninger/sverify/issues/4961">#4961</a>).</p>
+<p><a href="../reference/Report.from_json.html#sverify.Report.from_json" class="gdls-link gdls-code">Report.from_json</a> reads format 2 as well. In format 2, a report’s postconditions, issues and assumptions take the shape of a SARIF 2.1.0 result. <code>sverify check --format sarif</code> builds its own results from the command’s findings (its codes include <a href="../reference/Report.needs.html#sverify.Report.needs" class="gdls-link gdls-code">needs</a>, <code>transfer</code> and <code>timeout</code>), not from these. Each result has these fields:</p>
 <ul>
 <li><code>ruleId</code>, the code in snake_case (<code>may_be_false</code>, <code>division_by_zero</code>);</li>
-<li><code>level</code>, SARIF’s <a href="../reference/types.Issue.html#sverify.types.Issue.error" class="gdls-link gdls-code">error</a>, <code>warning</code>, <code>note</code> or <code>none</code>;</li>
-<li><a href="../reference/types.Issue.html#sverify.types.Issue.kind" class="gdls-link gdls-code">kind</a>, <code>pass</code> or <code>fail</code>;</li>
+<li><code>level</code>, SARIF’s <a href="../reference/types.Issue.html#sverify.types.Issue.error" class="gdls-link gdls-code">error</a>, <code>warning</code>, <code>note</code> or <code>none</code> (an assumption is a <code>note</code>);</li>
+<li><a href="../reference/types.Issue.html#sverify.types.Issue.kind" class="gdls-link gdls-code">kind</a>, <code>pass</code> or <code>fail</code>, and <code>informational</code> for an assumption;</li>
 <li><code>message.text</code>;</li>
 <li>sverify’s own fields under <code>properties</code>.</li>
 </ul>
-<p>Each release writes fixtures of the formats it writes into <a href="https://github.com/AlexanderNenninger/sverify/tree/v0.11.0/python/tests/formats"><code>python/tests/formats/&lt;version&gt;/</code></a>, with <code>python -m sverify_dev.formats</code>. <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/tests/test_formats.py"><code>tests/test_formats.py</code></a> reads every fixture and checks it against its schema. Then it reads the fixture with the API a job uses:</p>
+<p>Each release writes fixtures of the formats it writes into <a href="https://github.com/AlexanderNenninger/sverify/tree/v0.12.0/python/tests/formats"><code>python/tests/formats/&lt;version&gt;/</code></a>, with <code>python -m sverify_dev.formats</code>. <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/test_formats.py"><code>tests/test_formats.py</code></a> reads every fixture and checks it against its schema. Then it reads the fixture with the API a job uses:</p>
 <ul>
 <li>a sink resumes from the Delta table and reads its contract;</li>
 <li><code>sv.Report.from_substrait</code> reads each export and proves its contract again;</li>
-<li><a href="../reference/Report.from_json.html#sverify.Report.from_json" class="gdls-link gdls-code">Report.from_json</a> reads each report back to the same document.</li>
+<li><a href="../reference/Report.from_json.html#sverify.Report.from_json" class="gdls-link gdls-code">Report.from_json</a> reads each report back; a report of an older format is read as the newest one and writes that format.</li>
 </ul>
 <p>The release on PyPI wrote the fixtures of 0.4.0.</p>
 <section id="the-substrait-contract-message" class="level2">
@@ -428,7 +430,8 @@ main section.level2 {
 <li>The manifest, a <code>google.protobuf.Struct</code>, follows the rules of the JSON formats above. Its keys are in <a href="../examples/how-to-export.html#exporting-to-substrait">the guide</a>.</li>
 <li><code>sv.Report.from_substrait</code> reads every earlier 1.x export and proves its contract again. For an export of a proved plan, the report is proved. It proves each postcondition over the exported plan, shims included (#1484). Some exports have a postcondition whose plan reads another relation, such as one written before #1484 from a transformation that ends in a join’s <a href="../reference/cli.Discovery.html#sverify.cli.Discovery.select" class="gdls-link gdls-code">select</a>. <code>sv.Report.from_substrait</code> refuses such an export, with an error that says to verify and export again.</li>
 </ul>
-<p>The exported plan is Substrait, at the version the export names: 0.106.0 today. The plan names it in <code>version</code>, and the manifest in <code>substrait</code>. A minor release may move to a newer Substrait version, and its changelog says so.</p>
+<p>The exported plan is Substrait, at the version the export names: 0.106.0 today. The plan names it in <a href="../reference/types.Reading.html#sverify.types.Reading.version" class="gdls-link gdls-code">version</a>, and the manifest in <code>substrait</code>. A minor release may move to a newer Substrait version, and its changelog says so.</p>
+<p><code>sv.Report.from_substrait</code> reads an export whose Substrait revision is one sverify has written in a format it reads, 0.106.0 today, and a release that moves to a newer revision keeps reading the old one. The plan’s <a href="../reference/types.Reading.html#sverify.types.Reading.version" class="gdls-link gdls-code">version</a> and the manifest’s <code>substrait</code> must name the same revision. Another revision is treated as a newer format: an error that says to upgrade. The manifest’s <a href="../reference/io.Contract.html#sverify.io.Contract.format" class="gdls-link gdls-code">format</a> is a whole number of 1 or more. A lens value or component that this version does not know is an error that names it, and a component the manifest leaves out keeps its default.</p>
 </section>
 </section>
 <section id="proofs" class="level1">
@@ -437,13 +440,13 @@ main section.level2 {
 <p>The exception is a soundness fix. A proof may turn out to rest on a mistake, such as a Lean model of an engine that differs from the engine, a shim that does not hold, or a misread SQL construct. The fix may then refuse a contract that was proved. Each such fix comes with:</p>
 <ul>
 <li>a changelog entry that names what is refused, why, and what to write instead;</li>
-<li>an engine fact under <a href="https://github.com/AlexanderNenninger/sverify/tree/v0.11.0/engines"><code>engines/&lt;engine&gt;/facts/</code></a> or an upstream record under <a href="https://github.com/AlexanderNenninger/sverify/tree/v0.11.0/docs/upstream"><code>docs/upstream/bugs/</code></a>, with the evidence.</li>
+<li>an engine fact under <a href="https://github.com/AlexanderNenninger/sverify/tree/v0.12.0/engines"><code>engines/&lt;engine&gt;/facts/</code></a> or an upstream record under <a href="https://github.com/AlexanderNenninger/sverify/tree/v0.12.0/docs/upstream"><code>docs/upstream/bugs/</code></a>, with the evidence.</li>
 </ul>
-<p>Tightening the reference semantics waits for 2.0. A tightening is a change to <a href="../semantics/reference-semantics.html">the reference</a> that refuses a proof the current reference allows, such as making it raise where it returns a value. Engine profiles follow their engine’s facts, and a fact that changes a profile is a soundness fix.</p>
-<p>The golden tests and the <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/catalogue/INDEX.md">catalogue</a>’s expected results pin what is proved, so a change to a proof shows in a pull request’s diff. The expected results are in <code>catalogue/status.json</code>, which <code>tests/test_catalogue.py</code> checks.</p>
-<p>Sverify made these reference changes before 1.0, so that 1.0 starts from the tighter reference:</p>
+<p>Tightening the portable semantics waits for 2.0. A tightening is a change to <a href="../semantics/portable-semantics.html">the portable semantics</a> that refuses a proof the current portable semantics allows, such as making it raise where it returns a value. Engine profiles follow their engine’s facts, and a fact that changes a profile is a soundness fix.</p>
+<p>The golden tests and the <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/catalogue/INDEX.md">catalogue</a>’s expected results pin what is proved, so a change to a proof shows in a pull request’s diff. The expected results are in <code>catalogue/status.json</code>, which <code>tests/test_catalogue.py</code> checks.</p>
+<p>Sverify made these changes to the portable semantics before 1.0, so that 1.0 starts from the tighter semantics:</p>
 <ul>
-<li><a href="../semantics/reference-semantics.html#of-doubles">Correctly rounded float aggregates</a>: a <code>SUM</code>, <code>AVG</code> or statistical aggregate of doubles is the correctly rounded value of the exact sum or moments. A postcondition at a rounding boundary can move by one ulp, which <code>sv.approx</code> absorbs.</li>
+<li><a href="../semantics/portable-semantics.html#aggregates-of-doubles">Correctly rounded float aggregates</a>: a <code>SUM</code>, <code>AVG</code> or statistical aggregate of doubles is the correctly rounded value of the exact sum or moments. A postcondition at a rounding boundary can move by one ulp, which <code>sv.approx</code> absorbs.</li>
 </ul>
 </section>
 <section id="the-python-api" class="level1">
@@ -460,7 +463,7 @@ main section.level2 {
 <li><code>sverify.odcs</code></li>
 <li><code>sverify.openlineage</code></li>
 </ul>
-<p>It also holds the members without a leading underscore of the classes among them. Every type a public name returns, holds or takes is public too, so <code>sverify.types</code> names the types a report and a refresh hold. The <a href="../index.md">API reference</a> documents each public name. <code>tests/test_public_api.py</code> holds the reference, the <code>__all__</code>s and that closure equal. <code>sv.connect()</code> returns a <a href="../reference/engines.Connection.html#sverify.engines.Connection" class="gdls-link gdls-code">sverify.engines.Connection</a>, public there.</p>
+<p>It also holds the members without a leading underscore of the classes among them. Every type a public name returns, holds or takes is public too, so <code>sverify.types</code> names the types a report and a refresh hold. The <a href="../index.md">API reference</a> documents each public name. <code>tests/test_public_api.py</code> holds the portable semantics, the <code>__all__</code>s and that closure equal. <code>sv.connect()</code> returns a <a href="../reference/engines.Connection.html#sverify.engines.Connection" class="gdls-link gdls-code">sverify.engines.Connection</a>, public there.</p>
 <p>Two words have one meaning each in the Python API. “Verify” proves (<code>sv.verify</code>, <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.verify" class="gdls-link gdls-code">ContractedTransform.verify</a>), and “check” reads data (<code>check_requires</code>, <a href="../reference/Report.check_inputs.html#sverify.Report.check_inputs" class="gdls-link gdls-code">Report.check_inputs</a>, <code>proved_with_checks</code>). The commands named <code>check</code> (<code>sverify check</code>, <code>sverify-dbt check</code>) verify a project. A <a href="../reference/types.Postcondition.html#sverify.types.Postcondition.reason" class="gdls-link gdls-code">reason</a> is a code and <a href="../reference/types.Route.html#sverify.types.Route.why" class="gdls-link gdls-code">why</a> is words, in the Python API and in the JSON sverify writes per run (<a href="../reference/types.Postcondition.html#sverify.types.Postcondition.reason" class="gdls-link gdls-code">Postcondition.reason</a> and <a href="../reference/types.Postcondition.html#sverify.types.Postcondition.why" class="gdls-link gdls-code">Postcondition.why</a>, <a href="../reference/types.Route.html#sverify.types.Route.why" class="gdls-link gdls-code">Route.why</a>). A stored table’s columns and record keys keep their names (the quarantine table’s <code>_reason</code>).</p>
 <p>A check on data of a table of <code>sv.connect()</code> runs the plan the checker wrote for the condition. A check through Ibis, on a table of the caller’s own Ibis backend, reads the condition as that backend does. Which rows it flags where backends differ is outside the 1.x promise (F219).</p>
 <p>Every other module is internal, whether or not its name starts with an underscore. So are the maintainer tooling <code>sverify_dev</code> and the printed text of a report (<code>str(report)</code>). Tools read the report through its attributes or its JSON.</p>
@@ -478,11 +481,11 @@ main section.level2 {
 <li>the checker’s engine list (<code>EngineEntry</code>, <code>builtinEntries</code>, <a href="../design/engine-profiles.html#engine-profiles-from-outside">engine profiles from outside</a>).</li>
 </ul>
 <p>The proposer extension point, <code>sverify.proposers</code>, is documented and outside the promise as well (<a href="https://github.com/AlexanderNenninger/sverify/issues/2245">#2245</a>, ruling 428): the entry-point group <code>sverify.proposers</code>, <code>Proposer</code>, <code>Obligation</code>, <code>Proposal</code>, <code>Confirmation</code>, <code>Script</code> and <code>Step</code>, the checker’s <code>--confirm</code>, and the record of proposals on a report: <code>Report.rewrites.proposals</code> and the report JSON’s <code>rewrites.proposals</code>.</p>
-<p>A plugin checks <a href="../reference/profiles.PLUGIN_API.html#sverify.profiles.PLUGIN_API" class="gdls-link gdls-code">PLUGIN_API</a>, and an engine package pins the sverify version it was built for. What <a href="../reference/profiles.PLUGIN_API.html#sverify.profiles.PLUGIN_API" class="gdls-link gdls-code">PLUGIN_API</a> versions, <a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin" class="gdls-link gdls-code">ProfilePlugin</a>, <a href="../reference/profiles.Runtime.html#sverify.profiles.Runtime" class="gdls-link gdls-code">Runtime</a> and their parts, gets one minor release of notice: a member that is to go or to change incompatibly is deprecated in one minor release, and the next one changes it and bumps <a href="../reference/profiles.PLUGIN_API.html#sverify.profiles.PLUGIN_API" class="gdls-link gdls-code">PLUGIN_API</a>. The release that deprecates it supports both forms. A new optional member needs neither notice nor a bump; a new member every plugin must provide is an incompatible change. The toolkits beside it (<code>sverify.engines.plan</code>, <code>sverify.engines.parts</code>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect" class="gdls-link gdls-code">Dialect</a>’s methods) stay outside the promise. Custom sources and sinks are the stable extension points.</p>
+<p>A plugin states the <a href="../reference/profiles.PLUGIN_API.html#sverify.profiles.PLUGIN_API" class="gdls-link gdls-code">PLUGIN_API</a> it was built for (<a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin.built_for" class="gdls-link gdls-code">ProfilePlugin.built_for</a>), and sverify loads it where that lies between <a href="../reference/profiles.PLUGIN_API_OLDEST.html#sverify.profiles.PLUGIN_API_OLDEST" class="gdls-link gdls-code">PLUGIN_API_OLDEST</a> and <a href="../reference/profiles.PLUGIN_API.html#sverify.profiles.PLUGIN_API" class="gdls-link gdls-code">PLUGIN_API</a>; an engine package also pins the sverify version it was built for. What <a href="../reference/profiles.PLUGIN_API.html#sverify.profiles.PLUGIN_API" class="gdls-link gdls-code">PLUGIN_API</a> versions, <a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin" class="gdls-link gdls-code">ProfilePlugin</a>, <a href="../reference/profiles.Runtime.html#sverify.profiles.Runtime" class="gdls-link gdls-code">Runtime</a> and their parts, gets one minor release of notice: a member that is to go or to change incompatibly is deprecated in one minor release, and the next one changes it, bumps <a href="../reference/profiles.PLUGIN_API.html#sverify.profiles.PLUGIN_API" class="gdls-link gdls-code">PLUGIN_API</a> and raises <a href="../reference/profiles.PLUGIN_API_OLDEST.html#sverify.profiles.PLUGIN_API_OLDEST" class="gdls-link gdls-code">PLUGIN_API_OLDEST</a> past the revisions that relied on it. The release that deprecates it supports both forms. A new optional member needs neither notice nor a bump; a new member every plugin must provide is an incompatible change. The toolkits beside it (<code>sverify.engines.plan</code>, <code>sverify.engines.parts</code>, <code>sverify.sql_lift</code>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect" class="gdls-link gdls-code">Dialect</a>’s methods) stay outside the promise. Custom sources and sinks are the stable extension points.</p>
 <p>The checker, <code>substrait-check</code>, ships in the wheel as part of the package. Its flags and its JSON protocol belong to one release of sverify. For a binary of another release, the whole promise is <a href="../reference/errors.CheckerVersionError.html#sverify.errors.CheckerVersionError" class="gdls-link gdls-code">CheckerVersionError</a>.</p>
 <p>The engines in the promise are those <a href="#engines">Engines</a> lists.</p>
 <p><a href="#deprecations">Deprecations</a> says how a public name goes.</p>
-<p>The 1.x promise covers sverify-dbt’s command line, exit codes and JSON, which are sverify’s own (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/dbt/README.md">the package’s README</a>). Sverify-dbt reads dbt-duckdb projects, and the other adapters are outside the 1.x promise. Its Python names are documented and outside the promise.</p>
+<p>The 1.x promise covers sverify-dbt’s command line, exit codes and JSON, which are sverify’s own (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/dbt/README.md">the package’s README</a>). Sverify-dbt reads dbt-duckdb projects, and the other adapters are outside the 1.x promise. Its Python names are documented and outside the promise.</p>
 </section>
 <section id="deprecations" class="level1">
 <h1>Deprecations</h1>
@@ -513,12 +516,12 @@ main section.level2 {
 <li>a test uses the old form and asserts that it raises;</li>
 <li>the changelog lists it under “Removed”, with the release that deprecated it and the migration note.</li>
 </ul>
-<p>A 1.x release changes behaviour without a deprecation in two cases, each listed first in its section of <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/CHANGELOG.md">the changelog</a>: a soundness fix, as <a href="#proofs">Proofs</a> describes, and a security fix.</p>
+<p>A 1.x release changes behaviour without a deprecation in two cases, each listed first in its section of <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/CHANGELOG.md">the changelog</a>: a soundness fix, as <a href="#proofs">Proofs</a> describes, and a security fix.</p>
 </section>
 </section>
 <section id="engines" class="level1">
 <h1>Engines</h1>
-<p>Sverify states here, and only here, which engines it supports. The reference is the reference profile, written in Lean (<a href="../semantics/reference-semantics.html">reference semantics</a>). It is one of the profiles that narrow the core (<a href="../design/core-and-profiles.html">core, profiles and engines</a>). An engine runs a plan by a route that the checker justifies against that engine (<a href="../examples/how-to-engines-and-sql.html#routes-classes-and-profiles">routes, classes and profiles</a>).</p>
+<p>Sverify states here, and only here, which engines it supports. The portable semantics is the portable profile, written in Lean (<a href="../semantics/portable-semantics.html">portable semantics</a>). It is one of the profiles that narrow the core (<a href="../design/core-and-profiles.html">core, profiles and engines</a>). An engine runs a plan by a route that the checker justifies against that engine (<a href="../examples/how-to-engines-and-sql.html#routes-classes-and-profiles">routes, classes and profiles</a>).</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -563,25 +566,25 @@ main section.level2 {
 <td>Snowflake</td>
 <td>in your account, from the written SQL</td>
 <td><code>dialect="snowflake"</code></td>
-<td>none: a plugin out of tree, after 1.0</td>
+<td><code>"snowflake"</code>, with the package’s checker</td>
 <td></td>
 <td>the written SQL</td>
-<td><a href="../reference/io.Stored.html#sverify.io.Stored.sverify" class="gdls-link gdls-code">sverify</a></td>
+<td><code>sverify[snowflake]</code></td>
 </tr>
 </tbody>
 </table>
-<p><code>semantics="portable"</code>, the default, verifies under the reference profile. Each engine is fixed to the one minor version its facts probe (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/decisions.md#d70-engine-versions-probed-in-range-out-of-range">D70</a>), and the <a href="../ledgers/realizability.html">realizability table</a> names the patch release.</p>
+<p><code>semantics="portable"</code>, the default, verifies under the portable profile. Each engine is fixed to the one minor version its facts probe (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/decisions.md#d70-engine-versions-probed-in-range-out-of-range">D70</a>), and the <a href="../ledgers/realizability.html">realizability table</a> names the patch release.</p>
 <p><a href="../design/engine-profiles.html#engines">Engine profiles</a> names the theorems behind the “Run proved sound” column. Its two conditions come from the same check: a plan with no guards meets both. The theorems cover the lowered expressions. The writer that turns them into SQL or Polars calls is tested (<a href="../design/trusted-base.html#what-a-proved-engine-run-covers">what a proved engine run covers</a>).</p>
 <p><a href="../reference/engines.ENGINES.html#sverify.engines.ENGINES" class="gdls-link gdls-code">sverify.engines.ENGINES</a> names the engines in the promise that run plans on a <a href="../reference/engines.Connection.html#sverify.engines.Connection" class="gdls-link gdls-code">Connection</a>’s tables. The <a href="../ledgers/realizability.html">realizability table</a> gives, for each engine, the versions its profile describes, the class of every option and its shims.</p>
-<p>Some functions only DuckDB runs so far. The other engines refuse them, as each engine’s plugin lists them (<a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin.functions" class="gdls-link gdls-code">ProfilePlugin.functions</a> and <a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin.window_functions" class="gdls-link gdls-code">window_functions</a>, read by <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/src/sverify/_support.py"><code>_support.py</code></a>). The refusal names the reason or points to <a href="https://github.com/AlexanderNenninger/sverify/issues?q=is%3Aopen+label%3Acoverage">the open coverage issues</a>.</p>
-<p>DuckDB, Polars and Spark are the engines of 1.0. Snowflake runs the SQL sverify writes. Its profile and its SQL as input come after 1.0, in a plugin out of tree (<a href="https://github.com/AlexanderNenninger/sverify/issues/3262">#3262</a>). The Fabric Warehouse (<code>engines/fabric/</code>, <a href="https://github.com/AlexanderNenninger/sverify/issues/3016">#3016</a>) is outside the 1.x promise: its T-SQL input is unreleased and it has no profile. The <code>all</code> extra installs every engine in the promise. Where tests compare against an engine, DuckDB is the default oracle, and Lean’s model stays the reference.</p>
+<p>Some functions only DuckDB runs so far. The other engines refuse them, as each engine’s plugin lists them (<a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin.functions" class="gdls-link gdls-code">ProfilePlugin.functions</a> and <a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin.window_functions" class="gdls-link gdls-code">window_functions</a>, read by <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/src/sverify/_support.py"><code>_support.py</code></a>). The refusal names the reason or points to <a href="https://github.com/AlexanderNenninger/sverify/issues?q=is%3Aopen+label%3Acoverage">the open coverage issues</a>.</p>
+<p>DuckDB, Polars and Spark are the engines of 1.0. Snowflake runs the SQL sverify writes; its package (<code>engines/snowflake/</code>) brings the writer, the profile and the runner. Its SQL as input comes after 1.0 (<a href="https://github.com/AlexanderNenninger/sverify/issues/3262">#3262</a>). The Fabric Warehouse (<code>engines/fabric/</code>, <a href="https://github.com/AlexanderNenninger/sverify/issues/3016">#3016</a>) is outside the 1.x promise: its T-SQL input is unreleased and it has no profile. The <code>all</code> extra installs every engine in the promise. Where tests compare against an engine, DuckDB is the default oracle, and Lean’s model stays the portable semantics.</p>
 <section id="what-inputs-and-runs-rest-on" class="level2">
 <h2 class="anchored" data-anchor-id="what-inputs-and-runs-rest-on">What inputs and runs rest on</h2>
 <p>Sverify’s inputs rest on the same evidence whichever engine runs the plan:</p>
 <ul>
 <li>Ibis expressions: the producer that turns them into a plan is trusted and tested; Ibis’s own backend tests replay through it (<a href="https://github.com/AlexanderNenninger/sverify/issues/860">#860</a>).</li>
-<li>DuckDB’s SQL: each function the lift reads is proved to mean what DuckDB computes (<code>liftReference_refines_duckdb</code>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/proofs.md">the proof map</a>). SQLGlot’s parse and the lift’s walk are tested by DuckDB’s sqllogictests.</li>
-<li>Spark’s SQL: each function the lift reads is proved the same way (<code>liftSparkReference_refines_spark</code>), and Spark’s golden files test the rest (<a href="https://github.com/AlexanderNenninger/sverify/issues/2615">#2615</a>).</li>
+<li>DuckDB’s SQL: each function of the generated lift table is proved to mean what DuckDB computes (<code>liftReference_refines_duckdb</code>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/proofs.md">the proof map</a>); rules written by hand in Python, such as the casts and nested values, are tested only. SQLGlot’s parse and the lift’s walk are tested by DuckDB’s sqllogictests.</li>
+<li>Spark’s SQL: each function of its generated lift table is proved the same way (<code>liftSparkReference_refines_spark</code>), and Spark’s golden files test the rest (<a href="https://github.com/AlexanderNenninger/sverify/issues/2615">#2615</a>).</li>
 <li>Snowflake’s SQL and T-SQL as input are outside the 1.x promise.</li>
 <li>Substrait: <a href="../reference/Report.from_substrait.html#sverify.Report.from_substrait" class="gdls-link gdls-code">Report.from_substrait</a> reads the plans <a href="../reference/Node.to_substrait.html#sverify.Node.to_substrait" class="gdls-link gdls-code">to_substrait</a> exports and proves them again with the checker. A plan from another producer is out of scope.</li>
 </ul>
@@ -640,7 +643,7 @@ main section.level2 {
 </tr>
 </tbody>
 </table>
-<p><a href="../design/trusted-base.html">What a result rests on</a> lists each trusted part. <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/proofs.md">The proof map</a> lists each theorem.</p>
+<p><a href="../design/trusted-base.html">What a result rests on</a> lists each trusted part. <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/proofs.md">The proof map</a> lists each theorem.</p>
 </section>
 </section>
 <section id="outside-oracles" class="level1">
@@ -702,18 +705,18 @@ main section.level2 {
 </tr>
 <tr class="even">
 <td>DuckDB’s SQL through the lift</td>
-<td>DuckDB’s sqllogictests replay through the lift, and DuckDB runs each plan sverify writes for them (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/duckdb/facts/README.md">the summary</a>).</td>
+<td>DuckDB’s sqllogictests replay through the lift, and DuckDB runs each plan sverify writes for them (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/duckdb/facts/README.md">the summary</a>).</td>
 <td>the <code>duckdb-replay</code> jobs of CI</td>
 </tr>
 <tr class="odd">
 <td>Polars’s translation</td>
-<td>Polars’s own unit tests replay through the translation, a ledger per module (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/README.md#polarss-own-tests">the summary</a>).</td>
+<td>Polars’s own unit tests replay through the translation, a ledger per module (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/polars/facts/README.md#polarss-own-tests">the summary</a>).</td>
 <td>the <code>polars-replay</code> job of CI</td>
 </tr>
 <tr class="even">
 <td>Spark’s SQL through the lift</td>
-<td>Spark’s own SQL tests replay through the lift: each query of their golden files at the pinned Spark release is lifted, its model result compared with the golden output, and, for each agreement, the plan sverify lowers is run on Spark (<a href="https://github.com/AlexanderNenninger/sverify/issues/2615">#2615</a>). A ledger per file records each outcome, and each refusal names the issue it waits on; the lift reads a small share of the queries so far (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/spark/facts/README.md#sparks-tests">the summary</a>).</td>
-<td>the <a href="../reference/types.Route.html#sverify.types.Route.evidence" class="gdls-link gdls-code">evidence</a> job and <code>test (spark 1/2)</code> of CI, <a href="https://github.com/AlexanderNenninger/sverify/tree/v0.11.0/engines/spark/replay"><code>engines/spark/replay/</code></a></td>
+<td>Spark’s own SQL tests replay through the lift: each query of their golden files at the pinned Spark release is lifted, its model result compared with the golden output, and, for each agreement, the plan sverify lowers is run on Spark (<a href="https://github.com/AlexanderNenninger/sverify/issues/2615">#2615</a>). A ledger per file records each outcome, and each refusal names the issue it waits on; the lift reads a small share of the queries so far (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/facts/README.md#sparks-tests">the summary</a>).</td>
+<td>the <a href="../reference/types.Route.html#sverify.types.Route.evidence" class="gdls-link gdls-code">evidence</a> job and <code>test (spark 3/3)</code> of CI, <a href="https://github.com/AlexanderNenninger/sverify/tree/v0.12.0/engines/spark/replay"><code>engines/spark/replay/</code></a></td>
 </tr>
 <tr class="odd">
 <td>Snowflake’s SQL through the lift</td>
@@ -723,7 +726,7 @@ main section.level2 {
 <tr class="even">
 <td>The engines’ behaviour</td>
 <td>Each profile rests on engine facts with their evidence: DuckDB’s, Polars’s and Spark’s own tests, fuzzing against the engines and the Snowflake recordings.</td>
-<td><a href="https://github.com/AlexanderNenninger/sverify/tree/v0.11.0/engines"><code>engines/&lt;engine&gt;/facts/</code></a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/tree/v0.12.0/engines"><code>engines/&lt;engine&gt;/facts/</code></a></td>
 </tr>
 </tbody>
 </table>
@@ -735,7 +738,7 @@ main section.level2 {
 </section>
 <section id="status" class="level1">
 <h1>Status</h1>
-<p>Sverify is a working prototype of a pipeline tool: it proves contracts and runs the checked plan. Production shouldn’t depend on it yet, as the API will change (sometimes drastically) between minor releases. A name that goes is gone in that release, with no alias. <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/CHANGELOG.md">The changelog</a> lists each move and what replaces it (<a href="https://github.com/AlexanderNenninger/sverify/issues/1288">#1288</a>). Until 1.0 a name may go without notice. <a href="#deprecations">Deprecations</a> applies from 1.0 on. Sverify describes each engine as observed at pinned versions, without certifying or ranking it. It isn’t affiliated with any engine’s project or vendor.</p>
+<p>Sverify is a working prototype of a pipeline tool: it proves contracts and runs the checked plan. Production shouldn’t depend on it yet, as the API will change (sometimes drastically) between minor releases. A name that goes is gone in that release, with no alias. <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/CHANGELOG.md">The changelog</a> lists each move and what replaces it (<a href="https://github.com/AlexanderNenninger/sverify/issues/1288">#1288</a>). Until 1.0 a name may go without notice. <a href="#deprecations">Deprecations</a> applies from 1.0 on. Sverify describes each engine as observed at pinned versions, without certifying or ranking it. It isn’t affiliated with any engine’s project or vendor.</p>
 
 
 </section>
@@ -1157,8 +1160,8 @@ main section.level2 {
   </script>
 <nav class="page-navigation" aria-label="Page">
   <div class="nav-page nav-page-previous">
-      <a href="../semantics/reference-semantics.html" class="pagination-link" aria-label="Reference semantics">
-        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text">Reference semantics</span>
+      <a href="../semantics/portable-semantics.html" class="pagination-link" aria-label="Portable semantics">
+        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text">Portable semantics</span>
       </a>          
   </div>
   <div class="nav-page nav-page-next">

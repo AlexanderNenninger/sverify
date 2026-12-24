@@ -1,0 +1,1211 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.11.9">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="description" content="State what a transform assumes and promises, and read the report">
+
+<title>Contracts – sverify (0.11.0)</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: 1.5em;}
+div.column{flex: auto;}
+@media screen {
+div.columns{gap: min(4vw, 1.5em);}
+div.column{overflow-x: auto;}
+}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+</style>
+
+
+<script src="../site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="../site_libs/quarto-nav/headroom.min.js"></script>
+<script src="../site_libs/clipboard/clipboard.min.js"></script>
+<script src="../site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="../site_libs/quarto-search/fuse.min.js"></script>
+<script src="../site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="../">
+<link href="../examples/how-to-guards.html" rel="next">
+<link href="../examples/how-to-install.html" rel="prev">
+<link href="../favicon.svg" rel="icon" type="image/svg+xml">
+<script src="../site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="../site_libs/quarto-html/scrollable-regions/scrollable-regions.js" type="module"></script>
+<script src="../site_libs/quarto-html/popper.min.js"></script>
+<script src="../site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="../site_libs/quarto-html/anchor.min.js"></script>
+<link href="../site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="../site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'termshow.css'}));</script>
+<script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox.css'}));</script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox.js';s.defer=true;document.head.appendChild(s);})();</script>
+<script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox-compare.css'}));</script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-compare.js';s.defer=true;document.head.appendChild(s);})();</script>
+<script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox-annotate.css'}));</script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-annotate.js';s.defer=true;document.head.appendChild(s);})();</script>
+<meta name="gd-logo-dark" content="logo-navbar-dark.svg">
+<link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
+<script src="../theme-init.js"></script>
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/0.11/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
+
+
+<link rel="stylesheet" href="../brand.css">
+  <link rel="alternate" type="text/markdown" href="how-to-contracts.md">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Contracts – sverify (0.11.0)">
+  <meta property="og:description" content="State what a transform assumes and promises, and read the report">
+  <meta property="og:url" content="https://alexandernenninger.github.io/sverify/examples/how-to-contracts.html">
+  <meta property="og:site_name" content="sverify">
+  <meta property="og:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Contracts – sverify (0.11.0)">
+  <meta name="twitter:description" content="State what a transform assumes and promises, and read the report">
+  <meta name="twitter:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
+</head>
+
+<body class="nav-sidebar floating nav-fixed quarto-light"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">Skip to main content</a>
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+    <nav class="navbar navbar-expand-lg " data-bs-theme="dark" aria-label="Site">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a href="../index.html" class="navbar-brand navbar-brand-logo">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo light-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo dark-content">
+    </a>
+    <a class="navbar-brand" href="../index.html">
+    <span class="navbar-title">sverify (0.11.0)</span>
+    </a>
+  </div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll me-auto">
+  <li class="nav-item">
+    <a class="nav-link active" href="../examples/examples.html" aria-current="page"> 
+<span class="menu-text">Get started</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../engines/engine-duckdb.html"> 
+<span class="menu-text">Engines</span></a>
+  </li>  
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-integrations" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Integrations</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-integrations">    
+        <li>
+    <a class="dropdown-item" href="../dbt/how-to-dbt.html">
+ <span class="dropdown-text">dbt<span class="nav-about">Check a dbt project’s tests and contracts</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../ci/action-check.html">
+ <span class="dropdown-text">CI and containers<span class="nav-about">Run sverify check in a pipeline</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../examples/how-to-openlineage.html">
+ <span class="dropdown-text">OpenLineage<span class="nav-about">Emit lineage events with the contract</span></span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-concepts" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Concepts</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
+        <li>
+    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+ <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../design/what-sverify-proves.html">
+ <span class="dropdown-text">Design<span class="nav-about">What sverify proves, and how</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../ledgers/index.html">
+ <span class="dropdown-text">Ledgers<span class="nav-about">Engine facts and upstream bugs</span></span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-reference" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Reference</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-reference">    
+        <li>
+    <a class="dropdown-item" href="../reference/index.html">
+ <span class="dropdown-text">API<span class="nav-about">Every public name of sverify</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../packages/sverify-dbt.html">
+ <span class="dropdown-text">Packages<span class="nav-about">sverify-dbt and the engine packages</span></span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link" href="../changelog.html"> 
+<span class="menu-text">Changelog</span></a>
+  </li>  
+</ul>
+            <ul class="navbar-nav navbar-nav-scroll ms-auto">
+  <li class="nav-item">
+    <span class="nav-link">
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="2"></div>
+    </span>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+</div>
+            <div id="quarto-search" class=""></div>
+      </div> <!-- /container-fluid -->
+    </nav>
+  <nav class="quarto-secondary-nav" aria-label="Toolbar">
+    <div class="container-fluid d-flex">
+      <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+        <i class="bi bi-layout-text-sidebar-reverse"></i>
+      </button>
+        <h1 class="quarto-secondary-nav-title no-breadcrumbs">Contracts</h1>
+        <a class="flex-grow-1" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
+        </a>
+    </div>
+  </nav>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto" aria-label="Section">
+    <div class="sidebar-menu-container"> 
+    <ul class="list-unstyled mt-1">
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/examples.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Getting started</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/tasks.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">How to</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-install.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Install</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-contracts.html" class="sidebar-item-text sidebar-link active">
+ <span class="menu-text">Contracts</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-guards.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Runtime errors and guards</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-lenses.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Lenses</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-bounds.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Bounds, row caps and suggested preconditions</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-command-line.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Checking without running, and the command line</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-nodes.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Nodes and composing contracts</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-quarantine.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Bad rows: quarantine and hold</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-table-formats.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Delta Lake and Iceberg</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-custom-io.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Writing your own sources and sinks</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-credentials.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Credentials</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-openlineage.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">OpenLineage</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-time-buckets.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Time buckets: bounded state</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-engines-and-sql.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Engines, SQL and routes</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-export.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exporting to Substrait and ODCS</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-rewrites.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Proved rewrites</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/how-to-production.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Reproducible sinks, engine settings, sharding and pytest</span></a>
+  </div>
+</li>
+    </ul>
+    </div>
+</nav>
+<div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" aria-labelledby="toc-title" class="toc-active">
+    <h2 id="toc-title">On this page</h2>
+   
+  <ul class="collapse">
+  <li><a href="#writing-conditions-and-reading-the-report" id="toc-writing-conditions-and-reading-the-report" class="nav-link active" data-scroll-target="#writing-conditions-and-reading-the-report">Writing conditions and reading the report</a></li>
+  <li><a href="#using-what-the-checker-tracks" id="toc-using-what-the-checker-tracks" class="nav-link" data-scroll-target="#using-what-the-checker-tracks">Using what the checker tracks</a></li>
+  </ul>
+</nav>
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content" tabindex="-1">
+
+<header id="title-block-header" class="quarto-title-block default">
+<div class="quarto-title">
+<h1 class="title d-none d-lg-block">Contracts</h1>
+</div>
+
+<div>
+  <div class="description">
+    State what a transform assumes and promises, and read the report
+  </div>
+</div>
+
+
+<div class="quarto-title-meta">
+
+    
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<style>
+main table, main .gd-table-scroll > table {
+  table-layout: fixed; width: 100% !important; min-width: 0; font-size: 0.85rem;
+}
+main table th, main table td {
+  overflow-wrap: anywhere; white-space: normal; vertical-align: top;
+}
+main table code { white-space: normal; }
+main :not(pre) > code { font-size: 0.875em !important; line-height: inherit; }
+main section.level2 {
+  border-top: 1px solid var(--bs-border-color, #dee2e6);
+  margin-top: 2.25rem; padding-top: 0.75rem;
+}
+</style>
+<p>The examples on this page run in order (<code>python/tests/test_readme.py</code>), from this setup:</p>
+<div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> ibis</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> pyarrow <span class="im">as</span> pa</span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> sverify <span class="im">as</span> sv</span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> ibis <span class="im">import</span> _</span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.io <span class="im">import</span> Changes, StaticSource</span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>orders <span class="op">=</span> StaticSource(</span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>    pa.table({<span class="st">"id"</span>: [<span class="dv">1</span>, <span class="dv">2</span>], <span class="st">"customer"</span>: [<span class="st">"ada"</span>, <span class="st">"bob"</span>], <span class="st">"amount"</span>: [<span class="dv">30</span>, <span class="dv">5</span>]}), name<span class="op">=</span><span class="st">"orders"</span></span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>orders.<span class="bu">apply</span>(Changes(inserts<span class="op">=</span>[(<span class="dv">3</span>, <span class="st">"cy"</span>, <span class="dv">50</span>)], deletes<span class="op">=</span>[(<span class="dv">1</span>, <span class="st">"ada"</span>, <span class="dv">30</span>)]))  <span class="co"># now orders holds bob and cy</span></span></code></pre></div>
+<p><code>@sv.transform</code> decorates a function from Ibis tables to an Ibis table. Called on a source or another node, the decorated function builds a node. Called on Ibis tables, it builds an Ibis expression. Each call proves the postconditions before it returns:</p>
+<div class="sourceCode" id="cb2"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="at">@sv.transform</span>(</span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>    requires<span class="op">=</span>{<span class="st">"orders"</span>: [_.amount <span class="op">&gt;=</span> <span class="dv">0</span>, _.amount <span class="op">&lt;</span> <span class="dv">1_000_000_000</span>, _.<span class="bu">id</span>.notnull()]},</span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>    ensures<span class="op">=</span>[_.doubled <span class="op">&gt;=</span> <span class="dv">0</span>, _.doubled.notnull(), <span class="st">"id IS NOT NULL"</span>],</span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> doubled(orders):</span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> orders.<span class="bu">filter</span>(orders.amount <span class="op">&gt;</span> <span class="dv">10</span>).select(orders.<span class="bu">id</span>, doubled<span class="op">=</span>orders.amount <span class="op">*</span> <span class="dv">2</span>)</span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>expr <span class="op">=</span> doubled(orders)</span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(doubled.report)</span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a><span class="co"># proved</span></span>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a><span class="co"># The output guarantees:</span></span>
+<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a><span class="co">#   doubled ≥ 0</span></span>
+<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a><span class="co">#   doubled is never NULL</span></span>
+<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a><span class="co">#   id IS NOT NULL</span></span>
+<span id="cb2-15"><a href="#cb2-15" aria-hidden="true" tabindex="-1"></a><span class="co"># Each run checks on the data:</span></span>
+<span id="cb2-16"><a href="#cb2-16" aria-hidden="true" tabindex="-1"></a><span class="co">#   orders: amount ≥ 0</span></span>
+<span id="cb2-17"><a href="#cb2-17" aria-hidden="true" tabindex="-1"></a><span class="co">#   orders: amount &lt; 1000000000</span></span>
+<span id="cb2-18"><a href="#cb2-18" aria-hidden="true" tabindex="-1"></a><span class="co">#   orders: id is never NULL</span></span>
+<span id="cb2-19"><a href="#cb2-19" aria-hidden="true" tabindex="-1"></a><span class="co"># Known about the output:</span></span>
+<span id="cb2-20"><a href="#cb2-20" aria-hidden="true" tabindex="-1"></a><span class="co">#   id: any integer</span></span>
+<span id="cb2-21"><a href="#cb2-21" aria-hidden="true" tabindex="-1"></a><span class="co">#   doubled: an integer in [22, 1999999998]</span></span></code></pre></div>
+<p>The checker works out that <code>doubled</code> is at least 22: the filter keeps only <code>amount &gt; 10</code>, and doubling preserves that. The bound on <code>amount</code> keeps <code>amount * 2</code> within 64 bits, and caps <code>doubled</code>. Without a bound, the report names the bound the plan needs (<a href="../examples/how-to-bounds.html#inferred-bounds">Inferred bounds</a>). If a postcondition doesn’t follow, sverify refuses it and reports what is known:</p>
+<div class="sourceCode" id="cb3"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="at">@sv.transform</span>(requires<span class="op">=</span>{<span class="st">"orders"</span>: [_.amount <span class="op">&gt;=</span> <span class="dv">0</span>]}, ensures<span class="op">=</span>[_.total <span class="op">&gt;</span> <span class="dv">5</span>])</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> plus_one(orders):</span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> orders.select(orders.<span class="bu">id</span>, total<span class="op">=</span>orders.amount <span class="op">+</span> <span class="dv">1</span>)</span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.errors <span class="im">import</span> CompositionError, NotIncrementalError, VerificationError</span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a><span class="cf">try</span>:</span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a>    plus_one(orders)</span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a><span class="cf">except</span> VerificationError <span class="im">as</span> e:</span>
+<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(e)</span>
+<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a><span class="co"># 1 of 1 postcondition not proved, 1 precondition needed (e.report has the details)</span></span>
+<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a><span class="co">#   ...</span></span>
+<span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a><span class="co">#   not proved: (_.total &gt; 5): it may be FALSE on some rows ...</span></span>
+<span id="cb3-14"><a href="#cb3-14" aria-hidden="true" tabindex="-1"></a><span class="co">#     would hold with `(_.amount &gt;= 5)` in the requires of 'orders'</span></span></code></pre></div>
+<p>The <code>would hold with</code> line is a suggested precondition (<code>CheckedCondition.needs</code>). Sverify finds it by running the range analysis backwards, from the postcondition’s comparison to the input columns. The analysis passes through filters, <code>+</code>, <code>-</code>, <code>*</code>, <code>MIN</code>, <code>MAX</code>, <code>SUM</code> and <code>COUNT</code>. A suggestion is never assumed, and it leaves the verdict as it was. Before the report shows a suggestion, sverify adds it to <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> and proves again. If the postcondition is still unproved, sverify drops the suggestion.</p>
+<p>Where several ranges would do, the report shows one of them. For <code>_.qty * _.price &gt;= 0</code>, it shows <code>qty &gt;= 0</code> and <code>price &gt;= 0</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/tests/test_suggestions.py">tests</a>, <a href="https://github.com/AlexanderNenninger/sverify/issues/663">#663</a>).</p>
+<section id="writing-conditions-and-reading-the-report" class="level1">
+<h1>Writing conditions and reading the report</h1>
+<ul>
+<li><p>Write conditions as Ibis expressions (<code>_.amount &gt;= 0</code>) or SQL snippets (<code>"amount &gt;= 0"</code>), in whichever language the transformation is in. To check a SQL transformation, call <code>sv.verify(sql, tables=..., requires=..., ensures=...)</code>, which returns the report. There, an Ibis condition reads the query’s output, or in <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> its input table.</p></li>
+<li><p><code>report.run(con)</code> runs the plan the report checked over the tables of an <code>sv.connect()</code> connection. The plan runs on the connection’s engine, or on the one you name (<code>report.run(con, "polars")</code>). The result is the one the report is about, <code>params</code> and <a href="../reference/io.Stored.html#sverify.io.Stored.semantics" class="gdls-link gdls-code">semantics</a> included. Before anything runs, <code>report.run</code> checks the report’s preconditions on the tables, the inferred ones included. It refuses a batch that breaks one with a <a href="../reference/errors.PreconditionError.html#sverify.errors.PreconditionError" class="gdls-link gdls-code">PreconditionError</a> that names the precondition. If your code has made the check already, pass <code>check_requires=False</code> to skip it. The report’s guarantee then holds only on data that meets the preconditions:</p>
+<div class="sourceCode" id="cb4"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="co"># skip: a fragment: query and con are the reader's</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>report <span class="op">=</span> sv.verify(query, tables<span class="op">=</span>{<span class="st">"t"</span>: con.table(<span class="st">"t"</span>)}, ensures<span class="op">=</span>[sv.unique(<span class="st">"host"</span>)])</span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> report.verdict <span class="op">==</span> sv.Verdict.PROVED:</span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>    result <span class="op">=</span> report.run(con)</span></code></pre></div></li>
+<li><p><a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> maps each input to its conditions. A transformation with one input also takes a plain list, <code>requires=[_.amount &gt;= 0]</code>. A key that names no input raises a <code>ValueError</code> that lists the inputs.</p></li>
+<li><p>An <code>ibis.param</code> the plan leaves unbound is an input too: key its conditions by the parameter, <code>requires={"orders": [...], threshold: [_ &gt; 0]}</code>, where <code>_</code> is the parameter. Such a condition reads parameters only (<code>lo &lt;= hi</code>), and each run checks it on the binding (<a href="../semantics/reference-semantics.html#parameters">parameters</a>).</p></li>
+<li><p>Preconditions describe data that comes from outside. On a source, sverify checks them on the data when the node is first refreshed and then on each batch (<a href="../reference/errors.PreconditionError.html#sverify.errors.PreconditionError" class="gdls-link gdls-code">PreconditionError</a>), or proves them from the table’s metadata. On Ibis tables bound to data (<code>sv.connect()</code>), sverify checks them at call time. The error carries the table (<code>e.source</code>) and the condition as stated or inferred (<code>e.condition</code>). It also carries up to ten of the rows that break the condition, as an Arrow table (<code>e.rows</code>; None for <a href="../reference/max_rows.html#sverify.max_rows" class="gdls-link gdls-code">max_rows</a> and <a href="../reference/rows_per.html#sverify.rows_per" class="gdls-link gdls-code">rows_per</a>):</p>
+<div class="sourceCode" id="cb5"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="co"># skip: a fragment: node, log and quarantine are the reader's</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="cf">try</span>:</span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>    node.refresh()</span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a><span class="cf">except</span> PreconditionError <span class="im">as</span> e:</span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a>    log.error(<span class="st">"</span><span class="sc">%s</span><span class="st"> breaks </span><span class="sc">%s</span><span class="st">"</span>, e.source, e.condition)</span>
+<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a>    quarantine.write(e.rows)</span></code></pre></div></li>
+<li><p>Put a check that lets some rows fail into <code>ensures</code> as <code>sv.threshold(cond, passes=["&lt; 10"])</code>. Such checks include Great Expectations’ <code>mostly</code>, Soda’s <code>invalid_count &lt; 10</code> and dbt’s <code>error_if: "&gt; 10"</code>. <code>cond</code> is the condition every row meets when none fails, and proving <code>cond</code> proves the check. <a href="../reference/threshold.html#sverify.threshold" class="gdls-link gdls-code">threshold</a> refuses a check that fails even with no failing row: a share that divides by the row count fails on an empty table. <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> refuses a threshold, since rows may break it. <a href="../reference/odcs.read.html#sverify.odcs.read" class="gdls-link gdls-code">sverify.odcs.read</a> and sverify-dbt read such rules this way.</p></li>
+<li><p>A check on a dataset as a whole has no condition on each row. Such checks are an aggregate statistic, a row-count lower bound, freshness against the clock, or a metric of another dataset. <code>sv.DATASET_KINDS</code> lists these kinds by code. <a href="../reference/odcs.read.html#sverify.odcs.read" class="gdls-link gdls-code">sverify.odcs.read</a> lists such a rule in <code>unread</code>, with its code as <a href="../reference/types.Issue.html#sverify.types.Issue.kind" class="gdls-link gdls-code">kind</a>. sverify-dbt leaves such a test not checked, with its code as <a href="../reference/types.Postcondition.html#sverify.types.Postcondition.reason" class="gdls-link gdls-code">reason</a>. A tool can then leave the check to the data tool that runs it.</p></li>
+<li><p>Unproved postconditions raise <a href="../reference/errors.VerificationError.html#sverify.errors.VerificationError" class="gdls-link gdls-code">VerificationError</a>. With <code>on_unproved="check"</code>, sverify checks them on the output data (<a href="../reference/errors.PostconditionError.html#sverify.errors.PostconditionError" class="gdls-link gdls-code">PostconditionError</a>). It checks them on bound tables at call time, and on a node at every refresh (<a href="../examples/how-to-nodes.html#nodes-composing-storing-refreshing">Nodes</a>). With <code>on_unproved="warn"</code>, you get a warning.</p></li>
+<li><p>Every exception sverify raises on purpose derives from <a href="../reference/errors.SverifyError.html#sverify.errors.SverifyError" class="gdls-link gdls-code">sverify.errors.SverifyError</a>, and keeps its built-in base (<code>ValueError</code>, <code>RuntimeError</code>); import the exceptions from <code>sverify.errors</code>.</p></li>
+</ul>
+</section>
+<section id="using-what-the-checker-tracks" class="level1">
+<h1>Using what the checker tracks</h1>
+<ul>
+<li><p><em>Per column:</em> whether it can be NULL, integer, double and timestamp ranges, which booleans it can be, and whether it can be a string. Filters (<code>amount &gt; 10</code>, <code>x IN (1, 2, 3)</code>, <code>x IS NOT NULL</code>) refine those facts. Arithmetic, <code>CASE</code>, <code>COALESCE</code>, joins and <code>UNION ALL</code> carry them through. Schemas count: a non-nullable column is never NULL. <code>x IN (0, 1)</code> (or <code>isin([0, 1])</code>) of integers that fill a range is read as <code>x BETWEEN 0 AND 1</code>. So a column known to lie in <code>[0, 1]</code> meets it. <code>report.output</code> types the output columns the checker shows are never NULL as not nullable (<code>count(*)</code> is <code>!int64</code>).</p></li>
+<li><p><em>Relations between columns:</em> join and filter conditions such as <code>w1.ts = w0.ts + 60</code>, <code>a.ts = b.ts</code>, <code>t0 &lt; t1</code> or <code>value != -9999</code> become facts about each row, so postconditions like <code>t1 - t0 == 60</code> or <code>first_txn &lt; duplicate_txn</code> follow.</p></li>
+<li><p><em>Conditions kept whole:</em> each precondition and filter condition, of any shape, is also a fact about each row, as stated. A postcondition that restates such a condition is proved where the plan keeps the condition. The plan keeps it through projections that keep its columns (renamed or not), filters, sorts, limits, joins, and <code>UNION ALL</code>s whose inputs all have it. The right side of a left join loses the condition, since its padded rows are NULL. Under a filter or in a <code>CASE</code> branch, a disjunct that cannot be TRUE drops out, and the rest narrows the columns. For example, with <code>(_.a &lt;= 0) | (_.b &lt; 0)</code> in <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a>, <code>t.filter(_.a &gt; 0)</code> gives <code>b &lt;= -1</code>, and so does the branch <code>ifelse(_.a &gt; 0, ..., ...)</code>. A NULL disjunct is not TRUE either, so the columns need not be NOT NULL. Implications written <code>ifelse(_.a &gt; 0, _.b &lt; 0, True)</code> work the same way. Comparisons between columns other than <code>x - y</code> against a constant (<code>a &lt; 2 * b</code>), products and facts through aggregates are not facts yet (<a href="https://github.com/AlexanderNenninger/sverify/issues/597">issue #597</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/tests/test_relational_preconditions.py">the tests</a>).</p></li>
+<li><p><em>Keys:</em> <code>sv.unique("user_id", "ts")</code> says there is at most one row per key. In <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> it is checked on the data. In <code>ensures</code> it is proved: keys survive filters, projections, aggregates, and joins whose condition pins down the other side’s key. An Arrow column is nullable unless its schema says otherwise (<a href="https://arrow.apache.org/docs/python/generated/pyarrow.field.html"><code>pyarrow.field</code></a>). <code>sv.unique("id")</code> leaves a nullable <code>id</code> able to be NULL. <code>sv.key("id")</code> is a primary key: <code>sv.unique("id")</code> and <code>'"id" IS NOT NULL'</code>, which the report lists in its place.</p></li>
+<li><p><em>Foreign keys:</em> <code>sv.references("cust", to=customers.id)</code> in <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> says every non-NULL <code>cust</code> occurs in <code>customers.id</code> (checked on the data, like <a href="../reference/unique.html#sverify.unique" class="gdls-link gdls-code">unique</a>). <code>to</code> also takes a pair of names, <code>("customers", "id")</code>. Nothing proves a foreign key in <code>ensures</code>, so it stays an assumption. With it, a <code>LEFT JOIN</code> from <code>cust</code> to a per-key aggregate of <code>customers</code> gives every left row a match. The aggregate’s columns then stay as non-NULL as they are on their own, as for a <code>SUM</code> of a non-NULL column over a group. The report says “left join on a foreign key”, and the step is conditional on the reference. Without the foreign key, the column stays unproved, and the report proposes the <code>sv.references</code> that would prove it.</p></li>
+<li><p><em>Windows:</em> <code>LAG</code>, <code>LEAD</code> and <code>ROW_NUMBER</code> over <code>PARTITION BY … ORDER BY</code>. If rows can tie in the order, the engine decides which comes first. Then <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> proves the postconditions that hold for every order of the ties, and <code>report.deterministic</code> is <code>False</code>. <code>str(report)</code> names the window, and <code>report.ties</code> names the key that would close it (<a href="../semantics/reference-semantics.html#tie-order-and-determinism">tie order</a>). A key on the partition and order columns makes the order total. Facts such as <code>prev_ts &lt; ts</code> need a total order, and so does a rerun that must give the same rows.</p></li>
+<li><p><em>ASOF joins:</em> <code>sv.asof_join(left, right, on="ts", by="device", tolerance=...)</code> matches each row with the latest earlier row of the other table. It is built from a range join and <code>ROW_NUMBER</code>, and the checker checks it like any plan. Each engine runs it as its own sorted as-of join (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/duckdb/facts/duckdb-asof-join.json">duckdb-asof-join</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-join-asof.json">polars-join-asof</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/spark/facts/spark-asof-join.json">spark-asof-join</a>).</p></li>
+<li><p><em>Doubles and time:</em> comparisons with constants are exact, including sentinels like <code>-9999.0</code>, <code>isnan()</code> and intervals; doubles compare as SQL engines compare them, with one zero and one NaN above every number (<a href="../semantics/reference-semantics.html#overrides">Overrides</a>).</p></li>
+<li><p><em>Rounding:</em> sums and means of doubles round once. Their signs are exact, and a mean of values in <code>[0, 100]</code> is in <code>[0, 100]</code>. With a row cap in <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a>, such as <code>sv.max_rows(10_000_000)</code> (checked on the data), a sum of values in <code>[0, 100]</code> is in <code>[0, 10⁹]</code> (<a href="../design/float-bounds.html">float bounds</a>). <code>sv.approx(_.total &lt;= 1e9)</code> states a postcondition up to rounding. The report suggests <code>sv.approx</code> when an exact claim misses only by rounding.</p></li>
+<li><p><em>Strings:</em> a column’s strings while they are few (up to 64), from constants, <code>IN</code> lists, <code>=</code> and <code>&lt;&gt;</code> filters, <code>CASE</code>, <code>COALESCE</code> and <code>UNION ALL</code>. Tracking them proves dbt’s <code>accepted_values</code>, and keys over <code>UNION ALL</code> branches tagged by a constant.</p></li>
+<li><p><em>Not tracked yet:</em> what is inside a string (<code>LIKE</code>, lengths) and counts across rows (so <code>COUNT(*) &gt;= 1</code> in a group is not known).</p></li>
+</ul>
+
+
+</section>
+
+</main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp("https:\/\/alexandernenninger\.github\.io\/sverify\/v\/0\.11\/");
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+      window.quartoDecorateExternalLinks = function (root) {
+     var links = (root || window.document).querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+          if (!link.classList.contains('no-external-icon')) {
+          }
+        }
+      }
+      };
+      window.quartoDecorateExternalLinks(window.document);
+    // Esc closes the popup (WCAG 1.4.13) and focus leaving both trigger and
+    // popup closes it (WCAG 2.4.11); tippy handles neither for interactive popups.
+    const hideOnEscAndFocusOut = {
+      name: 'hideOnEscAndFocusOut',
+      defaultValue: true,
+      fn(instance) {
+        const dismiss = () => {
+          // A show scheduled by the trigger delay would otherwise reopen it
+          instance.clearDelayTimeouts();
+          instance.hide();
+        };
+        const onKeyDown = (event) => {
+          if (event.key !== 'Escape') {
+            return;
+          }
+          // Keep Esc from also reaching page handlers (e.g. reveal.js overview),
+          // except an open reveal.js slide menu, which Esc should close too.
+          // The menu handles keys only when its keyboard option is on.
+          const menuHandlesEsc = window.Reveal?.getPlugin?.('menu')?.isOpen() &&
+            window.Reveal.getConfig().menu?.keyboard !== false;
+          if (!menuHandlesEsc) {
+            event.stopPropagation();
+          }
+          if (instance.popper.contains(window.document.activeElement)) {
+            // Disabled while refocusing so the focus trigger does not reopen it
+            instance.disable();
+            instance.reference.focus();
+            instance.enable();
+          }
+          dismiss();
+        };
+        const onFocusOut = (event) => {
+          const target = event.relatedTarget;
+          if (target && !instance.reference.contains(target) &&
+              !instance.popper.contains(target)) {
+            dismiss();
+          }
+        };
+        // On the trigger too: a click trigger (code-annotations: select) has no
+        // blur handling. Attached for the instance's lifetime so leaving the
+        // trigger also cancels a show still pending on the trigger delay.
+        instance.reference.addEventListener('focusout', onFocusOut);
+        return {
+          onShow() {
+            window.document.addEventListener('keydown', onKeyDown, true);
+            instance.popper.addEventListener('focusout', onFocusOut);
+          },
+          onHide() {
+            window.document.removeEventListener('keydown', onKeyDown, true);
+            instance.popper.removeEventListener('focusout', onFocusOut);
+          },
+          onDestroy() {
+            instance.reference.removeEventListener('focusout', onFocusOut);
+          },
+        };
+      },
+    };
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+        plugins: [hideOnEscAndFocusOut],
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          // Each band is positioned against its own containing block, which is
+          // not the offsetParent of the lines, so place it from client rects.
+          const placeBand = (band, firstEl, lastEl, codeBlock) => {
+            const container = band.offsetParent;
+            if (container === null) {
+              return;
+            }
+            const containerRect = container.getBoundingClientRect();
+            // Reveal.js scales slides with a transform, so convert client
+            // pixels back to the CSS pixels of the container.
+            const scale = containerRect.height / container.offsetHeight || 1;
+            const firstRect = firstEl.getBoundingClientRect();
+            const lastRect = lastEl.getBoundingClientRect();
+            const top = (firstRect.top - containerRect.top) / scale - container.clientTop + container.scrollTop;
+            const height = (lastRect.bottom - firstRect.top) / scale;
+            band.style.top = top - 2 + "px";
+            band.style.height = height + 4 + "px";
+            if (codeBlock) {
+              // Without the copy button wrapper, the containing block is wider
+              // than the code block, so span the code block explicitly.
+              const blockRect = codeBlock.getBoundingClientRect();
+              band.style.left = (blockRect.left - containerRect.left) / scale - container.clientLeft + container.scrollLeft + "px";
+              band.style.width = blockRect.width / scale + "px";
+            }
+          };
+          if (lineIds.length > 0) {
+            const el = window.document.getElementById(lineIds[0]);
+            const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+            const parent = el.parentElement.parentElement;
+            // cook up a div (if necessary) and position it
+            let div = window.document.getElementById("code-annotation-line-highlight");
+            if (div === null) {
+              div = window.document.createElement("div");
+              div.setAttribute("id", "code-annotation-line-highlight");
+              div.style.position = 'absolute';
+              parent.appendChild(div);
+            }
+            placeBand(div, el, lastEl, parent.closest("div.sourceCode") || parent);
+            let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+            if (gutterDiv === null) {
+              gutterDiv = window.document.createElement("div");
+              gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+              gutterDiv.style.position = 'absolute';
+              const codeCell = window.document.getElementById(targetCell);
+              const gutter = codeCell.querySelector('.code-annotation-gutter');
+              gutter.appendChild(gutterDiv);
+            }
+            placeBand(gutterDiv, el, lastEl);
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+  <script type="application/javascript">
+  window.quartoScrollableRegionsLabels = {"code":"Scrollable code","output":"Scrollable output"};
+  </script>
+<nav class="page-navigation" aria-label="Page">
+  <div class="nav-page nav-page-previous">
+      <a href="../examples/how-to-install.html" class="pagination-link" aria-label="Install">
+        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text">Install</span>
+      </a>          
+  </div>
+  <div class="nav-page nav-page-next">
+      <a href="../examples/how-to-guards.html" class="pagination-link" aria-label="Runtime errors and guards">
+        <span class="nav-page-text">Runtime errors and guards</span> <i class="bi bi-arrow-right-short"></i>
+      </a>
+  </div>
+</nav>
+</div> <!-- /content -->
+<footer class="footer">
+  <div class="nav-footer">
+<div class="nav-footer-center">
+<p>Developed by <strong>Alexander&nbsp;Nenninger</strong>.<br>Site created with <strong>Great&nbsp;Docs</strong>.</p>
+</div>
+</div>
+</footer>
+<script src="../github-widget.js"></script>
+<script src="../copy-page.js"></script>
+<script src="../sidebar-wrap.js"></script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'sidebar-float.js';document.body.appendChild(s);})();</script>
+<script src="../sidebar-filter.js"></script>
+<script src="../dark-mode-toggle.js"></script>
+<script src="../back-to-top.js"></script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'on-this-page.js';document.body.appendChild(s);})();</script>
+<script src="../keyboard-nav.js"></script>
+<script src="../copy-code.js"></script>
+<script src="../details.js"></script>
+<script src="../mermaid-renderer.js"></script>
+<script src="../tooltips.js"></script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'color-swatch.js';document.body.appendChild(s);})();</script>
+<script src="../responsive-tables.js"></script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'video-embed.js';document.body.appendChild(s);})();</script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'termshow.js';document.body.appendChild(s);})();</script>
+<script src="../version-selector.js"></script>
+<script src="../navbar-widgets.js"></script>
+<style>
+/* Great Docs: accent_color overrides */
+:root, html.quarto-light, :root[data-bs-theme='light'] {
+    --gd-accent: #1D4ED8;
+}
+html.quarto-dark, :root[data-bs-theme='dark'] {
+    --gd-accent: #60A5FA;
+}
+</style>
+<style>
+/* Great Docs: navbar_color overrides */
+html.quarto-light,
+:root[data-bs-theme='light'] {
+    --gd-navbar-bg: #f6f6f2;
+    --gd-navbar-text: #000000;
+}
+html.quarto-light .navbar,
+:root[data-bs-theme='light'] .navbar {
+    background: #f6f6f2 !important;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+}
+html.quarto-light .navbar .navbar-title,
+:root[data-bs-theme='light'] .navbar .navbar-title,
+html.quarto-light .navbar .nav-link,
+:root[data-bs-theme='light'] .navbar .nav-link {
+    color: #000000 !important;
+}
+html.quarto-light .navbar .nav-link:hover,
+:root[data-bs-theme='light'] .navbar .nav-link:hover {
+    background-color: rgba(0, 0, 0, 0.08) !important;
+    color: #000000 !important;
+}
+html.quarto-light .navbar .nav-item:has(#github-widget) .nav-link:hover,
+:root[data-bs-theme='light'] .navbar .nav-item:has(#github-widget) .nav-link:hover {
+    background-color: transparent !important;
+}
+html.quarto-light .navbar .nav-link.active,
+:root[data-bs-theme='light'] .navbar .nav-link.active {
+    text-decoration-color: rgba(0, 0, 0, 0.45) !important;
+}
+html.quarto-light .navbar .dark-mode-toggle,
+:root[data-bs-theme='light'] .navbar .dark-mode-toggle,
+html.quarto-light #quarto-search .aa-DetachedSearchButton,
+:root[data-bs-theme='light'] #quarto-search .aa-DetachedSearchButton {
+    background: rgba(0, 0, 0, 0.06);
+    border-color: rgba(0, 0, 0, 0.15);
+    color: #000000;
+}
+html.quarto-light .navbar .dark-mode-toggle:hover,
+:root[data-bs-theme='light'] .navbar .dark-mode-toggle:hover,
+html.quarto-light #quarto-search .aa-DetachedSearchButton:hover,
+:root[data-bs-theme='light'] #quarto-search .aa-DetachedSearchButton:hover {
+    background: rgba(0, 0, 0, 0.10);
+    border-color: rgba(0, 0, 0, 0.25);
+}
+html.quarto-light .navbar .gh-widget-trigger,
+:root[data-bs-theme='light'] .navbar .gh-widget-trigger {
+    background: rgba(0, 0, 0, 0.06);
+    border-color: rgba(0, 0, 0, 0.15);
+    color: #000000;
+}
+html.quarto-light .navbar .gh-widget-trigger:hover,
+:root[data-bs-theme='light'] .navbar .gh-widget-trigger:hover {
+    background: rgba(0, 0, 0, 0.10);
+    border-color: rgba(0, 0, 0, 0.25);
+}
+html.quarto-light .navbar .quarto-navbar-tools button,
+:root[data-bs-theme='light'] .navbar .quarto-navbar-tools button,
+html.quarto-light .navbar .quarto-navbar-tools .quarto-navigation-tool,
+:root[data-bs-theme='light'] .navbar .quarto-navbar-tools .quarto-navigation-tool {
+    background: rgba(0, 0, 0, 0.06);
+    border-color: rgba(0, 0, 0, 0.15);
+    color: #000000;
+}
+html.quarto-light .navbar .quarto-navbar-tools button:hover,
+:root[data-bs-theme='light'] .navbar .quarto-navbar-tools button:hover,
+html.quarto-light .navbar .quarto-navbar-tools .quarto-navigation-tool:hover,
+:root[data-bs-theme='light'] .navbar .quarto-navbar-tools .quarto-navigation-tool:hover {
+    background: rgba(0, 0, 0, 0.10);
+    border-color: rgba(0, 0, 0, 0.25);
+}
+html.quarto-light .navbar .nav-item.compact .nav-link,
+:root[data-bs-theme='light'] .navbar .nav-item.compact .nav-link,
+html.quarto-light .navbar .gd-navbar-icon,
+:root[data-bs-theme='light'] .navbar .gd-navbar-icon {
+    background: rgba(0, 0, 0, 0.06);
+    border: 1px solid rgba(0, 0, 0, 0.15);
+    border-radius: 6px;
+    color: #000000;
+}
+html.quarto-light .navbar .nav-item.compact .nav-link:hover,
+:root[data-bs-theme='light'] .navbar .nav-item.compact .nav-link:hover,
+html.quarto-light .navbar .gd-navbar-icon:hover,
+:root[data-bs-theme='light'] .navbar .gd-navbar-icon:hover {
+    background: rgba(0, 0, 0, 0.10);
+    border-color: rgba(0, 0, 0, 0.25);
+}
+html.quarto-light .navbar .navbar-toggler-icon,
+:root[data-bs-theme='light'] .navbar .navbar-toggler-icon {
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3e%3cpath stroke='rgba(0,0,0,0.65)' stroke-linecap='round' stroke-miterlimit='10' stroke-width='2' d='M4 7h22M4 15h22M4 23h22'/%3e%3c/svg%3e") !important;
+}
+html.quarto-light .navbar .bi,
+:root[data-bs-theme='light'] .navbar .bi,
+html.quarto-light .navbar .aa-SubmitIcon,
+:root[data-bs-theme='light'] .navbar .aa-SubmitIcon,
+html.quarto-light .navbar .aa-SearchIcon,
+:root[data-bs-theme='light'] .navbar .aa-SearchIcon,
+html.quarto-light .navbar .aa-DetachedSearchButtonIcon,
+:root[data-bs-theme='light'] .navbar .aa-DetachedSearchButtonIcon,
+html.quarto-light .navbar .aa-DetachedSearchButtonIcon svg,
+:root[data-bs-theme='light'] .navbar .aa-DetachedSearchButtonIcon svg {
+    color: #000000 !important;
+    fill: #000000 !important;
+}
+html.quarto-light .navbar .version-badge,
+:root[data-bs-theme='light'] .navbar .version-badge {
+    color: #000000;
+    opacity: 0.75;
+    background-color: rgba(0, 0, 0, 0.06);
+}
+html.quarto-dark,
+:root[data-bs-theme='dark'] {
+    --gd-navbar-bg: #16181d;
+    --gd-navbar-text: #FFFFFF;
+}
+html.quarto-dark .navbar,
+:root[data-bs-theme='dark'] .navbar {
+    background: #16181d !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+}
+html.quarto-dark .navbar .navbar-title,
+:root[data-bs-theme='dark'] .navbar .navbar-title,
+html.quarto-dark .navbar .nav-link,
+:root[data-bs-theme='dark'] .navbar .nav-link {
+    color: #FFFFFF !important;
+}
+html.quarto-dark .navbar .nav-link:hover,
+:root[data-bs-theme='dark'] .navbar .nav-link:hover {
+    background-color: rgba(255, 255, 255, 0.15) !important;
+    color: #FFFFFF !important;
+}
+html.quarto-dark .navbar .nav-item:has(#github-widget) .nav-link:hover,
+:root[data-bs-theme='dark'] .navbar .nav-item:has(#github-widget) .nav-link:hover {
+    background-color: transparent !important;
+}
+html.quarto-dark .navbar .nav-link.active,
+:root[data-bs-theme='dark'] .navbar .nav-link.active {
+    text-decoration-color: rgba(255, 255, 255, 0.75) !important;
+}
+html.quarto-dark .navbar .dark-mode-toggle,
+:root[data-bs-theme='dark'] .navbar .dark-mode-toggle,
+html.quarto-dark #quarto-search .aa-DetachedSearchButton,
+:root[data-bs-theme='dark'] #quarto-search .aa-DetachedSearchButton {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.15);
+    color: #FFFFFF;
+}
+html.quarto-dark .navbar .dark-mode-toggle:hover,
+:root[data-bs-theme='dark'] .navbar .dark-mode-toggle:hover,
+html.quarto-dark #quarto-search .aa-DetachedSearchButton:hover,
+:root[data-bs-theme='dark'] #quarto-search .aa-DetachedSearchButton:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.25);
+}
+html.quarto-dark .navbar .gh-widget-trigger,
+:root[data-bs-theme='dark'] .navbar .gh-widget-trigger {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.15);
+    color: #FFFFFF;
+}
+html.quarto-dark .navbar .gh-widget-trigger:hover,
+:root[data-bs-theme='dark'] .navbar .gh-widget-trigger:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.25);
+}
+html.quarto-dark .navbar .quarto-navbar-tools button,
+:root[data-bs-theme='dark'] .navbar .quarto-navbar-tools button,
+html.quarto-dark .navbar .quarto-navbar-tools .quarto-navigation-tool,
+:root[data-bs-theme='dark'] .navbar .quarto-navbar-tools .quarto-navigation-tool {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.15);
+    color: #FFFFFF;
+}
+html.quarto-dark .navbar .quarto-navbar-tools button:hover,
+:root[data-bs-theme='dark'] .navbar .quarto-navbar-tools button:hover,
+html.quarto-dark .navbar .quarto-navbar-tools .quarto-navigation-tool:hover,
+:root[data-bs-theme='dark'] .navbar .quarto-navbar-tools .quarto-navigation-tool:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.25);
+}
+html.quarto-dark .navbar .nav-item.compact .nav-link,
+:root[data-bs-theme='dark'] .navbar .nav-item.compact .nav-link,
+html.quarto-dark .navbar .gd-navbar-icon,
+:root[data-bs-theme='dark'] .navbar .gd-navbar-icon {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 6px;
+    color: #FFFFFF;
+}
+html.quarto-dark .navbar .nav-item.compact .nav-link:hover,
+:root[data-bs-theme='dark'] .navbar .nav-item.compact .nav-link:hover,
+html.quarto-dark .navbar .gd-navbar-icon:hover,
+:root[data-bs-theme='dark'] .navbar .gd-navbar-icon:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.25);
+}
+html.quarto-dark .navbar .navbar-toggler-icon,
+:root[data-bs-theme='dark'] .navbar .navbar-toggler-icon {
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3e%3cpath stroke='%23e0e0e0' stroke-linecap='round' stroke-miterlimit='10' stroke-width='2' d='M4 7h22M4 15h22M4 23h22'/%3e%3c/svg%3e") !important;
+}
+html.quarto-dark .navbar .bi,
+:root[data-bs-theme='dark'] .navbar .bi,
+html.quarto-dark .navbar .aa-SubmitIcon,
+:root[data-bs-theme='dark'] .navbar .aa-SubmitIcon,
+html.quarto-dark .navbar .aa-SearchIcon,
+:root[data-bs-theme='dark'] .navbar .aa-SearchIcon,
+html.quarto-dark .navbar .aa-DetachedSearchButtonIcon,
+:root[data-bs-theme='dark'] .navbar .aa-DetachedSearchButtonIcon,
+html.quarto-dark .navbar .aa-DetachedSearchButtonIcon svg,
+:root[data-bs-theme='dark'] .navbar .aa-DetachedSearchButtonIcon svg {
+    color: #FFFFFF !important;
+    fill: #FFFFFF !important;
+}
+html.quarto-dark .navbar .version-badge,
+:root[data-bs-theme='dark'] .navbar .version-badge {
+    color: #FFFFFF;
+    opacity: 0.75;
+    background-color: rgba(255, 255, 255, 0.08);
+}
+</style>
+
+
+
+
+</body></html>

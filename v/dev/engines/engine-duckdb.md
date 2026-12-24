@@ -20,7 +20,7 @@ main section.level2 {
 
 # When you need it
 
-DuckDB is the default engine (`engine="duckdb"`). You need it to:
+DuckDB runs plans where a call names `engine="duckdb"`, or names none and DuckDB is the only engine installed or the one `SVERIFY_ENGINE` names ([choosing an engine](../examples/how-to-engines-and-sql.md#engines-and-sql)). You need it to:
 
 - run a verified plan or refresh a node on this machine;
 - keep a node's state, since DuckDB is sverify's table store;
@@ -36,7 +36,7 @@ pip install 'sverify[duckdb]'   # runs plans: adds DuckDB 2.0
 pip install sverify             # writes DuckDB SQL and verifies, without running plans
 ```
 
-`sverify[duckdb]` installs `sverify-duckdb[run]`, which requires `duckdb>=2.0.0,<2.1`. The package is released with sverify at the same version, and sverify finds it through its [ProfilePlugin](../reference/profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin) in the entry-point group `sverify.profiles`.
+`sverify[duckdb]` installs `sverify-duckdb[run]`, which requires `duckdb>=2.0.0,<2.1`. The package is released with sverify at the same version, and sverify finds it through its [EnginePlugin](../reference/engines.EnginePlugin.md#sverify.engines.EnginePlugin) in the entry-point group `sverify.engines`.
 
 The engine is fixed to one minor version, DuckDB 2.0, the one its facts probe ([D70](https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d70-engine-versions-probed-in-range-out-of-range)). A run on an unprobed patch of 2.0 warns ([EngineVersionWarning](../reference/errors.EngineVersionWarning.md#sverify.errors.EngineVersionWarning)), and a run on another minor is refused ([EngineVersionError](../reference/errors.EngineVersionError.md#sverify.errors.EngineVersionError)). Each fact names the patch it was probed at, and the [realizability table](../ledgers/realizability.md) names the patch of the profile.
 
@@ -98,7 +98,7 @@ The [ledgers](../ledgers/) render every DuckDB fact, searchable by id, function 
 
 # Settings
 
-A run reads DuckDB's settings and compares them with what the facts assume. A setting that differs refuses the run where the plan relies on a choice that depends on it, and otherwise warns ([Checking engine settings and versions](../examples/how-to-production.md#checking-engine-settings-and-versions)). The settings include `default_null_order`, `default_order`, `integer_division`, `error_on_division_by_zero`, `ieee_floating_point_ops`, `default_collation` and `scalar_subquery_error_on_multiple_rows`, among others ([`SETTINGS`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/src/sverify_duckdb/__init__.py)). Sverify runs each plan on a cursor of its own, so a `SET` on another cursor leaves it alone and `SET GLOBAL` reaches it.
+A run reads DuckDB's settings and compares them with what the facts assume. A setting that differs refuses every run or, where only some plans rely on it, the runs of those plans, and otherwise warns ([Checking engine settings and versions](../examples/how-to-production.md#checking-engine-settings-and-versions)). The settings include `default_null_order`, `default_order`, `integer_division`, `error_on_division_by_zero`, `ieee_floating_point_ops`, `default_collation` and `scalar_subquery_error_on_multiple_rows`, among others ([`SETTINGS`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/src/sverify_duckdb/__init__.py)). Sverify runs each plan on a cursor of its own, so a `SET` on another cursor leaves it alone and `SET GLOBAL` reaches it.
 
 
 # Limits

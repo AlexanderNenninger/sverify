@@ -20,7 +20,7 @@ sql.Dialect(
 
 Every hook takes SQL text for its operands (each already self-contained, e.g. parenthesised) and returns SQL text. The defaults are ANSI SQL; subclasses override what their engine writes differently and raise [Unsupported](sql.Unsupported.md#sverify.sql.Unsupported) for what it cannot do.
 
-Name a dialect where SQL is written (`"duckdb"`, `"snowflake"`, `"spark"`); [sverify.sql.dialect_of](sql.dialect_of.md#sverify.sql.dialect_of) gives its object, as each engine's plugin provides it ([ProfilePlugin.dialect](profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin.dialect)). This is [sverify.engines.Dialect](engines.Dialect.md#sverify.engines.Dialect). Its fields ([name](io.Secret.md#sverify.io.Secret.name), [guards](sql.Dialect.md#sverify.sql.Dialect.guards), [finite](sql.Dialect.md#sverify.sql.Dialect.finite), [decimals](sql.Dialect.md#sverify.sql.Dialect.decimals)) are public; its SQL-writing methods change whenever a function lands, so they and subclassing are outside the 1.x promise (`docs/stability.md`).
+Name a dialect where SQL is written (`"duckdb"`, `"snowflake"`, `"spark"`); [sverify.sql.dialect_of](sql.dialect_of.md#sverify.sql.dialect_of) gives its object, as each engine's plugin provides it ([EnginePlugin.dialect](engines.EnginePlugin.md#sverify.engines.EnginePlugin.dialect)). This is [sverify.engines.Dialect](engines.Dialect.md#sverify.engines.Dialect). Its fields ([name](io.Secret.md#sverify.io.Secret.name), [guards](sql.Dialect.md#sverify.sql.Dialect.guards), [finite](sql.Dialect.md#sverify.sql.Dialect.finite), [decimals](sql.Dialect.md#sverify.sql.Dialect.decimals)) are public; its SQL-writing methods change whenever a function lands, so they and subclassing are outside the 1.x promise (`docs/stability.md`).
 
 
 ## Attributes
@@ -74,7 +74,7 @@ The engine's own function for each context column, at its native type,
 `context_native: Mapping[str, tuple[str, str]] = {}`
 
 
-as `{column: (SQL, Arrow type)}` (`{"now": ("CURRENT_TIMESTAMP", "timestamp[us, tz=UTC]"), ...}`): [Report.to_sql](Report.to_sql.md#sverify.Report.to_sql) binds the context to them (ruling 395). Set only where the engine fact [Profile.context_fact](profiles.Profile.md#sverify.profiles.Profile.context_fact) names says the value is never NULL as well, as the context's knowledge does (ruling 391, M5). Empty: [to_sql](sql.to_sql.md#sverify.sql.to_sql) refuses a plan that reads the context for this dialect, as an out-of-tree dialect does until it brings its own evidence. [Profile.context_fact](profiles.Profile.md#sverify.profiles.Profile.context_fact) alone gates the run, which binds a literal.
+as `{column: (SQL, Arrow type)}` (`{"now": ("CURRENT_TIMESTAMP", "timestamp[us, tz=UTC]"), ...}`): [Report.to_sql](Report.to_sql.md#sverify.Report.to_sql) binds the context to them (ruling 395). Set only where the engine fact [Profile.context_fact](engines.Profile.md#sverify.engines.Profile.context_fact) names says the value is never NULL as well, as the context's knowledge does (ruling 391, M5). Empty: [to_sql](sql.to_sql.md#sverify.sql.to_sql) refuses a plan that reads the context for this dialect, as an out-of-tree dialect does until it brings its own evidence. [Profile.context_fact](engines.Profile.md#sverify.engines.Profile.context_fact) alone gates the run, which binds a literal.
 
 
 ------------------------------------------------------------------------
@@ -235,6 +235,7 @@ stages (`SqlWriter.aggregate`), where it is measured to pay on the engine and ev
 | [agg_filter()](#agg_filter) | `FILTER (WHERE keep)` of an aggregate, nothing without `keep`. |
 | [as_time()](#as_time) | `UnFn.asTime`: the timestamp `us` microseconds after 1970-01-01. |
 | [asof_join()](#asof_join) | The as-of join of `left` and `right` as a FROM clause (DuckDB's |
+| [bare_limit()](#bare_limit) | A `LIMIT` with no `ORDER BY` and no `OFFSET`. |
 | [bit_agg()](#bit_agg) | `AggFn.bit` (`bit_and`, `bit_or`, `bit_xor`) of the BIGINT column |
 | [black_box()](#black_box) | The scalar black box `row` of `args` (`sverify.black_box`). |
 | [black_box_agg()](#black_box_agg) | The aggregate black box `row` of the column `v`, NULLs skipped, |
@@ -442,6 +443,22 @@ asof_join(left, right, eqs, on, outer, *, aliases, kinds)
 `left ASOF [LEFT] JOIN right ON l = r AND ... AND l.on >= r.on`): per left row the right row of its equality group with the greatest `r.on` at or before `l.on` (#1447, \#3824; rulings 162, 424 and 440).
 
 Above it the writer reads a left column as `<left alias>.<column>` and a matched right column as `<right alias>.<column>`, NULL for a left row without a match. `aliases` are those two names, and `kinds` the kinds of the keys and then of `on`, the same on both sides: what a dialect needs to write the join as a relation of its own over both sides, and an engine's own join does not read.
+
+
+------------------------------------------------------------------------
+
+
+#### bare_limit()
+
+
+A `LIMIT` with no `ORDER BY` and no `OFFSET`.
+
+
+Usage
+
+``` python
+bare_limit(count)
+```
 
 
 ------------------------------------------------------------------------

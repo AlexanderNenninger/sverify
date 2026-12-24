@@ -1,0 +1,1215 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.11.9">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="description" content="Its adapters, the dbt tests it reads, materializations and the replay of dbt’s suites">
+
+<title>What sverify-dbt reads – sverify (0.11.0)</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: 1.5em;}
+div.column{flex: auto;}
+@media screen {
+div.columns{gap: min(4vw, 1.5em);}
+div.column{overflow-x: auto;}
+}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+</style>
+
+
+<script src="../site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="../site_libs/quarto-nav/headroom.min.js"></script>
+<script src="../site_libs/clipboard/clipboard.min.js"></script>
+<script src="../site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="../site_libs/quarto-search/fuse.min.js"></script>
+<script src="../site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="../">
+<link href="../dbt/dbt-measurements.html" rel="next">
+<link href="../dbt/how-to-dbt.html" rel="prev">
+<link href="../favicon.svg" rel="icon" type="image/svg+xml">
+<script src="../site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="../site_libs/quarto-html/scrollable-regions/scrollable-regions.js" type="module"></script>
+<script src="../site_libs/quarto-html/popper.min.js"></script>
+<script src="../site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="../site_libs/quarto-html/anchor.min.js"></script>
+<link href="../site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="../site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'termshow.css'}));</script>
+<script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox.css'}));</script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox.js';s.defer=true;document.head.appendChild(s);})();</script>
+<script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox-compare.css'}));</script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-compare.js';s.defer=true;document.head.appendChild(s);})();</script>
+<script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox-annotate.css'}));</script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-annotate.js';s.defer=true;document.head.appendChild(s);})();</script>
+<meta name="gd-logo-dark" content="logo-navbar-dark.svg">
+<link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
+<script src="../theme-init.js"></script>
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/0.11/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
+
+
+<link rel="stylesheet" href="../brand.css">
+  <link rel="alternate" type="text/markdown" href="dbt-reference.md">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="What sverify-dbt reads – sverify (0.11.0)">
+  <meta property="og:description" content="Its adapters, the dbt tests it reads, materializations and the replay of dbt’s suites">
+  <meta property="og:url" content="https://alexandernenninger.github.io/sverify/dbt/dbt-reference.html">
+  <meta property="og:site_name" content="sverify">
+  <meta property="og:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="What sverify-dbt reads – sverify (0.11.0)">
+  <meta name="twitter:description" content="Its adapters, the dbt tests it reads, materializations and the replay of dbt’s suites">
+  <meta name="twitter:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
+</head>
+
+<body class="nav-sidebar floating nav-fixed quarto-light"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">Skip to main content</a>
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+    <nav class="navbar navbar-expand-lg " data-bs-theme="dark" aria-label="Site">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a href="../index.html" class="navbar-brand navbar-brand-logo">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo light-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo dark-content">
+    </a>
+    <a class="navbar-brand" href="../index.html">
+    <span class="navbar-title">sverify (0.11.0)</span>
+    </a>
+  </div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll me-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../examples/examples.html"> 
+<span class="menu-text">Get started</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../engines/engine-duckdb.html"> 
+<span class="menu-text">Engines</span></a>
+  </li>  
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-integrations" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Integrations</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-integrations">    
+        <li>
+    <a class="dropdown-item" href="../dbt/how-to-dbt.html">
+ <span class="dropdown-text">dbt<span class="nav-about">Check a dbt project’s tests and contracts</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../ci/action-check.html">
+ <span class="dropdown-text">CI and containers<span class="nav-about">Run sverify check in a pipeline</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../examples/how-to-openlineage.html">
+ <span class="dropdown-text">OpenLineage<span class="nav-about">Emit lineage events with the contract</span></span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-concepts" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Concepts</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
+        <li>
+    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+ <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../design/what-sverify-proves.html">
+ <span class="dropdown-text">Design<span class="nav-about">What sverify proves, and how</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../ledgers/index.html">
+ <span class="dropdown-text">Ledgers<span class="nav-about">Engine facts and upstream bugs</span></span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-reference" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Reference</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-reference">    
+        <li>
+    <a class="dropdown-item" href="../reference/index.html">
+ <span class="dropdown-text">API<span class="nav-about">Every public name of sverify</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../packages/sverify-dbt.html">
+ <span class="dropdown-text">Packages<span class="nav-about">sverify-dbt and the engine packages</span></span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link" href="../changelog.html"> 
+<span class="menu-text">Changelog</span></a>
+  </li>  
+</ul>
+            <ul class="navbar-nav navbar-nav-scroll ms-auto">
+  <li class="nav-item">
+    <span class="nav-link">
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="2"></div>
+    </span>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+</div>
+            <div id="quarto-search" class=""></div>
+      </div> <!-- /container-fluid -->
+    </nav>
+  <nav class="quarto-secondary-nav" aria-label="Toolbar">
+    <div class="container-fluid d-flex">
+      <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+        <i class="bi bi-layout-text-sidebar-reverse"></i>
+      </button>
+        <h1 class="quarto-secondary-nav-title no-breadcrumbs">What sverify-dbt reads</h1>
+        <a class="flex-grow-1" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
+        </a>
+    </div>
+  </nav>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto" aria-label="Section">
+    <div class="sidebar-menu-container"> 
+    <ul class="list-unstyled mt-1">
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../dbt/how-to-dbt.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Checking a dbt project</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../dbt/dbt-reference.html" class="sidebar-item-text sidebar-link active">
+ <span class="menu-text">What sverify-dbt reads</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../dbt/dbt-measurements.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Measurements</span></a>
+  </div>
+</li>
+    </ul>
+    </div>
+</nav>
+<div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" aria-labelledby="toc-title" class="toc-active">
+    <h2 id="toc-title">On this page</h2>
+   
+  <ul class="collapse">
+  <li><a href="#adapters" id="toc-adapters" class="nav-link active" data-scroll-target="#adapters">Adapters</a></li>
+  <li><a href="#how-a-project-becomes-contracts" id="toc-how-a-project-becomes-contracts" class="nav-link" data-scroll-target="#how-a-project-becomes-contracts">How a project becomes contracts</a></li>
+  <li><a href="#tests-sverify-dbt-reads" id="toc-tests-sverify-dbt-reads" class="nav-link" data-scroll-target="#tests-sverify-dbt-reads">Tests sverify-dbt reads</a></li>
+  <li><a href="#materializations" id="toc-materializations" class="nav-link" data-scroll-target="#materializations">Materializations</a></li>
+  <li><a href="#limits" id="toc-limits" class="nav-link" data-scroll-target="#limits">Limits</a></li>
+  <li><a href="#replay-of-dbts-own-suites" id="toc-replay-of-dbts-own-suites" class="nav-link" data-scroll-target="#replay-of-dbts-own-suites">Replay of dbt’s own suites</a></li>
+  <li><a href="#next" id="toc-next" class="nav-link" data-scroll-target="#next">Next</a></li>
+  </ul>
+</nav>
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content" tabindex="-1">
+
+<header id="title-block-header" class="quarto-title-block default">
+<div class="quarto-title">
+<h1 class="title d-none d-lg-block">What sverify-dbt reads</h1>
+</div>
+
+<div>
+  <div class="description">
+    Its adapters, the dbt tests it reads, materializations and the replay of dbt’s suites
+  </div>
+</div>
+
+
+<div class="quarto-title-meta">
+
+    
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<style>
+main table, main .gd-table-scroll > table {
+  table-layout: fixed; width: 100% !important; min-width: 0; font-size: 0.85rem;
+}
+main table th, main table td {
+  overflow-wrap: anywhere; white-space: normal; vertical-align: top;
+}
+main table code { white-space: normal; }
+main :not(pre) > code { font-size: 0.875em !important; line-height: inherit; }
+main section.level2 {
+  border-top: 1px solid var(--bs-border-color, #dee2e6);
+  margin-top: 2.25rem; padding-top: 0.75rem;
+}
+</style>
+<p>Sverify-dbt reads a dbt project’s compiled SQL, its data tests and its enforced contracts, and checks each model with <a href="../index.md">sverify</a>. <a href="../dbt/how-to-dbt.html">Checking a dbt project</a> walks through a check.</p>
+<section id="adapters" class="level1">
+<h1>Adapters</h1>
+<p>Sverify-dbt reads a project whose adapter has a SQL front-end in an installed sverify profile. The front-end is <a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin.sql" class="gdls-link gdls-code">sverify.profiles.ProfilePlugin.sql</a>, matched by the manifest’s <code>adapter_type</code>. Sverify-dbt refuses any other adapter and names the ones it reads. Sverify ships two:</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Adapter</th>
+<th>Read as</th>
+<th>Verified under</th>
+<th>Column types of a model</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>duckdb</code> (dbt-duckdb)</td>
+<td>DuckDB’s SQL</td>
+<td>DuckDB’s profile (<code>semantics="duckdb"</code>)</td>
+<td>DuckDB’s, from a scratch database</td>
+</tr>
+<tr class="even">
+<td><code>spark</code> (dbt-spark)</td>
+<td>Spark’s SQL, through the Spark lift</td>
+<td>Spark’s profile (<code>semantics="spark"</code>)</td>
+<td>the lift’s, as Spark names them</td>
+</tr>
+</tbody>
+</table>
+<p>A dbt-spark project needs Spark’s front-end beside sverify-dbt (<code>pip install sverify-dbt sverify-spark</code>). Its lift runs without a JVM. The Spark lift reads the SQL as Spark 4.3 does, under the settings of <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/spark/facts/README.md">Spark’s profile</a>. It refuses a function that no Spark fact covers yet (<a href="https://github.com/AlexanderNenninger/sverify/issues/3499">#3499</a>).</p>
+<p>A test is proved only from the verdict on its adapter’s engine (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/ledger.md#f375">F375</a>). Under DuckDB’s profile sverify gives that verdict for each test. Under Spark’s, a test keeps the portable route’s verdict where Spark’s profile leaves no option of the model open (<code>Report.meaning</code>). Where it leaves one open, such as the order of a sum over doubles, each test the portable route proves is not proved, with the reason <code>profile_open</code> and the open options (<a href="https://github.com/AlexanderNenninger/sverify/issues/3696">#3696</a>).</p>
+<p>On Spark, sverify-dbt checks a test’s own SQL only within a subset. A test’s own SQL is an <code>expression_is_true</code> expression, a <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.where" class="gdls-link gdls-code">where</a> or a <code>check</code> constraint. The subset is columns, literals, comparisons, <code>AND</code>, <code>OR</code>, <code>NOT</code>, <code>IS</code>, <code>IN</code>, <code>BETWEEN</code>, <code>+</code>, <code>-</code>, <code>*</code> and <code>coalesce</code>. Those read alike in DuckDB’s SQL, the language of sverify’s conditions. dbt still runs any other.</p>
+<p>Sverify-dbt refuses the <code>databricks</code> adapter, because Databricks SQL’s defaults differ from the settings Spark’s profile reads. A profile plugin from outside adds an adapter by registering a SQL front-end whose dialect is the adapter’s name (<a href="https://github.com/AlexanderNenninger/sverify/issues/2450">#2450</a>, <a href="../design/how-to-engine-from-outside.html">engines from outside</a>).</p>
+</section>
+<section id="how-a-project-becomes-contracts" class="level1">
+<h1>How a project becomes contracts</h1>
+<p>Each model is checked on its own, the way dbt builds it. Its compiled SQL is <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">sverify.verify</a>’s query over its <a href="../reference/io.Secret.html#sverify.io.Secret.ref" class="gdls-link gdls-code">ref</a>s and <a href="../reference/io.Sink.html#sverify.io.Sink.source" class="gdls-link gdls-code">source</a>s, under the engine’s profile (<a href="#adapters">adapters</a>). The column types of a <a href="../reference/io.Secret.html#sverify.io.Secret.ref" class="gdls-link gdls-code">ref</a> or <a href="../reference/io.Sink.html#sverify.io.Sink.source" class="gdls-link gdls-code">source</a> come from <code>target/catalog.json</code> when <code>dbt docs generate</code> wrote one. Without it they come from the <code>data_type</code>s in the YAML, a seed’s <code>column_types</code> among them. A seed’s columns are those of its CSV, so it needs a type for each of them. Each version of a versioned model is an input of its own. A model’s own types are the engine’s types for its SQL.</p>
+<ul>
+<li>The tests on what a model reads are its preconditions (<a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a>). <code>dbt build</code> runs them first and skips the models downstream of a failure, so they hold whenever the model runs. A test with severity <code>warn</code>, or with thresholds (<code>error_if</code>, <code>fail_calc</code>), lets the build go on, and counts only once it is proved.</li>
+<li>The model’s own tests are its postconditions (<code>ensures</code>). A proved test holds on every run whose inputs pass their tests, as long as the engine computes as its profile states (<a href="../design/trusted-base.html">what is trusted</a>).</li>
+<li>An enforced contract (<code>contract: {enforced: true}</code>) is checked before dbt’s own check at build time. Its columns and types are compared with the model’s result. Its constraints (<code>not_null</code>, <a href="../reference/unique.html#sverify.unique" class="gdls-link gdls-code">unique</a>, <code>primary_key</code>, <code>check</code>) are postconditions.</li>
+</ul>
+<p>A proved test rests on the theorems <code>contract_sound_profile</code> and <code>keys_sound_profile</code>, applied to the model’s SQL as sverify reads it (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/proofs.md">the proof map</a>). How sverify reads SQL, and DuckDB’s match to its profile, rest on tests (<a href="../design/trusted-base.html">what is trusted</a>).</p>
+<p>Only tests carry from one model to the next. A key that sverify proves of a model’s result, but that no test states, is unknown to the models downstream. Add the test, and the key carries.</p>
+<p>When the proof needs a precondition that no test states, such as a bound that rules out an overflow, the model’s tests stay unproved. The report lists the test to add under <a href="../reference/Report.needs.html#sverify.Report.needs" class="gdls-link gdls-code">needs</a> (sverify’s <a href="../reference/Report.needs.html#sverify.Report.needs" class="gdls-link gdls-code">Report.needs</a>), as YAML for the input’s column. <code>sverify-dbt suggest</code> prints these tests as a properties file.</p>
+</section>
+<section id="tests-sverify-dbt-reads" class="level1">
+<h1>Tests sverify-dbt reads</h1>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Test</th>
+<th>Condition on each row</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>not_null</code>, <code>dbt_expectations.expect_column_values_to_not_be_null</code></td>
+<td><code>c IS NOT NULL</code></td>
+</tr>
+<tr class="even">
+<td><code>accepted_values</code>, <code>dbt_expectations.expect_column_values_to_be_in_set</code></td>
+<td><code>c IS NULL OR c IN (...)</code></td>
+</tr>
+<tr class="odd">
+<td><code>dbt_expectations.expect_column_values_to_not_be_in_set</code></td>
+<td><code>c IS NULL OR c NOT IN (...)</code></td>
+</tr>
+<tr class="even">
+<td><code>dbt_utils.accepted_range</code>, <code>dbt_expectations.expect_column_values_to_be_between</code></td>
+<td><code>c IS NULL OR (c &gt;= min AND c &lt;= max)</code>, strict where the test says</td>
+</tr>
+<tr class="odd">
+<td><code>dbt_utils.not_accepted_values</code></td>
+<td><code>c IS NULL OR c NOT IN (...)</code></td>
+</tr>
+<tr class="even">
+<td><code>dbt_utils.not_empty_string</code></td>
+<td><code>c IS NULL OR trim(c) &lt;&gt; ''</code></td>
+</tr>
+<tr class="odd">
+<td><code>dbt_expectations.expect_column_values_to_[not_]match_regex[_list]</code></td>
+<td><code>c IS NULL OR regexp_matches(c, re)</code>, joined by <code>match_on</code> (any or all)</td>
+</tr>
+<tr class="even">
+<td><code>dbt_expectations.expect_column_values_to_[not_]match_like_pattern[_list]</code></td>
+<td><code>c IS NULL OR c LIKE p</code>, joined by <code>match_on</code></td>
+</tr>
+<tr class="odd">
+<td><code>dbt_expectations.expect_column_value_lengths_to_equal</code>, <code>…_to_be_between</code></td>
+<td><code>c IS NULL OR length(c) …</code></td>
+</tr>
+<tr class="even">
+<td><code>dbt_expectations.expect_column_pair_values_A_to_be_greater_than_B</code>, <code>…_values_to_be_equal</code></td>
+<td><code>coalesce(A &gt; B, TRUE)</code>, <code>coalesce(A = B, TRUE)</code></td>
+</tr>
+<tr class="odd">
+<td><code>dbt_utils.expression_is_true</code></td>
+<td><code>coalesce(expression, TRUE)</code></td>
+</tr>
+<tr class="even">
+<td><a href="../reference/unique.html#sverify.unique" class="gdls-link gdls-code">unique</a>, <code>dbt_expectations.expect_column_values_to_be_unique</code></td>
+<td>a key (<code>sv.unique</code>)</td>
+</tr>
+<tr class="odd">
+<td><code>dbt_utils.unique_combination_of_columns</code>, <code>dbt_expectations.expect_compound_columns_to_be_unique</code></td>
+<td>a key over the columns</td>
+</tr>
+<tr class="even">
+<td><code>relationships</code></td>
+<td>a foreign key (<code>sv.references</code>), as a precondition only</td>
+</tr>
+<tr class="odd">
+<td><code>dbt_constraints.primary_key</code></td>
+<td>each column <code>IS NOT NULL</code>, and a key over the columns</td>
+</tr>
+<tr class="even">
+<td><code>dbt_constraints.unique_key</code></td>
+<td>a key over the columns</td>
+</tr>
+<tr class="odd">
+<td><code>dbt_constraints.foreign_key</code></td>
+<td>a foreign key over the columns, as a precondition only</td>
+</tr>
+</tbody>
+</table>
+<p>NULLs pass each test, as they do in dbt. A test’s <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.where" class="gdls-link gdls-code">where</a> config and dbt-expectations’ <code>row_condition</code> limit the condition to the rows they keep.</p>
+<p>dbt’s <a href="../reference/unique.html#sverify.unique" class="gdls-link gdls-code">unique</a> lets NULLs repeat, while a key counts them as one value. A <a href="../reference/unique.html#sverify.unique" class="gdls-link gdls-code">unique</a> test is therefore a precondition only on a column that a <code>not_null</code> test covers too. dbt_constraints’ <code>unique_key</code> groups its columns, so NULLs are one key there, as in a key. It needs no <code>not_null</code> test.</p>
+</section>
+<section id="materializations" class="level1">
+<h1>Materializations</h1>
+<ul>
+<li>A table or view is checked.</li>
+<li>An incremental model is checked as its full refresh, as <code>dbt compile --full-refresh</code> renders it. Sverify-dbt takes its <code>is_incremental()</code> block to only filter that query. A plain <code>dbt compile</code> after a <code>dbt run</code> renders the block, which reads <code>{ this }</code>. Sverify-dbt refuses that model and asks for <code>--full-refresh</code>.</li>
+<li>An incremental model’s tests are never skippable (<code>--selectors</code>). An incremental run, whatever its strategy, can write rows the full refresh does not give: a <a href="../reference/profiles.Runtime.html#sverify.profiles.Runtime.merge" class="gdls-link gdls-code">merge</a> that updates some columns, a NULL in a <code>delete+insert</code> key, rows of an older model version (<a href="https://github.com/AlexanderNenninger/sverify/issues/3694">#3694</a>). Its proved tests are listed as proved of its SELECT, and <code>dbt build</code> still runs them.</li>
+<li>A model with a materialization other than table, view, incremental or ephemeral is checked as its SELECT. The materialization may change the table before dbt tests it, so its proved tests are listed as proved of its SELECT, and <code>dbt build</code> still runs them.</li>
+<li>In a project where any node has a pre-hook or post-hook, no proved test is skippable. dbt runs a node’s hooks right before and after it, after the tests of its inputs, and a hook may write to any relation, such as a table another model reads (<a href="https://github.com/AlexanderNenninger/sverify/issues/3801">#3801</a>). The report lists each hook with its node, and the tests as proved of their SELECT. An <code>on-run-start</code> or <code>on-run-end</code> hook doesn’t count: dbt runs it once, before the first node or after the last.</li>
+<li>Sverify-dbt reads hooks only. It doesn’t read a statement a model’s Jinja runs (<code>run_query</code>), a Python model or materialization that writes to another relation, or another job that loads a source while the build runs. A row loaded after the source’s tests reaches the models untested.</li>
+<li>A test proved of a SELECT only is a precondition downstream only where it blocks <code>dbt build</code> (severity error, no threshold).</li>
+<li>An ephemeral model is inlined, so its readers are read through it. It prints a note, and no test runs on it.</li>
+<li>A snapshot is an input only.</li>
+<li>A Python model is refused.</li>
+</ul>
+</section>
+<section id="limits" class="level1">
+<h1>Limits</h1>
+<ul>
+<li>Generic data tests only. Singular tests and unit tests (<code>given</code>/<code>expect</code>) are listed as not checked. A singular test that reads several models is listed once, under the project.</li>
+<li>A generic test is read as the macro dbt runs for it: dbt’s own, or dbt_utils’, dbt_expectations’ or dbt_constraints’. A test macro of the project or another package, or the project’s <code>default__test_&lt;name&gt;</code> or <code>&lt;adapter&gt;__test_&lt;name&gt;</code>, leaves the test to dbt. A <code>dispatch:</code> setting in <code>dbt_project.yml</code> that puts another package first is not read (<a href="https://github.com/AlexanderNenninger/sverify/issues/3700">#3700</a>).</li>
+<li>A model is refused, with the reason named, where:
+<ul>
+<li>sverify cannot read its SQL, such as <code>WITH RECURSIVE</code>;</li>
+<li>it reads a table that is no <a href="../reference/io.Secret.html#sverify.io.Secret.ref" class="gdls-link gdls-code">ref</a> or <a href="../reference/io.Sink.html#sverify.io.Sink.source" class="gdls-link gdls-code">source</a>;</li>
+<li>its inputs have no column types.</li>
+</ul></li>
+<li>Sverify tracks a column’s strings while they are few (up to 64). It learns them from constants, <code>IN</code> lists, <code>=</code> and <code>&lt;&gt;</code> filters, <code>CASE</code>, <code>COALESCE</code> and <code>UNION ALL</code>, and proves <code>accepted_values</code> from them. Sverify does not track what is inside a string (<code>LIKE</code>, regexes, lengths). Those tests are proved where the same test holds upstream and the column passes through (<a href="../examples/how-to-contracts.html#contracts">the contracts guide</a>).</li>
+<li>Sverify reads no regex flags, so a regex test with <code>flags</code> is not checked.</li>
+</ul>
+</section>
+<section id="replay-of-dbts-own-suites" class="level1">
+<h1>Replay of dbt’s own suites</h1>
+<p><code>python -m sverify_dbt.replay</code> builds these projects with dbt on DuckDB:</p>
+<ul>
+<li>the integration projects of dbt-utils 1.4.1 and dbt-expectations 0.10.10;</li>
+<li>the projects of the pytest classes in dbt-tests-adapter 1.20.0;</li>
+<li>the projects of dbt-core v1.12.6’s functional tests with tests or contracts (constraints, contracts, data tests, incremental schema tests, primary keys, schema tests, sources).</li>
+</ul>
+<p>It checks them with sverify-dbt. It records every test, and every constraint of an enforced contract, beside dbt’s own result in <a href="https://github.com/AlexanderNenninger/sverify/tree/v0.11.0/dbt/replay"><code>dbt/replay/</code></a> (<a href="https://github.com/AlexanderNenninger/sverify/issues/859">#859</a>). No test that sverify-dbt proves fails in dbt’s run.</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Source</th>
+<th>Proved</th>
+<th>Not proved</th>
+<th>Not checked</th>
+<th>Refused</th>
+<th>Inputs</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>dbt-utils 1.4.1</td>
+<td>3</td>
+<td>13</td>
+<td>46</td>
+<td>14</td>
+<td>37</td>
+</tr>
+<tr class="even">
+<td>dbt-expectations 0.10.10</td>
+<td>0</td>
+<td>33</td>
+<td>9</td>
+<td>115</td>
+<td>0</td>
+</tr>
+<tr class="odd">
+<td>dbt-tests-adapter 1.20.0</td>
+<td>37</td>
+<td>11</td>
+<td>98</td>
+<td>10</td>
+<td>13</td>
+</tr>
+<tr class="even">
+<td>dbt-core v1.12.6</td>
+<td>34</td>
+<td>12</td>
+<td>46</td>
+<td>35</td>
+<td>34</td>
+</tr>
+</tbody>
+</table>
+<p>These projects test macros more than they model data. Most of their tests compare two relations or match patterns with flags, which sverify-dbt leaves to dbt by design. Most of dbt-expectations’ models cast to float32 or use <code>random()</code>. The Lean model does not cover float32 (<a href="https://github.com/AlexanderNenninger/sverify/issues/417">#417</a>). Every refusal and test not checked names its issue or the reason it is by design (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/dbt/replay/constructs.json"><code>constructs.json</code></a>). dbt-core’s refusals are mostly tables its suite creates outside dbt, which no <a href="../reference/io.Secret.html#sverify.io.Secret.ref" class="gdls-link gdls-code">ref()</a> or <a href="../reference/io.Sink.html#sverify.io.Sink.source" class="gdls-link gdls-code">source()</a> names.</p>
+<p>Each ledger lists under <code>unextracted</code> what the replay leaves out: classes whose fixtures need a running warehouse, abstract bases, and projects dbt itself refuses, with dbt’s error. Most of those dbt-core projects are invalid on purpose. CI’s <code>dbt</code> job replays the suites. The job fails if a test that sverify-dbt proves fails in dbt’s own run.</p>
+</section>
+<section id="next" class="level1">
+<h1>Next</h1>
+<p><a href="../dbt/how-to-dbt.html">Checking a dbt project</a> runs a check and skips the proved tests. <a href="../dbt/dbt-measurements.html">The measurements</a> give the tests proved and the test queries skipped on public projects.</p>
+
+
+</section>
+
+</main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp("https:\/\/alexandernenninger\.github\.io\/sverify\/v\/0\.11\/");
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+      window.quartoDecorateExternalLinks = function (root) {
+     var links = (root || window.document).querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+          if (!link.classList.contains('no-external-icon')) {
+          }
+        }
+      }
+      };
+      window.quartoDecorateExternalLinks(window.document);
+    // Esc closes the popup (WCAG 1.4.13) and focus leaving both trigger and
+    // popup closes it (WCAG 2.4.11); tippy handles neither for interactive popups.
+    const hideOnEscAndFocusOut = {
+      name: 'hideOnEscAndFocusOut',
+      defaultValue: true,
+      fn(instance) {
+        const dismiss = () => {
+          // A show scheduled by the trigger delay would otherwise reopen it
+          instance.clearDelayTimeouts();
+          instance.hide();
+        };
+        const onKeyDown = (event) => {
+          if (event.key !== 'Escape') {
+            return;
+          }
+          // Keep Esc from also reaching page handlers (e.g. reveal.js overview),
+          // except an open reveal.js slide menu, which Esc should close too.
+          // The menu handles keys only when its keyboard option is on.
+          const menuHandlesEsc = window.Reveal?.getPlugin?.('menu')?.isOpen() &&
+            window.Reveal.getConfig().menu?.keyboard !== false;
+          if (!menuHandlesEsc) {
+            event.stopPropagation();
+          }
+          if (instance.popper.contains(window.document.activeElement)) {
+            // Disabled while refocusing so the focus trigger does not reopen it
+            instance.disable();
+            instance.reference.focus();
+            instance.enable();
+          }
+          dismiss();
+        };
+        const onFocusOut = (event) => {
+          const target = event.relatedTarget;
+          if (target && !instance.reference.contains(target) &&
+              !instance.popper.contains(target)) {
+            dismiss();
+          }
+        };
+        // On the trigger too: a click trigger (code-annotations: select) has no
+        // blur handling. Attached for the instance's lifetime so leaving the
+        // trigger also cancels a show still pending on the trigger delay.
+        instance.reference.addEventListener('focusout', onFocusOut);
+        return {
+          onShow() {
+            window.document.addEventListener('keydown', onKeyDown, true);
+            instance.popper.addEventListener('focusout', onFocusOut);
+          },
+          onHide() {
+            window.document.removeEventListener('keydown', onKeyDown, true);
+            instance.popper.removeEventListener('focusout', onFocusOut);
+          },
+          onDestroy() {
+            instance.reference.removeEventListener('focusout', onFocusOut);
+          },
+        };
+      },
+    };
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+        plugins: [hideOnEscAndFocusOut],
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          // Each band is positioned against its own containing block, which is
+          // not the offsetParent of the lines, so place it from client rects.
+          const placeBand = (band, firstEl, lastEl, codeBlock) => {
+            const container = band.offsetParent;
+            if (container === null) {
+              return;
+            }
+            const containerRect = container.getBoundingClientRect();
+            // Reveal.js scales slides with a transform, so convert client
+            // pixels back to the CSS pixels of the container.
+            const scale = containerRect.height / container.offsetHeight || 1;
+            const firstRect = firstEl.getBoundingClientRect();
+            const lastRect = lastEl.getBoundingClientRect();
+            const top = (firstRect.top - containerRect.top) / scale - container.clientTop + container.scrollTop;
+            const height = (lastRect.bottom - firstRect.top) / scale;
+            band.style.top = top - 2 + "px";
+            band.style.height = height + 4 + "px";
+            if (codeBlock) {
+              // Without the copy button wrapper, the containing block is wider
+              // than the code block, so span the code block explicitly.
+              const blockRect = codeBlock.getBoundingClientRect();
+              band.style.left = (blockRect.left - containerRect.left) / scale - container.clientLeft + container.scrollLeft + "px";
+              band.style.width = blockRect.width / scale + "px";
+            }
+          };
+          if (lineIds.length > 0) {
+            const el = window.document.getElementById(lineIds[0]);
+            const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+            const parent = el.parentElement.parentElement;
+            // cook up a div (if necessary) and position it
+            let div = window.document.getElementById("code-annotation-line-highlight");
+            if (div === null) {
+              div = window.document.createElement("div");
+              div.setAttribute("id", "code-annotation-line-highlight");
+              div.style.position = 'absolute';
+              parent.appendChild(div);
+            }
+            placeBand(div, el, lastEl, parent.closest("div.sourceCode") || parent);
+            let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+            if (gutterDiv === null) {
+              gutterDiv = window.document.createElement("div");
+              gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+              gutterDiv.style.position = 'absolute';
+              const codeCell = window.document.getElementById(targetCell);
+              const gutter = codeCell.querySelector('.code-annotation-gutter');
+              gutter.appendChild(gutterDiv);
+            }
+            placeBand(gutterDiv, el, lastEl);
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+  <script type="application/javascript">
+  window.quartoScrollableRegionsLabels = {"code":"Scrollable code","output":"Scrollable output"};
+  </script>
+<nav class="page-navigation" aria-label="Page">
+  <div class="nav-page nav-page-previous">
+      <a href="../dbt/how-to-dbt.html" class="pagination-link" aria-label="Checking a dbt project">
+        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text">Checking a dbt project</span>
+      </a>          
+  </div>
+  <div class="nav-page nav-page-next">
+      <a href="../dbt/dbt-measurements.html" class="pagination-link" aria-label="Measurements">
+        <span class="nav-page-text">Measurements</span> <i class="bi bi-arrow-right-short"></i>
+      </a>
+  </div>
+</nav>
+</div> <!-- /content -->
+<footer class="footer">
+  <div class="nav-footer">
+<div class="nav-footer-center">
+<p>Developed by <strong>Alexander&nbsp;Nenninger</strong>.<br>Site created with <strong>Great&nbsp;Docs</strong>.</p>
+</div>
+</div>
+</footer>
+<script src="../github-widget.js"></script>
+<script src="../copy-page.js"></script>
+<script src="../sidebar-wrap.js"></script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'sidebar-float.js';document.body.appendChild(s);})();</script>
+<script src="../sidebar-filter.js"></script>
+<script src="../dark-mode-toggle.js"></script>
+<script src="../back-to-top.js"></script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'on-this-page.js';document.body.appendChild(s);})();</script>
+<script src="../keyboard-nav.js"></script>
+<script src="../copy-code.js"></script>
+<script src="../details.js"></script>
+<script src="../mermaid-renderer.js"></script>
+<script src="../tooltips.js"></script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'color-swatch.js';document.body.appendChild(s);})();</script>
+<script src="../responsive-tables.js"></script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'video-embed.js';document.body.appendChild(s);})();</script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'termshow.js';document.body.appendChild(s);})();</script>
+<script src="../version-selector.js"></script>
+<script src="../navbar-widgets.js"></script>
+<style>
+/* Great Docs: accent_color overrides */
+:root, html.quarto-light, :root[data-bs-theme='light'] {
+    --gd-accent: #1D4ED8;
+}
+html.quarto-dark, :root[data-bs-theme='dark'] {
+    --gd-accent: #60A5FA;
+}
+</style>
+<style>
+/* Great Docs: navbar_color overrides */
+html.quarto-light,
+:root[data-bs-theme='light'] {
+    --gd-navbar-bg: #f6f6f2;
+    --gd-navbar-text: #000000;
+}
+html.quarto-light .navbar,
+:root[data-bs-theme='light'] .navbar {
+    background: #f6f6f2 !important;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+}
+html.quarto-light .navbar .navbar-title,
+:root[data-bs-theme='light'] .navbar .navbar-title,
+html.quarto-light .navbar .nav-link,
+:root[data-bs-theme='light'] .navbar .nav-link {
+    color: #000000 !important;
+}
+html.quarto-light .navbar .nav-link:hover,
+:root[data-bs-theme='light'] .navbar .nav-link:hover {
+    background-color: rgba(0, 0, 0, 0.08) !important;
+    color: #000000 !important;
+}
+html.quarto-light .navbar .nav-item:has(#github-widget) .nav-link:hover,
+:root[data-bs-theme='light'] .navbar .nav-item:has(#github-widget) .nav-link:hover {
+    background-color: transparent !important;
+}
+html.quarto-light .navbar .nav-link.active,
+:root[data-bs-theme='light'] .navbar .nav-link.active {
+    text-decoration-color: rgba(0, 0, 0, 0.45) !important;
+}
+html.quarto-light .navbar .dark-mode-toggle,
+:root[data-bs-theme='light'] .navbar .dark-mode-toggle,
+html.quarto-light #quarto-search .aa-DetachedSearchButton,
+:root[data-bs-theme='light'] #quarto-search .aa-DetachedSearchButton {
+    background: rgba(0, 0, 0, 0.06);
+    border-color: rgba(0, 0, 0, 0.15);
+    color: #000000;
+}
+html.quarto-light .navbar .dark-mode-toggle:hover,
+:root[data-bs-theme='light'] .navbar .dark-mode-toggle:hover,
+html.quarto-light #quarto-search .aa-DetachedSearchButton:hover,
+:root[data-bs-theme='light'] #quarto-search .aa-DetachedSearchButton:hover {
+    background: rgba(0, 0, 0, 0.10);
+    border-color: rgba(0, 0, 0, 0.25);
+}
+html.quarto-light .navbar .gh-widget-trigger,
+:root[data-bs-theme='light'] .navbar .gh-widget-trigger {
+    background: rgba(0, 0, 0, 0.06);
+    border-color: rgba(0, 0, 0, 0.15);
+    color: #000000;
+}
+html.quarto-light .navbar .gh-widget-trigger:hover,
+:root[data-bs-theme='light'] .navbar .gh-widget-trigger:hover {
+    background: rgba(0, 0, 0, 0.10);
+    border-color: rgba(0, 0, 0, 0.25);
+}
+html.quarto-light .navbar .quarto-navbar-tools button,
+:root[data-bs-theme='light'] .navbar .quarto-navbar-tools button,
+html.quarto-light .navbar .quarto-navbar-tools .quarto-navigation-tool,
+:root[data-bs-theme='light'] .navbar .quarto-navbar-tools .quarto-navigation-tool {
+    background: rgba(0, 0, 0, 0.06);
+    border-color: rgba(0, 0, 0, 0.15);
+    color: #000000;
+}
+html.quarto-light .navbar .quarto-navbar-tools button:hover,
+:root[data-bs-theme='light'] .navbar .quarto-navbar-tools button:hover,
+html.quarto-light .navbar .quarto-navbar-tools .quarto-navigation-tool:hover,
+:root[data-bs-theme='light'] .navbar .quarto-navbar-tools .quarto-navigation-tool:hover {
+    background: rgba(0, 0, 0, 0.10);
+    border-color: rgba(0, 0, 0, 0.25);
+}
+html.quarto-light .navbar .nav-item.compact .nav-link,
+:root[data-bs-theme='light'] .navbar .nav-item.compact .nav-link,
+html.quarto-light .navbar .gd-navbar-icon,
+:root[data-bs-theme='light'] .navbar .gd-navbar-icon {
+    background: rgba(0, 0, 0, 0.06);
+    border: 1px solid rgba(0, 0, 0, 0.15);
+    border-radius: 6px;
+    color: #000000;
+}
+html.quarto-light .navbar .nav-item.compact .nav-link:hover,
+:root[data-bs-theme='light'] .navbar .nav-item.compact .nav-link:hover,
+html.quarto-light .navbar .gd-navbar-icon:hover,
+:root[data-bs-theme='light'] .navbar .gd-navbar-icon:hover {
+    background: rgba(0, 0, 0, 0.10);
+    border-color: rgba(0, 0, 0, 0.25);
+}
+html.quarto-light .navbar .navbar-toggler-icon,
+:root[data-bs-theme='light'] .navbar .navbar-toggler-icon {
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3e%3cpath stroke='rgba(0,0,0,0.65)' stroke-linecap='round' stroke-miterlimit='10' stroke-width='2' d='M4 7h22M4 15h22M4 23h22'/%3e%3c/svg%3e") !important;
+}
+html.quarto-light .navbar .bi,
+:root[data-bs-theme='light'] .navbar .bi,
+html.quarto-light .navbar .aa-SubmitIcon,
+:root[data-bs-theme='light'] .navbar .aa-SubmitIcon,
+html.quarto-light .navbar .aa-SearchIcon,
+:root[data-bs-theme='light'] .navbar .aa-SearchIcon,
+html.quarto-light .navbar .aa-DetachedSearchButtonIcon,
+:root[data-bs-theme='light'] .navbar .aa-DetachedSearchButtonIcon,
+html.quarto-light .navbar .aa-DetachedSearchButtonIcon svg,
+:root[data-bs-theme='light'] .navbar .aa-DetachedSearchButtonIcon svg {
+    color: #000000 !important;
+    fill: #000000 !important;
+}
+html.quarto-light .navbar .version-badge,
+:root[data-bs-theme='light'] .navbar .version-badge {
+    color: #000000;
+    opacity: 0.75;
+    background-color: rgba(0, 0, 0, 0.06);
+}
+html.quarto-dark,
+:root[data-bs-theme='dark'] {
+    --gd-navbar-bg: #16181d;
+    --gd-navbar-text: #FFFFFF;
+}
+html.quarto-dark .navbar,
+:root[data-bs-theme='dark'] .navbar {
+    background: #16181d !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+}
+html.quarto-dark .navbar .navbar-title,
+:root[data-bs-theme='dark'] .navbar .navbar-title,
+html.quarto-dark .navbar .nav-link,
+:root[data-bs-theme='dark'] .navbar .nav-link {
+    color: #FFFFFF !important;
+}
+html.quarto-dark .navbar .nav-link:hover,
+:root[data-bs-theme='dark'] .navbar .nav-link:hover {
+    background-color: rgba(255, 255, 255, 0.15) !important;
+    color: #FFFFFF !important;
+}
+html.quarto-dark .navbar .nav-item:has(#github-widget) .nav-link:hover,
+:root[data-bs-theme='dark'] .navbar .nav-item:has(#github-widget) .nav-link:hover {
+    background-color: transparent !important;
+}
+html.quarto-dark .navbar .nav-link.active,
+:root[data-bs-theme='dark'] .navbar .nav-link.active {
+    text-decoration-color: rgba(255, 255, 255, 0.75) !important;
+}
+html.quarto-dark .navbar .dark-mode-toggle,
+:root[data-bs-theme='dark'] .navbar .dark-mode-toggle,
+html.quarto-dark #quarto-search .aa-DetachedSearchButton,
+:root[data-bs-theme='dark'] #quarto-search .aa-DetachedSearchButton {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.15);
+    color: #FFFFFF;
+}
+html.quarto-dark .navbar .dark-mode-toggle:hover,
+:root[data-bs-theme='dark'] .navbar .dark-mode-toggle:hover,
+html.quarto-dark #quarto-search .aa-DetachedSearchButton:hover,
+:root[data-bs-theme='dark'] #quarto-search .aa-DetachedSearchButton:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.25);
+}
+html.quarto-dark .navbar .gh-widget-trigger,
+:root[data-bs-theme='dark'] .navbar .gh-widget-trigger {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.15);
+    color: #FFFFFF;
+}
+html.quarto-dark .navbar .gh-widget-trigger:hover,
+:root[data-bs-theme='dark'] .navbar .gh-widget-trigger:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.25);
+}
+html.quarto-dark .navbar .quarto-navbar-tools button,
+:root[data-bs-theme='dark'] .navbar .quarto-navbar-tools button,
+html.quarto-dark .navbar .quarto-navbar-tools .quarto-navigation-tool,
+:root[data-bs-theme='dark'] .navbar .quarto-navbar-tools .quarto-navigation-tool {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.15);
+    color: #FFFFFF;
+}
+html.quarto-dark .navbar .quarto-navbar-tools button:hover,
+:root[data-bs-theme='dark'] .navbar .quarto-navbar-tools button:hover,
+html.quarto-dark .navbar .quarto-navbar-tools .quarto-navigation-tool:hover,
+:root[data-bs-theme='dark'] .navbar .quarto-navbar-tools .quarto-navigation-tool:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.25);
+}
+html.quarto-dark .navbar .nav-item.compact .nav-link,
+:root[data-bs-theme='dark'] .navbar .nav-item.compact .nav-link,
+html.quarto-dark .navbar .gd-navbar-icon,
+:root[data-bs-theme='dark'] .navbar .gd-navbar-icon {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 6px;
+    color: #FFFFFF;
+}
+html.quarto-dark .navbar .nav-item.compact .nav-link:hover,
+:root[data-bs-theme='dark'] .navbar .nav-item.compact .nav-link:hover,
+html.quarto-dark .navbar .gd-navbar-icon:hover,
+:root[data-bs-theme='dark'] .navbar .gd-navbar-icon:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.25);
+}
+html.quarto-dark .navbar .navbar-toggler-icon,
+:root[data-bs-theme='dark'] .navbar .navbar-toggler-icon {
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3e%3cpath stroke='%23e0e0e0' stroke-linecap='round' stroke-miterlimit='10' stroke-width='2' d='M4 7h22M4 15h22M4 23h22'/%3e%3c/svg%3e") !important;
+}
+html.quarto-dark .navbar .bi,
+:root[data-bs-theme='dark'] .navbar .bi,
+html.quarto-dark .navbar .aa-SubmitIcon,
+:root[data-bs-theme='dark'] .navbar .aa-SubmitIcon,
+html.quarto-dark .navbar .aa-SearchIcon,
+:root[data-bs-theme='dark'] .navbar .aa-SearchIcon,
+html.quarto-dark .navbar .aa-DetachedSearchButtonIcon,
+:root[data-bs-theme='dark'] .navbar .aa-DetachedSearchButtonIcon,
+html.quarto-dark .navbar .aa-DetachedSearchButtonIcon svg,
+:root[data-bs-theme='dark'] .navbar .aa-DetachedSearchButtonIcon svg {
+    color: #FFFFFF !important;
+    fill: #FFFFFF !important;
+}
+html.quarto-dark .navbar .version-badge,
+:root[data-bs-theme='dark'] .navbar .version-badge {
+    color: #FFFFFF;
+    opacity: 0.75;
+    background-color: rgba(255, 255, 255, 0.08);
+}
+</style>
+
+
+
+
+</body></html>

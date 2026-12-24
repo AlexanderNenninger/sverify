@@ -122,7 +122,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 <script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/dev/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
 
 
@@ -352,7 +352,7 @@ main section.level2 {
 <div class="sourceCode" id="cb1"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co"># skip: installs software on the reader's machine</span></span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install <span class="st">'sverify[spark]'</span>     <span class="co"># runs plans: adds PySpark 4.3, needs Java 17 or 21</span></span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install sverify-spark        <span class="co"># writes Spark SQL and verifies under Spark's profile, without PySpark</span></span></code></pre></div>
-<p>The extra installs <code>sverify-spark[run]</code>, which requires <code>pyspark&gt;=4.3.0,&lt;4.4</code>. The package is released with sverify at the same version and registers its <a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin" class="gdls-link gdls-code">ProfilePlugin</a> in the entry-point group <code>sverify.profiles</code>. The session needs a JVM (<code>JAVA_HOME</code> or <code>java</code> on <code>PATH</code>).</p>
+<p>The extra installs <code>sverify-spark[run]</code>, which requires <code>pyspark&gt;=4.3.0,&lt;4.4</code>. The package is released with sverify at the same version and registers its <a href="../reference/engines.EnginePlugin.html#sverify.engines.EnginePlugin" class="gdls-link gdls-code">EnginePlugin</a> in the entry-point group <code>sverify.engines</code>. The session needs a JVM (<code>JAVA_HOME</code> or <code>java</code> on <code>PATH</code>).</p>
 <p>The engine is fixed to Spark 4.3, the minor its facts probe (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d70-engine-versions-probed-in-range-out-of-range">D70</a>). A run on an unprobed patch of 4.3 warns (<a href="../reference/errors.EngineVersionWarning.html#sverify.errors.EngineVersionWarning" class="gdls-link gdls-code">EngineVersionWarning</a>), and a run on another minor is refused (<a href="../reference/errors.EngineVersionError.html#sverify.errors.EngineVersionError" class="gdls-link gdls-code">EngineVersionError</a>). The version your session reports decides. The <a href="../ledgers/realizability.html">realizability table</a> names the probed patch.</p>
 </section>
 <section id="what-sverify-proves-on-spark" class="level1">
@@ -375,7 +375,7 @@ main section.level2 {
 <section id="shims" class="level1">
 <h1>Shims</h1>
 <!-- shims:start -->
-<p>Spark gives the portable profile’s value natively for 31 options. For the rest, the translation applies 12 shims, each giving the portable profile’s value, by a theorem or by tests (the <a href="../ledgers/realizability.html#shims">realizability table</a> says which, row by row):</p>
+<p>Spark gives the portable profile’s value natively for 32 options. For the rest, the translation applies 12 shims, each giving the portable profile’s value, by a theorem or by tests (the <a href="../ledgers/realizability.html#shims">realizability table</a> says which, row by row):</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">

@@ -94,14 +94,14 @@ Sverify found no formal semantics of Substrait; the closest work formalizes SQL 
 
 # The loose core's design
 
-The design of the loose core ([core-semantics.md](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/core-semantics.md)) follows five lines of work, and departs from each where SQL engines need it. Full references are at the end of this section.
+The design of the loose core ([core-semantics.md](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/core-semantics.md)) follows five lines of work, and departs from each where SQL engines need it. Full references are at the end of this section.
 
 
 ## Loose specifications and profiles
 
 In CASL, a specification denotes the class of all its models, kept as large as possible to leave room for implementations \[CASL, §3.1\], and a refinement is correct when every model of the refined specification is a model of the original \[MST04, §3\]. The core is such a loose specification, a profile adds constraints, and `Allowed_P ⊆ Allowed_core` is model-class inclusion. The models here are the results of one evaluator per input, so the inclusion is a check over finite choice tables (`decide`), with no general theorem proving.
 
-WebAssembly's spec is the closest precedent for profiles of one language \[Wasm, Profiles\]. Its full profile holds every behaviour: a NaN result is any element of a set the spec defines (`nans_N`). Wasm's deterministic profile removes the rules that allow more than one, so that every NaN an operation creates is the positive canonical one, and every profile is a subset of the full one. The core is the full profile. The reference fixes the values Wasm's deterministic profile fixes, NaNs among them, and leaves the order of ties open; sverify proves a plan's result determined where no order is left open ([D24](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/decisions.md#d24-tie-order-is-open-and-determinism-is-proved)), up to the member of each class of doubles ([D48](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/decisions.md#d48-a-result-is-determined-up-to-the-classes-its-observation-reads)). The reference goes further on zeros: Wasm keeps `-0` and `+0` apart, and its `fmin(-0, +0)` is `-0`, while the reference has one zero (#89). D4's NaN codes by sign follow Wasm's treatment of the sign as a choice; IEEE 754 does not interpret a NaN's sign and only recommends that payloads propagate \[IEEE754, 6.3, 6.2.3\].
+WebAssembly's spec is the closest precedent for profiles of one language \[Wasm, Profiles\]. Its full profile holds every behaviour: a NaN result is any element of a set the spec defines (`nans_N`). Wasm's deterministic profile removes the rules that allow more than one, so that every NaN an operation creates is the positive canonical one, and every profile is a subset of the full one. The core is the full profile. The portable semantics fixes the values Wasm's deterministic profile fixes, NaNs among them, and leaves the order of ties open; sverify proves a plan's result determined where no order is left open ([D24](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/decisions.md#d24-tie-order-is-open-and-determinism-is-proved)), up to the member of each class of doubles ([D48](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/decisions.md#d48-a-result-is-determined-up-to-the-classes-its-observation-reads)). The portable semantics goes further on zeros: Wasm keeps `-0` and `+0` apart, and its `fmin(-0, +0)` is `-0`, while the portable semantics has one zero (#89). D4's NaN codes by sign follow Wasm's treatment of the sign as a choice; IEEE 754 does not interpret a NaN's sign and only recommends that payloads propagate \[IEEE754, 6.3, 6.2.3\].
 
 
 ## Refinement of programs
@@ -127,7 +127,7 @@ Guagliardo and Libkin give SQL's queries one semantics, with bags and three-valu
 
 Sverify follows them in bags, three-valued logic and NULLs equal in grouping, and in taking each function's meaning as a parameter (here, the profile). None of them gives an engine's choice a set of outcomes, and none models `ORDER BY` with ties, `LIMIT`, floating point, NaN or `-0.0`. Guagliardo and Libkin's engine variants are separate semantics; here they are profiles of one core, so translations between them can be stated. Their random differential testing against two engines is the closest precedent for sverify's engine facts.
 
-Substrait's own function tests record one result per call, `<!ERROR>`, or `<!UNDEFINED>` for any result, and run an omitted option under each of its values ([Substrait's test format](https://github.com/substrait-io/substrait/blob/main/tests/README.md)). Sverify reads `<!UNDEFINED>` as the core's whole set and an omitted option as the option left open ([Substrait's test cases](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/core-semantics.md#substraits-test-cases)).
+Substrait's own function tests record one result per call, `<!ERROR>`, or `<!UNDEFINED>` for any result, and run an omitted option under each of its values ([Substrait's test format](https://github.com/substrait-io/substrait/blob/main/tests/README.md)). Sverify reads `<!UNDEFINED>` as the core's whole set and an omitted option as the option left open ([Substrait's test cases](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/core-semantics.md#substraits-test-cases)).
 
 
 ## References
@@ -166,5 +166,5 @@ As far as we found, no other project combines a mechanized semantics of plans wi
 | dbt model contracts, Gable | Check schemas and contracts statically | Schema level; sverify reasons about values |
 | Ibis, Narwhals, SQLGlot | One API or SQL across engines | Best effort; sverify proves each engine's expression lowering against a model of its functions, and tests the SQL it writes |
 | [substrait-validator](https://github.com/substrait-io/substrait-validator) | Checks that a plan is well formed | Sverify gives the plan its meaning |
-| SQLancer, SQLancer++ | Find engine bugs with metamorphic oracles | Sverify's oracle compares engines with a proved reference |
+| SQLancer, SQLancer++ | Find engine bugs with metamorphic oracles | Sverify's oracle compares engines with its proved portable semantics |
 | "Bounded, Indeterminate, or a Bug" (Mandarapu, Kunkunuru, [arXiv 2609.00381](https://arxiv.org/abs/2609.00381)) | Tests SUM, AVG and VARIANCE across 8 engines against exact results and condition-number bounds | The closest neighbour to sverify's float bounds, which are machine-checked |

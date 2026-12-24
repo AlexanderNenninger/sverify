@@ -82,7 +82,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-aec29a0959bc413fe359110d515c4398.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -120,7 +120,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 
 
 <link rel="stylesheet" href="../brand.css">
@@ -219,7 +219,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     </a>
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
-    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+    <a class="dropdown-item" href="../semantics/portable-semantics.html">
  <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
@@ -255,7 +255,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="2" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="2"></div>
     </span>
   </li>  
 </ul>
@@ -668,6 +668,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../reference/types.DialectDifference.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">types.DialectDifference</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/types.Reading.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">types.Reading</span></a>
   </div>
 </li>
       </ul>
@@ -1228,6 +1234,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.widen_tables.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.widen_tables</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/engines.plan.engine_plan.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">engines.plan.engine_plan</span></a>
   </div>
@@ -1520,8 +1532,26 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.Lifted.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.Lifted</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/profiles.plugins.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">profiles.plugins</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.installed.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.installed</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.dialect_tables.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.dialect_tables</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1532,8 +1562,20 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.PLUGIN_API_OLDEST.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.PLUGIN_API_OLDEST</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/profiles.Finite.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">profiles.Finite</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.probed_footer_type.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.probed_footer_type</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1574,8 +1616,20 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/engines.parts.part_glob.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.part_glob</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/profiles.WEIGHT.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">profiles.WEIGHT</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.fresh.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.fresh</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1656,6 +1710,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../reference/errors.ConditionError.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">errors.ConditionError</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.ConditionFailure.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.ConditionFailure</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.ConditionTypeError.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.ConditionTypeError</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1862,7 +1928,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/src/sverify/routes.py#L218-L350" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/src/sverify/routes.py#L217-L357" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.CLASS">
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="sig-class">types</span><span class="op">.</span><span class="sig-name">Route</span>(</span>
@@ -1886,12 +1952,13 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a>    <span class="va">suggested</span><span class="op">=</span><span class="bu">dict</span>(),</span>
 <span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a>    <span class="va">engine_facts</span><span class="op">=</span>(),</span>
 <span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a>    <span class="va">theorems</span><span class="op">=</span>(),</span>
-<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a>    <span class="va">probed_version</span><span class="op">=</span><span class="cn-none">None</span>,</span>
-<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a>    <span class="va">unprobed_version</span><span class="op">=</span><span class="cn-none">None</span>,</span>
-<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a>    <span class="va">issues</span><span class="op">=</span>(),</span>
-<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a>    <span class="va">theorem_facts</span><span class="op">=</span>(),</span>
-<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a>    <span class="va">settings</span><span class="op">=</span>()</span>
-<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div>
+<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a>    <span class="va">exact_run</span><span class="op">=</span>(),</span>
+<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a>    <span class="va">probed_version</span><span class="op">=</span><span class="cn-none">None</span>,</span>
+<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a>    <span class="va">unprobed_version</span><span class="op">=</span><span class="cn-none">None</span>,</span>
+<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a>    <span class="va">issues</span><span class="op">=</span>(),</span>
+<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a>    <span class="va">theorem_facts</span><span class="op">=</span>(),</span>
+<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a>    <span class="va">settings</span><span class="op">=</span>()</span>
+<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div>
 </div>
 <section id="parameter-attributes" class="level2 doc-parameter-attributes">
 <h2 class="doc-parameter-attributes">Parameter Attributes</h2>
@@ -1907,7 +1974,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">semantics</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">str</span></code></dt>
 <dd>
-<p>The profile the proof the run relies on is under: the engine’s own for <code>"native"</code>, <code>"transfer"</code> and <code>"recheck"</code>, <code>"portable"</code> for <code>"translated"</code>; for a refusal, the profile the plan was verified under.</p>
+<p>The profile the run is evaluated under: the engine’s own for <code>"native"</code> and <code>"transfer"</code>, <code>"portable"</code> for <code>"translated"</code>; for a refusal, the profile the plan was verified under. A transfer’s proof is under the profile it transfers from, the plan’s own <a href="io.Stored.html#sverify.io.Stored.semantics" class="gdls-link gdls-code">semantics</a>.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">why</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">str</span></code></dt>
 <dd>
@@ -1927,11 +1994,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">cls</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">Class | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
-<p>The plan’s class on the engine (“Classes of an engine’s functions” in <code>docs/core-semantics.md</code>): <code>"exact"</code>, <code>"observed"</code> (equal to a result the reference allows up to <code>observation</code>), <code>"shim"</code>, or <code>"refused"</code> for a refusal; the worst over the options the proof depends on; <code>"exact"</code> where the tables give no class for those options (the translation’s tests stand for them). None only for a run with <code>unverified=True</code>, which no proof reaches.</p>
+<p>The plan’s class on the engine (“Classes of an engine’s functions” in <code>docs/core-semantics.md</code>): <code>"exact"</code>, <code>"observed"</code> (equal to a result the portable semantics allows up to <code>observation</code>), <code>"shim"</code>, or <code>"refused"</code> for a refusal; the worst over the options the proof depends on; <code>"exact"</code> where the tables give no class for those options (the translation’s tests stand for them). None only for a run with <code>unverified=True</code>, which no proof reaches.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">evidence</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">Evidence | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
-<p><code>"proved"</code> where every option’s class is proved in Lean, <code>"tested"</code> where one rests on anything else: a test, a probe, a row without evidence. None where no class applies (a refusal, an unverified run). It speaks of the options alone: the writer that prints the lowered plan (its joins, windows, row numbering and reused inputs) is tested on every route (<code>docs/trusted-base.md</code>, “What a proved engine run covers”).</p>
+<p><code>"proved"</code> where every option’s class is proved in Lean, <code>"tested"</code> where one rests on anything else: a test, a probe, a row without evidence. None where no class applies (a refusal, an unverified run), and for a <code>"native"</code> or <code>"transfer"</code> route, which records none. It speaks of the options alone: the writer that prints the lowered plan (its joins, windows, row numbering and reused inputs) is tested on every route (<code>docs/trusted-base.md</code>, “What a proved engine run covers”).</p>
 </dd>
 <dt><code><span class="doc-parameter-name">shims</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">tuple[str, …]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">()</span></code></dt>
 <dd>
@@ -1959,7 +2026,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">lenses</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">Lenses | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
-<p>For an <code>"observed"</code> route: the observation up to which the engine’s result equals one the reference allows, the coarsest over the options the proof depends on (rows as a multiset, a tolerance on doubles from the plan’s bound, …). None for the other classes.</p>
+<p>For an <code>"observed"</code> route: the observation up to which the engine’s result equals one the portable semantics allows, the coarsest over the options the proof depends on (rows as a multiset, a tolerance on doubles from the plan’s bound, …). None for the other classes.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">bound_proved</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">bool | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
@@ -1976,6 +2043,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <dt><code><span class="doc-parameter-name">theorems</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">tuple[str, …]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">()</span></code></dt>
 <dd>
 <p>The Lean theorems that prove those choices, where they are proved.</p>
+</dd>
+<dt><code><span class="doc-parameter-name">exact_run</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">tuple[str, …]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">()</span></code></dt>
+<dd>
+<p>The theorems that cover this run end to end, for a plan on the engine’s exact route (<code>with_exact_run</code>); also among <a href="types.Route.html#sverify.types.Route.theorems" class="gdls-link gdls-code">theorems</a>.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">probed_version</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">str | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
@@ -2075,7 +2146,7 @@ Each input table’s read route, one line each: “t: native (…)”.
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/src/sverify/routes.py#L322-L343" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/src/sverify/routes.py#L327-L350" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb2"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="fu">__str__</span>()</span></code></pre></div>
@@ -2092,7 +2163,7 @@ Each input table’s read route, one line each: “t: native (…)”.
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/src/sverify/routes.py#L345-L350" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/src/sverify/routes.py#L352-L357" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb3"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>read_lines()</span></code></pre></div>

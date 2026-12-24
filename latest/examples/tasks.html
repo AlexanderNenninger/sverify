@@ -85,7 +85,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-aec29a0959bc413fe359110d515c4398.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -123,7 +123,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 
 
 <link rel="stylesheet" href="../brand.css">
@@ -194,7 +194,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     </a>
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
-    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+    <a class="dropdown-item" href="../semantics/portable-semantics.html">
  <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
@@ -230,7 +230,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="2" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="2"></div>
     </span>
   </li>  
 </ul>
@@ -451,7 +451,7 @@ main section.level2 {
 <span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a>first.refresh(engine<span class="op">=</span><span class="st">"polars"</span>, route<span class="op">=</span><span class="st">"auto"</span>)</span>
 <span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(first.to_arrow().to_pylist())</span>
 <span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a><span class="co"># [{'id': 3, 'doubled': 100}]</span></span></code></pre></div>
-<p>The <a href="../index.md">API reference</a> documents every public function and class, for the released version. <code>poe docs-build</code> builds it from <code>python/great-docs.yml</code>. The <a href="../skills.html">agent skills</a> document the same for coding agents that write sverify code. Install them with <code>npx skills add https://alexandernenninger.github.io/sverify/</code>, or find them in <code>sverify/skills/</code> in the wheel. The <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/README.md#the-tour">tour</a> covers each feature in notebooks 4 and 5.</p>
+<p>The <a href="../index.md">API reference</a> documents every public function and class, for the released version. <code>poe docs-build</code> builds it from <code>python/great-docs.yml</code>. The <a href="../skills.html">agent skills</a> document the same for coding agents that write sverify code. Install them with <code>npx skills add https://alexandernenninger.github.io/sverify/</code>, or find them in <code>sverify/skills/</code> in the wheel. The <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/README.md#the-tour">tour</a> covers each feature in notebooks 4 and 5.</p>
 <section id="using-the-api-in-brief" class="level1">
 <h1>Using the API, in brief</h1>
 <div class="sourceCode" id="cb3"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> ibis</span>
@@ -479,12 +479,12 @@ main section.level2 {
 <li><code>sv.equivalent(...)</code> in <code>ensures</code> names the lenses (what a comparison of results observes). <code>reproducible=</code> on a sink says what a rerun must reproduce.</li>
 <li><code>sverify.engines</code> has the engines, SQL dialects and plans. <a href="../reference/engines.run_sharded.html#sverify.engines.run_sharded" class="gdls-link gdls-code">run_sharded</a> runs a plan per shard and combines the results, with a proof that the result is the same. <code>sverify.errors</code> has the exceptions.</li>
 </ul>
-<p>Sverify refuses some operations for now, among those <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/coverage.md">the Ibis coverage table</a> marks ✗. They include correlated scalar subqueries in Ibis, <code>sample</code> and <code>random()</code>. An <code>ibis.param</code> is proved for every value and bound at each run, <code>report.run(con, params={p: 10})</code> (<a href="../semantics/reference-semantics.html#parameters">parameters</a>).</p>
+<p>Sverify refuses some operations for now, among those <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/coverage.md">the Ibis coverage table</a> marks ✗. They include correlated scalar subqueries in Ibis, <code>sample</code> and <code>random()</code>. An <code>ibis.param</code> is proved for every value and bound at each run, <code>report.run(con, params={p: 10})</code> (<a href="../semantics/portable-semantics.html#parameters">parameters</a>).</p>
 <p><a href="../design/how-it-works.html">How it works</a> says what is proved and what is trusted.</p>
 </section>
 <section id="finding-a-page" class="level1">
 <h1>Finding a page</h1>
-<p>Each how-to guide covers one task. <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/README.md">The map of the docs</a> lists every page by its kind.</p>
+<p>Each how-to guide covers one task. <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/README.md">The map of the docs</a> lists every page by its kind.</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -538,38 +538,34 @@ main section.level2 {
 <td>Check a dbt project’s tests and contracts, and skip the proved tests in <code>dbt build</code></td>
 </tr>
 <tr class="even">
-<td><a href="../design/how-to-engine-from-outside.html">Add an engine from outside</a></td>
-<td>Register a profile, runner or dialect from your own package</td>
+<td><a href="../design/build-an-engine-plugin.html">Build an engine plugin</a></td>
+<td>Give sverify an engine from your own package: a SQL dialect, a runtime and a profile</td>
 </tr>
 <tr class="odd">
-<td><a href="../design/how-to-sql-dialect-plugin.html">Add a SQL dialect from outside</a></td>
-<td>Read another dialect’s SQL into a plan from your own package</td>
-</tr>
-<tr class="even">
 <td><a href="../examples/how-to-credentials.html">Credentials</a></td>
 <td>Name the secrets a node uses</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="../examples/how-to-openlineage.html">OpenLineage</a></td>
 <td>Emit lineage events with the contract</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="../examples/how-to-time-buckets.html">Time buckets: bounded state</a></td>
 <td>Keep the state of a late-arriving stream bounded</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="../examples/how-to-engines-and-sql.html">Engines, SQL and routes</a></td>
 <td>Run a proved plan on an engine, write its SQL, and read a route</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="../examples/how-to-export.html">Exporting to Substrait and ODCS</a></td>
 <td>Hand the contract to other tools</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="../examples/how-to-rewrites.html">Proved rewrites</a></td>
 <td>See which rewrites the checker applied, and turn them on or off per run</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="../examples/how-to-production.html">Reproducible sinks, engine settings, sharding and pytest</a></td>
 <td>Run it in production and test it</td>
 </tr>

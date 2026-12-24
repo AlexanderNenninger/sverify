@@ -122,7 +122,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 <script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/dev/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
 
 
@@ -346,12 +346,12 @@ main section.level2 {
 </style>
 <section id="sverify_spark" class="level1">
 <h1><code>sverify_spark</code></h1>
-<p>sverify’s Spark engine (#1189): the Spark SQL dialect (<code>sverify_spark.dialect</code>: <code>SPARK</code>, <code>SPARK_CONF</code>), with shims where Spark differs from the portable semantics, proved against Spark’s facts (<code>Rel.spark_sound</code>), and the runner on a Spark session (<code>sverify_spark.engine</code>), registered as the <a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin" class="gdls-link gdls-code">ProfilePlugin</a> <code>PLUGIN</code> under the entry-point group <code>sverify.profiles</code>.</p>
+<p>sverify’s Spark engine (#1189): the Spark SQL dialect (<code>sverify_spark.dialect</code>: <code>SPARK</code>, <code>SPARK_CONF</code>), with shims where Spark differs from the portable semantics, proved against Spark’s facts (<code>Rel.spark_sound</code>), and the runner on a Spark session (<code>sverify_spark.engine</code>), registered as the <a href="../reference/engines.EnginePlugin.html#sverify.engines.EnginePlugin" class="gdls-link gdls-code">EnginePlugin</a> <code>PLUGIN</code> under the entry-point group <code>sverify.engines</code>.</p>
 <p>Spark’s settings: a run reads the session’s <code>spark.conf</code>: sverify’s local session (<code>sverify_spark.engine.session</code>, which starts with <code>SPARK_CONF</code>) or the session passed as the engine. The facts were probed under ANSI mode, with <code>TIMESTAMP</code> as <code>TIMESTAMP_NTZ</code> and the session time zone UTC (spark-exec-settings); the writer’s SQL relies on those and on <code>caseSensitive</code> and <code>escapedStringLiterals</code>, so a session that changes them refuses every run. The legacy statistics, decimal-precision and <code>percentile_disc</code> settings refuse only plans whose options they change.</p>
 <section id="PLUGIN" class="level2">
 <h2 class="anchored" data-anchor-id="PLUGIN"><code>PLUGIN</code></h2>
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>PLUGIN</span></code></pre></div>
-<p>Spark’s plugin, registered under the entry-point group <code>sverify.profiles</code>.</p>
+<p>Spark’s plugin, registered under the entry-point group <code>sverify.engines</code>.</p>
 </section>
 <section id="SETTINGS" class="level2">
 <h2 class="anchored" data-anchor-id="SETTINGS"><code>SETTINGS</code></h2>

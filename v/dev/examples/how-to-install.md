@@ -25,7 +25,7 @@ The core verifies without an engine and writes DuckDB SQL. Snowflake SQL needs t
 | Group | Extra | Adds |
 |----|----|----|
 | Engines | `duckdb` | DuckDB, which runs plans and holds tables |
-|  | `polars` | Polars |
+|  | `polars` | Polars, and DuckDB with it: set `SVERIFY_ENGINE=polars` or [name the engine](how-to-engines-and-sql.md#engines-and-sql) |
 |  | `spark` | Spark and its SQL; needs Java 17 or 21 |
 |  | `snowflake` | Snowflake's SQL dialect and profile, and its connector |
 | Data input and output | `delta` | Delta Lake sources and sinks |

@@ -22,6 +22,8 @@ returns the rows whose `cursor_on` column is greater than `since` (all rows when
 
 This assumes rows only arrive with a greater `cursor_on` than any read before; a late or corrected row is missed. The refresh report says so, and `refresh(audit=True)` catches it: it reads `fn(None)` up to the cursor and compares. After a restart, an audited refresh also compares the rows the sink stored with the recomputation over the buckets the node still maintains, which finds a row that arrived below the cursor while the job was down; a late row in a final bucket is not found. A row with a NULL `cursor_on` is refused: no later read would return it. A sink records the cursor with its column, so a job restarted with another `cursor_on` reads the whole table.
 
+If old rows are purged from the table, an aggregate, window or join over it is right after a restart only where every group or key that still changes keeps all its rows. A refresh that would replace a stored row the view no longer gives raises `SinkKept`. It can't see every purge: an average of 2, 4 and 6 is that of 4 alone, and a purged row that had no match in a join left nothing in the sink.
+
 
 ## Parameters
 

@@ -85,7 +85,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-aec29a0959bc413fe359110d515c4398.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -123,7 +123,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 
 
 <link rel="stylesheet" href="../brand.css">
@@ -194,7 +194,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     </a>
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
-    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+    <a class="dropdown-item" href="../semantics/portable-semantics.html">
  <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
@@ -230,7 +230,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="2" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="2"></div>
     </span>
   </li>  
 </ul>
@@ -381,7 +381,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <h2 id="toc-title">On this page</h2>
    
   <ul class="collapse">
-  <li><a href="#runtime-errors" id="toc-runtime-errors" class="nav-link active" data-scroll-target="#runtime-errors">Runtime errors</a></li>
+  <li><a href="#runtime-errors" id="toc-runtime-errors" class="nav-link active" data-scroll-target="#runtime-errors">Runtime errors</a>
+  <ul class="collapse">
+  <li><a href="#summing-a-wide-decimal-in-a-pipeline" id="toc-summing-a-wide-decimal-in-a-pipeline" class="nav-link" data-scroll-target="#summing-a-wide-decimal-in-a-pipeline">Summing a wide decimal in a pipeline</a></li>
+  </ul></li>
   <li><a href="#guards" id="toc-guards" class="nav-link" data-scroll-target="#guards">Guards</a></li>
   </ul>
 </nav>
@@ -452,8 +455,8 @@ main section.level2 {
 <span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(e)</span>
 <span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a><span class="co"># 1 possible runtime error (e.report has the details)</span></span>
 <span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a><span class="co">#   may fail: division by zero: amount // (amount - 30)</span></span>
-<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a><span class="co">#     hint: state `(_.amount != 30)` in the requires of 'orders'</span></span></code></pre></div>
-<p>Without <code>on_inferred="off"</code>, the report names the precondition the plan needs, <code>(_.amount != 30)</code>. Declare it in <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a>, and <code>share</code> is proved (<a href="../examples/how-to-bounds.html#inferred-bounds">Inferred bounds</a>).</p>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a><span class="co">#     hint: state `_.amount.isnull() | (_.amount != 30)` in the requires of 'orders'</span></span></code></pre></div>
+<p>Without <code>on_inferred="off"</code>, the report names the precondition the plan needs, <code>_.amount.isnull() | (_.amount != 30)</code>. Declare it in <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a>, and <code>share</code> is proved (<a href="../examples/how-to-bounds.html#inferred-bounds">Inferred bounds</a>).</p>
 <p>Runtime errors are what an engine fails on:</p>
 <ul>
 <li>integer division or remainder by zero</li>
@@ -461,31 +464,51 @@ main section.level2 {
 <li>bad <code>POWER</code>s</li>
 <li>out-of-range casts</li>
 <li>regular expressions that may not compile</li>
-<li><code>+</code>, <code>-</code>, <code>*</code> leaving their declared width, where the reference raises and Polars’s own arithmetic wraps around (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-int-arith.json">Polars’s integer-arithmetic fact</a>)</li>
+<li><code>+</code>, <code>-</code>, <code>*</code> leaving their declared width, where the portable semantics raises and Polars’s own arithmetic wraps around (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/polars/facts/polars-int-arith.json">Polars’s integer-arithmetic fact</a>)</li>
 </ul>
-<p>An integer <code>SUM</code> leaving 64 bits, or a decimal <code>SUM</code> leaving its precision, is ruled out under two conditions. The plan bounds a group’s rows, and <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> bounds the column. A <code>VALUES</code> list, a <code>FETCH</code> count, or a row cap <code>sv.max_rows(n)</code> on an input bounds the rows (<a href="../examples/how-to-bounds.html#row-caps">Row caps</a>). Elsewhere sverify assumes the sum fits, and the job checks it at run time, on the data before the run (<code>Report.assumed</code>). With <code>on_inferred="off"</code>, such a sum is an error. The same holds for an operation on finite doubles that may overflow to <code>±∞</code>, which the reference raises on.</p>
+<p>An integer <code>SUM</code> leaving 64 bits, or a decimal <code>SUM</code> leaving its precision, is ruled out under two conditions. The plan bounds a group’s rows, and <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> bounds the column. A <code>VALUES</code> list, a <code>FETCH</code> count, or a row cap <code>sv.max_rows(n)</code> on an input bounds the rows (<a href="../examples/how-to-bounds.html#row-caps">Row caps</a>). Elsewhere sverify assumes the sum fits, and the job checks it at run time, on the data before the run (<code>Report.assumed</code>). With <code>on_inferred="off"</code>, such a sum is an error. The same holds for an operation on finite doubles that may overflow to <code>±∞</code>, which the portable semantics raises on.</p>
+<section id="summing-a-wide-decimal-in-a-pipeline" class="level2">
+<h2 class="anchored" data-anchor-id="summing-a-wide-decimal-in-a-pipeline">Summing a wide decimal in a pipeline</h2>
+<p>If a pipeline sums a decimal column of 28 digits or more, such as a warehouse <code>NUMERIC</code> read as <code>DECIMAL(38, 9)</code>, each refresh checks that sum on every input row. Cast the column to the precision its values need, keeping its scale, 27 digits or fewer, before the <code>SUM</code>, and bound it in <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a>. Each refresh then checks the sum on the new rows only:</p>
+<div class="sourceCode" id="cb3"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> decimal <span class="im">import</span> Decimal</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>payments <span class="op">=</span> StaticSource(</span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>    pa.table({<span class="st">"customer"</span>: [<span class="st">"ada"</span>, <span class="st">"ada"</span>],</span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>              <span class="st">"amount"</span>: pa.array([Decimal(<span class="st">"1.50"</span>), Decimal(<span class="st">"2.25"</span>)], pa.decimal128(<span class="dv">38</span>, <span class="dv">9</span>))}),</span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>    name<span class="op">=</span><span class="st">"payments"</span>,</span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a><span class="at">@sv.transform</span>(requires<span class="op">=</span>{<span class="st">"payments"</span>: [_.amount.notnull(), _.amount.between(<span class="op">-</span><span class="dv">10</span><span class="op">**</span><span class="dv">15</span>, <span class="dv">10</span><span class="op">**</span><span class="dv">15</span>)]})</span>
+<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> paid(payments):</span>
+<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> payments.group_by(<span class="st">"customer"</span>).aggregate(</span>
+<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a>        total<span class="op">=</span>payments.amount.cast(<span class="st">"decimal(25, 9)"</span>).<span class="bu">sum</span>()</span>
+<span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a>    )</span>
+<span id="cb3-14"><a href="#cb3-14" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-15"><a href="#cb3-15" aria-hidden="true" tabindex="-1"></a>node <span class="op">=</span> paid(payments)</span>
+<span id="cb3-16"><a href="#cb3-16" aria-hidden="true" tabindex="-1"></a>node.refresh()</span>
+<span id="cb3-17"><a href="#cb3-17" aria-hidden="true" tabindex="-1"></a>payments.<span class="bu">apply</span>(Changes(inserts<span class="op">=</span>[(<span class="st">"bob"</span>, Decimal(<span class="st">"4.00"</span>))]))</span>
+<span id="cb3-18"><a href="#cb3-18" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="st">"every input row checked"</span> <span class="kw">in</span> <span class="bu">str</span>(node.refresh()))</span>
+<span id="cb3-19"><a href="#cb3-19" aria-hidden="true" tabindex="-1"></a><span class="co"># False</span></span></code></pre></div>
+<p>The bound keeps each value inside <code>DECIMAL(25, 9)</code>, 16 digits before the point and the column’s 9 after it, so the cast changes no value; without the bound the cast may overflow, and <code>@sv.transform</code> refuses the plan. A view keeps each group’s sum in its state (<a href="../design/how-it-works.html#view-state">View state</a>), at <code>p + 10</code> digits for a decimal of precision <code>p</code>, and at most 38. Below 38 digits the state has room to check the sum on a batch (<a href="https://github.com/AlexanderNenninger/sverify/issues/4756">#4756</a>); at 38 it has none, and the refresh summary says <code>every input row checked</code> (<a href="https://github.com/AlexanderNenninger/sverify/issues/4745">#4745</a>).</p>
+</section>
 </section>
 <section id="guards" class="level1">
 <h1>Guards</h1>
-<p>Sverify counts a guard where the engine respects it: in a <code>CASE</code> branch or <code>NULLIF(n, 0)</code>, and in a filter below a projection. Filter first, then compute, and the division is proved safe with no precondition:</p>
-<div class="sourceCode" id="cb3"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>gcon <span class="op">=</span> sv.<span class="ex">connect</span>()</span>
-<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>gcon.put(<span class="st">"lines"</span>, pa.table({<span class="st">"id"</span>: [<span class="dv">1</span>, <span class="dv">2</span>, <span class="dv">3</span>], <span class="st">"n"</span>: [<span class="dv">4</span>, <span class="dv">0</span>, <span class="dv">2</span>], <span class="st">"total"</span>: [<span class="dv">100</span>, <span class="dv">250</span>, <span class="dv">30</span>]}))</span>
-<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>lines <span class="op">=</span> gcon.table(<span class="st">"lines"</span>)</span>
-<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>kept <span class="op">=</span> lines.<span class="bu">filter</span>(lines.n <span class="op">!=</span> <span class="dv">0</span>)</span>
-<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>per_line <span class="op">=</span> sv.verify(kept.select(kept.<span class="bu">id</span>, per<span class="op">=</span>kept.total <span class="op">//</span> kept.n), requires<span class="op">=</span>{<span class="st">"lines"</span>: [_.total <span class="op">&gt;=</span> <span class="dv">0</span>]})</span>
-<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(per_line.run(gcon).to_pylist())</span>
-<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a><span class="co"># [{'id': 1, 'per': 25}, {'id': 3, 'per': 15}]</span></span></code></pre></div>
-<p>A guard inside an <code>AND</code> or <code>OR</code> protects nothing, since DuckDB and Polars evaluate both operands (<a href="../semantics/reference-semantics.html#null"><code>AND</code> and <code>OR</code> raise eagerly</a>). Nor does a guard in one column of a <code>SELECT</code> protect a division in another. The report then needs the precondition <code>n != 0</code>, and says where the error sits:</p>
-<div class="sourceCode" id="cb4"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>mixed <span class="op">=</span> sv.verify(</span>
-<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    lines.select(lines.<span class="bu">id</span>, ok<span class="op">=</span>(lines.n <span class="op">!=</span> <span class="dv">0</span>) <span class="op">&amp;</span> (lines.total <span class="op">//</span> lines.n <span class="op">&gt;</span> <span class="dv">1</span>), per<span class="op">=</span>lines.total <span class="op">//</span> lines.n)</span>
-<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>)</span>
-<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(mixed)</span>
-<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a><span class="co"># Not proved:</span></span>
-<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a><span class="co">#   (_.total &gt;= -9 * 10**18) and (_.n != 0) on lines, inferred from `total // n` ...</span></span>
-<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a><span class="co"># Notes:</span></span>
-<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a><span class="co">#   `total // n` is inside an AND or OR you wrote (`&amp;` or `|`), and DuckDB and Polars evaluate both operands ...</span></span></code></pre></div>
-<p>If you declare <code>n != 0</code> in <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a>, sverify checks it on each batch before the run. <a href="../reference/Report.run.html#sverify.Report.run" class="gdls-link gdls-code">run</a> then refuses this batch, whose second row has <code>n = 0</code>, with a <a href="../reference/errors.PreconditionError.html#sverify.errors.PreconditionError" class="gdls-link gdls-code">PreconditionError</a>. If you guard the operation itself, <code>ibis.cases((_.n != 0, _.total // _.n))</code>, no precondition is needed.</p>
-<p>A constant subexpression that raises, such as <code>1 // 0 = 1</code> in a later <code>WHEN</code>, makes the whole plan raise on any data. Polars behaves the same way. It evaluates a constant <code>when</code> branch once for the query, so it raises even where no row takes the branch (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/polars-raising-constant.json">polars-raising-constant</a>). DuckDB 2.0.0 raised too (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/bugs/DD-7.json">DD-7</a>, fixed in 2.0.1).</p>
+<p>Sverify counts a guard where the engine respects it: in a <code>CASE</code> branch or <code>NULLIF(n, 0)</code>, in a filter below a projection, and before the operation in the same <code>AND</code> or <code>OR</code>. Filter first, then compute, and the division is proved safe with no precondition:</p>
+<div class="sourceCode" id="cb4"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>gcon <span class="op">=</span> sv.<span class="ex">connect</span>()</span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>gcon.put(<span class="st">"lines"</span>, pa.table({<span class="st">"id"</span>: [<span class="dv">1</span>, <span class="dv">2</span>, <span class="dv">3</span>], <span class="st">"n"</span>: [<span class="dv">4</span>, <span class="dv">0</span>, <span class="dv">2</span>], <span class="st">"total"</span>: [<span class="dv">100</span>, <span class="dv">250</span>, <span class="dv">30</span>]}))</span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>lines <span class="op">=</span> gcon.table(<span class="st">"lines"</span>)</span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>kept <span class="op">=</span> lines.<span class="bu">filter</span>(lines.n <span class="op">!=</span> <span class="dv">0</span>)</span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a>per_line <span class="op">=</span> sv.verify(kept.select(kept.<span class="bu">id</span>, per<span class="op">=</span>kept.total <span class="op">//</span> kept.n), requires<span class="op">=</span>{<span class="st">"lines"</span>: [_.total <span class="op">&gt;=</span> <span class="dv">0</span>]})</span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(per_line.run(gcon).to_pylist())</span>
+<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a><span class="co"># [{'id': 1, 'per': 25}, {'id': 3, 'per': 15}]</span></span></code></pre></div>
+<p>In <code>(n != 0) &amp; (total // n &gt; 1)</code>, the guard protects the division after it: sverify’s SQL and Ibis frontends read <code>p AND q</code> so that <code>q</code> runs only where <code>p</code> is not FALSE, and <code>p OR q</code> so that <code>q</code> runs only where <code>p</code> is not TRUE, for the top three levels of a nest and, deeper, in a filter condition with no subquery (<a href="../semantics/portable-semantics.html#null">errors under <code>AND</code> and <code>OR</code></a>). <code>semantics="duckdb"</code> keeps DuckDB’s reading, which evaluates both operands. A guard in one column of a <code>SELECT</code> doesn’t protect a division in another. The report then needs the precondition <code>n != 0</code>, and says where the error sits:</p>
+<div class="sourceCode" id="cb5"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>mixed <span class="op">=</span> sv.verify(lines.select(lines.<span class="bu">id</span>, ok<span class="op">=</span>lines.n <span class="op">!=</span> <span class="dv">0</span>, per<span class="op">=</span>lines.total <span class="op">//</span> lines.n))</span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(mixed)</span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="co"># Not proved:</span></span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a><span class="co">#   _.total.isnull() | (_.total &gt;= -9 * 10**18) and _.n.isnull() | (_.n != 0) on lines, inferred from `total // n` ...</span></span></code></pre></div>
+<p>If you declare <code>n != 0</code> in <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a>, sverify checks it on each batch before the run. <a href="../reference/Report.run.html#sverify.Report.run" class="gdls-link gdls-code">run</a> then refuses this batch, whose second row has <code>n = 0</code>, with a <a href="../reference/errors.PreconditionError.html#sverify.errors.PreconditionError" class="gdls-link gdls-code">PreconditionError</a>. If you guard the operation itself, <code>ibis.cases((_.n &gt; 0, _.total // _.n))</code>, no precondition is needed. The guard <code>n != 0</code> alone leaves one overflow open, the smallest integer divided by −1, so it still needs a bound on <code>total</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/test_numeric.py">test_numeric.py</a>).</p>
+<p>A constant subexpression that raises, such as <code>1 // 0 = 1</code> in a later <code>WHEN</code>, makes the whole plan raise on any data. Polars behaves the same way. It evaluates a constant <code>when</code> branch once for the query, so it raises even where no row takes the branch (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/polars/facts/polars-raising-constant.json">polars-raising-constant</a>). DuckDB 2.0.0 raised too (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/DD-7.json">DD-7</a>, fixed in 2.0.1).</p>
 
 
 </section>

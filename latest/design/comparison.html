@@ -50,7 +50,7 @@ ul.task-list li input[type="checkbox"] {
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-aec29a0959bc413fe359110d515c4398.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -88,7 +88,7 @@ ul.task-list li input[type="checkbox"] {
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 
 
 <link rel="stylesheet" href="../brand.css">
@@ -159,7 +159,7 @@ ul.task-list li input[type="checkbox"] {
     </a>
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
-    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+    <a class="dropdown-item" href="../semantics/portable-semantics.html">
  <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
@@ -195,7 +195,7 @@ ul.task-list li input[type="checkbox"] {
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="2" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="2"></div>
     </span>
   </li>  
 </ul>
@@ -320,14 +320,8 @@ ul.task-list li input[type="checkbox"] {
 </li>
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../design/how-to-engine-from-outside.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Add an engine from outside</span></a>
-  </div>
-</li>
-        <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../design/how-to-sql-dialect-plugin.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Add a SQL dialect</span></a>
+  <a href="../design/build-an-engine-plugin.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Build an engine plugin</span></a>
   </div>
 </li>
     </ul>
@@ -418,7 +412,7 @@ main section.level2 {
 </tr>
 </tbody>
 </table>
-<p>A rule sverify proves can be left out of <code>dbt build</code>. <a href="../dbt/dbt-reference.html#how-a-project-becomes-contracts">Sverify-dbt</a> reads a project’s tests as preconditions and postconditions and reports which hold on every run. Many tests hold by construction (<a href="../reference/unique.html#sverify.unique" class="gdls-link gdls-code">unique</a> on a <code>GROUP BY</code> key, <code>not_null</code> on a filtered column), and those are the cheap ones to prove. On jaffle_shop with its seeds’ keys and relationships declared, sverify-dbt proves 15 of the 36 declared tests, and <code>dbt build</code> skips their queries (<a href="../dbt/dbt-measurements.html#jaffle_shop-with-source-assumptions">jaffle_shop’s measurements</a>).</p>
+<p>A rule sverify proves can be left out of <code>dbt build</code>. <a href="../dbt/dbt-reference.html#how-a-project-becomes-contracts">Sverify-dbt</a> reads a project’s tests as preconditions and postconditions and reports which hold on every run. Many tests hold by construction (<a href="../reference/unique.html#sverify.unique" class="gdls-link gdls-code">unique</a> on a <code>GROUP BY</code> key, <code>not_null</code> on a filtered column), and those are the cheap ones to prove. On jaffle_shop with its seeds’ keys and relationships declared, sverify-dbt proves 16 of the 36 declared tests, and <code>dbt build</code> skips their queries (<a href="../dbt/dbt-measurements.html#jaffle_shop-with-source-assumptions">jaffle_shop’s measurements</a>).</p>
 <p>Pandera states a dataframe’s schema in Python: column types, nullability and checks on values. It validates a pandas, Polars, PySpark or Ibis dataframe when <code>validate</code> runs or when a function decorated with <code>@pa.check_types</code> is called (<a href="https://pandera.readthedocs.io/en/stable/decorators.html">pandera’s decorators</a>). It can also generate data from a schema with Hypothesis (<a href="https://pandera.readthedocs.io/en/stable/data_synthesis_strategies.html">data synthesis</a>). A pandera check on a function’s output is a postcondition checked on each call. Sverify proves the same kind of rule once, for every input that meets the preconditions (<a href="../design/proved-theorems.html#contracts">contracts theorems</a>).</p>
 </section>
 <section id="by-bug-class" class="level1">
@@ -435,17 +429,17 @@ main section.level2 {
 <tr class="odd">
 <td>Late or reversed rows in an incremental job</td>
 <td>A watermark job misses a late duplicate and keeps a reversed one</td>
-<td>Refreshes from the change feed with delta plans proved equal to a full recompute (<a href="../design/proved-theorems.html#incremental-view-maintenance">the incremental-view theorems</a>; <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/notebooks/01_duplicate_payments.py">the tour’s first notebook</a>)</td>
+<td>Refreshes from the change feed with delta plans proved equal to a full recompute (<a href="../design/proved-theorems.html#incremental-view-maintenance">the incremental-view theorems</a>; <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/notebooks/01_duplicate_payments.py">the tour’s first notebook</a>)</td>
 </tr>
 <tr class="even">
 <td>Integer overflow, division by zero, bad casts</td>
 <td>A test passes until the row that overflows arrives</td>
-<td>The proof fails, and the report names the bound to declare (<a href="../design/proved-theorems.html#runtime-errors">runtime-error theorems</a>; <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/tests/test_refresh_overflow.py">test</a>)</td>
+<td>The proof fails, and the report names the bound to declare (<a href="../design/proved-theorems.html#runtime-errors">runtime-error theorems</a>; <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/test_refresh_overflow.py">test</a>)</td>
 </tr>
 <tr class="odd">
 <td>Ties and NaN in windows and sorts</td>
 <td>The result depends on the engine’s tie order, which sample data rarely shows</td>
-<td>The contract is proved <a href="../reference/types.Route.html#sverify.types.Route.deterministic" class="gdls-link gdls-code">deterministic</a> or the plan is refused on engines that need it (<a href="../design/proved-theorems.html#contracts">window theorems</a>; <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/tests/test_ties.py">test</a>; <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/notebooks/02_sensor_alerts.py">the tour’s second notebook</a>)</td>
+<td>The contract is proved <a href="../reference/types.Route.html#sverify.types.Route.deterministic" class="gdls-link gdls-code">deterministic</a> or the plan is refused on engines that need it (<a href="../design/proved-theorems.html#contracts">window theorems</a>; <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/test_ties.py">test</a>; <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/notebooks/02_sensor_alerts.py">the tour’s second notebook</a>)</td>
 </tr>
 <tr class="even">
 <td>Left join NULL padding</td>
@@ -460,7 +454,7 @@ main section.level2 {
 <tr class="even">
 <td>One query, different answers on different engines</td>
 <td>Each engine’s test suite passes on that engine</td>
-<td>A plan proved under the reference semantics reaches an engine by a route that names what carries over (<a href="../semantics/stability.html#engines">engines and routes</a>)</td>
+<td>A plan proved under the portable semantics reaches an engine by a route that names what carries over (<a href="../semantics/stability.html#engines">engines and routes</a>)</td>
 </tr>
 </tbody>
 </table>
@@ -471,8 +465,8 @@ main section.level2 {
 <li>It does not watch the data’s behaviour over time. Freshness, volume, schema drift, upstream duplicates and distribution shifts are not contracts of a transformation (<a href="https://github.com/AlexanderNenninger/sverify/issues/1485">review finding 6</a>). Great Expectations, Soda and Deequ stay the tools for them.</li>
 <li>Its preconditions are not proved. They are checked on each batch before the run, as dbt’s source tests are (<a href="../examples/tasks.html">Tasks</a>).</li>
 <li>It proves what the model states. Tests that hold by construction gain little from a proof (<a href="https://github.com/AlexanderNenninger/sverify/issues/1485">review finding 6</a>).</li>
-<li>Its proofs and code need a human audit before anyone relies on them (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/README.md">README</a>).</li>
-<li>It reads a subset of SQL and a subset of Ibis. It refuses the rest and names the construct (<a href="../semantics/reference-semantics.html#what-the-sql-lift-reads">what the SQL lift reads</a>).</li>
+<li>Its proofs and code need a human audit before anyone relies on them (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/README.md">README</a>).</li>
+<li>It reads a subset of SQL and a subset of Ibis. It refuses the rest and names the construct (<a href="../semantics/portable-semantics.html#what-the-sql-lift-reads">what the SQL lift reads</a>).</li>
 <li>In dbt, it reads DuckDB and Spark projects and lists singular and unit tests as not checked (<a href="../dbt/dbt-reference.html#limits">sverify-dbt’s limits</a>).</li>
 </ul>
 </section>

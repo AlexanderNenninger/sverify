@@ -17,7 +17,7 @@ types.DialectDifference(
 
 
 `key: str`  
-The [Profile](profiles.Profile.md#sverify.profiles.Profile) field the lift read, or a `NATIVE` key: [float_to_int](sql.Dialect.md#sverify.sql.Dialect.float_to_int), `corr_degenerate` or `list_contains_null_needle` or `list_null_order`.
+The [Profile](profiles.Profile.md#sverify.profiles.Profile) field the lift read (`corr_degenerate`), or a `NATIVE` key: `list_contains_null_needle`, `list_null_order` or `decimal_compare_cast`.
 
 `construct: str`  
 The construct's category, as [UnsupportedError.construct](errors.UnsupportedError.md#sverify.errors.UnsupportedError.construct) spells it: `function corr`, `CAST`.
@@ -29,7 +29,7 @@ The construct as written.
 `"the query"`, or the SQL condition the construct is in.
 
 `here: str`  
-What the reference does.
+What the portable semantics does.
 
 `dialect: str`  
 What DuckDB does.

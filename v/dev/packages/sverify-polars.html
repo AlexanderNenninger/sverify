@@ -123,7 +123,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 <script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/dev/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
 
 
@@ -346,12 +346,12 @@ main section.level2 {
 </style>
 <section id="sverify_polars" class="level1">
 <h1><code>sverify_polars</code></h1>
-<p>sverify’s Polars engine (#1189): plans translated to lazy frames (<code>sverify_polars.engine</code>), with shims where Polars differs from the portable semantics (<code>sverify_polars.shims</code>), registered as the <a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin" class="gdls-link gdls-code">ProfilePlugin</a> <code>PLUGIN</code> under the entry-point group <code>sverify.profiles</code>.</p>
+<p>sverify’s Polars engine (#1189): plans translated to lazy frames (<code>sverify_polars.engine</code>), with shims where Polars differs from the portable semantics (<code>sverify_polars.shims</code>), registered as the <a href="../reference/engines.EnginePlugin.html#sverify.engines.EnginePlugin" class="gdls-link gdls-code">EnginePlugin</a> <code>PLUGIN</code> under the entry-point group <code>sverify.engines</code>.</p>
 <p>Polars’s settings: sverify runs the streaming engine (<code>collect(engine= "streaming")</code>, #605); the in-memory engine is legacy. The check refuses an engine affinity that forces another engine (<code>pl.Config.set_engine_affinity( "in-memory")</code>, which writes <code>POLARS_ENGINE_AFFINITY</code>). With the engine pinned, it is defence in depth.</p>
 <section id="PLUGIN" class="level2">
 <h2 class="anchored" data-anchor-id="PLUGIN"><code>PLUGIN</code></h2>
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>PLUGIN</span></code></pre></div>
-<p>Polars’s plugin, registered under the entry-point group <code>sverify.profiles</code>.</p>
+<p>Polars’s plugin, registered under the entry-point group <code>sverify.engines</code>.</p>
 </section>
 <section id="SETTINGS" class="level2">
 <h2 class="anchored" data-anchor-id="SETTINGS"><code>SETTINGS</code></h2>

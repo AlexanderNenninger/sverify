@@ -17,7 +17,7 @@ types.DialectDifference(
 
 
 `key: str`  
-The [Profile](profiles.Profile.md#sverify.profiles.Profile) field the lift read (`corr_degenerate`), or a `NATIVE` key: `list_contains_null_needle`, `list_null_order` or `decimal_compare_cast`.
+The [Profile](engines.Profile.md#sverify.engines.Profile) field the lift read (`corr_degenerate`), or a `NATIVE` key: `list_contains_null_needle`, `list_null_order` or `decimal_compare_cast`.
 
 `construct: str`  
 The construct's category, as [UnsupportedError.construct](errors.UnsupportedError.md#sverify.errors.UnsupportedError.construct) spells it: `function corr`, `CAST`.

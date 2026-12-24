@@ -88,11 +88,11 @@ print(numbered(orders).to_sql("snowflake")[:6])  # ties are open: the report is 
 
 * Snowflake and Spark tables have no row order. Under the default
   lenses (`rows="multiset"`) the SQL leaves ties and the rows of a
-  `LIMIT` open, as the reference does, and writes no ordinal: a plan's last
+  `LIMIT` open, as the portable semantics does, and writes no ordinal: a plan's last
   sort orders its result, and the report's `deterministic` says whether a
   rerun can return other rows. Lenses with `rows="sequence"` ask for
   the model's list order, which these engines refuse. `SUM` or `AVG` of
-  doubles is Spark's own, within the plan's bound of the reference's sum.
+  doubles is Spark's own, within the plan's bound of the portable profile's sum.
 * Snowflake has no interval type: interval-valued expressions are refused.
 * The warehouse setup the SQL assumes: Snowflake time columns are
   `TIMESTAMP_NTZ`, strings have no collation, names are quoted lower case;
@@ -104,13 +104,13 @@ print(numbered(orders).to_sql("snowflake")[:6])  # ties are open: the report is 
 `sv.asof_join(left, right, on="ts", by="device", tolerance=...)` matches each
 left row with the latest right row at or before it, at most `tolerance`
 earlier, built from a range join and `ROW_NUMBER` that Lean checks like any
-plan. Each engine runs the join as its own sorted as-of join: DuckDB and Spark as their
-`ASOF JOIN`, Polars as `join_asof`. Its cost is a sort of each side. On Polars and Spark a join with a
+plan. Each engine runs the join in one sorted pass: DuckDB as its `ASOF JOIN`, Polars as
+`join_asof`, Spark as a union of both sides and one window. Its cost is a sort of each side. On Polars and Spark a join with a
 `tolerance` runs under a bound on the `on` column, stated in `requires`. An engine refuses a join on
 a column type its as-of join is not probed on, such as a time of day or a list. Cast the
 column, or run on another engine. Without a key on `(by, on)` on the right side, two right rows may tie
 for "latest": the guarantees hold for either pick, and the result is not
-deterministic. With keys on both sides it is:
+deterministic. With a key on the right side it is:
 
 ```python
 from datetime import datetime
@@ -123,7 +123,7 @@ gyr = ibis.table({"device": "!int64", "ts": "!timestamp", "gx": "float64"}, name
 
 @sv.transform(
     requires={
-        "acc": [sv.unique("device", "ts"), _.ts >= datetime(2000, 1, 1)],
+        "acc": [_.ts >= datetime(2000, 1, 1)],
         "gyr": [sv.unique("device", "ts")],
     },
     ensures=[_.ts_right.isnull() | (_.ts_right <= _.ts)],

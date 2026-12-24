@@ -122,7 +122,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 <script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/dev/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
 
 
@@ -495,7 +495,7 @@ main section.level2 {
 <li>later, if a change of the source would delete or replace a bucket that became final while 0.12 ran the node with <a href="../reference/arrives_within.html#sverify.arrives_within" class="gdls-link gdls-code">arrives_within</a>.</li>
 </ul>
 <p>If the source still has every row at the upgrade, the sink is replaced as usual, and buckets whose rows the source deletes afterwards leave it.</p>
-<p>The second is a restart that could not resume. It rebuilt the sink from the current source, without the buckets whose rows the source had expired (<a href="https://github.com/AlexanderNenninger/sverify/issues/4303">#4303</a>).</p>
+<p>The second is a restart that could not resume, for example after someone else changed rows of the sink. It rebuilt the sink from the current source, without the buckets whose rows the source had expired (<a href="https://github.com/AlexanderNenninger/sverify/issues/4303">#4303</a>, <a href="https://github.com/AlexanderNenninger/sverify/issues/4595">#4595</a>).</p>
 <p>A <a href="../reference/io.DeltaSink.html#sverify.io.DeltaSink" class="gdls-link gdls-code">DeltaSink</a> that lost buckets still has them in its earlier table versions, until a <code>VACUUM</code> removes their files. Copy the version from before the loss into a table of its own, as <a href="#before-you-upgrade-note-the-version-of-each-sink">before the upgrade</a>, and leave the sink as it is.</p>
 </section>
 <section id="tables-that-filter-on-a-sum-of-doubles-may-be-wrong" class="level2">
@@ -687,7 +687,7 @@ main section.level2 {
 <ul>
 <li><code>sv.equivalent()</code> compares doubles exactly, so an expected <code>0.3</code> no longer matches <code>0.1 + 0.2</code>. State a tolerance, <code>sv.equivalent(floats=sv.within(rel=1e-9))</code>, or expect the exact value.</li>
 <li><code>sv.equivalent(rows="sequence")</code> compares the rows in order, and fails where the plan does not fix their order. Sort the result with <code>order_by</code> on a key, or state <code>rows="multiset"</code>.</li>
-<li>An <a href="../reference/profiles.Setting.html#sverify.profiles.Setting.expected" class="gdls-link gdls-code">expected</a> given as an Arrow table is compared with its column types.</li>
+<li>An <a href="../reference/engines.Setting.html#sverify.engines.Setting.expected" class="gdls-link gdls-code">expected</a> given as an Arrow table is compared with its column types.</li>
 </ul>
 </section>
 <section id="an-imported-odcs-contract-claims-less" class="level2">
@@ -786,16 +786,16 @@ main section.level2 {
 <h2 class="anchored" data-anchor-id="for-authors-of-engine-plugins">For authors of engine plugins</h2>
 <p>The plugin interface goes from 14 to 19. <a href="../design/build-an-engine-plugin.html">Build an engine plugin</a> builds one for 19.</p>
 <ul>
-<li>State the interface revision your package is built for: <code>ProfilePlugin("toysql", built_for=19, ...)</code>, the value of <a href="../reference/profiles.PLUGIN_API.html#sverify.profiles.PLUGIN_API" class="gdls-link gdls-code">sverify.profiles.PLUGIN_API</a> you build against. Sverify skips a plugin without it, with a <a href="../reference/errors.ProfilePluginWarning.html#sverify.errors.ProfilePluginWarning" class="gdls-link gdls-code">ProfilePluginWarning</a>, and loads one whose <a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin.built_for" class="gdls-link gdls-code">built_for</a> lies between <a href="../reference/profiles.PLUGIN_API_OLDEST.html#sverify.profiles.PLUGIN_API_OLDEST" class="gdls-link gdls-code">PLUGIN_API_OLDEST</a> and <a href="../reference/profiles.PLUGIN_API.html#sverify.profiles.PLUGIN_API" class="gdls-link gdls-code">PLUGIN_API</a>. <a href="../reference/profiles.PLUGIN_API_OLDEST.html#sverify.profiles.PLUGIN_API_OLDEST" class="gdls-link gdls-code">PLUGIN_API_OLDEST</a> is 19. Your package’s own check at import, <code>PLUGIN_API != BUILT_FOR</code>, is no longer needed (<a href="https://github.com/AlexanderNenninger/sverify/issues/5001">#5001</a>).</li>
-<li>Name the entry point after its engine. Sverify skips a record whose entry point has another name, with a <a href="../reference/errors.ProfilePluginWarning.html#sverify.errors.ProfilePluginWarning" class="gdls-link gdls-code">ProfilePluginWarning</a>, so look for that warning if an engine goes missing (<a href="https://github.com/AlexanderNenninger/sverify/issues/5002">#5002</a>).</li>
+<li>State the interface revision your package is built for: <code>ProfilePlugin("toysql", built_for=19, ...)</code>, the value of <code>sverify.profiles.PLUGIN_API</code> you build against. Sverify skips a plugin without it, with a <code>ProfilePluginWarning</code>, and loads one whose <a href="../reference/engines.EnginePlugin.html#sverify.engines.EnginePlugin.built_for" class="gdls-link gdls-code">built_for</a> lies between <a href="../reference/engines.PLUGIN_API_OLDEST.html#sverify.engines.PLUGIN_API_OLDEST" class="gdls-link gdls-code">PLUGIN_API_OLDEST</a> and <a href="../reference/engines.PLUGIN_API.html#sverify.engines.PLUGIN_API" class="gdls-link gdls-code">PLUGIN_API</a>. <a href="../reference/engines.PLUGIN_API_OLDEST.html#sverify.engines.PLUGIN_API_OLDEST" class="gdls-link gdls-code">PLUGIN_API_OLDEST</a> is 19. Your package’s own check at import, <code>PLUGIN_API != BUILT_FOR</code>, is no longer needed (<a href="https://github.com/AlexanderNenninger/sverify/issues/5001">#5001</a>).</li>
+<li>Name the entry point after its engine. Sverify skips a record whose entry point has another name, with a <code>ProfilePluginWarning</code>, so look for that warning if an engine goes missing (<a href="https://github.com/AlexanderNenninger/sverify/issues/5002">#5002</a>).</li>
 <li>Check the spelling of the functions, window functions, refusals, guards, SQL dialect and setting options the record names. One sverify does not know blocks the engine: each use raises <a href="../reference/errors.PluginConflictError.html#sverify.errors.PluginConflictError" class="gdls-link gdls-code">PluginConflictError</a>, naming the field and the name. A dialect named other than the engine must be one SQLGlot knows (<a href="https://github.com/AlexanderNenninger/sverify/issues/5002">#5002</a>).</li>
-<li>Give the runtime a <a href="../reference/profiles.Runtime.html#sverify.profiles.Runtime.run_version" class="gdls-link gdls-code">run_version</a> if only a connection tells your engine’s version. Where the profile states <a href="../reference/Node.versions.html#sverify.Node.versions" class="gdls-link gdls-code">versions</a>, a verified run raises <a href="../reference/errors.EngineVersionError.html#sverify.errors.EngineVersionError" class="gdls-link gdls-code">EngineVersionError</a> if neither <code>Runtime.version</code>, the caller’s session nor <a href="../reference/profiles.Runtime.html#sverify.profiles.Runtime.run_version" class="gdls-link gdls-code">run_version</a> gives one (<a href="https://github.com/AlexanderNenninger/sverify/issues/4992">#4992</a>).</li>
+<li>Give the runtime a <a href="../reference/engines.Runtime.html#sverify.engines.Runtime.run_version" class="gdls-link gdls-code">run_version</a> if only a connection tells your engine’s version. Where the profile states <a href="../reference/Node.versions.html#sverify.Node.versions" class="gdls-link gdls-code">versions</a>, a verified run raises <a href="../reference/errors.EngineVersionError.html#sverify.errors.EngineVersionError" class="gdls-link gdls-code">EngineVersionError</a> if neither <code>Runtime.version</code>, the caller’s session nor <a href="../reference/engines.Runtime.html#sverify.engines.Runtime.run_version" class="gdls-link gdls-code">run_version</a> gives one (<a href="https://github.com/AlexanderNenninger/sverify/issues/4992">#4992</a>).</li>
 <li>Update the SQL writer hooks your <a href="../reference/sql.Dialect.html#sverify.sql.Dialect" class="gdls-link gdls-code">Dialect</a> overrides. <a href="../reference/asof_join.html#sverify.asof_join" class="gdls-link gdls-code">asof_join</a> takes two more required keywords, <code>aliases</code> and <code>kinds</code> (<a href="https://github.com/AlexanderNenninger/sverify/issues/3933">#3933</a>). <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.window_string_agg" class="gdls-link gdls-code">window_string_agg</a> takes a last argument, <code>in_order</code>. <code>range_time_key(x)</code> is <code>range_key(x, kind)</code>, which also gets integer keys: sverify no longer calls the old name (<a href="https://github.com/AlexanderNenninger/sverify/issues/4486">#4486</a>).</li>
-<li>Write the engine’s name in lower case, and give a runtime that is <code>local</code> a <a href="../reference/Report.run.html#sverify.Report.run" class="gdls-link gdls-code">run</a>: sverify skips a record without either, with a <a href="../reference/errors.ProfilePluginWarning.html#sverify.errors.ProfilePluginWarning" class="gdls-link gdls-code">ProfilePluginWarning</a>. <a href="../reference/profiles.plugins.html#sverify.profiles.plugins" class="gdls-link gdls-code">sverify.profiles.plugins()</a> is read-only; to add a record while a process runs, use <code>with sverify.profiles.installed(PLUGIN):</code> (<a href="https://github.com/AlexanderNenninger/sverify/issues/4502">#4502</a>).</li>
-<li>Rename a plugin whose engine is <a href="../reference/types.Postcondition.html#sverify.types.Postcondition.portable" class="gdls-link gdls-code">portable</a> or <a href="../reference/io.Resolver.html#sverify.io.Resolver.reference" class="gdls-link gdls-code">reference</a>: sverify skips both names, with a <a href="../reference/errors.ProfilePluginWarning.html#sverify.errors.ProfilePluginWarning" class="gdls-link gdls-code">ProfilePluginWarning</a> (<a href="https://github.com/AlexanderNenninger/sverify/issues/4277">#4277</a>).</li>
+<li>Write the engine’s name in lower case, and give a runtime that is <code>local</code> a <a href="../reference/Report.run.html#sverify.Report.run" class="gdls-link gdls-code">run</a>: sverify skips a record without either, with a <code>ProfilePluginWarning</code>. <code>sverify.profiles.plugins()</code> is read-only; to add a record while a process runs, use <code>with sverify.profiles.installed(PLUGIN):</code> (<a href="https://github.com/AlexanderNenninger/sverify/issues/4502">#4502</a>).</li>
+<li>Rename a plugin whose engine is <a href="../reference/types.Postcondition.html#sverify.types.Postcondition.portable" class="gdls-link gdls-code">portable</a> or <a href="../reference/io.Resolver.html#sverify.io.Resolver.reference" class="gdls-link gdls-code">reference</a>: sverify skips both names, with a <code>ProfilePluginWarning</code> (<a href="https://github.com/AlexanderNenninger/sverify/issues/4277">#4277</a>).</li>
 <li>Expect a route to refuse what your writer refuses. By default, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.refuse_plan" class="gdls-link gdls-code">Dialect.refuse_plan</a> now writes the plan without running it, and raises what the writer raises. If you override it, call <code>super().refuse_plan(...)</code> to keep that. An engine without a SQL dialect can define <code>Runtime.refuse_plan</code> (<a href="https://github.com/AlexanderNenninger/sverify/issues/4359">#4359</a>).</li>
 <li>Expect <a href="../reference/Report.to_sql.html#sverify.Report.to_sql" class="gdls-link gdls-code">Report.to_sql</a> to raise what your <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.refuse_plan" class="gdls-link gdls-code">Dialect.refuse_plan</a> raises, also for a dialect whose engine has no profile. Only a route asked it before (<a href="https://github.com/AlexanderNenninger/sverify/issues/4277">#4277</a>).</li>
-<li>Rebuild your package’s checker against sverify 0.12’s Lean sources. In your own, move <code>alsoProbed</code> and <a href="../reference/profiles.Runtime.html#sverify.profiles.Runtime.missing" class="gdls-link gdls-code">missing</a> from the <code>ProfileTable</code> to the <code>EngineProfile</code>, and state its <code>exactRuns</code>, whether a theorem covers the engine’s exact run (<a href="https://github.com/AlexanderNenninger/sverify/issues/3575">#3575</a>).</li>
+<li>Rebuild your package’s checker against sverify 0.12’s Lean sources. In your own, move <code>alsoProbed</code> and <a href="../reference/engines.Runtime.html#sverify.engines.Runtime.missing" class="gdls-link gdls-code">missing</a> from the <code>ProfileTable</code> to the <code>EngineProfile</code>, and state its <code>exactRuns</code>, whether a theorem covers the engine’s exact run (<a href="https://github.com/AlexanderNenninger/sverify/issues/3575">#3575</a>).</li>
 <li>Prove your engine’s soundness theorem in full. Your package’s Lean build fails where the theorem rests on a <code>sorry</code> of its own, or on an axiom outside sverify’s <a href="../design/trusted-base.html">trusted base</a>, and the engine’s profile can’t be registered until then. Build the checker you release with <code>check_generated</code>: a quick build may leave the generated proofs of sverify’s engines unchecked (<a href="../design/engine-profiles.html#a-profiles-lean-side">a profile’s Lean side</a>, <a href="https://github.com/AlexanderNenninger/sverify/issues/5008">#5008</a>).</li>
 </ul>
 <p><a id="soundness-fixes-and-their-evidence-0-12"></a> ### Soundness fixes and their evidence</p>
@@ -1567,31 +1567,36 @@ main section.level2 {
 <td>it rebuilt the sink from the current source, which lost buckets whose rows the source had expired</td>
 </tr>
 <tr class="even">
+<td>A restart after someone else changed rows of a sink with final time buckets (#4595)</td>
+<td>value</td>
+<td>it rebuilt the sink from the current source, with the same loss; it now raises a <code>ValueError</code> and writes nothing</td>
+</tr>
+<tr class="odd">
 <td>A refresh’s <code>reproducible=</code> adds to each sink’s (#4937)</td>
 <td>proof</td>
 <td>a looser value let a rerun through that the sink refused</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>A refresh narrows doubles exactly (#4319)</td>
 <td>value</td>
 <td>a double was rounded to the pipeline’s <code>float32</code> column without a warning</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>Iceberg rollbacks (#4320)</td>
 <td>value</td>
 <td>a sink kept the rows of a snapshot its source had given up, and a rolled-back sink table was read under a later write’s contract</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>A node that stops dropping time buckets keeps the final ones (#5169)</td>
 <td>value</td>
 <td>after <a href="../reference/arrives_within.html#sverify.arrives_within" class="gdls-link gdls-code">arrives_within</a> was removed, the next delete of old rows in the source removed final buckets from the sink, or left rows computed from what remained of them</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>Two jobs that refresh one node at once (#5217)</td>
 <td>value</td>
 <td>rows could be stored twice</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>A stored node checks a filter on a sum of doubles (#5207)</td>
 <td>value</td>
 <td>with a <code>LIMIT</code>, a window, a <code>COUNT(DISTINCT ...)</code>, a <code>MIN</code> or a <code>MAX</code> beside it, or without pandas installed, the table could lack a group or hold one too many where the sum lay close to the threshold</td>

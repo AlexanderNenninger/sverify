@@ -1,0 +1,1431 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.11.9">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="description" content="The formats, proofs, API and engines 1.x keeps">
+
+<title>Stability in 1.x – sverify (0.11.0)</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: 1.5em;}
+div.column{flex: auto;}
+@media screen {
+div.columns{gap: min(4vw, 1.5em);}
+div.column{overflow-x: auto;}
+}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+</style>
+
+
+<script src="../site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="../site_libs/quarto-nav/headroom.min.js"></script>
+<script src="../site_libs/clipboard/clipboard.min.js"></script>
+<script src="../site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="../site_libs/quarto-search/fuse.min.js"></script>
+<script src="../site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="../">
+<link href="../semantics/upgrading.html" rel="next">
+<link href="../semantics/reference-semantics.html" rel="prev">
+<link href="../favicon.svg" rel="icon" type="image/svg+xml">
+<script src="../site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="../site_libs/quarto-html/scrollable-regions/scrollable-regions.js" type="module"></script>
+<script src="../site_libs/quarto-html/popper.min.js"></script>
+<script src="../site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="../site_libs/quarto-html/anchor.min.js"></script>
+<link href="../site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="../site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'termshow.css'}));</script>
+<script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox.css'}));</script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox.js';s.defer=true;document.head.appendChild(s);})();</script>
+<script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox-compare.css'}));</script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-compare.js';s.defer=true;document.head.appendChild(s);})();</script>
+<script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox-annotate.css'}));</script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-annotate.js';s.defer=true;document.head.appendChild(s);})();</script>
+<meta name="gd-logo-dark" content="logo-navbar-dark.svg">
+<link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
+<script src="../theme-init.js"></script>
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/0.11/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
+
+
+<link rel="stylesheet" href="../brand.css">
+  <link rel="alternate" type="text/markdown" href="stability.md">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Stability in 1.x – sverify (0.11.0)">
+  <meta property="og:description" content="The formats, proofs, API and engines 1.x keeps">
+  <meta property="og:url" content="https://alexandernenninger.github.io/sverify/semantics/stability.html">
+  <meta property="og:site_name" content="sverify">
+  <meta property="og:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Stability in 1.x – sverify (0.11.0)">
+  <meta name="twitter:description" content="The formats, proofs, API and engines 1.x keeps">
+  <meta name="twitter:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
+</head>
+
+<body class="nav-sidebar floating nav-fixed quarto-light"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">Skip to main content</a>
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+    <nav class="navbar navbar-expand-lg " data-bs-theme="dark" aria-label="Site">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a href="../index.html" class="navbar-brand navbar-brand-logo">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo light-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo dark-content">
+    </a>
+    <a class="navbar-brand" href="../index.html">
+    <span class="navbar-title">sverify (0.11.0)</span>
+    </a>
+  </div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll me-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../examples/examples.html"> 
+<span class="menu-text">Get started</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../engines/engine-duckdb.html"> 
+<span class="menu-text">Engines</span></a>
+  </li>  
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-integrations" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Integrations</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-integrations">    
+        <li>
+    <a class="dropdown-item" href="../dbt/how-to-dbt.html">
+ <span class="dropdown-text">dbt<span class="nav-about">Check a dbt project’s tests and contracts</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../ci/action-check.html">
+ <span class="dropdown-text">CI and containers<span class="nav-about">Run sverify check in a pipeline</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../examples/how-to-openlineage.html">
+ <span class="dropdown-text">OpenLineage<span class="nav-about">Emit lineage events with the contract</span></span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-concepts" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Concepts</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
+        <li>
+    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+ <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../design/what-sverify-proves.html">
+ <span class="dropdown-text">Design<span class="nav-about">What sverify proves, and how</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../ledgers/index.html">
+ <span class="dropdown-text">Ledgers<span class="nav-about">Engine facts and upstream bugs</span></span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-reference" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Reference</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-reference">    
+        <li>
+    <a class="dropdown-item" href="../reference/index.html">
+ <span class="dropdown-text">API<span class="nav-about">Every public name of sverify</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../packages/sverify-dbt.html">
+ <span class="dropdown-text">Packages<span class="nav-about">sverify-dbt and the engine packages</span></span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link" href="../changelog.html"> 
+<span class="menu-text">Changelog</span></a>
+  </li>  
+</ul>
+            <ul class="navbar-nav navbar-nav-scroll ms-auto">
+  <li class="nav-item">
+    <span class="nav-link">
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="2"></div>
+    </span>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+</div>
+            <div id="quarto-search" class=""></div>
+      </div> <!-- /container-fluid -->
+    </nav>
+  <nav class="quarto-secondary-nav" aria-label="Toolbar">
+    <div class="container-fluid d-flex">
+      <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+        <i class="bi bi-layout-text-sidebar-reverse"></i>
+      </button>
+        <h1 class="quarto-secondary-nav-title no-breadcrumbs">Stability in 1.x</h1>
+        <a class="flex-grow-1" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
+        </a>
+    </div>
+  </nav>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto" aria-label="Section">
+    <div class="sidebar-menu-container"> 
+    <ul class="list-unstyled mt-1">
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../semantics/reference-semantics.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Reference semantics</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../semantics/stability.html" class="sidebar-item-text sidebar-link active">
+ <span class="menu-text">Stability in 1.x</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../semantics/upgrading.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Upgrading</span></a>
+  </div>
+</li>
+    </ul>
+    </div>
+</nav>
+<div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" aria-labelledby="toc-title" class="toc-active">
+    <h2 id="toc-title">On this page</h2>
+   
+  <ul class="collapse">
+  <li><a href="#the-formats" id="toc-the-formats" class="nav-link active" data-scroll-target="#the-formats">The formats</a>
+  <ul class="collapse">
+  <li><a href="#the-substrait-contract-message" id="toc-the-substrait-contract-message" class="nav-link" data-scroll-target="#the-substrait-contract-message">The Substrait contract message</a></li>
+  </ul></li>
+  <li><a href="#proofs" id="toc-proofs" class="nav-link" data-scroll-target="#proofs">Proofs</a></li>
+  <li><a href="#the-python-api" id="toc-the-python-api" class="nav-link" data-scroll-target="#the-python-api">The Python API</a></li>
+  <li><a href="#deprecations" id="toc-deprecations" class="nav-link" data-scroll-target="#deprecations">Deprecations</a>
+  <ul class="collapse">
+  <li><a href="#deprecating-a-form" id="toc-deprecating-a-form" class="nav-link" data-scroll-target="#deprecating-a-form">Deprecating a form</a></li>
+  <li><a href="#removing-a-deprecated-form" id="toc-removing-a-deprecated-form" class="nav-link" data-scroll-target="#removing-a-deprecated-form">Removing a deprecated form</a></li>
+  </ul></li>
+  <li><a href="#engines" id="toc-engines" class="nav-link" data-scroll-target="#engines">Engines</a>
+  <ul class="collapse">
+  <li><a href="#what-inputs-and-runs-rest-on" id="toc-what-inputs-and-runs-rest-on" class="nav-link" data-scroll-target="#what-inputs-and-runs-rest-on">What inputs and runs rest on</a></li>
+  </ul></li>
+  <li><a href="#outside-oracles" id="toc-outside-oracles" class="nav-link" data-scroll-target="#outside-oracles">Outside oracles</a></li>
+  <li><a href="#releases" id="toc-releases" class="nav-link" data-scroll-target="#releases">Releases</a></li>
+  <li><a href="#status" id="toc-status" class="nav-link" data-scroll-target="#status">Status</a></li>
+  </ul>
+</nav>
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content" tabindex="-1">
+
+<header id="title-block-header" class="quarto-title-block default">
+<div class="quarto-title">
+<h1 class="title d-none d-lg-block">Stability in 1.x</h1>
+</div>
+
+<div>
+  <div class="description">
+    The formats, proofs, API and engines 1.x keeps
+  </div>
+</div>
+
+
+<div class="quarto-title-meta">
+
+    
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<style>
+main table, main .gd-table-scroll > table {
+  table-layout: fixed; width: 100% !important; min-width: 0; font-size: 0.85rem;
+}
+main table th, main table td {
+  overflow-wrap: anywhere; white-space: normal; vertical-align: top;
+}
+main table code { white-space: normal; }
+main :not(pre) > code { font-size: 0.875em !important; line-height: inherit; }
+main section.level2 {
+  border-top: 1px solid var(--bs-border-color, #dee2e6);
+  margin-top: 2.25rem; padding-top: 0.75rem;
+}
+</style>
+<p>What a pipeline uses in sverify 1.0 keeps working on every 1.x release. A Python name or command-line form that is to go is deprecated first, at least two minor releases and six months before it goes. Sverify makes a pipeline three promises:</p>
+<ul>
+<li>The formats a running pipeline reads don’t break.</li>
+<li>A contract proved in 1.x stays proved.</li>
+<li>A name or form of the Python API or a command line goes only after a deprecation, which warns and comes with a migration note (<a href="#deprecations">Deprecations</a>).</li>
+</ul>
+<p>Each rule names the test that holds sverify to it.</p>
+<section id="the-formats" class="level1">
+<h1>The formats</h1>
+<p>Jobs and tools read these formats that sverify writes:</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Format</th>
+<th>Where it lives</th>
+<th>Version</th>
+<th>Schema</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>The sink’s contract record</td>
+<td>the key <code>sverify.contract</code> in a Delta commit’s <code>commitInfo</code> and in an Iceberg table’s properties, and the snapshot summary keys <code>sverify.plan</code>, <code>sverify.epoch</code> and <code>sverify.app</code>; wherever a <a href="../reference/io.Sink.html#sverify.io.Sink" class="gdls-link gdls-code">Sink</a> of your own stores <a href="../reference/io.Contract.html#sverify.io.Contract.to_json" class="gdls-link gdls-code">Contract.to_json()</a></td>
+<td><a href="../reference/io.Contract.html#sverify.io.Contract.format" class="gdls-link gdls-code">format</a> 3 in the record</td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/src/sverify/schemas/sink-contract.schema.json"><code>sink-contract.schema.json</code></a></td>
+</tr>
+<tr class="even">
+<td>The Substrait contract metadata</td>
+<td>the message <code>io.sverify.substrait.v1.Contract</code> in an exported plan’s <code>advanced_extensions</code>, from <a href="../reference/Report.to_substrait.html#sverify.Report.to_substrait" class="gdls-link gdls-code">Report.to_substrait</a>, and <a href="../reference/Report.substrait_contract.html#sverify.Report.substrait_contract" class="gdls-link gdls-code">Report.substrait_contract()</a></td>
+<td><a href="../reference/io.Contract.html#sverify.io.Contract.format" class="gdls-link gdls-code">format</a> 3 in the manifest</td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/src/sverify/substrait_contract.proto"><code>substrait_contract.proto</code></a> and <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/src/sverify/schemas/substrait-manifest.schema.json"><code>substrait-manifest.schema.json</code></a></td>
+</tr>
+<tr class="odd">
+<td>The report’s JSON</td>
+<td><a href="../reference/Report.to_json.html#sverify.Report.to_json" class="gdls-link gdls-code">Report.to_json()</a>, read back by <a href="../reference/Report.from_json.html#sverify.Report.from_json" class="gdls-link gdls-code">Report.from_json()</a></td>
+<td><a href="../reference/io.Contract.html#sverify.io.Contract.format" class="gdls-link gdls-code">format</a> 6 in the document</td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/src/sverify/schemas/report.schema.json"><code>report.schema.json</code></a></td>
+</tr>
+<tr class="even">
+<td>The command line’s JSON</td>
+<td>what <code>sverify check</code>, <a href="../reference/Node.refresh.html#sverify.Node.refresh" class="gdls-link gdls-code">refresh</a> and <code>explain</code> print with <code>--format json</code>, with each node’s report as <a href="../reference/Report.to_json.html#sverify.Report.to_json" class="gdls-link gdls-code">Report.to_json()</a> writes it; the exit codes are part of it</td>
+<td><a href="../reference/io.Contract.html#sverify.io.Contract.format" class="gdls-link gdls-code">format</a> 2 in the document</td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/src/sverify/schemas/cli.schema.json"><code>cli.schema.json</code></a></td>
+</tr>
+<tr class="odd">
+<td>The quarantine table</td>
+<td>a Delta or Iceberg table next to a node’s sink; each write’s record in a Delta commit’s <code>commitInfo</code>, or an Iceberg snapshot’s summary, under the key <code>sverify.quarantine</code></td>
+<td><a href="../reference/io.Contract.html#sverify.io.Contract.format" class="gdls-link gdls-code">format</a> 1 in the record</td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/src/sverify/schemas/quarantine.schema.json"><code>quarantine.schema.json</code></a></td>
+</tr>
+<tr class="even">
+<td>The refresh report’s JSON</td>
+<td><a href="../reference/types.Refresh.html#sverify.types.Refresh.to_json" class="gdls-link gdls-code">Refresh.to_json()</a></td>
+<td><a href="../reference/io.Contract.html#sverify.io.Contract.format" class="gdls-link gdls-code">format</a> 2 in the document</td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/src/sverify/schemas/refresh.schema.json"><code>refresh.schema.json</code></a></td>
+</tr>
+<tr class="odd">
+<td>The OpenLineage facet</td>
+<td>the dataset facet <code>sverify_contract</code> of each refreshed node’s OpenLineage events (<code>sverify.openlineage</code>)</td>
+<td><a href="../reference/io.Contract.html#sverify.io.Contract.format" class="gdls-link gdls-code">format</a> 3 in the facet</td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/src/sverify/schemas/openlineage-contract-facet.schema.json"><code>openlineage-contract-facet.schema.json</code></a></td>
+</tr>
+</tbody>
+</table>
+<p><code>sverify contract export</code> writes an ODCS v3.2.0 contract. That contract follows the ODCS schema, which is outside sverify’s formats (<a href="#outside-oracles">outside oracles</a>).</p>
+<p>Within 1.x each format follows these rules:</p>
+<ul>
+<li>A format only gains optional keys or fields. A key keeps its name, its type and its meaning, and stays as long as 1.x lasts.</li>
+<li>A reader ignores keys it does not know. A job on an older 1.x release reads what a newer one wrote, and sees the part it knows.</li>
+<li>Every 1.x release reads what every earlier 1.x release wrote, and the records of the releases before 1.0 that the fixtures hold, from 0.4.0 on.</li>
+<li>Each format keeps the version the table gives throughout 1.x. A reader refuses a format newer than it knows, with an error that says to upgrade sverify. The versions, and how 1.0 reached them:
+<ul>
+<li>3 for the sink’s contract record, which 1.0 renamed twice;</li>
+<li>3 for the Substrait metadata, which 1.0 renamed twice;</li>
+<li>5 for the report’s JSON, which 1.0 renamed, gave a verdict, gave its lenses and facts their 1.0 shape, and then renamed a route’s keys;</li>
+<li>2 for the command line’s JSON and the refresh report, in which 1.0 renamed a write’s counts;</li>
+<li>3 for the OpenLineage facet, which 1.0 renamed twice;</li>
+<li>1 for the quarantine record, which has had one shape since it was added.</li>
+</ul></li>
+<li>A value from a fixed set, such as the manifest’s <code>class</code> or a condition’s <a href="../reference/types.Issue.html#sverify.types.Issue.kind" class="gdls-link gdls-code">kind</a>, may gain new values. A reader that meets one it does not know says so in its error.</li>
+</ul>
+<p>For the first three formats, format 1 is the shape before 1.0. Then 1.0 renamed their keys so that each concept has one name: <a href="../reference/io.Stored.html#sverify.io.Stored.semantics" class="gdls-link gdls-code">semantics</a>, <a href="../reference/types.Route.html#sverify.types.Route.lenses" class="gdls-link gdls-code">lenses</a> and <a href="../reference/types.NodeStatus.html#sverify.types.NodeStatus.node" class="gdls-link gdls-code">node</a>. A reader maps the earlier formats:</p>
+<ul>
+<li>the sink’s record of format 1 names the node <a href="../reference/engines.parts.PartsState.html#sverify.engines.parts.PartsState.view" class="gdls-link gdls-code">view</a>, and Delta keeps it under the key <a href="../reference/io.Stored.html#sverify.io.Stored.sverify" class="gdls-link gdls-code">sverify</a>; a record written before 0.5 has no <a href="../reference/io.Contract.html#sverify.io.Contract.format" class="gdls-link gdls-code">format</a>; records of formats 1 and 2 say <a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin.profile" class="gdls-link gdls-code">profile</a> for <a href="../reference/io.Stored.html#sverify.io.Stored.semantics" class="gdls-link gdls-code">semantics</a>;</li>
+<li>the manifest of format 1 says <a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin.profile" class="gdls-link gdls-code">profile</a>, <code>observation</code> and <code>observation_components</code>, and of format 2 <code>equivalence</code> and <code>equivalence_components</code> (in an <code>up_to</code> entry too), for <a href="../reference/io.Stored.html#sverify.io.Stored.semantics" class="gdls-link gdls-code">semantics</a>, <a href="../reference/types.Route.html#sverify.types.Route.lenses" class="gdls-link gdls-code">lenses</a> and <code>lenses_components</code>;</li>
+<li>the report’s JSON of formats 2 and 3 says <code>equivalence</code> (in a route too) for <a href="../reference/types.Route.html#sverify.types.Route.lenses" class="gdls-link gdls-code">lenses</a>. It writes each column’s <a href="../reference/io.Snapshot.html#sverify.io.Snapshot.facts" class="gdls-link gdls-code">facts</a> as its text alone, with <code>not_null</code> listing the columns proved never NULL. It writes a postcondition’s <a href="../reference/Report.needs.html#sverify.Report.needs" class="gdls-link gdls-code">needs</a> as their tables and labels. Format 4 writes <a href="../reference/io.Snapshot.html#sverify.io.Snapshot.facts" class="gdls-link gdls-code">facts</a> as objects (text, nullability, bounds) and <a href="../reference/Report.needs.html#sverify.Report.needs" class="gdls-link gdls-code">needs</a> as whole <code>needed</code> objects. A route of formats 2 to 4 says <a href="../reference/types.Issue.html#sverify.types.Issue.kind" class="gdls-link gdls-code">kind</a>, <a href="../reference/types.Postcondition.html#sverify.types.Postcondition.reason" class="gdls-link gdls-code">reason</a>, <a href="../reference/io.Snapshot.html#sverify.io.Snapshot.facts" class="gdls-link gdls-code">facts</a>, <code>version</code> and <code>proved_facts</code> for <a href="../reference/types.Route.html#sverify.types.Route.taken" class="gdls-link gdls-code">taken</a>, <a href="../reference/types.Route.html#sverify.types.Route.why" class="gdls-link gdls-code">why</a>, <a href="../reference/types.Route.html#sverify.types.Route.engine_facts" class="gdls-link gdls-code">engine_facts</a>, <a href="../reference/types.Route.html#sverify.types.Route.probed_version" class="gdls-link gdls-code">probed_version</a> and <a href="../reference/types.Route.html#sverify.types.Route.theorem_facts" class="gdls-link gdls-code">theorem_facts</a>, in that order.</li>
+<li>the command line’s JSON and the refresh report of format 1 say a write’s <code>inserted</code> and <code>deleted</code> for <a href="../reference/io.SinkChange.html#sverify.io.SinkChange.inserts" class="gdls-link gdls-code">inserts</a> and <a href="../reference/io.SinkChange.html#sverify.io.SinkChange.deletes" class="gdls-link gdls-code">deletes</a>.</li>
+<li>a report of format 2 or 3 and a manifest of format 1 or 2 say <code>"reference"</code> for the semantics 1.0 calls <code>"portable"</code> (<a href="../reference/io.Stored.html#sverify.io.Stored.semantics" class="gdls-link gdls-code">semantics</a>, and a route’s <a href="../reference/io.Stored.html#sverify.io.Stored.semantics" class="gdls-link gdls-code">semantics</a>), and a reader maps it.</li>
+</ul>
+<p>The report’s format 6 writes <a href="../reference/Report.rewrites.html#sverify.Report.rewrites" class="gdls-link gdls-code">rewrites</a> as <code>report.rewrites</code> gives it, an object of the rules by id, the gate and each run’s reason; format 5 wrote the checker’s rule sentences, with the gate in a top-level <code>run_gate</code>, and a reader maps them.</p>
+<p>The OpenLineage facet <code>sverify_contract</code> follows the same names: its format 2 says <a href="../reference/types.Route.html#sverify.types.Route.lenses" class="gdls-link gdls-code">lenses</a> where format 1 said <code>equivalence</code>, and its format 3 says a route’s <a href="../reference/types.Route.html#sverify.types.Route.taken" class="gdls-link gdls-code">taken</a> where format 2 said <a href="../reference/types.Issue.html#sverify.types.Issue.kind" class="gdls-link gdls-code">kind</a>.</p>
+<p>The report’s JSON of format 1 was in no release, and <a href="../reference/Report.from_json.html#sverify.Report.from_json" class="gdls-link gdls-code">Report.from_json</a> refuses it. Format 3 replaced the key <a href="../reference/types.Meaning.html#sverify.types.Meaning.proved" class="gdls-link gdls-code">proved</a> with <a href="../reference/Report.verdict.html#sverify.Report.verdict" class="gdls-link gdls-code">verdict</a>. The key <a href="../reference/Report.verdict.html#sverify.Report.verdict" class="gdls-link gdls-code">verdict</a> holds <a href="../reference/types.Meaning.html#sverify.types.Meaning.proved" class="gdls-link gdls-code">proved</a>, <code>proved_with_checks</code> or <a href="../reference/Report.unproved.html#sverify.Report.unproved" class="gdls-link gdls-code">unproved</a>. In format 2 the key held the report’s first line, which <a href="../reference/cli.summary.html#sverify.cli.summary" class="gdls-link gdls-code">summary</a> holds now. The JSON key <a href="../reference/types.Meaning.html#sverify.types.Meaning.proved" class="gdls-link gdls-code">proved</a> stays until 2.0, derived from <a href="../reference/Report.verdict.html#sverify.Report.verdict" class="gdls-link gdls-code">verdict</a>. The Python attribute <code>Report.proved</code> is gone (<a href="../semantics/upgrading.html#reportverdict-replaces-reportproved">Upgrading</a>).</p>
+<p><a href="../reference/Report.from_json.html#sverify.Report.from_json" class="gdls-link gdls-code">Report.from_json</a> reads format 2 as well. In format 2, a report’s postconditions, issues and assumptions take the shape of a SARIF 2.1.0 result, so <code>sverify check --format sarif</code> only wraps them in a run. Each result has these fields:</p>
+<ul>
+<li><code>ruleId</code>, the code in snake_case (<code>may_be_false</code>, <code>division_by_zero</code>);</li>
+<li><code>level</code>, SARIF’s <a href="../reference/types.Issue.html#sverify.types.Issue.error" class="gdls-link gdls-code">error</a>, <code>warning</code>, <code>note</code> or <code>none</code>;</li>
+<li><a href="../reference/types.Issue.html#sverify.types.Issue.kind" class="gdls-link gdls-code">kind</a>, <code>pass</code> or <code>fail</code>;</li>
+<li><code>message.text</code>;</li>
+<li>sverify’s own fields under <code>properties</code>.</li>
+</ul>
+<p>Each release writes fixtures of the formats it writes into <a href="https://github.com/AlexanderNenninger/sverify/tree/v0.11.0/python/tests/formats"><code>python/tests/formats/&lt;version&gt;/</code></a>, with <code>python -m sverify_dev.formats</code>. <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/tests/test_formats.py"><code>tests/test_formats.py</code></a> reads every fixture and checks it against its schema. Then it reads the fixture with the API a job uses:</p>
+<ul>
+<li>a sink resumes from the Delta table and reads its contract;</li>
+<li><code>sv.Report.from_substrait</code> reads each export and proves its contract again;</li>
+<li><a href="../reference/Report.from_json.html#sverify.Report.from_json" class="gdls-link gdls-code">Report.from_json</a> reads each report back to the same document.</li>
+</ul>
+<p>The release on PyPI wrote the fixtures of 0.4.0.</p>
+<section id="the-substrait-contract-message" class="level2">
+<h2 class="anchored" data-anchor-id="the-substrait-contract-message">The Substrait contract message</h2>
+<p>The protobuf message follows <a href="https://protobuf.dev/programming-guides/proto3/#updating">protobuf’s rules for updating a message</a>, which keep old readers and old data working:</p>
+<ul>
+<li>The package <code>io.sverify.substrait.v1</code> and the type URL <code>type.googleapis.com/io.sverify.substrait.v1.Contract</code> stay. A message that breaks these rules goes in a new package, <code>v2</code>, in sverify 2.0.</li>
+<li>A field keeps its number and its type. A new field takes a new number. A field no longer written is marked <code>reserved</code>, by number and name, so that neither is used again.</li>
+<li>The manifest, a <code>google.protobuf.Struct</code>, follows the rules of the JSON formats above. Its keys are in <a href="../examples/how-to-export.html#exporting-to-substrait">the guide</a>.</li>
+<li><code>sv.Report.from_substrait</code> reads every earlier 1.x export and proves its contract again. For an export of a proved plan, the report is proved. It proves each postcondition over the exported plan, shims included (#1484). Some exports have a postcondition whose plan reads another relation, such as one written before #1484 from a transformation that ends in a join’s <a href="../reference/cli.Discovery.html#sverify.cli.Discovery.select" class="gdls-link gdls-code">select</a>. <code>sv.Report.from_substrait</code> refuses such an export, with an error that says to verify and export again.</li>
+</ul>
+<p>The exported plan is Substrait, at the version the export names: 0.106.0 today. The plan names it in <code>version</code>, and the manifest in <code>substrait</code>. A minor release may move to a newer Substrait version, and its changelog says so.</p>
+</section>
+</section>
+<section id="proofs" class="level1">
+<h1>Proofs</h1>
+<p>A contract proved in 1.x stays proved in every later 1.x release: the same transformation, <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a>, <code>ensures</code> and <a href="../reference/io.Stored.html#sverify.io.Stored.semantics" class="gdls-link gdls-code">semantics</a> give a proved report.</p>
+<p>The exception is a soundness fix. A proof may turn out to rest on a mistake, such as a Lean model of an engine that differs from the engine, a shim that does not hold, or a misread SQL construct. The fix may then refuse a contract that was proved. Each such fix comes with:</p>
+<ul>
+<li>a changelog entry that names what is refused, why, and what to write instead;</li>
+<li>an engine fact under <a href="https://github.com/AlexanderNenninger/sverify/tree/v0.11.0/engines"><code>engines/&lt;engine&gt;/facts/</code></a> or an upstream record under <a href="https://github.com/AlexanderNenninger/sverify/tree/v0.11.0/docs/upstream"><code>docs/upstream/bugs/</code></a>, with the evidence.</li>
+</ul>
+<p>Tightening the reference semantics waits for 2.0. A tightening is a change to <a href="../semantics/reference-semantics.html">the reference</a> that refuses a proof the current reference allows, such as making it raise where it returns a value. Engine profiles follow their engine’s facts, and a fact that changes a profile is a soundness fix.</p>
+<p>The golden tests and the <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/catalogue/INDEX.md">catalogue</a>’s expected results pin what is proved, so a change to a proof shows in a pull request’s diff. The expected results are in <code>catalogue/status.json</code>, which <code>tests/test_catalogue.py</code> checks.</p>
+<p>Sverify made these reference changes before 1.0, so that 1.0 starts from the tighter reference:</p>
+<ul>
+<li><a href="../semantics/reference-semantics.html#of-doubles">Correctly rounded float aggregates</a>: a <code>SUM</code>, <code>AVG</code> or statistical aggregate of doubles is the correctly rounded value of the exact sum or moments. A postcondition at a rounding boundary can move by one ulp, which <code>sv.approx</code> absorbs.</li>
+</ul>
+</section>
+<section id="the-python-api" class="level1">
+<h1>The Python API</h1>
+<p>The public API is the names in the <code>__all__</code> of nine modules:</p>
+<ul>
+<li><a href="../reference/io.Stored.html#sverify.io.Stored.sverify" class="gdls-link gdls-code">sverify</a></li>
+<li><code>sverify.io</code></li>
+<li><code>sverify.engines</code></li>
+<li><code>sverify.types</code></li>
+<li><code>sverify.testing</code></li>
+<li><code>sverify.errors</code></li>
+<li><code>sverify.cli</code></li>
+<li><code>sverify.odcs</code></li>
+<li><code>sverify.openlineage</code></li>
+</ul>
+<p>It also holds the members without a leading underscore of the classes among them. Every type a public name returns, holds or takes is public too, so <code>sverify.types</code> names the types a report and a refresh hold. The <a href="../index.md">API reference</a> documents each public name. <code>tests/test_public_api.py</code> holds the reference, the <code>__all__</code>s and that closure equal. <code>sv.connect()</code> returns a <a href="../reference/engines.Connection.html#sverify.engines.Connection" class="gdls-link gdls-code">sverify.engines.Connection</a>, public there.</p>
+<p>Two words have one meaning each in the Python API. “Verify” proves (<code>sv.verify</code>, <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.verify" class="gdls-link gdls-code">ContractedTransform.verify</a>), and “check” reads data (<code>check_requires</code>, <a href="../reference/Report.check_inputs.html#sverify.Report.check_inputs" class="gdls-link gdls-code">Report.check_inputs</a>, <code>proved_with_checks</code>). The commands named <code>check</code> (<code>sverify check</code>, <code>sverify-dbt check</code>) verify a project. A <a href="../reference/types.Postcondition.html#sverify.types.Postcondition.reason" class="gdls-link gdls-code">reason</a> is a code and <a href="../reference/types.Route.html#sverify.types.Route.why" class="gdls-link gdls-code">why</a> is words, in the Python API and in the JSON sverify writes per run (<a href="../reference/types.Postcondition.html#sverify.types.Postcondition.reason" class="gdls-link gdls-code">Postcondition.reason</a> and <a href="../reference/types.Postcondition.html#sverify.types.Postcondition.why" class="gdls-link gdls-code">Postcondition.why</a>, <a href="../reference/types.Route.html#sverify.types.Route.why" class="gdls-link gdls-code">Route.why</a>). A stored table’s columns and record keys keep their names (the quarantine table’s <code>_reason</code>).</p>
+<p>A check on data of a table of <code>sv.connect()</code> runs the plan the checker wrote for the condition. A check through Ibis, on a table of the caller’s own Ibis backend, reads the condition as that backend does. Which rows it flags where backends differ is outside the 1.x promise (F219).</p>
+<p>Every other module is internal, whether or not its name starts with an underscore. So are the maintainer tooling <code>sverify_dev</code> and the printed text of a report (<code>str(report)</code>). Tools read the report through its attributes or its JSON.</p>
+<p>Some parts are documented but outside the promise, and may change in a minor release. Four of them are in <code>sverify.engines</code>:</p>
+<ul>
+<li>the plan layer, the module <code>sverify.engines.plan</code>, which takes sverify’s internal plan;</li>
+<li>the parts store an engine’s runtime builds on, <code>sverify.engines.parts</code>;</li>
+<li><a href="../reference/sql.Dialect.html#sverify.sql.Dialect" class="gdls-link gdls-code">Dialect</a>’s SQL-writing methods and subclasses of it;</li>
+<li>the members of <a href="../reference/engines.Native.html#sverify.engines.Native" class="gdls-link gdls-code">Native</a>, <a href="../reference/engines.Scan.html#sverify.engines.Scan" class="gdls-link gdls-code">Scan</a> and <a href="../reference/engines.EqualityDelete.html#sverify.engines.EqualityDelete" class="gdls-link gdls-code">EqualityDelete</a>, while the native scans move into the engine packages.</li>
+</ul>
+<p><a href="../reference/Report.run.html#sverify.Report.run" class="gdls-link gdls-code">run</a> and <a href="../reference/engines.run_sharded.html#sverify.engines.run_sharded" class="gdls-link gdls-code">run_sharded</a> take a plan as a value a node or report holds (<code>node.internal_plan</code>), and that plan’s content is outside the promise. <a href="../reference/Node.to_sql.html#sverify.Node.to_sql" class="gdls-link gdls-code">Node.to_sql</a>, <a href="../reference/Report.to_sql.html#sverify.Report.to_sql" class="gdls-link gdls-code">Report.to_sql</a> and <a href="../reference/Report.to_substrait.html#sverify.Report.to_substrait" class="gdls-link gdls-code">Report.to_substrait</a> are the stable way to a plan’s SQL and Substrait. The pytest plugin (<code>sverify.pytest_plugin</code>: the fixtures <code>sv_engine</code> and <code>sv_source</code>, the flag <code>--sv-engines</code>) is documented and outside the promise as well.</p>
+<p>The engine extension point is documented and follows a rule of its own: a minor release may change it after one minor release of notice. It has two parts:</p>
+<ul>
+<li>the entry-point group <code>sverify.profiles</code>, and <a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin" class="gdls-link gdls-code">ProfilePlugin</a> and its parts: <a href="../reference/profiles.Profile.html#sverify.profiles.Profile" class="gdls-link gdls-code">Profile</a>, <a href="../reference/profiles.SQLFrontEnd.html#sverify.profiles.SQLFrontEnd" class="gdls-link gdls-code">SQLFrontEnd</a> (the SQL a plugin reads, which <code>sverify-snowflake</code> builds on out of tree) and <a href="../reference/profiles.Runtime.html#sverify.profiles.Runtime" class="gdls-link gdls-code">Runtime</a>;</li>
+<li>the checker’s engine list (<code>EngineEntry</code>, <code>builtinEntries</code>, <a href="../design/engine-profiles.html#engine-profiles-from-outside">engine profiles from outside</a>).</li>
+</ul>
+<p>The proposer extension point, <code>sverify.proposers</code>, is documented and outside the promise as well (<a href="https://github.com/AlexanderNenninger/sverify/issues/2245">#2245</a>, ruling 428): the entry-point group <code>sverify.proposers</code>, <code>Proposer</code>, <code>Obligation</code>, <code>Proposal</code>, <code>Confirmation</code>, <code>Script</code> and <code>Step</code>, the checker’s <code>--confirm</code>, and the record of proposals on a report: <code>Report.rewrites.proposals</code> and the report JSON’s <code>rewrites.proposals</code>.</p>
+<p>A plugin checks <a href="../reference/profiles.PLUGIN_API.html#sverify.profiles.PLUGIN_API" class="gdls-link gdls-code">PLUGIN_API</a>, and an engine package pins the sverify version it was built for. What <a href="../reference/profiles.PLUGIN_API.html#sverify.profiles.PLUGIN_API" class="gdls-link gdls-code">PLUGIN_API</a> versions, <a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin" class="gdls-link gdls-code">ProfilePlugin</a>, <a href="../reference/profiles.Runtime.html#sverify.profiles.Runtime" class="gdls-link gdls-code">Runtime</a> and their parts, gets one minor release of notice: a member that is to go or to change incompatibly is deprecated in one minor release, and the next one changes it and bumps <a href="../reference/profiles.PLUGIN_API.html#sverify.profiles.PLUGIN_API" class="gdls-link gdls-code">PLUGIN_API</a>. The release that deprecates it supports both forms. A new optional member needs neither notice nor a bump; a new member every plugin must provide is an incompatible change. The toolkits beside it (<code>sverify.engines.plan</code>, <code>sverify.engines.parts</code>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect" class="gdls-link gdls-code">Dialect</a>’s methods) stay outside the promise. Custom sources and sinks are the stable extension points.</p>
+<p>The checker, <code>substrait-check</code>, ships in the wheel as part of the package. Its flags and its JSON protocol belong to one release of sverify. For a binary of another release, the whole promise is <a href="../reference/errors.CheckerVersionError.html#sverify.errors.CheckerVersionError" class="gdls-link gdls-code">CheckerVersionError</a>.</p>
+<p>The engines in the promise are those <a href="#engines">Engines</a> lists.</p>
+<p><a href="#deprecations">Deprecations</a> says how a public name goes.</p>
+<p>The 1.x promise covers sverify-dbt’s command line, exit codes and JSON, which are sverify’s own (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/dbt/README.md">the package’s README</a>). Sverify-dbt reads dbt-duckdb projects, and the other adapters are outside the 1.x promise. Its Python names are documented and outside the promise.</p>
+</section>
+<section id="deprecations" class="level1">
+<h1>Deprecations</h1>
+<p>A 1.x release adds to the public API. It may add a name, an optional parameter whose default keeps today’s behaviour, a command-line flag or an optional key in a format. A release removes or renames a name, a parameter or a flag, changes a default, changes what a value means, or refuses an input it read before, only through a deprecation.</p>
+<p>The rules cover:</p>
+<ul>
+<li>the Python API, as the section <a href="#the-python-api">The Python API</a> defines it;</li>
+<li>the command lines of <a href="../reference/io.Stored.html#sverify.io.Stored.sverify" class="gdls-link gdls-code">sverify</a> and <code>sverify-dbt</code>: their commands, flags, exit codes and JSON. An exit code keeps its meaning throughout 1.x;</li>
+<li>the meaning of the SQL sverify writes. The SQL a release writes for a verified plan computes that plan’s result on the engines in <a href="#engines">the promise</a>. Its text may differ from one release to the next.</li>
+</ul>
+<p>The engine extension point gets one minor release of notice (<a href="#the-python-api">The Python API</a>). <a href="#the-formats">The formats</a> keep their own rule: a key keeps its name, its type and its meaning as long as 1.x lasts, since a stored record outlives the release that wrote it.</p>
+<section id="deprecating-a-form" class="level2">
+<h2 class="anchored" data-anchor-id="deprecating-a-form">Deprecating a form</h2>
+<p>From the release that deprecates a name or form:</p>
+<ul>
+<li>it keeps working as before;</li>
+<li>using it warns and names the replacement: a <a href="../reference/errors.SverifyDeprecationWarning.html#sverify.errors.SverifyDeprecationWarning" class="gdls-link gdls-code">sverify.errors.SverifyDeprecationWarning</a> in Python, one line on standard error from a command line;</li>
+<li>the changelog lists it under “Deprecated”, and <a href="../semantics/upgrading.html">Upgrading</a> gives its migration note with an example;</li>
+<li>a test uses the old form and asserts that it warns and still works.</li>
+</ul>
+<p><a href="../reference/errors.SverifyDeprecationWarning.html#sverify.errors.SverifyDeprecationWarning" class="gdls-link gdls-code">SverifyDeprecationWarning</a> is a <code>DeprecationWarning</code>. Python shows one in tests and in code run as <code>__main__</code>, and hides it from a library call in a scheduled job. It is a <a href="../reference/errors.SverifyWarning.html#sverify.errors.SverifyWarning" class="gdls-link gdls-code">SverifyWarning</a> too, so pytest’s <code>-W error::sverify.errors.SverifyWarning</code> fails a test run on it.</p>
+</section>
+<section id="removing-a-deprecated-form" class="level2">
+<h2 class="anchored" data-anchor-id="removing-a-deprecated-form">Removing a deprecated form</h2>
+<p>A deprecated form keeps working for at least two minor releases and six months. The earliest release that may remove it is the second minor release after the one that deprecated it, and only if it comes at least six months after that release: a form deprecated in 1.3 may go in 1.5. The warning names that release. The release that removes it does so loudly:</p>
+<ul>
+<li>a call or command that uses the old form raises, and the error names the replacement;</li>
+<li>a test uses the old form and asserts that it raises;</li>
+<li>the changelog lists it under “Removed”, with the release that deprecated it and the migration note.</li>
+</ul>
+<p>A 1.x release changes behaviour without a deprecation in two cases, each listed first in its section of <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/CHANGELOG.md">the changelog</a>: a soundness fix, as <a href="#proofs">Proofs</a> describes, and a security fix.</p>
+</section>
+</section>
+<section id="engines" class="level1">
+<h1>Engines</h1>
+<p>Sverify states here, and only here, which engines it supports. The reference is the reference profile, written in Lean (<a href="../semantics/reference-semantics.html">reference semantics</a>). It is one of the profiles that narrow the core (<a href="../design/core-and-profiles.html">core, profiles and engines</a>). An engine runs a plan by a route that the checker justifies against that engine (<a href="../examples/how-to-engines-and-sql.html#routes-classes-and-profiles">routes, classes and profiles</a>).</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Engine</th>
+<th>Runs plans</th>
+<th>Writes its SQL</th>
+<th>Profile (<code>semantics=</code>)</th>
+<th>Run proved sound</th>
+<th>In the 1.x promise</th>
+<th>Installed by</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>DuckDB 2.0</td>
+<td><code>engine="duckdb"</code>, the default</td>
+<td><code>dialect="duckdb"</code></td>
+<td><code>"duckdb"</code></td>
+<td>for plans proved never to raise</td>
+<td>yes</td>
+<td><code>sverify[duckdb]</code>; its SQL, <a href="../reference/io.Stored.html#sverify.io.Stored.sverify" class="gdls-link gdls-code">sverify</a></td>
+</tr>
+<tr class="even">
+<td>Polars 2.2, streaming</td>
+<td><code>engine="polars"</code></td>
+<td></td>
+<td><code>"polars"</code></td>
+<td>for plans without guards</td>
+<td>yes</td>
+<td><code>sverify[polars]</code></td>
+</tr>
+<tr class="odd">
+<td>Spark 4.3</td>
+<td><code>engine="spark"</code>, or a Spark session</td>
+<td><code>dialect="spark"</code></td>
+<td><code>"spark"</code></td>
+<td>for plans without guards</td>
+<td>yes</td>
+<td><code>sverify[spark]</code></td>
+</tr>
+<tr class="even">
+<td>Snowflake</td>
+<td>in your account, from the written SQL</td>
+<td><code>dialect="snowflake"</code></td>
+<td>none: a plugin out of tree, after 1.0</td>
+<td></td>
+<td>the written SQL</td>
+<td><a href="../reference/io.Stored.html#sverify.io.Stored.sverify" class="gdls-link gdls-code">sverify</a></td>
+</tr>
+</tbody>
+</table>
+<p><code>semantics="portable"</code>, the default, verifies under the reference profile. Each engine is fixed to the one minor version its facts probe (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/decisions.md#d70-engine-versions-probed-in-range-out-of-range">D70</a>), and the <a href="../ledgers/realizability.html">realizability table</a> names the patch release.</p>
+<p><a href="../design/engine-profiles.html#engines">Engine profiles</a> names the theorems behind the “Run proved sound” column. Its two conditions come from the same check: a plan with no guards meets both. The theorems cover the lowered expressions. The writer that turns them into SQL or Polars calls is tested (<a href="../design/trusted-base.html#what-a-proved-engine-run-covers">what a proved engine run covers</a>).</p>
+<p><a href="../reference/engines.ENGINES.html#sverify.engines.ENGINES" class="gdls-link gdls-code">sverify.engines.ENGINES</a> names the engines in the promise that run plans on a <a href="../reference/engines.Connection.html#sverify.engines.Connection" class="gdls-link gdls-code">Connection</a>’s tables. The <a href="../ledgers/realizability.html">realizability table</a> gives, for each engine, the versions its profile describes, the class of every option and its shims.</p>
+<p>Some functions only DuckDB runs so far. The other engines refuse them, as each engine’s plugin lists them (<a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin.functions" class="gdls-link gdls-code">ProfilePlugin.functions</a> and <a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin.window_functions" class="gdls-link gdls-code">window_functions</a>, read by <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/src/sverify/_support.py"><code>_support.py</code></a>). The refusal names the reason or points to <a href="https://github.com/AlexanderNenninger/sverify/issues?q=is%3Aopen+label%3Acoverage">the open coverage issues</a>.</p>
+<p>DuckDB, Polars and Spark are the engines of 1.0. Snowflake runs the SQL sverify writes. Its profile and its SQL as input come after 1.0, in a plugin out of tree (<a href="https://github.com/AlexanderNenninger/sverify/issues/3262">#3262</a>). The Fabric Warehouse (<code>engines/fabric/</code>, <a href="https://github.com/AlexanderNenninger/sverify/issues/3016">#3016</a>) is outside the 1.x promise: its T-SQL input is unreleased and it has no profile. The <code>all</code> extra installs every engine in the promise. Where tests compare against an engine, DuckDB is the default oracle, and Lean’s model stays the reference.</p>
+<section id="what-inputs-and-runs-rest-on" class="level2">
+<h2 class="anchored" data-anchor-id="what-inputs-and-runs-rest-on">What inputs and runs rest on</h2>
+<p>Sverify’s inputs rest on the same evidence whichever engine runs the plan:</p>
+<ul>
+<li>Ibis expressions: the producer that turns them into a plan is trusted and tested; Ibis’s own backend tests replay through it (<a href="https://github.com/AlexanderNenninger/sverify/issues/860">#860</a>).</li>
+<li>DuckDB’s SQL: each function the lift reads is proved to mean what DuckDB computes (<code>liftReference_refines_duckdb</code>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/proofs.md">the proof map</a>). SQLGlot’s parse and the lift’s walk are tested by DuckDB’s sqllogictests.</li>
+<li>Spark’s SQL: each function the lift reads is proved the same way (<code>liftSparkReference_refines_spark</code>), and Spark’s golden files test the rest (<a href="https://github.com/AlexanderNenninger/sverify/issues/2615">#2615</a>).</li>
+<li>Snowflake’s SQL and T-SQL as input are outside the 1.x promise.</li>
+<li>Substrait: <a href="../reference/Report.from_substrait.html#sverify.Report.from_substrait" class="gdls-link gdls-code">Report.from_substrait</a> reads the plans <a href="../reference/Node.to_substrait.html#sverify.Node.to_substrait" class="gdls-link gdls-code">to_substrait</a> exports and proves them again with the checker. A plan from another producer is out of scope.</li>
+</ul>
+<p>The verdict itself is engine-independent. A theorem proves a report’s postconditions from the plan the checker read (<a href="../design/trusted-base.html#kernel-checked">the theorems and what each rests on</a>). A run on an engine then rests on these parts:</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Part of a run</th>
+<th>DuckDB</th>
+<th>Polars</th>
+<th>Spark</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>The lowered expressions</td>
+<td>proved for plans proved never to raise (<a href="../design/trusted-base.html#kernel-checked">conditions</a>)</td>
+<td>proved for plans without guards (<a href="../design/trusted-base.html#kernel-checked">conditions</a>)</td>
+<td>proved for plans without guards (<a href="../design/trusted-base.html#kernel-checked">conditions</a>)</td>
+</tr>
+<tr class="even">
+<td>The engine computes its model (<a href="../design/trusted-base.html#trusted">trusted</a>)</td>
+<td>tested by DuckDB’s facts and replays</td>
+<td>tested by Polars’s</td>
+<td>tested by Spark’s</td>
+</tr>
+<tr class="odd">
+<td>The tolerance for doubles (ε)</td>
+<td>tested (<a href="https://github.com/AlexanderNenninger/sverify/issues/929">#929</a>)</td>
+<td>tested (#929)</td>
+<td>tested (#929)</td>
+</tr>
+<tr class="even">
+<td>The writer (joins, windows, row numbers)</td>
+<td>tested</td>
+<td>tested, and Polars’s unit tests replay</td>
+<td>tested, and Spark runs the plans of its golden files (<a href="https://github.com/AlexanderNenninger/sverify/issues/2615">#2615</a>)</td>
+</tr>
+<tr class="odd">
+<td>The refresh protocol of the Delta and Iceberg sinks</td>
+<td>the protocol’s model proved safe for a durable source; the sinks’ code that follows it tested; delta-rs, pyiceberg and DuckDB read the tables (<a href="https://github.com/AlexanderNenninger/sverify/issues/861">#861</a>)</td>
+<td>the same as DuckDB</td>
+<td>the same as DuckDB; Spark’s readers are out of scope (<a href="https://github.com/AlexanderNenninger/sverify/issues/2140">#2140</a>)</td>
+</tr>
+<tr class="even">
+<td>Incremental maintenance</td>
+<td>proved for selection, projection, inner join and union, and for aggregates by touched-group recompute (<a href="../design/trusted-base.html#kernel-checked">the theorems</a>); Python builds its three plans, which tests check and no proof ties to the statement (<a href="https://github.com/AlexanderNenninger/sverify/issues/2531">#2531</a>)</td>
+<td>the same</td>
+<td>the same</td>
+</tr>
+<tr class="odd">
+<td>sverify-dbt</td>
+<td>tested on dbt’s test projects (<a href="https://github.com/AlexanderNenninger/sverify/issues/859">#859</a>)</td>
+<td>out of scope</td>
+<td>out of scope</td>
+</tr>
+</tbody>
+</table>
+<p><a href="../design/trusted-base.html">What a result rests on</a> lists each trusted part. <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/proofs.md">The proof map</a> lists each theorem.</p>
+</section>
+</section>
+<section id="outside-oracles" class="level1">
+<h1>Outside oracles</h1>
+<p>Each surface the 1.x promise covers has a check written by someone other than sverify, or the table says that sverify’s own schema is the only one. A proof that contradicts an outside source is a soundness bug (<a href="https://github.com/AlexanderNenninger/sverify/issues/867">#867</a>).</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Surface</th>
+<th>Outside oracle</th>
+<th>Where it runs</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>The sink’s contract record</td>
+<td>The tables that carry it are read by delta-rs, pyiceberg and DuckDB’s <code>delta</code> and <code>iceberg</code> extensions, after the sink’s merges, compaction and vacuum, and the Delta source reads every version of the Delta Acceptance Testing suite (<a href="https://github.com/AlexanderNenninger/sverify/issues/861">#861</a>). The record’s JSON has only <code>sink-contract.schema.json</code>: sverify’s own schema is the oracle. Spark’s readers are left out (<a href="https://github.com/AlexanderNenninger/sverify/issues/2140">#2140</a>).</td>
+<td><code>tests/test_io_sink_readers.py</code>, <code>tests/test_delta_dat.py</code>, <code>tests/test_formats.py</code></td>
+</tr>
+<tr class="even">
+<td>The Substrait contract metadata</td>
+<td>Every plan <a href="../reference/Node.to_substrait.html#sverify.Node.to_substrait" class="gdls-link gdls-code">to_substrait</a> exports is validated by <code>substrait-validator</code>, pinned at a commit, and its outcomes are a ledger (<a href="https://github.com/AlexanderNenninger/sverify/issues/862">#862</a>). The manifest and the protobuf message have only sverify’s schemas: sverify’s own schema is the oracle.</td>
+<td>the <a href="../reference/types.Route.html#sverify.types.Route.evidence" class="gdls-link gdls-code">evidence</a> job of CI, <code>python/tests/substrait_validator.json</code>, <code>tests/test_formats.py</code></td>
+</tr>
+<tr class="odd">
+<td>The report’s JSON</td>
+<td>A report’s postconditions have the shape of a SARIF 2.1.0 result, which <code>sverify check --format sarif</code> wraps and the published schema validates (the row below). The rest of the document has only <code>report.schema.json</code>: sverify’s own schema is the oracle.</td>
+<td><code>tests/test_cli.py</code></td>
+</tr>
+<tr class="even">
+<td>The command line’s JSON</td>
+<td><code>--format sarif</code> is validated against the SARIF 2.1.0 schema, vendored at <code>tests/standards/</code> (<a href="https://github.com/AlexanderNenninger/sverify/issues/863">#863</a>, <a href="https://github.com/AlexanderNenninger/sverify/issues/793">#793</a>). <code>--format json</code> and the exit codes have only <code>cli.schema.json</code>: sverify’s own schema is the oracle.</td>
+<td><code>tests/test_cli.py</code>, <code>tests/test_cli_sql.py</code></td>
+</tr>
+<tr class="odd">
+<td>The quarantine table</td>
+<td>The table is read by delta-rs, pyiceberg and DuckDB’s <code>delta_scan</code> and <code>iceberg_scan</code>, also after maintenance (<a href="https://github.com/AlexanderNenninger/sverify/issues/2423">#2423</a>). The record has only <code>quarantine.schema.json</code>: sverify’s own schema is the oracle.</td>
+<td><code>tests/test_io_sink_readers.py</code>, <code>tests/test_formats.py</code></td>
+</tr>
+<tr class="even">
+<td>The refresh report’s JSON</td>
+<td><code>refresh.schema.json</code> only: sverify’s own schema is the oracle. No outside standard describes a refresh.</td>
+<td><code>tests/test_formats.py</code></td>
+</tr>
+<tr class="odd">
+<td>The OpenLineage facet</td>
+<td>The events validate against the OpenLineage 1.55.0 schemas, and Marquez, a consumer written by others, reads a refresh’s events (<a href="https://github.com/AlexanderNenninger/sverify/issues/865">#865</a>).</td>
+<td><code>tests/test_openlineage.py</code>, the <a href="../reference/openlineage.marquez.html#sverify.openlineage.marquez" class="gdls-link gdls-code">marquez</a> job of CI</td>
+</tr>
+<tr class="even">
+<td>The ODCS contracts (<code>sverify.odcs</code>)</td>
+<td>The ODCS v3.2.0 JSON Schema, and the standard’s published examples read through <code>sverify.odcs</code> (<a href="https://github.com/AlexanderNenninger/sverify/issues/864">#864</a>).</td>
+<td><code>tests/test_odcs.py</code>, <code>sverify_dev.odcs_examples</code></td>
+</tr>
+<tr class="odd">
+<td>The Python API</td>
+<td>The API has no outside test of its names: <code>tests/test_public_api.py</code> holds them, and sverify’s own tests are the oracle. The programs written against it do have one. Ibis’s own backend tests replay through the Ibis frontend (<a href="https://github.com/AlexanderNenninger/sverify/issues/860">#860</a>), and dbt’s test projects through sverify-dbt (<a href="https://github.com/AlexanderNenninger/sverify/issues/859">#859</a>).</td>
+<td>the <a href="../reference/types.Route.html#sverify.types.Route.evidence" class="gdls-link gdls-code">evidence</a> and <code>dbt</code> jobs of CI</td>
+</tr>
+<tr class="even">
+<td>DuckDB’s SQL through the lift</td>
+<td>DuckDB’s sqllogictests replay through the lift, and DuckDB runs each plan sverify writes for them (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/duckdb/facts/README.md">the summary</a>).</td>
+<td>the <code>duckdb-replay</code> jobs of CI</td>
+</tr>
+<tr class="odd">
+<td>Polars’s translation</td>
+<td>Polars’s own unit tests replay through the translation, a ledger per module (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/polars/facts/README.md#polarss-own-tests">the summary</a>).</td>
+<td>the <code>polars-replay</code> job of CI</td>
+</tr>
+<tr class="even">
+<td>Spark’s SQL through the lift</td>
+<td>Spark’s own SQL tests replay through the lift: each query of their golden files at the pinned Spark release is lifted, its model result compared with the golden output, and, for each agreement, the plan sverify lowers is run on Spark (<a href="https://github.com/AlexanderNenninger/sverify/issues/2615">#2615</a>). A ledger per file records each outcome, and each refusal names the issue it waits on; the lift reads a small share of the queries so far (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/spark/facts/README.md#sparks-tests">the summary</a>).</td>
+<td>the <a href="../reference/types.Route.html#sverify.types.Route.evidence" class="gdls-link gdls-code">evidence</a> job and <code>test (spark 1/2)</code> of CI, <a href="https://github.com/AlexanderNenninger/sverify/tree/v0.11.0/engines/spark/replay"><code>engines/spark/replay/</code></a></td>
+</tr>
+<tr class="odd">
+<td>Snowflake’s SQL through the lift</td>
+<td>None in 1.0: its replay comes after 1.0, out of tree (<a href="https://github.com/AlexanderNenninger/sverify/issues/3262">#3262</a>).</td>
+<td></td>
+</tr>
+<tr class="even">
+<td>The engines’ behaviour</td>
+<td>Each profile rests on engine facts with their evidence: DuckDB’s, Polars’s and Spark’s own tests, fuzzing against the engines and the Snowflake recordings.</td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/tree/v0.11.0/engines"><code>engines/&lt;engine&gt;/facts/</code></a></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="releases" class="level1">
+<h1>Releases</h1>
+<p>Each release is checked against these rules. The check reads the format fixtures, the “Deprecated” and “Removed” sections with their migration notes, and the facts or upstream records of each soundness fix.</p>
+<p><a href="../semantics/upgrading.html">Upgrading</a> gives each release’s breaking changes from 0.9.0 on, and each deprecation from 1.0 on, with their migration notes and examples. It names the fact or upstream record behind each of the release’s soundness fixes.</p>
+</section>
+<section id="status" class="level1">
+<h1>Status</h1>
+<p>Sverify is a working prototype of a pipeline tool: it proves contracts and runs the checked plan. Production shouldn’t depend on it yet, as the API will change (sometimes drastically) between minor releases. A name that goes is gone in that release, with no alias. <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/CHANGELOG.md">The changelog</a> lists each move and what replaces it (<a href="https://github.com/AlexanderNenninger/sverify/issues/1288">#1288</a>). Until 1.0 a name may go without notice. <a href="#deprecations">Deprecations</a> applies from 1.0 on. Sverify describes each engine as observed at pinned versions, without certifying or ranking it. It isn’t affiliated with any engine’s project or vendor.</p>
+
+
+</section>
+
+</main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp("https:\/\/alexandernenninger\.github\.io\/sverify\/v\/0\.11\/");
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+      window.quartoDecorateExternalLinks = function (root) {
+     var links = (root || window.document).querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+          if (!link.classList.contains('no-external-icon')) {
+          }
+        }
+      }
+      };
+      window.quartoDecorateExternalLinks(window.document);
+    // Esc closes the popup (WCAG 1.4.13) and focus leaving both trigger and
+    // popup closes it (WCAG 2.4.11); tippy handles neither for interactive popups.
+    const hideOnEscAndFocusOut = {
+      name: 'hideOnEscAndFocusOut',
+      defaultValue: true,
+      fn(instance) {
+        const dismiss = () => {
+          // A show scheduled by the trigger delay would otherwise reopen it
+          instance.clearDelayTimeouts();
+          instance.hide();
+        };
+        const onKeyDown = (event) => {
+          if (event.key !== 'Escape') {
+            return;
+          }
+          // Keep Esc from also reaching page handlers (e.g. reveal.js overview),
+          // except an open reveal.js slide menu, which Esc should close too.
+          // The menu handles keys only when its keyboard option is on.
+          const menuHandlesEsc = window.Reveal?.getPlugin?.('menu')?.isOpen() &&
+            window.Reveal.getConfig().menu?.keyboard !== false;
+          if (!menuHandlesEsc) {
+            event.stopPropagation();
+          }
+          if (instance.popper.contains(window.document.activeElement)) {
+            // Disabled while refocusing so the focus trigger does not reopen it
+            instance.disable();
+            instance.reference.focus();
+            instance.enable();
+          }
+          dismiss();
+        };
+        const onFocusOut = (event) => {
+          const target = event.relatedTarget;
+          if (target && !instance.reference.contains(target) &&
+              !instance.popper.contains(target)) {
+            dismiss();
+          }
+        };
+        // On the trigger too: a click trigger (code-annotations: select) has no
+        // blur handling. Attached for the instance's lifetime so leaving the
+        // trigger also cancels a show still pending on the trigger delay.
+        instance.reference.addEventListener('focusout', onFocusOut);
+        return {
+          onShow() {
+            window.document.addEventListener('keydown', onKeyDown, true);
+            instance.popper.addEventListener('focusout', onFocusOut);
+          },
+          onHide() {
+            window.document.removeEventListener('keydown', onKeyDown, true);
+            instance.popper.removeEventListener('focusout', onFocusOut);
+          },
+          onDestroy() {
+            instance.reference.removeEventListener('focusout', onFocusOut);
+          },
+        };
+      },
+    };
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+        plugins: [hideOnEscAndFocusOut],
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          // Each band is positioned against its own containing block, which is
+          // not the offsetParent of the lines, so place it from client rects.
+          const placeBand = (band, firstEl, lastEl, codeBlock) => {
+            const container = band.offsetParent;
+            if (container === null) {
+              return;
+            }
+            const containerRect = container.getBoundingClientRect();
+            // Reveal.js scales slides with a transform, so convert client
+            // pixels back to the CSS pixels of the container.
+            const scale = containerRect.height / container.offsetHeight || 1;
+            const firstRect = firstEl.getBoundingClientRect();
+            const lastRect = lastEl.getBoundingClientRect();
+            const top = (firstRect.top - containerRect.top) / scale - container.clientTop + container.scrollTop;
+            const height = (lastRect.bottom - firstRect.top) / scale;
+            band.style.top = top - 2 + "px";
+            band.style.height = height + 4 + "px";
+            if (codeBlock) {
+              // Without the copy button wrapper, the containing block is wider
+              // than the code block, so span the code block explicitly.
+              const blockRect = codeBlock.getBoundingClientRect();
+              band.style.left = (blockRect.left - containerRect.left) / scale - container.clientLeft + container.scrollLeft + "px";
+              band.style.width = blockRect.width / scale + "px";
+            }
+          };
+          if (lineIds.length > 0) {
+            const el = window.document.getElementById(lineIds[0]);
+            const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+            const parent = el.parentElement.parentElement;
+            // cook up a div (if necessary) and position it
+            let div = window.document.getElementById("code-annotation-line-highlight");
+            if (div === null) {
+              div = window.document.createElement("div");
+              div.setAttribute("id", "code-annotation-line-highlight");
+              div.style.position = 'absolute';
+              parent.appendChild(div);
+            }
+            placeBand(div, el, lastEl, parent.closest("div.sourceCode") || parent);
+            let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+            if (gutterDiv === null) {
+              gutterDiv = window.document.createElement("div");
+              gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+              gutterDiv.style.position = 'absolute';
+              const codeCell = window.document.getElementById(targetCell);
+              const gutter = codeCell.querySelector('.code-annotation-gutter');
+              gutter.appendChild(gutterDiv);
+            }
+            placeBand(gutterDiv, el, lastEl);
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+  <script type="application/javascript">
+  window.quartoScrollableRegionsLabels = {"code":"Scrollable code","output":"Scrollable output"};
+  </script>
+<nav class="page-navigation" aria-label="Page">
+  <div class="nav-page nav-page-previous">
+      <a href="../semantics/reference-semantics.html" class="pagination-link" aria-label="Reference semantics">
+        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text">Reference semantics</span>
+      </a>          
+  </div>
+  <div class="nav-page nav-page-next">
+      <a href="../semantics/upgrading.html" class="pagination-link" aria-label="Upgrading">
+        <span class="nav-page-text">Upgrading</span> <i class="bi bi-arrow-right-short"></i>
+      </a>
+  </div>
+</nav>
+</div> <!-- /content -->
+<footer class="footer">
+  <div class="nav-footer">
+<div class="nav-footer-center">
+<p>Developed by <strong>Alexander&nbsp;Nenninger</strong>.<br>Site created with <strong>Great&nbsp;Docs</strong>.</p>
+</div>
+</div>
+</footer>
+<script src="../github-widget.js"></script>
+<script src="../copy-page.js"></script>
+<script src="../sidebar-wrap.js"></script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'sidebar-float.js';document.body.appendChild(s);})();</script>
+<script src="../sidebar-filter.js"></script>
+<script src="../dark-mode-toggle.js"></script>
+<script src="../back-to-top.js"></script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'on-this-page.js';document.body.appendChild(s);})();</script>
+<script src="../keyboard-nav.js"></script>
+<script src="../copy-code.js"></script>
+<script src="../details.js"></script>
+<script src="../mermaid-renderer.js"></script>
+<script src="../tooltips.js"></script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'color-swatch.js';document.body.appendChild(s);})();</script>
+<script src="../responsive-tables.js"></script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'video-embed.js';document.body.appendChild(s);})();</script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'termshow.js';document.body.appendChild(s);})();</script>
+<script src="../version-selector.js"></script>
+<script src="../navbar-widgets.js"></script>
+<style>
+/* Great Docs: accent_color overrides */
+:root, html.quarto-light, :root[data-bs-theme='light'] {
+    --gd-accent: #1D4ED8;
+}
+html.quarto-dark, :root[data-bs-theme='dark'] {
+    --gd-accent: #60A5FA;
+}
+</style>
+<style>
+/* Great Docs: navbar_color overrides */
+html.quarto-light,
+:root[data-bs-theme='light'] {
+    --gd-navbar-bg: #f6f6f2;
+    --gd-navbar-text: #000000;
+}
+html.quarto-light .navbar,
+:root[data-bs-theme='light'] .navbar {
+    background: #f6f6f2 !important;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+}
+html.quarto-light .navbar .navbar-title,
+:root[data-bs-theme='light'] .navbar .navbar-title,
+html.quarto-light .navbar .nav-link,
+:root[data-bs-theme='light'] .navbar .nav-link {
+    color: #000000 !important;
+}
+html.quarto-light .navbar .nav-link:hover,
+:root[data-bs-theme='light'] .navbar .nav-link:hover {
+    background-color: rgba(0, 0, 0, 0.08) !important;
+    color: #000000 !important;
+}
+html.quarto-light .navbar .nav-item:has(#github-widget) .nav-link:hover,
+:root[data-bs-theme='light'] .navbar .nav-item:has(#github-widget) .nav-link:hover {
+    background-color: transparent !important;
+}
+html.quarto-light .navbar .nav-link.active,
+:root[data-bs-theme='light'] .navbar .nav-link.active {
+    text-decoration-color: rgba(0, 0, 0, 0.45) !important;
+}
+html.quarto-light .navbar .dark-mode-toggle,
+:root[data-bs-theme='light'] .navbar .dark-mode-toggle,
+html.quarto-light #quarto-search .aa-DetachedSearchButton,
+:root[data-bs-theme='light'] #quarto-search .aa-DetachedSearchButton {
+    background: rgba(0, 0, 0, 0.06);
+    border-color: rgba(0, 0, 0, 0.15);
+    color: #000000;
+}
+html.quarto-light .navbar .dark-mode-toggle:hover,
+:root[data-bs-theme='light'] .navbar .dark-mode-toggle:hover,
+html.quarto-light #quarto-search .aa-DetachedSearchButton:hover,
+:root[data-bs-theme='light'] #quarto-search .aa-DetachedSearchButton:hover {
+    background: rgba(0, 0, 0, 0.10);
+    border-color: rgba(0, 0, 0, 0.25);
+}
+html.quarto-light .navbar .gh-widget-trigger,
+:root[data-bs-theme='light'] .navbar .gh-widget-trigger {
+    background: rgba(0, 0, 0, 0.06);
+    border-color: rgba(0, 0, 0, 0.15);
+    color: #000000;
+}
+html.quarto-light .navbar .gh-widget-trigger:hover,
+:root[data-bs-theme='light'] .navbar .gh-widget-trigger:hover {
+    background: rgba(0, 0, 0, 0.10);
+    border-color: rgba(0, 0, 0, 0.25);
+}
+html.quarto-light .navbar .quarto-navbar-tools button,
+:root[data-bs-theme='light'] .navbar .quarto-navbar-tools button,
+html.quarto-light .navbar .quarto-navbar-tools .quarto-navigation-tool,
+:root[data-bs-theme='light'] .navbar .quarto-navbar-tools .quarto-navigation-tool {
+    background: rgba(0, 0, 0, 0.06);
+    border-color: rgba(0, 0, 0, 0.15);
+    color: #000000;
+}
+html.quarto-light .navbar .quarto-navbar-tools button:hover,
+:root[data-bs-theme='light'] .navbar .quarto-navbar-tools button:hover,
+html.quarto-light .navbar .quarto-navbar-tools .quarto-navigation-tool:hover,
+:root[data-bs-theme='light'] .navbar .quarto-navbar-tools .quarto-navigation-tool:hover {
+    background: rgba(0, 0, 0, 0.10);
+    border-color: rgba(0, 0, 0, 0.25);
+}
+html.quarto-light .navbar .nav-item.compact .nav-link,
+:root[data-bs-theme='light'] .navbar .nav-item.compact .nav-link,
+html.quarto-light .navbar .gd-navbar-icon,
+:root[data-bs-theme='light'] .navbar .gd-navbar-icon {
+    background: rgba(0, 0, 0, 0.06);
+    border: 1px solid rgba(0, 0, 0, 0.15);
+    border-radius: 6px;
+    color: #000000;
+}
+html.quarto-light .navbar .nav-item.compact .nav-link:hover,
+:root[data-bs-theme='light'] .navbar .nav-item.compact .nav-link:hover,
+html.quarto-light .navbar .gd-navbar-icon:hover,
+:root[data-bs-theme='light'] .navbar .gd-navbar-icon:hover {
+    background: rgba(0, 0, 0, 0.10);
+    border-color: rgba(0, 0, 0, 0.25);
+}
+html.quarto-light .navbar .navbar-toggler-icon,
+:root[data-bs-theme='light'] .navbar .navbar-toggler-icon {
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3e%3cpath stroke='rgba(0,0,0,0.65)' stroke-linecap='round' stroke-miterlimit='10' stroke-width='2' d='M4 7h22M4 15h22M4 23h22'/%3e%3c/svg%3e") !important;
+}
+html.quarto-light .navbar .bi,
+:root[data-bs-theme='light'] .navbar .bi,
+html.quarto-light .navbar .aa-SubmitIcon,
+:root[data-bs-theme='light'] .navbar .aa-SubmitIcon,
+html.quarto-light .navbar .aa-SearchIcon,
+:root[data-bs-theme='light'] .navbar .aa-SearchIcon,
+html.quarto-light .navbar .aa-DetachedSearchButtonIcon,
+:root[data-bs-theme='light'] .navbar .aa-DetachedSearchButtonIcon,
+html.quarto-light .navbar .aa-DetachedSearchButtonIcon svg,
+:root[data-bs-theme='light'] .navbar .aa-DetachedSearchButtonIcon svg {
+    color: #000000 !important;
+    fill: #000000 !important;
+}
+html.quarto-light .navbar .version-badge,
+:root[data-bs-theme='light'] .navbar .version-badge {
+    color: #000000;
+    opacity: 0.75;
+    background-color: rgba(0, 0, 0, 0.06);
+}
+html.quarto-dark,
+:root[data-bs-theme='dark'] {
+    --gd-navbar-bg: #16181d;
+    --gd-navbar-text: #FFFFFF;
+}
+html.quarto-dark .navbar,
+:root[data-bs-theme='dark'] .navbar {
+    background: #16181d !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+}
+html.quarto-dark .navbar .navbar-title,
+:root[data-bs-theme='dark'] .navbar .navbar-title,
+html.quarto-dark .navbar .nav-link,
+:root[data-bs-theme='dark'] .navbar .nav-link {
+    color: #FFFFFF !important;
+}
+html.quarto-dark .navbar .nav-link:hover,
+:root[data-bs-theme='dark'] .navbar .nav-link:hover {
+    background-color: rgba(255, 255, 255, 0.15) !important;
+    color: #FFFFFF !important;
+}
+html.quarto-dark .navbar .nav-item:has(#github-widget) .nav-link:hover,
+:root[data-bs-theme='dark'] .navbar .nav-item:has(#github-widget) .nav-link:hover {
+    background-color: transparent !important;
+}
+html.quarto-dark .navbar .nav-link.active,
+:root[data-bs-theme='dark'] .navbar .nav-link.active {
+    text-decoration-color: rgba(255, 255, 255, 0.75) !important;
+}
+html.quarto-dark .navbar .dark-mode-toggle,
+:root[data-bs-theme='dark'] .navbar .dark-mode-toggle,
+html.quarto-dark #quarto-search .aa-DetachedSearchButton,
+:root[data-bs-theme='dark'] #quarto-search .aa-DetachedSearchButton {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.15);
+    color: #FFFFFF;
+}
+html.quarto-dark .navbar .dark-mode-toggle:hover,
+:root[data-bs-theme='dark'] .navbar .dark-mode-toggle:hover,
+html.quarto-dark #quarto-search .aa-DetachedSearchButton:hover,
+:root[data-bs-theme='dark'] #quarto-search .aa-DetachedSearchButton:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.25);
+}
+html.quarto-dark .navbar .gh-widget-trigger,
+:root[data-bs-theme='dark'] .navbar .gh-widget-trigger {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.15);
+    color: #FFFFFF;
+}
+html.quarto-dark .navbar .gh-widget-trigger:hover,
+:root[data-bs-theme='dark'] .navbar .gh-widget-trigger:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.25);
+}
+html.quarto-dark .navbar .quarto-navbar-tools button,
+:root[data-bs-theme='dark'] .navbar .quarto-navbar-tools button,
+html.quarto-dark .navbar .quarto-navbar-tools .quarto-navigation-tool,
+:root[data-bs-theme='dark'] .navbar .quarto-navbar-tools .quarto-navigation-tool {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.15);
+    color: #FFFFFF;
+}
+html.quarto-dark .navbar .quarto-navbar-tools button:hover,
+:root[data-bs-theme='dark'] .navbar .quarto-navbar-tools button:hover,
+html.quarto-dark .navbar .quarto-navbar-tools .quarto-navigation-tool:hover,
+:root[data-bs-theme='dark'] .navbar .quarto-navbar-tools .quarto-navigation-tool:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.25);
+}
+html.quarto-dark .navbar .nav-item.compact .nav-link,
+:root[data-bs-theme='dark'] .navbar .nav-item.compact .nav-link,
+html.quarto-dark .navbar .gd-navbar-icon,
+:root[data-bs-theme='dark'] .navbar .gd-navbar-icon {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 6px;
+    color: #FFFFFF;
+}
+html.quarto-dark .navbar .nav-item.compact .nav-link:hover,
+:root[data-bs-theme='dark'] .navbar .nav-item.compact .nav-link:hover,
+html.quarto-dark .navbar .gd-navbar-icon:hover,
+:root[data-bs-theme='dark'] .navbar .gd-navbar-icon:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.25);
+}
+html.quarto-dark .navbar .navbar-toggler-icon,
+:root[data-bs-theme='dark'] .navbar .navbar-toggler-icon {
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3e%3cpath stroke='%23e0e0e0' stroke-linecap='round' stroke-miterlimit='10' stroke-width='2' d='M4 7h22M4 15h22M4 23h22'/%3e%3c/svg%3e") !important;
+}
+html.quarto-dark .navbar .bi,
+:root[data-bs-theme='dark'] .navbar .bi,
+html.quarto-dark .navbar .aa-SubmitIcon,
+:root[data-bs-theme='dark'] .navbar .aa-SubmitIcon,
+html.quarto-dark .navbar .aa-SearchIcon,
+:root[data-bs-theme='dark'] .navbar .aa-SearchIcon,
+html.quarto-dark .navbar .aa-DetachedSearchButtonIcon,
+:root[data-bs-theme='dark'] .navbar .aa-DetachedSearchButtonIcon,
+html.quarto-dark .navbar .aa-DetachedSearchButtonIcon svg,
+:root[data-bs-theme='dark'] .navbar .aa-DetachedSearchButtonIcon svg {
+    color: #FFFFFF !important;
+    fill: #FFFFFF !important;
+}
+html.quarto-dark .navbar .version-badge,
+:root[data-bs-theme='dark'] .navbar .version-badge {
+    color: #FFFFFF;
+    opacity: 0.75;
+    background-color: rgba(255, 255, 255, 0.08);
+}
+</style>
+
+
+
+
+</body></html>

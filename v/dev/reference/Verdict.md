@@ -34,7 +34,7 @@ Every postcondition holds on every result the portable semantics allows for the
 `PROVED=``"proved"`
 
 
-transformation, and no run raises (`verdict_proved_sound`). On an engine they hold by its evidence line: that the model matches the engine, and that the writer computes the lowered plan, rest on tests (`docs/trusted-base.md`).
+transformation, and no run raises (`verdict_proved_sound`), except on a check a route lists ([Route.kept_checks](types.Route.md#sverify.types.Route.kept_checks)): an engine's own value of a double may overflow where the portable semantics' does not, so a run may stop on it with the verdict standing (ruling 521 T). On an engine they hold by its evidence line: that the model matches the engine, and that the writer computes the lowered plan, rest on tests (`docs/trusted-base.md`).
 
 
 ------------------------------------------------------------------------

@@ -45,7 +45,7 @@ pip install 'sverify[all]'             # every engine in the promise, Delta, Ice
 - [sverify](../reference/io.Stored.md#sverify.io.Stored.sverify) itself brings `sverify-duckdb` without DuckDB, so it writes DuckDB's SQL. It also brings Ibis, PyArrow and SQLGlot, and its wheel holds the checker as a native binary.
 - `sverify[duckdb]` adds DuckDB, which runs plans and is also sverify's table store. `sverify[polars]` and `sverify[spark]` install the engine's package with its runtime.
 - `pip install sverify-spark` without the extra verifies under Spark's profile and writes Spark SQL without PySpark.
-- Sverify finds every installed engine through its plugin ([sverify.profiles.ProfilePlugin](../reference/profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin)). The plugin is registered in the entry-point group `sverify.profiles`. A package of your own adds an engine, with a SQL dialect to read, a runtime or a profile ([Build an engine plugin](build-an-engine-plugin.md)).
+- Sverify finds every installed engine through its plugin ([sverify.engines.EnginePlugin](../reference/engines.EnginePlugin.md#sverify.engines.EnginePlugin)). The plugin is registered in the entry-point group `sverify.engines`. A package of your own adds an engine, with a SQL dialect to read, a runtime or a profile ([Build an engine plugin](build-an-engine-plugin.md)).
 - [Install](../examples/how-to-install.md#extras) lists the other extras by group.
 
 

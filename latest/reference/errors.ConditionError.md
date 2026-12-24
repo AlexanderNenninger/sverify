@@ -7,7 +7,7 @@ Conditions of [requires](ContractedTransform.md#sverify.ContractedTransform.requ
 Usage
 
 ``` python
-errors.ConditionError(errors)
+errors.ConditionError(failures)
 ```
 
 
@@ -17,5 +17,8 @@ column the table or the result does not have, SQL outside what the lift reads, a
 ## Attributes
 
 
-`errors`  
-Each unreadable condition, by its label, with its own refusal (an [UnsupportedError](errors.UnsupportedError.md#sverify.errors.UnsupportedError); its message says why).
+`failures`  
+Each unreadable condition, with its side, table and position ([ConditionFailure](errors.ConditionFailure.md#sverify.errors.ConditionFailure)), in the order they were given.
+
+`errors: dict[str, UnsupportedError]`  
+Each unreadable condition's refusal by its label, derived from [failures](types.Route.md#sverify.types.Route.failures). It keeps one error per label, the last; two conditions with one label, such as a table's and the result's, each have their own entry in [failures](types.Route.md#sverify.types.Route.failures).

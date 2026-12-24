@@ -31,13 +31,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: AlexanderNenninger/sverify/distribution/github-action@v0.11.0
+      - uses: AlexanderNenninger/sverify/distribution/github-action@v0.12.0
         with:
           targets: pipelines/orders.py pipelines/revenue.py
           require-proved: "true"
 ```
 
-The action imports each target without running it, as `sverify check` does. A target that imports other packages needs them installed first, in a step before the action ([the pipelines template](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/templates/pipelines/.github/workflows/check.yml) installs its `requirements.txt` there). The action installs sverify itself.
+The action imports each target, as `sverify check` does, which runs the file's top-level code but no pipeline: [refresh()](../reference/Node.refresh.md#sverify.Node.refresh) raises while a file is checked ([`_discover.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/src/sverify/cli/_discover.py)). A target that imports other packages needs them installed first, in a step before the action ([the pipelines template](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/templates/pipelines/.github/workflows/check.yml) installs its `requirements.txt` there). The action installs sverify itself.
 
 
 # What it does
@@ -55,16 +55,17 @@ The action imports each target without running it, as `sverify check` does. A ta
 `targets` takes one or more of:
 
 - a pipeline file, `pipelines/orders.py`, or one node of it, `pipelines/orders.py:paid`;
-- a `.sql` file, for a query without Python;
 - the directory of a dbt project, the one that holds `dbt_project.yml`.
+
+A `.sql` file is not a target yet: `sverify check` needs `--schema FILE` for one ([`_sql.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/src/sverify/cli/_sql.py)), and the action has no input to pass it. Run `sverify check query.sql --schema schema.json` in a step of its own.
 
 
 # Inputs
 
 | Input | Required | Default | Description |
 |----|----|----|----|
-| `targets` | yes |  | Files to check, one per line or separated by spaces (pipeline .py files, a .sql file or a dbt project's directory). A target may name a node, as pipelines/orders.py:paid. |
-| `version` |  | empty | The sverify version to install from PyPI, 0.10.0 or later (default, the latest). |
+| `targets` | yes |  | Files to check, one per line or separated by spaces (pipeline .py files or a dbt project's directory; a .sql file needs `--schema`, which this action has no input for). A target may name a node, as pipelines/orders.py:paid. |
+| [version](../reference/types.Reading.md#sverify.types.Reading.version) |  | `0.12.0` | The sverify version to install from PyPI, 0.10.0 or later. At a release tag the default is that release, so a workflow pinned to the tag gets one fixed pair of sverify and sverify-dbt; [latest](../reference/io.Source.md#sverify.io.Source.latest) installs the newest release; on a branch the default is [latest](../reference/io.Source.md#sverify.io.Source.latest). |
 | [source](../reference/io.Sink.md#sverify.io.Sink.source) |  | empty | What pip installs in place of sverify (version and extras are then unused): arguments such as ./wheel.whl, or -e ./engines/duckdb -e ./python for a checkout. For testing a build. |
 | `extras` |  | empty | Extras of the package, such as delta,iceberg. |
 | `timeout` |  | `30` | Seconds for proof, planning and checking of each target (sverify's default is 30; 0 turns it off). |
@@ -93,29 +94,29 @@ The exit codes are those of `sverify check`, from 0 for proved to 8 for an error
 
 A SARIF 2.1.0 log in one run, since code scanning takes one run per category. It has one rule per finding code, with the text `sverify explain` gives, and a result per finding on the line of the transform. A transform's first [needs](../reference/Report.needs.md#sverify.Report.needs) result carries a fix: the edits `sverify check --fix` makes to its `requires=` ([the formats](../examples/how-to-command-line.md#in-github-actions)).
 
-In a public repository, code scanning shows the results on the pull request's lines. A private repository needs GitHub Code Security for it, and `actions: read` as well ([the template's check workflow](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/templates/pipelines/.github/workflows/check.yml) says so). Without code scanning, set `upload: "false"` and run `sverify check --format github` in a step of your own: it prints one annotation per finding, which GitHub shows on the line in any repository.
+In a public repository, code scanning shows the results on the pull request's lines. A private repository needs GitHub Code Security for it, and `actions: read` as well ([the template's check workflow](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/templates/pipelines/.github/workflows/check.yml) says so). Without code scanning, set `upload: "false"` and run `sverify check --format github` in a step of your own: it prints one annotation per finding, which GitHub shows on the line in any repository.
 
-For a dbt project, the findings join the SARIF with their paths from the repository's root. With `selectors` on, the action writes the selector `sverify_proved` to the project's `selectors.yml` and lists the proved tests in the job summary, so `dbt build --exclude selector:sverify_proved` skips them. `require-proved` does not apply to a dbt project: sverify-dbt fails a job on a contract that does not match ([sverify-dbt](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/dbt/README.md)). [Checking a dbt project](../dbt/how-to-dbt.md) has the rest.
+For a dbt project, the findings join the SARIF with their paths from the repository's root. With `selectors` on, the action writes the selector `sverify_proved` to the project's `selectors.yml` and lists the proved tests in the job summary, so `dbt build --exclude selector:sverify_proved` skips them. `require-proved` does not apply to a dbt project: sverify-dbt fails a job on a contract that does not match ([sverify-dbt](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/dbt/README.md)). [Checking a dbt project](../dbt/how-to-dbt.md) has the rest.
 
 
 # Versions and pinning
 
 The action lives in the sverify repository, so each release tag holds the action as released with that version: the tag `v<version>` holds the action of sverify `<version>`. The repository has the fixed tags of [its releases](https://github.com/AlexanderNenninger/sverify/tags) and no moving tag such as `v0` or `v0.10`. A workflow that pins a release tag gets the same action each run. A full commit SHA pins it as tightly as GitHub allows. The action pins its own steps, `actions/setup-python` and `github/codeql-action/upload-sarif`, to commit SHAs.
 
-The `version` input is separate. Left empty, the action installs the latest sverify from PyPI, whichever tag the workflow names; set it to the tag's version to freeze both. The action needs sverify 0.10.0 or later and sverify-dbt at the same version for a dbt project. It checks the installed version first, fails once and names the minimum. A project on sverify below 0.10.0 uses the action at that release's own tag.
-installs something else in place of sverify (a wheel or a checkout, for testing a build) and leaves `version` and `extras` unused.
+The [version](../reference/types.Reading.md#sverify.types.Reading.version) input names the sverify and sverify-dbt to install. Its default at a release tag is that release, so a workflow pinned to `v<version>` runs one fixed pair, and the action's scripts read the formats that release wrote. `version: latest` installs the newest release instead, and a version number installs that one. On a branch such as [main](../reference/cli.main.md#sverify.cli.main), which names no release, the default is the latest release. The release script writes the default into `action.yml` on the release branch. A tag cannot change once it is released: `@v0.11.0` and earlier install the latest unless `version:` is set, so set it to freeze their pair. The action needs sverify 0.10.0 or later and sverify-dbt at the same version for a dbt project. It checks the installed version first, fails once and names the minimum. A project on sverify below 0.10.0 uses the action at that release's own tag.
+installs something else in place of sverify (a wheel or a checkout, for testing a build) and leaves [version](../reference/types.Reading.md#sverify.types.Reading.version) and `extras` unused.
 
 
 # Permissions and forks
 
 The job needs `contents: read` to check out the repository and `security-events: write` to upload. A pull request from a fork has a read-only token and cannot upload: set `upload: "false"` for it. Run the action under `pull_request`, never `pull_request_target`: it imports the target files, which on a fork are untrusted code.
 
-A dbt project's `dbt compile` connects to the warehouse with the project's profile, so a warehouse adapter needs its credentials in the job's environment.
+The action compiles into a directory of its own and copies the project's `target/catalog.json` there, so run `dbt docs generate` before the action if seeds or sources take their column types from it. A dbt project's `dbt compile` connects to the warehouse with the project's profile, so a warehouse adapter needs its credentials in the job's environment.
 
 
 # Where next
 
 - [Checking without running, and the command line](../examples/how-to-command-line.md) has the `check` command the action runs.
-- [The pipelines template](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/templates/pipelines/README.md) runs the action on every pull request with `require-proved`.
-- [`dbt/examples/jaffle_shop_ci`](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/dbt/examples/jaffle_shop_ci/README.md) runs it on a dbt project.
+- [The pipelines template](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/templates/pipelines/README.md) runs the action on every pull request with `require-proved`.
+- [`dbt/examples/jaffle_shop_ci`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/dbt/examples/jaffle_shop_ci/README.md) runs it on a dbt project.
 - [The container image](image.md) runs the same checks where Actions is not the runner.

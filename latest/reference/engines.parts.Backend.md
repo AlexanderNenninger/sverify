@@ -31,8 +31,10 @@ schema is the Arrow schema of a weighted table, with [WEIGHT](profiles.WEIGHT.md
 | [run()](#run) | The merge plan over the frames `a` and `b`, with the names of |
 | [sized()](#sized) | What the engine sets for the run that adds `parts` up, such as the |
 | [split()](#split) | How many distinct values of [column](types.Issue.md#sverify.types.Issue.column) are at most `cutoff` in |
+| [union()](#union) | The rows of the frames `a` and `b` (the same columns) as they lie. |
 | [with_weight()](#with_weight) | [frame](engines.parts.Backend.md#sverify.engines.parts.Backend.frame) with a [WEIGHT](profiles.WEIGHT.md#sverify.profiles.WEIGHT) column of `weight` appended. |
 | [write()](#write) | [frame](engines.parts.Backend.md#sverify.engines.parts.Backend.frame) (the columns of [schema](Node.schema.md#sverify.Node.schema), by position, in its types) |
+| [write_files()](#write_files) | [frame](engines.parts.Backend.md#sverify.engines.parts.Backend.frame) (the columns of [schema](Node.schema.md#sverify.Node.schema), by position) written as Parquet |
 
 ------------------------------------------------------------------------
 
@@ -272,6 +274,22 @@ split(frame, column, cutoff)
 ------------------------------------------------------------------------
 
 
+#### union()
+
+
+The rows of the frames `a` and `b` (the same columns) as they lie.
+
+
+Usage
+
+``` python
+union(a, b)
+```
+
+
+------------------------------------------------------------------------
+
+
 #### with_weight()
 
 
@@ -302,3 +320,22 @@ write(frame, schema, path, *, merged=False)
 
 
 written to the directory `path`. `merged`: the frame is the merge plan's result, whose weight sum may have left 64 bits (raise it).
+
+
+------------------------------------------------------------------------
+
+
+#### write_files()
+
+
+[frame](engines.parts.Backend.md#sverify.engines.parts.Backend.frame) (the columns of [schema](Node.schema.md#sverify.Node.schema), by position) written as Parquet
+
+
+Usage
+
+``` python
+write_files(frame, schema, directory)
+```
+
+
+files in `directory`, which the backend creates, never clearing one that exists: a sink's files ([Runtime.write_files](profiles.Runtime.md#sverify.profiles.Runtime.write_files)). Returns the files. Default: None, where the engine writes none.

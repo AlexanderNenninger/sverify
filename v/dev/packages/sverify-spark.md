@@ -18,7 +18,7 @@ main section.level2 {
 
 # `sverify_spark`
 
-sverify's Spark engine (#1189): the Spark SQL dialect (`sverify_spark.dialect`: `SPARK`, `SPARK_CONF`), with shims where Spark differs from the portable semantics, proved against Spark's facts (`Rel.spark_sound`), and the runner on a Spark session (`sverify_spark.engine`), registered as the [ProfilePlugin](../reference/profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin) `PLUGIN` under the entry-point group `sverify.profiles`.
+sverify's Spark engine (#1189): the Spark SQL dialect (`sverify_spark.dialect`: `SPARK`, `SPARK_CONF`), with shims where Spark differs from the portable semantics, proved against Spark's facts (`Rel.spark_sound`), and the runner on a Spark session (`sverify_spark.engine`), registered as the [EnginePlugin](../reference/engines.EnginePlugin.md#sverify.engines.EnginePlugin) `PLUGIN` under the entry-point group `sverify.engines`.
 
 Spark's settings: a run reads the session's `spark.conf`: sverify's local session (`sverify_spark.engine.session`, which starts with `SPARK_CONF`) or the session passed as the engine. The facts were probed under ANSI mode, with `TIMESTAMP` as `TIMESTAMP_NTZ` and the session time zone UTC (spark-exec-settings); the writer's SQL relies on those and on `caseSensitive` and `escapedStringLiterals`, so a session that changes them refuses every run. The legacy statistics, decimal-precision and `percentile_disc` settings refuse only plans whose options they change.
 
@@ -29,7 +29,7 @@ Spark's settings: a run reads the session's `spark.conf`: sverify's local sessio
 PLUGIN
 ```
 
-Spark's plugin, registered under the entry-point group `sverify.profiles`.
+Spark's plugin, registered under the entry-point group `sverify.engines`.
 
 
 ## `SETTINGS`

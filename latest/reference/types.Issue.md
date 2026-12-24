@@ -32,13 +32,13 @@ types.Issue(
 
 
 `kind: str`  
-"division by zero", "overflow" (an integer result that does not fit its declared width, `MIN / -1`, …), "cast out of range", "negative exponent", "domain error", "SUM overflow" (a `SUM` leaving its type: 64 bits for integers, the result's precision for decimals), "overflow to infinity" (an operation on finite doubles, or their `SUM` or `AVG`, giving `±∞`), or "source_threshold" (a decision on DuckDB's `AVG` of integers, which DuckDB may take the other way, \#1735).
+"division by zero", "overflow" (an integer result that does not fit its declared width, `MIN / -1`, …), "cast out of range", "negative exponent", "domain error", "SUM overflow" (a `SUM` leaving its type: 64 bits for integers, the result's precision for decimals), "overflow to infinity" (an operation on finite doubles, or their `SUM` or `AVG`, giving `±∞`), "non-ASCII text" or "invalid regular expression" (an operation on text the reference does not evaluate), "source_threshold" (a decision on DuckDB's `AVG` of integers, which DuckDB may take the other way, \#1735), or "a NULL result" (a postcondition that may be NULL, which a [needs](Report.needs.md#sverify.Report.needs) condition rules out; not an error).
 
 `expr: str`  
 The operation, in Lean's notation (`$i` is the operation's i-th input column).
 
 `error: bool`  
-True if a proof must rule it out. Every issue is one; a "SUM overflow" or an "overflow to infinity" is also checked on the data before the job runs, by a plan whose result is the verdict (`Report._check_assumed`), and the transformation's SQL raises too where an engine evaluates it.
+True if a proof must rule it out. Every issue in `Report.issues` is one; "a NULL result" is not. A "SUM overflow" or an "overflow to infinity" is also checked on the data before the job runs, by a plan whose result is the verdict (`Report._check_assumed`), and the transformation's SQL raises too where an engine evaluates it.
 
 `hint: str | None = None`  
 For an overflow: the bound that would rule it out, as code to add to a contract, or why no bound on a column does (`infer_bounds`). None if there is nothing to suggest.

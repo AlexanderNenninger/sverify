@@ -33,7 +33,8 @@ types.Route(
     unprobed_version=None,
     issues=(),
     theorem_facts=(),
-    settings=()
+    settings=(),
+    kept_checks=()
 )
 ```
 
@@ -66,7 +67,7 @@ For a failed transfer check: the options where the engine's choices are not with
 The plan's class on the engine ("Classes of an engine's functions" in `docs/core-semantics.md`): `"exact"`, `"observed"` (equal to a result the portable semantics allows up to `observation`), `"shim"`, or `"refused"` for a refusal; the worst over the options the proof depends on; `"exact"` where the tables give no class for those options (the translation's tests stand for them). None only for a run with `unverified=True`, which no proof reaches.
 
 `evidence: Evidence | None = None`  
-`"proved"` where every option's class is proved in Lean, `"tested"` where one rests on anything else: a test, a probe, a row without evidence. None where no class applies (a refusal, an unverified run), and for a `"native"` or `"transfer"` route, which records none. It speaks of the options alone: the writer that prints the lowered plan (its joins, windows, row numbering and reused inputs) is tested on every route (`docs/trusted-base.md`, "What a proved engine run covers").
+`"proved"` where every option's class is proved in Lean, `"tested"` where one rests on anything else: a test, a probe, a row without evidence. None where no class applies (a refusal, an unverified run), and for a `"native"` or `"transfer"` route, which records none; but a native route is `"tested"` where a function with a domain, such as `sqrt`, reads a double the engine rounds, and no theorem says that its argument stays inside. It speaks of the options alone: the writer that prints the lowered plan (its joins, windows, row numbering and reused inputs) is tested on every route (`docs/trusted-base.md`, "What a proved engine run covers").
 
 `shims: tuple[str, …] = ()`  
 The shims the translation writes for this plan, by option.
@@ -118,6 +119,9 @@ The facts the theorems rest on, where they prove the engine's model (`Rel.polars
 
 `settings: tuple[tuple[str, Any], …] = ()`  
 The engine settings the route was checked under, by name, as read from the session the run uses (`check_settings`): the settings its profile's facts assume. Empty where the engine has none to read, and on Spark before sverify's own session starts, which is read back when it does (`sverify_spark.engine.check_pinned`).
+
+`kept_checks: tuple[str, …] = ()`  
+The run-time checks the run keeps although the reference proves the operation finite, each by its kind and operation ("overflow to infinity (multiply)"): the engine's own values may overflow where the reference's do not, so the run may stop on one with the verdict standing (#5230, ruling 521 T1).
 
 
 ## Attributes

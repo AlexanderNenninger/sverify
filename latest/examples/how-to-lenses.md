@@ -15,13 +15,13 @@ main section.level2 {
 }
 </style>
 
-Sverify's lenses let you choose what counts as equal when it compares results.
+A lens names the differences between two results that don't matter, so sverify still counts the results as equal. Sverify compares results up to the lenses you name.
 
-Two receipts for the same purchase can list the items in another order, or show a total a cent apart after rounding, and you may still count them as the same purchase. A different item never is. A lens is that choice of which differences pass: [rows](../reference/io.Fact.md#sverify.io.Fact.rows) decides whether the order of the items counts, and [floats](../reference/types.Lenses.md#sverify.types.Lenses.floats) how much rounding passes.
+Two receipts for the same purchase can list the items in another order, or show a total a cent apart after rounding, and you may still count them as the same purchase. A different item never is. A lens makes that choice for one component of a result: [rows](../reference/io.Fact.md#sverify.io.Fact.rows) decides whether the order of the rows counts, and [floats](../reference/types.Lenses.md#sverify.types.Lenses.floats) how much rounding passes.
 
-Each lens relaxes one part of a result, such as the order of the rows or the last bits of a double. An engine's result is correct when it equals, up to the lenses, a result the reference allows ([Routes, classes and profiles](how-to-engines-and-sql.md#routes-classes-and-profiles)), so the lenses you pick decide which engine results sverify accepts.
+An engine's result is correct when it equals, up to the lenses, a result the portable semantics allows ([Routes, classes and profiles](how-to-engines-and-sql.md#routes-classes-and-profiles)), so the lenses decide which engine results sverify accepts.
 
-The examples on this page run in order (`python/tests/test_readme.py`), from this setup:
+The examples run in order from this setup, and `python/tests/test_readme.py` checks their output:
 
 ``` python
 import datetime
@@ -38,7 +38,7 @@ t = con.table("orders")
 
 # What each lens relaxes
 
-`sv.equivalent(...)` names the lenses, and its [equal](../reference/types.Lenses.md#sverify.types.Lenses.equal) compares two tables up to them. Each component you leave out is exact, except [rows](../reference/io.Fact.md#sverify.io.Fact.rows), which is a multiset unless you say otherwise.
+`sv.equivalent(...)` names the lenses, and its [equal](../reference/types.Lenses.md#sverify.types.Lenses.equal) compares two tables up to them. Inside `sv.equivalent`, a component you leave out is exact, except [rows](../reference/io.Fact.md#sverify.io.Fact.rows), which defaults to a multiset. With no `sv.equivalent` in `ensures`, sverify uses the default lenses ([Picking lenses in `verify`](#picking-lenses-in-verify)).
 
 
 ## Row order
@@ -54,7 +54,7 @@ print(sv.equivalent(rows="multiset").equal(a, b))
 # True
 ```
 
-Between the two, `rows="ties permuted"` keeps the order, except among rows that tie in the plan's sort, which an engine may return in any order from one run to the next.
+`rows="ties permuted"` sits between the two. It keeps the order except among rows that tie in the plan's sort, which an engine may return in any order from one run to the next. [equal](../reference/types.Lenses.md#sverify.types.Lenses.equal) compares two tables as given, and today it tolerates no other order of tied rows under this level: it compares them as a sequence.
 
 
 ## Zeros and NaN
@@ -99,14 +99,14 @@ print(sv.equivalent(timestamps="ms").equal(s, u))
 ```
 
 
-## The other components
+## Other components
 
-The rest relax the order of a list's elements, case and Unicode forms in strings, a decimal's scale and an error's message. [Routes, classes and profiles](how-to-engines-and-sql.md#routes-classes-and-profiles) lists them with their levels.
+The other components relax the order of a list's elements, case and Unicode forms in strings, a decimal's scale and an error's message. [Routes, classes and profiles](how-to-engines-and-sql.md#routes-classes-and-profiles) lists their levels, and [the default lenses](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/core-semantics.md#the-default-observation) give each component's default and the reason for it.
 
 
 # Picking lenses in [verify](../reference/verify.md#sverify.verify)
 
-Put `sv.equivalent(...)` in `ensures`. Without it, sverify uses the default lenses: rows and list elements as multisets, one zero and one NaN, doubles within the plan's bound, and every other value exact ([the default lenses](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/core-semantics.md#the-default-observation)). `report.lenses` prints the lenses a report was proved under:
+Put `sv.equivalent(...)` in `ensures`. Without it, sverify uses the default lenses: rows and list elements as multisets, one zero and one NaN, doubles within the plan's bound, and every other value exact ([the default lenses](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/core-semantics.md#the-default-observation)). `report.lenses` holds the lenses the checker proved the report under:
 
 ``` python
 declared = sv.verify(
@@ -119,7 +119,7 @@ print(declared.lenses.equal(a, b))
 # True
 ```
 
-To keep the order of the rows, name `rows="sequence"`. The checker proves the order only for a result sorted on columns that contain a key of the sort's input ([the `rows` default](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/core-semantics.md#the-default-observation)), so the plan sorts on `id` and the preconditions make `id` unique:
+The checker proves the order of the rows only for a result sorted on columns that contain a key of the sort's input ([the `rows` default](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/core-semantics.md#the-default-observation)). For such a result, name `rows="sequence"` to keep the order. Here the plan sorts on `id`, and the preconditions make `id` unique:
 
 ``` python
 in_order = sv.verify(
@@ -136,11 +136,22 @@ print(in_order.lenses.equal(a, b))
 ```
 
 
+# Choosing a lens
+
+Pick the coarsest lens the result's consumer allows. Where an engine differs from the portable semantics only in what the lens ignores, the engine runs the plan. Under a finer lens the same engine needs a shim or is refused ([Routes, classes and profiles](how-to-engines-and-sql.md#routes-classes-and-profiles)).
+
+Two results equal under a lens are equal under every coarser lens. In the diagram each column orders one component, finest at the bottom, and a lens is finer than another when it sits at or below it in every column:
+
+<img src="https://raw.githubusercontent.com/AlexanderNenninger/sverify/main/python/assets/lens-order.svg" width="640" alt="The lenses ordered by refinement, one column per component, finest at the bottom" />
+
+`Relation.Equiv_mono` proves each edge ([ObsEquiv.lean](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/core/Sverify/Core/ObsEquiv.lean)). The strings chain rests on the hypothesis `ObsCtx.WF.str_mono`, which [`test_observation.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/test_observation.py) checks and no lemma proves. The diagram draws no edge from a tolerance to a wider one and leaves out the levels of [errors](../reference/Report.errors.md#sverify.Report.errors), since no lemma proves those. Every column is a chain except floats, where a bound is below only itself ([`FloatObs.le`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/core/Sverify/Core/Observations.lean)), so [plan](../reference/io.Stored.md#sverify.io.Stored.plan) and a tolerance have no common coarser level.
+
+
 # Common errors
 
-- A component you leave out of `sv.equivalent` is exact, doubles included ([the default lenses](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/core-semantics.md#the-default-observation)), and an engine that sums in its own order then doesn't match. Name `floats="plan"` too.
+- A component you leave out of `sv.equivalent` is exact, doubles included ([the default lenses](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/core-semantics.md#the-default-observation)). An engine that sums in its own order then doesn't match. Name `floats="plan"` too.
 
-- With `rows="sequence"`, a sort on columns that hold no key leaves its ties open, and a run that needs the order refuses the plan. Sort on a key, or use `rows="ties permuted"`, which a sort on a non-key meets ([test](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/tests/test_profiles_e2e.py)).
+- With `rows="sequence"`, a sort on columns that hold no key leaves its ties open, and sverify refuses a run that needs the order. Sort on a key, or use `rows="ties permuted"`, which holds for a sort on any columns ([the end-to-end profile tests](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/test_profiles_e2e.py)).
 
 - A level the component doesn't have raises `ValueError` and names the levels it has:
 
@@ -151,17 +162,6 @@ print(in_order.lenses.equal(a, b))
       print(e)
   # equivalent's rows must be one of 'sequence', 'ties permuted', 'multiset', not 'sorted'
   ```
-
-
-# Choosing a lens
-
-A finer lens implies every coarser one: two results equal under a lens are equal under every lens above it in the diagram. Each column orders one component, finest at the bottom, and a lens is finer than another when it sits at or below it in every column:
-
-<img src="https://raw.githubusercontent.com/AlexanderNenninger/sverify/main/python/assets/lens-order.svg" width="640" alt="The lenses ordered by refinement, one column per component, finest at the bottom" />
-
-Pick the coarsest lens the result's consumer allows. A coarser lens accepts more engine results: where an engine differs from the reference only in what the lens ignores, it runs the plan. Under a finer lens the same engine needs a shim or is refused ([getting past a refusal](how-to-engines-and-sql.md#routes-classes-and-profiles)).
-
-`Relation.Equiv_mono` proves each edge ([ObsEquiv.lean](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/core/Sverify/Core/ObsEquiv.lean)), the strings chain under the hypothesis `ObsCtx.WF.str_mono`, which [a test](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/tests/test_observation.py) checks and no lemma proves. The diagram leaves out a tolerance against a wider one and the levels of [errors](../reference/Report.errors.md#sverify.Report.errors), since no lemma proves those. Every column is a chain except floats, where a bound is below only itself ([`FloatObs.le`](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/core/Sverify/Core/Observations.lean)), so [plan](../reference/io.Stored.md#sverify.io.Stored.plan) and a tolerance have no common coarser level.
 
 
 # Next steps

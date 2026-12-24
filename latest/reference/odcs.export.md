@@ -19,7 +19,7 @@ odcs.export(
 ```
 
 
-One schema object, named after the node, with a property per column: its logical and physical (DuckDB) type, `required` where the node proves the column NOT NULL, and `primaryKey` or [unique](unique.md#sverify.unique) for its keys. Value sets become `invalidValues` rules, row caps `rowCount` rules, keys over several columns `duplicateValues` rules, and other row conditions [sql](types.Needed.md#sverify.types.Needed.sql) rules (`SELECT COUNT(*) FROM {object} WHERE NOT COALESCE(<condition>, FALSE)`, which must be 0). Every flag and rule carries the custom property [sverify](io.Stored.md#sverify.io.Stored.sverify) with its [status](Node.status.md#sverify.Node.status): [proved](types.Meaning.md#sverify.types.Meaning.proved), [checked](types.Postcondition.md#sverify.types.Postcondition.checked) (on the data, `on_unproved="check"`) or `declared`. The document's own [sverify](io.Stored.md#sverify.io.Stored.sverify) property names the node, the plan's sha256 (as the sink's contract record has it) and whether the whole contract is proved.
+One schema object, named after the node, with a property per column: its logical and physical (DuckDB) type, `required` where the node proves the column NOT NULL, and `primaryKey` or [unique](unique.md#sverify.unique) for its keys. Value sets become `invalidValues` rules, row caps `rowCount` rules, keys over several columns `duplicateValues` rules, and other row conditions [sql](types.Needed.md#sverify.types.Needed.sql) rules (`SELECT COUNT(*) FROM {object} WHERE NOT COALESCE(<condition>, FALSE)`, which must be 0). Every flag and rule carries the custom property [sverify](io.Stored.md#sverify.io.Stored.sverify) with its [status](Node.status.md#sverify.Node.status): [proved](types.Postcondition.md#sverify.types.Postcondition.proved), [checked](types.Postcondition.md#sverify.types.Postcondition.checked) (on the data, `on_unproved="check"`) or `declared`. The document's own [sverify](io.Stored.md#sverify.io.Stored.sverify) property names the node, the plan's sha256 (as the sink's contract record has it) and whether the whole contract is proved.
 
 
 ## Parameters
@@ -32,7 +32,7 @@ A node with a contract (a transform's result, stored or not).
 The contract's `id`. Default: a UUID derived from the node's name, the same on every export.
 
 `version: str = ``"1.0.0"`  
-The contract's `version`. Default "1.0.0".
+The contract's [version](types.Reading.md#sverify.types.Reading.version). Default "1.0.0".
 
 `status: str = ``"active"`  
 The contract's [status](Node.status.md#sverify.Node.status). Default "active".

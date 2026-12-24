@@ -8,14 +8,21 @@ Usage
 
 ``` python
 io.SinkWrite(
-    *, mode, version, contract, inserts=0, deletes=0, constraints=dict()
+    *,
+    mode,
+    version,
+    contract,
+    inserts=0,
+    deletes=0,
+    constraints=dict(),
+    cause=None
 )
 ```
 
 
 Built by keyword: a sink of your own may return one from [write](Node.write.md#sverify.Node.write).
 
-[mode](sql.Dialect.md#sverify.sql.Dialect.mode) is how: `created` the table, `overwrite` it, [merge](profiles.Runtime.md#sverify.profiles.Runtime.merge) the change (Delta), `append` the new rows or write the change `row_level` (Iceberg), `update` it with the change (a sink of your own), or `skipped` a state the table already holds. `version` is the table's version afterwards; `constraints` are the CHECK constraints the table has for the node's guarantees (Delta). `print` it for a one-line summary. A refresh's report lists the writes it made.
+[mode](sql.Dialect.md#sverify.sql.Dialect.mode) is how: `created` the table, `overwrite` it, [merge](profiles.Runtime.md#sverify.profiles.Runtime.merge) the change (Delta), `append` the new rows or write the change `row_level` (Iceberg), `update` it with the change (a sink of your own), or `skipped` a state the table already holds. [version](types.Reading.md#sverify.types.Reading.version) is the table's version afterwards; `constraints` are the CHECK constraints the table has for the node's guarantees (Delta). `print` it for a one-line summary. A refresh's report lists the writes it made.
 
 
 ## Attributes
@@ -38,3 +45,6 @@ Rows deleted.
 
 `constraints: dict[str, str]`  
 The table's CHECK constraints from the node's guarantees, by name (Delta; empty for Iceberg).
+
+`cause: str | None`  
+Why the table's rows were replaced rather than changed or skipped: another plan's or other conditions' rows, rows of another table or of a version the source no longer holds, rows another writer changed, or a view that reads the context. None for a write that replaced nothing for such a reason.

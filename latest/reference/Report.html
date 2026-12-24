@@ -82,7 +82,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-aec29a0959bc413fe359110d515c4398.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -120,7 +120,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 
 
 <link rel="stylesheet" href="../brand.css">
@@ -219,7 +219,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     </a>
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
-    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+    <a class="dropdown-item" href="../semantics/portable-semantics.html">
  <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
@@ -255,7 +255,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="2" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="2"></div>
     </span>
   </li>  
 </ul>
@@ -668,6 +668,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../reference/types.DialectDifference.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">types.DialectDifference</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/types.Reading.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">types.Reading</span></a>
   </div>
 </li>
       </ul>
@@ -1228,6 +1234,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.widen_tables.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.widen_tables</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/engines.plan.engine_plan.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">engines.plan.engine_plan</span></a>
   </div>
@@ -1520,8 +1532,26 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.Lifted.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.Lifted</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/profiles.plugins.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">profiles.plugins</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.installed.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.installed</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.dialect_tables.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.dialect_tables</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1532,8 +1562,20 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.PLUGIN_API_OLDEST.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.PLUGIN_API_OLDEST</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/profiles.Finite.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">profiles.Finite</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.probed_footer_type.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.probed_footer_type</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1574,8 +1616,20 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/engines.parts.part_glob.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.part_glob</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/profiles.WEIGHT.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">profiles.WEIGHT</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.fresh.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.fresh</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1656,6 +1710,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../reference/errors.ConditionError.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">errors.ConditionError</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.ConditionFailure.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.ConditionFailure</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.ConditionTypeError.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.ConditionTypeError</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1853,7 +1919,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/src/sverify/report.py#L635-L2961" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/src/sverify/report.py#L729-L3402" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.CLASS">
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="sig-name">Report</span>(</span>
@@ -1879,57 +1945,60 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a>    <span class="va">_run_unchecked</span><span class="op">=</span><span class="cn-none">None</span>,</span>
 <span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a>    <span class="va">_exact_lowering</span><span class="op">=</span><span class="cn-none">None</span>,</span>
 <span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a>    <span class="va">_run_exact_lowering</span><span class="op">=</span><span class="cn-none">None</span>,</span>
-<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a>    <span class="va">_assumed_check</span><span class="op">=</span><span class="cn-none">None</span>,</span>
-<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a>    <span class="va">_run_gates</span><span class="op">=</span><span class="bu">dict</span>(),</span>
-<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a>    <span class="va">_proposals</span><span class="op">=</span><span class="bu">list</span>(),</span>
-<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a>    <span class="va">_inferred</span><span class="op">=</span><span class="bu">dict</span>(),</span>
-<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a>    <span class="va">_implied</span><span class="op">=</span><span class="bu">dict</span>(),</span>
-<span id="cb1-29"><a href="#cb1-29" aria-hidden="true" tabindex="-1"></a>    <span class="va">assumed</span><span class="op">=</span><span class="bu">list</span>(),</span>
-<span id="cb1-30"><a href="#cb1-30" aria-hidden="true" tabindex="-1"></a>    <span class="va">_table_params</span><span class="op">=</span><span class="bu">dict</span>(),</span>
-<span id="cb1-31"><a href="#cb1-31" aria-hidden="true" tabindex="-1"></a>    <span class="va">_params</span><span class="op">=</span><span class="bu">list</span>(),</span>
-<span id="cb1-32"><a href="#cb1-32" aria-hidden="true" tabindex="-1"></a>    <span class="va">_context</span><span class="op">=</span><span class="cn-none">None</span>,</span>
-<span id="cb1-33"><a href="#cb1-33" aria-hidden="true" tabindex="-1"></a>    <span class="va">_context_bound</span><span class="op">=</span><span class="bu">dict</span>(),</span>
-<span id="cb1-34"><a href="#cb1-34" aria-hidden="true" tabindex="-1"></a>    <span class="va">_unbound</span><span class="op">=</span><span class="bu">dict</span>(),</span>
-<span id="cb1-35"><a href="#cb1-35" aria-hidden="true" tabindex="-1"></a>    <span class="va">_hints</span><span class="op">=</span><span class="bu">list</span>(),</span>
-<span id="cb1-36"><a href="#cb1-36" aria-hidden="true" tabindex="-1"></a>    <span class="va">_bounds</span><span class="op">=</span><span class="bu">dict</span>(),</span>
-<span id="cb1-37"><a href="#cb1-37" aria-hidden="true" tabindex="-1"></a>    <span class="va">rows</span><span class="op">=</span><span class="cn-none">None</span>,</span>
-<span id="cb1-38"><a href="#cb1-38" aria-hidden="true" tabindex="-1"></a>    <span class="va">_relations</span><span class="op">=</span><span class="bu">list</span>(),</span>
-<span id="cb1-39"><a href="#cb1-39" aria-hidden="true" tabindex="-1"></a>    <span class="va">meaning</span><span class="op">=</span><span class="cn-none">None</span>,</span>
-<span id="cb1-40"><a href="#cb1-40" aria-hidden="true" tabindex="-1"></a>    <span class="va">_profile</span><span class="op">=</span><span class="st">"reference"</span>,</span>
-<span id="cb1-41"><a href="#cb1-41" aria-hidden="true" tabindex="-1"></a>    <span class="va">semantics</span><span class="op">=</span><span class="st">"portable"</span>,</span>
-<span id="cb1-42"><a href="#cb1-42" aria-hidden="true" tabindex="-1"></a>    <span class="va">engine_version</span><span class="op">=</span><span class="cn-none">None</span>,</span>
-<span id="cb1-43"><a href="#cb1-43" aria-hidden="true" tabindex="-1"></a>    <span class="va">internal_plan</span><span class="op">=</span><span class="cn-none">None</span>,</span>
-<span id="cb1-44"><a href="#cb1-44" aria-hidden="true" tabindex="-1"></a>    <span class="va">lenses</span><span class="op">=</span>(<span class="kw">lambda</span>: <span class="va">_observation</span><span class="op">.</span><span class="va">PLAN_BOUND</span>)(),</span>
-<span id="cb1-45"><a href="#cb1-45" aria-hidden="true" tabindex="-1"></a>    <span class="va">_stated</span><span class="op">=</span><span class="cn-bool">False</span>,</span>
-<span id="cb1-46"><a href="#cb1-46" aria-hidden="true" tabindex="-1"></a>    <span class="va">_floats_on</span><span class="op">=</span><span class="bu">dict</span>(),</span>
-<span id="cb1-47"><a href="#cb1-47" aria-hidden="true" tabindex="-1"></a>    <span class="va">_depends</span><span class="op">=</span><span class="cn-none">None</span>,</span>
-<span id="cb1-48"><a href="#cb1-48" aria-hidden="true" tabindex="-1"></a>    <span class="va">routes</span><span class="op">=</span><span class="bu">dict</span>(),</span>
-<span id="cb1-49"><a href="#cb1-49" aria-hidden="true" tabindex="-1"></a>    <span class="va">_contract</span><span class="op">=</span><span class="cn-none">None</span>,</span>
-<span id="cb1-50"><a href="#cb1-50" aria-hidden="true" tabindex="-1"></a>    <span class="va">_transfer</span><span class="op">=</span><span class="cn-none">None</span>,</span>
-<span id="cb1-51"><a href="#cb1-51" aria-hidden="true" tabindex="-1"></a>    <span class="va">output</span><span class="op">=</span><span class="bu">dict</span>(),</span>
-<span id="cb1-52"><a href="#cb1-52" aria-hidden="true" tabindex="-1"></a>    <span class="va">_epsilon</span><span class="op">=</span><span class="cn-none">None</span>,</span>
-<span id="cb1-53"><a href="#cb1-53" aria-hidden="true" tabindex="-1"></a>    <span class="va">_asof_checks</span><span class="op">=</span><span class="bu">list</span>(),</span>
-<span id="cb1-54"><a href="#cb1-54" aria-hidden="true" tabindex="-1"></a>    <span class="va">_margin_checks</span><span class="op">=</span><span class="bu">list</span>(),</span>
-<span id="cb1-55"><a href="#cb1-55" aria-hidden="true" tabindex="-1"></a>    <span class="va">black_boxes</span><span class="op">=</span><span class="bu">dict</span>(),</span>
-<span id="cb1-56"><a href="#cb1-56" aria-hidden="true" tabindex="-1"></a>    <span class="va">_margin_flags</span><span class="op">=</span><span class="bu">dict</span>(),</span>
-<span id="cb1-57"><a href="#cb1-57" aria-hidden="true" tabindex="-1"></a>    <span class="va">_rows_exact</span><span class="op">=</span><span class="cn-none">None</span>,</span>
-<span id="cb1-58"><a href="#cb1-58" aria-hidden="true" tabindex="-1"></a>    <span class="va">_engines</span><span class="op">=</span><span class="cn-none">None</span>,</span>
-<span id="cb1-59"><a href="#cb1-59" aria-hidden="true" tabindex="-1"></a>    <span class="va">_checker</span><span class="op">=</span><span class="bu">dict</span>(),</span>
-<span id="cb1-60"><a href="#cb1-60" aria-hidden="true" tabindex="-1"></a>    <span class="va">_sorted</span><span class="op">=</span><span class="cn-none">None</span>,</span>
-<span id="cb1-61"><a href="#cb1-61" aria-hidden="true" tabindex="-1"></a>    <span class="va">_sequence_determined</span><span class="op">=</span><span class="cn-bool">False</span>,</span>
-<span id="cb1-62"><a href="#cb1-62" aria-hidden="true" tabindex="-1"></a>    <span class="va">_conditions</span><span class="op">=</span><span class="bu">dict</span>(),</span>
-<span id="cb1-63"><a href="#cb1-63" aria-hidden="true" tabindex="-1"></a>    <span class="va">_dialect</span><span class="op">=</span><span class="st">"ibis"</span>,</span>
-<span id="cb1-64"><a href="#cb1-64" aria-hidden="true" tabindex="-1"></a>    <span class="va">ties</span><span class="op">=</span><span class="bu">dict</span>(),</span>
-<span id="cb1-65"><a href="#cb1-65" aria-hidden="true" tabindex="-1"></a>    <span class="va">_sql_front_ends</span><span class="op">=</span>(),</span>
-<span id="cb1-66"><a href="#cb1-66" aria-hidden="true" tabindex="-1"></a>    <span class="va">dialect_differences</span><span class="op">=</span>(),</span>
-<span id="cb1-67"><a href="#cb1-67" aria-hidden="true" tabindex="-1"></a>    <span class="va">_no_facts</span><span class="op">=</span><span class="cn-none">None</span>,</span>
-<span id="cb1-68"><a href="#cb1-68" aria-hidden="true" tabindex="-1"></a>    <span class="va">_stated_facts</span><span class="op">=</span><span class="cn-none">None</span>,</span>
-<span id="cb1-69"><a href="#cb1-69" aria-hidden="true" tabindex="-1"></a>    <span class="va">_on_inferred</span><span class="op">=</span><span class="st">"error"</span>,</span>
-<span id="cb1-70"><a href="#cb1-70" aria-hidden="true" tabindex="-1"></a>    <span class="va">_inferred_from</span><span class="op">=</span><span class="bu">dict</span>(),</span>
-<span id="cb1-71"><a href="#cb1-71" aria-hidden="true" tabindex="-1"></a>    <span class="va">_postconditions</span><span class="op">=</span><span class="bu">list</span>(),</span>
-<span id="cb1-72"><a href="#cb1-72" aria-hidden="true" tabindex="-1"></a>    <span class="va">inputs</span><span class="op">=</span><span class="bu">dict</span>(),</span>
-<span id="cb1-73"><a href="#cb1-73" aria-hidden="true" tabindex="-1"></a>    <span class="va">preconditions</span><span class="op">=</span><span class="bu">list</span>()</span>
-<span id="cb1-74"><a href="#cb1-74" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div>
+<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a>    <span class="va">_run_engines</span><span class="op">=</span><span class="cn-none">None</span>,</span>
+<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a>    <span class="va">_input_checks</span><span class="op">=</span><span class="cn-none">None</span>,</span>
+<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a>    <span class="va">_assumed_check</span><span class="op">=</span><span class="cn-none">None</span>,</span>
+<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a>    <span class="va">_standalone</span><span class="op">=</span><span class="cn-bool">False</span>,</span>
+<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a>    <span class="va">_run_gates</span><span class="op">=</span><span class="bu">dict</span>(),</span>
+<span id="cb1-29"><a href="#cb1-29" aria-hidden="true" tabindex="-1"></a>    <span class="va">_proposals</span><span class="op">=</span><span class="bu">list</span>(),</span>
+<span id="cb1-30"><a href="#cb1-30" aria-hidden="true" tabindex="-1"></a>    <span class="va">_inferred</span><span class="op">=</span><span class="bu">dict</span>(),</span>
+<span id="cb1-31"><a href="#cb1-31" aria-hidden="true" tabindex="-1"></a>    <span class="va">_implied</span><span class="op">=</span><span class="bu">dict</span>(),</span>
+<span id="cb1-32"><a href="#cb1-32" aria-hidden="true" tabindex="-1"></a>    <span class="va">assumed</span><span class="op">=</span><span class="bu">list</span>(),</span>
+<span id="cb1-33"><a href="#cb1-33" aria-hidden="true" tabindex="-1"></a>    <span class="va">_table_params</span><span class="op">=</span><span class="bu">dict</span>(),</span>
+<span id="cb1-34"><a href="#cb1-34" aria-hidden="true" tabindex="-1"></a>    <span class="va">_params</span><span class="op">=</span><span class="bu">list</span>(),</span>
+<span id="cb1-35"><a href="#cb1-35" aria-hidden="true" tabindex="-1"></a>    <span class="va">_context</span><span class="op">=</span><span class="cn-none">None</span>,</span>
+<span id="cb1-36"><a href="#cb1-36" aria-hidden="true" tabindex="-1"></a>    <span class="va">_context_bound</span><span class="op">=</span><span class="bu">dict</span>(),</span>
+<span id="cb1-37"><a href="#cb1-37" aria-hidden="true" tabindex="-1"></a>    <span class="va">_unbound</span><span class="op">=</span><span class="bu">dict</span>(),</span>
+<span id="cb1-38"><a href="#cb1-38" aria-hidden="true" tabindex="-1"></a>    <span class="va">_hints</span><span class="op">=</span><span class="bu">list</span>(),</span>
+<span id="cb1-39"><a href="#cb1-39" aria-hidden="true" tabindex="-1"></a>    <span class="va">_bounds</span><span class="op">=</span><span class="bu">dict</span>(),</span>
+<span id="cb1-40"><a href="#cb1-40" aria-hidden="true" tabindex="-1"></a>    <span class="va">rows</span><span class="op">=</span><span class="cn-none">None</span>,</span>
+<span id="cb1-41"><a href="#cb1-41" aria-hidden="true" tabindex="-1"></a>    <span class="va">_relations</span><span class="op">=</span><span class="bu">list</span>(),</span>
+<span id="cb1-42"><a href="#cb1-42" aria-hidden="true" tabindex="-1"></a>    <span class="va">meaning</span><span class="op">=</span><span class="cn-none">None</span>,</span>
+<span id="cb1-43"><a href="#cb1-43" aria-hidden="true" tabindex="-1"></a>    <span class="va">_profile</span><span class="op">=</span><span class="st">"reference"</span>,</span>
+<span id="cb1-44"><a href="#cb1-44" aria-hidden="true" tabindex="-1"></a>    <span class="va">semantics</span><span class="op">=</span><span class="st">"portable"</span>,</span>
+<span id="cb1-45"><a href="#cb1-45" aria-hidden="true" tabindex="-1"></a>    <span class="va">engine_version</span><span class="op">=</span><span class="cn-none">None</span>,</span>
+<span id="cb1-46"><a href="#cb1-46" aria-hidden="true" tabindex="-1"></a>    <span class="va">internal_plan</span><span class="op">=</span><span class="cn-none">None</span>,</span>
+<span id="cb1-47"><a href="#cb1-47" aria-hidden="true" tabindex="-1"></a>    <span class="va">lenses</span><span class="op">=</span>(<span class="kw">lambda</span>: <span class="va">_observation</span><span class="op">.</span><span class="va">PLAN_BOUND</span>)(),</span>
+<span id="cb1-48"><a href="#cb1-48" aria-hidden="true" tabindex="-1"></a>    <span class="va">_stated</span><span class="op">=</span><span class="cn-bool">False</span>,</span>
+<span id="cb1-49"><a href="#cb1-49" aria-hidden="true" tabindex="-1"></a>    <span class="va">_floats_on</span><span class="op">=</span><span class="bu">dict</span>(),</span>
+<span id="cb1-50"><a href="#cb1-50" aria-hidden="true" tabindex="-1"></a>    <span class="va">_depends</span><span class="op">=</span><span class="cn-none">None</span>,</span>
+<span id="cb1-51"><a href="#cb1-51" aria-hidden="true" tabindex="-1"></a>    <span class="va">routes</span><span class="op">=</span><span class="bu">dict</span>(),</span>
+<span id="cb1-52"><a href="#cb1-52" aria-hidden="true" tabindex="-1"></a>    <span class="va">_contract</span><span class="op">=</span><span class="cn-none">None</span>,</span>
+<span id="cb1-53"><a href="#cb1-53" aria-hidden="true" tabindex="-1"></a>    <span class="va">_transfer</span><span class="op">=</span><span class="cn-none">None</span>,</span>
+<span id="cb1-54"><a href="#cb1-54" aria-hidden="true" tabindex="-1"></a>    <span class="va">output</span><span class="op">=</span><span class="bu">dict</span>(),</span>
+<span id="cb1-55"><a href="#cb1-55" aria-hidden="true" tabindex="-1"></a>    <span class="va">_epsilon</span><span class="op">=</span><span class="cn-none">None</span>,</span>
+<span id="cb1-56"><a href="#cb1-56" aria-hidden="true" tabindex="-1"></a>    <span class="va">_asof_checks</span><span class="op">=</span><span class="bu">list</span>(),</span>
+<span id="cb1-57"><a href="#cb1-57" aria-hidden="true" tabindex="-1"></a>    <span class="va">_margin_checks</span><span class="op">=</span><span class="bu">list</span>(),</span>
+<span id="cb1-58"><a href="#cb1-58" aria-hidden="true" tabindex="-1"></a>    <span class="va">black_boxes</span><span class="op">=</span><span class="bu">dict</span>(),</span>
+<span id="cb1-59"><a href="#cb1-59" aria-hidden="true" tabindex="-1"></a>    <span class="va">_margin_flags</span><span class="op">=</span><span class="bu">dict</span>(),</span>
+<span id="cb1-60"><a href="#cb1-60" aria-hidden="true" tabindex="-1"></a>    <span class="va">_rows_exact</span><span class="op">=</span><span class="cn-none">None</span>,</span>
+<span id="cb1-61"><a href="#cb1-61" aria-hidden="true" tabindex="-1"></a>    <span class="va">_engines</span><span class="op">=</span><span class="cn-none">None</span>,</span>
+<span id="cb1-62"><a href="#cb1-62" aria-hidden="true" tabindex="-1"></a>    <span class="va">_checker</span><span class="op">=</span><span class="bu">dict</span>(),</span>
+<span id="cb1-63"><a href="#cb1-63" aria-hidden="true" tabindex="-1"></a>    <span class="va">_sorted</span><span class="op">=</span><span class="cn-none">None</span>,</span>
+<span id="cb1-64"><a href="#cb1-64" aria-hidden="true" tabindex="-1"></a>    <span class="va">_sequence_determined</span><span class="op">=</span><span class="cn-bool">False</span>,</span>
+<span id="cb1-65"><a href="#cb1-65" aria-hidden="true" tabindex="-1"></a>    <span class="va">_conditions</span><span class="op">=</span><span class="bu">dict</span>(),</span>
+<span id="cb1-66"><a href="#cb1-66" aria-hidden="true" tabindex="-1"></a>    <span class="va">_dialect</span><span class="op">=</span><span class="st">"ibis"</span>,</span>
+<span id="cb1-67"><a href="#cb1-67" aria-hidden="true" tabindex="-1"></a>    <span class="va">ties</span><span class="op">=</span><span class="bu">dict</span>(),</span>
+<span id="cb1-68"><a href="#cb1-68" aria-hidden="true" tabindex="-1"></a>    <span class="va">sql_front_ends</span><span class="op">=</span>(),</span>
+<span id="cb1-69"><a href="#cb1-69" aria-hidden="true" tabindex="-1"></a>    <span class="va">dialect_differences</span><span class="op">=</span>(),</span>
+<span id="cb1-70"><a href="#cb1-70" aria-hidden="true" tabindex="-1"></a>    <span class="va">_no_facts</span><span class="op">=</span><span class="cn-none">None</span>,</span>
+<span id="cb1-71"><a href="#cb1-71" aria-hidden="true" tabindex="-1"></a>    <span class="va">_stated_facts</span><span class="op">=</span><span class="cn-none">None</span>,</span>
+<span id="cb1-72"><a href="#cb1-72" aria-hidden="true" tabindex="-1"></a>    <span class="va">_on_inferred</span><span class="op">=</span><span class="st">"error"</span>,</span>
+<span id="cb1-73"><a href="#cb1-73" aria-hidden="true" tabindex="-1"></a>    <span class="va">_inferred_from</span><span class="op">=</span><span class="bu">dict</span>(),</span>
+<span id="cb1-74"><a href="#cb1-74" aria-hidden="true" tabindex="-1"></a>    <span class="va">_postconditions</span><span class="op">=</span><span class="bu">list</span>(),</span>
+<span id="cb1-75"><a href="#cb1-75" aria-hidden="true" tabindex="-1"></a>    <span class="va">inputs</span><span class="op">=</span><span class="bu">dict</span>(),</span>
+<span id="cb1-76"><a href="#cb1-76" aria-hidden="true" tabindex="-1"></a>    <span class="va">preconditions</span><span class="op">=</span><span class="bu">list</span>()</span>
+<span id="cb1-77"><a href="#cb1-77" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div>
 </div>
 <div class="doc-text">
 <p>in <a href="ContractedTransform.html#sverify.ContractedTransform.report" class="gdls-link gdls-code">ContractedTransform.report</a>.</p>
@@ -1942,7 +2011,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <dl>
 <dt><code><span class="doc-parameter-name">requires</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">dict[str, list[str]]</span></code></dt>
 <dd>
-<p>The preconditions that were assumed, as labels, per input table.</p>
+<p>The preconditions that were assumed, as labels, per input table; those on unbound parameters under <code>sverify_context</code>, the context’s name.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">ensures</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">list[Postcondition]</span></code></dt>
 <dd>
@@ -1954,11 +2023,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">deterministic</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">bool</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default"><span class="va">True</span></span></code></dt>
 <dd>
-<p>True when every result the reference allows is one up to row order and up to the member of each class of doubles (<code>-0.0</code> and <code>0.0</code>; every NaN; D31, D48): <code>check_class_determined_sound</code>. A <code>DISTINCT</code> or a group key over doubles, <code>MIN</code>, <code>MAX</code> and <code>QUANTILE_DISC</code> only pick a member of a class, which leaves the result determined. False when rows may tie in the ORDER BY of a window or of an ordered aggregate (<code>first</code>, <code>last</code>, <code>group_concat</code>; without an <code>order_by</code> every row ties), when a <code>LIMIT</code> takes rows that tie in its <code>ORDER BY</code> or has none, when an expression reads a picked double and can tell the members apart (<code>atan2</code>), when the reference leaves a value open (the median of doubles), or where the checker has not proved an aggregate a function of its values. The engine then picks, and a rerun may pick another. The proved postconditions hold for every choice. A rerun that must reproduce the result (<code>run(reproducible=sv.equivalent())</code>, a refresh, a sink’s <code>reproducible=</code>) refuses such a plan and names each place; one whose observation reads the members of a class (exact doubles and zeros) also refuses each class pick (D48).</p>
+<p>True when every result the portable semantics allows is one up to row order and up to the member of each class of doubles (<code>-0.0</code> and <code>0.0</code>; every NaN; D31, D48): <code>check_class_determined_sound</code>. A <code>DISTINCT</code> or a group key over doubles, <code>MIN</code>, <code>MAX</code> and <code>QUANTILE_DISC</code> only pick a member of a class, which leaves the result determined. False when rows may tie in the ORDER BY of a window or of an ordered aggregate (<code>first</code>, <code>last</code>, <code>group_concat</code>; without an <code>order_by</code> every row ties), when a <code>LIMIT</code> takes rows that tie in its <code>ORDER BY</code> or has none, when an expression reads a picked double and can tell the members apart (<code>atan2</code>), when the portable semantics leaves a value open (the median of doubles), or where the checker has not proved an aggregate a function of its values. The engine then picks, and a rerun may pick another. The proved postconditions hold for every choice. A rerun that must reproduce the result (<code>run(reproducible=sv.equivalent())</code>, a refresh, a sink’s <code>reproducible=</code>) refuses such a plan and names each place; one whose observation reads the members of a class (exact doubles and zeros) also refuses each class pick (D48).</p>
+<p>The flag speaks of the portable semantics, also for a report under an engine’s own (<code>semantics="duckdb"</code>), whose <code>meaning.open</code> lists what that engine leaves open. There a sum, a mean or a statistic of doubles is one value. An engine rounds it by its own order of additions, which this flag leaves out: two runs may differ in the double, and in a rank, a kept row or a group decided from it. A rerun that must reproduce the result refuses such a plan unless its observation allows the difference in the double.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">_exact</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">bool</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default"><span class="va">True</span></span></code></dt>
 <dd>
-<p>Every result the reference allows is one up to row order, members of a class included (<code>check_deterministic_sound</code>): <a href="types.Route.html#sverify.types.Route.deterministic" class="gdls-link gdls-code">deterministic</a> with no class pick and no open zero (ruling 411). The rerun and the lenses that read members (<code>zeros="exact"</code>) read this level; the SQL writers’ tie-free windows read <code>_tie_free</code>.</p>
+<p>Every result the portable semantics allows is one up to row order, members of a class included (<code>check_deterministic_sound</code>): <a href="types.Route.html#sverify.types.Route.deterministic" class="gdls-link gdls-code">deterministic</a> with no class pick and no open zero (ruling 411). The rerun and the lenses that read members (<code>zeros="exact"</code>) read this level; the SQL writers’ tie-free windows read <code>_tie_free</code>.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">_class_places</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">list[TiePlace]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">list()</span></code></dt>
 <dd>
@@ -1974,7 +2044,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">_tie_places</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">list[TiePlace]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">list()</span></code></dt>
 <dd>
-<p>Where the plan leaves its result open, one entry per window, ordered aggregate, <code>LIMIT</code> or value the reference leaves open, class picks (kind <code>"class"</code>) and open zeros (kind <code>"zero"</code>) included; empty exactly when <code>_exact</code> (<code>Request.deterministicIn_eq</code>).</p>
+<p>Where the plan leaves its result open, one entry per window, ordered aggregate, <code>LIMIT</code> or value the portable semantics leaves open, class picks (kind <code>"class"</code>) and open zeros (kind <code>"zero"</code>) included; empty exactly when <code>_exact</code> (<code>Request.deterministicIn_eq</code>).</p>
 </dd>
 <dt><code><span class="doc-parameter-name">issues</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">list[Issue]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">list()</span></code></dt>
 <dd>
@@ -2024,13 +2094,25 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <dd>
 <p><code>_exact_lowering</code> for <code>_run_plan</code>.</p>
 </dd>
+<dt><code><span class="doc-parameter-name">_run_engines</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">dict[str, bool] | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
+<dd>
+<p>Per engine of the checker’s entries, whether it runs <code>_run_plan</code> past the <code>near</code> gate, asked at its own table (<code>Request.nearAt</code>, ruling 494 R3); an engine the checker has no entry for runs the plan as written. None where <code>_run_plan</code> is, or where the checker gave no answer, as an older one does.</p>
+</dd>
+<dt><code><span class="doc-parameter-name">_input_checks</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">list[dict] | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
+<dd>
+<p>The checker’s plans of the row preconditions (D4, #4641): for each table with one, <code>{"table", "plan", "indices"}</code>, the plan’s columns each checking the <a href="ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> plan at its index (<code>table_check</code>).</p>
+</dd>
 <dt><code><span class="doc-parameter-name">_assumed_check</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">tuple[dict, list[tuple[str, str]]] | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
 <p>The check of the assumed issues (#2018, ruling 195): a plan of one row whose columns say where an issue of <a href="types.Issue.html#sverify.types.Issue.assumed" class="gdls-link gdls-code">assumed</a> occurs on the data, on the plan as written (<code>assumedCheck</code>, <code>Sverify/Analysis/AssumedCheck.lean</code>), and the issue each column checks, by the checker’s kind and expression. None without assumed issues.</p>
 </dd>
+<dt><code><span class="doc-parameter-name">_standalone</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">bool</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default"><span class="va">False</span></span></code></dt>
+<dd>
+<p>Whether the checker found the check’s plan free of choices, so it runs as a statement of its own on any runner (<code>assumed_check.standalone</code>: the plan is well-formed and <code>Rel.detPlan</code> holds; ruling 482, amendment Q). False where the checker gives no answer, as an older one does.</p>
+</dd>
 <dt><code><span class="doc-parameter-name">_run_gates</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">dict[str, RewriteRunReason]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">dict()</span></code></dt>
 <dd>
-<p>Per engine (or <code>"to_sql"</code>), why its last run took the plan as written where the checker gave a rewrite (<code>_run_gate</code> is None): <code>"route"</code> (a route that does not rest on this report), <code>"unchecked"</code> (the run did not check the preconditions on its data, or <a href="sql.to_sql.html#sverify.sql.to_sql" class="gdls-link gdls-code">to_sql</a> without <code>optimize=True</code>), <code>"optimize"</code> (<code>run(optimize=False)</code>) or <code>"writer"</code> (the engine’s writer refused the rewrite). A run’s own gate, apart from the checker’s (ruling 150, C2).</p>
+<p>Per engine (or <code>"to_sql"</code>), why its last run took the plan as written where the checker gave a rewrite (<code>_run_gate</code> is None): <code>"route"</code> (a route that does not rest on this report), <code>"unchecked"</code> (the run did not check the preconditions on its data, or <a href="sql.to_sql.html#sverify.sql.to_sql" class="gdls-link gdls-code">to_sql</a> without <code>optimize=True</code>), <code>"near"</code> (the engine’s table keeps the plan as written: <code>_run_engines</code>), <code>"optimize"</code> (<code>run(optimize=False)</code>) or <code>"writer"</code> (the engine’s writer refused the rewrite). A run’s own gate, apart from the checker’s (ruling 150, C2).</p>
 </dd>
 <dt><code><span class="doc-parameter-name">_proposals</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">list[Proposal]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">list()</span></code></dt>
 <dd>
@@ -2086,7 +2168,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">meaning</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">Meaning | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
-<p>Under an engine’s own profile (<code>verify(semantics="polars")</code>, or <code>"duckdb"</code>, where it is the report’s verdict), the verdict on the plan’s meaning there. None under every other semantics, and in a report read back from its JSON form (<code>sverify.report_json</code>), which does not keep it.</p>
+<p>Under an engine’s own profile (<code>verify(semantics="polars")</code>, or <code>"duckdb"</code>, where it is the report’s verdict), the verdict on the plan’s meaning there. None under every other semantics. The report’s JSON keeps it (#4949); one written before that reads back with None.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">_profile</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">str | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default"><span class="st">"reference"</span></span></code></dt>
 <dd>
@@ -2094,11 +2176,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">semantics</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">Semantics</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default"><span class="st">"portable"</span></span></code></dt>
 <dd>
-<p>The profile the report is under (<code>verify(semantics=...)</code>): <code>"portable"</code>, sverify’s portable semantics (the reference profile); <code>"duckdb"</code>, what DuckDB computes; or <code>"substrait"</code>, Substrait’s own. <code>verify(semantics="polars")</code> and <code>semantics="spark"</code> give a <code>"portable"</code> report, with the verdict under the engine’s own profile in <a href="cli.ExitCode.html#sverify.cli.ExitCode.meaning" class="gdls-link gdls-code">meaning</a>.</p>
+<p>The profile the report is under (<code>verify(semantics=...)</code>): <code>"portable"</code>, sverify’s portable semantics (the portable profile); <code>"duckdb"</code>, what DuckDB computes; or <code>"substrait"</code>, Substrait’s own. <code>verify(semantics="polars")</code> and <code>semantics="spark"</code> give a <code>"portable"</code> report, with the verdict under the engine’s own profile in <a href="cli.ExitCode.html#sverify.cli.ExitCode.meaning" class="gdls-link gdls-code">meaning</a>.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">engine_version</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">str | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
-<p>The engine version the profile of <a href="io.Stored.html#sverify.io.Stored.semantics" class="gdls-link gdls-code">semantics</a> describes: the version its facts were probed at (the first, where they were probed at several). None under the reference and <code>"substrait"</code>, which describe no engine. A tool that runs the plan’s SQL on its own engine (dbt) compares it with the installed version; <a href="Report.run.html#sverify.Report.run" class="gdls-link gdls-code">run</a> checks it itself (<a href="errors.EngineVersionError.html#sverify.errors.EngineVersionError" class="gdls-link gdls-code">EngineVersionError</a>).</p>
+<p>The engine version the profile of <a href="io.Stored.html#sverify.io.Stored.semantics" class="gdls-link gdls-code">semantics</a> describes: the version its facts were probed at (the first, where they were probed at several). None under the portable semantics and <code>"substrait"</code>, which describe no engine. A tool that runs the plan’s SQL on its own engine (dbt) compares it with the installed version; <a href="Report.run.html#sverify.Report.run" class="gdls-link gdls-code">run</a> checks it itself (<a href="errors.EngineVersionError.html#sverify.errors.EngineVersionError" class="gdls-link gdls-code">EngineVersionError</a>).</p>
 </dd>
 <dt><code><span class="doc-parameter-name">internal_plan</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">str | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
@@ -2114,7 +2196,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">_floats_on</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">dict[str, list[str]]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">dict()</span></code></dt>
 <dd>
-<p>Where the observation asks for exact doubles or a tolerance: per engine the reference translates to, why that engine’s doubles may not meet it (empty where they do), checked against the plan’s bound (<code>epsilon</code>) at <a href="verify.html#sverify.verify" class="gdls-link gdls-code">verify</a>. Empty under <code>floats="plan"</code>, which every engine meets. Where no engine meets it, the plan is not proved (<a href="Report.floats_unmet.html#sverify.Report.floats_unmet" class="gdls-link gdls-code">floats_unmet</a>).</p>
+<p>Where the observation asks for exact doubles or a tolerance: per engine the portable semantics translates to, why that engine’s doubles may not meet it (empty where they do), checked against the plan’s bound (<code>epsilon</code>) at <a href="verify.html#sverify.verify" class="gdls-link gdls-code">verify</a>. Empty under <code>floats="plan"</code>, which every engine meets. Where no engine meets it, the plan is not proved (<a href="Report.floats_unmet.html#sverify.Report.floats_unmet" class="gdls-link gdls-code">floats_unmet</a>).</p>
 </dd>
 <dt><code><span class="doc-parameter-name">_depends</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">list[dict] | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
@@ -2130,15 +2212,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">_transfer</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">list[dict] | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
-<p>Under <code>semantics="substrait"</code>, the options where Substrait allows more than the reference, so that the reference’s proof does not carry over: <code>{"group", "option", "preferences", "substrait", "reference"}</code> rows, each with the behaviours the profile allows. Empty when it carries over; None under every other profile.</p>
+<p>Under <code>semantics="substrait"</code>, the options where Substrait allows more than the portable semantics, so that the portable profile’s proof does not carry over: <code>{"group", "option", "preferences", "substrait", "reference"}</code> rows, each with the behaviours the profile allows. Empty when it carries over; None under every other profile.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">output</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">dict[str, Any]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">dict()</span></code></dt>
 <dd>
-<p>The output’s columns with their Ibis types, a decimal’s precision and scale as the reference types them (<code>docs/reference-semantics.md</code>, Decimals): the checker’s, which a run returns, not Ibis’s. A column is not nullable where the checker proves it never NULL (<code>count(*)</code>, a key, a column of a NOT NULL input), from what it established about it (<a href="io.Snapshot.html#sverify.io.Snapshot.facts" class="gdls-link gdls-code">facts</a>); a stored node of a proved report writes those as NOT NULL columns. These are the plan’s types, which <a href="Report.run.html#sverify.Report.run" class="gdls-link gdls-code">run</a> and <a href="sql.to_sql.html#sverify.sql.to_sql" class="gdls-link gdls-code">to_sql</a> give. Under <code>semantics="duckdb"</code>, DuckDB running the SQL as written may type a column wider: a <code>SUM</code> of integers is a <code>HUGEINT</code> there, and <code>BIGINT</code> here (#703).</p>
+<p>The output’s columns with their Ibis types, a decimal’s precision and scale as the portable semantics types them (<code>docs/portable-semantics.md</code>, Decimals): the checker’s, which a run returns, not Ibis’s. A column is not nullable where the checker proves it never NULL (<code>count(*)</code>, a key, a column of a NOT NULL input), from what it established about it (<a href="io.Snapshot.html#sverify.io.Snapshot.facts" class="gdls-link gdls-code">facts</a>); a stored node of a proved report writes those as NOT NULL columns. These are the plan’s types, which <a href="Report.run.html#sverify.Report.run" class="gdls-link gdls-code">run</a> and <a href="sql.to_sql.html#sverify.sql.to_sql" class="gdls-link gdls-code">to_sql</a> give. Under <code>semantics="duckdb"</code>, DuckDB running the SQL as written may type a column wider: a <code>SUM</code> of integers is a <code>HUGEINT</code> there, and <code>BIGINT</code> here (#703).</p>
 </dd>
 <dt><code><span class="doc-parameter-name">_epsilon</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">dict[str, dict[str, Any]] | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
-<p>How far each double output column may be from a result the reference allows on an engine whose summation order differs (<code>{"abs", "rel"}</code> per column, #568), as the checker computes it for this plan; None where it does not.</p>
+<p>How far each double output column may be from a result the portable semantics allows on an engine whose summation order differs (<code>{"abs", "rel"}</code> per column, #568), as the checker computes it for this plan; None where it does not.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">_asof_checks</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">list[dict[str, Any]]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">list()</span></code></dt>
 <dd>
@@ -2162,11 +2244,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">_engines</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">dict[str, dict[str, Any]] | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
-<p>Per engine, the checker’s verdict on the plan’s translation from the reference (<code>SubstraitLean/Realize.lean</code>, #1166): its class and evidence over the options the proof depends on, the theorems and facts, the shims, the options realized only up to an observation, what refuses it, and the transfer check from each other profile. None from a checker without it.</p>
+<p>Per engine, the checker’s verdict on the plan’s translation from the portable semantics (<code>SubstraitLean/Realize.lean</code>, #1166): its class and evidence over the options the proof depends on, the theorems and facts, the shims, the options realized only up to an observation, what refuses it, and the transfer check from each other profile. None from a checker without it.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">_checker</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">Mapping[str, Any]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">dict()</span></code></dt>
 <dd>
-<p>The checker that made this report (<code>sverify._checker.checker_record</code>, #3705): <code>generated_proofs</code>, its binary’s <code>sha256</code> and its <a href="io.Sink.html#sverify.io.Sink.source" class="gdls-link gdls-code">source</a>, and the host it ran on, its <code>platform</code> and <code>libm</code> (#3794). Empty in a report read back from one written before 1.0.</p>
+<p>The checker that made this report (<code>sverify._checker.checker_record</code>, #3705): the <a href="io.Stored.html#sverify.io.Stored.sverify" class="gdls-link gdls-code">sverify</a> version that verified the plan (#4961), <code>generated_proofs</code>, its binary’s <code>sha256</code> and its <a href="io.Sink.html#sverify.io.Sink.source" class="gdls-link gdls-code">source</a>, and the host it ran on, its <code>platform</code> and <code>libm</code> (#3794). A report read back keeps it, so writing it again keeps the version that verified it. Empty in a report read back from one written before 1.0.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">_sorted</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">bool | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
@@ -2174,7 +2256,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">_sequence_determined</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">bool</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default"><span class="va">False</span></span></code></dt>
 <dd>
-<p>Every result the reference allows is its result row by row (<code>check_sequence_determined_sound</code>): <code>_exact</code>, and the result comes out of a sort whose columns contain a key of its input, so no rows tie. What a <code>rows="sequence"</code> observation needs.</p>
+<p>Every result the portable semantics allows is its result row by row (<code>check_sequence_determined_sound</code>): <code>_exact</code>, and the result comes out of a sort whose columns contain a key of its input, so no rows tie. What a <code>rows="sequence"</code> observation needs.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">_conditions</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">dict[str, list[Condition]]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">dict()</span></code></dt>
 <dd>
@@ -2188,13 +2270,13 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <dd>
 <p>For a result not determined up to row order (<a href="types.Route.html#sverify.types.Route.deterministic" class="gdls-link gdls-code">deterministic</a>), the <code>sv.unique(...)</code> per input table that would determine it: the partition (or grouping) and order columns of its windows and ordered aggregates.</p>
 </dd>
-<dt><code><span class="doc-parameter-name">_sql_front_ends</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">tuple[str, …]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">()</span></code></dt>
+<dt><code><span class="doc-parameter-name">sql_front_ends</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">tuple[Reading, …]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">()</span></code></dt>
 <dd>
-<p>The SQL front-ends other than DuckDB’s that read the plan’s SQL (<code>sverify.sql(dialect=)</code>), each as <code>package version (dialect)</code>: what the SQL means is theirs (<code>docs/trusted-base.md</code>).</p>
+<p>The SQL front-ends that read the transformation’s SQL, one per dialect (<code>sverify.sql(dialect=)</code>, DuckDB’s for a SQL string), each with its package, version and what its reading assumes: what the SQL means is theirs (<code>docs/trusted-base.md</code>). Empty for a transformation without SQL.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">dialect_differences</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">tuple[DialectDifference, …]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">()</span></code></dt>
 <dd>
-<p>For SQL, where the reference reads the text differently from DuckDB, as a value it gives and DuckDB does not: a double or decimal cast to an integer (the reference truncates, DuckDB rounds) and <code>corr</code> of one pair or a constant side (NULL, NaN). Each entry has the construct, where it is, both readings, an example, and the spellings that mean the same under both semantics. Empty under <code>semantics="duckdb"</code> and for an Ibis transformation (<code>docs/reference-semantics.md</code>, “DuckDB SQL under the reference”). The verdict is unchanged: the list says what the proof covers.</p>
+<p>For SQL, where the portable semantics reads the text differently from DuckDB, as a value it gives and DuckDB does not: a double or decimal cast to an integer (the portable semantics truncates, DuckDB rounds) and <code>corr</code> of one pair or a constant side (NULL, NaN). Each entry has the construct, where it is, both readings, an example, and the spellings that mean the same under both semantics. Empty under <code>semantics="duckdb"</code> and for an Ibis transformation (<code>docs/portable-semantics.md</code>, “DuckDB SQL under the portable semantics”). The verdict is unchanged: the list says what the proof covers.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">_no_facts</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">str | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>

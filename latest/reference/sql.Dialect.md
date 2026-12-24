@@ -39,7 +39,7 @@ The engine's name, used in [Unsupported](sql.Unsupported.md#sverify.sql.Unsuppor
 | [engine_plan](#engine_plan) | The engine's writer takes the plan the checker writes for the engine |
 | [list_sort_keys](#list_sort_keys) | The engine orders lists as `Value.le` does, a NULL element greatest |
 | [nan_orders](#nan_orders) | The engine compares and sorts doubles as `Value.le` does: NaN equal to |
-| [native_asof](#native_asof) | The dialect writes an as-of join as its engine's own ([asof_join](asof_join.md#sverify.asof_join)), on |
+| [native_asof](#native_asof) | The dialect writes an as-of join as one sorted pass of its engine |
 | [not_yet](#not_yet) | What this dialect's refusals of what its writer does not write yet |
 | [refusals](#refusals) | The functions of the table the engine does not write, by name, with |
 | [rows](#rows) | What it writes for the rows ([to_sql](sql.to_sql.md#sverify.sql.to_sql)'s [rows](io.Fact.md#sverify.io.Fact.rows)), and what a runner |
@@ -128,13 +128,13 @@ NaN and above `+∞` (an engine fact, e.g. `duckdb-nan-order`). Then `=`, `<` a
 #### native_asof
 
 
-The dialect writes an as-of join as its engine's own ([asof_join](asof_join.md#sverify.asof_join)), on
+The dialect writes an as-of join as one sorted pass of its engine
 
 
 `native_asof: bool = ``False`
 
 
-a fact that probes it (ruling 424). A dialect without one refuses the plan: sverify runs no as-of join it built as a pairwise join.
+([asof_join](asof_join.md#sverify.asof_join)): the engine's own as-of join, or a form of its own operators that a fact probes (rulings 424 and 440). A dialect without one refuses the plan: sverify runs no as-of join it built as a pairwise join.
 
 
 ------------------------------------------------------------------------
@@ -234,7 +234,7 @@ stages (`SqlWriter.aggregate`), where it is measured to pay on the engine and ev
 | [add_months()](#add_months) | `Time.addMonths`: the same day `months` months later, clamped to |
 | [agg_filter()](#agg_filter) | `FILTER (WHERE keep)` of an aggregate, nothing without `keep`. |
 | [as_time()](#as_time) | `UnFn.asTime`: the timestamp `us` microseconds after 1970-01-01. |
-| [asof_join()](#asof_join) | The engine's own as-of join of `left` and `right` (DuckDB's |
+| [asof_join()](#asof_join) | The as-of join of `left` and `right` as a FROM clause (DuckDB's |
 | [bit_agg()](#bit_agg) | `AggFn.bit` (`bit_and`, `bit_or`, `bit_xor`) of the BIGINT column |
 | [black_box()](#black_box) | The scalar black box `row` of `args` (`sverify.black_box`). |
 | [black_box_agg()](#black_box_agg) | The aggregate black box `row` of the column `v`, NULLs skipped, |
@@ -250,7 +250,7 @@ stages (`SqlWriter.aggregate`), where it is measured to pay on the engine and ev
 | [date_diff_days()](#date_diff_days) | `BinFn.dateDiff`: the days from `b` to `a`. |
 | [date_part()](#date_part) | `Time.datePart` of a timestamp: the proleptic Gregorian calendar, |
 | [date_time()](#date_time) | `UnFn.dateTime`: a DATE as the TIMESTAMP of its midnight (#807). |
-| [date_to_time()](#date_to_time) | The midnight of a DATE, for one in the reference's dates. |
+| [date_to_time()](#date_to_time) | The midnight of a DATE, for one in the portable profile's dates. |
 | [date_trunc()](#date_trunc) | `Time.trunc`: rounded down to the unit, weeks from Monday. |
 | [day_interval()](#day_interval) | `days` days, as a RANGE offset over a DATE. |
 | [day_part()](#day_part) | `UnFn.dayPart`: the part of a DATE's midnight, for a date in the |
@@ -278,7 +278,7 @@ stages (`SqlWriter.aggregate`), where it is measured to pay on the engine and ev
 | [float_logb()](#float_logb) | `ln x / ln b`, for positive `x` and `b`, `b` not 1. |
 | [float_lt()](#float_lt) | `<` of doubles: NaN is above everything else. |
 | [float_mod()](#float_mod) | `BinFn.fmod`, C's `fmod`: the sign of `a`; NaN for a NaN or an |
-| [float_neg()](#float_neg) | IEEE negation; NaN stays NaN, and `-0.0` is the reference's too (D31). |
+| [float_neg()](#float_neg) | IEEE negation; NaN stays NaN, and `-0.0` is the portable profile's too (D31). |
 | [float_pow()](#float_pow) | C's `pow`: IEEE results, no errors. |
 | [float_rank()](#float_rank) | 1 for NaN, 0 for other doubles, NULL for NULL: NaN is above `inf`. |
 | [float_round()](#float_round) | To an integer, halves away from zero; NaN/±inf stay. |
@@ -315,12 +315,14 @@ stages (`SqlWriter.aggregate`), where it is measured to pay on the engine and ev
 | [list_lt()](#list_lt) | `Value.listLt3`: `a < b` of two lists, lexicographically; a proper |
 | [lowered()](#lowered) | [fn](sql.Dialect.md#sverify.sql.Dialect.fn) of `args` as the engine's generated, proved lowering writes it |
 | [mode()](#mode) | `AggFn.mode` (#53): the most frequent value of the column `v`, of the |
+| [nan_count()](#nan_count) | The number of NaN values of `v` (in the frame `over`, for a window). |
 | [nan_through()](#nan_through) | `body`, or NaN where a value of `v` is NaN, as in `varOf`: the |
 | [narrow_or_null()](#narrow_or_null) | `TRY_CAST(x AS INT)` to `bits` bits (`UnFn.narrowOrNull`, \#58): `x`, |
 | [no_row_order()](#no_row_order) | The refusal of [row_ordinal](sql.Dialect.md#sverify.sql.Dialect.row_ordinal) for an engine whose tables have no row |
 | [not_distinct()](#not_distinct) | `a = b` with NULL equal to NULL, where the dialect has a form of |
 | [not_finite()](#not_finite) | TRUE for NaN and `±∞`, NULL for NULL: the condition a double |
 | [not_written()](#not_written) | The refusal of [what](types.Issue.md#sverify.types.Issue.what), a construct this dialect's writer does not |
+| [ntile()](#ntile) | `NTILE(n) over` for a positive constant `n` of 64 bits. |
 | [octet_length()](#octet_length) | The size of `s` in UTF-8 bytes. |
 | [over_frame()](#over_frame) | `OVER (PARTITION BY … ORDER BY … frame)`. |
 | [pair()](#pair) | `BinFn.pair`: the two doubles as a list, NULL if either is (#54). |
@@ -328,7 +330,8 @@ stages (`SqlWriter.aggregate`), where it is measured to pay on the engine and ev
 | [pick()](#pick) | `AggFn.pick` (#55): the first or last value of the column `v` in the |
 | [quantile()](#quantile) | `AggFn.quantile` (#53) of the column `v` for the decimal literal `q`: |
 | [raise_()](#raise_) | An expression of type [kind](types.Issue.md#sverify.types.Issue.kind) that fails at run time with [message](types.Issue.md#sverify.types.Issue.message) |
-| [range_time_key()](#range_time_key) | The ORDER BY key of a RANGE frame with offsets over the timestamp |
+| [raise_always()](#raise_always) | [raise_](sql.Dialect.md#sverify.sql.Dialect.raise_) that fails on every row it's evaluated on, NULL `dep` |
+| [range_key()](#range_key) | The ORDER BY key of a RANGE frame with offsets over `x` of [kind](types.Issue.md#sverify.types.Issue.kind), |
 | [refuse_plan()](#refuse_plan) | Raise `ValueError` for a plan (Substrait JSON) this writer cannot write |
 | [refused()](#refused) | The refusal of a function this dialect does not run. [to_sql](sql.to_sql.md#sverify.sql.to_sql) |
 | [regex_extract()](#regex_extract) | `UnFn.regexExtract` (#50): group [group](group.md#sverify.group) of the first match of the |
@@ -426,17 +429,19 @@ as_time(us)
 #### asof_join()
 
 
-The engine's own as-of join of `left` and `right` (DuckDB's
+The as-of join of `left` and `right` as a FROM clause (DuckDB's
 
 
 Usage
 
 ``` python
-asof_join(left, right, eqs, on, outer)
+asof_join(left, right, eqs, on, outer, *, aliases, kinds)
 ```
 
 
-`left ASOF [LEFT] JOIN right ON l = r AND ... AND l.on >= r.on`): per left row the right row of its equality group with the greatest `r.on` at or before `l.on` (#1447, \#3824; rulings 162 and 424).
+`left ASOF [LEFT] JOIN right ON l = r AND ... AND l.on >= r.on`): per left row the right row of its equality group with the greatest `r.on` at or before `l.on` (#1447, \#3824; rulings 162, 424 and 440).
+
+Above it the writer reads a left column as `<left alias>.<column>` and a matched right column as `<right alias>.<column>`, NULL for a left row without a match. `aliases` are those two names, and `kinds` the kinds of the keys and then of `on`, the same on both sides: what a dialect needs to write the join as a relation of its own over both sides, and an engine's own join does not read.
 
 
 ------------------------------------------------------------------------
@@ -684,7 +689,7 @@ date_part(part, ts)
 ```
 
 
-`week` the ISO week, `dow` from Sunday = 0, `millisecond` and `microsecond` within the minute. Outside the reference's timestamps the writer raises first (D32), so any value does there.
+`week` the ISO week, `dow` from Sunday = 0, `millisecond` and `microsecond` within the minute. Outside the portable profile's timestamps the writer raises first (D32), so any value does there.
 
 
 ------------------------------------------------------------------------
@@ -709,7 +714,7 @@ date_time(d)
 #### date_to_time()
 
 
-The midnight of a DATE, for one in the reference's dates.
+The midnight of a DATE, for one in the portable profile's dates.
 
 
 Usage
@@ -767,7 +772,7 @@ day_part(part, d)
 ```
 
 
-reference's dates (the caller checks).
+portable profile's dates (the caller checks).
 
 
 ------------------------------------------------------------------------
@@ -802,7 +807,7 @@ decimal_arith(op, a, b, sa, k, kinds=None)
 ```
 
 
-`DECIMAL(p, s)`. A product widens `a` (of scale `sa`) to 38 digits first, so that the engine's own result type cannot overflow before the reference's.
+`DECIMAL(p, s)`. A product widens `a` (of scale `sa`) to 38 digits first, so that the engine's own result type cannot overflow before the portable profile's (duckdb-decimal-int-literal-digits).
 
 
 ------------------------------------------------------------------------
@@ -913,7 +918,7 @@ decimal_mod(a, b, k)
 ```
 
 
-(D62), as a `DECIMAL(p, s)`. The engine's own result type may be wider: the cast never raises, as the remainder fits the reference's type.
+(D62), as a `DECIMAL(p, s)`. The engine's own result type may be wider: the cast never raises, as the remainder fits the portable profile's type.
 
 
 ------------------------------------------------------------------------
@@ -1196,7 +1201,7 @@ infinite `a`, and `a` for an infinite `b`. By zero it raises, as [int_mod](sql.D
 #### float_neg()
 
 
-IEEE negation; NaN stays NaN, and `-0.0` is the reference's too (D31).
+IEEE negation; NaN stays NaN, and `-0.0` is the portable profile's too (D31).
 
 
 Usage
@@ -1848,6 +1853,25 @@ values that tie the first in the order `order`; NULL without values.
 ------------------------------------------------------------------------
 
 
+#### nan_count()
+
+
+The number of NaN values of `v` (in the frame `over`, for a window).
+
+
+Usage
+
+``` python
+nan_count(v, over="")
+```
+
+
+[nan_through](sql.Dialect.md#sverify.sql.Dialect.nan_through) and a statistic's `agg_finite` check write the same text, so an engine computes the aggregate once.
+
+
+------------------------------------------------------------------------
+
+
 #### nan_through()
 
 
@@ -1957,6 +1981,22 @@ not_written(what, issue=None)
 
 
 write yet ([to_duckdb](sql.Dialect.md#sverify.sql.Dialect.to_duckdb)).
+
+
+------------------------------------------------------------------------
+
+
+#### ntile()
+
+
+`NTILE(n) over` for a positive constant `n` of 64 bits.
+
+
+Usage
+
+``` python
+ntile(n, over)
+```
 
 
 ------------------------------------------------------------------------
@@ -2083,20 +2123,39 @@ when evaluated (and is NULL when `dep` is NULL). Only evaluated in a `CASE` bran
 ------------------------------------------------------------------------
 
 
-#### range_time_key()
+#### raise_always()
 
 
-The ORDER BY key of a RANGE frame with offsets over the timestamp
+[raise_](sql.Dialect.md#sverify.sql.Dialect.raise_) that fails on every row it's evaluated on, NULL `dep`
 
 
 Usage
 
 ``` python
-range_time_key(x)
+raise_always(message, dep, kind, issue)
 ```
 
 
-`x`, as microseconds, for a dialect that takes such an offset as a number; None orders by `x` with `interval_lit` offsets.
+included: Lean's `UnFn.raise` (`Lowering.ref_raise`), which the lowered templates and the plan's `raise` render (#4511). Its dependency is never NULL and still reads `dep`, so the engine cannot fold it.
+
+
+------------------------------------------------------------------------
+
+
+#### range_key()
+
+
+The ORDER BY key of a RANGE frame with offsets over `x` of [kind](types.Issue.md#sverify.types.Issue.kind),
+
+
+Usage
+
+``` python
+range_key(x, kind)
+```
+
+
+for a dialect whose own bound arithmetic differs from the plan's: an integer, rewritten to `int` order, or a timestamp's microseconds, which takes the `int` offset. None orders by `x` itself.
 
 
 ------------------------------------------------------------------------
@@ -2115,7 +2174,9 @@ refuse_plan(plan)
 ```
 
 
-for its engine, which the route check reports before anything runs (`sverify.routes`). A plan the writer cannot read is not refused here. None by default; DuckDB's refuses a `DECIMAL(38, 38)` cast to a string (ruling 405).
+for its engine, which the route check reports before anything runs (`sverify.routes`, ruling 456 W1): a route that is not refused claims the plan can be written. The default writes it and turns the writer's [Unsupported](sql.Unsupported.md#sverify.sql.Unsupported) into the refusal (#4359). It refuses only what no run could write: a refusal that depends on the report (its checks, its ties, what its result observes) is [to_sql](sql.to_sql.md#sverify.sql.to_sql)'s. A plan the writer cannot read is not refused here.
+
+It writes a plain run's SQL first, which [to_sql](sql.to_sql.md#sverify.sql.to_sql) keeps for the run, and where that fails the other runs': the same without ties, and without checks, the rows as a multiset, with and without ties.
 
 
 ------------------------------------------------------------------------
@@ -2334,7 +2395,7 @@ stat_input(x, partition)
 ```
 
 
-measure's argument over the group `partition`, or None for `x` itself. A shift by a constant per group keeps the reference's value (`momentNum_shift`).
+measure's argument over the group `partition`, or None for `x` itself. A shift by a constant per group keeps the portable profile's value (`momentNum_shift`).
 
 
 ------------------------------------------------------------------------
@@ -2769,11 +2830,11 @@ window_pick(fn, v, w, ignore_nulls)
 Usage
 
 ``` python
-window_string_agg(v, sep, order, w)
+window_string_agg(v, sep, order, w, in_order=True)
 ```
 
 
-strings ordered by `order` (the window's sort keys), joined by `sep`; NULL without values. New on DuckDB only (#271).
+strings ordered by `order` (the node's order of its rows), joined by `sep`; NULL without values. `in_order`: `w`'s own ORDER BY is `order`, which a dialect that cannot order the inputs itself needs. New on DuckDB only (#271).
 
 
 ------------------------------------------------------------------------

@@ -82,7 +82,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-aec29a0959bc413fe359110d515c4398.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -120,7 +120,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 
 
 <link rel="stylesheet" href="../brand.css">
@@ -219,7 +219,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     </a>
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
-    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+    <a class="dropdown-item" href="../semantics/portable-semantics.html">
  <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
@@ -255,7 +255,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="2" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="2"></div>
     </span>
   </li>  
 </ul>
@@ -668,6 +668,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../reference/types.DialectDifference.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">types.DialectDifference</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/types.Reading.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">types.Reading</span></a>
   </div>
 </li>
       </ul>
@@ -1228,6 +1234,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.widen_tables.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.widen_tables</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/engines.plan.engine_plan.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">engines.plan.engine_plan</span></a>
   </div>
@@ -1520,8 +1532,26 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.Lifted.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.Lifted</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/profiles.plugins.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">profiles.plugins</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.installed.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.installed</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.dialect_tables.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.dialect_tables</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1532,8 +1562,20 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.PLUGIN_API_OLDEST.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.PLUGIN_API_OLDEST</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/profiles.Finite.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">profiles.Finite</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.probed_footer_type.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.probed_footer_type</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1574,8 +1616,20 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/engines.parts.part_glob.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.part_glob</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/profiles.WEIGHT.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">profiles.WEIGHT</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.fresh.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.fresh</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1656,6 +1710,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../reference/errors.ConditionError.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">errors.ConditionError</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.ConditionFailure.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.ConditionFailure</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.ConditionTypeError.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.ConditionTypeError</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1864,7 +1930,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/src/sverify/incremental.py#L730-L915" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/src/sverify/incremental.py#L868-L1055" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.CLASS">
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="sig-class">io</span><span class="op">.</span><span class="sig-name">StaticSource</span>(
@@ -1877,7 +1943,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-text">
 <p>the rows a test feeds in.</p>
-<p>Its <code>version</code> is the caller’s (a release number, a batch id), and its <a href="io.Source.html#sverify.io.Source.digest" class="gdls-link gdls-code">digest</a> is recorded next to it, so a sink can write a node reading it exactly once. <a href="io.StaticSource.html#sverify.io.StaticSource.apply" class="gdls-link gdls-code">apply</a> changes some rows (the next refresh gets exactly that change); <a href="sql.Dialect.html#sverify.sql.Dialect.replace" class="gdls-link gdls-code">replace</a> swaps the whole table (the next refresh diffs the two). <a href="io.Secret.html#sverify.io.Secret.name" class="gdls-link gdls-code">name</a> is the table’s name in the plans that read it.</p>
+<p>Its <a href="types.Reading.html#sverify.types.Reading.version" class="gdls-link gdls-code">version</a> is the caller’s (a release number, a batch id), and its <a href="io.Source.html#sverify.io.Source.digest" class="gdls-link gdls-code">digest</a> is recorded next to it, so a sink can write a node reading it exactly once. <a href="io.StaticSource.html#sverify.io.StaticSource.apply" class="gdls-link gdls-code">apply</a> changes some rows (the next refresh gets exactly that change); <a href="sql.Dialect.html#sverify.sql.Dialect.replace" class="gdls-link gdls-code">replace</a> swaps the whole table (the next refresh diffs the two). <a href="io.Secret.html#sverify.io.Secret.name" class="gdls-link gdls-code">name</a> is the table’s name in the plans that read it.</p>
 </div>
 <section id="parameters" class="level2 doc-parameters">
 <h2 class="doc-parameters">Parameters</h2>
@@ -1964,7 +2030,7 @@ The change from version <code>since</code> to the current one, as a refresh
 <a href="#consumed" class="doc-function doc-label doc-label-method">consumed()</a>
 </td>
 <td>
-<code>reader</code> has committed <code>version</code> (<code>ChangeLog.consumed</code>).
+<code>reader</code> has committed <a href="types.Reading.html#sverify.types.Reading.version" class="gdls-link gdls-code">version</a> (<code>ChangeLog.consumed</code>).
 </td>
 </tr>
 <tr>
@@ -1980,7 +2046,7 @@ The current version.
 <a href="#replace" class="doc-function doc-label doc-label-method">replace()</a>
 </td>
 <td>
-Swap in a new table at <code>version</code>, above the current one. The
+Swap in a new table at <a href="types.Reading.html#sverify.types.Reading.version" class="gdls-link gdls-code">version</a>, above the current one. The
 </td>
 </tr>
 <tr>
@@ -2009,13 +2075,13 @@ The current table, as a refresh reads it.
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/src/sverify/incremental.py#L802-L850" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/src/sverify/incremental.py#L942-L990" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb2"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="bu">apply</span>(changes, version<span class="op">=</span><span class="va">None</span>)</span></code></pre></div>
 </div>
 <div class="doc-text">
-<p>order), as <code>version</code> (default: one above the current one).</p>
+<p>order), as <a href="types.Reading.html#sverify.types.Reading.version" class="gdls-link gdls-code">version</a> (default: one above the current one).</p>
 <p>The next <a href="Node.refresh.html#sverify.Node.refresh" class="gdls-link gdls-code">refresh</a> of a node reading the source gets exactly this change (several <a href="io.StaticSource.html#sverify.io.StaticSource.apply" class="gdls-link gdls-code">apply</a> calls in between add up), so the node is updated from it rather than recomputed.</p>
 </div>
 <section id="parameters-1" class="level4 doc-parameters">
@@ -2039,7 +2105,7 @@ The new version, above the current one. Default: one above the current one.
 <dl>
 <dt><code> <span class="doc-parameter-annotation">ValueError</span></code></dt>
 <dd>
-<code>version</code> is not above the current version, or a deleted row is not in the table (nothing is changed).
+<a href="types.Reading.html#sverify.types.Reading.version" class="gdls-link gdls-code">version</a> is not above the current version, or a deleted row is not in the table (nothing is changed).
 </dd>
 </dl>
 </div>
@@ -2077,7 +2143,7 @@ The new version, above the current one. Default: one above the current one.
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/src/sverify/incremental.py#L881-L915" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/src/sverify/incremental.py#L1021-L1055" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb4"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>changes(since, until<span class="op">=</span><span class="va">None</span>)</span></code></pre></div>
@@ -2128,11 +2194,11 @@ The current version, or None for it.
 <section id="consumed" class="level3">
 <h4 class="anchored" data-anchor-id="consumed"><span class="doc-object-name doc-function doc-label doc-label-method">consumed()</span></h4>
 <div class="doc-subject">
-<p><code>reader</code> has committed <code>version</code> (<code>ChangeLog.consumed</code>).</p>
+<p><code>reader</code> has committed <a href="types.Reading.html#sverify.types.Reading.version" class="gdls-link gdls-code">version</a> (<code>ChangeLog.consumed</code>).</p>
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/src/sverify/incremental.py#L852-L854" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/src/sverify/incremental.py#L992-L994" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb5"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>consumed(reader, version)</span></code></pre></div>
@@ -2146,7 +2212,7 @@ The current version, or None for it.
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/src/sverify/incremental.py#L860-L862" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/src/sverify/incremental.py#L1000-L1002" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb6"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>latest()</span></code></pre></div>
@@ -2156,11 +2222,11 @@ The current version, or None for it.
 <section id="replace" class="level3">
 <h4 class="anchored" data-anchor-id="replace"><span class="doc-object-name doc-function doc-label doc-label-method">replace()</span></h4>
 <div class="doc-subject">
-<p>Swap in a new table at <code>version</code>, above the current one. The</p>
+<p>Swap in a new table at <a href="types.Reading.html#sverify.types.Reading.version" class="gdls-link gdls-code">version</a>, above the current one. The</p>
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/src/sverify/incremental.py#L782-L800" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/src/sverify/incremental.py#L922-L940" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb7"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a>replace(table, version)</span></code></pre></div>
@@ -2190,7 +2256,7 @@ Their version, above the current one.
 <dl>
 <dt><code> <span class="doc-parameter-annotation">ValueError</span></code></dt>
 <dd>
-<code>version</code> is not above the current version.
+<a href="types.Reading.html#sverify.types.Reading.version" class="gdls-link gdls-code">version</a> is not above the current version.
 </dd>
 </dl>
 </div>
@@ -2204,7 +2270,7 @@ Their version, above the current one.
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/src/sverify/incremental.py#L856-L858" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/src/sverify/incremental.py#L996-L998" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb8"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a>schema()</span></code></pre></div>
@@ -2218,7 +2284,7 @@ Their version, above the current one.
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/src/sverify/incremental.py#L864-L879" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/src/sverify/incremental.py#L1004-L1019" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb9"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a>snapshot(version<span class="op">=</span><span class="va">None</span>)</span></code></pre></div>
@@ -2251,7 +2317,7 @@ The version and the rows, with no facts from metadata.
 <dl>
 <dt><code> <span class="doc-parameter-annotation">ValueError</span></code></dt>
 <dd>
-<code>version</code> is not the current one; a static table keeps only its current contents.
+<a href="types.Reading.html#sverify.types.Reading.version" class="gdls-link gdls-code">version</a> is not the current one; a static table keeps only its current contents.
 </dd>
 </dl>
 </div>

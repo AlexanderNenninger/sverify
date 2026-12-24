@@ -10,6 +10,7 @@ Usage
 types.PlannedCondition(
     text,
     plan,
+    _index=None,
 )
 ```
 
@@ -25,3 +26,6 @@ The condition's label, as the export wrote it.
 
 `plan: str`  
 The plan, as protobuf JSON in Lean's form.
+
+`_index: int | None = None`  
+Its position among the [requires](ContractedTransform.md#sverify.ContractedTransform.requires) plans of the request [Report.from_substrait](Report.from_substrait.md#sverify.Report.from_substrait) checked, by which a run checks it (ruling 482, amendment K, M1).

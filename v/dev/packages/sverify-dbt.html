@@ -122,7 +122,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 <script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/dev/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
 
 
@@ -315,6 +315,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#modelresult.contract" id="toc-modelresult.contract" class="nav-link" data-scroll-target="#modelresult.contract"><code>ModelResult.contract</code></a></li>
   <li><a href="#modelresult.may_fail" id="toc-modelresult.may_fail" class="nav-link" data-scroll-target="#modelresult.may_fail"><code>ModelResult.may_fail</code></a></li>
   <li><a href="#modelresult.assumed" id="toc-modelresult.assumed" class="nav-link" data-scroll-target="#modelresult.assumed"><code>ModelResult.assumed</code></a></li>
+  <li><a href="#modelresult.deterministic" id="toc-modelresult.deterministic" class="nav-link" data-scroll-target="#modelresult.deterministic"><code>ModelResult.deterministic</code></a></li>
   <li><a href="#modelresult.not_assumed" id="toc-modelresult.not_assumed" class="nav-link" data-scroll-target="#modelresult.not_assumed"><code>ModelResult.not_assumed</code></a></li>
   <li><a href="#modelresult.sql" id="toc-modelresult.sql" class="nav-link" data-scroll-target="#modelresult.sql"><code>ModelResult.sql</code></a></li>
   <li><a href="#modelresult.types" id="toc-modelresult.types" class="nav-link" data-scroll-target="#modelresult.types"><code>ModelResult.types</code></a></li>
@@ -515,151 +516,156 @@ result.write_selectors("path/to/project/selectors.yml")</code></pre>
 <div class="sourceCode" id="cb23"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb23-1"><a href="#cb23-1" aria-hidden="true" tabindex="-1"></a>assumed</span></code></pre></div>
 <p>The <code>SUM</code>s assumed to fit their type and the double operations assumed to stay finite. DuckDB checks neither: its integer <code>SUM</code> returns a <code>HUGEINT</code> (engine fact <code>duckdb-R6</code>), so only the data keeps a <code>SUM</code> within 64 bits.</p>
 </section>
+<section id="modelresult.deterministic" class="level2">
+<h2 class="anchored" data-anchor-id="modelresult.deterministic"><code>ModelResult.deterministic</code></h2>
+<div class="sourceCode" id="cb24"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a>deterministic</span></code></pre></div>
+<p>Two runs on dbt’s engine give the same result up to row order, as far as sverify proves it: no rows tie in an <code>ORDER BY</code> that picks among them, and the engine’s own profile leaves no option of the model open (<code>Report.meaning</code>). A sum of doubles leaves the order of its additions open. False too where the report has no verdict under that profile.</p>
+</section>
 <section id="modelresult.not_assumed" class="level2">
 <h2 class="anchored" data-anchor-id="modelresult.not_assumed"><code>ModelResult.not_assumed</code></h2>
-<div class="sourceCode" id="cb24"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a>not_assumed</span></code></pre></div>
+<div class="sourceCode" id="cb25"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb25-1"><a href="#cb25-1" aria-hidden="true" tabindex="-1"></a>not_assumed</span></code></pre></div>
 <p>Tests on the inputs left out of the preconditions, and why.</p>
 </section>
 <section id="modelresult.sql" class="level2">
 <h2 class="anchored" data-anchor-id="modelresult.sql"><code>ModelResult.sql</code></h2>
-<div class="sourceCode" id="cb25"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb25-1"><a href="#cb25-1" aria-hidden="true" tabindex="-1"></a>sql</span></code></pre></div>
+<div class="sourceCode" id="cb26"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a>sql</span></code></pre></div>
 <p>The compiled SQL as checked: each input read by its table name.</p>
 </section>
 <section id="modelresult.types" class="level2">
 <h2 class="anchored" data-anchor-id="modelresult.types"><code>ModelResult.types</code></h2>
-<div class="sourceCode" id="cb26"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a>types</span></code></pre></div>
+<div class="sourceCode" id="cb27"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb27-1"><a href="#cb27-1" aria-hidden="true" tabindex="-1"></a>types</span></code></pre></div>
 <p>The column types of the compiled SQL, as its engine names them.</p>
 </section>
 </section>
 <section id="NeededTest" class="level1">
 <h1><code>NeededTest</code></h1>
-<div class="sourceCode" id="cb27"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb27-1"><a href="#cb27-1" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> NeededTest</span></code></pre></div>
+<div class="sourceCode" id="cb28"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb28-1"><a href="#cb28-1" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> NeededTest</span></code></pre></div>
 <p>A test an input needs before sverify can prove anything of the model: a precondition sverify inferred (<a href="../reference/Report.needs.html#sverify.Report.needs" class="gdls-link gdls-code">Report.needs</a>).</p>
 <section id="neededtest.on" class="level2">
 <h2 class="anchored" data-anchor-id="neededtest.on"><code>NeededTest.on</code></h2>
-<div class="sourceCode" id="cb28"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb28-1"><a href="#cb28-1" aria-hidden="true" tabindex="-1"></a>on</span></code></pre></div>
+<div class="sourceCode" id="cb29"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb29-1"><a href="#cb29-1" aria-hidden="true" tabindex="-1"></a>on</span></code></pre></div>
 <p>The input, as <code>source('app', 'orders')</code> or <code>ref('stg_orders')</code>.</p>
 </section>
 <section id="neededtest.test" class="level2">
 <h2 class="anchored" data-anchor-id="neededtest.test"><code>NeededTest.test</code></h2>
-<div class="sourceCode" id="cb29"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb29-1"><a href="#cb29-1" aria-hidden="true" tabindex="-1"></a>test</span></code></pre></div>
+<div class="sourceCode" id="cb30"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb30-1"><a href="#cb30-1" aria-hidden="true" tabindex="-1"></a>test</span></code></pre></div>
 <p>The test to add, as YAML: <code>dbt_utils.accepted_range: {...}</code>.</p>
 </section>
 <section id="neededtest.why" class="level2">
 <h2 class="anchored" data-anchor-id="neededtest.why"><code>NeededTest.why</code></h2>
-<div class="sourceCode" id="cb30"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb30-1"><a href="#cb30-1" aria-hidden="true" tabindex="-1"></a>why</span></code></pre></div>
+<div class="sourceCode" id="cb31"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb31-1"><a href="#cb31-1" aria-hidden="true" tabindex="-1"></a>why</span></code></pre></div>
 <p>The runtime error it rules out, and where, in words.</p>
 </section>
 <section id="neededtest.condition" class="level2">
 <h2 class="anchored" data-anchor-id="neededtest.condition"><code>NeededTest.condition</code></h2>
-<div class="sourceCode" id="cb31"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb31-1"><a href="#cb31-1" aria-hidden="true" tabindex="-1"></a>condition</span></code></pre></div>
+<div class="sourceCode" id="cb32"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb32-1"><a href="#cb32-1" aria-hidden="true" tabindex="-1"></a>condition</span></code></pre></div>
 <p>The condition, as SQL.</p>
 </section>
 </section>
 <section id="Project" class="level1">
 <h1><code>Project</code></h1>
-<div class="sourceCode" id="cb32"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb32-1"><a href="#cb32-1" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> Project</span></code></pre></div>
+<div class="sourceCode" id="cb33"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb33-1"><a href="#cb33-1" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> Project</span></code></pre></div>
 <p>The parts of a compiled dbt project the check reads.</p>
 <section id="project.hooks" class="level2">
 <h2 class="anchored" data-anchor-id="project.hooks"><code>Project.hooks</code></h2>
-<div class="sourceCode" id="cb33"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb33-1"><a href="#cb33-1" aria-hidden="true" tabindex="-1"></a>hooks</span></code></pre></div>
+<div class="sourceCode" id="cb34"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb34-1"><a href="#cb34-1" aria-hidden="true" tabindex="-1"></a>hooks</span></code></pre></div>
 <p>The non-empty hooks of every node, whatever its kind or package, but an <code>operation</code>: that is an <code>on-run-start</code> or <code>on-run-end</code> hook itself, and dbt runs no hook of its config.</p>
 </section>
 <section id="project.materializations" class="level2">
 <h2 class="anchored" data-anchor-id="project.materializations"><code>Project.materializations</code></h2>
-<div class="sourceCode" id="cb34"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb34-1"><a href="#cb34-1" aria-hidden="true" tabindex="-1"></a>materializations</span></code></pre></div>
+<div class="sourceCode" id="cb35"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb35-1"><a href="#cb35-1" aria-hidden="true" tabindex="-1"></a>materializations</span></code></pre></div>
 <p>The materializations a project or an installed package overrides, each with the unique id of its macro (<a href="../reference/engines.parts.PartsState.html#sverify.engines.parts.PartsState.view" class="gdls-link gdls-code">view</a>: <code>macro.proj.materialization_view_duckdb</code>): dbt builds a model so with that macro, not its own.</p>
 </section>
 <section id="project.models" class="level2">
 <h2 class="anchored" data-anchor-id="project.models"><code>Project.models</code></h2>
-<div class="sourceCode" id="cb35"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb35-1"><a href="#cb35-1" aria-hidden="true" tabindex="-1"></a>models</span></code></pre></div>
+<div class="sourceCode" id="cb36"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb36-1"><a href="#cb36-1" aria-hidden="true" tabindex="-1"></a>models</span></code></pre></div>
 <p>The models, upstream first (a topological order of <code>depends_on</code>).</p>
 </section>
 <section id="project.tests_on" class="level2">
 <h2 class="anchored" data-anchor-id="project.tests_on"><code>Project.tests_on</code></h2>
-<div class="sourceCode" id="cb36"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb36-1"><a href="#cb36-1" aria-hidden="true" tabindex="-1"></a>tests_on(<span class="va">self</span>, uid: <span class="bu">str</span> <span class="op">|</span> <span class="va">None</span>) <span class="op">-&gt;</span> <span class="bu">list</span>[Test]</span></code></pre></div>
+<div class="sourceCode" id="cb37"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb37-1"><a href="#cb37-1" aria-hidden="true" tabindex="-1"></a>tests_on(<span class="va">self</span>, uid: <span class="bu">str</span> <span class="op">|</span> <span class="va">None</span>) <span class="op">-&gt;</span> <span class="bu">list</span>[Test]</span></code></pre></div>
 <p>The tests on relation <code>uid</code>; with None, those on no single one.</p>
 </section>
 <section id="project.tests_by_relation" class="level2">
 <h2 class="anchored" data-anchor-id="project.tests_by_relation"><code>Project.tests_by_relation</code></h2>
-<div class="sourceCode" id="cb37"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb37-1"><a href="#cb37-1" aria-hidden="true" tabindex="-1"></a>tests_by_relation(<span class="va">self</span>) <span class="op">-&gt;</span> <span class="bu">dict</span>[<span class="bu">str</span> <span class="op">|</span> <span class="va">None</span>, <span class="bu">list</span>[Test]]</span></code></pre></div>
+<div class="sourceCode" id="cb38"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb38-1"><a href="#cb38-1" aria-hidden="true" tabindex="-1"></a>tests_by_relation(<span class="va">self</span>) <span class="op">-&gt;</span> <span class="bu">dict</span>[<span class="bu">str</span> <span class="op">|</span> <span class="va">None</span>, <span class="bu">list</span>[Test]]</span></code></pre></div>
 <p>The tests by the relation they are on, as <code>tests</code> holds them now. A check reads it once, since every model asks for its own tests and its inputs’; a cached index would go stale when a caller edits <code>tests</code> (#4530).</p>
 </section>
 </section>
 <section id="ProjectError" class="level1">
 <h1><code>ProjectError</code></h1>
-<div class="sourceCode" id="cb38"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb38-1"><a href="#cb38-1" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> ProjectError(<span class="pp">Exception</span>)</span></code></pre></div>
+<div class="sourceCode" id="cb39"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb39-1"><a href="#cb39-1" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> ProjectError(<span class="pp">Exception</span>)</span></code></pre></div>
 <p>The project cannot be read: no manifest, or an adapter no installed sverify profile reads.</p>
 </section>
 <section id="TestResult" class="level1">
 <h1><code>TestResult</code></h1>
-<div class="sourceCode" id="cb39"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb39-1"><a href="#cb39-1" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> TestResult</span></code></pre></div>
+<div class="sourceCode" id="cb40"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb40-1"><a href="#cb40-1" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> TestResult</span></code></pre></div>
 <p>One of a model’s tests or contract constraints.</p>
 <section id="testresult.test" class="level2">
 <h2 class="anchored" data-anchor-id="testresult.test"><code>TestResult.test</code></h2>
-<div class="sourceCode" id="cb40"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb40-1"><a href="#cb40-1" aria-hidden="true" tabindex="-1"></a>test</span></code></pre></div>
+<div class="sourceCode" id="cb41"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb41-1"><a href="#cb41-1" aria-hidden="true" tabindex="-1"></a>test</span></code></pre></div>
 <p>The test’s unique id; None for a constraint.</p>
 </section>
 <section id="testresult.name" class="level2">
 <h2 class="anchored" data-anchor-id="testresult.name"><code>TestResult.name</code></h2>
-<div class="sourceCode" id="cb41"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb41-1"><a href="#cb41-1" aria-hidden="true" tabindex="-1"></a>name</span></code></pre></div>
+<div class="sourceCode" id="cb42"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb42-1"><a href="#cb42-1" aria-hidden="true" tabindex="-1"></a>name</span></code></pre></div>
 <p>The test node’s name, as selectors know it; None for a constraint.</p>
 </section>
 <section id="testresult.label" class="level2">
 <h2 class="anchored" data-anchor-id="testresult.label"><code>TestResult.label</code></h2>
-<div class="sourceCode" id="cb42"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb42-1"><a href="#cb42-1" aria-hidden="true" tabindex="-1"></a>label</span></code></pre></div>
+<div class="sourceCode" id="cb43"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb43-1"><a href="#cb43-1" aria-hidden="true" tabindex="-1"></a>label</span></code></pre></div>
 <p><code>not_null(order_id)</code>, <code>primary_key(customer_id)</code>.</p>
 </section>
 <section id="testresult.kind" class="level2">
 <h2 class="anchored" data-anchor-id="testresult.kind"><code>TestResult.kind</code></h2>
-<div class="sourceCode" id="cb43"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb43-1"><a href="#cb43-1" aria-hidden="true" tabindex="-1"></a>kind</span></code></pre></div>
+<div class="sourceCode" id="cb44"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb44-1"><a href="#cb44-1" aria-hidden="true" tabindex="-1"></a>kind</span></code></pre></div>
 <p><code>"test"</code> or <code>"constraint"</code>.</p>
 </section>
 <section id="testresult.status" class="level2">
 <h2 class="anchored" data-anchor-id="testresult.status"><code>TestResult.status</code></h2>
-<div class="sourceCode" id="cb44"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb44-1"><a href="#cb44-1" aria-hidden="true" tabindex="-1"></a>status</span></code></pre></div>
+<div class="sourceCode" id="cb45"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb45-1"><a href="#cb45-1" aria-hidden="true" tabindex="-1"></a>status</span></code></pre></div>
 <p><code>"proved"</code>, <code>"not_proved"</code> or <code>"not_checked"</code> (<code>"pending"</code> while the check runs).</p>
 </section>
 <section id="testresult.why" class="level2">
 <h2 class="anchored" data-anchor-id="testresult.why"><code>TestResult.why</code></h2>
-<div class="sourceCode" id="cb45"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb45-1"><a href="#cb45-1" aria-hidden="true" tabindex="-1"></a>why</span></code></pre></div>
+<div class="sourceCode" id="cb46"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb46-1"><a href="#cb46-1" aria-hidden="true" tabindex="-1"></a>why</span></code></pre></div>
 <p>Why it is not proved or not checked.</p>
 </section>
 <section id="testresult.counterexample" class="level2">
 <h2 class="anchored" data-anchor-id="testresult.counterexample"><code>TestResult.counterexample</code></h2>
-<div class="sourceCode" id="cb46"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb46-1"><a href="#cb46-1" aria-hidden="true" tabindex="-1"></a>counterexample</span></code></pre></div>
+<div class="sourceCode" id="cb47"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb47-1"><a href="#cb47-1" aria-hidden="true" tabindex="-1"></a>counterexample</span></code></pre></div>
 <p>Inputs meeting every test upstream on which the model breaks it.</p>
 </section>
 <section id="testresult.must_run" class="level2">
 <h2 class="anchored" data-anchor-id="testresult.must_run"><code>TestResult.must_run</code></h2>
-<div class="sourceCode" id="cb47"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb47-1"><a href="#cb47-1" aria-hidden="true" tabindex="-1"></a>must_run</span></code></pre></div>
+<div class="sourceCode" id="cb48"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb48-1"><a href="#cb48-1" aria-hidden="true" tabindex="-1"></a>must_run</span></code></pre></div>
 <p>Whether <code>dbt build</code> must run the test though it is proved: True for a test of a model whose built table is not its SELECT’s rows alone (an incremental model, or another materialization than a table or view), for every test of a project with a pre-hook or post-hook, for a test proved from tests that dbt may not run before it (an unordered upstream), and for a test that stores its failures (<code>store_failures</code>), which a skip would leave as the last run wrote them.</p>
 </section>
 <section id="testresult.would_hold" class="level2">
 <h2 class="anchored" data-anchor-id="testresult.would_hold"><code>TestResult.would_hold</code></h2>
-<div class="sourceCode" id="cb48"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb48-1"><a href="#cb48-1" aria-hidden="true" tabindex="-1"></a>would_hold</span></code></pre></div>
+<div class="sourceCode" id="cb49"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb49-1"><a href="#cb49-1" aria-hidden="true" tabindex="-1"></a>would_hold</span></code></pre></div>
 <p>Tests on the inputs under which it would be proved: per input, the column and the test’s YAML.</p>
 </section>
 <section id="testresult.reason" class="level2">
 <h2 class="anchored" data-anchor-id="testresult.reason"><code>TestResult.reason</code></h2>
-<div class="sourceCode" id="cb49"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb49-1"><a href="#cb49-1" aria-hidden="true" tabindex="-1"></a>reason</span></code></pre></div>
+<div class="sourceCode" id="cb50"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb50-1"><a href="#cb50-1" aria-hidden="true" tabindex="-1"></a>reason</span></code></pre></div>
 <p>sverify’s code for why the condition is not proved (<code>may_be_false</code>, <code>not_a_key</code>, …): the one <code>sverify explain</code> takes; <a href="../reference/types.Route.html#sverify.types.Route.why" class="gdls-link gdls-code">why</a> is the prose. For a test not checked because it is on the model as a whole, the code of its kind in <a href="../reference/DATASET_KINDS.html#sverify.DATASET_KINDS" class="gdls-link gdls-code">sverify.DATASET_KINDS</a> (<code>aggregate_statistic</code>, …), on which a tool leaves the test to dbt.</p>
 </section>
 <section id="testresult.skippable" class="level2">
 <h2 class="anchored" data-anchor-id="testresult.skippable"><code>TestResult.skippable</code></h2>
-<div class="sourceCode" id="cb50"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb50-1"><a href="#cb50-1" aria-hidden="true" tabindex="-1"></a>skippable</span></code></pre></div>
+<div class="sourceCode" id="cb51"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb51-1"><a href="#cb51-1" aria-hidden="true" tabindex="-1"></a>skippable</span></code></pre></div>
 <p>Whether <code>dbt build</code> may skip the test: it is proved, and nothing blocks it.</p>
 </section>
 </section>
 <section id="check" class="level1">
 <h1><code>check</code></h1>
-<div class="sourceCode" id="cb51"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb51-1"><a href="#cb51-1" aria-hidden="true" tabindex="-1"></a>check</span></code></pre></div>
+<div class="sourceCode" id="cb52"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb52-1"><a href="#cb52-1" aria-hidden="true" tabindex="-1"></a>check</span></code></pre></div>
 <p>Check a compiled dbt project with sverify: each model’s tests and contract, proved from the tests on what it reads.</p>
 <p>Each model is checked on its own, as dbt builds it: its compiled SQL is <code>sv.verify</code>’s transformation over its inputs (its <a href="../reference/io.Secret.html#sverify.io.Secret.ref" class="gdls-link gdls-code">ref</a>s and <a href="../reference/io.Sink.html#sverify.io.Sink.source" class="gdls-link gdls-code">source</a>s), the tests on those inputs are <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a>, and its own tests and contract constraints are <code>ensures</code>. Under <code>dbt build</code> a failing test with severity error skips every model downstream, so a model’s inputs meet their tests whenever it runs: they are its preconditions, proved or not.</p>
 </section>
 <section id="load" class="level1">
 <h1><code>load</code></h1>
-<div class="sourceCode" id="cb52"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb52-1"><a href="#cb52-1" aria-hidden="true" tabindex="-1"></a>load(project: <span class="bu">str</span> <span class="op">|</span> Path, target_path: <span class="bu">str</span> <span class="op">|</span> Path <span class="op">=</span> <span class="st">'target'</span>) <span class="op">-&gt;</span> Project</span></code></pre></div>
+<div class="sourceCode" id="cb53"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb53-1"><a href="#cb53-1" aria-hidden="true" tabindex="-1"></a>load(project: <span class="bu">str</span> <span class="op">|</span> Path, target_path: <span class="bu">str</span> <span class="op">|</span> Path <span class="op">=</span> <span class="st">'target'</span>) <span class="op">-&gt;</span> Project</span></code></pre></div>
 <p>Read <code>&lt;project&gt;/&lt;target_path&gt;/manifest.json</code> (and <code>catalog.json</code>).</p>
 <p>Raises:</p>
 <ul>

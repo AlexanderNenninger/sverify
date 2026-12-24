@@ -1,0 +1,91 @@
+## errors.UnsupportedError
+
+
+Sverify refuses the input: the SQL lift or the Ibis producer cannot
+
+
+Usage
+
+``` python
+errors.UnsupportedError(
+    *args,
+    construct=None,
+    sql=None,
+    issue=None,
+    hint=None,
+)
+```
+
+
+read it, Lean's model does not cover it, or an engine or SQL dialect cannot run it. The message says which construct, and why.
+
+The SQL lift, the Ibis producer, the SQL writer and the Polars translator raise subclasses of it, so `except sverify.errors.UnsupportedError` catches every refusal, whichever step made it. It is a `ValueError`.
+
+
+## Attributes
+
+| Name | Description |
+|----|----|
+| [construct](#construct) | The construct refused, as `"function md5"` for a function (its lower-case |
+| [hint](#hint) | What to do instead, as the end of the message says it (a rewrite sverify |
+| [issue](#issue) | The open issue whose work would lift the refusal, as its number (`866` for |
+| [sql](#sql) | The SQL fragment the SQL lift refused, as the lift writes it (shortened): the |
+
+------------------------------------------------------------------------
+
+
+#### construct
+
+
+The construct refused, as `"function md5"` for a function (its lower-case
+
+
+`construct=construct`
+
+
+name as the user writes it) and otherwise the SQL keywords in upper case (`"WITH RECURSIVE"`, `"IS DISTINCT FROM"`); None where the refusal names none.
+
+
+------------------------------------------------------------------------
+
+
+#### hint
+
+
+What to do instead, as the end of the message says it (a rewrite sverify
+
+
+`hint=hint`
+
+
+reads, or the reason a construct stays refused); None where the refusal gives none.
+
+
+------------------------------------------------------------------------
+
+
+#### issue
+
+
+The open issue whose work would lift the refusal, as its number (`866` for
+
+
+`issue=issue`
+
+
+\#866); None where none does. The message may name it too, for the reader.
+
+
+------------------------------------------------------------------------
+
+
+#### sql
+
+
+The SQL fragment the SQL lift refused, as the lift writes it (shortened): the
+
+
+`sql=sql`
+
+
+innermost node being read, or the node a whole-query check found. None for the Ibis producer, and for a refusal about the query as a whole (its syntax, a clause).

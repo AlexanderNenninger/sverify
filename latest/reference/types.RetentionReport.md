@@ -16,7 +16,9 @@ types.RetentionReport(
     watermark,
     rows=0,
     waiting=None,
-    off=None
+    off=None,
+    unchecked_since=None,
+    _rounded=False
 )
 ```
 
@@ -43,10 +45,16 @@ At most this many buckets are open: `⌈lateness / width⌉ + 1`.
 The largest time seen minus the lateness; None before the first row.
 
 `rows: int = ``0`  
-Rows in the state after the refresh.
+Rows the view holds after the refresh: its state, and its state per group where it keeps one (a sum or count by bucket).
 
 `waiting: str | None = None`  
 Why final buckets were kept this time (a sink has not written them).
 
 `off: str | None = None`  
 Why the node keeps every bucket, if it does.
+
+`unchecked_since: str | None = None`  
+The release that computed the rows the sink keeps, where the node resumed on them and they weren't checked against later fixes.
+
+`_rounded: bool = ``False`  
+The node adds doubles up, which those rows may hold rounded (#5207).

@@ -126,7 +126,7 @@ is gone or unreadable, the snapshot at `until` and the reason.
 
 
 `ValueError`  
-No ancestor has sequence number `until`.
+No ancestor has sequence number `until`, or it is before `since` and the table still has `since`: the change back would keep the newer rows.
 
 
 ------------------------------------------------------------------------

@@ -1,0 +1,2359 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.11.9">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="description" content="18 facts: what the engine does, with provenance">
+
+<title>Other engines’ facts – sverify (0.11.0)</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: 1.5em;}
+div.column{flex: auto;}
+@media screen {
+div.columns{gap: min(4vw, 1.5em);}
+div.column{overflow-x: auto;}
+}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+</style>
+
+
+<script src="../site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="../site_libs/quarto-nav/headroom.min.js"></script>
+<script src="../site_libs/clipboard/clipboard.min.js"></script>
+<script src="../site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="../site_libs/quarto-search/fuse.min.js"></script>
+<script src="../site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="../">
+<link href="../ledgers/coverage.html" rel="next">
+<link href="../ledgers/spark-facts.html" rel="prev">
+<link href="../favicon.svg" rel="icon" type="image/svg+xml">
+<script src="../site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="../site_libs/quarto-html/scrollable-regions/scrollable-regions.js" type="module"></script>
+<script src="../site_libs/quarto-html/popper.min.js"></script>
+<script src="../site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="../site_libs/quarto-html/anchor.min.js"></script>
+<link href="../site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="../site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'termshow.css'}));</script>
+<script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox.css'}));</script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox.js';s.defer=true;document.head.appendChild(s);})();</script>
+<script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox-compare.css'}));</script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-compare.js';s.defer=true;document.head.appendChild(s);})();</script>
+<script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox-annotate.css'}));</script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-annotate.js';s.defer=true;document.head.appendChild(s);})();</script>
+<meta name="gd-logo-dark" content="logo-navbar-dark.svg">
+<link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
+<script src="../theme-init.js"></script>
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/0.11/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
+
+
+<link rel="stylesheet" href="../brand.css">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Other engines’ facts – sverify (0.11.0)">
+  <meta property="og:description" content="18 facts: what the engine does, with provenance">
+  <meta property="og:url" content="https://alexandernenninger.github.io/sverify/ledgers/other-facts.html">
+  <meta property="og:site_name" content="sverify">
+  <meta property="og:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Other engines’ facts – sverify (0.11.0)">
+  <meta name="twitter:description" content="18 facts: what the engine does, with provenance">
+  <meta name="twitter:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
+</head>
+
+<body class="nav-fixed quarto-light"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">Skip to main content</a>
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+    <nav class="navbar navbar-expand-lg " data-bs-theme="dark" aria-label="Site">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a href="../index.html" class="navbar-brand navbar-brand-logo">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo light-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo dark-content">
+    </a>
+    <a class="navbar-brand" href="../index.html">
+    <span class="navbar-title">sverify (0.11.0)</span>
+    </a>
+  </div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll me-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../examples/examples.html"> 
+<span class="menu-text">Get started</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../engines/engine-duckdb.html"> 
+<span class="menu-text">Engines</span></a>
+  </li>  
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-integrations" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Integrations</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-integrations">    
+        <li>
+    <a class="dropdown-item" href="../dbt/how-to-dbt.html">
+ <span class="dropdown-text">dbt<span class="nav-about">Check a dbt project’s tests and contracts</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../ci/action-check.html">
+ <span class="dropdown-text">CI and containers<span class="nav-about">Run sverify check in a pipeline</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../examples/how-to-openlineage.html">
+ <span class="dropdown-text">OpenLineage<span class="nav-about">Emit lineage events with the contract</span></span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-concepts" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Concepts</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
+        <li>
+    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+ <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../design/what-sverify-proves.html">
+ <span class="dropdown-text">Design<span class="nav-about">What sverify proves, and how</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../ledgers/index.html">
+ <span class="dropdown-text">Ledgers<span class="nav-about">Engine facts and upstream bugs</span></span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-reference" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Reference</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-reference">    
+        <li>
+    <a class="dropdown-item" href="../reference/index.html">
+ <span class="dropdown-text">API<span class="nav-about">Every public name of sverify</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../packages/sverify-dbt.html">
+ <span class="dropdown-text">Packages<span class="nav-about">sverify-dbt and the engine packages</span></span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link" href="../changelog.html"> 
+<span class="menu-text">Changelog</span></a>
+  </li>  
+</ul>
+            <ul class="navbar-nav navbar-nav-scroll ms-auto">
+  <li class="nav-item">
+    <span class="nav-link">
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="2"></div>
+    </span>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+</div>
+            <div id="quarto-search" class=""></div>
+      </div> <!-- /container-fluid -->
+    </nav>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-full page-navbar">
+<!-- sidebar -->
+<!-- margin-sidebar -->
+    
+<!-- main -->
+<main class="content column-page" id="quarto-document-content" tabindex="-1">
+
+<header id="title-block-header" class="quarto-title-block default">
+<div class="quarto-title">
+<h1 class="title">Other engines’ facts</h1>
+</div>
+
+<div>
+  <div class="description">
+    18 facts: what the engine does, with provenance
+  </div>
+</div>
+
+
+<div class="quarto-title-meta column-page">
+
+    
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<style>
+main table, main .gd-table-scroll > table {
+  table-layout: fixed; width: 100% !important; min-width: 0; font-size: 0.85rem;
+}
+main table th, main table td {
+  overflow-wrap: anywhere; white-space: normal; vertical-align: top;
+}
+main table code { white-space: normal; }
+main :not(pre) > code { font-size: 0.875em !important; line-height: inherit; }
+main section.level2 {
+  border-top: 1px solid var(--bs-border-color, #dee2e6);
+  margin-top: 2.25rem; padding-top: 0.75rem;
+}
+</style>
+<style>
+/* The ledger pages (`scripts/ci/docs_pages.py` writes this file into each of them): status and
+   evidence chips, the entries table, the facts pages' overview and the coverage matrix. Ink &
+   Cobalt, as brand.css; amber stays for counterexamples, so no chip is amber. Each status group
+   has a mark of its own shape beside its word, so colour is never the only signal. */
+
+body {
+  --lg-text: #16181D;
+  --lg-muted: #4B5563;
+  --lg-line: #E3E5E8;
+  --lg-line-strong: #C9CCD2;
+  --lg-head: #F6F6F2;
+  --lg-hover: #EEF3FD;
+  --lg-panel: #FFFFFF;
+  --lg-soft: #EEF0F3;
+  --lg-accent: #1D4ED8;
+  --lg-accent-soft: #DBEAFE;
+  --lg-accent-text: #1E3A8A;
+  --lg-pressed: #DBEAFE;
+  --lg-handled: #93C5FD;
+  --lg-open: #6B7280;
+  --lg-closed: #C9CCD2;
+  --lg-top: 0px;
+}
+body.quarto-dark {
+  --lg-text: #F1F1EC;
+  --lg-muted: #B4B7BF;
+  --lg-line: #2A2D35;
+  --lg-line-strong: #3A3E47;
+  --lg-head: #1C1F26;
+  --lg-hover: #1C2030;
+  --lg-panel: #1C1F26;
+  --lg-soft: #262A33;
+  --lg-accent: #60A5FA;
+  --lg-accent-soft: #1E2C47;
+  --lg-accent-text: #BFDBFE;
+  --lg-pressed: #23324D;
+  --lg-handled: #2F5C9E;
+  --lg-open: #9CA3AF;
+  --lg-closed: #4B5060;
+}
+
+/* -- chips ----------------------------------------------------------------------------------- */
+
+.lg-chip {
+  display: inline-flex; align-items: center; gap: 0.4em;
+  font-family: "Inter", system-ui, sans-serif; font-size: 0.8rem; font-weight: 500;
+  line-height: 1.3; padding: 0.15em 0.6em; border-radius: 999px; white-space: nowrap;
+  border: 1px solid transparent; vertical-align: baseline;
+}
+.lg-dot {
+  display: inline-block; flex: none; width: 0.55em; height: 0.55em; border-radius: 50%;
+  box-sizing: border-box; vertical-align: 0.05em;
+}
+.lg-dot-settled { background: var(--lg-accent); }
+.lg-dot-handled {
+  border: 1.5px solid var(--lg-accent);
+  background: linear-gradient(90deg, var(--lg-accent) 50%, transparent 50%);
+}
+.lg-dot-open { border: 1.5px solid var(--lg-text); }
+.lg-dot-closed { height: 2px; border-radius: 0; background: var(--lg-muted); vertical-align: 0.2em; }
+.lg-settled { background: var(--lg-accent-soft); color: var(--lg-accent-text); border-color: var(--lg-accent); }
+.lg-handled { color: var(--lg-accent-text); border: 1px dashed var(--lg-accent); }
+.lg-open { color: var(--lg-text); border-color: var(--lg-open); }
+.lg-closed { background: var(--lg-soft); color: var(--lg-muted); }
+
+.lg-ev, .lg-tag, .lg-opt {
+  display: inline-block; font-size: 0.75rem; line-height: 1.4; border-radius: 6px;
+  padding: 0.1em 0.5em; white-space: nowrap; vertical-align: baseline;
+}
+.lg-ev {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  color: var(--lg-text); border: 1px solid var(--lg-line-strong);
+}
+.lg-ev-fuzz, .lg-ev-proof { background: var(--lg-accent-soft); color: var(--lg-accent-text); border-color: var(--lg-accent-soft); }
+.lg-ev-probe { color: var(--lg-accent-text); border-color: var(--lg-accent); }
+.lg-ev-missing { color: var(--lg-muted); border-style: dashed; }
+.lg-tag { font-size: 0.8rem; color: var(--lg-muted); background: var(--lg-soft); }
+.lg-opt {
+  font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 0.72rem;
+  color: var(--lg-muted); background: var(--lg-soft); white-space: normal; overflow-wrap: anywhere;
+}
+.lg-id {
+  text-decoration: none;
+  font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 0.875rem; font-weight: 500;
+  overflow-wrap: anywhere; color: var(--gd-link-color, var(--lg-accent));
+}
+
+/* -- shared page parts ------------------------------------------------------------------------- */
+
+.lg { color: var(--lg-text); }
+.lg .lg-sub, .lg-sub { color: var(--lg-muted); font-size: 0.9rem; }
+.lg-tabs { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0 0 1.25rem; font-size: 0.9rem; }
+.lg-tabs a {
+  padding: 0.35rem 0.75rem; border-radius: 8px; color: var(--lg-muted); text-decoration: none;
+}
+.lg-id:hover { text-decoration: underline; }
+.lg-tabs a:hover { color: var(--lg-text); background: var(--lg-soft); }
+.lg-tabs a[aria-current="page"] { background: var(--lg-pressed); color: var(--lg-accent-text); font-weight: 600; }
+
+.lg-headline { display: flex; flex-direction: column; gap: 0.5rem; max-width: 34rem; margin: 0.5rem 0 1.5rem; }
+.lg-bar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: var(--lg-soft); }
+.lg-bar > span { display: block; height: 100%; }
+.lg-bar .lg-g-settled { background: var(--lg-accent); }
+.lg-bar .lg-g-handled { background: var(--lg-handled); }
+.lg-bar .lg-g-open { background: var(--lg-open); }
+.lg-bar .lg-g-closed { background: var(--lg-closed); }
+.lg-legend { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; font-size: 0.85rem; color: var(--lg-muted); margin: 0; padding: 0; list-style: none; }
+.lg-legend b { color: var(--lg-text); font-weight: 600; }
+
+.lg button { font: inherit; cursor: pointer; }
+.lg button:focus-visible, .lg input:focus-visible, .lg select:focus-visible, .lg a:focus-visible,
+.lg summary:focus-visible {
+  outline: 2px solid var(--lg-accent); outline-offset: 2px;
+}
+.lg-pill {
+  display: inline-flex; align-items: center; gap: 0.4rem; min-height: 2.25rem; padding: 0 0.8rem;
+  border-radius: 999px; font-size: 0.85rem; color: var(--lg-text); background: transparent;
+  border: 1px solid var(--lg-line-strong); text-decoration: none;
+}
+.lg-pill:hover { background: var(--lg-soft); color: var(--lg-text); }
+.lg-pill[aria-pressed="true"], .lg-pill[aria-selected="true"] {
+  background: var(--lg-pressed); color: var(--lg-accent-text); border-color: var(--lg-accent);
+}
+.lg-pill .lg-n { color: var(--lg-muted); }
+.lg-pill[aria-pressed="true"] .lg-n, .lg-pill[aria-selected="true"] .lg-n { color: inherit; }
+
+/* -- the entries table ------------------------------------------------------------------------- */
+
+.lg-filters {
+  background: var(--lg-head); border: 1px solid var(--lg-line); border-radius: 12px;
+  padding: 1rem; display: flex; flex-direction: column; gap: 0.85rem; margin-bottom: 1rem;
+}
+.lg-filters[hidden] { display: none; }
+.lg-row { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; }
+.lg-search { flex: 1 1 20rem; }
+.lg-search input, .lg-filters select {
+  width: 100%; min-height: 2.75rem; padding: 0 0.75rem; border-radius: 8px; font: inherit;
+  font-size: 0.95rem; color: var(--lg-text); background: var(--lg-panel);
+  border: 1px solid var(--lg-line-strong);
+}
+.lg-filters select { width: auto; }
+.lg-filters label { display: flex; align-items: center; gap: 0.5rem; font-size: 0.85rem; color: var(--lg-muted); margin: 0; }
+.lg-facet { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; border: 0; margin: 0; padding: 0; }
+.lg-facet legend {
+  float: left; width: auto; margin: 0 0.25rem 0 0; padding: 0; font-size: 0.75rem;
+  letter-spacing: 0.08em; text-transform: uppercase; color: var(--lg-muted);
+}
+.lg-status-line { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem; font-size: 0.85rem; color: var(--lg-muted); margin: 0 0 0.5rem; }
+
+.lg-wrap { border: 1px solid var(--lg-line); border-radius: 12px; }
+main .lg-wrap .gd-table-responsive, main .lg-wrap .gd-table-scroll { overflow: visible !important; }
+main table.lg-table, main .gd-table-scroll > table.lg-table {
+  width: 100% !important; min-width: 0; table-layout: fixed; border-collapse: separate;
+  border-spacing: 0; margin: 0; font-size: 0.875rem; line-height: 1.5; color: var(--lg-text);
+  background: transparent !important;
+}
+.lg-table th, .lg-table td {
+  padding: 0.7rem 0.85rem; vertical-align: top; text-align: left; white-space: normal;
+  overflow-wrap: break-word; border: 0; border-bottom: 1px solid var(--lg-line); background: transparent;
+  color: var(--lg-text);
+}
+.lg-table thead th {
+  position: sticky; top: var(--lg-top); z-index: 2; background: var(--lg-head);
+  border-bottom: 1px solid var(--lg-line-strong); font-size: 0.75rem; font-weight: 600;
+  letter-spacing: 0.06em; text-transform: uppercase; color: var(--lg-muted); overflow-wrap: normal;
+}
+.lg-table thead th:first-child { border-top-left-radius: 12px; }
+.lg-table thead th:last-child { border-top-right-radius: 12px; }
+.lg-table thead th > button {
+  all: unset; box-sizing: border-box; display: flex; gap: 0.35rem; width: 100%; cursor: pointer;
+  margin: -0.7rem -0.85rem; padding: 0.7rem 0.85rem; min-height: 2.75rem; align-items: center;
+  width: calc(100% + 1.7rem);
+}
+.lg-table thead th > button:hover { color: var(--lg-text); }
+.lg-table thead th > button:focus-visible { outline: 2px solid var(--lg-accent); outline-offset: -2px; }
+.lg-table thead th > button::after { content: "\2195"; opacity: 0.45; }
+.lg-table thead th[aria-sort="ascending"] > button::after { content: "\2191"; opacity: 1; }
+.lg-table thead th[aria-sort="descending"] > button::after { content: "\2193"; opacity: 1; }
+.lg-table tbody tr:hover > * { background: var(--lg-hover); }
+.lg-table tbody tr:last-child > * { border-bottom: 0; }
+.lg-table tbody th { font-weight: 400; }
+.lg-two { display: flex; flex-direction: column; gap: 0.1rem; }
+.lg-two > :last-child { font-size: 0.8rem; color: var(--lg-muted); }
+.lg-summary { display: flex; flex-direction: column; gap: 0.35rem; }
+.lg-opts { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.lg #ledger-entries thead th:nth-child(1) { width: 16%; }
+.lg #ledger-entries thead th:nth-child(2) { width: 10%; }
+.lg #ledger-entries thead th:nth-child(3) { width: 10%; }
+.lg #ledger-entries thead th:nth-child(4) { width: 12%; }
+.lg #ledger-entries thead th:nth-child(5) { width: 9%; }
+
+.lg-pages { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.75rem; margin: 1rem 0 2rem; font-size: 0.9rem; color: var(--lg-muted); }
+.lg-pages[hidden] { display: none; }
+.lg-pages ul { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0; padding: 0; list-style: none; }
+.lg-pages button {
+  min-width: 2.75rem; min-height: 2.5rem; border-radius: 8px; color: var(--lg-text);
+  background: transparent; border: 1px solid var(--lg-line-strong);
+}
+.lg-pages button[aria-current="page"] { background: var(--lg-pressed); color: var(--lg-accent-text); border-color: var(--lg-accent); font-weight: 600; }
+.lg-pages button:disabled { color: var(--lg-muted); opacity: 0.6; cursor: default; }
+
+/* Narrow screens: each row is a card. */
+@media (max-width: 760px) {
+  .lg-wrap { border: 0; }
+  .lg-table, .lg-table thead, .lg-table tbody, .lg-table tr { display: block; }
+  .lg-table thead tr { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-bottom: 0.75rem; }
+  .lg-table thead th {
+    position: static; display: block; width: auto !important; padding: 0;
+    border: 1px solid var(--lg-line-strong);
+    border-radius: 999px !important; background: transparent;
+  }
+  .lg-table thead th > button { margin: 0; width: auto; min-height: 2.25rem; padding: 0 0.75rem; }
+  .lg-table thead th:not(:has(button)) { display: none; }
+  .lg-table tbody tr {
+    display: flex; flex-wrap: wrap; gap: 0.35rem 0.6rem; align-items: center;
+    border: 1px solid var(--lg-line); border-radius: 10px; padding: 0.75rem; margin-bottom: 0.6rem;
+  }
+  .lg-table tbody tr > * { display: block; padding: 0; border: 0; min-width: 0; overflow-wrap: anywhere; }
+  .lg-table tbody tr > .lg-cell-first { flex: 1 0 100%; }
+  .lg-table tbody tr > .lg-cell-wide { flex: 1 0 100%; }
+  .lg-table .lg-two { flex-direction: row; gap: 0.35rem; align-items: baseline; }
+  .lg-table tbody tr:hover > * { background: transparent; }
+}
+
+/* -- the facts pages ------------------------------------------------------------------------- */
+
+.lg-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin: 0 0 1.5rem; }
+.lg-label { font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--lg-muted); margin-right: 0.25rem; }
+.lg-split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; align-items: start; }
+.lg-split.lg-has-panel { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+.lg-area h2 { font-size: 1.35rem; margin: 1.5rem 0 0.75rem; border: 0; padding: 0; }
+.lg-area:first-child h2 { margin-top: 0; }
+.lg-area h2 .lg-sub { font-family: "Inter", system-ui, sans-serif; font-size: 0.95rem; font-weight: 500; }
+.lg-area .lg-table thead th:nth-child(1) { width: 25%; }
+.lg-area .lg-table thead th:nth-child(3) { width: 19%; }
+.lg-area .lg-table thead th:nth-child(4) { width: 16%; }
+.lg-more { margin-top: 0.6rem; }
+.lg-more button {
+  background: none; border: 0; padding: 0.4rem 0; min-height: 2.5rem;
+  color: var(--gd-link-color, var(--lg-accent)); font-size: 0.9rem;
+}
+.lg-more button:hover { text-decoration: underline; }
+.lg-panel {
+  position: sticky; top: calc(var(--lg-top) + 1rem); max-height: calc(100vh - var(--lg-top) - 2rem);
+  overflow: auto; background: var(--lg-panel); border: 1px solid var(--lg-line);
+  border-radius: 12px; padding: 1.25rem 1.4rem;
+}
+.lg-panel[hidden] { display: none; }
+.lg-panel section { border: 0 !important; margin: 0 !important; padding: 0 !important; }
+.lg-panel h2 { font-size: 1.35rem; margin: 0.25rem 0 0.75rem; }
+.lg-panel-bar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; font-size: 0.85rem; }
+.lg-panel-bar button {
+  min-width: 2.5rem; min-height: 2.5rem; border-radius: 8px; background: transparent;
+  border: 1px solid var(--lg-line-strong); color: var(--lg-text);
+}
+@media (max-width: 1199px) { .lg-split.lg-has-panel { grid-template-columns: minmax(0, 1fr); } .lg-panel { display: none; } }
+
+/* A fact's or bug's detail: its chips, then its fields as a two-column list. */
+main .lg-meta p { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin: 0.25rem 0 0.9rem; }
+main .lg-fields dl, main dl.lg-fields {
+  display: grid; grid-template-columns: minmax(6rem, max-content) minmax(0, 1fr); gap: 0.5rem 1.25rem;
+  margin: 0.75rem 0 1rem; font-size: 0.925rem;
+}
+main .lg-fields dt { font-weight: 400; color: var(--lg-muted); margin: 0; }
+main .lg-fields dd { margin: 0; overflow-wrap: anywhere; }
+main .lg-fields dd p { margin: 0 0 0.35rem; }
+main .lg-fields dd p:last-child { margin-bottom: 0; }
+main details.lg-prov { border-top: 1px solid var(--lg-line); padding-top: 0.6rem; margin: 0.5rem 0 1rem; }
+main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-height: 2rem; }
+@media (max-width: 760px) {
+  main .lg-fields dl, main dl.lg-fields { grid-template-columns: minmax(0, 1fr); gap: 0.15rem; }
+  main .lg-fields dd { margin-bottom: 0.5rem; }
+}
+
+/* -- coverage ------------------------------------------------------------------------------- */
+
+.lg-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0.75rem; margin: 0 0 1.5rem; padding: 0; list-style: none; }
+.lg-card {
+  background: var(--lg-head); border: 1px solid var(--lg-line); border-radius: 12px; padding: 1rem 1.1rem;
+  display: flex; flex-direction: column; gap: 0.6rem;
+}
+.lg-card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; }
+.lg-card-head b { font-family: "Space Grotesk", "Inter", sans-serif; font-size: 1.2rem; }
+.lg-card .lg-bar { height: 8px; }
+.lg-card-count { font-size: 0.875rem; color: var(--lg-muted); }
+.lg-card-count b { color: var(--lg-text); }
+.lg-cov-legend { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; font-size: 0.85rem; color: var(--lg-muted); margin: 0 0 1rem; padding: 0; list-style: none; }
+.lg-cov-legend li { display: inline-flex; gap: 0.4rem; align-items: center; }
+.lg-areatabs { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0 0 1rem; }
+.lg-areatabs[hidden] { display: none; }
+.lg-cov h2 { font-size: 1.35rem; margin: 1.75rem 0 0.75rem; }
+.lg-cov h2 .lg-sub { font-family: "Inter", system-ui, sans-serif; font-size: 0.95rem; font-weight: 500; }
+.lg-cov .lg-table thead th:nth-child(1) { width: 15%; }
+.lg-cov .lg-table thead th:nth-child(2) { width: 29%; }
+.lg-cov tbody th code { font-size: 0.8rem !important; color: var(--lg-text); background: none; padding: 0; overflow-wrap: anywhere; }
+.lg-cov details summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; min-height: 2rem; }
+.lg-cov details summary .lg-sub { font-size: 0.8rem; }
+.lg-cov details p { margin: 0.35rem 0 0; font-size: 0.78rem; }
+.lg-cov details ul { list-style: none; margin: 0.4rem 0 0; padding: 0; font-size: 0.78rem; line-height: 1.6; }
+.lg-cov details a { font-family: "JetBrains Mono", ui-monospace, monospace; overflow-wrap: anywhere; }
+.lg-cov .lg-cell-head { display: none; }
+@media (max-width: 760px) {
+  .lg-cov .lg-cell-head { display: inline; font-size: 0.8rem; color: var(--lg-muted); margin-right: 0.35rem; }
+  .lg-cov tbody tr > td.lg-cell { flex: 1 0 45%; }
+}
+</style>
+<script>
+// The ledger pages' controls (`scripts/ci/docs_pages.py` writes this file into each of them):
+// the entries table's filter, facets, sorting and pages, the facts pages' area tables and fact
+// panel, and the coverage page's area tabs. Without it every page shows all of its rows.
+(() => {
+  "use strict";
+
+  const PAGE = 50;
+  const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+
+  // The fixed navbar's bottom edge, so a sticky header stays under it.
+  function stickyTop() {
+    const header = document.getElementById("quarto-header");
+    if (!header) return;
+    let queued = false;
+    const update = () => {
+      queued = false;
+      const bottom = Math.max(0, header.getBoundingClientRect().bottom);
+      document.body.style.setProperty("--lg-top", `${bottom}px`);
+    };
+    const queue = () => {
+      if (!queued) {
+        queued = true;
+        requestAnimationFrame(update);
+      }
+    };
+    addEventListener("scroll", queue, { passive: true });
+    addEventListener("resize", queue);
+    update();
+  }
+
+  const cellKey = (row, i) => {
+    const c = row.cells[i];
+    return c ? (c.dataset.sort ?? c.textContent.trim()) : "";
+  };
+
+  // Turns each column head into a sort button; `onSort(column, dir)` reorders the rows.
+  function sortable(table, onSort) {
+    const heads = Array.from(table.tHead.rows[0].cells);
+    const buttons = heads.map((th, i) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.append(...th.childNodes);
+      th.append(button);
+      button.addEventListener("click", () => {
+        const dir = th.getAttribute("aria-sort") === "ascending" ? "descending" : "ascending";
+        onSort(i, dir);
+      });
+      return button;
+    });
+    return (column, dir) => {
+      heads.forEach((th, i) => {
+        if (i === column) th.setAttribute("aria-sort", dir);
+        else th.removeAttribute("aria-sort");
+      });
+      return buttons;
+    };
+  }
+
+  function compareRows(rows, column, dir) {
+    const sign = dir === "descending" ? -1 : 1;
+    return rows.sort((a, b) => sign * collator.compare(cellKey(a, column), cellKey(b, column)));
+  }
+
+  // -- all entries -----------------------------------------------------------------------------
+
+  function entries(root) {
+    const table = root.querySelector("table");
+    const body = table.tBodies[0];
+    const all = Array.from(body.rows);
+    const text = new Map(all.map((r) => [r, r.textContent.toLowerCase()]));
+    const order = new Map(all.map((r, i) => [r, i]));
+    const form = root.querySelector(".lg-filters");
+    const input = form.querySelector("input[type=search]");
+    const pills = Array.from(form.querySelectorAll("button[data-facet]"));
+    const selects = Array.from(form.querySelectorAll("select[data-facet]"));
+    const line = root.querySelector(".lg-status-line output");
+    const pager = root.querySelector(".lg-pages");
+    const pagerList = pager.querySelector("ul");
+    const state = { q: "", sort: -1, dir: "ascending", page: 1, facets: {} };
+
+    const params = new URLSearchParams(location.search);
+    state.q = params.get("q") ?? "";
+    for (const name of ["kind", "project", "area", "status"]) {
+      const v = params.get(name);
+      if (v) state.facets[name] = new Set(v.split(","));
+    }
+    state.sort = Number(params.get("sort") ?? -1);
+    state.dir = params.get("dir") === "desc" ? "descending" : "ascending";
+    state.page = Math.max(1, Number(params.get("page") ?? 1) || 1);
+
+    const markSort = sortable(table, (column, dir) => {
+      state.sort = column;
+      state.dir = dir;
+      state.page = 1;
+      apply();
+    });
+
+    form.hidden = false;
+    pager.hidden = false;
+    input.value = state.q;
+    const sync = () => {
+      for (const b of pills) {
+        const on = state.facets[b.dataset.facet]?.has(b.dataset.value) ?? false;
+        b.setAttribute("aria-pressed", String(on));
+      }
+      for (const s of selects) s.value = [...(state.facets[s.dataset.facet] ?? [])][0] ?? "";
+    };
+    input.addEventListener("input", () => {
+      state.q = input.value;
+      state.page = 1;
+      apply();
+    });
+    for (const b of pills) {
+      b.addEventListener("click", () => {
+        const set = (state.facets[b.dataset.facet] ??= new Set());
+        set.has(b.dataset.value) ? set.delete(b.dataset.value) : set.add(b.dataset.value);
+        state.page = 1;
+        apply();
+      });
+    }
+    for (const s of selects) {
+      s.addEventListener("change", () => {
+        state.facets[s.dataset.facet] = new Set(s.value ? [s.value] : []);
+        state.page = 1;
+        apply();
+      });
+    }
+
+    const pageButton = (label, page, current, name) => {
+      const li = document.createElement("li");
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = label;
+      if (name) b.setAttribute("aria-label", name);
+      if (current) b.setAttribute("aria-current", "page");
+      if (page === null) b.disabled = true;
+      else
+        b.addEventListener("click", () => {
+          state.page = page;
+          apply();
+          table.scrollIntoView({ block: "start" });
+          window.scrollBy(0, -parseFloat(getComputedStyle(document.body).getPropertyValue("--lg-top") || "0") - 8);
+        });
+      li.append(b);
+      return li;
+    };
+
+    function apply() {
+      const words = state.q.toLowerCase().split(/\s+/).filter(Boolean);
+      const facets = Object.entries(state.facets).filter(([, s]) => s.size);
+      const hit = (r) =>
+        facets.every(([name, s]) => s.has(r.dataset[name])) &&
+        words.every((w) => text.get(r).includes(w));
+      let rows = all.filter(hit);
+      if (state.sort >= 0) compareRows(rows, state.sort, state.dir);
+      else rows.sort((a, b) => order.get(a) - order.get(b));
+      const pages = Math.max(1, Math.ceil(rows.length / PAGE));
+      state.page = Math.min(state.page, pages);
+      const start = (state.page - 1) * PAGE;
+      const shown = new Set(rows.slice(start, start + PAGE));
+      const fragment = document.createDocumentFragment();
+      for (const r of rows) fragment.append(r);
+      const matched = new Set(rows);
+      for (const r of all) if (!matched.has(r)) fragment.append(r);
+      body.append(fragment);
+      for (const r of all) r.hidden = !shown.has(r);
+      markSort(state.sort, state.dir);
+      sync();
+
+      line.textContent = rows.length
+        ? `Showing ${start + 1}–${start + shown.size} of ${rows.length} entries` +
+          (rows.length < all.length ? ` (${all.length} in all)` : "")
+        : `No entry matches (${all.length} in all)`;
+
+      pagerList.replaceChildren();
+      pagerList.append(pageButton("‹", state.page > 1 ? state.page - 1 : null, false, "Previous page"));
+      const near = new Set([1, pages, state.page - 1, state.page, state.page + 1]);
+      let gap = false;
+      for (let p = 1; p <= pages; p++) {
+        if (!near.has(p)) {
+          if (!gap) {
+            const li = document.createElement("li");
+            li.textContent = "…";
+            li.setAttribute("aria-hidden", "true");
+            pagerList.append(li);
+          }
+          gap = true;
+          continue;
+        }
+        gap = false;
+        pagerList.append(pageButton(String(p), p, p === state.page, `Page ${p}`));
+      }
+      pagerList.append(pageButton("›", state.page < pages ? state.page + 1 : null, false, "Next page"));
+
+      const out = new URLSearchParams();
+      if (state.q) out.set("q", state.q);
+      for (const [name, s] of facets) out.set(name, [...s].join(","));
+      if (state.sort >= 0) {
+        out.set("sort", String(state.sort));
+        if (state.dir === "descending") out.set("dir", "desc");
+      }
+      if (state.page > 1) out.set("page", String(state.page));
+      const query = out.toString();
+      history.replaceState(null, "", `${location.pathname}${query ? `?${query}` : ""}${location.hash}`);
+    }
+    apply();
+  }
+
+  // -- a facts page ----------------------------------------------------------------------------
+
+  function facts(root) {
+    for (const area of root.querySelectorAll(".lg-area")) {
+      const first = Number(area.dataset.first);
+      const rows = Array.from(area.querySelectorAll("tbody tr"));
+      const more = area.querySelector(".lg-more");
+      if (!more || rows.length <= first) continue;
+      const button = more.querySelector("button");
+      const label = button.textContent;
+      const show = (all) => {
+        rows.forEach((r, i) => (r.hidden = !all && i >= first));
+        button.setAttribute("aria-expanded", String(all));
+        button.textContent = all ? `Show the first ${first}` : label;
+      };
+      button.addEventListener("click", () => show(button.getAttribute("aria-expanded") !== "true"));
+      more.hidden = false;
+      show(false);
+    }
+
+    const split = root.querySelector(".lg-split");
+    const panel = root.querySelector(".lg-panel");
+    if (!split || !panel) return;
+    const wide = matchMedia("(min-width: 1200px)");
+    let opener = null;
+    const close = () => {
+      panel.hidden = true;
+      panel.replaceChildren();
+      split.classList.remove("lg-has-panel");
+      opener?.focus();
+    };
+    root.addEventListener("click", (event) => {
+      const link = event.target.closest("a.lg-id");
+      if (!link || !wide.matches || event.metaKey || event.ctrlKey || event.shiftKey) return;
+      const id = decodeURIComponent(link.hash.slice(1));
+      const section = document.getElementById(id);
+      if (!section) return;
+      event.preventDefault();
+      opener = link;
+      const copy = section.cloneNode(true);
+      for (const el of [copy, ...copy.querySelectorAll("[id]")]) el.removeAttribute("id");
+      for (const el of copy.querySelectorAll(".anchorjs-link")) el.remove();
+      const heading = copy.querySelector("h1, h2, h3, h4");
+      if (heading) heading.tabIndex = -1;
+      const bar = document.createElement("div");
+      bar.className = "lg-panel-bar";
+      const permalink = document.createElement("a");
+      permalink.href = `#${id}`;
+      permalink.textContent = "Open in the page";
+      const shut = document.createElement("button");
+      shut.type = "button";
+      shut.textContent = "×";
+      shut.setAttribute("aria-label", "Close the fact");
+      shut.addEventListener("click", close);
+      bar.append(permalink, shut);
+      panel.replaceChildren(bar, copy);
+      panel.setAttribute("aria-label", `Fact ${id}`);
+      panel.hidden = false;
+      split.classList.add("lg-has-panel");
+      panel.scrollTop = 0;
+      (heading ?? panel).focus({ preventScroll: true });
+    });
+    panel.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") close();
+    });
+  }
+
+  // -- coverage ----------------------------------------------------------------------------------
+
+  function coverage(root) {
+    const list = root.querySelector(".lg-areatabs");
+    const tabs = Array.from(list.querySelectorAll("button[data-area]"));
+    const panels = tabs.map((t) => document.getElementById(t.dataset.area));
+    list.hidden = false;
+    list.setAttribute("role", "tablist");
+    list.setAttribute("aria-label", "Areas");
+    const select = (i, focus) => {
+      tabs.forEach((t, j) => {
+        t.setAttribute("aria-selected", String(i === j));
+        t.tabIndex = i === j ? 0 : -1;
+        panels[j].hidden = i !== j;
+      });
+      if (focus) tabs[i].focus();
+      history.replaceState(null, "", `#${tabs[i].dataset.area}`);
+    };
+    tabs.forEach((t, i) => {
+      t.setAttribute("role", "tab");
+      t.id = `tab-${t.dataset.area}`;
+      t.setAttribute("aria-controls", t.dataset.area);
+      panels[i].setAttribute("role", "tabpanel");
+      panels[i].setAttribute("aria-labelledby", t.id);
+      t.addEventListener("click", () => select(i, false));
+      t.addEventListener("keydown", (event) => {
+        const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+        if (step) select((i + step + tabs.length) % tabs.length, true);
+        if (event.key === "Home") select(0, true);
+        if (event.key === "End") select(tabs.length - 1, true);
+      });
+    });
+    const start = tabs.findIndex((t) => `#${t.dataset.area}` === location.hash);
+    if (start >= 0) select(start, false);
+    else {
+      tabs.forEach((t, j) => {
+        t.setAttribute("aria-selected", String(j === 0));
+        t.tabIndex = j === 0 ? 0 : -1;
+        panels[j].hidden = j !== 0;
+      });
+    }
+  }
+
+  const ready = (fn) =>
+    document.readyState === "loading" ? document.addEventListener("DOMContentLoaded", fn) : fn();
+  ready(() => {
+    stickyTop();
+    document.querySelectorAll("[data-lg-entries]").forEach(entries);
+    document.querySelectorAll("[data-lg-facts]").forEach(facts);
+    document.querySelectorAll("[data-lg-coverage]").forEach(coverage);
+  });
+})();
+</script>
+<nav class="lg-tabs" aria-label="Ledgers"><a href="index.html">All entries</a><a href="upstream-bugs.html">Upstream bugs</a><a href="spec-gaps.html">Spec gaps</a><a href="duckdb-facts.html">DuckDB facts</a><a href="polars-facts.html">Polars facts</a><a href="spark-facts.html">Spark facts</a><a href="other-facts.html" aria-current="page">Other engines</a><a href="coverage.html">Coverage</a><a href="realizability.html">Realizability</a></nav>
+<p>Each fact records what the engine does at a pinned version, what the reference semantics does, and the checks behind it, from <a href="https://github.com/AlexanderNenninger/sverify/tree/v0.11.0/engines"><code>engines/&lt;engine&gt;/facts/</code></a> (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/fact.schema.json">the format</a>). Evidence runs from <code>docs</code> to <a href="../reference/io.Sink.html#sverify.io.Sink.source" class="gdls-link gdls-code">source</a>, <code>engine_test</code>, <code>probe</code>, <code>fuzz</code> and <code>proof</code>. The tables list each area’s facts; each id leads to its fact.</p>
+<div class="lg lg-headline"><div class="lg-bar" role="img" aria-label="18 facts: 17 settled, 1 open"><span class="lg-g-settled" style="width: 94.44%"></span><span class="lg-g-open" style="width: 5.56%"></span></div><ul class="lg-legend"><li><span class="lg-dot lg-dot-settled"></span> <b>17</b> settled</li><li><span class="lg-dot lg-dot-open"></span> <b>1</b> open</li></ul></div>
+<div class="lg" data-lg-facts="">
+<nav class="lg-chips" aria-label="Areas"><span class="lg-label">Area</span><a class="lg-pill" href="#overview-integers">integers <span class="lg-n">3</span></a><a class="lg-pill" href="#overview-strings">strings <span class="lg-n">3</span></a><a class="lg-pill" href="#overview-casts">casts <span class="lg-n">1</span></a><a class="lg-pill" href="#overview-nulls">nulls <span class="lg-n">2</span></a><a class="lg-pill" href="#overview-aggregates">aggregates <span class="lg-n">1</span></a><a class="lg-pill" href="#overview-relations">relations <span class="lg-n">5</span></a><a class="lg-pill" href="#overview-execution">execution <span class="lg-n">1</span></a><a class="lg-pill" href="#overview-frontend">frontend <span class="lg-n">2</span></a></nav>
+<div class="lg-split"><div>
+<section class="lg-area" data-first="6" aria-labelledby="overview-integers"><h2 id="overview-integers" class="anchored">integers <span class="lg-sub">· 3 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
+<tr><th scope="row"><a class="lg-id" href="#fabric-int-arith">fabric-int-arith</a></th><td>Integer + - * and negation: types by precedence, overflow recorded privately</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
+<tr><th scope="row"><a class="lg-id" href="#fabric-int-divide">fabric-int-divide</a></th><td>Integer / truncates toward zero; zero and MIN / -1 recorded privately</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
+<tr><th scope="row"><a class="lg-id" href="#fabric-int-modulus">fabric-int-modulus</a></th><td>Integer % is the remainder of a division</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
+</tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 3 facts in integers</button></p></section>
+<section class="lg-area" data-first="6" aria-labelledby="overview-strings"><h2 id="overview-strings" class="anchored">strings <span class="lg-sub">· 3 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
+<tr><th scope="row"><a class="lg-id" href="#fabric-collation-default">fabric-collation-default</a></th><td>A Warehouse's collation: BIN2 by default, fixed at creation</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
+<tr><th scope="row"><a class="lg-id" href="#fabric-concat-null">fabric-concat-null</a></th><td>CONCAT skips NULLs and cuts at 8,000 bytes; + on strings depends on a session setting</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
+<tr><th scope="row"><a class="lg-id" href="#fabric-string-pad">fabric-string-pad</a></th><td>Trailing spaces in string comparisons</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
+</tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 3 facts in strings</button></p></section>
+<section class="lg-area" data-first="6" aria-labelledby="overview-casts"><h2 id="overview-casts" class="anchored">casts <span class="lg-sub">· 1 fact</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
+<tr><th scope="row"><a class="lg-id" href="#fabric-bit">fabric-bit</a></th><td>bit is 0, 1 or NULL</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
+</tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 1 fact in casts</button></p></section>
+<section class="lg-area" data-first="6" aria-labelledby="overview-nulls"><h2 id="overview-nulls" class="anchored">nulls <span class="lg-sub">· 2 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
+<tr><th scope="row"><a class="lg-id" href="#fabric-coalesce-type">fabric-coalesce-type</a></th><td>COALESCE is its first non-NULL argument, at the argument types' highest precedence</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
+<tr><th scope="row"><a class="lg-id" href="#fabric-null-order">fabric-null-order</a></th><td>NULLs sort as the lowest values</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
+</tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 2 facts in nulls</button></p></section>
+<section class="lg-area" data-first="6" aria-labelledby="overview-aggregates"><h2 id="overview-aggregates" class="anchored">aggregates <span class="lg-sub">· 1 fact</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
+<tr><th scope="row"><a class="lg-id" href="#fabric-min-max">fabric-min-max</a></th><td>MIN and MAX skip NULLs and keep their argument's type</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
+</tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 1 fact in aggregates</button></p></section>
+<section class="lg-area" data-first="6" aria-labelledby="overview-relations"><h2 id="overview-relations" class="anchored">relations <span class="lg-sub">· 5 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
+<tr><th scope="row"><a class="lg-id" href="#fabric-cte">fabric-cte</a></th><td>A CTE reads as its query, at each reference</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
+<tr><th scope="row"><a class="lg-id" href="#fabric-joins">fabric-joins</a></th><td>JOIN and LEFT JOIN keep the rows whose ON is TRUE, and LEFT JOIN pads the rest with NULL</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
+<tr><th scope="row"><a class="lg-id" href="#fabric-kleene">fabric-kleene</a></th><td>Conditions are three-valued: AND, OR, NOT, comparisons with NULL, and WHERE</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
+<tr><th scope="row"><a class="lg-id" href="#fabric-scalar-subquery">fabric-scalar-subquery</a></th><td>A scalar subquery gives its one value</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
+<tr><th scope="row"><a class="lg-id" href="#fabric-union-all">fabric-union-all</a></th><td>UNION ALL keeps every row of both inputs, at the columns' highest-precedence types</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
+</tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 5 facts in relations</button></p></section>
+<section class="lg-area" data-first="6" aria-labelledby="overview-execution"><h2 id="overview-execution" class="anchored">execution <span class="lg-sub">· 1 fact</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
+<tr><th scope="row"><a class="lg-id" href="#fabric-case">fabric-case</a></th><td>CASE returns the result of the first WHEN that holds, at the results' highest-precedence type</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
+</tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 1 fact in execution</button></p></section>
+<section class="lg-area" data-first="6" aria-labelledby="overview-frontend"><h2 id="overview-frontend" class="anchored">frontend <span class="lg-sub">· 2 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
+<tr><th scope="row"><a class="lg-id" href="#fabric-data-types">fabric-data-types</a></th><td>The Warehouse's types: bit is a Delta boolean; no tinyint, nvarchar, datetime or money</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span></td><td><span class="lg-ev lg-ev-docs">docs</span></td></tr>
+<tr><th scope="row"><a class="lg-id" href="#fabric-object-id-guard">fabric-object-id-guard</a></th><td>IF object_id(…) IS NOT NULL guards a SET that reads the table it names</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
+</tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 2 facts in frontend</button></p></section>
+</div>
+<div class="lg-panel" role="complementary" hidden="" tabindex="-1"></div></div></div>
+<section id="integers" class="level1">
+<h1>integers</h1>
+<section id="fabric-int-arith" class="level2">
+<h2 class="anchored" data-anchor-id="fabric-int-arith">fabric-int-arith: Integer <code>+ - *</code> and negation: types by precedence, overflow recorded privately</h2>
+<div class="lg-meta">
+<p><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">Fabric unknown</span> <span class="lg-tag">integers</span></p>
+</div>
+<p>Verdict: confirmed on Fabric (recorded privately): an operation of an int and a bigint is a bigint, and an integer constant past int’s range a decimal; overflow recorded privately</p>
+<p>Data type precedence gives an operation of an <code>int</code> and a <code>bigint</code> the type <code>bigint</code>. An integer constant within <code>int</code>’s range is an <code>int</code>, and one past it a <code>decimal</code>.</p>
+<div class="lg-fields">
+<dl>
+<dt>Reference</dt>
+<dd>
+The reference raises where <code>+</code>, <code>-</code>, <code>*</code> or negation doesn’t fit the declared width (<code>overflow</code> <a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a>), and the T-SQL lift reads <code>int</code> and <code>bigint</code> arithmetic under it. It refuses <code>smallint</code> arithmetic and an integer literal past <code>int</code>’s range, which T-SQL types as a decimal.
+</dd>
+<dt>Options</dt>
+<dd>
+<code>overflow</code>
+</dd>
+<dt>Constructs</dt>
+<dd>
+<code>+</code>, <code>-</code>, <code>*</code>
+</dd>
+<dt>See</dt>
+<dd>
+issues <a href="https://github.com/AlexanderNenninger/sverify/issues/3016">#3016</a>
+</dd>
+</dl>
+</div>
+<details class="lg-prov">
+<summary>
+Provenance
+</summary>
+<ul>
+<li>2026-12-10, docs, by #3016 docs pass (Microsoft Learn, read 2026-12-10): The T-SQL lift’s slice 1 reads <code>int</code> and <code>bigint</code> arithmetic (#3016).
+<ul>
+<li><a href="https://learn.microsoft.com/en-us/sql/t-sql/language-elements/arithmetic-operators-transact-sql" class="uri">https://learn.microsoft.com/en-us/sql/t-sql/language-elements/arithmetic-operators-transact-sql</a> Applies to: SQL analytics endpoint and Warehouse in Microsoft Fabric. The arithmetic operators and their result types</li>
+<li><a href="https://learn.microsoft.com/en-us/sql/t-sql/data-types/data-type-precedence-transact-sql" class="uri">https://learn.microsoft.com/en-us/sql/t-sql/data-types/data-type-precedence-transact-sql</a> The type of an operation on two types: the one of higher precedence, bigint over int</li>
+<li><a href="https://learn.microsoft.com/en-us/sql/t-sql/data-types/int-bigint-smallint-and-tinyint-transact-sql" class="uri">https://learn.microsoft.com/en-us/sql/t-sql/data-types/int-bigint-smallint-and-tinyint-transact-sql</a> The ranges of int and bigint; integer constants past int’s range are decimal</li>
+</ul></li>
+<li>2026-12-08, probe, by probe on Fabric, recorded privately</li>
+</ul>
+</details>
+</section>
+<section id="fabric-int-divide" class="level2">
+<h2 class="anchored" data-anchor-id="fabric-int-divide">fabric-int-divide: Integer <code>/</code> truncates toward zero; zero and <code>MIN / -1</code> recorded privately</h2>
+<div class="lg-meta">
+<p><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">Fabric unknown</span> <span class="lg-tag">integers</span></p>
+</div>
+<p>Verdict: confirmed on Fabric (recorded privately): integer / truncates toward zero, as the reference’s; an int and a bigint divide as bigints; zero and MIN / -1 recorded privately</p>
+<p>An integer divided by an integer gives an integer, with the fractional part truncated. Data type precedence gives a division of an <code>int</code> and a <code>bigint</code> the type <code>bigint</code>.</p>
+<div class="lg-fields">
+<dl>
+<dt>Reference</dt>
+<dd>
+The reference’s integer <code>divide</code> truncates too (<code>division_type</code>), and raises by zero (<code>on_division_by_zero</code>) and where the quotient doesn’t fit the type (<code>overflow</code>). The T-SQL lift reads <code>int</code> and <code>bigint</code> <code>/</code> under it, and refuses <code>/</code> of any other type.
+</dd>
+<dt>Options</dt>
+<dd>
+<code>division_type</code>, <code>on_division_by_zero</code>, <code>overflow</code>
+</dd>
+<dt>Constructs</dt>
+<dd>
+<code>/</code>
+</dd>
+<dt>See</dt>
+<dd>
+issues <a href="https://github.com/AlexanderNenninger/sverify/issues/3016">#3016</a>
+</dd>
+</dl>
+</div>
+<details class="lg-prov">
+<summary>
+Provenance
+</summary>
+<ul>
+<li>2026-12-06, docs, by #3016 docs pass (Microsoft Learn, read 2026-12-06): The page uses no negative operands; the probes pin the sign, zero and <code>MIN / -1</code>. The T-SQL lift’s slice 3a reads integer <code>/</code> (#3016).
+<ul>
+<li><a href="https://learn.microsoft.com/en-us/sql/t-sql/language-elements/divide-transact-sql" class="uri">https://learn.microsoft.com/en-us/sql/t-sql/language-elements/divide-transact-sql</a> Applies to: SQL analytics endpoint and Warehouse in Microsoft Fabric. Result types: integer / integer truncates</li>
+</ul></li>
+<li>2026-12-06, probe, by probe on Fabric, recorded privately</li>
+</ul>
+</details>
+</section>
+<section id="fabric-int-modulus" class="level2">
+<h2 class="anchored" data-anchor-id="fabric-int-modulus">fabric-int-modulus: Integer <code>%</code> is the remainder of a division</h2>
+<div class="lg-meta">
+<p><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">Fabric unknown</span> <span class="lg-tag">integers</span></p>
+</div>
+<p>Verdict: confirmed on Fabric (recorded privately): <code>%</code> is the remainder of integers; negative operands, a zero divisor and MIN % -1 recorded privately. The T-SQL lift writes <code>%</code> as the reference’s truncating modulus with a raise at MIN % -1 kept in the plan (F371 M1)</p>
+<p><code>%</code> returns the remainder of one integer divided by another.</p>
+<div class="lg-fields">
+<dl>
+<dt>Reference</dt>
+<dd>
+The reference’s <code>modulus</code> truncates (<code>division_type</code> <code>TRUNCATE</code>) and raises on a zero divisor. It gives 0 for <code>MIN % -1</code> (<code>min_mod_neg_one</code> <code>ZERO</code>).
+F371 M1 to M3: the T-SQL lift writes <code>%</code> with an in-plan raise (<a href="../reference/profiles.MIN_MOD_GUARD.html#sverify.profiles.MIN_MOD_GUARD" class="gdls-link gdls-code">MIN_MOD_GUARD</a>) where the divisor is -1 and the dividend is its type’s minimum, left out for a positive integer literal divisor, as DuckDB 2.0.0’s <code>%</code> does (<code>duckdb-R15-int-modulus</code>).
+</dd>
+<dt>Options</dt>
+<dd>
+<code>division_type</code>, <code>on_division_by_zero</code>, <code>min_mod_neg_one</code>
+</dd>
+<dt>Constructs</dt>
+<dd>
+<code>%</code>
+</dd>
+<dt>See</dt>
+<dd>
+issues <a href="https://github.com/AlexanderNenninger/sverify/issues/3016">#3016</a>
+</dd>
+</dl>
+</div>
+<details class="lg-prov">
+<summary>
+Provenance
+</summary>
+<ul>
+<li>2026-12-10, docs, by #3016 docs pass (Microsoft Learn, read 2026-12-10): The page uses no negative operands and says nothing of zero or <code>MIN % -1</code>.
+<ul>
+<li><a href="https://learn.microsoft.com/en-us/sql/t-sql/language-elements/modulo-transact-sql" class="uri">https://learn.microsoft.com/en-us/sql/t-sql/language-elements/modulo-transact-sql</a> Applies to: SQL analytics endpoint and Warehouse in Microsoft Fabric. The remainder of one number divided by another</li>
+</ul></li>
+<li>2026-12-08, probe, by probe on Fabric, recorded privately</li>
+</ul>
+</details>
+</section>
+</section>
+<section id="strings" class="level1">
+<h1>strings</h1>
+<section id="fabric-collation-default" class="level2">
+<h2 class="anchored" data-anchor-id="fabric-collation-default">fabric-collation-default: A Warehouse’s collation: BIN2 by default, fixed at creation</h2>
+<div class="lg-meta">
+<p><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">Fabric unknown</span> <span class="lg-tag">strings</span></p>
+</div>
+<p>Verdict: confirmed on Fabric (recorded privately): BIN2 by default, fixed at creation; the lift reads BIN2 only (F370)</p>
+<p>A new Fabric Warehouse takes the collation <code>Latin1_General_100_BIN2_UTF8</code>, which is case-sensitive, unless the workspace’s default collation setting or the REST API’s <code>defaultCollation</code> chose <code>Latin1_General_100_CI_AS_KS_WS_SC_UTF8</code> before it was created.</p>
+<p>The collation can’t be changed after creation, and changing the workspace setting leaves existing Warehouses as they are.</p>
+<div class="lg-fields">
+<dl>
+<dt>Reference</dt>
+<dd>
+The reference has no collation: strings compare by code point, case-sensitively.
+The T-SQL lift reads <code>Latin1_General_100_BIN2_UTF8</code> only and refuses any other collation or a <code>COLLATE</code> clause (F370). Every verdict that reads a string comparison, key or order prints that assumption.
+</dd>
+<dt>Constructs</dt>
+<dd>
+<code>COLLATE</code>, <code>=</code>, <code>&lt;</code>, <code>ORDER BY</code>, <code>GROUP BY</code>
+</dd>
+<dt>See</dt>
+<dd>
+issues <a href="https://github.com/AlexanderNenninger/sverify/issues/3016">#3016</a>
+</dd>
+</dl>
+</div>
+<details class="lg-prov">
+<summary>
+Provenance
+</summary>
+<ul>
+<li>2026-12-06, docs, by #3016 docs pass (Microsoft Learn, read 2026-12-06): The page doesn’t say whether BIN2 orders by code point; the probe grid pins that. Open until a Fabric run confirms it (F370 C3): no lift rule reads it before then.
+<ul>
+<li><a href="https://learn.microsoft.com/en-us/fabric/data-warehouse/collation" class="uri">https://learn.microsoft.com/en-us/fabric/data-warehouse/collation</a> Applies to: Warehouse in Microsoft Fabric. The default and the case-insensitive collation; chosen before or at creation, not changed after</li>
+</ul></li>
+<li>2026-12-06, probe, by probe on Fabric, recorded privately</li>
+</ul>
+</details>
+</section>
+<section id="fabric-concat-null" class="level2">
+<h2 class="anchored" data-anchor-id="fabric-concat-null">fabric-concat-null: <code>CONCAT</code> skips NULLs and cuts at 8,000 bytes; <code>+</code> on strings depends on a session setting</h2>
+<div class="lg-meta">
+<p><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">Fabric unknown</span> <span class="lg-tag">strings</span></p>
+</div>
+<p>Verdict: confirmed on Fabric (recorded privately): CONCAT reads with COALESCE per argument (F370); + on strings recorded privately</p>
+<p><code>CONCAT</code> converts NULL arguments to empty strings.</p>
+<p><code>+</code> on strings gives NULL for a NULL operand when <code>CONCAT_NULL_YIELDS_NULL</code> is on. The page says the result depends on the session settings, and the Fabric pages don’t state the setting’s value in the Warehouse.</p>
+<p>Where no argument has a large object type (<code>varchar(max)</code>, <code>nvarchar(max)</code>), the return type truncates to 8,000 characters in length, regardless of the return type.</p>
+<div class="lg-fields">
+<dl>
+<dt>Reference</dt>
+<dd>
+The reference’s <code>str_concat</code> gives NULL for a NULL argument (<code>null_handling</code>) and never cuts its result. The lift’s string types carry no declared length, so it can’t tell where the Warehouse cuts: the T-SQL lift refuses <code>CONCAT</code>, <code>CONCAT_WS</code> and <code>+</code> on strings, naming the cut (coordinator, 2026-12-12), until the catalog carries <code>varchar(n)</code> and <code>varchar(max)</code>.
+</dd>
+<dt>Options</dt>
+<dd>
+<code>null_handling</code>
+</dd>
+<dt>Constructs</dt>
+<dd>
+<code>CONCAT</code>, <code>+</code>
+</dd>
+<dt>See</dt>
+<dd>
+issues <a href="https://github.com/AlexanderNenninger/sverify/issues/3016">#3016</a>
+</dd>
+</dl>
+</div>
+<details class="lg-prov">
+<summary>
+Provenance
+</summary>
+<ul>
+<li>2026-12-06, docs, by #3016 docs pass (Microsoft Learn, read 2026-12-06): Open until a Fabric run confirms it (F370 C3): no lift rule reads it before then.
+<ul>
+<li><a href="https://learn.microsoft.com/en-us/sql/t-sql/functions/concat-transact-sql" class="uri">https://learn.microsoft.com/en-us/sql/t-sql/functions/concat-transact-sql</a> Applies to: SQL analytics endpoint and Warehouse in Microsoft Fabric. CONCAT implicitly converts NULL values to empty strings; with no LOB argument, the return type truncates to 8,000 characters</li>
+<li><a href="https://learn.microsoft.com/en-us/sql/t-sql/language-elements/string-concatenation-transact-sql" class="uri">https://learn.microsoft.com/en-us/sql/t-sql/language-elements/string-concatenation-transact-sql</a> Applies to: SQL analytics endpoint and Warehouse in Microsoft Fabric. A NULL operand: the result depends on the session settings (CONCAT_NULL_YIELDS_NULL)</li>
+</ul></li>
+<li>2026-12-06, probe, by probe on Fabric, recorded privately</li>
+</ul>
+</details>
+</section>
+<section id="fabric-string-pad" class="level2">
+<h2 class="anchored" data-anchor-id="fabric-string-pad">fabric-string-pad: Trailing spaces in string comparisons</h2>
+<div class="lg-meta">
+<p><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">Fabric unknown</span> <span class="lg-tag">strings</span></p>
+</div>
+<p>Verdict: confirmed on Fabric (recorded privately): the T-SQL lift reads <code>=</code> and <code>&lt;&gt;</code> on strings through rtrim(x, ’ ’) (F370 K1) and refuses string order and LIKE (F371 O6)</p>
+<p><code>LIKE</code> ignores trailing blanks in the matched expression, and keeps them in the pattern. <code>LEN</code> leaves trailing spaces out.</p>
+<div class="lg-fields">
+<dl>
+<dt>Reference</dt>
+<dd>
+The reference compares strings by code point without padding: <code>'a' = 'a '</code> is false. F370 K1 reads T-SQL’s <code>=</code> and <code>&lt;&gt;</code> on strings as <code>rtrim(a, ' ') = rtrim(b, ' ')</code>; what the Warehouse gives is recorded privately.
+String order (<code>&lt;</code>, <code>ORDER BY</code>, <code>MIN</code>, <code>MAX</code>) waits for slice 3, which writes the padded key (F371 O1 to O4); <code>LIKE</code> is refused (F371 O6).
+</dd>
+<dt>Options</dt>
+<dd>
+<code>char_set</code>
+</dd>
+<dt>Constructs</dt>
+<dd>
+<code>=</code>, <code>&lt;&gt;</code>, <code>&lt;</code>, <code>LIKE</code>, <code>ORDER BY</code>, <code>MIN</code>, <code>MAX</code>
+</dd>
+<dt>See</dt>
+<dd>
+issues <a href="https://github.com/AlexanderNenninger/sverify/issues/3016">#3016</a>
+</dd>
+</dl>
+</div>
+<details class="lg-prov">
+<summary>
+Provenance
+</summary>
+<ul>
+<li>2026-12-10, docs, by #3016 docs pass (Microsoft Learn, read 2026-12-10): The pages read don’t cover <code>=</code> and <code>&lt;&gt;</code>; what the Fabric run gives is recorded privately.
+<ul>
+<li><a href="https://learn.microsoft.com/en-us/sql/t-sql/language-elements/like-transact-sql" class="uri">https://learn.microsoft.com/en-us/sql/t-sql/language-elements/like-transact-sql</a> Applies to: SQL analytics endpoint and Warehouse in Microsoft Fabric. Trailing blanks in the matched expression are ignored; in the pattern they count</li>
+<li><a href="https://learn.microsoft.com/en-us/sql/t-sql/functions/len-transact-sql" class="uri">https://learn.microsoft.com/en-us/sql/t-sql/functions/len-transact-sql</a> Applies to: SQL analytics endpoint and Warehouse in Microsoft Fabric. LEN leaves trailing spaces out</li>
+</ul></li>
+<li>2026-12-06, probe, by probe on Fabric, recorded privately</li>
+</ul>
+</details>
+</section>
+</section>
+<section id="casts" class="level1">
+<h1>casts</h1>
+<section id="fabric-bit" class="level2">
+<h2 class="anchored" data-anchor-id="fabric-bit">fabric-bit: <code>bit</code> is 0, 1 or NULL</h2>
+<div class="lg-meta">
+<p><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">Fabric unknown</span> <span class="lg-tag">casts</span></p>
+</div>
+<p>Verdict: confirmed on Fabric (recorded privately): <code>bit</code> holds 1, 0 or NULL; the T-SQL lift reads it as a boolean in <code>b = 1</code>, <code>b = 0</code>, <code>b &lt;&gt; 1</code>, <code>b &lt;&gt; 0</code> and <code>bit = bit</code> only (F370 B1 to B3)</p>
+<p><code>bit</code> holds 1, 0 or NULL, and converting a nonzero value to <code>bit</code> gives 1. The Warehouse maps a boolean to <code>bit</code>, since it has no boolean type.</p>
+<div class="lg-fields">
+<dl>
+<dt>Reference</dt>
+<dd>
+F370 B1 to B3: the lift reads a <code>bit</code> column as a boolean. <code>b = 1</code> and <code>b &lt;&gt; 0</code> are <code>b</code>, <code>b = 0</code> and <code>b &lt;&gt; 1</code> are <code>NOT b</code>, and <code>bit = bit</code> is boolean equality; any other use of <code>bit</code>, its arithmetic and casts among them, is refused.
+</dd>
+<dt>Options</dt>
+<dd>
+<code>implicit_casts</code>
+</dd>
+<dt>Constructs</dt>
+<dd>
+<code>bit</code>, <code>=</code>, <code>&lt;&gt;</code>
+</dd>
+<dt>See</dt>
+<dd>
+issues <a href="https://github.com/AlexanderNenninger/sverify/issues/3016">#3016</a>
+</dd>
+</dl>
+</div>
+<details class="lg-prov">
+<summary>
+Provenance
+</summary>
+<ul>
+<li>2026-12-10, docs, by #3016 docs pass (Microsoft Learn, read 2026-12-10): The T-SQL lift’s slice 1 reads <code>bit = 0</code> and <code>bit = 1</code> (#3016).
+<ul>
+<li><a href="https://learn.microsoft.com/en-us/sql/t-sql/data-types/bit-transact-sql" class="uri">https://learn.microsoft.com/en-us/sql/t-sql/data-types/bit-transact-sql</a> Applies to: SQL analytics endpoint and Warehouse in Microsoft Fabric. bit takes 1, 0 or NULL; a nonzero value converts to 1</li>
+<li><a href="https://learn.microsoft.com/en-us/fabric/data-warehouse/data-types" class="uri">https://learn.microsoft.com/en-us/fabric/data-warehouse/data-types</a> Applies to: SQL analytics endpoint and Warehouse in Microsoft Fabric. BOOLEAN maps to bit</li>
+</ul></li>
+<li>2026-12-10, probe, by probe on Fabric, recorded privately</li>
+</ul>
+</details>
+</section>
+</section>
+<section id="nulls" class="level1">
+<h1>nulls</h1>
+<section id="fabric-coalesce-type" class="level2">
+<h2 class="anchored" data-anchor-id="fabric-coalesce-type">fabric-coalesce-type: <code>COALESCE</code> is its first non-NULL argument, at the argument types’ highest precedence</h2>
+<div class="lg-meta">
+<p><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">Fabric unknown</span> <span class="lg-tag">nulls</span></p>
+</div>
+<p>Verdict: confirmed on Fabric (recorded privately): COALESCE returns the first argument that is not NULL, or NULL, typed by data type precedence (bigint above int)</p>
+<p><code>COALESCE</code> returns the first argument that does not evaluate to NULL, and NULL when all are NULL.</p>
+<p>Its type is the argument type with the highest data type precedence: <code>bigint</code> above <code>int</code>, <code>smallint</code>, <code>tinyint</code> and <code>bit</code>, so <code>COALESCE(bigint_col, -1)</code> is a <code>bigint</code> and keeps every value.</p>
+<p>It is a shortcut for a <code>CASE</code> expression. Whether a later argument that would raise is evaluated is recorded privately.</p>
+<div class="lg-fields">
+<dl>
+<dt>Reference</dt>
+<dd>
+The reference’s <code>coalesce</code> returns the first non-NULL argument at the arguments’ common type, so the T-SQL lift reads <code>COALESCE</code> of integers as it is (F370). The reference evaluates every argument (D19), so a plan whose later argument may raise is not proved; it never gives a value where the Warehouse raises. <code>ISNULL</code> stays refused (F371).
+</dd>
+<dt>Constructs</dt>
+<dd>
+<code>COALESCE</code>
+</dd>
+<dt>See</dt>
+<dd>
+issues <a href="https://github.com/AlexanderNenninger/sverify/issues/3016">#3016</a>
+</dd>
+</dl>
+</div>
+<details class="lg-prov">
+<summary>
+Provenance
+</summary>
+<ul>
+<li>2026-12-11, docs, by #3016 docs pass (Microsoft Learn, read 2026-12-11): The T-SQL lift’s slice 2a reads these constructs (#3016).
+<ul>
+<li><a href="https://learn.microsoft.com/en-us/sql/t-sql/language-elements/coalesce-transact-sql" class="uri">https://learn.microsoft.com/en-us/sql/t-sql/language-elements/coalesce-transact-sql</a> Applies to: SQL analytics endpoint and Warehouse in Microsoft Fabric. the first expression that doesn’t evaluate to NULL, NULL if all are NULL, typed by the highest data type precedence; a shortcut for CASE</li>
+<li><a href="https://learn.microsoft.com/en-us/sql/t-sql/data-types/data-type-precedence-transact-sql" class="uri">https://learn.microsoft.com/en-us/sql/t-sql/data-types/data-type-precedence-transact-sql</a> Applies to: SQL analytics endpoint and Warehouse in Microsoft Fabric. bigint (16) ranks above int (17), smallint (18), tinyint (19) and bit (20)</li>
+</ul></li>
+<li>2026-12-11, probe, by probe on Fabric, recorded privately</li>
+</ul>
+</details>
+</section>
+<section id="fabric-null-order" class="level2">
+<h2 class="anchored" data-anchor-id="fabric-null-order">fabric-null-order: NULLs sort as the lowest values</h2>
+<div class="lg-meta">
+<p><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">Fabric unknown</span> <span class="lg-tag">nulls</span></p>
+</div>
+<p>Verdict: confirmed on Fabric (recorded privately): NULLs lowest; the lift writes the order out (F370)</p>
+<p><code>ORDER BY</code> treats NULL as the lowest possible value: first ascending, last descending.</p>
+<div class="lg-fields">
+<dl>
+<dt>Reference</dt>
+<dd>
+The reference sorts NULLs last in both directions where a sort key states no NULL order (<code>null_order</code>). The T-SQL lift writes the Warehouse’s NULL order into the lifted sort explicitly (F370).
+</dd>
+<dt>Options</dt>
+<dd>
+<code>null_order</code>
+</dd>
+<dt>Constructs</dt>
+<dd>
+<code>ORDER BY</code>, <code>ASC</code>, <code>DESC</code>
+</dd>
+<dt>See</dt>
+<dd>
+issues <a href="https://github.com/AlexanderNenninger/sverify/issues/3016">#3016</a>
+</dd>
+</dl>
+</div>
+<details class="lg-prov">
+<summary>
+Provenance
+</summary>
+<ul>
+<li>2026-12-06, docs, by #3016 docs pass (Microsoft Learn, read 2026-12-06): Open until a Fabric run confirms it (F370 C3): no lift rule reads it before then.
+<ul>
+<li><a href="https://learn.microsoft.com/en-us/sql/t-sql/queries/select-order-by-clause-transact-sql" class="uri">https://learn.microsoft.com/en-us/sql/t-sql/queries/select-order-by-clause-transact-sql</a> Applies to: SQL analytics endpoint and Warehouse in Microsoft Fabric. ASC | DESC: NULL values are treated as the lowest possible values</li>
+</ul></li>
+<li>2026-12-06, probe, by probe on Fabric, recorded privately</li>
+</ul>
+</details>
+</section>
+</section>
+<section id="aggregates" class="level1">
+<h1>aggregates</h1>
+<section id="fabric-min-max" class="level2">
+<h2 class="anchored" data-anchor-id="fabric-min-max">fabric-min-max: <code>MIN</code> and <code>MAX</code> skip NULLs and keep their argument’s type</h2>
+<div class="lg-meta">
+<p><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">Fabric unknown</span> <span class="lg-tag">aggregates</span></p>
+</div>
+<p>Verdict: confirmed on Fabric (recorded privately): MIN and MAX ignore NULLs, return their argument’s type, and MAX of no rows is NULL</p>
+<p><code>MIN</code> and <code>MAX</code> ignore NULL values and return a value of their argument’s type.</p>
+<p><code>MAX</code> returns NULL when there is no row; what <code>MIN</code> returns over no rows, and both over only NULLs, is recorded privately.</p>
+<div class="lg-fields">
+<dl>
+<dt>Reference</dt>
+<dd>
+The reference’s <code>min</code> and <code>max</code> skip NULLs, keep their argument’s type and give NULL over no rows, so the T-SQL lift reads them over integers as they are (F370). <code>MIN</code> and <code>MAX</code> of strings wait for string order (F371).
+</dd>
+<dt>Constructs</dt>
+<dd>
+<code>MIN</code>, <code>MAX</code>
+</dd>
+<dt>See</dt>
+<dd>
+issues <a href="https://github.com/AlexanderNenninger/sverify/issues/3016">#3016</a>
+</dd>
+</dl>
+</div>
+<details class="lg-prov">
+<summary>
+Provenance
+</summary>
+<ul>
+<li>2026-12-11, docs, by #3016 docs pass (Microsoft Learn, read 2026-12-11): The T-SQL lift’s slice 2a reads these constructs (#3016).
+<ul>
+<li><a href="https://learn.microsoft.com/en-us/sql/t-sql/functions/max-transact-sql" class="uri">https://learn.microsoft.com/en-us/sql/t-sql/functions/max-transact-sql</a> Applies to: SQL analytics endpoint and Warehouse in Microsoft Fabric. MAX ignores any null values, returns NULL when there is no row to select, and returns a value of the expression’s type</li>
+<li><a href="https://learn.microsoft.com/en-us/sql/t-sql/functions/min-transact-sql" class="uri">https://learn.microsoft.com/en-us/sql/t-sql/functions/min-transact-sql</a> Applies to: SQL analytics endpoint and Warehouse in Microsoft Fabric. MIN ignores any null values and returns a value of the expression’s type</li>
+</ul></li>
+<li>2026-12-11, probe, by probe on Fabric, recorded privately</li>
+</ul>
+</details>
+</section>
+</section>
+<section id="relations" class="level1">
+<h1>relations</h1>
+<section id="fabric-cte" class="level2">
+<h2 class="anchored" data-anchor-id="fabric-cte">fabric-cte: A CTE reads as its query, at each reference</h2>
+<div class="lg-meta">
+<p><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">Fabric unknown</span> <span class="lg-tag">relations</span></p>
+</div>
+<p>Verdict: confirmed on Fabric (recorded privately): a WITH common table expression is the result set of its query, named for the statement; each reference re-executes it</p>
+<p><code>WITH name [(columns)] AS (query)</code> names the query’s result set for the one statement that follows. A column list renames its columns and must match their number.</p>
+<p>Each reference to the CTE executes its query again.</p>
+<p>A CTE may reference an earlier CTE of the same <code>WITH</code>, and itself (a recursive CTE).</p>
+<div class="lg-fields">
+<dl>
+<dt>Reference</dt>
+<dd>
+The T-SQL lift reads a CTE as its query, inlined at each reference, which is what re-executing it gives for a deterministic query. A recursive CTE is refused.
+</dd>
+<dt>Constructs</dt>
+<dd>
+<code>WITH</code>, <code>CTE</code>
+</dd>
+<dt>See</dt>
+<dd>
+issues <a href="https://github.com/AlexanderNenninger/sverify/issues/3016">#3016</a>
+</dd>
+</dl>
+</div>
+<details class="lg-prov">
+<summary>
+Provenance
+</summary>
+<ul>
+<li>2026-12-12, docs, by #3016 docs pass (Microsoft Learn, read 2026-12-12): The T-SQL lift’s slice 3b reads non-recursive CTEs (#3016).
+<ul>
+<li><a href="https://learn.microsoft.com/en-us/sql/t-sql/queries/with-common-table-expression-transact-sql" class="uri">https://learn.microsoft.com/en-us/sql/t-sql/queries/with-common-table-expression-transact-sql</a> Applies to: Warehouse in Microsoft Fabric. Column list must match the result’s columns; each outer reference re-executes the query</li>
+</ul></li>
+<li>2026-12-12, probe, by probe on Fabric, recorded privately</li>
+</ul>
+</details>
+</section>
+<section id="fabric-joins" class="level2">
+<h2 class="anchored" data-anchor-id="fabric-joins">fabric-joins: <code>JOIN</code> and <code>LEFT JOIN</code> keep the rows whose <code>ON</code> is TRUE, and <code>LEFT JOIN</code> pads the rest with NULL</h2>
+<div class="lg-meta">
+<p><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">Fabric unknown</span> <span class="lg-tag">relations</span></p>
+</div>
+<p>Verdict: confirmed on Fabric (recorded privately): [INNER] JOIN keeps the pairs whose ON is TRUE; LEFT [OUTER] JOIN also keeps each unmatched left row, with NULL for the right side’s columns</p>
+<p><code>JOIN</code> with no join type is an <code>INNER JOIN</code>, which keeps the pairs of rows whose <code>ON</code> condition holds.</p>
+<p><code>LEFT [OUTER] JOIN</code> also keeps each left row that meets the condition with no right row, its right-side columns set to NULL.</p>
+<p>How a NULL join key matches is not stated in the documentation; it is recorded privately.</p>
+<div class="lg-fields">
+<dl>
+<dt>Reference</dt>
+<dd>
+The reference’s inner and left joins keep the pairs whose condition is TRUE, three-valued as a filter is (fabric-kleene), and pad an unmatched left row with NULL, so the T-SQL lift reads these joins as they are (F370). <code>RIGHT</code>, <code>FULL</code> and <code>CROSS</code> joins, <code>APPLY</code>, comma joins and <code>USING</code> are refused.
+</dd>
+<dt>Constructs</dt>
+<dd>
+<code>JOIN</code>, <code>INNER JOIN</code>, <code>LEFT JOIN</code>, <code>LEFT OUTER JOIN</code>, <code>ON</code>
+</dd>
+<dt>See</dt>
+<dd>
+issues <a href="https://github.com/AlexanderNenninger/sverify/issues/3016">#3016</a>
+</dd>
+</dl>
+</div>
+<details class="lg-prov">
+<summary>
+Provenance
+</summary>
+<ul>
+<li>2026-12-11, docs, by #3016 docs pass (Microsoft Learn, read 2026-12-11): The T-SQL lift’s slice 2a reads these constructs (#3016).
+<ul>
+<li><a href="https://learn.microsoft.com/en-us/sql/t-sql/queries/from-transact-sql" class="uri">https://learn.microsoft.com/en-us/sql/t-sql/queries/from-transact-sql</a> Applies to: SQL analytics endpoint and Warehouse in Microsoft Fabric. JOIN with no join type is INNER; LEFT OUTER JOIN sets the other table’s output columns to NULL for unmatched left rows</li>
+</ul></li>
+<li>2026-12-11, probe, by probe on Fabric, recorded privately</li>
+</ul>
+</details>
+</section>
+<section id="fabric-kleene" class="level2">
+<h2 class="anchored" data-anchor-id="fabric-kleene">fabric-kleene: Conditions are three-valued: <code>AND</code>, <code>OR</code>, <code>NOT</code>, comparisons with NULL, and <code>WHERE</code></h2>
+<div class="lg-meta">
+<p><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">Fabric unknown</span> <span class="lg-tag">relations</span></p>
+</div>
+<p>Verdict: confirmed on Fabric (recorded privately): AND, OR and NOT follow Kleene’s tables, = and &lt;&gt; with a NULL operand are UNKNOWN, IS [NOT] NULL never is</p>
+<p><code>AND</code>, <code>OR</code> and <code>NOT</code> take TRUE, FALSE and UNKNOWN by Kleene’s tables: <code>FALSE AND UNKNOWN</code> is FALSE, <code>TRUE OR UNKNOWN</code> is TRUE, <code>NOT UNKNOWN</code> is UNKNOWN.</p>
+<p>A comparison with a NULL operand is UNKNOWN, and <code>IS [NOT] NULL</code> is TRUE or FALSE.</p>
+<div class="lg-fields">
+<dl>
+<dt>Reference</dt>
+<dd>
+The reference’s <code>and</code>, <code>or</code>, <code>not</code>, comparisons and <code>is_null</code> are three-valued in the same way, and a filter keeps the TRUE rows, so the T-SQL lift reads these constructs as they are (F370).
+</dd>
+<dt>Constructs</dt>
+<dd>
+<code>AND</code>, <code>OR</code>, <code>NOT</code>, <code>IS NULL</code>, <code>IS NOT NULL</code>, <code>=</code>, <code>&lt;&gt;</code>, <code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code>, <code>&gt;=</code>, <code>WHERE</code>
+</dd>
+<dt>See</dt>
+<dd>
+issues <a href="https://github.com/AlexanderNenninger/sverify/issues/3016">#3016</a>
+</dd>
+</dl>
+</div>
+<details class="lg-prov">
+<summary>
+Provenance
+</summary>
+<ul>
+<li>2026-12-10, docs, by #3016 docs pass (Microsoft Learn, read 2026-12-10): The T-SQL lift’s slice 1 reads these constructs (#3016).
+<ul>
+<li><a href="https://learn.microsoft.com/en-us/sql/t-sql/language-elements/and-transact-sql" class="uri">https://learn.microsoft.com/en-us/sql/t-sql/language-elements/and-transact-sql</a> Applies to: SQL analytics endpoint and Warehouse in Microsoft Fabric. The truth table of AND over TRUE, FALSE and UNKNOWN</li>
+<li><a href="https://learn.microsoft.com/en-us/sql/t-sql/language-elements/or-transact-sql" class="uri">https://learn.microsoft.com/en-us/sql/t-sql/language-elements/or-transact-sql</a> Applies to: SQL analytics endpoint and Warehouse in Microsoft Fabric. The truth table of OR</li>
+<li><a href="https://learn.microsoft.com/en-us/sql/t-sql/language-elements/not-transact-sql" class="uri">https://learn.microsoft.com/en-us/sql/t-sql/language-elements/not-transact-sql</a> Applies to: SQL analytics endpoint and Warehouse in Microsoft Fabric. NOT UNKNOWN is UNKNOWN</li>
+<li><a href="https://learn.microsoft.com/en-us/sql/t-sql/queries/is-null-transact-sql" class="uri">https://learn.microsoft.com/en-us/sql/t-sql/queries/is-null-transact-sql</a> Applies to: SQL analytics endpoint and Warehouse in Microsoft Fabric. IS [NOT] NULL is TRUE or FALSE; = and &lt;&gt; with a NULL operand give UNKNOWN</li>
+</ul></li>
+<li>2026-12-10, probe, by probe on Fabric, recorded privately</li>
+</ul>
+</details>
+</section>
+<section id="fabric-scalar-subquery" class="level2">
+<h2 class="anchored" data-anchor-id="fabric-scalar-subquery">fabric-scalar-subquery: A scalar subquery gives its one value</h2>
+<div class="lg-meta">
+<p><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">Fabric unknown</span> <span class="lg-tag">relations</span></p>
+</div>
+<p>Verdict: confirmed on Fabric (recorded privately): a subquery used as a value must return a single value, and more than one is an error</p>
+<p>A subquery used as a value, as after a comparison operator, must return a single value; more than one is an error.</p>
+<p>What it gives over no rows, and whether the error is raised where no row reaches the comparison, is recorded privately.</p>
+<div class="lg-fields">
+<dl>
+<dt>Reference</dt>
+<dd>
+The reference’s scalar subquery gives its one value, and the checker must prove it returns at most one row, so the T-SQL lift reads a scalar subquery as it is (F370): a plan whose subquery may return several rows is not proved.
+</dd>
+<dt>Constructs</dt>
+<dd>
+<code>scalar subquery</code>
+</dd>
+<dt>See</dt>
+<dd>
+issues <a href="https://github.com/AlexanderNenninger/sverify/issues/3016">#3016</a>
+</dd>
+</dl>
+</div>
+<details class="lg-prov">
+<summary>
+Provenance
+</summary>
+<ul>
+<li>2026-12-11, docs, by #3016 docs pass (Microsoft Learn, read 2026-12-11): The T-SQL lift’s slice 2a reads these constructs (#3016).
+<ul>
+<li><a href="https://learn.microsoft.com/en-us/sql/relational-databases/performance/subqueries" class="uri">https://learn.microsoft.com/en-us/sql/relational-databases/performance/subqueries</a> Applies to SQL Server, Azure SQL and SQL database in Microsoft Fabric, not the Warehouse by name: a subquery after an unmodified comparison operator must return a single value, else an error</li>
+</ul></li>
+<li>2026-12-11, probe, by probe on Fabric, recorded privately</li>
+</ul>
+</details>
+</section>
+<section id="fabric-union-all" class="level2">
+<h2 class="anchored" data-anchor-id="fabric-union-all">fabric-union-all: <code>UNION ALL</code> keeps every row of both inputs, at the columns’ highest-precedence types</h2>
+<div class="lg-meta">
+<p><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">Fabric unknown</span> <span class="lg-tag">relations</span></p>
+</div>
+<p>Verdict: confirmed on Fabric (recorded privately): UNION ALL includes duplicates; both inputs have the same number and order of columns, with compatible types combined by data type precedence</p>
+<p><code>UNION ALL</code> returns every row of both queries, duplicates included. <code>UNION</code> removes duplicates.</p>
+<p>The queries have the same number and order of columns, with compatible types; each result column has the type data type precedence gives.</p>
+<div class="lg-fields">
+<dl>
+<dt>Reference</dt>
+<dd>
+The reference’s <code>SET_OP_UNION_ALL</code> keeps every row of both inputs, so the T-SQL lift reads <code>UNION ALL</code> as it, with each column cast to the two inputs’ common type. <code>UNION</code> compares rows, strings padded (fabric-string-pad-keys), and is refused until a later slice, as are <code>EXCEPT</code> and <code>INTERSECT</code>.
+</dd>
+<dt>Constructs</dt>
+<dd>
+<code>UNION ALL</code>
+</dd>
+<dt>See</dt>
+<dd>
+issues <a href="https://github.com/AlexanderNenninger/sverify/issues/3016">#3016</a>
+</dd>
+</dl>
+</div>
+<details class="lg-prov">
+<summary>
+Provenance
+</summary>
+<ul>
+<li>2026-12-12, docs, by #3016 docs pass (Microsoft Learn, read 2026-12-12): The T-SQL lift’s slice 3b reads UNION ALL (#3016).
+<ul>
+<li><a href="https://learn.microsoft.com/en-us/sql/t-sql/language-elements/set-operators-union-transact-sql" class="uri">https://learn.microsoft.com/en-us/sql/t-sql/language-elements/set-operators-union-transact-sql</a> Applies to: Warehouse in Microsoft Fabric. UNION ALL includes duplicates; same number and order of columns; compatible types by data type precedence</li>
+</ul></li>
+<li>2026-12-12, probe, by probe on Fabric, recorded privately</li>
+</ul>
+</details>
+</section>
+</section>
+<section id="execution" class="level1">
+<h1>execution</h1>
+<section id="fabric-case" class="level2">
+<h2 class="anchored" data-anchor-id="fabric-case">fabric-case: <code>CASE</code> returns the result of the first <code>WHEN</code> that holds, at the results’ highest-precedence type</h2>
+<div class="lg-meta">
+<p><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">Fabric unknown</span> <span class="lg-tag">execution</span></p>
+</div>
+<p>Verdict: confirmed on Fabric (recorded privately): the first WHEN that is TRUE gives the result, else ELSE or NULL; conditions are evaluated in order, aggregates in a WHEN first; the result takes the highest-precedence type</p>
+<p>A searched <code>CASE</code> evaluates its <code>WHEN</code> conditions in order and returns the <code>THEN</code> result of the first that is TRUE. With none TRUE, it returns the <code>ELSE</code> result, or NULL without an <code>ELSE</code>.</p>
+<p>A simple <code>CASE x WHEN v …</code> compares <code>x = v</code> for each <code>WHEN</code> in order.</p>
+<p>Evaluation stops at the first condition that holds. Aggregate expressions in a <code>WHEN</code> are evaluated first, so only scalar conditions are short-circuited.</p>
+<p>The result’s type is the highest-precedence type of the <code>THEN</code> and <code>ELSE</code> results.</p>
+<div class="lg-fields">
+<dl>
+<dt>Reference</dt>
+<dd>
+The reference’s <code>ifThen</code> evaluates its condition first and only the branch taken, as the Warehouse does for scalar conditions. Aggregates are computed below the projection in a lifted plan, before any <code>CASE</code>, as the Warehouse evaluates them first. The T-SQL lift reads a searched <code>CASE</code> as nested <code>ifThen</code>, a simple <code>CASE</code> as the searched <code>CASE</code> with <code>=</code> (so strings compare padded, fabric-string-pad), and refuses results whose types the lift doesn’t widen (<code>coerces</code>: integers only).
+</dd>
+<dt>Constructs</dt>
+<dd>
+<code>CASE</code>, <code>WHEN</code>, <code>THEN</code>, <code>ELSE</code>
+</dd>
+<dt>See</dt>
+<dd>
+issues <a href="https://github.com/AlexanderNenninger/sverify/issues/3016">#3016</a>
+</dd>
+</dl>
+</div>
+<details class="lg-prov">
+<summary>
+Provenance
+</summary>
+<ul>
+<li>2026-12-12, docs, by #3016 docs pass (Microsoft Learn, read 2026-12-12): The T-SQL lift’s slice 3b reads CASE (#3016).
+<ul>
+<li><a href="https://learn.microsoft.com/en-us/sql/t-sql/language-elements/case-transact-sql" class="uri">https://learn.microsoft.com/en-us/sql/t-sql/language-elements/case-transact-sql</a> Applies to: Warehouse in Microsoft Fabric. Conditions evaluated in order, stopping at the first that holds; aggregates in WHEN evaluated first; NULL without ELSE; result of the highest precedence type</li>
+</ul></li>
+<li>2026-12-12, probe, by probe on Fabric, recorded privately</li>
+</ul>
+</details>
+</section>
+</section>
+<section id="frontend" class="level1">
+<h1>frontend</h1>
+<section id="fabric-data-types" class="level2">
+<h2 class="anchored" data-anchor-id="fabric-data-types">fabric-data-types: The Warehouse’s types: <code>bit</code> is a Delta boolean; no <code>tinyint</code>, <code>nvarchar</code>, <code>datetime</code> or <code>money</code></h2>
+<div class="lg-meta">
+<p><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span> <span class="lg-ev lg-ev-docs">docs</span> <span class="lg-tag">Fabric unknown</span> <span class="lg-tag">frontend</span></p>
+</div>
+<p>Verdict: open (docs): bit is a Delta boolean; tinyint, nvarchar, datetime and money are refused</p>
+<p>The Warehouse supports <code>bit</code>, <code>smallint</code>, <code>int</code>, <code>bigint</code>, <code>decimal</code>, <code>float</code>, <code>real</code>, <code>char</code>, <code>varchar</code>, <code>date</code>, <code>time</code> and <code>datetime2</code>, among others. Delta’s <code>BOOLEAN</code> maps to <code>bit</code>.</p>
+<p><code>tinyint</code>, <code>nchar</code> and <code>nvarchar</code>, <code>datetime</code> and <code>smalldatetime</code>, and <code>money</code> and <code>smallmoney</code> aren’t supported: the page names <code>smallint</code>, <code>char</code>/<code>varchar</code>, <code>datetime2</code> and <code>decimal</code> as the alternatives. <code>datetime2</code> keeps at most 6 digits of fractional seconds.</p>
+<p><code>int</code> is 32-bit: -2,147,483,648 to 2,147,483,647.</p>
+<div class="lg-fields">
+<dl>
+<dt>Reference</dt>
+<dd>
+The T-SQL lift reads <code>bit</code> as a boolean (F370 B1) and <code>int</code> as a 32-bit integer. A type the Warehouse lacks is refused, naming the type.
+</dd>
+<dt>Constructs</dt>
+<dd>
+<code>bit</code>, <code>tinyint</code>, <code>nvarchar</code>, <code>datetime</code>, <code>money</code>, <code>int</code>
+</dd>
+<dt>See</dt>
+<dd>
+issues <a href="https://github.com/AlexanderNenninger/sverify/issues/3016">#3016</a>
+</dd>
+</dl>
+</div>
+<details class="lg-prov">
+<summary>
+Provenance
+</summary>
+<ul>
+<li>2026-12-06, docs, by #3016 docs pass (Microsoft Learn, read 2026-12-06): Which operators T-SQL accepts on <code>bit</code> is for the probes (F370 B2). Open until a Fabric run confirms it (F370 C3): no lift rule reads it before then.
+<ul>
+<li><a href="https://learn.microsoft.com/en-us/fabric/data-warehouse/data-types" class="uri">https://learn.microsoft.com/en-us/fabric/data-warehouse/data-types</a> Applies to: SQL analytics endpoint and Warehouse in Microsoft Fabric. Supported and unsupported types; BOOLEAN maps to bit; datetime2 at most 6 digits</li>
+<li><a href="https://learn.microsoft.com/en-us/sql/t-sql/data-types/int-bigint-smallint-and-tinyint-transact-sql" class="uri">https://learn.microsoft.com/en-us/sql/t-sql/data-types/int-bigint-smallint-and-tinyint-transact-sql</a> int’s range; tinyint isn’t supported in Microsoft Fabric</li>
+</ul></li>
+</ul>
+</details>
+</section>
+<section id="fabric-object-id-guard" class="level2">
+<h2 class="anchored" data-anchor-id="fabric-object-id-guard">fabric-object-id-guard: <code>IF object_id(…) IS NOT NULL</code> guards a <code>SET</code> that reads the table it names</h2>
+<div class="lg-meta">
+<p><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">Fabric unknown</span> <span class="lg-tag">frontend</span></p>
+</div>
+<p>Verdict: confirmed on Fabric (recorded privately): OBJECT_ID is NULL for an object that doesn’t exist, IF runs its BEGIN … END block only when the condition holds, and a variable declared without a value is NULL</p>
+<p><code>OBJECT_ID</code> returns NULL where the object can’t be found, so <code>IF object_id(N'S.T') IS NOT NULL</code> runs its <code>BEGIN … END</code> block only where <code>S.T</code> exists.</p>
+<p>A variable declared without a value is NULL until it is set.</p>
+<p>Microsoft documents deferred name resolution, a reference to a table that doesn’t exist yet compiling, for procedures on SQL Server, not for batches on the Warehouse. How the Warehouse runs an item whose untaken branch reads a missing table is recorded privately.</p>
+<div class="lg-fields">
+<dl>
+<dt>Reference</dt>
+<dd>
+Where the table is absent the block is skipped and the variable keeps its declared value; where it is empty the SET gives the same value, which the lift checks (ruling 396 G2). The T-SQL lift reads the block as its SET over the table’s catalog relation, the variable read as the SET’s scalar subquery (G3), so a verdict covers both.
+</dd>
+<dt>Constructs</dt>
+<dd>
+<code>IF</code>, <code>OBJECT_ID</code>, <code>DECLARE</code>, <code>SET</code>
+</dd>
+<dt>See</dt>
+<dd>
+issues <a href="https://github.com/AlexanderNenninger/sverify/issues/3016">#3016</a>
+</dd>
+</dl>
+</div>
+<details class="lg-prov">
+<summary>
+Provenance
+</summary>
+<ul>
+<li>2026-12-11, docs, by #3016 docs pass (Microsoft Learn, read 2026-12-11): The T-SQL lift’s slice 2b reads this preamble (ruling 396, #3016).
+<ul>
+<li><a href="https://learn.microsoft.com/en-us/sql/t-sql/functions/object-id-transact-sql" class="uri">https://learn.microsoft.com/en-us/sql/t-sql/functions/object-id-transact-sql</a> Applies to: SQL analytics endpoint and Warehouse in Microsoft Fabric. OBJECT_ID returns NULL if the object name can’t be found</li>
+<li><a href="https://learn.microsoft.com/en-us/sql/t-sql/language-elements/if-else-transact-sql" class="uri">https://learn.microsoft.com/en-us/sql/t-sql/language-elements/if-else-transact-sql</a> Applies to: SQL analytics endpoint and Warehouse in Microsoft Fabric. BEGIN and END define the block IF runs; ELSE is optional</li>
+<li><a href="https://learn.microsoft.com/en-us/sql/t-sql/language-elements/declare-local-variable-transact-sql" class="uri">https://learn.microsoft.com/en-us/sql/t-sql/language-elements/declare-local-variable-transact-sql</a> Applies to: SQL analytics endpoint and Warehouse in Microsoft Fabric. variables are initialized as NULL unless a value is given in the declaration</li>
+<li><a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/create-procedure-transact-sql" class="uri">https://learn.microsoft.com/en-us/sql/t-sql/statements/create-procedure-transact-sql</a> A procedure can reference tables that don’t yet exist (deferred name resolution), in the section for SQL Server, Azure SQL and SQL database in Fabric, not the Warehouse</li>
+</ul></li>
+<li>2026-12-11, probe, by probe on Fabric, recorded privately</li>
+</ul>
+</details>
+
+
+</section>
+</section>
+
+</main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp("https:\/\/alexandernenninger\.github\.io\/sverify\/v\/0\.11\/");
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+      window.quartoDecorateExternalLinks = function (root) {
+     var links = (root || window.document).querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+          if (!link.classList.contains('no-external-icon')) {
+          }
+        }
+      }
+      };
+      window.quartoDecorateExternalLinks(window.document);
+    // Esc closes the popup (WCAG 1.4.13) and focus leaving both trigger and
+    // popup closes it (WCAG 2.4.11); tippy handles neither for interactive popups.
+    const hideOnEscAndFocusOut = {
+      name: 'hideOnEscAndFocusOut',
+      defaultValue: true,
+      fn(instance) {
+        const dismiss = () => {
+          // A show scheduled by the trigger delay would otherwise reopen it
+          instance.clearDelayTimeouts();
+          instance.hide();
+        };
+        const onKeyDown = (event) => {
+          if (event.key !== 'Escape') {
+            return;
+          }
+          // Keep Esc from also reaching page handlers (e.g. reveal.js overview),
+          // except an open reveal.js slide menu, which Esc should close too.
+          // The menu handles keys only when its keyboard option is on.
+          const menuHandlesEsc = window.Reveal?.getPlugin?.('menu')?.isOpen() &&
+            window.Reveal.getConfig().menu?.keyboard !== false;
+          if (!menuHandlesEsc) {
+            event.stopPropagation();
+          }
+          if (instance.popper.contains(window.document.activeElement)) {
+            // Disabled while refocusing so the focus trigger does not reopen it
+            instance.disable();
+            instance.reference.focus();
+            instance.enable();
+          }
+          dismiss();
+        };
+        const onFocusOut = (event) => {
+          const target = event.relatedTarget;
+          if (target && !instance.reference.contains(target) &&
+              !instance.popper.contains(target)) {
+            dismiss();
+          }
+        };
+        // On the trigger too: a click trigger (code-annotations: select) has no
+        // blur handling. Attached for the instance's lifetime so leaving the
+        // trigger also cancels a show still pending on the trigger delay.
+        instance.reference.addEventListener('focusout', onFocusOut);
+        return {
+          onShow() {
+            window.document.addEventListener('keydown', onKeyDown, true);
+            instance.popper.addEventListener('focusout', onFocusOut);
+          },
+          onHide() {
+            window.document.removeEventListener('keydown', onKeyDown, true);
+            instance.popper.removeEventListener('focusout', onFocusOut);
+          },
+          onDestroy() {
+            instance.reference.removeEventListener('focusout', onFocusOut);
+          },
+        };
+      },
+    };
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+        plugins: [hideOnEscAndFocusOut],
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          // Each band is positioned against its own containing block, which is
+          // not the offsetParent of the lines, so place it from client rects.
+          const placeBand = (band, firstEl, lastEl, codeBlock) => {
+            const container = band.offsetParent;
+            if (container === null) {
+              return;
+            }
+            const containerRect = container.getBoundingClientRect();
+            // Reveal.js scales slides with a transform, so convert client
+            // pixels back to the CSS pixels of the container.
+            const scale = containerRect.height / container.offsetHeight || 1;
+            const firstRect = firstEl.getBoundingClientRect();
+            const lastRect = lastEl.getBoundingClientRect();
+            const top = (firstRect.top - containerRect.top) / scale - container.clientTop + container.scrollTop;
+            const height = (lastRect.bottom - firstRect.top) / scale;
+            band.style.top = top - 2 + "px";
+            band.style.height = height + 4 + "px";
+            if (codeBlock) {
+              // Without the copy button wrapper, the containing block is wider
+              // than the code block, so span the code block explicitly.
+              const blockRect = codeBlock.getBoundingClientRect();
+              band.style.left = (blockRect.left - containerRect.left) / scale - container.clientLeft + container.scrollLeft + "px";
+              band.style.width = blockRect.width / scale + "px";
+            }
+          };
+          if (lineIds.length > 0) {
+            const el = window.document.getElementById(lineIds[0]);
+            const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+            const parent = el.parentElement.parentElement;
+            // cook up a div (if necessary) and position it
+            let div = window.document.getElementById("code-annotation-line-highlight");
+            if (div === null) {
+              div = window.document.createElement("div");
+              div.setAttribute("id", "code-annotation-line-highlight");
+              div.style.position = 'absolute';
+              parent.appendChild(div);
+            }
+            placeBand(div, el, lastEl, parent.closest("div.sourceCode") || parent);
+            let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+            if (gutterDiv === null) {
+              gutterDiv = window.document.createElement("div");
+              gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+              gutterDiv.style.position = 'absolute';
+              const codeCell = window.document.getElementById(targetCell);
+              const gutter = codeCell.querySelector('.code-annotation-gutter');
+              gutter.appendChild(gutterDiv);
+            }
+            placeBand(gutterDiv, el, lastEl);
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+  <script type="application/javascript">
+  window.quartoScrollableRegionsLabels = {"code":"Scrollable code","output":"Scrollable output"};
+  </script>
+<nav class="page-navigation column-page" aria-label="Page">
+  <div class="nav-page nav-page-previous">
+      <a href="../ledgers/spark-facts.html" class="pagination-link" aria-label="Spark facts">
+        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text">Spark facts</span>
+      </a>          
+  </div>
+  <div class="nav-page nav-page-next">
+      <a href="../ledgers/coverage.html" class="pagination-link" aria-label="Coverage">
+        <span class="nav-page-text">Coverage</span> <i class="bi bi-arrow-right-short"></i>
+      </a>
+  </div>
+</nav>
+</div> <!-- /content -->
+<footer class="footer">
+  <div class="nav-footer">
+<div class="nav-footer-center">
+<p>Developed by <strong>Alexander&nbsp;Nenninger</strong>.<br>Site created with <strong>Great&nbsp;Docs</strong>.</p>
+</div>
+</div>
+</footer>
+<script src="../github-widget.js"></script>
+<script src="../copy-page.js"></script>
+<script src="../sidebar-wrap.js"></script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'sidebar-float.js';document.body.appendChild(s);})();</script>
+<script src="../sidebar-filter.js"></script>
+<script src="../dark-mode-toggle.js"></script>
+<script src="../back-to-top.js"></script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'on-this-page.js';document.body.appendChild(s);})();</script>
+<script src="../keyboard-nav.js"></script>
+<script src="../copy-code.js"></script>
+<script src="../details.js"></script>
+<script src="../mermaid-renderer.js"></script>
+<script src="../tooltips.js"></script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'color-swatch.js';document.body.appendChild(s);})();</script>
+<script src="../responsive-tables.js"></script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'video-embed.js';document.body.appendChild(s);})();</script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'termshow.js';document.body.appendChild(s);})();</script>
+<script src="../version-selector.js"></script>
+<script src="../navbar-widgets.js"></script>
+<style>
+/* Great Docs: accent_color overrides */
+:root, html.quarto-light, :root[data-bs-theme='light'] {
+    --gd-accent: #1D4ED8;
+}
+html.quarto-dark, :root[data-bs-theme='dark'] {
+    --gd-accent: #60A5FA;
+}
+</style>
+<style>
+/* Great Docs: navbar_color overrides */
+html.quarto-light,
+:root[data-bs-theme='light'] {
+    --gd-navbar-bg: #f6f6f2;
+    --gd-navbar-text: #000000;
+}
+html.quarto-light .navbar,
+:root[data-bs-theme='light'] .navbar {
+    background: #f6f6f2 !important;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+}
+html.quarto-light .navbar .navbar-title,
+:root[data-bs-theme='light'] .navbar .navbar-title,
+html.quarto-light .navbar .nav-link,
+:root[data-bs-theme='light'] .navbar .nav-link {
+    color: #000000 !important;
+}
+html.quarto-light .navbar .nav-link:hover,
+:root[data-bs-theme='light'] .navbar .nav-link:hover {
+    background-color: rgba(0, 0, 0, 0.08) !important;
+    color: #000000 !important;
+}
+html.quarto-light .navbar .nav-item:has(#github-widget) .nav-link:hover,
+:root[data-bs-theme='light'] .navbar .nav-item:has(#github-widget) .nav-link:hover {
+    background-color: transparent !important;
+}
+html.quarto-light .navbar .nav-link.active,
+:root[data-bs-theme='light'] .navbar .nav-link.active {
+    text-decoration-color: rgba(0, 0, 0, 0.45) !important;
+}
+html.quarto-light .navbar .dark-mode-toggle,
+:root[data-bs-theme='light'] .navbar .dark-mode-toggle,
+html.quarto-light #quarto-search .aa-DetachedSearchButton,
+:root[data-bs-theme='light'] #quarto-search .aa-DetachedSearchButton {
+    background: rgba(0, 0, 0, 0.06);
+    border-color: rgba(0, 0, 0, 0.15);
+    color: #000000;
+}
+html.quarto-light .navbar .dark-mode-toggle:hover,
+:root[data-bs-theme='light'] .navbar .dark-mode-toggle:hover,
+html.quarto-light #quarto-search .aa-DetachedSearchButton:hover,
+:root[data-bs-theme='light'] #quarto-search .aa-DetachedSearchButton:hover {
+    background: rgba(0, 0, 0, 0.10);
+    border-color: rgba(0, 0, 0, 0.25);
+}
+html.quarto-light .navbar .gh-widget-trigger,
+:root[data-bs-theme='light'] .navbar .gh-widget-trigger {
+    background: rgba(0, 0, 0, 0.06);
+    border-color: rgba(0, 0, 0, 0.15);
+    color: #000000;
+}
+html.quarto-light .navbar .gh-widget-trigger:hover,
+:root[data-bs-theme='light'] .navbar .gh-widget-trigger:hover {
+    background: rgba(0, 0, 0, 0.10);
+    border-color: rgba(0, 0, 0, 0.25);
+}
+html.quarto-light .navbar .quarto-navbar-tools button,
+:root[data-bs-theme='light'] .navbar .quarto-navbar-tools button,
+html.quarto-light .navbar .quarto-navbar-tools .quarto-navigation-tool,
+:root[data-bs-theme='light'] .navbar .quarto-navbar-tools .quarto-navigation-tool {
+    background: rgba(0, 0, 0, 0.06);
+    border-color: rgba(0, 0, 0, 0.15);
+    color: #000000;
+}
+html.quarto-light .navbar .quarto-navbar-tools button:hover,
+:root[data-bs-theme='light'] .navbar .quarto-navbar-tools button:hover,
+html.quarto-light .navbar .quarto-navbar-tools .quarto-navigation-tool:hover,
+:root[data-bs-theme='light'] .navbar .quarto-navbar-tools .quarto-navigation-tool:hover {
+    background: rgba(0, 0, 0, 0.10);
+    border-color: rgba(0, 0, 0, 0.25);
+}
+html.quarto-light .navbar .nav-item.compact .nav-link,
+:root[data-bs-theme='light'] .navbar .nav-item.compact .nav-link,
+html.quarto-light .navbar .gd-navbar-icon,
+:root[data-bs-theme='light'] .navbar .gd-navbar-icon {
+    background: rgba(0, 0, 0, 0.06);
+    border: 1px solid rgba(0, 0, 0, 0.15);
+    border-radius: 6px;
+    color: #000000;
+}
+html.quarto-light .navbar .nav-item.compact .nav-link:hover,
+:root[data-bs-theme='light'] .navbar .nav-item.compact .nav-link:hover,
+html.quarto-light .navbar .gd-navbar-icon:hover,
+:root[data-bs-theme='light'] .navbar .gd-navbar-icon:hover {
+    background: rgba(0, 0, 0, 0.10);
+    border-color: rgba(0, 0, 0, 0.25);
+}
+html.quarto-light .navbar .navbar-toggler-icon,
+:root[data-bs-theme='light'] .navbar .navbar-toggler-icon {
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3e%3cpath stroke='rgba(0,0,0,0.65)' stroke-linecap='round' stroke-miterlimit='10' stroke-width='2' d='M4 7h22M4 15h22M4 23h22'/%3e%3c/svg%3e") !important;
+}
+html.quarto-light .navbar .bi,
+:root[data-bs-theme='light'] .navbar .bi,
+html.quarto-light .navbar .aa-SubmitIcon,
+:root[data-bs-theme='light'] .navbar .aa-SubmitIcon,
+html.quarto-light .navbar .aa-SearchIcon,
+:root[data-bs-theme='light'] .navbar .aa-SearchIcon,
+html.quarto-light .navbar .aa-DetachedSearchButtonIcon,
+:root[data-bs-theme='light'] .navbar .aa-DetachedSearchButtonIcon,
+html.quarto-light .navbar .aa-DetachedSearchButtonIcon svg,
+:root[data-bs-theme='light'] .navbar .aa-DetachedSearchButtonIcon svg {
+    color: #000000 !important;
+    fill: #000000 !important;
+}
+html.quarto-light .navbar .version-badge,
+:root[data-bs-theme='light'] .navbar .version-badge {
+    color: #000000;
+    opacity: 0.75;
+    background-color: rgba(0, 0, 0, 0.06);
+}
+html.quarto-dark,
+:root[data-bs-theme='dark'] {
+    --gd-navbar-bg: #16181d;
+    --gd-navbar-text: #FFFFFF;
+}
+html.quarto-dark .navbar,
+:root[data-bs-theme='dark'] .navbar {
+    background: #16181d !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+}
+html.quarto-dark .navbar .navbar-title,
+:root[data-bs-theme='dark'] .navbar .navbar-title,
+html.quarto-dark .navbar .nav-link,
+:root[data-bs-theme='dark'] .navbar .nav-link {
+    color: #FFFFFF !important;
+}
+html.quarto-dark .navbar .nav-link:hover,
+:root[data-bs-theme='dark'] .navbar .nav-link:hover {
+    background-color: rgba(255, 255, 255, 0.15) !important;
+    color: #FFFFFF !important;
+}
+html.quarto-dark .navbar .nav-item:has(#github-widget) .nav-link:hover,
+:root[data-bs-theme='dark'] .navbar .nav-item:has(#github-widget) .nav-link:hover {
+    background-color: transparent !important;
+}
+html.quarto-dark .navbar .nav-link.active,
+:root[data-bs-theme='dark'] .navbar .nav-link.active {
+    text-decoration-color: rgba(255, 255, 255, 0.75) !important;
+}
+html.quarto-dark .navbar .dark-mode-toggle,
+:root[data-bs-theme='dark'] .navbar .dark-mode-toggle,
+html.quarto-dark #quarto-search .aa-DetachedSearchButton,
+:root[data-bs-theme='dark'] #quarto-search .aa-DetachedSearchButton {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.15);
+    color: #FFFFFF;
+}
+html.quarto-dark .navbar .dark-mode-toggle:hover,
+:root[data-bs-theme='dark'] .navbar .dark-mode-toggle:hover,
+html.quarto-dark #quarto-search .aa-DetachedSearchButton:hover,
+:root[data-bs-theme='dark'] #quarto-search .aa-DetachedSearchButton:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.25);
+}
+html.quarto-dark .navbar .gh-widget-trigger,
+:root[data-bs-theme='dark'] .navbar .gh-widget-trigger {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.15);
+    color: #FFFFFF;
+}
+html.quarto-dark .navbar .gh-widget-trigger:hover,
+:root[data-bs-theme='dark'] .navbar .gh-widget-trigger:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.25);
+}
+html.quarto-dark .navbar .quarto-navbar-tools button,
+:root[data-bs-theme='dark'] .navbar .quarto-navbar-tools button,
+html.quarto-dark .navbar .quarto-navbar-tools .quarto-navigation-tool,
+:root[data-bs-theme='dark'] .navbar .quarto-navbar-tools .quarto-navigation-tool {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.15);
+    color: #FFFFFF;
+}
+html.quarto-dark .navbar .quarto-navbar-tools button:hover,
+:root[data-bs-theme='dark'] .navbar .quarto-navbar-tools button:hover,
+html.quarto-dark .navbar .quarto-navbar-tools .quarto-navigation-tool:hover,
+:root[data-bs-theme='dark'] .navbar .quarto-navbar-tools .quarto-navigation-tool:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.25);
+}
+html.quarto-dark .navbar .nav-item.compact .nav-link,
+:root[data-bs-theme='dark'] .navbar .nav-item.compact .nav-link,
+html.quarto-dark .navbar .gd-navbar-icon,
+:root[data-bs-theme='dark'] .navbar .gd-navbar-icon {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 6px;
+    color: #FFFFFF;
+}
+html.quarto-dark .navbar .nav-item.compact .nav-link:hover,
+:root[data-bs-theme='dark'] .navbar .nav-item.compact .nav-link:hover,
+html.quarto-dark .navbar .gd-navbar-icon:hover,
+:root[data-bs-theme='dark'] .navbar .gd-navbar-icon:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.25);
+}
+html.quarto-dark .navbar .navbar-toggler-icon,
+:root[data-bs-theme='dark'] .navbar .navbar-toggler-icon {
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3e%3cpath stroke='%23e0e0e0' stroke-linecap='round' stroke-miterlimit='10' stroke-width='2' d='M4 7h22M4 15h22M4 23h22'/%3e%3c/svg%3e") !important;
+}
+html.quarto-dark .navbar .bi,
+:root[data-bs-theme='dark'] .navbar .bi,
+html.quarto-dark .navbar .aa-SubmitIcon,
+:root[data-bs-theme='dark'] .navbar .aa-SubmitIcon,
+html.quarto-dark .navbar .aa-SearchIcon,
+:root[data-bs-theme='dark'] .navbar .aa-SearchIcon,
+html.quarto-dark .navbar .aa-DetachedSearchButtonIcon,
+:root[data-bs-theme='dark'] .navbar .aa-DetachedSearchButtonIcon,
+html.quarto-dark .navbar .aa-DetachedSearchButtonIcon svg,
+:root[data-bs-theme='dark'] .navbar .aa-DetachedSearchButtonIcon svg {
+    color: #FFFFFF !important;
+    fill: #FFFFFF !important;
+}
+html.quarto-dark .navbar .version-badge,
+:root[data-bs-theme='dark'] .navbar .version-badge {
+    color: #FFFFFF;
+    opacity: 0.75;
+    background-color: rgba(255, 255, 255, 0.08);
+}
+</style>
+
+
+
+
+</body></html>

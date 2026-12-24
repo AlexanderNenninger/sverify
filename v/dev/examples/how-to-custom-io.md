@@ -147,7 +147,7 @@ except AuditError as e:
 
 Nothing was applied, so the node and its sinks keep the last state that passed.
 
-An audited restart checks the stored rows too. A source that implements [restore](../reference/io.Source.md#sverify.io.Source.restore) reads its table again as of the recorded cursor, so a row that arrived at or below the cursor while the job was down is in the restored table and not in the sink. The first `refresh(audit=True)` after a restart compares the rows the sink stored with the recomputation on the restored table, before any batch, and raises [AuditError](../reference/errors.AuditError.md#sverify.errors.AuditError) naming the source and its [assumes](../reference/types.Reading.md#sverify.types.Reading.assumes) where they differ. Nothing is written. Start the node on a new sink to read the sources again. The comparison covers the buckets a node with [retention](how-to-time-buckets.md) still maintains: a row that arrived late into a final bucket is not found. An unaudited restart resumes as before. Once per process and node, it costs one recomputation.
+An audited restart checks the stored rows too. A source that implements [restore](../reference/io.Source.md#sverify.io.Source.restore) reads its table again as of the recorded cursor, so a row that arrived at or below the cursor while the job was down is in the restored table and not in the sink. The first `refresh(audit=True)` after a restart compares the rows the sink stored with the recomputation on the restored table, before any batch, and raises [AuditError](../reference/errors.AuditError.md#sverify.errors.AuditError) naming the source and its [assumes](../reference/types.Reading.md#sverify.types.Reading.assumes) where they differ. Nothing is written. Start the node on a new sink to read the sources again. The comparison covers the buckets a node with [retention](how-to-time-buckets.md) still maintains: a row missing from a final bucket is not found, and the refresh report says which it left out (`audit: matches recomputation; final buckets through 2026-11-03T01:00:00 not compared`). To check those, write the node to a new sink and compare the two tables. An unaudited restart resumes as before. Once per process and node, it costs one recomputation.
 
 A source with no metadata, such as this one, has its preconditions checked on the rows of every batch (`checked on data` in the report).
 
@@ -233,11 +233,39 @@ print(restarted.refresh().writes[0])
 
 The restarted job computed the node from the restored table, at the version the sink recorded, and wrote nothing: the sink already held that state. [restore](../reference/io.Source.md#sverify.io.Source.restore) returns None when the cursor's rows are gone, such as a truncated log. Then the job reads the whole table with `read(None)` and recomputes. The sink stores the cursor as plain text, readable by everyone who reads the table: never make a cursor a credential, a signed URL or a token. A cursor needs a JSON form; datetimes, dates, decimals, bytes and tuples are tagged and come back as they were.
 
+
+## Two jobs on one sink
+
+Two jobs that read the same source each number their own reads, so version 2 of one can hold other rows than version 2 of the other. The cursor tells them apart. If a job finds that another one wrote its sink from a different read, it starts over from the sink, as after a restart, and reads on from the recorded cursor. The refresh report says so (`started over, as another job wrote a sink of its source`). No row that either job read is lost.
+
+Sverify records the cursor as JSON: a number that is finite, a text, a boolean, a date or time, a decimal, bytes, or a list, tuple or dict of these. For any other cursor, such as a duration, it compares the table's contents instead, which reads the whole table at each write.
+
+If the other job writes while a refresh is running, the refresh raises [ConcurrentWriteError](../reference/errors.ConcurrentWriteError.md#sverify.errors.ConcurrentWriteError) and writes nothing. Refresh again. A sink of your own that keeps retired rows (`keeps_retired = True`) and can't be read back takes one job only, unless everything its node reads can be read again in full: a second job gets the same error at every refresh.
+
 A recompute reads only what the sources still return. After a change of the node's plan, the sink is written from those rows, so rows that a [from_query](../reference/io.from_query.md#sverify.io.from_query) query or a source of your own has dropped since are gone from the sink too. To keep them, write the changed node to a new sink. Where a new version of sverify asks for the recompute, it first compares: if the sink holds a row the result lacks, the refresh raises a `ValueError` and writes nothing ([\#5137](https://github.com/AlexanderNenninger/sverify/issues/5137)).
 
 A source without [restore](../reference/io.Source.md#sverify.io.Source.restore) has its sink record a digest of its contents instead. If the restarted job's first read has the recorded digest, it resumes there and writes nothing. Otherwise its nodes are recomputed and written once more in full.
 
 Either way, a restarted job computes the node again from its sources: the sink's [contract()](../reference/io.Sink.md#sverify.io.Sink.contract) only decides whether a write is skipped. After a skipped write the job doesn't know which rows the sink holds, since another job may have written them, so its next write sets [replace](../reference/sql.Dialect.md#sverify.sql.Dialect.replace), unless the sink keeps retired rows. To resume from the rows the sink holds instead, as [DeltaSink](../reference/io.DeltaSink.md#sverify.io.DeltaSink) and [IcebergSink](../reference/io.IcebergSink.md#sverify.io.IcebergSink) do, implement [source()](../reference/io.Sink.md#sverify.io.Sink.source) to read them and set `writes_atomically = True` on the class. That promises two things: every write commits its rows and its contract together, and nothing else writes the table. Sverify reads the contract before and after the rows and resumes only when the two agree, but it can't check the promises themselves. If either is false, the node's state is wrong and no error says so.
+
+
+## Sources whose old rows are purged
+
+A query over a table whose owner deletes old rows no longer returns every row that the sink was computed from. An aggregate, a window or a join over it is right after a restart only where each group, partition or key that can still change keeps all its rows in the source. A window with a bounded frame needs only the rows in the frames of the new ones. Rows that nothing changes any more stay in the sink as they are, so daily totals over a query of the last 30 days go on at each start.
+
+A left or outer join, a top-N and an `EXCEPT` are computed again as a whole. They need every row that their stored rows came from, so they stop at any purge, and a query over a rolling window doesn't work for them.
+
+The first refresh after a restart that brings new rows compares the stored rows with what the view gives on the restored table. If the new rows would replace a stored row that the view no longer gives, the refresh raises `SinkKept` and writes nothing; its [rows](../reference/io.Fact.md#sverify.io.Fact.rows) has some of them. Have the source return every row of a group that can still change, or declare [`arrives_within`](how-to-time-buckets.md) on it if only recent time buckets change. A total over all time needs all its rows, so its only other way on is a new sink, computed from what is left.
+
+The comparison doesn't see each purge:
+
+- An average, a median or a statistical aggregate can stay the same without some of its rows: 2, 4 and 6 average 4, and so does 4 alone. The next average is then wrong.
+- In a source of your own that sends deletes, one of two rows with the same value may have been purged. If the other one is deleted, a distinct count or a `DISTINCT` drops the value, although the purged row had it too. A window that keeps the latest row of each key can lose one in the same way.
+- A group that a filter hid from the sink before the purge and after it isn't in either.
+- A purged row that had no match in a join, or a value that `EXCEPT` left out, has no row in the sink. If its match arrives later, the join misses it, and an anti join keeps a row that it should leave out.
+- An aggregate over a join is compared by its groups. A new row whose partner was purged is in no group.
+- A join whose key isn't among the node's columns, or that another step reads, can't be compared by key. The refresh goes on, and the report says that stored rows differ.
+- Where the plan leaves a value open, such as a tie, nothing is compared, and the report says so.
 
 
 # Passing credentials

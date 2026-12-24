@@ -18,7 +18,7 @@ main section.level2 {
 
 # `sverify_polars`
 
-sverify's Polars engine (#1189): plans translated to lazy frames (`sverify_polars.engine`), with shims where Polars differs from the portable semantics (`sverify_polars.shims`), registered as the [ProfilePlugin](../reference/profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin) `PLUGIN` under the entry-point group `sverify.profiles`.
+sverify's Polars engine (#1189): plans translated to lazy frames (`sverify_polars.engine`), with shims where Polars differs from the portable semantics (`sverify_polars.shims`), registered as the [EnginePlugin](../reference/engines.EnginePlugin.md#sverify.engines.EnginePlugin) `PLUGIN` under the entry-point group `sverify.engines`.
 
 Polars's settings: sverify runs the streaming engine (`collect(engine= "streaming")`, \#605); the in-memory engine is legacy. The check refuses an engine affinity that forces another engine (`pl.Config.set_engine_affinity( "in-memory")`, which writes `POLARS_ENGINE_AFFINITY`). With the engine pinned, it is defence in depth.
 
@@ -29,7 +29,7 @@ Polars's settings: sverify runs the streaming engine (`collect(engine= "streamin
 PLUGIN
 ```
 
-Polars's plugin, registered under the entry-point group `sverify.profiles`.
+Polars's plugin, registered under the entry-point group `sverify.engines`.
 
 
 ## `SETTINGS`

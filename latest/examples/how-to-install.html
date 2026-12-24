@@ -85,7 +85,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-aec29a0959bc413fe359110d515c4398.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -123,7 +123,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 
 
 <link rel="stylesheet" href="../brand.css">
@@ -194,7 +194,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     </a>
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
-    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+    <a class="dropdown-item" href="../semantics/portable-semantics.html">
  <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
@@ -230,7 +230,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="2" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="2"></div>
     </span>
   </li>  
 </ul>
@@ -429,10 +429,10 @@ main section.level2 {
   margin-top: 2.25rem; padding-top: 0.75rem;
 }
 </style>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/README.md#install">The README</a> has the short form.</p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/README.md#install">The README</a> has the short form.</p>
 <section id="extras" class="level1">
 <h1>Extras</h1>
-<p>The core verifies without an engine and writes DuckDB and Snowflake SQL.</p>
+<p>The core verifies without an engine and writes DuckDB SQL. Snowflake SQL needs the <code>snowflake</code> extra, which brings the <code>sverify-snowflake</code> package.</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -458,43 +458,48 @@ main section.level2 {
 <td>Spark and its SQL; needs Java 17 or 21</td>
 </tr>
 <tr class="even">
+<td></td>
+<td><code>snowflake</code></td>
+<td>Snowflake’s SQL dialect and profile, and its connector</td>
+</tr>
+<tr class="odd">
 <td>Data input and output</td>
 <td><code>delta</code></td>
 <td>Delta Lake sources and sinks</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td></td>
 <td><code>iceberg</code></td>
 <td>Iceberg sources and sinks</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td></td>
 <td><code>flight</code></td>
 <td>Arrow Flight, for <code>sverify.io.flight</code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>Integrations</td>
 <td><code>odcs</code></td>
 <td>ODCS contracts as YAML (JSON needs no extra)</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td></td>
 <td><code>openlineage</code></td>
 <td>the OpenLineage client, for <code>sverify.openlineage</code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>Development</td>
 <td><code>testing</code></td>
 <td>Hypothesis and pytest, for <code>sverify.testing</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>Secrets</td>
 <td><code>secrets-aws</code>, <code>secrets-gcp</code>, <code>secrets-azure</code>, <code>secrets-keychain</code></td>
 <td>one secret backend each (<a href="../examples/how-to-credentials.html">Credentials</a>)</td>
 </tr>
 </tbody>
 </table>
-<p><code>all</code> installs every extra except the secret backends.</p>
+<p><code>all</code> installs every extra except <code>snowflake</code> and the secret backends (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/pyproject.toml"><code>pyproject.toml</code></a>).</p>
 <p>The engine extras install the engine packages with their runtimes. Without <code>spark</code>, <code>report.to_sql("spark")</code> raises an error that names the extra. <a href="../design/engines.html#installing">Engines and installs</a> says what each engine package does without its runtime.</p>
 </section>
 <section id="platforms" class="level1">
@@ -509,7 +514,7 @@ main section.level2 {
 </section>
 <section id="container-image" class="level1">
 <h1>Container image</h1>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/distribution/docker/Dockerfile">distribution/docker/Dockerfile</a> builds an image with sverify and the <code>delta</code>, <code>iceberg</code> and <code>duckdb</code> extras. No registry publishes it yet (<a href="https://github.com/AlexanderNenninger/sverify/issues/770">#770</a>). <a href="../ci/image.html">The container image</a> describes the image, how to build it and how to run <code>check</code> in it.</p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/distribution/docker/Dockerfile">distribution/docker/Dockerfile</a> builds an image with sverify and the <code>delta</code>, <code>iceberg</code> and <code>duckdb</code> extras. No registry publishes it yet (<a href="https://github.com/AlexanderNenninger/sverify/issues/770">#770</a>). <a href="../ci/image.html">The container image</a> describes the image, how to build it and how to run <code>check</code> in it.</p>
 </section>
 <section id="nightly-builds" class="level1">
 <h1>Nightly builds</h1>

@@ -1,0 +1,1107 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.11.9">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+
+<title>Changelog – sverify (0.11.0)</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: 1.5em;}
+div.column{flex: auto;}
+@media screen {
+div.columns{gap: min(4vw, 1.5em);}
+div.column{overflow-x: auto;}
+}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+</style>
+
+
+<script src="site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="site_libs/quarto-nav/headroom.min.js"></script>
+<script src="site_libs/clipboard/clipboard.min.js"></script>
+<script src="site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="site_libs/quarto-search/fuse.min.js"></script>
+<script src="site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="./">
+<link href="./favicon.svg" rel="icon" type="image/svg+xml">
+<script src="site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="site_libs/quarto-html/scrollable-regions/scrollable-regions.js" type="module"></script>
+<script src="site_libs/quarto-html/popper.min.js"></script>
+<script src="site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="site_libs/quarto-html/anchor.min.js"></script>
+<link href="site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'termshow.css'}));</script>
+<script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox.css'}));</script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox.js';s.defer=true;document.head.appendChild(s);})();</script>
+<script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox-compare.css'}));</script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-compare.js';s.defer=true;document.head.appendChild(s);})();</script>
+<script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox-annotate.css'}));</script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-annotate.js';s.defer=true;document.head.appendChild(s);})();</script>
+<meta name="gd-logo-dark" content="logo-navbar-dark.svg">
+<link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
+<script src="theme-init.js"></script>
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/0.11/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
+
+
+<link rel="stylesheet" href="brand.css">
+  <link rel="alternate" type="text/markdown" href="changelog.md">
+  <meta name="description" content="This changelog is generated automatically from GitHub Releases.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Changelog – sverify (0.11.0)">
+  <meta property="og:description" content="This changelog is generated automatically from GitHub Releases.">
+  <meta property="og:url" content="https://alexandernenninger.github.io/sverify/changelog.html">
+  <meta property="og:site_name" content="sverify">
+  <meta property="og:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Changelog – sverify (0.11.0)">
+  <meta name="twitter:description" content="This changelog is generated automatically from GitHub Releases.">
+  <meta name="twitter:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
+</head>
+
+<body class="nav-fixed quarto-light"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">Skip to main content</a>
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+    <nav class="navbar navbar-expand-lg " data-bs-theme="dark" aria-label="Site">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a href="./index.html" class="navbar-brand navbar-brand-logo">
+    <img src="./logo-navbar.svg" alt="sverify" class="navbar-logo light-content">
+    <img src="./logo-navbar.svg" alt="sverify" class="navbar-logo dark-content">
+    </a>
+    <a class="navbar-brand" href="./index.html">
+    <span class="navbar-title">sverify (0.11.0)</span>
+    </a>
+  </div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll me-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="./examples/examples.html"> 
+<span class="menu-text">Get started</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="./engines/engine-duckdb.html"> 
+<span class="menu-text">Engines</span></a>
+  </li>  
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-integrations" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Integrations</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-integrations">    
+        <li>
+    <a class="dropdown-item" href="./dbt/how-to-dbt.html">
+ <span class="dropdown-text">dbt<span class="nav-about">Check a dbt project’s tests and contracts</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="./ci/action-check.html">
+ <span class="dropdown-text">CI and containers<span class="nav-about">Run sverify check in a pipeline</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="./examples/how-to-openlineage.html">
+ <span class="dropdown-text">OpenLineage<span class="nav-about">Emit lineage events with the contract</span></span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-concepts" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Concepts</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
+        <li>
+    <a class="dropdown-item" href="./semantics/reference-semantics.html">
+ <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="./design/what-sverify-proves.html">
+ <span class="dropdown-text">Design<span class="nav-about">What sverify proves, and how</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="./ledgers/index.html">
+ <span class="dropdown-text">Ledgers<span class="nav-about">Engine facts and upstream bugs</span></span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-reference" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Reference</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-reference">    
+        <li>
+    <a class="dropdown-item" href="./reference/index.html">
+ <span class="dropdown-text">API<span class="nav-about">Every public name of sverify</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="./packages/sverify-dbt.html">
+ <span class="dropdown-text">Packages<span class="nav-about">sverify-dbt and the engine packages</span></span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link active" href="./changelog.html" aria-current="page"> 
+<span class="menu-text">Changelog</span></a>
+  </li>  
+</ul>
+            <ul class="navbar-nav navbar-nav-scroll ms-auto">
+  <li class="nav-item">
+    <span class="nav-link">
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="2"></div>
+    </span>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+</div>
+            <div id="quarto-search" class=""></div>
+      </div> <!-- /container-fluid -->
+    </nav>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" aria-labelledby="toc-title" class="toc-active">
+    <h2 id="toc-title">On this page</h2>
+   
+  <ul class="collapse">
+  <li><a href="#sverify-0.12.0" id="toc-sverify-0.12.0" class="nav-link active" data-scroll-target="#sverify-0.12.0">sverify 0.12.0</a></li>
+  <li><a href="#nightly-wheels" id="toc-nightly-wheels" class="nav-link" data-scroll-target="#nightly-wheels">Nightly wheels</a></li>
+  </ul>
+</nav>
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content" tabindex="-1">
+
+<header id="title-block-header" class="quarto-title-block default">
+<div class="quarto-title">
+<h1 class="title">Changelog</h1>
+</div>
+
+
+
+<div class="quarto-title-meta">
+
+    
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<p>This changelog is generated automatically from <a href="https://github.com/AlexanderNenninger/sverify/releases">GitHub Releases</a>.</p>
+<section id="sverify-0.12.0" class="level1 changelog-version">
+<h1 class="changelog-version">sverify 0.12.0</h1>
+<p><em>2026-12-24</em> · <a href="https://github.com/AlexanderNenninger/sverify/releases/tag/v0.12.0">GitHub</a></p>
+<p>0.11.0 can return wrong values and rows under a proved verdict, and 0.12.0 fixes the cases we know of, except those under Known issues. Most fixes now raise or refuse where the old release answered; the others return the right value. The upgrading page lists every case. The main groups are these.</p>
+<section id="clauses-of-a-sql-query-that-were-ignored" class="level3">
+<h3 class="anchored" data-anchor-id="clauses-of-a-sql-query-that-were-ignored">Clauses of a SQL query that were ignored</h3>
+<p>0.11.0 dropped some clauses of a SQL query when it read it, so a proved query could return other rows than the SQL it came from. 0.12.0 reads each of them as the engine does, or refuses the query with an <a href="reference/errors.UnsupportedError.html#sverify.errors.UnsupportedError" class="gdls-link gdls-code">UnsupportedError</a> that names the clause. Rows that a plan with one of these returned or stored under 0.11.0 can be wrong. Run the plan again with 0.12.0 and compare. Where 0.12.0 refuses the query now, rewrite it first. Otherwise, the first refresh with 0.12.0 computes the stored node again and replaces its table. It stops with a <code>ValueError</code> and writes nothing for a node with an <a href="reference/arrives_within.html#sverify.arrives_within" class="gdls-link gdls-code">arrives_within</a> on a <a href="reference/io.DeltaSink.html#sverify.io.DeltaSink" class="gdls-link gdls-code">DeltaSink</a>, and for one over <a href="reference/io.from_query.html#sverify.io.from_query" class="gdls-link gdls-code">from_query</a> or <a href="reference/io.from_files.html#sverify.io.from_files" class="gdls-link gdls-code">from_files</a> if a stored row isn’t in the new result. Write such a node to a new sink and compare. A node that keeps final time buckets and reads a corrected table keeps the wrong values in those buckets, with only a general warning: write it to a new sink too.</p>
+<ul>
+<li>A <code>QUALIFY</code> in a CTE, a derived table, a side of a join, an operand of <code>UNION ALL</code> or an <code>EXISTS</code>, the usual way to keep the latest row per key, was dropped (<a href="https://github.com/AlexanderNenninger/sverify/issues/5335">#5335</a>). With <code>a = 1, 2, 2, 5, NULL</code>, <code>SELECT count(*) AS n FROM (SELECT a FROM t QUALIFY row_number() OVER (ORDER BY a) = 1) x</code> returned 5 where DuckDB returns 1, and the report said <a href="reference/types.Meaning.html#sverify.types.Meaning.proved" class="gdls-link gdls-code">proved</a>. It is now read. In the outermost <code>SELECT</code> it was read right.</li>
+<li>A <code>LIMIT</code>, <code>ORDER BY</code> or <code>OFFSET</code> after a query in parentheses was dropped: <code>SELECT a FROM ((SELECT a FROM t) LIMIT 1) s</code> returned every row of <code>t</code> (<a href="https://github.com/AlexanderNenninger/sverify/issues/5329">#5329</a>). The same held for a statement in an OpenLineage event (<a href="https://github.com/AlexanderNenninger/sverify/issues/5332">#5332</a>). Such a clause is now refused; write it inside the parentheses, or, where the query there has a <code>LIMIT</code> of its own, select from it: <code>SELECT * FROM (…) AS q LIMIT 1</code>. After <code>TABLE t</code>, as in <code>(TABLE t ORDER BY c LIMIT 1)</code>, it was dropped too, and is now read (<a href="https://github.com/AlexanderNenninger/sverify/issues/5340">#5340</a>).</li>
+<li>A join in parentheses that starts with a query was dropped where the parentheses have no alias: <code>SELECT count(*) AS n FROM ((SELECT a FROM t) y JOIN u z ON y.a = z.a)</code> counted the rows of <code>t</code> (<a href="https://github.com/AlexanderNenninger/sverify/issues/5350">#5350</a>). It is now refused; give the parentheses an alias, <code>(… JOIN …) AS s</code>.</li>
+<li>After <code>GROUP BY ALL</code>, a <code>UNION</code> with a query in parentheses was dropped: <code>SELECT a FROM t GROUP BY ALL UNION (SELECT a FROM u)</code> returned the first query’s rows (<a href="https://github.com/AlexanderNenninger/sverify/issues/5354">#5354</a>). It is now refused; put the first query in parentheses too.</li>
+<li><code>SELECT *</code> over a <code>VALUES</code> whose alias names fewer columns than it has lost the others: <code>SELECT * FROM (VALUES (1, 'a'), (2, 'b')) v(x)</code> returned <code>x</code> where DuckDB returns <code>x</code> and <code>col1</code> (<a href="https://github.com/AlexanderNenninger/sverify/issues/5331">#5331</a>). It now returns both.</li>
+<li><code>ORDER BY (2)</code>, a position in parentheses, was read as a constant, which sorts nothing, <code>ORDER BY +2</code>, a constant in DuckDB, as the position 2, and <code>ORDER BY +c</code>, the table’s <code>c</code>, as the output column <code>c</code> (<a href="https://github.com/AlexanderNenninger/sverify/issues/5336">#5336</a>). The first is now read as the position; the other two are refused.</li>
+<li><code>ORDER BY c</code> after <code>SELECT * REPLACE (0 - c AS c)</code> sorted by the table’s column, where DuckDB sorts by the replaced one (<a href="https://github.com/AlexanderNenninger/sverify/issues/5337">#5337</a>). It is now refused, also after <code>RENAME</code>; sort by the column’s position, or in a <code>SELECT</code> around it.</li>
+<li>In Spark SQL, <code>count(* EXCEPT (b))</code>, <code>count(DISTINCT *)</code> and <code>count(*, a)</code> were read as <code>count(*)</code>, which also counts the rows Spark leaves out for a NULL or as duplicates (<a href="https://github.com/AlexanderNenninger/sverify/issues/5329">#5329</a>). All three are now refused. For the first and the last, write <code>count(CASE WHEN a IS NOT NULL AND … THEN 1 END)</code> with the columns named; for <code>count(DISTINCT *)</code>, count the rows of a CTE <code>SELECT DISTINCT a, … FROM t WHERE a IS NOT NULL AND …</code>.</li>
+<li>An ODCS rule that counts groups of a sample, an <code>UNPIVOT</code> or a renamed column was read as <code>sv.rows_per</code>, a statement about other rows (<a href="https://github.com/AlexanderNenninger/sverify/issues/5333">#5333</a>). It is now listed under <code>unread</code>.</li>
+</ul>
+<p>All of these were confirmed on 0.11.0. Some words that DuckDB rejects, and the lift read past, are refused too: <code>GROUP BY DISTINCT</code>, <code>GROUP BY … WITH ROLLUP</code>, <code>CUBE</code> or <code>TOTALS</code>, <code>LIMIT n BY</code> and <code>ORDER BY … WITH FILL</code>.</p>
+</section>
+<section id="decisions-on-a-rounded-double" class="level3">
+<h3 class="anchored" data-anchor-id="decisions-on-a-rounded-double">Decisions on a rounded double</h3>
+<p>An engine adds doubles in an order of its own, so a <code>SUM</code>, an <code>AVG</code> or a statistic of doubles comes out rounded differently from run to run. 0.11.0 treated such a value as exact wherever a plan reads it again, and a proved plan could return a wrong value or drop a group. 0.12.0 refuses these plans, and a plan that ran before may now raise <a href="reference/errors.RouteError.html#sverify.errors.RouteError" class="gdls-link gdls-code">RouteError</a>. The shapes, each with an example:</p>
+<ul>
+<li>An aggregate that orders by the value or counts its distinct values: <code>first(x ORDER BY total)</code>, <code>COUNT(DISTINCT total)</code> (<a href="https://github.com/AlexanderNenninger/sverify/issues/5200">#5200</a>). The most frequent value (<code>MODE</code>) and a remainder of it, <code>total % 1.0</code>, are refused too (<a href="https://github.com/AlexanderNenninger/sverify/issues/5202">#5202</a>).</li>
+<li>A <code>HAVING</code> on a sum of sums: <code>HAVING SUM(subtotal) &gt; 100</code> with <code>subtotal</code> a sum of doubles (<a href="https://github.com/AlexanderNenninger/sverify/issues/5214">#5214</a>). It is refused also far from the threshold, where 0.11.0 was right, because the check that runs on the data covers only a plain sum (<a href="https://github.com/AlexanderNenninger/sverify/issues/5223">#5223</a>).</li>
+<li>A square root, logarithm or arc function of the value, or arithmetic on it close to the largest double, under a proved <code>IS NOT NULL</code>: <code>sqrt(0.1 - avg_x)</code> (<a href="https://github.com/AlexanderNenninger/sverify/issues/5204">#5204</a>).</li>
+<li>A difference computed from the value under a proved sign: <code>0.1 - avg_x &gt;= 0</code> (<a href="https://github.com/AlexanderNenninger/sverify/issues/5205">#5205</a>).</li>
+<li>With <code>reproducible=</code> or a sink’s default: a ranking, limit or grouping on the value (<a href="https://github.com/AlexanderNenninger/sverify/issues/5201">#5201</a>). The verdict was right, but two runs could return different rows.</li>
+</ul>
+<p>To keep such a plan, decide on an exact value: sum decimals or integers, for example <code>_.amount.cast("decimal(18, 2)").sum()</code>, or store the aggregate in a node of its own and rank or filter what it stored.</p>
+<p>The first four cases are about plans verified under the portable semantics; <code>semantics="polars"</code> and <code>semantics="spark"</code> count as portable here. A plan verified under <code>semantics="duckdb"</code> still runs on DuckDB, since its verdict is about DuckDB’s own values, unless the run has <code>reproducible=</code> or writes a sink. A postcondition that the rounding can change is not proved under it.</p>
+</section>
+<section id="corr-of-very-small-or-very-large-spreads" class="level3">
+<h3 class="anchored" data-anchor-id="corr-of-very-small-or-very-large-spreads"><code>corr</code> of very small or very large spreads</h3>
+<p><code>corr</code> of values whose spread (largest minus smallest) is tiny or huge returned a wrong number: 0.8998 for 1.0 near 1e-81 and 0.0 for 1.0 near 1e77 on Spark and Polars, -1.0 for -0.78 near 1e-162 on DuckDB, and -1.0 on Spark for values below about 1e-162 (<a href="https://github.com/AlexanderNenninger/sverify/issues/5191">#5191</a>, <a href="https://github.com/AlexanderNenninger/sverify/issues/5117">#5117</a>). It now raises “overflow to infinity” where a spread, or the product of the two, is outside about 3e-145 to 8e140 (for two equal sides, below about 6e-73 or above about 3e70).</p>
+</section>
+<section id="other-wrong-values" class="level3">
+<h3 class="anchored" data-anchor-id="other-wrong-values">Other wrong values</h3>
+<ul>
+<li>A report verified with <code>semantics="duckdb"</code> whose plan divides doubles could run on Polars or Spark as an exact transfer. Polars divides by a literal through its reciprocal, which can be off in the last bit: <code>x / 3.0</code> at <code>x = 2.1</code> returned 0.7 on Polars and 0.7000000000000001 on DuckDB (<a href="https://github.com/AlexanderNenninger/sverify/issues/5114">#5114</a>). Such a report is now refused on Polars and Spark; verify it with <code>semantics="portable"</code> to run the plan there.</li>
+<li>On Polars, a plan that builds a list from other lists, as <code>ibis.array([t.a, t.b])</code> does, joined the inner lists into one, so <code>.length()</code> was wrong and a filter on it dropped rows (<a href="https://github.com/AlexanderNenninger/sverify/issues/5126">#5126</a>). It now returns the right value.</li>
+<li>A data check on your own Ibis table on DuckDB accepted rows that break a <code>Decimal</code> bound with more than three decimals, and the ODCS export published the rounded bound (<a href="https://github.com/AlexanderNenninger/sverify/issues/5146">#5146</a>); a bound above about 1.4×10¹⁴ that ends in zeros was exported with an exponent that DuckDB reads as a double (<a href="https://github.com/AlexanderNenninger/sverify/issues/5153">#5153</a>). Both now give the right value; publish these contracts again.</li>
+<li>Pipe syntax in SQL (<code>FROM t |&gt; LIMIT 1 |&gt; WHERE x &gt; 1</code>) was read with its steps in another order: a filter or an <code>ORDER BY</code> after a <code>LIMIT</code> ran before it, and <code>|&gt; AGGREGATE … GROUP BY 1</code> grouped by the constant 1, so a proved plan could return wrong rows. Sverify now refuses pipe syntax, in dbt models and OpenLineage events too; write each step as a CTE instead (<a href="https://github.com/AlexanderNenninger/sverify/issues/5276">#5276</a>).</li>
+<li>On Spark, runs in several threads of one session that each have a table of the same name could read each other’s rows, without a message and under a proved verdict (<a href="https://github.com/AlexanderNenninger/sverify/issues/4499">#4499</a>). Each run now reads its own. Results that 0.11.0 computed that way may be wrong; compute them again.</li>
+</ul>
+<p>All of these were confirmed on 0.11.0.</p>
+</section>
+<section id="refreshes" class="level3">
+<h3 class="anchored" data-anchor-id="refreshes">Refreshes</h3>
+<p>A refresh of a node that filters on a <code>SUM</code> or <code>AVG</code> of doubles, such as <code>HAVING SUM(amount) &gt; 100</code>, could store a table without a group that belongs in it, or with one that does not, where a group’s sum lies so close to the threshold that the engine’s rounding decides: a refresh never made the check that a run makes (<a href="https://github.com/AlexanderNenninger/sverify/issues/5207">#5207</a>). It concerns:</p>
+<ul>
+<li>a node of several transforms where a later one filters, sorts or groups by a double an earlier one computes;</li>
+<li>a node with such a filter and a <code>LIMIT</code>, a window, a <code>COUNT(DISTINCT …)</code>, a <code>MIN</code> or a <code>MAX</code>, or with the filter in a transform fused under another one;</li>
+<li>without pandas, which <code>sverify[polars]</code> does not bring, any node with such a filter, where 0.11.0 also stored plain sums and averages of doubles as the engine rounds them and said nothing.</li>
+</ul>
+<p>Two jobs that refreshed one node on the same source versions could leave rows in the sink twice, or raise a <code>DeltaError</code> at each refresh of one job until it was restarted (<a href="https://github.com/AlexanderNenninger/sverify/issues/5217">#5217</a>).</p>
+<p>Refresh each such node once with 0.12.0: it replaces the table with the right rows, except for a node that resumes over final time buckets, which keeps its stored rows, or it raises a <a href="reference/errors.PreconditionError.html#sverify.errors.PreconditionError" class="gdls-link gdls-code">PreconditionError</a> that counts the groups too close to the threshold. Then write the aggregate to a sink of its own and filter in the next node.</p>
+<p>If another writer changed the rows of a stored table (an <code>UPDATE</code>, a <code>DELETE</code>, a <code>RESTORE</code>) and the job was then restarted, the final time buckets that only the sink held were lost without a message (<a href="https://github.com/AlexanderNenninger/sverify/issues/4595">#4595</a>). The refresh now raises and writes nothing; write the node to a new sink, and keep the old table for those buckets. An <code>OPTIMIZE</code> or a changed table property doesn’t stop it.</p>
+<p>Also fixed: negating a <code>DECIMAL(37, 37)</code> on Spark lost its last decimal place (<a href="https://github.com/AlexanderNenninger/sverify/issues/5158">#5158</a>).</p>
+</section>
+<section id="before-you-upgrade" class="level3">
+<h3 class="anchored" data-anchor-id="before-you-upgrade">Before you upgrade</h3>
+<ul>
+<li>Note the version of each sink, and don’t run <code>VACUUM</code> or expire snapshots until the first refresh with 0.12.0 is checked. The first refresh computes every stored node again, once, and writes its table in full; the old version is what you return to.</li>
+<li>A node with a <code>SUM</code> of doubles that is fused into a stored node is now refused, also where the stored node does not use the sum. 0.11.0 ran it. Write the node to a sink of its own (<a href="https://github.com/AlexanderNenninger/sverify/issues/5232">#5232</a>).</li>
+<li>The first refresh also stops where a stored node would lose a row that only its sink holds: it raises a <code>ValueError</code> and the sink keeps its rows. Write the node to a new sink, or stay on the earlier version (<a href="https://github.com/AlexanderNenninger/sverify/issues/5136">#5136</a>). A node that drops its final time buckets (<a href="reference/arrives_within.html#sverify.arrives_within" class="gdls-link gdls-code">arrives_within</a>) on a 0.11 <a href="reference/io.DeltaSink.html#sverify.io.DeltaSink" class="gdls-link gdls-code">DeltaSink</a>, or your own sink with <code>keeps_retired = True</code>, resumes with them instead, with a warning at each refresh that they are not checked against the fixes since (<a href="https://github.com/AlexanderNenninger/sverify/issues/4303">#4303</a>); upgrade first and change your nodes afterwards. A node that stops dropping buckets, or loses its <a href="reference/arrives_within.html#sverify.arrives_within" class="gdls-link gdls-code">arrives_within</a>, raises on the refresh that would lose them (<a href="https://github.com/AlexanderNenninger/sverify/issues/5169">#5169</a>, <a href="https://github.com/AlexanderNenninger/sverify/issues/5176">#5176</a>).</li>
+<li>A job that stores several nodes over one <a href="reference/io.from_query.html#sverify.io.from_query" class="gdls-link gdls-code">from_query</a> or <a href="reference/io.from_files.html#sverify.io.from_files" class="gdls-link gdls-code">from_files</a> source, where a node after the first keeps final time buckets (<a href="reference/arrives_within.html#sverify.arrives_within" class="gdls-link gdls-code">arrives_within</a>), and that is started again for each run, can stop after the upgrade although the source has every row, and although it ran under 0.11.0 (<a href="https://github.com/AlexanderNenninger/sverify/issues/5356">#5356</a>). The error’s advice, to bring back a version or write the node to a new sink, isn’t enough on its own: give each node a source object of its own. Over <a href="reference/io.from_query.html#sverify.io.from_query" class="gdls-link gdls-code">from_query</a>, also write the node with final time buckets to a new sink, and keep the old one as the record; over <a href="reference/io.from_files.html#sverify.io.from_files" class="gdls-link gdls-code">from_files</a> it goes on with its sink.</li>
+</ul>
+</section>
+<section id="what-changes" class="level3">
+<h3 class="anchored" data-anchor-id="what-changes">What changes</h3>
+<ul>
+<li>A refresh checks the contract of every node it computes, a fused node included; an unproved one raises <a href="reference/errors.UnverifiedRunError.html#sverify.errors.UnverifiedRunError" class="gdls-link gdls-code">UnverifiedRunError</a>. A refresh of a node that filters on a <code>SUM</code> or <code>AVG</code> of doubles runs one more query, 20 to 130 % of the time of the node’s own query on 10 million rows on one laptop. An <a href="reference/io.IcebergSource.html#sverify.io.IcebergSource" class="gdls-link gdls-code">IcebergSource</a> of format version 1 is refused.</li>
+<li><code>sverify check</code> refuses options it used to ignore (for a dbt project, <code>--fix</code>, <code>--diff</code>, <code>--against-sink</code>, <code>--require-proved</code>, the <code>.sql</code> options and a <code>:&lt;node&gt;</code>). <code>--memory-limit</code> takes a whole number and a unit (<code>2GB</code>, not <code>1.5GB</code>), and <code>--dialect=""</code> is a usage error. Three exit codes change, and <code>--format json</code> prints one compact document per line. It runs the <code>sverify-dbt</code> its own interpreter imports, and the check action at a release tag installs that release.</li>
+<li>A report’s JSON is format 7, and <code>report.unproved</code> follows the verdict. <a href="reference/Report.run.html#sverify.Report.run" class="gdls-link gdls-code">Report.run</a> raises <a href="reference/errors.PostconditionError.html#sverify.errors.PostconditionError" class="gdls-link gdls-code">PostconditionError</a> where a postcondition left to the data breaks, and <a href="reference/Report.check_inputs.html#sverify.Report.check_inputs" class="gdls-link gdls-code">Report.check_inputs</a> raises where it passed before. <code>assert_contract(expected=...)</code> compares every column, and test helpers compare under the contract’s <code>sv.equivalent(...)</code>. An imported ODCS contract claims less. <code>transform.verify</code> takes <code>tables={...}</code> or positions, not names as keywords. <a href="reference/engines.run_sharded.html#sverify.engines.run_sharded" class="gdls-link gdls-code">run_sharded</a> takes no <code>sharded=</code>, a tolerance is named, calls refuse arguments they misread, and the route <code>recheck</code> and <a href="reference/engines.run.html#sverify.engines.run" class="gdls-link gdls-code">sverify.engines.run</a>’s <code>keep=</code> are gone.</li>
+<li>More casts to <code>FLOAT</code> are refused, and a bare <code>DECIMAL</code> in a Spark schema is <code>DECIMAL(10, 0)</code>. A postcondition on the sign of a double computed from a <code>SUM</code>, <code>AVG</code> or variance, such as <code>total * 2 &gt;= 0</code>, now reads <code>tested</code> on an engine where 0.11.0 said <a href="reference/types.Meaning.html#sverify.types.Meaning.proved" class="gdls-link gdls-code">proved</a> (<a href="https://github.com/AlexanderNenninger/sverify/issues/5210">#5210</a>); Snowflake’s variance and covariance read <code>tested</code> as well. DuckDB’s <code>COVAR_SAMP</code>, <code>COVAR_POP</code> and <code>CORR</code>, and all of Spark’s statistics (<code>VAR_SAMP</code>, <code>VAR_POP</code>, <code>STDDEV_SAMP</code>, <code>STDDEV_POP</code>, <code>COVAR_SAMP</code>, <code>COVAR_POP</code>, <code>CORR</code>), are <code>tested</code>, not proved: the proofs were about a step that DuckDB’s covariance update and Spark’s variance update do not run, and 0.11.0’s Spark rows cited a theorem about DuckDB’s functions. No result changes: DuckDB’s <code>VAR_*</code> and <code>STDDEV_*</code> and all of Polars’s statistics stay proved (<a href="https://github.com/AlexanderNenninger/sverify/issues/5236">#5236</a>, <a href="https://github.com/AlexanderNenninger/sverify/issues/5240">#5240</a>).</li>
+<li>Sverify needs SQLGlot 30.35 and Ibis 12, below 13. Your own sources and sinks state their kind and contract. <code>sverify-snowflake</code> carries Snowflake’s SQL writer: <code>from sverify.sql.snowflake import SNOWFLAKE</code> becomes <code>from sverify_snowflake.dialect import SNOWFLAKE</code>. An engine plugin is built against <a href="reference/profiles.PLUGIN_API.html#sverify.profiles.PLUGIN_API" class="gdls-link gdls-code">PLUGIN_API</a> 19 (0.11.0 had 14) and states it as <code>built_for</code>; the checker and the plugins come from one release.</li>
+</ul>
+<p>The upgrading page lists more than 130 further corrections of proofs and values by area, and the migration for each change above: <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upgrading.md#from-011-to-012">Upgrading</a>. The check action is referenced by this release’s tag, <code>AlexanderNenninger/sverify/distribution/github-action@v0.12.0</code>.</p>
+</section>
+<section id="known-issues" class="level3">
+<h3 class="anchored" data-anchor-id="known-issues">Known issues</h3>
+<p>Rows can be lost or wrong in a stored table, without a message:</p>
+<ul>
+<li>If one job stores two or more nodes over one <a href="reference/io.from_query.html#sverify.io.from_query" class="gdls-link gdls-code">from_query</a> or <a href="reference/io.from_files.html#sverify.io.from_files" class="gdls-link gdls-code">from_files</a> source object (or a source of your own with <a href="reference/io.Source.html#sverify.io.Source.restore" class="gdls-link gdls-code">restore</a>) and is started again for each run, only the first node can resume. A node after it with final time buckets stops with an error at each start; if the nodes are refreshed one by one, also where there is no new data. A node without them is computed again at each start and, over a source that forgets rows, loses what the source has forgotten, as under 0.11.0 (<a href="https://github.com/AlexanderNenninger/sverify/issues/5356">#5356</a>). Give each node a source object of its own; it then reads the source once for each node.</li>
+<li>If a job refreshes the nodes of one <a href="reference/io.from_query.html#sverify.io.from_query" class="gdls-link gdls-code">from_query</a> or <a href="reference/io.from_files.html#sverify.io.from_files" class="gdls-link gdls-code">from_files</a> source separately, and is started again in between, a later refresh of both together can resume one of them from another read. Its sink then lacks rows, and the refresh report says <code>resumed</code> (<a href="https://github.com/AlexanderNenninger/sverify/issues/5368">#5368</a>). The rows stay missing until a start with new data computes the node again, and come back then if the source still has them. Refresh all nodes of a source together, or give each node a source object of its own. To check for missing rows, write the node to a new sink and compare the two tables, or compare the sink with the source; that new sink also repairs the table. 0.11.0 behaves the same.</li>
+<li>If a node aggregates, joins or computes a window over a <a href="reference/io.from_query.html#sverify.io.from_query" class="gdls-link gdls-code">from_query</a> source, or one of your own with <a href="reference/io.Source.html#sverify.io.Source.restore" class="gdls-link gdls-code">restore</a>, that no longer returns its old rows, a restart computes each group, partition or join key that gets new rows from what is left. Its stored result is then wrong, for example a total that is too small, without a message (<a href="https://github.com/AlexanderNenninger/sverify/issues/5369">#5369</a>). Keep the old rows in the source, or run the first refresh after a restart with <code>audit=True</code>, which stops where the stored rows differ from a recomputation. 0.11.0 behaves the same.</li>
+<li>If two jobs that read one <a href="reference/io.from_files.html#sverify.io.from_files" class="gdls-link gdls-code">from_files</a> or <a href="reference/io.from_query.html#sverify.io.from_query" class="gdls-link gdls-code">from_query</a> source write the same sink and overlap, under 0.11.0 or 0.12.0, rows can go missing from the sink without a message, and a restart doesn’t bring them back (<a href="https://github.com/AlexanderNenninger/sverify/issues/4315">#4315</a>). A <a href="reference/io.DeltaSource.html#sverify.io.DeltaSource" class="gdls-link gdls-code">DeltaSource</a> isn’t affected. Don’t let such jobs overlap. To find out whether rows are missing, write the node to a new sink and compare the two tables. The new sink also has the missing rows, as long as the source still has them.</li>
+<li>A node whose <a href="reference/arrives_within.html#sverify.arrives_within" class="gdls-link gdls-code">arrives_within</a> was removed, and which filters on an aggregate such as <code>n &lt; 4</code>, can write a wrong row when the source later deletes part of a time bucket the filter had left out (<a href="https://github.com/AlexanderNenninger/sverify/issues/5172">#5172</a>). Put <a href="reference/arrives_within.html#sverify.arrives_within" class="gdls-link gdls-code">arrives_within</a> back before the source next deletes rows. That does not remove a wrong row already stored: write the node to a new sink, whose oldest bucket can be wrong in the same way if the source has deleted part of it. 0.11.0 has the same gap.</li>
+<li>If you removed a node’s whole contract after it had dropped final time buckets into its sink, and any column of its source is then dropped or changes to another type, the next refresh replaces the sink. The final buckets that only the sink held are lost without a message, though a Delta table’s earlier versions keep them until a <code>VACUUM</code> (<a href="https://github.com/AlexanderNenninger/sverify/issues/5172">#5172</a>). Keep some contract on the node, or write it to a new sink before the source’s schema changes.</li>
+<li>If you move a node to a new sink, the nodes that read it are computed again from it, and their sinks lose the rows that only the old one has, without a message (<a href="https://github.com/AlexanderNenninger/sverify/issues/5249">#5249</a>). Keep the old table, and give those nodes new sinks too. Before you delete the old table, compare the tables of those nodes as well. Only a Delta sink that 0.11 wrote and 0.12 has not refreshed yet, or such a sink of your own that keeps retired rows and can be read back, stops with an error instead.</li>
+<li>If you upgrade, remove a node’s <a href="reference/arrives_within.html#sverify.arrives_within" class="gdls-link gdls-code">arrives_within</a> and rewrite its query in one step, its sink is replaced without a message, and the final time buckets that only the sink held are lost. Upgrade, refresh once and check the result, and change nodes afterwards (<a href="https://github.com/AlexanderNenninger/sverify/issues/5250">#5250</a>).</li>
+<li>A sink of your own that sets <code>keeps_retired = True</code> and can’t be read back (no <a href="reference/io.Sink.html#sverify.io.Sink.source" class="gdls-link gdls-code">source()</a>, or not <a href="reference/io.Sink.html#sverify.io.Sink.writes_atomically" class="gdls-link gdls-code">writes_atomically</a>) may hold a row twice after a restart, or after two jobs refreshed the node at once, if the node has a <code>SUM</code> or <code>AVG</code> of doubles that the store does not keep exactly (<a href="https://github.com/AlexanderNenninger/sverify/issues/5222">#5222</a>). Implement <a href="reference/io.Sink.html#sverify.io.Sink.source" class="gdls-link gdls-code">source()</a> and set <code>writes_atomically = True</code>. Delta and Iceberg sinks are not affected.</li>
+<li>If you change a quarantine condition and as many rows are set aside as before, the quarantine table keeps the old rows; the node’s own table is right. Move the quarantine table away and refresh again (<a href="https://github.com/AlexanderNenninger/sverify/issues/4314">#4314</a>). 0.11.0 has the same gap.</li>
+</ul>
+<p>Something is proved that doesn’t hold, or a guarantee is wrong:</p>
+<ul>
+<li><a href="reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> can prove integer arithmetic that overflows, where one operand is built from literals and NULL (<a href="https://github.com/AlexanderNenninger/sverify/issues/5262">#5262</a>). DuckDB stops the original SQL with an overflow error; sverify’s own run returns the exact number or, in a few forms, stops too.
+<ul>
+<li>It concerns a <code>CASE</code> of literals whose last <code>THEN</code> is NULL, such as <code>CASE WHEN a &lt; 0 THEN NULL ELSE 2147483647 END + a</code>; a <code>CASE</code> with a branch that is such a <code>CASE</code>, or a <code>CASE</code> of NULLs only; <code>nullif</code> of a literal; <code>coalesce(NULL, 2147483647)</code>; and <a href="reference/sql.Dialect.html#sverify.sql.Dialect.greatest" class="gdls-link gdls-code">greatest</a> or <a href="reference/sql.Dialect.html#sverify.sql.Dialect.least" class="gdls-link gdls-code">least</a> of a literal and NULL, or of a literal and a <code>CASE</code> of NULLs.</li>
+<li>To compute at 64 bits, cast the literal: <code>ELSE CAST(2147483647 AS BIGINT)</code>. With a <code>CASE</code> of NULLs in the expression, <a href="reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> then refuses the query. A cast to <code>INTEGER</code> around the sum doesn’t help.</li>
+<li>To keep the <code>INTEGER</code> and have the overflow reported, write the <code>CASE</code> with only literals and NULL as its branches, and make its last <code>THEN</code> a literal.</li>
+</ul></li>
+<li>A few forms of DuckDB SQL change their meaning before sverify reads them, in a dbt model (sverify-dbt) and in an ODCS contract (<code>sverify.odcs</code>) (<a href="https://github.com/AlexanderNenninger/sverify/issues/5295">#5295</a>). 0.11.0 behaves the same. The issue lists a few rarer forms.
+<ul>
+<li><code>INTERVAL '1 day ago'</code> is read as one day later. sverify-dbt can report a false test as proved. Importing a contract turns such a rule into another condition, which sverify then assumes, and exporting your own condition publishes the other one. Write <code>- INTERVAL '1 day'</code>, and export such contracts again.</li>
+<li>In a dbt model, a unit that <a href="reference/sql.Dialect.html#sverify.sql.Dialect.date_trunc" class="gdls-link gdls-code">date_trunc</a> or <code>date_diff</code> takes from a column is read from the column’s name, such as <code>s</code> for seconds. A false test on <a href="reference/sql.Dialect.html#sverify.sql.Dialect.date_trunc" class="gdls-link gdls-code">date_trunc</a> can be proved. Write the unit as text: <code>date_trunc('day', ts)</code>, <code>date_diff('day', a, b)</code>.</li>
+</ul></li>
+<li>In a <code>ROLLUP</code>, <code>CUBE</code> or <code>GROUPING SETS</code>, one column that appears twice gives other rows than DuckDB, and the plan is proved (<a href="https://github.com/AlexanderNenninger/sverify/issues/5338">#5338</a>). The forms are the column under two names (<code>ROLLUP (b, t.b)</code>, <code>GROUPING SETS ((b), (t.b))</code>), the column with and without parentheses (<code>CUBE (b, (b))</code>), and the column beside its position (<code>ROLLUP (b, 1)</code> with <code>b</code> first). DuckDB counts each spelling as a grouping column of its own, and a selected <code>b</code> is NULL in a set that holds only the other; sverify reads one column and keeps the value. With parentheses it is the reverse: DuckDB reads one column, and sverify gives NULL where a set holds the other spelling. A column in parentheses inside a set, as in <code>GROUPING SETS (((a), b), (a))</code>, is read as a second column (<a href="https://github.com/AlexanderNenninger/sverify/issues/5351">#5351</a>). Write each column once, under one name and without parentheses of its own. 0.11.0 behaves the same.
+<ul>
+<li>One column written with and without quotes, as in <code>GROUPING SETS (("a"), (a))</code>, in the same case or another, is counted as two columns, and sverify gives NULL where DuckDB has the value (<a href="https://github.com/AlexanderNenninger/sverify/issues/5382">#5382</a>). DuckDB reads both as <code>a</code>. The way around is the same: write the column one way in the whole query. 0.11.0 behaves the same.</li>
+</ul></li>
+<li>DuckDB 2.0.0 and 2.0.1 can lose a <code>LIMIT</code> without an <code>ORDER BY</code> over a <code>LEFT</code> or <code>RIGHT JOIN</code>, and a proved plan then returns more rows than its limit (<a href="https://github.com/AlexanderNenninger/sverify/issues/5352">#5352</a>). This is a bug of DuckDB itself: DuckDB alone loses the limit on those versions. It happens on stored tables, where a condition on the join’s optional side lies outside the smallest and largest value DuckDB keeps for the column: with <code>b.w</code> from 0 to 4, <code>SELECT a.k FROM a LEFT JOIN b ON a.k = b.k AND b.w &lt; 0 LIMIT 2</code> returns all 5 rows of <code>a</code>, though the report guarantees at most 2. Write an <code>ORDER BY</code> beside the <code>LIMIT</code>; <code>OFFSET 0</code> doesn’t help. 0.11.0 behaves the same.</li>
+<li>If you add <a href="reference/max_rows.html#sverify.max_rows" class="gdls-link gdls-code">max_rows</a>, or another guarantee about the whole table, to a node that has already dropped final time buckets into its sink, the report can prove it although the sink breaks it: the proof doesn’t count the buckets that only the sink holds. Write the node with the new guarantee to a new sink (<a href="https://github.com/AlexanderNenninger/sverify/issues/4596">#4596</a>, <a href="https://github.com/AlexanderNenninger/sverify/issues/4516">#4516</a>). Confirmed on 0.11.0.</li>
+<li>If another writer changes a stored table, <a href="reference/io.DeltaSource.html#sverify.io.DeltaSource.contract" class="gdls-link gdls-code">DeltaSource.contract()</a> and the pipeline template’s catalog still show the guarantees from before. Refresh the node before you build the catalog (<a href="https://github.com/AlexanderNenninger/sverify/issues/4318">#4318</a>). 0.11.0 has the same gap.</li>
+<li>On DuckDB, arithmetic on a rounded average without a row cap (<a href="reference/max_rows.html#sverify.max_rows" class="gdls-link gdls-code">max_rows</a>), or of values past about 2.6e120, can in rare cases overflow to <code>inf</code>, or become <code>nan</code>, under a proved verdict where the exact result is a number. Sverify refuses the plans that would overflow with an average 0.1 % larger than the exact one can be, which is a precaution and not a proof. It does not cover a division by such an average, which may come out far too small. State a row cap with <code>sv.max_rows(n)</code> for values below 2.6e120 to have the overflow checked against a proved bound (<a href="https://github.com/AlexanderNenninger/sverify/issues/5230">#5230</a>). 0.11.0 has the same gap on DuckDB and Polars; Spark was not run.</li>
+<li>A cast to an <code>ENUM</code> written in the query is read as text (<a href="https://github.com/AlexanderNenninger/sverify/issues/5377">#5377</a>). <code>min</code>, <code>max</code>, <code>ORDER BY</code> and a comparison of two enums use the alphabetical order instead of the declared one, and a text outside the values doesn’t raise. Rank the text instead: <code>ORDER BY CASE s WHEN 'low' THEN 1 WHEN 'mid' THEN 2 WHEN 'high' THEN 3 END</code>, and the same on both sides of such a comparison; for the largest value, compute the rank <code>n</code> in a CTE and take <code>arg_max(s, n)</code>. (DuckDB compares an enum with a text literal, <code>s &gt;= 'mid'</code>, alphabetically itself.) A table’s own <code>ENUM</code> column is refused in an Ibis expression and in <code>sv.sql</code>. <code>sv.verify</code> of a SQL query reads it as text too, whether <a href="reference/types.Counterexample.html#sverify.types.Counterexample.tables" class="gdls-link gdls-code">tables</a> gives an Ibis table or the type, <code>{"t": {"s": "ENUM('low', 'mid', 'high')"}}</code>: rank it there as well. 0.11.0 behaves the same.</li>
+<li>A <code>PIVOT</code> or <code>UNPIVOT</code> directly on a <code>VALUES</code> is dropped, and the plan is proved (<a href="https://github.com/AlexanderNenninger/sverify/issues/5376">#5376</a>): <code>SELECT count(*) AS n FROM (VALUES (1, 2), (1, 3)) v(a, b) UNPIVOT (x FOR k IN (a, b))</code> gives 2 instead of 4. For an <code>UNPIVOT</code>, put the <code>VALUES</code> in a CTE and label the columns: <code>UNPIVOT (x FOR k IN (a AS 'a', b AS 'b'))</code>. 0.11.0 behaves the same.</li>
+<li>A <code>FULL JOIN</code> can return an integer column as text on DuckDB where the query also has a <code>ROLLUP</code>, <code>CUBE</code>, <code>GROUPING SETS</code> or a <code>SELECT</code> of only <code>NULL</code>s, and the plan is proved (<a href="https://github.com/AlexanderNenninger/sverify/issues/5398">#5398</a>). <code>max</code>, <code>ORDER BY</code> and <code>LIMIT</code> then compare as text: over 9 and 10, <code>SELECT max(x.p) AS m FROM (SELECT a AS p, c AS q FROM t) x FULL JOIN (SELECT b, a FROM u GROUP BY ROLLUP (b, a)) y ON x.p = y.a</code> returned <code>'9'</code>. For grouping sets, add an aggregate to the grouped query, such as <code>count(*) AS n</code>; in every case, compare the result’s column types with <code>report.output</code>. 0.11.0 behaves the same.</li>
+<li>A name in <code>* EXCLUDE (…)</code> or <code>* REPLACE (…)</code> that is no column of the table is ignored (<a href="https://github.com/AlexanderNenninger/sverify/issues/5408">#5408</a>). <code>SELECT * EXCLUDE (sssn) FROM t</code> is proved and keeps the column <code>ssn</code>, where DuckDB rejects the misspelt name. Check <code>report.output</code>, which lists the columns the plan gives, or name the columns you want. 0.11.0 behaves the same.</li>
+</ul>
+<p>A proved plan can stop with an error:</p>
+<ul>
+<li>On Spark, a proved plan that joins on an integer key and filters on a sum, a product or the negative of that key can stop with an arithmetic overflow: Spark applies the filter to the other table’s key too. The run fails and returns no wrong rows. Spark fixes it in 4.4.0, but 0.12.0 runs on Spark 4.3 only, so the fix does not help its users yet. Add <code>org.apache.spark.sql.catalyst.optimizer.InferFiltersFromConstraints</code> to the list in <code>spark.sql.optimizer.excludedRules</code> on your Spark session (keep the rules already there) and pass the session to <a href="reference/Report.run.html#sverify.Report.run" class="gdls-link gdls-code">run</a>, or bound the other key in <a href="reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a>. A later release sets the exclusion itself (<a href="https://github.com/AlexanderNenninger/sverify/issues/5151">#5151</a>).</li>
+<li>A proved plan that uses <code>pow</code> or <code>^</code> can raise on DuckDB when <code>ieee_floating_point_ops</code> is turned off (it is on by default): zero raised to a negative power stops the query, and sverify only warns before the run. No wrong value is known. Keep the setting on; <code>semantics="portable"</code> does not avoid it (<a href="https://github.com/AlexanderNenninger/sverify/issues/5171">#5171</a>). 0.10.1 and 0.11.0 have the same gap.</li>
+<li>On Spark, a proved query with a <code>FULL JOIN</code>, a constant column and an <code>ORDER BY</code> can fail with an internal Spark error (<code>PLAN_VALIDATION_FAILED_RULE_IN_BATCH</code>), and nothing is written. Set <code>spark.sql.lightweightPlanChangeValidation</code> to <code>false</code> on the Spark session to run it (<a href="https://github.com/AlexanderNenninger/sverify/issues/5296">#5296</a>). 0.11.0 fails the same way.</li>
+<li>Under <code>semantics="duckdb"</code>, a report can say <a href="reference/types.Meaning.html#sverify.types.Meaning.proved" class="gdls-link gdls-code">proved</a> for a plan that calls a square root, a logarithm, <code>asin</code>, <code>acos</code> or <code>pow</code> on a value computed from a sum, an average or a statistic of doubles, or that divides by such a value, for example <code>sqrt(0.1 - AVG(x))</code> with <code>x</code> at most 0.1. If DuckDB’s rounded value leaves the function’s domain, or is zero as a divisor, where the exact one doesn’t, the run stops with a domain error or a division by zero; no wrong rows are returned (<a href="https://github.com/AlexanderNenninger/sverify/issues/5309">#5309</a>). Keep the argument inside the domain, for example <code>sqrt(greatest(0.1 - AVG(x), 0.0))</code>, and a divisor that is never negative above zero, for example <code>1.0 / greatest(0.1 - AVG(x), 1e-300)</code>. 0.11.0 has the same gap.</li>
+<li><code>SELECT * FROM t WHERE FALSE</code> can lose its column types (<a href="https://github.com/AlexanderNenninger/sverify/issues/5339">#5339</a>): <a href="reference/Report.run.html#sverify.Report.run" class="gdls-link gdls-code">Report.run</a> returns text, decimal, BOOLEAN, date, time, timestamp and list columns as BIGINT, on DuckDB, Polars and Spark. The same happens under a filter the preconditions rule out, and <code>SELECT coalesce(b, c::VARCHAR) AS x FROM t WHERE FALSE</code> is proved and stops on DuckDB with a <code>BinderException</code>. The result has no rows, so no value is wrong, but a table you create from it gets the wrong column types. Pass <code>optimize=False</code> to <a href="reference/Report.run.html#sverify.Report.run" class="gdls-link gdls-code">run</a> to avoid both. Nodes keep their types, and so do the Delta tables they write. 0.11.0 behaves the same on DuckDB and Polars.</li>
+</ul>
+<p>Other:</p>
+<ul>
+<li>Verifying some queries over wide named tables takes longer than with 0.11.0 (<a href="https://github.com/AlexanderNenninger/sverify/issues/5420">#5420</a>, <a href="https://github.com/AlexanderNenninger/sverify/issues/5421">#5421</a>). With 100 columns, on one machine: a <code>describe()</code> of 40 to 100 numeric columns 45 to 71 seconds against 2 to 3; a <code>SUM</code> and an <code>AVG</code> of each numeric column 19 against 8; arithmetic on every column 37 against 13. The results are right, and an unchanged query is answered from the cache the next time. Filters, joins, <code>UNION ALL</code>, casts to text, <code>coalesce</code> and not-null guarantees over 100 columns take under a second, as before.</li>
+<li>A node whose source forgot rows stops without writing, and its sink keeps its rows; a later release lets such a node resume (<a href="https://github.com/AlexanderNenninger/sverify/issues/5165">#5165</a>). Write the node to a new sink, and keep the old one as the record of the earlier rows.</li>
+<li>Ibis’s own <code>execute</code> of the expression a transform returns may still round a <code>Decimal</code> with more than three decimals to three. Run the plan with <a href="reference/Report.run.html#sverify.Report.run" class="gdls-link gdls-code">Report.run</a> (<a href="https://github.com/AlexanderNenninger/sverify/issues/5149">#5149</a>).</li>
+</ul>
+<p>The <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/CHANGELOG.md">changelog</a> has every change in full.</p>
+</section>
+</section>
+<section id="nightly-wheels" class="level1 changelog-version">
+<h1 class="changelog-version">Nightly wheels</h1>
+<p><em>2026-11-03</em> · <em>(pre-release)</em> · <a href="https://github.com/AlexanderNenninger/sverify/releases/tag/nightly">GitHub</a></p>
+<p>Wheels of <a href="reference/cli.main.html#sverify.cli.main" class="gdls-link gdls-code">main</a> at d9cbb3022644028eaab7a7e14a86c6df4517b534, built 2026-12-23, version <code>0.12.0.dev12065+gd9cbb30</code>. The nightly run adds newer ones when <a href="reference/cli.main.html#sverify.cli.main" class="gdls-link gdls-code">main</a> changes, and each build’s wheels stay here for 30 days, so a pinned wheel URL works that long. They are not on PyPI.</p>
+<div class="sourceCode" id="cb1"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ex">uv</span> add <span class="st">"sverify&gt;=0.12.0.dev0"</span> <span class="at">--find-links</span> https://github.com/AlexanderNenninger/sverify/releases/expanded_assets/nightly</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install <span class="at">--pre</span> sverify <span class="at">--find-links</span> https://github.com/AlexanderNenninger/sverify/releases/expanded_assets/nightly</span></code></pre></div>
+<p>uv does not record the page, so add it to your <code>pyproject.toml</code>, and run <code>uv lock --upgrade-package sverify</code> for a newer nightly:</p>
+<div class="sourceCode" id="cb2"><pre class="sourceCode toml"><code class="sourceCode toml"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="kw">[tool.uv]</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="dt">find-links</span> <span class="op">=</span> <span class="op">[</span><span class="st">"https://github.com/AlexanderNenninger/sverify/releases/expanded_assets/nightly"</span><span class="op">]</span></span></code></pre></div>
+
+
+</section>
+
+</main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp("https:\/\/alexandernenninger\.github\.io\/sverify\/v\/0\.11\/");
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+      window.quartoDecorateExternalLinks = function (root) {
+     var links = (root || window.document).querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+          if (!link.classList.contains('no-external-icon')) {
+          }
+        }
+      }
+      };
+      window.quartoDecorateExternalLinks(window.document);
+    // Esc closes the popup (WCAG 1.4.13) and focus leaving both trigger and
+    // popup closes it (WCAG 2.4.11); tippy handles neither for interactive popups.
+    const hideOnEscAndFocusOut = {
+      name: 'hideOnEscAndFocusOut',
+      defaultValue: true,
+      fn(instance) {
+        const dismiss = () => {
+          // A show scheduled by the trigger delay would otherwise reopen it
+          instance.clearDelayTimeouts();
+          instance.hide();
+        };
+        const onKeyDown = (event) => {
+          if (event.key !== 'Escape') {
+            return;
+          }
+          // Keep Esc from also reaching page handlers (e.g. reveal.js overview),
+          // except an open reveal.js slide menu, which Esc should close too.
+          // The menu handles keys only when its keyboard option is on.
+          const menuHandlesEsc = window.Reveal?.getPlugin?.('menu')?.isOpen() &&
+            window.Reveal.getConfig().menu?.keyboard !== false;
+          if (!menuHandlesEsc) {
+            event.stopPropagation();
+          }
+          if (instance.popper.contains(window.document.activeElement)) {
+            // Disabled while refocusing so the focus trigger does not reopen it
+            instance.disable();
+            instance.reference.focus();
+            instance.enable();
+          }
+          dismiss();
+        };
+        const onFocusOut = (event) => {
+          const target = event.relatedTarget;
+          if (target && !instance.reference.contains(target) &&
+              !instance.popper.contains(target)) {
+            dismiss();
+          }
+        };
+        // On the trigger too: a click trigger (code-annotations: select) has no
+        // blur handling. Attached for the instance's lifetime so leaving the
+        // trigger also cancels a show still pending on the trigger delay.
+        instance.reference.addEventListener('focusout', onFocusOut);
+        return {
+          onShow() {
+            window.document.addEventListener('keydown', onKeyDown, true);
+            instance.popper.addEventListener('focusout', onFocusOut);
+          },
+          onHide() {
+            window.document.removeEventListener('keydown', onKeyDown, true);
+            instance.popper.removeEventListener('focusout', onFocusOut);
+          },
+          onDestroy() {
+            instance.reference.removeEventListener('focusout', onFocusOut);
+          },
+        };
+      },
+    };
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+        plugins: [hideOnEscAndFocusOut],
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          // Each band is positioned against its own containing block, which is
+          // not the offsetParent of the lines, so place it from client rects.
+          const placeBand = (band, firstEl, lastEl, codeBlock) => {
+            const container = band.offsetParent;
+            if (container === null) {
+              return;
+            }
+            const containerRect = container.getBoundingClientRect();
+            // Reveal.js scales slides with a transform, so convert client
+            // pixels back to the CSS pixels of the container.
+            const scale = containerRect.height / container.offsetHeight || 1;
+            const firstRect = firstEl.getBoundingClientRect();
+            const lastRect = lastEl.getBoundingClientRect();
+            const top = (firstRect.top - containerRect.top) / scale - container.clientTop + container.scrollTop;
+            const height = (lastRect.bottom - firstRect.top) / scale;
+            band.style.top = top - 2 + "px";
+            band.style.height = height + 4 + "px";
+            if (codeBlock) {
+              // Without the copy button wrapper, the containing block is wider
+              // than the code block, so span the code block explicitly.
+              const blockRect = codeBlock.getBoundingClientRect();
+              band.style.left = (blockRect.left - containerRect.left) / scale - container.clientLeft + container.scrollLeft + "px";
+              band.style.width = blockRect.width / scale + "px";
+            }
+          };
+          if (lineIds.length > 0) {
+            const el = window.document.getElementById(lineIds[0]);
+            const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+            const parent = el.parentElement.parentElement;
+            // cook up a div (if necessary) and position it
+            let div = window.document.getElementById("code-annotation-line-highlight");
+            if (div === null) {
+              div = window.document.createElement("div");
+              div.setAttribute("id", "code-annotation-line-highlight");
+              div.style.position = 'absolute';
+              parent.appendChild(div);
+            }
+            placeBand(div, el, lastEl, parent.closest("div.sourceCode") || parent);
+            let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+            if (gutterDiv === null) {
+              gutterDiv = window.document.createElement("div");
+              gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+              gutterDiv.style.position = 'absolute';
+              const codeCell = window.document.getElementById(targetCell);
+              const gutter = codeCell.querySelector('.code-annotation-gutter');
+              gutter.appendChild(gutterDiv);
+            }
+            placeBand(gutterDiv, el, lastEl);
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+  <script type="application/javascript">
+  window.quartoScrollableRegionsLabels = {"code":"Scrollable code","output":"Scrollable output"};
+  </script>
+</div> <!-- /content -->
+<footer class="footer">
+  <div class="nav-footer">
+<div class="nav-footer-center">
+<p>Developed by <strong>Alexander&nbsp;Nenninger</strong>.<br>Site created with <strong>Great&nbsp;Docs</strong>.</p>
+</div>
+</div>
+</footer>
+<script src="github-widget.js"></script>
+<script src="copy-page.js"></script>
+<script src="sidebar-wrap.js"></script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'sidebar-float.js';document.body.appendChild(s);})();</script>
+<script src="sidebar-filter.js"></script>
+<script src="dark-mode-toggle.js"></script>
+<script src="back-to-top.js"></script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'on-this-page.js';document.body.appendChild(s);})();</script>
+<script src="keyboard-nav.js"></script>
+<script src="copy-code.js"></script>
+<script src="details.js"></script>
+<script src="mermaid-renderer.js"></script>
+<script src="tooltips.js"></script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'color-swatch.js';document.body.appendChild(s);})();</script>
+<script src="responsive-tables.js"></script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'video-embed.js';document.body.appendChild(s);})();</script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'termshow.js';document.body.appendChild(s);})();</script>
+<script src="version-selector.js"></script>
+<script src="navbar-widgets.js"></script>
+<style>
+/* Great Docs: accent_color overrides */
+:root, html.quarto-light, :root[data-bs-theme='light'] {
+    --gd-accent: #1D4ED8;
+}
+html.quarto-dark, :root[data-bs-theme='dark'] {
+    --gd-accent: #60A5FA;
+}
+</style>
+<style>
+/* Great Docs: navbar_color overrides */
+html.quarto-light,
+:root[data-bs-theme='light'] {
+    --gd-navbar-bg: #f6f6f2;
+    --gd-navbar-text: #000000;
+}
+html.quarto-light .navbar,
+:root[data-bs-theme='light'] .navbar {
+    background: #f6f6f2 !important;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+}
+html.quarto-light .navbar .navbar-title,
+:root[data-bs-theme='light'] .navbar .navbar-title,
+html.quarto-light .navbar .nav-link,
+:root[data-bs-theme='light'] .navbar .nav-link {
+    color: #000000 !important;
+}
+html.quarto-light .navbar .nav-link:hover,
+:root[data-bs-theme='light'] .navbar .nav-link:hover {
+    background-color: rgba(0, 0, 0, 0.08) !important;
+    color: #000000 !important;
+}
+html.quarto-light .navbar .nav-item:has(#github-widget) .nav-link:hover,
+:root[data-bs-theme='light'] .navbar .nav-item:has(#github-widget) .nav-link:hover {
+    background-color: transparent !important;
+}
+html.quarto-light .navbar .nav-link.active,
+:root[data-bs-theme='light'] .navbar .nav-link.active {
+    text-decoration-color: rgba(0, 0, 0, 0.45) !important;
+}
+html.quarto-light .navbar .dark-mode-toggle,
+:root[data-bs-theme='light'] .navbar .dark-mode-toggle,
+html.quarto-light #quarto-search .aa-DetachedSearchButton,
+:root[data-bs-theme='light'] #quarto-search .aa-DetachedSearchButton {
+    background: rgba(0, 0, 0, 0.06);
+    border-color: rgba(0, 0, 0, 0.15);
+    color: #000000;
+}
+html.quarto-light .navbar .dark-mode-toggle:hover,
+:root[data-bs-theme='light'] .navbar .dark-mode-toggle:hover,
+html.quarto-light #quarto-search .aa-DetachedSearchButton:hover,
+:root[data-bs-theme='light'] #quarto-search .aa-DetachedSearchButton:hover {
+    background: rgba(0, 0, 0, 0.10);
+    border-color: rgba(0, 0, 0, 0.25);
+}
+html.quarto-light .navbar .gh-widget-trigger,
+:root[data-bs-theme='light'] .navbar .gh-widget-trigger {
+    background: rgba(0, 0, 0, 0.06);
+    border-color: rgba(0, 0, 0, 0.15);
+    color: #000000;
+}
+html.quarto-light .navbar .gh-widget-trigger:hover,
+:root[data-bs-theme='light'] .navbar .gh-widget-trigger:hover {
+    background: rgba(0, 0, 0, 0.10);
+    border-color: rgba(0, 0, 0, 0.25);
+}
+html.quarto-light .navbar .quarto-navbar-tools button,
+:root[data-bs-theme='light'] .navbar .quarto-navbar-tools button,
+html.quarto-light .navbar .quarto-navbar-tools .quarto-navigation-tool,
+:root[data-bs-theme='light'] .navbar .quarto-navbar-tools .quarto-navigation-tool {
+    background: rgba(0, 0, 0, 0.06);
+    border-color: rgba(0, 0, 0, 0.15);
+    color: #000000;
+}
+html.quarto-light .navbar .quarto-navbar-tools button:hover,
+:root[data-bs-theme='light'] .navbar .quarto-navbar-tools button:hover,
+html.quarto-light .navbar .quarto-navbar-tools .quarto-navigation-tool:hover,
+:root[data-bs-theme='light'] .navbar .quarto-navbar-tools .quarto-navigation-tool:hover {
+    background: rgba(0, 0, 0, 0.10);
+    border-color: rgba(0, 0, 0, 0.25);
+}
+html.quarto-light .navbar .nav-item.compact .nav-link,
+:root[data-bs-theme='light'] .navbar .nav-item.compact .nav-link,
+html.quarto-light .navbar .gd-navbar-icon,
+:root[data-bs-theme='light'] .navbar .gd-navbar-icon {
+    background: rgba(0, 0, 0, 0.06);
+    border: 1px solid rgba(0, 0, 0, 0.15);
+    border-radius: 6px;
+    color: #000000;
+}
+html.quarto-light .navbar .nav-item.compact .nav-link:hover,
+:root[data-bs-theme='light'] .navbar .nav-item.compact .nav-link:hover,
+html.quarto-light .navbar .gd-navbar-icon:hover,
+:root[data-bs-theme='light'] .navbar .gd-navbar-icon:hover {
+    background: rgba(0, 0, 0, 0.10);
+    border-color: rgba(0, 0, 0, 0.25);
+}
+html.quarto-light .navbar .navbar-toggler-icon,
+:root[data-bs-theme='light'] .navbar .navbar-toggler-icon {
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3e%3cpath stroke='rgba(0,0,0,0.65)' stroke-linecap='round' stroke-miterlimit='10' stroke-width='2' d='M4 7h22M4 15h22M4 23h22'/%3e%3c/svg%3e") !important;
+}
+html.quarto-light .navbar .bi,
+:root[data-bs-theme='light'] .navbar .bi,
+html.quarto-light .navbar .aa-SubmitIcon,
+:root[data-bs-theme='light'] .navbar .aa-SubmitIcon,
+html.quarto-light .navbar .aa-SearchIcon,
+:root[data-bs-theme='light'] .navbar .aa-SearchIcon,
+html.quarto-light .navbar .aa-DetachedSearchButtonIcon,
+:root[data-bs-theme='light'] .navbar .aa-DetachedSearchButtonIcon,
+html.quarto-light .navbar .aa-DetachedSearchButtonIcon svg,
+:root[data-bs-theme='light'] .navbar .aa-DetachedSearchButtonIcon svg {
+    color: #000000 !important;
+    fill: #000000 !important;
+}
+html.quarto-light .navbar .version-badge,
+:root[data-bs-theme='light'] .navbar .version-badge {
+    color: #000000;
+    opacity: 0.75;
+    background-color: rgba(0, 0, 0, 0.06);
+}
+html.quarto-dark,
+:root[data-bs-theme='dark'] {
+    --gd-navbar-bg: #16181d;
+    --gd-navbar-text: #FFFFFF;
+}
+html.quarto-dark .navbar,
+:root[data-bs-theme='dark'] .navbar {
+    background: #16181d !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+}
+html.quarto-dark .navbar .navbar-title,
+:root[data-bs-theme='dark'] .navbar .navbar-title,
+html.quarto-dark .navbar .nav-link,
+:root[data-bs-theme='dark'] .navbar .nav-link {
+    color: #FFFFFF !important;
+}
+html.quarto-dark .navbar .nav-link:hover,
+:root[data-bs-theme='dark'] .navbar .nav-link:hover {
+    background-color: rgba(255, 255, 255, 0.15) !important;
+    color: #FFFFFF !important;
+}
+html.quarto-dark .navbar .nav-item:has(#github-widget) .nav-link:hover,
+:root[data-bs-theme='dark'] .navbar .nav-item:has(#github-widget) .nav-link:hover {
+    background-color: transparent !important;
+}
+html.quarto-dark .navbar .nav-link.active,
+:root[data-bs-theme='dark'] .navbar .nav-link.active {
+    text-decoration-color: rgba(255, 255, 255, 0.75) !important;
+}
+html.quarto-dark .navbar .dark-mode-toggle,
+:root[data-bs-theme='dark'] .navbar .dark-mode-toggle,
+html.quarto-dark #quarto-search .aa-DetachedSearchButton,
+:root[data-bs-theme='dark'] #quarto-search .aa-DetachedSearchButton {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.15);
+    color: #FFFFFF;
+}
+html.quarto-dark .navbar .dark-mode-toggle:hover,
+:root[data-bs-theme='dark'] .navbar .dark-mode-toggle:hover,
+html.quarto-dark #quarto-search .aa-DetachedSearchButton:hover,
+:root[data-bs-theme='dark'] #quarto-search .aa-DetachedSearchButton:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.25);
+}
+html.quarto-dark .navbar .gh-widget-trigger,
+:root[data-bs-theme='dark'] .navbar .gh-widget-trigger {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.15);
+    color: #FFFFFF;
+}
+html.quarto-dark .navbar .gh-widget-trigger:hover,
+:root[data-bs-theme='dark'] .navbar .gh-widget-trigger:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.25);
+}
+html.quarto-dark .navbar .quarto-navbar-tools button,
+:root[data-bs-theme='dark'] .navbar .quarto-navbar-tools button,
+html.quarto-dark .navbar .quarto-navbar-tools .quarto-navigation-tool,
+:root[data-bs-theme='dark'] .navbar .quarto-navbar-tools .quarto-navigation-tool {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.15);
+    color: #FFFFFF;
+}
+html.quarto-dark .navbar .quarto-navbar-tools button:hover,
+:root[data-bs-theme='dark'] .navbar .quarto-navbar-tools button:hover,
+html.quarto-dark .navbar .quarto-navbar-tools .quarto-navigation-tool:hover,
+:root[data-bs-theme='dark'] .navbar .quarto-navbar-tools .quarto-navigation-tool:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.25);
+}
+html.quarto-dark .navbar .nav-item.compact .nav-link,
+:root[data-bs-theme='dark'] .navbar .nav-item.compact .nav-link,
+html.quarto-dark .navbar .gd-navbar-icon,
+:root[data-bs-theme='dark'] .navbar .gd-navbar-icon {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 6px;
+    color: #FFFFFF;
+}
+html.quarto-dark .navbar .nav-item.compact .nav-link:hover,
+:root[data-bs-theme='dark'] .navbar .nav-item.compact .nav-link:hover,
+html.quarto-dark .navbar .gd-navbar-icon:hover,
+:root[data-bs-theme='dark'] .navbar .gd-navbar-icon:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.25);
+}
+html.quarto-dark .navbar .navbar-toggler-icon,
+:root[data-bs-theme='dark'] .navbar .navbar-toggler-icon {
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3e%3cpath stroke='%23e0e0e0' stroke-linecap='round' stroke-miterlimit='10' stroke-width='2' d='M4 7h22M4 15h22M4 23h22'/%3e%3c/svg%3e") !important;
+}
+html.quarto-dark .navbar .bi,
+:root[data-bs-theme='dark'] .navbar .bi,
+html.quarto-dark .navbar .aa-SubmitIcon,
+:root[data-bs-theme='dark'] .navbar .aa-SubmitIcon,
+html.quarto-dark .navbar .aa-SearchIcon,
+:root[data-bs-theme='dark'] .navbar .aa-SearchIcon,
+html.quarto-dark .navbar .aa-DetachedSearchButtonIcon,
+:root[data-bs-theme='dark'] .navbar .aa-DetachedSearchButtonIcon,
+html.quarto-dark .navbar .aa-DetachedSearchButtonIcon svg,
+:root[data-bs-theme='dark'] .navbar .aa-DetachedSearchButtonIcon svg {
+    color: #FFFFFF !important;
+    fill: #FFFFFF !important;
+}
+html.quarto-dark .navbar .version-badge,
+:root[data-bs-theme='dark'] .navbar .version-badge {
+    color: #FFFFFF;
+    opacity: 0.75;
+    background-color: rgba(255, 255, 255, 0.08);
+}
+</style>
+
+
+
+
+</body></html>

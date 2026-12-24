@@ -123,7 +123,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 <script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/dev/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
 
 
@@ -582,7 +582,7 @@ doubled (d): NOT proved: 1 precondition needed</code></pre>
 </tr>
 </tbody>
 </table>
-<p>With 6 or 7, <a href="../reference/Node.refresh.html#sverify.Node.refresh" class="gdls-link gdls-code">refresh</a> prints <a href="../reference/types.Refresh.html#sverify.types.Refresh.alert" class="gdls-link gdls-code">Refresh.alert()</a> after the summary, and its JSON has <code>"outcome"</code> and <code>"alert"</code> (<a href="../examples/how-to-quarantine.html#bad-rows-quarantine-and-hold">bad rows</a>). <code>--examples</code> adds the rows that broke a condition to both. These are rows of your data that otherwise stay out of CI artifacts and issues.</p>
+<p>With 6 or 7, <a href="../reference/Node.refresh.html#sverify.Node.refresh" class="gdls-link gdls-code">refresh</a> prints <a href="../reference/types.Refresh.html#sverify.types.Refresh.alert" class="gdls-link gdls-code">Refresh.alert()</a> after the summary, and its JSON has <code>"outcome"</code> and <code>"alert"</code> (<a href="../examples/how-to-quarantine.html">bad rows</a>). <code>--examples</code> adds the rows that broke a condition to both. These are rows of your data that otherwise stay out of CI artifacts and issues.</p>
 <p><code>--timeout</code> bounds proof, planning and checking. Its default is 30 s, or <code>SVERIFY_TIMEOUT</code>, and 0 turns it off. A dbt project has no default timeout: <code>sverify check</code> hands it to sverify-dbt, which sets a limit only when you pass <code>--timeout</code>.</p>
 <p>A refresh moving data has no time limit. <code>--memory-limit</code> (or <code>SVERIFY_MEMORY_LIMIT</code>, such as <code>2GB</code>) bounds it. On DuckDB the limit is DuckDB’s <code>memory_limit</code>, past which DuckDB spills to a temporary directory (<code>SVERIFY_TEMP_DIRECTORY</code>). On Spark it is the driver memory. Sverify sets no default of its own. When the limit is unset, each engine keeps its own: DuckDB 80 % of the machine’s memory (<a href="https://duckdb.org/docs/stable/configuration/overview">DuckDB’s configuration</a>) and Spark’s driver 1 GB (<a href="https://spark.apache.org/docs/latest/configuration.html">Spark’s configuration</a>).</p>
 <p>The limit does not reach Polars, which has no memory cap to set (<a href="https://github.com/AlexanderNenninger/sverify/issues/783">issue #783</a>). With <code>--engine polars</code> the command says so. A proof has its own cap, <code>SVERIFY_CHECKER_MEMORY_MB</code> (<a href="#environment-variables">Environment variables</a>), since its memory does not grow with the data.</p>
@@ -597,7 +597,7 @@ doubled (d): NOT proved: 1 precondition needed</code></pre>
 <span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">rev</span><span class="kw">:</span><span class="at"> v0.10.0</span></span>
 <span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">hooks</span><span class="kw">:</span></span>
 <span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="kw">-</span><span class="at"> </span><span class="fu">id</span><span class="kw">:</span><span class="at"> sverify-check</span></span></code></pre></div>
-<p>Its files are <code>pipelines/*.py</code> without the <code>_</code> helpers, as in the <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/templates/pipelines/README.md">pipelines template</a>. For another layout, set <code>files</code>. For flags each check takes, set <code>args</code> (such as <code>[--timeout, "60"]</code>). A file that defines no contracted transform is skipped beside others. It exits 2 when it is the only one, as <code>check</code> does for one target. CI’s <a href="../reference/profiles.Setting.html#sverify.profiles.Setting.action" class="gdls-link gdls-code">action</a> job runs the hook on a copy of the template.</p>
+<p>Its files are <code>pipelines/*.py</code> without the <code>_</code> helpers, as in the <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/templates/pipelines/README.md">pipelines template</a>. For another layout, set <code>files</code>. For flags each check takes, set <code>args</code> (such as <code>[--timeout, "60"]</code>). A file that defines no contracted transform is skipped beside others. It exits 2 when it is the only one, as <code>check</code> does for one target. CI’s <a href="../reference/engines.Setting.html#sverify.engines.Setting.action" class="gdls-link gdls-code">action</a> job runs the hook on a copy of the template.</p>
 </section>
 <section id="environment-variables" class="level1">
 <h1>Environment variables</h1>
@@ -681,14 +681,14 @@ doubled (d): NOT proved: 1 precondition needed</code></pre>
 <td></td>
 <td><code>Resolver.from_config(path)</code></td>
 <td>the nearest <code>pyproject.toml</code></td>
-<td>the TOML file whose <code>[tool.sverify.secrets]</code> table configures named secrets (<a href="../examples/how-to-credentials.html#credentials">Credentials</a>)</td>
+<td>the TOML file whose <code>[tool.sverify.secrets]</code> table configures named secrets (<a href="../examples/how-to-credentials.html">Credentials</a>)</td>
 </tr>
 <tr class="odd">
 <td><code>SVERIFY_ALLOW_CLEARTEXT</code></td>
 <td></td>
 <td></td>
 <td>off</td>
-<td><code>1</code> or <code>true</code> lets a token go over <code>http://</code> or <code>grpc://</code> to another host, for a network that is private itself: the secrets backend’s token, a Flight source’s and the lineage API key (<a href="../examples/how-to-credentials.html#credentials">Credentials</a>)</td>
+<td><code>1</code> or <code>true</code> lets a token go over <code>http://</code> or <code>grpc://</code> to another host, for a network that is private itself: the secrets backend’s token, a Flight source’s and the lineage API key (<a href="../examples/how-to-credentials.html">Credentials</a>)</td>
 </tr>
 <tr class="even">
 <td><code>SVERIFY_PREBUILT_CHECKER</code></td>

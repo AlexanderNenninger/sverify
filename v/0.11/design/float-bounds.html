@@ -1,0 +1,1601 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.11.9">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="description" content="Proved error bounds for doubles">
+
+<title>Float error bounds – sverify (0.11.0)</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: 1.5em;}
+div.column{flex: auto;}
+@media screen {
+div.columns{gap: min(4vw, 1.5em);}
+div.column{overflow-x: auto;}
+}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+</style>
+
+
+<script src="../site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="../site_libs/quarto-nav/headroom.min.js"></script>
+<script src="../site_libs/clipboard/clipboard.min.js"></script>
+<script src="../site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="../site_libs/quarto-search/fuse.min.js"></script>
+<script src="../site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="../">
+<link href="../design/optimizations.html" rel="next">
+<link href="../design/engine-profiles.html" rel="prev">
+<link href="../favicon.svg" rel="icon" type="image/svg+xml">
+<script src="../site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="../site_libs/quarto-html/scrollable-regions/scrollable-regions.js" type="module"></script>
+<script src="../site_libs/quarto-html/popper.min.js"></script>
+<script src="../site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="../site_libs/quarto-html/anchor.min.js"></script>
+<link href="../site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="../site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'termshow.css'}));</script>
+<script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox.css'}));</script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox.js';s.defer=true;document.head.appendChild(s);})();</script>
+<script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox-compare.css'}));</script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-compare.js';s.defer=true;document.head.appendChild(s);})();</script>
+<script>document.head.appendChild(Object.assign(document.createElement('link'),{rel:'stylesheet',href:(document.querySelector('meta[name="quarto:offset"]')||{content:''}).content+'gd-lightbox-annotate.css'}));</script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'gd-lightbox-annotate.js';s.defer=true;document.head.appendChild(s);})();</script>
+<meta name="gd-logo-dark" content="logo-navbar-dark.svg">
+<link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
+<script src="../theme-init.js"></script>
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/0.11/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
+
+
+<link rel="stylesheet" href="../brand.css">
+  <link rel="alternate" type="text/markdown" href="float-bounds.md">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Float error bounds – sverify (0.11.0)">
+  <meta property="og:description" content="Proved error bounds for doubles">
+  <meta property="og:url" content="https://alexandernenninger.github.io/sverify/design/float-bounds.html">
+  <meta property="og:site_name" content="sverify">
+  <meta property="og:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Float error bounds – sverify (0.11.0)">
+  <meta name="twitter:description" content="Proved error bounds for doubles">
+  <meta name="twitter:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
+</head>
+
+<body class="nav-sidebar floating nav-fixed quarto-light"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">Skip to main content</a>
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+    <nav class="navbar navbar-expand-lg " data-bs-theme="dark" aria-label="Site">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a href="../index.html" class="navbar-brand navbar-brand-logo">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo light-content">
+    <img src="../logo-navbar.svg" alt="sverify" class="navbar-logo dark-content">
+    </a>
+    <a class="navbar-brand" href="../index.html">
+    <span class="navbar-title">sverify (0.11.0)</span>
+    </a>
+  </div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll me-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../examples/examples.html"> 
+<span class="menu-text">Get started</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../engines/engine-duckdb.html"> 
+<span class="menu-text">Engines</span></a>
+  </li>  
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-integrations" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Integrations</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-integrations">    
+        <li>
+    <a class="dropdown-item" href="../dbt/how-to-dbt.html">
+ <span class="dropdown-text">dbt<span class="nav-about">Check a dbt project’s tests and contracts</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../ci/action-check.html">
+ <span class="dropdown-text">CI and containers<span class="nav-about">Run sverify check in a pipeline</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../examples/how-to-openlineage.html">
+ <span class="dropdown-text">OpenLineage<span class="nav-about">Emit lineage events with the contract</span></span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-concepts" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Concepts</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
+        <li>
+    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+ <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../design/what-sverify-proves.html">
+ <span class="dropdown-text">Design<span class="nav-about">What sverify proves, and how</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../ledgers/index.html">
+ <span class="dropdown-text">Ledgers<span class="nav-about">Engine facts and upstream bugs</span></span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-reference" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Reference</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-reference">    
+        <li>
+    <a class="dropdown-item" href="../reference/index.html">
+ <span class="dropdown-text">API<span class="nav-about">Every public name of sverify</span></span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../packages/sverify-dbt.html">
+ <span class="dropdown-text">Packages<span class="nav-about">sverify-dbt and the engine packages</span></span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link" href="../changelog.html"> 
+<span class="menu-text">Changelog</span></a>
+  </li>  
+</ul>
+            <ul class="navbar-nav navbar-nav-scroll ms-auto">
+  <li class="nav-item">
+    <span class="nav-link">
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="2"></div>
+    </span>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+</div>
+            <div id="quarto-search" class=""></div>
+      </div> <!-- /container-fluid -->
+    </nav>
+  <nav class="quarto-secondary-nav" aria-label="Toolbar">
+    <div class="container-fluid d-flex">
+      <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+        <i class="bi bi-layout-text-sidebar-reverse"></i>
+      </button>
+        <h1 class="quarto-secondary-nav-title no-breadcrumbs">Float error bounds</h1>
+        <a class="flex-grow-1" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
+        </a>
+    </div>
+  </nav>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto" aria-label="Section">
+    <div class="sidebar-menu-container"> 
+    <ul class="list-unstyled mt-1">
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../design/what-sverify-proves.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">What sverify proves</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../design/core-and-profiles.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">The core and the profiles</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../design/verifying.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Verifying: the two paths</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../design/report.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">The Report and the trust path</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../design/rejections.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">The raise set</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../design/engines.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Engines and installs</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../design/how-it-works.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">How it works</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../design/proved-theorems.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Proved theorems</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../design/engine-profiles.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Engine profiles</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../design/float-bounds.html" class="sidebar-item-text sidebar-link active">
+ <span class="menu-text">Float error bounds</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../design/optimizations.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Proved optimizations</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../design/nested-values.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Nested values</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../design/trusted-base.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">The trusted base</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../design/comparison.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Next to other checks</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../design/prior-work.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Prior work</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../design/how-this-is-built.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">How this project is built</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../design/how-to-engine-from-outside.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Add an engine from outside</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../design/how-to-sql-dialect-plugin.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Add a SQL dialect</span></a>
+  </div>
+</li>
+    </ul>
+    </div>
+</nav>
+<div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" aria-labelledby="toc-title" class="toc-active">
+    <h2 id="toc-title">On this page</h2>
+   
+  <ul class="collapse">
+  <li><a href="#where-the-proofs-live" id="toc-where-the-proofs-live" class="nav-link active" data-scroll-target="#where-the-proofs-live">Where the proofs live</a></li>
+  <li><a href="#rounding-model" id="toc-rounding-model" class="nav-link" data-scroll-target="#rounding-model">Rounding model</a></li>
+  <li><a href="#sum-and-avg" id="toc-sum-and-avg" class="nav-link" data-scroll-target="#sum-and-avg"><code>SUM</code> and <code>AVG</code></a></li>
+  <li><a href="#sharded-sum-and-avg" id="toc-sharded-sum-and-avg" class="nav-link" data-scroll-target="#sharded-sum-and-avg">Sharded <code>SUM</code> and <code>AVG</code></a></li>
+  <li><a href="#variance-stddev-covar-and-corr" id="toc-variance-stddev-covar-and-corr" class="nav-link" data-scroll-target="#variance-stddev-covar-and-corr"><code>VARIANCE</code>, <code>STDDEV</code>, <code>COVAR</code> and <code>CORR</code></a></li>
+  <li><a href="#in-contracts" id="toc-in-contracts" class="nav-link" data-scroll-target="#in-contracts">In contracts</a>
+  <ul class="collapse">
+  <li><a href="#what-a-postcondition-on-a-double-asks-of-the-route" id="toc-what-a-postcondition-on-a-double-asks-of-the-route" class="nav-link" data-scroll-target="#what-a-postcondition-on-a-double-asks-of-the-route">What a postcondition on a double asks of the route</a></li>
+  </ul></li>
+  <li><a href="#the-engines-orders-and-epsilon" id="toc-the-engines-orders-and-epsilon" class="nav-link" data-scroll-target="#the-engines-orders-and-epsilon">The engines’ orders and <code>epsilon</code></a>
+  <ul class="collapse">
+  <li><a href="#against-the-correctly-rounded-sum" id="toc-against-the-correctly-rounded-sum" class="nav-link" data-scroll-target="#against-the-correctly-rounded-sum">Against the correctly rounded sum</a></li>
+  <li><a href="#through-arithmetic" id="toc-through-arithmetic" class="nav-link" data-scroll-target="#through-arithmetic">Through arithmetic</a></li>
+  <li><a href="#one-operations-bounds-and-overflow" id="toc-one-operations-bounds-and-overflow" class="nav-link" data-scroll-target="#one-operations-bounds-and-overflow">One operation’s bounds and overflow</a></li>
+  </ul></li>
+  <li><a href="#generic-properties-of-statistical-aggregates" id="toc-generic-properties-of-statistical-aggregates" class="nav-link" data-scroll-target="#generic-properties-of-statistical-aggregates">Generic properties of statistical aggregates</a></li>
+  <li><a href="#checking-the-proofs" id="toc-checking-the-proofs" class="nav-link" data-scroll-target="#checking-the-proofs">Checking the proofs</a></li>
+  <li><a href="#alternatives-considered" id="toc-alternatives-considered" class="nav-link" data-scroll-target="#alternatives-considered">Alternatives considered</a></li>
+  </ul>
+</nav>
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content" tabindex="-1">
+
+<header id="title-block-header" class="quarto-title-block default">
+<div class="quarto-title">
+<h1 class="title d-none d-lg-block">Float error bounds</h1>
+</div>
+
+<div>
+  <div class="description">
+    Proved error bounds for doubles
+  </div>
+</div>
+
+
+<div class="quarto-title-meta">
+
+    
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<style>
+main table, main .gd-table-scroll > table {
+  table-layout: fixed; width: 100% !important; min-width: 0; font-size: 0.85rem;
+}
+main table th, main table td {
+  overflow-wrap: anywhere; white-space: normal; vertical-align: top;
+}
+main table code { white-space: normal; }
+main :not(pre) > code { font-size: 0.875em !important; line-height: inherit; }
+main section.level2 {
+  border-top: 1px solid var(--bs-border-color, #dee2e6);
+  margin-top: 2.25rem; padding-top: 0.75rem;
+}
+</style>
+<p>Doubles round. Sverify models them exactly where it can: comparisons, <code>MIN</code> and <code>MAX</code>. It computes <code>+ − × ÷</code> as the exact result rounded once (<a href="../semantics/reference-semantics.html#floating-point">double arithmetic</a>), and <code>pow</code>, <code>log</code> and the other libm functions with Lean’s native <code>Float</code>. Proved error bounds cover the aggregates that add up doubles: <code>SUM</code>, <code>AVG</code>, <code>VAR_*</code>, <code>STDDEV_*</code>, <code>COVAR_*</code> and <code>CORR</code>.</p>
+<section id="where-the-proofs-live" class="level1">
+<h1>Where the proofs live</h1>
+<p>The proofs are in a separate Lake package, <a href="https://github.com/AlexanderNenninger/sverify/tree/v0.11.0/float-bounds"><code>float-bounds/</code></a>, that depends on Mathlib (<code>v4.35.0</code>, the tag for the repository’s toolchain). The core package <code>SubstraitLean</code> stays free of Mathlib, so its build, CI cache and toolchain pin are unchanged. CI’s <code>float-bounds</code> job builds the package with Mathlib’s prebuilt oleans, and <code>poe check-float-bounds</code> does the same locally. The package is not part of <code>poe qa</code>, because of the Mathlib download.</p>
+<p>The core cross-references the bound formulas to the proofs here. It proves the arithmetic ones itself (<code>core/Sverify/Core/FloatArith.lean</code>). <code>FloatCode.exp_fin</code> stays a trusted fact, next to the core’s other trust in native <code>Float</code> (<code>core/Sverify/Core/Float.lean</code>).</p>
+</section>
+<section id="rounding-model" class="level1">
+<h1>Rounding model</h1>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/float-bounds/FloatBounds/Model.lean"><code>Model.lean</code></a> states the standard model of rounding (Higham, <em>Accuracy and Stability of Numerical Algorithms</em>, §2.1) with its underflow term. Without overflow, a rounded result is the exact one <code>z</code> up to</p>
+<pre><code>|fl(z) − z| ≤ u · (|z| + tiny),   u = 2⁻⁵³, tiny = 2⁻¹⁰²²,</code></pre>
+<p>where <code>u · tiny = 2⁻¹⁰⁷⁵</code> is half the spacing of the subnormals. Without that term, no rounding meets the model: <code>2⁻¹⁰⁸⁰</code> rounds to <code>0</code> or <code>2⁻¹⁰⁷⁴</code>. Rounding also keeps the sign of a result, as rounding to nearest does. <code>StdModel</code> is a structure that theorems take as a hypothesis. <code>γ n = n·u / (1 − n·u)</code> bounds the relative error of <code>n</code> roundings.</p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/float-bounds/FloatBounds/Link.lean"><code>Link.lean</code></a> states the trusted link to Lean’s <code>Float</code>, <code>NativeLink</code>. It says that addition, subtraction, multiplication, division and square root of finite doubles round as one <code>StdModel</code> does. These operations also give a finite double when the exact result is at most the largest finite double. This is IEEE 754 binary64 with round to nearest. <code>NativeLink</code> is a hypothesis, like <code>Impl.Faithful</code> in <code>analysis/Sverify/Analysis/Guards.lean</code>.</p>
+<p><code>native_sum_error</code> and <code>native_avg_error</code> apply the bounds below to a fold of native doubles, <code>xs.foldl (· + ·) 0</code>, which is what <code>floatSum</code> computes. Since Lean 4.35, <code>Float</code> has a logical model in the kernel (<code>Init/Data/Float/Model</code>). The link could be proved from that model once Lean has lemmas about it.</p>
+</section>
+<section id="sum-and-avg" class="level1">
+<h1><code>SUM</code> and <code>AVG</code></h1>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/float-bounds/FloatBounds/Sum.lean"><code>Sum.lean</code></a> proves these bounds, with <code>mag xs = Σ (|xᵢ| + tiny)</code>:</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Theorem</th>
+<th>Bound</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>sum_error</code></td>
+<td><code>\|Σ̃ xs − Σ xs\| ≤ γ n · mag xs</code></td>
+</tr>
+<tr class="even">
+<td><code>sharded_error</code></td>
+<td><code>k</code> shards of at most <code>m</code> values, added in two phases: <code>γ (m + k) · (mag xs + k · tiny)</code></td>
+</tr>
+<tr class="odd">
+<td><code>avg_error</code></td>
+<td>the mean: <code>γ (n + 2) · mag xs / n</code></td>
+</tr>
+<tr class="even">
+<td><code>sharded_avg_error</code></td>
+<td>the sharded mean: <code>γ (m + k + 2) · (mag xs + k · tiny) / n</code></td>
+</tr>
+<tr class="odd">
+<td><code>sum_error_of_bound</code>, <code>avg_error_of_bound</code></td>
+<td>with every <code>\|xᵢ\| ≤ B</code>: <code>γ n · n · (B + tiny)</code> and <code>γ (n + 2) · (B + tiny)</code></td>
+</tr>
+</tbody>
+</table>
+<p>Each assumes that no partial result overflows. The assumption is a condition on the exact values, <code>(1 + γ) · mag xs ≤ maxFinite</code>. Together with <code>sum_error</code>, <code>sharded_error</code> bounds how far a sharded sum is from the sequential one.</p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/float-bounds/FloatBounds/Core.lean"><code>Core.lean</code></a> proves the bounds of the sequential sum in the integer form the contract checker uses, where a value <code>x</code> is scaled to <code>x · 2¹⁰⁷⁴</code> (<code>core_sum</code>, <code>core_avg</code>). Take <code>n ≤ N</code> values in <code>[lo, hi]</code>, with <code>N ≤ 2³²</code> and <code>|x| ≤ 2⁴⁰⁰</code>. Their sum lies in <code>[min(lo, N·lo) − τ, max(hi, N·hi) + τ]</code>, and their mean in <code>[lo − τ', hi + τ']</code>. Here <code>τ = sumTolScaled N Bs / 2¹⁰⁷⁴</code> and <code>τ' = avgTolScaled N Bs / 2¹⁰⁷⁴</code> round the bounds above up.</p>
+<p>The tolerances <code>τ</code> and <code>τ'</code> allow for the decoding of codes with more than 53 significant bits (<code>Decoded</code>). <code>core_sign</code> keeps signs exact: a <code>SUM</code> or <code>AVG</code> of values <code>≥ 0</code> is <code>≥ 0</code>.</p>
+</section>
+<section id="sharded-sum-and-avg" class="level1">
+<h1>Sharded <code>SUM</code> and <code>AVG</code></h1>
+<p><code>--shard</code> with <code>float_order="any"</code> adds each shard’s doubles first, then the partial sums (<code>floatPartial</code>, <code>floatCombine</code> in <code>analysis/Sverify/Analysis/Partition.lean</code>). So does <a href="../reference/engines.run_sharded.html#sverify.engines.run_sharded" class="gdls-link gdls-code">sverify.engines.run_sharded</a> with a <code>reproducible=</code> that accepts a tolerance on doubles. The reference adds all the doubles in one pass. <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/float-bounds/FloatBounds/Shard.lean"><code>Shard.lean</code></a> bounds the difference from what the partial rows report:</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Theorem</th>
+<th>Bound</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>sharded_near</code></td>
+<td>two phases against one pass over the same <code>n</code> values in any order: <code>(γ (m + k) + γ n) · (mag xs + k · tiny)</code></td>
+</tr>
+<tr class="even">
+<td><code>sharded_avg_near</code></td>
+<td>the same for the means: <code>(γ (m + k + 2) + γ (n + 2)) · (mag xs + k · tiny) / n</code></td>
+</tr>
+<tr class="odd">
+<td><code>mag_le_absSum</code>, <code>mag_flatten_le</code></td>
+<td>the shards’ rounded <code>SUM(\|x\|)</code>s, adding up to <code>A</code>, bound the magnitude: <code>(1 − γ m) · mag xs ≤ A + n · tiny</code></td>
+</tr>
+<tr class="even">
+<td><code>shardTol_le</code>, <code>shardAvgTol_le</code></td>
+<td>both bounds with <code>mag xs ≤ (A + n · tiny) / (1 − γ m)</code>, scaled by <code>2¹⁰⁷⁴</code> and rounded up: <code>shardTolScaled n m k As</code>, <code>shardAvgTolScaled</code></td>
+</tr>
+<tr class="odd">
+<td><code>core_shard_sum</code>, <code>core_shard_avg</code></td>
+<td>the same in the core’s integer form, for codes of magnitude at most <code>Bs</code> with <code>n ≤ 2³²</code> and <code>n (Bs + 2·2⁵²) ≤ 2²⁰⁹⁶</code></td>
+</tr>
+<tr class="even">
+<td><code>sharded_near_of_bound</code>, <code>sharded_avg_near_of_bound</code></td>
+<td>before running, with at most <code>N</code> values, each <code>\|x\| ≤ B</code>, in at most <code>k</code> shards: <code>(γ (N + k) + γ N) · (N (B + tiny) + k · tiny)</code> and <code>(γ (N + k + 2) + γ (N + 2)) · (B + tiny + k · tiny)</code></td>
+</tr>
+</tbody>
+</table>
+<p>Each shard reports <code>SUM(|x|)</code>, <code>COUNT(x)</code> and <code>MAX(|x|)</code> per split double (<code>floatBoundParts</code>). These columns come after the columns <code>floatCombine</code> reads. The counts give <code>n</code>, <code>m</code> and <code>k</code>, and the <code>SUM(|x|)</code>s give <code>A</code>. The <code>MAX(|x|)</code>s show the values far from overflow. Together they bound an engine’s own two-phase sum.</p>
+<p>The core proves Lean’s own split on integers, without axioms (<code>twoPhaseSum_near</code>, <code>twoPhaseAvg_near</code> in <code>Partition.lean</code>). The mean uses <code>FloatCode.div_scaled_err</code> for its division. <code>floatSplit_sum</code> and <code>floatSplit_avg</code> apply these lemmas to a group’s shards. They compare <code>floatPartial</code>’s <code>SUM</code> and <code>COUNT</code>, combined as <code>floatCombine</code> combines them, against the measure on the whole group. <code>absPart_eval</code> says what the <code>SUM(|x|)</code> column holds.</p>
+<p><code>run_sharded(..., tolerance=True)</code> computes the bound per group from the partial rows, with exact rationals. <code>sverify.partition.apriori_tolerance</code> gives the bound before running, from a row cap and a bound on <code>|x|</code>. A bounded column is a plain copy of a split <code>SUM</code> or <code>AVG</code>, and an expression of one gets no bound. A <code>HAVING</code> that reads one may keep a group near its threshold that the reference drops (<a href="../reference/engines.Sharded.html#sverify.engines.Sharded.rows_exact" class="gdls-link gdls-code">Sharded.rows_exact</a>). The bound is about the two-phase plan as Lean evaluates it, with each shard adding its values in one pass.</p>
+</section>
+<section id="variance-stddev-covar-and-corr" class="level1">
+<h1><code>VARIANCE</code>, <code>STDDEV</code>, <code>COVAR</code> and <code>CORR</code></h1>
+<p>Engines compute the co-moment <code>C = Σ (xᵢ − x̄)(yᵢ − ȳ)</code> with different algorithms, and none documents which. The variance is the case <code>y = x</code>. The bounds assume no particular algorithm. Each of the three common algorithms is within the same, generous bound</p>
+<pre><code>|Ĉ − C| ≤ 64 · n² · u · B²</code></pre>
+<p>for <code>n ≤ 2³²</code> pairs, all at most <code>B</code> in magnitude, with <code>2⁻⁵⁰⁰ ≤ B ≤ 2⁴⁰⁰</code> (<code>Scale</code>; raising <code>B</code> is always allowed):</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Algorithm</th>
+<th>Theorem</th>
+<th>Used by</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Two-pass: the means, then <code>Σ (xᵢ − x̄)(yᵢ − ȳ)</code> added in order</td>
+<td><code>twoPass_error</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/float-bounds/FloatBounds/TwoPass.lean"><code>TwoPass.lean</code></a>)</td>
+<td>Lean’s reference (<code>sqDevSum</code>, <code>coDevSum</code>)</td>
+</tr>
+<tr class="even">
+<td>Textbook: <code>Σxy − Σx · Σy / n</code></td>
+<td><code>textbook_error</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/float-bounds/FloatBounds/Textbook.lean"><code>Textbook.lean</code></a>)</td>
+<td>the weakest, absolute error <code>O(n · u · Σx²)</code></td>
+</tr>
+<tr class="odd">
+<td>Welford’s update and Chan’s merge, in any tree</td>
+<td><code>plan_good</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/float-bounds/FloatBounds/Welford.lean"><code>Welford.lean</code></a>)</td>
+<td>DuckDB and Spark, each in its order of operations</td>
+</tr>
+</tbody>
+</table>
+<p><code>64 · n² · u · B²</code> is of the form <code>γ_{cn} · Σxᵢ²</code> with <code>Σxᵢ² ≤ n · B²</code>. If an engine ever pins its algorithm, a tighter bound for that algorithm can come later.</p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/float-bounds/FloatBounds/Variance.lean"><code>Variance.lean</code></a> derives the results from any co-moment within <code>E</code> of <code>C</code>:</p>
+<ul>
+<li><code>VAR_*</code> and <code>COVAR_*</code> divide by <code>d = n</code> or <code>n − 1</code>. The result is within <code>E / d + 3u · Cm / d</code> of <code>C / d</code>, where <code>|C| ≤ Cm</code> (<code>covar_error</code>).</li>
+<li><code>STDDEV_*</code> is the square root of a variance within <code>E</code>. It is within <code>√E + u · (√V + √E + tiny)</code>, and at most <code>(1 + u)·√W + u · tiny</code> for any upper bound <code>W</code> of the variance (<code>stddev_error</code>, <code>stddev_le</code>).</li>
+<li><code>CORR</code> is at most <code>1 + 3E/L + 8u</code> in magnitude when the co-moments of both sides are at least <code>L ≥ 8E</code> (<code>corr_le</code>; Cauchy–Schwarz, <code>sq_comoment_le</code>). Without such a lower bound, <code>CORR</code> can be any double. With <code>Sxx</code> or <code>Syy</code> near <code>0</code>, <code>C / √(Sxx · Syy)</code> divides rounding errors by almost nothing.</li>
+</ul>
+</section>
+<section id="in-contracts" class="level1">
+<h1>In contracts</h1>
+<p>The contract checker uses theorems about the reference’s correctly rounded sum (<code>floatSumCR_mem</code>, <code>floatAvgCR_mem</code> and <code>floatSumCR_sign</code> in <code>core/Sverify/Core/FloatExact.lean</code>). Their tolerances, <code>FloatCode.sumTolScaled</code> and <code>avgTolScaled</code>, are defined there as here. <code>core_sum</code>, <code>core_avg</code> and <code>core_sign</code> prove the same bounds here for the sequential sum. The bounds cost a few integer operations per measure.</p>
+<ul>
+<li><p>Signs are exact: a <code>SUM</code> or <code>AVG</code> of doubles <code>≥ 0</code> is <code>≥ 0</code>, and of doubles <code>≤ 0</code> is <code>≤ 0</code>.</p></li>
+<li><p>The reference rounds the exact sum or mean once, and rounding is monotone. So an <code>AVG</code> of finite doubles in <code>[lo, hi]</code> lies in <code>[lo, hi]</code> rounded, which is <code>[lo, hi]</code> itself where <code>lo</code> and <code>hi</code> are doubles. The mean of <code>cpu</code> in <code>[0, 100]</code> is in <code>[0, 100]</code> (<code>crBound</code>, <code>crBound_sound</code>, <code>FloatCode.ofExactDiv_mul</code>). A mean needs no row count.</p></li>
+<li><p>A <code>SUM</code> needs one. <code>sv.max_rows(n)</code> in <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> caps an input. The cap is checked on the data (<code>COUNT(*) &lt;= n</code>), or proved from the record counts of a Delta or Iceberg table’s files. The same cap proves integer <code>SUM</code>s fit 64 bits (<a href="../examples/how-to-bounds.html#row-caps">Row caps</a>).</p>
+<p>The checker reads capped tables through a <code>FETCH</code> of <code>n</code> rows, which keeps their rows (<code>Rel.capReads</code>, <code>Rel.capReads_eval</code>). From the caps it bounds every relation’s rows (<code>Rel.maxRows</code>, <code>Rel.maxRows_sound</code>). With a cap <code>n</code>, a <code>SUM</code> of doubles in <code>[lo, hi]</code> lies in <code>[min(lo, n·lo), max(hi, n·hi)]</code> rounded once.</p></li>
+<li><p>The sequential sum’s tolerances hold too. Take a cap <code>n ≤ 2³²</code> and an input interval <code>[lo, hi]</code> within <code>2⁴⁰⁰</code>. A <code>SUM</code> lies in <code>[min(lo, n·lo) − τ, max(hi, n·hi) + τ]</code>, and an <code>AVG</code> in <code>[lo − τ', hi + τ']</code> (<code>floatSumCR_mem</code>, <code>floatAvgCR_mem</code>). The result rounded once lies inside these intervals, so the tolerances add nothing. <code>floatBound</code> (<code>Measure.abs</code>) is the bound above. It keeps the sign where the values have no finite bound or a <code>SUM</code> has no cap (<code>signBound</code>).</p></li>
+<li><p>Casts carry these bounds on. A cast to an integer truncates both ends of the interval, so <code>CAST(AVG(cpu) AS BIGINT)</code> is in <code>[0, 100]</code>. A cast to a decimal rounds the ends. Both casts are monotone, and <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> reports no failed cast or overflow where the casts of the ends fit. <code>Rel.issuesCapped</code> decides every issue on the plan with capped reads (<code>Rel.hasIssue_capReads</code>).</p>
+<p>A <code>SUM</code> of integers cast to doubles adds the doubles they convert to. Their bounds are the conversions of the integers’ bounds (<code>FloatCode.ofInt_mono</code>). So each conversion’s rounding beyond <code>2⁵³</code> is in them already.</p></li>
+<li><p><code>sv.approx(cond, rel=1e-6)</code> relaxes each comparison of a column with a number <code>k</code> in <code>cond</code> by <code>rel · max(1, |k|)</code>. It is for a bound that is not a double, or for an engine whose order of additions differs from the reference (<a href="#the-engines-orders-and-epsilon">The engines’ orders</a>). A report hints at <code>sv.approx</code> when an exact claim fails only by rounding.</p></li>
+</ul>
+<p>A metrics rollup states its contract this way:</p>
+<div class="sourceCode" id="cb3"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="co"># skip: a fragment: the decorated function follows</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="at">@sv.transform</span>(</span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>    requires<span class="op">=</span>{<span class="st">"metrics"</span>: [_.cpu <span class="op">&gt;=</span> <span class="dv">0</span>, _.cpu <span class="op">&lt;=</span> <span class="dv">100</span>, _.cpu.notnull(), sv.max_rows(<span class="dv">10_000_000</span>)]},</span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>    ensures<span class="op">=</span>[_.cpu_avg <span class="op">&gt;=</span> <span class="dv">0</span>, _.cpu_avg <span class="op">&lt;=</span> <span class="dv">100</span>],</span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div>
+<section id="what-a-postcondition-on-a-double-asks-of-the-route" class="level2">
+<h2 class="anchored" data-anchor-id="what-a-postcondition-on-a-double-asks-of-the-route">What a postcondition on a double asks of the route</h2>
+<p>A route to an engine checks each postcondition that reads a double against the bound the checker proves on that column (<code>ε</code>, below).</p>
+<ul>
+<li><p>The column has a finite bound and the postcondition reads its value (<code>_.avg &lt;= 100</code>). The claim is proved of the reference’s exact value, and the engine’s value is only near it. The route refuses and names the exits: <code>sv.approx(...)</code> for the claim, or <code>sv.equivalent(floats=sv.within(...))</code> for the engines’ tolerance.</p></li>
+<li><p>The column has no bound: a double <code>SUM</code> without a row cap, a value computed from one, or a window aggregate of doubles. The checker then knows only the sign of the engine’s value. A sum of values of one sign keeps that sign in every order the engines use (<code>signKeptOn</code>: DuckDB, Polars and Spark). A postcondition that reads only the sign (<code>_.total &gt;= 0</code>) runs.</p>
+<p>A postcondition that reads more (<code>_.avg &lt;= 100</code>, proved of the exact mean) is refused as for a column with a bound. Its exits are <code>sv.approx(...)</code> for the claim, or <code>sv.max_rows(n)</code> in <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> and a tolerance in <code>ensures</code>. A tolerance stated with <code>sv.within</code> finds nothing to meet and refuses the whole plan. The refusal names the column and its exits: <code>sv.max_rows(n)</code> in <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a>, <code>sv.equivalent(floats="plan")</code>, or no tolerance.</p></li>
+<li><p>A filter, grouping key or sort on a double may keep other rows on an engine than on the reference. That happens where its threshold lies within the bound of the doubles’ range (#568’s threshold rule). The route refuses the whole plan, whether or not a postcondition reads the double. For a constant threshold, state a precondition that keeps the values away from it. For a threshold computed from the data, compare exact columns: for a mean of integers, <code>x * COUNT(y) &gt; SUM(y)</code>.</p>
+<p>The same holds for a projection that rounds, casts or compares such a double (<code>floor</code>, <code>round</code>, a cast to an integer, a decimal or text, <code>=</code>, ruling 275, <a href="https://github.com/AlexanderNenninger/sverify/issues/1849">#1849</a>). For example, <code>floor(x / 49.0)</code> is <code>0</code> on Polars, whose quotient by a constant lands one ulp below <code>1</code>. <code>CAST(SUM(x) AS BIGINT)</code> may round to another integer on an engine that sums in another order. An engine where the double is exact runs the plan, and <code>route="auto"</code> picks one.</p></li>
+</ul>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/notebooks/05_pipelines_and_engines.py">Notebook 05</a> (“Averages round”) runs both.</p>
+<p><a id="the-engines-orders-and-epsilon-444"></a></p>
+</section>
+</section>
+<section id="the-engines-orders-and-epsilon" class="level1">
+<h1>The engines’ orders and <code>epsilon</code></h1>
+<p>An engine may add a double <code>SUM</code> in another order than the reference. So a contract’s double <code>SUM</code> or <code>AVG</code> is <code>observed</code>: within a per-plan <code>ε</code> of a result the reference allows. <code>substrait-check --contract</code> reports <code>ε</code> per output column (<code>"epsilon"</code>, <code>SubstraitLean/Epsilon.lean</code>). <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/float-bounds/FloatBounds/Epsilon.lean"><code>Epsilon.lean</code></a> proves the bound for every order the engine profiles allow (<code>sum_order</code>):</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Behaviour</th>
+<th>Algorithm</th>
+<th>Theorem</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>SEQUENTIAL</code>, <code>ANY</code>, <code>PAIRWISE</code></td>
+<td>a tree of rounded additions in any order (<code>FloatSums</code>, <code>core/Sverify/Core/AllowedP.lean</code>)</td>
+<td><code>Rnd.Tree.error</code>, <code>TreeSum.tree</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/float-bounds/FloatBounds/Tree.lean"><code>Tree.lean</code></a>)</td>
+</tr>
+<tr class="even">
+<td><code>SCALED_CONSTANT</code></td>
+<td>DuckDB’s constant run, one <code>fl(k · x)</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/duckdb/facts/duckdb-sum-double.json">duckdb-sum-double</a>)</td>
+<td><code>TreeSum.const</code></td>
+</tr>
+<tr class="odd">
+<td><code>COMPENSATED</code></td>
+<td>Kahan’s sum, DuckDB 2.0.0’s <code>kahan_sum</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/duckdb/facts/duckdb-kahan-sum.json">duckdb-kahan-sum</a>)</td>
+<td><code>Rnd.kahan_near</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/float-bounds/FloatBounds/Kahan.lean"><code>Kahan.lean</code></a>)</td>
+</tr>
+</tbody>
+</table>
+<p>Each order is within <code>γ n · Σ (|xᵢ| + tiny)</code> of the exact sum, the sequential sum’s bound, for <code>n ≤ 2³²</code> doubles. For a tree, an error grows with the additions on one value’s path to the root (Higham, §4.2). For Kahan’s sum the proof is cruder than Knuth’s <code>(2u + O(n u²)) Σ |xᵢ|</code>. Each step after the second adds at most <code>2u |x| + 3u · tiny + 14 u² A</code> to the error of <code>s − c</code>. The first two steps are exact or nearly so, which keeps <code>n = 3</code> within <code>γ 3</code>.</p>
+<p>So two results of any of these orders are within twice the core’s tolerance of each other. One of them is within the tolerance plus <code>u</code> of the reference’s correctly rounded sum, which <code>"epsilon"</code> reports.</p>
+<p>Integers add exactly. Where every value is an integer and <code>Σ |xᵢ| ≤ 2⁵³</code>, every partial sum is an integer binary64 holds. So every order above gives the exact sum, under the model hypothesis <code>StdModel.ExactInts</code> (<code>StdModel.Summed.int_exact</code>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/float-bounds/FloatBounds/IntExact.lean"><code>IntExact.lean</code></a>). The core proves the shaped orders itself and states the others in <code>SumOrder</code> (D35, amended 2026-11-19). <code>"epsilon"</code> is then <code>0</code> for a <code>SUM</code> or <code>AVG</code> of converted integers with <code>N · max M 1 ≤ 2⁵²</code> (<code>Epsilon.intMeanExact</code>, #1608).</p>
+<p>These theorems give the values of <code>"epsilon"</code>:</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Theorem</th>
+<th><code>"epsilon"</code></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>epsilon_sum</code>, <code>epsilon_avg</code></td>
+<td>two engine orders: <code>2 · sumTolScaled N Bs</code>, <code>2 · avgTolScaled N Bs</code>, scaled by <code>2¹⁰⁷⁴</code></td>
+</tr>
+<tr class="even">
+<td><code>epsilon_sum_cr</code>, <code>epsilon_avg_cr</code></td>
+<td><code>"abs"</code>, an engine order against the reference: <code>sumTolScaled N Bs + u · N · Bs</code>, <code>avgTolScaled N Bs + u · Bs</code></td>
+</tr>
+<tr class="odd">
+<td><code>epsilon_sum_rel</code></td>
+<td><code>"rel"</code> of a <code>SUM</code> of values of one sign: <code>2γ/(1 − γ)</code>, <code>γ = γ n</code></td>
+</tr>
+<tr class="even">
+<td><code>epsilon_avg_rel</code></td>
+<td><code>"rel"</code> of an <code>AVG</code> of values of one sign whose mean is at least <code>2⁻¹⁰²²</code> in magnitude: <code>γ = γ (n + 2)</code></td>
+</tr>
+</tbody>
+</table>
+<p>The relative bounds need more of IEEE 754 than the standard model has. Every rounded value is a multiple of <code>2⁻¹⁰⁷⁴</code>, and such a multiple rounds with a relative error, since one below the normal range is a double (<code>StdModel.Grid</code>; a sum that underflows is exact, Hauser 1996). The bounds are proved once for a rounding <code>Rnd</code> with error <code>u · (|z| + τ)</code> on a set of values closed under <code>+</code> and <code>−</code>. The standard model is <code>τ = tiny</code> on every value, and <code>Grid</code> is <code>τ = 0</code> on the multiples of <code>2⁻¹⁰⁷⁴</code>.</p>
+<p>The checker marks a bound <code>"proved"</code> where these theorems cover it. That takes three conditions:</p>
+<ul>
+<li>every engine’s <code>sum_order</code> is in the table above;</li>
+<li>the plan has no <code>fp32</code> column (Polars sums <code>Float32</code> in single precision);</li>
+<li>the measure’s argument, filter and groups are the same values on every engine.</li>
+</ul>
+<p>A route that rests on a proved bound has evidence <a href="../reference/types.Meaning.html#sverify.types.Meaning.proved" class="gdls-link gdls-code">proved</a>. The <code>sum_order</code> rows of DuckDB and Polars cite <code>StdModel.epsilon_sum</code> (<a href="../ledgers/realizability.html">realizability</a>).</p>
+<section id="against-the-correctly-rounded-sum" class="level2">
+<h2 class="anchored" data-anchor-id="against-the-correctly-rounded-sum">Against the correctly rounded sum</h2>
+<p>The reference’s <code>SUM</code> of doubles is the exact sum of the values rounded once (<a href="../semantics/reference-semantics.html#of-doubles">float aggregates</a>). Its <code>AVG</code> is the exact mean rounded once (<code>floatSumCR</code>, <code>floatAvgCR</code>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/core/Sverify/Core/FloatExact.lean"><code>FloatExact.lean</code></a>). The core computes them on integers, since every finite double is a multiple of <code>2⁻¹⁰⁷⁴</code>. It proves without axioms that the result is the nearest double (<code>FloatCode.ofExactDiv_within</code>), within <code>u</code> of the exact value relatively (<code>FloatCode.ofExact_rel</code>), monotone, and a function of the multiset (<code>floatSumCR_perm</code>).</p>
+<p><code>floatSumCR_mem</code>, <code>floatAvgCR_mem</code> and <code>floatSumCR_sign</code> state the checker’s bounds as theorems about the correctly rounded sum.</p>
+<p>An engine’s result is then within its order’s bound of the exact sum, plus <code>u</code> of it:</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Theorem</th>
+<th>Distance to the reference</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>epsilon_sum_cr</code></td>
+<td><code>sumTolScaled N Bs + u · N · Bs</code>, scaled by <code>2¹⁰⁷⁴</code></td>
+</tr>
+<tr class="even">
+<td><code>epsilon_avg_cr</code></td>
+<td><code>avgTolScaled N Bs + u · Bs</code>, scaled by <code>2¹⁰⁷⁴</code></td>
+</tr>
+</tbody>
+</table>
+<p><code>float-bounds</code> cannot see the core’s definitions. So the reference’s value enters these theorems as a hypothesis, <code>|r − Σ| ≤ u · |Σ|</code>, which <code>ofExact_rel</code> proves of it. <code>test_duckdb_is_within_the_bound_of_the_correctly_rounded_sum</code> (<code>python/tests/test_float_bounds.py</code>) checks both bounds against DuckDB and Python’s <code>math.fsum</code>.</p>
+</section>
+<section id="through-arithmetic" class="level2">
+<h2 class="anchored" data-anchor-id="through-arithmetic">Through arithmetic</h2>
+<p><code>"epsilon_by_engine"</code> carries each column’s <code>ε</code> through the double arithmetic between the aggregates and the output (forward mode). <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/float-bounds/FloatBounds/Propagate.lean"><code>Propagate.lean</code></a> proves the rules. The reference rounds the exact result <code>z</code> of its inputs once, and the engine rounds <code>z'</code> of its own. <code>StdModel.transfer</code> adds the two roundings to the difference <code>Δ</code> of the exact results. With <code>|a| ≤ ma</code>, <code>|b| ≤ mb</code>:</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Operation</th>
+<th>Rule</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>a ± b</code> (<code>rule_add</code>, <code>rule_sub</code>)</td>
+<td><code>(εa + εb)(1 + u) + 2u (ma + mb + tiny)</code></td>
+</tr>
+<tr class="even">
+<td><code>a · b</code> (<code>rule_mul</code>)</td>
+<td><code>(ma εb + mb εa + εa εb)(1 + u) + 2u (ma mb + tiny)</code></td>
+</tr>
+<tr class="odd">
+<td><code>a / b</code>, <code>b</code> the same on both sides, <code>\|b\| ≥ lb &gt; 0</code> (<code>rule_div</code>)</td>
+<td><code>(εa / lb)(1 + u) + 2u (ma / lb + tiny)</code></td>
+</tr>
+<tr class="even">
+<td>Polars’s <code>a / b</code> by a literal, <code>fl(a · fl(1/b))</code> (<code>rule_div_recip</code>)</td>
+<td><code>(εa / lb)(1 + u)² + (3u + u²) ma / lb + (u (1 + u)(ma + εa) + 2u) tiny</code></td>
+</tr>
+<tr class="odd">
+<td><code>abs a</code>, <code>-a</code> (<code>rule_abs</code>)</td>
+<td><code>εa</code></td>
+</tr>
+<tr class="even">
+<td><code>FLOOR</code>, <code>CEIL</code>, <code>ROUND</code> (<code>rule_floor</code>, <code>rule_ceil</code>, <code>rule_round</code>)</td>
+<td><code>εa + 1</code></td>
+</tr>
+<tr class="odd">
+<td>a cast to an integer, by truncation (<code>rule_trunc</code>)</td>
+<td><code>εa + 2</code></td>
+</tr>
+<tr class="even">
+<td><code>sqrt a</code>, <code>a ≥ εa</code> on both sides (<code>rule_sqrt</code>)</td>
+<td><code>Δ (1 + u) + 2u (√ha + tiny)</code>, <code>Δ = min(√εa, εa / (√(la − εa) + √la))</code></td>
+</tr>
+</tbody>
+</table>
+<p>A comparison is exact where the ranges of its sides, widened by their <code>ε</code>, do not meet (<code>rule_threshold</code>). Then a filter, <code>CASE</code> condition, grouping key or sort key on the comparison keeps the same rows on both sides. Where the ranges meet, the rows may differ, and no column’s bound below or after the comparison is marked proved.</p>
+<p>A comparison whose ranges meet can still be decided on the data. <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/float-bounds/FloatBounds/Margin.lean"><code>Margin.lean</code></a> bounds a group’s sum against the reference’s from its own row count <code>n</code> and <code>Σ |xᵢ|</code>, in any order an engine adds. The bound is <code>(γₙ + u) · Σ(|xᵢ| + tiny)</code> (<code>StdModel.epsilon_group</code>).</p>
+<p>The engine computes a check per group from its <code>SUM(ABS(x))</code> <code>A</code>: <code>|fl(v − t)| &gt; fl(cₙ · fl(A + n · tiny))</code>, <code>cₙ = (8n + 16) · 2⁻⁵³</code>. The check is exact in doubles but for its two roundings. A group that passes is farther than twice the bound from <code>t</code> (<code>StdModel.check_sound</code>). So every evaluation of its sum, the check’s and the filter’s, lies on the reference’s side of <code>t</code> (<code>margin_sound</code>, <code>StdModel.margin_check</code>). The factor 2 covers an engine that computes the sum twice, in two orders.</p>
+<p>An <code>AVG</code>’s threshold has the same check over <code>n</code>. The engine’s mean is within <code>(γₙ + 4u) · Σ(|xᵢ| + tiny) / n</code> of the reference’s (<code>StdModel.epsilon_group_avg</code>). The check is <code>|fl(v − t)| &gt; fl(cₙ · fl(fl(A + n · tiny) / n))</code>, <code>cₙ = (8n + 32) · 2⁻⁵³</code> (<code>StdModel.check_sound_avg</code>, <code>StdModel.margin_check_avg</code>).</p>
+<p>A row’s value against its partition’s window <code>SUM</code> or <code>AVG</code> over the whole partition (<code>x &gt; AVG(x) OVER (PARTITION BY k)</code>) has the same check per row. The bound comes from the partition’s count and <code>Σ|x|</code>, and the threshold is the row’s own value. The check plan computes <code>v − t</code> and the margin once each in a projection, so that an engine’s SQL does not repeat a window’s aggregate.</p>
+<p>The checker writes the check as a plan of its own (<code>Rel.marginCheck</code>, <code>"margin_checks"</code> of <code>--contract</code>). Given the check, the threshold filter it covers keeps the reference’s rows. <a href="../reference/Report.run.html#sverify.Report.run" class="gdls-link gdls-code">Report.run</a> runs the check on the engine before the plan. A flagged group refuses the run with a <a href="../reference/errors.PreconditionError.html#sverify.errors.PreconditionError" class="gdls-link gdls-code">PreconditionError</a> that counts the flagged groups. Verified with <code>on_inferred="warn"</code>, the run gives a warning that counts them, and the flagged groups are kept up to the bound.</p>
+<p>A double <code>SUM</code> of exact values with no row cap has no number that bounds every group, but each group has its own bound. <code>"epsilon"</code> reports that bound as <code>"per_group"</code>, in place of a missing <code>"abs"</code> (<code>StdModel.epsilon_group</code>).</p>
+<p>Each column whose range leaves out zero also has a relative bound: <code>ε</code> over the least magnitude of the reference’s value. A difference of nearly equal values has a range that reaches zero and gets no relative bound: cancellation loses relative accuracy, and the report does not claim it.</p>
+<p>The core’s own rounding meets the standard model. <code>float-bounds/FloatBridge/Codes.lean</code> (#1196) proves that <code>FloatCode.ofExact</code>, after the nearest multiple of <code>2⁻¹⁰⁷⁴</code>, is a <code>StdModel</code> (<code>FloatBridge.model</code>). On multiples of <code>2⁻¹⁰⁷⁴</code>, the values the core adds, that model’s rounding is <code>ofExact</code> (<code>model_fl_grid</code>). So the theorems here about <code>StdModel.fl</code> hold of the core’s codes with no trusted link. <code>NativeLink</code> remains the link for Lean’s <code>Float</code>.</p>
+<p><code>float-bounds/FloatBridge/Sums.lean</code> carries the model to the core’s sums. A <code>FloatSums</code> sum (<code>ANY</code>, <code>PAIRWISE</code>, <code>SEQUENTIAL</code>) of finite doubles is a <code>TreeSum</code> of their values (<code>FloatSums.treeSum</code>). So it meets the core’s <code>SumBound</code> (<code>FloatSums.sumBound</code>), which <code>Rel.AllowedP</code> otherwise takes as given.</p>
+<p><code>float-bounds/FloatBridge/Orders.lean</code> does the same for the two orders without a shape in <code>SumOrder</code>:</p>
+<ul>
+<li>Kahan’s sum on codes (<code>kahanSum</code>) is <code>Rnd.kahan</code> step by step, so it meets <code>SumOrder</code> under <code>COMPENSATED</code> (<code>KahanSums.sumOrder</code>).</li>
+<li>A tree of sums whose constant runs enter as one product (<code>FloatSumsK</code>) is a <code>TreeSum</code> with <code>const</code> nodes. So it meets <code>SumOrder</code> under <code>SCALED_CONSTANT</code> (<code>FloatSumsK.sumOrder</code>).</li>
+</ul>
+<p>Both take the values to be doubles’ codes (<code>FloatCode.Dbl</code>, ruling 268), which the reference keeps (<code>Rel.eval_dbl</code>, <code>Expr.eval_dbl</code>).</p>
+<p><code>exp</code> is the platform’s <code>libm</code> on both sides, and IEEE 754 does not require <code>libm</code> to round correctly. <code>NativeLink.exp</code> trusts it to one ulp. That is what glibc’s manual lists for x86_64 and AArch64 (<a href="https://sourceware.org/glibc/manual/2.39/html_node/Errors-in-Math-Functions.html">Errors in Math Functions</a>, glibc 2.39, the largest error its tests found). The probes measured 0.502 ulp on macOS (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/duckdb/facts/duckdb-ulp-libm.json">duckdb-ulp-libm</a>). <code>rule_exp</code> bounds <code>exp a</code>, <code>a ≤ ha</code>, by <code>εa · exp(ha + εa)(1 + 2u) + 4u (exp ha + tiny)</code>. The other elementary functions stay tested.</p>
+<p>The checker evaluates the formulas exactly, in rationals (<code>core/Sverify/Core/ExactBound.lean</code>, <a href="https://github.com/AlexanderNenninger/sverify/issues/660">#660</a>):</p>
+<ul>
+<li>square roots are rounded outward (<code>sqrtUp_sq</code>, <code>sqrtDown_sq</code>);</li>
+<li><code>exp</code> is bounded above by <code>(1 - x/2⁶⁰)^(-2⁶⁰)</code> for <code>x ≥ 0</code>, and by <code>1 / (1 + |x|/2⁶⁰)^(2⁶⁰)</code> below 0;</li>
+<li>a bound is written as a decimal at least <code>ε · (1 + 2⁻⁵⁰) + 2⁻¹⁰⁷⁴</code> (<code>upDecimal_ge</code>), so the double a JSON reader takes from it is at least <code>ε</code>.</li>
+</ul>
+</section>
+<section id="one-operations-bounds-and-overflow" class="level2">
+<h2 class="anchored" data-anchor-id="one-operations-bounds-and-overflow">One operation’s bounds and overflow</h2>
+<p>The checker bounds a double <code>+</code>, <code>-</code>, <code>*</code> and <code>/</code> from its inputs’ bounds (<code>faddBound</code>, <code>fmulBound</code>, <code>fdivBound</code> in <code>analysis/Sverify/Analysis/Contracts/Transfer.lean</code>). So chains such as <code>(a + b) * c</code> have bounds. A result the bounds keep below the largest double needs no “stays finite” precondition on the data (<code>BinFn.mayInf</code>). The core states one fact per operation on scaled values, and proves all but <code>exp_fin</code> in <code>FloatArith.lean</code>. <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/float-bounds/FloatBounds/Arith.lean"><code>Arith.lean</code></a> proves each fact for native doubles decoded within <code>2u</code> of the codes’ values:</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Core fact</th>
+<th>Theorem</th>
+<th>Where</th>
+<th>Result, against the exact one</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>FloatCode.add_scaled</code>, <code>sub_scaled</code></td>
+<td><code>core_add</code>, <code>core_sub</code></td>
+<td><code>\|A\| + \|B\| ≤ 2¹⁰²³</code></td>
+<td>finite, within <code>(\|A\| + \|B\|) / 2⁵¹ + u · tiny</code></td>
+</tr>
+<tr class="even">
+<td><code>FloatCode.mul_scaled</code></td>
+<td><code>core_mul</code></td>
+<td><code>\|A B\| ≤ 2¹⁰²³</code></td>
+<td>finite, within <code>\|A B\| / 2⁵⁰ + u · tiny</code></td>
+</tr>
+<tr class="odd">
+<td><code>FloatCode.div_scaled</code></td>
+<td><code>core_div</code></td>
+<td><code>B ≠ 0</code>, <code>\|A / B\| ≤ 2¹⁰²³</code></td>
+<td>finite, within <code>\|A / B\| / 2⁵⁰ + u · tiny</code></td>
+</tr>
+<tr class="even">
+<td><code>FloatCode.exp_fin</code></td>
+<td><code>core_exp</code></td>
+<td><code>A ≤ 709</code></td>
+<td>finite (<code>709 &lt; 1023 · ln 2</code>)</td>
+</tr>
+<tr class="odd">
+<td><code>FloatCode.add_nonneg</code>, <code>mul_nonneg</code>, <code>div_nonneg</code></td>
+<td><code>core_add_nonneg</code>, <code>core_mul_nonneg</code>, <code>core_div_nonneg</code></td>
+<td>as <code>add_scaled</code> …, and both inputs at least <code>0</code> (the divisor not <code>0</code>)</td>
+<td>at least <code>0</code></td>
+</tr>
+</tbody>
+</table>
+<p>Scaled by <code>2¹⁰⁷⁴</code>, <code>u · tiny</code> is <code>1/2</code>, which the core’s integer forms round up to <code>1</code>.</p>
+<p>The checker’s bound of a finite <code>x + y</code>, <code>x - y</code> and <code>x * y</code> is the exact result’s ends rounded as the operation rounds them (<code>FloatCode.fadd_fin</code>, <code>fmul_fin</code>, <code>ofExact_mono</code>). Rounding is monotone, so no widening by an error term is needed. A sum or product of non-negative doubles starts at <code>0</code> without a special case. So <code>x ∈ [0, 1]</code>, <code>y ∈ [0, 1]</code> give <code>x + y</code> in <code>[0, 2]</code>, and <code>amount ∈ [0, 10³⁰⁰)</code> gives <code>amount * 3 + 1</code> in <code>[1, 3 · 10³⁰⁰]</code>.</p>
+<p>A quotient by one divisor <code>d ≠ 0</code> (<code>a / 8</code>) is bounded the same way, by <code>ofExactDiv_mono</code> on the dividend’s ends. A quotient by a divisor with a range keeps the error bound of <code>div_scaled</code>. That bound is raised to <code>0</code> for a non-negative dividend and a positive divisor (<code>faddBound</code>, <code>fmulBound</code>, <code>fdivBound</code>, <code>fdivBoundS</code> in <code>analysis/Sverify/Analysis/Contracts/Transfer.lean</code>).</p>
+<p>A sum of two bounds with finite lower ends keeps the sum of the ends as its lower end. A product of two bounds with finite lower ends at least <code>0</code> keeps the product of the ends. Both hold whatever the operands are above, <code>+∞</code> and NaN included (<code>FloatCode.fadd_lower</code>, <code>fmul_lower</code>). So <code>amount &gt;= 0</code> alone gives <code>amount * 3 + 1</code> at least <code>1</code>, and proves it positive. A difference has no lower end from them.</p>
+</section>
+</section>
+<section id="generic-properties-of-statistical-aggregates" class="level1">
+<h1>Generic properties of statistical aggregates</h1>
+<p>An engine’s <code>VAR_*</code>, <code>STDDEV_*</code>, <code>COVAR_*</code> and <code>CORR</code> have the generic properties (<code>StatProps</code>, <a href="../semantics/reference-semantics.html#statistical-aggregates">reference semantics</a>). The reference’s own value is the exact moments rounded once (<a href="../semantics/reference-semantics.html#statistical-aggregates">statistical aggregates</a>), within half an ulp of the exact value. So an engine is within these bounds plus that half ulp of the reference (<code>Epsilon.statEps</code>).</p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/float-bounds/FloatBounds/CoreKappa.lean"><code>CoreKappa.lean</code></a> proves the properties of Lean’s native two-pass results. <code>core_var_k</code>, <code>core_cov_k</code> and <code>core_corr_k</code> cover two-pass on the decoded doubles. <code>core_stddev</code> with <code>sd_mono</code> covers the deviation. Decoding moves a co-moment by <code>2u (√(S_xx Q'_y) + √(S_yy Q'_x)) + 4u² √(Q'_x Q'_y)</code> (<code>decode_cov</code>), which the bounds absorb.</p>
+<p>The bounds are the ones below, with the constants rounded up to cover DuckDB’s algorithm and the final division. For <code>CORR</code>, one witness <code>R</code> stands for all the square roots, which keeps the statement small.</p>
+<p>The generic bound, <code>128 n² u B²</code> with <code>B = max |xᵢ|</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/float-bounds/FloatBounds/CoreStats.lean"><code>CoreStats.lean</code></a>), does not scale with the spread. For a variance it is about <code>128 · n · u · B²</code>. That is far below the last digit that matters for CPU percentages (<code>B = 100</code>). For <code>10⁶</code> values near <code>10⁶</code> that vary by about <code>1</code> (timestamps in seconds), it is <code>1.4 · 10⁴</code>, against a variance of about <code>1</code>.</p>
+<p>Bounds that scale with the spread are proved for three of the algorithms:</p>
+<ul>
+<li>Two-pass (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/float-bounds/FloatBounds/TwoPassRel.lean"><code>TwoPassRel.lean</code></a>, <code>twoPass_var_rel</code>): <code>|Ŝ − S| ≤ 8 n u S + 80 n² u² Σx² + 8 n² u · tiny</code>. The error of the mean adds <code>n ε²</code> to the sum of squares, because the deviations from the exact mean sum to <code>0</code>. So the bound is first order in <code>u</code> relative to <code>S</code> itself.</li>
+<li>Welford’s update within one thread (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/float-bounds/FloatBounds/WelfordRel.lean"><code>WelfordRel.lean</code></a>, <code>welfordVar_rel</code>): <code>|Ŝ − S| ≤ 32 n u √(Q' S) + 104 n² u² Q' + 4 n u · tiny</code>, with <code>Q' = Σ (|x| + tiny)²</code>. This is the first-order behaviour Chan, Golub and LeVeque (1983) describe. The proof needs the model to know that a double rounds to itself (<code>StdModel.idem</code>, <code>StdModel.zero</code>), which makes Welford’s first step exact.</li>
+<li>DuckDB’s parallel aggregation: Welford’s update in each thread, and Chan’s merge of the threads’ states in any order (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/float-bounds/FloatBounds/MergeRel.lean"><code>MergeRel.lean</code></a>, <code>chanVar_rel</code>): <code>|Ŝ − S| ≤ 148 n u √(Q' S) + 3961 n² u² Q' + 793 n u · tiny</code>. DuckDB’s merge computes the mean with a fused multiply-add (<code>dmean_spec</code>). A merge of <code>a</code> and <code>b</code> values adds <code>2 min(a, b)</code> to a weight that stays below <code>2 n (⌈log₂ n⌉ + 1)</code> (<code>Lw_merge</code>). The constants take <code>⌈log₂ n⌉ ≤ 32</code>.</li>
+</ul>
+<p>The covariance has the same kind of bounds, with <code>S_xx</code>, <code>S_yy</code> the co-moments of each side and <code>Q'_x = Σ (|x| + tiny)²</code>:</p>
+<ul>
+<li>Two-pass (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/float-bounds/FloatBounds/CovTwoPass.lean"><code>CovTwoPass.lean</code></a>, <code>twoPass_cov_rel</code>): <code>|Ĉ − C| ≤ 6 n u √(S_xx S_yy) + 1.1 u (√(Q'_y S_xx) + √(Q'_x S_yy)) + 120 n² u² √(Q'_x Q'_y) + 4 n² u · tiny</code>.</li>
+<li>DuckDB’s parallel aggregation, Welford’s update and the merge with the weighted mean (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/float-bounds/FloatBounds/CovRel.lean"><code>CovRel.lean</code></a>, <code>chanCov_rel</code>): <code>|Ĉ − C| ≤ 70 n u (√(Q'_x S_yy) + √(Q'_y S_xx)) + 11 n u √(S_xx S_yy) + 3961 n² u² √(Q'_x Q'_y) + 793 n u · tiny</code>.</li>
+</ul>
+<p>By Cauchy–Schwarz every partial co-moment and every increment is at most <code>√(S_xx S_yy)</code> (<code>comoment_sq_le</code>). The proofs scale with that quantity.</p>
+<p>Take those timestamps again (<code>10⁶</code> rows near <code>10⁶</code>, spread <code>1</code>), whose variance is <code>1</code>. Welford’s bound on the variance is about <code>32 · 10⁶ · 1.1 · 10⁻¹⁶ · 10⁶ ≈ 3.6 · 10⁻³</code>. The parallel bound is about <code>1.6 · 10⁻²</code>, and two-pass’s about <code>10⁻⁶</code>.</p>
+<p>DuckDB’s own results have the properties the reference allows. <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/float-bounds/FloatBounds/Chan.lean"><code>Chan.lean</code></a> and <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/float-bounds/FloatBounds/ChanCorr.lean"><code>ChanCorr.lean</code></a> prove them for Welford’s update with Chan’s merge in any tree, as DuckDB computes them:</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Theorem</th>
+<th>Property</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>vEval_nonneg</code></td>
+<td>the co-moment is <code>≥ 0</code></td>
+</tr>
+<tr class="even">
+<td><code>core_var_chan</code></td>
+<td><code>VAR_*</code> is <code>≥ 0</code> and within <code>varTol</code> (<code>STDDEV_*</code> follows by <code>core_stddev</code>)</td>
+</tr>
+<tr class="odd">
+<td><code>core_cov_chan</code></td>
+<td><code>COVAR_*</code> is within <code>covTol</code></td>
+</tr>
+<tr class="even">
+<td><code>corr_duck_le</code>, <code>core_corr_chan</code></td>
+<td>DuckDB’s <code>CORR</code>, <code>COVAR_POP / (STDDEV_POP_x · STDDEV_POP_y)</code> from three states, is at most <code>1 + 3E/L + 8u</code></td>
+</tr>
+<tr class="odd">
+<td><code>epsilon_var_cr</code></td>
+<td><code>"abs"</code> of a <code>VAR_*</code> against the reference: <code>varTol + u · abs(S / d)</code></td>
+</tr>
+<tr class="even">
+<td><code>epsilon_stddev_cr</code></td>
+<td><code>"abs"</code> of a <code>STDDEV_*</code> against the reference: <code>√τ + u (√V + √τ) + 2u · tiny + u √V</code>, <code>τ = varTol</code>, <code>V = S / d</code></td>
+</tr>
+<tr class="odd">
+<td><code>epsilon_cov_cr</code></td>
+<td><code>"abs"</code> of a <code>COVAR_*</code> against the reference: <code>covTol + u · abs(C / d)</code></td>
+</tr>
+</tbody>
+</table>
+<p><code>vEval_nonneg</code> needs two facts of IEEE rounding beyond the standard model. Rounding is monotone (<code>StdModel.Mono</code>), and doubles are multiples of <code>2⁻¹⁰⁷⁴</code> that round relatively (<code>Grid</code>). With them, Welford’s new mean lies between the old one and the value. So the two differences that Welford’s update multiplies have one sign. DuckDB’s and Spark’s <code>stat_algo</code> rows cite <code>core_var_chan</code> (<a href="../ledgers/realizability.html">realizability</a>).</p>
+<p>Polars computes the same state with other kernels (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/float-bounds/FloatBounds/SchubertGertz.lean"><code>SchubertGertz.lean</code></a>):</p>
+<ul>
+<li>a two-pass block of at most 128 values, its sums in any order and each square rounded or fused into its addition (<code>Block</code>);</li>
+<li>Welford’s update for groups;</li>
+<li>Schubert and Gertz’s merge (<code>sgMerge</code>).</li>
+</ul>
+<p>The merge’s correction term <code>n_b (m_b − m) Δ</code> cancels in <code>m_b − m</code>, whose error is about <code>u |m|</code>. Times <code>n_b |Δ|</code>, that error is within the tree invariant’s <code>u A Σ|D|</code> term.</p>
+<p>Any merge that meets <code>MergeSpec</code> keeps the invariant (<code>tInv_merge_of</code>). DuckDB’s merge (<code>dMerge_spec</code>) and Polars’s (<code>sgMerge_spec</code>) both meet it. So Polars’s co-moment is within DuckDB’s bound (<code>plVar_rel</code>). Its <code>VAR_*</code>, clamped at <code>0</code> as <code>VarState::finalize</code> does, is within <code>varTol</code> (<code>core_var_polars</code>). The fuzz (<code>polars-var-bound</code>) measured <code>1.03 n u √(Q' S)</code> against the proved <code>148</code>, and Polars’s <code>agg.var</code> row cites <code>core_var_polars</code>.</p>
+<p>Polars’s <code>COVAR_*</code> (<code>CovState</code>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/float-bounds/FloatBounds/CovSG.lean"><code>CovSG.lean</code></a>) merges with Schubert and Gertz’s update too, which falls outside Chan’s constants. Its <code>n_b (m_b − m̂)</code> term carries <code>u n_b |Δ_x| |Δ_y|</code>, which Chan’s merge does not. Any merge that meets <code>CMergeSpec C</code> keeps the covariance invariant at the constants <code>C</code> (<code>cInv_merge_of</code>). Schubert and Gertz’s merge meets it at <code>CConst.sg</code> (<code>sgCov_spec</code>).</p>
+<p>A two-pass block of pairs meets the invariant with <code>D_x = √(n S_xx)</code> (<code>cInvC_block</code>). So every plan of blocks, single pairs and merges meets it (<code>cInvC_pcrun</code>). The invariant’s bound over any constants (<code>covRel_of_cInvC</code>) gives the co-moment within <code>106 n u (…)</code>, against DuckDB’s <code>70</code> (<code>plCov_rel</code>). <code>COVAR_*</code> is then within <code>covTolK 107</code> (<code>core_cov_polars</code>, <code>StatTol.sg</code> in <code>StatProps.lean</code>, ruling 271).</p>
+<p>Polars’s <code>CORR</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/float-bounds/FloatBounds/CorrSG.lean"><code>CorrSG.lean</code></a>) keeps one <code>PearsonState</code>. Its two sides and co-moment are, term for term, the variance’s and the covariance’s states over the same means (<code>PRRun.proj</code>). <code>dp_xy / √(dp_xx · dp_yy)</code> takes three roundings, fewer than DuckDB’s formula. It stays within <code>1 + 3E/L + 8u</code> at Chan’s <code>corrErr</code> (<code>corr_pl_le</code>, <code>core_corr_polars</code>). The <code>agg.stat</code> row cites <code>core_cov_polars</code> and is proved (<a href="https://github.com/AlexanderNenninger/sverify/issues/1808">#1808</a>).</p>
+<p><code>Epsilon.statEps</code> reports these bounds per column. A <code>VAR_*</code>’s and a <code>COVAR_*</code>’s bounds are <code>epsilon_var_cr</code> and <code>epsilon_cov_cr</code>, for ranges <code>[-B, B]</code> and the row cap <code>n</code>. For a pair, each of its two sides has a range (<code>BinFn.pair</code>). The bounds are proved on the engines <code>statsProvedOn</code> names for the measure’s group, and tested on the others. <code>"proved_on"</code> lists DuckDB, Polars and Spark for <code>VAR_*</code>, <code>STDDEV_*</code> and <code>COVAR_*</code>.</p>
+<p>A <code>STDDEV_*</code>’s bound is <code>epsilon_stddev_cr</code>. The variance’s bound passes through the square root as <code>|√a − √b| ≤ √|a − b|</code>, so it needs no lower bound on the variance. <code>CORR</code> has no bound: its error grows as a side’s variance shrinks, and ranges give no lower bound on a variance.</p>
+<p>Snowflake’s textbook formula on values shifted by their group’s mean is the corrected two-pass algorithm. The shift keeps the reference’s value (<code>momentNum_shift</code>). <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/float-bounds/FloatBounds/CorrTwoPass.lean"><code>CorrTwoPass.lean</code></a> bounds the algorithm for any shift <code>c</code> and any summation order (<code>StdModel.Summed</code>).</p>
+<p>The result is within <code>(2n + 9) u W + 7 u K √(n W) + 128 n² u² W + 64 n² u · tiny</code> of <code>S</code> (<code>corrTwoPass_error</code>). Here <code>W = Σ (|xᵢ − c| + tiny)²</code> and <code>K = |Σ (xᵢ − c)|</code>. For the group’s computed mean, <code>K</code> is of order <code>n u</code> and <code>W</code> is <code>S</code> to first order, so the bound is <code>(2n + 9) u S</code> to first order. The private fuzz measured <code>2 n u S</code>. Snowflake’s <code>stat_algo</code> row, which cites the theorem, is private.</p>
+<p><code>VAR_*</code>, <code>STDDEV_*</code>, <code>COVAR_*</code> and <code>CORR</code> keep their descriptions in the checker (“a double ≥ 0 or NULL”, “a double or NULL”), for three reasons:</p>
+<ul>
+<li>a useful upper bound of the variance also needs Popoviciu’s inequality;</li>
+<li>the arguments of <code>COVAR</code> and <code>CORR</code> are pairs whose components the abstract domain does not bound;</li>
+<li>no contract can state the lower bound on the variances that <code>corr_le</code> needs.</li>
+</ul>
+</section>
+<section id="checking-the-proofs" class="level1">
+<h1>Checking the proofs</h1>
+<div class="sourceCode" id="cb4"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="co"># skip: builds or tests the repository, which needs elan and takes minutes</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="ex">poe</span> check-float-bounds</span></code></pre></div>
+<p>The package builds in about a minute on a laptop once Mathlib’s oleans are fetched. Every theorem depends only on Lean’s standard axioms.</p>
+</section>
+<section id="alternatives-considered" class="level1">
+<h1>Alternatives considered</h1>
+<ul>
+<li>Mathlib in the core package is the simplest to wire. Every build would then pull Mathlib and follow Mathlib’s releases for its toolchain, and cold CI builds would get much slower.</li>
+<li>FloatSpec (a Flocq port) and Flean are more faithful (round to nearest even, ulps), but they pin other Lean versions and are incomplete. The bounds need only the standard model, which can later be derived from one of them or from Lean’s own <code>Float</code> model.</li>
+</ul>
+
+
+</section>
+
+</main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp("https:\/\/alexandernenninger\.github\.io\/sverify\/v\/0\.11\/");
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+      window.quartoDecorateExternalLinks = function (root) {
+     var links = (root || window.document).querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+          if (!link.classList.contains('no-external-icon')) {
+          }
+        }
+      }
+      };
+      window.quartoDecorateExternalLinks(window.document);
+    // Esc closes the popup (WCAG 1.4.13) and focus leaving both trigger and
+    // popup closes it (WCAG 2.4.11); tippy handles neither for interactive popups.
+    const hideOnEscAndFocusOut = {
+      name: 'hideOnEscAndFocusOut',
+      defaultValue: true,
+      fn(instance) {
+        const dismiss = () => {
+          // A show scheduled by the trigger delay would otherwise reopen it
+          instance.clearDelayTimeouts();
+          instance.hide();
+        };
+        const onKeyDown = (event) => {
+          if (event.key !== 'Escape') {
+            return;
+          }
+          // Keep Esc from also reaching page handlers (e.g. reveal.js overview),
+          // except an open reveal.js slide menu, which Esc should close too.
+          // The menu handles keys only when its keyboard option is on.
+          const menuHandlesEsc = window.Reveal?.getPlugin?.('menu')?.isOpen() &&
+            window.Reveal.getConfig().menu?.keyboard !== false;
+          if (!menuHandlesEsc) {
+            event.stopPropagation();
+          }
+          if (instance.popper.contains(window.document.activeElement)) {
+            // Disabled while refocusing so the focus trigger does not reopen it
+            instance.disable();
+            instance.reference.focus();
+            instance.enable();
+          }
+          dismiss();
+        };
+        const onFocusOut = (event) => {
+          const target = event.relatedTarget;
+          if (target && !instance.reference.contains(target) &&
+              !instance.popper.contains(target)) {
+            dismiss();
+          }
+        };
+        // On the trigger too: a click trigger (code-annotations: select) has no
+        // blur handling. Attached for the instance's lifetime so leaving the
+        // trigger also cancels a show still pending on the trigger delay.
+        instance.reference.addEventListener('focusout', onFocusOut);
+        return {
+          onShow() {
+            window.document.addEventListener('keydown', onKeyDown, true);
+            instance.popper.addEventListener('focusout', onFocusOut);
+          },
+          onHide() {
+            window.document.removeEventListener('keydown', onKeyDown, true);
+            instance.popper.removeEventListener('focusout', onFocusOut);
+          },
+          onDestroy() {
+            instance.reference.removeEventListener('focusout', onFocusOut);
+          },
+        };
+      },
+    };
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+        plugins: [hideOnEscAndFocusOut],
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          // Each band is positioned against its own containing block, which is
+          // not the offsetParent of the lines, so place it from client rects.
+          const placeBand = (band, firstEl, lastEl, codeBlock) => {
+            const container = band.offsetParent;
+            if (container === null) {
+              return;
+            }
+            const containerRect = container.getBoundingClientRect();
+            // Reveal.js scales slides with a transform, so convert client
+            // pixels back to the CSS pixels of the container.
+            const scale = containerRect.height / container.offsetHeight || 1;
+            const firstRect = firstEl.getBoundingClientRect();
+            const lastRect = lastEl.getBoundingClientRect();
+            const top = (firstRect.top - containerRect.top) / scale - container.clientTop + container.scrollTop;
+            const height = (lastRect.bottom - firstRect.top) / scale;
+            band.style.top = top - 2 + "px";
+            band.style.height = height + 4 + "px";
+            if (codeBlock) {
+              // Without the copy button wrapper, the containing block is wider
+              // than the code block, so span the code block explicitly.
+              const blockRect = codeBlock.getBoundingClientRect();
+              band.style.left = (blockRect.left - containerRect.left) / scale - container.clientLeft + container.scrollLeft + "px";
+              band.style.width = blockRect.width / scale + "px";
+            }
+          };
+          if (lineIds.length > 0) {
+            const el = window.document.getElementById(lineIds[0]);
+            const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+            const parent = el.parentElement.parentElement;
+            // cook up a div (if necessary) and position it
+            let div = window.document.getElementById("code-annotation-line-highlight");
+            if (div === null) {
+              div = window.document.createElement("div");
+              div.setAttribute("id", "code-annotation-line-highlight");
+              div.style.position = 'absolute';
+              parent.appendChild(div);
+            }
+            placeBand(div, el, lastEl, parent.closest("div.sourceCode") || parent);
+            let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+            if (gutterDiv === null) {
+              gutterDiv = window.document.createElement("div");
+              gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+              gutterDiv.style.position = 'absolute';
+              const codeCell = window.document.getElementById(targetCell);
+              const gutter = codeCell.querySelector('.code-annotation-gutter');
+              gutter.appendChild(gutterDiv);
+            }
+            placeBand(gutterDiv, el, lastEl);
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+  <script type="application/javascript">
+  window.quartoScrollableRegionsLabels = {"code":"Scrollable code","output":"Scrollable output"};
+  </script>
+<nav class="page-navigation" aria-label="Page">
+  <div class="nav-page nav-page-previous">
+      <a href="../design/engine-profiles.html" class="pagination-link" aria-label="Engine profiles">
+        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text">Engine profiles</span>
+      </a>          
+  </div>
+  <div class="nav-page nav-page-next">
+      <a href="../design/optimizations.html" class="pagination-link" aria-label="Proved optimizations">
+        <span class="nav-page-text">Proved optimizations</span> <i class="bi bi-arrow-right-short"></i>
+      </a>
+  </div>
+</nav>
+</div> <!-- /content -->
+<footer class="footer">
+  <div class="nav-footer">
+<div class="nav-footer-center">
+<p>Developed by <strong>Alexander&nbsp;Nenninger</strong>.<br>Site created with <strong>Great&nbsp;Docs</strong>.</p>
+</div>
+</div>
+</footer>
+<script src="../github-widget.js"></script>
+<script src="../copy-page.js"></script>
+<script src="../sidebar-wrap.js"></script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'sidebar-float.js';document.body.appendChild(s);})();</script>
+<script src="../sidebar-filter.js"></script>
+<script src="../dark-mode-toggle.js"></script>
+<script src="../back-to-top.js"></script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'on-this-page.js';document.body.appendChild(s);})();</script>
+<script src="../keyboard-nav.js"></script>
+<script src="../copy-code.js"></script>
+<script src="../details.js"></script>
+<script src="../mermaid-renderer.js"></script>
+<script src="../tooltips.js"></script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'color-swatch.js';document.body.appendChild(s);})();</script>
+<script src="../responsive-tables.js"></script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'video-embed.js';document.body.appendChild(s);})();</script>
+<script>(function(){var s=document.createElement('script');var m=document.querySelector('meta[name="quarto:offset"]');s.src=(m?m.content:'')+'termshow.js';document.body.appendChild(s);})();</script>
+<script src="../version-selector.js"></script>
+<script src="../navbar-widgets.js"></script>
+<style>
+/* Great Docs: accent_color overrides */
+:root, html.quarto-light, :root[data-bs-theme='light'] {
+    --gd-accent: #1D4ED8;
+}
+html.quarto-dark, :root[data-bs-theme='dark'] {
+    --gd-accent: #60A5FA;
+}
+</style>
+<style>
+/* Great Docs: navbar_color overrides */
+html.quarto-light,
+:root[data-bs-theme='light'] {
+    --gd-navbar-bg: #f6f6f2;
+    --gd-navbar-text: #000000;
+}
+html.quarto-light .navbar,
+:root[data-bs-theme='light'] .navbar {
+    background: #f6f6f2 !important;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+}
+html.quarto-light .navbar .navbar-title,
+:root[data-bs-theme='light'] .navbar .navbar-title,
+html.quarto-light .navbar .nav-link,
+:root[data-bs-theme='light'] .navbar .nav-link {
+    color: #000000 !important;
+}
+html.quarto-light .navbar .nav-link:hover,
+:root[data-bs-theme='light'] .navbar .nav-link:hover {
+    background-color: rgba(0, 0, 0, 0.08) !important;
+    color: #000000 !important;
+}
+html.quarto-light .navbar .nav-item:has(#github-widget) .nav-link:hover,
+:root[data-bs-theme='light'] .navbar .nav-item:has(#github-widget) .nav-link:hover {
+    background-color: transparent !important;
+}
+html.quarto-light .navbar .nav-link.active,
+:root[data-bs-theme='light'] .navbar .nav-link.active {
+    text-decoration-color: rgba(0, 0, 0, 0.45) !important;
+}
+html.quarto-light .navbar .dark-mode-toggle,
+:root[data-bs-theme='light'] .navbar .dark-mode-toggle,
+html.quarto-light #quarto-search .aa-DetachedSearchButton,
+:root[data-bs-theme='light'] #quarto-search .aa-DetachedSearchButton {
+    background: rgba(0, 0, 0, 0.06);
+    border-color: rgba(0, 0, 0, 0.15);
+    color: #000000;
+}
+html.quarto-light .navbar .dark-mode-toggle:hover,
+:root[data-bs-theme='light'] .navbar .dark-mode-toggle:hover,
+html.quarto-light #quarto-search .aa-DetachedSearchButton:hover,
+:root[data-bs-theme='light'] #quarto-search .aa-DetachedSearchButton:hover {
+    background: rgba(0, 0, 0, 0.10);
+    border-color: rgba(0, 0, 0, 0.25);
+}
+html.quarto-light .navbar .gh-widget-trigger,
+:root[data-bs-theme='light'] .navbar .gh-widget-trigger {
+    background: rgba(0, 0, 0, 0.06);
+    border-color: rgba(0, 0, 0, 0.15);
+    color: #000000;
+}
+html.quarto-light .navbar .gh-widget-trigger:hover,
+:root[data-bs-theme='light'] .navbar .gh-widget-trigger:hover {
+    background: rgba(0, 0, 0, 0.10);
+    border-color: rgba(0, 0, 0, 0.25);
+}
+html.quarto-light .navbar .quarto-navbar-tools button,
+:root[data-bs-theme='light'] .navbar .quarto-navbar-tools button,
+html.quarto-light .navbar .quarto-navbar-tools .quarto-navigation-tool,
+:root[data-bs-theme='light'] .navbar .quarto-navbar-tools .quarto-navigation-tool {
+    background: rgba(0, 0, 0, 0.06);
+    border-color: rgba(0, 0, 0, 0.15);
+    color: #000000;
+}
+html.quarto-light .navbar .quarto-navbar-tools button:hover,
+:root[data-bs-theme='light'] .navbar .quarto-navbar-tools button:hover,
+html.quarto-light .navbar .quarto-navbar-tools .quarto-navigation-tool:hover,
+:root[data-bs-theme='light'] .navbar .quarto-navbar-tools .quarto-navigation-tool:hover {
+    background: rgba(0, 0, 0, 0.10);
+    border-color: rgba(0, 0, 0, 0.25);
+}
+html.quarto-light .navbar .nav-item.compact .nav-link,
+:root[data-bs-theme='light'] .navbar .nav-item.compact .nav-link,
+html.quarto-light .navbar .gd-navbar-icon,
+:root[data-bs-theme='light'] .navbar .gd-navbar-icon {
+    background: rgba(0, 0, 0, 0.06);
+    border: 1px solid rgba(0, 0, 0, 0.15);
+    border-radius: 6px;
+    color: #000000;
+}
+html.quarto-light .navbar .nav-item.compact .nav-link:hover,
+:root[data-bs-theme='light'] .navbar .nav-item.compact .nav-link:hover,
+html.quarto-light .navbar .gd-navbar-icon:hover,
+:root[data-bs-theme='light'] .navbar .gd-navbar-icon:hover {
+    background: rgba(0, 0, 0, 0.10);
+    border-color: rgba(0, 0, 0, 0.25);
+}
+html.quarto-light .navbar .navbar-toggler-icon,
+:root[data-bs-theme='light'] .navbar .navbar-toggler-icon {
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3e%3cpath stroke='rgba(0,0,0,0.65)' stroke-linecap='round' stroke-miterlimit='10' stroke-width='2' d='M4 7h22M4 15h22M4 23h22'/%3e%3c/svg%3e") !important;
+}
+html.quarto-light .navbar .bi,
+:root[data-bs-theme='light'] .navbar .bi,
+html.quarto-light .navbar .aa-SubmitIcon,
+:root[data-bs-theme='light'] .navbar .aa-SubmitIcon,
+html.quarto-light .navbar .aa-SearchIcon,
+:root[data-bs-theme='light'] .navbar .aa-SearchIcon,
+html.quarto-light .navbar .aa-DetachedSearchButtonIcon,
+:root[data-bs-theme='light'] .navbar .aa-DetachedSearchButtonIcon,
+html.quarto-light .navbar .aa-DetachedSearchButtonIcon svg,
+:root[data-bs-theme='light'] .navbar .aa-DetachedSearchButtonIcon svg {
+    color: #000000 !important;
+    fill: #000000 !important;
+}
+html.quarto-light .navbar .version-badge,
+:root[data-bs-theme='light'] .navbar .version-badge {
+    color: #000000;
+    opacity: 0.75;
+    background-color: rgba(0, 0, 0, 0.06);
+}
+html.quarto-dark,
+:root[data-bs-theme='dark'] {
+    --gd-navbar-bg: #16181d;
+    --gd-navbar-text: #FFFFFF;
+}
+html.quarto-dark .navbar,
+:root[data-bs-theme='dark'] .navbar {
+    background: #16181d !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+}
+html.quarto-dark .navbar .navbar-title,
+:root[data-bs-theme='dark'] .navbar .navbar-title,
+html.quarto-dark .navbar .nav-link,
+:root[data-bs-theme='dark'] .navbar .nav-link {
+    color: #FFFFFF !important;
+}
+html.quarto-dark .navbar .nav-link:hover,
+:root[data-bs-theme='dark'] .navbar .nav-link:hover {
+    background-color: rgba(255, 255, 255, 0.15) !important;
+    color: #FFFFFF !important;
+}
+html.quarto-dark .navbar .nav-item:has(#github-widget) .nav-link:hover,
+:root[data-bs-theme='dark'] .navbar .nav-item:has(#github-widget) .nav-link:hover {
+    background-color: transparent !important;
+}
+html.quarto-dark .navbar .nav-link.active,
+:root[data-bs-theme='dark'] .navbar .nav-link.active {
+    text-decoration-color: rgba(255, 255, 255, 0.75) !important;
+}
+html.quarto-dark .navbar .dark-mode-toggle,
+:root[data-bs-theme='dark'] .navbar .dark-mode-toggle,
+html.quarto-dark #quarto-search .aa-DetachedSearchButton,
+:root[data-bs-theme='dark'] #quarto-search .aa-DetachedSearchButton {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.15);
+    color: #FFFFFF;
+}
+html.quarto-dark .navbar .dark-mode-toggle:hover,
+:root[data-bs-theme='dark'] .navbar .dark-mode-toggle:hover,
+html.quarto-dark #quarto-search .aa-DetachedSearchButton:hover,
+:root[data-bs-theme='dark'] #quarto-search .aa-DetachedSearchButton:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.25);
+}
+html.quarto-dark .navbar .gh-widget-trigger,
+:root[data-bs-theme='dark'] .navbar .gh-widget-trigger {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.15);
+    color: #FFFFFF;
+}
+html.quarto-dark .navbar .gh-widget-trigger:hover,
+:root[data-bs-theme='dark'] .navbar .gh-widget-trigger:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.25);
+}
+html.quarto-dark .navbar .quarto-navbar-tools button,
+:root[data-bs-theme='dark'] .navbar .quarto-navbar-tools button,
+html.quarto-dark .navbar .quarto-navbar-tools .quarto-navigation-tool,
+:root[data-bs-theme='dark'] .navbar .quarto-navbar-tools .quarto-navigation-tool {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.15);
+    color: #FFFFFF;
+}
+html.quarto-dark .navbar .quarto-navbar-tools button:hover,
+:root[data-bs-theme='dark'] .navbar .quarto-navbar-tools button:hover,
+html.quarto-dark .navbar .quarto-navbar-tools .quarto-navigation-tool:hover,
+:root[data-bs-theme='dark'] .navbar .quarto-navbar-tools .quarto-navigation-tool:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.25);
+}
+html.quarto-dark .navbar .nav-item.compact .nav-link,
+:root[data-bs-theme='dark'] .navbar .nav-item.compact .nav-link,
+html.quarto-dark .navbar .gd-navbar-icon,
+:root[data-bs-theme='dark'] .navbar .gd-navbar-icon {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 6px;
+    color: #FFFFFF;
+}
+html.quarto-dark .navbar .nav-item.compact .nav-link:hover,
+:root[data-bs-theme='dark'] .navbar .nav-item.compact .nav-link:hover,
+html.quarto-dark .navbar .gd-navbar-icon:hover,
+:root[data-bs-theme='dark'] .navbar .gd-navbar-icon:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.25);
+}
+html.quarto-dark .navbar .navbar-toggler-icon,
+:root[data-bs-theme='dark'] .navbar .navbar-toggler-icon {
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3e%3cpath stroke='%23e0e0e0' stroke-linecap='round' stroke-miterlimit='10' stroke-width='2' d='M4 7h22M4 15h22M4 23h22'/%3e%3c/svg%3e") !important;
+}
+html.quarto-dark .navbar .bi,
+:root[data-bs-theme='dark'] .navbar .bi,
+html.quarto-dark .navbar .aa-SubmitIcon,
+:root[data-bs-theme='dark'] .navbar .aa-SubmitIcon,
+html.quarto-dark .navbar .aa-SearchIcon,
+:root[data-bs-theme='dark'] .navbar .aa-SearchIcon,
+html.quarto-dark .navbar .aa-DetachedSearchButtonIcon,
+:root[data-bs-theme='dark'] .navbar .aa-DetachedSearchButtonIcon,
+html.quarto-dark .navbar .aa-DetachedSearchButtonIcon svg,
+:root[data-bs-theme='dark'] .navbar .aa-DetachedSearchButtonIcon svg {
+    color: #FFFFFF !important;
+    fill: #FFFFFF !important;
+}
+html.quarto-dark .navbar .version-badge,
+:root[data-bs-theme='dark'] .navbar .version-badge {
+    color: #FFFFFF;
+    opacity: 0.75;
+    background-color: rgba(255, 255, 255, 0.08);
+}
+</style>
+
+
+
+
+</body></html>

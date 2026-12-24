@@ -125,7 +125,7 @@ The content digest of the table as of the latest version, for a
 `digest: str | None`
 
 
-source whose cursors do not last ([restore](io.Source.md#sverify.io.Source.restore)): its versions count this process's reads, so a sink records the digest with the version and tells other contents at the same version. None for a source that restores, whose versions last.
+source whose cursors do not last ([restore](io.Source.md#sverify.io.Source.restore)): its versions count this process's reads, so a sink records the digest with the version and tells other contents at the same version. None where the cursor does (`_by_cursor`).
 
 
 ## Methods
@@ -202,7 +202,7 @@ consumed(reader, version)
 ```
 
 
-reader has read (`ChangeLog.consumed`).
+reader has read (`ChangeLog.consumed`). A source that a restarted job restored stays one version behind each reader: a node commits before the next one resumes, at the version its own sink recorded, and the log may not know that one yet (#5356).
 
 
 ------------------------------------------------------------------------

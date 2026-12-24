@@ -82,7 +82,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-aec29a0959bc413fe359110d515c4398.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -120,7 +120,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 
 
 <link rel="stylesheet" href="../brand.css">
@@ -219,7 +219,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     </a>
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
-    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+    <a class="dropdown-item" href="../semantics/portable-semantics.html">
  <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
@@ -255,7 +255,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="2" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="2"></div>
     </span>
   </li>  
 </ul>
@@ -668,6 +668,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../reference/types.DialectDifference.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">types.DialectDifference</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/types.Reading.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">types.Reading</span></a>
   </div>
 </li>
       </ul>
@@ -1228,6 +1234,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.widen_tables.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.widen_tables</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/engines.plan.engine_plan.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">engines.plan.engine_plan</span></a>
   </div>
@@ -1520,8 +1532,26 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.Lifted.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.Lifted</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/profiles.plugins.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">profiles.plugins</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.installed.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.installed</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.dialect_tables.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.dialect_tables</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1532,8 +1562,20 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.PLUGIN_API_OLDEST.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.PLUGIN_API_OLDEST</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/profiles.Finite.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">profiles.Finite</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.probed_footer_type.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.probed_footer_type</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1574,8 +1616,20 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/engines.parts.part_glob.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.part_glob</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/profiles.WEIGHT.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">profiles.WEIGHT</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.fresh.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.fresh</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1656,6 +1710,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../reference/errors.ConditionError.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">errors.ConditionError</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.ConditionFailure.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.ConditionFailure</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.ConditionTypeError.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.ConditionTypeError</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1856,7 +1922,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/src/sverify/report.py#L1825-L2150" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/src/sverify/report.py#L2141-L2481" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="sig-class">Report</span><span class="op">.</span><span class="sig-name">run</span>(</span>
@@ -1876,7 +1942,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p><code>con</code>, so the result is the one the report is about.</p>
 <p>The plan reads the tables by the names it was verified with, and runs on <a href="io.Stored.html#sverify.io.Stored.engine" class="gdls-link gdls-code">engine</a> as <a href="engines.run.html#sverify.engines.run" class="gdls-link gdls-code">sverify.engines.run</a> runs a plan, with the meaning <code>Rel.eval</code> gives it.</p>
 <p>A plan is refused (<a href="errors.UnverifiedRunError.html#sverify.errors.UnverifiedRunError" class="gdls-link gdls-code">UnverifiedRunError</a>), with what was not proved in the message, unless its verdict is <a href="Verdict.html#sverify.Verdict.PROVED" class="gdls-link gdls-code">PROVED</a> or <a href="Verdict.html#sverify.Verdict.PROVED_WITH_CHECKS" class="gdls-link gdls-code">PROVED_WITH_CHECKS</a>, or its only unproved postconditions are checked on the output (<code>on_unproved="check"</code>); <code>unverified=True</code> runs it anyway, and says so: a warning (<a href="errors.UnverifiedRunWarning.html#sverify.errors.UnverifiedRunWarning" class="gdls-link gdls-code">UnverifiedRunWarning</a>), the route <code>"unverified"</code> in <code>routes</code>, and <code>sverify.verified: false</code> in the result’s schema metadata.</p>
-<p>The run first chooses how the proof reaches the engine (<code>sverify.routes.choose</code>): <code>"auto"</code> takes the plan natively where it was verified under the engine’s profile, through the reference’s translation where it was verified under the reference, by the option-wise transfer check, or by a re-check under the engine’s profile, and refuses it otherwise. The route goes into <code>routes</code>. Where <code>ensures</code> names no observation (<code>sv.equivalent</code>), the engine’s doubles may differ from the reference’s within the plan’s bound (<code>epsilon</code>), except in the columns a postcondition reads.</p>
+<p>The run first chooses how the proof reaches the engine (<code>sverify.routes.choose</code>): <code>"auto"</code> takes the plan natively where it was verified under the engine’s profile, through the portable profile’s translation where it was verified under the portable semantics, by the option-wise transfer check, or by a re-check under the engine’s profile, and refuses it otherwise. The route goes into <code>routes</code>. Where <code>ensures</code> names no observation (<code>sv.equivalent</code>), the engine’s doubles may differ from the portable profile’s within the plan’s bound (<code>epsilon</code>), except in the columns a postcondition reads.</p>
 </div>
 <section id="parameters" class="level2 doc-parameters">
 <h2 class="doc-parameters">Parameters</h2>
@@ -1892,7 +1958,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">route</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">RouteKind | Literal[<span class="st">"auto"</span>]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default"><span class="st">"auto"</span></span></code></dt>
 <dd>
-<p><code>"auto"</code> (the default) chooses a route; <code>"native"</code>, <code>"translated"</code>, <code>"transfer"</code> or <code>"recheck"</code> takes that one or refuses.</p>
+<p><code>"auto"</code> (the default) chooses a route; <code>"native"</code>, <code>"translated"</code> or <code>"transfer"</code> takes that one or refuses.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">unverified</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">bool</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default"><span class="va">False</span></span></code></dt>
 <dd>
@@ -1904,7 +1970,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">check_requires</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">bool</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default"><span class="va">True</span></span></code></dt>
 <dd>
-<p>Check the preconditions (<a href="ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a>, the inferred bounds among them) and the assumed <code>SUM</code>s on the tables of <code>con</code> before the run, and refuse a batch that breaks one (<a href="Report.check_inputs.html#sverify.Report.check_inputs" class="gdls-link gdls-code">check_inputs</a>), as <code>transform(check_requires=)</code> does on bound inputs. Default True. False skips the check, for a caller that has made it already (the tables are still checked against the schema the plan was verified for: types, NULLs, integer widths). The report’s guarantee then holds only on data that meets the preconditions, and a batch that does not may raise on the engine. With the check, a guard-free plan on the reference’s route runs without the per-row checks the checker discharged on data that meets them, on an engine where a theorem covers the lowering without them (<code>guard_free</code>; Polars, <code>Rel.polars_sound_divided</code>; the writer itself is tested); the checks of the assumed <code>SUM</code>s and <code>±∞</code> stay. Without it, and on the other engines, every check stays.</p>
+<p>Check the preconditions (<a href="ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a>, the inferred bounds among them) and the assumed <code>SUM</code>s on the tables of <code>con</code> before the run, and refuse a batch that breaks one (<a href="Report.check_inputs.html#sverify.Report.check_inputs" class="gdls-link gdls-code">check_inputs</a>), as <code>transform(check_requires=)</code> does on bound inputs. Default True. False skips the check, for a caller that has made it already (the tables are still checked against the schema the plan was verified for: types, NULLs, integer widths). The report’s guarantee then holds only on data that meets the preconditions, and a batch that does not may raise on the engine. With the check, a guard-free plan on the portable profile’s route runs without the per-row checks the checker discharged on data that meets them, on an engine where a theorem covers the lowering without them (<code>guard_free</code>; Polars, <code>Rel.polars_sound_divided</code>; the writer itself is tested); the checks of the assumed <code>SUM</code>s and <code>±∞</code> stay. Without it, and on the other engines, every check stays.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">streaming</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">Literal[<span class="st">"allow"</span>, <span class="st">"require"</span>]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default"><span class="st">"allow"</span></span></code></dt>
 <dd>
@@ -1956,6 +2022,10 @@ names.
 <dt><code> <span class="doc-parameter-annotation">sverify.errors.PreconditionError</span></code></dt>
 <dd>
 <p>With <a href="Report.check_inputs.html#sverify.Report.check_inputs" class="gdls-link gdls-code">check_inputs</a>, a precondition does not hold on the data: nothing ran.</p>
+</dd>
+<dt><code> <span class="doc-parameter-annotation">sverify.errors.PostconditionError</span></code></dt>
+<dd>
+<p>The result breaks a postcondition <code>on_unproved="check"</code> left to the output: the result is not returned.</p>
 </dd>
 <dt><code> <span class="doc-parameter-annotation">TypeError</span></code></dt>
 <dd>

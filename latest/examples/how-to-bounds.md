@@ -34,7 +34,7 @@ from sverify.errors import VerificationError
 
 # Inferred bounds
 
-An overflow at the declared width is an error, so `amount * 2` on a `BIGINT` needs a bound on `amount`. Sverify infers that bound. It looks at each operation that may leave its range: `+`, `-`, `*` by a constant, negation, [abs](../reference/types.Within.md#sverify.types.Within.abs) and timestamp truncation. For each, it works out the range each input column must stay in. By default the plan is not proved until you declare the bound. The report says where the bound came from and how to fix the plan ([why inferred preconditions are errors](../semantics/reference-semantics.md#errors)):
+An overflow at the declared width is an error, so `amount * 2` on a `BIGINT` needs a bound on `amount`. Sverify infers that bound. It looks at each operation that may leave its range: `+`, `-`, `*` by a constant, negation, [abs](../reference/types.Within.md#sverify.types.Within.abs) and timestamp truncation. For each, it works out the range each input column must stay in. By default the plan is not proved until you declare the bound. The report says where the bound came from and how to fix the plan ([why inferred preconditions are errors](../semantics/portable-semantics.md#errors)):
 
 ``` python
 @sv.transform(requires={"orders": [_.amount >= 0]}, ensures=[_.twice >= 0])
@@ -46,7 +46,7 @@ try:
 except VerificationError as e:
     print(e)
 # 1 precondition needed (e.report has the details)
-#   needs: (_.amount < 2**62) on orders, inferred from `amount * 2` (overflow otherwise): declare it in requires ...
+#   needs: _.amount.isnull() | (_.amount < 2**62) on orders, inferred from `amount * 2` (overflow otherwise): declare it in requires ...
 ```
 
 To fix the plan, declare `_.amount < 2**62` or a tighter bound your data keeps, or filter the rows out first.
@@ -74,15 +74,15 @@ print(twice_assumed.report)
 #   twice ≥ 0
 # Each run checks on the data:
 #   orders: amount ≥ 0
-#   orders: amount < 2**62 (inferred from amount * 2)
+#   orders: amount is NULL or (amount < 2**62) (inferred from amount * 2)
 # ...
 ```
 
-An assumed bound is a precondition like the rest. It is checked on the data at call time and on every refresh, or proved from Delta and Iceberg file statistics. Refresh reports list it as `orders: (_.amount < 2**62) (inferred, checked on data)`. Downstream nodes build on it like on any other precondition of a source.
+An assumed bound is a precondition like the rest. It is checked on the data at call time and on every refresh, or proved from Delta and Iceberg file statistics. Refresh reports list it as `orders: _.amount.isnull() | (_.amount < 2**62) (inferred, checked on data)`. Downstream nodes build on it like on any other precondition of a source.
 
-- The inference is untrusted: the checker proves the contract again with the inferred bounds added, so a wrong bound makes the proof fail ([analysis/Sverify/Analysis/Infer.lean](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/analysis/Sverify/Analysis/Infer.lean)).
+- The inference is untrusted: the checker proves the contract again with the inferred bounds added, so a wrong bound makes the proof fail ([analysis/Sverify/Analysis/Infer.lean](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/analysis/Sverify/Analysis/Infer.lean)).
 
-- Bounds are rounded inward to round numbers (`3 * 10**18`, `2**62`), and timestamp bounds to whole years. For example, `(ts + ibis.interval(days=1)).truncate("M")` needs `_.ts < datetime(9999, 1, 1)`. A DATE or TIMESTAMP column lies in 0001-01-01 to 9999-12-31 by its type, and reading one outside fails ([calendar functions](../semantics/reference-semantics.md#temporal)). So a column read needs no bound.
+- Bounds are rounded inward to round numbers (`3 * 10**18`, `2**62`), and timestamp bounds to whole years. For example, `(ts + ibis.interval(days=1)).truncate("M")` needs `_.ts < datetime(9999, 1, 1)`. A DATE or TIMESTAMP column lies in 0001-01-01 to 9999-12-31 by its type, and reading one outside fails ([calendar functions](../semantics/portable-semantics.md#temporal)). So a column read needs no bound.
 
 - Other runtime errors get preconditions the same way:
 
@@ -98,7 +98,7 @@ An assumed bound is a precondition like the rest. It is checked on the data at c
   | `big * 2` of a `DECIMAL(38, 2)` | `(_.big >= -4 * 10**35)`, `(_.big < 5 * 10**35)` |
   | `d + ibis.interval(days=10)` | `(_.d < date(9999, 1, 1))` |
 
-  [test_infer_errors.py](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/tests/test_infer_errors.py) has these cases.
+  [test_infer_errors.py](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/test_infer_errors.py) has these cases.
 
 - Some values get no inferred bound. A product or sum of two unbounded columns has no single weakest bound. The value of an aggregate (`SUM`) or window function has none on a column. A value from another contracted transformation is bounded by its `ensures`. For these, the report's hint suggests a bound ([Issue.hint](../reference/types.Issue.md#sverify.types.Issue.hint)), and sverify assumes none.
 
@@ -120,7 +120,7 @@ print(sv.verify(per_minute))
 
 # Row caps
 
-`sv.max_rows(n)` in [requires](../reference/ContractedTransform.md#sverify.ContractedTransform.requires) states that an input has at most `n` rows. The checker carries the caps through the plan ([Rows.lean](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/analysis/Sverify/Analysis/Rows.lean)). An integer `SUM` of values in `[-m, m]` over at most `n` rows, with `n · m < 2⁶³`, is then proved to fit, with nothing to check on the data:
+`sv.max_rows(n)` in [requires](../reference/ContractedTransform.md#sverify.ContractedTransform.requires) states that an input has at most `n` rows. The checker carries the caps through the plan ([Rows.lean](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/analysis/Sverify/Analysis/Rows.lean)). An integer `SUM` of values in `[-m, m]` over at most `n` rows, with `n · m < 2⁶³`, is then proved to fit, with nothing to check on the data:
 
 ``` python
 per_host = samples.group_by("host").aggregate(cpu=samples.cpu.sum())
@@ -143,7 +143,7 @@ print(report.details())
 - Filters, semi-joins and `DISTINCT` keep at most their input's rows, and `LIMIT` at most its count. `UNION ALL` adds the caps, and an aggregate without `GROUP BY` has one row. A join multiplies the caps, or keeps the left side's rows when its condition matches a [unique](../reference/unique.md#sverify.unique) key of the right side.
 - A cap is checked on the data at call time and on every batch of an incremental view, or proved from the record counts of the Delta or Iceberg files a source reads.
 - In `ensures`, `sv.max_rows(n)` is proved from the inputs' caps. `Report.rows` is the cap on the output, under "known about the output".
-- Where every output column has a bounded width, the line also gives the output's data size, `rows: at most 1,000 × 16 B = 16.0 kB of data`. A cell counts its kind's slot (8 bytes for a BIGINT, 16 for a decimal or a string), plus a string's bytes. So a string column has a width when its values come from a known list ([Bytes.lean](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/analysis/Sverify/Analysis/Bytes.lean), \#219). The size bounds the data, and an engine needs some constant factor of it in memory.
+- Where every output column has a bounded width, the line also gives the output's data size, `rows: at most 1,000 × 16 B = 16.0 kB of data`. A cell counts its kind's slot (8 bytes for a BIGINT, 16 for a decimal or a string), plus a string's bytes. So a string column has a width when its values come from a known list ([Bytes.lean](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/analysis/Sverify/Analysis/Bytes.lean), \#219). The size bounds the data, and an engine needs some constant factor of it in memory.
 - The SUM hint names the cap that proves a sum fits.
 - A cap also bounds the magnitude of an integer or decimal `SUM`: at most `n` values in `[lo, hi]` add up to within `[min(0, n·lo), max(0, n·hi)]`, so arithmetic on the sum can be proved to fit.
 
@@ -218,4 +218,4 @@ print(report)
 # ...
 ```
 
-Sverify proves each suggestion before showing it, by proving the postcondition again with it added. Each postcondition's [needs](../reference/Report.needs.md#sverify.Report.needs) has the suggestions as [Needed](../reference/types.Needed.md#sverify.types.Needed) records, for editors and language servers ([test_suggestions.py](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/tests/test_suggestions.py)).
+Sverify proves each suggestion before showing it, by proving the postcondition again with it added. Each postcondition's [needs](../reference/Report.needs.md#sverify.Report.needs) has the suggestions as [Needed](../reference/types.Needed.md#sverify.types.Needed) records, for editors and language servers ([test_suggestions.py](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/test_suggestions.py)).

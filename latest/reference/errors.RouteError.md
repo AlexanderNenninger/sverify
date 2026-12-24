@@ -15,4 +15,4 @@ errors.RouteError(route)
 
 
 `route`  
-The refused route, with its [reason](types.Postcondition.md#sverify.types.Postcondition.reason).
+The refused route; `route.why` says why.

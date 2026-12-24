@@ -85,7 +85,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-aec29a0959bc413fe359110d515c4398.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -123,7 +123,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 
 
 <link rel="stylesheet" href="../brand.css">
@@ -194,7 +194,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     </a>
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
-    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+    <a class="dropdown-item" href="../semantics/portable-semantics.html">
  <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
@@ -230,7 +230,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="2" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="2"></div>
     </span>
   </li>  
 </ul>
@@ -436,7 +436,7 @@ main section.level2 {
 <p><code>report.to_substrait(format="json" | "binary")</code> returns a proved plan for any conforming Substrait consumer, with the conditions under which its proof holds. The plan is the one the checker proved, written for Substrait 0.106:</p>
 <ul>
 <li>Each call declares its YAML’s URN and its compound name (<code>add:i64_i64</code>), and states its output type. The types come from <code>_substrait_extensions.json</code>, which <code>python -m sverify_dev.substrait_extensions --write</code> generates from the YAMLs.</li>
-<li>Each option the proof depends on is pinned in the call’s options at the reference’s behaviour. These are <code>overflow</code>, <code>rounding</code>, <code>division_type</code>, <code>on_division_by_zero</code> and the rest the YAMLs list.</li>
+<li>Each option the proof depends on is pinned in the call’s options at the portable profile’s behaviour. These are <code>overflow</code>, <code>rounding</code>, <code>division_type</code>, <code>on_division_by_zero</code> and the rest the YAMLs list.</li>
 <li>A plan proved with <code>semantics="substrait"</code> goes out as it is. Its proof holds for every choice Substrait allows.</li>
 </ul>
 <p>A spec gap is a choice the proof uses that Substrait cannot state (<a href="../ledgers/spec-gaps.html">upstream ledger</a>). The export handles each gap in one of these ways:</p>
@@ -450,7 +450,7 @@ main section.level2 {
 <tbody>
 <tr class="odd">
 <td>ST-1, ST-2, ST-5, ST-9 (overflow), ST-11, ST-12</td>
-<td>none needed: the reference raises there, and the preconditions, which travel with the plan, rule those inputs out (<code>unexercised</code> in the manifest)</td>
+<td>none needed: the portable semantics raises there, and the preconditions, which travel with the plan, rule those inputs out (<code>unexercised</code> in the manifest)</td>
 </tr>
 <tr class="even">
 <td>ST-9 (rounding of doubles)</td>
@@ -470,13 +470,13 @@ main section.level2 {
 </tr>
 <tr class="even">
 <td>ST-10</td>
-<td>refused in every mode: <a href="../reference/types.ColumnFacts.html#sverify.types.ColumnFacts.upper" class="gdls-link gdls-code">upper</a> and <a href="../reference/types.ColumnFacts.html#sverify.types.ColumnFacts.lower" class="gdls-link gdls-code">lower</a> of non-ASCII text</td>
+<td>refused in every mode: <a href="../reference/types.ColumnFacts.html#sverify.types.ColumnFacts.upper" class="gdls-link gdls-code">upper</a> and <a href="../reference/types.ColumnFacts.html#sverify.types.ColumnFacts.lower" class="gdls-link gdls-code">lower</a>, also on text proved to be ASCII</td>
 </tr>
 </tbody>
 </table>
 <p><a href="../reference/types.Route.html#sverify.types.Route.shims" class="gdls-link gdls-code">shims</a> takes three values, applied to every gap alike:</p>
 <ul>
-<li><p><code>"apply"</code> (the default) rewrites the plan into well-specified Substrait, so that every conforming consumer gives the reference’s result. Its rewrites:</p>
+<li><p><code>"apply"</code> (the default) rewrites the plan into well-specified Substrait, so that every conforming consumer gives the portable profile’s result. Its rewrites:</p>
 <ul>
 <li>A <code>variance</code> or <code>std_dev</code> of too few values is NULL (ST-3).</li>
 <li>An equality of doubles is <code>x + 0.0 = y + 0.0 OR (is_nan(x) AND is_nan(y))</code> (ST-4).</li>
@@ -485,16 +485,16 @@ main section.level2 {
 <li>A cast of a double to an integer truncates first (ST-6).</li>
 </ul>
 <p>A <code>MIN</code>, <code>MAX</code> or quantile of doubles has no shim, so the export refuses it. A cast of a double to a decimal has no shim either. Substrait leaves open both which value it rounds and how (ST-8, <a href="https://github.com/AlexanderNenninger/sverify/issues/2523">#2523</a>). For that cast, <code>"annotate"</code> ships the assumption that the consumer rounds the double product <code>x · 10^s</code> half away from zero. A gap the plan meets where no shim applies refuses the export.</p></li>
-<li><p><code>"annotate"</code> keeps the plan as written and records each choice in the manifest as an assumption the consumer must honour (<code>assumptions</code>, class <a href="../reference/types.Issue.html#sverify.types.Issue.assumed" class="gdls-link gdls-code">assumed</a>).</p></li>
+<li><p><code>"annotate"</code> leaves the other gaps as written and records each choice in the manifest as an assumption the consumer must honour (<code>assumptions</code>, class <a href="../reference/types.Issue.html#sverify.types.Issue.assumed" class="gdls-link gdls-code">assumed</a>). It still wraps each double operation that can give <code>-0.0</code> or a NaN as <code>x + 0.0</code>, then NaN for any NaN (ST-4), and records that in <a href="../reference/types.Route.html#sverify.types.Route.shims" class="gdls-link gdls-code">shims</a>.</p></li>
 <li><p><code>"refuse"</code> refuses the export at any such gap.</p></li>
 </ul>
 <p>A refusal raises <a href="../reference/errors.ExportError.html#sverify.errors.ExportError" class="gdls-link gdls-code">sverify.errors.ExportError</a>, which names the reason and the gap. The export also raises it for an unproved report, a plan proved under an engine’s profile, and a function outside Substrait’s YAMLs.</p>
 <section id="validating-the-exports" class="level2">
 <h2 class="anchored" data-anchor-id="validating-the-exports">Validating the exports</h2>
-<p>Sverify validates the plans it exports with Substrait’s own validator, <a href="https://github.com/substrait-io/substrait-validator"><code>substrait-validator</code></a>. The validator is built at the commit the gate pins. It implements Substrait 0.88.1, and no release of it reads 0.106. Every coverage case and catalogue query is exported in the <code>"apply"</code> and <code>"annotate"</code> modes. CI’s <a href="../reference/types.Route.html#sverify.types.Route.evidence" class="gdls-link gdls-code">evidence</a> job compares the validator’s verdicts with the ledger <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/tests/substrait_validator.json"><code>substrait_validator.json</code></a> (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/tools/sverify_dev/substrait_validator.py"><code>sverify_dev.substrait_validator</code></a>). The results on 2026-11-20:</p>
+<p>Sverify validates the plans it exports with Substrait’s own validator, <a href="https://github.com/substrait-io/substrait-validator"><code>substrait-validator</code></a>. The validator is built at the commit the gate pins. It implements Substrait 0.88.1, and no release of it reads 0.106. Every coverage case and catalogue query is exported in the <code>"apply"</code> and <code>"annotate"</code> modes. CI’s <a href="../reference/types.Route.html#sverify.types.Route.evidence" class="gdls-link gdls-code">evidence</a> job compares the validator’s verdicts with the ledger <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/substrait_validator.json"><code>substrait_validator.json</code></a> (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tools/sverify_dev/substrait_validator.py"><code>sverify_dev.substrait_validator</code></a>). The results on 2026-11-20:</p>
 <ul>
 <li>332 exports valid;</li>
-<li>10 with a recorded finding: time and timestamp literals the validator does not implement yet (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/bugs/ST-19.json">ST-19</a>), and a decimal precision (<a href="https://github.com/AlexanderNenninger/sverify/issues/1904">#1904</a>);</li>
+<li>10 with a recorded finding: time and timestamp literals the validator does not implement yet (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/ST-19.json">ST-19</a>), and a decimal precision (<a href="https://github.com/AlexanderNenninger/sverify/issues/1904">#1904</a>);</li>
 <li>190 refused with their reason;</li>
 <li>146 not proved.</li>
 </ul>
@@ -502,7 +502,7 @@ main section.level2 {
 <section id="exporting-nodes-with-their-contract" class="level2">
 <h2 class="anchored" data-anchor-id="exporting-nodes-with-their-contract">Exporting nodes with their contract</h2>
 <p><code>node.to_substrait()</code> and <code>transform.to_substrait()</code> export the report of a node and of a transform’s last call. A node’s plan is its last transform’s plan. In it, a contracted node upstream is a table named after that node’s transform, and the contract’s <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> on that table are what the upstream node guarantees. To cover a pipeline, export each node.</p>
-<p>The contract travels in the plan’s <code>advanced_extensions.optimization</code> as an <code>io.sverify.substrait.v1.Contract</code> message (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/src/sverify/substrait_contract.proto"><code>substrait_contract.proto</code></a>). A consumer that does not know the message ignores it. The message holds the preconditions (declared, inferred and assumed) and the postconditions, each in your terms and as a Substrait plan of one boolean column. It also holds a manifest (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/src/sverify/schemas/substrait-manifest.schema.json"><code>substrait-manifest.schema.json</code></a>). Within 1.x the message and the manifest only gain fields, and <code>sv.Report.from_substrait</code> reads every earlier 1.x export (<a href="../semantics/stability.html#the-substrait-contract-message">the Substrait contract message</a>). The manifest has these keys:</p>
+<p>The contract travels in the plan’s <code>advanced_extensions.optimization</code> as an <code>io.sverify.substrait.v1.Contract</code> message (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/src/sverify/substrait_contract.proto"><code>substrait_contract.proto</code></a>). A consumer that does not know the message ignores it. The message holds the preconditions (declared, inferred and assumed) and the postconditions, each in your terms. A row condition also comes as a Substrait plan of one boolean column. A text column’s fact and a table condition come as the fields of their entry, with no plan, as numbers of a double: an integer bound over 2**53, such as <code>sv.max_rows(2**53 + 3)</code>, raises <a href="../reference/errors.ExportError.html#sverify.errors.ExportError" class="gdls-link gdls-code">ExportError</a> instead of changing. The message also holds a manifest (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/src/sverify/schemas/substrait-manifest.schema.json"><code>substrait-manifest.schema.json</code></a>). Within 1.x the message and the manifest only gain fields, and <code>sv.Report.from_substrait</code> reads every earlier 1.x export (<a href="../semantics/stability.html#the-substrait-contract-message">the Substrait contract message</a>). The manifest has these keys:</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -529,7 +529,7 @@ main section.level2 {
 </tr>
 <tr class="odd">
 <td><a href="../reference/types.Route.html#sverify.types.Route.evidence" class="gdls-link gdls-code">evidence</a></td>
-<td><a href="../reference/types.Meaning.html#sverify.types.Meaning.proved" class="gdls-link gdls-code">proved</a>, or <code>tested</code> where IEEE 754’s default rounding stands in for an option</td>
+<td><a href="../reference/types.Postcondition.html#sverify.types.Postcondition.proved" class="gdls-link gdls-code">proved</a>, or <code>tested</code> where IEEE 754’s default rounding stands in for an option</td>
 </tr>
 <tr class="even">
 <td><a href="../reference/types.Route.html#sverify.types.Route.lenses" class="gdls-link gdls-code">lenses</a>, <code>lenses_components</code></td>
@@ -540,10 +540,22 @@ main section.level2 {
 <td>each pinned option, its values and the calls that state it</td>
 </tr>
 <tr class="even">
+<td><code>shims_mode</code></td>
+<td>the <a href="../reference/types.Route.html#sverify.types.Route.shims" class="gdls-link gdls-code">shims</a> value of the export</td>
+</tr>
+<tr class="odd">
 <td><a href="../reference/types.Route.html#sverify.types.Route.shims" class="gdls-link gdls-code">shims</a>, <code>assumptions</code>, <code>unexercised</code>, <code>up_to</code></td>
 <td>each gap and how the export handled it</td>
 </tr>
+<tr class="even">
+<td><code>checker_contract</code></td>
+<td>the facts of the checker’s request, which <a href="../reference/Report.from_substrait.html#sverify.Report.from_substrait" class="gdls-link gdls-code">Report.from_substrait</a> replays</td>
+</tr>
 <tr class="odd">
+<td><code>asof_max_pairs</code></td>
+<td>always null, kept for readers of earlier exports</td>
+</tr>
+<tr class="even">
 <td><a href="../reference/types.Route.html#sverify.types.Route.deterministic" class="gdls-link gdls-code">deterministic</a>, <a href="../reference/io.Fact.html#sverify.io.Fact.rows" class="gdls-link gdls-code">rows</a>, <code>params</code>, <a href="../reference/types.Counterexample.html#sverify.types.Counterexample.output" class="gdls-link gdls-code">output</a></td>
 <td>as in the report</td>
 </tr>
@@ -554,8 +566,8 @@ main section.level2 {
 </section>
 <section id="odcs-contracts" class="level1">
 <h1>ODCS contracts</h1>
-<p>Sverify writes a node’s contract as ODCS and reads ODCS contracts as conditions. The <a href="https://bitol-io.github.io/open-data-contract-standard/">Open Data Contract Standard</a> (ODCS, Bitol, Linux Foundation AI &amp; Data) describes a dataset’s contract in YAML: its schema, quality rules, descriptions and owners. Sverify writes ODCS v3.2.0 (its <code>apiVersion</code>), and the tests validate every export against that release’s JSON schema (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/tests/standards/odcs-json-schema-v3.2.0.json">tests/standards/</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/tests/test_odcs.py">test_odcs.py</a>). YAML needs PyYAML: <code>pip install 'sverify[odcs]'</code>. JSON needs nothing.</p>
-<p>Sverify reads the standard’s own published examples, the 42 contracts of ODCS v3.2.0’s <code>docs/examples</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/tests/standards/odcs-examples-v3.2.0/SOURCE">vendored</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/tests/odcs_examples.json">ledger</a>, <code>python -m sverify_dev.odcs_examples</code>). It reads 151 conditions from them. It leaves 22 rules unread, each with its reason and either the issue that would read it or why it does not by design. Of the 104 schema objects with conditions:</p>
+<p>Sverify writes a node’s contract as ODCS and reads ODCS contracts as conditions. The <a href="https://bitol-io.github.io/open-data-contract-standard/">Open Data Contract Standard</a> (ODCS, Bitol, Linux Foundation AI &amp; Data) describes a dataset’s contract in YAML: its schema, quality rules, descriptions and owners. Sverify writes ODCS v3.2.0 (its <code>apiVersion</code>), and the tests validate every export against that release’s JSON schema (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/standards/odcs-json-schema-v3.2.0.json">tests/standards/</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/test_odcs.py">test_odcs.py</a>). YAML needs PyYAML: <code>pip install 'sverify[odcs]'</code>. JSON needs nothing.</p>
+<p>Sverify reads the standard’s own published examples, the 42 contracts of ODCS v3.2.0’s <code>docs/examples</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/standards/odcs-examples-v3.2.0/SOURCE">vendored</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/odcs_examples.json">ledger</a>, <code>python -m sverify_dev.odcs_examples</code>). It reads 151 conditions from them. It leaves 22 rules unread, each with its reason and either the issue that would read it or why it does not by design. Of the 104 schema objects with conditions:</p>
 <ul>
 <li>95 export and read back to the same conditions;</li>
 <li>4 are not tried (a foreign key to another object);</li>
@@ -586,7 +598,7 @@ main section.level2 {
 <span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> doubled_paid(paid):</span>
 <span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> paid.select(paid.<span class="bu">id</span>, doubled<span class="op">=</span>paid.amount <span class="op">*</span> <span class="dv">2</span>)</span>
 <span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(doubled_paid.verify(paid<span class="op">=</span>paid_contract.schema()).verdict)</span>
+<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(doubled_paid.verify(tables<span class="op">=</span>{<span class="st">"paid"</span>: paid_contract.schema()}).verdict)</span>
 <span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a><span class="co"># proved</span></span></code></pre></div>
 <div class="sourceCode" id="cb2"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="co"># skip: runs on pipelines/orders.py, the reader's file</span></span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="ex">sverify</span> contract export pipelines/orders.py:paid <span class="at">-o</span> paid.odcs.yaml</span></code></pre></div>
@@ -624,7 +636,7 @@ main section.level2 {
 <td>a <code>rowCount</code> rule, <code>mustBeLessOrEqualTo: n</code></td>
 </tr>
 <tr class="odd">
-<td><code>sv.rows_per(cols, n)</code></td>
+<td><code>sv.rows_per(*cols, at_most=n)</code></td>
 <td>a <a href="../reference/types.Needed.html#sverify.types.Needed.sql" class="gdls-link gdls-code">sql</a> rule counting the keys with more than <code>n</code> rows</td>
 </tr>
 <tr class="even">
@@ -643,7 +655,7 @@ main section.level2 {
 </table>
 <p>Every flag and rule carries a custom property <a href="../reference/io.Stored.html#sverify.io.Stored.sverify" class="gdls-link gdls-code">sverify</a> (vendor <a href="../reference/io.Stored.html#sverify.io.Stored.sverify" class="gdls-link gdls-code">sverify</a>) with its <a href="../reference/Node.status.html#sverify.Node.status" class="gdls-link gdls-code">status</a>:</p>
 <ul>
-<li><a href="../reference/types.Meaning.html#sverify.types.Meaning.proved" class="gdls-link gdls-code">proved</a> by the checker;</li>
+<li><a href="../reference/types.Postcondition.html#sverify.types.Postcondition.proved" class="gdls-link gdls-code">proved</a> by the checker;</li>
 <li><a href="../reference/types.Postcondition.html#sverify.types.Postcondition.checked" class="gdls-link gdls-code">checked</a> on the data at every refresh (<code>on_unproved="check"</code>);</li>
 <li><code>declared</code>, neither proved nor checked.</li>
 </ul>

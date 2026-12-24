@@ -1,0 +1,14 @@
+## errors.ConcurrentWriteError
+
+
+Another writer committed to a sink between the moment this refresh
+
+
+Usage
+
+``` python
+errors.ConcurrentWriteError()
+```
+
+
+read what the sink holds (`Sink.committed`) and its own commit: two processes refreshing the same sink. This refresh's write was not committed, and the sink keeps the other writer's state; the next refresh replaces it with this process's state, or skips if the sink already holds it.

@@ -36,7 +36,15 @@ Write the plan the checker rewrote with the facts of the preconditions (`docs/op
 `str`  
 One SQL query, reading the plan's tables by the names it was
 
-verified with.
+verified with. It starts with a comment for each condition that
+
+[run](Report.run.md#sverify.Report.run) checks on the data before the plan and that this SQL leaves
+
+to you: a `HAVING` on a `SUM` or `AVG` of doubles keeps the
+
+proved rows only where no group lies within its bound of the
+
+threshold (`docs/float-bounds.md`).
 
 
 ## Raises

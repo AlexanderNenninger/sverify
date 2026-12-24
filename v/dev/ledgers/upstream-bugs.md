@@ -1731,6 +1731,69 @@ Found by \#2824's named renderings: a probe of the native cast on 2.0.0 and 2.0.
 - Checked 2026-12-05 against duckdb 2.0.1: none of the same values differ
 
 
+## DD-26: `FilterPushdown::PushdownSetOperation` (`src/optimizer/pushdown/pushdown_set_operation.cpp`) copies a …
+
+
+<span class="lg-dot lg-dot-open">confirmed</span> DuckDB 2.0.1 bug
+
+
+`FilterPushdown::PushdownSetOperation` (`src/optimizer/pushdown/pushdown_set_operation.cpp`) copies a filter over a set operation into each of its inputs, with no `CanThrow` test. For `INTERSECT` and `EXCEPT` a value found only in the second input is never in the result, yet the filter raises on it: `10 // x` a division by zero, `-x` an overflow. Unlike DD-24, neither input has to be empty.
+
+Reproduction:
+
+- ``` sql
+  CREATE TABLE t AS SELECT 5::BIGINT AS i;
+  CREATE TABLE u AS SELECT unnest([0, 5])::BIGINT AS k;
+  SELECT x FROM (SELECT i AS x FROM t INTERSECT SELECT k AS x FROM u) q WHERE 10 // x > 1;
+  -- Division by zero; with SET disabled_optimizers = 'filter_pushdown': 5
+  DELETE FROM u WHERE k = 5;
+  SELECT x FROM (SELECT i AS x FROM t EXCEPT SELECT k AS x FROM u) q WHERE 10 // x > 1;
+  -- Division by zero; with SET disabled_optimizers = 'filter_pushdown': 5
+  ```
+
+How sverify handles it:
+
+- The SQL sverify writes has an `EXISTS` in place of the set operation, and gives the right rows. The user's own SQL, run on DuckDB directly, can raise although [verify](../reference/verify.md#sverify.verify) names no such risk for the second input. The nightly fuzz runs that SQL, and its rule in `fuzz_explained.json` names this record.
+
+Status: Reproduces on 2.0.1. Not run on a nightly or on main. Two searches of DuckDB's issues found no duplicate; the join passes have the same gap (DD-24).
+
+See: facts [duckdb-exec-filter-pushdown](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/duckdb-facts.md#duckdb-exec-filter-pushdown); issues [\#5206](https://github.com/AlexanderNenninger/sverify/issues/5206); files [`engines/duckdb/facts/duckdb-exec-filter-pushdown.json`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-exec-filter-pushdown.json), [`python/tools/sverify_dev/fuzz_explained.json`](https://github.com/AlexanderNenninger/sverify/blob/main/python/tools/sverify_dev/fuzz_explained.json).
+
+Found by the nightly fuzz (#747), signatures 8b333411d3cb and e840bd8af3f3.
+
+- Checked 2026-12-23 against duckdb 2.0.1: the repro above; `INTERSECT ALL` and `EXCEPT ALL` raise too. With `filter_pushdown` disabled all four give 5.
+
+
+## DD-27: A `LIMIT n` without an `ORDER BY` or `OFFSET` over a `LEFT`, `RIGHT`, `FULL`, lateral or `ASOF LEFT` join …
+
+
+<span class="lg-dot lg-dot-settled">fixed upstream</span> DuckDB 2.0.0-2.0.1 bug fixed in 2.1.0 (unreleased)
+
+
+A `LIMIT n` without an `ORDER BY` or `OFFSET` over a `LEFT`, `RIGHT`, `FULL`, lateral or `ASOF LEFT` join (that one with the condition in its `ON`) returns every row where a condition on the join's optional side lies outside that column's stored minimum and maximum. The optimized plan has an `EMPTY_RESULT` for that side and no limit. With the `statistics_propagation` optimizer off, or `join_order` off, the limit is there. The limit is also lost with a `GROUP BY` or a window between it and the join, and when a view holds the join. `SEMI` and `ANTI` joins, `UNION ALL` and `LIMIT … OFFSET 0` keep it.
+
+Reproduction:
+
+- ``` sql
+  CREATE TABLE a AS SELECT i AS k FROM range(5) r(i);
+  CREATE TABLE b AS SELECT i AS k, i AS w FROM range(5) r(i);
+  SELECT a.k FROM a LEFT JOIN b ON a.k = b.k AND b.w < 0 LIMIT 2;              -- 5 rows
+  SELECT a.k FROM a LEFT JOIN b ON a.k = b.k AND b.w < 0 ORDER BY a.k LIMIT 2;  -- 2 rows
+  ```
+
+How sverify handles it:
+
+- DuckDB's writer puts `OFFSET 0` after every `LIMIT` without an `ORDER BY` (`DuckDBDialect.bare_limit`), whatever it reads, since a table it reads may be a view with such a join. The guard can go once the oldest DuckDB sverify supports is 2.1.0, where the nightly keeps the limit; `test_duckdb_still_loses_a_bare_limit` fails on the first DuckDB that no longer needs it.
+
+Status: Reproduces on DuckDB 2.0.0 and 2.0.1 and not on 1.4.4 or the 2.1.0 nightly 2.1.0.dev2612211253. The 2.0.2 nightly 2.0.2.dev2612181210 still has it. The fix's pull request wasn't looked up, and three searches of DuckDB's issues found no report.
+
+See: issues [\#5352](https://github.com/AlexanderNenninger/sverify/issues/5352); files [`engines/duckdb/src/sverify_duckdb/dialect.py`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/src/sverify_duckdb/dialect.py), [`engines/duckdb/tests/test_duckdb_bare_limit.py`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/tests/test_duckdb_bare_limit.py).
+
+Found by a search with randomly composed SQL on the 0.12.0 release (#5341).
+
+- Checked 2026-12-23 against duckdb 2.0.1: Also 2.0.0 (reproduces), 1.4.4 and 2.1.0.dev2612211253 (2 rows).
+
+
 # Great Docs
 
 
@@ -2546,6 +2609,38 @@ See: issues [\#5146](https://github.com/AlexanderNenninger/sverify/issues/5146);
 Found by the check of the paths beside \#5144 (#5146).
 
 - Checked 2026-12-22 against ibis-framework 12.0.0, duckdb 2.0.1: the repro above; the SQL text for MySQL, Trino, Postgres and Snowflake
+
+
+## IB-26: The Polars backend runs [asof_join](../reference/asof_join.md#sverify.asof_join) with `>` as `>=` and with `<` as `<=`: it calls Polars's `join_asof` …
+
+
+<span class="lg-dot lg-dot-open">confirmed</span> Ibis 12.0.0 bug
+
+
+The Polars backend runs [asof_join](../reference/asof_join.md#sverify.asof_join) with `>` as `>=` and with `<` as `<=`: it calls Polars's `join_asof` with only a direction, and exact matches stay allowed (`allow_exact_matches`).
+
+Reproduction:
+
+- ``` python
+  import ibis
+  l = ibis.memtable({'t': [5]})
+  r = ibis.memtable({'t': [4, 5], 'y': [40, 50]})
+  e = l.asof_join(r, l.t > r.t)
+  ibis.duckdb.connect().to_pyarrow(e).to_pylist()  # [{'t': 5, 't_right': 4, 'y': 40}]
+  ibis.polars.connect().to_pyarrow(e).to_pylist()  # [{'t': 5, 't_right': 5, 'y': 50}]: 40 expected
+  ```
+
+How sverify handles it:
+
+- sverify writes the as-of join itself on every engine (`plan_json.asof_rel`), so its Polars run gives DuckDB's rows.
+
+Status: Reproduces on Ibis 12.0.0, the latest release. A search of ibis-project/ibis for "asof polars" on 2026-12-23 found no issue.
+
+See: files [`python/src/sverify/ibis_substrait/relations.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/ibis_substrait/relations.py).
+
+Found by comparing Ibis's [asof_join](../reference/asof_join.md#sverify.asof_join) on DuckDB and Polars for the Ibis producer's rule (#60).
+
+- Checked 2026-12-23 against ibis-framework 12.0.0, duckdb 2.0.1, polars 2.2.0: the repro above
 
 
 # Polars
@@ -3889,6 +3984,39 @@ Found by the upstream-bug sweep of 2026-11-29: a Spark probe of comparison chain
 - Checked 2026-11-30 against sqlglot 30.35.0, sqlglot main cce8bd3bf7: Report drafted and filed (sqlglot#9428); repro in the reports folder, run on 30.35.0 and main.
 
 
+## SG-19: Each step of a pipe query reads the rows of the step before
+
+
+<span class="lg-dot lg-dot-open">confirmed</span> SQLGlot 30.35.0 bug
+
+
+Each step of a pipe query reads the rows of the step before. SQLGlot adds `WHERE`, `ORDER BY` and `LIMIT` steps to the SELECT it has so far, so a filter or an order after a limit runs before it, and a filter after a GROUP BY query becomes its WHERE. `|> AGGREGATE … GROUP BY 1` puts the ordinal into the SELECT list, where it is the constant 1.
+
+Reproduction:
+
+- ``` python
+  import sqlglot
+  sqlglot.parse_one('FROM t |> LIMIT 1 |> WHERE x > 1', read='spark').sql('spark')
+  # SELECT * FROM t WHERE x > 1 LIMIT 1
+  sqlglot.parse_one('FROM t |> AGGREGATE max(y) AS s GROUP BY 1', read='spark').sql('spark')
+  # WITH __tmp1 AS (SELECT 1, MAX(y) AS s FROM t GROUP BY 1) SELECT * FROM __tmp1
+  ```
+
+  Spark's golden file pipe-operators.sql.out (v4.3.0, line 2880) gives `x = 3, y = 4` for `select 3 as x, 4 as y |> aggregate group by 1, 2`.
+
+How sverify handles it:
+
+- The lift refuses the `|>` token in every dialect (`sql_lift.parse._check_pipe`). sverify-dbt, the OpenLineage reader and Fabric's preamble reader parse a query and write it back before the lift, so each looks for the token in the text itself. Not caught: `con.sql` or `t.alias(…).sql` of Ibis with `dialect="spark"` on a backend of another dialect, where Ibis transpiles the text through SQLGlot before sverify sees it.
+
+Status: Reproduces on 30.41.0, the latest release. A search of tobymao/sqlglot's issues and pull requests for the pipe aggregate found none.
+
+See: issues [\#5276](https://github.com/AlexanderNenninger/sverify/issues/5276); files [`python/src/sverify/sql_lift/parse.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/sql_lift/parse.py), [`python/tests/test_sql_lift_relations.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_sql_lift_relations.py), [`engines/spark/tests/test_sql_lift_spark.py`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/tests/test_sql_lift_spark.py), [`dbt/src/sverify_dbt/check.py`](https://github.com/AlexanderNenninger/sverify/blob/main/dbt/src/sverify_dbt/check.py), [`dbt/tests/test_adapters.py`](https://github.com/AlexanderNenninger/sverify/blob/main/dbt/tests/test_adapters.py), [`python/src/sverify/openlineage.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/openlineage.py), [`engines/fabric/src/sverify_fabric/preamble.py`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/fabric/src/sverify_fabric/preamble.py).
+
+Found by the dry replay of Spark's golden files for \#3499.
+
+- Checked 2026-12-23 against sqlglot 30.41.0: the repro, on 30.35.0 (pinned) and 30.41.0 (latest)
+
+
 # Spark
 
 
@@ -4315,7 +4443,7 @@ Found by sverify_dev.substrait_validator, the validation of every plan to_substr
 <span class="lg-dot lg-dot-settled">fixed upstream</span> delta-rs 1.6.6 bug fixed in 1.7.0
 
 
-`DeltaTable.history()` and `DeltaTable.alter.set_table_properties()` keep the GIL during object store requests. A server in the same Python process, such as moto's `ThreadedMotoServer`, never answers, and the call hangs. `optimize.compact`, `vacuum`, `create_checkpoint`, [merge](../reference/profiles.Runtime.md#sverify.profiles.Runtime.merge) and `write_deltalake` release it and finish.
+`DeltaTable.history()` and `DeltaTable.alter.set_table_properties()` keep the GIL during object store requests. A server in the same Python process, such as moto's `ThreadedMotoServer`, never answers, and the call hangs. `optimize.compact`, `vacuum`, `create_checkpoint`, [merge](../reference/engines.Runtime.md#sverify.engines.Runtime.merge) and `write_deltalake` release it and finish.
 
 Reproduction:
 

@@ -26,7 +26,7 @@ plan's class there, without running it: the route `report.routes` records after 
 The engine's name (`"duckdb"`, `"polars"`, …) or a Spark session. Default: the default engine (`sv.connect()`'s).
 
 `route: RouteKind | Literal[``"auto"]`` = ``"auto"`  
-`"auto"` (the default) tries the routes in turn; a route by name (`"native"`, `"translated"`, `"transfer"`, `"recheck"`) is taken or refused.
+`"auto"` (the default) tries the routes in turn; a route by name (`"native"`, `"translated"`, `"transfer"`) is taken or refused.
 
 `reproducible: Lenses | None = None`  
 What a rerun must reproduce, as [run](Report.run.md#sverify.Report.run) takes it.
@@ -36,11 +36,11 @@ What a rerun must reproduce, as [run](Report.run.md#sverify.Report.run) takes it
 
 
 `Route`  
-The [Route](types.Route.md#sverify.types.Route): its [kind](types.Issue.md#sverify.types.Issue.kind), [cls](types.Route.md#sverify.types.Route.cls) (`"exact"`, `"observed"`, `"shim"`
+The [Route](types.Route.md#sverify.types.Route): its [taken](types.Route.md#sverify.types.Route.taken) (the route, None for a refusal), [cls](types.Route.md#sverify.types.Route.cls)
 
-or `"refused"`), `observation` and [reason](types.Postcondition.md#sverify.types.Postcondition.reason). A plan that is not
+(`"exact"`, `"observed"`, `"shim"` or `"refused"`), [lenses](types.Route.md#sverify.types.Route.lenses) and
 
-proved is refused, with [reason](types.Postcondition.md#sverify.types.Postcondition.reason) saying so.
+[why](types.Route.md#sverify.types.Route.why). A plan that is not proved is refused, with [why](types.Route.md#sverify.types.Route.why) saying so.
 
 
 ## Raises

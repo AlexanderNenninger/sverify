@@ -85,7 +85,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-aec29a0959bc413fe359110d515c4398.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -123,7 +123,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 
 
 <link rel="stylesheet" href="../brand.css">
@@ -194,7 +194,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     </a>
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
-    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+    <a class="dropdown-item" href="../semantics/portable-semantics.html">
  <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
@@ -230,7 +230,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="2" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="2"></div>
     </span>
   </li>  
 </ul>
@@ -355,14 +355,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../design/how-to-engine-from-outside.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Add an engine from outside</span></a>
-  </div>
-</li>
-        <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../design/how-to-sql-dialect-plugin.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Add a SQL dialect</span></a>
+  <a href="../design/build-an-engine-plugin.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Build an engine plugin</span></a>
   </div>
 </li>
     </ul>
@@ -427,9 +421,9 @@ main section.level2 {
 <h1>Choosing an engine</h1>
 <p><a href="../semantics/stability.html#engines">Stability in 1.x</a> lists the engines, with each engine’s profile, proof and extra.</p>
 <ul>
-<li><code>node.refresh(engine=...)</code>, <code>report.run(con, engine)</code> and <code>sv.connect(engine=...)</code> pick the engine that runs a plan. A route says how the proof reaches that engine (<a href="../design/verifying.html">Verifying: the two paths</a>).</li>
+<li><code>node.refresh(engine=...)</code> and <code>report.run(con, engine)</code> pick the engine that runs a plan, and <code>sv.connect(engine=...)</code> opens a connection to an engine that runs in your process, DuckDB or Polars. Spark runs through a Spark session you pass in place of the engine’s name. A route says how the proof reaches that engine (<a href="../design/verifying.html">Verifying: the two paths</a>).</li>
 <li><code>node.to_sql(dialect)</code>, <code>report.to_sql(dialect)</code> and <code>sverify.engines.plan.to_sql(plan, dialect)</code> write the checked plan as SQL in the dialect you name. The dialect comes from an installed engine. Sverify refuses what a dialect cannot write (<a href="../reference/errors.UnsupportedError.html#sverify.errors.UnsupportedError" class="gdls-link gdls-code">UnsupportedError</a>).</li>
-<li><code>semantics=</code> on <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> picks the profile the proof is under. That is the reference by default, or an engine’s own (<a href="../design/core-and-profiles.html">The core and the profiles</a>).</li>
+<li><code>semantics=</code> on <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> picks the profile the proof is under. That is the portable semantics by default, or an engine’s own (<a href="../design/core-and-profiles.html">The core and the profiles</a>).</li>
 </ul>
 <p>DuckDB, Polars and Spark are in the 1.x promise, and so is the SQL sverify writes for Snowflake. The <code>all</code> extra installs every engine in the promise (<a href="../semantics/stability.html#engines">Stability in 1.x</a>).</p>
 </section>
@@ -437,25 +431,26 @@ main section.level2 {
 <h1>Installing</h1>
 <div class="sourceCode" id="cb1"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co"># skip: installs software on the reader's machine</span></span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install <span class="st">'sverify[duckdb]'</span>          <span class="co"># DuckDB: runs plans, holds tables, incremental maintenance</span></span>
-<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install sverify                    <span class="co"># verify, contracts, DuckDB and Snowflake SQL (no engine runs plans)</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install sverify                    <span class="co"># verify, contracts, DuckDB SQL (no engine runs plans)</span></span>
 <span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install <span class="st">'sverify[polars]'</span>          <span class="co"># and Polars</span></span>
 <span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install <span class="st">'sverify[spark]'</span>           <span class="co"># and Spark (needs Java 17 or 21)</span></span>
-<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install <span class="st">'sverify[all]'</span>             <span class="co"># every engine in the promise, Delta, Iceberg and the rest</span></span></code></pre></div>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install <span class="st">'sverify[snowflake]'</span>       <span class="co"># and Snowflake SQL and its profile</span></span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install <span class="st">'sverify[all]'</span>             <span class="co"># every engine in the promise, Delta, Iceberg and the rest</span></span></code></pre></div>
 <ul>
 <li>Each engine is a package of its own, released with sverify at the same version: <code>sverify-duckdb</code>, <code>sverify-polars</code> and <code>sverify-spark</code>. A package carries the engine’s plugin, its dialect where it has one, and its facts. Its <code>[run]</code> extra brings the runtime: <code>duckdb</code>, <code>polars</code> and <code>numpy</code>, or <code>pyspark</code>.</li>
 <li><a href="../reference/io.Stored.html#sverify.io.Stored.sverify" class="gdls-link gdls-code">sverify</a> itself brings <code>sverify-duckdb</code> without DuckDB, so it writes DuckDB’s SQL. It also brings Ibis, PyArrow and SQLGlot, and its wheel holds the checker as a native binary.</li>
 <li><code>sverify[duckdb]</code> adds DuckDB, which runs plans and is also sverify’s table store. <code>sverify[polars]</code> and <code>sverify[spark]</code> install the engine’s package with its runtime.</li>
 <li><code>pip install sverify-spark</code> without the extra verifies under Spark’s profile and writes Spark SQL without PySpark.</li>
-<li>Sverify finds every installed engine through its plugin (<a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin" class="gdls-link gdls-code">sverify.profiles.ProfilePlugin</a>). The plugin is registered in the entry-point group <code>sverify.profiles</code>. A package of your own adds an engine (<a href="../design/how-to-engine-from-outside.html">Add an engine from outside</a>) or a SQL dialect to read (<a href="../design/how-to-sql-dialect-plugin.html">Add a SQL dialect from outside</a>).</li>
+<li>Sverify finds every installed engine through its plugin (<a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin" class="gdls-link gdls-code">sverify.profiles.ProfilePlugin</a>). The plugin is registered in the entry-point group <code>sverify.profiles</code>. A package of your own adds an engine, with a SQL dialect to read, a runtime or a profile (<a href="../design/build-an-engine-plugin.html">Build an engine plugin</a>).</li>
 <li><a href="../examples/how-to-install.html#extras">Install</a> lists the other extras by group.</li>
 </ul>
 </section>
 <section id="what-each-engine-does" class="level1">
 <h1>What each engine does</h1>
-<p>An engine’s facts say what it computes, option by option. Each fact has its evidence and the engine version it was probed at. DuckDB’s are in <a href="https://github.com/AlexanderNenninger/sverify/tree/v0.11.0/engines/duckdb/facts"><code>engines/duckdb/facts/</code></a>, Polars’s in <a href="https://github.com/AlexanderNenninger/sverify/tree/v0.11.0/engines/polars/facts"><code>engines/polars/facts/</code></a> and Spark’s in <a href="https://github.com/AlexanderNenninger/sverify/tree/v0.11.0/engines/spark/facts"><code>engines/spark/facts/</code></a>.</p>
+<p>An engine’s facts say what it computes, option by option. Each fact has its evidence and the engine version it was probed at. DuckDB’s are in <a href="https://github.com/AlexanderNenninger/sverify/tree/v0.12.0/engines/duckdb/facts"><code>engines/duckdb/facts/</code></a>, Polars’s in <a href="https://github.com/AlexanderNenninger/sverify/tree/v0.12.0/engines/polars/facts"><code>engines/polars/facts/</code></a> and Spark’s in <a href="https://github.com/AlexanderNenninger/sverify/tree/v0.12.0/engines/spark/facts"><code>engines/spark/facts/</code></a>.</p>
 <p>The <a href="../ledgers/">ledgers</a> render the facts, searchable by id, function and option. The <a href="../ledgers/realizability.html">realizability table</a> gives each engine’s class on every option. <a href="../design/engine-profiles.html">Engine profiles</a> describes each engine’s translation and shims.</p>
-<p>Spark’s parser refuses a statement nested about 80 levels deep, such as a nest of bound guards in a contract. Sverify then raises <a href="../reference/sql.Unsupported.html#sverify.sql.Unsupported" class="gdls-link gdls-code">Unsupported</a> and names the fact (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/engines/spark/facts/spark-exec-parser-depth.json"><code>spark-exec-parser-depth</code></a>).</p>
-<p>The writers turn a plan into an engine’s SQL or a Polars query. They recurse once per level of nested relations, so a plan more than about 400 relations deep raises <code>RecursionError</code> before it runs, for example hundreds of filters or joins stacked on each other. A chain of <code>UNION ALL</code>s, as <code>a.union(b).union(c)</code> builds it, counts as one level however many inputs it has. A union of 1,000 inputs runs on every engine (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/tests/test_deep_plans.py"><code>test_deep_plans.py</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/issues/2769">#2769</a>).</p>
+<p>Spark’s parser refuses a statement nested about 80 levels deep, such as a nest of bound guards in a contract. Sverify then raises <a href="../reference/sql.Unsupported.html#sverify.sql.Unsupported" class="gdls-link gdls-code">Unsupported</a> and names the fact (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/facts/spark-exec-parser-depth.json"><code>spark-exec-parser-depth</code></a>).</p>
+<p>The writers turn a plan into an engine’s SQL or a Polars query. They recurse once per level of nested relations, so a plan more than about 400 relations deep raises <code>RecursionError</code> before it runs, for example hundreds of filters or joins stacked on each other. A chain of <code>UNION ALL</code>s, as <code>a.union(b).union(c)</code> builds it, counts as one level however many inputs it has. A union of 1,000 inputs runs on every engine (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/test_deep_plans.py"><code>test_deep_plans.py</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/issues/2769">#2769</a>).</p>
 
 
 </section>

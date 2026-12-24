@@ -47,11 +47,11 @@ Polars's streaming `SUM` of doubles may add in another order each run, so a doub
 - the transform's `ensures=[sv.equivalent(floats=sv.within(abs=...))]`, for the route;
 - the sink's `reproducible=sv.equivalent(floats=sv.within(abs=...))`, for the rerun.
 
-The transform's tolerance must be at least the plan's bound, each run's distance to the reference. Two runs may differ by twice that bound. So the sink's absolute tolerance must be at least twice the plan's absolute bound, or its relative tolerance at least the plan's relative bound. With `x` within ±1000 and `max_rows(1000)` that bound is about `2.2e-7`, so `abs=1e-6` passes both.
+The transform's tolerance must be at least the plan's bound, each run's distance to the portable profile's value. Two runs may differ by twice that bound. So the sink's absolute tolerance must be at least twice the plan's absolute bound, or its relative tolerance at least the plan's relative bound. With `x` within ±1000 and `max_rows(1000)` that bound is about `2.2e-7`, so `abs=1e-6` passes both.
 
 Exact doubles on a rerun need doubles that are exact on the engine, so sverify refuses `sv.equivalent()` over a double `SUM` or `AVG`. The default (`floats="plan"`) or a tolerance with a row cap is met.
 
-`sv.equivalent()` also reads the sign of each zero (`zeros="exact"`). Where the reference leaves the class open ([D47](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/decisions.md#d47-raise-value-or-open-where-engines-differ)), an engine may give either zero. Where the engine's zero can change from run to run, sverify refuses a rerun under `zeros="exact"`. That covers `MIN`, `MAX`, keys of doubles, and a double `SUM`, `AVG` or `QUANTILE_CONT`, on every engine. On Polars it also covers `+` and `-` of doubles, whose literal kernels pick the zero by morsel.
+`sv.equivalent()` also reads the sign of each zero (`zeros="exact"`). Where the portable semantics leaves the class open ([D47](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/decisions.md#d47-raise-value-or-open-where-engines-differ)), an engine may give either zero. Where the engine's zero can change from run to run, sverify refuses a rerun under `zeros="exact"`. That covers `MIN`, `MAX`, keys of doubles, and a double `SUM`, `AVG` or `QUANTILE_CONT`, on every engine. On Polars it also covers `+` and `-` of doubles, whose literal kernels pick the zero by morsel.
 
 `zeros="canon"` meets these cases. `zeros="exact"` meets them once a tie-down above the pick fixes its member on the engine ([fixing a zero's or a NaN's member](how-to-engines-and-sql.md#fixing-a-zeros-or-a-nans-member)).
 
@@ -85,11 +85,11 @@ A relative tolerance (`rel=`) fails where the values may cancel, since only an a
 
 A profile's facts were probed under the engine's default settings, at a pinned version (DuckDB 2.0.0, Polars 2.2.0). Before a routed run, sverify reads the settings the plan runs under and compares them:
 
-- DuckDB: a change to one of these settings refuses the run with the setting named ([sverify.errors.EngineSettingsError](../reference/errors.EngineSettingsError.md#sverify.errors.EngineSettingsError)), since a choice the route relies on depends on each: `default_null_order`, `default_order`, `integer_division`, `error_on_division_by_zero`, `ieee_floating_point_ops`, `default_collation`, `scalar_subquery_error_on_multiple_rows`, `enable_optimizer` and `disabled_optimizers`. `preserve_insertion_order` warns ([EngineSettingsWarning](../reference/errors.EngineSettingsWarning.md#sverify.errors.EngineSettingsWarning)). `TimeZone` and `Calendar` are not checked, because the SQL sverify writes never reads them.
+- DuckDB: a change to one of these settings refuses the run with the setting named ([sverify.errors.EngineSettingsError](../reference/errors.EngineSettingsError.md#sverify.errors.EngineSettingsError)) where the plan relies on a choice that depends on it, and otherwise only warns ([EngineSettingsWarning](../reference/errors.EngineSettingsWarning.md#sverify.errors.EngineSettingsWarning), "this plan does not rely on it"). The settings are `default_null_order`, `default_order`, `integer_division`, `error_on_division_by_zero`, `ieee_floating_point_ops`, `default_collation`, `scalar_subquery_error_on_multiple_rows`, `enable_optimizer` and `disabled_optimizers`. `preserve_insertion_order` warns ([EngineSettingsWarning](../reference/errors.EngineSettingsWarning.md#sverify.errors.EngineSettingsWarning)), and a plan that follows its input's row order refuses the run while it is off, because DuckDB then numbers the copied rows in any order. `TimeZone` and `Calendar` are not checked, because the SQL sverify writes never reads them.
 - Polars: an engine affinity that forces an engine other than streaming (`pl.Config.set_engine_affinity("in-memory")`) refuses the run, since sverify runs Polars's streaming engine.
 - Spark: a session of yours refuses the run where its settings differ from `sverify_spark.dialect.SPARK_CONF` and the plan relies on them. Those settings include ANSI mode, `TIMESTAMP_NTZ` and the UTC session time zone. The session sverify starts sets `SPARK_CONF` and reads it back before it runs anything.
 - The settings read are recorded on the route ([Route.settings](../reference/types.Route.md#sverify.types.Route.settings), the report JSON's [settings](../reference/types.Route.md#sverify.types.Route.settings)), so a run's record says what it ran under.
-- An unprobed patch of the probed minor warns ([EngineVersionWarning](../reference/errors.EngineVersionWarning.md#sverify.errors.EngineVersionWarning)) and is recorded on the route ([Route.unprobed_version](../reference/types.Route.md#sverify.types.Route.unprobed_version)). Another minor or major is refused ([EngineVersionError](../reference/errors.EngineVersionError.md#sverify.errors.EngineVersionError)) until the probes are re-run. You can still run it with `run(..., unverified=True)` ([D70](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/decisions.md#d70-engine-versions-probed-in-range-out-of-range)). To refuse every unprobed version, turn the warning into an error: `warnings.simplefilter("error", sverify.errors.EngineVersionWarning)`.
+- An unprobed patch of the probed minor warns ([EngineVersionWarning](../reference/errors.EngineVersionWarning.md#sverify.errors.EngineVersionWarning)) and is recorded on the route ([Route.unprobed_version](../reference/types.Route.md#sverify.types.Route.unprobed_version)). Another minor or major is refused ([EngineVersionError](../reference/errors.EngineVersionError.md#sverify.errors.EngineVersionError)) until the probes are re-run. You can still run it with `run(..., unverified=True)` ([D70](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/decisions.md#d70-engine-versions-probed-in-range-out-of-range)). To refuse every unprobed version, turn the warning into an error: `warnings.simplefilter("error", sverify.errors.EngineVersionWarning)`.
 
 For SQL of your own, use `lines.get_backend()`, the connection's Ibis DuckDB backend (the backend of a table of the connection). For example: `lines.get_backend().raw_sql("SELECT current_setting('threads')")`.
 
@@ -110,7 +110,7 @@ lines.get_backend().raw_sql("SET GLOBAL integer_division = false")
 
 # Sharding and optimizing plans
 
-`sverify.engines.run_sharded(plan, shards, sharded=[...], broadcast=...)` runs a plan on each shard of its data and combines the results. A Lean theorem proves that the combined result equals the result on all the data. Each kind of plan combines its own way:
+`sverify.engines.run_sharded(plan, shards, broadcast=...)` runs a plan on each shard of its data and combines the results. A Lean theorem proves that the combined result equals the result on all the data. Each kind of plan combines its own way:
 
 - Filters, projections and joins with a broadcast table are concatenated.
 - `COUNT`, integer `SUM`, `MIN` and `MAX` combine in two phases.
@@ -127,12 +127,12 @@ The checker also rewrites the transformation with what the preconditions establi
 Installing sverify registers a pytest plugin, so your suite can test its transforms without a conftest. Your tests can use these:
 
 - `sverify.testing.assert_contract(node)` asserts that a node's contract is proved. With `data=` and `expected=` it also runs the node on those rows, checks the preconditions and postconditions on them, and diffs the output against the expected rows.
-- `assert_engines_agree(node, data)` runs the node on every installed engine and diffs their results.
+- `assert_engines_agree(node, data)` runs the node on every installed engine that runs in your process (DuckDB and Polars, not Spark) and diffs their results.
 - `cases(node)` is a Hypothesis strategy of inputs that meet the preconditions. It checks them on an engine, so it needs `pip install 'sverify[testing]'` beside an engine's extra, such as `sverify[testing,duckdb]`.
 - The fixture `sv_source(rows, schema, name=...)` is an in-memory source.
-- The fixture `sv_engine` runs a test once per installed engine (`--sv-engines=duckdb,polars` picks them).
+- The fixture `sv_engine` runs a test once per installed engine that runs in your process, as [assert_engines_agree](../reference/testing.assert_engines_agree.md#sverify.testing.assert_engines_agree) does (`--sv-engines=duckdb,polars` picks them).
 
-[`python/tests/test_plugin_example.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/tests/test_plugin_example.py) is an example test file, and [`python/tests/test_tour.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/tests/test_tour.py) tests the tour's transforms the same way.
+[`python/tests/test_plugin_example.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/test_plugin_example.py) is an example test file, and [`python/tests/test_tour.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/test_tour.py) tests the tour's transforms the same way.
 
 A test of a transform, in one file:
 

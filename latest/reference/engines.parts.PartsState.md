@@ -41,6 +41,7 @@ Whether the first part is an added-up state that the others came after.
 |----|----|
 | [consolidate()](#consolidate) | Adds the parts up by the merge plan, into one part (in place). |
 | [needs_compaction()](#needs_compaction) | The parts are added up when they are many, or when the rows added |
+| [negative_parts()](#negative_parts) | The parts that hold a negative weight. |
 | [positive()](#positive) | Every weight of every part is positive, so the weights of equal |
 | [range()](#range) | The least and the greatest weight over the parts. |
 | [raw()](#raw) | The union of the parts as they lie, in the state's columns. |
@@ -79,6 +80,22 @@ needs_compaction()
 
 
 since the base are as many as the base holds.
+
+
+------------------------------------------------------------------------
+
+
+#### negative_parts()
+
+
+The parts that hold a negative weight.
+
+
+Usage
+
+``` python
+negative_parts()
+```
 
 
 ------------------------------------------------------------------------

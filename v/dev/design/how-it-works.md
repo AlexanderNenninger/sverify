@@ -120,7 +120,7 @@ An incremental view works in three steps:
 
 1.  The query becomes a Substrait plan. An Ibis expression goes through the vendored [Ibis producer](#the-ibis-producer), and a SQL string through sverify's own [SQL lift](#the-sql-lift).
 2.  `substrait-check --delta` compiles the plan into its delta plan and applies the weight-column encoding. It checks that the plan is incremental and well formed, then prints one Substrait plan.
-3.  For each change batch, [sverify](../reference/io.Stored.md#sverify.io.Stored.sverify) registers the change tables `t$delta`: the rows plus `__weight` = ±1. It runs the delta plan as one query on the connection's engine (DuckDB by default). It then sums the weights per row and merges the result into the view. A k-way join's delta plan is one `UNION ALL` of its 2^k − 1 terms.
+3.  For each change batch, [sverify](../reference/io.Stored.md#sverify.io.Stored.sverify) registers the change tables `t$delta`: the rows plus `__weight` = ±1. It runs the delta plan as one query on the connection's engine. It then sums the weights per row and merges the result into the view. A k-way join's delta plan is one `UNION ALL` of its 2^k − 1 terms.
 
 sverify reserves `$` in table names for the tables a refresh makes: `t$delta`, the state of a view and the others. A source or view whose name holds a `$` is refused where it is registered (#4647).
 
@@ -188,7 +188,7 @@ On Spark, inserting 100,000 rows into a built state takes 1.0 s at 2 or 8 millio
 
 A sink's first write, and every write that replaces its rows, commits Parquet files the node's engine writes: DuckDB, Polars and Spark each write the state, cast to the sink's schema with its NOT NULL columns and Iceberg's field ids, in a new directory of the table's (the runtime's [write_files](../reference/engines.parts.Backend.md#sverify.engines.parts.Backend.write_files)). The state never comes back to the Python process. Before the commit, the engine checks the rows against each constraint the sink adds, by the guarantee's plan, and the footers' NULL counts give the NOT NULL columns. A refused write removes its files.
 
-A change, on DuckDB, is written by DuckDB too (`sverify_duckdb.sink`, its runtime's [sink_writer](../reference/profiles.Runtime.md#sverify.profiles.Runtime.sink_writer)): the rows the change inserts, cast to the sink's schema. To find the rows a change deletes, DuckDB joins the sink's scan to the deleted rows by the model's row equality. The scan carries each row's file and position, and the join takes one position per deleted copy. On Polars and Spark a change goes through delta-rs and pyiceberg, since it is the size of the change.
+A change, on DuckDB, is written by DuckDB too (`sverify_duckdb.sink`, its runtime's [sink_writer](../reference/engines.Runtime.md#sverify.engines.Runtime.sink_writer)): the rows the change inserts, cast to the sink's schema. To find the rows a change deletes, DuckDB joins the sink's scan to the deleted rows by the model's row equality. The scan carries each row's file and position, and the join takes one position per deleted copy. On Polars and Spark a change goes through delta-rs and pyiceberg, since it is the size of the change.
 
 Sverify then commits the files:
 

@@ -35,31 +35,31 @@ Sverify refuses a transform whose contract is not proved when the transform is a
 
 # What a report holds
 
-- The verdict. `report.verdict` is a [sverify.Verdict](../reference/Verdict.md#sverify.Verdict) with three values. It is [proved](../reference/types.Meaning.md#sverify.types.Meaning.proved) when all of these hold:
+- The verdict. `report.verdict` is a [sverify.Verdict](../reference/Verdict.md#sverify.Verdict) with three values. It is [proved](../reference/types.Postcondition.md#sverify.types.Postcondition.proved) when all of these hold:
   - every postcondition holds, under the observation where `ensures` states one;
   - no runtime error is possible;
   - no needed precondition is missing;
   - the chosen tolerance is one some engine's doubles meet;
-  - under `semantics="substrait"`, Substrait allows nothing more than the reference at any option the plan reads, so the proof holds under Substrait's profile;
+  - under `semantics="substrait"`, Substrait allows nothing more than the portable semantics at any option the plan reads, so the proof holds under Substrait's profile;
   - the report assumes nothing that a run checks on the data.
 
-  `proved_with_checks` is the same with `report.assumed` non-empty. Every run that finishes satisfies the postconditions, and a run stops where a check fails on the data. Anything else is [unproved](../reference/Report.unproved.md#sverify.Report.unproved). `bool(report.verdict)` raises `TypeError`, so compare the value you expect. `str(report)` starts with the verdict in words: [proved](../reference/types.Meaning.md#sverify.types.Meaning.proved), `proved with checks:` and the number of assumptions a run checks, or `NOT proved:` and what is missing, counted.
-- The assumptions. `report.requires` lists the preconditions per input table: the ones you stated and the ones sverify inferred and assumed. `report.assumed` lists the `SUM`s assumed to fit their type, which the run checks on the data. `report.needs` lists the preconditions the proof needs and you have not stated, each with the condition ready for `requires=`.
+  `proved_with_checks` is the same with `report.assumed` non-empty. Every run that finishes satisfies the postconditions, and a run stops where a check fails on the data. Anything else is [unproved](../reference/Report.unproved.md#sverify.Report.unproved). `bool(report.verdict)` raises `TypeError`, so compare the value you expect. `str(report)` starts with the verdict in words: [proved](../reference/types.Postcondition.md#sverify.types.Postcondition.proved), `proved with checks:` and the number of assumptions a run checks, or `NOT proved:` and what is missing, counted.
+- The assumptions. `report.requires` lists the preconditions per input table: the ones you stated and the ones sverify inferred and assumed. `report.assumed` lists the `SUM`s assumed to fit their type and the operations on finite doubles assumed to stay finite, which the run checks on the data. `report.needs` lists the preconditions the proof needs and you have not stated, each with the condition ready for `requires=`.
 - The postconditions. `report.ensures` has one entry per postcondition: its label, whether it is proved, what the checker found, a counterexample where one was found, and the preconditions that would prove it ([needs](../reference/Report.needs.md#sverify.Report.needs)).
 - The runtime errors. `report.issues` lists the errors the checker could not rule out (division by zero, overflow, a bad cast), each with the operation and its fix. `report.errors` lists those an engine fails on.
 - What is known about the output. `report.facts` holds facts per column. `report.output` holds the types, not nullable where a column is never NULL. `report.rows` is a bound on the output's rows from the inputs' row caps.
 - The semantics. `report.semantics` is the profile the proof is under ([Verifying: the two paths](verifying.md)).
-- The lenses. `report.lenses` is what the result's consumer observes. By default that is rows as a multiset and doubles within the plan's bound; `ensures` can state otherwise with `sv.equivalent(...)`. The lenses print with the bound (`equivalent(elements='multiset', floats=plan, ≤ 1.1e-10, zeros='canon')`). Every component's default is in [the default observation](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/core-semantics.md#the-default-observation).
-- Determinism. `report.deterministic` is false in two cases. Rows may tie in the order of a window, an ordered aggregate or a `LIMIT`. Or the reference leaves a value open: the median of doubles, or which member of a class of doubles a `DISTINCT`, a group key, `MIN`, `MAX` or `QUANTILE_DISC` keeps. The proof then holds for every choice. `report.notes` names where the choices stay open and the key that would close the ties.
+- The lenses. `report.lenses` is what the result's consumer observes. By default that is rows as a multiset and doubles within the plan's bound; `ensures` can state otherwise with `sv.equivalent(...)`. The lenses print with the bound (`equivalent(elements='multiset', floats=plan, ≤ 1.1e-10, zeros='canon')`). Every component's default is in [the default observation](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/core-semantics.md#the-default-observation).
+- Determinism. `report.deterministic` is false in two cases. Rows may tie in the order of a window, an ordered aggregate or a `LIMIT`. Or the portable semantics leaves a value open: the median of doubles, or which member of a class of doubles a `DISTINCT`, a group key, `MIN`, `MAX` or `QUANTILE_DISC` keeps. The proof then holds for every choice. `report.notes` names where the choices stay open and the key that would close the ties.
 
 
 # What each claim rests on
 
 Each claim in a report names its support, so you can check it without a search:
 
-- A proved postcondition, or a runtime error ruled out, rests on the checker's run on this plan. The checker's soundness rests on theorems Lean's kernel checks ([the proofs](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/proofs.md)). [The trusted base](trusted-base.md) lists everything a result rests on: those theorems, and beyond them the parser and writer, the engines' execution and the facts.
+- A proved postcondition, or a runtime error ruled out, rests on the checker's run on this plan. The checker's soundness rests on theorems Lean's kernel checks ([the proofs](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/proofs.md)). [The trusted base](trusted-base.md) lists everything a result rests on: those theorems, and beyond them the parser and writer, the engines' execution and the facts.
 - An assumption is named in the report, and checked on the data before each run.
-- For each engine, `str(report)` prints one `evidence:` line. The line gives the plan's class on that engine and what it rests on: a proof (`proved by …`) or tests at a pinned engine version (`tested at 2.0.0`). It ends with the engine facts behind it, which the [ledgers](../ledgers/) list with their evidence.
+- For each engine that no run has taken the plan to, and that has evidence and no problem with the plan, `report.details()` prints one `evidence:` line, after the `semantics:` line. `str(report)` is the contract in plain words, and leaves both out, so log [details()](../reference/Report.details.md#sverify.Report.details) where an audit needs them. The line gives the plan's class on that engine and what it rests on: a proof (`proved by …`) or tests at a pinned engine version (`tested at 2.0.0`). It ends with the engine facts behind it, which the [ledgers](../ledgers/) list with their evidence.
 
 ``` text
 semantics: portable
@@ -75,11 +75,13 @@ evidence: spark shim, proved by ... on spark's model (facts spark-sum-int, spark
 
 A report runs nothing. `report.run(con, engine)` runs the plan it checked, in four steps:
 
-1.  It checks the tables against the schema the plan was proved for: a missing column, a changed type, a NULL in a non-null column, an integer outside its declared width.
-2.  It checks the preconditions on the data, and refuses a batch that breaks one ([PreconditionError](../reference/errors.PreconditionError.md#sverify.errors.PreconditionError)).
-3.  It chooses a route to the engine and records it in `report.routes`.
+1.  It chooses a route to the engine and records it in `report.routes`.
+2.  It checks the tables against the schema the plan was proved for: a missing column, a changed type, a NULL in a non-null column, an integer outside its declared width.
+3.  It checks the preconditions on the data, and refuses a batch that breaks one ([PreconditionError](../reference/errors.PreconditionError.md#sverify.errors.PreconditionError)).
 4.  It runs the plan on that route.
 
-`report.run` refuses a report that is not proved ([UnverifiedRunError](../reference/errors.UnverifiedRunError.md#sverify.errors.UnverifiedRunError)), unless `unverified=True` says otherwise. `report.to_json()` writes the report for another tool, and `report.to_substrait()` exports the proved plan with its contract.
+An entry in `report.routes` says which route a run took, not that its input passed: a batch refused in step 2 or 3 leaves its route recorded.
+
+`report.run` refuses a plan that is not proved ([UnverifiedRunError](../reference/errors.UnverifiedRunError.md#sverify.errors.UnverifiedRunError)), unless `unverified=True` says otherwise. A plan whose only unproved postconditions are `on_unproved="check"` runs without it: the run checks them on the output. `report.to_json()` writes the report for another tool, and `report.to_substrait()` exports the proved plan with its contract.
 
 [Contracts](../examples/how-to-contracts.md#contracts) shows reports in full. [The raise set](rejections.md) lists where a plan may raise and how a report names what it needs.

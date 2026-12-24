@@ -648,44 +648,44 @@ An event could not be sent (the server is down, the file is not
 ## Plugin API
 
 
-Engines from outside (`sverify.profiles`): a package registers a `ProfilePlugin` under the entry-point group `sverify.profiles`, and sverify finds its profile, runtime and dialect there. Outside the 1.x promise; a plugin states the `PLUGIN_API` it is built for.
+Engines from outside (`sverify.engines`): a package registers an `EnginePlugin` under the entry-point group `sverify.engines`, and sverify finds its profile, runtime and dialect there. Outside the 1.x promise; a plugin states the `PLUGIN_API` it is built for.
 
 
-[profiles.ProfilePlugin](profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin)  
+[engines.EnginePlugin](engines.EnginePlugin.md#sverify.engines.EnginePlugin)  
 An engine, as sverify needs it: the parts it brings, each optional
 
-[profiles.Profile](profiles.Profile.md#sverify.profiles.Profile)  
+[engines.Profile](engines.Profile.md#sverify.engines.Profile)  
 How the checker's profile of an engine is reached (Lean's
 
-[profiles.Runtime](profiles.Runtime.md#sverify.profiles.Runtime)  
+[engines.Runtime](engines.Runtime.md#sverify.engines.Runtime)  
 Runs plans on an engine and keeps an incremental pipeline's state there
 
-[profiles.Setting](profiles.Setting.md#sverify.profiles.Setting)  
+[engines.Setting](engines.Setting.md#sverify.engines.Setting)  
 An engine setting a profile assumes (`Profile.settings`). Before a
 
-[profiles.SQLFrontEnd](profiles.SQLFrontEnd.md#sverify.profiles.SQLFrontEnd)  
+[engines.SQLFrontEnd](engines.SQLFrontEnd.md#sverify.engines.SQLFrontEnd)  
 The SQL an engine's package reads: the dialect's SQLGlot name and
 
-[profiles.Lifted](profiles.Lifted.md#sverify.profiles.Lifted)  
+[engines.Lifted](engines.Lifted.md#sverify.engines.Lifted)  
 A query its front-end lifted (`SQLFrontEnd.lift`): its plan and output
 
-[profiles.plugins()](profiles.plugins.md#sverify.profiles.plugins)  
+[engines.plugins()](engines.plugins.md#sverify.engines.plugins)  
 The installed engines, by name, sverify's own among them. An entry
 
-[profiles.installed()](profiles.installed.md#sverify.profiles.installed)  
+[engines.installed()](engines.installed.md#sverify.engines.installed)  
 Register `records` as installed engines until the block ends, as an
 
-[profiles.dialect_tables()](profiles.dialect_tables.md#sverify.profiles.dialect_tables)  
+[engines.dialect_tables()](engines.dialect_tables.md#sverify.engines.dialect_tables)  
 The input tables of a query in `dialect`, unbound, by name. Each value
 
-[profiles.PLUGIN_API](profiles.PLUGIN_API.md#sverify.profiles.PLUGIN_API)  
+[engines.PLUGIN_API](engines.PLUGIN_API.md#sverify.engines.PLUGIN_API)  
 
-[profiles.PLUGIN_API_OLDEST](profiles.PLUGIN_API_OLDEST.md#sverify.profiles.PLUGIN_API_OLDEST)  
+[engines.PLUGIN_API_OLDEST](engines.PLUGIN_API_OLDEST.md#sverify.engines.PLUGIN_API_OLDEST)  
 
-[profiles.Finite](profiles.Finite.md#sverify.profiles.Finite)  
+[engines.Finite](engines.Finite.md#sverify.engines.Finite)  
 Which overflows to ±∞ a run checks: all, none, or only an aggregate's.
 
-[profiles.probed_footer_type()](profiles.probed_footer_type.md#sverify.profiles.probed_footer_type)  
+[engines.parts.probed_footer_type()](engines.parts.probed_footer_type.md#sverify.engines.parts.probed_footer_type)  
 The types the Parquet writer facts probe for footer bounds
 
 [engines.parts.PartsStore](engines.parts.PartsStore.md#sverify.engines.parts.PartsStore)  
@@ -709,20 +709,20 @@ A weighted table the engine has not computed yet (a run's result,
 [engines.parts.part_glob()](engines.parts.part_glob.md#sverify.engines.parts.part_glob)  
 The pattern of a part's files in its directory `path`, a glob that
 
-[profiles.WEIGHT](profiles.WEIGHT.md#sverify.profiles.WEIGHT)  
+[engines.parts.WEIGHT](engines.parts.WEIGHT.md#sverify.engines.parts.WEIGHT)  
 
-[profiles.fresh()](profiles.fresh.md#sverify.profiles.fresh)  
+[engines.parts.fresh()](engines.parts.fresh.md#sverify.engines.parts.fresh)  
 `base`, or `base` with a number added: a name for a temporary column that
 
-[profiles.MERGE_A](profiles.MERGE_A.md#sverify.profiles.MERGE_A)  
+[engines.parts.MERGE_A](engines.parts.MERGE_A.md#sverify.engines.parts.MERGE_A)  
 
-[profiles.MERGE_B](profiles.MERGE_B.md#sverify.profiles.MERGE_B)  
+[engines.parts.MERGE_B](engines.parts.MERGE_B.md#sverify.engines.parts.MERGE_B)  
 
-[profiles.MIN_MOD_GUARD](profiles.MIN_MOD_GUARD.md#sverify.profiles.MIN_MOD_GUARD)  
+[engines.plan.MIN_MOD_GUARD](engines.plan.MIN_MOD_GUARD.md#sverify.engines.plan.MIN_MOD_GUARD)  
 
-[profiles.RANGE_GUARD](profiles.RANGE_GUARD.md#sverify.profiles.RANGE_GUARD)  
+[engines.plan.RANGE_GUARD](engines.plan.RANGE_GUARD.md#sverify.engines.plan.RANGE_GUARD)  
 
-[profiles.DECIMAL_MOD_38](profiles.DECIMAL_MOD_38.md#sverify.profiles.DECIMAL_MOD_38)  
+[engines.plan.DECIMAL_MOD_38](engines.plan.DECIMAL_MOD_38.md#sverify.engines.plan.DECIMAL_MOD_38)  
 
 
 ## Errors
@@ -831,8 +831,8 @@ The engine's version is not one its profile's facts were probed at,
 [errors.EngineSettingsWarning](errors.EngineSettingsWarning.md#sverify.errors.EngineSettingsWarning)  
 An engine setting differs from its profile's, where only behaviour
 
-[errors.ProfilePluginWarning](errors.ProfilePluginWarning.md#sverify.errors.ProfilePluginWarning)  
-An entry point of `sverify.profiles` did not load.
+[errors.EnginePluginWarning](errors.EnginePluginWarning.md#sverify.errors.EnginePluginWarning)  
+An entry point of `sverify.engines` did not load.
 
 [errors.SverifyDeprecationWarning](errors.SverifyDeprecationWarning.md#sverify.errors.SverifyDeprecationWarning)  
 A deprecated name, parameter or form is used. It keeps working for at

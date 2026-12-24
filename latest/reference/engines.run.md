@@ -7,9 +7,9 @@ Run a plan in Lean's written form on [engine](io.Stored.md#sverify.io.Stored.eng
 Usage
 
 ``` python
-engines.run(con: Connection, plan: str, engine: Engine | Any = None, keep: Literal[False] = False, finite: Finite = True, tie_free: bool = False, credentials: Mapping[str, Any] | None = None) -> pa.Table
- 
-engines.run(con: Connection, plan: str, engine: Engine | Any = None, keep: bool, finite: Finite = True, tie_free: bool = False, credentials: Mapping[str, Any] | None = None) -> pa.Table | Resident
+engines.run(
+    con, plan, engine=None, *, finite=True, tie_free=False, credentials=None
+)
 ```
 
 
@@ -30,11 +30,8 @@ A plan in Lean's written form (a node's [plan](io.Stored.md#sverify.io.Stored.pl
 `engine: Engine | Any = None`  
 `"duckdb"`, `"polars"`, `"spark"`, a Spark session, or the name or a session of an engine a plugin package registers. Default: the connection's engine.
 
-`keep: bool = ``False`  
-On DuckDB, leave the result in DuckDB, as a `Resident` table. Other engines ignore it. Default: False.
-
 `finite: Finite = ``True`  
-On DuckDB, Polars and Spark, check that no operation on finite doubles gives `±∞` (`Issue.infinite`), the reference's precondition. Default: True; [Report.run](Report.run.md#sverify.Report.run) passes `"aggregates"` for a plan verified with `semantics="duckdb"`, which allows an operation's `±∞` but not an aggregate's (ruling 200 A4(2)); False writes no check.
+On DuckDB, Polars and Spark, check that no operation on finite doubles gives `±∞` (`Issue.infinite`), the portable profile's precondition. Default: True; [Report.run](Report.run.md#sverify.Report.run) passes `"aggregates"` for a plan verified with `semantics="duckdb"`, which allows an operation's `±∞` but not an aggregate's (ruling 200 A4(2)); False writes no check.
 
 `tie_free: bool = ``False`  
 On Spark, the plan's windows have no ties on data that meets its preconditions (a proved report's [deterministic](types.Route.md#sverify.types.Route.deterministic)), so they run with the sort keys alone ([to_sql](sql.to_sql.md#sverify.sql.to_sql)'s [deterministic](types.Route.md#sverify.types.Route.deterministic)). Default: False; [Report.run](Report.run.md#sverify.Report.run) and a stored node's refresh pass the report's fact.
@@ -46,10 +43,8 @@ For an engine whose runner takes secrets (`Runtime.credentials`): a secret's nam
 ## Returns
 
 
-`pa.Table | Resident`  
-The result as an Arrow table, with the plan's output names; with
-
-`keep` on DuckDB, a `Resident` table.
+`pa.Table`  
+The result as an Arrow table, with the plan's output names.
 
 
 ## Raises

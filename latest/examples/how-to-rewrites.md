@@ -124,7 +124,7 @@ The route a run takes ([Routes](how-to-engines-and-sql.md#routes-classes-and-pro
 | Run | Plan by default |
 |----|----|
 | [run](../reference/Report.run.md#sverify.Report.run) on the translated or transfer route | the rewrite, where the run checks the preconditions |
-| [run](../reference/Report.run.md#sverify.Report.run) on the native or recheck route | as written |
+| [run](../reference/Report.run.md#sverify.Report.run) on the native route | as written |
 | `run(unverified=True)` | as written |
 | [to_sql](../reference/sql.to_sql.md#sverify.sql.to_sql) | as written; the rewrite with `optimize=True` |
 | a node's [refresh](../reference/Node.refresh.md#sverify.Node.refresh) and [to_sql](../reference/sql.to_sql.md#sverify.sql.to_sql), and the command line | as written; they have no `optimize` option |
@@ -145,11 +145,11 @@ print(native.routes["duckdb"].taken, native.rewrites)
 
 # Reading why a run took the plan as written
 
-[rewrites](../reference/Report.rewrites.md#sverify.Report.rewrites) holds two reasons. [gate](../reference/types.Rewrites.md#sverify.types.Rewrites.gate) is the checker's, the same for every engine. It names the first check that failed ([`RunPlan.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/SubstraitLean/RunPlan.lean)):
+[rewrites](../reference/Report.rewrites.md#sverify.Report.rewrites) holds two reasons. [gate](../reference/types.Rewrites.md#sverify.types.Rewrites.gate) is the checker's, the same for every engine. It names the first check that failed ([`RunPlan.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/SubstraitLean/RunPlan.lean)):
 
 | [gate](../reference/types.Rewrites.md#sverify.types.Rewrites.gate) | The checker kept the plan as written because |
 |----|----|
-| `"profile"` | the report is verified under an engine's semantics; rewrites run only under the reference |
+| `"profile"` | the report is verified under an engine's semantics; rewrites run only under the portable semantics |
 | `"no_rewrite"` | no rule that is on fired |
 | `"rows"` | the rewrite does not give the rows the observation reads, in their order where it reads one |
 | `"issues"` | the plan or the rewrite has a possible runtime error |
@@ -157,6 +157,7 @@ print(native.routes["duckdb"].taken, native.rewrites)
 | `"near"` | the verdict rests on doubles within a bound |
 | `"closed"` | the rewrite decomposes an aggregate the plan keeps whole |
 | `"reads"`, `"functions"` | the rewrite reads an option or calls a function the plan does not |
+| `"written"` | the rewrite would not read back as itself from the JSON an engine runs |
 
 Where [gate](../reference/types.Rewrites.md#sverify.types.Rewrites.gate) is None, [runs](../reference/types.Rewrites.md#sverify.types.Rewrites.runs) holds each engine's own reason, from its last run, and `"to_sql"` for the SQL:
 
@@ -164,6 +165,7 @@ Where [gate](../reference/types.Rewrites.md#sverify.types.Rewrites.gate) is None
 |----|----|
 | `"route"` | its route does not run the rewrite (the table of defaults) |
 | `"unchecked"` | it did not check the preconditions on its data (`check_requires=False`, or [to_sql](../reference/sql.to_sql.md#sverify.sql.to_sql) without `optimize=True`) |
+| `"near"` | the verdict rests on doubles within a bound and the engine's own table leaves the portable profile where the rewrite reads, or sverify has no profile for the engine |
 | `"optimize"` | you passed `optimize=False` |
 | `"writer"` | the engine's SQL writer cannot write the rewrite |
 

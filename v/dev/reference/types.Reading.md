@@ -32,4 +32,4 @@ The distribution that provides the front-end.
 That distribution's version; None where it is not installed as one.
 
 `assumes: str`  
-The engine version and settings the reading assumes ([SQLFrontEnd.assumes](profiles.SQLFrontEnd.md#sverify.profiles.SQLFrontEnd.assumes)); empty where it states none.
+The engine version and settings the reading assumes ([SQLFrontEnd.assumes](engines.SQLFrontEnd.md#sverify.engines.SQLFrontEnd.assumes)); empty where it states none.

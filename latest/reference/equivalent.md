@@ -21,7 +21,7 @@ equivalent(
 ```
 
 
-Put it in a transformation's `ensures` (or `sv.verify`'s). An engine's result is then correct when it equals, up to this observation, a result the reference allows. Without it, rows and list elements are multisets, with one zero and one NaN (`zeros="canon"`), doubles are within the plan's bound (`floats="plan"`) and every other value is exact (`PLAN_BOUND`). With it, each component you leave out is exact: `floats="exact"` asks for the same bits, which [verify](verify.md#sverify.verify) says which engines give.
+Put it in a transformation's `ensures` (or `sv.verify`'s). An engine's result is then correct when it equals, up to this observation, a result the portable semantics allows. Without it, rows and list elements are multisets, with one zero and one NaN (`zeros="canon"`), doubles are within the plan's bound (`floats="plan"`) and every other value is exact (`PLAN_BOUND`). With it, each component you leave out is exact, except [rows](io.Fact.md#sverify.io.Fact.rows), which stays `"multiset"`: `floats="exact"` asks for the same bits, which [verify](verify.md#sverify.verify) says which engines give.
 
 
 ## Parameters

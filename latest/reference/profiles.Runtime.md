@@ -15,17 +15,22 @@ profiles.Runtime()
 
 The class says what the engine runs, each None where it does not:
 
-- `run(con, plan_json, session, *, keep, finite, tie_free)` runs a plan in Lean's written form over a [Connection](engines.Connection.md#sverify.engines.Connection)'s tables, with `session` the object `session` recognised (None: the engine's own); [sverify.engines.run](engines.run.md#sverify.engines.run) runs plans with it.
-- `run_tables(plan_json, tables, *, guard_free=False, finite=True)` runs one over Arrow tables by name. `guard_free=True` leaves out the per-row checks a `guard_free` contract report discharged, keeping the assumed issues' checks ([Profile.guard_free_theorem](profiles.Profile.md#sverify.profiles.Profile.guard_free_theorem)). [finite](sql.Dialect.md#sverify.sql.Dialect.finite) is a [Finite](profiles.Finite.md#sverify.profiles.Finite): True checks every overflow to ±∞, False none, and "aggregates" only a `SUM`'s or `AVG`'s. For [sverify.partition.run_sharded](engines.run_sharded.md#sverify.engines.run_sharded) and guard-free runs.
+- `run(con, plan_json, session, *, keep, finite, tie_free, **extra)` runs a plan in Lean's written form over a [Connection](engines.Connection.md#sverify.engines.Connection)'s tables, with `session` the object `session` recognised (None: the engine's own); [sverify.engines.run](engines.run.md#sverify.engines.run) runs plans with it. Beside the three keywords it always takes, the core passes these, each only where it applies, so a runner declares the ones its engine meets (#4279):
+  - [rows](io.Fact.md#sverify.io.Fact.rows), `"sequence"` or `"multiset"`: to a runner whose rows are Lean's order ([Dialect.rows](sql.Dialect.md#sverify.sql.Dialect.rows) is `"sequence"`, and every runtime without a dialect), where the caller says whether the result needs the ordinal ([Report.run](Report.run.md#sverify.Report.run), an incremental view);
+  - `unchecked`, the plan's marks (`Rel.marks`): on a checked run, to an engine whose checker names a `"marks_theorem"` (ruling 223);
+  - [issue_free](sql.Dialect.md#sverify.sql.Dialect.issue_free) and [credentials](Node.credentials.md#sverify.Node.credentials): where the class attributes of those names say.
+- `run_tables(plan_json, tables, *, guard_free=False, finite=True, rows=…)` runs one over Arrow tables by name. `guard_free=True` leaves out the per-row checks a `guard_free` contract report discharged, keeping the assumed issues' checks ([Profile.guard_free_theorem](profiles.Profile.md#sverify.profiles.Profile.guard_free_theorem)). [finite](sql.Dialect.md#sverify.sql.Dialect.finite) is a [Finite](profiles.Finite.md#sverify.profiles.Finite): True checks every overflow to ±∞, False none, and "aggregates" only a `SUM`'s or `AVG`'s. [rows](io.Fact.md#sverify.io.Fact.rows) as [run](Report.run.md#sverify.Report.run)'s, passed on a guard-free run where the caller gives it. For [sverify.partition.run_sharded](engines.run_sharded.md#sverify.engines.run_sharded) and guard-free runs.
 - `fallbacks(plan, tables)`: the nodes of a plan (Lean's written form, parsed) the engine runs outside its chosen executor over these tables (Polars's in-memory nodes of a streaming plan). Each table comes as the engine reads it: the connection's [Native](engines.Native.md#sverify.engines.Native) table where `read_route` says `"native"`, else Arrow. A route records them; `streaming="require"` refuses a plan with any.
 - `read_route(con, name, session)`: how [run](Report.run.md#sverify.Report.run) reads table [name](io.Secret.md#sverify.io.Secret.name) of the [Connection](engines.Connection.md#sverify.engines.Connection) on `session` (None: the engine's own), as a `sverify.routes.ReadRoute` and why: `("native", "Parquet files")`, `("arrow", "a filter the scan doesn't apply")`, `("refused", …)`. [run](Report.run.md#sverify.Report.run) reads each table so, and [Report.run](Report.run.md#sverify.Report.run) records it ([Route.read_routes](types.Route.md#sverify.types.Route.read_routes)).
 - `session(obj)`: whether `obj` is a session of the engine passed as `engine=` in place of its name (a Spark session).
-- `version()`: the engine version this process runs, where it can tell.
+- [version()](types.Reading.md#sverify.types.Reading.version): the engine version this process runs, where it can tell.
+- `run_version(session)`: the engine version on the connection a run uses, `session` or with None this package's own, for an engine whose version only a connection tells. A verified run or refresh checks it against the profile before anything runs (D70, \#4276).
 - `read_settings(names, session)`: the values of the named settings in `session` (None: the session the next run uses); empty where it cannot tell yet. None: they are read where the engine runs.
 - `restore(setting)`: how the user puts a setting back.
+- `refuse_plan(plan, tables)`: for an engine without a [Dialect](sql.Dialect.md#sverify.sql.Dialect), raise `ValueError` for a plan (Substrait JSON, parsed) its runner cannot run, without running it, as [Dialect.refuse_plan](sql.Dialect.md#sverify.sql.Dialect.refuse_plan) does for a SQL writer (#4359). [tables](types.Counterexample.md#sverify.types.Counterexample.tables) holds an empty Arrow table of the declared types for each table the plan reads. A plan the runner cannot read is not refused here. Only the route asks it, so it must refuse only what the runner's own translation refuses at the run: a path without a route ([sverify.engines.run](engines.run.md#sverify.engines.run), a sharded run) then loses no refusal. A refusal the runner does not raise has no place here.
 - `refuse_declared_types(backend, table_op)` refuses an Ibis base table of the engine's backend by the types the engine declares for its columns, which Ibis may type as another kind (DuckDB's ENUM is `string` to Ibis), raising `ValueError` with the exit. Called once for each base table of an expression that [to_substrait](Node.to_substrait.md#sverify.Node.to_substrait) compiles.
 
-`local`: a [Connection](engines.Connection.md#sverify.engines.Connection) takes the engine as the one it runs plans on. `modules`: the modules a run needs ([sverify.testing.installed_engines](testing.installed_engines.md#sverify.testing.installed_engines)). [credentials](Node.credentials.md#sverify.Node.credentials): the secrets [run](Report.run.md#sverify.Report.run) takes, by keyword, each with the name the caller's configuration looks it up by ([sverify.io.Secret](io.Secret.md#sverify.io.Secret), \#775). A run passes each as a [Secret](io.Secret.md#sverify.io.Secret) (the caller's own reference where `sverify.engines.run(credentials=)` gives one), so the runner reads the value through the configured resolver when it connects and no value passes through sverify.
+`local`: a [Connection](engines.Connection.md#sverify.engines.Connection) takes the engine as the one it runs plans on, so it needs [run](Report.run.md#sverify.Report.run). `modules`: the modules a run needs ([sverify.testing.installed_engines](testing.installed_engines.md#sverify.testing.installed_engines)). [credentials](Node.credentials.md#sverify.Node.credentials): the secrets [run](Report.run.md#sverify.Report.run) takes, by keyword, each with the name the caller's configuration looks it up by ([sverify.io.Secret](io.Secret.md#sverify.io.Secret), \#775). A run passes each as a [Secret](io.Secret.md#sverify.io.Secret) (the caller's own reference where `sverify.engines.run(credentials=)` gives one), so the runner reads the value through the configured resolver when it connects and no value passes through sverify.
 
 An instance is the engine's state store. `S` is the engine's own handle on a weighted table (`Resident` for a table DuckDB holds, [sverify._parts.PartsState](engines.parts.PartsState.md#sverify.engines.parts.PartsState) for Polars and Spark), opaque to sverify. The invariant: state stays a handle. The operations take and give back handles, so the state stays where the engine keeps it; only answers cross into concrete data (a count, whether a weight is negative, how many buckets were retired, a bounded set of violating keys), and the rows a sink writes at the end.
 
@@ -37,6 +42,7 @@ An instance is the engine's state store. `S` is the engine's own handle on a wei
 | Name | Description |
 |----|----|
 | [issue_free](#issue_free) | [run](Report.run.md#sverify.Report.run) takes the keyword [issue_free](sql.Dialect.md#sverify.sql.Dialect.issue_free): True where the report found no |
+| [run_version](#run_version) | The engine's version on the connection a run uses: the caller's |
 
 ------------------------------------------------------------------------
 
@@ -53,6 +59,21 @@ An instance is the engine's state store. `S` is the engine's own handle on a wei
 runtime error in the plan, assumes none, and its preconditions were checked on the run's tables, so that no check the runner writes can fire. A writer may then take a form it writes only for such a plan: an as-of join with a tolerance as the engine's own join and a condition on the matched pair (ruling 424, amendment G).
 
 
+------------------------------------------------------------------------
+
+
+#### run_version
+
+
+The engine's version on the connection a run uses: the caller's
+
+
+`run_version: Callable[[Any], str | None] | None = None`
+
+
+session it is given, or with None this package's own, which it opens. For an engine whose version only a connection tells ([version](types.Reading.md#sverify.types.Reading.version) is None before): a verified run or refresh reads it before anything runs (`sverify.routes.run_version`) and checks it against the profile (D70).
+
+
 ## Methods
 
 | Name | Description |
@@ -63,6 +84,7 @@ runtime error in the plan, assumes none, and its preconditions were checked on t
 | [duplicate_key_rows()](#duplicate_key_rows) | Up to [limit](errors.MemoryLimitError.md#sverify.errors.MemoryLimitError.limit) rows of [table](Node.table.md#sverify.Node.table) (or, with `among`, of `among`) whose |
 | [duplicate_keys()](#duplicate_keys) | How many copies beyond the first the keys `cols` of [table](Node.table.md#sverify.Node.table) (or |
 | [expanded()](#expanded) | Each row as many times as its weight. |
+| [footer_bounds()](#footer_bounds) | Whether the footers of the files [write_files](engines.parts.Backend.md#sverify.engines.parts.Backend.write_files) writes bound the |
 | [has_negative()](#has_negative) | Does a row of `z` have a negative weight? |
 | [ibis()](#ibis) | The Ibis backend a connection's own Ibis queries and the pipelines' |
 | [kept()](#kept) | A weighted Arrow table as the store's state: the table itself, for |
@@ -85,6 +107,7 @@ runtime error in the plan, assumes none, and its preconditions were checked on t
 | [widen()](#widen) | [rows](io.Fact.md#sverify.io.Fact.rows) (an expanded state of pruned rows, [prune](profiles.Runtime.md#sverify.profiles.Runtime.prune)) with every column |
 | [with_keys()](#with_keys) | The rows of `z` whose [columns](types.Counterexample.md#sverify.types.Counterexample.columns) equal a row of `keys` (the same |
 | [without_keys()](#without_keys) | The rows of `z` whose [columns](types.Counterexample.md#sverify.types.Counterexample.columns) equal no row of `keys`: the rows |
+| [write_files()](#write_files) | The rows of the weighted state [rows](io.Fact.md#sverify.io.Fact.rows), each as many times as its |
 
 ------------------------------------------------------------------------
 
@@ -200,6 +223,25 @@ expanded(z)
 ------------------------------------------------------------------------
 
 
+#### footer_bounds()
+
+
+Whether the footers of the files [write_files](engines.parts.Backend.md#sverify.engines.parts.Backend.write_files) writes bound the
+
+
+Usage
+
+``` python
+footer_bounds(t)
+```
+
+
+values of a column of type `t`, NaN left out and -0.0 below 0.0, as the engine's Parquet writer fact says: only then does a sink record a footer's bounds, which every reader that skips files trusts (ruling 449). -0.0 sits below 0.0 because Iceberg orders doubles so, and arrow-rs's kernels, through which delta-rs and DataFusion prune, do too. Default: False.
+
+
+------------------------------------------------------------------------
+
+
 #### has_negative()
 
 
@@ -229,7 +271,7 @@ ibis()
 ```
 
 
-state tables run on, holding the connection's tables ([sverify.engine.Connection](engines.Connection.md#sverify.engines.Connection)), as an object with the backend's [name](io.Secret.md#sverify.io.Secret.name), the `backend`, made on first need, and `put(name, table)` and `drop(name)` for the tables. A connection's tables belong to no engine, so a connection asks the default engine's runtime (ruling 403, amendment F). Default: None, and an Ibis query over a connection's tables is refused.
+state tables run on, holding the connection's tables ([sverify.engine.Connection](engines.Connection.md#sverify.engines.Connection)), as an object with the backend's [name](io.Secret.md#sverify.io.Secret.name), the `backend`, made on first need, and `put(name, table, calendar)` and `drop(name)` for the tables. `calendar` holds, for each date or timestamp column of a table the engine reads where it is whose files don't show its values in range, the column and what its values are called (`"dates"`, `"timestamps"`). [put](engines.Connection.md#sverify.engines.Connection.put) checks that every value of those columns lies within 0001-01-01 to 9999-12-31 (D32) and raises where one does not; it is empty for an Arrow table, whose rows sverify checked (#4279). A connection's tables belong to no engine, so a connection asks the default engine's runtime (ruling 403, amendment F). Default: None, and an Ibis query over a connection's tables is refused.
 
 
 ------------------------------------------------------------------------
@@ -343,7 +385,7 @@ merge(plan, schema, a, b, *, keep)
 ```
 
 
-(`sverify._state.Merger`: its tables are [MERGE_A](profiles.MERGE_A.md#sverify.profiles.MERGE_A) and [MERGE_B](profiles.MERGE_B.md#sverify.profiles.MERGE_B)), run on the store's engine: the result as the store's state with `keep`, else an Arrow table. Raises [Unsupported](sql.Unsupported.md#sverify.sql.Unsupported) where the engine refuses the plan.
+(`sverify._state.Merger`: its tables are [MERGE_A](profiles.MERGE_A.md#sverify.profiles.MERGE_A) and [MERGE_B](profiles.MERGE_B.md#sverify.profiles.MERGE_B)), run on the store's engine: the result as the store's state with `keep`, else an Arrow table. Either operand may be an Arrow table instead of the store's state: a run's result before it is kept, or the empty table a first consolidation merges with (#4279). Raises [Unsupported](sql.Unsupported.md#sverify.sql.Unsupported) where the engine refuses the plan.
 
 
 ------------------------------------------------------------------------
@@ -416,7 +458,7 @@ read(scan)
 ```
 
 
-as its files) as an Arrow table in its schema: the reference reader, which an engine's own scan of the files must equal (`Scan.to_arrow`). Default: none.
+as its files) as an Arrow table in its schema: the reader of the portable semantics, which an engine's own scan of the files must equal (`Scan.to_arrow`). Default: none.
 
 
 ------------------------------------------------------------------------
@@ -604,3 +646,22 @@ without_keys(z, columns, keys)
 
 
 [with_keys](profiles.Runtime.md#sverify.profiles.Runtime.with_keys) leaves out.
+
+
+------------------------------------------------------------------------
+
+
+#### write_files()
+
+
+The rows of the weighted state [rows](io.Fact.md#sverify.io.Fact.rows), each as many times as its
+
+
+Usage
+
+``` python
+write_files(rows, schema, directory)
+```
+
+
+weight, written by the engine as Parquet files in `directory`, which it creates and which must not exist: a sink's files (#3746, ruling 449). The files take [schema](Node.schema.md#sverify.Node.schema)'s columns and types, NOT NULL where its fields are, and Iceberg's field ids where its fields' metadata has `PARQUET:field_id`. Returns the files written. Default: None, and a sink writes the Arrow tables through delta-rs or pyiceberg.

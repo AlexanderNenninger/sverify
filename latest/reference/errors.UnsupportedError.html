@@ -82,7 +82,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-aec29a0959bc413fe359110d515c4398.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -120,7 +120,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 
 
 <link rel="stylesheet" href="../brand.css">
@@ -219,7 +219,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     </a>
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
-    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+    <a class="dropdown-item" href="../semantics/portable-semantics.html">
  <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
@@ -255,7 +255,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="2" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="2"></div>
     </span>
   </li>  
 </ul>
@@ -668,6 +668,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../reference/types.DialectDifference.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">types.DialectDifference</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/types.Reading.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">types.Reading</span></a>
   </div>
 </li>
       </ul>
@@ -1228,6 +1234,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.widen_tables.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.widen_tables</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/engines.plan.engine_plan.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">engines.plan.engine_plan</span></a>
   </div>
@@ -1520,8 +1532,26 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.Lifted.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.Lifted</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/profiles.plugins.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">profiles.plugins</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.installed.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.installed</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.dialect_tables.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.dialect_tables</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1532,8 +1562,20 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.PLUGIN_API_OLDEST.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.PLUGIN_API_OLDEST</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/profiles.Finite.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">profiles.Finite</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.probed_footer_type.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.probed_footer_type</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1574,8 +1616,20 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/engines.parts.part_glob.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.part_glob</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/profiles.WEIGHT.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">profiles.WEIGHT</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.fresh.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.fresh</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1656,6 +1710,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../reference/errors.ConditionError.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">errors.ConditionError</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.ConditionFailure.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.ConditionFailure</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/errors.ConditionTypeError.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">errors.ConditionTypeError</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1827,7 +1893,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#construct" id="toc-construct" class="nav-link" data-scroll-target="#construct"><span class="doc-object-name doc-attribute doc-label doc-label-constant">construct</span></a></li>
   <li><a href="#hint" id="toc-hint" class="nav-link" data-scroll-target="#hint"><span class="doc-object-name doc-attribute doc-label doc-label-constant">hint</span></a></li>
   <li><a href="#issue" id="toc-issue" class="nav-link" data-scroll-target="#issue"><span class="doc-object-name doc-attribute doc-label doc-label-constant">issue</span></a></li>
+  <li><a href="#reads_clock" id="toc-reads_clock" class="nav-link" data-scroll-target="#reads_clock"><span class="doc-object-name doc-attribute doc-label doc-label-property">reads_clock</span></a></li>
   <li><a href="#sql" id="toc-sql" class="nav-link" data-scroll-target="#sql"><span class="doc-object-name doc-attribute doc-label doc-label-constant">sql</span></a></li>
+  <li><a href="#why" id="toc-why" class="nav-link" data-scroll-target="#why"><span class="doc-object-name doc-attribute doc-label doc-label-constant">why</span></a></li>
   </ul></li>
   </ul>
 </nav>
@@ -1859,16 +1927,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/src/sverify/_unsupported.py#L100-L135" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/src/sverify/_unsupported.py#L141-L189" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.CLASS">
-<div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="sig-class">errors</span><span class="op">.</span><span class="sig-name">UnsupportedError</span>(
-    <span class="op">*</span><span class="va">args</span>,
-    <span class="va">construct</span><span class="op">=</span><span class="cn-none">None</span>,
-    <span class="va">sql</span><span class="op">=</span><span class="cn-none">None</span>,
-    <span class="va">issue</span><span class="op">=</span><span class="cn-none">None</span>,
-    <span class="va">hint</span><span class="op">=</span><span class="cn-none">None</span>,
-)</span></code></pre></div>
+<div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="sig-class">errors</span><span class="op">.</span><span class="sig-name">UnsupportedError</span>(</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>    <span class="op">*</span><span class="va">args</span>, <span class="va">construct</span><span class="op">=</span><span class="cn-none">None</span>, <span class="va">sql</span><span class="op">=</span><span class="cn-none">None</span>, <span class="va">issue</span><span class="op">=</span><span class="cn-none">None</span>, <span class="va">hint</span><span class="op">=</span><span class="cn-none">None</span>, <span class="va">why</span><span class="op">=</span><span class="cn-none">None</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div>
 </div>
 <div class="doc-text">
 <p>read it, Lean’s model does not cover it, or an engine or SQL dialect cannot run it. The message says which construct, and why.</p>
@@ -1914,10 +1978,26 @@ The open issue whose work would lift the refusal, as its number (<code>866</code
 </tr>
 <tr>
 <td>
+<a href="#reads_clock" class="doc-attribute doc-label doc-label-property">reads_clock</a>
+</td>
+<td>
+Whether the refused construct reads the clock, as <code>CURRENT_TIMESTAMP</code>
+</td>
+</tr>
+<tr>
+<td>
 <a href="#sql" class="doc-attribute doc-label doc-label-constant">sql</a>
 </td>
 <td>
 The SQL fragment the SQL lift refused, as the lift writes it (shortened): the
+</td>
+</tr>
+<tr>
+<td>
+<a href="#why" class="doc-attribute doc-label doc-label-constant">why</a>
+</td>
+<td>
+Why it is refused, in words, as the site that refused it says it:
 </td>
 </tr>
 </tbody>
@@ -1945,7 +2025,7 @@ The SQL fragment the SQL lift refused, as the lift writes it (shortened): the
 <p><code><span class="doc-parameter-name">hint</span><span class="doc-parameter-default-sep op">=</span><span class="doc-parameter-default">hint</span></code></p>
 </div>
 <div class="doc-text">
-<p>reads, or the reason a construct stays refused); None where the refusal gives none.</p>
+<p>reads, the general exit, as writing the step in Ibis, or the reason a construct stays refused); None where the refusal gives none.</p>
 </div>
 </section>
 <hr style="border: none; border-top: 2px dotted #b0b4ba; margin: 1.5rem 0 1rem 0;">
@@ -1962,6 +2042,19 @@ The SQL fragment the SQL lift refused, as the lift writes it (shortened): the
 </div>
 </section>
 <hr style="border: none; border-top: 2px dotted #b0b4ba; margin: 1.5rem 0 1rem 0;">
+<section id="reads_clock" class="level3">
+<h4 class="anchored" data-anchor-id="reads_clock"><span class="doc-object-name doc-attribute doc-label doc-label-property">reads_clock</span></h4>
+<div class="doc-subject">
+<p>Whether the refused construct reads the clock, as <code>CURRENT_TIMESTAMP</code></p>
+</div>
+<div class="doc-signature doc-attribute">
+<p><code><span class="doc-parameter-name">reads_clock</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">bool</span></code></p>
+</div>
+<div class="doc-text">
+<p>or <code>NOW()</code> do: its value differs on every run, and a constant for the run’s time, written in its place, is read. <code>random()</code> and <code>uuid()</code> are refused too, but have no such constant.</p>
+</div>
+</section>
+<hr style="border: none; border-top: 2px dotted #b0b4ba; margin: 1.5rem 0 1rem 0;">
 <section id="sql" class="level3">
 <h4 class="anchored" data-anchor-id="sql"><span class="doc-object-name doc-attribute doc-label doc-label-constant">sql</span></h4>
 <div class="doc-subject">
@@ -1972,6 +2065,19 @@ The SQL fragment the SQL lift refused, as the lift writes it (shortened): the
 </div>
 <div class="doc-text">
 <p>innermost node being read, or the node a whole-query check found. None for the Ibis producer, and for a refusal about the query as a whole (its syntax, a clause).</p>
+</div>
+</section>
+<hr style="border: none; border-top: 2px dotted #b0b4ba; margin: 1.5rem 0 1rem 0;">
+<section id="why" class="level3">
+<h4 class="anchored" data-anchor-id="why"><span class="doc-object-name doc-attribute doc-label doc-label-constant">why</span></h4>
+<div class="doc-subject">
+<p>Why it is refused, in words, as the site that refused it says it:</p>
+</div>
+<div class="doc-signature doc-attribute">
+<p><code><span class="doc-parameter-name">why</span><span class="doc-parameter-default-sep op">=</span><span class="doc-parameter-default">why if why is not None else str(args[0]) if args else <span class="st">""</span></span></code></p>
+</div>
+<div class="doc-text">
+<p>the message without its <a href="types.Issue.html#sverify.types.Issue.hint" class="gdls-link gdls-code">hint</a> (#4945). A reader that words a refusal its own way reads this, <a href="types.Issue.html#sverify.types.Issue.hint" class="gdls-link gdls-code">hint</a> and <a href="types.DialectDifference.html#sverify.types.DialectDifference.construct" class="gdls-link gdls-code">construct</a>, never the message.</p>
 </div>
 
 

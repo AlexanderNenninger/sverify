@@ -122,7 +122,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 <script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/dev/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
 
 
@@ -339,7 +339,7 @@ main section.level2 {
 <p><code>sverify-duckdb</code> runs plans on DuckDB, holds sverify’s tables and writes DuckDB SQL.</p>
 <section id="when-you-need-it" class="level1">
 <h1>When you need it</h1>
-<p>DuckDB is the default engine (<code>engine="duckdb"</code>). You need it to:</p>
+<p>DuckDB runs plans where a call names <code>engine="duckdb"</code>, or names none and DuckDB is the only engine installed or the one <code>SVERIFY_ENGINE</code> names (<a href="../examples/how-to-engines-and-sql.html#engines-and-sql">choosing an engine</a>). You need it to:</p>
 <ul>
 <li>run a verified plan or refresh a node on this machine;</li>
 <li>keep a node’s state, since DuckDB is sverify’s table store;</li>
@@ -352,7 +352,7 @@ main section.level2 {
 <div class="sourceCode" id="cb1"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co"># skip: installs software on the reader's machine</span></span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install <span class="st">'sverify[duckdb]'</span>   <span class="co"># runs plans: adds DuckDB 2.0</span></span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install sverify             <span class="co"># writes DuckDB SQL and verifies, without running plans</span></span></code></pre></div>
-<p><code>sverify[duckdb]</code> installs <code>sverify-duckdb[run]</code>, which requires <code>duckdb&gt;=2.0.0,&lt;2.1</code>. The package is released with sverify at the same version, and sverify finds it through its <a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin" class="gdls-link gdls-code">ProfilePlugin</a> in the entry-point group <code>sverify.profiles</code>.</p>
+<p><code>sverify[duckdb]</code> installs <code>sverify-duckdb[run]</code>, which requires <code>duckdb&gt;=2.0.0,&lt;2.1</code>. The package is released with sverify at the same version, and sverify finds it through its <a href="../reference/engines.EnginePlugin.html#sverify.engines.EnginePlugin" class="gdls-link gdls-code">EnginePlugin</a> in the entry-point group <code>sverify.engines</code>.</p>
 <p>The engine is fixed to one minor version, DuckDB 2.0, the one its facts probe (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d70-engine-versions-probed-in-range-out-of-range">D70</a>). A run on an unprobed patch of 2.0 warns (<a href="../reference/errors.EngineVersionWarning.html#sverify.errors.EngineVersionWarning" class="gdls-link gdls-code">EngineVersionWarning</a>), and a run on another minor is refused (<a href="../reference/errors.EngineVersionError.html#sverify.errors.EngineVersionError" class="gdls-link gdls-code">EngineVersionError</a>). Each fact names the patch it was probed at, and the <a href="../ledgers/realizability.html">realizability table</a> names the patch of the profile.</p>
 </section>
 <section id="what-sverify-proves-on-duckdb" class="level1">
@@ -477,7 +477,7 @@ main section.level2 {
 </section>
 <section id="settings" class="level1">
 <h1>Settings</h1>
-<p>A run reads DuckDB’s settings and compares them with what the facts assume. A setting that differs refuses the run where the plan relies on a choice that depends on it, and otherwise warns (<a href="../examples/how-to-production.html#checking-engine-settings-and-versions">Checking engine settings and versions</a>). The settings include <code>default_null_order</code>, <code>default_order</code>, <code>integer_division</code>, <code>error_on_division_by_zero</code>, <code>ieee_floating_point_ops</code>, <code>default_collation</code> and <code>scalar_subquery_error_on_multiple_rows</code>, among others (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/src/sverify_duckdb/__init__.py"><code>SETTINGS</code></a>). Sverify runs each plan on a cursor of its own, so a <code>SET</code> on another cursor leaves it alone and <code>SET GLOBAL</code> reaches it.</p>
+<p>A run reads DuckDB’s settings and compares them with what the facts assume. A setting that differs refuses every run or, where only some plans rely on it, the runs of those plans, and otherwise warns (<a href="../examples/how-to-production.html#checking-engine-settings-and-versions">Checking engine settings and versions</a>). The settings include <code>default_null_order</code>, <code>default_order</code>, <code>integer_division</code>, <code>error_on_division_by_zero</code>, <code>ieee_floating_point_ops</code>, <code>default_collation</code> and <code>scalar_subquery_error_on_multiple_rows</code>, among others (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/src/sverify_duckdb/__init__.py"><code>SETTINGS</code></a>). Sverify runs each plan on a cursor of its own, so a <code>SET</code> on another cursor leaves it alone and <code>SET GLOBAL</code> reaches it.</p>
 </section>
 <section id="limits" class="level1">
 <h1>Limits</h1>

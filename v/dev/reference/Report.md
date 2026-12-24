@@ -28,6 +28,7 @@ Report(
     _run_plan=None,
     _run_gate=None,
     _run_unchecked=None,
+    _unchecked_on=None,
     _exact_lowering=None,
     _run_exact_lowering=None,
     _run_engines=None,
@@ -155,6 +156,9 @@ The gate that kept the plan as written (`RewriteGate`), or None where the plan t
 
 `_run_unchecked: dict | None = None`  
 `_unchecked` for `_run_plan`, as the checker writes it: the marks of its expressions (ruling 226).
+
+`_unchecked_on: dict | None = None`  
+For each of `_unchecked` (`"plan"`) and `_run_unchecked` (`"run"`), the engines that read marks and keep a check the reference leaves out, each with its `"marks"` and the checks it `"kept"`, by kind and operation: where an operation on a double the engine rounds is not shown finite on the engine, its check stays written (`Rel.marks` with `ok`, \#5230).
 
 `_exact_lowering: dict[str, bool] | None = None`  
 Per engine whose generated table has a one-sided entry, whether the plan as written is lowered by exact entries (`Rel.ExactOnB`): Polars runs it guard-free only where it is (`Engine.PolarsSide`, ruling 282). None where the checker wrote none (an older one).

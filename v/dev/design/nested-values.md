@@ -61,7 +61,7 @@ The abstraction does not describe relations between the elements of one list (so
 
 # Collect
 
-`AggFn.collect` gives the list of a group's non-NULL values, or NULL when there are none. It matches Ibis's [collect()](../reference/sql.Dialect.md#sverify.sql.Dialect.collect), which is `ARRAY_AGG(x) FILTER (WHERE x IS NOT NULL)`. In DuckDB, `ARRAY_AGG` of no rows is NULL. Sverify refuses `include_null=True` and `distinct=True`.
+`AggFn.collect` gives the list of a group's non-NULL values, or NULL when there are none. It matches Ibis's [collect()](../reference/sql.Dialect.md#sverify.sql.Dialect.collect), which is `ARRAY_AGG(x) FILTER (WHERE x IS NOT NULL)`. In DuckDB, `ARRAY_AGG` of no rows is NULL. `collect(include_null=True)` is `flatten` of the collected `[x]`, which is never NULL. Sverify refuses `distinct=True`.
 
 A list built from rows is determined only when the aggregate orders the rows. Substrait orders them with `AggregateFunction.sorts`, and Ibis with `collect(order_by=…)`. In the model, `Measure` gains `sort : List SortKey` (columns of the input). The group's rows are sorted stably before they are collected.
 

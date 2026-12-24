@@ -15,7 +15,7 @@ main section.level2 {
 }
 </style>
 
-For using sverify, start with [Getting started](../examples/examples.md) and [Tasks](../examples/tasks.md). [Proofs](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/proofs.md) maps the proofs: each module's job, and the theorems each guarantee rests on.
+For using sverify, start with [Getting started](../examples/examples.md) and [Tasks](../examples/tasks.md). [Proofs](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/proofs.md) maps the proofs: each module's job, and the theorems each guarantee rests on.
 
 ``` python
 import ibis
@@ -85,11 +85,11 @@ rows (3):
   (3, "ada")
 ```
 
-The checker accepts the model's fragment. [`core/Sverify/Core/Rel.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/core/Sverify/Core/Rel.lean) lists its operators. The coverage table under [What is supported](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/coverage.md) probes the fragment from the Ibis side. The catalogue's [`features.toml`](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/catalogue/features.toml) records it per feature. Function calls are matched by name in `extensions`, and the checker rejects anything else.
+The checker accepts the model's fragment. [`core/Sverify/Core/Rel.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/core/Sverify/Core/Rel.lean) lists its operators. The coverage table under [What is supported](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/coverage.md) probes the fragment from the Ibis side. The catalogue's [`features.toml`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/catalogue/features.toml) records it per feature. Function calls are matched by name in `extensions`, and the checker rejects anything else.
 
 The CLI also reports whether the plan is in the incremental fragment (`isIncremental`, which the proofs show equals the formal definition). It also reports whether writing the plan back out as JSON and re-parsing it gives the same plan (`roundtrip: ok`).
 
-The parser ([Parse.lean](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/frontend/Sverify/Frontend/Parse.lean)) and writer ([Write.lean](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/frontend/Sverify/Frontend/Write.lean)) are trusted, unproved code. The proofs are about `Rel`, so a parser bug would make the CLI check the wrong plan. The golden tests in `tests/fixtures` guard against that. The `df_*.json` fixtures are real plans that DataFusion's Substrait producer (`datafusion==51.0.0`) wrote for the Ibis pipelines in `sverify_dev/examples.py`, before sverify stopped planning SQL with DataFusion (#211). They stay as static golden inputs ([`tests/fixtures/README.md`](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/tests/fixtures/README.md)). The other fixtures are hand-written.
+The parser ([Parse.lean](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/frontend/Sverify/Frontend/Parse.lean)) and writer ([Write.lean](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/frontend/Sverify/Frontend/Write.lean)) are trusted, unproved code. The proofs are about `Rel`, so a parser bug would make the CLI check the wrong plan. The golden tests in `tests/fixtures` guard against that. The `df_*.json` fixtures are real plans that DataFusion's Substrait producer (`datafusion==51.0.0`) wrote for the Ibis pipelines in `sverify_dev/examples.py`, before sverify stopped planning SQL with DataFusion (#211). They stay as static golden inputs ([`tests/fixtures/README.md`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/tests/fixtures/README.md)). The other fixtures are hand-written.
 
 
 # How incremental views work
@@ -122,6 +122,8 @@ An incremental view works in three steps:
 2.  `substrait-check --delta` compiles the plan into its delta plan and applies the weight-column encoding. It checks that the plan is incremental and well formed, then prints one Substrait plan.
 3.  For each change batch, [sverify](../reference/io.Stored.md#sverify.io.Stored.sverify) registers the change tables `t$delta`: the rows plus `__weight` = ±1. It runs the delta plan as one query on the connection's engine (DuckDB by default). It then sums the weights per row and merges the result into the view. A k-way join's delta plan is one `UNION ALL` of its 2^k − 1 terms.
 
+sverify reserves `$` in table names for the tables a refresh makes: `t$delta`, the state of a view and the others. A source or view whose name holds a `$` is refused where it is registered (#4647).
+
 `python/tests/test_incremental.py` is a differential test with `hypothesis`. After random batches of inserts and deletes, the maintained view must equal the query recomputed from scratch. The test runs every pipeline in `sverify_dev/examples.py`: filters and projections, inner joins, self-joins, `UNION ALL`, cross products, and a filter-join-compute chain. It also runs one plain-SQL query, so the SQL entry point stays covered.
 
 
@@ -133,11 +135,11 @@ An incremental view works in three steps:
 - the engine that plans run on;
 - Ibis tables bound to the Arrow tables (`con.table(name)`).
 
-The Ibis tables go through an in-memory Ibis DuckDB backend that views the Arrow tables. So Ibis's own `.to_pyarrow()` works, and contracts find a table's data. Tables store their doubles as the reference profile reads them ([doubles under the reference profile](#doubles-under-the-reference-profile)).
+The Ibis tables go through an in-memory Ibis DuckDB backend that views the Arrow tables. So Ibis's own `.to_pyarrow()` works, and contracts find a table's data. Tables store their doubles as the portable profile reads them ([doubles under the portable profile](#doubles-under-the-portable-profile)).
 
 On DuckDB, sverify holds a Delta or Iceberg source as a scan ([sverify._scan.Scan](../reference/engines.Scan.md#sverify.engines.Scan)). A scan records the data files sverify keeps after its own pruning and the schema. It also records the source's filter, and the rows that deletion vectors or position delete files remove, by file and row position. DuckDB reads the scan as a view over `read_parquet`. The Ibis backend views the same files, so the table never passes through Python.
 
-DuckDB casts the scan's columns to the types it gives the Arrow schema, and a column that no file has is NULL. Doubles are read as the reference profile has them. That also keeps DuckDB from trusting Parquet's NaN-free statistics ([`upstream/bugs/DD-4.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/upstream/bugs/DD-4.json)). The other engines get the table as Arrow: `con.rows`, or an engine other than DuckDB, reads the scan into Arrow.
+DuckDB casts the scan's columns to the types it gives the Arrow schema, and a column that no file has is NULL. Doubles are read as the portable profile has them. That also keeps DuckDB from trusting Parquet's NaN-free statistics ([`upstream/bugs/DD-4.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/DD-4.json)). The other engines get the table as Arrow: `con.rows`, or an engine other than DuckDB, reads the scan into Arrow.
 
 A refresh holds the table as the files of the new version, after DuckDB checks that the batch's deletes are in the old files. If those files were vacuumed, the views reading the table are recomputed on the new snapshot. `python/tests/test_io_native.py` compares both paths at every version and through refreshes.
 
@@ -149,11 +151,11 @@ An incremental view's state is a weighted table: its rows, each once, with their
 - On DuckDB, DuckDB holds the state between refreshes, and the view's rows are a DuckDB view of it. The state is a `Resident` table in DuckDB's table store. That table lives in the process's one DuckDB database, which the engine and every connection's Ibis backend share.
 - On Polars and Spark, the state is a list of Parquet parts that the engine writes and reads (`sverify._parts`).
 
-On every engine, one plan adds up states and changes (`sverify._state.Merger`), and `substrait-check` checks that plan. The plan takes the union of two weighted tables and groups it by every column. It sums the weights and leaves out the groups of weight 0. Each engine's lowering groups rows as the reference compares them, so the merge gives the same state on every engine (`python/tests/test_state.py` runs it on each).
+On every engine, one plan adds up states and changes (`sverify._state.Merger`), and `substrait-check` checks that plan. The plan takes the union of two weighted tables and groups it by every column. It sums the weights and leaves out the groups of weight 0. Each engine's lowering groups rows as the portable semantics compares them, so the merge gives the same state on every engine (`python/tests/test_state.py` runs it on each).
 
 Two kinds of view have no merge plan:
 
-- a view with an opaque column (binary or map), which no plan groups by ([D67](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/decisions.md#d67-opaque-columns-a-kind-with-no-operations));
+- a view with an opaque column (binary or map), which no plan groups by ([D67](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/decisions.md#d67-opaque-columns-a-kind-with-no-operations));
 - on DuckDB, a view with a struct column, which DuckDB's lowering refuses ([\#94](https://github.com/AlexanderNenninger/sverify/issues/94)).
 
 For these, the refresh adds the states up in the driver's memory, not on the engine. It compares an opaque column's values only for sameness, so the state holds the view's rows and counts (ruling 438). When the refresh builds such a view's state, it says so with a [SverifyWarning](../reference/errors.SverifyWarning.md#sverify.errors.SverifyWarning) that names the column. On DuckDB, Polars and a local Spark session the refresh goes on. On a Spark cluster or Spark Connect session the view is refused, since its whole state would pass through the driver. Spark refuses a view with a map column on any session: Spark compares no map values, and a delete or a sink's merge looks the state's rows up by every column. To keep such a state on the engine, leave the column out of the maintained view and join it back by key downstream.
@@ -184,12 +186,16 @@ On Spark, inserting 100,000 rows into a built state takes 1.0 s at 2 or 8 millio
 
 ## Sinks
 
-A node on DuckDB has DuckDB write its Delta and Iceberg sinks (`sverify_duckdb.sink`, its runtime's [sink_writer](../reference/profiles.Runtime.md#sverify.profiles.Runtime.sink_writer)). DuckDB writes the Parquet files of the state or of the change, cast to the sink's schema. To find the rows a change deletes, DuckDB joins the sink's scan to the deleted rows by the model's row equality. The scan carries each row's file and position, and the join takes one position per deleted copy.
+A sink's first write, and every write that replaces its rows, commits Parquet files the node's engine writes: DuckDB, Polars and Spark each write the state, cast to the sink's schema with its NOT NULL columns and Iceberg's field ids, in a new directory of the table's (the runtime's [write_files](../reference/engines.parts.Backend.md#sverify.engines.parts.Backend.write_files)). The state never comes back to the Python process. Before the commit, the engine checks the rows against each constraint the sink adds, by the guarantee's plan, and the footers' NULL counts give the NOT NULL columns. A refused write removes its files.
+
+A change, on DuckDB, is written by DuckDB too (`sverify_duckdb.sink`, its runtime's [sink_writer](../reference/profiles.Runtime.md#sverify.profiles.Runtime.sink_writer)): the rows the change inserts, cast to the sink's schema. To find the rows a change deletes, DuckDB joins the sink's scan to the deleted rows by the model's row equality. The scan carries each row's file and position, and the join takes one position per deleted copy. On Polars and Spark a change goes through delta-rs and pyiceberg, since it is the size of the change.
 
 Sverify then commits the files:
 
-- For Delta, it commits add and remove actions in one transaction, with statistics as delta-rs writes them and the transaction `(app_id, epoch)`. The files holding deleted rows are rewritten without them.
+- For Delta, it commits add and remove actions in one transaction, with the transaction `(app_id, epoch)`. The files holding deleted rows are rewritten without them.
 - For Iceberg, it commits a data file with the table's field ids and a position delete file, in one snapshot.
+
+The statistics come from the files' footers: row and NULL counts always, and a column's bounds only where the engine's Parquet writer fact says its footers bound the values (`<engine>-parquet-writer`). Spark's footers give NaN as a double's maximum, so a Spark-written sink has no double bounds. DuckDB's take -0.0 and 0.0 as one value, which readers that skip files order apart, so a DuckDB-written sink has none either.
 
 Readers of the sink's change feed see the rewritten files as deleted and added, which nets to the change. `python/tests/test_io_engine_sinks.py` writes the same nodes through DuckDB, and through delta-rs and pyiceberg. It compares the tables after every refresh, and the statistics both record.
 
@@ -204,13 +210,13 @@ The contract record survives each library's own maintenance. `python/tests/test_
 Spark's own readers are outside these tests. Sverify pins pyspark 4.3. On Maven Central (2026-11-21), the newest delta-spark, 4.4.1, builds against Spark 4.2. The newest iceberg-spark-runtime, 1.12.0, builds against Spark 4.1 ([\#2140](https://github.com/AlexanderNenninger/sverify/issues/2140)).
 
 
-## Doubles under the reference profile
+## Doubles under the portable profile
 
 The core has IEEE's doubles, with both zeros and signed NaNs. Each profile chooses how to read them ([core, profiles and engines](core-and-profiles.md)).
 
-The reference profile compares doubles as users expect from SQL (PostgreSQL, DuckDB, Spark, Snowflake). In it, −0.0 equals 0.0, and every NaN is one NaN, equal to itself and above `inf` (`ONE_ZERO`, `ONE_NAN`, `NAN_IS_NAN`, NaN `GREATEST`). `-0.0 >= 0` is TRUE, and `GROUP BY`, `DISTINCT`, joins, partitions and sorts put the two zeros together, and all NaNs together.
+The portable profile compares doubles as users expect from SQL (PostgreSQL, DuckDB, Spark, Snowflake). In it, −0.0 equals 0.0, and every NaN is one NaN, equal to itself and above `inf` (`ONE_ZERO`, `ONE_NAN`, `NAN_IS_NAN`, NaN `GREATEST`). `-0.0 >= 0` is TRUE, and `GROUP BY`, `DISTINCT`, joins, partitions and sorts put the two zeros together, and all NaNs together.
 
-Elsewhere a zero and a NaN are each one [class](../semantics/reference-semantics.md#equivalence-classes): an engine may return either zero and any NaN, and every proof covers each member. Each engine is made to agree:
+Elsewhere a zero and a NaN are each one [class](../semantics/portable-semantics.md#equivalence-classes): an engine may return either zero and any NaN, and every proof covers each member. Each engine is made to agree:
 
 - DuckDB, Polars, Snowflake and Spark already compare this way. Ibis queries on a connection run on DuckDB, so they agree too.
 - [Report.to_substrait](../reference/Report.to_substrait.md#sverify.Report.to_substrait) writes each double operation `x` for other consumers as `if is_nan(x + 0.0) then NaN else x + 0.0` (ST-4), which gives every NaN the same sign and payload.
@@ -218,7 +224,7 @@ Elsewhere a zero and a NaN are each one [class](../semantics/reference-semantics
 
 ## The Ibis producer
 
-Ibis expressions become Substrait directly, without SQL. `sverify/ibis_substrait` is [ibis-substrait](https://github.com/ibis-project/ibis-substrait), vendored and ported to Ibis 12. Upstream is Apache 2.0 and was last released for Ibis 9. The producer writes the functions and encodings the Lean parser reads. Each operation means what [the Ibis frontend](../semantics/reference-semantics.md#the-ibis-frontend) says, with Ibis's type promotions written as explicit casts. That makes plans typed: `qty > amount` compares as doubles.
+Ibis expressions become Substrait directly, without SQL. `sverify/ibis_substrait` is [ibis-substrait](https://github.com/ibis-project/ibis-substrait), vendored and ported to Ibis 12. Upstream is Apache 2.0 and was last released for Ibis 9. The producer writes the functions and encodings the Lean parser reads. Each operation means what [the Ibis frontend](../semantics/portable-semantics.md#the-ibis-frontend) says, with Ibis's type promotions written as explicit casts. That makes plans typed: `qty > amount` compares as doubles.
 
 The port fixes upstream's mistakes:
 
@@ -277,7 +283,7 @@ def passthrough(orders): ...
 
 [Engine profiles](engine-profiles.md#the-translations-today) gives each engine's translation, what it pins, how it is tested and its known gaps.
 
-Some parts are trusted: the parser and writer, the glue, the translators, each engine's execution and the size hypothesis. Golden tests, round trips and the differential tests cover them. [What is trusted](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/proofs.md#what-is-trusted) lists each.
+Some parts are trusted: the parser and writer, the glue, the translators, each engine's execution and the size hypothesis. Golden tests, round trips and the differential tests cover them. [What is trusted](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/proofs.md#what-is-trusted) lists each.
 
 
 # How the results are checked
@@ -288,7 +294,7 @@ Some parts are trusted: the parser and writer, the glue, the translators, each e
 
 # What is proved
 
-[Proved theorems](proved-theorems.md) lists what `lake build` re-checks for each guarantee: contracts, composition, runtime errors, incremental view maintenance and table formats. [Proofs](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/proofs.md) maps each guarantee to its module.
+[Proved theorems](proved-theorems.md) lists what `lake build` re-checks for each guarantee: contracts, composition, runtime errors, incremental view maintenance and table formats. [Proofs](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/proofs.md) maps each guarantee to its module.
 
 
 # Where an engine evaluates an expression
@@ -300,12 +306,12 @@ A runtime error depends on which rows an engine evaluates an expression on, and 
 - A `CASE` evaluates a branch only on the rows that take it.
 - Each part of a condition that always runs may run on the rows of the join inputs it reads alone, even when another input is empty. DuckDB's filter pushdown and hash joins do this (#1484).
 
-The header of [`Safety.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/analysis/Sverify/Analysis/Safety.lean) states these assumptions. The checker proves that it reports every issue they allow, on every order of the ties ([the runtime-error theorems](proved-theorems.md#runtime-errors)).
+The header of [`Safety.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/analysis/Sverify/Analysis/Safety.lean) states these assumptions. The checker proves that it reports every issue they allow, on every order of the ties ([the runtime-error theorems](proved-theorems.md#runtime-errors)).
 
 
 # Modelling choices
 
-[How the model holds a plan](../semantics/reference-semantics.md#how-the-model-holds-a-plan) describes how the Lean model represents and evaluates a plan. It covers positional schemas, bags as lists, the parser's rewrites, overflow, strings, elementary functions and time.
+[How the model holds a plan](../semantics/portable-semantics.md#how-the-model-holds-a-plan) describes how the Lean model represents and evaluates a plan. It covers positional schemas, bags as lists, the parser's rewrites, overflow, strings, elementary functions and time.
 
 
 # Prior work to build on

@@ -122,7 +122,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 <script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/dev/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
 
 
@@ -433,7 +433,7 @@ main section.level2 {
 │   ├── dialect.py     # the SQL front-end
 │   └── runtime.py     # the runtime
 └── tests/test_toysql.py</code></pre>
-<p>Write <code>pyproject.toml</code>. Sverify finds engines in the entry-point group <code>sverify.profiles</code> and nowhere else, so declare the plugin there:</p>
+<p>Write <code>pyproject.toml</code>. Sverify finds engines in the entry-point group <code>sverify.engines</code> and nowhere else, so declare the plugin there:</p>
 <div class="sourceCode" id="cb2"><pre class="sourceCode toml"><code class="sourceCode toml"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="co"># pyproject.toml</span></span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="kw">[project]</span></span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="dt">name</span> <span class="op">=</span> <span class="st">"sverify-toysql"</span></span>
@@ -443,7 +443,7 @@ main section.level2 {
 <span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a><span class="co"># The minor release `BUILT_FOR` names (`PLUGIN_API`): a plugin pins it.</span></span>
 <span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a><span class="dt">dependencies</span> <span class="op">=</span> <span class="op">[</span><span class="st">"sverify[duckdb]&gt;=0.12.0.dev0,&lt;0.13"</span><span class="op">]</span></span>
 <span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a><span class="kw">[project.entry-points."</span><span class="dt">sverify.profiles"</span><span class="kw">]</span></span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a><span class="kw">[project.entry-points."</span><span class="dt">sverify.engines"</span><span class="kw">]</span></span>
 <span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a><span class="dt">toysql</span> <span class="op">=</span> <span class="st">"sverify_toysql:PLUGIN"</span></span>
 <span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a><span class="kw">[build-system]</span></span>
@@ -452,12 +452,12 @@ main section.level2 {
 <span id="cb2-16"><a href="#cb2-16" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb2-17"><a href="#cb2-17" aria-hidden="true" tabindex="-1"></a><span class="kw">[tool.hatch.build.targets.wheel]</span></span>
 <span id="cb2-18"><a href="#cb2-18" aria-hidden="true" tabindex="-1"></a><span class="dt">packages</span> <span class="op">=</span> <span class="op">[</span><span class="st">"src/sverify_toysql"</span><span class="op">]</span></span></code></pre></div>
-<p>The entry point’s name, <code>toysql</code>, is the engine’s name: sverify skips a record whose entry point has another name, with a <a href="../reference/errors.ProfilePluginWarning.html#sverify.errors.ProfilePluginWarning" class="gdls-link gdls-code">ProfilePluginWarning</a>. Where the engine is first used, sverify checks the functions, guards, dialect and setting options the record names, and refuses one it does not know. Its value names the plugin object, <code>PLUGIN</code>, which you write in <code>__init__.py</code> after the dialect.</p>
+<p>The entry point’s name, <code>toysql</code>, is the engine’s name: sverify skips a record whose entry point has another name, with an <a href="../reference/errors.EnginePluginWarning.html#sverify.errors.EnginePluginWarning" class="gdls-link gdls-code">EnginePluginWarning</a>. Where the engine is first used, sverify checks the functions, guards, dialect and setting options the record names, and refuses one it does not know. Its value names the plugin object, <code>PLUGIN</code>, which you write in <code>__init__.py</code> after the dialect.</p>
 </section>
 <section id="reading-the-dialect" class="level1">
 <h1>Reading the dialect</h1>
 <p>A front-end turns the dialect’s text into a plan. Sverify parses the text with SQLGlot first, to find the tables a query reads, so the dialect needs a SQLGlot class. SQLGlot has none for Toy SQL, so subclass the closest one, DuckDB’s. SQLGlot registers the class <code>Toysql</code> as the dialect <code>toysql</code>.</p>
-<p>The lift, <code>lift_toysql(query, schemas, semantics)</code>, takes the query, the Ibis schemas of the tables it reads and the name of the semantics to read it under. It returns a <a href="../reference/profiles.Lifted.html#sverify.profiles.Lifted" class="gdls-link gdls-code">Lifted</a>: the plan, with its output schema. Toy SQL reads a short list of constructs. Each of them means in Toy SQL what it means in DuckDB’s SQL, so the lift hands the text to DuckDB’s front-end. The lift refuses every other construct, <code>/</code> among them, since Toy SQL’s <code>/</code> differs from DuckDB’s.</p>
+<p>The lift, <code>lift_toysql(query, schemas, semantics)</code>, takes the query, the Ibis schemas of the tables it reads and the name of the semantics to read it under. It returns a <a href="../reference/engines.Lifted.html#sverify.engines.Lifted" class="gdls-link gdls-code">Lifted</a>: the plan, with its output schema. Toy SQL reads a short list of constructs. Each of them means in Toy SQL what it means in DuckDB’s SQL, so the lift hands the text to DuckDB’s front-end. The lift refuses every other construct, <code>/</code> among them, since Toy SQL’s <code>/</code> differs from DuckDB’s.</p>
 <p>Write <code>src/sverify_toysql/dialect.py</code>:</p>
 <div class="sourceCode" id="cb3"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="co"># src/sverify_toysql/dialect.py</span></span>
 <span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="co">"""Toy SQL's dialect: its SQLGlot class and the lift of its text to a plan."""</span></span>
@@ -468,9 +468,9 @@ main section.level2 {
 <span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> sqlglot</span>
 <span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> sqlglot.expressions <span class="im">as</span> exp</span>
 <span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sqlglot.dialects.duckdb <span class="im">import</span> DuckDB</span>
-<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify <span class="im">import</span> profiles</span>
-<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.errors <span class="im">import</span> UnsupportedError</span>
-<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.profiles <span class="im">import</span> Lifted</span>
+<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify <span class="im">import</span> engines</span>
+<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.engines <span class="im">import</span> Lifted</span>
+<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.errors <span class="im">import</span> UnsupportedError</span>
 <span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb3-14"><a href="#cb3-14" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb3-15"><a href="#cb3-15" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> Toysql(DuckDB):</span>
@@ -505,7 +505,7 @@ main section.level2 {
 <span id="cb3-44"><a href="#cb3-44" aria-hidden="true" tabindex="-1"></a>    reading <span class="op">=</span> {<span class="st">"toysql"</span>: <span class="st">"duckdb"</span>, <span class="st">"portable"</span>: <span class="st">"portable"</span>}.get(semantics)</span>
 <span id="cb3-45"><a href="#cb3-45" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> reading <span class="kw">is</span> <span class="va">None</span>:</span>
 <span id="cb3-46"><a href="#cb3-46" aria-hidden="true" tabindex="-1"></a>        <span class="cf">raise</span> <span class="pp">ValueError</span>(<span class="ss">f"Toy SQL reads semantics 'toysql' or 'portable', not </span><span class="sc">{</span>semantics<span class="sc">!r}</span><span class="ss">"</span>)</span>
-<span id="cb3-47"><a href="#cb3-47" aria-hidden="true" tabindex="-1"></a>    duckdb_sql <span class="op">=</span> profiles.plugins()[<span class="st">"duckdb"</span>].sql</span>
+<span id="cb3-47"><a href="#cb3-47" aria-hidden="true" tabindex="-1"></a>    duckdb_sql <span class="op">=</span> engines.plugins()[<span class="st">"duckdb"</span>].sql</span>
 <span id="cb3-48"><a href="#cb3-48" aria-hidden="true" tabindex="-1"></a>    <span class="cf">assert</span> duckdb_sql <span class="kw">is</span> <span class="kw">not</span> <span class="va">None</span></span>
 <span id="cb3-49"><a href="#cb3-49" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> duckdb_sql.lift(tree.sql(<span class="st">"duckdb"</span>), schemas, reading)</span></code></pre></div>
 <p>Call the lift on its own first:</p>
@@ -526,35 +526,35 @@ main section.level2 {
 </section>
 <section id="registering-the-plugin" class="level1">
 <h1>Registering the plugin</h1>
-<p>The plugin is a <a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin" class="gdls-link gdls-code">ProfilePlugin</a>, in <code>src/sverify_toysql/__init__.py</code>. Its interface has a revision number, <a href="../reference/profiles.PLUGIN_API.html#sverify.profiles.PLUGIN_API" class="gdls-link gdls-code">PLUGIN_API</a>. Read it in the sverify you build against:</p>
-<div class="sourceCode" id="cb5"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.profiles <span class="im">import</span> PLUGIN_API</span>
+<p>The plugin is an <a href="../reference/engines.EnginePlugin.html#sverify.engines.EnginePlugin" class="gdls-link gdls-code">EnginePlugin</a>, in <code>src/sverify_toysql/__init__.py</code>. Its interface has a revision number, <a href="../reference/engines.PLUGIN_API.html#sverify.engines.PLUGIN_API" class="gdls-link gdls-code">PLUGIN_API</a>. Read it in the sverify you build against:</p>
+<div class="sourceCode" id="cb5"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.engines <span class="im">import</span> PLUGIN_API</span>
 <span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(PLUGIN_API)</span>
-<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a><span class="co"># 19</span></span></code></pre></div>
-<p>Write <code>src/sverify_toysql/__init__.py</code>. The record states that revision as a number of its own, <a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin.built_for" class="gdls-link gdls-code">built_for</a>:</p>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a><span class="co"># 20</span></span></code></pre></div>
+<p>Write <code>src/sverify_toysql/__init__.py</code>. The record states that revision as a number of its own, <a href="../reference/engines.EnginePlugin.html#sverify.engines.EnginePlugin.built_for" class="gdls-link gdls-code">built_for</a>:</p>
 <div class="sourceCode" id="cb6"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="co"># src/sverify_toysql/__init__.py</span></span>
-<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.profiles <span class="im">import</span> ProfilePlugin, SQLFrontEnd</span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.engines <span class="im">import</span> EnginePlugin, SQLFrontEnd</span>
 <span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify_toysql.dialect <span class="im">import</span> lift_toysql</span>
 <span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb6-6"><a href="#cb6-6" aria-hidden="true" tabindex="-1"></a><span class="co">#: `sverify.profiles.PLUGIN_API` in the release this package is built against.</span></span>
-<span id="cb6-7"><a href="#cb6-7" aria-hidden="true" tabindex="-1"></a>BUILT_FOR <span class="op">=</span> <span class="dv">19</span></span>
+<span id="cb6-6"><a href="#cb6-6" aria-hidden="true" tabindex="-1"></a><span class="co">#: `sverify.engines.PLUGIN_API` in the release this package is built against.</span></span>
+<span id="cb6-7"><a href="#cb6-7" aria-hidden="true" tabindex="-1"></a>BUILT_FOR <span class="op">=</span> <span class="dv">20</span></span>
 <span id="cb6-8"><a href="#cb6-8" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb6-9"><a href="#cb6-9" aria-hidden="true" tabindex="-1"></a>PLUGIN <span class="op">=</span> ProfilePlugin(</span>
-<span id="cb6-10"><a href="#cb6-10" aria-hidden="true" tabindex="-1"></a>    <span class="st">"toysql"</span>,</span>
+<span id="cb6-9"><a href="#cb6-9" aria-hidden="true" tabindex="-1"></a>PLUGIN <span class="op">=</span> EnginePlugin(</span>
+<span id="cb6-10"><a href="#cb6-10" aria-hidden="true" tabindex="-1"></a>    engine<span class="op">=</span><span class="st">"toysql"</span>,</span>
 <span id="cb6-11"><a href="#cb6-11" aria-hidden="true" tabindex="-1"></a>    title<span class="op">=</span><span class="st">"Toy SQL"</span>,</span>
 <span id="cb6-12"><a href="#cb6-12" aria-hidden="true" tabindex="-1"></a>    sql<span class="op">=</span>SQLFrontEnd(<span class="st">"toysql"</span>, lift_toysql, assumes<span class="op">=</span><span class="st">"Toy SQL 0.1.0"</span>),</span>
 <span id="cb6-13"><a href="#cb6-13" aria-hidden="true" tabindex="-1"></a>    built_for<span class="op">=</span>BUILT_FOR,</span>
 <span id="cb6-14"><a href="#cb6-14" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div>
-<p>Sverify loads the plugin where <a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin.built_for" class="gdls-link gdls-code">built_for</a> lies between <a href="../reference/profiles.PLUGIN_API_OLDEST.html#sverify.profiles.PLUGIN_API_OLDEST" class="gdls-link gdls-code">PLUGIN_API_OLDEST</a> and <a href="../reference/profiles.PLUGIN_API.html#sverify.profiles.PLUGIN_API" class="gdls-link gdls-code">PLUGIN_API</a>. Outside that range, or without <a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin.built_for" class="gdls-link gdls-code">built_for</a>, it skips the plugin with a <a href="../reference/errors.ProfilePluginWarning.html#sverify.errors.ProfilePluginWarning" class="gdls-link gdls-code">ProfilePluginWarning</a> that names the plugin, its revision and the range sverify takes.</p>
-<p><a href="../reference/profiles.SQLFrontEnd.html#sverify.profiles.SQLFrontEnd" class="gdls-link gdls-code">SQLFrontEnd</a>’s first argument is the dialect’s SQLGlot name, which users pass as <code>dialect=</code>. <a href="../reference/types.Reading.html#sverify.types.Reading.assumes" class="gdls-link gdls-code">assumes</a> names the engine version the reading depends on. The interface changes with a minor release’s notice (<a href="../semantics/stability.html#the-python-api">stability</a>).</p>
+<p>Sverify loads the plugin where <a href="../reference/engines.EnginePlugin.html#sverify.engines.EnginePlugin.built_for" class="gdls-link gdls-code">built_for</a> lies between <a href="../reference/engines.PLUGIN_API_OLDEST.html#sverify.engines.PLUGIN_API_OLDEST" class="gdls-link gdls-code">PLUGIN_API_OLDEST</a> and <a href="../reference/engines.PLUGIN_API.html#sverify.engines.PLUGIN_API" class="gdls-link gdls-code">PLUGIN_API</a>. Outside that range, or without <a href="../reference/engines.EnginePlugin.html#sverify.engines.EnginePlugin.built_for" class="gdls-link gdls-code">built_for</a>, it skips the plugin with an <a href="../reference/errors.EnginePluginWarning.html#sverify.errors.EnginePluginWarning" class="gdls-link gdls-code">EnginePluginWarning</a> that names the plugin, its revision and the range sverify takes.</p>
+<p><a href="../reference/engines.SQLFrontEnd.html#sverify.engines.SQLFrontEnd" class="gdls-link gdls-code">SQLFrontEnd</a>’s first argument is the dialect’s SQLGlot name, which users pass as <code>dialect=</code>. <a href="../reference/types.Reading.html#sverify.types.Reading.assumes" class="gdls-link gdls-code">assumes</a> names the engine version the reading depends on. The interface changes with a minor release’s notice (<a href="../semantics/stability.html#the-python-api">stability</a>).</p>
 <p>Install the package, in the environment you run sverify in:</p>
 <div class="sourceCode" id="cb7"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="co"># skip: installs the package</span></span>
 <span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install <span class="at">-e</span> .</span></code></pre></div>
-<p>Sverify reads the entry points once per process. To try a record in a running process, such as a notebook, register it for a block instead: inside <code>with profiles.installed(PLUGIN):</code> the record counts as installed, engine lists included. In a new Python process, check that sverify finds the plugin:</p>
-<div class="sourceCode" id="cb8"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify <span class="im">import</span> profiles</span>
+<p>Sverify reads the entry points once per process. To try a record in a running process, such as a notebook, register it for a block instead: inside <code>with engines.installed(PLUGIN):</code> the record counts as installed, engine lists included. In a new Python process, check that sverify finds the plugin:</p>
+<div class="sourceCode" id="cb8"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify <span class="im">import</span> engines</span>
 <span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(profiles.plugins()[<span class="st">"toysql"</span>].title)</span>
+<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(engines.plugins()[<span class="st">"toysql"</span>].title)</span>
 <span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a><span class="co"># Toy SQL</span></span></code></pre></div>
 <p>Now <code>sverify.sql</code> reads Toy SQL, and <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> checks the plan. <code>amount + 1</code> overflows at the top of <code>int64</code>, so the query needs a precondition on <code>amount</code>:</p>
 <div class="sourceCode" id="cb9"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> sverify <span class="im">as</span> sv</span>
@@ -620,12 +620,12 @@ main section.level2 {
 <span id="cb11-33"><a href="#cb11-33" aria-hidden="true" tabindex="-1"></a>    <span class="co">#: The secret `run_toysql` takes, by the name the configuration looks it</span></span>
 <span id="cb11-34"><a href="#cb11-34" aria-hidden="true" tabindex="-1"></a>    <span class="co">#: up by: `toysql-token`, by default the variable `TOYSQL_TOKEN`.</span></span>
 <span id="cb11-35"><a href="#cb11-35" aria-hidden="true" tabindex="-1"></a>    credentials <span class="op">=</span> MappingProxyType({<span class="st">"token"</span>: <span class="st">"toysql-token"</span>})</span></code></pre></div>
-<p>An engine of your own subclasses <a href="../reference/profiles.Runtime.html#sverify.profiles.Runtime" class="gdls-link gdls-code">sverify.profiles.Runtime</a> and implements its state operations; <a href="../reference/"><code>Runtime</code></a> lists each attribute and method with its default. Where only a connection tells the engine’s version, as with a warehouse, set <a href="../reference/profiles.Runtime.html#sverify.profiles.Runtime.run_version" class="gdls-link gdls-code">run_version</a> to read it there: sverify refuses a verified run on an engine whose version it cannot read, since it checks the version against the profile’s before the run. In <code>__init__.py</code>, import the runtime and replace <code>PLUGIN</code> with one that names it:</p>
+<p>An engine of your own subclasses <a href="../reference/engines.Runtime.html#sverify.engines.Runtime" class="gdls-link gdls-code">sverify.engines.Runtime</a> and implements its state operations; <a href="../reference/"><code>Runtime</code></a> lists each attribute and method with its default. Where only a connection tells the engine’s version, as with a warehouse, set <a href="../reference/engines.Runtime.html#sverify.engines.Runtime.run_version" class="gdls-link gdls-code">run_version</a> to read it there: sverify refuses a verified run on an engine whose version it cannot read, since it checks the version against the profile’s before the run. In <code>__init__.py</code>, import the runtime and replace <code>PLUGIN</code> with one that names it:</p>
 <div class="sourceCode" id="cb12"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="co"># src/sverify_toysql/__init__.py</span></span>
 <span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify_toysql.runtime <span class="im">import</span> VERSION, ToysqlRuntime</span>
 <span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb12-4"><a href="#cb12-4" aria-hidden="true" tabindex="-1"></a>PLUGIN <span class="op">=</span> ProfilePlugin(</span>
-<span id="cb12-5"><a href="#cb12-5" aria-hidden="true" tabindex="-1"></a>    <span class="st">"toysql"</span>,</span>
+<span id="cb12-4"><a href="#cb12-4" aria-hidden="true" tabindex="-1"></a>PLUGIN <span class="op">=</span> EnginePlugin(</span>
+<span id="cb12-5"><a href="#cb12-5" aria-hidden="true" tabindex="-1"></a>    engine<span class="op">=</span><span class="st">"toysql"</span>,</span>
 <span id="cb12-6"><a href="#cb12-6" aria-hidden="true" tabindex="-1"></a>    title<span class="op">=</span><span class="st">"Toy SQL"</span>,</span>
 <span id="cb12-7"><a href="#cb12-7" aria-hidden="true" tabindex="-1"></a>    sql<span class="op">=</span>SQLFrontEnd(<span class="st">"toysql"</span>, lift_toysql, assumes<span class="op">=</span><span class="st">"Toy SQL 0.1.0"</span>),</span>
 <span id="cb12-8"><a href="#cb12-8" aria-hidden="true" tabindex="-1"></a>    runtime<span class="op">=</span>ToysqlRuntime,</span>
@@ -679,8 +679,8 @@ main section.level2 {
 <span id="cb16-8"><a href="#cb16-8" aria-hidden="true" tabindex="-1"></a><span class="co">#: the Outside engine workflow copies it here.</span></span>
 <span id="cb16-9"><a href="#cb16-9" aria-hidden="true" tabindex="-1"></a>CHECKER <span class="op">=</span> Path(<span class="va">__file__</span>).with_name(<span class="st">"toysql-check"</span>)</span>
 <span id="cb16-10"><a href="#cb16-10" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb16-11"><a href="#cb16-11" aria-hidden="true" tabindex="-1"></a>PLUGIN <span class="op">=</span> ProfilePlugin(</span>
-<span id="cb16-12"><a href="#cb16-12" aria-hidden="true" tabindex="-1"></a>    <span class="st">"toysql"</span>,</span>
+<span id="cb16-11"><a href="#cb16-11" aria-hidden="true" tabindex="-1"></a>PLUGIN <span class="op">=</span> EnginePlugin(</span>
+<span id="cb16-12"><a href="#cb16-12" aria-hidden="true" tabindex="-1"></a>    engine<span class="op">=</span><span class="st">"toysql"</span>,</span>
 <span id="cb16-13"><a href="#cb16-13" aria-hidden="true" tabindex="-1"></a>    title<span class="op">=</span><span class="st">"Toy SQL"</span>,</span>
 <span id="cb16-14"><a href="#cb16-14" aria-hidden="true" tabindex="-1"></a>    sql<span class="op">=</span>SQLFrontEnd(<span class="st">"toysql"</span>, lift_toysql, assumes<span class="op">=</span><span class="st">"Toy SQL 0.1.0"</span>),</span>
 <span id="cb16-15"><a href="#cb16-15" aria-hidden="true" tabindex="-1"></a>    runtime<span class="op">=</span>ToysqlRuntime,</span>
@@ -693,9 +693,9 @@ main section.level2 {
 <span id="cb16-22"><a href="#cb16-22" aria-hidden="true" tabindex="-1"></a>    ),</span>
 <span id="cb16-23"><a href="#cb16-23" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div>
 <p>Restart Python, and the plugin has a profile:</p>
-<div class="sourceCode" id="cb17"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify <span class="im">import</span> profiles</span>
+<div class="sourceCode" id="cb17"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify <span class="im">import</span> engines</span>
 <span id="cb17-2"><a href="#cb17-2" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb17-3"><a href="#cb17-3" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(profiles.plugins()[<span class="st">"toysql"</span>].profile.translation)</span>
+<span id="cb17-3"><a href="#cb17-3" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(engines.plugins()[<span class="st">"toysql"</span>].profile.translation)</span>
 <span id="cb17-4"><a href="#cb17-4" aria-hidden="true" tabindex="-1"></a><span class="co"># DuckDB's lowering and SQL writer: Toy SQL runs on DuckDB</span></span></code></pre></div>
 <p>With the checker in place, verify under the engine’s own semantics. CI runs this step in the Outside engine workflow, which builds the checker (<code>test_toysql_is_proved_under_its_own_profile</code>):</p>
 <div class="sourceCode" id="cb18"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a><span class="co"># skip: needs the checker the Lean package builds</span></span>
@@ -716,7 +716,7 @@ main section.level2 {
 <span id="cb19-6"><a href="#cb19-6" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> pyarrow <span class="im">as</span> pa</span>
 <span id="cb19-7"><a href="#cb19-7" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> pytest</span>
 <span id="cb19-8"><a href="#cb19-8" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> sverify <span class="im">as</span> sv</span>
-<span id="cb19-9"><a href="#cb19-9" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify <span class="im">import</span> profiles</span>
+<span id="cb19-9"><a href="#cb19-9" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify <span class="im">import</span> engines</span>
 <span id="cb19-10"><a href="#cb19-10" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.errors <span class="im">import</span> SecretError, UnsupportedError</span>
 <span id="cb19-11"><a href="#cb19-11" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify_toysql <span class="im">import</span> CHECKER</span>
 <span id="cb19-12"><a href="#cb19-12" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify_toysql.dialect <span class="im">import</span> lift_toysql</span>
@@ -754,10 +754,10 @@ tests/test_toysql.py .....s.sss                                          [100%]
 <section id="fixing-common-errors" class="level1">
 <h1>Fixing common errors</h1>
 <ul>
-<li><code>sverify.sql: dialect must be 'duckdb', ..., not 'toysql'</code>: no installed plugin reads the dialect. Install the package, and check that its entry point is in the group <code>sverify.profiles</code> and that <a href="../reference/profiles.SQLFrontEnd.html#sverify.profiles.SQLFrontEnd" class="gdls-link gdls-code">SQLFrontEnd</a>’s first argument is the name you pass.</li>
-<li>A <a href="../reference/errors.ProfilePluginWarning.html#sverify.errors.ProfilePluginWarning" class="gdls-link gdls-code">ProfilePluginWarning</a> that the plugin is built for another plugin interface: its <a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin.built_for" class="gdls-link gdls-code">built_for</a> lies outside the range this sverify takes. Install a sverify release that takes it, or build the package against this one.</li>
-<li>A <a href="../reference/errors.ProfilePluginWarning.html#sverify.errors.ProfilePluginWarning" class="gdls-link gdls-code">ProfilePluginWarning</a> that the entry point did not load: the plugin raised on import. The warning names the error.</li>
-<li>A <a href="../reference/errors.ProfilePluginWarning.html#sverify.errors.ProfilePluginWarning" class="gdls-link gdls-code">ProfilePluginWarning</a> that two packages both register the engine: uninstall one of them. Until then, sverify refuses the engine’s name.</li>
+<li><code>sverify.sql: dialect must be 'duckdb', ..., not 'toysql'</code>: no installed plugin reads the dialect. Install the package, and check that its entry point is in the group <code>sverify.engines</code> and that <a href="../reference/engines.SQLFrontEnd.html#sverify.engines.SQLFrontEnd" class="gdls-link gdls-code">SQLFrontEnd</a>’s first argument is the name you pass.</li>
+<li>An <a href="../reference/errors.EnginePluginWarning.html#sverify.errors.EnginePluginWarning" class="gdls-link gdls-code">EnginePluginWarning</a> that the plugin is built for another plugin interface: its <a href="../reference/engines.EnginePlugin.html#sverify.engines.EnginePlugin.built_for" class="gdls-link gdls-code">built_for</a> lies outside the range this sverify takes. Install a sverify release that takes it, or build the package against this one.</li>
+<li>An <a href="../reference/errors.EnginePluginWarning.html#sverify.errors.EnginePluginWarning" class="gdls-link gdls-code">EnginePluginWarning</a> that the entry point did not load: the plugin raised on import. The warning names the error.</li>
+<li>An <a href="../reference/errors.EnginePluginWarning.html#sverify.errors.EnginePluginWarning" class="gdls-link gdls-code">EnginePluginWarning</a> that two packages both register the engine: uninstall one of them. Until then, sverify refuses the engine’s name.</li>
 <li><code>sverify.sql: semantics must be 'portable', not 'toysql'; toysql's package brings no checker profile for it</code>: verify under <code>semantics="portable"</code>, or add a profile (<a href="#adding-a-profile">Adding a profile</a>).</li>
 <li><code>Unknown dialect 'toysql'</code> from SQLGlot: the SQLGlot class is not imported. Import it in the module the entry point names.</li>
 </ul>
@@ -767,7 +767,7 @@ tests/test_toysql.py .....s.sss                                          [100%]
 <p>You have an engine package that reads its own SQL, verifies it under the portable semantics and its own profile, and runs it behind a token. From here:</p>
 <ul>
 <li><a href="../design/engine-profiles.html#a-profiles-lean-side">a profile’s Lean side</a> explains the Lean package a profile of your engine’s own needs;</li>
-<li>the <a href="../reference/">API reference</a>’s Plugin API section states every field of <a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin" class="gdls-link gdls-code">ProfilePlugin</a>, <a href="../reference/profiles.Profile.html#sverify.profiles.Profile" class="gdls-link gdls-code">Profile</a>, <a href="../reference/profiles.Runtime.html#sverify.profiles.Runtime" class="gdls-link gdls-code">Runtime</a>, <a href="../reference/profiles.Setting.html#sverify.profiles.Setting" class="gdls-link gdls-code">Setting</a> and <a href="../reference/profiles.SQLFrontEnd.html#sverify.profiles.SQLFrontEnd" class="gdls-link gdls-code">SQLFrontEnd</a>;</li>
+<li>the <a href="../reference/">API reference</a>’s Plugin API section states every field of <a href="../reference/engines.EnginePlugin.html#sverify.engines.EnginePlugin" class="gdls-link gdls-code">EnginePlugin</a>, <a href="../reference/engines.Profile.html#sverify.engines.Profile" class="gdls-link gdls-code">Profile</a>, <a href="../reference/engines.Runtime.html#sverify.engines.Runtime" class="gdls-link gdls-code">Runtime</a>, <a href="../reference/engines.Setting.html#sverify.engines.Setting" class="gdls-link gdls-code">Setting</a> and <a href="../reference/engines.SQLFrontEnd.html#sverify.engines.SQLFrontEnd" class="gdls-link gdls-code">SQLFrontEnd</a>;</li>
 <li>a <a href="../reference/types.Reading.html#sverify.types.Reading.dialect" class="gdls-link gdls-code">dialect</a> field writes verified plans as your dialect’s SQL, with a subclass of <a href="../reference/engines.Dialect.html#sverify.engines.Dialect" class="gdls-link gdls-code">sverify.engines.Dialect</a> such as <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/src/sverify_duckdb/dialect.py">DuckDB’s writer</a>;</li>
 <li><code>sverify check query.sql --dialect toysql</code> checks a <code>.sql</code> file in your dialect (<a href="../examples/how-to-command-line.html">the command line</a>).</li>
 </ul>

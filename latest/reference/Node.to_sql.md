@@ -1,7 +1,7 @@
 ## Node.to_sql()
 
 
-The node's stage as SQL, in [dialect](profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin.dialect): what [refresh](Node.refresh.md#sverify.Node.refresh) runs for a
+The node's stage as SQL, in [dialect](types.Reading.md#sverify.types.Reading.dialect): what [refresh](Node.refresh.md#sverify.Node.refresh) runs for a
 
 
 Usage
@@ -34,7 +34,7 @@ One SQL query.
 
 
 `ValueError`  
-[dialect](profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin.dialect) is unknown.
+[dialect](types.Reading.md#sverify.types.Reading.dialect) is unknown.
 
 `sverify.errors.UnverifiedRunError`  
 The node's contract is not proved.

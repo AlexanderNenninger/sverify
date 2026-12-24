@@ -41,7 +41,7 @@ A bound on the rows per key: at most `at_most` rows agree on `cols`,
 The validity ranges `[lo, hi)` of a table do not overlap per combination
 
 [arrives_within()](arrives_within.md#sverify.arrives_within)  
-A bound on lateness: every row a batch inserts or deletes has `col` at
+A bound on lateness: every row a batch inserts has `col` at most this
 
 [approx()](approx.md#sverify.approx)  
 A postcondition that holds up to rounding: every comparison of a column
@@ -53,7 +53,7 @@ A check that lets some rows fail (Great Expectations' `mostly`, Soda's
 The kinds of dataset-level check sverify refuses, by reason code. Every
 
 [label()](label.md#sverify.label)  
-The text `cond` is reported under, also its key in
+The text `cond` is named by, also its key in `ConditionError.errors`.
 
 [within()](within.md#sverify.within)  
 A tolerance for `equivalent(floats=...)`: two doubles are equal when
@@ -144,7 +144,7 @@ The `requires=` mapping that states every precondition the proof
 The `issues` an engine fails on at run time (`Issue.error` is true).
 
 [Report.unproved](Report.unproved.md#sverify.Report.unproved)  
-The postconditions in `ensures` that were not proved.
+The postconditions in `ensures` that do not hold for the verdict:
 
 [Report.notes](Report.notes.md#sverify.Report.notes)  
 What the report notes about the result as a whole, as `str(report)`
@@ -199,6 +199,9 @@ What the checker rewrote in the plan, and whether a run took the rewrite:
 
 [types.DialectDifference](types.DialectDifference.md#sverify.types.DialectDifference)  
 A construct of the SQL text whose reference reading differs from DuckDB's.
+
+[types.Reading](types.Reading.md#sverify.types.Reading)  
+The SQL front-end that read a dialect's text (`Report.sql_front_ends`).
 
 
 ## Transforms, nodes and refresh
@@ -465,7 +468,7 @@ The plan's result on all the data, computed shard by shard on Polars.
 ## ASOF joins
 
 
-Align two time series, each row with the latest earlier row of the other.
+Align two time series, each left row with the latest right row at or before it.
 
 
 [asof_join()](asof_join.md#sverify.asof_join)  
@@ -498,6 +501,9 @@ Named tables a Substrait plan reads, each once, in the plan's order.
 
 [engines.plan.rename_tables()](engines.plan.rename_tables.md#sverify.engines.plan.rename_tables)  
 Rename the named tables a plan (parsed, `json.loads`) reads, in place:
+
+[engines.plan.widen_tables()](engines.plan.widen_tables.md#sverify.engines.plan.widen_tables)  
+`tables` with each Arrow table read at the width the plan declares: a
 
 [engines.plan.engine_plan()](engines.plan.engine_plan.md#sverify.engines.plan.engine_plan)  
 The plan `engine`'s runner runs: `plan_json` with the aggregate shims
@@ -543,7 +549,7 @@ The engines of `sverify.engines.ENGINES` that can run here: the
 A Flight server that keeps tables as numbered batch logs in memory,
 
 [testing.LeanRaised](testing.LeanRaised.md#sverify.testing.LeanRaised)  
-The reference raises on a row of the plan (`Expr.evalP`), where `Rel.eval`
+The portable semantics raises on a row of the plan (`Expr.evalP`), where `Rel.eval`
 
 
 ## Command line
@@ -556,7 +562,7 @@ The `sverify` command (`sverify.cli`): `check` (with `--diff` and `--fix`) and `
 Run the `sverify` command with `argv` (default: `sys.argv[1:]`) and
 
 [cli.discover()](cli.discover.md#sverify.cli.discover)  
-Import the Python file at `path` without running its pipelines, and
+Import the Python file at `path` and prove every contracted
 
 [cli.summary()](cli.summary.md#sverify.cli.summary)  
 The plain-language contract of a report, as `check` prints it: its
@@ -642,7 +648,7 @@ An event could not be sent (the server is down, the file is not
 ## Plugin API
 
 
-Engines from outside (`sverify.profiles`): a package registers a `ProfilePlugin` under the entry-point group `sverify.profiles`, and sverify finds its profile, runtime and dialect there. Outside the 1.x promise; a plugin checks `PLUGIN_API`.
+Engines from outside (`sverify.profiles`): a package registers a `ProfilePlugin` under the entry-point group `sverify.profiles`, and sverify finds its profile, runtime and dialect there. Outside the 1.x promise; a plugin states the `PLUGIN_API` it is built for.
 
 
 [profiles.ProfilePlugin](profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin)  
@@ -655,18 +661,32 @@ How the checker's profile of an engine is reached (Lean's
 Runs plans on an engine and keeps an incremental pipeline's state there
 
 [profiles.Setting](profiles.Setting.md#sverify.profiles.Setting)  
-A setting a profile assumes. `affects` and `options` are keyword-only,
+An engine setting a profile assumes (`Profile.settings`). Before a
 
 [profiles.SQLFrontEnd](profiles.SQLFrontEnd.md#sverify.profiles.SQLFrontEnd)  
-The SQL an engine's package reads (#1362): the dialect's SQLGlot name and
+The SQL an engine's package reads: the dialect's SQLGlot name and
+
+[profiles.Lifted](profiles.Lifted.md#sverify.profiles.Lifted)  
+A query its front-end lifted (`SQLFrontEnd.lift`): its plan and output
 
 [profiles.plugins()](profiles.plugins.md#sverify.profiles.plugins)  
 The installed engines, by name, sverify's own among them. An entry
 
+[profiles.installed()](profiles.installed.md#sverify.profiles.installed)  
+Register `records` as installed engines until the block ends, as an
+
+[profiles.dialect_tables()](profiles.dialect_tables.md#sverify.profiles.dialect_tables)  
+The input tables of a query in `dialect`, unbound, by name. Each value
+
 [profiles.PLUGIN_API](profiles.PLUGIN_API.md#sverify.profiles.PLUGIN_API)  
+
+[profiles.PLUGIN_API_OLDEST](profiles.PLUGIN_API_OLDEST.md#sverify.profiles.PLUGIN_API_OLDEST)  
 
 [profiles.Finite](profiles.Finite.md#sverify.profiles.Finite)  
 Which overflows to ±∞ a run checks: all, none, or only an aggregate's.
+
+[profiles.probed_footer_type()](profiles.probed_footer_type.md#sverify.profiles.probed_footer_type)  
+The types the Parquet writer facts probe for footer bounds
 
 [engines.parts.PartsStore](engines.parts.PartsStore.md#sverify.engines.parts.PartsStore)  
 A view's state as parts of Parquet files that the engine writes
@@ -681,12 +701,18 @@ What an engine supplies. A frame is the engine's lazy table; the
 A weighted table held as parts of Parquet files.
 
 [engines.parts.Part](engines.parts.Part.md#sverify.engines.parts.Part)  
-A directory of Parquet files, deleted with its last holder.
+A directory of Parquet files, deleted with its last holder in the
 
 [engines.parts.Lazy](engines.parts.Lazy.md#sverify.engines.parts.Lazy)  
 A weighted table the engine has not computed yet (a run's result,
 
+[engines.parts.part_glob()](engines.parts.part_glob.md#sverify.engines.parts.part_glob)  
+The pattern of a part's files in its directory `path`, a glob that
+
 [profiles.WEIGHT](profiles.WEIGHT.md#sverify.profiles.WEIGHT)  
+
+[profiles.fresh()](profiles.fresh.md#sverify.profiles.fresh)  
+`base`, or `base` with a number added: a name for a temporary column that
 
 [profiles.MERGE_A](profiles.MERGE_A.md#sverify.profiles.MERGE_A)  
 
@@ -725,6 +751,12 @@ Output data violates a postcondition (only raised by runtime checks).
 
 [errors.ConditionError](errors.ConditionError.md#sverify.errors.ConditionError)  
 Conditions of `requires` or `ensures` that sverify cannot read: a
+
+[errors.ConditionFailure](errors.ConditionFailure.md#sverify.errors.ConditionFailure)  
+One condition `verify` cannot read (`ConditionError.failures`), by
+
+[errors.ConditionTypeError](errors.ConditionTypeError.md#sverify.errors.ConditionTypeError)  
+A condition over columns whose types do not compare, such as a
 
 [errors.SchemaError](errors.SchemaError.md#sverify.errors.SchemaError)  
 A source's new schema cannot be read in the old one, and a node

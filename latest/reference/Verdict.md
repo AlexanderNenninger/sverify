@@ -18,7 +18,7 @@ A verdict is not a boolean: `bool(verdict)` raises `TypeError`, so that `assert 
 
 | Name | Description |
 |----|----|
-| [PROVED](#PROVED) | Every postcondition holds on every result the reference allows for the |
+| [PROVED](#PROVED) | Every postcondition holds on every result the portable semantics allows for the |
 | [PROVED_WITH_CHECKS](#PROVED_WITH_CHECKS) | Every run that finishes satisfies the postconditions. A run stops where |
 | [UNPROVED](#UNPROVED) | A postcondition is not proved, a run-time error is possible, a |
 
@@ -28,7 +28,7 @@ A verdict is not a boolean: `bool(verdict)` raises `TypeError`, so that `assert 
 #### PROVED
 
 
-Every postcondition holds on every result the reference allows for the
+Every postcondition holds on every result the portable semantics allows for the
 
 
 `PROVED=``"proved"`

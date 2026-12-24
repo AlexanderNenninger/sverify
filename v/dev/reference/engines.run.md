@@ -13,7 +13,7 @@ engines.run(
 ```
 
 
-connection's), over the tables of `con`. `"spark"` runs it on the local Spark session (`sverify_spark.engine.session`), and a Spark session as [engine](io.Stored.md#sverify.io.Stored.engine) runs it there. Any other engine an installed package registers (`sverify.profiles`, `Runtime.run`) runs by its name, or on a session of it, through that package's runner.
+connection's), over the tables of `con`. `"spark"` runs it on the local Spark session (`sverify_spark.engine.session`), and a Spark session as [engine](io.Stored.md#sverify.io.Stored.engine) runs it there. Any other engine an installed package registers (`sverify.engines`, `Runtime.run`) runs by its name, or on a session of it, through that package's runner.
 
 DuckDB runs the SQL [sverify.engines.plan.to_sql](engines.plan.to_sql.md#sverify.engines.plan.to_sql) writes for the plan, Polars a translation to a lazy frame, Spark the Spark SQL [sverify.engines.plan.to_sql](engines.plan.to_sql.md#sverify.engines.plan.to_sql) writes in Spark's dialect (`sverify_spark.dialect.SPARK`); each is written to give the result `Rel.eval` gives. The lowering of the plan's expressions is proved against a model of the engine's functions; the writers are tested against the engines (`docs/trusted-base.md`, "What a proved engine run covers"). A plugin engine runs what its package's runner writes. This is [sverify.engines.run](engines.run.md#sverify.engines.run).
 

@@ -50,9 +50,9 @@ c.refresh()
 ``` python
 from sverify.engines import run
 
-c.refresh(engine="polars")                     # or "duckdb" (the default), "spark"
+c.refresh(engine="polars")                     # or "duckdb", "spark"
 snowflake_sql = c.to_sql("snowflake")          # or "duckdb", "spark"; UnsupportedError says why
-con = sv.connect()                             # or run a plan on tables of your own
+con = sv.connect("duckdb")                     # or run a plan on tables of your own
 con.create("orders", ibis.schema({"id": "int64", "customer": "string", "amount": "int64"}),
            [(2, "bob", 5), (3, "cy", 50)])
 con.create("customers", ibis.schema({"name": "string", "city": "string"}),
@@ -60,9 +60,11 @@ con.create("customers", ibis.schema({"name": "string", "city": "string"}),
 run(con, c.internal_plan, "polars")
 ```
 
-[Node.to_sql](../reference/Node.to_sql.md#sverify.Node.to_sql) and [Report.to_sql](../reference/Report.to_sql.md#sverify.Report.to_sql) write the plan a proof checked as DuckDB, Snowflake or Spark SQL, with its run-time checks. They refuse a plan that is not proved, as [refresh](../reference/Node.refresh.md#sverify.Node.refresh) and [run](../reference/Report.run.md#sverify.Report.run) refuse it.
+[Node.to_sql](../reference/Node.to_sql.md#sverify.Node.to_sql) and [Report.to_sql](../reference/Report.to_sql.md#sverify.Report.to_sql) write the plan a proof checked as DuckDB, Snowflake or Spark SQL, with its run-time checks. They refuse a plan that is not proved, as [refresh](../reference/Node.refresh.md#sverify.Node.refresh) and [run](../reference/Report.run.md#sverify.Report.run) refuse it. Where [run](../reference/Report.run.md#sverify.Report.run) checks a threshold on a sum of doubles on the data ([Float error bounds](../design/float-bounds.md)), the SQL starts with a comment that names the condition, since nothing checks the data you run it on.
 
 `refresh(engine=...)` picks where a node's plans run. `sv.connect(engine=...)` and `check_engine=` on a transform pick where checks on data run.
+
+A call that names no engine runs on the engine the environment variable `SVERIFY_ENGINE` names, or else on the only engine installed that runs plans. With DuckDB and Polars both installed, as the `polars` extra installs them, and the variable unset, such a call raises and names the installed engines. Set the variable once, for example `export SVERIFY_ENGINE=duckdb`, or name the engine in the call ([\#5003](https://github.com/AlexanderNenninger/sverify/issues/5003)).
 
 `semantics=` and `engine=` pair up. `semantics=` names the profile a plan is proved under, and `engine=` names the engine that runs it. A [route](#routes-classes-and-profiles) carries the proof from the one to the other. The route is `native` for `semantics="duckdb"` on `engine="duckdb"`, and `translated` from the default `semantics="portable"`.
 
@@ -171,7 +173,7 @@ A postcondition that reads what the lenses ignore, such as `_.mean_x <= 100` und
 
 A postcondition is proved on every result the portable semantics allows, and [Postcondition.allowed](../reference/types.Postcondition.md#sverify.types.Postcondition.allowed) says so. A double `SUM` or `AVG` is one value, the exact sum rounded once, so this covers postconditions that read it. A postcondition that reads a statistical aggregate, whose value is still a choice of the portable semantics, is proved of the plan's own value, and `sv.approx` allows for the bound.
 
-The bound grows with the row cap and the values. For a `SUM` of `n` values of at most `M` in absolute value it is about `2.2e-16 · n² · M`, and for an `AVG` that divided by `n` (`2.2e-4` above, with `n = M = 10⁶`). Tighter [requires](../reference/ContractedTransform.md#sverify.ContractedTransform.requires) give a tighter bound ([float bounds](../design/float-bounds.md)).
+The bound grows with the row cap and the values. For a `SUM` of `n` values of at most `M` in absolute value it is about `2.2e-16 · n² · M`, and for an `AVG` that divided by `n` (`2.2e-4` above, with `n = M = 10⁶`). Tighter [requires](../reference/ContractedTransform.md#sverify.ContractedTransform.requires) give a tighter bound ([Float error bounds](../design/float-bounds.md)).
 
 
 # Fixing a zero's or a NaN's member

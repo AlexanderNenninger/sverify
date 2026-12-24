@@ -35,7 +35,7 @@ pip install 'sverify[spark]'     # runs plans: adds PySpark 4.3, needs Java 17 o
 pip install sverify-spark        # writes Spark SQL and verifies under Spark's profile, without PySpark
 ```
 
-The extra installs `sverify-spark[run]`, which requires `pyspark>=4.3.0,<4.4`. The package is released with sverify at the same version and registers its [ProfilePlugin](../reference/profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin) in the entry-point group `sverify.profiles`. The session needs a JVM (`JAVA_HOME` or `java` on `PATH`).
+The extra installs `sverify-spark[run]`, which requires `pyspark>=4.3.0,<4.4`. The package is released with sverify at the same version and registers its [EnginePlugin](../reference/engines.EnginePlugin.md#sverify.engines.EnginePlugin) in the entry-point group `sverify.engines`. The session needs a JVM (`JAVA_HOME` or `java` on `PATH`).
 
 The engine is fixed to Spark 4.3, the minor its facts probe ([D70](https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d70-engine-versions-probed-in-range-out-of-range)). A run on an unprobed patch of 4.3 warns ([EngineVersionWarning](../reference/errors.EngineVersionWarning.md#sverify.errors.EngineVersionWarning)), and a run on another minor is refused ([EngineVersionError](../reference/errors.EngineVersionError.md#sverify.errors.EngineVersionError)). The version your session reports decides. The [realizability table](../ledgers/realizability.md) names the probed patch.
 
@@ -61,7 +61,7 @@ The profile stands beside the others; it refines neither DuckDB's nor Polars's n
 
 # Shims
 
-Spark gives the portable profile's value natively for 31 options. For the rest, the translation applies 12 shims, each giving the portable profile's value, by a theorem or by tests (the [realizability table](../ledgers/realizability.md#shims) says which, row by row):
+Spark gives the portable profile's value natively for 32 options. For the rest, the translation applies 12 shims, each giving the portable profile's value, by a theorem or by tests (the [realizability table](../ledgers/realizability.md#shims) says which, row by row):
 
 | Shim | What it does | Cost | Options |
 |----|----|----|----|

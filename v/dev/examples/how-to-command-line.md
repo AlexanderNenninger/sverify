@@ -177,7 +177,7 @@ The codes are snake case (`may_be_false`). A report's [reason](../reference/type
 | 7 | a refresh held a node: a condition failed on the batch, or a run-time check fired, and the node committed nothing |
 | 8 | error: the file raised outside a run-time check, I/O, a crash |
 
-With 6 or 7, [refresh](../reference/Node.refresh.md#sverify.Node.refresh) prints [Refresh.alert()](../reference/types.Refresh.md#sverify.types.Refresh.alert) after the summary, and its JSON has `"outcome"` and `"alert"` ([bad rows](how-to-quarantine.md#bad-rows-quarantine-and-hold)). `--examples` adds the rows that broke a condition to both. These are rows of your data that otherwise stay out of CI artifacts and issues.
+With 6 or 7, [refresh](../reference/Node.refresh.md#sverify.Node.refresh) prints [Refresh.alert()](../reference/types.Refresh.md#sverify.types.Refresh.alert) after the summary, and its JSON has `"outcome"` and `"alert"` ([bad rows](how-to-quarantine.md)). `--examples` adds the rows that broke a condition to both. These are rows of your data that otherwise stay out of CI artifacts and issues.
 
 `--timeout` bounds proof, planning and checking. Its default is 30 s, or `SVERIFY_TIMEOUT`, and 0 turns it off. A dbt project has no default timeout: `sverify check` hands it to sverify-dbt, which sets a limit only when you pass `--timeout`.
 
@@ -202,7 +202,7 @@ repos:
       - id: sverify-check
 ```
 
-Its files are `pipelines/*.py` without the `_` helpers, as in the [pipelines template](https://github.com/AlexanderNenninger/sverify/blob/main/docs/templates/pipelines/README.md). For another layout, set `files`. For flags each check takes, set `args` (such as `[--timeout, "60"]`). A file that defines no contracted transform is skipped beside others. It exits 2 when it is the only one, as `check` does for one target. CI's [action](../reference/profiles.Setting.md#sverify.profiles.Setting.action) job runs the hook on a copy of the template.
+Its files are `pipelines/*.py` without the `_` helpers, as in the [pipelines template](https://github.com/AlexanderNenninger/sverify/blob/main/docs/templates/pipelines/README.md). For another layout, set `files`. For flags each check takes, set `args` (such as `[--timeout, "60"]`). A file that defines no contracted transform is skipped beside others. It exits 2 when it is the only one, as `check` does for one target. CI's [action](../reference/engines.Setting.md#sverify.engines.Setting.action) job runs the hook on a copy of the template.
 
 
 # Environment variables
@@ -220,6 +220,6 @@ Each variable sets what a flag or a keyword sets. A flag or a keyword you give w
 | `SVERIFY_STATE_LOCATION` |  |  | a directory under the system's temporary one | where Polars and Spark write an incremental view's state as Parquet parts, in a run directory per process: a directory, or a URI (`s3://bucket/state`) that the driver and every executor read and write ([View state](../design/how-it-works.md#view-state)) |
 | `SVERIFY_CACHE` |  |  | on | [off](../reference/types.RetentionReport.md#sverify.types.RetentionReport.off), `0`, `false` or `no` turns the proof cache off ([Checking without running](#checking-without-running)) |
 | `SVERIFY_CACHE_DIR` |  |  | `$XDG_CACHE_HOME/sverify`, else `~/.cache/sverify` | where the proof cache lives |
-| `SVERIFY_SECRETS` |  | `Resolver.from_config(path)` | the nearest `pyproject.toml` | the TOML file whose `[tool.sverify.secrets]` table configures named secrets ([Credentials](how-to-credentials.md#credentials)) |
-| `SVERIFY_ALLOW_CLEARTEXT` |  |  | off | `1` or `true` lets a token go over `http://` or `grpc://` to another host, for a network that is private itself: the secrets backend's token, a Flight source's and the lineage API key ([Credentials](how-to-credentials.md#credentials)) |
+| `SVERIFY_SECRETS` |  | `Resolver.from_config(path)` | the nearest `pyproject.toml` | the TOML file whose `[tool.sverify.secrets]` table configures named secrets ([Credentials](how-to-credentials.md)) |
+| `SVERIFY_ALLOW_CLEARTEXT` |  |  | off | `1` or `true` lets a token go over `http://` or `grpc://` to another host, for a network that is private itself: the secrets backend's token, a Flight source's and the lineage API key ([Credentials](how-to-credentials.md)) |
 | `SVERIFY_PREBUILT_CHECKER` |  |  |  | for contributors: an editable install links this checker and skips `lake build` |

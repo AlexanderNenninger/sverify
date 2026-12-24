@@ -30,10 +30,10 @@ Each node is refreshed once per call, upstream first, against each source's late
 
 
 `engine: Any = None`  
-What runs the plans: `"duckdb"`, `"polars"`, `"spark"` or a Spark session. It may differ from one refresh to the next. Default None: DuckDB, in memory, the engine of the nodes' state (as [Report.run](Report.run.md#sverify.Report.run)'s None is its connection's).
+What runs the plans: `"duckdb"`, `"polars"`, `"spark"` or a Spark session. It may differ from one refresh to the next. Default None: the engine `SVERIFY_ENGINE` names, or else the only one installed (as [Report.run](Report.run.md#sverify.Report.run)'s None is its connection's).
 
 `audit: bool = ``False`  
-Whether to compare every batch with recomputation before applying it. Default False.
+Whether to compare every batch with recomputation before applying it. A restarted job's first audited refresh also compares the rows its sink stored, except those in final time buckets, and says so. Default False.
 
 `route: RouteKind | Literal[``"auto"]`` = ``"auto"`  
 `"auto"` (the default) chooses a route for each node with a contract; `"native"`, `"translated"` or `"transfer"` takes that one or refuses.

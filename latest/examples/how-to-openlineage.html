@@ -85,7 +85,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-aec29a0959bc413fe359110d515c4398.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -123,7 +123,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 
 
 <link rel="stylesheet" href="../brand.css">
@@ -194,7 +194,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     </a>
     <ul class="dropdown-menu" aria-labelledby="nav-menu-concepts">    
         <li>
-    <a class="dropdown-item" href="../semantics/reference-semantics.html">
+    <a class="dropdown-item" href="../semantics/portable-semantics.html">
  <span class="dropdown-text">Semantics<span class="nav-about">What a plan means, and what 1.x keeps</span></span></a>
   </li>  
         <li>
@@ -230,7 +230,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="2" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="2"></div>
     </span>
   </li>  
 </ul>
@@ -433,7 +433,7 @@ main section.level2 {
   margin-top: 2.25rem; padding-top: 0.75rem;
 }
 </style>
-<p>A refresh emits an OpenLineage run per node, and <code>sverify.openlineage</code> reads what upstream jobs emitted. <a href="https://openlineage.io">OpenLineage</a> is the standard for lineage and run events. Airflow, Spark and dbt emit it, and Marquez, DataHub, OpenMetadata and the cloud catalogs read it. The events follow spec 2-0-2, the spec of <code>openlineage-python</code> 1.55.0. The tests validate every event and facet against it (<a href="https://github.com/AlexanderNenninger/sverify/tree/v0.11.0/python/tests/standards/openlineage-1.55.0">tests/standards/</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/tests/test_openlineage.py">test_openlineage.py</a>).</p>
+<p>A refresh emits an OpenLineage run per node, and <code>sverify.openlineage</code> reads what upstream jobs emitted. <a href="https://openlineage.io">OpenLineage</a> is the standard for lineage and run events. Airflow, Spark and dbt emit it, and Marquez, DataHub, OpenMetadata and the cloud catalogs read it. The events follow spec 2-0-2, the spec of <code>openlineage-python</code> 1.55.0. The tests validate every event and facet against it (<a href="https://github.com/AlexanderNenninger/sverify/tree/v0.12.0/python/tests/standards/openlineage-1.55.0">tests/standards/</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/test_openlineage.py">test_openlineage.py</a>).</p>
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> tempfile</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> pyarrow <span class="im">as</span> pa</span>
@@ -457,7 +457,7 @@ main section.level2 {
 <span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a>stored.refresh(lineage<span class="op">=</span>openlineage.Lineage(<span class="st">"events.jsonl"</span>, namespace<span class="op">=</span><span class="st">"shop"</span>))</span></code></pre></div>
 <section id="choosing-a-target" class="level1">
 <h1>Choosing a target</h1>
-<p>The target is a file (JSON lines), <code>"console"</code>, a URL such as <code>"http://marquez:5000"</code>, or <code>True</code> for the OpenLineage client’s configuration (<code>openlineage.yml</code>, <code>OPENLINEAGE_*</code>).</p>
+<p>The target is a file (JSON lines), <code>"console"</code>, a URL such as <code>"http://marquez:5000"</code>, or <code>True</code> for the OpenLineage client’s configuration (<code>openlineage.yml</code>, <code>OPENLINEAGE_*</code>). With <code>sverify refresh --format json</code>, or another machine format, console events go to stderr, so stdout holds the refresh’s document alone.</p>
 <div class="sourceCode" id="cb2"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="co"># skip: needs a Marquez service</span></span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="ex">sverify</span> refresh pipelines/orders.py:paid <span class="at">--lineage</span> http://marquez:5000</span></code></pre></div>
 <p>Sverify sends nothing and opens no connection unless a refresh gets <code>lineage=</code> (<code>--lineage</code> on the command line). Three environment variables change what it sends:</p>
@@ -477,14 +477,14 @@ main section.level2 {
 <li>FAIL with the error, for a node held by a failed precondition or one that raised an exception;</li>
 <li>ABORT, for the nodes an earlier failure kept from running.</li>
 </ul>
-<p>The run’s inputs are the node’s sources and the stored nodes it reads, at their versions. Each input carries the <a href="../reference/Node.schema.html#sverify.Node.schema" class="gdls-link gdls-code">schema</a>, <code>dataSource</code> and <code>version</code> facets, and the preconditions checked on its rows as <code>dataQualityAssertions</code>.</p>
-<p>The run’s output is the node’s sink. It carries <a href="../reference/Node.schema.html#sverify.Node.schema" class="gdls-link gdls-code">schema</a>, <code>dataSource</code>, <code>version</code> and <code>outputStatistics</code>, the postconditions checked on the data as <code>dataQualityAssertions</code>, and two more facets:</p>
+<p>The run’s inputs are the node’s sources and the stored nodes it reads, at their versions. Each input carries the <a href="../reference/Node.schema.html#sverify.Node.schema" class="gdls-link gdls-code">schema</a>, <code>dataSource</code> and <a href="../reference/types.Reading.html#sverify.types.Reading.version" class="gdls-link gdls-code">version</a> facets, and the preconditions checked on its rows as <code>dataQualityAssertions</code>.</p>
+<p>The run’s output is the node’s sink. It carries <a href="../reference/Node.schema.html#sverify.Node.schema" class="gdls-link gdls-code">schema</a>, <code>dataSource</code>, <a href="../reference/types.Reading.html#sverify.types.Reading.version" class="gdls-link gdls-code">version</a> and <code>outputStatistics</code>, the postconditions checked on the data as <code>dataQualityAssertions</code>, and two more facets:</p>
 <ul>
 <li><code>columnLineage</code>, from the plan the checker proved: each output column with the input columns it is copied (<code>IDENTITY</code>), computed (<code>TRANSFORMATION</code>) or aggregated (<code>AGGREGATION</code>) from, and the columns that pick the rows (<code>FILTER</code>, <code>JOIN</code>, <code>GROUP_BY</code>, <code>SORT</code>, <code>WINDOW</code>).</li>
-<li><code>sverify_contract</code>, a custom facet. It holds the node, the sha256 of its plan, each postcondition with its status (<a href="../reference/types.Meaning.html#sverify.types.Meaning.proved" class="gdls-link gdls-code">proved</a>, <a href="../reference/types.Postcondition.html#sverify.types.Postcondition.checked" class="gdls-link gdls-code">checked</a>, <code>not_proved</code>), the preconditions, the route and class, the outcome, quarantined rows, and the proved plan exported to Substrait (<a href="../examples/how-to-export.html#exporting-to-substrait">Exporting to Substrait</a>). <code>Lineage(plan=False)</code> leaves the plan out. The facet has a JSON schema, format 3 (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/src/sverify/schemas/openlineage-contract-facet.schema.json">openlineage-contract-facet.schema.json</a>), served on the docs site at <code>https://alexandernenninger.github.io/sverify/schemas/openlineage-contract-facet/&lt;format&gt;.json</code>.</li>
+<li><code>sverify_contract</code>, a custom facet. It holds the node, the sha256 of its plan, each postcondition with its status (<a href="../reference/types.Postcondition.html#sverify.types.Postcondition.proved" class="gdls-link gdls-code">proved</a>, <a href="../reference/types.Postcondition.html#sverify.types.Postcondition.checked" class="gdls-link gdls-code">checked</a>, <code>not_proved</code>), the preconditions, the route and class, the outcome, quarantined rows, and the proved plan exported to Substrait (<a href="../examples/how-to-export.html#exporting-to-substrait">Exporting to Substrait</a>). <code>Lineage(plan=False)</code> leaves the plan out. The facet has a JSON schema, format 3 (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/src/sverify/schemas/openlineage-contract-facet.schema.json">openlineage-contract-facet.schema.json</a>), served on the docs site at <code>https://alexandernenninger.github.io/sverify/schemas/openlineage-contract-facet/&lt;format&gt;.json</code>.</li>
 </ul>
-<p>The COMPLETE or FAIL run also carries OpenLineage’s standard <code>test</code> facet (<a href="https://openlineage.io/docs/spec/facets/run-facets/test_run">TestRunFacet</a>), the shape dbt’s integration uses for its tests. The facet holds one test per postcondition, named by its label. A proved postcondition passes. One checked on the data passes or fails with the run, and one neither proved nor checked is skipped. A key is a <a href="../reference/unique.html#sverify.unique" class="gdls-link gdls-code">unique</a> test and a row bound a <a href="../reference/profiles.Runtime.html#sverify.profiles.Runtime.row_count" class="gdls-link gdls-code">row_count</a> test. A row condition is a <code>custom_sql</code> test whose content is its SQL.</p>
-<p>A refresh that raises sends FAIL with the exception’s type. It adds the exception’s text only for sverify’s own errors (<a href="../reference/errors.SverifyError.html#sverify.errors.SverifyError" class="gdls-link gdls-code">sverify.errors.SverifyError</a>), since another library’s message may name a bucket, an endpoint or a catalog URI. <code>Lineage(trace=True)</code> adds the Python stack trace.</p>
+<p>A COMPLETE run, and the FAIL run of a held node, also carry OpenLineage’s standard <code>test</code> facet (<a href="https://openlineage.io/docs/spec/facets/run-facets/test_run">TestRunFacet</a>), the shape dbt’s integration uses for its tests. The facet holds one test per postcondition, named by its label. A proved postcondition passes. One checked on the data passes or fails with the run, and one neither proved nor checked is skipped. A key is a <a href="../reference/unique.html#sverify.unique" class="gdls-link gdls-code">unique</a> test and a row bound a <a href="../reference/profiles.Runtime.html#sverify.profiles.Runtime.row_count" class="gdls-link gdls-code">row_count</a> test. A row condition is a <code>custom_sql</code> test whose content is its SQL.</p>
+<p>A refresh that raises sends FAIL with the exception’s type and no <code>test</code> facet. It adds the exception’s text only for sverify’s own errors (<a href="../reference/errors.SverifyError.html#sverify.errors.SverifyError" class="gdls-link gdls-code">sverify.errors.SverifyError</a>), since another library’s message may name a bucket, an endpoint or a catalog URI. <code>Lineage(trace=True)</code> adds the Python stack trace.</p>
 <p>Datasets are named by OpenLineage’s conventions:</p>
 <ul>
 <li>A Delta table in object storage is <code>s3://bucket</code> and its path.</li>
@@ -498,7 +498,7 @@ main section.level2 {
 <p><code>openlineage.read(path)</code> reads events from a JSON lines file (or a list of events). <code>openlineage.marquez(url, namespace, name)</code> reads a dataset from Marquez’s API. <code>dataset(source)</code> gives what upstream jobs said of a source:</p>
 <ul>
 <li><a href="../reference/Node.schema.html#sverify.Node.schema" class="gdls-link gdls-code">schema</a>, as an Ibis schema.</li>
-<li><code>version</code>.</li>
+<li><a href="../reference/types.Reading.html#sverify.types.Reading.version" class="gdls-link gdls-code">version</a>.</li>
 <li><code>producer</code>, the job that wrote it.</li>
 <li><a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a>: the postconditions of its <code>sverify_contract</code> facet that sverify proves again, for a downstream transform’s <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a>. The facet counts as proved only where it carries its exported plan and the checker proves that plan’s postconditions (<code>sv.Report.from_substrait</code>). The facet writes each claim as a SQL condition over the dataset’s <a href="../reference/Node.schema.html#sverify.Node.schema" class="gdls-link gdls-code">schema</a>, and a claim becomes a precondition only where the checker proves it of that plan. A contract so chains across pipelines, repositories and teams, and each link is proved where it is used.</li>
 <li><a href="../reference/openlineage.Upstream.html#sverify.openlineage.Upstream.assertions" class="gdls-link gdls-code">assertions</a>: everything else, as checked evidence. These are other tools’ <code>dataQualityAssertions</code> (a dbt test, a Great Expectations suite) and the claims of a facet sverify could not prove again (<a href="../reference/types.Route.html#sverify.types.Route.why" class="gdls-link gdls-code">why</a> says why).</li>
@@ -511,12 +511,12 @@ main section.level2 {
 <span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> doubled_paid(paid):</span>
 <span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> paid.select(paid.<span class="bu">id</span>, doubled<span class="op">=</span>paid.amount <span class="op">*</span> <span class="dv">2</span>)</span>
 <span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(upstream.verified, doubled_paid.verify(paid<span class="op">=</span>upstream.schema).verdict)</span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(upstream.verified, doubled_paid.verify(tables<span class="op">=</span>{<span class="st">"paid"</span>: upstream.schema}).verdict)</span>
 <span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a><span class="co"># True proved</span></span></code></pre></div>
 </section>
 <section id="verifying-the-sql-of-other-jobs" class="level1">
 <h1>Verifying the SQL of other jobs</h1>
-<p>Sverify verifies the SQL another job ran, read from that job’s OpenLineage events. A scheduler that emits these events already says which SQL ran and what it read. <a href="../reference/openlineage.Events.html#sverify.openlineage.Events.queries" class="gdls-link gdls-code">Events.queries()</a> returns each query a job ran over its input datasets. A query is the <a href="../reference/types.Needed.html#sverify.types.Needed.sql" class="gdls-link gdls-code">sql</a> job facet (the query and its <a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin.dialect" class="gdls-link gdls-code">dialect</a>) with the inputs’ <a href="../reference/Node.schema.html#sverify.Node.schema" class="gdls-link gdls-code">schema</a> facets.</p>
+<p>Sverify verifies the SQL another job ran, read from that job’s OpenLineage events. A scheduler that emits these events already says which SQL ran and what it read. <a href="../reference/openlineage.Events.html#sverify.openlineage.Events.queries" class="gdls-link gdls-code">Events.queries()</a> returns each query a job ran over its input datasets. A query is the <a href="../reference/types.Needed.html#sverify.types.Needed.sql" class="gdls-link gdls-code">sql</a> job facet (the query and its <a href="../reference/types.Reading.html#sverify.types.Reading.dialect" class="gdls-link gdls-code">dialect</a>) with the inputs’ <a href="../reference/Node.schema.html#sverify.Node.schema" class="gdls-link gdls-code">schema</a> facets.</p>
 <p><a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">sverify.verify</a> takes a <a href="../reference/openlineage.Query.html#sverify.openlineage.Query" class="gdls-link gdls-code">Query</a> as it takes a SQL string. The schema facets are the tables, and <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a>, <code>ensures</code> and <code>counterexamples</code> work as they do for a SQL string.</p>
 <div class="sourceCode" id="cb4"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> sverify <span class="im">as</span> sv</span>
 <span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify <span class="im">import</span> openlineage</span>
@@ -557,7 +557,7 @@ main section.level2 {
 <span id="cb4-37"><a href="#cb4-37" aria-hidden="true" tabindex="-1"></a>(query,) <span class="op">=</span> events.queries()</span>
 <span id="cb4-38"><a href="#cb4-38" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(query.job, sv.verify(query).verdict)</span>
 <span id="cb4-39"><a href="#cb4-39" aria-hidden="true" tabindex="-1"></a><span class="co"># airflow/shop.big_orders proved</span></span></code></pre></div>
-<p>The facet’s <a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin.dialect" class="gdls-link gdls-code">dialect</a> picks the SQL front-end. Without one, the scheme of the input datasets’ namespace picks it. A dialect no installed package lifts is refused by name, as is an input without a <a href="../reference/Node.schema.html#sverify.Node.schema" class="gdls-link gdls-code">schema</a> facet. dbt-ol writes that facet where <code>dbt docs generate</code> made <code>catalog.json</code>.</p>
+<p>The facet’s <a href="../reference/types.Reading.html#sverify.types.Reading.dialect" class="gdls-link gdls-code">dialect</a> picks the SQL front-end. Without one, the scheme of the input datasets’ namespace picks it. A dialect no installed package lifts is refused by name, as is an input without a <a href="../reference/Node.schema.html#sverify.Node.schema" class="gdls-link gdls-code">schema</a> facet. dbt-ol writes that facet where <code>dbt docs generate</code> made <code>catalog.json</code>.</p>
 <p>dbt-ol puts the facet on child jobs of the model’s job. For those, <a href="../reference/openlineage.Events.html#sverify.openlineage.Events.queries" class="gdls-link gdls-code">queries()</a> takes the datasets of the parent run, and the select inside the <code>create table as</code> or <code>create view as</code> that the query wraps. A statement with no select over an input (<code>BEGIN</code>, <code>alter view</code>, a catalog lookup) is not a query. Spark’s events do not reliably carry SQL, so Spark jobs are not read.</p>
 <section id="checking-a-schedulers-queries" class="level2">
 <h2 class="anchored" data-anchor-id="checking-a-schedulers-queries">Checking a scheduler’s queries</h2>
@@ -571,7 +571,7 @@ main section.level2 {
 <span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> q <span class="kw">in</span> openlineage.read(<span class="st">"events.jsonl"</span>).queries():</span>
 <span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>    report <span class="op">=</span> sv.verify(q)</span>
 <span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(q.job, report.verdict)</span></code></pre></div>
-<p><a href="https://github.com/AlexanderNenninger/sverify/tree/v0.11.0/python/tests/openlineage_events/dbt_duckdb_project">The recorded events of a dbt-duckdb project</a> and <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/python/tests/test_openlineage.py">the tests that verify them</a> show the shape: two models and two tests, each a query that proves.</p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/tree/v0.12.0/python/tests/openlineage_events/dbt_duckdb_project">The recorded events of a dbt-duckdb project</a> and <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/test_openlineage.py">the tests that verify them</a> show the shape: two models and two tests, each a query that proves.</p>
 </section>
 </section>
 <section id="using-marquez-and-datahub" class="level1">

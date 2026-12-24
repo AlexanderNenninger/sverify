@@ -62,7 +62,7 @@ run(con, c.internal_plan, "polars")
 
 [Node.to_sql](../reference/Node.to_sql.md#sverify.Node.to_sql) and [Report.to_sql](../reference/Report.to_sql.md#sverify.Report.to_sql) write the plan a proof checked as DuckDB, Snowflake or Spark SQL, with its run-time checks. They refuse a plan that is not proved, as [refresh](../reference/Node.refresh.md#sverify.Node.refresh) and [run](../reference/Report.run.md#sverify.Report.run) refuse it.
 
-`refresh(engine=...)` picks where a node's plans run. `sv.connect(engine=...)` and `engine=` on a transform pick where checks on data run.
+`refresh(engine=...)` picks where a node's plans run. `sv.connect(engine=...)` and `check_engine=` on a transform pick where checks on data run.
 
 `semantics=` and `engine=` pair up. `semantics=` names the profile a plan is proved under, and `engine=` names the engine that runs it. A [route](#routes-classes-and-profiles) carries the proof from the one to the other. The route is `native` for `semantics="duckdb"` on `engine="duckdb"`, and `translated` from the default `semantics="portable"`.
 
@@ -70,36 +70,37 @@ run(con, c.internal_plan, "polars")
 
 - Snowflake: time columns are `TIMESTAMP_NTZ`, strings have no collation, and tables and columns have quoted lower-case names. Snowflake has no interval type, so interval-valued expressions are refused there.
 - Spark and Databricks: the session uses the settings of `sverify_spark.dialect.SPARK_CONF` (ANSI mode, a pinned time zone, NTZ timestamps, case-sensitive names), and strings use the default `UTF8_BINARY` collation.
-- Both have no row order. [to_sql](../reference/sql.to_sql.md#sverify.sql.to_sql) writes sorts, `LIMIT` and windows with ties and a `LIMIT`'s rows open, as the reference allows (`rows="multiset"`, the default for these engines). It refuses `rows="sequence"`, the reference's list order, unless the report is [deterministic](../reference/types.Route.md#sverify.types.Route.deterministic): the contract has a key on the order columns, which [to_sql](../reference/sql.to_sql.md#sverify.sql.to_sql) reads from the report.
-- On both, a `SUM` or `AVG` of doubles runs natively, within the plan's bound of the reference's correctly rounded sum.
+- Both have no row order. [to_sql](../reference/sql.to_sql.md#sverify.sql.to_sql) writes sorts, `LIMIT` and windows with ties and a `LIMIT`'s rows open, as the portable semantics allows (`rows="multiset"`, the default for these engines). It refuses `rows="sequence"`, the portable profile's list order, unless the report is [deterministic](../reference/types.Route.md#sverify.types.Route.deterministic): the contract has a key on the order columns, which [to_sql](../reference/sql.to_sql.md#sverify.sql.to_sql) reads from the report.
+- On both, a `SUM` or `AVG` of doubles runs natively, within the plan's bound of the portable profile's correctly rounded sum.
 
-[Engine profiles](../design/engine-profiles.md) says how the engine translations relate to the reference semantics.
+[Engine profiles](../design/engine-profiles.md) says how the engine translations relate to the portable semantics.
 
 
 # Integer division in Ibis and SQL
 
-Ibis's `//` is `FloorDivide` and rounds toward minus infinity. Ibis's `%` and SQL's `//` and `%` truncate toward zero. So the pair `x // d` and `x % d` splits a negative `x` into a quotient and remainder that do not add back up under the reference. Sverify follows each operator as its front end defines it. On `x = -7`, with `d = 2`:
+Ibis's `//` is `FloorDivide` and rounds toward minus infinity. Ibis's `%` and SQL's `//` and `%` truncate toward zero. So the pair `x // d` and `x % d` splits a negative `x` into a quotient and remainder that do not add back up under the portable semantics. Sverify follows each operator as its front end defines it. On `x = -7`, with `d = 2`:
 
 | Input | `x // 2` | `x % 2` | `q * 2 + r == x` |
 |----|----|----|----|
 | Ibis, `semantics="portable"` or `"duckdb"` | -4 (floor) | -1 (truncated) | no |
-| SQL through `sv.sql` or `sv.verify`, reference | -3 (truncated) | -1 | yes |
+| SQL through `sv.sql` or `sv.verify`, portable | -3 (truncated) | -1 | yes |
 
-A plan that splits milliseconds into seconds and a remainder with `t.ms // 1000` and `t.ms % 1000` gets the identity only for non-negative `ms`. State `_.ms >= 0` in [requires](../reference/ContractedTransform.md#sverify.ContractedTransform.requires), or write the plan in SQL, where both operators truncate. When one plan uses Ibis `//` and `%` on the same operands under the reference or DuckDB's semantics, its report carries a hint that names the pair. [`t7b_div_mod.py`](https://github.com/AlexanderNenninger/sverify/blob/f89f83d2b3fc71848f9d5de8547475b99523b9b5/api-critique/tasks/t7b_div_mod.py) reproduces the table.
+A plan that splits milliseconds into seconds and a remainder with `t.ms // 1000` and `t.ms % 1000` gets the identity for every non-negative `ms` and fails it for a negative `ms` that is not a multiple of 1000. State `_.ms >= 0` in [requires](../reference/ContractedTransform.md#sverify.ContractedTransform.requires), or write the plan in SQL, where both operators truncate. When one plan uses Ibis `//` and `%` on the same operands under the portable semantics or DuckDB's semantics, its report carries a hint that names the pair. [`t7b_div_mod.py`](https://github.com/AlexanderNenninger/sverify/blob/f89f83d2b3fc71848f9d5de8547475b99523b9b5/api-critique/tasks/t7b_div_mod.py) reproduces the table.
 
 
 # Routes, classes and profiles
 
-A proof is about the plan under one semantics, called a profile. The profile is sverify's reference by default. `semantics="duckdb"` is what DuckDB does, and `semantics="substrait"` is Substrait's extension YAMLs, open wherever they say nothing. Each profile narrows one core, which leaves open every point where engines or Substrait differ ([core, profiles and engines](../design/core-and-profiles.md)).
+A proof is about the plan under one semantics, called a profile. The profile is the portable profile by default. `semantics="duckdb"` is what DuckDB does, and `semantics="substrait"` is Substrait's extension YAMLs, open wherever they say nothing. Each profile narrows one core, which leaves open every point where engines or Substrait differ ([core, profiles and engines](../design/core-and-profiles.md)).
 
-An engine computes its own semantics, so running a proved plan raises a question: does the proof hold for what the engine computes? A route answers it. `report.run(con, engine, route="auto")` and `node.refresh(engine=..., route="auto")` pick one of four routes, and run the plan only if one applies:
+An engine computes its own semantics, so running a proved plan raises a question: does the proof hold for what the engine computes? A route answers it. `report.run(con, engine, route="auto")` and `node.refresh(engine=..., route="auto")` pick one of three routes, and run the plan only if one applies:
 
 | Route | When |
 |----|----|
 | `native` | the plan was proved under the engine's own profile (`semantics="duckdb"` on DuckDB; under `"polars"` and `"spark"` the verdict on the profile is `Report.meaning`, and runs take the portable route) |
-| `translated` | the plan was proved under the reference, and sverify's translation to the engine writes the reference's choices (the expression lowering and its shims proved against each engine's model, the writer tested: [what a proved run covers](../design/trusted-base.md#what-a-proved-engine-run-covers)). Before 0.6 this route was [reference](../reference/io.Resolver.md#sverify.io.Resolver.reference); that spelling raises `ValueError` |
+| `translated` | the plan was proved under the portable semantics, and sverify's translation to the engine writes the portable profile's choices (the expression lowering and its shims proved against each engine's model, the writer tested: [what a proved run covers](../design/trusted-base.md#what-a-proved-engine-run-covers)). Before 0.6 this route was [reference](../reference/io.Resolver.md#sverify.io.Resolver.reference); that spelling raises `ValueError` |
 | `transfer` | the plan was proved under another profile, and at every option the plan reads, the engine's choices are within that profile's (the checker's transfer check) |
-| `recheck` | the checker proves the plan again under the engine's profile |
+
+A run on Polars of a plan on its exact route, as written, over inputs that [can't change between the check of the preconditions and the run](../design/trusted-base.md#the-trusted-parts-in-detail), is covered end to end by a theorem, which the route names ([\#3811](https://github.com/AlexanderNenninger/sverify/issues/3811)); a request with `semantics="polars"` runs through the portable route, with Polars's verdict beside it as [meaning](../reference/cli.ExitCode.md#sverify.cli.ExitCode.meaning).
 
 `report.routes[engine]` records the route with its class. The class says what you can rely on. A route prints its class first, then the evidence, and the route where it is not `translated`: `shim (integer division rewritten to truncate); evidence proved by Rel.polars_sound, Lowering.polars_exact`, or `exact; transfer: verified under semantics="duckdb"; …`.
 
@@ -110,7 +111,7 @@ An engine computes its own semantics, so running a proved plan raises a question
 | `shim` | either of the above after the translation adds a small fix (a truncating division, a NULL placement); it costs an expression per row or a sort |
 | [refused](../reference/types.Route.md#sverify.types.Route.refused) | none of the above: the run raises [sverify.errors.RouteError](../reference/errors.RouteError.md#sverify.errors.RouteError) and nothing runs; for a plan that is not proved, [sverify.errors.UnverifiedRunError](../reference/errors.UnverifiedRunError.md#sverify.errors.UnverifiedRunError), a [VerificationError](../reference/errors.VerificationError.md#sverify.errors.VerificationError) |
 
-`route.evidence` says what the options the plan reads on that engine rest on. It is [proved](../reference/types.Meaning.md#sverify.types.Meaning.proved) for a Lean proof about the engine's model, and `tested` for anything else, tests and probes among them. The writer that prints the lowered plan is tested on every route, whatever the evidence ([what a proved run covers](../design/trusted-base.md#what-a-proved-engine-run-covers)).
+`route.evidence` says what the options the plan reads on that engine rest on. It is [proved](../reference/types.Postcondition.md#sverify.types.Postcondition.proved) for a Lean proof about the engine's model, and `tested` for anything else, tests and probes among them. The writer that prints the lowered plan is tested on every route, whatever the evidence ([what a proved run covers](../design/trusted-base.md#what-a-proved-engine-run-covers)).
 
 `route.theorems` names the proofs. `route.engine_facts` and `route.probed_version` name the engine facts and the engine version they were probed at. `print(report.details())` shows the same before any run, one `evidence:` line per engine: `evidence: polars shim, proved by Rel.polars_sound, Lowering.polars_exact on polars's model (facts …)` or `evidence: spark exact, tested at 4.3.0 (facts spark-int-arith, …; #…)`.
 
@@ -118,13 +119,13 @@ A proof "on the engine's model" proves the model the engine's facts describe, an
 
 A refusal names its reason: the options where the engine's choices differ, with the facts that record them (the [ledgers](../ledgers/) list every fact). To get past a refusal, do one of these:
 
-- Verify under the reference (the default, `semantics="portable"`) in place of an engine's profile. Its translation shims most differences.
+- Verify under the portable semantics (the default, `semantics="portable"`) in place of an engine's profile. Its translation shims most differences.
 - State the lenses that hide the difference: `rows="multiset"` for row order, `zeros="canon"` for the sign of a zero.
 - [Fix the member](#fixing-a-zeros-or-a-nans-member) of a zero or a NaN in the plan. A sum in another order is within the plan's bound, which a run accepts by default.
-- Add the precondition the reference raises on, such as a bound on a column, so the plan never meets the difference.
+- Add the precondition the portable semantics raises on, such as a bound on a column, so the plan never meets the difference.
 - Run on the other engine, or pass `route="translated"` (or another) to see why that one fails.
 
-`report.run(..., reproducible=sv.equivalent())`, like a sink's `reproducible=`, asks for a determined result, which fixes the order of ties ([tie order](../semantics/reference-semantics.md#tie-order-and-determinism)). It refuses a plan whose result is not determined up to row order. The reason names each window, ordered aggregate or `LIMIT` where ties stay open (`str(report)`), with the `sv.unique(...)` that would close them (`report.ties`). Without `reproducible=`, the plan runs with the engine's own order of the ties, which every proof covers.
+`report.run(..., reproducible=sv.equivalent())`, like a sink's `reproducible=`, asks for a determined result, which fixes the order of ties ([tie order](../semantics/portable-semantics.md#tie-order-and-determinism)). It refuses a plan whose result is not determined up to row order. The reason names each window, ordered aggregate or `LIMIT` where ties stay open (`str(report)`), with the `sv.unique(...)` that would close them (`report.ties`). Without `reproducible=`, the plan runs with the engine's own order of the ties, which every proof covers.
 
 [Step 7 of Getting started](examples.md#7-a-plan-checked-under-duckdbs-profile) shows a transfer and a refusal, and [how a route is chosen](../design/verifying.md) gives the rules behind them.
 
@@ -144,9 +145,9 @@ polars_result = means.run(readings, "polars", route="auto")
 means.lenses.equal(duckdb_result, polars_result)  # True
 ```
 
-Polars sums doubles in its own order, so its mean is within the plan's bound of the reference's. Here the bound is about `2.2e-4`, from the bounds on `x` and the row cap (`--contract`'s `epsilon`, `SubstraitLean/Epsilon.lean`). The values may cancel, so only an absolute bound holds, and the tolerance is absolute.
+Polars sums doubles in its own order, so its mean is within the plan's bound of the portable profile's. Here the bound is about `2.2e-4`, from the bounds on `x` and the row cap (`--contract`'s `epsilon`, `SubstraitLean/Epsilon.lean`). The values may cancel, so only an absolute bound holds, and the tolerance is absolute.
 
-Doubles follow one model. Without `sv.equivalent` in `ensures`, the default lenses apply ([the table](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/docs/core-semantics.md#the-default-observation)):
+Doubles follow one model. Without `sv.equivalent` in `ensures`, the default lenses apply ([the table](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/core-semantics.md#the-default-observation)):
 
 - rows and list elements are multisets;
 - one zero and one NaN are read;
@@ -155,7 +156,7 @@ Doubles follow one model. Without `sv.equivalent` in `ensures`, the default lens
 
 `report.lenses` prints the lenses with their bound, here `equivalent(elements='multiset', floats=plan, ≤ 2.2e-04, zeros='canon')`. `sv.equivalent(...)` states each component, and a component you leave out is exact. `floats=sv.within(abs=..., rel=..., ulps=...)` states a tolerance, and `floats="exact"` asks for the same bits. [verify](../reference/verify.md#sverify.verify) checks either against the plan's bound on each engine. Where no engine meets it, the plan is not proved. The report's `lenses:` line then gives the plan's bound, the reason per engine and a tolerance that would do ([step 5 of Getting started](examples.md#5-doubles-within-the-plans-bound)).
 
-`zeros="exact"` reads `-0.0` apart from `0.0` and each NaN by its bits. A plan meets it only where it [fixes the member](#fixing-a-zeros-or-a-nans-member). `sv.equivalent` also takes:
+`zeros="exact"` reads `-0.0` apart from `0.0`. [equal](../reference/types.Lenses.md#sverify.types.Lenses.equal) still takes every NaN as equal to every other. A plan meets it only where it [fixes the member](#fixing-a-zeros-or-a-nans-member). `sv.equivalent` also takes:
 
 - `elements="multiset"`;
 - `zeros="canon"`;
@@ -168,14 +169,14 @@ Doubles follow one model. Without `sv.equivalent` in `ensures`, the default lens
 
 A postcondition that reads what the lenses ignore, such as `_.mean_x <= 100` under a float tolerance, is reported with [Postcondition.ignores](../reference/types.Postcondition.md#sverify.types.Postcondition.ignores). `sv.approx(_.mean_x <= 100)` allows for the tolerance. The checker names the components each condition's value depends on, from the columns it reads. A condition that depends on none the lenses ignore holds on every result equal to a proved one up to the lenses. A comparison with a constant narrowed by the tolerance, `x ≤ c - ε` for `x ≤ c`, keeps the original on every such result.
 
-A postcondition is proved on every result the reference allows, and [Postcondition.allowed](../reference/types.Postcondition.md#sverify.types.Postcondition.allowed) says so. A double `SUM` or `AVG` is one value, the exact sum rounded once, so this covers postconditions that read it. A postcondition that reads a statistical aggregate, whose value is still a choice of the reference, is proved of the plan's own value, and `sv.approx` allows for the bound.
+A postcondition is proved on every result the portable semantics allows, and [Postcondition.allowed](../reference/types.Postcondition.md#sverify.types.Postcondition.allowed) says so. A double `SUM` or `AVG` is one value, the exact sum rounded once, so this covers postconditions that read it. A postcondition that reads a statistical aggregate, whose value is still a choice of the portable semantics, is proved of the plan's own value, and `sv.approx` allows for the bound.
 
 The bound grows with the row cap and the values. For a `SUM` of `n` values of at most `M` in absolute value it is about `2.2e-16 · n² · M`, and for an `AVG` that divided by `n` (`2.2e-4` above, with `n = M = 10⁶`). Tighter [requires](../reference/ContractedTransform.md#sverify.ContractedTransform.requires) give a tighter bound ([float bounds](../design/float-bounds.md)).
 
 
 # Fixing a zero's or a NaN's member
 
-An engine may return `-0.0` or `0.0` for a zero, and any NaN for a NaN ([equivalence classes](../semantics/reference-semantics.md#equivalence-classes)). The default lenses read one zero and one NaN, so the member matters only where a consumer asks for the bits: `zeros="exact"` in `sv.equivalent`, as `reproducible=` of [run](../reference/Report.run.md#sverify.Report.run) or of a sink. There a plan whose result is one of its input doubles is refused. Such a result comes from `MIN`, `MAX`, `QUANTILE_DISC`, or a `GROUP BY` or `DISTINCT` key of doubles. So is a double `SUM`, `AVG` or `QUANTILE_CONT`, whose zero comes from the engine's order of additions ([\#3683](https://github.com/AlexanderNenninger/sverify/issues/3683)). The reason gives the projection that fixes the member:
+An engine may return `-0.0` or `0.0` for a zero, and any NaN for a NaN ([equivalence classes](../semantics/portable-semantics.md#equivalence-classes)). The default lenses read one zero and one NaN, so the member matters only where a consumer asks for the bits: `zeros="exact"` in `sv.equivalent`, as `reproducible=` of [run](../reference/Report.run.md#sverify.Report.run) or of a sink. There a plan whose result is one of its input doubles is refused. Such a result comes from `MIN`, `MAX`, `QUANTILE_DISC`, or a `GROUP BY` or `DISTINCT` key of doubles. So is a double `SUM`, `AVG` or `QUANTILE_CONT`, whose zero comes from the engine's order of additions ([\#3683](https://github.com/AlexanderNenninger/sverify/issues/3683)). The reason gives the projection that fixes the member:
 
 ``` python
 from sverify.errors import RouteError
@@ -192,7 +193,7 @@ except RouteError as err:
 # refused on duckdb: a rerun must give the same result: equivalent() reads the members of a class of doubles, and the plan picks one at the aggregate at relation 0: MIN($1) keeps any member of a class of doubles (0.0 and -0.0, the NaNs); a projection above it fixes the member: CASE WHEN c = 0.0 THEN 0.0 WHEN isnan(c) THEN CAST('NaN' AS DOUBLE) ELSE c END, with c the column of MIN($1)
 ```
 
-Write that projection over the picked column, and the plan gives one value for each class. Every zero becomes `0.0` and every NaN the one NaN literal, which keeps its bits on each engine ([equivalence classes](../semantics/reference-semantics.md#equivalence-classes)).
+Write that projection over the picked column, and the plan gives one value for each class. Every zero becomes `0.0` and every NaN the one NaN literal, which keeps its bits on each engine ([equivalence classes](../semantics/portable-semantics.md#equivalence-classes)).
 
 ``` python
 tie = "CASE WHEN m = 0.0 THEN 0.0 WHEN isnan(m) THEN CAST('NaN' AS DOUBLE) ELSE m END"
@@ -230,6 +231,6 @@ assert sorted(totals.to_arrow().to_pylist(), key=str) == [
 ]
 ```
 
-Pass inputs by their SQL names in one mapping, for example `sv.sql(query, tables={"orders": orders, "customers": customers})`. The SQL is DuckDB's. Sverify plans it itself, through SQLGlot, with sverify's reference semantics (`semantics="portable"`, the default) or DuckDB's (`semantics="duckdb"`). It reads a subset of SQL so far ([what the SQL lift reads](../semantics/reference-semantics.md#what-the-sql-lift-reads)).
+Pass inputs by their SQL names in one mapping, for example `sv.sql(query, tables={"orders": orders, "customers": customers})`. The SQL is DuckDB's. Sverify plans it itself, through SQLGlot, with sverify's portable semantics (`semantics="portable"`, the default) or DuckDB's (`semantics="duckdb"`). It reads a subset of SQL so far ([what the SQL lift reads](../semantics/portable-semantics.md#what-the-sql-lift-reads)).
 
-`sverify check` reads a Python file, or a `.sql` file of one query with `--schema` for its tables ([The command line](how-to-command-line.md#the-command-line)). A directory with a `dbt_project.yml` goes to [sverify-dbt](https://github.com/AlexanderNenninger/sverify/blob/v0.11.0/dbt/README.md).
+`sverify check` reads a Python file, or a `.sql` file of one query with `--schema` for its tables ([The command line](how-to-command-line.md#the-command-line)). A directory with a `dbt_project.yml` goes to [sverify-dbt](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/dbt/README.md).

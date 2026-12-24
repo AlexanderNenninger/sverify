@@ -20,7 +20,7 @@ engines.parts.PartsState(
 The parts; the table is their sum.
 
 `schema: pa.Schema`  
-The table's Arrow schema, with [WEIGHT](profiles.WEIGHT.md#sverify.profiles.WEIGHT) where it has one.
+The table's Arrow schema, with [WEIGHT](engines.parts.WEIGHT.md#sverify.engines.parts.WEIGHT) where it has one.
 
 `backend: pa.Schema`  
 The engine that wrote them.
