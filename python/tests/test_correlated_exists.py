@@ -172,11 +172,15 @@ JOINED = {
 }
 
 
-@pytest.mark.parametrize("engine", DUCKDB_POLARS)
-@pytest.mark.parametrize("shape", JOINED)
+@pytest.mark.parametrize(
+    ("shape", "engine"),
+    [(shape, engine) for shape in JOINED for engine in DUCKDB_POLARS]
+    + [("exists", "spark"), ("not exists", "spark")],
+)
 def test_a_proved_condition_raises_on_no_row_that_the_join_drops(engine, shape):
     """From `t.i = u.k AND t.i + t.i = 2` DuckDB makes `u.k + u.k = 2` and evaluates it on all of
-    `u`, where it overflows (#5464). Spark needs a setting for it (#5151)."""
+    `u`, where it overflows (#5464). Spark does it over a join, where it needs a setting (#5151).
+    The last condition is written as `(CASE …) = 1` for its guard, which says nothing of `t.i`."""
     tables = {
         "t": pa.table({"i": [1, 2], "j": [1, 2]}),
         "u": pa.table({"k": [1, 2**63 - 1, 0, -(2**63)], "v": [1, 1, 2, 2]}),
