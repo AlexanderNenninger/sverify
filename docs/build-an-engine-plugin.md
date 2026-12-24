@@ -428,6 +428,19 @@ tests/test_toysql.py .....s.sss                                          [100%]
 ========================= 6 passed, 4 skipped in 2.55s =========================
 ```
 
+Toy SQL takes DuckDB's store. If your plugin brings a store of its own, test it with [`sverify.testing.assert_store`](https://alexandernenninger.github.io/sverify/reference/):
+
+```python
+from sverify import engines
+from sverify.testing import assert_store
+
+store = engines.plugins()["toysql"].store
+assert store is not None
+assert_store(store)
+```
+
+It runs the operations that group, match and read rows on small tables with NaN, -0.0, NULL and nested values, and its error lists each operation that differs from sverify's model. It doesn't run `merge`: refresh a node on the engine to test that.
+
 ## Fixing common errors
 
 - `sverify.sql: dialect must be 'duckdb', ..., not 'toysql'`: no installed plugin reads the dialect. Install the package, and check that its entry point is in the group `sverify.engines` and that `SQLFrontEnd`'s first argument is the name you pass.

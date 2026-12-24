@@ -1027,6 +1027,10 @@ class _PartOfAStore(Store):
             "has a store that leaves out consolidated, duplicate_key_rows",
         ),
         (
+            EnginePlugin(engine="idle", store=ArrowStore, built_for=PLUGIN_API),
+            "has a store and no runner",
+        ),
+        (
             EnginePlugin(engine="unstated"),
             "states no built_for; this sverify takes plugin interface",
         ),
@@ -1039,7 +1043,7 @@ class _PartOfAStore(Store):
             f"built for plugin interface {PLUGIN_API_OLDEST - 1}, older than this sverify takes",
         ),
     ],
-    ids=["mixed case", "part of a store", "no built_for", "newer", "older"],
+    ids=["mixed case", "part of a store", "a store, no runner", "no built_for", "newer", "older"],
 )
 def test_a_record_sverify_cannot_use_is_skipped(
     install_plugins: Callable[..., None], record: EnginePlugin, reason: str

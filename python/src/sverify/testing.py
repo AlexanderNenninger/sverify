@@ -16,6 +16,8 @@
   (with a diff when it is not).
 * `assert_engines_agree` runs a node on every installed engine
   (`installed_engines`) and asserts that they give the same rows.
+* `assert_store` asserts that a plugin's store groups, matches and reads rows
+  as sverify's model does, for the tests of an engine's package.
 * `cases` is a Hypothesis strategy of input tables meeting a node's
   preconditions, for property tests of the code around it
   (`pip install 'sverify[testing]'`).
@@ -74,6 +76,7 @@ if TYPE_CHECKING:
     from hypothesis.strategies import SearchStrategy
 
     from sverify._lean_eval import LeanRaised
+    from sverify.engines import Store
     from sverify.io.flight import FlightLog
 
 __all__ = [
@@ -81,6 +84,7 @@ __all__ = [
     "LeanRaised",
     "assert_contract",
     "assert_engines_agree",
+    "assert_store",
     "cases",
     "installed_engines",
     "source",
@@ -780,6 +784,42 @@ def assert_engines_agree(
             f"the engines disagree on {target.name} ({', '.join(engines)}):\n" + "\n".join(problems)
         )
     return outputs[engines[0]]
+
+
+def assert_store(store: type[Store[Any]]) -> None:
+    """Assert that a plugin's store groups, matches and reads rows as sverify's
+    model does.
+
+    An incremental pipeline trusts its engine's store to compare rows as the
+    model does: NaN equals NaN, -0.0 equals 0.0, NULLs are equal, and lists and
+    structs compare by element. This runs the store's operations on small tables
+    of such rows: the nine a store must implement beside `merge`, `with_keys`,
+    `without_keys`, and `read` where the store has one, on Parquet files with
+    deleted rows, renamed columns and partition values. It doesn't run `merge`,
+    which a refresh on the engine tests.
+
+    Args:
+        store: The class a plugin names (`sverify.engines.EnginePlugin.store`).
+
+    Raises:
+        AssertionError: An operation fails or gives other rows. The message
+            lists every such operation, with the rows it gave.
+
+    Examples:
+        ```python
+        from sverify_duckdb import PLUGIN
+        from sverify.testing import assert_store
+
+        assert_store(PLUGIN.store)
+        ```
+    """
+    __tracebackhide__ = True
+    from sverify import _store_checks
+
+    if problems := _store_checks.problems(store()):
+        raise AssertionError(
+            f"{store.__name__} differs from sverify's model:\n" + "\n".join(problems)
+        )
 
 
 def _values(dtype: Any, dom: list[object]) -> Any:

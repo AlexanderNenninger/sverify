@@ -1,0 +1,234 @@
+"""What `sverify.testing.assert_store` checks: the operations of a
+`sverify.engines.Store` that group rows, match whole rows or read files, each
+against the same operation written over Python rows, compared as the model
+compares them (`sverify.testing._key`: NaN equals NaN, -0.0 equals 0.0, NULLs
+equal, lists and structs by element). No engine's result is the reference, so
+DuckDB's store is checked as any other (rulings 403, R4, and 514, R6).
+
+Internal: not part of sverify's public API.
+"""
+
+from __future__ import annotations
+
+import os
+from collections import Counter
+from collections.abc import Callable, Iterator
+from tempfile import TemporaryDirectory
+from typing import Any
+
+import pyarrow as pa
+import pyarrow.parquet as pq
+
+from sverify._scan import EqualityDelete, Scan
+from sverify._weighted import WEIGHT, arrow_of
+from sverify.engines import Store
+from sverify.incremental import arrow_rows
+from sverify.testing import _key
+
+NAN = float("nan")
+
+#: Rows whose equal members differ in their bits or their nesting: each case
+#: is a column of values and the weight each row carries.
+CASES: dict[str, tuple[list[Any], list[int]]] = {
+    "doubles": ([0.0, -0.0, NAN, -NAN, None, None, 1.5, 2.5], [1, 2, 1, 1, 2, -2, 3, 1]),
+    "lists": ([[1, 2], [1, 2], None, [None], [], [None]], [1, 1, 1, 1, 2, 1]),
+    "lists of doubles": ([[0.0], [-0.0], [NAN], [NAN], None], [1, 1, 1, -1, 1]),
+    "structs": (
+        [{"a": 0.0, "b": "x"}, {"a": -0.0, "b": "x"}, {"a": NAN, "b": None}, None],
+        [1, 1, 1, 1],
+    ),
+    "strings": (["a", "a", None, "", None], [1, -1, 1, 1, 1]),
+}
+
+#: The cases a state's rows are kept by key on: the keyed state path refuses
+#: nested keys (ruling 403, amendment D, D-3).
+FLAT = ("doubles", "strings")
+
+#: A check: the operation, what it gives, and what it should give.
+Check = tuple[str, Callable[[], object], object]
+
+
+def _keys(t: pa.Table) -> list[object]:
+    return [_key(row) for row in arrow_rows(t)]
+
+
+def _bag(t: pa.Table) -> Counter[object]:
+    return Counter(_keys(t))
+
+
+def _operations(store: Store[Any], case: str) -> Iterator[Check]:
+    """The operations on one case. `z` is its weighted table, and `probe` its
+    first three rows, which other rows of `z` equal in other bits."""
+    values, weights = CASES[case]
+    plain = pa.table({"k": values})
+    z = plain.append_column(WEIGHT, pa.array(weights, pa.int64()))
+    probe = plain.slice(0, 3)
+    keys, wanted = _keys(plain), set(_keys(probe))
+    pairs = list(zip(keys, weights, strict=True))
+    total: Counter[object] = Counter()
+    for k, w in pairs:
+        total[k] += w
+    rows = Counter(keys)
+
+    def weighted(z: pa.Table) -> Counter[object]:
+        return Counter(zip(_keys(z.select(["k"])), z.column(WEIGHT).to_pylist(), strict=True))
+
+    yield (
+        "consolidated",
+        lambda: weighted(store.consolidated(z.slice(0, 2), z.slice(2))),
+        Counter((k, w) for k, w in total.items() if w),
+    )
+    yield (
+        "matching",
+        lambda: weighted(store.matching(z, probe)),
+        Counter(p for p in pairs if p[0] in wanted),
+    )
+    yield (
+        "split_matching",
+        lambda: tuple(map(_bag, store.split_matching(plain, probe))),
+        (
+            Counter(k for k in keys if k in wanted),
+            Counter(k for k in keys if k not in wanted),
+        ),
+    )
+    # Two copies of each row deleted.
+    change = plain.append_column(WEIGHT, pa.array([-2] * len(keys), pa.int64()))
+    yield (
+        "missing",
+        lambda: weighted(store.missing(plain, change)),
+        Counter((k, n) for k, n in rows.items()),
+    )
+    yield (
+        "weights_in",
+        lambda: store.weights_in(z, probe).to_pylist(),
+        [total[k] for k in _keys(probe)],
+    )
+    yield (
+        "duplicate_keys",
+        lambda: (
+            store.duplicate_keys(plain, ["k"]),
+            store.duplicate_keys(plain, ["k"], probe),
+        ),
+        (
+            sum(n - 1 for n in rows.values()),
+            sum(n - 1 for k, n in rows.items() if k in wanted),
+        ),
+    )
+    yield (
+        "duplicate_key_rows",
+        lambda: (
+            _bag(store.duplicate_key_rows(plain, ["k"], None, 100)),
+            _bag(store.duplicate_key_rows(plain, ["k"], probe, 100)),
+            store.duplicate_key_rows(plain, ["k"], None, 1).num_rows,
+        ),
+        (
+            Counter(k for k in keys if rows[k] > 1),
+            Counter(k for k in _keys(probe) if rows[k] > 1),
+            min(1, sum(n > 1 for n in rows.values())),
+        ),
+    )
+    yield "key_counts", lambda: store.key_counts(z, ["k"]), [total[k] for k in keys]
+    yield (
+        "key_indices",
+        lambda: store.key_indices(z, ["k"], probe).to_pylist(),
+        [i for i, k in enumerate(keys) if k in wanted],
+    )
+    if case in FLAT:
+        yield (
+            "with_keys",
+            lambda: weighted(arrow_of(store.with_keys(store.kept(z), ["k"], probe))),
+            Counter(p for p in pairs if p[0] in wanted),
+        )
+        yield (
+            "without_keys",
+            lambda: weighted(arrow_of(store.without_keys(store.kept(z), ["k"], probe))),
+            Counter(p for p in pairs if p[0] not in wanted),
+        )
+
+
+def _reads(store: Store[Any], directory: str) -> Iterator[tuple[str, Check]]:
+    """`read` on each thing a scan can state, by its name. Two files hold
+    `id` 1 to 3 and 4 to 5; the second lacks `x` and holds `id` at a narrower
+    type, as a table format's older file may."""
+
+    def file(name: str, t: pa.Table) -> str:
+        path = os.path.join(directory, name)
+        pq.write_table(t, path)
+        return path
+
+    def ids(*names: str) -> pa.Schema:
+        return pa.schema(
+            [
+                pa.field(n, t, metadata={"PARQUET:field_id": str(i)})
+                for i, (n, t) in enumerate(zip(names, (pa.int64(), pa.float64()), strict=False), 1)
+            ]
+        )
+
+    schema = pa.schema([("id", pa.int64()), ("x", pa.float64())])
+    a = file("a.parquet", pa.table({"id": [1, 2, 3], "x": [0.5, NAN, None]}, schema=ids("id", "x")))
+    b = file("b.parquet", pa.table({"id": pa.array([4, 5], pa.int32())}))
+    one, two, three = (1, 0.5), (2, NAN), (3, None)
+    late = [(4, None), (5, None)]
+
+    def check(what: str, scan: Scan, want: list[tuple[Any, ...]]) -> tuple[str, Check]:
+        def got() -> object:
+            t = store.read(scan)
+            return t.schema.names, t.schema.types, _bag(t)
+
+        types = (scan.schema.names, scan.schema.types, Counter(map(_key, want)))
+        return what, ("read", got, types)
+
+    yield check("two files", Scan((a, b), schema), [one, two, three, *late])
+    yield check("no file", Scan((), schema), [])
+    yield check(
+        "deleted positions",
+        Scan((a, b), schema, deleted=pa.table({"file": [a, a], "pos": [0, 2]})),
+        [two, *late],
+    )
+    yield check("a condition", Scan((a, b), schema, where="x > 0.25"), [one, two])
+    renamed = pa.schema([("key", pa.int64()), ("value", pa.float64())])
+    yield check("columns by field id", Scan((a,), renamed, field_ids=(1, 2)), [one, two, three])
+    yield check(
+        "columns by physical name", Scan((a,), renamed, physical=("id", "x")), [one, two, three]
+    )
+    yield check(
+        "partition values",
+        Scan(
+            (a, b),
+            pa.schema([("id", pa.int64()), ("day", pa.string())]),
+            partitions=pa.table({"file": [a, b], "day": ["mon", None]}),
+        ),
+        [(1, "mon"), (2, "mon"), (3, "mon"), (4, None), (5, None)],
+    )
+    gone = file("gone.parquet", pa.table({"x": [None, 0.5]}, schema=pa.schema([ids("id", "x")[1]])))
+    yield check(
+        "an equality delete",
+        Scan(
+            (a,),
+            schema,
+            field_ids=(1, 2),
+            equality=(EqualityDelete(gone, (2,), ("x",), (a,)),),
+        ),
+        [two],
+    )
+
+
+def problems(store: Store[Any]) -> list[str]:
+    """One line for each check `store` fails: the operation, the case, what it
+    gave and what it should give. `read` is checked where the store has one."""
+
+    def run(case: str, check: Check) -> Iterator[str]:
+        op, ask, want = check
+        try:
+            got = ask()
+        except Exception as e:  # noqa: BLE001 - reported with the other operations
+            yield f"  {op} ({case}) failed: {type(e).__name__}: {e}"
+            return
+        if got != want:
+            yield f"  {op} ({case}) gives {got}, not {want}"
+
+    out = [p for case in CASES for c in _operations(store, case) for p in run(case, c)]
+    if type(store).read is not Store.read:
+        with TemporaryDirectory() as directory:
+            out += [p for case, c in _reads(store, directory) for p in run(case, c)]
+    return out

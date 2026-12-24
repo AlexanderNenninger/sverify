@@ -31,6 +31,8 @@ PLUGIN = EnginePlugin(
 - `fired_check` moves from the record to `Runner`.
 - The methods of `Runtime` are methods of `Store`, unchanged.
 - An engine that keeps no state leaves `store` out. Sverify skips a plugin whose
-  store leaves an operation abstract, with an `EnginePluginWarning`.
+  store leaves an operation abstract, or that names a store and no runner, with
+  an `EnginePluginWarning`.
+- Test your store with `sverify.testing.assert_store(MyStore)`.
 - Import `WeightedSQL`, the operations that group rows, from `sverify_duckdb`
   ([#5006](https://github.com/AlexanderNenninger/sverify/issues/5006)).
