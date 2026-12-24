@@ -14,6 +14,8 @@ from __future__ import annotations
 
 import math
 import re
+import subprocess
+import sys
 import warnings
 
 import ibis
@@ -416,7 +418,7 @@ def test_a_callers_session_is_told_once_of_the_rule(spark, excluded) -> None:
     """The setting is a list (ruling 519 A3): a session without the rule in it is told once,
     whatever the filters of warnings, how to add it to the caller's others, and runs."""
     from sverify.engines import run
-    from sverify_spark.engine import _TOLD, check_pinned, check_session
+    from sverify_spark.engine import _TOLD, check_session
 
     con = sv.connect()
     con.create("t", ibis.schema({"i": "int64"}), [(1,)])
@@ -433,8 +435,50 @@ def test_a_callers_session_is_told_once_of_the_rule(spark, excluded) -> None:
     assert "ColumnPruning" in str(told.message) and line is not None
     exec(line[1], {"spark": spark})  # noqa: S102 - the line the message gives
     assert spark.conf.get(EXCLUDED_RULES) == f"{other},{INFERRED_FILTERS}"
-    check_pinned(spark)  # as for the session sverify starts
     _TOLD.discard(spark)
     with warnings.catch_warnings():
         warnings.simplefilter("error", routes.EngineSettingsWarning)
         check_session(spark)
+
+
+BY_NAME = """
+import sys, warnings
+import ibis
+import sverify as sv
+from pyspark.sql import SparkSession
+
+KEY = "spark.sql.optimizer.excludedRules"
+rules = sys.argv[1]
+if rules != "none running":
+    builder = SparkSession.builder.master("local[1]").config("spark.ui.enabled", "false")
+    mine = builder.getOrCreate()
+    if rules:
+        mine.conf.set(KEY, rules)
+con = sv.connect()
+con.create("t", ibis.schema({"i": "int64"}), [(1,), (2,)])
+report = sv.verify("SELECT i + 1 AS j FROM t WHERE i < 9", tables={"t": {"i": "int64"}})
+with warnings.catch_warnings(record=True) as told:
+    warnings.simplefilter("always")
+    rows = [sorted(report.run(con, "spark").column("j").to_pylist()) for _ in range(2)]
+count = sum(w.category.__name__ == "EngineSettingsWarning" for w in told)
+print("RESULT", rows, count, SparkSession.builder.getOrCreate().conf.get(KEY, "unset"))
+"""
+
+
+@pytest.mark.parametrize(
+    ("rules", "told", "after"),
+    [
+        ("org.apache.spark.sql.catalyst.optimizer.ColumnPruning", 1, None),
+        ("", 1, "unset"),
+        ("none running", 0, INFERRED_FILTERS),
+    ],
+    ids=["a list of its own", "no list", "sverify starts it"],
+)
+def test_a_run_by_name_leaves_a_running_sessions_rules(rules, told, after) -> None:
+    """#5494: a run on `"spark"` takes the session the process has. Its list of excluded rules
+    stays, with one warning; the session that sverify starts itself gets the rule."""
+    done = subprocess.run(
+        [sys.executable, "-c", BY_NAME, rules], capture_output=True, text=True, check=False
+    )
+    result = [line for line in done.stdout.splitlines() if line.startswith("RESULT")]
+    assert result == [f"RESULT [[2, 3], [2, 3]] {told} {after or rules}"], done.stderr

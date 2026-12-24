@@ -84,11 +84,16 @@ def session() -> SparkSession:
     `SPARK_CONF` and `LOCAL_CONF`. `SVERIFY_MEMORY_LIMIT` sets the driver's
     memory (Spark's default is 1 GB) when the session's JVM starts. Python
     workers run this process's interpreter unless `PYSPARK_PYTHON` names
-    another."""
+    another. Where Spark already runs in the process, `getOrCreate` hands back
+    its session: that one's list of excluded rules is the caller's and stays as
+    it is, and `check_session` warns if it lacks sverify's (#5494)."""
+    from pyspark import SparkContext
     from pyspark.sql import SparkSession
 
     builder = SparkSession.builder.master("local[2]").appName("sverify")
     conf = SPARK_CONF | LOCAL_CONF
+    if SparkContext._active_spark_context is not None:
+        del conf[EXCLUDED_RULES]
     if limit := os.environ.get("SVERIFY_MEMORY_LIMIT", "").strip():
         conf["spark.driver.memory"] = driver_memory(limit)
     for k, v in conf.items():
@@ -108,13 +113,14 @@ def check_pinned(spark: Any) -> None:
     refuse it where a setting did not take (#1130): `getOrCreate` hands back
     a session this process already had, whose settings may differ. A caller's
     session is checked when its run chooses a route (`routes.check_settings`).
+    The excluded rules are left to `check_session`, which only warns.
 
     Raises:
         EngineSettingsError: A setting of `SPARK_CONF` reads otherwise.
     """
     from sverify.errors import EngineSettingsError
 
-    found = {k: setting_of(k, spark.conf.get(k, None)) for k in SPARK_CONF}
+    found = {k: spark.conf.get(k, None) for k in SPARK_CONF if k != EXCLUDED_RULES}
     off = [
         f"{k} is {v!r}, and sverify's session sets {SPARK_CONF[k]!r}"
         for k, v in found.items()

@@ -5,7 +5,8 @@ also on rows that the join drops. A proved plan such as
 `t JOIN u ON t.i = u.k WHERE t.i + t.i > 1` could then stop with an arithmetic
 overflow ([#5151](https://github.com/AlexanderNenninger/sverify/issues/5151)).
 sverify's own Spark session now leaves out the rule that does this. A session
-of your own runs as before, with one `EngineSettingsWarning` per session. Add the rule to
+of your own, passed or already running in the process, runs as before, with one
+`EngineSettingsWarning`. Add the rule to
 its list to be safe from the overflow. From 0.13 sverify refuses a session
 without it:
 
