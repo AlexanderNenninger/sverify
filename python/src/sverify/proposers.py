@@ -383,7 +383,7 @@ def _text_condition(col: str, fact: TextFact) -> Inferred:
     checked on; its Ibis form is one regular expression with the same characters."""
     from sverify.sql.core import ascii_text, case_class
 
-    dialect = _engines.sql_dialect()
+    dialect = _engines.condition_dialect()
     ref, sql = _names(col)
     if fact in ("upper_agreed", "lower_agreed"):
         which: Literal["upper", "lower"] = "upper" if fact == "upper_agreed" else "lower"

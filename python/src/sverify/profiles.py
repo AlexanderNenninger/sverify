@@ -674,9 +674,6 @@ class ProfilePlugin:
     """The engine's name, the profile's in the checker's tables, in lower case."""
     title: str = ""
     """The engine's name as prose writes it (`"DuckDB"`); empty: `engine`."""
-    default: bool = False
-    """The engine that runs plans where none is named (`sv.connect()`,
-    `Node.refresh()`, `sverify refresh`): `sverify._engines.default`."""
     profile: Profile | None = None
     """The checker's profile of the engine, which needs a Lean package
     (`Profile.checker`). With it, `verify(semantics=engine)` checks under the

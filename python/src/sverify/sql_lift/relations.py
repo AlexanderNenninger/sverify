@@ -13,11 +13,13 @@ import sqlglot.expressions as sge
 from sqlglot.transforms import eliminate_qualify
 
 from sverify.plan_json import (
+    SERIES_ROWS,
     Json,
     SqlUnsupported,
     Unsupported,
     asof_rel,
     literal,
+    series,
     values_rel,
 )
 from sverify.sql_lift._base import _is_all, _Lift
@@ -438,9 +440,6 @@ def _asof(lf: _Lift, rel: Json, scope: list[Column], join: sge.Join) -> tuple[Js
     return out, scope + cols
 
 
-#: The most rows a `range` or `generate_series` input is written as (#321).
-_SERIES_ROWS = 10_000
-
 _STEP_UNITS = {
     "WEEK": timedelta(weeks=1),
     "DAY": timedelta(days=1),
@@ -484,17 +483,17 @@ def _series(tree: sge.Expr) -> sge.Expr:
 
     def node(n: sge.Expr) -> sge.Expr:
         if isinstance(n, sge.Table) and isinstance(n.this, sge.GenerateSeries):
-            series = n.this
+            listed = n.this
         elif (
             isinstance(n, sge.Unnest)
             and len(n.expressions) == 1
             and isinstance(n.expressions[0], sge.GenerateSeries)
             and not n.args.get("offset")
         ):
-            series = n.expressions[0]  # FROM UNNEST(generate_series(…)) AS t(d)
+            listed = n.expressions[0]  # FROM UNNEST(generate_series(…)) AS t(d)
         else:
             return n
-        name = "range" if series.args.get("is_end_exclusive") else "generate_series"
+        name = "range" if listed.args.get("is_end_exclusive") else "generate_series"
         if n.args.get("joins"):
             # FROM-first joins hang on the first table (as `source` refuses for
             # a table); the VALUES below would drop them (#4598).
@@ -503,8 +502,8 @@ def _series(tree: sge.Expr) -> sge.Expr:
                 hint="write SELECT … FROM first, or join the series in a subquery",
                 construct="FROM",
             )
-        start, end = _constant(series.args["start"]), _constant(series.args["end"])
-        step_node = series.args.get("step")
+        start, end = _constant(listed.args["start"]), _constant(listed.args["end"])
+        step_node = listed.args.get("step")
         if start is None or end is None:
             raise SqlUnsupported(
                 f"{name} with bounds that depend on the data is not supported",
@@ -552,23 +551,19 @@ def _series(tree: sge.Expr) -> sge.Expr:
             raise SqlUnsupported(
                 f"{name} with a step of 0 raises in DuckDB", construct=f"function {name}"
             )
-        values: list[Any] = []
-        at: Any = start
-        forward = _ascending(step)
-        while (at < end if forward else at > end) or (
-            not series.args.get("is_end_exclusive") and at == end
-        ):
-            values.append(at)
-            try:
-                at += step
-            except OverflowError:  # past year 9999, so past `end` too (#4351, L69)
-                break
-            if len(values) > _SERIES_ROWS:
-                raise SqlUnsupported(
-                    f"{name} lists more than {_SERIES_ROWS} rows, which is not supported",
-                    issue=321,
-                    construct=f"function {name}",
-                )
+        values = series(
+            start,
+            end,
+            lambda at: at + step,
+            forward=_ascending(step),
+            closed=not listed.args.get("is_end_exclusive"),
+        )
+        if values is None:
+            raise SqlUnsupported(
+                f"{name} lists more than {SERIES_ROWS} rows, which is not supported",
+                issue=321,
+                construct=f"function {name}",
+            )
         if not values:
             raise SqlUnsupported(
                 f"{name} lists no rows, which is not supported yet",

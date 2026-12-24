@@ -505,3 +505,50 @@ def test_a_transform_proves_again_under_other_rules(rules):
     distinct(T)
     seen.append(distinct.report)
     assert [r is not None and r._run_plan is not None for r in seen] == [False, True]
+
+
+#: Two projections of `NULL, NULL` whose types differ: a grouping set's, or a query's
+#: own, and the padding of a `FULL JOIN`.
+CLASHES = {
+    "rollup": "(SELECT b, a FROM u GROUP BY ROLLUP (b, a))",
+    "cube": "(SELECT a FROM u GROUP BY CUBE (b, a))",
+    "grouping sets": "(SELECT b, a FROM u GROUP BY GROUPING SETS ((b, a), ()))",
+    "union": "(SELECT b, a FROM u UNION ALL SELECT CAST(NULL AS VARCHAR), CAST(NULL AS BIGINT))",
+}
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars", "spark"])
+@pytest.mark.parametrize("other", CLASHES)
+def test_a_full_joins_padding_has_its_own_types(engine, other):
+    """It took the other projection's, so on DuckDB `p` came back as text and the
+    largest of 9 and 10 was '9', proved (#5398)."""
+    pytest.importorskip({"spark": "pyspark"}.get(engine, engine))
+    rows = pa.table({"a": [9, 10], "b": ["x", "y"], "c": [7, 20]})
+    c = sv.connect()
+    c.put("t", rows)
+    c.put("u", rows)
+    columns = {"a": "int64", "b": "string", "c": "int64"}
+    left = "(SELECT a AS p, c AS q FROM t) x"
+    for joined in (f"{left} FULL JOIN {CLASHES[other]} y", f"{CLASHES[other]} y FULL JOIN {left}"):
+        source = f"{joined} ON x.p = y.a"
+        tables = {"t": columns, "u": columns}
+        top = sv.verify(f"SELECT max(x.p) AS m, max(y.a) AS n FROM {source}", tables=tables)
+        assert top.verdict is sv.Verdict.PROVED
+        assert top.run(c, engine).to_pylist() == [{"m": 10, "n": 10}]
+        plain = sv.verify(f"SELECT x.p, x.q, y.a FROM {source}", tables=tables)
+        assert plain.run(c, engine).schema.types == [pa.int64()] * 3
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars", "spark"])
+def test_a_full_join_with_a_query_of_only_nulls_keeps_its_types(engine):
+    """No grouping set is needed for the clash of #5398."""
+    pytest.importorskip({"spark": "pyspark"}.get(engine, engine))
+    c = sv.connect()
+    c.put("t", pa.table({"a": [9, 10]}))
+    c.put("u", pa.table({"a": [1]}))
+    source = "(SELECT a FROM t) x FULL JOIN (SELECT CAST(NULL AS VARCHAR) AS d FROM u) y ON FALSE"
+    tables = {"t": {"a": "int64"}, "u": {"a": "int64"}}
+    report = sv.verify(f"SELECT max(x.a) AS m FROM {source}", tables=tables)
+    assert report.verdict is sv.Verdict.PROVED
+    out = report.run(c, engine)
+    assert out.to_pylist() == [{"m": 10}] and out.schema.types == [pa.int64()]

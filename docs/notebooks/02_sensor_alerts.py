@@ -82,6 +82,7 @@ def _(mo):
 @app.cell
 def _():
     import datetime as dt
+    import os
     import tempfile
     import warnings
 
@@ -92,6 +93,9 @@ def _():
     from sverify.engines import ENGINES, UnsupportedError
     from sverify.errors import PreconditionError
     from sverify.io import IcebergSink, IcebergSource
+
+    # DuckDB and Polars are both installed here: DuckDB runs what names no engine.
+    os.environ.setdefault("SVERIFY_ENGINE", "duckdb")
 
     warnings.filterwarnings("ignore", module="pyiceberg")
     _dir = tempfile.mkdtemp()

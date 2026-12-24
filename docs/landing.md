@@ -165,7 +165,7 @@ dbt build \
 ::: {.svl-engine}
 ### [DuckDB](engine-duckdb.md) {.svl-name}
 
-The default engine. Sverify also writes the plan as DuckDB SQL.
+Runs plans and holds sverify's tables. Sverify also writes the plan as DuckDB SQL.
 
 `engine="duckdb"`
 :::

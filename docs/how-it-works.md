@@ -142,7 +142,7 @@ An incremental view works in three steps:
    incremental and well formed, then prints one Substrait plan.
 3. For each change batch, `sverify` registers the change tables `t$delta`:
    the rows plus `__weight` = ±1. It runs the delta plan as one query on the
-   connection's engine (DuckDB by default). It then sums the weights per row
+   connection's engine. It then sums the weights per row
    and merges the result into the view. A k-way join's delta plan is one
    `UNION ALL` of its 2^k − 1 terms.
 

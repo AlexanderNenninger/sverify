@@ -221,7 +221,7 @@ COVERAGE = (
 PROFILE = ProfilePlugin(
     "snowflake",
     title="Snowflake",
-    built_for=19,
+    built_for=20,
     profile=Profile(
         checker=checker(),
         versions=VERSIONS,

@@ -15,8 +15,11 @@ from importlib.metadata import entry_points
 from pathlib import Path
 from typing import Any
 
+import pyarrow as pa
 import pytest
 
+import sverify as sv
+from _default_engine import as_a_user
 from _repo import needs_repo
 from sverify import _engines, engines, profiles, routes
 from sverify.contracts import semantics_names
@@ -273,27 +276,30 @@ def test_engine_lists_come_from_the_plugins() -> None:
     assert not over, f"lists of engines by name: {over}; take them from sverify._engines"
 
 
-def test_the_default_engine_is_the_plugin_s(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Where no engine is named, plans run on the one whose plugin says it is
-    the default (DuckDB), or else the only local one; never on whichever was
-    found first (ruling 405, D1). Several local engines and no one default,
-    or two defaults, is an error naming them. With none installed, running a
-    plan is an error that names what to install (#1189, #1288). `verify`
-    needs none."""
-    assert _engines.default() == "duckdb"
+def test_the_default_engine_is_the_variable_s_or_the_only_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Where a call names no engine, plans run on the one `SVERIFY_ENGINE`
+    names, or else on the only local one; never on whichever was found first
+    (U-2026-12-22-default-engine, #5003). Several local engines and no
+    variable is an error naming them and the variable, as is a variable that
+    names no local engine. With none installed, running a plan is an error
+    that names what to install (#1189, #1288). `verify` needs none."""
     found = profiles.plugins()
-    local = sorted(e for e, p in found.items() if p.runtime and p.runtime.local)
-    no_default = {e: replace(p, default=False) for e, p in found.items()}
-    monkeypatch.setattr(profiles, "plugins", lambda: {"duckdb": no_default["duckdb"]})
+    duckdb = found["duckdb"]
+    two = {"duckdb": duckdb, "other": duckdb, "substrait": found["substrait"]}
+    as_a_user(monkeypatch)
+    monkeypatch.setattr(profiles, "plugins", lambda: {"duckdb": duckdb})
     assert _engines.default() == "duckdb"
-    if len(local) > 1:
-        monkeypatch.setattr(profiles, "plugins", lambda: no_default)
-        with pytest.raises(ValueError, match=f"no default engine among {', '.join(local)}"):
-            _engines.default()
-        two = {e: replace(p, default=e in local[:2]) for e, p in found.items()}
-        monkeypatch.setattr(profiles, "plugins", lambda: two)
-        with pytest.raises(ValueError, match="each says it is the default"):
-            _engines.default()
+    monkeypatch.setattr(profiles, "plugins", lambda: two)
+    with pytest.raises(ValueError, match=r"several engines.*\(duckdb, other\).*SVERIFY_ENGINE"):
+        _engines.default()
+    monkeypatch.setenv(_engines.ENGINE_VARIABLE, "other")
+    assert _engines.default() == "other"
+    monkeypatch.setenv(_engines.ENGINE_VARIABLE, "acme")
+    with pytest.raises(ValueError, match=r"SVERIFY_ENGINE='acme' names no installed engine"):
+        _engines.default()
+    monkeypatch.delenv(_engines.ENGINE_VARIABLE)
     monkeypatch.setattr(profiles, "plugins", lambda: {"substrait": found["substrait"]})
     no_engine = r"no engine that runs plans is installed.*sverify\[duckdb\]"
     with pytest.raises(ValueError, match=no_engine):
@@ -305,17 +311,21 @@ def test_the_sql_dialect_agrees_with_the_default_engine(monkeypatch: pytest.Monk
     local engines and no default. With none installed, it writes DuckDB's
     SQL (ruling 405, D1 and D2)."""
     found = profiles.plugins()
-    duckdb = replace(found["duckdb"], default=False)
+    duckdb = found["duckdb"]
     two = {"duckdb": duckdb, "other": duckdb, "substrait": found["substrait"]}
+    as_a_user(monkeypatch)
     monkeypatch.setattr(profiles, "plugins", lambda: two)
-    with pytest.raises(ValueError, match="no default engine among duckdb, other"):
+    with pytest.raises(ValueError, match=r"several engines run plans here \(duckdb, other\)"):
         _engines.sql_dialect()
+    assert _engines.condition_dialect() is duckdb.dialect  # `verify` needs no engine
     none = {"duckdb": replace(duckdb, runtime=None), "substrait": found["substrait"]}
     monkeypatch.setattr(profiles, "plugins", lambda: none)
     assert _engines.sql_dialect() is found["duckdb"].dialect
 
 
-def test_an_unnamed_engine_or_dialect_is_the_default_engine_s() -> None:
+def test_an_unnamed_engine_or_dialect_is_the_default_engine_s(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Ruling 405 Q1: where a value picks who runs or writes a proved plan,
     None is the default engine's: `Report.to_sql`, `Node.to_sql` and
     `Report.route`."""
@@ -326,6 +336,7 @@ def test_an_unnamed_engine_or_dialect_is_the_default_engine_s() -> None:
 
     t = ibis.table({"id": "!int64", "x": "!int64"}, name="t")
     report = sv.verify(t.select(t.id, y=t.x))
+    monkeypatch.setenv(_engines.ENGINE_VARIABLE, "duckdb")
     default = _engines.default()
     assert report.to_sql() == report.to_sql(default)
     assert report.route() == report.route(default)
@@ -397,3 +408,214 @@ def test_a_runner_that_reads_no_version_is_refused_a_verified_run(monkeypatch) -
     node = StaticSource(pa.table({"i": [1, 2]}), name="t").pipe(sv.transform()(lambda t: t))
     with pytest.raises(EngineVersionError, match="version is unknown"):
         node.refresh(engine="duckdb")
+
+
+@sv.transform()
+def _big(orders):
+    return orders.filter(orders.amount > 10)
+
+
+def test_with_two_engines_and_no_variable_a_call_that_names_one_runs_on_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """With DuckDB and Polars installed and `SVERIFY_ENGINE` unset, work that
+    belongs to no engine is done by the engine the call runs on: a refresh
+    on Polars groups its source's change log, and a DuckDB connection has
+    DuckDB's Ibis backend. Where nothing names an engine, as a bare
+    `snapshot_diff`, it refuses, naming the engines and the variable (the
+    ruling on engine-less work, amending ruling 403, E-2 and F-C; #5003)."""
+    pytest.importorskip("sverify_polars")
+    pytest.importorskip("sverify_duckdb")
+    from sverify.incremental import snapshot_diff
+    from sverify.io import Changes, StaticSource, from_frame
+    from sverify.testing import assert_contract
+
+    as_a_user(monkeypatch)
+    assert {"duckdb", "polars"} <= set(_engines.LOCAL)
+    orders = StaticSource(pa.table({"id": [1, 2], "amount": [30, 5]}), name="orders")
+    node = _big(orders)
+    node.refresh(engine="polars")
+    orders.apply(Changes(inserts=pa.table({"id": [3], "amount": [40]})))
+    node.refresh(engine="polars")
+    assert sorted(node.to_arrow().column("id").to_pylist()) == [1, 3]
+    rows = pa.table({"id": [1, 2], "amount": [30, 5]})
+    frames = _big(from_frame(lambda: rows, name="orders", schema=rows.schema))
+    frames.refresh(engine="polars")  # its source diffs the frame before a pipeline is made
+    rows = pa.table({"id": [2, 3], "amount": [5, 40]})
+    frames.refresh(engine="polars")
+    assert frames.to_arrow().column("id").to_pylist() == [3]
+    assert sv.connect("duckdb")._in_ibis() is not None
+    big = assert_contract(node, data={"orders": [(1, 30), (2, 5)]}, engine="polars")
+    assert big is not None
+    assert big.column("id").to_pylist() == [1]
+    with pytest.raises(ValueError, match=r"several engines.*duckdb.*polars.*SVERIFY_ENGINE"):
+        snapshot_diff(pa.table({"a": [1]}), pa.table({"a": [2]}))
+
+
+def test_with_two_engines_and_no_variable_a_pipeline_runs_on_its_engine(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A pipeline built by hand on Polars, with DuckDB installed too and
+    `SVERIFY_ENGINE` unset: its sources, views, applied changes and refresh
+    group rows on Polars's store, an Iceberg source's files are read as
+    Polars reads them, and a static source's own `apply` of a delete, which
+    no engine runs, refuses naming the engines and the variable (ruling 514,
+    R1 and R5)."""
+    pytest.importorskip("sverify_polars")
+    pytest.importorskip("sverify_duckdb")
+    sql_catalog = pytest.importorskip("pyiceberg.catalog.sql")
+    from sverify.incremental import Pipeline
+    from sverify.io import Changes, IcebergSource, StaticSource
+
+    as_a_user(monkeypatch)
+    con = sv.connect("polars")
+    con.put("fees", pa.table({"id": [1, 2], "fee": [3, 4]}))
+    pipe = Pipeline(con, "polars")
+    orders = StaticSource(pa.table({"id": [1, 2], "amount": [30, 5]}), name="orders")
+    o = pipe.source("orders", orders)
+    big = pipe.view("big", o.filter(o.amount > 10))
+    f = con.table("fees")
+    dear = pipe.view("dear", f.filter(f.fee > 3))
+    pipe.apply({"fees": Changes(inserts=[(3, 5)], deletes=[(2, 4)])})
+    orders.apply(Changes(inserts=[(3, 40)]))
+    pipe.refresh()
+    assert sorted(big.rows()) == [(1, 30), (3, 40)]
+    assert dear.rows() == [(3, 5)]
+
+    catalog = sql_catalog.SqlCatalog(
+        "test", uri=f"sqlite:///{tmp_path}/catalog.db", warehouse=f"file://{tmp_path}"
+    )
+    catalog.create_namespace("db")
+    schema = pa.schema({"id": pa.int64(), "amount": pa.int64()})
+    table = catalog.create_table("db.orders", schema=schema)
+    table.append(pa.table({"id": [1, 2], "amount": [30, 5]}))
+    node = _big(IcebergSource(catalog, "db.orders"))
+    node.refresh(engine="polars")
+    table.append(pa.table({"id": [3], "amount": [40]}))
+    node.refresh(engine="polars")
+    assert sorted(node.to_arrow().column("id").to_pylist()) == [1, 3]
+
+    with pytest.raises(ValueError, match=r"several engines.*duckdb.*polars.*SVERIFY_ENGINE"):
+        orders.apply(Changes(deletes=[(1, 30)]))
+
+
+def test_an_operation_the_running_engine_lacks_is_the_default_engine_s(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Polars's store has no `sink_writer`, so the check of a sink's rows
+    before a first write falls through to the default engine's, also inside a
+    refresh on Polars; with no default there is none, and the call does not
+    refuse (ruling 514, R1)."""
+    pytest.importorskip("sverify_polars")
+    pytest.importorskip("sverify_duckdb")
+    from sverify import _store
+    from sverify.io._sink import breaking_rows
+
+    polars = _store.store_for("polars")
+    assert polars.sink_writer() is None
+    rows = pa.table({"a": [1, -1]})
+    with _store.running_on("polars"):
+        monkeypatch.setenv(_engines.ENGINE_VARIABLE, "duckdb")
+        assert breaking_rows(rows, {"positive": "a > 0"}, polars) == {"positive": 1}
+        monkeypatch.delenv(_engines.ENGINE_VARIABLE)
+        assert breaking_rows(rows, {"positive": "a > 0"}, polars) is None
+
+
+def test_a_connection_whose_engine_has_no_ibis_backend_takes_the_default_engine_s(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An engine whose store gives no Ibis tables (`Runtime.ibis`): its
+    connection takes the default engine's, also inside a refresh on that
+    engine, and has none where no engine is the default (ruling 514, R1)."""
+    pytest.importorskip("sverify_duckdb")
+    polars = pytest.importorskip("sverify_polars")
+    from sverify import _store
+
+    monkeypatch.setattr(polars.PolarsRuntime, "ibis", lambda self: None)
+    with _store.running_on("polars"):
+        monkeypatch.setenv(_engines.ENGINE_VARIABLE, "duckdb")
+        assert sv.connect("polars")._in_ibis() is not None
+        monkeypatch.delenv(_engines.ENGINE_VARIABLE)
+        assert sv.connect("polars")._in_ibis() is None
+
+
+@pytest.mark.parametrize("default", ["", "duckdb", "polars"], ids=["unset", "itself", "another"])
+def test_a_duckdb_connection_is_the_same_whichever_engine_is_the_default(
+    monkeypatch: pytest.MonkeyPatch, default: str
+) -> None:
+    """`sv.connect("duckdb")` binds its tables to DuckDB's Ibis backend, and
+    `sv.connect("polars")` binds none, whatever `SVERIFY_ENGINE` names: the
+    Polars replay caught a connection that asked whether it was the default,
+    and read narrow floats and fixed-size lists otherwise (#5003)."""
+    pytest.importorskip("sverify_polars")
+    pytest.importorskip("sverify_duckdb")
+    from sverify.engine import _NoBackend
+
+    if default:
+        monkeypatch.setenv(_engines.ENGINE_VARIABLE, default)
+    else:
+        as_a_user(monkeypatch)
+    assert not isinstance(sv.connect("duckdb")._source, _NoBackend)
+    assert isinstance(sv.connect("polars")._source, _NoBackend)
+
+
+def test_verify_and_a_connection_s_files_need_no_default_engine(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """With two engines and no variable, `verify` suggests a condition on text
+    (`UPPER`) without asking for an engine, and a connection reads the files
+    of a table it holds on its own engine (ruling 514, R1; #5003)."""
+    pytest.importorskip("sverify_polars")
+    deltalake = pytest.importorskip("deltalake")
+    import ibis
+
+    from sverify.io import DeltaSource
+
+    as_a_user(monkeypatch)
+    t = ibis.table({"s": "string"}, name="t")
+    assert sv.verify(t.select(u=t.s.upper()), semantics="duckdb").verdict is not None
+    assert sv.verify(t.filter(t.s.ilike("a%"))).verdict is not None
+    deltalake.write_deltalake(tmp_path / "t", pa.table({"a": [1, 2]}))
+    scan = DeltaSource(str(tmp_path / "t"), name="t")._native()
+    assert scan is not None
+    for engine in ("duckdb", "polars"):
+        con = sv.connect(engine)
+        con.put("t", scan.scan)
+        assert con._arrow["t"].column("a").to_pylist() == [1, 2]
+
+
+def test_a_node_over_a_frame_is_built_before_an_engine_is_named(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A source without a declared schema takes its first batch for the
+    schema when a transform reads it: before `refresh(engine=...)` can name an
+    engine, so with two engines and no variable it asks for none (#5003)."""
+    pytest.importorskip("sverify_polars")
+    pytest.importorskip("sverify_duckdb")
+    from sverify.io import from_frame
+
+    as_a_user(monkeypatch)
+    rows = pa.table({"id": [1, 1, 2], "amount": [30, 30, 5]})
+    source = from_frame(lambda: rows, name="orders")
+    assert source.schema().names == ["id", "amount"]
+    assert source.latest() == 1
+    assert source.snapshot().table.sort_by("id").to_pylist() == rows.to_pylist()
+
+
+def test_the_tables_of_a_run_on_spark_are_held_without_a_default_engine(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A refresh that names Spark keeps its sources' tables on a connection
+    of the engine Spark's store holds them in, DuckDB. With two engines and no
+    variable it asked for the default one, and every refresh on Spark refused
+    (ruling 514, R1; #5003)."""
+    pytest.importorskip("sverify_polars")
+    pytest.importorskip("sverify_duckdb")
+    pytest.importorskip("sverify_spark")
+    from sverify import _store
+
+    for default in ("", "polars"):
+        monkeypatch.setenv(_engines.ENGINE_VARIABLE, default)
+        assert _store.holds_tables("spark") == "duckdb"
+        assert _store.holds_tables("polars") == "polars"
+        assert _store.holds_tables("duckdb") == "duckdb"

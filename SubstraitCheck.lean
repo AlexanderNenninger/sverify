@@ -34,8 +34,10 @@ stage's evidence reads (#4930, ruling 511). 10: `assumed_check.covered` (#3811,
 ruling 512). 11: the transfer check reads the options of an IEEE division and refuses an
 option the target has no answer at (#5114, ruling 517); it rules out the checkers from before
 #5118 too. 12: `unchecked_on`, the marks an engine runs with and the checks it keeps
-(#5230, ruling 521 R, T); a checker without it would leave the check out unseen. -/
-def protocol : Nat := 12
+(#5230, ruling 521 R, T); a checker without it would leave the check out unseen. 13: the
+lowering table's families (`polars_families`), which the writers fill in, in place of `--entry`
+(#5013). -/
+def protocol : Nat := 13
 
 open Lean Elab in
 /-- The git blob id of each source a checker is built from, one `<blob> <path>`
@@ -466,9 +468,11 @@ without a basis unproves the conditions that read a column it can move
 proof (`contract_sound_profile_reset`). An option `AllowedP` does not model is never absorbed
 (`ProfileTable.unmodelled`). A sort on a key that may hold a list
 leaves them unproved too, where the table leaves the reference's order of lists
-(`listSortOpen`). -/
+(`listSortOpen`). For a semantics a native run realizes, `raises` adds what the engine's own
+values may raise, given the options that move them (`Epsilon.ownIssuesJson`, ruling 527). -/
 def profileMeaning (R : ContractCheck.Request) (K : KnowledgeEnv) (u : ProfileTable)
-    (name : String) (report : Json) : Json := Id.run do
+    (name : String) (report : Json) (raises : List String → List (String × Json) := fun _ => []) :
+    Json := Id.run do
   let some p := R.transform | return Json.null
   let T := p.root
   let os := T.untransferred u
@@ -534,7 +538,7 @@ def profileMeaning (R : ContractCheck.Request) (K : KnowledgeEnv) (u : ProfileTa
     ("with_checks", toJson (ok && !ok0)),
     ("ensures", mark "ensures" true fun i _ => postCols.getD i []),
     ("keys", mark "keys" T.closedB fun _ x => (x.getObjValAs? (List Nat) "cols").toOption.getD []),
-    ("options", Json.arr rows.toArray)]
+    ("options", Json.arr rows.toArray)] |>.mergeObj (Json.mkObj (raises X))
 
 open Lean (Json toJson) in
 /-- A `--contract` report under the profile the request names (`"profile"`).
@@ -739,7 +743,11 @@ def contract (es : List EngineProfile) (input : String) : IO UInt32 := do
           (Lean.toJson (R.rewriteReads (ds.toList.map ContractCheck.Request.PreEntry.ofJson?)))
       | none => base
     match underProfile es j (engines.foldl (fun r (k, v) => r.setObjVal! k v) base)
-        (report.allProved && source.isEmpty) (fun e rep => profileMeaning R K e.table e.name rep) with
+        (report.allProved && source.isEmpty) (fun e rep =>
+          profileMeaning R K e.table e.name rep fun X =>
+            if ContractCheck.liftedSemantics.contains e.name then
+              Epsilon.ownIssuesJson es e P X rep
+            else []) with
     | .error e => IO.eprintln s!"error: {e}"; return 1
     | .ok (out, proved) =>
       IO.println out.compress
@@ -796,58 +804,6 @@ def planMode (flag : String) (group : Group) (help : String) (mode : Plan → IO
     Flag (String → IO UInt32) :=
   { flag, group, arg := "<plan.json>", help, run := onPlan mode }
 
-/-- A table entry's template as JSON, or `null` where the table has none. -/
-def entryJsonUn {p : Profile} (L : Lowering p) (f : UnFn) : Lean.Json :=
-  ((L.un f).map fun e => LoweringExport.exprJson e.tmpl).getD Lean.Json.null
-
-def entryJsonBin {p : Profile} (L : Lowering p) (f : BinFn) : Lean.Json :=
-  ((L.bin f).map fun e => LoweringExport.exprJson e.tmpl).getD Lean.Json.null
-
-/-- `--entry {"engine", "fn", "params"}`: one table entry's template, as the writers
-render it, so that no writer rebuilds a template of its own (one source of truth). A mode,
-so a writer asks the `--serve` process it already runs rather than start one per entry. `fn` is
-the export's name (`LoweringExport.unName`, `binName`); the functions with an infinite
-parameter take it from `params`: `substr` `{"n", "wrap"}`, `froundTo` `{"d"}`, `dtrunc` and
-`dround` `{"k"}`. Prints `null` where the table has no entry. -/
-def entryRequest (input : String) : IO UInt32 := do
-  let fail (m : String) : IO UInt32 := do IO.eprintln s!"error: --entry: {m}"; return 2
-  match Lean.Json.parse input with
-  | .error e => fail e
-  | .ok j =>
-    let engine := (j.getObjValAs? String "engine").toOption.getD ""
-    let fn := (j.getObjValAs? String "fn").toOption.getD ""
-    let ps := (j.getObjVal? "params").toOption.getD (Lean.Json.mkObj [])
-    let nat (k : String) : Option Nat := (ps.getObjValAs? Nat k).toOption
-    let int (k : String) : Option Int := (ps.getObjValAs? Int k).toOption
-    let un? : Option UnFn := match fn with
-      | "Substrait.UnFn.froundTo" => (int "d").map UnFn.froundTo
-      | "Substrait.UnFn.dtrunc" => (nat "k").map UnFn.dtrunc
-      | "Substrait.UnFn.dround" => (nat "k").map UnFn.dround
-      | _ => LoweringExport.unFns.find? (LoweringExport.unName · == fn)
-    let bin? : Option BinFn := match fn with
-      | "Substrait.BinFn.substr" =>
-        let n : Option (Option Nat) := match ps.getObjVal? "n" with
-          | .ok .null => some none
-          | .ok v => (v.getNat?).toOption.map some
-          | .error _ => none
-        match n, (ps.getObjValAs? Bool "wrap").toOption with
-        | some n, some w => some (.substr n w)
-        | _, _ => none
-      | _ => LoweringExport.binFns.find? (LoweringExport.binName · == fn)
-    let out? : Option Lean.Json := match engine, un?, bin? with
-      -- The variant DuckDB's writer renders, as data on the entry (`Lowering.dtruncJson`).
-      | "duckdb", some (.dtrunc k), _ => some (Lowering.dtruncJson k)
-      | "duckdb", some f, _ => some (entryJsonUn Lowering.duckdb f)
-      | "duckdb", _, some f => some (entryJsonBin Lowering.duckdb f)
-      | "polars", some f, _ => some (entryJsonUn Lowering.polars f)
-      | "polars", _, some f => some (entryJsonBin Lowering.polars f)
-      | "spark", some f, _ => some (entryJsonUn Lowering.spark f)
-      | "spark", _, some f => some (entryJsonBin Lowering.spark f)
-      | _, _, _ => none
-    match out? with
-    | some o => IO.println o.compress; return 0
-    | none => fail s!"no engine or function for {input.trimAscii.toString}"
-
 /-- `--check-manifest`: read an engine's manifest (`Manifest.read`) and print its engine, schema
 and seal, or why it is refused. -/
 def checkManifest (text : String) : IO UInt32 := do
@@ -901,9 +857,6 @@ def modes (es : List EngineProfile) : List (Flag (String → IO UInt32)) := [
     (assumed false),
   planMode "--may-raise" .diagnostics
     "the first assumed issue an engine may raise on the plan's data (ruling 417); for sverify_dev's oracles only" (assumed true),
-  { flag := "--entry", group := .tables, arg := "<request.json>",
-    help := "one lowering table's entry, {\"engine\", \"fn\", \"params\"} in, its template as JSON out (null where there is none)",
-    run := entryRequest },
   { flag := "--check-manifest", group := .tables, arg := "<manifest.json>",
     help := "whether an engine's manifest decodes and matches its seal (#5010)", run := checkManifest },
   { flag := "--law-break-selftest", group := .diagnostics, arg := "<text>",
@@ -1072,10 +1025,17 @@ def commands (entries : List EngineEntry) (src : ManifestSource := {}) : List (F
      "the DuckDB lowering's templates, Polars's under \"polars\" and Spark's under \"spark\", as JSON (#241, #271)" fun _ =>
      (((Lowering.duckdbTableJson.setObjVal! "polars" Lowering.polarsTableJson).setObjVal! "spark"
        Lowering.sparkTableJson).setObjVal! "polars_asks" Lowering.polarsAsksJson
-       |>.setObjVal! "polars_round_digits" (Lean.toJson Polars.roundDigitsMax)
+       |>.setObjVal! "duckdb_families" (Family.json Lowering.duckdbFamilies Lowering.dtruncMark)
+       |>.setObjVal! "polars_families" (Family.json Lowering.polarsFamilies)
+       |>.setObjVal! "spark_families" (Family.json Lowering.sparkFamilies)
        |>.setObjVal! "duckdb_renderings" (Rendering.json Lowering.duckdbRenderings)
        |>.setObjVal! "polars_renderings" (Rendering.json Lowering.polarsRenderings)
        |>.setObjVal! "spark_renderings" (Rendering.json Lowering.sparkRenderings)).compress ++ "\n",
+   prints "--family-samples" .diagnostics
+     "the lowerings' own entries at samples of a parameter; for sverify's tests only (#5013)" fun _ =>
+     (Lean.Json.mkObj [("duckdb", Family.samplesJson Lowering.duckdbFamilies Lowering.duckdb),
+       ("polars", Family.samplesJson Lowering.polarsFamilies Lowering.polars),
+       ("spark", Family.samplesJson Lowering.sparkFamilies Lowering.spark)]).compress ++ "\n",
    prints "--lowering-cache" .tables "a new LoweringCache.lean from this build's coverage (#242)"
      fun _ => loweringCacheSource,
    prints "--lift-table" .tables "what each DuckDB and Spark SQL function lifts to, as JSON (#268, #866)"

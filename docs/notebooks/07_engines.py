@@ -27,6 +27,9 @@ def _():
     import sverify as sv
     from sverify import display
 
+    # DuckDB and Polars are both installed here: DuckDB runs what names no engine.
+    os.environ.setdefault("SVERIFY_ENGINE", "duckdb")
+
     # Spark runs in a JVM; without one its cells are skipped (a molab sandbox, say).
     SPARK = shutil.which("java") is not None or bool(os.environ.get("JAVA_HOME"))
     return SPARK, display, ibis, mo, sqlglot, sv
