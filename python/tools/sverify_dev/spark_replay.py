@@ -55,7 +55,7 @@ import math
 import os
 import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
@@ -117,13 +117,23 @@ DESIGNS: tuple[tuple[str, str], ...] = (
     ("which Spark rejects", "SQL Spark rejects; the lift refuses it, saying why"),
     ("takes one argument", "a call of several arguments the hint rewrites as one"),
     ("sorts by nothing", "a constant sort key, which orders nothing; the hint drops it"),
+    ("EXISTS of a subquery is read", "EXISTS as a value, NULL in Spark beside an empty aggregate"),
+    ("by the setting spark.sql.timestampType", "TIMESTAMP as a cast's type, which a setting names"),
+    ("is an instant of the session's time zone", "a TIMESTAMP whose text gives no offset"),
+    ("Spark reads doubled parentheses", "IN ((SELECT …)), which the hint writes with one pair"),
+    ("GROUP BY ALL with a subquery", "GROUP BY ALL beside a subquery; the hint names the keys"),
 )
+
+#: The issue a refusal waits on where the shared lift's message gives it no
+#: `issue`, by a phrase of the message.
+TRACKED: tuple[tuple[str, int], ...] = (("correlated s", 813),)
 _UPSTREAM = re.compile(r"\b(?:SG|DD|PL|SP|IB)-\d+\b")
 
 
 def waits_on(message: str, issue: int | None = None) -> dict[str, Any]:
-    """What a refusal waits on: its `issue`, the upstream bug its `message`
-    names, or its design reason (`DESIGNS`); empty if none."""
+    """What a refusal waits on: its `issue` (or `TRACKED`'s), the upstream bug its
+    `message` names, or its design reason (`DESIGNS`); empty if none."""
+    issue = issue or next((n for phrase, n in TRACKED if phrase in message), None)
     if issue is not None:
         return {"issue": issue}
     if m := _UPSTREAM.search(message):
@@ -363,6 +373,8 @@ def setup(session: Session, stmt: Any, query: str) -> str | None:
                 session.tables[name] = _query_table(session, body, view=kind == "VIEW")
             else:
                 raise ValueError(f"{kind} of another form")
+            if kind == "VIEW" and isinstance(target, sge.Schema):
+                session.tables[name] = _renamed(session.tables[name], target)
         except Exception:  # noqa: BLE001 - anything unread leaves the table unknown
             session.tables[name] = None
         return f"create {kind.lower()}"
@@ -419,6 +431,17 @@ def _read_only(stmt: Any) -> bool:
 def _qualified(table: Any) -> bool:
     """Whether a table name names a database other than the default."""
     return bool(table.catalog) or table.db.lower() not in ("", "default")
+
+
+def _renamed(table: Table | None, target: Any) -> Table | None:
+    """A view's `table` under the column list of its name, `CREATE VIEW v(a, b)`."""
+    import ibis
+
+    if table is None:
+        return None
+    names = [c.name for c in target.expressions]
+    types = zip(names, table.schema.types, strict=True)
+    return replace(table, schema=ibis.schema(dict(types)))
 
 
 def _query_table(session: Session, body: Any, *, view: bool) -> Table:
@@ -705,6 +728,8 @@ def _hash(query: str) -> str:
 LIFT_SETTINGS: dict[str, tuple[Any, ...]] = {
     "spark.sql.groupByAliases": (True,),
     "spark.sql.groupByOrdinal": (True,),
+    # NULL for a NULL in an empty list, where SQL and Spark's default give FALSE.
+    "spark.sql.legacy.nullInEmptyListBehavior": (False,),
 }
 
 _SET = re.compile(r"\s*set\s+(spark\.[\w.]+)\s*=\s*(\S+?)\s*;?\s*$", re.I)

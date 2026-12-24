@@ -716,7 +716,9 @@ Two groups of settings refuse runs:
 
 - ANSI mode, `timestampType`, the session time zone, `caseSensitive`,
   `escapedStringLiterals` and `variable.substitute` refuse every run when
-  they differ from `SPARK_CONF`.
+  they differ from `SPARK_CONF`, and so does `optimizer.excludedRules`
+  unless its list holds `InferFiltersFromConstraints`
+  (spark-exec-evaluation-order).
 - `legacy.statisticalAggregate`, `decimalOperations.allowPrecisionLoss` and
   `legacy.percentileDiscCalculation` refuse the plans whose options they
   change.
@@ -735,8 +737,8 @@ is tested and trusted (`engines/spark/tests/test_spark_profile.py`,
 
 ## Engine profiles from outside
 
-A package can add an engine without changing sverify. It registers a
-`ProfilePlugin` under the entry-point group `sverify.profiles`, and sverify
+A package can add an engine without changing sverify. It registers an
+`EnginePlugin` under the entry-point group `sverify.engines`, and sverify
 finds engines in that group and nowhere else. Sverify's own engines
 register there too:
 Snowflake's dialect and Substrait's profile from `sverify._builtin`, and
@@ -754,8 +756,8 @@ the design above:
   engine computes, proved in a Lean package of the plugin's own;
 - a `SQLFrontEnd` reads the engine's SQL into a plan, so it belongs to the
   [trusted base](trusted-base.md);
-- a `Runtime` runs plans on the engine and keeps an incremental pipeline's
-  state there;
+- a `Runner` runs plans on the engine;
+- a `Store` keeps an incremental pipeline's state there;
 - a dialect writes verified plans as the engine's SQL.
 
 An installed plugin works as sverify's own engines do
@@ -765,13 +767,14 @@ An installed plugin works as sverify's own engines do
   comes first;
 - `verify(semantics=<engine>)` checks under its profile;
 - `sverify.routes.choose` routes plans to the engine with their class;
-- a runtime and a dialect give the engine `connect`, `run` and `to_sql`.
+- a runner and a dialect give the engine `connect`, `run` and `to_sql`, and
+  a store gives it incremental refreshes.
 
 A plugin without a profile claims nothing about its engine's values, so
 its plans are verified under the portable semantics. The
 [API reference](https://alexandernenninger.github.io/sverify/reference/)'s
 Plugin API section states each field, and [Build an engine plugin](build-an-engine-plugin.md)
-builds a plugin with a front-end, a runtime and a profile.
+builds a plugin with a front-end, a runner and a profile.
 
 ### A profile's Lean side
 
@@ -797,11 +800,19 @@ groups:
   the profile holds at; `missing`, functions the engine has no expression
   for; and `reruns`, what two runs give at options without an observation
   row. Where neither a row nor `reruns` says, the checker refuses a rerun
-  with `rerun_unknown`. `sameLibm`, `exactRuns` and `elemUlps` (whether
-  the engine's doubles call the reference's `libm`, whether a theorem covers
+  with `rerun_unknown`. `ownVerdict` (whether a
+  verdict under the engine's own semantics stands for its own run; `false`
+  unless your package runs the SQL as written), `sameLibm`, `exactRuns` and `elemUlps` (whether
+  the engine's doubles call the reference's `libm`, the theorem that covers
   its run of a plan on its exact route end to end, and its elementary
   functions' bounds in ulps) have no default on purpose: `engine_entry%` writes `false` and
   none, so an entry that states nothing claims no bound.
+
+An entry's `lowered` (`LoweredEntry`) holds how the engine's plans are lowered: the
+lowering, its entries flagged Lean-exact, and the theorems by which the translation
+leaves out checks. The checker's per-plan answers read it. Without it each is the
+cautious one: no plan is lowered exactly, none takes the exact route, and every check
+is written.
 
 `engine_entry% thm` builds an entry from the theorem `thm` alone, reading
 the engine and the side condition off its type. It refuses a theorem that
@@ -920,7 +931,7 @@ The Python part is the package
 - its front-end reads Toy SQL under `semantics="toysql"` or `"portable"`;
 - its `Profile` names the checker of the outside package, which holds the
   entries of `dummy` and `toysql`;
-- its runtime is DuckDB's, behind a token.
+- its runner is DuckDB's, behind a token, and its store is DuckDB's.
 
 Its tests verify a Toy SQL query under `semantics="toysql"`, run it on the
 engine, and read `toysql`'s theorem and side condition from
@@ -1186,7 +1197,9 @@ engine. The session needs the settings of `SPARK_CONF`:
 - NTZ timestamps;
 - case-sensitive names;
 - backslash escapes in string literals;
-- for a time of day, `spark.sql.timeType.enabled`.
+- for a time of day, `spark.sql.timeType.enabled`;
+- `InferFiltersFromConstraints` in `spark.sql.optimizer.excludedRules`,
+  without which a proved join can overflow on a row it drops.
 
 The SQL matches Lean where Spark differs:
 

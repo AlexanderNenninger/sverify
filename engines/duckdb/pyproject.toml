@@ -1,6 +1,6 @@
 [project]
 name = "sverify-duckdb"
-version = "0.12.0.dev0"
+version = "0.13.0.dev0"
 description = "DuckDB as an engine of sverify: proved plans, written as DuckDB SQL"
 readme = "README.md"
 license = "MPL-2.0"
@@ -22,7 +22,7 @@ classifiers = [
 dependencies = [
     # Released with sverify, at its version (#1189;
     # .claude/skills/release-sverify/SKILL.md bumps both).
-    "sverify==0.12.0.dev0",
+    "sverify==0.13.0.dev0",
 ]
 
 [project.optional-dependencies]
@@ -30,8 +30,8 @@ dependencies = [
 # needs nothing more.
 run = ["duckdb>=2.0.0,<2.1"]
 
-# sverify finds its engines here and nowhere else (`sverify.profiles`).
-[project.entry-points."sverify.profiles"]
+# sverify finds its engines here and nowhere else (`sverify.engines`).
+[project.entry-points."sverify.engines"]
 duckdb = "sverify_duckdb:PLUGIN"
 
 [project.urls]

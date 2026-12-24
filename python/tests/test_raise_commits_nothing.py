@@ -20,7 +20,7 @@ from deltalake import DeltaTable
 from ibis import _
 
 import sverify as sv
-from sverify import profiles
+from sverify import _plugins
 from sverify.errors import PreconditionError
 from sverify.incremental import Changes
 from sverify.io import DeltaSink, StaticSource, sink_from
@@ -87,17 +87,15 @@ def test_an_engine_error_commits_nothing(tmp_path, monkeypatch, kind):
     assert node.refresh().outcome == "ok"
     before = state()
 
-    duckdb = profiles.find("duckdb")
-    assert duckdb is not None and duckdb.runtime is not None
+    duckdb = _plugins.find("duckdb")
+    assert duckdb is not None and duckdb.runner is not None
 
     def fails(*args, **kwargs):
         raise RuntimeError("the engine died mid-run")
 
-    class Failing(duckdb.runtime):  # type: ignore[name-defined, misc]
-        run = staticmethod(fails)
-
-    found = {**profiles.plugins(), "duckdb": dataclasses.replace(duckdb, runtime=Failing)}
-    monkeypatch.setattr(profiles, "plugins", lambda: found)
+    failing = dataclasses.replace(duckdb.runner, run=fails)
+    found = {**_plugins.plugins(), "duckdb": dataclasses.replace(duckdb, runner=failing)}
+    monkeypatch.setattr(_plugins, "plugins", lambda: found)
     src.apply(Changes(inserts=_table([(2, 2.0)])))
     # The batch's checked plan is the first to run: a plan that raises refuses
     # the batch, with the engine's error (ruling 482, G3; amendment P).

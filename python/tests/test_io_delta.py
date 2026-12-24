@@ -1183,12 +1183,12 @@ def test_a_merges_counts_take_names_the_rows_do_not_have():
     the counts take other names (#4322)."""
     from sverify.io.delta import _multiplicities
 
-    class Runtime:
+    class Held:
         def weights_in(self, state, change):
             return pa.array([2], pa.int64())
 
     change = pa.table({"__sverify_old": [7], "__sverify_new": [8], "__weight": [1]})
-    out, old, new = _multiplicities(change, None, runtime=Runtime())  # type: ignore[arg-type]
+    out, old, new = _multiplicities(change, None, store=Held())  # type: ignore[arg-type]
     assert len(set(out.column_names)) == out.num_columns
     assert out.column(old).to_pylist() == [1]
     assert out.column(new).to_pylist() == [2]

@@ -61,9 +61,12 @@ on:
         default: false
 
 # A new run cancels the one before it of the same kind on the same ref, so a
-# merge's push never cancels a rebuild started by hand on main.
+# merge's push never cancels a rebuild started by hand on main. A `workflow_run`
+# always has the ref `main`, so its group names the branch or tag of the Wheels
+# run it follows: a pull request's Wheels run that ends doesn't cancel the
+# release's deploy (#5447).
 concurrency:
-  group: docs-${{ github.event_name }}-${{ github.ref }}
+  group: docs-${{ github.event_name }}-${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || github.ref }}
   cancel-in-progress: true
 
 permissions:

@@ -35,6 +35,10 @@ gh api repos/AlexanderNenninger/sverify/environments/github-pages/deployment-bra
 - **Open PRs:** ask which belong in the release. Those must merge first.
 - **CI** (`ci.yml`) must be green on `main` where the release branch is cut, and later on the release branch's head, the commit that gets tagged (step 3). The Wheels dry run builds no theorems and runs no axioms audit; `ci.yml` does.
 - **No mismatch without an explanation** (#747): the latest Nightly fuzz run's `fuzz-report.md` (`gh run download <run> -n fuzz-ledger`) says `unexplained: 0`, `closed-issue rules: 0` and `incomplete: 0` (a night that lost a batch or stopped early is not a clean one, V26), and the `evidence` job of main's latest CI run warned on no gate. Otherwise, file an issue for each unexplained signature or drifted test (repro and milestone) and add its rule or ledger entry, or ask the user whether the release waits.
+- **The random SQL search** (#5401): run it for 20 minutes on the release's code, beside the fuzz run. It found a wrong value (#5398) less than an hour before the 0.12.0 tag.
+- **Wide queries:** time a few against the last release (a `describe()` of 100 columns, a `SUM` and an `AVG` of each of 80), since no gate does. A script that compares two releases asserts the installed version on both sides and sets `SVERIFY_CACHE=off`. That is not enough: a second check of the same query in one process is answered from memory, so it runs each query once per process, or gives each repetition a query of its own.
+- **Compatibility by hand** (below) runs before the dry run, and its result goes into the release notes.
+- **A cutoff for late finds:** name the day and hour after which a find goes into the known issues and not into the branch, before the cut.
 - **`docs/CHANGELOG.md`** gets the release's section from the fragments in `docs/changelog.d/` (one file per PR; see its README), plus anything already under `## Unreleased`. Check them against what's merged since the last tag (`git log v<last>..origin/main --merges --oneline`). If the release breaks the public API, the section lists the moves.
 - **Pages** must be turned on with "GitHub Actions" as the source. If `build_type` isn't `workflow`, ask the user to turn it on. Its `github-pages` environment must also allow `v*` tags to deploy: GitHub's default allows only `main`, and the deploy then fails with "Tag … is not allowed to deploy to github-pages due to environment protection rules". If the `tag v*` policy is missing, ask the user before adding it with `gh api -X POST …/environments/github-pages/deployment-branch-policies -f name='v*' -f type=tag`.
 - **PyPI for sverify-dbt:** its first release needs a trusted publisher for the project `sverify-dbt` on PyPI (this repository, workflow `wheels.yml`, environment `pypi`), as `sverify` has; a pending publisher works before the project exists. Ask the user to add it if `pip index versions sverify-dbt` finds nothing and they haven't.
@@ -65,7 +69,9 @@ poe release-set-version <version>
 #   every place (the version of python/, dbt/ and each engine package, and
 #   the `==` pins between them, and the check action's @v<version> in the
 #   guides, CONTRIBUTING.md, the pipeline template and the dbt example, and the
-#   default of the action's `version` input, which main keeps empty);
+#   default of the action's `version` input, which main keeps empty; ci.yml's `action`
+#   job passes `version: latest` in its matrix, so the release leg doesn't ask PyPI for
+#   the release before it is published);
 #   main carries `<next minor>.0.dev0` (#1606)
 # the READMEs of python/, dbt/ and engines/<engine>/ (the PyPI pages): poe release-pin-links <version>
 #   points their blob/main and tree/main links, or an earlier tag's, at the tag
@@ -109,7 +115,8 @@ Only after the user says to release, and with the dry run and `ci.yml` green on 
 git fetch origin
 git show origin/release/<major>.<minor>:python/pyproject.toml | grep '^version'   # must be <version>
 sha=$(git rev-parse origin/release/<major>.<minor>)
-git tag -a v<version> "$sha" -m "sverify <version>
+git -c user.name="<name>" -c user.email="<id>+<login>@users.noreply.github.com" \
+  tag -a v<version> "$sha" -m "sverify <version>
 
 See docs/CHANGELOG.md."
 git push origin v<version>
@@ -118,31 +125,37 @@ gh run list --branch v<version>                                # Wheels started;
 
 Tag the commit the dry run tested.
 
-Then merge the release branch back into main, so main gets the folded changelog and any release fixes, and reopen main at the next development version (#1606: main never carries a release's version, so a build from main cannot be mistaken for the release on PyPI). Cut a branch from the release branch, set the dev version, and open the PR from it into `main`:
+Then merge the release branch back into main, so main gets the folded changelog, and reopen main at the next development version (#1606: main never carries a release's version, so a build from main cannot be mistaken for the release on PyPI). List the release branch's code PRs (`git log --first-parent origin/main..origin/release/<major>.<minor>`) with their twins on main. If each has one, main's tree wins for code and tests, and a release PR without a twin is a finding: tell the coordinator, since main lacks a fix. Disable rerere in the trial merges (`git -c rerere.enabled=false merge …`), since a recorded "main's side wins" would drop another session's code in a later merge.
 
 ```bash
-git switch -c reopen-main-<version> origin/release/<major>.<minor>
+git switch -c merge-back-<version> origin/main
+git -c rerere.enabled=false merge --no-commit --no-ff origin/release/<major>.<minor>   # conflicts: expected
+git read-tree -u --reset origin/main        # main's tree, also where git merged cleanly
+# take from the release: docs/CHANGELOG.md (its sections before the new one must equal main's),
+#   docs/upgrading.md (a three-way merge from the cut), the action tag in the guides, then git rm
+#   the fragments the release folded and main hasn't edited since the cut, and any fragment of main's
+#   whose fix the section says already
 poe release-set-version <major>.<minor+1>.0.dev0   # e.g. 0.9.0.dev0
 poe release-pin-links <version> --unpin           # the READMEs' links point at main again
 uv lock                                           # the root lock, every member
-git commit -am "Reopen main at <major>.<minor+1>.0.dev0"
+git commit -am "Merge release <version> into main"
 gh pr create --base main --title "Merge release <version> into main" --body "…"
 ```
 
-Merge it with a merge commit (it goes through a batch like any other). Editing `pyproject.toml` and `uv.lock` makes every worktree's next `uv run` rebuild, so announce the merge and tell sessions to use `.venv/bin` tools. Keep the release branch for patch releases (`<major>.<minor>.<patch+1>`): their fixes go into it by PR, the version bump is the same `set_version.py` call, and the merge-back conflicts only on the version lines, which keep main's dev version.
+The body proves it: `git diff origin/main HEAD -- python/src engines dbt/src analysis core frontend SubstraitLean '*.lean'` shows version strings only, and each test the release's code PRs added has a test of that name, or its successor, on main. Merge it with a merge commit (it goes through a batch like any other). Editing `pyproject.toml` and `uv.lock` makes every worktree's next `uv run` rebuild, so announce the merge and tell sessions to use `.venv` tools. Keep the release branch for patch releases (`<major>.<minor>.<patch+1>`): their fixes go into it by PR, the version bump is the same `set_version.py` call, and the merge-back works as above.
 
 ## 4. Afterwards
 
 The macOS wheel jobs can wait a long time for runners, so the publish may take a while. Don't poll in a loop. Check when asked, or on the next wake-up.
 
-- **Wheels:** every job green, then `pip index versions <package>` (or `https://pypi.org/project/<package>/`) shows the version for each of the five: `sverify`, `sverify-dbt`, `sverify-duckdb`, `sverify-polars` and `sverify-spark`.
+- **Wheels:** every job green, then `pip index versions <package>` (or `https://pypi.org/project/<package>/`) shows the version for each of the six: `sverify`, `sverify-dbt`, `sverify-duckdb`, `sverify-polars`, `sverify-spark` and `sverify-snowflake`.
 - **Notebooks:** the `published` branch has a commit for the version, and its README says `sverify <version>`. A `published` branch behind PyPI sends molab readers to old notebooks, so treat a failed `publish-notebooks` like a failed `publish`: tell the user at once. Ask the user to open one notebook from it on molab and press Run, since CI can't check that molab installs and runs it.
-- **Docs:** <https://alexandernenninger.github.io/sverify/> shows the version, and its Skills page lists the skills.
-- Optionally create the GitHub release from the changelog section: `gh release create v<version> --notes-file <section>`. Ask first, since it notifies watchers.
+- **Docs:** <https://alexandernenninger.github.io/sverify/> shows the version, and its Skills page lists the skills. If it still shows the last release once the Docs run has ended, look at the run's conclusion: a cancelled run deploys nothing and says so nowhere (#5447). Start Docs by hand (`gh workflow run docs.yml`).
+- Optionally create the GitHub release from the changelog section: `gh release create v<version> --notes-file <section>`. Ask first, since it notifies watchers. A known issue found after the tag goes into the release's text and, through the merge-back, into main's changelog.
 
 ## Compatibility by hand
 
-Before the tag, one refresh and one read of the contract record on each store and catalog the
+Before the dry run, one refresh and one read of the contract record on each store and catalog the
 template's [compatibility page](../../../docs/templates/pipelines/docs/compatibility.md) lists as
 checked by hand: MinIO with the open-source Unity Catalog (the homelab stack), Databricks Unity
 Catalog, AWS Glue, S3 Tables and Snowflake Open Catalog. Update the page's rows for what passed,

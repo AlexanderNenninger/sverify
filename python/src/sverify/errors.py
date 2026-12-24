@@ -100,8 +100,8 @@ Warnings:
   although its contract is not proved; `.report` has the details.
 * `InferredWarning`: an inferred precondition is assumed
   (`on_inferred="warn"`); `.report` has the details.
-* `ProfilePluginWarning`: an entry point of `sverify.profiles` did not load
-  a `ProfilePlugin`, and is skipped.
+* `EnginePluginWarning`: an entry point of `sverify.engines` did not load
+  an `EnginePlugin`, and is skipped.
 * `SverifyDeprecationWarning`: a deprecated name or form is used; the
   message names its replacement and the earliest release that may remove it
   (docs/stability.md, "Deprecations"). Also a `DeprecationWarning`, so
@@ -127,6 +127,7 @@ from sverify._unsupported import (
 
 if _TYPE_CHECKING:
     from sverify._checker import CheckerVersionError
+    from sverify._plugins import EnginePluginWarning
     from sverify.conditions import AuditError, PreconditionError
     from sverify.contracts import CompositionError, UnprovedWarning
     from sverify.engine import NotIncrementalError, SQLError
@@ -134,7 +135,6 @@ if _TYPE_CHECKING:
     from sverify.io._common import ConcurrentWriteError
     from sverify.io._secrets import SecretError
     from sverify.partition import NotShardable
-    from sverify.profiles import ProfilePluginWarning
     from sverify.report import (
         InferredWarning,
         PostconditionError,
@@ -169,7 +169,7 @@ _HOME = {
     "NotShardable": "sverify.partition",
     "PostconditionError": "sverify.report",
     "PreconditionError": "sverify.conditions",
-    "ProfilePluginWarning": "sverify.profiles",
+    "EnginePluginWarning": "sverify._plugins",
     "RouteError": "sverify.routes",
     "SchemaError": "sverify.incremental",
     "SecretError": "sverify.io._secrets",
@@ -217,7 +217,7 @@ __all__ = [
     "SQLError",
     "SverifyDeprecationWarning",
     "SverifyError",
-    "ProfilePluginWarning",
+    "EnginePluginWarning",
     "SverifyWarning",
     "UnprovedWarning",
     "UnsupportedError",

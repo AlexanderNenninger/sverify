@@ -16,6 +16,8 @@
   (with a diff when it is not).
 * `assert_engines_agree` runs a node on every installed engine
   (`installed_engines`) and asserts that they give the same rows.
+* `assert_store` asserts that a plugin's store groups, matches and reads rows
+  as sverify's model does, for the tests of an engine's package.
 * `cases` is a Hypothesis strategy of input tables meeting a node's
   preconditions, for property tests of the code around it
   (`pip install 'sverify[testing]'`).
@@ -53,6 +55,7 @@ import ibis.expr.types as ir
 import pyarrow as pa
 
 from sverify import _engines, _store, counterexample, observation
+from sverify._keys import value_key
 from sverify._unsupported import EngineMissingError
 from sverify.conditions import References, TableCondition, label, resolve
 from sverify.contracts import Provenance, _lookup, leaf_tables
@@ -74,6 +77,7 @@ if TYPE_CHECKING:
     from hypothesis.strategies import SearchStrategy
 
     from sverify._lean_eval import LeanRaised
+    from sverify.engines import Store
     from sverify.io.flight import FlightLog
 
 __all__ = [
@@ -81,6 +85,7 @@ __all__ = [
     "LeanRaised",
     "assert_contract",
     "assert_engines_agree",
+    "assert_store",
     "cases",
     "installed_engines",
     "source",
@@ -134,13 +139,13 @@ def duckdb_ibis(con: Connection, expr: ibis.Table) -> pa.Table:
 def duckdb_rows(plan_json: str, tables: Mapping[str, pa.Table] | None = None) -> list[tuple]:
     """Rows of the plan's SQL on a fresh DuckDB database holding `tables`, the
     plan as DuckDB's writer takes it (`sverify.engine.writer_plan`)."""
-    from sverify import profiles
+    from sverify import _plugins
     from sverify.engine import writer_plan
 
-    plugin = profiles.find("duckdb")
-    run = plugin.runtime.run_tables if plugin is not None and plugin.runtime else None
+    plugin = _plugins.find("duckdb")
+    run = plugin.runner.run_tables if plugin is not None and plugin.runner else None
     if plugin is None or run is None:
-        raise profiles.not_installed("duckdb") or EngineMissingError(
+        raise _plugins.not_installed("duckdb") or EngineMissingError(
             "engine 'duckdb' is not installed: pip install 'sverify[duckdb]'"
         )
     return arrow_rows(run(writer_plan(plan_json, plugin), tables or {}))
@@ -343,23 +348,6 @@ def _requirements(node: Node, leaves: Sequence[Node]) -> dict[str, list[Conditio
     return out
 
 
-def _key(v: object, *, approx: bool = False) -> object:
-    """A value compared as a bag element or key: one zero and one NaN, and
-    doubles exactly, or to 12 significant digits when `approx` (output rows,
-    whose last digits engines may rightly differ in)."""
-    if isinstance(v, bool):
-        return ("bool", v)
-    if isinstance(v, float):
-        if math.isnan(v):
-            return "NaN"
-        return float(f"{v + 0.0:.12g}") if approx else v + 0.0
-    if isinstance(v, list | tuple):
-        return tuple(_key(x, approx=approx) for x in v)
-    if isinstance(v, dict):
-        return tuple((k, _key(x, approx=approx)) for k, x in v.items())
-    return v
-
-
 def _violations(
     con: Connection, name: str, conds: Sequence[Condition], rows_of: str | None = None
 ) -> list[str]:
@@ -382,7 +370,7 @@ def _violations(
     out = []
     for i, c in enumerate(conds):
         if isinstance(c, TableCondition):
-            bad = c._violating(rows, _key, lambda t: con._arrow[t].to_pylist())
+            bad = c._violating(rows, value_key, lambda t: con._arrow[t].to_pylist())
         elif isinstance(c, str):
             sql = f"SELECT * FROM {quote(name)} WHERE NOT coalesce(({c}), FALSE)"
             cur = con._ibis.raw_sql(sql)
@@ -543,7 +531,7 @@ def _diff(got: pa.Table, expected: Rows, lenses: observation.Lenses | None = Non
     have = got.to_pylist()
 
     def key(r: Mapping[str, Any]) -> object:
-        return _key(tuple(r[n] for n in names), approx=True)
+        return value_key(tuple(r[n] for n in names), approx=True)
 
     want_keys, have_keys = [key(r) for r in want], [key(r) for r in have]
 
@@ -782,6 +770,42 @@ def assert_engines_agree(
     return outputs[engines[0]]
 
 
+def assert_store(store: type[Store[Any]]) -> None:
+    """Assert that a plugin's store groups, matches and reads rows as sverify's
+    model does.
+
+    An incremental pipeline trusts its engine's store to compare rows as the
+    model does: NaN equals NaN, -0.0 equals 0.0, NULLs are equal, and lists and
+    structs compare by element. This runs the store's operations on small tables
+    of such rows: the nine a store must implement beside `merge`, `with_keys`,
+    `without_keys`, and `read` where the store has one, on Parquet files with
+    deleted rows, renamed columns and partition values. It doesn't run `merge`,
+    which a refresh on the engine tests.
+
+    Args:
+        store: The class a plugin names (`sverify.engines.EnginePlugin.store`).
+
+    Raises:
+        AssertionError: An operation fails or gives other rows. The message
+            lists every such operation, with the rows it gave.
+
+    Examples:
+        ```python
+        from sverify_duckdb import PLUGIN
+        from sverify.testing import assert_store
+
+        assert_store(PLUGIN.store)
+        ```
+    """
+    __tracebackhide__ = True
+    from sverify import _store_checks
+
+    if problems := _store_checks.problems(store()):
+        raise AssertionError(
+            f"{store.__name__} differs from sverify's model:\n" + "\n".join(problems)
+        )
+
+
 def _values(dtype: Any, dom: list[object]) -> Any:
     from hypothesis import strategies as st
 
@@ -912,7 +936,7 @@ def cases(node: Node, *, max_rows: int = 5) -> SearchStrategy[dict[str, pa.Table
         kept: list[dict] = []
         for r in rows:
             row = dict(zip(names, r, strict=True))
-            if not any(c._violating([*kept, row], _key, lambda _: []) for c in whole[t]):
+            if not any(c._violating([*kept, row], value_key, lambda _: []) for c in whole[t]):
                 kept.append(row)
         return [tuple(r.values()) for r in kept]
 
@@ -926,11 +950,11 @@ def cases(node: Node, *, max_rows: int = 5) -> SearchStrategy[dict[str, pa.Table
         # is repaired again, and what still matches nothing is dropped.
         for t, cols, other, other_cols in foreign:
             present = [tuple(r[i] for i in other_cols) for r in drawn[other]]
-            known = {_key(p) for p in present}
+            known = {value_key(p) for p in present}
             fixed = []
             for r in raw[t]:
                 p = parts(r, cols)
-                if p is not None and _key(p) not in known and present:
+                if p is not None and value_key(p) not in known and present:
                     row = list(r)
                     for i, v in zip(cols, draw(st.sampled_from(present)), strict=True):
                         row[i] = v
@@ -942,8 +966,10 @@ def cases(node: Node, *, max_rows: int = 5) -> SearchStrategy[dict[str, pa.Table
         while changed:
             changed = False
             for t, cols, other, other_cols in foreign:
-                known = {_key(tuple(r[i] for i in other_cols)) for r in drawn[other]}
-                kept = [r for r in drawn[t] if (p := parts(r, cols)) is None or _key(p) in known]
+                known = {value_key(tuple(r[i] for i in other_cols)) for r in drawn[other]}
+                kept = [
+                    r for r in drawn[t] if (p := parts(r, cols)) is None or value_key(p) in known
+                ]
                 changed |= len(kept) < len(drawn[t])
                 drawn[t] = kept
         return {

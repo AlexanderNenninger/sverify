@@ -18,7 +18,7 @@ from fractions import Fraction
 from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
 if TYPE_CHECKING:
-    from sverify.profiles import Finite
+    from sverify._plugins import Finite
 
 from sverify import _case_tables, _decimals, _functions, _plan_read, _support, black_box
 from sverify._functions import FixedKind
@@ -158,7 +158,7 @@ class Dialect:
 
     Name a dialect where SQL is written (`"duckdb"`, `"snowflake"`,
     `"spark"`); `sverify.sql.dialect_of` gives its object, as each engine's
-    plugin provides it (`ProfilePlugin.dialect`). This is
+    plugin provides it (`EnginePlugin.dialect`). This is
     `sverify.engines.Dialect`. Its fields (`name`, `guards`, `finite`,
     `decimals`) are public; its SQL-writing methods change whenever a
     function lands, so they and subclassing are outside the 1.x promise
@@ -172,10 +172,6 @@ class Dialect:
     """The engine's own SQL of a function of the table (`sverify._functions`),
     by the function's name, with `{0}`, `{1}` for the operands: where it is not
     the table's (`Fn.sql`), or where the table has none."""
-
-    refusals: ClassVar[Mapping[str, str]] = {}
-    """The functions of the table the engine does not write, by name, with
-    the reason its refusal gives (`Dialect.fn`)."""
 
     smallest_modes: ClassVar[bool] = False
     """The engine has a `MODE` that keeps the smallest of the tied values
@@ -210,7 +206,7 @@ class Dialect:
     issue_free: bool = False
     """The run's report found no runtime error in the plan, and its
     preconditions were checked on the run's tables: the checks are written as
-    ever, and none can fire (`sverify.profiles.Runtime.issue_free`). The
+    ever, and none can fire (`sverify.engines.Runner.issue_free`). The
     writer then takes the form of an as-of join with a tolerance that it
     writes only for such a plan (`_Parser.native_asof`)."""
     finite: Finite = True
@@ -264,16 +260,19 @@ class Dialect:
         """The refusal of a function this dialect does not run. `to_sql`
         raises it before writing anything (`sverify._support`); the hooks of
         those functions raise it too, for a dialect the table misses."""
-        return Unsupported(_support.refusal(fn, self.name))
+        error = _support.refused(fn, self.name, Unsupported)
+        assert isinstance(error, Unsupported)
+        return error
 
     def fn(self, name: str, *args: str) -> str:
         """The function `name` of `args` (SQL text), as this dialect spells it
-        (`spellings`) or else as the function table does (`sverify._functions`)."""
+        (`spellings`) or else as the function table does (`sverify._functions`).
+        Refused where its engine's plugin refuses it (`EnginePlugin.refuses`),
+        also where the plan calls it by another name (a logarithm to a base is
+        written with `ln`)."""
         row = _functions.BY_NAME[name]
-        if (reason := self.refusals.get(row.name)) is not None:
-            raise WriterUnsupported(reason)
         sql = self.spellings.get(row.name, row.sql)
-        if sql is None:
+        if sql is None or _support.reason(row.name, self.name) is not None:
             raise self.refused(row.name)
         return sql.format(*args)
 
@@ -6363,7 +6362,7 @@ class _Writer:
         found: dict[int, tuple[str, str, dict[str, str]]] = {}
         for j in range(m, len(items) - (1 if ordered else 0)):
             expr, _, alias = items[j].rpartition(" AS ")
-            calls = {c for c in _window_calls(expr) if expr.count(c) > 1}
+            calls = list(dict.fromkeys(c for c in _window_calls(expr) if expr.count(c) > 1))
             if not calls:
                 continue
             names = {}

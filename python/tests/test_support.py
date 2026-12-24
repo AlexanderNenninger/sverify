@@ -12,13 +12,13 @@ from sverify.sql import Unsupported
 
 
 def test_rows_are_functions_lean_writes() -> None:
-    """Each function a plugin lists (`ProfilePlugin.functions`, `refuses`) is
+    """Each function a plugin lists (`EnginePlugin.functions`, `refuses`) is
     one Lean writes (`Functions.lean`'s tables, from the snapshot), and every
     restricted one runs on DuckDB."""
-    from sverify import profiles
+    from sverify import _plugins
 
     known = {r["name"] for r in _lean_tables.export("functions")} | black_box.NAMES
-    listed = {n for p in profiles.plugins().values() for n in (*p.functions, *p.refuses)}
+    listed = {n for p in _plugins.plugins().values() for n in (*p.functions, *p.refuses)}
     assert listed <= known, listed - known
     for name in _support.EXTRAS | black_box.NAMES:
         assert _support.supported(name, "duckdb"), name
@@ -26,10 +26,10 @@ def test_rows_are_functions_lean_writes() -> None:
 
 def _in_tree() -> dict:
     """The engines in the tree and the built-in Snowflake record."""
-    from sverify import profiles
+    from sverify import _plugins
 
     keep = ("duckdb", "polars", "spark", "snowflake")
-    return {e: p for e, p in profiles.plugins().items() if e in keep}
+    return {e: p for e, p in _plugins.plugins().items() if e in keep}
 
 
 def test_each_extra_is_one_an_engine_lists() -> None:
@@ -70,9 +70,9 @@ def test_a_plugins_list_changes_no_other_engine(
     or an extra, grants it to its own engine and changes nothing for the others."""
     import dataclasses
 
-    from sverify import profiles
+    from sverify import _plugins
 
-    found = profiles.plugins()
+    found = _plugins.plugins()
     names = black_box.standard_names() | black_box.NAMES
     before = {(n, e): (_support.supported(n, e), _support.window_supported(n, e))
               for e in found for n in names}  # fmt: skip
@@ -83,7 +83,7 @@ def test_a_plugins_list_changes_no_other_engine(
         window_functions=frozenset({listed}),
         refuses={},
     )
-    monkeypatch.setattr(profiles, "plugins", lambda: {**found, "fake": fake})
+    monkeypatch.setattr(_plugins, "plugins", lambda: {**found, "fake": fake})
     after = {(n, e): (_support.supported(n, e), _support.window_supported(n, e))
              for e in found for n in names}  # fmt: skip
     assert after == before
@@ -266,3 +266,46 @@ def test_every_name_the_model_writes_is_standard() -> None:
     known = black_box.standard_names() | black_box.NAMES
     assert names, "the Lean sources name no sverify_ function"
     assert names <= known, names - known
+
+
+@pytest.mark.parametrize(
+    ("name", "engine", "why"),
+    [
+        ("atan2", "spark", "Spark's ATAN2 adds 0.0 to its arguments, so -0.0 is 0.0 (zero_sign)"),
+        ("atan2", "snowflake", "Snowflake's ATAN2 is not documented to be C's libm"),
+        (
+            "ln",
+            "snowflake",
+            "Snowflake's LN is not documented to be C's libm, which the Lean model uses",
+        ),
+        (
+            "bitwise_shift_left",
+            "snowflake",
+            "Snowflake's bit shifts are not 64-bit (bitwise_shift_left)",
+        ),
+    ],
+)
+def test_a_function_refused_for_good_says_why_and_to_rewrite(name, engine, why):
+    """#5005: the record alone states such a refusal. Its text is what the
+    dialect's own list gave, both before the plan is written and where a
+    writer's hook asks for the function."""
+    pytest.importorskip(f"sverify_{engine}")
+    with pytest.raises(Unsupported) as e:
+        _support.check(plan(name), engine, Unsupported)
+    assert str(e.value) == f"{why}; rewrite this step"
+    assert (e.value.why, e.value.hint) == (why, "rewrite this step")
+    _support.check(plan(name), engine, for_good=False)
+    from sverify.sql import dialect_of
+
+    with pytest.raises(Unsupported) as hook:
+        dialect_of(engine).fn(name, "a", "b")
+    assert str(hook.value) == str(e.value)
+
+
+def test_snowflake_refuses_every_elementary_function_and_shift():
+    """Its record names them; one added to the function table is refused too."""
+    from sverify.sql.core import BITWISE, FMATH
+
+    pytest.importorskip("sverify_snowflake")
+    for name in (*FMATH, "atan2", *(f for f in BITWISE if "shift" in f)):
+        assert _support.reason(name, "snowflake"), name

@@ -27,7 +27,8 @@
   "description": [
     "The six ranking functions, `lag` and `lead` need an ORDER BY in their window (WINDOW_FUNCTION_FRAME_NOT_ORDERED). The ranking functions take no explicit frame (_LEGACY_ERROR_TEMP_1036), nor do `lag` and `lead` (_LEGACY_ERROR_TEMP_1035).",
     "`ROWS BETWEEN 1 FOLLOWING AND 1 PRECEDING` is rejected (DATATYPE_MISMATCH.SPECIFIED_WINDOW_FRAME_WRONG_COMPARISON); `ROWS BETWEEN CURRENT ROW AND 1 PRECEDING` and a negative literal bound are not, and hold no row (spark-window-values). A RANGE frame with an offset over two order keys raises DATATYPE_MISMATCH.RANGE_FRAME_MULTI_ORDER, and over a STRING key DATATYPE_MISMATCH.SPECIFIED_WINDOW_FRAME_UNACCEPTED_TYPE; RANGE with UNBOUNDED or CURRENT ROW bounds takes several keys.",
-    "In a GROUP BY query whose SELECT has a window function, an aggregate call in ORDER BY is rejected, whether or not the SELECT holds it and inside an expression too (`ORDER BY sum(x)`, `ORDER BY sum(x) + 1`, `ORDER BY count(*)`): UNRESOLVED_COLUMN.WITH_SUGGESTION or UNSUPPORTED_EXPR_FOR_OPERATOR. ORDER BY the aggregate's alias or a grouping key is taken, and without a window function `ORDER BY sum(x)` is too."
+    "In a GROUP BY query whose SELECT has a window function, an aggregate call in ORDER BY is rejected, whether or not the SELECT holds it and inside an expression too (`ORDER BY sum(x)`, `ORDER BY sum(x) + 1`, `ORDER BY count(*)`): UNRESOLVED_COLUMN.WITH_SUGGESTION or UNSUPPORTED_EXPR_FOR_OPERATOR. ORDER BY the aggregate's alias or a grouping key is taken, and without a window function `ORDER BY sum(x)` is too.",
+    "A window function in the ORDER BY of a query is rejected (UNSUPPORTED_EXPR_FOR_OPERATOR), with a GROUP BY and without, also where the SELECT has the same call; ORDER BY its alias is taken. A scalar subquery's aggregate is no aggregate of the query: `ORDER BY (SELECT count(*) FROM u)` is taken beside a window function."
   ],
   "reference": "Where Spark rejects a query the shared window rule reads, Spark's SQL lift refuses it, saying Spark rejects the query (ruling 481 L4).",
   "status": "decided",
@@ -96,6 +97,21 @@
         {
           "url": "https://github.com/apache/spark/blob/v4.3.0/sql/core/src/test/resources/sql-tests/results/window-with-aggregates.sql.out#L178",
           "note": "GROUP BY with a window and ORDER BY SUM(col1), AVG(col2): UNSUPPORTED_EXPR_FOR_OPERATOR (also lines 238, 299 and 358; UNRESOLVED_COLUMN at 89 and 269)"
+        }
+      ]
+    },
+    {
+      "checked_at": "2026-12-24",
+      "method": "probe",
+      "checked_by": "Claude session for #5437 (pyspark 4.3.0, Python 3.12, macOS arm64, local[1], ANSI on)",
+      "evidence": [
+        {
+          "sql": "SELECT a FROM t ORDER BY row_number() OVER (ORDER BY a), a; the same with rank, lag, count, max and first_value IGNORE NULLS, over 14 SELECT and GROUP BY forms",
+          "observed": "UNSUPPORTED_EXPR_FOR_OPERATOR for each"
+        },
+        {
+          "sql": "SELECT a, row_number() OVER (ORDER BY a) AS r FROM t GROUP BY a ORDER BY (SELECT count(*) FROM u), a",
+          "observed": "the rows"
         }
       ]
     }

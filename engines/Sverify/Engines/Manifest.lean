@@ -99,7 +99,8 @@ structure Manifest.Traits where
   executes : String
   missing : List (String × List String)
   sameLibm : Bool
-  exactRuns : Bool
+  /-- The theorem that covers an exact run, by name. -/
+  exactRuns : Option String
   elemUlps : List (String × Rat)
   reruns : RerunTable
   /-- `EngineEntry.unmodelled`. -/
@@ -113,6 +114,52 @@ structure Manifest.LoweringTable where
   bin : List (BinFn × Form Substrait.Expr) := []
   families : List Family := []
   renderings : List Rendering := []
+  deriving ToJson, FromJson, BEq
+
+/-- How a SQL construct lifts: the Substrait expression over its arguments (field references `0`,
+`1`, …), or for an aggregate its measures and the expression that finishes them, as
+`--lift-table` prints them; or why the lift refuses it. -/
+inductive Manifest.LiftForm where
+  | template (tmpl : Json)
+  | refused (reason : String)
+  deriving ToJson, FromJson, BEq
+
+/-- One SQL function or aggregate of a lift table, at one signature. -/
+structure Manifest.LiftRow where
+  construct : String
+  /-- The Substrait types of the arguments and of the result. -/
+  args : List String
+  result : String
+  form : Manifest.LiftForm
+  /-- The generated entry whose type holds the proof that the template means the construct
+  (`LiftSurface.Entry.agree`); none for a refused row. A build that did not check the generated
+  proofs (`Header.generated_proofs`) gives it as tested. -/
+  «proved» : Option String
+  deriving ToJson, FromJson, BEq
+
+/-- What an engine's SQL functions and aggregates lift to under one reading. -/
+structure Manifest.LiftTable where
+  scalars : List Manifest.LiftRow
+  aggregates : List Manifest.LiftRow
+  deriving ToJson, FromJson, BEq
+
+/-- The rows of a table that are neither proved nor refused. -/
+def Manifest.LiftTable.unproved (t : Manifest.LiftTable) : List String :=
+  (t.scalars ++ t.aggregates).filterMap fun r => match r.form, r.proved with
+    | .template _, some _ | .refused _, none => none
+    | _, _ => some r.construct
+
+/-- How the engine's SQL is read. Absent for an engine without a SQL dialect. -/
+structure Manifest.Lift where
+  /-- The SQL with the engine's own meaning (`semantics=` the engine's name). -/
+  own : Manifest.LiftTable
+  /-- The SQL with the portable meaning (`semantics="portable"`). -/
+  portable : Manifest.LiftTable
+  /-- The theorem that a portable template gives the engine's value wherever it gives one (D54). -/
+  refines : String
+  /-- Does a verdict under the engine's own semantics stand for the engine's own run
+  (`EngineProfile.ownVerdict`)? Only where every row of `own` is proved or refused. -/
+  ownVerdict : Bool
   deriving ToJson, FromJson, BEq
 
 /-- The theorems the engine's soundness rests on, by name. -/
@@ -134,6 +181,7 @@ structure Manifest where
   they are read (`withReruns`, `Manifest.toRows`). -/
   rows : Option ObsTable := none
   profile : Option Manifest.Traits := none
+  lift : Option Manifest.Lift := none
   theorems : Option Manifest.Theorems := none
   deriving ToJson, FromJson, BEq
 
@@ -190,8 +238,9 @@ structure Build where
   source : Option Source := none
 
 /-- The manifest of the entry `e`, lowered by `l`, whose soundness rests on `axioms`, printed by
-the build `b`. -/
-def ofEntry (b : Build) (e : EngineEntry) (l : LoweringTable) (axioms : List String) : Manifest :=
+the build `b`; `lift` is how its SQL is read, for an engine with a dialect. -/
+def ofEntry (b : Build) (e : EngineEntry) (l : LoweringTable) (axioms : List String)
+    (lift : Option Lift := none) : Manifest :=
   let r := e.rows
   { header := { schema, engine := r.name, versions := r.table.version :: r.alsoProbed,
                 model := b.model, toolchain := b.toolchain, generated_proofs := b.generatedProofs,
@@ -200,8 +249,9 @@ def ofEntry (b : Build) (e : EngineEntry) (l : LoweringTable) (axioms : List Str
     table := some { choices := r.table.choices, facts := r.table.facts }
     rows := some (letI := Boxes.Ambient.none; e.engine.obs)
     profile := some { shims := r.shims, executes := r.executes, missing := r.missing,
-                      sameLibm := r.sameLibm, exactRuns := r.exactRuns, elemUlps := r.elemUlps,
+                      sameLibm := r.sameLibm, exactRuns := r.exactRuns.map reportedName, elemUlps := r.elemUlps,
                       reruns := r.reruns, «unmodelled» := e.«unmodelled» }
+    lift := lift.map fun l => { l with ownVerdict := r.ownVerdict }
     theorems := some { sound := reportedName e.soundName, side := reportedName e.sideName } }
 
 /-- The engine's rows as the reports read them (`EngineEntry.rows`), from its manifest: none for
@@ -214,8 +264,9 @@ def toRows (m : Manifest) : Option EngineProfile := do
                version := m.header.versions.headD "" }
     obs := withReruns (← m.rows)
     shims := p.shims, executes := p.executes, alsoProbed := m.header.versions.drop 1,
-    missing := p.missing, sameLibm := p.sameLibm, exactRuns := p.exactRuns,
-    elemUlps := p.elemUlps, reruns := p.reruns }
+    missing := p.missing, sameLibm := p.sameLibm
+    exactRuns := p.exactRuns.map fun n => `Substrait ++ n.toName
+    ownVerdict := m.lift.any (·.ownVerdict), elemUlps := p.elemUlps, reruns := p.reruns }
 
 /-! ## Printing and reading -/
 
@@ -280,6 +331,11 @@ def read (text : String) : Except String Manifest := do
       throw s!"{k}: missing: a manifest with {k'} has it too"
   if let some (_, i) := m.lowering.families.zipIdx.find? fun (F, _) => !F.wf then
     throw s!"lowering.families[{i}]: two cases share a value, or a length or scale falls below 0"
+  if let some l := m.lift then
+    if m.table.isNone then throw "table: missing: a manifest with lift has it too"
+    if let some c := l.own.unproved.head? then
+      if l.ownVerdict then
+        throw s!"lift.ownVerdict: {c} has no proof, and a verdict that stands for the engine's own run rests on every row of lift.own"
   if let some fn := m.profile.bind fun p => m.lowering.missing? p.missing then
     throw s!"profile.missing: {fn}, which the lowering runs"
   return m

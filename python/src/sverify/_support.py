@@ -1,5 +1,5 @@
 """Which engines run each function, as their plugins say
-(`ProfilePlugin.functions`, `window_functions`, `refuses`, `guards`; #271,
+(`EnginePlugin.functions`, `window_functions`, `refuses`, `guards`; #271,
 #1189), checked in one walk over the functions a plan calls, before `to_sql`
 and `run_plan` dispatch.
 
@@ -19,6 +19,7 @@ from sverify._unsupported import (  # noqa: F401  (re-exported)
     MIN_MOD_GUARD,
     OPEN_COVERAGE,
     RANGE_GUARD,
+    UnsupportedError,
     not_yet,
 )
 
@@ -26,13 +27,13 @@ from sverify._unsupported import (  # noqa: F401  (re-exported)
 def _engines() -> dict[str, Any]:
     """The installed engines' plugins: those that run plans or write their
     SQL (a profile alone is no engine)."""
-    from sverify import profiles
+    from sverify import _plugins
 
-    return {e: p for e, p in profiles.plugins().items() if p.runtime or p.dialect}
+    return {e: p for e, p in _plugins.plugins().items() if p.runner or p.dialect}
 
 
 #: The standard functions that some engines run and others don't (ruling 409
-#: R1): each runs only on an engine that lists it (`ProfilePlugin.functions`).
+#: R1): each runs only on an engine that lists it (`EnginePlugin.functions`).
 #: A plugin's list grants a name to its own engine and takes none from another.
 EXTRAS = frozenset(
     {
@@ -44,7 +45,7 @@ EXTRAS = frozenset(
 )
 
 #: The functions some engines run over a window and others don't: each runs
-#: over one only on an engine that lists it (`ProfilePlugin.window_functions`).
+#: over one only on an engine that lists it (`EnginePlugin.window_functions`).
 WINDOW_EXTRAS = frozenset({"variance", "std_dev", "first", "last", "string_agg"})
 
 
@@ -73,7 +74,7 @@ def _guard_message(call: dict) -> str | None:
 
 def _guard_runs(msg: str | None, engine: str, ok: Any) -> bool:
     """Whether `engine` runs the guard with message `msg`: it lists the guard
-    (`ProfilePlugin.guards`) or runs every guard (`sverify_raise` as a
+    (`EnginePlugin.guards`) or runs every guard (`sverify_raise` as a
     function). What other engines list changes nothing for it."""
     p = _engines().get(engine.lower())
     return p is not None and (_lists(p, msg) or ok("sverify_raise", engine))
@@ -129,16 +130,20 @@ _LABELS = {
 }
 
 
-class _NoPlugin:
-    refuses: dict[str, tuple[str, str]] = {}
+#: What to do about a function refused for good, which no issue tracks.
+_REWRITE = "rewrite this step"
 
 
-_NO_PLUGIN = _NoPlugin()
+def reason(name: str, engine: str) -> tuple[str, str] | None:
+    """Why `engine` refuses the function `name` and what tracks it, as its
+    plugin says (`EnginePlugin.refuses`), or None."""
+    p = _engines().get(engine.lower())
+    return None if p is None else p.refuses.get(name)
 
 
 def supported(name: str, engine: str) -> bool:
     """Does `engine` run the function `name` (a plan name, its signature
-    aside)? Its plugin says so (`ProfilePlugin.functions`, `refuses`)."""
+    aside)? Its plugin says so (`EnginePlugin.functions`, `refuses`)."""
     return _runs(_plan_read.base_name(name), engine, "functions")
 
 
@@ -157,19 +162,21 @@ def refusal(name: str, engine: str, window: bool = False) -> str:
     """Why `engine` refuses the function `name` (over a window, `window`)."""
     if name in black_box.NAMES:
         return black_box.refusal(name, engine)
+    given = reason(name, engine)
+    if given is not None and not given[1]:
+        return f"{given[0]}; {_REWRITE}"
     over = window and name in WINDOW_EXTRAS and supported(name, engine)
     label = _LABELS.get(f"{name} OVER" if over else name, name)
     field = "window_functions" if over else "functions"
     runs = sorted(e for e in _engines() if _runs(name, e, field))
-    reason = (_engines().get(engine.lower()) or _NO_PLUGIN).refuses.get(name)
     if not runs:
         # No installed engine runs it. DuckDB is a base dependency, so it refuses too.
-        why = f"{reason[0]}; " if reason else ""
-        issue = reason[1] if reason else not_yet(engine)
+        why = f"{given[0]}; " if given else ""
+        issue = given[1] if given else not_yet(engine)
         return f"{label}: {why}no installed engine runs it; rewrite the step ({issue})"
     exit_ = f"run it with engine={runs[0]!r}"
-    if reason:
-        why, issue = reason
+    if given:
+        why, issue = given
         return f"{label}: {why}; {exit_} ({issue})"
     where = _listed(runs)
     return (
@@ -177,13 +184,28 @@ def refusal(name: str, engine: str, window: bool = False) -> str:
     )
 
 
+def refused(
+    name: str, engine: str, err: type[Exception] = ValueError, window: bool = False
+) -> Exception:
+    """`refusal` as an `err`, whose `why` and `hint` are apart (#4945) where
+    the engine refuses the function for good."""
+    error, given = err(refusal(name, engine, window)), reason(name, engine)
+    if isinstance(error, UnsupportedError) and given is not None and not given[1]:
+        error.why, error.hint = given[0], _REWRITE
+    return error
+
+
 #: The nodes that call a function by its anchor.
 _CALLS = ("scalarFunction", "measure", "windowFunction")
 
 
-def check(plan: Any, engine: str, err: type[Exception] = ValueError) -> None:
+def check(
+    plan: Any, engine: str, err: type[Exception] = ValueError, *, for_good: bool = True
+) -> None:
     """Raise `err` for the first function the plan calls that `engine` does
-    not run, in the plan's order (a node before its arguments)."""
+    not run, in the plan's order (a node before its arguments). `for_good=False`
+    passes over those it refuses for good (`EnginePlugin.refuses` without what
+    tracks it), for a caller that asks for them later."""
     fns = _plan_read.function_names(plan, err)
 
     rels = plan.get("relations", []) if isinstance(plan, dict) else plan
@@ -207,8 +229,11 @@ def check(plan: Any, engine: str, err: type[Exception] = ValueError) -> None:
                             f"{engine} has no way to raise its guard ({not_yet(engine)})"
                         )
                     # A guard no engine lists is a function like any other.
+                given = reason(base, engine) if base is not None else None
+                if not for_good and given is not None and not given[1]:
+                    continue
                 if name is not None and not ok(name, engine):
-                    raise err(refusal(_plan_read.base_name(name), engine, window))
+                    raise refused(_plan_read.base_name(name), engine, err, window)
 
 
 #: The range a `CORR`'s spreads (`MAX - MIN` of each side, and their product) must lie in

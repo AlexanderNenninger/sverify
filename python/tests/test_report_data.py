@@ -143,7 +143,7 @@ def test_every_reader_of_a_dialects_type_names_reads_them_alike(tmp_path, dialec
     own."""
     from sverify import openlineage as ol
     from sverify.cli._sql import read_schemas
-    from sverify.profiles import dialect_tables
+    from sverify.engines import dialect_tables
 
     _spark(dialect)
     want, schema = ibis.dtype(STAMPS[dialect]), {"ts": "TIMESTAMP"}
@@ -163,7 +163,8 @@ def test_a_dialects_timestamp_and_decimal_names() -> None:
     """Spark prints `timestamp` for the type with a local time zone alone
     (`spark-type-names`), so the bare name is an instant in every schema, and
     a name sverify writes reads back as the same type (ruling 502, amendment B)."""
-    from sverify.profiles import dialect_tables, sql_front_end
+    from sverify._plugins import sql_front_end
+    from sverify.engines import dialect_tables
 
     def read(dialect: str, *names: str) -> list[str]:
         schema = dialect_tables(dialect, {"t": {n: n for n in names}})["t"].schema()
@@ -193,7 +194,8 @@ def test_a_dialects_timestamp_and_decimal_names() -> None:
 
 
 def test_a_name_the_dialect_lacks_is_refused_or_the_callers_to_read() -> None:
-    from sverify.profiles import _dialect_tables, dialect_tables
+    from sverify._plugins import _dialect_tables
+    from sverify.engines import dialect_tables
 
     with pytest.raises(ValueError, match="column 'a' has type 'float64', which duckdb does not"):
         dialect_tables("duckdb", {"t": {"a": "float64"}})

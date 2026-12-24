@@ -15,7 +15,7 @@ from ibis import _
 
 import sverify as sv
 from _repo import ROOT, needs_repo
-from sverify import _duckdb, _engine_settings, profiles, routes
+from sverify import _duckdb, _engine_settings, _plugins, routes
 from sverify.errors import EngineSettingsError, EngineSettingsWarning
 
 
@@ -212,10 +212,10 @@ def test_polars_streaming_variables_are_not_refused(con, monkeypatch) -> None:
 
 def test_a_setting_nothing_relies_on_warns(monkeypatch) -> None:
     extra = _engine_settings.Setting("threads", (4,), "warn", affects="nothing sverify relies on")
-    ours = profiles.plugins()["duckdb"]
+    ours = _plugins.plugins()["duckdb"]
     assert ours.profile is not None
     duckdb = replace(ours, profile=replace(ours.profile, settings=(extra,)))
-    monkeypatch.setattr(profiles, "find", lambda e: duckdb if e == "duckdb" else None)
+    monkeypatch.setattr(_plugins, "find", lambda e: duckdb if e == "duckdb" else None)
     with pytest.warns(EngineSettingsWarning, match="threads is 8"):
         assert routes.check_settings("duckdb", {"threads": 8})
     assert routes.check_settings("duckdb", {"threads": 4}) == []
@@ -287,7 +287,7 @@ def test_every_setting_is_named_by_its_engines_evidence() -> None:
     ledger the settings it replays. Each setting of an engine whose facts are
     in the repository is named by one of them."""
     checked = 0
-    for engine, plugin in profiles.plugins().items():
+    for engine, plugin in _plugins.plugins().items():
         folder = ROOT / "engines" / engine
         if plugin.profile is None or not (folder / "facts").is_dir():
             continue
@@ -308,8 +308,8 @@ def test_a_setting_in_the_old_positional_form_raises() -> None:
     """Before #3402 the fourth argument was the facts; such a call raises
     instead of reading the facts as `affects`."""
     with pytest.raises(TypeError):
-        profiles.Setting("x", ("y",), "refuse", ("x-fact",), "what it changes")  # pyrefly: ignore[bad-argument-count]
-    s = profiles.Setting("x", ("y",), "refuse", affects="what it changes", options=("o",))
+        _plugins.Setting("x", ("y",), "refuse", ("x-fact",), "what it changes")  # pyrefly: ignore[bad-argument-count]
+    s = _plugins.Setting("x", ("y",), "refuse", affects="what it changes", options=("o",))
     assert (s.affects, s.options) == ("what it changes", ("o",))
 
 

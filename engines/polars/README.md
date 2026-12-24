@@ -13,8 +13,8 @@ Install it with `pip install sverify[polars]`, which brings Polars and NumPy
 (`sverify-polars[run]`). `sverify-polars` alone carries the plugin and the
 facts. That is enough to verify under `semantics="polars"` without Polars:
 the report gives the verdict under Polars's profile beside the portable one
-(#2545). Sverify finds the package through its `ProfilePlugin` in the
-entry-point group `sverify.profiles`.
+(#2545). Sverify finds the package through its `EnginePlugin` in the
+entry-point group `sverify.engines`.
 
 The directory holds the whole engine package:
 

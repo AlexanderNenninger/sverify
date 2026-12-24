@@ -424,6 +424,16 @@
   "polars": {"class": "exact", "evidence": "tested", "rerun": {"multiset": "proved", "sequence": "proved", "within": "proved"}, "shims": []},
   "spark": {"class": "exact", "evidence": "tested", "rerun": {"multiset": "proved", "sequence": "proved", "within": "proved"}, "shims": []}
 },
+"coverage: lists: concat of lists": {
+  "duckdb": {"class": "exact", "evidence": "tested", "rerun": {"multiset": "proved", "sequence": "proved", "within": "proved"}, "shims": []},
+  "polars": {"class": "refused", "evidence": null, "refused": ["list_concat runs on duckdb only: run it with engine='duckdb' (polars does not run it yet"], "rerun": {"multiset": "refused", "sequence": "refused", "within": "refused"}, "shims": []},
+  "spark": {"class": "refused", "evidence": null, "refused": ["list_concat runs on duckdb only: run it with engine='duckdb' (spark does not run it yet"], "rerun": {"multiset": "refused", "sequence": "refused", "within": "refused"}, "shims": []}
+},
+"coverage: lists: index of a value": {
+  "duckdb": {"class": "refused", "evidence": null, "refused": ["overflow"], "rerun": {"multiset": "refused", "sequence": "refused", "within": "refused"}, "shims": []},
+  "polars": {"class": "refused", "evidence": null, "refused": ["overflow"], "rerun": {"multiset": "refused", "sequence": "refused", "within": "refused"}, "shims": []},
+  "spark": {"class": "refused", "evidence": null, "refused": ["overflow"], "rerun": {"multiset": "refused", "sequence": "refused", "within": "refused"}, "shims": []}
+},
 "coverage: lists: pivot_longer": {
   "duckdb": {"class": "exact", "evidence": "tested", "rerun": {"multiset": "proved", "sequence": "proved", "within": "proved"}, "shims": []},
   "polars": {"class": "exact", "evidence": "tested", "rerun": {"multiset": "proved", "sequence": "proved", "within": "proved"}, "shims": []},
@@ -557,6 +567,11 @@
 "coverage: numbers: float division": {
   "duckdb": {"class": "exact", "evidence": "tested", "rerun": {"multiset": "tested", "sequence": "tested", "within": "tested"}, "shims": []},
   "polars": {"class": "observed", "evidence": "tested", "rerun": {"multiset": "tested", "sequence": "tested", "within": "tested"}, "shims": []},
+  "spark": {"class": "exact", "evidence": "tested", "rerun": {"multiset": "tested", "sequence": "tested", "within": "tested"}, "shims": []}
+},
+"coverage: numbers: bucket of numbers": {
+  "duckdb": {"class": "exact", "evidence": "tested", "rerun": {"multiset": "tested", "sequence": "tested", "within": "tested"}, "shims": []},
+  "polars": {"class": "exact", "evidence": "tested", "rerun": {"multiset": "tested", "sequence": "tested", "within": "tested"}, "shims": []},
   "spark": {"class": "exact", "evidence": "tested", "rerun": {"multiset": "tested", "sequence": "tested", "within": "tested"}, "shims": []}
 },
 "coverage: numbers: integer division": {
@@ -743,6 +758,11 @@
   "duckdb": {"class": "exact", "evidence": "tested", "rerun": {"multiset": "tested", "sequence": "tested", "within": "tested"}, "shims": []},
   "polars": {"class": "shim", "evidence": "tested", "rerun": {"multiset": "tested", "sequence": "tested", "within": "tested"}, "shims": ["str.sub's string_positions: substring from the slice"]},
   "spark": {"class": "exact", "evidence": "tested", "rerun": {"multiset": "tested", "sequence": "tested", "within": "tested"}, "shims": []}
+},
+"coverage: strings: split": {
+  "duckdb": {"class": "exact", "evidence": "tested", "rerun": {"multiset": "proved", "sequence": "proved", "within": "proved"}, "shims": []},
+  "polars": {"class": "refused", "evidence": null, "refused": ["the black box string_split is not yet supported on polars"], "rerun": {"multiset": "refused", "sequence": "refused", "within": "refused"}, "shims": []},
+  "spark": {"class": "refused", "evidence": null, "refused": ["the black box string_split is not yet supported on spark"], "rerun": {"multiset": "refused", "sequence": "refused", "within": "refused"}, "shims": []}
 },
 "coverage: strings: contains": {
   "duckdb": {"class": "exact", "evidence": "proved", "rerun": {"multiset": "tested", "sequence": "tested", "within": "tested"}, "shims": []},
@@ -1015,6 +1035,11 @@
   "spark": {"class": "exact", "evidence": "tested", "rerun": {"multiset": "proved", "sequence": "proved", "within": "proved"}, "shims": []}
 },
 "coverage: time: strftime": {
+  "duckdb": {"class": "exact", "evidence": "tested", "rerun": {"multiset": "proved", "sequence": "proved", "within": "proved"}, "shims": []},
+  "polars": {"class": "exact", "evidence": "tested", "rerun": {"multiset": "proved", "sequence": "proved", "within": "proved"}, "shims": []},
+  "spark": {"class": "exact", "evidence": "tested", "rerun": {"multiset": "proved", "sequence": "proved", "within": "proved"}, "shims": []}
+},
+"coverage: time: strftime of a date": {
   "duckdb": {"class": "exact", "evidence": "tested", "rerun": {"multiset": "proved", "sequence": "proved", "within": "proved"}, "shims": []},
   "polars": {"class": "exact", "evidence": "tested", "rerun": {"multiset": "proved", "sequence": "proved", "within": "proved"}, "shims": []},
   "spark": {"class": "exact", "evidence": "tested", "rerun": {"multiset": "proved", "sequence": "proved", "within": "proved"}, "shims": []}

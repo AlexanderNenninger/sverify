@@ -19,6 +19,7 @@ import sqlglot.expressions as sge
 
 from sverify import _decimals
 from sverify._dialect import DialectDifference, difference
+from sverify._plugins import Lifted
 from sverify._unsupported import QUANTILE_OF_DECIMAL, RANGE_GUARD
 from sverify.plan_json import (
     Json,
@@ -44,7 +45,6 @@ from sverify.plan_json import (
 )
 from sverify.plan_json import decimal_dtype as _decimal
 from sverify.plan_json import same_type as _same
-from sverify.profiles import Lifted
 from sverify.sql_lift.parse import INPUT, _names_output, _shown_name, parse
 from sverify.sql_lift.surface import (
     CONSTANT_FIX,

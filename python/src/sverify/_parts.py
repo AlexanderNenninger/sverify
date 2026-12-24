@@ -6,7 +6,7 @@ with its own lifetime (a part is deleted once no handle holds it), and the
 Arrow schema of the weighted table they hold. The table is the sum of the
 parts: their union, with the weights of equal rows added. A merge with `keep`
 writes the change as a new part and leaves the others where they are, so a
-refresh costs the change and not the state. The Lean merge plan (`Runtime.merge`:
+refresh costs the change and not the state. The Lean merge plan (`Store.merge`:
 union, group by every column, add the weights, drop zeros) adds the parts up:
 
 - when something reads the table: `view`, `attach`, `to_arrow`, `retire`,
@@ -63,10 +63,10 @@ import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
 from sverify._duckdb import in_process
+from sverify._plugins import Store
 from sverify._scan import Native, _q
 from sverify._store import State
 from sverify._weighted import WEIGHT
-from sverify.profiles import Runtime
 
 if TYPE_CHECKING:
     import duckdb
@@ -230,7 +230,7 @@ class Backend(ABC):
     def write_files(self, frame: Any, schema: pa.Schema, directory: str) -> list[str] | None:
         """`frame` (the columns of `schema`, by position) written as Parquet
         files in `directory`, which the backend creates, never clearing one
-        that exists: a sink's files (`Runtime.write_files`). Returns the
+        that exists: a sink's files (`Store.write_files`). Returns the
         files. Default: None, where the engine writes none."""
         return None
 
@@ -593,7 +593,7 @@ def _parts_of(z: Any, schema: pa.Schema, backend: Backend) -> tuple[Part, ...]:
 
 
 class PartsRows:
-    """`Runtime`'s operations that match whole rows or keys, where the
+    """`Store`'s operations that match whole rows or keys, where the
     table is a state's parts: the engine filters the parts to the rows the
     small side names, and only those come back to the process, for the
     store's own operations on Arrow tables to finish (#3747). The parts are
@@ -663,7 +663,7 @@ class PartsRows:
         return sum(p.rows for p in table.consolidate().parts)
 
 
-class PartsStore(Runtime[Any]):
+class PartsStore(Store[Any]):
     """A view's state as parts of Parquet files that the engine writes
     (`PartsState`). A weighted table that is an Arrow table (a change, the
     state per group) is handled in memory. An engine's store

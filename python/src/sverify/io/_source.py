@@ -342,6 +342,12 @@ class Source(Pipeable, ABC):
         later batches, and compares the rows a restarted job's sink stored
         with the recomputation (`AuditError`).
 
+        It may be called between two reads, too, on a shallow copy of the
+        source, which shares its consumer or connection: a node's stored rows
+        are compared with the table at its own cursor before the node is
+        computed again. So `read` must start at the cursor it is given, and
+        not where a consumer stands after its last call.
+
         Args:
             cursor: The cursor the sink recorded, as `read` returned it
                 (datetimes, dates, decimals, bytes and tuples come back as
@@ -593,6 +599,20 @@ class Source(Pipeable, ABC):
         entry = st.log.at(version)
         return UNRECORDED if entry is None else entry.cursor
 
+    def _restored_as(self, cursor: Any) -> int | None:
+        """The version this process restored the source at, if a sink's record
+        with `cursor` (its JSON form) names that very state: the source was
+        restored with this cursor, so a source object of the node's own would
+        have been given the same table. The record's number doesn't matter
+        (#5384, ruling 534). None for another cursor, or once the log has
+        dropped the state."""
+        st = self._state
+        if st is None or st.start is UNRECORDED or cursor is UNRECORDED:
+            return None
+        if st.log.floor > st.oldest or cursor_json(st.start) != cursor:
+            return None
+        return st.oldest
+
     def _stands_at(self, version: int, cursor: Any, digest: str | None) -> bool:
         """Whether a sink's record is this source's state at `version`, for a
         source this process restored: whether it had the `cursor` recorded (its
@@ -600,6 +620,8 @@ class Source(Pipeable, ABC):
         with the `digest`. The number alone says nothing: two processes, or two
         nodes of one job refreshed apart, number their reads independently
         (#4315, #5368). A record without either is no state of it."""
+        if self._restored_as(cursor) is not None:
+            return True
         st = self._state
         if st is None or not st.restored or not max(st.log.floor, st.oldest) <= version:
             return False
@@ -666,6 +688,13 @@ class Source(Pipeable, ABC):
         if st is not None and not st.fresh:
             if not self._stands_at(version, cursor, digest):
                 self._above(version, keeps=st.restored)
+            elif version >= st.version:
+                # The record's number may be the higher one. A later write of
+                # its node must be above it; the read it names may be at it.
+                latest = version == st.version
+                if cursor is not UNRECORDED:
+                    latest = cursor in (cursor_json(st.named), cursor_json(st.cursor))
+                self._above(version - 1 if latest else version, keeps=True)
             return
         highest = version >= self._base
         self._base = max(self._base, version)
@@ -678,6 +707,9 @@ class Source(Pipeable, ABC):
         restored = self._restored(version, cursor)
         self._unrestored = restored is None
         if restored is not None:
+            if st is not None:
+                # A node whose record came first still waits (`_awaits`).
+                restored.log.readers.update(st.log.readers)
             self._state = restored
         elif st is not None and st.restored:
             self._state = None  # read the whole table, above `version`
@@ -841,6 +873,13 @@ def from_query(
     row with a NULL `cursor_on` is refused: no later read would return it.
     A sink records the cursor with its column, so a job restarted with
     another `cursor_on` reads the whole table.
+
+    If old rows are purged from the table, an aggregate, window or join over
+    it is right after a restart only where every group or key that still
+    changes keeps all its rows. A refresh that would replace a stored row the
+    view no longer gives raises `SinkKept`. It can't see every purge: an
+    average of 2, 4 and 6 is that of 4 alone, and a purged row that had no
+    match in a join left nothing in the sink.
 
     Args:
         fn: Called with the last cursor, or None; returns the new rows (an

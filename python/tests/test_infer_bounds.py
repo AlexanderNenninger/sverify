@@ -250,7 +250,8 @@ def test_bound_inputs_are_checked_at_call():
 
 def test_an_eager_table_gets_the_inferred_bound():
     """#430: a memtable is not a named base table, yet its bound is inferred,
-    checked on its data, and named as a `requires` in hints."""
+    checked on its data, and named as a `requires` in hints. Its rows show that `amount` is
+    never NULL (#5415), so the bound asks nothing of a NULL."""
 
     def double(orders):
         return orders.mutate(doubled=_.amount * 2)
@@ -262,16 +263,13 @@ def test_an_eager_table_gets_the_inferred_bound():
     out = mutated(orders)
     report = mutated.report
     assert report is not None and report.verdict == sv.Verdict.PROVED
-    assert inferred(report) == ["_.amount.isnull() | (_.amount < 2**62)"]
-    assert (
-        discharged(report.preconditions)[("orders", "_.amount.isnull() | (_.amount < 2**62)")]
-        == ON_DATA
-    )
+    assert inferred(report) == ["(_.amount < 2**62)"]
+    assert discharged(report.preconditions)[("orders", "(_.amount < 2**62)")] == ON_DATA
     assert sorted(out.to_pyarrow().column("doubled").to_pylist()) == [20, 40]
     big = ibis.memtable(pa.table({"id": [1], "amount": pa.array([2**62 + 5], pa.int64())}))
     with pytest.raises(
         PreconditionError,
-        match=r"1 row\(s\) of orders violate _.amount.isnull\(\) \| \(_.amount < 2\*\*62\)",
+        match=r"1 row\(s\) of orders violate \(_.amount < 2\*\*62\)",
     ):
         mutated(big)
     explicit = sv.transform(**contract, on_inferred="off")(double)

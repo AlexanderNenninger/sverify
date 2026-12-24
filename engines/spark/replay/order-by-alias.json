@@ -6,8 +6,8 @@
  "summary": {
   "agree": 3,
   "disagree": 0,
-  "refused": 11,
-  "skipped": 3
+  "refused": 10,
+  "skipped": 4
  },
  "agree_ambiguous": 0,
  "results": [
@@ -62,9 +62,8 @@
   {
    "line": 132,
    "query": "3b4e88eab3d94863",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "ties: ORDER BY a key not in the output"
   },
   {
    "line": 148,
@@ -76,15 +75,15 @@
    "line": 167,
    "query": "6204fb9d0186be8e",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "IN SUBQUERY",
+   "upstream": "SP-12"
   },
   {
    "line": 189,
    "query": "05bfca7fe62d698a",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS SUBQUERY",
+   "design": "EXISTS as a value, NULL in Spark beside an empty aggregate"
   },
   {
    "line": 211,

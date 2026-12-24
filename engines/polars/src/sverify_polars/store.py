@@ -20,8 +20,19 @@ from typing import TYPE_CHECKING, Any
 import pyarrow as pa
 
 from sverify.engines import Scan
-from sverify.engines.parts import Backend, Lazy, Part, PartsRows, PartsStore, part_glob
-from sverify.profiles import MERGE_A, MERGE_B, WEIGHT, fresh, probed_footer_type
+from sverify.engines.parts import (
+    MERGE_A,
+    MERGE_B,
+    WEIGHT,
+    Backend,
+    Lazy,
+    Part,
+    PartsRows,
+    PartsStore,
+    fresh,
+    part_glob,
+    probed_footer_type,
+)
 from sverify_duckdb.scan import reaches, read_scan
 from sverify_duckdb.weighted import WeightedSQL
 
@@ -274,6 +285,11 @@ def lazy_plan(lf: pl.LazyFrame) -> Lazy:
 
 class PolarsStore(PartsRows, WeightedSQL, PartsStore):
     """A view's state as parts of Parquet files that Polars writes."""
+
+    @classmethod
+    def limits(cls, budget: str) -> str | None:
+        # Polars has no memory cap sverify can set (#783).
+        return "the memory limit bounds DuckDB and Spark's driver; it does not reach Polars"
 
     def footer_bounds(self, t: pa.DataType) -> bool:
         # `polars-parquet-writer`: every probed type; NaN is left out of a

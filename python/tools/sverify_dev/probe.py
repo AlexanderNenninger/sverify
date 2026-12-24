@@ -39,6 +39,7 @@ import duckdb
 import ibis
 
 from sverify import plan_json as pj
+from sverify._lean_tables import checker_engines
 from sverify.contracts import INF_MAG, NAN_MAG, NEG_ZERO
 from sverify.engine import run_checker
 from sverify_dev import slt
@@ -220,12 +221,11 @@ def lean_outcomes(
     p: Probe, rows: Sequence[Sequence[Any]], option: str | None, semantics: str = "portable"
 ) -> list[Outcome]:
     """Lean's outcome of `p` with `option` on each row under `semantics`
-    (`"portable"`, the reference profile, or DuckDB's), or a refusal for all. DuckDB's is
-    the checker's internal stopgap, until `semantics="duckdb"` runs
-    engine to engine (#1288)."""
-    if semantics not in ("portable", "duckdb"):
+    (`"portable"`, the reference profile, or an engine's name, its own profile), or a
+    refusal for all."""
+    if semantics != "portable" and semantics not in checker_engines():
         raise ValueError(f"no outcomes under {semantics!r}")
-    flag = "--outcomes" if semantics == "portable" else "--outcomes-duckdb-stopgap"
+    flag = "--outcomes" if semantics == "portable" else f"--outcomes-{semantics}"
     code, out, err = run_checker((flag,), _plan(p, rows, option))
     if code != 0:
         why = ((err or out).strip().splitlines() or ["?"])[-1]

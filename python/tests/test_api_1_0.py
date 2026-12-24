@@ -85,9 +85,9 @@ def test_on_unproved_warn_warns_with_the_report(tmp_path) -> None:
 
 
 def test_the_engines_are_duckdb_polars_and_spark() -> None:
-    from sverify import profiles
+    from sverify import _plugins
 
-    runs = {e for e, p in profiles.plugins().items() if p.runtime and p.runtime.run}
+    runs = {e for e, p in _plugins.plugins().items() if p.runner}
     # Snowflake runs from `sverify[snowflake]`, outside the 1.x promise.
     assert runs - {"snowflake"} == {"duckdb", "polars", "spark"}
     assert ENGINES == ("duckdb", "polars")

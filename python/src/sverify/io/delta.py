@@ -89,7 +89,7 @@ LEGACY_METADATA_KEY = "sverify"
 TIMESTAMP_SLACK = timedelta(microseconds=999)
 
 if TYPE_CHECKING:
-    from sverify.profiles import Runtime
+    from sverify._plugins import Store
 
 
 def _arrow_schema(dt: DeltaTable) -> pa.Schema:
@@ -537,8 +537,8 @@ class DeltaSource(_TableSource):
         reading the files may not give delta-rs's rows: other reader
         features, partition columns of types the log's values do not give
         exactly, and column mapping over nested columns. Whether an engine
-        reaches the files in their store is its runtime's question
-        (`Runtime.reads`)."""
+        reaches the files in object storage is its store's question
+        (`Store.reads`)."""
         root = local_path(self.uri)
         remote = root is None
         dt = self._read_at(self._at(version))
@@ -1608,11 +1608,11 @@ class DeltaSink(_TableSink[DeltaTable]):
         change: pa.Table,
         state: pa.Table | Native,
         commit: CommitProperties,
-        runtime: Runtime,
+        store: Store,
     ) -> tuple[int, int]:
         """Replace every row whose multiplicity `change` changed (a weighted
         table) with its copies in the view's `state`, in one commit."""
-        changed, old_, new_ = _multiplicities(change, state, runtime=runtime)
+        changed, old_, new_ = _multiplicities(change, state, store=store)
         if not changed.num_rows:
             # Commit the record alone, as the native path does (#3756).
             dt.create_write_transaction(
@@ -1683,14 +1683,14 @@ def _native_metrics(
 
 
 def _multiplicities(
-    change: pa.Table, state: pa.Table | Native, *, runtime: Runtime
+    change: pa.Table, state: pa.Table | Native, *, store: Store
 ) -> tuple[pa.Table, str, str]:
     """The rows `change` (a weighted table) changes, with their number of
     copies before and after it (their weight in the view's `state`), and the
     difference (`WEIGHT`); and the names of the two counts, which no column of
     the rows has (#4322)."""
     w = change.column(WEIGHT).combine_chunks()
-    new = runtime.weights_in(state, change)
+    new = store.weights_in(state, change)
     old = pc.call_function("subtract", [new, w])
     rows = rows_of(change)
     old_ = fresh(_OLD, rows.column_names)

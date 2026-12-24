@@ -13,7 +13,7 @@ import ibis
 import pyarrow as pa
 import pytest
 import sverify as sv
-from sverify import profiles
+from sverify import engines
 from sverify.errors import SecretError, UnsupportedError
 from sverify_toysql import CHECKER
 from sverify_toysql.dialect import lift_toysql
@@ -29,7 +29,7 @@ needs_checker = pytest.mark.skipif(
 
 
 def test_the_plugin_is_installed() -> None:
-    plugin = profiles.plugins()["toysql"]
+    plugin = engines.plugins()["toysql"]
     assert (plugin.title, plugin.sql and plugin.sql.read) == ("Toy SQL", "toysql")
 
 
@@ -69,17 +69,19 @@ def test_a_run_reads_the_token(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @needs_checker
 def test_the_checker_is_the_one_the_profile_names() -> None:
-    assert profiles.checker() == (CHECKER, "toysql")
+    from sverify._plugins import checker
+
+    assert checker() == (CHECKER, "toysql")
 
 
 def test_toysql_keeps_duckdbs_settings_and_refusals() -> None:
     """Toy SQL runs on DuckDB, so DuckDB's assumed settings and its refusal
     of a plan it can't state hold under `"toysql"` too (#4277)."""
-    toysql = profiles.plugins()["toysql"].profile
-    duckdb = profiles.plugins()["duckdb"].profile
+    toysql = engines.plugins()["toysql"].profile
+    duckdb = engines.plugins()["duckdb"].profile
     assert toysql is not None and duckdb is not None
     assert toysql.settings == duckdb.settings and toysql.settings
-    assert toysql.refuse is duckdb.refuse is not None
+    assert toysql.refuse_plan is duckdb.refuse_plan is not None
 
 
 @needs_checker

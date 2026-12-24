@@ -31,7 +31,9 @@ namespace Substrait
 /-- DuckDB's tables under its default settings, as the reports read them. -/
 def duckdbRows : EngineProfile :=
   { table := Profile.duckdb.table {}, obs := withReruns Profile.duckdb.obs, reruns := Profile.duckdb.reruns,
-    shims := Profile.duckdb.shimCosts, alsoProbed := ["2.0.1"], exactRuns := false,
+    shims := Profile.duckdb.shimCosts, alsoProbed := ["2.0.1"], exactRuns := none,
+    -- DuckDB's SQL runs as written, under a verdict of its own profile (ruling 375).
+    ownVerdict := true,
     -- DuckDB calls the platform's `libm`, the reference's (`duckdb-ulp-libm`).
     sameLibm := true,
     -- `log(b, x)` is two libm calls and a division: the reference's own formula is 2.5 ulp
@@ -46,7 +48,7 @@ def polarsRows : EngineProfile :=
     -- (`ContractCheck.keys_polars_runs_exact` for reported keys), where the checker's
     -- `Request.exactRoute` holds: the translated route's line names them (#3811, ruling 478
     -- amendment H).
-    exactRuns := true,
+    exactRuns := some `Substrait.ContractCheck.verified_polars_runs_exact, ownVerdict := false,
     -- What Polars cannot run: `ascii` and `repeat` are renderings of its
     -- expressions (`Lowering.polarsRenderings`), and `LIKE`/`ILIKE` of a
     -- literal pattern a regular expression (`test_trusted_base`).
@@ -66,7 +68,9 @@ def polarsRows : EngineProfile :=
 /-- Spark's tables, as the reports read them. -/
 def sparkRows : EngineProfile :=
   { table := Profile.spark.table, obs := withReruns Profile.spark.obs, reruns := Profile.spark.reruns,
-    shims := Profile.spark.shimCosts, executes := "batch", exactRuns := false,
+    shims := Profile.spark.shimCosts, executes := "batch", exactRuns := none,
+    -- Spark's SQL lifts with its own meaning, but its run is the portable route's (ruling 375).
+    ownVerdict := false,
     -- Java's functions, not the reference's `libm` (`spark-ulp-libm`, ruling 132):
     -- S + R for `fp64`, `sin`, `cos` and `tan` guarded to `|x| ≤ 2²⁰` (`Epsilon.trigArgMax`).
     sameLibm := false,
@@ -137,7 +141,8 @@ def tablesJson (es : List EngineProfile) : Json :=
         ("substrait", Json.mkObj [("engine", Json.null), ("yaml", toJson Profile.substrait.table.version)])] ++
       es.map fun e => (e.name, Json.mkObj [
         ("engine", toJson e.name), ("versions", toJson (e.table.version :: e.alsoProbed)),
-        ("executes", toJson e.executes), ("exact_runs", toJson e.exactRuns),
+        ("executes", toJson e.executes), ("exact_runs", toJson e.exactRuns.isSome),
+        ("own_verdict", toJson e.ownVerdict),
         ("unmodelled", toJson (e.table.unmodelled.map fun (g, o) => [g, o])),
         ("missing", Json.arr <| (e.missing.map fun (f, ids) =>
           Json.mkObj [("function", toJson f), ("facts", toJson ids)]).toArray)])))

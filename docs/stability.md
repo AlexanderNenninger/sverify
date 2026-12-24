@@ -252,14 +252,18 @@ of a report (`str(report)`). Tools read the report through its attributes or
 its JSON.
 
 Some parts are documented but outside the promise, and may change in a minor
-release. Four of them are in `sverify.engines`:
+release. Five of them are in `sverify.engines`:
 
 - the plan layer, the module `sverify.engines.plan`, which takes sverify's
   internal plan;
-- the parts store an engine's runtime builds on, `sverify.engines.parts`;
+- the parts store an engine's own store builds on, `sverify.engines.parts`;
 - `Dialect`'s SQL-writing methods and subclasses of it;
 - the members of `Native`, `Scan` and `EqualityDelete`, while the native
-  scans move into the engine packages.
+  scans move into the engine packages;
+- the plugin types: `EnginePlugin`, its parts `Profile`, `SQLFrontEnd`,
+  `Runner` and `Store`, their `Setting`, `Lifted` and `Finite`, and `PLUGIN_API` and
+  `PLUGIN_API_OLDEST`; and `plugins`, `installed` and `dialect_tables`, which
+  read them. They follow the rule of the engine extension point below.
 
 `run` and `run_sharded` take a plan as a value a node or report holds
 (`node.internal_plan`), and that plan's content is outside the promise.
@@ -272,9 +276,11 @@ The engine extension point is documented and follows a rule of its own: a
 minor release may change it after one minor release of notice. It has two
 parts:
 
-- the entry-point group `sverify.profiles`, and `ProfilePlugin` and its
+- the entry-point group `sverify.engines`, and `EnginePlugin` and its
   parts: `Profile`, `SQLFrontEnd` (the SQL a plugin reads, which
-  `sverify-snowflake` builds on out of tree) and `Runtime`;
+  `sverify-snowflake` builds on out of tree), `Runner` and `Store`, all imported from
+  `sverify.engines`, with `sverify_duckdb.WeightedSQL`, which implements the
+  operations of a `Store` that group rows;
 - the checker's engine list (`EngineEntry`, `builtinEntries`,
   [engine profiles from outside](engine-profiles.md#engine-profiles-from-outside)).
 
@@ -285,11 +291,11 @@ ruling 428): the entry-point group `sverify.proposers`, `Proposer`,
 `--confirm`, and the record of proposals on a report:
 `Report.rewrites.proposals` and the report JSON's `rewrites.proposals`.
 
-A plugin states the `PLUGIN_API` it was built for (`ProfilePlugin.built_for`),
+A plugin states the `PLUGIN_API` it was built for (`EnginePlugin.built_for`),
 and sverify loads it where that lies between `PLUGIN_API_OLDEST` and
 `PLUGIN_API`; an engine package also pins the sverify version it was built
-for. What `PLUGIN_API` versions, `ProfilePlugin`, `Runtime` and their parts,
-gets one minor release of notice: a member that is to go or to change
+for. What `PLUGIN_API` versions, `EnginePlugin`, `Runner`, `Store`, their parts and
+`WeightedSQL`, gets one minor release of notice: a member that is to go or to change
 incompatibly is deprecated in one minor release, and the next one changes it,
 bumps `PLUGIN_API` and raises `PLUGIN_API_OLDEST` past the revisions that
 relied on it. The release that deprecates it supports
@@ -298,6 +304,10 @@ member every plugin must provide is an incompatible change. The toolkits
 beside it (`sverify.engines.plan`, `sverify.engines.parts`, `sverify.sql_lift`,
 `Dialect`'s methods) stay outside the promise. Custom sources and sinks are the stable extension
 points.
+
+`sverify.testing.assert_store` keeps its name and its parameter through 1.x, but
+what it checks follows `Store`: a release that checks another operation or
+another row can fail a store that passed before.
 
 The checker, `substrait-check`, ships in the wheel as part of the package.
 Its flags and its JSON protocol belong to one release of sverify. For a
@@ -405,7 +415,7 @@ for each engine, the versions its profile describes, the class of every
 option and its shims.
 
 Some functions only DuckDB runs so far. The other engines refuse them, as
-each engine's plugin lists them (`ProfilePlugin.functions` and
+each engine's plugin lists them (`EnginePlugin.functions` and
 `window_functions`, read by [`_support.py`](../python/src/sverify/_support.py)).
 The refusal names the reason or points to
 [the open coverage issues](https://github.com/AlexanderNenninger/sverify/issues?q=is%3Aopen+label%3Acoverage).

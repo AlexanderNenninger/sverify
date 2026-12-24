@@ -12,7 +12,6 @@ from ibis import _
 import sverify as sv
 from _engines import PROFILED
 from sverify.engine import run_plan, written_plan
-from sverify.errors import UnverifiedRunError
 from sverify.ibis_substrait import to_substrait_json
 from sverify.plan_json import ProducerUnsupported
 
@@ -448,17 +447,17 @@ def test_a_spine_gives_ibis_rows(name, engine, target):
     assert bag(got) == bag(ibis.duckdb.connect().to_pyarrow(spine).to_pylist())
 
 
-def test_arithmetic_over_a_spine_is_unproved():
-    """The checker knows no bounds for listed values (#5415), so it reports an
-    overflow that can't happen, and `run` needs `unverified=True`."""
+def test_arithmetic_over_a_spine_is_proved_within_its_type():
+    """The spine's rows bound its values (#5415): a shift that keeps them inside the type is
+    proved and runs, and one that leaves it is still reported."""
     con = sv.connect()
     assert sv.verify(span(3).name("i").as_table()).verdict == sv.Verdict.PROVED
     report = sv.verify((span(3) + 100).name("i").as_table())
-    assert report.verdict == sv.Verdict.UNPROVED
-    assert "overflow" in str(report.errors)
-    with pytest.raises(UnverifiedRunError):
-        report.run(con)
-    assert [r["i"] for r in report.run(con, unverified=True).to_pylist()] == [100, 101, 102]
+    assert report.verdict == sv.Verdict.PROVED
+    assert [r["i"] for r in report.run(con).to_pylist()] == [100, 101, 102]
+    past = sv.verify((span(3).cast("int64") + (2**63 - 2)).name("i").as_table())
+    assert past.verdict != sv.Verdict.PROVED
+    assert "overflow" in str(past.errors)
 
 
 def test_a_spine_fills_the_gaps_of_a_join():
@@ -496,3 +495,97 @@ def test_a_spine_has_the_values_of_its_sql():
 def test_other_ranges_are_refused(spine, match):
     with pytest.raises(ProducerUnsupported, match=match):
         sv.verify(spine().name("i").as_table())
+
+
+VALUES = pa.table(
+    {
+        "i": [1, 2, 3, 4, 5, 6],
+        "a": pa.array([[1, 2], [], None, [None, 3], [None], [3, 3, None]], pa.list_(pa.int64())),
+        "b": pa.array([[5], None, [7], [], [None], [1]], pa.list_(pa.int64())),
+        "small": pa.array([[1], [], None, [3], [None], [4, 5]], pa.list_(pa.int8())),
+        "f": pa.array([[1.5, None], [], None, [0.5], [-1.0], [1e300]], pa.list_(pa.float64())),
+        "s": ["a,b", "", None, ",", "abc", "a,,b"],
+        "sep": [",", ",", ",", "b", "", ",,"],
+        "x": [-1.0, 0.0, 5.0, 10.0, 10.5, None],
+        "n": [0, 5, 10, 11, None, -3],
+        "m": pa.array(["-0.01", "0.00", "2.50", "2.51", "10.00", None]).cast(pa.decimal128(9, 2)),
+        "d": pa.array(["2024-02-29", "1999-12-31", None, "2024-01-01", "0001-01-01", "9999-12-31"])
+        .cast(pa.date32()),
+    }
+)  # fmt: skip
+
+
+VALUE_FORMS = {
+    "split": lambda t: t.s.split(","),
+    "split by a column": lambda t: t.s.split(t.sep),
+    "a piece": lambda t: t.s.split(",")[1],
+    "last piece": lambda t: t.s.split(",")[-1],
+    "pieces": lambda t: t.s.split(",").length(),
+    "piece found": lambda t: t.s.split(",").index("b"),
+    # NULL where a list is, unlike SQL's `list_concat`.
+    "concat": lambda t: t.a.concat(t.b),
+    "concat of three": lambda t: t.a.concat(t.b, t.a),
+    "concat with constants": lambda t: [9] + t.a + [None],
+    "concat with NULL": lambda t: t.a.concat(ibis.null("array<int64>")),
+    "concat of two widths": lambda t: t.small.concat(t.a),
+    "concat with other constants": lambda t: t.f.concat([1, 2]),
+    "concat of text": lambda t: t.s.split(",").concat(["z"]),
+    # From 0, and -1 where the value is not in the list.
+    "index": lambda t: t.a.index(3),
+    "index of a column": lambda t: t.a.index(t.n),
+    "index of NULL": lambda t: t.a.index(ibis.null("int64")),
+    "index of a wider value": lambda t: t.small.index(300),
+    "strftime": lambda t: t.d.strftime("%Y-%m-%d %H:%M:%S %j %%"),
+    "bucket": lambda t: t.x.bucket([0, 5, 10]),
+    "bucket of integers": lambda t: t.n.bucket([0, 5, 10]),
+    "bucket of decimals": lambda t: t.m.bucket([0, 2.5, 10]),
+    "bucket closed right": lambda t: t.x.bucket([0, 5, 10], closed="right"),
+    "bucket open ends": lambda t: t.x.bucket([0, 5, 10], close_extreme=False),
+    "bucket under and over": lambda t: t.x.bucket(
+        [0, 5, 10], include_under=True, include_over=True
+    ),
+    "bucket right, over": lambda t: t.n.bucket(
+        [0, 5, 10], closed="right", close_extreme=False, include_under=True, include_over=True
+    ),
+    "bucket of one edge": lambda t: t.n.bucket([5], include_under=True, include_over=True),
+    "bucket of a window": lambda t: t.n.sum().over(order_by=t.i).bucket([0, 10, 20]),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("name", list(VALUE_FORMS))
+def test_a_value_gives_ibis_rows(name):
+    def build(t):
+        return t.select("i", r=VALUE_FORMS[name](t))
+
+    assert bag(frontend(build, VALUES)) == bag(ibis_on_duckdb(build, VALUES))
+
+
+def test_the_index_of_a_value_is_unproved():
+    """The checker knows no bounds for a position in a list (#5484)."""
+    t = ibis.table({"a": "array<int64>"}, name="t")
+    report = sv.verify(t.select(r=t.a.index(3)), on_inferred="ignore")
+    assert report.verdict == sv.Verdict.UNPROVED
+    assert "overflow" in str(report.errors)
+    assert sv.verify(t.select(r=t.a.concat([3]))).verdict == sv.Verdict.PROVED
+
+
+def test_buckets_are_counted_like_ibis():
+    def build(t):
+        return t.group_by(b=t.x.bucket([0, 5, 10])).aggregate(n=_.count())
+
+    assert bag(frontend(build, VALUES)) == bag(ibis_on_duckdb(build, VALUES))
+
+
+@pytest.mark.parametrize(
+    ("build", "match"),
+    [
+        (lambda t: t.f.index(1.0), "compares float64 values"),
+        (lambda t: t.a.index(1.5), "compares float64 values"),
+        (lambda t: t.a.cast("array<decimal(9, 2)>").concat(t.a), "lists of decimals"),
+        (lambda t: t.small.concat(t.f), "a list of int8 where one of float64"),
+    ],
+)
+def test_lists_compared_or_joined_otherwise_are_refused(build, match):
+    t = ibis.memtable(VALUES)
+    with pytest.raises(ProducerUnsupported, match=match):
+        to_substrait_json(t.select(r=build(t)))

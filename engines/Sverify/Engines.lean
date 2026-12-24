@@ -1,6 +1,7 @@
 import Sverify.Engines.Engine
 import Sverify.Engines.Entry
 import Sverify.Engines.Generated
+import Sverify.Engines.Lowered
 import Sverify.Engines.Lowering
 import Sverify.Engines.LoweringRaises
 import Sverify.Engines.LoweringBounds
@@ -14,6 +15,7 @@ import Sverify.Engines.LiftHint
 import Sverify.Engines.LiftLemmas
 import Sverify.Engines.LiftProof
 import Sverify.Engines.LiftSearch
+import Sverify.Engines.LiftSection
 import Sverify.Engines.NoDouble
 import Sverify.Engines.NonzeroDivisor
 import Sverify.Engines.OpenSums

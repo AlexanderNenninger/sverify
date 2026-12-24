@@ -1,4 +1,4 @@
-"""DuckDB's weighted-table operations: the runtime operations that group
+"""DuckDB's weighted-table operations: the store operations that group
 rows or match whole rows (ruling 403, amendment C, C-2), for DuckDB's store
 and for the stores that take them from it (C-3: Polars's and Spark's).
 
@@ -21,7 +21,7 @@ import pyarrow.compute as pc
 
 from sverify import _duckdb  # slice 5 moves it here (ruling 403, H-D)
 from sverify.engines import Native
-from sverify.profiles import WEIGHT, fresh
+from sverify.engines.parts import WEIGHT, fresh
 from sverify_duckdb.scan import _q, attach
 
 if TYPE_CHECKING:
@@ -274,10 +274,13 @@ def key_indices(z: pa.Table, cols: Sequence[str], keys: pa.Table) -> pa.Array:
 
 
 class WeightedSQL:
-    """`Runtime`'s operations that group rows or match whole rows (C-2), in
-    DuckDB's SQL over Arrow tables: DuckDB's store's, and Polars's and
-    Spark's until they implement them natively (C-3). A store mixes it in
-    before `Runtime`."""
+    """The nine operations of a `sverify.engines.Store` that group rows or
+    match whole rows, over Arrow tables, in DuckDB's SQL in this process, and
+    `row_count` for a table DuckDB holds or reads itself. DuckDB's store takes
+    them, and Polars's and Spark's until they implement them natively (C-3). A
+    store of another engine takes them too, and then needs
+    `sverify-duckdb[run]`: name it before the base class,
+    `class MyStore(WeightedSQL, Store[MyHandle])`."""
 
     def consolidated(self, *parts: pa.Table) -> pa.Table:
         return consolidated(*parts)

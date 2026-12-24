@@ -30,17 +30,18 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 #: The engine packages sverify has an extra of.
 ENGINES = ("duckdb", "polars", "spark", "snowflake")
-#: The files, and the pins each holds besides its own `version`. The Fabric
-#: Warehouse's package (#3016) has no extra of sverify's yet.
+#: The files, and the pins each holds besides its own `version`, each as the
+#: start of a requirement string, which TOML may quote with `"` or `'` (#5281).
+#: The Fabric Warehouse's package (#3016) has no extra of sverify's yet.
 PINS = {
-    "python/pyproject.toml": [rf'"sverify-{e}(\[[a-z]+\])?==' for e in ENGINES],
-    "dbt/pyproject.toml": ['"sverify=='],
+    "python/pyproject.toml": [rf"sverify-{e}(\[[a-z]+\])?==" for e in ENGINES],
+    "dbt/pyproject.toml": ["sverify=="],
     # Polars's and Spark's stores take DuckDB's operations that group rows
     # (ruling 403, C-3): their `run` extras pin `sverify-duckdb[run]`.
     **{
         f"engines/{e}/pyproject.toml": [
-            '"sverify==',
-            *([r'"sverify-duckdb(\[[a-z]+\])?=='] if e in ("polars", "spark") else []),
+            "sverify==",
+            *([r"sverify-duckdb(\[[a-z]+\])?=="] if e in ("polars", "spark") else []),
         ]
         for e in (*ENGINES, "fabric")
     },
@@ -79,7 +80,9 @@ def rewrite(text: str, version: str, pins: list[str]) -> str:
     if n != 1:
         raise ValueError("no version line")
     for pin in pins:
-        text, n = re.subn(rf'({pin})[^"]*"', rf'\g<1>{version}"', text)
+        text, n = re.subn(
+            rf"""(?P<head>["']{pin})[^"']*(?P<q>["'])""", rf"\g<head>{version}\g<q>", text
+        )
         if not n:
             raise ValueError(f"no pin {pin}")
     return text
@@ -93,7 +96,7 @@ def versions(root: Path = ROOT) -> dict[str, set[str]]:
         own = _OWN.search(text)
         found[name] = {own[2]} if own else {"no version"}
         for pin in pins:
-            pinned = {m["v"] for m in re.finditer(rf'{pin}(?P<v>[^"]*)"', text)}
+            pinned = {m["v"] for m in re.finditer(rf"""["']{pin}(?P<v>[^"']*)["']""", text)}
             found[name] |= pinned or {f"no {pin}"}
     lean = _LEAN.search((root / LEAN).read_text(encoding="utf-8"))
     found[LEAN] = {lean[2]} if lean else {"no version"}

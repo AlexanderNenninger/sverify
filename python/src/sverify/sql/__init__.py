@@ -23,9 +23,9 @@ def dialect_of(dialect: Any) -> Dialect:
         return dialect
     if dialect is None:
         return _engines.sql_dialect()()
-    from sverify import profiles
+    from sverify import _plugins
 
-    p = profiles.find(dialect) if isinstance(dialect, str) else None
+    p = _plugins.find(dialect) if isinstance(dialect, str) else None
     if p is None or p.dialect is None:
         raise _engines.not_installed(dialect) or ValueError(
             f"unknown dialect {dialect!r}; expected one of {DIALECTS} or a Dialect"

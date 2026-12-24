@@ -17,7 +17,7 @@ with EXTRA one of:
     dbt          sverify and sverify-dbt
     delta        sverify[delta], and each other extra in EXTRAS alone (#183)
 
-Each checks the engines sverify finds (`sverify.profiles`), that every
+Each checks the engines sverify finds (`sverify.engines`), that every
 installed sverify distribution is at sverify's version, a `verify` of a small
 plan, and a run of it on each installed engine against DuckDB's rows. The
 base install verifies and writes SQL with no DuckDB, and a run names the
@@ -86,9 +86,9 @@ def check(engines: set[str], absent: tuple[str, ...] = (), local: str = "duckdb"
     """The engines sverify finds include `engines`; none of `absent` is
     installed; a run on each of `engines` gives the rows of `local`, the
     engine of the connection."""
-    from sverify import profiles
+    from sverify.engines import plugins
 
-    found = set(profiles.plugins())
+    found = set(plugins())
     assert engines <= found, f"engines found: {sorted(found)}, expected {sorted(engines)}"
     missing = [m for m in absent if importlib.util.find_spec(m) is not None]
     assert not missing, f"installed, though this install should not have them: {missing}"
@@ -104,7 +104,7 @@ def check(engines: set[str], absent: tuple[str, ...] = (), local: str = "duckdb"
 def base() -> None:
     """sverify alone: no engine runs plans and DuckDB is not installed, a
     plan verifies and is written as SQL, and a run names the extra."""
-    from sverify import profiles
+    from sverify.engines import plugins
 
     assert importlib.util.find_spec("duckdb") is None, "duckdb is installed in the base"
     import ibis
@@ -117,23 +117,23 @@ def base() -> None:
     )
     assert report.verdict == "proved", report
     assert "SELECT" in report.to_sql("duckdb").upper()
-    assert not [e for e, p in profiles.plugins().items() if p.runtime and p.runtime.local]
+    assert not [e for e, p in plugins().items() if p.runner and p.runner.local]
     try:
         sv.connect()
     except ValueError as e:
         assert "sverify[duckdb]" in str(e), e
     else:
         raise AssertionError("a connection without an engine did not refuse")
-    print(f"engines {sorted(profiles.plugins())}; verified and wrote SQL; pinned {pinned()}")
+    print(f"engines {sorted(plugins())}; verified and wrote SQL; pinned {pinned()}")
 
 
 def spark_light() -> None:
     """sverify-spark without PySpark: it writes Spark SQL, and a run on Spark
     names the extra that brings PySpark."""
     check({"duckdb"}, absent=("pyspark",))
-    from sverify import profiles
+    from sverify.engines import plugins
 
-    assert "spark" in profiles.plugins()
+    assert "spark" in plugins()
     report, con = report_and_tables()
     sql = report.to_sql("spark")
     assert "SELECT" in sql.upper(), sql
@@ -152,9 +152,9 @@ def snowflake() -> None:
 
     import sverify as sv
     import sverify_snowflake
-    from sverify import profiles
+    from sverify.engines import plugins
 
-    assert "snowflake" in profiles.plugins(), sorted(profiles.plugins())
+    assert "snowflake" in plugins(), sorted(plugins())
     checker = sverify_snowflake.checker()
     assert checker is not None and checker.is_file(), "the wheel carries no checker"
     t = ibis.table({"a": "int64"}, name="t")
@@ -163,7 +163,7 @@ def snowflake() -> None:
     )
     assert report.verdict == "proved", report
     assert "SELECT" in report.to_sql("snowflake").upper()
-    print(f"engines {sorted(profiles.plugins())}; wrote Snowflake SQL; pinned {pinned()}")
+    print(f"engines {sorted(plugins())}; wrote Snowflake SQL; pinned {pinned()}")
 
 
 def _delta(tmp: str) -> None:
@@ -258,9 +258,9 @@ def extra(name: str) -> None:
     """sverify[`name`] alone: no engine runs plans, and its call works."""
     import tempfile
 
-    from sverify import profiles
+    from sverify.engines import plugins
 
-    assert not [e for e, p in profiles.plugins().items() if p.runtime and p.runtime.local], (
+    assert not [e for e, p in plugins().items() if p.runner and p.runner.local], (
         "an engine is installed"
     )
     with tempfile.TemporaryDirectory() as tmp:

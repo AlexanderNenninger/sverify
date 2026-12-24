@@ -1,0 +1,3 @@
+If you refresh the nodes of one job one by one, and they share a `from_query` source, a node can now stop with `SinkKept` after a restart: sverify has to compute it again, and the source no longer returns rows that its sink holds. Before, those rows left the sink. Give the node a source object of its own, and it resumes from its own record, or refresh the nodes together with `sv.group` ([Sources whose old rows are purged](how-to-custom-io.md#sources-whose-old-rows-are-purged)).
+
+If you wrote a source with `restore`, check that its `read(since)` starts at `since`. sverify can now call `restore` between two reads, on a copy that shares your consumer or connection. A `read` that goes on from where a consumer stands would read rows again, and a sink would store them twice.

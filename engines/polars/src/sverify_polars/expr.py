@@ -27,9 +27,9 @@ from sverify._lean_tables import export, issue_name
 from sverify._plan_read import REPEAT_MAX, US_PER_DAY, unicode_classes
 from sverify.engines import UnsupportedError as _Unsupported
 from sverify.engines.plan import (
+    DECIMAL_MOD_38,
     mod_digits,
 )
-from sverify.profiles import DECIMAL_MOD_38
 
 try:
     import polars as pl
@@ -97,7 +97,7 @@ class RuntimeIssue(ArithmeticError):
 
 
 def fired_check(error: BaseException) -> str | None:
-    """The check a `RuntimeIssue` names (`ProfilePlugin.fired_check`)."""
+    """The check a `RuntimeIssue` names (`Runner.fired_check`)."""
     return str(error.issue) if isinstance(error, RuntimeIssue) else None
 
 
@@ -1705,7 +1705,7 @@ class Exprs:
         """`sverify_raise(dep, message)`: NULL, and an issue on every row where
         the call is evaluated (`Profile.reference.un (.raise m)`); an enclosing
         `CASE` restricts it to the rows that take its branch. Only the integer
-        `%` guard is listed (`ProfilePlugin.guards`, #2058)."""
+        `%` guard is listed (`EnginePlugin.guards`, #2058)."""
         dep = self(arg_js[0])
         msg = arg_js[1].get("literal", {}).get("string", "")
         # A NULL of no type: the `CASE` around it takes its other branch's.

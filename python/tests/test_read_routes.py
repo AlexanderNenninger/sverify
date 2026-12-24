@@ -1,6 +1,6 @@
 """The report names how each engine read each input table (F53's N11, #3685):
 natively with its own reader, through Arrow and why, or refused. Each
-engine's `Runtime.read_route` is the one decision its run and the report
+engine's `Runner.read_route` is the one decision its run and the report
 share."""
 
 import json
@@ -11,7 +11,7 @@ import pyarrow.parquet as pq
 import pytest
 
 import sverify as sv
-from sverify import profiles
+from sverify import _plugins
 from sverify._scan import Scan
 from sverify.engine import connect
 
@@ -34,10 +34,10 @@ def _con(tmp_path, *, where: str | None = None):
 
 
 def _route(engine: str):
-    plugin = profiles.find(engine)
-    assert plugin is not None and plugin.runtime is not None
-    assert plugin.runtime.read_route is not None
-    return plugin.runtime.read_route
+    plugin = _plugins.find(engine)
+    assert plugin is not None and plugin.runner is not None
+    assert plugin.runner.read_route is not None
+    return plugin.runner.read_route
 
 
 @pytest.mark.parametrize("engine", ["duckdb", "polars"])
@@ -148,11 +148,11 @@ def test_an_engine_without_read_route_is_never_reported_native(monkeypatch, tmp_
     so none is claimed native, and its tables are handed over as Arrow."""
     from sverify.engine import _as_read
 
-    plugin = profiles.find("polars")
-    assert plugin is not None and plugin.runtime is not None
-    monkeypatch.setattr(plugin.runtime, "read_route", None)
+    plugin = _plugins.find("polars")
+    assert plugin is not None and plugin.runner is not None
+    monkeypatch.setitem(vars(plugin.runner), "read_route", None)
     con = _con(tmp_path)
-    tables = _as_read(con, ["t", "u"], plugin.runtime)
+    tables = _as_read(con, ["t", "u"], plugin.runner)
     assert all(isinstance(t, pa.Table) for t in tables.values())
     report = sv.verify("SELECT t.id, t.x FROM t JOIN u ON t.id = u.id", tables={"t": T, "u": U})
     report.run(_con(tmp_path), "polars")

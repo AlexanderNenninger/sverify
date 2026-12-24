@@ -13,6 +13,7 @@ arithmetic.
 from __future__ import annotations
 
 import math
+import re
 
 import ibis
 import pyarrow as pa
@@ -28,7 +29,7 @@ from _pipelines import make_orders, orders_table, paid
 from _repo import needs_repo
 from sverify import _engine_settings, routes
 from sverify.routes import EngineSettingsError, EngineVersionError, EngineVersionWarning
-from sverify_spark.dialect import SPARK_CONF
+from sverify_spark.dialect import EXCLUDED_RULES, INFERRED_FILTERS, SPARK_CONF
 
 MIN, MAX = -(2**63), 2**63 - 1
 SCHEMA = ibis.schema({"k": "string", "i": "int64", "x": "float64"})
@@ -383,3 +384,65 @@ def test_a_run_over_the_same_table_does_not_send_it_again(spark, monkeypatch) ->
     assert report.run(con, "spark").to_pylist() == [{"k": "b", "i": 2}]
     assert len(sent) == 2
     assert spark_engine._VIEWS[spark]
+
+
+#: A filter over a key of `t`, which Spark copies to `u` by default (#5151): over a join, and
+#: over a `NOT IN` of a subquery, which reaches Spark as one.
+COPIED = {
+    "join": ("SELECT t.i FROM t JOIN u ON t.i = u.k WHERE t.i + t.i > 1", [1]),
+    "not in": (
+        "SELECT i FROM (SELECT i FROM t WHERE i NOT IN (SELECT k FROM u)) q WHERE i + i > 1",
+        [5],
+    ),
+}
+
+
+@pytest.fixture
+def excluded(spark):
+    """Sets the session's excluded rules, and puts them back."""
+    before = spark.conf.get(EXCLUDED_RULES)
+    yield lambda rules: spark.conf.set(EXCLUDED_RULES, rules)
+    spark.conf.set(EXCLUDED_RULES, before)
+
+
+@pytest.mark.parametrize("shape", COPIED)
+def test_a_filter_stays_on_its_own_side_of_a_join(spark, excluded, shape) -> None:
+    """`u.k + u.k` overflows on a row the query drops: the proved run returns its row, and Spark
+    raises once the rule that copies the filter is back."""
+    query, rows = COPIED[shape]
+    types = {"t": {"i": "int64"}, "u": {"k": "int64"}}
+    report = sv.verify(query, tables=types, requires={"t": ["i BETWEEN 0 AND 100"]})
+    assert report.verdict is sv.Verdict.PROVED
+    con = sv.connect()
+    con.create("t", ibis.schema({"i": "int64"}), [(1,), (5,)])
+    con.create("u", ibis.schema({"k": "int64"}), [(1,), (2**63 - 1,)])
+    assert report.run(con, spark).column("i").to_pylist() == rows
+    sql = re.sub(r"`([tu])`", r"`copied_\1`", report.to_sql("spark"))
+    excluded("")
+    with pytest.raises(EngineSettingsError, match="InferFiltersFromConstraints"):
+        report.run(con, spark)
+    for name in ("t", "u"):
+        table = con.get(name)
+        spark.createDataFrame(table).createOrReplaceTempView(f"copied_{name}")
+    with pytest.raises(Exception, match="ARITHMETIC_OVERFLOW"):
+        spark.sql(sql).collect()
+
+
+def test_a_callers_own_excluded_rules_are_kept(spark, excluded, report: sv.Report) -> None:
+    """The setting is a list (ruling 519 A3): sverify asks for its rule in it, and says how to
+    add it to the caller's others."""
+    from sverify_spark.engine import check_pinned
+
+    other = "org.apache.spark.sql.catalyst.optimizer.ColumnPruning"
+    excluded(f"{other} , {INFERRED_FILTERS}")
+    found = _engine_settings.current("spark", spark)
+    assert _engine_settings.differences("spark", found) == []
+    check_pinned(spark)  # as for the session sverify starts
+    excluded(other)
+    with pytest.raises(EngineSettingsError, match="ColumnPruning") as refused:
+        routes.check_settings("spark", _engine_settings.current("spark", spark), report._depends)
+    restore = re.search(r"restore it with `(.*)`", str(refused.value))
+    assert restore is not None
+    exec(restore[1], {"spark": spark})  # noqa: S102 - the line the message gives
+    assert spark.conf.get(EXCLUDED_RULES) == f"{other},{INFERRED_FILTERS}"
+    routes.check_settings("spark", _engine_settings.current("spark", spark), report._depends)

@@ -40,10 +40,10 @@ from typing import Any, overload
 import ibis.expr.types as ir
 import sqlglot as sg
 
+from sverify._plugins import SQL_DIALECT
 from sverify.contracts import ContractedTransform, _sql_over, _sql_semantics
 from sverify.engine import checker_failed, plan_json_over, run_checker
 from sverify.ibis_substrait import Unsupported as ProducerRefused
-from sverify.profiles import SQL_DIALECT
 from sverify.report import Semantics
 
 
@@ -177,7 +177,7 @@ def query_tables(query: str, dialect: str = SQL_DIALECT) -> list[str]:
     """The tables `query` reads, in the order it first names them: not its
     CTEs, and each once. Unquoted names are lower-cased, as DuckDB reads
     them."""
-    from sverify.profiles import sql_front_end
+    from sverify._plugins import sql_front_end
     from sverify.sql import Unsupported
     from sverify.sql_lift.parse import tables_read
     from sverify.sql_lift.surface import _normalized_in

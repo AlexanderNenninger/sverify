@@ -31,10 +31,10 @@ from typing import TYPE_CHECKING, Any
 
 import pyarrow as pa
 
+from sverify.engines import Finite
 from sverify.engines import UnsupportedError as Unsupported
-from sverify.profiles import Finite
 from sverify.sql.core import to_sql
-from sverify_spark.dialect import DUCKDB_ONLY, SPARK, SPARK_CONF
+from sverify_spark.dialect import DUCKDB_ONLY, SPARK, SPARK_CONF, setting_of
 
 try:
     import pyspark  # noqa: F401
@@ -106,7 +106,7 @@ def check_pinned(spark: Any) -> None:
     """
     from sverify.errors import EngineSettingsError
 
-    found = {k: spark.conf.get(k, None) for k in SPARK_CONF}
+    found = {k: setting_of(k, spark.conf.get(k, None)) for k in SPARK_CONF}
     off = [
         f"{k} is {v!r}, and sverify's session sets {SPARK_CONF[k]!r}"
         for k, v in found.items()

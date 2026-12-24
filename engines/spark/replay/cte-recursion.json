@@ -75,8 +75,8 @@
    "line": 257,
    "query": "4cf945470f07b913",
    "cls": "refused",
-   "construct": "NAME RESOLUTION",
-   "design": "a name the declared schemas lack"
+   "construct": "WITH RECURSIVE",
+   "issue": 320
   },
   {
    "line": 337,
@@ -164,8 +164,8 @@
    "line": 786,
    "query": "bf551e5c88e04c1a",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "WITH RECURSIVE",
+   "issue": 320
   },
   {
    "line": 803,
@@ -178,8 +178,8 @@
    "line": 825,
    "query": "859f53f016c62866",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "WITH RECURSIVE",
+   "issue": 320
   },
   {
    "line": 842,
@@ -478,8 +478,8 @@
    "line": 1993,
    "query": "fbd979071545114e",
    "cls": "refused",
-   "construct": "WITH RECURSIVE",
-   "issue": 320
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 2010,
@@ -492,22 +492,22 @@
    "line": 2047,
    "query": "f09afb187b886905",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "WITH RECURSIVE",
+   "issue": 320
   },
   {
    "line": 2060,
    "query": "61cec3f5d89283df",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "WITH RECURSIVE",
+   "issue": 320
   },
   {
    "line": 2073,
    "query": "d4824da9e27ac3f5",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "WITH RECURSIVE",
+   "issue": 320
   },
   {
    "line": 2141,

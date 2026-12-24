@@ -199,7 +199,7 @@ def report_json() -> Any:
 
 def secrets() -> Any:
     """`sverify.io._secrets`, whose `Secret` references hand a plugin
-    engine's runner its credentials (`Runtime.credentials`)."""
+    engine's runner its credentials (`Runner.credentials`)."""
     return importlib.import_module("sverify.io._secrets")
 
 

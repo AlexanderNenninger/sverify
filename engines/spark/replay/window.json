@@ -4,9 +4,9 @@
  "license": "Apache-2.0",
  "file": "results/window.sql.out",
  "summary": {
-  "agree": 0,
+  "agree": 1,
   "disagree": 0,
-  "refused": 26,
+  "refused": 25,
   "skipped": 41
  },
  "agree_ambiguous": 0,
@@ -381,9 +381,7 @@
   {
    "line": 1464,
    "query": "45648831854e51ca",
-   "cls": "refused",
-   "construct": "NAME RESOLUTION",
-   "design": "a name the declared schemas lack"
+   "cls": "agree"
   },
   {
    "line": 1475,

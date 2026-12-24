@@ -6,8 +6,8 @@
  "summary": {
   "agree": 0,
   "disagree": 0,
-  "refused": 6,
-  "skipped": 2
+  "refused": 8,
+  "skipped": 0
  },
  "agree_ambiguous": 0,
  "results": [
@@ -56,14 +56,16 @@
   {
    "line": 128,
    "query": "66d5f08fbd64129c",
-   "cls": "skipped",
-   "reason": "setup: mixedTypeValues not read"
+   "cls": "refused",
+   "construct": "PIVOT",
+   "issue": 3499
   },
   {
    "line": 145,
    "query": "f4eaba994ef1cfbf",
-   "cls": "skipped",
-   "reason": "setup: mixedTypeValues not read"
+   "cls": "refused",
+   "construct": "PIVOT",
+   "issue": 3499
   }
  ]
 }

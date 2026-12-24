@@ -120,7 +120,7 @@
    "line": 218,
    "query": "08ea44bf85224795",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "LATERAL",
    "issue": 3499
   },
   {

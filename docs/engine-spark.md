@@ -18,7 +18,7 @@ pip install 'sverify[spark]'     # runs plans: adds PySpark 4.3, needs Java 17 o
 pip install sverify-spark        # writes Spark SQL and verifies under Spark's profile, without PySpark
 ```
 
-The extra installs `sverify-spark[run]`, which requires `pyspark>=4.3.0,<4.4`. The package is released with sverify at the same version and registers its `ProfilePlugin` in the entry-point group `sverify.profiles`. The session needs a JVM (`JAVA_HOME` or `java` on `PATH`).
+The extra installs `sverify-spark[run]`, which requires `pyspark>=4.3.0,<4.4`. The package is released with sverify at the same version and registers its `EnginePlugin` in the entry-point group `sverify.engines`. The session needs a JVM (`JAVA_HOME` or `java` on `PATH`).
 
 The engine is fixed to Spark 4.3, the minor its facts probe ([D70](decisions.md#d70-engine-versions-probed-in-range-out-of-range)). A run on an unprobed patch of 4.3 warns (`EngineVersionWarning`), and a run on another minor is refused (`EngineVersionError`). The version your session reports decides. The [realizability table](realizability.md) names the probed patch.
 
@@ -74,7 +74,7 @@ The [ledgers](https://alexandernenninger.github.io/sverify/ledgers/) render ever
 
 ## Settings
 
-A run reads the session's `spark.conf`. These settings refuse every run when they differ from `SPARK_CONF` (`sverify_spark.dialect`): `spark.sql.ansi.enabled`, `spark.sql.timestampType` (`TIMESTAMP_NTZ`), `spark.sql.session.timeZone` (UTC), `spark.sql.caseSensitive`, `spark.sql.parser.escapedStringLiterals` and `spark.sql.variable.substitute` (false). These refuse only the plans whose options they change: `spark.sql.legacy.statisticalAggregate`, `spark.sql.decimalOperations.allowPrecisionLoss` and `spark.sql.legacy.percentileDiscCalculation` ([`SETTINGS`](../engines/spark/src/sverify_spark/__init__.py)). Sverify's local session starts with `SPARK_CONF`; a session you pass in is checked as it is.
+A run reads the session's `spark.conf`. These settings refuse every run when they differ from `SPARK_CONF` (`sverify_spark.dialect`): `spark.sql.ansi.enabled`, `spark.sql.timestampType` (`TIMESTAMP_NTZ`), `spark.sql.session.timeZone` (UTC), `spark.sql.caseSensitive`, `spark.sql.parser.escapedStringLiterals` and `spark.sql.variable.substitute` (false), and `spark.sql.optimizer.excludedRules`, whose list has to hold `org.apache.spark.sql.catalyst.optimizer.InferFiltersFromConstraints` beside any rules of your own. Without it Spark copies a filter on a join key to the other table, where it can overflow on rows that the join drops ([exec-evaluation-order](../engines/spark/facts/spark-exec-evaluation-order.json)). These refuse only the plans whose options they change: `spark.sql.legacy.statisticalAggregate`, `spark.sql.decimalOperations.allowPrecisionLoss` and `spark.sql.legacy.percentileDiscCalculation` ([`SETTINGS`](../engines/spark/src/sverify_spark/__init__.py)). Sverify's local session starts with `SPARK_CONF`; a session you pass in is checked as it is.
 
 ## Reading tables in object stores
 

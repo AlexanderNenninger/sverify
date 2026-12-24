@@ -1,7 +1,7 @@
 """The engines sverify names, from the installed plugins (#1166, #1189).
 
 Internal: not part of sverify's public API. Every engine, sverify's own
-among them, is a `ProfilePlugin` registered under `sverify.profiles`
+among them, is an `EnginePlugin` registered under `sverify.engines`
 (`sverify._builtin`); the sets the rest of sverify reads are derived from
 them here, once, when sverify is imported. Which engines have a profile of
 their own is the checker's (`substrait-check --options`, `"profiles"`);
@@ -15,12 +15,12 @@ import sys
 from collections.abc import Callable, Mapping
 from typing import Any
 
-from sverify._unsupported import EngineMissingError
-from sverify.profiles import _ON_CHANGE, SQL_DIALECT, plugins
+from sverify._plugins import _ON_CHANGE, SQL_DIALECT, plugins
 
 # Re-exported: the errors for an engine that is not installed live beside the registry.
-from sverify.profiles import _engine_extras as _engine_extras
-from sverify.profiles import not_installed as not_installed
+from sverify._plugins import _engine_extras as _engine_extras
+from sverify._plugins import not_installed as not_installed
+from sverify._unsupported import EngineMissingError
 
 #: The engines a `Connection` runs plans on (`sverify.engines.ENGINES`).
 LOCAL: tuple[str, ...]
@@ -46,16 +46,16 @@ CONTEXT_REFUSED: Mapping[str, str]
 
 def _refresh() -> None:
     """Derive the sets above from the registry: when sverify is imported, and
-    again when `profiles.installed` changes it. The public copies
+    again when `_plugins.installed` changes it. The public copies
     (`sverify.engines.ENGINES`, `sverify.sql.DIALECTS`) follow."""
     global LOCAL, SUPPORTED, DIALECTS, NAMED, MODULES, CONTEXT, CONTEXT_BACKENDS
     global CONTEXT_REFUSED
     found = plugins()
-    LOCAL = tuple(e for e, p in found.items() if p.runtime and p.runtime.local)
-    SUPPORTED = tuple(e for e, p in found.items() if p.runtime or p.dialect)
+    LOCAL = tuple(e for e, p in found.items() if p.runner and p.runner.local)
+    SUPPORTED = tuple(e for e, p in found.items() if p.runner or p.dialect)
     DIALECTS = tuple(e for e, p in found.items() if p.dialect)
     NAMED = frozenset(found)
-    MODULES = {e: p.runtime.modules if p.runtime else () for e, p in found.items()}
+    MODULES = {e: p.runner.modules if p.runner else () for e, p in found.items()}
     CONTEXT = frozenset(e for e, p in found.items() if p.profile and p.profile.context_fact)
     CONTEXT_BACKENDS = frozenset(name for e in CONTEXT for name in (e, *MODULES[e]))
     CONTEXT_REFUSED = {
@@ -92,20 +92,27 @@ def default() -> str:
         EngineMissingError: `SVERIFY_ENGINE` names an engine sverify installs
             as an extra that is not installed.
         ValueError: `SVERIFY_ENGINE` names no installed engine that runs
-            plans; or it is unset and no such engine, or several, are
-            installed.
+            plans, or one that runs them only where a call names it; or it is
+            unset and no such engine, or several, are installed.
     """
     import os
 
-    from sverify import profiles
+    from sverify import _plugins
 
-    found = profiles.plugins()
-    local = sorted(e for e, p in found.items() if p.runtime and p.runtime.local)
+    found = _plugins.plugins()
+    local = sorted(e for e, p in found.items() if p.runner and p.runner.local)
     installed = ", ".join(local) or "none"
     if named := os.environ.get(ENGINE_VARIABLE):
         if named in local:
             return named
-        raise not_installed(named) or ValueError(
+        if missing := not_installed(named):
+            raise missing
+        if (p := found.get(named)) is not None and p.runner:
+            raise ValueError(
+                f"{named!r} can't be the default engine ({ENGINE_VARIABLE}={named!r}): name it "
+                f"in the call, engine={named!r}, or set the variable to one of: {installed}"
+            )
+        raise ValueError(
             f"{ENGINE_VARIABLE}={named!r} names no installed engine that runs plans "
             f"(installed: {installed})"
         )
@@ -132,9 +139,9 @@ def sql_dialect() -> Callable[[], Any]:
         ValueError: Several engines run plans here and none is the default
             (`default`), as running the plan would.
     """
-    from sverify import profiles
+    from sverify import _plugins
 
-    local = any(p.runtime and p.runtime.local for p in profiles.plugins().values())
+    local = any(p.runner and p.runner.local for p in _plugins.plugins().values())
     return _dialect(default() if local else None)
 
 
@@ -151,9 +158,9 @@ def condition_dialect() -> Callable[[], Any]:
 
 def _dialect(engine: str | None) -> Callable[[], Any]:
     """`engine`'s SQL dialect, or DuckDB's where it has none or is None."""
-    from sverify import profiles
+    from sverify import _plugins
 
-    found = profiles.plugins()
+    found = _plugins.plugins()
     dialect = found[engine].dialect if engine is not None else None
     if dialect is None:
         default_sql = found.get(SQL_DIALECT)

@@ -1,7 +1,7 @@
 """sverify's Snowflake engine: Snowflake's profile, its checker, its SQL writer
 (`sverify_snowflake.dialect`) and the runner on a Snowflake connection
-(`sverify_snowflake.engine`), registered as the `ProfilePlugin` `PROFILE`
-under the entry-point group `sverify.profiles`.
+(`sverify_snowflake.engine`), registered as the `EnginePlugin` `PROFILE`
+under the entry-point group `sverify.engines`.
 
 The checker is `substrait-check-snowflake`, sverify's checker over the built-in
 profiles and `Engine.snowflake`, built into the wheel by `hatch_build.py`.
@@ -24,7 +24,8 @@ import re
 from pathlib import Path
 from typing import Any
 
-from sverify.profiles import RANGE_GUARD, Profile, ProfilePlugin, Runtime, Setting
+from sverify.engines import EnginePlugin, Profile, Runner, Setting
+from sverify.engines.plan import RANGE_GUARD
 
 __all__ = ["PROFILE", "SETTINGS", "TRANSLATION", "checker"]
 
@@ -164,20 +165,6 @@ TRANSLATION = (
 )
 
 
-class SnowflakeRuntime(Runtime[Any]):
-    """Snowflake's runs (`sverify.profiles.Runtime`). Snowflake keeps no
-    pipeline state: it leaves `merge` and the operations that group rows
-    abstract, so `sverify._store.store_for` refuses a refresh on it by name."""
-
-    version = staticmethod(_version)
-    restore = staticmethod(_restore)
-    run = staticmethod(_run)
-    run_version = staticmethod(_run_version)
-    session = staticmethod(_is_session)
-    modules = ("snowflake.connector",)
-    read_settings = staticmethod(_read_settings)
-
-
 def _dialect() -> Any:
     from sverify_snowflake.dialect import SNOWFLAKE
 
@@ -206,6 +193,19 @@ def _fired_check(error: BaseException) -> str | None:
     return m["message"] if m else None
 
 
+#: Snowflake's runs.
+RUNNER = Runner(
+    run=_run,
+    modules=("snowflake.connector",),
+    session=_is_session,
+    version=_version,
+    run_version=_run_version,
+    read_settings=_read_settings,
+    restore=_restore,
+    fired_check=_fired_check,
+)
+
+
 #: Where a refusal points that no issue of its own tracks.
 COVERAGE = (
     "see the open coverage issues, "
@@ -214,12 +214,13 @@ COVERAGE = (
 
 
 #: Snowflake's plugin: its profile, its SQL writer (`sverify_snowflake.dialect`)
-#: and its runtime. `to_sql` reads `context_native` from the dialect, which
+#: and its runner. Snowflake keeps no pipeline state, so it names no store and
+#: a refresh on it is refused by name. `to_sql` reads `context_native` from the dialect, which
 #: leaves it empty: a plan that reads the context is refused there (ruling
 #: 395), as Snowflake's functions are not stated never to be NULL (ruling 391,
 #: M5).
-PROFILE = ProfilePlugin(
-    "snowflake",
+PROFILE = EnginePlugin(
+    engine="snowflake",
     title="Snowflake",
     built_for=20,
     profile=Profile(
@@ -233,14 +234,31 @@ PROFILE = ProfilePlugin(
         context_fact="sf-ev-009",
     ),
     dialect=_dialect,
-    runtime=SnowflakeRuntime,
+    runner=RUNNER,
     refuses={
         "sverify_raise": (
             "Snowflake's SQL of the date guards grows past what it runs: a date from "
             "columns writes 208 MB of nested CASEs",
             COVERAGE,
-        )
+        ),
+        # Its elementary functions of doubles are not documented to be C's libm,
+        # which the Lean model uses, and its bit shifts are not 64-bit.
+        **{
+            f: (
+                f"Snowflake's {f.upper()} is not documented to be C's libm, "
+                "which the Lean model uses",
+                "",
+            )
+            for f in (
+                *("sqrt", "exp", "ln", "log10", "log2"),
+                *("sin", "cos", "tan", "asin", "acos", "atan"),
+            )
+        },
+        "atan2": ("Snowflake's ATAN2 is not documented to be C's libm", ""),
+        **{
+            f: (f"Snowflake's bit shifts are not 64-bit ({f})", "")
+            for f in ("bitwise_shift_left", "bitwise_shift_right")
+        },
     },
     guards=(RANGE_GUARD,),
-    fired_check=_fired_check,
 )

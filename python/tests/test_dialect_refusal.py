@@ -88,7 +88,7 @@ _W = ibis.table(
 def test_a_route_refuses_what_its_runner_cannot_translate(expr) -> None:
     """#4359, U41, U42, U44: Polars's route admitted these by their function
     names, and the run then refused them. The route asks the runner's own
-    check (`Runtime.refuse_plan`, a translation that runs nothing)."""
+    check (`Runner.refuse_plan`, a translation that runs nothing)."""
     pytest.importorskip("sverify_polars")
     route = sv.verify(expr, on_inferred="ignore").route("polars")
     assert route.refused, route.why
@@ -143,7 +143,7 @@ def test_a_route_asks_about_the_plan_a_run_takes(engine: str) -> None:
     each implicit cast stated. The engine refuses this one as given, so a route
     that asked about that form refused a plan the engine runs."""
     pytest.importorskip(f"sverify_{engine}")
-    from sverify import profiles
+    from sverify import _plugins
     from sverify.engine import writer_refusal, written_plan
 
     if engine == "polars":
@@ -152,7 +152,7 @@ def test_a_route_asks_about_the_plan_a_run_takes(engine: str) -> None:
         expr = _W.filter(_W.d - ibis.date("1970-01-05") > ibis.interval(days=1))
     report = sv.verify(expr, requires=[ibis._.i.between(0, 9)], on_inferred="ignore")
     assert report.internal_plan is not None
-    plugin = profiles.find(engine)
+    plugin = _plugins.find(engine)
     assert writer_refusal(report.internal_plan, plugin) is not None
     assert writer_refusal(written_plan(report.internal_plan), plugin) is None
     route = report.route(engine)

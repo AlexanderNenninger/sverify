@@ -146,14 +146,14 @@
    "line": 492,
    "query": "860ab1e8f1df1caf",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "function time_bucket",
    "issue": 3499
   },
   {
    "line": 517,
    "query": "2982c9a1f4790c45",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "function time_bucket",
    "issue": 3499
   },
   {
@@ -174,7 +174,7 @@
    "line": 592,
    "query": "0f332ccc5ccd58b9",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "function time_bucket",
    "issue": 3499
   },
   {
@@ -461,8 +461,8 @@
    "line": 971,
    "query": "81f0a6b24d6b7712",
    "cls": "refused",
-   "construct": "function time_bucket",
-   "issue": 3499
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 983,

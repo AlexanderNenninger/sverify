@@ -1,4 +1,4 @@
-"""Sinks written by DuckDB (#173): DuckDB's sink writer (`Runtime.sink_writer`).
+"""Sinks written by DuckDB (#173): DuckDB's sink writer (`Store.sink_writer`).
 
 Internal: not part of sverify's public API.
 
@@ -31,7 +31,7 @@ import pyarrow as pa
 from sverify import _duckdb  # slice 5 moves it here (ruling 403, H-D)
 from sverify._scan import Resident  # slice 5 moves it here (ruling 403, H-D)
 from sverify.engines import Scan
-from sverify.profiles import WEIGHT
+from sverify.engines.parts import WEIGHT
 from sverify_duckdb.scan import FILE, POS, _q, attach_scan, duckdb_types, lit
 
 if TYPE_CHECKING:

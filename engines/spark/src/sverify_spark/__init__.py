@@ -2,7 +2,7 @@
 (`sverify_spark.dialect`: `SPARK`, `SPARK_CONF`), with shims where Spark
 differs from the portable semantics, proved against Spark's facts (`Rel.spark_sound`),
 and the runner on a Spark session (`sverify_spark.engine`), registered as the
-`ProfilePlugin` `PLUGIN` under the entry-point group `sverify.profiles`.
+`EnginePlugin` `PLUGIN` under the entry-point group `sverify.engines`.
 
 Spark's settings: a run reads the session's `spark.conf`: sverify's local
 session (`sverify_spark.engine.session`, which starts with `SPARK_CONF`) or
@@ -23,15 +23,8 @@ from typing import Any
 
 from ibis.backends.sql.datatypes import PySparkType
 
-from sverify.profiles import (
-    MIN_MOD_GUARD,
-    RANGE_GUARD,
-    Finite,
-    Profile,
-    ProfilePlugin,
-    Setting,
-    SQLFrontEnd,
-)
+from sverify.engines import EnginePlugin, Finite, Profile, Runner, Setting, SQLFrontEnd
+from sverify.engines.plan import MIN_MOD_GUARD, RANGE_GUARD
 from sverify_spark.store import SparkStore
 
 #: Where #2849 is: native `make_date` and month addition, which the date guards wait for.
@@ -79,6 +72,13 @@ SETTINGS: tuple[Setting, ...] = (
         "replaced by a setting's value",
     ),
     Setting(
+        "spark.sql.optimizer.excludedRules",
+        ("org.apache.spark.sql.catalyst.optimizer.inferfiltersfromconstraints",),
+        "refuse",
+        affects="whether Spark copies a filter over a join's equality to the other input, where "
+        "it may raise on rows that the join drops",
+    ),
+    Setting(
         "spark.sql.legacy.statisticalAggregate",
         (False,),
         "refuse",
@@ -109,6 +109,7 @@ DEFAULTS: Mapping[str, str] = {
     "spark.sql.caseSensitive": "false",
     "spark.sql.parser.escapedStringLiterals": "false",
     "spark.sql.variable.substitute": "true",
+    "spark.sql.optimizer.excludedRules": "",
     "spark.sql.legacy.statisticalAggregate": "false",
     "spark.sql.decimalOperations.allowPrecisionLoss": "true",
     "spark.sql.legacy.percentileDiscCalculation": "false",
@@ -147,7 +148,7 @@ _GIVEN_AS_ARROW = "an Arrow table, given as one or read by sverify's reader"
 
 
 def _read_route(con: Any, name: str, session: Any) -> tuple[str, str]:
-    """How Spark reads table `name` of the connection (`Runtime.read_route`):
+    """How Spark reads table `name` of the connection (`Runner.read_route`):
     a state's parts and a `Scan` the session reads itself
     (`sverify_spark.scan.reads`) where they are, wherever its files are; any
     other table through Arrow. A scan the session doesn't read itself (one
@@ -239,12 +240,17 @@ def _read_settings(names: Sequence[str], session: Any) -> dict[str, Any]:
     spark = session if session is not None else _local_session()
     if spark is None:
         return {}
-    return {n: spark.conf.get(n, DEFAULTS.get(n)) for n in names}
+    from sverify_spark.dialect import setting_of
+
+    return {n: setting_of(n, spark.conf.get(n, DEFAULTS.get(n))) for n in names}
 
 
 def _restore(setting: Setting) -> str:
-    from sverify_spark.dialect import SPARK_CONF
+    from sverify_spark.dialect import EXCLUDED_RULES, SPARK_CONF
 
+    if setting.name == EXCLUDED_RULES:  # added to the caller's own rules
+        rules = f'spark.conf.get("{EXCLUDED_RULES}", "") + ",{SPARK_CONF[EXCLUDED_RULES]}"'
+        return f'spark.conf.set("{EXCLUDED_RULES}", {rules})'
     v = SPARK_CONF.get(setting.name, DEFAULTS.get(setting.name, setting.expected[0]))
     return f'spark.conf.set("{setting.name}", "{v}")'
 
@@ -298,22 +304,22 @@ def _assumed(s: Setting) -> str:
 ASSUMES = "Spark 4.3.0 SQL under " + ", ".join(_assumed(s) for s in SETTINGS)
 
 
-class SparkRuntime(SparkStore):
-    """Spark's runtime: its store and its runs (`sverify.profiles.Runtime`)."""
+#: Spark's runs.
+RUNNER = Runner(
+    run=_run,
+    modules=("pyspark",),
+    issue_free=True,
+    read_route=_read_route,
+    session=_is_session,
+    version=_version,
+    read_settings=_read_settings,
+    restore=_restore,
+    fired_check=_fired_check,
+)
 
-    version = staticmethod(_version)
-    restore = staticmethod(_restore)
-    run = staticmethod(_run)
-    issue_free = True
-    read_route = staticmethod(_read_route)
-    session = staticmethod(_is_session)
-    modules = ("pyspark",)
-    read_settings = staticmethod(_read_settings)
-
-
-#: Spark's plugin, registered under the entry-point group `sverify.profiles`.
-PLUGIN = ProfilePlugin(
-    "spark",
+#: Spark's plugin, registered under the entry-point group `sverify.engines`.
+PLUGIN = EnginePlugin(
+    engine="spark",
     title="Spark",
     profile=Profile(
         context_fact="spark-current-timestamp-per-query",
@@ -324,16 +330,18 @@ PLUGIN = ProfilePlugin(
     ),
     dialect=_dialect,
     sql=SQLFrontEnd("spark", _lift, assumes=ASSUMES, types=SparkType),
-    runtime=SparkRuntime,
+    runner=RUNNER,
+    store=SparkStore,
     refuses={
         "sverify_raise": (
             "Spark's SQL of the date guards exhausts its JVM's heap (a date from columns "
             "is 38 KB of nested CASEs)",
             ISSUE_2849,
-        )
+        ),
+        # atan2(-0.0, -1) is π, where the reference gives -π (spark-zero-sign).
+        "atan2": ("Spark's ATAN2 adds 0.0 to its arguments, so -0.0 is 0.0 (zero_sign)", ""),
     },
     guards=(RANGE_GUARD, MIN_MOD_GUARD),
-    fired_check=_fired_check,
     # `collect()`, `group_concat` (spark-string-agg), `first` and `last`
     # (spark-first-last), and `QUANTILE_DISC` and `MODE` sorted by its value
     # (spark-quantile, spark-first-last).

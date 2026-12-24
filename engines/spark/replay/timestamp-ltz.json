@@ -16,7 +16,7 @@
    "query": "5f114086ae9da0ab",
    "cls": "refused",
    "construct": "TIMESTAMPTZ",
-   "issue": 1725
+   "design": "a TIMESTAMP whose text gives no offset"
   },
   {
    "line": 10,

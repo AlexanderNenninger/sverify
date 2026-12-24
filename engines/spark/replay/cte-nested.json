@@ -4,9 +4,9 @@
  "license": "Apache-2.0",
  "file": "results/cte-nested.sql.out",
  "summary": {
-  "agree": 11,
+  "agree": 17,
   "disagree": 0,
-  "refused": 11,
+  "refused": 5,
   "skipped": 2
  },
  "agree_ambiguous": 0,
@@ -24,22 +24,20 @@
   {
    "line": 25,
    "query": "fdbcb1b8d8a335d8",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 36,
    "query": "f042f51164312b33",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "function range",
    "issue": 3499
   },
   {
    "line": 47,
    "query": "0206f64bafb3c3df",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "function range",
    "issue": 3499
   },
   {
@@ -57,9 +55,7 @@
   {
    "line": 101,
    "query": "b41e9a23538306b6",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 119,
@@ -84,30 +80,22 @@
   {
    "line": 178,
    "query": "9d0febe1306af81d",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 190,
    "query": "f8c9fa4e41f99014",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 204,
    "query": "e5b7c5ce1a001512",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 219,
    "query": "74de7a2b468f5e10",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 232,

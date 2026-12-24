@@ -228,12 +228,18 @@ structure EngineProfile where
   bit for bit; otherwise it has no bound (`Epsilon.opExtra`). No default: every
   engine's rows state it, from a fact (ruling 409). -/
   sameLibm : Bool
-  /-- Is the engine's exact run covered by a theorem? An exact run is a run, on any route, of
-  a plan on the engine's exact route (`Request.exactRoute`) as written. An engine states true
-  only with a theorem that such a run meets the contract
-  (`ContractCheck.verified_polars_runs_exact` for Polars); the route's line then names it
-  (#3811, ruling 478 amendment H). No default: each engine states it (ruling 419, 1c). -/
-  exactRuns : Bool
+  /-- The theorem that covers the engine's exact run, none where there is none. An exact run is a
+  run, on any route, of a plan on the engine's exact route (`Request.exactRoute`) as written: it
+  meets the contract (`ContractCheck.verified_polars_runs_exact` for Polars), and the route's line
+  names the theorem (#3811, ruling 478 amendment H). No default: each engine states it (ruling 419,
+  1c). -/
+  exactRuns : Option Lean.Name
+  /-- Does a verdict under the engine's own semantics (`semantics=` its name) stand for the
+  engine's own run? The SQL is read with the engine's meaning, checked under its profile, and run
+  as written (ruling 375, S1 and S2). It says how sverify runs the engine, so no table decides it
+  (ruling 451, Z2): Spark has a lift with its own meaning and no such run. Where it is false, a run
+  is the portable route's and cites the portable verdict. No default: each engine states it. -/
+  ownVerdict : Bool
   /-- The engine's elementary functions that are not the reference's: for
   `ln`, `log10`, `log2`, `logb` (`log(b, x)`), `sin`, `cos`, `tan`, `asin`,
   `acos` and `atan`, S + R in ulps, the engine's distance from the exact value

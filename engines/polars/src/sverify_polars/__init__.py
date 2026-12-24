@@ -1,7 +1,7 @@
 """sverify's Polars engine (#1189): plans translated to lazy frames
 (`sverify_polars.engine`), with shims where Polars differs from the portable semantics
-(`sverify_polars.shims`), registered as the `ProfilePlugin` `PLUGIN` under the
-entry-point group `sverify.profiles`.
+(`sverify_polars.shims`), registered as the `EnginePlugin` `PLUGIN` under the
+entry-point group `sverify.engines`.
 
 Polars's settings: sverify runs the streaming engine (`collect(engine=
 "streaming")`, #605); the in-memory engine is legacy. The check refuses an
@@ -19,7 +19,8 @@ from collections.abc import Mapping, Sequence
 from importlib.util import find_spec
 from typing import Any, Literal
 
-from sverify.profiles import MIN_MOD_GUARD, Finite, Profile, ProfilePlugin, Setting
+from sverify.engines import EnginePlugin, Finite, Profile, Runner, Setting
+from sverify.engines.plan import MIN_MOD_GUARD
 from sverify_polars.store import PolarsStore
 
 #: Where #2849 is: native `make_date` and month addition, which the date guards wait for.
@@ -61,12 +62,17 @@ def _run(
     return _run_tables(plan_json, tables, finite=finite, rows=rows)
 
 
+#: Whether Polars is installed. Running plans needs it
+#: (`pip install sverify[polars]`), which loads only where a plan runs.
+_INSTALLED = find_spec("polars") is not None
+
+
 def _refuse_plan(plan: dict, tables: Mapping[str, Any]) -> None:
     """A plan Polars's translator refuses, translated over empty `tables` and
-    not run (`Runtime.refuse_plan`, #4359), as the most permissive report
+    not run (`Runner.refuse_plan`, #4359), as the most permissive report
     would run it: with its checks, else without. No answer in a process
     without Polars, whose route says so itself."""
-    if not PolarsRuntime.local:
+    if not _INSTALLED:
         return
     from sverify_polars import engine
 
@@ -116,7 +122,7 @@ _GIVEN_AS_ARROW = "an Arrow table, given as one or read by sverify's reader"
 
 
 def _read_route(con: Any, name: str, session: Any = None) -> tuple[str, str]:
-    """How Polars reads table `name` of the connection (`Runtime.read_route`):
+    """How Polars reads table `name` of the connection (`Runner.read_route`):
     a `Scan` of files without a `where` as a lazy scan
     (`sverify_polars.scan`), any other table through Arrow."""
     from sverify.engines import Native, Scan
@@ -192,28 +198,6 @@ _NO_STRING_FN = (
 )
 
 
-class PolarsRuntime(PolarsStore):
-    """Polars's runtime: its store and its runs (`sverify.profiles.Runtime`)."""
-
-    version = staticmethod(_version)
-    restore = staticmethod(_restore)
-    run = staticmethod(_run)
-    read_route = staticmethod(_read_route)
-    # Running plans needs Polars (`pip install sverify[polars]`), which loads
-    # only where a plan runs.
-    local = find_spec("polars") is not None
-    modules = ("polars", "numpy")
-    read_settings = staticmethod(_read_settings)
-    refuse_plan = staticmethod(_refuse_plan)
-    run_tables = staticmethod(_run_tables)
-    fallbacks = staticmethod(_fallbacks)
-
-    @classmethod
-    def limits(cls, budget: str) -> str | None:
-        # Polars has no memory cap sverify can set (#783).
-        return "the memory limit bounds DuckDB and Spark's driver; it does not reach Polars"
-
-
 def _fired_check(error: BaseException) -> str | None:
     # `RuntimeIssue` is `sverify_polars.expr`'s: where it is not loaded,
     # nothing raised one, and Polars is not imported to say so.
@@ -221,9 +205,24 @@ def _fired_check(error: BaseException) -> str | None:
     return None if expr is None else expr.fired_check(error)
 
 
-#: Polars's plugin, registered under the entry-point group `sverify.profiles`.
-PLUGIN = ProfilePlugin(
-    "polars",
+#: Polars's runs.
+RUNNER = Runner(
+    run=_run,
+    local=_INSTALLED,
+    modules=("polars", "numpy"),
+    run_tables=_run_tables,
+    fallbacks=_fallbacks,
+    read_route=_read_route,
+    version=_version,
+    read_settings=_read_settings,
+    restore=_restore,
+    refuse_plan=_refuse_plan,
+    fired_check=_fired_check,
+)
+
+#: Polars's plugin, registered under the entry-point group `sverify.engines`.
+PLUGIN = EnginePlugin(
+    engine="polars",
     title="Polars",
     profile=Profile(
         context_refused="polars-current-timestamp-per-query",
@@ -233,7 +232,8 @@ PLUGIN = ProfilePlugin(
         settings=SETTINGS,
         guard_free_theorem="Rel.polars_sound_divided",
     ),
-    runtime=PolarsRuntime,
+    runner=RUNNER,
+    store=PolarsStore,
     # The variances over a frame, the grouped `var` of each frame's values, and
     # `string_agg` in the window's order (`Windows.framewise`).
     window_functions=frozenset({"variance", "std_dev", "string_agg"}),
@@ -279,7 +279,6 @@ PLUGIN = ProfilePlugin(
     },
     # Only the integer `%` guard (#2058); the date and RANGE guards stay refused.
     guards=(MIN_MOD_GUARD,),
-    fired_check=_fired_check,
     built_for=20,
 )
 

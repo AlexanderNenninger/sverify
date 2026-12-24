@@ -303,47 +303,6 @@ def parseAgg (g : Agg) (ms : List Json) (fin : Json) (kinds : List Kind) :
 
 end LiftSurface
 
-/-! ## The exported tables (`substrait-check --lift-table`) -/
-
-section
-open Lean (Json toJson)
-
-variable {Fn Ty Agg Sem : Type} {L : LiftSurface Fn Ty Agg Sem} {boxes : Boxes.Ambient} {s : Sem}
-
-/-- A table's rows of `substrait-check --lift-table`, under the semantics
-named `sem`. For each function in `fns`, the row has its argument and result
-types and the Substrait expression it lifts to (`template`), over its
-arguments as field references `0`, `1`, … whose `functionReference`s are
-`functionsJson`'s anchors, or why the lift refuses it (`refused`). For each
-aggregate in `aggs`, the row has its entry (`aggregate`, or null). -/
-def LiftSurface.Table.rows (T : L.Table (boxes := boxes) s) (sem : String)
-    (fns : List Fn) (sql : Fn → String) (refused : Fn → Option String)
-    (aggs : List Agg) (aggSql : Agg → String) : List Json × List Json :=
-  let parse (j : String) : Json := (Json.parse j).toOption.getD .null
-  let scalar f :=
-    let how : List (String × Json) := match T.entry f, refused f with
-      | some e, _ => [("template", parse e.json)]
-      | none, some why => [("refused", toJson why)]
-      | none, none => [("template", .null)]
-    Json.mkObj ([("semantics", toJson sem), ("construct", toJson (sql f)),
-      ("args", toJson ((L.args f).map L.substrait)),
-      ("result", toJson (L.substrait (L.result f)))] ++ how)
-  let agg g :=
-    Json.mkObj [("semantics", toJson sem), ("construct", toJson (aggSql g)),
-      ("args", toJson [L.substrait (L.aggArg g)]),
-      ("result", toJson (L.substrait (L.aggResult g))),
-      ("aggregate", match T.agg g with | some e => parse e.json | none => .null)]
-  (fns.map scalar, aggs.map agg)
-
-end
-
-/-- `substrait-check --lift-table`: every surface's rows (`Table.rows`), with
-the function anchors the templates name. -/
-def liftTableJson (rows : List (List Lean.Json × List Lean.Json)) : Lean.Json :=
-  Lean.Json.mkObj [("functions", SubstraitJson.functionsJson),
-    ("lift", Lean.Json.arr (rows.flatMap (·.1)).toArray),
-    ("aggregates", Lean.Json.arr (rows.flatMap (·.2)).toArray)]
-
 namespace LiftGen
 
 open Lean Meta Elab Command Term

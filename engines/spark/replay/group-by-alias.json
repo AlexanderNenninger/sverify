@@ -88,8 +88,8 @@
    "line": 154,
    "query": "013c60984c719a87",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "SELECT",
+   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
   },
   {
    "line": 170,
@@ -101,29 +101,29 @@
    "line": 189,
    "query": "9d7e43ac8865a38c",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "SELECT",
+   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
   },
   {
    "line": 200,
    "query": "936851846ae0df2c",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "IN SUBQUERY",
+   "upstream": "SP-12"
   },
   {
    "line": 213,
    "query": "4e9857e66586eaf8",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "IN SUBQUERY",
+   "upstream": "SP-12"
   },
   {
    "line": 224,
    "query": "5c85435e5f973fcb",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS SUBQUERY",
+   "design": "EXISTS as a value, NULL in Spark beside an empty aggregate"
   },
   {
    "line": 235,
@@ -157,14 +157,14 @@
    "line": 301,
    "query": "6842238a8a24ae7b",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "VALUES",
    "issue": 3499
   },
   {
    "line": 316,
    "query": "176d3f35bdc9a924",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "VALUES",
    "issue": 3499
   },
   {

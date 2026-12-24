@@ -39,6 +39,7 @@ from sverify._checker import decode_double, run_checker
 from sverify._dialect import DialectDifference
 from sverify._lean_tables import issue_name
 from sverify._plan_read import objects
+from sverify._plugins import SQL_DIALECT
 from sverify._run_schema import declared_columns, int_range, null_message, range_message
 from sverify._run_schema import problems as schema_problems
 from sverify._unsupported import SverifyError, SverifyWarning, UnsupportedError
@@ -56,13 +57,12 @@ from sverify.engine import (
 )
 from sverify.observation import Lenses
 from sverify.plan_json import NATIVE_VERDICT
-from sverify.profiles import SQL_DIALECT
 from sverify.routes import RouteError
 
 if TYPE_CHECKING:
     from sverify._margin_input import Shared
+    from sverify._plugins import Finite, Reading
     from sverify._proposal import Proposal
-    from sverify.profiles import Finite, Reading
     from sverify.routes import Route, RouteKind
 from sverify.conditions import (
     DATA_CHECK,
@@ -91,7 +91,7 @@ from sverify.ibis_substrait.numbers import exact_decimals
 Semantics = str
 """The profile a check is under: sverify's portable semantics (the
 default), DuckDB's, whose SQL also means what DuckDB computes, or an
-installed engine's profile (`ProfilePlugin.profile`): Polars's or Spark's,
+installed engine's profile (`EnginePlugin.profile`): Polars's or Spark's,
 or Substrait's own, as its extension YAMLs state it.
 `sverify.contracts.semantics_names` lists them."""
 
@@ -488,9 +488,9 @@ def _rows_open(target: str) -> bool:
     """Whether the runner `target` leaves ties and a LIMIT's rows open
     (`Dialect.rows`: `"multiset"`), so that a check run as a statement of its
     own and the run each pick their own (ruling 463)."""
-    from sverify import profiles
+    from sverify import _plugins
 
-    runner = profiles.find(target)
+    runner = _plugins.find(target)
     return runner is not None and _engines.rows(runner) == "multiset"
 
 
@@ -1419,7 +1419,7 @@ class Report:
         """
         import sqlglot as sg
 
-        from sverify.profiles import plugins
+        from sverify._plugins import plugins
 
         reads = "the plan reads CURRENT_TIMESTAMP or CURRENT_DATE"
         plugin = plugins().get(d.name)
@@ -1644,11 +1644,11 @@ class Report:
         the checker's rewrite or an as-of join's native form (the run's plan is
         not the plan as written), `streaming="require"` (the run would be two
         Polars plans), or a check without such an input (a window's, ruling 307)."""
-        from sverify import profiles
+        from sverify import _plugins
         from sverify._margin_input import share
         from sverify.sql.core import Unsupported
 
-        plugin = profiles.find(target)
+        plugin = _plugins.find(target)
         if (
             self._rows == "sequence"
             or reproducible is not None
@@ -1825,7 +1825,7 @@ class Report:
             chosen = routes.choose(self, d.name)
         else:
             # An engine without a profile, built in or installed
-            # (`sverify.profiles`), takes the reference's translation, with no
+            # (`sverify.engines`), takes the reference's translation, with no
             # class claimed.
             reason = None
             if not routes.verified(self):
@@ -2334,7 +2334,7 @@ class Report:
             result = report.run(con)  # refused if report.verdict is unproved
             ```
         """
-        from sverify import profiles, routes
+        from sverify import _plugins, routes
 
         internal = self._plan("run")
         # Checked once, before anything runs; the run inside the binding skips it.
@@ -2440,10 +2440,10 @@ class Report:
             exact = routes.with_exact_run(self, chosen, plan, checked=check_requires)
             if exact is not chosen and self._one_snapshot(con, plan):
                 chosen = self.routes[chosen.engine] = exact
-        plugin = profiles.find(target)
-        if plugin is not None and plugin.runtime is not None and chosen is not None:
-            chosen = self._record_reads(con, chosen, plugin.runtime, target, plan)
-        fallbacks = plugin.runtime.fallbacks if plugin is not None and plugin.runtime else None
+        plugin = _plugins.find(target)
+        if plugin is not None and plugin.runner is not None and chosen is not None:
+            chosen = self._record_reads(con, chosen, plugin.runner, target, plan)
+        fallbacks = plugin.runner.fallbacks if plugin is not None and plugin.runner else None
         if (
             plugin is not None
             and fallbacks is not None
@@ -2585,19 +2585,28 @@ class Report:
         declared width (a native cast, exact: the values came from that width,
         ruling 121). A float32 column is the same (#1908): the checker refuses
         arithmetic on float32, so a float32 result holds float32 values, and a
-        double the plan widened from one stays a double."""
+        double the plan widened from one stays a double. A column of only NULLs that
+        the engine gave no type (DuckDB), or an integer's in place of another
+        (Polars), has the declared one (#5403)."""
         want = dict(self.output)
-        fields = []
-        for f in out.schema:
+        fields, columns = [], []
+        for f, column in zip(out.schema, out.columns, strict=True):
             ty = want.get(f.name)
-            if ty is not None and (
-                (ty.is_integer() and pa.types.is_integer(f.type))
-                or (ty.is_floating() and pa.types.is_floating(f.type))
+            integer = pa.types.is_integer(f.type)
+            if ty is None:
+                pass
+            elif column.null_count == len(column) and (integer or pa.types.is_null(f.type)):
+                f = f.with_type(ty.to_pyarrow())
+                column = pa.nulls(len(column), f.type)
+            elif (ty.is_integer() and integer) or (
+                ty.is_floating() and pa.types.is_floating(f.type)
             ):
                 f = f.with_type(ty.to_pyarrow())
+                column = column.cast(f.type)
             fields.append(f)
+            columns.append(column)
         schema = pa.schema(fields, metadata=out.schema.metadata)
-        return out if schema.equals(out.schema) else out.cast(schema)
+        return out if schema.equals(out.schema) else pa.table(columns, schema=schema)
 
     def _check_margins(
         self,
@@ -2774,17 +2783,17 @@ class Report:
         return " (inferred)" if issue is None else f" (inferred from {issue.what})"
 
     def _record_reads(
-        self, con: Connection, chosen: Any, runtime: Any, target: Any, plan_text: str
+        self, con: Connection, chosen: Any, runner: Any, target: Any, plan_text: str
     ) -> Any:
         """Record in the chosen route how the engine reads each input table
-        (`Runtime.read_route`, F53's N11): natively, through Arrow and why,
+        (`Runner.read_route`, F53's N11): natively, through Arrow and why,
         or refused."""
         from sverify.engine import read_tables
 
-        if runtime.read_route is None:
+        if runner.read_route is None:
             return chosen
         session = None if isinstance(target, str) else target
-        reads = {t: runtime.read_route(con, t, session) for t in read_tables(json.loads(plan_text))}
+        reads = {t: runner.read_route(con, t, session) for t in read_tables(json.loads(plan_text))}
         chosen = dataclasses.replace(chosen, read_routes=reads)
         self.routes[chosen.engine] = chosen
         return chosen
@@ -2799,17 +2808,17 @@ class Report:
         plan_text: str,
     ) -> None:
         """Record the nodes of the plan the engine runs outside its chosen
-        executor (`Runtime.fallbacks`: Polars's in-memory nodes of its
+        executor (`Runner.fallbacks`: Polars's in-memory nodes of its
         streaming plan) in its route, and refuse it with
         `streaming="require"` if it has any."""
-        from sverify import profiles, routes
+        from sverify import _plugins, routes
         from sverify.engine import _as_read, read_tables
 
         assert self.internal_plan is not None
-        plugin = profiles.find(engine)
-        runtime = plugin.runtime if plugin is not None else None
+        plugin = _plugins.find(engine)
+        runner = plugin.runner if plugin is not None else None
         plan = json.loads(plan_text)
-        tables = _as_read(con, read_tables(plan), runtime)
+        tables = _as_read(con, read_tables(plan), runner)
         nodes = tuple(fallbacks(plan, tables))
         if chosen is not None:
             chosen = dataclasses.replace(chosen, fallbacks=nodes)
@@ -3910,11 +3919,11 @@ _LIFTED = ("portable", *NATIVE_VERDICT)
 def _profile_requests() -> frozenset[str]:
     """The profiles the checker is asked for by name (`"profile"` in a
     `--contract` request): every installed engine's that has one
-    (`ProfilePlugin.profile`) but the ones read through a lift (`_LIFTED`)."""
-    from sverify import profiles
+    (`EnginePlugin.profile`) but the ones read through a lift (`_LIFTED`)."""
+    from sverify import _plugins
 
     return frozenset(
-        e for e, p in profiles.plugins().items() if p.profile is not None and e not in _LIFTED
+        e for e, p in _plugins.plugins().items() if p.profile is not None and e not in _LIFTED
     )
 
 
@@ -3975,6 +3984,17 @@ def _unparen(code: str) -> str:
 OnInferred = Literal["error", "warn", "ignore", "off"]
 
 
+def _raw_source(table: ir.Table) -> tuple[Any, str]:
+    """The backend of `table` and its SQL there, to run with `raw_sql`. That registers no memtable
+    the query reads, as an Ibis run does, so it is registered here.
+
+    The hook is Ibis's own, which every run of its goes through. If a later Ibis drops it,
+    `table.limit(0).to_pyarrow()` registers the same, at the cost of planning the query."""
+    backend: Any = ibis.get_backend(table)
+    backend._run_pre_execute_hooks(table)
+    return backend, str(ibis.to_sql(table, dialect=backend.name))
+
+
 def violations(
     table: ir.Table, cond: Condition, engine: Engine | None = None, semantics: str = "portable"
 ) -> int:
@@ -4001,8 +4021,7 @@ def violations(
     if isinstance(cond, TableCondition):
         return _table_violations(table, cond, engine)
     if isinstance(cond, str):
-        backend: Any = ibis.get_backend(table)
-        sql = ibis.to_sql(table, dialect=backend.name)
+        backend, sql = _raw_source(table)
         query = f'SELECT count(*) FROM ({sql}) AS "t" WHERE NOT coalesce(({cond}), FALSE)'
         # On the backend's own connection: Ibis 12's `backend.sql` asks DuckDB 2
         # for the query's schema with a method it no longer has.
@@ -4440,8 +4459,7 @@ def violating_rows(table: ir.Table, cond: Condition, limit: int = ROWS_SHOWN) ->
         if isinstance(cond, TableCondition):
             return None
         if isinstance(cond, str):
-            backend: Any = ibis.get_backend(table)
-            sql = ibis.to_sql(table, dialect=backend.name)
+            backend, sql = _raw_source(table)
             query = (
                 f'SELECT * FROM ({sql}) AS "t" WHERE NOT coalesce(({cond}), FALSE) LIMIT {limit}'
             )

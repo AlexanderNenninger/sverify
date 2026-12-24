@@ -47,21 +47,21 @@ from sverify._checker import (  # noqa: F401  (re-exported: `sverify.engine.chec
 from sverify._dialect import DialectDifference
 from sverify._keys import canonical_key
 from sverify._plan_read import objects
+from sverify._plugins import SQL_DIALECT, Finite, Lifted, lift_sql, sql_front_end
 from sverify._scan import Native, Resident, Scan
 from sverify._unsupported import SverifyError, UnsupportedError
 from sverify._weighted import instants_in_utc
 from sverify.ibis_substrait import to_substrait_json
-from sverify.profiles import SQL_DIALECT, Finite, Lifted, lift_sql, sql_front_end
 from sverify.sql_lift.surface import CONTEXT
 
 Engine = str
-"""An engine's name, as its plugin registers it (`sverify.profiles`):
+"""An engine's name, as its plugin registers it (`sverify.engines`):
 `"duckdb"`, `"polars"`, `"spark"`, and any installed one. A `Connection` runs
 plans on the local ones (`ENGINES`); `sverify.engines.run` and
 `Node.refresh` also run them on Spark."""
 ENGINES: tuple[Engine, ...] = _engines.LOCAL
 """The engines a `Connection` runs plans on: every installed plugin whose
-runtime is local, such as `"duckdb"` and `"polars"` with their extras; the
+runner is local, such as `"duckdb"` and `"polars"` with their extras; the
 default is the one whose plugin says it is. Loop over it to run a plan on
 each, as the tests do.
 `sverify.engines.run` also takes `"spark"` or a Spark session."""
@@ -71,7 +71,7 @@ class _NoBackend:
     """The Ibis backend of a bound table on a connection whose engine does not
     hold its tables in Ibis: a table needs a source to be bound, and this one
     exists without one. A member Ibis asks of it is the backend of the default
-    engine's runtime (`Runtime.ibis`), made on first need (`Connection._ibis`),
+    engine's store (`Store.ibis`), made on first need (`Connection._ibis`),
     as the pipelines' state tables and a user's own Ibis query over the
     connection's tables need. With none, each such member refuses, naming the
     engine to run on (`Report.run`)."""
@@ -180,10 +180,10 @@ class Connection:
     """
 
     def __init__(self, engine: Engine | None = None):
-        from sverify import profiles
+        from sverify import _plugins
 
-        plugin = profiles.find(engine if engine is not None else _engines.default())
-        if plugin is None or plugin.runtime is None or not plugin.runtime.local:
+        plugin = _plugins.find(engine if engine is not None else _engines.default())
+        if plugin is None or plugin.runner is None or not plugin.runner.local:
             raise _engines.not_installed(plugin.engine if plugin else engine) or ValueError(
                 f"unknown engine {engine!r}; expected one of {ENGINES}"
             )
@@ -194,10 +194,10 @@ class Connection:
         # a replacement never inherits them (#4475).
         self._facts: dict[str, list[Any]] = {}
         self._arrow: MutableMapping[str, pa.Table] = _Arrow(self)
-        # The tables in Ibis (`Runtime.ibis`), asked for on first need.
+        # The tables in Ibis (`Store.ibis`), asked for on first need.
         self._ibis_tables: Any = _UNASKED
         # The backend a bound table reads through: the engine's own Ibis
-        # backend where its runtime gives one (DuckDB's), and a stub that runs
+        # backend where its store gives one (DuckDB's), and a stub that runs
         # nothing where the tables are in another engine's (Polars's are in
         # DuckDB's). Which engine is the default changes nothing (#5003).
         tables = self._in_ibis()
@@ -228,8 +228,8 @@ class Connection:
         return ops.DatabaseTable(name, schema=schema, source=self._source).to_expr()
 
     def _in_ibis(self) -> Any:
-        """The connection's tables in Ibis (`Runtime.ibis`): its own engine's
-        runtime's, else the default engine's, asked once; None where there is
+        """The connection's tables in Ibis (`Store.ibis`): its own engine's
+        store's, else the default engine's, asked once; None where there is
         none."""
         if self._ibis_tables is _UNASKED:
             from sverify._store import _shared, optional
@@ -339,7 +339,7 @@ class Connection:
             self._ibis_tables.drop(name)
 
 
-#: `Connection._ibis_tables` before the runtime is asked.
+#: `Connection._ibis_tables` before the store is asked.
 _UNASKED: Any = object()
 
 
@@ -439,11 +439,11 @@ def lift_sql_plan(
     semantics: str = "portable",
     dialect: str = SQL_DIALECT,
 ) -> Lifted:
-    """The lift of `query` (`sverify.profiles.Lifted`) by the installed
+    """The lift of `query` (`sverify.engines.Lifted`) by the installed
     front-end of `dialect`, DuckDB's by default, over the tables of `schemas`
     whose name the query reads, in the argument order of every lift
     (`SQLFrontEnd.lift`). A string of `verify` is DuckDB's; `sverify.sql`
-    reads other dialects through their front-ends (`ProfilePlugin.sql`)."""
+    reads other dialects through their front-ends (`EnginePlugin.sql`)."""
     return lift_sql(dialect, query, tables_read_of(query, schemas, dialect), semantics)
 
 
@@ -720,7 +720,7 @@ def _engine_plan(plan_json: str, engine: str, build: Any) -> str:
 
 def writer_plan(plan_json: str, dialect: Any, *, stated: bool = False) -> str:
     """The plan a writer or runner for `dialect` (a `Dialect`, an engine's
-    name, an engine's `ProfilePlugin`, or None for no engine) takes, the one boundary every
+    name, an engine's `EnginePlugin`, or None for no engine) takes, the one boundary every
     path to an engine crosses (ruling 482, F4): `run_plan`, `run_guard_free`,
     `run_sharded`, `sverify.engines.plan.to_sql`, `Node.to_sql` and
     `Report.to_sql`, the data checks through `run_plan`. It is the checker's
@@ -739,10 +739,10 @@ def writer_plan(plan_json: str, dialect: Any, *, stated: bool = False) -> str:
             refuses it.
         ValueError: `dialect` names no dialect.
     """
-    from sverify.profiles import ProfilePlugin
+    from sverify._plugins import EnginePlugin
     from sverify.sql.core._base import WriterUnsupported
 
-    if isinstance(dialect, ProfilePlugin):
+    if isinstance(dialect, EnginePlugin):
         dialect = dialect.dialect() if dialect.dialect is not None else None
     out, dialect = _engine_form(plan_json, dialect, stated=stated)
     if dialect is not None and (
@@ -767,18 +767,18 @@ def _engine_form(plan_json: str, dialect: Any, *, stated: bool = False) -> tuple
 
 
 def writer_refusal(plan_json: str, target: Any) -> str | None:
-    """Why `target`, a `Dialect` or an engine's `ProfilePlugin`, cannot run
+    """Why `target`, a `Dialect` or an engine's `EnginePlugin`, cannot run
     `plan_json`, or None: what a route asks before anything runs (#4359). A
     dialect is asked as `writer_plan` asks it, so the run that follows asks
-    nothing more; an engine without one through `Runtime.refuse_plan`, over
+    nothing more; an engine without one through `Runner.refuse_plan`, over
     empty tables of the types the plan declares, where they are known."""
+    from sverify._plugins import EnginePlugin
     from sverify._run_schema import empty_inputs
-    from sverify.profiles import ProfilePlugin
 
     dialect = target
-    if isinstance(target, ProfilePlugin):
+    if isinstance(target, EnginePlugin):
         if target.dialect is None:
-            refuse = getattr(target.runtime, "refuse_plan", None)
+            refuse = target.runner.refuse_plan if target.runner is not None else None
             if refuse is None or (tables := empty_inputs(json.loads(plan_json))) is None:
                 return None
             return _ask(refuse, target.engine, plan_json, lambda plan: refuse(plan, tables))
@@ -797,7 +797,7 @@ _UNASKED: Any = object()
 
 def _ask(key_fn: Any, name: str, plan_json: str, refuse: Callable[[dict], None]) -> str | None:
     """The reason the engine refuses the plan it is to write or run (`refuse`,
-    a `Dialect.refuse_plan` or a `Runtime.refuse_plan`), or None: the one place
+    a `Dialect.refuse_plan` or a `Runner.refuse_plan`), or None: the one place
     sverify asks it, for the route choice and for every path that writes
     (#4359)."""
     key = (key_fn, name, plan_json)
@@ -869,7 +869,7 @@ def run_plan(
     connection's), over the tables of `con`. `"spark"` runs it
     on the local Spark session (`sverify_spark.engine.session`), and a Spark
     session as `engine` runs it there. Any other engine an installed package
-    registers (`sverify.profiles`, `Runtime.run`) runs by its name,
+    registers (`sverify.engines`, `Runner.run`) runs by its name,
     or on a session of it, through that package's runner.
 
     DuckDB runs the SQL `sverify.engines.plan.to_sql` writes for the plan, Polars
@@ -901,7 +901,7 @@ def run_plan(
             Default: False; `Report.run` and a stored node's refresh pass
             the report's fact.
         credentials: For an engine whose runner takes secrets
-            (`Runtime.credentials`): a secret's name or reference
+            (`Runner.credentials`): a secret's name or reference
             (`sverify.io.Secret`) by keyword, in place of the plugin's
             default name. The runner gets each as a `Secret`, never a
             value. Default: the plugin's names, which `Report.run` and a
@@ -1022,12 +1022,12 @@ def _run_plan(
     `"multiset"` where the result needs no ordinal (`Report._run_rows`), and
     an incremental view where its lens doesn't read the order
     (`IncrementalView.lens_rows`)."""
-    from sverify import profiles
+    from sverify import _plugins
 
     engine = engine or con.engine
-    plugin = profiles.find(engine)
-    runtime = plugin.runtime if plugin is not None else None
-    if plugin is None or runtime is None or runtime.run is None:
+    plugin = _plugins.find(engine)
+    runner = plugin.runner if plugin is not None else None
+    if plugin is None or runner is None:
         raise _engines.not_installed(engine) or ValueError(
             f"unknown engine {engine!r}; expected one of {ENGINES}"
         )
@@ -1046,17 +1046,17 @@ def _run_plan(
     plan_json = written
     if rows is not None and _engines.rows(plugin) == "sequence":
         extra["rows"] = rows
-    if issue_free and runtime.issue_free:
-        # The report's word that no check of the plan can fire (`Runtime.issue_free`).
+    if issue_free and runner.issue_free:
+        # The report's word that no check of the plan can fire (`Runner.issue_free`).
         extra["issue_free"] = True
-    if runtime.credentials or credentials:
-        extra["credentials"] = _credentials(plugin.engine, runtime.credentials, credentials or {})
-    out = runtime.run(con, plan_json, session, keep=keep, finite=finite, tie_free=tie_free, **extra)
+    if runner.credentials or credentials:
+        extra["credentials"] = _credentials(plugin.engine, runner.credentials, credentials or {})
+    out = runner.run(con, plan_json, session, keep=keep, finite=finite, tie_free=tie_free, **extra)
     return instants_in_utc(out) if isinstance(out, pa.Table) else out
 
 
 def _credentials(engine: str, takes: Mapping[str, str], given: Mapping[str, Any]) -> dict[str, Any]:
-    """The secrets `engine`'s runner takes (`takes`, `Runtime.credentials`),
+    """The secrets `engine`'s runner takes (`takes`, `Runner.credentials`),
     as `Secret` references: the caller's where given, else the default
     names."""
     from sverify import _hooks
@@ -1067,7 +1067,7 @@ def _credentials(engine: str, takes: Mapping[str, str], given: Mapping[str, Any]
         names = ", ".join(repr(k) for k in sorted(takes)) or "none"
         raise ValueError(
             f"engine {engine!r} takes no secret {', '.join(map(repr, unknown))}; "
-            f"its runner takes {names} (Runtime.credentials)"
+            f"its runner takes {names} (Runner.credentials)"
         )
     return {k: as_secret(given.get(k, name), f"{engine}'s {k}") for k, name in takes.items()}
 
@@ -1094,11 +1094,11 @@ def run_guard_free(
         ValueError: No theorem covers the lowering on that engine without them, or
             `theorem` is not the one that does.
     """
-    from sverify import profiles
+    from sverify import _plugins
 
-    plugin = profiles.find(engine)
-    runtime = plugin.runtime if plugin is not None else None
-    run = runtime.run_tables if runtime is not None else None
+    plugin = _plugins.find(engine)
+    runner = plugin.runner if plugin is not None else None
+    run = runner.run_tables if runner is not None else None
     covers = (
         plugin.profile.guard_free_theorem
         if plugin is not None and plugin.profile and run is not None
@@ -1110,19 +1110,19 @@ def run_guard_free(
             + (f" ({theorem} is not its writer's)" if theorem and covers else "")
         )
     plan_json = writer_plan(plan_json, plugin)
-    tables = _as_read(con, read_tables(json.loads(plan_json)), runtime)
+    tables = _as_read(con, read_tables(json.loads(plan_json)), runner)
     extra = {"rows": rows} if rows is not None else {}
     return run(plan_json, tables, guard_free=True, finite=finite, **extra)
 
 
 def _as_read(
-    con: Connection, names: Iterable[str], runtime: Any, session: Any = None
+    con: Connection, names: Iterable[str], runner: Any, session: Any = None
 ) -> dict[str, pa.Table | Native]:
-    """Each table `names` names as the engine reads it (`Runtime.read_route`):
+    """Each table `names` names as the engine reads it (`Runner.read_route`):
     the connection's `Native` table where it reads that natively, an Arrow
     table otherwise. `con._arrow` alone would read a native one into Arrow,
     and hold it so from then on."""
-    read = runtime.read_route if runtime is not None else None
+    read = runner.read_route if runner is not None else None
 
     def native(t: str) -> bool:
         return read is not None and read(con, t, session)[0] == "native"
@@ -1312,7 +1312,7 @@ def _calendar_columns(
     timestamp columns, with what their values are called (`"dates"`,
     `"timestamps"`), that the files' Parquet statistics do not show to lie in
     the portable profile's calendar (Delta and Iceberg write them). The engine that
-    holds the table checks those columns' rows (`Runtime.ibis`); where none
+    holds the table checks those columns' rows (`Store.ibis`); where none
     does (`rows_checked` false), such a column refuses the table. An Arrow
     table has none: `_check_calendar` read its rows."""
     if not isinstance(table, Native):
