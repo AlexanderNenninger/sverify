@@ -356,3 +356,19 @@ b0d0b1db5: `EngineProfile`, `EngineEntry`, `Digest.sha256`. Nothing run.
   name. A manifest without proofs has no `theorems` section.
 - An option the table leaves out refuses a plan that reads it, on that engine, with the
   problem `option_unstated`. It is not refused at load.
+
+## Amendment, 2026-12-24: `--load-manifests` (#5012)
+
+- `--serve` takes the installed manifests in one request, once and before any other: a JSON
+  list of the files' texts. The answer has one entry for each, in order, `{engine, seal}` or
+  `{engine, refused}`, with exit 0 also where all are refused.
+- Two texts for one engine are both refused. A text for an engine of sverify's own is
+  refused, and the built-in engine stays. A text over 4 MB is refused before it is parsed.
+- A refused engine is missing from every answer, and a request that names it is refused with
+  the same reason.
+- A loaded engine has tables and no Lean model. `exact_lowering` and `exact_route` are false for
+  it, and `d77_branch` is (ii).
+- Its proved rows count as tested where its build did not check the generated proofs, or its
+  soundness rests on an axiom outside sverify's trusted base.
+- `--options`, `--realizability`, `--lowering-table`, `--lift-table` and `--transfer` are answered in
+  `--serve` too, over the loaded engines. As commands they speak of sverify's own.

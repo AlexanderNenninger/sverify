@@ -65,7 +65,85 @@ def load (text : String) (model : Option Model) (own : Unit → List Manifest :=
   if let some why := m.claimProblem? model then throw why
   return m
 
+/-- `m` with its proofs counted as tests where the build that printed it did not check the generated
+ones, or its soundness rests on an axiom outside sverify's trusted base (`trustedAxioms`). -/
+def capped (m : Manifest) : Manifest :=
+  if m.header.generated_proofs && m.header.axioms.all ((trustedAxioms.map toString).contains ·) then m
+  else
+    let tested : Evidence → Evidence
+      | .proved _ ids => .tested ids none
+      | e => e
+    { m with
+      rows := m.rows.map (·.map fun (g, o, r) =>
+        (g, o, { r with evidence := tested r.evidence, rerunEvidence := tested r.rerunEvidence }))
+      profile := m.profile.map fun p =>
+        { p with exactRuns := none, reruns := p.reruns.map fun (g, o, s, e) => (g, o, s, tested e) } }
+
 end Manifest
+
+/-! ## The engines a running checker loads (#5012) -/
+
+/-- The manifests a checker process has loaded, and the engines it refused, each with why. -/
+structure Loaded where
+  manifests : List Manifest := []
+  refused : List (String × String) := []
+
+/-- The loaded engines' tables, beside the built-in ones'. -/
+def Loaded.rows (l : Loaded) : List EngineProfile := l.manifests.filterMap (·.toRows)
+
+/-- One text's answer: the engine it names, if it can be read, and its manifest or why not. -/
+structure Loaded.Answer where
+  engine : Option String
+  /-- The manifest as it is used (`Manifest.capped`), and the seal of the file's own contents. -/
+  result : Except String (Manifest × String)
+
+/-- The longest text that is parsed. DuckDB's manifest has about 172 kB. -/
+def Loaded.maxBytes : Nat := 4 * 1024 * 1024
+
+/-- Why no manifest may be for the engine `name`, or none. -/
+def Loaded.taken? (builtin : List String) (name : String) : Option String :=
+  if builtin.contains name then
+    some s!"header.engine: {name}: an engine of sverify's own, which a manifest doesn't replace"
+  else if ["reference", "portable", "core", "substrait"].contains name then
+    some s!"header.engine: {name}: a name sverify keeps"
+  else none
+
+/-- The engine a manifest's text names, read before its checks, so that a refusal can name it. -/
+def Loaded.engineOf (text : String) : Option String := do
+  let j ← (Lean.Json.parse text).toOption
+  ((j.getObjVal? "header").toOption.bind fun h => (h.getObjValAs? String "engine").toOption)
+
+/-- One text, read by the checker of `model` with the engines `builtin`. -/
+def Loaded.answer (model : Option Manifest.Model) (builtin : List String) (text : String) : Answer :=
+  if text.utf8ByteSize > maxBytes then
+    { engine := none, result := .error s!"size: {text.utf8ByteSize} bytes, and a manifest has at most {maxBytes}" }
+  else
+    let engine := engineOf text
+    { engine, result := match engine.bind (taken? builtin) with
+        | some why => .error why
+        | none => (Manifest.load text model).map fun m => (m.capped, Manifest.sealOf m.contents) }
+
+/-- The process's engines after `answers`, and the answers with two for one engine both refused. The
+order of the texts changes nothing but the order of the answers. -/
+def Loaded.of (answers : List Answer) : List Answer × Loaded :=
+  let named := answers.filterMap (·.engine)
+  let answers := answers.map fun a => match a.engine with
+    | some n => if (named.filter (· == n)).length > 1 then
+        { a with result := .error s!"header.engine: {n}: {(named.filter (· == n)).length} manifests are for it" }
+      else a
+    | none => a
+  let ms := answers.filterMap fun a => a.result.toOption.map (·.1)
+  let refused := answers.filterMap fun a => match a.engine, a.result with
+    | some n, .error why => some (n, why)
+    | _, _ => none
+  (answers, { manifests := ms.mergeSort fun a b => decide (a.header.engine ≤ b.header.engine)
+              refused := refused.eraseDups })
+
+open Lean (Json toJson) in
+def Loaded.Answer.json (a : Answer) : Json :=
+  Json.mkObj [("engine", toJson a.engine), match a.result with
+    | .ok (_, s) => ("seal", toJson s)
+    | .error why => ("refused", toJson why)]
 
 /-! ## What is loaded, and what is refused -/
 
@@ -148,6 +226,30 @@ private def evidenceOf (e : Evidence) (rows : ObsTable) : ObsTable :=
         { p with «unmodelled» := [("rel.sort", "x")] } })
       "profile.unmodelled"].flatten
   unless wrong.isEmpty do throw <| IO.userError ("\n".intercalate wrong)
+
+/-- `m` for an engine from outside. -/
+private def asEngine (name : String) (m : Manifest) : Manifest :=
+  { m with header := { m.header with engine := name }, lowering := { m.lowering with decisions := [] } }
+
+-- An engine from outside is loaded beside one that is refused, a second manifest for it refuses both, and
+-- none replaces an engine of sverify's own.
+#guard
+  let ms := builtinManifests aBuild
+  let text (name : String) : String := ((ms.find? (·.header.engine == "polars")).map fun m =>
+    (asEngine name m).print.compress).getD ""
+  let load (ts : List String) : List (Option String × Bool) × List String × List String :=
+    let (as, l) := Loaded.of (ts.map (Loaded.answer (some aModel) (ms.map (·.header.engine))))
+    (as.map fun a => (a.engine, a.result.toBool), l.rows.map (·.name), l.refused.map (·.1))
+  load [text "mydb", "{", text "duckdb", text "other"] ==
+      ([(some "mydb", true), (none, false), (some "duckdb", false), (some "other", true)],
+        ["mydb", "other"], ["duckdb"]) &&
+    load [text "mydb", text "mydb"] == ([(some "mydb", false), (some "mydb", false)], [], ["mydb"])
+
+-- `--lowering-table` prints a loaded engine's templates as it prints Polars's and Spark's.
+#guard
+  let table (e : String) : Option Lean.Json :=
+    ((builtinManifests aBuild).find? (·.header.engine == e)).map (·.lowering.tableJson)
+  table "polars" == some Lowering.polarsTableJson && table "spark" == some Lowering.sparkTableJson
 
 -- A function of the lowering that is unknown is named with its place.
 #guard (builtinManifests aBuild).all fun m =>

@@ -102,8 +102,9 @@ private def noBuild : Manifest.Build :=
 def Manifest.lifts (ms : List Manifest) : List (String × Manifest.Lift) :=
   ms.filterMap fun m => m.lift.map (m.header.engine, ·)
 
-/-- `substrait-check --lift-table`, from the manifests of `builtinManifests`. -/
-def builtinLiftTable : Lean.Json := liftTableJson (Manifest.lifts (builtinManifests noBuild))
+/-- `substrait-check --lift-table`, from the manifests of `builtinManifests` and those of `loaded`. -/
+def liftTable (loaded : List Manifest := []) : Lean.Json :=
+  liftTableJson (Manifest.lifts (builtinManifests noBuild ++ loaded))
 
 /-- `l` with no proof named for a scalar row of its own meaning, for the check here. -/
 private def withoutProofs (l : Manifest.Lift) : Manifest.Lift :=
