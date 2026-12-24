@@ -135,6 +135,19 @@ def _read(dt: DeltaTable) -> pa.Table:
     return pa.table(dt.to_pyarrow_table()).cast(_arrow_schema(dt))
 
 
+def _add_actions(dt: DeltaTable) -> pa.Table:
+    """The table's files as `get_add_actions(flatten=True)` lists them, with a
+    column `min.<name>` and so on, but not their deletion vectors: deltalake
+    1.7.0 can't flatten those where a file with one comes before one without
+    (docs/upstream/bugs/DL-7.json)."""
+    actions = pa.table(dt.get_add_actions())
+    if "deletion_vector" in actions.column_names:
+        actions = actions.drop_columns(["deletion_vector"])
+    while any(pa.types.is_struct(t) for t in actions.schema.types):
+        actions = actions.flatten()
+    return actions
+
+
 def _stored_constraints(dt: DeltaTable) -> dict[str, str]:
     """The table's CHECK constraints as stored, by name."""
     prefix = "delta.constraints."
@@ -154,7 +167,7 @@ def file_stats(dt: DeltaTable) -> dict[str, dict[str, ColumnStats]]:
     counts of a superset are still correct, but the row count is left out,
     as the protocol does not say that it counts the same rows as the NULL
     count."""
-    actions = pa.table(dt.get_add_actions(flatten=True)).to_pylist()
+    actions = _add_actions(dt).to_pylist()
     physical = _physical(dt)
     exact = not _deletion_vectors(dt)
     return {
@@ -368,7 +381,7 @@ def _partitions(
 ) -> pa.Table:
     """The partition columns' value in each kept file (`Scan.partitions`), from
     the add actions: a `file` column of local paths and one per column."""
-    actions = pa.table(dt.get_add_actions(flatten=True))
+    actions = _add_actions(dt)
     actions = actions.filter(
         pa.array([p in paths for p in actions["path"].to_pylist()], pa.bool_())
     )
