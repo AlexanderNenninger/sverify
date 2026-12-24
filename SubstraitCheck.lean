@@ -1135,7 +1135,7 @@ def commands (entries : List EngineEntry) (src : ManifestSource := {}) : List (F
      run := fun _ => do IO.eprintln "error: --manifest: name an engine"; return 2 },
    prints "--lowering-table" .tables
      "the DuckDB lowering's templates, Polars's under \"polars\" and Spark's under \"spark\", as JSON (#241, #271)" fun _ =>
-     loweringTableJson.compress ++ "\n",
+     (loweringTableJson []).compress ++ "\n",
    prints "--family-samples" .diagnostics
      "the lowerings' own entries at samples of a parameter; for sverify's tests only (#5013)" fun _ =>
      (Lean.Json.mkObj (entries.filterMap fun e => e.lowered.map fun l =>
@@ -1143,7 +1143,7 @@ def commands (entries : List EngineEntry) (src : ManifestSource := {}) : List (F
    prints "--lowering-cache" .tables "a new LoweringCache.lean from this build's coverage (#242)"
      fun _ => loweringCacheSource,
    prints "--lift-table" .tables "what each DuckDB and Spark SQL function lifts to, as JSON (#268, #866)"
-     fun _ => liftTable.pretty ++ "\n",
+     fun _ => (liftTable []).pretty ++ "\n",
    prints "--lift-cache" .tables "a new LiftCache.lean from this build's tables (#268)" fun _ =>
      Lift.cacheSource,
    prints "--black-boxes" .tables "the black boxes and their laws, as JSON (#325)" fun _ =>
