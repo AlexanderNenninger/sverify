@@ -60,6 +60,9 @@ lowering.bin.template
 lowering.bin.template.exact
 lowering.bin.template.onDbl
 lowering.bin.template.tmpl
+lowering.decisions
+lowering.decisions.claim
+lowering.decisions.kind
 lowering.families
 lowering.families.cases
 lowering.families.cases.form
