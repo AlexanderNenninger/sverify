@@ -56,10 +56,9 @@ def _sealed(manifest: dict[str, Any]) -> dict[str, Any]:
 def test_the_checker_answers_for_engines_from_their_manifests(engines) -> None:
     """Two engines from outside, side by side, each judged by its own table."""
     engines(mydb=_copy("polars", "mydb"), sparky=_copy("spark", "sparky"))
-    doubled = lambda t: t.mutate(y=t.x + 1)  # noqa: E731
     for name in ("mydb", "sparky"):
         assert _plugins.plugins()[name].engine == name
-        report = sv.verify(doubled, tables={"t": T}, requires=[ibis._.x < 100], semantics=name)
+        report = sv.verify(T.mutate(y=T.x + 1), requires=[ibis._.x < 100], semantics=name)
         assert report.verdict == "proved", report
     choices = _checker.lean_table("options")["choices"]
     assert choices["mydb"] == choices["polars"] != choices["sparky"] == choices["spark"]
@@ -86,7 +85,7 @@ def test_the_checker_refuses_an_edited_manifest_alone(engines) -> None:
         _plugins.plugins()["broken"]
     assert _plugins.plugins()["sparky"].engine == "sparky"
     # sverify's own engines answer as before.
-    assert sv.verify(lambda t: t.select("id"), tables={"t": T}).verdict == "proved"
+    assert sv.verify(T.select("id")).verdict == "proved"
 
 
 #: A stand-in for the checker. A manifest here is `{"engine", "seal"}`, with
