@@ -308,7 +308,7 @@ def plan_of(sql: str, tables: dict[str, pa.Table]) -> str:
             "SELECT t.i FROM t JOIN w ON t.i = w.k JOIN u ON t.i - 9 = u.v AND u.v = 2",
             "(k - 9) = 2",
         ),
-        # What sverify's form leaves open (ruling 537 B2, #5464): both terms stand above the join.
+        # What sverify's form leaves open (ruling 537 B2, #5469): both terms stand above the join.
         (
             "SELECT i FROM (SELECT t.i, u.w, u.k FROM t JOIN u ON t.i = u.w - 9) q "
             "WHERE (w = k) IS TRUE AND (i = 1) IS TRUE",
@@ -332,3 +332,24 @@ def test_what_duckdb_copies_over_a_key(sql, copied):
     tables = {name: pa.table(dict.fromkeys(cs, some)) for name, cs in columns.items()}
     plan = plan_of(sql, tables)
     assert copied in plan if copied else "(k - 9)" not in plan, plan
+
+
+def test_the_gap_that_filters_leave_does_not_raise_in_the_form_sverify_writes():
+    """A filter equates two columns of `u` above a join on `u.w + 5` (#5469). DuckDB computes
+    `u.x + 5` too. It raises on the tables as they are, and not where each has a `SELECT` of its
+    own, as sverify writes it. Where this fails, a proved plan can raise."""
+    db = duckdb.connect()
+    db.execute("CREATE TABLE t AS SELECT range::BIGINT AS i FROM range(200)")
+    db.execute(
+        "CREATE TABLE u AS SELECT (range % 100)::BIGINT AS w, CASE WHEN range % 3 = 0 "
+        f"THEN range % 100 ELSE {MAX} - range % 5 END::BIGINT AS x FROM range(5000)"
+    )
+    joined = "SELECT t.i, u.w, u.x FROM t JOIN u ON t.i = u.w + 5"
+    query = f"SELECT i FROM (SELECT * FROM ({joined}) q WHERE {{}}) r WHERE {{}}"
+    with pytest.raises(duckdb.OutOfRangeException):
+        db.execute(query.format("(w = x) IS TRUE", "(i = 6) IS TRUE")).fetchall()
+    schemas = {"t": {"i": "int64"}, "u": {"w": "int64", "x": "int64"}}
+    needs = {"u": ["w BETWEEN 0 AND 100"]}
+    report = sv.verify(query.format("w = x", "i = 6"), tables=schemas, requires=needs)
+    assert report.verdict is sv.Verdict.PROVED
+    assert set(db.execute(report.to_sql("duckdb")).fetchall()) == {(6,)}
