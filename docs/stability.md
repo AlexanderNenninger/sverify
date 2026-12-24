@@ -305,6 +305,10 @@ beside it (`sverify.engines.plan`, `sverify.engines.parts`, `sverify.sql_lift`,
 `Dialect`'s methods) stay outside the promise. Custom sources and sinks are the stable extension
 points.
 
+`sverify.testing.assert_store` keeps its name and its parameter through 1.x, but
+what it checks follows `Store`: a release that checks another operation or
+another row can fail a store that passed before.
+
 The checker, `substrait-check`, ships in the wheel as part of the package.
 Its flags and its JSON protocol belong to one release of sverify. For a
 binary of another release, the whole promise is `CheckerVersionError`.

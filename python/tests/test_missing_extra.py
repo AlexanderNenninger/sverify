@@ -140,3 +140,15 @@ def test_a_sql_step_names_the_missing_extra_of_its_engine() -> None:
     assert "pip install 'sverify[polars]'" in got["semantics"]
     assert got["dialect"].startswith("EngineMissingError: ")
     assert "pip install 'sverify[spark]'" in got["dialect"]
+
+
+def test_an_engine_whose_driver_shares_a_namespace_names_its_extra(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """`sverify-snowflake` installed without its connector: `find_spec` raises
+    for `snowflake.connector` where the package `snowflake` is missing too."""
+    pytest.importorskip("sverify_snowflake")
+    monkeypatch.setitem(sys.modules, "snowflake", None)
+    monkeypatch.delitem(sys.modules, "snowflake.connector", raising=False)
+    with pytest.raises(sv.errors.EngineMissingError, match=r"sverify\[snowflake\]"):
+        sv.connect("snowflake")

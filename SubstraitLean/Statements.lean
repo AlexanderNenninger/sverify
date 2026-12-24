@@ -301,15 +301,15 @@ theorem verified_holds_refining {input : Json} {R : Request} {rep : Report} {T :
   exact (verified_holds_allowed h hD out' ho').perm hp
 
 /-- **An engine's run of a refining plan keeps the verified postconditions** (#4641,
-T5): where the engine's choices are within the reference's at every option `s` reads
-(`transferB`), its run (`Engine.Runs`, D16's claim) is a result the reference allows for
+T5): where the choices of the engine's table `u` are within the reference's at every option `s`
+reads (`transferB`), its run (`ProfileTable.Runs`, D16's claim) is a result the reference allows for
 `s`, so `verified_holds_refining` applies. `runs_exact_allowed` is the same shape for the
 plan as written, on the exact route. -/
 theorem verified_holds_runs_refining {input : Json} {R : Request} {rep : Report} {T : Plan}
     {k : Nat} {p : Post} (h : Verified input R rep T k p) {data : Catalog}
-    (hD : DataMeets R data) {s : Rel} (hs : s.RefinesBag data T.root) {E : Engine}
-    (htr : transferB s Profile.reference.table E.table = true) {out : Relation}
-    (hrun : E.Runs data s out) : p.HoldsOn out :=
+    (hD : DataMeets R data) {s : Rel} (hs : s.RefinesBag data T.root) {u : ProfileTable}
+    (htr : transferB s Profile.reference.table u = true) {out : Relation}
+    (hrun : u.Runs data s out) : p.HoldsOn out :=
   verified_holds_refining h hD hs (Rel.allowedP_reference.mp (Rel.transfer_of_transferB htr hrun))
 
 /-- **A verified postcondition holds on an engine's run of the plan to run**

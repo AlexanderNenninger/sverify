@@ -64,6 +64,7 @@ from sverify.sql_lift import (
     _overflow,
     fn,
     generated_elementary,
+    ignore_argument,
     input_names,
     lift,
     literal,
@@ -432,6 +433,21 @@ def _check_windows(tree: Any) -> Any:
         cast = sge.Cast(to=sge.DataType.build("INT"))
         w.replace(cast)
         cast.set("this", w)
+    return tree
+
+
+#: What an argument of a ranking function may hold: Spark evaluates it, so one that
+#: can raise (`rank(a / b)`) isn't read.
+_NEVER_RAISES = (sge.Column, sge.Identifier, sge.Star, sge.Literal, sge.Count, sge.Max, sge.Min)
+
+
+def _rank_arguments(tree: Any) -> Any:
+    """Let the arguments of `rank(a) OVER (…)` pass: Spark takes them in `rank`,
+    `dense_rank` and `percent_rank`, and ranks by the window's ORDER BY alone."""
+    for node in tree.find_all(sge.Rank, sge.DenseRank, sge.PercentRank):
+        plain = all(isinstance(n, _NEVER_RAISES) for e in node.expressions for n in e.walk())
+        if plain and isinstance(node.parent, sge.Window):
+            ignore_argument(node, "expressions")
     return tree
 
 
@@ -805,6 +821,7 @@ def _check_spark_rejects(tree: Any) -> Any:
       `a IN (1) IS NULL` (PARSE_SYNTAX_ERROR). SQLGlot puts parentheses of its
       own around a negated one, `a NOT IN (1) IS NULL`, and one before `=`,
       which are read;
+    - `USING KEY` on a CTE (PARSE_SYNTAX_ERROR);
     - a CTE that reads a CTE defined after it in the same WITH
       (TABLE_OR_VIEW_NOT_FOUND: Spark binds every CTE, read or not), unless
       an input table has that name, which the CTE then reads;
@@ -853,6 +870,12 @@ def _check_spark_rejects(tree: Any) -> Any:
     for with_ in tree.find_all(sge.With):
         names = [c.alias.lower() for c in with_.expressions]
         for i, cte in enumerate(with_.expressions):
+            if cte.args.get("key_expressions"):
+                raise SqlUnsupported(
+                    f"USING KEY on the CTE {cte.alias}, which Spark rejects",
+                    hint="drop it",
+                    construct="WITH",
+                )
             later = set(names[i + 1 :]) - set(names[: i + 1]) - tables
             read = next(
                 (
@@ -1512,6 +1535,7 @@ def spark_sql() -> Surface:
         rewrites=(
             _ansi_cast,
             _count_of_nothing,
+            _rank_arguments,
             _check_windows,
             _comparison_chain,
             _literal_sort_names,
