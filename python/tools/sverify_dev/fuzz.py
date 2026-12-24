@@ -767,7 +767,7 @@ def breaks_its_kind(message: str, listed: list[str], plan_with_data: str) -> boo
 #: - `guard`: a guard's in Lean, which a broken precondition rules out.
 EXCUSED: list[tuple[str, str, str]] = []
 #: The engine's own errors of a kind the report predicts and the checker does not find
-#: on the data, each with its engine and its case (`case_json`): a raise at a place the
+#: on the data, each with its engine, message and case (`case_json`): a raise at a place the
 #: plan does not have (#5151) could hide here, and only the data tells it from another.
 REPORT_ONLY: list[dict[str, Any]] = []
 #: The comparisons of sums of doubles that held only by a rule of `rows_agree`, with
@@ -976,7 +976,8 @@ def check(
                     if lean_finds(s.written_with_data(plan), kinds):
                         EXCUSED.append(("on the data", engine, query.sql))
                     else:
-                        REPORT_ONLY.append({"engine": engine, **case_json((query, s.tables))})
+                        case = case_json((query, s.tables))
+                        REPORT_ONLY.append({"engine": engine, "error": str(e)[:300], **case})
                     continue
                 found(f"rows:{engine}", f"{engine} raises {e!r} (Lean: {lean!r})")
                 continue
@@ -1235,7 +1236,8 @@ def replay(record: Mapping[str, Any], engines: Sequence[str] | None = None) -> l
     """The findings on a recorded case (`to_json`, `case_json`) today: the same
     oracle again means the disagreement reproduces. On `engines`, or those the
     finding was recorded with."""
-    return _findings(case_of(record), tuple(engines or record.get("engines") or ENGINES))
+    own = [record["engine"]] if "engine" in record else record.get("engines")
+    return _findings(case_of(record), tuple(engines or own or ENGINES))
 
 
 def main(argv: Sequence[str] | None = None) -> None:
@@ -1246,7 +1248,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument(
         "--replay",
         type=Path,
-        help="check a recorded finding (`--json`) again, on its engines or those of --engine; "
+        help="check a recorded finding (`--json`), or a raise that `excused.json` keeps, again, on "
+        "its engines or those of --engine; "
         "1 if it reproduces",
     )
     parser.add_argument(
@@ -1263,6 +1266,8 @@ def main(argv: Sequence[str] | None = None) -> None:
         ]
         for f in again:
             print(f, end="\n\n")
+        for e in REPORT_ONLY:
+            print(f"{e['engine']} raises, excused since the report predicts it: {e['error']}\n")
         print("reproduces" if again else "does not reproduce")
         raise SystemExit(1 if again else 0)
     engines = tuple(args.engine or ENGINES)

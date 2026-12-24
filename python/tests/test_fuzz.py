@@ -404,7 +404,9 @@ def test_a_raise_the_data_or_the_report_does_not_explain_stays_a_finding():
         ("i = (- i)", 1, ["rows:spark"]),
     ],
 )
-def test_an_engines_own_raise_is_a_finding_where_verify_predicts_none(monkeypatch, where, i, found):
+def test_an_engines_own_raise_is_a_finding_where_verify_predicts_none(
+    monkeypatch, tmp_path, capsys, where, i, found
+):
     class SparkError(ArithmeticError):
         def getCondition(self) -> str:  # noqa: N802 - PySpark's name
             return condition
@@ -433,6 +435,12 @@ def test_an_engines_own_raise_is_a_finding_where_verify_predicts_none(monkeypatc
     for k in kept:  # with its data, so that it can run again
         query, data = fuzz.case_of(k)
         assert query == q and data["t"] == tables["t"] and data["u"] == tables["u"]
+        (tmp_path / "case.json").write_text(json.dumps(k))
+        with pytest.raises(SystemExit) as again:  # on Spark, the engine it was kept for
+            fuzz.main(["--replay", str(tmp_path / "case.json")])
+        assert again.value.code == 0
+        assert "spark raises, excused" in (said := capsys.readouterr().out)
+        assert "long overflow" in said
     # An error class that the table does not hold explains nothing.
     condition = "INTERNAL_ERROR"
     assert oracles() == ["rows:spark"]
