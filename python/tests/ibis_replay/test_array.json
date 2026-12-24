@@ -5,10 +5,10 @@
   "data": "https://github.com/ibis-project/testing-data/tree/b26bd40cf29004372319df620c4bbe41420bb6f8",
   "module": "test_array",
   "summary": {
-    "agree": 28,
+    "agree": 37,
     "disagree": 0,
-    "refused": 146,
-    "unproved": 7,
+    "refused": 135,
+    "unproved": 9,
     "skipped": 1
   },
   "results": {
@@ -86,44 +86,28 @@
       "outcome": "agree"
     },
     "test_array_concat[duckdb]": {
-      "outcome": "refused",
-      "construct": "ProducerUnsupported: ArrayConcat is not supported yet (see #60, ",
-      "issue": 60
+      "outcome": "agree"
     },
     "test_array_concat_scalar[duckdb-<lambda>0]": {
-      "outcome": "refused",
-      "construct": "ProducerUnsupported: ArrayConcat is not supported yet (see #60, ",
-      "issue": 60
+      "outcome": "agree"
     },
     "test_array_concat_scalar[duckdb-<lambda>1]": {
-      "outcome": "refused",
-      "construct": "ProducerUnsupported: ArrayConcat is not supported yet (see #60, ",
-      "issue": 60
+      "outcome": "agree"
     },
     "test_array_concat_some_empty[duckdb]": {
-      "outcome": "refused",
-      "construct": "ProducerUnsupported: ArrayConcat is not supported yet (see #60, ",
-      "issue": 60
+      "outcome": "agree"
     },
     "test_array_concat_variadic[duckdb]": {
-      "outcome": "refused",
-      "construct": "ProducerUnsupported: ArrayConcat is not supported yet (see #60, ",
-      "issue": 60
+      "outcome": "agree"
     },
     "test_array_concat_with_null[duckdb-left]": {
-      "outcome": "refused",
-      "construct": "ProducerUnsupported: ArrayConcat is not supported yet (see #60, ",
-      "issue": 60
+      "outcome": "agree"
     },
     "test_array_concat_with_null[duckdb-right]": {
-      "outcome": "refused",
-      "construct": "ProducerUnsupported: ArrayConcat is not supported yet (see #60, ",
-      "issue": 60
+      "outcome": "agree"
     },
     "test_array_concat_with_null_non_constant[duckdb]": {
-      "outcome": "refused",
-      "construct": "ProducerUnsupported: ArrayConcat is not supported yet (see #60, ",
-      "issue": 60
+      "outcome": "agree"
     },
     "test_array_contains[duckdb-x-1]": {
       "outcome": "refused",
@@ -315,19 +299,15 @@
       "issue": 60
     },
     "test_array_position[duckdb-none-empty]": {
-      "outcome": "refused",
-      "construct": "ProducerUnsupported: ArrayPosition is not supported yet (see #60, ",
-      "issue": 60
+      "outcome": "unproved",
+      "reason": "overflow: IF NOT(IS_NULL((a LIST_POSITION N))) THEN (a LIST_POSITION N) ELSE N - N"
     },
     "test_array_position[duckdb-some-empty]": {
-      "outcome": "refused",
-      "construct": "ProducerUnsupported: ArrayPosition is not supported yet (see #60, ",
-      "issue": 60
+      "outcome": "unproved",
+      "reason": "overflow: IF NOT(IS_NULL((a LIST_POSITION N))) THEN (a LIST_POSITION N) ELSE N - N"
     },
     "test_array_radd_concat[duckdb]": {
-      "outcome": "refused",
-      "construct": "ProducerUnsupported: ArrayConcat is not supported yet (see #60, ",
-      "issue": 60
+      "outcome": "agree"
     },
     "test_array_remove[duckdb-all-non-empty-arrays]": {
       "outcome": "refused",

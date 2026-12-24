@@ -5,9 +5,9 @@
   "data": "https://github.com/ibis-project/testing-data/tree/b26bd40cf29004372319df620c4bbe41420bb6f8",
   "module": "test_string",
   "summary": {
-    "agree": 65,
+    "agree": 66,
     "disagree": 0,
-    "refused": 14,
+    "refused": 13,
     "unproved": 18,
     "skipped": 30
   },
@@ -309,9 +309,7 @@
       "outcome": "agree"
     },
     "test_string[duckdb-split]": {
-      "outcome": "refused",
-      "construct": "ProducerUnsupported: StringSplit is not supported yet (see #60, ",
-      "issue": 60
+      "outcome": "agree"
     },
     "test_string[duckdb-startswith-simple]": {
       "outcome": "agree"

@@ -318,9 +318,9 @@ def _from_unix(x: Exprs, op: Any) -> Json:
 
 
 def _strftime(x: Exprs, op: Any) -> Json:
-    if not op.arg.dtype.is_timestamp():
+    if not (op.arg.dtype.is_timestamp() or op.arg.dtype.is_date()):
         raise ProducerUnsupported(
-            "strftime is only supported of timestamps", construct="function strftime"
+            "strftime is only supported of timestamps and dates", construct="function strftime"
         )
     if not isinstance(op.format_str, ops.Literal):
         raise ProducerUnsupported(
@@ -328,7 +328,9 @@ def _strftime(x: Exprs, op: Any) -> Json:
             CONSTANT_FIX,
             construct="function strftime",
         )
-    return call("strftime", [x(op.arg), literal(op.format_str.value, dt.string)])
+    # A date is its midnight, as in DuckDB.
+    arg = x(op.arg, dt.timestamp) if op.arg.dtype.is_date() else x(op.arg)
+    return call("strftime", [arg, literal(op.format_str.value, dt.string)])
 
 
 def _bucket(x: Exprs, op: Any) -> Json:
