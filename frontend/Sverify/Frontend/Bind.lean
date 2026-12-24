@@ -834,7 +834,6 @@ theorem mem_pullMeasures_of_stay {m : Measure} (h : ∀ b, m.readPulled b = m) :
     · simp [pullMeasures, h]
     · exact List.mem_cons_of_mem _ (mem_pullMeasures_of_stay h hm)
 
-omit [Boxes.Ambient] in
 /-- What a measure evaluates reads the columns the measure reads. -/
 theorem Measure.Evaluates.refsLt {m : Measure} {row : Row} {I : Impl} {e : Expr} {n : Nat}
     (h : m.Evaluates row I e) (hm : m.refsLt n) : e.refsLt n := by
@@ -1071,7 +1070,7 @@ theorem Rel.raises_pullArgs {p : Profile} {cat : Catalog} {n fuel : Nat} {r : Re
           rcases Measure.readPulled_field (m := m) (base := b) with hs | hcol
           · -- A measure that stays reads the columns it read.
             rw [hs] at he
-            exact ⟨e, .inr ⟨m, hm, (heval m hm e).mp he⟩, (happ e (Measure.Evaluates.refsLt he (hms m hm))).mp hr'⟩
+            exact ⟨e, .inr ⟨m, hm, (heval m hm e).mp he⟩, (happ e (he.refsLt (hms m hm))).mp hr'⟩
           · -- What a pulled measure evaluates is a column: it does not raise.
             have : ∃ j, e = .field j := by
               rcases he with h | ⟨rfl, _⟩
@@ -1099,7 +1098,7 @@ theorem Rel.raises_pullArgs {p : Profile} {cat : Catalog} {n fuel : Nat} {r : Re
             · have hstay : ∀ b, m.readPulled b = m := fun b => by
                 simp only [Measure.readPulled, hf, hmask, Bool.false_eq_true, ↓reduceIte]
               exact .inr ⟨e, .inr ⟨m, mem_pullMeasures_of_stay hstay hm, (heval m hm e).mpr he⟩,
-                (happ e (Measure.Evaluates.refsLt he (hms m hm))).mpr hr'⟩
+                (happ e (he.refsLt (hms m hm))).mpr hr'⟩
     constructor
     · rintro ((hr | ⟨row, hrow, h⟩) | ⟨_, ⟨row, hrow, rfl⟩, h⟩)
       · exact .inl hr
