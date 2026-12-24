@@ -440,8 +440,9 @@ theorem StdModel.TreeSum.fitSum (hg : M.Grid) (hn : M.Nearest) {B : ℝ} (hB : 0
 
 /-- Values that fit an integer type or a `DECIMAL(38, s)` are below `2¹²⁸`, far inside
 `TreeSum.fitSum`'s bound. -/
-theorem three_mul_two_pow_le : 3 * 2 ^ 64 * (2 : ℝ) ^ 128 ≤ maxFinite := by
-  unfold maxFinite; norm_num
+theorem three_mul_two_pow_le : 3 * 2 ^ 64 * (2 : ℝ) ^ 128 ≤ maxFinite :=
+  (show 3 * 2 ^ 64 * (2 : ℝ) ^ 128 ≤ 2 ^ 200 by norm_num).trans
+    ((pow_le_pow_right₀ (by norm_num : (1 : ℝ) ≤ 2) (by norm_num : 200 ≤ 1023)).trans fpFacts.max_ge)
 
 /-- **A mean of `n ≤ 2⁶⁴` doubles of magnitude at most `B` is at most `3 · B`**, up to half the
 least positive double: the rounded sum over the count as a double. The quotient is no multiple of
