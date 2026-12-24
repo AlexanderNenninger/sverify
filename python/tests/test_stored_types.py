@@ -227,3 +227,30 @@ def test_a_column_that_has_values_is_cast() -> None:
     wrong = pa.table({"y": pa.array([1], pa.int64())})
     with pytest.raises(pa.ArrowException):
         fitted(wrong, pa.schema([("d", pa.date32())]))
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize(
+    ("left", "right"),
+    [("float64", "boolean"), ("timestamp", "decimal(10, 2)"), ("boolean", "string")],
+)
+def test_a_pair_stored_without_its_types_resumes(
+    tmp_path: Path, engine: str, left: str, right: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """0.12.0 stored both as int64 on Polars, which Delta's merge doesn't
+    compare with these types (reviewer B)."""
+
+    @sv.transform()
+    def pair(t: Any) -> Any:
+        return t.select("a", p=ibis.null(left)).join(t.view().select("a", q=ibis.null(right)), "a")
+
+    job = Job(tmp_path, engine, pair)
+    with monkeypatch.context() as m:
+        m.setattr(IncrementalView, "_stated", lambda self, schema, asks: schema)
+        job.start().refresh(engine=engine)
+    first = types(job.out)
+    for more in (3, 4):  # each by a new process
+        job.add(more)
+        assert str(job.start().refresh(engine=engine).nodes[0].started).startswith("resumed")
+        assert types(job.out) == first
+    assert [r["a"] for r in rows(job.out)] == [1, 2, 3, 4]
