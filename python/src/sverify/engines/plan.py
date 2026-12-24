@@ -14,7 +14,7 @@ in a minor release (`docs/stability.md`).
 * `delta_plans` are the weighted delta plans the checker derives for
   incremental maintenance.
 
-For an engine's runtime (`sverify.engines.Runtime`), which gets a plan in
+For an engine's runner (`sverify.engines.Runner`), which gets a plan in
 this form:
 
 * `read_tables` names the tables a plan reads, and `rename_tables` renames

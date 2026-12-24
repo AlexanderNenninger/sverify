@@ -20,6 +20,7 @@ from sverify.ibis_substrait._base import (
     _common,
     _common_exact,
     _compared_as_decimals,
+    _compared_type,
     _unary,
     exact,
     register,
@@ -121,8 +122,8 @@ def _compare(name: str) -> Callable[[Exprs, Any], Json]:
     def rule(x: Exprs, op: Any) -> Json:
         if _compared_as_decimals(op.left, op.right):
             return call(name, [x.operand(op.left), x.operand(op.right)])
-        t = _common(exact(op.left), exact(op.right))
-        return call(name, [x(op.left, t), x(op.right, t)])
+        t = _compared_type(op.left, op.right)
+        return call(name, [x.compared(op.left, t), x.compared(op.right, t)])
 
     return rule
 
@@ -221,8 +222,10 @@ def _fits(bound: Any, t: Any) -> bool:
 
 def _nullif(x: Exprs, op: Any) -> Json:
     """DuckDB's `NULLIF(a, b)` is `CASE WHEN a = b THEN NULL ELSE a END`: it
-    compares at the common type and returns `a` itself (#4343)."""
-    if same_type(exact(op.arg), exact(op.null_if_expr)):
+    compares at the common type and returns `a` itself (#4343). A float32
+    constant with an exponent is a double there (#5483)."""
+    a, b = exact(op.arg), exact(op.null_if_expr)
+    if same_type(a, b) and same_type(a, _common_exact([op.arg, op.null_if_expr])):
         return call("nullif", [x(op.arg), x(op.null_if_expr)])
     same = x(ops.Equals(op.arg, op.null_if_expr))
     return if_then([(same, literal(None, exact(op)))], x(op.arg))
@@ -232,17 +235,17 @@ def _between(x: Exprs, op: Any) -> Json:
     if _compared_as_decimals(op.arg, op.lower_bound, op.upper_bound):
         a, lo, hi = x.operand(op.arg), x.operand(op.lower_bound), x.operand(op.upper_bound)
     else:
-        t = _common(exact(op.arg), exact(op.lower_bound), exact(op.upper_bound))
-        a, lo, hi = x(op.arg, t), x(op.lower_bound, t), x(op.upper_bound, t)
+        args = op.arg, op.lower_bound, op.upper_bound
+        t = _compared_type(*args)
+        a, lo, hi = (x.compared(e, t) for e in args)
     return between(a, lo, hi)
 
 
 def _in_values(x: Exprs, op: Any) -> Json:
-    args = [op.value, *op.options]
-    t = _common_exact(args, _common(*(exact(a) for a in args)), compared=True)
+    t = _common_exact([op.value, *op.options])
     lits = [o.value if isinstance(o, ops.Literal) else None for o in op.options]
     ints = lits if op.value.dtype.is_integer() else None
-    return in_values(x(op.value, t), [x(o, t) for o in op.options], ints)
+    return in_values(x.compared(op.value, t), [x.compared(o, t) for o in op.options], ints)
 
 
 def _if_else(x: Exprs, op: Any) -> Json:
@@ -256,14 +259,22 @@ def _searched_case(x: Exprs, op: Any) -> Json:
     return if_then(ifs, x(op.default, t))
 
 
+def _bucket(x: Exprs, op: Any) -> Json:
+    """`x.bucket(edges)` as the `CASE` Ibis's SQL compiler makes of it."""
+    # Internal to Ibis: a release that moves it breaks `bucket()` alone.
+    from ibis.backends.sql.rewrites import lower_bucket
+
+    return x(op.replace(lower_bucket), op.dtype)
+
+
 def _simple_case(x: Exprs, op: Any) -> Json:
     # DuckDB reads `CASE b WHEN c` as `b = c`, one comparison for each case:
     # an integer against `9007199254740992.0` compares exactly (M16).
     r_t = exact(op)
 
     def equal(c: Any) -> Json:
-        t = _common_exact([op.base, c], _common(exact(op.base), exact(c)), compared=True)
-        return call("equal", [x(op.base, t), x(c, t)])
+        t = _common_exact([op.base, c])
+        return call("equal", [x.compared(op.base, t), x.compared(c, t)])
 
     ifs = [(equal(c), x(r, r_t)) for c, r in zip(op.cases, op.results, strict=True)]
     return if_then(ifs, x(op.default, r_t))
@@ -386,6 +397,7 @@ register(
         ops.IfElse: _if_else,
         ops.SearchedCase: _searched_case,
         ops.SimpleCase: _simple_case,
+        ops.Bucket: _bucket,
         ops.Coalesce: _variadic("coalesce"),
         ops.Greatest: _variadic("greatest"),
         ops.Least: _variadic("least"),

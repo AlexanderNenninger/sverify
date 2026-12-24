@@ -56,7 +56,7 @@ from sverify._weighted import (
 )
 
 if TYPE_CHECKING:
-    from sverify._plugins import Runtime
+    from sverify._plugins import Store
 
 type Policy = Literal["error", "quarantine", "hold"]
 """What a refresh does with a batch that breaks a precondition: raise
@@ -237,7 +237,7 @@ def _with_weight(z: pa.Table, weight: Any) -> pa.Table:
     return z.set_column(z.num_columns - 1, WEIGHT, weight)
 
 
-def apply_keys(pool: pa.Table, keys: Sequence[Any], *, runtime: Runtime) -> _Split:
+def apply_keys(pool: pa.Table, keys: Sequence[Any], *, store: Store) -> _Split:
     """The rows of the consolidated weighted table `pool` whose key occurs
     on one distinct row, for each key in turn among the rows left; the
     others, with why. Identical rows count once: one copy of such a row is
@@ -249,10 +249,10 @@ def apply_keys(pool: pa.Table, keys: Sequence[Any], *, runtime: Runtime) -> _Spl
     ok = pool
     for k in keys:
         once = _with_weight(ok, pa.repeat(pa.scalar(1, pa.int64()), ok.num_rows))
-        distinct = runtime.key_counts(once, k.cols)
+        distinct = store.key_counts(once, k.cols)
         if not distinct:
             continue
-        copies = runtime.key_counts(ok, k.cols)
+        copies = store.key_counts(ok, k.cols)
         mask = pa.array([n > 1 for n in distinct])
         bad = ok.filter(mask)
         if bad.num_rows:
@@ -401,15 +401,15 @@ def split_snapshot(
     *,
     old: Quarantined | None = None,
     at: datetime | None = None,
-    runtime: Runtime,
+    store: Store,
     check: RowCheck | None = None,
 ) -> tuple[pa.Table, Quarantined]:
     """`kept(S)` of the plain table `rows`, and `Q(S)`; rows set aside
     before (`old`) keep when and at which version they were."""
     at = at or datetime.now(UTC)
-    pool = runtime.consolidated(weighted(rows, 1))
+    pool = store.consolidated(weighted(rows, 1))
     first = split_rows(con, pool, row_conds, check)
-    second = apply_keys(first.ok, keys, runtime=runtime)
+    second = apply_keys(first.ok, keys, store=store)
     q = Quarantined(rows.schema)
     for k, e in _entries(first, version, at, old) + _entries(second, version, at, old):
         q.entries[k] = e
@@ -426,7 +426,7 @@ def split_batch(
     version: int,
     *,
     at: datetime | None = None,
-    runtime: Runtime,
+    store: Store,
     check: RowCheck | None = None,
 ) -> Moves:
     """Split a source-level batch (`change`, a weighted table, relative to
@@ -434,7 +434,7 @@ def split_batch(
     aside, so that afterwards the base table is `kept(S')` and the rows set
     aside `Q(S')`."""
     at = at or datetime.now(UTC)
-    change = runtime.consolidated(change)
+    change = store.consolidated(change)
     q = quarantined.copy()
     deletes, inserts = negative(change), positive(change)
     all_deletes = rows_of(deletes)
@@ -443,7 +443,7 @@ def split_batch(
     retracted = 0
     removed: dict[str, int] = {}
     if deletes.num_rows and q.entries:
-        in_q = runtime.weights_in(q.weighted(), rows_of(deletes)).to_pylist()
+        in_q = store.weights_in(q.weighted(), rows_of(deletes)).to_pylist()
         rest = []
         for r, w, have in zip(
             rows_of(deletes).to_pylist(), deletes.column(WEIGHT).to_pylist(), in_q, strict=True
@@ -474,10 +474,10 @@ def split_batch(
             touched = concat([rows_of(first.ok), all_deletes]).select(cols)
             # Positions taken from `kept` itself: no kept row round-trips
             # through the engine's types.
-            old_kept = kept.take(runtime.key_indices(kept, cols, touched))
+            old_kept = kept.take(store.key_indices(kept, cols, touched))
             if key_only and touched.num_rows:
                 q_rows = q.weighted(key_only)
-                hits = runtime.key_indices(q_rows, cols, touched).to_pylist()
+                hits = store.key_indices(q_rows, cols, touched).to_pylist()
                 key_only = [key_only[i] for i in hits]
             else:
                 key_only = []
@@ -487,18 +487,18 @@ def split_batch(
         held = q.weighted(key_only) if key_only else old.slice(0, 0)
         for k in key_only:
             del q.entries[k]
-        pool = runtime.consolidated(
+        pool = store.consolidated(
             old, held.cast(old.schema), first.ok.cast(old.schema), deletes.cast(old.schema)
         )
         if has_negative(pool):
             raise ValueError("changes delete rows that are not in the table")
-        second = apply_keys(pool, keys, runtime=runtime)
-        delta = runtime.consolidated(second.ok, negated(old))
+        second = apply_keys(pool, keys, store=store)
+        delta = store.consolidated(second.ok, negated(old))
         # Copies that left the base table: held before, no longer kept (a
         # redelivered copy set aside beside the kept row took nothing out).
         bad_rows = rows_of(second.bad)
-        held_before = runtime.weights_in(old, bad_rows).to_pylist()
-        kept_now = runtime.weights_in(second.ok, bad_rows).to_pylist()
+        held_before = store.weights_in(old, bad_rows).to_pylist()
+        kept_now = store.weights_in(second.ok, bad_rows).to_pylist()
         retracted = sum(
             min(w, max(0, was - now))
             for w, was, now in zip(
@@ -508,7 +508,7 @@ def split_batch(
         for k, e in _entries(second, version, at, quarantined):
             q.entries[k] = e
     else:
-        delta = runtime.consolidated(first.ok, deletes)
+        delta = store.consolidated(first.ok, deletes)
     for k, e in _entries(first, version, at, quarantined):
         prev = q.entries.get(k)
         if prev is not None:

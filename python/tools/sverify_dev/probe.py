@@ -39,6 +39,7 @@ import duckdb
 import ibis
 
 from sverify import plan_json as pj
+from sverify._lean_tables import checker_engines
 from sverify.contracts import INF_MAG, NAN_MAG, NEG_ZERO
 from sverify.engine import run_checker
 from sverify_dev import slt
@@ -220,12 +221,11 @@ def lean_outcomes(
     p: Probe, rows: Sequence[Sequence[Any]], option: str | None, semantics: str = "portable"
 ) -> list[Outcome]:
     """Lean's outcome of `p` with `option` on each row under `semantics`
-    (`"portable"`, the reference profile, or DuckDB's), or a refusal for all. DuckDB's is
-    the checker's internal stopgap, until `semantics="duckdb"` runs
-    engine to engine (#1288)."""
-    if semantics not in ("portable", "duckdb"):
+    (`"portable"`, the reference profile, or an engine's name, its own profile), or a
+    refusal for all."""
+    if semantics != "portable" and semantics not in checker_engines():
         raise ValueError(f"no outcomes under {semantics!r}")
-    flag = "--outcomes" if semantics == "portable" else "--outcomes-duckdb-stopgap"
+    flag = "--outcomes" if semantics == "portable" else f"--outcomes-{semantics}"
     code, out, err = run_checker((flag,), _plan(p, rows, option))
     if code != 0:
         why = ((err or out).strip().splitlines() or ["?"])[-1]
@@ -340,6 +340,8 @@ _WIN = "(VALUES (1, 10), (2, 20), (2, 30), (3, 40), (NULL, 50), (NULL, 60)) t(i,
 #: for a guarded division, for the evaluation-order observations.
 _A = "CREATE TABLE a AS SELECT * FROM (VALUES (1, 0), (2, 5)) t(k, x)"
 _T05 = "CREATE TABLE t AS SELECT * FROM (VALUES (0), (5)) v(x)"
+#: The key 1 of `_A`, and one that overflows as `k + k` and as `(w + 1) + (w + 1)`.
+_HUGE = "CREATE TABLE c AS SELECT * FROM (VALUES (1, 2, 0), (2147483647, 2, 2147483646)) t(k, v, w)"
 
 #: Lists for UNNEST: a full one, an empty one, a NULL one, one of a NULL.
 _LISTS = "(VALUES (1, [1, 2]), (2, []), (3, NULL), (4, [NULL])) t(id, l)"
@@ -691,6 +693,33 @@ OBSERVATIONS: list[Observation] = [
        "SELECT * FROM a JOIN b ON a.k = b.k WHERE 10 // a.x > 1",
        _A,
        "CREATE TABLE b AS SELECT 2 k", "SET disabled_optimizers = 'join_filter_pushdown'"),
+    # A condition copied over a key's equality to the other input (DD-28, #5464), and the forms
+    # sverify writes, which must keep their row.
+    _o("exec-copied-over-key", "execution",
+       "SELECT a.k FROM a JOIN c ON a.k = c.k AND a.k + a.k = 2", _A, _HUGE),
+    _o("exec-copied-over-key-left", "execution",
+       "SELECT a.k FROM a LEFT JOIN c ON a.k = c.k AND a.k + a.k = 2", _A, _HUGE),
+    _o("exec-copied-over-key-exists", "execution",
+       "SELECT k FROM a WHERE EXISTS (SELECT 1 FROM c WHERE a.k = c.k AND a.k + a.k = 2)",
+       _A, _HUGE),
+    _o("exec-copied-over-key-is-true", "execution",
+       "SELECT a.k FROM a JOIN c ON a.k = c.k AND (a.k + a.k = 2) IS TRUE", _A, _HUGE),
+    _o("exec-copied-over-key-case", "execution",
+       "SELECT a.k FROM a JOIN c ON a.k = c.k AND CASE WHEN a.k + a.k = 2 THEN TRUE ELSE FALSE END",
+       _A, _HUGE),
+    _o("exec-copied-over-key-case-exists", "execution",
+       "SELECT k FROM a WHERE EXISTS (SELECT 1 FROM c WHERE a.k = c.k AND "
+       "CASE WHEN a.k + a.k = 2 THEN TRUE ELSE FALSE END)", _A, _HUGE),
+    _o("exec-copied-through-second-key", "execution",
+       "SELECT a.k FROM a JOIN c ON a.k = c.k AND c.v = a.k + a.k AND c.v = 2", _A, _HUGE),
+    _o("exec-copied-through-second-key-case", "execution",
+       "SELECT a.k FROM a JOIN c ON a.k = c.k AND "
+       "CASE WHEN c.v = a.k + a.k THEN TRUE ELSE FALSE END AND c.v = 2", _A, _HUGE),
+    _o("exec-copied-through-expression-keys", "execution",
+       "SELECT a.k FROM a JOIN c ON a.k = c.w + 1 AND c.v = a.k + a.k AND c.v = 2", _A, _HUGE),
+    _o("exec-copied-through-expression-keys-case", "execution",
+       "SELECT a.k FROM a JOIN c ON a.k = c.w + 1 AND "
+       "CASE WHEN c.v = a.k + a.k THEN TRUE ELSE FALSE END AND c.v = 2", _A, _HUGE),
     _o("exec-pushdown-intersect", "execution",
        "SELECT x FROM (SELECT 5 AS x INTERSECT SELECT x FROM t) q WHERE 10 // x > 1", _T05),
     _o("exec-pushdown-except", "execution",

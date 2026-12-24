@@ -76,20 +76,23 @@ elab "axioms_of% " thm:ident : term => do
   mkListLit (Lean.mkConst ``String)
     ((axs.toList.map (·.toString)).mergeSort.map mkStrLit)
 
-/-- The manifests of `builtinEntries`, printed by the build `b`. -/
+/-- What a manifest prints that a build reads off an engine's theorems: the axioms its soundness
+rests on, and how its SQL is read. By the engine's name. -/
+def builtinClaims : List (String × List String × Option Manifest.Lift) := [
+  ("duckdb", axioms_of% Engine.duckdb_sound, some (Lift.manifest ``liftReference_refines_duckdb)),
+  ("polars", axioms_of% Engine.polars_sound, none),
+  ("spark", axioms_of% Engine.spark_sound,
+    some (SparkLift.manifest ``liftSparkReference_refines_spark))]
+
+/-- The manifests of `builtinEntries`, printed by the build `b`: of each entry that holds a
+lowering and has its claims in `builtinClaims`. -/
 def builtinManifests (b : Manifest.Build) : List Manifest :=
   letI := Boxes.Ambient.none
-  let lowered (e : EngineEntry) (l : Manifest.LoweringTable) (axioms : List String)
-      (lift : Option Manifest.Lift) := Manifest.ofEntry b e l axioms lift
-  match builtinEntries with
-  | [duckdb, polars, spark] => [
-      lowered duckdb (.of Lowering.duckdb Lowering.duckdbFamilies Lowering.duckdbRenderings duckdbRows.missing)
-        (axioms_of% Engine.duckdb_sound) (Lift.manifest ``liftReference_refines_duckdb),
-      lowered polars (.of Lowering.polars Lowering.polarsFamilies Lowering.polarsRenderings polarsRows.missing)
-        (axioms_of% Engine.polars_sound) none,
-      lowered spark (.of Lowering.spark Lowering.sparkFamilies Lowering.sparkRenderings sparkRows.missing)
-        (axioms_of% Engine.spark_sound) (SparkLift.manifest ``liftSparkReference_refines_spark)]
-  | _ => []
+  builtinEntries.filterMap fun e => do
+    let l ← e.lowered
+    let (axioms, lift) ← builtinClaims.lookup e.name
+    return Manifest.ofEntry b e (.of l.lowering l.families l.renderings e.missing l.decision)
+      axioms lift
 
 /-- A build that knows nothing of itself. -/
 private def noBuild : Manifest.Build :=
@@ -120,9 +123,9 @@ private def withoutProofs (l : Manifest.Lift) : Manifest.Lift :=
     | .ok _ => !l.ownVerdict
     | .error e => l.ownVerdict && e.startsWith "lift.ownVerdict"
 
--- One manifest for each engine. `builtinManifests` gives the entries their lowerings and axioms by
--- position, so the names are written out: a registry in another order fails here.
-#guard (builtinManifests noBuild).map (·.header.engine) == ["duckdb", "polars", "spark"]
+-- One manifest for each engine, found by its name: an entry without a lowering or without claims in
+-- `builtinClaims` would have none.
+#guard (builtinManifests noBuild).map (·.header.engine) == builtinEntries.map (·.name)
 #guard builtinEntries.map (·.name) == ["duckdb", "polars", "spark"]
 
 -- Printed and read back, each is itself, and gives the rows the reports read.
@@ -148,6 +151,31 @@ private def withoutProofs (l : Manifest.Lift) : Manifest.Lift :=
     starts (why (j.setObjVal! "profile" (profile.setObjVal! "more" "x"))) "profile.more" &&
     starts (why (j.setObjVal! "more" "x")) "more" &&
     starts (why ({ m with rows := none }.print)) "rows: missing"
+
+-- Polars selects a kind of exactness decision. A manifest that does is refused where it is no
+-- engine's of the checker, where it selects two kinds or one unknown, and where its product is exact.
+#guard (builtinManifests noBuild).map (·.lowering.decisions) ==
+  [[], [⟨"decimal_avg_divided_first", "Lowering.polars_productWithin"⟩], []]
+#guard
+  let own := builtinManifests noBuild
+  let why (m : Manifest) (own : List Manifest) : String :=
+    match Manifest.read m.print.compress fun _ => own with | .ok _ => "" | .error e => e
+  let has (s part : String) : Bool := (s.splitOn part).length > 1
+  own.all fun m => match m.lowering.decisions with
+    | [d] =>
+      let asks (ds : List Manifest.Decision) : Manifest :=
+        { m with lowering := { m.lowering with decisions := ds } }
+      let exact : Manifest := { m with lowering := { m.lowering with
+        bin := m.lowering.bin.map fun (f, x) => (f, if f == .dmul then .native true false else x) } }
+      -- Another build's print of the same engine is read; another engine with its contents is not.
+      why m own == "" && has (why m []) "issues/5482" &&
+        why { m with header := { m.header with toolchain := some "x", generated_proofs := true } } own
+          == "" &&
+        has (why { m with header := { m.header with engine := "other" } } own) "issues/5482" &&
+        has (why { m with header := { m.header with versions := ["0"] } } own) "issues/5482" &&
+        has (why (asks [d, d]) own) "2 kinds" && has (why (asks [⟨"x", d.claim⟩]) own) "x: a kind" &&
+        has (why exact own) "not what the kind needs"
+    | _ => why m [] == ""
 
 -- An engine without a profile has a header and a lowering, and gives no rows.
 #guard (builtinManifests noBuild).all fun m =>

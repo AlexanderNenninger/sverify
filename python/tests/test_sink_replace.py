@@ -2,7 +2,7 @@
 
 The first write of a sink and every replace of its rows (contents another
 writer left, another plan's rows) commit Parquet files the engine writes
-(`Runtime.write_files`), on DuckDB, Polars and Spark: the state never comes
+(`Store.write_files`), on DuckDB, Polars and Spark: the state never comes
 back to the process as an Arrow table. These tests make the Arrow path fail,
 replace a table another writer created, and check what the replace leaves:
 the table's earlier files and log, no files of a write that was refused, and

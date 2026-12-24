@@ -148,11 +148,11 @@ def test_engines_without_a_hook_are_not_asked() -> None:
     unset = {
         e
         for e, p in plugins().items()
-        if p.runtime is None or p.runtime.refuse_declared_types is None
+        if p.runner is None or p.runner.refuse_declared_types is None
     }
     assert {"polars", "spark", "snowflake", "substrait"} <= unset
-    runtime = plugins()["duckdb"].runtime
-    assert runtime is not None and runtime.refuse_declared_types is not None
+    runner = plugins()["duckdb"].runner
+    assert runner is not None and runner.refuse_declared_types is not None
 
 
 def test_dictionary_encoded_arrow_is_text_not_enum() -> None:

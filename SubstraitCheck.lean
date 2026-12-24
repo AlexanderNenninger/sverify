@@ -181,9 +181,8 @@ def valueJson : Value → Lean.Json
 /-- `--outcomes`: a `Project` over a `VALUES`, each row's expressions
 evaluated under the profile `p` (`Expr.evalP`): the value, or the error it
 raises. One JSON list per row, for probing an engine's functions (#242).
-`--outcomes-duckdb-stopgap` evaluates under DuckDB's profile: an internal
-stopgap for one test, to be replaced by the `semantics="duckdb"`
-engine-to-engine path (#1288). No other engine gets one. -/
+`--outcomes-<engine>` evaluates under the engine's own profile, for each engine
+the checker is built with. -/
 def outcomes (p : Profile := Profile.reference) (plan : Plan) : IO UInt32 := do
   let rec body : Rel → Option (Relation × List Expr)
     | .emit r _ => body r
@@ -636,21 +635,14 @@ def lawBreakRow : BlackBox.Scalar where
   sample := .int 0
   eval _ := .null
 
-/-- Each engine's named exceptions (ruling 369, K1): the function's name and the facts behind the
-writer's translation of it. The report says a plan that calls one rests on it (K3). -/
-def exceptionsOf (engine : String) : List (String × List String) :=
-  let rs := match engine with
-    | "duckdb" => Lowering.duckdbRenderings
-    | "polars" => Lowering.polarsRenderings
-    | "spark" => Lowering.sparkRenderings
-    | _ => []
-  (rs.filter (·.exception)).map fun r => (r.construct, r.facts)
-
 /-- `--contract`: try to prove a contract request's postconditions from its
 preconditions (`SubstraitLean/ContractCheck.lean` has the input format) and
 print a JSON report; exit 4 when one is not proved. The request is parsed once,
 and every pass reads it parsed (`Epsilon.Parsed`, #2821). -/
-def contract (es : List EngineProfile) (input : String) : IO UInt32 := do
+def contract (entries : List EngineEntry) (input : String) : IO UInt32 := do
+  let es := entries.map (·.rows)
+  let loweredOf (engine : String) : Option LoweredEntry :=
+    (entries.find? (·.name == engine)).bind (·.lowered)
   match (do
       let j ← Lean.Json.parse input
       let R ← ContractCheck.parse j
@@ -660,7 +652,7 @@ def contract (es : List EngineProfile) (input : String) : IO UInt32 := do
       if let some T := R.transform then
         if !T.root.constsDblB then
           throw s!"internal error: a double constant that is not a double's code: {T.root.nonDblLit}"
-      return (j, R, ← R.check, ← R.runPlanJson (es.map (·.table))) : Except String _) with
+      return (j, R, ← R.check, ← R.runPlanJson entries) : Except String _) with
   | .error e => IO.eprintln s!"error: {e}"; return 1
   | .ok (j, R, report, runPlan, runRoot) =>
     let P := Epsilon.Parsed.of R
@@ -685,12 +677,12 @@ def contract (es : List EngineProfile) (input : String) : IO UInt32 := do
     -- Its as-of joins, for an engine's writer (#1447, #3824).
     let asofs := (Epsilon.asofChecksJson P).toOption.getD (Lean.Json.arr #[])
     -- Per engine, the plan's class, evidence and what refuses it (#1166).
-    let engines := (Realize.enginesJson es P rowsExact report robust eps exceptionsOf).toOption.getD []
+    let engines := (Realize.enginesJson es P rowsExact report robust eps loweredOf).toOption.getD []
     -- The plan an engine runs, or the gate that keeps the plan as
     -- written (#1787, `SubstraitLean/RunPlan.lean`).
     let runPlan := runPlan ++ [("assumed_check", R.assumedCheckJson K)]
     -- The marks of the two roots, as each engine that reads them keeps them (#5230).
-    let markEngines := (es.map (·.name)).filter fun n => (Realize.marksTheorems.lookup n).isSome
+    let markEngines := (es.map (·.name)).filter fun n => (loweredOf n).any (·.marks.isSome)
     let uncheckedOn := Lean.Json.mkObj [
       ("plan", match R.transform with
         | some p => if report.unchecked == Lean.Json.null then Lean.Json.null else
@@ -715,7 +707,7 @@ def contract (es : List EngineProfile) (input : String) : IO UInt32 := do
         |>.setObjVal! "asof_checks" asofs
         -- Whether each generated table lowers the plan exactly (ruling 282 Q2).
         |>.setObjVal! "exact_lowering"
-          ((R.transform.map fun T => T.root.exactLoweringJson R.cat K.cols K.facts
+          ((R.transform.map fun T => T.root.exactLoweringJson entries R.cat K.cols K.facts
             (K.windows R.cat)).getD Lean.Json.null)
         -- The black boxes the transformation calls, with their laws (#1484).
         |>.setObjVal! "black_boxes"
@@ -730,13 +722,13 @@ def contract (es : List EngineProfile) (input : String) : IO UInt32 := do
         (o.getObjValAs? Bool "robust").toOption.getD false)
     let base := if (j.getObjValAs? Bool "d77_branch").toOption.getD false then
         base.setObjVal! "d77_branch"
-          ((R.transform.map fun T => T.root.d77BranchJson R.cat K.cols K.facts
+          ((R.transform.map fun T => T.root.d77BranchJson entries R.cat K.cols K.facts
             (K.windows R.cat) K.keys R.tableKinds carried).getD Lean.Json.null)
       else base
     -- The decision `Request.exactRoute` per engine, with the columns the run carries, only
     -- where the request asks (`"exact_route": true`; ruling 478 amendment F, M5).
     let base := if (j.getObjValAs? Bool "exact_route").toOption.getD false then
-        base.setObjVal! "exact_route" (R.exactRouteJson carried)
+        base.setObjVal! "exact_route" (R.exactRouteJson entries carried)
       else base
     -- The precondition entries the plan to run reads, only where the request
     -- names the entries to try (`"rewrite_reads"`, `Report.to_sql`, #3603).
@@ -806,10 +798,22 @@ def planMode (flag : String) (group : Group) (help : String) (mode : Plan → IO
     Flag (String → IO UInt32) :=
   { flag, group, arg := "<plan.json>", help, run := onPlan mode }
 
+/-- What a checker's package knows for `--manifest`: the sources its claims were proved against
+(`modelAt`), and its engines' manifests as this build prints them. A package that adds an engine to
+`checkerMain` leaves it out until its own build prints one (#5017). -/
+structure ManifestSource where
+  model : Option Manifest.Model := none
+  manifests : Manifest.Build → List Manifest := fun _ => []
+
+/-- The manifests, as this build prints them. -/
+def ManifestSource.printed (src : ManifestSource) : List Manifest :=
+  src.manifests
+    { model := src.model, toolchain := some Lean.toolchain, generatedProofs := generatedChecked }
+
 /-- `--check-manifest`: read an engine's manifest (`Manifest.read`) and print its engine, schema
 and seal, or why it is refused. -/
-def checkManifest (text : String) : IO UInt32 := do
-  match Manifest.read text with
+def checkManifest (src : ManifestSource) (text : String) : IO UInt32 := do
+  match Manifest.read text fun _ => src.printed with
   | .ok m =>
     IO.println (Lean.Json.mkObj [("engine", Lean.toJson m.header.engine),
       ("schema", Lean.toJson m.header.schema), ("seal", Lean.toJson (Manifest.sealOf m.contents))]).compress
@@ -818,7 +822,10 @@ def checkManifest (text : String) : IO UInt32 := do
 
 /-- The modes that read an input: from the file named after the flag, or as a
 `--serve` request. The default check's flag is empty. -/
-def modes (es : List EngineProfile) : List (Flag (String → IO UInt32)) := [
+def modes (entries : List EngineEntry) (src : ManifestSource := {}) :
+    List (Flag (String → IO UInt32)) :=
+  let es := entries.map (·.rows)
+  [
   planMode "" .check "parse the plan, check it is well-formed, and evaluate it" (check · false),
   planMode "--eval-spec" .check "the same, evaluated with Rel.eval (the specification)"
     (check · true),
@@ -841,7 +848,7 @@ def modes (es : List EngineProfile) : List (Flag (String → IO UInt32)) := [
     asofSites,
   { flag := "--contract", group := .check, arg := "<contract.json>",
     help := "prove a contract's postconditions; a JSON report, exit 4 if one fails",
-    run := contract es },
+    run := contract entries },
   { flag := "--confirm", group := .check, arg := "<request.json>",
     help := "confirm a proposal for a contract request: a rewrite script, replayed (#2245)",
     run := confirm },
@@ -851,24 +858,25 @@ def modes (es : List EngineProfile) : List (Flag (String → IO UInt32)) := [
     fun plan => do IO.println (plan.root.dependenciesJson es).compress; return 0,
   planMode "--outcomes" .diagnostics "per VALUES row, the portable profile's value or error (#242)"
     (outcomes Profile.reference),
-  -- Internal stopgap; converges to `semantics="duckdb"` (#1288).
-  planMode "--outcomes-duckdb-stopgap" .diagnostics "--outcomes under DuckDB's profile (internal)"
-    (outcomes (Profile.duckdb {})),
   planMode "--raises" .diagnostics "the first error the portable semantics raises in the plan" raises,
   planMode "--assumed" .diagnostics "the first assumed issue the plan runs into (#2018)"
     (assumed false),
   planMode "--may-raise" .diagnostics
     "the first assumed issue an engine may raise on the plan's data (ruling 417); for sverify_dev's oracles only" (assumed true),
   { flag := "--check-manifest", group := .tables, arg := "<manifest.json>",
-    help := "whether an engine's manifest decodes and matches its seal (#5010)", run := checkManifest },
+    help := "whether an engine's manifest decodes and matches its seal (#5010)", run := checkManifest src },
   { flag := "--law-break-selftest", group := .diagnostics, arg := "<text>",
     help := "call a law-breaking black box, which must be refused (internal)",
-    run := fun input => do IO.println (repr (lawBreakRow.call [.str input])); return 0 }]
+    run := fun input => do IO.println (repr (lawBreakRow.call [.str input])); return 0 }] ++
+  -- The same under each engine's own profile, for probing its functions.
+  entries.map fun e => planMode s!"--outcomes-{e.name}" .diagnostics
+    s!"--outcomes under {e.name}'s own profile" (outcomes e.engine.profile)
 
 /-- One request of `--serve`: the mode flag (empty for the default check)
 and the input text. -/
-def runModes (es : List EngineProfile) (flag : String) (input : String) : IO UInt32 := do
-  match (modes es).find? (·.flag == flag) with
+def runModes (entries : List EngineEntry) (src : ManifestSource) (flag : String) (input : String) :
+    IO UInt32 := do
+  match (modes entries src).find? (·.flag == flag) with
   | some m => m.run input
   | none => IO.eprintln s!"unknown mode {flag}"; return 1
 
@@ -886,8 +894,9 @@ expressions Rust and RE2 read differently; the black boxes) prints `PANIC` to
 stderr and goes on with a placeholder, which would be printed as a result. The
 request is refused instead, in every mode (`--outcomes` included), with the
 panic's message (#70, R6). -/
-def runOn (es : List EngineProfile) (flag : String) (input : String) : IO UInt32 := do
-  let (code, out, err) ← capture (runModes es flag input)
+def runOn (entries : List EngineEntry) (src : ManifestSource) (flag : String) (input : String) :
+    IO UInt32 := do
+  let (code, out, err) ← capture (runModes entries src flag input)
   let some errText := String.fromUTF8? err
     | IO.eprintln "error: rows not evaluated: the checker's stderr is not UTF-8"
       return 1
@@ -909,7 +918,7 @@ A request is a line `<flag> <n>` (flag `-` for the default check) and then
 `n` bytes of input; the reply is a line `<exit code> <m> <k>` and then `m`
 bytes of stdout and `k` bytes of stderr. Saves a process start (most of it
 Lean's module initialization) per plan. -/
-partial def serve (es : List EngineProfile) : IO UInt32 := do
+partial def serve (entries : List EngineEntry) (src : ManifestSource) : IO UInt32 := do
   let stdin ← IO.getStdin
   let stdout ← IO.getStdout
   repeat
@@ -919,7 +928,7 @@ partial def serve (es : List EngineProfile) : IO UInt32 := do
     | [flag, n] =>
       let input ← readExactly stdin n.toNat!
       let flag := if flag == "-" then "" else flag
-      let run := try runOn es flag (String.fromUTF8! input) catch e => do
+      let run := try runOn entries src flag (String.fromUTF8! input) catch e => do
         IO.eprintln s!"error: {e}"; pure 1
       let (code, out, err) ← capture run
       stdout.putStr s!"{code} {out.size} {err.size}\n"
@@ -955,20 +964,26 @@ def prints (flag : String) (group : Group) (help : String) (out : Unit → Strin
     Flag (Unit → IO UInt32) :=
   { flag, group, help, run := fun _ => do IO.print (out ()); return 0 }
 
-/-- What a checker's package knows for `--manifest`: the sources its claims were proved against
-(`modelAt`), and its engines' manifests as this build prints them. A package that adds an engine to
-`checkerMain` leaves it out until its own build prints one (#5017). -/
-structure ManifestSource where
-  model : Option Manifest.Model := none
-  manifests : Manifest.Build → List Manifest := fun _ => []
+-- This repository's engines: their rows, and the theorems their entries name.
+#check_engine_profiles builtinEntries
+
+-- An entry's names must be theorems, and its decision's must state the claim of the kind.
+/-- error: polars: lowered.guardFree: Substrait.Profile.polars is no theorem -/
+#guard_msgs in
+#check_engine_profiles [{ (engine_entry% Engine.polars_sound).withRows polarsRows with
+  lowered := some { polarsLowered with guardFree := some ``Profile.polars } }]
+/-- error: polars: lowered.decision: Substrait.Rel.polars_sound_divided does not state its kind's claim -/
+#guard_msgs in
+#check_engine_profiles [{ (engine_entry% Engine.polars_sound).withRows polarsRows with
+  lowered := some { polarsLowered with
+    decision := some { Lowering.polarsChoice with claimName := ``Rel.polars_sound_divided } } }]
 
 -- `ContractCheck.liftedSemantics`, which `Request.underReference` reads, is what the engines state.
 #guard (builtinEntries.filter (·.ownVerdict)).map (·.name) == ContractCheck.liftedSemantics
 
 /-- `--manifest ENGINE`: the engine's manifest on one line. -/
 def printManifest (src : ManifestSource) (engine : String) : IO UInt32 := do
-  let ms := src.manifests
-    { model := src.model, toolchain := some Lean.toolchain, generatedProofs := generatedChecked }
+  let ms := src.printed
   match ms.find? (·.header.engine == engine) with
   | some m => IO.println m.print.compress; return 0
   | none =>
@@ -987,7 +1002,7 @@ def commands (entries : List EngineEntry) (src : ManifestSource := {}) : List (F
   let es := entries.map (·.rows)
   [{ flag := "--serve", group := .serve,
      help := "answer requests for the modes above on stdin, one process for many plans",
-     run := fun _ => serve es },
+     run := fun _ => serve entries src },
    { flag := "--transfer", group := .serve, arg := "< report.json",
      help := "the option-wise transfer check on a dependency report (#444)",
      run := fun _ => do
@@ -1038,9 +1053,8 @@ def commands (entries : List EngineEntry) (src : ManifestSource := {}) : List (F
        |>.setObjVal! "spark_renderings" (Rendering.json Lowering.sparkRenderings)).compress ++ "\n",
    prints "--family-samples" .diagnostics
      "the lowerings' own entries at samples of a parameter; for sverify's tests only (#5013)" fun _ =>
-     (Lean.Json.mkObj [("duckdb", Family.samplesJson Lowering.duckdbFamilies Lowering.duckdb),
-       ("polars", Family.samplesJson Lowering.polarsFamilies Lowering.polars),
-       ("spark", Family.samplesJson Lowering.sparkFamilies Lowering.spark)]).compress ++ "\n",
+     (Lean.Json.mkObj (entries.filterMap fun e => e.lowered.map fun l =>
+       (e.name, Family.samplesJson l.families l.lowering))).compress ++ "\n",
    prints "--lowering-cache" .tables "a new LoweringCache.lean from this build's coverage (#242)"
      fun _ => loweringCacheSource,
    prints "--lift-table" .tables "what each DuckDB and Spark SQL function lifts to, as JSON (#268, #866)"
@@ -1091,13 +1105,12 @@ def usageError (msg : String) : IO UInt32 := do
 `builtinEntries`, or a package's own checker with its engine added. -/
 def checkerMain (entries : List EngineEntry) (args : List String) (src : ManifestSource := {}) :
     IO UInt32 := do
-  let es := entries.map (·.rows)
-  let ms := modes es
+  let ms := modes entries src
   let cs := commands entries src
   -- A mode on the file `path`, or one line naming it when it can't be read.
   let onFile := fun (flag path : String) => do
     match ← (IO.FS.readFile path).toBaseIO with
-    | .ok input => runOn es flag input
+    | .ok input => runOn entries src flag input
     | .error e =>
       IO.eprintln s!"substrait-check: cannot read {path}: {(toString e).splitOn "\n" |>.headD ""}"
       return 2

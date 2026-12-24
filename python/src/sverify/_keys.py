@@ -11,6 +11,7 @@ stored values stay raw: only the copy a key is matched on changes.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 
 import pyarrow as pa
@@ -34,3 +35,20 @@ def canonical_keys(table: pa.Table, names: Sequence[str]) -> pa.Table:
         if pa.types.is_floating(table.schema.field(i).type):
             table = table.set_column(i, table.schema.field(i), canonical_key(table.column(i)))
     return table
+
+
+def value_key(v: object, *, approx: bool = False) -> object:
+    """A value compared as a bag element or key: one zero and one NaN, and
+    doubles exactly, or to 12 significant digits when `approx` (output rows,
+    whose last digits engines may rightly differ in)."""
+    if isinstance(v, bool):
+        return ("bool", v)
+    if isinstance(v, float):
+        if math.isnan(v):
+            return "NaN"
+        return float(f"{v + 0.0:.12g}") if approx else v + 0.0
+    if isinstance(v, list | tuple):
+        return tuple(value_key(x, approx=approx) for x in v)
+    if isinstance(v, dict):
+        return tuple((k, value_key(x, approx=approx)) for k, x in v.items())
+    return v

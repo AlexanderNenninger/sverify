@@ -33,6 +33,7 @@ from sverify.plan_json import (
     distinct_rel,
     emit_rel,
     field_ref,
+    float_common,
     if_then,
     literal,
     numbered_rel,
@@ -1895,12 +1896,8 @@ class _Lift:
         if not ts:
             return dt.null
         if all(_numeric(t) or t.is_float32() for t in ts):
-            if any(t.is_float64() for t in ts):
-                return dt.float64
-            # DuckDB brings a REAL and an integer or a decimal to a REAL
-            # (`0.3::REAL = 0.3` is true), and a REAL and a DOUBLE to a DOUBLE.
-            if any(t.is_float32() for t in ts):
-                return dt.float32
+            if (floating := float_common(ts)) is not None:
+                return floating
             if any(t.is_decimal() for t in ts):
                 p, s = _decimals.common(_digits(t) for t in ts)
                 return _decimal(p + int(sum_digits), s)

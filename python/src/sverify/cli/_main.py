@@ -713,15 +713,15 @@ def _outcome_code(outcome: str) -> int:
 
 
 def _memory_note(engine: str | None) -> str | None:
-    """The note of `engine`'s runtime on the memory limit (`Runtime.limits`),
+    """The note of `engine`'s store on the memory limit (`Store.limits`),
     where one is set and the engine does not apply it."""
     from sverify import _plugins
 
     limit = os.environ.get("SVERIFY_MEMORY_LIMIT", "").strip()
     plugin = _plugins.find(engine) if limit and engine is not None else None
-    if plugin is None or plugin.runtime is None:
+    if plugin is None or plugin.store is None:
         return None
-    return plugin.runtime.limits(limit)
+    return plugin.store.limits(limit)
 
 
 def cmd_refresh(args: argparse.Namespace) -> int:

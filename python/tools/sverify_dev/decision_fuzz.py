@@ -36,7 +36,7 @@ from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from fractions import Fraction
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import deltalake
 import duckdb
@@ -48,6 +48,9 @@ from ibis import _
 import sverify as sv
 from sverify import io
 from sverify.engine import ENGINES
+
+if TYPE_CHECKING:
+    from sverify_dev.fuzz import Counts
 
 SOURCE = {"id": "!int64", "x": "!float64"}
 ROWS = pa.schema([pa.field("id", pa.int64(), False), pa.field("x", pa.float64(), False)])
@@ -102,7 +105,7 @@ def table(groups: Groups, order: int) -> pa.Table:
 
 
 def rows_of(report: sv.Report, tab: pa.Table, engine: str) -> list[dict[str, Any]]:
-    con = sv.connect()
+    con = sv.connect(engine)
     con.put("t", tab)
     return report.run(con, engine).to_pylist()
 
@@ -554,11 +557,25 @@ def search(
     return list(found.values()), counts
 
 
+def summed(counts: Mapping[str, Counter[str]]) -> Counts:
+    """The classes' outcomes together, and the classes that gave no rows: each tests
+    something else, so one doesn't stand for another."""
+    total: Counter[str] = sum(counts.values(), Counter())
+    skipped = total["unproved"] + total["refused"] + total["error"]
+    return {
+        "cases": total.total(),
+        "compared": total.total() - skipped,
+        "broken": total["error"],
+        "without_rows": [name for name, c in counts.items() if not c["right"]],
+    }
+
+
 def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--budget", type=float, default=60.0, help="seconds (default 60)")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--json", type=Path, help="also write the findings, with their cases, here")
+    parser.add_argument("--counts", type=Path, help="also write the outcomes' counts here")
     parser.add_argument("--replay", type=Path, help="run a recorded finding again; 1 if it recurs")
     args = parser.parse_args(argv)
     warnings.simplefilter("ignore")
@@ -572,6 +589,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     found, counts = search(args.budget, args.seed)
     if args.json:
         args.json.write_text(json.dumps(found, indent=1))
+    if args.counts:
+        args.counts.write_text(json.dumps(summed(counts)))
     for name, c in counts.items():
         print(f"{name}: {dict(c.most_common())}")
     print(f"{len(found)} distinct finding(s)")

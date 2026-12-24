@@ -323,3 +323,24 @@ b0d0b1db5: `EngineProfile`, `EngineEntry`, `Digest.sha256`. Nothing run.
   its lowering uses (`Lowering.polars_families`).
 - A function in `profile.missing` is refused in the lowering, with a reason
   that names its facts, and the reader refuses a file that says otherwise.
+
+## Amendment, 2026-12-24: what a file sealed by hand can't state (#3574, #5014)
+
+- `profile.exactRuns` holds the name of the theorem that covers the engine's exact
+  run, or null, in place of a bare true. The build checks the name for the entries it
+  prints.
+- A manifest sealed by hand can state neither `exactRuns` nor `lift.ownVerdict`: each
+  rests on a theorem, and only a build can check one.
+
+## Amendment, 2026-12-24: `lowering.decisions` (#5015)
+
+- `lowering.decisions` lists the exactness kinds the engine selects, each with its name
+  (`kind`) and the theorem that the engine meets the kind's claim (`claim`). At most one,
+  until a theorem composes two.
+- The claim is what the entries' `exact` flags can't show. For `decimal_avg_divided_first`
+  it is that the decimal product is the reference's within 2¹²⁶ - 1 and at `NULL`. A build
+  checks that the named theorem states it.
+- The reader refuses a kind it does not know, a kind whose needs the lowering's own
+  entries don't meet, and any decision in a manifest the checker doesn't print itself.
+  Nobody would apply the kind's rewrite to the plan such an engine runs
+  ([#5482](https://github.com/AlexanderNenninger/sverify/issues/5482)).

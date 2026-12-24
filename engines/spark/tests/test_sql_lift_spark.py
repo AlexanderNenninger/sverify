@@ -1968,6 +1968,7 @@ def test_a_join_key_the_sides_spell_differently_is_refused(join) -> None:
         ("SELECT a FROM t WHERE a IN (1, 2,)", "a comma with nothing after it"),
         ("SELECT a FROM t GROUP BY a,", "a comma with nothing after it"),
         ("SELECT a BETWEEN ASYMMETRIC 1 AND 3 AS r FROM t", "BETWEEN ASYMMETRIC"),
+        ("WITH q(a) USING KEY (a) AS (SELECT a FROM t) SELECT a FROM q", "USING KEY on the CTE q"),
         ("SELECT a BETWEEN 1 AND 2 IS NULL AS r FROM t", "a predicate on another"),
         ("SELECT a IS NULL IN (true) AS r FROM t", "a predicate on another"),
         ("WITH r1 AS (SELECT * FROM r2), r2 AS (SELECT 1 AS x) SELECT 2 AS y", "defines after it"),
@@ -2173,3 +2174,23 @@ def test_other_uses_of_an_untyped_null_column_are_sparks(spark, query: str) -> N
     assert sorted(_lean_rows(query, TABLES), key=str) == sorted(
         _spark_rows(spark, query, TABLES), key=str
     )
+
+
+@pytest.mark.parametrize("function", ["rank", "dense_rank", "percent_rank"])
+def test_a_ranks_arguments_say_nothing(spark, function: str) -> None:
+    """Spark takes them and ranks by the window's ORDER BY; 0.12.0 read them so."""
+    for query in (
+        f"SELECT a, {function}(c) OVER (ORDER BY a, b, c) AS r FROM t",
+        # The aggregate groups the query: one row.
+        f"SELECT {function}(count(*)) OVER (ORDER BY 1) AS r FROM t",
+        f"SELECT a, {function}(max(c)) OVER (ORDER BY a) AS r FROM t GROUP BY a",
+    ):
+        assert sorted(_lean_rows(query, TABLES), key=str) == sorted(
+            _spark_rows(spark, query, TABLES), key=str
+        )
+    with pytest.raises(Unsupported, match="zz"):
+        lift_spark(f"SELECT {function}(zz) OVER (ORDER BY a) AS r FROM t", SCHEMAS)
+    # Spark evaluates the argument, so a division in it can raise.
+    for argument in ("ORDER BY c", "a / 0", "DISTINCT a"):
+        with pytest.raises(Unsupported, match="its own ORDER BY"):
+            lift_spark(f"SELECT {function}({argument}) OVER (ORDER BY a) AS r FROM t", SCHEMAS)

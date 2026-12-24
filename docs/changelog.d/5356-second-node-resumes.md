@@ -7,8 +7,8 @@ stored rows that the source had forgotten. In 0.12.0, a second node with final t
 stopped at each start. Each node now resumes from its own sink if the job refreshes its nodes
 together, and then needs no source object of its own any more
 ([#5356](https://github.com/AlexanderNenninger/sverify/issues/5356)). Nodes that are refreshed
-separately still do: one can stop after a restart, or be computed again
-([#5384](https://github.com/AlexanderNenninger/sverify/issues/5384)).
+separately still do: after a restart, one whose record is of another read is computed again, or
+stops.
 
 If the nodes were refreshed separately, two sinks could record one version number for different
 reads. After a restart, a node could then resume from the other's read, and its sink lacked rows

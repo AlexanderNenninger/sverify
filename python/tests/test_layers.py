@@ -88,6 +88,7 @@ LAYERS: list[tuple[str, list[str]]] = [
             "_touched",
             "_joins",
             "incremental",
+            "_store_checks",
         ],
     ),
     ("io", ["io"]),

@@ -36,7 +36,7 @@ from sverify import (
     black_box,
 )
 from sverify._scan import Resident  # slice 5 moves it here (ruling 403, H-D)
-from sverify.engines import EnginePlugin, Finite, Profile, Runtime, Scan, Setting, SQLFrontEnd
+from sverify.engines import EnginePlugin, Finite, Profile, Runner, Scan, Setting, SQLFrontEnd, Store
 from sverify.engines import UnsupportedError as Unsupported
 from sverify.engines.parts import WEIGHT, probed_footer_type
 from sverify.engines.plan import MIN_MOD_GUARD, RANGE_GUARD
@@ -164,7 +164,7 @@ _GIVEN_AS_ARROW = "an Arrow table, given as one or read by sverify's reader"
 
 
 def _read_route(con: Any, name: str, session: Any = None) -> tuple[str, str]:
-    """How DuckDB reads table `name` of the connection (`Runtime.read_route`):
+    """How DuckDB reads table `name` of the connection (`Runner.read_route`):
     a `Scan`'s files and a table it holds where they are, an Arrow table as
     a view of it."""
     from sverify.engines import Native, Scan
@@ -254,7 +254,7 @@ type State = Any
 table where a merge was refused."""
 
 
-class DuckDBStore(WeightedSQL, Runtime[Any]):
+class DuckDBStore(WeightedSQL, Store[Any]):
     # Its handle: a table DuckDB holds (`Resident`), or an Arrow batch read in.
     """The state as a table DuckDB holds (`Resident`): merges leave their
     result in DuckDB, and the view's rows are a DuckDB view of it.
@@ -419,7 +419,7 @@ class DuckDBStore(WeightedSQL, Runtime[Any]):
                 raise
 
     def retire(self, view, column: str, cutoff: object) -> int:
-        """`Runtime.retire` in place: one DELETE in DuckDB."""
+        """`Store.retire` in place: one DELETE in DuckDB."""
         z = view.state
         if not isinstance(z, Resident):
             return super().retire(view, column, cutoff)
@@ -433,14 +433,14 @@ class DuckDBStore(WeightedSQL, Runtime[Any]):
         return int(gone)
 
     def with_keys(self, z: State, columns: Sequence[str], keys: pa.Table) -> State:
-        """`Runtime.with_keys` in DuckDB: a semi-join with NULLs equal."""
+        """`Store.with_keys` in DuckDB: a semi-join with NULLs equal."""
         if not isinstance(z, Resident):
             return super().with_keys(z, columns, keys)
         with _duckdb.shared_cursor("sverify_duckdb.store") as db, _keys(db, keys):
             return db.sql(_keyed(z, columns, keys, "EXISTS")).to_arrow_table()
 
     def without_keys(self, z: State, columns: Sequence[str], keys: pa.Table) -> State:
-        """`Runtime.without_keys` in DuckDB: an anti-join with NULLs equal,
+        """`Store.without_keys` in DuckDB: an anti-join with NULLs equal,
         held by DuckDB. The rest of a sealed input stays there, where the
         default reads the whole input into Arrow (#4321)."""
         if not isinstance(z, Resident):
@@ -469,20 +469,19 @@ def _lift(query: str, schemas: Any, semantics: str) -> Any:
     return lift_duckdb(query, schemas, semantics)
 
 
-class DuckDBRuntime(DuckDBStore):
-    """DuckDB's runtime: its store and its runs (`sverify.engines.Runtime`)."""
-
-    refuse_declared_types = staticmethod(refuse_base_table)
-    version = staticmethod(_version)
-    restore = staticmethod(_restore)
-    run = staticmethod(_run)
-    read_route = staticmethod(_read_route)
-    # The package writes DuckDB SQL without DuckDB; running plans needs it
-    # (`pip install sverify[duckdb]`).
-    local = find_spec("duckdb") is not None
-    read_settings = staticmethod(_read_settings)
-    run_tables = staticmethod(_run_tables)
-
+#: DuckDB's runs. The package writes DuckDB SQL without DuckDB; running plans
+#: needs it (`pip install sverify[duckdb]`).
+RUNNER = Runner(
+    run=_run,
+    local=find_spec("duckdb") is not None,
+    run_tables=_run_tables,
+    read_route=_read_route,
+    version=_version,
+    read_settings=_read_settings,
+    restore=_restore,
+    refuse_declared_types=refuse_base_table,
+    fired_check=_fired_check,
+)
 
 #: DuckDB's plugin, registered under the entry-point group `sverify.engines`.
 PLUGIN = EnginePlugin(
@@ -496,7 +495,8 @@ PLUGIN = EnginePlugin(
     ),
     dialect=_dialect,
     sql=SQLFrontEnd("duckdb", _lift, types=DuckDBType),
-    runtime=DuckDBRuntime,
+    runner=RUNNER,
+    store=DuckDBStore,
     # The functions only some engines run (#50, #53-#55, #94, #810, #812,
     # #325's black boxes), and the lift's guards (`sverify_raise`: a date of
     # columns outside the calendar, #809).
@@ -532,11 +532,10 @@ PLUGIN = EnginePlugin(
     # The variance, `first`, `last` and `string_agg` over a frame.
     window_functions=frozenset({"variance", "std_dev", "first", "last", "string_agg"}),
     guards=(RANGE_GUARD, MIN_MOD_GUARD),
-    fired_check=_fired_check,
     built_for=20,
 )
 
-__all__ = ["PLUGIN", "SETTINGS"]
+__all__ = ["PLUGIN", "SETTINGS", "WeightedSQL"]
 
 
 @contextlib.contextmanager

@@ -15,7 +15,7 @@ Running plans:
   (`ENGINES`), or on Spark (`"spark"`, or a Spark session configured with
   `sverify_spark.dialect.SPARK_CONF`; `pip install 'sverify[spark]'`), or on
   any engine an installed package registers (`sverify.engines`, by its name,
-  through the package's `Runtime.run`; its secrets come through
+  through the package's `Runner.run`; its secrets come through
   `sverify.io.Secret`, never as values), over a `Connection`'s tables
   (`sv.connect()` makes one; `con.create`, `con.put` and `con.rows` put
   rows in and read them back). `run_sharded` runs a plan
@@ -42,9 +42,9 @@ SQL:
 An engine from outside sverify is an `EnginePlugin`, which its package registers
 under the entry-point group `sverify.engines`:
 
-* `Profile`, `SQLFrontEnd` and `Runtime` are its parts, `Setting` a setting a
+* `Profile`, `SQLFrontEnd`, `Runner` and `Store` are its parts, `Setting` a setting a
   profile assumes, and `Lifted` what a front-end's lift returns. `Finite` says
-  which overflows to ±∞ a run checks (`Runtime.run`).
+  which overflows to ±∞ a run checks (`Runner.run`).
 * `PLUGIN_API` is the revision of this interface, and `PLUGIN_API_OLDEST` the
   oldest a plugin may be built for (`EnginePlugin.built_for`).
 * `plugins` returns the installed engines by name, `installed` registers a
@@ -54,8 +54,8 @@ A minor release may change the plugin interface after one minor release of
 notice (`docs/stability.md`).
 
 The plan layer (`to_sql` of any plan, `substrait_json`, `written_plan`,
-`delta_plans`, and the helpers an engine's runtime takes a plan with) is
-`sverify.engines.plan`, and the parts store an engine's runtime builds on
+`delta_plans`, and the helpers an engine's runner takes a plan with) is
+`sverify.engines.plan`, and the parts store an engine's own store builds on
 is `sverify.engines.parts`; both are outside the 1.x promise.
 """
 
@@ -72,9 +72,10 @@ from sverify._plugins import (
     Finite,
     Lifted,
     Profile,
-    Runtime,
+    Runner,
     Setting,
     SQLFrontEnd,
+    Store,
     dialect_tables,
     installed,
     plugins,
@@ -123,11 +124,12 @@ __all__ = [
     "Lifted",
     "Native",
     "Profile",
-    "Runtime",
+    "Runner",
     "SQLFrontEnd",
     "Scan",
     "Setting",
     "Sharded",
+    "Store",
     "UnsupportedError",
     "dialect_tables",
     "installed",
