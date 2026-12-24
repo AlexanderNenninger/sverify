@@ -41,6 +41,9 @@ class Answer(NamedTuple):
 
     seal: str | None = None
     refused: str | None = None
+    preview: str | None = None
+    """`"schema 0"` while the format isn't complete: the checker counts the
+    manifest's proofs as tests. None for a manifest of a complete format."""
 
 
 @functools.cache
@@ -117,5 +120,5 @@ def answers(
         if engine is not None and engine != m.engine:
             misnamed[m.engine] = Answer(refused=f"the file is the engine {engine!r}'s: {m.path}")
         else:
-            found[m.engine] = Answer(seal, refused)
+            found[m.engine] = Answer(seal, refused, e.get("preview"))
     return found, misnamed

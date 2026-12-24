@@ -49,7 +49,8 @@ def load(texts):
             continue
         if m.get("dies"):
             os._exit(3)
-        out.append({{k: m[k] for k in ("engine", "refused" if "refused" in m else "seal")}})
+        what = ("refused",) if "refused" in m else ("seal", "preview")
+        out.append({{k: m[k] for k in ("engine", *what) if k in m}})
     names = [e["engine"] for e in out]
     for e in out:
         if "seal" in e and names.count(e["engine"]) > 1:
@@ -285,6 +286,16 @@ def test_the_tables_with_rows_by_engine_come_from_the_process(log: Path, engines
         "lowering-table",
         "lift-table",
     }
+
+
+def test_a_preview_warns_at_the_engines_first_use(log: Path, engines) -> None:
+    _checker._warn_preview.cache_clear()
+    engines(mydb=_named("mydb", preview="schema 0"), other=_named("other"))
+    with pytest.warns(_plugins.EnginePluginWarning, match=r"'mydb' is a preview \(schema 0\)") as w:
+        for _ in range(2):
+            _plugins.plugins()["mydb"]
+            _plugins.plugins()["other"]
+    assert len(w) == 1
 
 
 def test_a_transfer_is_asked_of_the_process(log: Path, engines) -> None:

@@ -57,7 +57,7 @@ derived view `--options` prints.
 | `model` | the sverify model the claims were produced against (below) | a `proved` row under another model is refused, naming both |
 | `toolchain` | the Lean toolchain of the build that printed it, or null | recorded |
 | `generated_proofs` | whether that build checked the generated entries (`--build`) | false caps evidence at `tested` |
-| `axioms` | the axioms the listed theorems rest on | anything beyond the three standard ones caps evidence at `tested` |
+| `axioms` | the axioms the listed theorems rest on | anything outside `trustedAxioms`, the three standard ones and `FloatCode.exp_fin`, caps evidence at `tested` |
 | `source` | the plugin's source commit the build ran on, and whether its tree was clean; null for a manifest written by hand | recorded; part of the seal |
 | `seal` | the seal (below) | recomputed at load; a report cites it |
 
@@ -333,24 +333,19 @@ b0d0b1db5: `EngineProfile`, `EngineEntry`, `Digest.sha256`. Nothing run.
 - A manifest sealed by hand can state neither `exactRuns` nor `lift.ownVerdict`: each
   rests on a theorem, and only a build can check one.
 
-## Amendment, 2026-12-24: how the manifests reach the checker (#5012)
+## Amendment, 2026-12-24: Python's side of the load (#5012)
 
-- The checker alone checks `schema`, `model` and the seal, in the load, and its
-  refusal names both sides. An engine from outside is usable in a Python process
-  once the load's answer holds its seal. No cached answer stands in for the load,
-  and a report prints that seal, never the one the file states.
-- `--serve` takes `--load-manifests` once, before any other request: a JSON list of
-  the files' texts, unparsed. Its answer is `{"manifests": [...]}` with an entry
-  for each text in order, `{"engine", "seal"}` or `{"engine", "refused"}`. Python
-  starts a new process when the installed files change.
+- An engine from outside is usable in a Python process once the load's answer holds
+  its seal. No cached answer stands in for the load, and a report prints that seal,
+  never the one the file states.
+- Python starts a new process when the installed files change, so the checker takes
+  no manifest back.
 - An answer of the checker depends on the manifests it loaded, so Python's memos and
   its cache on disk are keyed on the files' contents too. The stated seal is no key:
   a hand edit leaves it as it was.
-- A file that ends the process is refused: Python tries each alone, once.
-- `model` binds only a manifest that cites a theorem: a `proved` row, `exactRuns`,
-  `guardFree`, `marks`, a decision's claim or the `theorems` section. Such a one must
-  state the checker's own model. A manifest that cites none loads whatever its model
-  says, with evidence at most `tested`.
-- A text that names an engine the checker is built with is refused, and the built-in
-  entry stays. That doesn't lift the registry's rule: two records of one engine
-  block its name (`PluginConflictError`), also where one is sverify's own.
+- A file that ends the process is refused: Python tries each alone, once. A file that
+  is another engine's than its record says is refused and not left loaded.
+- That the checker keeps its own entry where a file names a built-in engine doesn't
+  lift the registry's rule: two records of one engine block its name
+  (`PluginConflictError`), also where one is sverify's own.
+- Python warns at the first use of an engine whose answer has `"preview"`.

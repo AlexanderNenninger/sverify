@@ -220,7 +220,10 @@ class Profile:
     command seals (`docs/design/4928-manifest-schema.md`): sverify's own checker
     loads it at the engine's first use, so the package needs no checker of its
     own. A manifest the checker refuses raises `PluginConflictError` wherever
-    the engine is used. A profile names a `manifest` or a `checker`, not both."""
+    the engine is used. A profile names a `manifest` or a `checker`, not both.
+    The format is a preview: a manifest's proofs count as tests, sverify warns
+    at its first use, and the release that completes the format refuses it. A
+    published package names a `checker`."""
     versions: tuple[str, ...] = ()
     """The engine versions its facts were probed at. Empty for a profile the
     checker carries the versions of (sverify's own)."""
@@ -707,7 +710,8 @@ class EnginePlugin:
 
 
 class EnginePluginWarning(SverifyWarning):
-    """An entry point of `sverify.engines` did not load."""
+    """An entry point of `sverify.engines` did not load, or an engine's
+    manifest is of a format that is still a preview."""
 
 
 #: The names no plugin registers: the portable semantics, and its name

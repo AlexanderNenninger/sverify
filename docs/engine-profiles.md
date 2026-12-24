@@ -329,16 +329,16 @@ claims were proved against (`substrait-check --model` prints the checker's own).
 SHA-256 of the contents. It finds a file that was edited, cut short or merged by hand, and it is no
 signature: whoever writes the file can compute it.
 
-An engine from outside can bring its manifest instead of a checker of its own: its plugin names the file
-(`Profile.manifest`), and sverify's own checker loads it at the engine's first use. The checker checks the
-schema, the seal and every row. Where it refuses the file, any use of the engine raises
-`PluginConflictError` with the reason, and the other engines keep working.
+Sverify's own checker can load the manifest of an engine from outside, which its plugin names
+(`Profile.manifest`), at the engine's first use. Where it refuses the file, any use of the engine raises
+`PluginConflictError` with the reason, and the other engines keep working. This is a preview, to try the
+format with: the schema is 0, a manifest's proofs count as tests, sverify warns at its first use, and the
+release that completes the format refuses it. Until then, a published package brings a checker of its own
+([#4928](https://github.com/AlexanderNenninger/sverify/issues/4928)).
 
 A manifest that cites a theorem, such as one with a `proved` row, holds for the sverify it was built
-against: another release's checker refuses it, so its package prints it again for each sverify release. A
-manifest that cites no theorem loads under any release that reads its schema, and its evidence is `tested`
-at most. The format is not final, so the schema is 0
-([#4928](https://github.com/AlexanderNenninger/sverify/issues/4928)).
+against. Another release's checker refuses it, so it is printed again for each sverify release. One that
+cites no theorem loads under any release that reads its schema.
 
 ## Polars and Spark as profiles
 
