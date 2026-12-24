@@ -2,6 +2,9 @@ import SubstraitLean.Obligations
 import Sverify.DuckDB.Engine
 import Sverify.Polars.Engine
 import Sverify.Spark.Engine
+import Sverify.DuckDB.Runs
+import Sverify.Polars.Runs
+import Sverify.Spark.Runs
 import SubstraitLean.EngineTables
 import Sverify.Engines.RelShims
 import Sverify.Engines.AggShims
@@ -27,11 +30,26 @@ namespace Substrait
 /-- **The registry**: the engines of this repository, each with the proof
 that its run is sound (`Engine.duckdb_sound`, `Engine.polars_sound`,
 `Engine.spark_sound`), DuckDB under its default settings. The checker is
-built over them (`checkerMain`). -/
+built over them (`checkerMain`). `lowered` is how each engine's plans are lowered, which the
+per-plan answers fold over (#3574). -/
 def builtinEntries : List EngineEntry := [
-  (engine_entry% Engine.duckdb_sound).withRows duckdbRows,
-  (engine_entry% Engine.polars_sound).withRows polarsRows,
-  (engine_entry% Engine.spark_sound).withRows sparkRows]
+  { (engine_entry% Engine.duckdb_sound).withRows duckdbRows with
+    lowered := some {
+      profile := Profile.duckdb {}, lowering := Lowering.duckdb, flags := Lowering.duckdbFlags
+      families := Lowering.duckdbFamilies, renderings := Lowering.duckdbRenderings
+      marks := some ``Rel.duckdb_marks_written } },
+  -- Polars runs all of a plan's guards or none (`guardFree`). Its decimal `AVG`s are divided first,
+  -- and exact where the inputs' descriptions bound their operands (rulings 296 and 355).
+  { (engine_entry% Engine.polars_sound).withRows polarsRows with
+    lowered := some {
+      profile := Profile.polars, lowering := Lowering.polars, flags := Lowering.polarsFlags
+      families := Lowering.polarsFamilies, renderings := Lowering.polarsRenderings
+      exactAlso := fun cat A F T r => r.ExactOnDiv cat A F T
+      guardFree := some ``Rel.polars_sound_divided } },
+  { (engine_entry% Engine.spark_sound).withRows sparkRows with
+    lowered := some {
+      profile := Profile.spark, lowering := Lowering.spark, flags := Lowering.sparkFlags
+      families := Lowering.sparkFamilies, renderings := Lowering.sparkRenderings } }]
 
 /-- The reports' tables (`builtinEngines`, `SubstraitLean/EngineTables.lean`)
 are the registry's: each engine's table and observation rows come from its
@@ -60,7 +78,7 @@ theorem builtinEntries_honoursNulls :
 
 -- The engines whose exact runs a theorem covers (#3811, ruling 478 amendment H): Polars, by
 -- `ContractCheck.verified_polars_runs_exact`.
-#guard builtinEntries.map (fun e => (e.name, e.exactRuns)) ==
+#guard builtinEntries.map (fun e => (e.name, e.exactRuns.isSome)) ==
   [("duckdb", false), ("polars", true), ("spark", false)]
 
 -- The engines whose own run a verdict under their own semantics stands for (ruling 375): DuckDB.
@@ -121,6 +139,15 @@ theorem builtinEntries_honoursNulls :
 
 
 #check_engine_profiles builtinEntries
+
+-- What each engine's entry says of its lowering: whether an entry is right on part of its arguments
+-- only, so that `exact_lowering` asks, and the theorems its translation may cite.
+#guard letI := Boxes.Ambient.none
+  builtinEntries.map (fun e => (e.name, e.lowered.map fun l => (l.oneSided,
+    l.guardFree.map reportedName, l.marks.map reportedName))) ==
+  [("duckdb", some (false, none, some "Rel.duckdb_marks_written")),
+   ("polars", some (true, some "Rel.polars_sound_divided", none)),
+   ("spark", some (true, none, none))]
 
 -- No engine's certificate is empty: each but the reference has rows that
 -- are not theorems (so `Refines` is a real hypothesis, which `#print axioms`

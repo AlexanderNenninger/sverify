@@ -323,3 +323,11 @@ b0d0b1db5: `EngineProfile`, `EngineEntry`, `Digest.sha256`. Nothing run.
   its lowering uses (`Lowering.polars_families`).
 - A function in `profile.missing` is refused in the lowering, with a reason
   that names its facts, and the reader refuses a file that says otherwise.
+
+## Amendment, 2026-12-24: what a file sealed by hand can't state (#3574, #5014)
+
+- `profile.exactRuns` holds the name of the theorem that covers the engine's exact
+  run, or null, in place of a bare true. The build checks the name for the entries it
+  prints.
+- A manifest sealed by hand can state neither `exactRuns` nor `lift.ownVerdict`: each
+  rests on a theorem, and only a build can check one.

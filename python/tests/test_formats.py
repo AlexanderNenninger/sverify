@@ -51,7 +51,7 @@ def _valid(doc: object, schema: str) -> None:
 
 #: The releases whose fixtures stay: a release adds its version
 #: (`python -m sverify_dev.formats`), and none leaves. 0.4.0 wrote the sink record only.
-RELEASED = ("0.4.0", "0.8.0", "0.9.0", "0.10.0", "0.11.0")
+RELEASED = ("0.4.0", "0.8.0", "0.9.0", "0.10.0", "0.11.0", "0.12.0")
 #: The cases every release since 0.8.0 keeps: a fixture deleted from a released
 #: version fails here, where a check that each version has some fixture passes (V99).
 RELEASED_EXPORTS = {"aggregate", "double_shims", "row_and_table", "substrait_profile"}
@@ -579,6 +579,11 @@ def test_report_of_format_1_refused() -> None:
 # -- a restart on the sinks an earlier release wrote (ruling 518) -------------------
 
 RESTARTS = sorted(v for v in VERSIONS if (FORMATS / v / "restart").exists())
+#: Those from before `Contract.retention`, whose records don't say which buckets
+#: were final: what may be the only copy is compared, or refused. Since 0.12 the
+#: record says it, and a node just resumes.
+UNRECORDED = [v for v in RESTARTS if tuple(map(int, v.split(".")[:2])) < (0, 12)]
+RECORDED = [v for v in RESTARTS if v not in UNRECORDED]
 
 
 def _restart(version: str, fixture: str, tmp_path: Path, name: str | None = None) -> tuple:
@@ -610,7 +615,7 @@ def _entry(node):
     return entry
 
 
-@pytest.mark.parametrize("version", RESTARTS)
+@pytest.mark.parametrize("version", UNRECORDED)
 @pytest.mark.parametrize(
     "name",
     [
@@ -649,7 +654,7 @@ def _unchecked(caught) -> list[str]:
     return [str(w.message) for w in caught if "as it computed them" in str(w.message)]
 
 
-@pytest.mark.parametrize("version", RESTARTS)
+@pytest.mark.parametrize("version", UNRECORDED)
 @pytest.mark.parametrize("name", ["hourly", "hourly_having", "hourly_having_beside"])
 def test_final_buckets_of_an_earlier_release_are_kept_and_said_unchecked(version, name, tmp_path):
     """Ruling 518, amendment B: no change of meaning touches the plan, so the
@@ -699,7 +704,7 @@ def _passed(stored):
     return stored.filter(stored.n > 0)
 
 
-@pytest.mark.parametrize("version", RESTARTS)
+@pytest.mark.parametrize("version", UNRECORDED)
 @pytest.mark.parametrize(
     ("name", "arrived", "kept"),
     [
@@ -774,7 +779,10 @@ def test_a_source_of_the_same_name_does_not_replace_them_either(version, change,
             write_deltalake(str(path), rows.slice(0, 0), mode="append")
     node = formats.by_hour_bare(DeltaSource(str(path))).write(DeltaSink(str(folder / "stored")))
     why = "is at v0" if change == "moved" else "dropped and created again"
-    with pytest.raises(ValueError, match=f"{why}. Nothing was written: the old table may hold"):
+    said = f"{why}. Nothing was written: the old table may hold"
+    if version in RECORDED:
+        said = f"holds final buckets of bucket, .* cannot resume from it .*{why}"
+    with pytest.raises(ValueError, match=said):
         node.refresh()
     assert stored() == before
 
@@ -901,7 +909,7 @@ def test_an_expiry_after_the_resume_keeps_the_final_buckets(version, minute, tmp
     for at, one in ((310, node), (311, job())):  # and after a restart
         write_deltalake(str(folder / "samples"), formats.samples([at]), mode="append")
         entry = _entry(one)
-        assert entry.retention[0].unchecked_since == version
+        assert entry.retention[0].unchecked_since == (version if version in UNRECORDED else None)
         rows = stored()[0]
         assert len(rows) == 6 and rows[:5] == before[:5]
 
@@ -930,7 +938,7 @@ def _source(folder: Path):
     return DeltaSource(str(folder / "samples"))
 
 
-@pytest.mark.parametrize("version", RESTARTS)
+@pytest.mark.parametrize("version", UNRECORDED)
 def test_a_source_with_history_is_computed_again(version, tmp_path) -> None:
     """A Delta source's snapshots and deletes say what left it, so where only
     sverify changed the plan, a difference is a correction. A query that the
@@ -956,7 +964,7 @@ def test_a_source_with_history_is_computed_again(version, tmp_path) -> None:
     assert stored()[0] == before
 
 
-@pytest.mark.parametrize("version", RESTARTS)
+@pytest.mark.parametrize("version", UNRECORDED)
 @pytest.mark.parametrize("name", ["stopped", "stopped_half", "hourly"])
 def test_buckets_dropped_before_arrives_within_was_removed_are_not_replaced(
     version, name, tmp_path
@@ -978,7 +986,7 @@ def test_buckets_dropped_before_arrives_within_was_removed_are_not_replaced(
         assert stored() == before
 
 
-@pytest.mark.parametrize("version", RESTARTS)
+@pytest.mark.parametrize("version", UNRECORDED)
 @pytest.mark.parametrize(
     "name",
     ["hourly", "hourly_abs", "hourly_capped", "hourly_checked", "hourly_of_all", "floored"],
@@ -1003,7 +1011,8 @@ def test_each_shape_that_dropped_buckets_is_compared(version, name, tmp_path) ->
 @pytest.mark.parametrize("how", ["sql", "join"])
 def test_a_rewritten_node_without_its_arrives_within_is_compared(version, how, tmp_path) -> None:
     """#5250: three changes in the step of the upgrade. The new query says
-    nothing of the buckets that the old one dropped into the sink."""
+    nothing of the buckets that the old one dropped into the sink. Since 0.12
+    the record does, and the SQL is the same plan."""
     formats = pytest.importorskip("sverify_dev.formats")
     sv = formats.sv
     _, job, stored = _restart(version, "hourly", tmp_path)
@@ -1023,13 +1032,18 @@ def test_a_rewritten_node_without_its_arrives_within_is_compared(version, how, t
         return formats.by_hour(samples.semi_join(hosts, "host"))
 
     node = {"sql": in_sql, "join": with_a_join}[how]
+    if version in RECORDED and how == "sql":
+        assert str(_entry(job(node)).started).startswith("resumed from")
+        assert stored()[0] == before[0]
+        return
+    said = "holds final" if version in RECORDED else "may have had an `arrives_within`"
     for _again in range(2):
-        with pytest.raises(SinkKept, match="may have had an `arrives_within`"):
+        with pytest.raises(SinkKept, match=said):
             job(node).refresh()
         assert stored() == before
 
 
-@pytest.mark.parametrize("version", RESTARTS)
+@pytest.mark.parametrize("version", UNRECORDED)
 @pytest.mark.parametrize("name", ["prefixed", "recent"])
 def test_a_plan_that_only_sverify_reads_anew_is_replaced(version, name, tmp_path) -> None:
     """Ruling 525 R4's proviso: the user changed nothing, the plan has another
@@ -1061,7 +1075,7 @@ def test_a_node_pointed_at_a_table_in_memory_stops_once(version, made, tmp_path)
     assert stored() == before
 
 
-@pytest.mark.parametrize("version", RESTARTS)
+@pytest.mark.parametrize("version", UNRECORDED)
 @pytest.mark.parametrize("name", ["by_hour", "by_day", "by_quarter", "by_hour_busy"])
 def test_a_node_by_a_bucket_that_dropped_none_is_computed_again(version, name, tmp_path) -> None:
     """Every stored row comes back, so the upgrade replaces the sink."""
@@ -1095,7 +1109,7 @@ def _queried(version: str, name: str, tmp_path: Path):
     return job, rows
 
 
-@pytest.mark.parametrize("version", RESTARTS)
+@pytest.mark.parametrize("version", UNRECORDED)
 def test_rows_a_query_no_longer_returns_stay_in_the_sink(version, tmp_path) -> None:
     """#5137: the sink holds ids 1 to 4 and the query returns 3 and 4. The
     recompute an upgrade asks for replaced the sink with those two."""
@@ -1111,7 +1125,7 @@ def test_rows_a_query_no_longer_returns_stay_in_the_sink(version, tmp_path) -> N
         assert rows() == [(1,), (2,), (3,), (4,)]
 
 
-@pytest.mark.parametrize("version", RESTARTS)
+@pytest.mark.parametrize("version", UNRECORDED)
 def test_a_count_over_rows_a_query_forgot_stays_in_the_sink(version, tmp_path) -> None:
     job, rows = _queried(version, "parity", tmp_path)
     before = rows()
@@ -1122,7 +1136,7 @@ def test_a_count_over_rows_a_query_forgot_stays_in_the_sink(version, tmp_path) -
     assert rows() == before
 
 
-@pytest.mark.parametrize("version", RESTARTS)
+@pytest.mark.parametrize("version", UNRECORDED)
 def test_a_query_that_forgot_nothing_is_computed_again(version, tmp_path) -> None:
     """The cursor of 0.11, a value without its column's name, is read as
     `cursor_on`'s: the stored rows are compared at it, and the new row comes
@@ -1156,7 +1170,7 @@ node = formats.{node}({source}).write(DeltaSink({stored!r}))
 """
 
 
-@pytest.mark.parametrize("version", RESTARTS)
+@pytest.mark.parametrize("version", UNRECORDED)
 @pytest.mark.parametrize("name", ["hourly_abs", "ids"])
 def test_the_command_line_says_why_a_sink_is_kept_and_shows_no_row(version, name, tmp_path, capsys):
     """`sverify refresh` hides the text of an error that isn't sverify's."""
@@ -1180,7 +1194,7 @@ def test_the_command_line_says_why_a_sink_is_kept_and_shows_no_row(version, name
         assert "'id': " not in out
 
 
-@pytest.mark.parametrize("version", RESTARTS)
+@pytest.mark.parametrize("version", UNRECORDED)
 def test_the_command_line_says_that_rows_are_kept_unchecked(version, tmp_path, capsys) -> None:
     """At each refresh, in both formats, with what the user can do."""
     pytest.importorskip("sverify_dev.formats")
@@ -1257,6 +1271,109 @@ def test_a_node_that_keeps_every_bucket_records_that_it_dropped_none(tmp_path) -
     assert record.retention == {"column": "ts", "final_through": None, "expired": 0}
     changed = formats.totals(DeltaSource(source)).write(DeltaSink(out))
     assert _entry(changed).started.startswith("computed: the plan changed")
+
+
+@pytest.mark.parametrize("version", RECORDED)
+@pytest.mark.parametrize(
+    "name",
+    [
+        *("hourly", "hourly_abs", "hourly_capped", "hourly_checked", "hourly_having"),
+        *("hourly_having_beside", "hourly_of_all", "floored", "totals"),
+        *("prefixed", "recent", "by_hour", "by_day", "by_quarter", "by_hour_busy"),
+    ],
+)
+def test_a_node_resumes_on_a_sink_whose_record_names_its_final_buckets(version, name, tmp_path):
+    """No row is lost or computed again, now or once a new sample came."""
+    formats = pytest.importorskip("sverify_dev.formats")
+    from deltalake import write_deltalake
+
+    nodes = {**formats.RESTART, **formats.PLAIN, **formats.REREAD}
+    folder, job, stored = _restart(version, name, tmp_path, name)
+    before = stored()
+    drops = name in formats.RESTART and name != "totals"
+    assert (before[1].retention is not None) == drops
+    entry = _entry(job(nodes[name]))
+    assert str(entry.started).startswith("resumed from"), entry.started
+    assert stored() == before
+    later = formats.samples([1000], name in formats.LOADED)
+    write_deltalake(str(folder / "samples"), later, mode="append")
+    entry = _entry(job(nodes[name]))
+    assert str(entry.started).startswith("resumed from"), entry.started
+    if name not in ("totals", "by_day"):  # whose stored rows the sample changes
+        assert set(before[0]) <= set(stored()[0])
+
+
+@pytest.mark.parametrize("version", RECORDED)
+@pytest.mark.parametrize("name", ["stopped", "stopped_half", "hourly"])
+def test_a_node_that_stopped_dropping_buckets_resumes(version, name, tmp_path):
+    """Its `arrives_within` is gone, and the sink has hours that the source
+    expired: the record names them, so they stay."""
+    formats = pytest.importorskip("sverify_dev.formats")
+
+    _, job, stored = _restart(version, name, tmp_path, "hourly")
+    before = stored()
+    assert before[1].retention["expired"]
+    entry = _entry(job(formats.by_hour_bare))
+    assert str(entry.started).startswith("resumed from"), entry.started
+    assert stored()[0] == before[0]
+
+
+@pytest.mark.parametrize("version", RECORDED)
+def test_a_node_that_stopped_dropping_buckets_refuses_an_expiry(version, tmp_path):
+    """The source goes on deleting: half of hour 2, which the record names as
+    final. A node without an `arrives_within` would take it out of the sink."""
+    formats = pytest.importorskip("sverify_dev.formats")
+    from datetime import timedelta
+
+    from deltalake import DeltaTable
+
+    folder, job, stored = _restart(version, "hourly", tmp_path)
+    before = stored()
+    until = formats.START + timedelta(minutes=150)
+    assert DeltaTable(str(folder / "samples")).delete(f"ts < '{until}'")["num_deleted_rows"]
+    with pytest.raises(ValueError, match="would delete or replace 1 row"):
+        job(formats.by_hour_bare).refresh()
+    assert stored() == before
+
+
+@pytest.mark.parametrize("version", RECORDED)
+def test_a_changed_plan_doesnt_replace_the_final_buckets_a_record_names(version, tmp_path):
+    formats = pytest.importorskip("sverify_dev.formats")
+
+    _, job, stored = _restart(version, "hourly", tmp_path)
+    before = stored()
+    with pytest.raises(ValueError, match="holds final buckets of bucket through 2026-11-03T02"):
+        job(formats.hourly_abs).refresh()
+    assert stored() == before
+
+
+@pytest.mark.parametrize("version", RECORDED)
+def test_a_node_over_a_query_that_forgot_rows_resumes(version, tmp_path):
+    """The ids 1 and 2 are in the sinks only. A projection goes on; a count
+    stops once a new id changes a group that lacks one (#5369)."""
+    formats = pytest.importorskip("sverify_dev.formats")
+    from sverify.io import DeltaSink, DeltaSource
+
+    for name in ("ids", "parity"):
+        shutil.copytree(FORMATS / version / "restart" / name, tmp_path / name)
+
+    def job(name, held):
+        node = formats.QUERIED[name](formats.query(held))
+        return node.write(DeltaSink(str(tmp_path / name / "stored")))
+
+    def stored(name):
+        rows = DeltaSource(str(tmp_path / name / "stored")).snapshot().table.to_pylist()
+        return sorted(tuple(r.values()) for r in rows)
+
+    for name in ("ids", "parity"):
+        before = stored(name)
+        assert str(_entry(job(name, [3, 4])).started).startswith("resumed from")
+        assert stored(name) == before
+    job("ids", [3, 4, 5]).refresh()
+    assert stored("ids") == [(k,) for k in range(1, 6)]
+    with pytest.raises(ValueError, match="events no longer returns rows"):
+        job("parity", [3, 4, 5]).refresh()
+    assert stored("parity") == before
 
 
 # -- the quarantine table and the refresh report (#184) ----------------------------

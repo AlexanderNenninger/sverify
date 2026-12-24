@@ -1,0 +1,471 @@
+{
+  "assumed": [
+    {
+      "kind": "informational",
+      "level": "note",
+      "message": {
+        "text": "SUM overflow: sum(total) (the job also checks it while it runs and raises if it happens; a bound on the column and on the rows of a group rules it out)"
+      },
+      "properties": {
+        "assumption": "SUM of total fits 64 bits in every group (checked at run time: the job raises if it does not; on_inferred=\"off\" makes it an error)",
+        "column": "total",
+        "constant": false,
+        "hint": null,
+        "needs": [],
+        "shown": "sum(total)",
+        "under_and_or": false
+      },
+      "ruleId": "sum_overflow"
+    }
+  ],
+  "black_boxes": [],
+  "checker": {
+    "generated_proofs": true,
+    "libm": "glibc 2.39",
+    "platform": "Linux-x86_64",
+    "sha256": "51598366ffe6471eea642567a1a3c3a85bc940bdd2f549759032608e801d882d",
+    "source": "bundled",
+    "sverify": "0.12.0"
+  },
+  "class_places": [],
+  "context": null,
+  "depends": [
+    {
+      "behaviours": [
+        "ERROR"
+      ],
+      "group": "agg.isum",
+      "option": "overflow",
+      "stated": false
+    },
+    {
+      "behaviours": [
+        "NULL"
+      ],
+      "group": "agg.isum",
+      "option": "empty_group_aggregates",
+      "stated": false
+    }
+  ],
+  "deterministic": true,
+  "deterministic_exact": true,
+  "dialect": "ibis",
+  "dialect_differences": [],
+  "engine_version": null,
+  "engines": {
+    "duckdb": {
+      "class": "exact",
+      "class_basis": "computed",
+      "epsilon": {},
+      "evidence": "tested",
+      "facts": [
+        "duckdb-R6",
+        "duckdb-sum-double",
+        "duckdb-avg-int"
+      ],
+      "floats_added": [],
+      "guard_free_theorem": null,
+      "issues": [
+        1985
+      ],
+      "marks_theorem": "Rel.duckdb_marks_written",
+      "observed": [],
+      "problems": [],
+      "profile": true,
+      "proved_facts": [],
+      "realized": {
+        "bound_proved": null,
+        "class": "exact",
+        "evidence": "tested",
+        "observation": null,
+        "problems": [],
+        "shims": []
+      },
+      "rerun": {
+        "evidence": "tested",
+        "problems": []
+      },
+      "rows": 2,
+      "shims": [],
+      "tested_because": [],
+      "theorems": [],
+      "transfer": {
+        "polars": {
+          "failures": [
+            {
+              "facts": [
+                "duckdb-R6"
+              ],
+              "from": [
+                "SILENT"
+              ],
+              "group": "agg.isum",
+              "option": "overflow",
+              "preferences": [],
+              "to": [
+                "ERROR"
+              ]
+            },
+            {
+              "facts": [
+                "duckdb-sum-double",
+                "duckdb-avg-int"
+              ],
+              "from": [
+                "ZERO"
+              ],
+              "group": "agg.isum",
+              "option": "empty_group_aggregates",
+              "preferences": [],
+              "to": [
+                "NULL"
+              ]
+            }
+          ],
+          "ok": false
+        },
+        "spark": {
+          "failures": [],
+          "ok": true
+        },
+        "substrait": {
+          "failures": [],
+          "ok": true
+        }
+      },
+      "translated_evidence": "tested",
+      "unreached": [],
+      "version": "2.0.0",
+      "without_row": []
+    },
+    "polars": {
+      "class": "shim",
+      "class_basis": "computed",
+      "epsilon": {},
+      "evidence": "proved",
+      "facts": [
+        "polars-sum-int",
+        "polars-decimal-arith",
+        "polars-avg-int",
+        "polars-mean-float-streaming",
+        "polars-sum-float-streaming"
+      ],
+      "floats_added": [],
+      "guard_free_theorem": "Rel.polars_sound_divided",
+      "issues": [],
+      "marks_theorem": null,
+      "observed": [],
+      "problems": [],
+      "profile": true,
+      "proved_facts": [
+        "polars-sum-int",
+        "polars-decimal-arith",
+        "polars-avg-int",
+        "polars-mean-float-streaming",
+        "polars-sum-float-streaming"
+      ],
+      "realized": {
+        "bound_proved": null,
+        "class": "shim",
+        "evidence": "proved",
+        "observation": null,
+        "problems": [],
+        "shims": [
+          {
+            "group": "agg.isum",
+            "option": "empty_group_aggregates",
+            "shim": "sum_empty_null",
+            "text": "a SUM of no rows written as NULL"
+          }
+        ]
+      },
+      "rerun": {
+        "evidence": "tested",
+        "problems": []
+      },
+      "rows": 2,
+      "shims": [
+        {
+          "group": "agg.isum",
+          "option": "empty_group_aggregates",
+          "shim": "sum_empty_null",
+          "text": "a SUM of no rows written as NULL"
+        }
+      ],
+      "tested_because": [],
+      "theorems": [
+        "Polars.sum_leaves_i64",
+        "Rel.AllowedI.aggShims"
+      ],
+      "transfer": {
+        "duckdb": {
+          "failures": [
+            {
+              "facts": [
+                "polars-sum-int",
+                "polars-decimal-arith"
+              ],
+              "from": [
+                "ERROR"
+              ],
+              "group": "agg.isum",
+              "option": "overflow",
+              "preferences": [],
+              "to": [
+                "SILENT"
+              ]
+            },
+            {
+              "facts": [
+                "polars-sum-int",
+                "polars-avg-int",
+                "polars-mean-float-streaming",
+                "polars-sum-float-streaming"
+              ],
+              "from": [
+                "NULL"
+              ],
+              "group": "agg.isum",
+              "option": "empty_group_aggregates",
+              "preferences": [],
+              "to": [
+                "ZERO"
+              ]
+            }
+          ],
+          "ok": false
+        },
+        "spark": {
+          "failures": [
+            {
+              "facts": [
+                "polars-sum-int",
+                "polars-decimal-arith"
+              ],
+              "from": [
+                "ERROR"
+              ],
+              "group": "agg.isum",
+              "option": "overflow",
+              "preferences": [],
+              "to": [
+                "SILENT"
+              ]
+            },
+            {
+              "facts": [
+                "polars-sum-int",
+                "polars-avg-int",
+                "polars-mean-float-streaming",
+                "polars-sum-float-streaming"
+              ],
+              "from": [
+                "NULL"
+              ],
+              "group": "agg.isum",
+              "option": "empty_group_aggregates",
+              "preferences": [],
+              "to": [
+                "ZERO"
+              ]
+            }
+          ],
+          "ok": false
+        },
+        "substrait": {
+          "failures": [
+            {
+              "facts": [
+                "polars-sum-int",
+                "polars-avg-int",
+                "polars-mean-float-streaming",
+                "polars-sum-float-streaming"
+              ],
+              "from": [
+                "NULL"
+              ],
+              "group": "agg.isum",
+              "option": "empty_group_aggregates",
+              "preferences": [],
+              "to": [
+                "ZERO"
+              ]
+            }
+          ],
+          "ok": false
+        }
+      },
+      "translated_evidence": "proved",
+      "unreached": [],
+      "version": "2.2.0",
+      "without_row": []
+    },
+    "spark": {
+      "class": "shim",
+      "class_basis": "computed",
+      "epsilon": {},
+      "evidence": "tested",
+      "facts": [
+        "spark-sum-int",
+        "spark-exec-parallel",
+        "spark-sum-double"
+      ],
+      "floats_added": [],
+      "guard_free_theorem": null,
+      "issues": [
+        2544
+      ],
+      "marks_theorem": null,
+      "observed": [],
+      "problems": [],
+      "profile": true,
+      "proved_facts": [
+        "spark-sum-int",
+        "spark-exec-parallel"
+      ],
+      "realized": {
+        "bound_proved": null,
+        "class": "shim",
+        "evidence": "tested",
+        "observation": null,
+        "problems": [],
+        "shims": [
+          {
+            "group": "agg.isum",
+            "option": "overflow",
+            "shim": "int_sum_decimal",
+            "text": "an integer SUM written over exact decimals"
+          }
+        ]
+      },
+      "rerun": {
+        "evidence": "tested",
+        "problems": []
+      },
+      "rows": 2,
+      "shims": [
+        {
+          "group": "agg.isum",
+          "option": "overflow",
+          "shim": "int_sum_decimal",
+          "text": "an integer SUM written over exact decimals"
+        }
+      ],
+      "tested_because": [],
+      "theorems": [
+        "Shim.sum_empty_null"
+      ],
+      "transfer": {
+        "duckdb": {
+          "failures": [],
+          "ok": true
+        },
+        "polars": {
+          "failures": [
+            {
+              "facts": [
+                "spark-sum-int",
+                "spark-exec-parallel"
+              ],
+              "from": [
+                "SILENT"
+              ],
+              "group": "agg.isum",
+              "option": "overflow",
+              "preferences": [],
+              "to": [
+                "ERROR"
+              ]
+            },
+            {
+              "facts": [
+                "spark-sum-int",
+                "spark-sum-double"
+              ],
+              "from": [
+                "ZERO"
+              ],
+              "group": "agg.isum",
+              "option": "empty_group_aggregates",
+              "preferences": [],
+              "to": [
+                "NULL"
+              ]
+            }
+          ],
+          "ok": false
+        },
+        "substrait": {
+          "failures": [],
+          "ok": true
+        }
+      },
+      "translated_evidence": "tested",
+      "unreached": [],
+      "version": "4.3.0",
+      "without_row": []
+    }
+  },
+  "ensures": [],
+  "facts": {
+    "s": {
+      "lower": null,
+      "nullable": true,
+      "text": "any integer or NULL",
+      "upper": null
+    }
+  },
+  "fk_joins": [],
+  "floats_on": {},
+  "format": 7,
+  "implied": {},
+  "inferred": {},
+  "issues": [],
+  "lenses": {
+    "components": {
+      "decimals": "exact",
+      "elements": "multiset",
+      "errors": "exact",
+      "floats": "plan",
+      "rows": "multiset",
+      "strings": "exact",
+      "timestamps": "ns",
+      "zeros": "canon"
+    },
+    "text": "equivalent(elements='multiset', floats=plan, zeros='canon')"
+  },
+  "needs": [],
+  "no_facts": null,
+  "not_null": [],
+  "on_inferred": "error",
+  "output": {
+    "s": "int64"
+  },
+  "params": [],
+  "proved": true,
+  "requires": {},
+  "rewrites": {
+    "gate": "no_rewrite",
+    "rules": [],
+    "runs": {}
+  },
+  "routes": {},
+  "rows": 1,
+  "run_checks": {
+    "asof": [],
+    "asof_max_pairs": null,
+    "margin": []
+  },
+  "semantics": "portable",
+  "sequence_determined": false,
+  "sorted": false,
+  "sql_front_ends": [],
+  "summary": "proved with checks: 1 run-time check",
+  "sverify": "0.12.0",
+  "ties": {
+    "needs": [],
+    "places": []
+  },
+  "transfer": null,
+  "verdict": "proved_with_checks"
+}
