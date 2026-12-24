@@ -781,8 +781,11 @@ def colEps (es : List EngineProfile) (engine : String) (cat : Catalog) (A : Stri
           sort.all fun k => exactP (cs.getD k.col none)) cs ++
         fns.map fun _ => none
   | .project r xs => (colEps es engine cat A F T r).map fun cs =>
+      -- The input's description is bound once: inside the lambda every column would build it
+      -- again, in a time quadratic in the width of a table (as in `Rel.aeval`, #825).
+      let env := r.aeval cat A F T
       let held := r.polarsHeldOver cat
-      cs ++ xs.map fun x => exprEps es engine (r.aeval cat A F T) cs x held
+      cs ++ xs.map fun x => exprEps es engine env cs x held
   | .aggregate r gs ms => (colEps es engine cat A F T r).map fun cs =>
       let env := r.aeval cat A F T
       let held := r.polarsHeldOver cat
@@ -892,6 +895,15 @@ def engineMeasure (tree : Bool) (a : AVal) (m : Measure) (nonEmpty : Bool) (rows
   | .count | .sum | .min | .max | .pick _ | .mode | .quantile false _ _ | .var _ _ => v
   | _ => AVal.top
 
+/-- What `exprEps` reads of the rows of `r` on `engine`: their description, their columns' errors
+and which of them Polars holds (`Rel.polarsHeldOver`). A node binds it once, for all its
+expressions; `none` where `colEps` gives no errors. It is data, not a function of the expression:
+the compiler may build what a returned function has bound again at each call. -/
+def inputEps (es : List EngineProfile) (engine : String) (cat : Catalog) (A : String → List AVal)
+    (F : String → List Fact) (T : WindowKeys) (r : Rel) :
+    Option (List AVal × List (Option (Rat × Bool)) × List Bool) :=
+  (colEps es engine cat A F T r).map fun cs => (r.aeval cat A F T, cs, r.polarsHeldOver cat)
+
 /-- What `engine`'s own values of the columns of a plan may be: `Rel.aeval` with the engine's
 measures (`engineMeasure`) and its own value of every expression over them
 (`Expr.engineAbs`). `none` where every value is the reference's (`colEps` gives `0`), which
@@ -934,18 +946,21 @@ def engineDesc (es : List EngineProfile) (engine : String) (cat : Catalog) (A : 
       let env := d.getD (ref r)
       let fs := r.facts cat F T
       let ne := aggNonEmpty gs (r.minRows fun _ => 0)
+      let own := if d.isNone then inputEps es engine cat A F T r else none
       let val (i : Nat) (x : Expr) : AVal :=
         if d.isNone && zs.getD i false then x.absD env fs else x.engineAbs (divRecip es engine) env
       some <| gs.zipIdx.map (fun (g, i) => val i g) ++ ms.zipIdx.map fun (m, i) =>
         if d.isNone && zs.getD (gs.length + i) false then m.abs env fs ne r.maxRows
-        else engineMeasure trees (arg r d env m.arg) m ne r.maxRows
+        else engineMeasure trees (arg own fs env m.arg) m ne r.maxRows
   | .window r _ _ fns =>
     let d := engineDesc es engine cat A F T r
     let env := d.getD (ref r)
+    let fs := r.facts cat F T
+    let own := if d.isNone then inputEps es engine cat A F T r else none
     some <| env ++ fns.map fun
       | .agg m _ _ =>
         if (m.fn == .fsum || m.fn == .avg) && !windowSumsBounded es then AVal.top
-        else engineMeasure trees (arg r d env m.arg) m false r.maxRows
+        else engineMeasure trees (arg own fs env m.arg) m false r.maxRows
       | f => f.abs false env r.maxRows
 where
   /-- Are the engine's sums trees? -/
@@ -956,18 +971,20 @@ where
   zeros (n : Rel) : List Bool :=
     ((colEps es engine cat A F T n).getD ((List.range (n.arity cat)).map fun _ => none)).map
       (·.any (·.1 == 0))
+  /-- Is `e` the reference's on `engine` over the rows `own` tells of (`inputEps`)? -/
+  zeroIn (own : Option (List AVal × List (Option (Rat × Bool)) × List Bool)) (e : Expr) : Bool :=
+    own.any fun (env, cs, held) => (exprEps es engine env cs e held).any (·.1 == 0)
   /-- Is `e` over the rows of `r` the reference's on `engine`? -/
-  zeroOn (r : Rel) (e : Expr) : Bool :=
-    match colEps es engine cat A F T r with
-    | some cs => (exprEps es engine (ref r) cs e (r.polarsHeldOver cat)).any (·.1 == 0)
-    | none => false
+  zeroOn (r : Rel) (e : Expr) : Bool := zeroIn (inputEps es engine cat A F T r) e
   /-- The rows where the engine's value of `c` is TRUE, if it computes `c` as the reference does. -/
   narrow (env : List AVal) (c : Expr) : List AVal :=
     if (c.calls (divRecip es engine)).isEmpty then c.refine env else env
-  /-- The engine's value of a measure's argument over `r`, described by `env`. -/
-  arg (r : Rel) (d : Option (List AVal)) (env : List AVal) (e : Expr) : AVal :=
-    if d.isNone && zeroOn r e then e.absD env (r.facts cat F T)
-    else e.engineAbs (divRecip es engine) env
+  /-- The engine's value of a measure's argument over rows described by `env`: the reference's,
+  described with the facts `fs`, where `own`, the input where its columns are the reference's,
+  shows it so. -/
+  arg (own : Option (List AVal × List (Option (Rat × Bool)) × List Bool)) (fs : List Fact)
+      (env : List AVal) (e : Expr) : AVal :=
+    if zeroIn own e then e.absD env fs else e.engineAbs (divRecip es engine) env
   /-- Two inputs, described by `f`. -/
   both (x y : Option (List AVal)) (a b : Rel) (same : Bool)
       (f : List AVal → List AVal → List AVal) : Option (List AVal) :=
@@ -1019,10 +1036,14 @@ def ownCols (es : List EngineProfile) (engine : String) (cat : Catalog) (A : Str
   | n@(.aggregate r gs ms) =>
     let b := ownCols es engine cat A F T r
     let zs := exact n
+    let inp := if zs.all id then none else inputEps es engine cat A F T r
     gs.zipIdx.map (fun (_, i) => zs.getD i false) ++ ms.zipIdx.map fun (m, i) =>
-      zs.getD (gs.length + i) false || own b r m
-  | .window r _ _ fns => let b := ownCols es engine cat A F T r; b ++ fns.map fun
-    | .agg m _ _ => (m.fn == .fsum || m.fn == .avg) && windowSumsBounded es && own b r m
+      zs.getD (gs.length + i) false || own b inp m
+  | .window r _ _ fns =>
+    let b := ownCols es engine cat A F T r
+    let inp := inputEps es engine cat A F T r
+    b ++ fns.map fun
+    | .agg m _ _ => (m.fn == .fsum || m.fn == .avg) && windowSumsBounded es && own b inp m
     | _ => false
   | n => exact n
 where
@@ -1030,11 +1051,11 @@ where
   not proved, such as a black box's, is none. -/
   exact (n : Rel) : List Bool :=
     ((colEps es engine cat A F T n).getD ((List.range (n.arity cat)).map fun _ => none)).map exactP
+  /-- Is `e` the reference's on `engine`, by proof, over the rows `inp` tells of (`inputEps`)? -/
+  exactIn (inp : Option (List AVal × List (Option (Rat × Bool)) × List Bool)) (e : Expr) : Bool :=
+    inp.any fun (env, cs, held) => exactP (exprEps es engine env cs e held)
   /-- Is `e` over the rows of `r` the reference's on `engine`, by proof? -/
-  exactOn (r : Rel) (e : Expr) : Bool :=
-    match colEps es engine cat A F T r with
-    | some cs => exactP (exprEps es engine (r.aeval cat A F T) cs e (r.polarsHeldOver cat))
-    | none => false
+  exactOn (r : Rel) (e : Expr) : Bool := exactIn (inputEps es engine cat A F T r) e
   /-- The columns of `r` behind the condition `c`, which makes them `n`'s. A column whose range
   `c` narrows by another's keeps its place only where that one does, so the columns that leave are
   taken out until none does. -/
@@ -1046,11 +1067,12 @@ where
         (new.getD i AVal.top).int == (old.getD i AVal.top).int
       own.foldl (fun (kept : List Bool) _ => kept.zipIdx.map fun (b, i) =>
         b && (same.getD i false || c.normConst.narrowsByOwn (kept.getD · false) i)) own
-  /-- Is the measure's value over `r`, whose columns are `b`, its own? -/
-  own (b : List Bool) (r : Rel) (m : Measure) : Bool :=
+  /-- Is the measure's value over the rows `inp` tells of, whose columns are `b`, its own? -/
+  own (b : List Bool) (inp : Option (List AVal × List (Option (Rat × Bool)) × List Bool))
+      (m : Measure) : Bool :=
     ((m.fn matches .fsum | .avg) ||
       (m.fn matches .var _ _) && (statsProvedOn (statGroup m) es).contains engine) &&
-        (exactOn r m.arg || match m.arg with
+        (exactIn inp m.arg || match m.arg with
           | .field i => b.getD i false
           | _ => false)
 
@@ -1249,7 +1271,8 @@ def rowSites (es : List EngineProfile) (engine : String) (cat : Catalog) (A : St
   | .window r part sort fns =>
       let decided := windowDecides part sort fns
       rowSites es engine cat A F T r ++ [((colEps es engine cat A F T r).any fun cs =>
-        decided.all fun e => exactP (exprEps es engine (r.aeval cat A F T) cs e),
+        let env := r.aeval cat A F T
+        decided.all fun e => exactP (exprEps es engine env cs e),
         decided.any (Expr.markDep (Rel.markDeps cat r)),
         "a window's partition or sort key, or its aggregate's filter, sort key or DISTINCT")]
   | .cross a b | .unionAll a b => rowSites es engine cat A F T a ++ rowSites es engine cat A F T b
@@ -1424,6 +1447,38 @@ def overflowRange (eng ref : AVal) : AVal :=
   if eng.finiteEnds || !ref.finiteEnds then eng
   else AVal.finitePart { ref with int := ref.int.map sized }
 
+/-- What the engine's value of `e` may be, where only the expressions `known` accepts are described
+(`Expr.engineAbs`, or `Expr.absD` under the conditions `ks` that hold of the engine's own
+values, where `plain` says that the engine computes `e` as the reference does). Any other may be
+anything, but a `greatest` or `least` keeps the bound of a side that is described. Its two sides
+are of one type, so the other is a number of that kind. -/
+def engineValue (recip : Bool) (eenv : List AVal) (known plain : Expr → Bool) (ks : Assumptions)
+    (e : Expr) : AVal :=
+  if known e then described e else
+    match e with
+    | .bin .greatest a b => ofSides .greatest a b
+    | .bin .least a b => ofSides .least a b
+    | _ => AVal.top
+where
+  ofSides (f : BinFn) (a b : Expr) : AVal :=
+    let side (x y : Expr) : AVal :=
+      let v := if known x then described x else AVal.top
+      let w := if known y then described y else AVal.top
+      if v.nk.isNone && w.nk.isSome then { null := true, int := some Bound.top, nk := w.nk } else v
+    (Expr.bin f (.field 0) (.field 1)).engineAbs recip [side a b, side b a]
+  described (x : Expr) : AVal :=
+    if plain x then x.absD eenv [] ks else x.engineAbs recip eenv
+
+/-- The engine's values of the operands `a` and `b` of the call `f a b`, as `value` describes them,
+and what an overflow is asked of for each (`overflowRange`). How small a divisor may be is not
+known where the engine's has no end: left to #5230. -/
+def engineOperands (f : BinFn) (value : Expr → AVal) (env : List AVal) (a b : Expr) :
+    AVal × AVal × AVal × AVal :=
+  let aa := value a
+  let ab := value b
+  (aa, ab, overflowRange aa (a.absD env []),
+    if f matches .fdiv | .fdivIeee then ab else overflowRange ab (b.absD env []))
+
 /-- The issues the engine's own operands may raise in `e`: those of a function with a domain
 (`DoubleUse.partialIn`) whose argument the engine computes only near the reference's, and the
 overflows of an operation on such operands, inside an argument or not. Each operand is any
@@ -1433,26 +1488,30 @@ the reference's.
 
 An overflow is asked of `overflowRange` (ruling 521, S). Where neither side has finite ends the
 operation stays accepted, its operands read as finite, so a sign still decides a domain. `env`
-describes the reference's columns. What the engine may do past that range is #5230. -/
-def engineIssues (recip : Bool) (exact : Expr → Bool) (eenv env : List AVal) :
-    Expr → List (Issue × Expr)
+describes the reference's columns. What the engine may do past that range is #5230.
+
+With `native`, for the engine's own verdict (`ownIssues`), no operand is the reference's in a
+branch whose condition the engine may decide otherwise; a plan verified under the reference is
+refused for such a condition (`jumpsExact`). A branch then knows its condition of the engine's own
+values (`ks`), as `CASE WHEN d <> 0 THEN x / d END` needs. An operand that isn't `known`, whose
+value the engine makes in a way `engineAbs` doesn't describe, may be anything. `plain` says which
+expressions the engine computes from its own columns as the reference does from them. -/
+def engineIssues (recip : Bool) (exact : Expr → Bool) (eenv env : List AVal) (native : Bool)
+    (known plain : Expr → Bool) (ks : Assumptions) : Expr → List (Issue × Expr)
   | .lit _ | .field _ => []
   | .un f a =>
-    let aa := a.engineAbs recip eenv
+    let aa := engineValue recip eenv known plain ks a
     let fa := aa.finitePart
-    let oa := overflowRange aa (a.absD env [])
-    engineIssues recip exact eenv env a ++
+    let oa := if known a then overflowRange aa (a.absD env []) else aa
+    engineIssues recip exact eenv env native known plain ks a ++
       if exact a || UnFn.onDouble f != .partialIn then []
       else (f.mayIssue fa (f.abs fa) ++ if oa.finiteEnds then f.mayInf oa else []).map (·, .un f a)
   | .bin f a b =>
-    let aa := a.engineAbs recip eenv
-    let ab := b.engineAbs recip eenv
-    let oa := overflowRange aa (a.absD env [])
-    -- How small a divisor may be is not known where the engine's has no end: left to #5230.
-    let ob := if f matches .fdiv | .fdivIeee then ab else overflowRange ab (b.absD env [])
+    let (aa, ab, oa, ob) := engineOperands f (engineValue recip eenv known plain ks) env a b
     -- An exact divisor is the reference's, whose zero the report lists.
-    let nz := exact b || ab.int.all (!·.has0)
-    engineIssues recip exact eenv env a ++ engineIssues recip exact eenv env b ++
+    let nz := exact b || ab.int.all (!·.has0) ||
+      native && known b && plain b && b.nonZero eenv [] ks f.divKind
+    engineIssues recip exact eenv env native known plain ks a ++ engineIssues recip exact eenv env native known plain ks b ++
       if (exact a && exact b) || BinFn.onDouble f == .jumps then []
       else ((if BinFn.onDouble f == .partialIn
           then f.mayIssue aa.finitePart ab.finitePart AVal.top nz none else []) ++
@@ -1461,13 +1520,16 @@ def engineIssues (recip : Bool) (exact : Expr → Bool) (eenv env : List AVal) :
   | .ifThen c t e =>
     -- `refine` reads the condition with the reference's functions, as `engineDesc.narrow` does.
     -- A condition the engine may decide otherwise is refused already (`jumpsExact`).
-    let own := (c.calls recip).isEmpty
-    engineIssues recip exact eenv env c ++
-      engineIssues recip exact (if own then c.refine eenv else eenv) (c.refine env) t ++
-      engineIssues recip exact (if own then c.refineNeg eenv else eenv) (c.refineNeg env) e
+    let own := plain c && known c
+    let under (pos : Bool) : Assumptions := if native && own then c.cstrs pos ++ ks else ks
+    let exact' := if native && !exact c then fun _ => false else exact
+    engineIssues recip exact eenv env native known plain ks c ++
+      engineIssues recip exact' (if own then c.refine eenv else eenv) (c.refine env) native known plain (under true) t ++
+      engineIssues recip exact' (if own then c.refineNeg eenv else eenv) (c.refineNeg env) native known plain (under false) e
   | .hof _ l b =>
-    engineIssues recip exact eenv env l ++
-      engineIssues recip (fun _ => false) (AVal.top :: eenv) (AVal.top :: env) b
+    engineIssues recip exact eenv env native known plain ks l ++
+      engineIssues recip (fun _ => false) (AVal.top :: eenv) (AVal.top :: env) native
+        (if native then fun _ => false else known) plain [] b
 
 /-- Every expression that computes a value of the plan, with its input columns'
 kinds, description, errors on `engine` and the flags of the columns Polars holds at the
@@ -1505,18 +1567,126 @@ def valuesExact (es : List EngineProfile) (engine : String) (schemas : Write.Sch
     let exact (y : Expr) : Bool :=
       cs.any fun cs => (exprEps es engine env cs y held).any (·.1 == 0)
     let eenv := engineEnv es engine cat A F T i
+    -- The report's own description of the rows, with the size of a table (`Rel.mayIssues`), built
+    -- only where the engine adds an issue.
+    let report : Thunk (List AVal × List Fact) :=
+      Thunk.mk fun _ => (i.aeval cat A F T true, i.facts cat F T)
     xs.all fun x =>
       (match cs with
         | some cs => jumpsExact es engine kinds env cs x held
         | none => !(subExprs x).any (jumps kinds)) &&
       -- An issue the engine's own operands add to those the report lists (#5204).
-      match engineIssues (divRecip es engine) exact eenv env x with
+      match engineIssues (divRecip es engine) exact eenv env false (fun _ => true)
+          (fun y => (y.calls (divRecip es engine)).isEmpty) [] x with
       | [] => true
       | new =>
-        -- The report's own description of the rows, with the size of a table (`Rel.mayIssues`):
-        -- an issue it rules out isn't listed.
-        let listed := x.mayIssues (i.aeval cat A F T true) (i.facts cat F T)
+        -- An issue the report's description rules out isn't listed.
+        let listed := x.mayIssues report.get.1 report.get.2
         new.all listed.contains
+
+/-- The operations of `e` that keep their run-time check against `±∞` on the engine
+(`Issue.infinite`, #5230). One on a double the engine rounds keeps it, unless neither operand is
+the engine's own, or `overflowRange` gives both operands finite ends and `mayInfBin` finds no
+overflow in them (the range the engine's operands lie in, or, where the engine's has no finite
+ends, the reference's widened: ruling 521, T), or `mayInfBin` finds none for any operands (a
+quotient by an integer). The reference proves the operation finite on its own operands, and
+nothing else says the engine's value is one. -/
+def engineKept (recip : Bool) (exact : Expr → Bool) (eenv env : List AVal) : Expr → List BinFn
+  | .lit _ | .field _ => []
+  -- Not examined: a one-argument function (`exp` can overflow too). Of seven plans with `exp`
+  -- over a mean or a sum, two are refused, two leave `exp` unmarked, and the ranges of three keep
+  -- it finite; no plan was found whose mark is wrong (#5230, review), and no proof says there
+  -- is none.
+  | .un _ a => engineKept recip exact eenv env a
+  | .bin f a b =>
+    -- The operands' ranges are described only for an operation that can make an infinity: a
+    -- comparison chain of thousands of terms would describe each subtree again at every node.
+    engineKept recip exact eenv env a ++ engineKept recip exact eenv env b ++
+      (if f.makesInf then
+        let (_, _, oa, ob) := engineOperands f (·.engineAbs recip eenv) env a b
+        if !(exact a && exact b) &&
+            !((oa.finiteEnds && ob.finiteEnds && (Expr.mayInfBin f b oa ob).isEmpty) ||
+              (Expr.mayInfBin f b AVal.top AVal.top).isEmpty)
+          then [f] else []
+      else [])
+  | .ifThen c t e =>
+    let own := (c.calls recip).isEmpty
+    engineKept recip exact eenv env c ++
+      engineKept recip exact (if own then c.refine eenv else eenv) (c.refine env) t ++
+      engineKept recip exact (if own then c.refineNeg eenv else eenv) (c.refineNeg env) e
+  | .hof _ l b =>
+    engineKept recip exact eenv env l ++
+      engineKept recip (fun _ => false) (AVal.top :: eenv) (AVal.top :: env) b
+
+/-- What `engineKeptOver` reads of the rows of `i`, bound once for every expression of its node: the
+reference's description, `inputEps` and the engine's description (`engineEnv`). -/
+def keptInput (es : List EngineProfile) (engine : String) (cat : Catalog)
+    (A : String → List AVal) (F : String → List Fact) (T : WindowKeys) (i : Rel) :
+    List AVal × Option (List AVal × List (Option (Rat × Bool)) × List Bool) × List AVal :=
+  (i.aeval cat A F T, inputEps es engine cat A F T i, engineEnv es engine cat A F T i)
+
+/-- The operations of an expression over the rows `input` tells of (`keptInput`) that keep their
+check on `engine` (`engineKept`). -/
+def engineKeptOver (es : List EngineProfile) (engine : String)
+    (input : List AVal × Option (List AVal × List (Option (Rat × Bool)) × List Bool) × List AVal)
+    (e : Expr) : List BinFn :=
+  let (env, own, eenv) := input
+  let exact (y : Expr) : Bool :=
+    own.any fun (env, cs, held) => (exprEps es engine env cs y held).any (·.1 == 0)
+  engineKept (divRecip es engine) exact eenv env e
+
+/-- The operations the marks `m` of `r` leave unchecked, that keep their check on `engine`: the
+checks a run there gains (`Rel.marks` with `ok` taking them out). -/
+def keptOps (es : List EngineProfile) (engine : String) (cat : Catalog) (A : String → List AVal)
+    (F : String → List Fact) (T : WindowKeys) : Rel → Marks → List BinFn
+  | .read _, _ | .values _ _, _ => []
+  | .filter r c, m =>
+    (if m.slots.contains 0 then engineKeptOver es engine (keptInput es engine cat A F T r) c else []) ++
+      keptOps es engine cat A F T r (m.input 0)
+  | .project r xs, m =>
+    let input := keptInput es engine cat A F T r
+    (xs.mapIdx fun i e =>
+      if m.slots.contains i then engineKeptOver es engine input e else []).flatten ++
+      keptOps es engine cat A F T r (m.input 0)
+  | .emit r _, m | .fetch r _ _, m | .orderBy r _, m | .distinct r, m | .unnest r _, m
+  | .window r _ _ _, m => keptOps es engine cat A F T r (m.input 0)
+  | .cross a b, m | .unionAll a b, m =>
+    keptOps es engine cat A F T a (m.input 0) ++ keptOps es engine cat A F T b (m.input 1)
+  | .join a b _ c, m | .semi a b _ c, m =>
+    (if m.slots.contains 0
+      then engineKeptOver es engine (keptInput es engine cat A F T (Rel.cross a b)) c else []) ++
+      keptOps es engine cat A F T a (m.input 0) ++ keptOps es engine cat A F T b (m.input 1)
+  | .aggregate r gs ms, m =>
+    (if m.slots.contains 0 then
+      let input := keptInput es engine cat A F T r
+      (gs ++ ms.flatMap Measure.exprs).flatMap fun e => engineKeptOver es engine input e
+    else []) ++
+      keptOps es engine cat A F T r (m.input 0)
+
+/-- How a report names the operation of a kept check. -/
+def BinFn.opName : BinFn → String
+  | .fadd => "add" | .fsub => "subtract" | .fmul => "multiply" | .fdiv | .fdivIeee => "divide"
+  | .fpow => "power" | _ => "operation"
+
+/-- `"unchecked_on"` of the root `r`: for each of `engines` (those with a marks theorem,
+`marksTheorems`: the others write every check) whose run keeps a check the reference leaves
+out (`Rel.marks`, with `ok` taking it out), its marks as `Rel.marksJson` and the checks it keeps,
+each by its kind and operation (#5230, ruling 521 T1). -/
+def uncheckedOnJson (es : List EngineProfile) (engines : List String) (cat : Catalog)
+    (A : String → List AVal) (F : String → List Fact) (T : WindowKeys)
+    (caps : String → Option Nat) (r : Rel) : Json :=
+  let base := r.marks cat A F T caps false
+  Json.mkObj <| engines.filterMap fun engine =>
+    match ((keptOps es engine cat A F T r base).map BinFn.opName).eraseDups with
+    | [] => none
+    | ops =>
+      let own : Rel → Expr → Bool := fun i =>
+        let input := keptInput es engine cat A F T i
+        fun x => (engineKeptOver es engine input x).isEmpty
+      some (engine, Json.mkObj
+        [("marks", r.marksJson (r.marks cat A F T caps false own)),
+         ("kept", Json.arr (ops.toArray.map fun op =>
+           Json.mkObj [("kind", Json.str "overflow to infinity"), ("operation", Json.str op)]))])
 
 /-- Does the plan call a function with a domain whose argument is neither the reference's on
 `engine` nor a measure's own column (`ownCols`)? What `engineIssues` says of such an argument
@@ -1962,11 +2132,12 @@ def epsilonCore (es : List EngineProfile) (P : Parsed) : Except String Json := d
   let winCols := (winNames.zip wins).filterMap fun (name, w) => match w with
     | .bounded r m part sort =>
       let reads := m.arg :: part.map .field ++ sort.map (.field ·.col) ++ m.filter.toList
+      let env := r.aeval cat A F T
       let p := !hasFp32 tj && ordersProved es && (es.map (·.name)).all fun engine =>
         match colEps es engine cat A F T r with
-        | some cs => reads.all fun e => exactP (exprEps es engine (r.aeval cat A F T) cs e)
+        | some cs => reads.all fun e => exactP (exprEps es engine env cs e)
         | none => false
-      some (name, match measureEps (r.aeval cat A F T) m r.maxRows with
+      some (name, match measureEps env m r.maxRows with
         | some (e, rel) => boundJson e rel p
         | none => Json.mkObj [("abs", Json.null)])
     | .unbounded why => some (name, Json.mkObj [("abs", Json.null), ("why", toJson why)])
@@ -2208,7 +2379,9 @@ def exprCtx (schemas : Write.Schemas) (cat : Catalog) (A : String → List AVal)
     (F : String → List Fact) (T : WindowKeys) : Rel → List (Expr × List Kind × List AVal)
   | .read _ | .values _ _ => []
   | .filter r c => (c, kinds r, r.aeval cat A F T) :: exprCtx schemas cat A F T r
-  | .project r es => es.map (·, kinds r, r.aeval cat A F T) ++ exprCtx schemas cat A F T r
+  | .project r es =>
+    let (ks, env) := (kinds r, r.aeval cat A F T)
+    es.map (·, ks, env) ++ exprCtx schemas cat A F T r
   | .emit r _ | .fetch r _ _ | .window r _ _ _ | .orderBy r _ | .distinct r | .unnest r _ =>
     exprCtx schemas cat A F T r
   | .cross a b | .unionAll a b => exprCtx schemas cat A F T a ++ exprCtx schemas cat A F T b
@@ -2216,7 +2389,8 @@ def exprCtx (schemas : Write.Schemas) (cat : Catalog) (A : String → List AVal)
     (on, kinds a ++ kinds b, a.aeval cat A F T ++ b.aeval cat A F T) ::
       (exprCtx schemas cat A F T a ++ exprCtx schemas cat A F T b)
   | .aggregate r gs ms =>
-    (gs ++ ms.flatMap fun m => m.arg :: m.filter.toList).map (·, kinds r, r.aeval cat A F T) ++
+    let (ks, env) := (kinds r, r.aeval cat A F T)
+    (gs ++ ms.flatMap fun m => m.arg :: m.filter.toList).map (·, ks, env) ++
       exprCtx schemas cat A F T r
 where kinds (r : Rel) : List Kind := (Write.relKinds schemas cat r).map Write.WKind.toKind
 

@@ -28,11 +28,13 @@ open FloatBounds Substrait FloatCode
 /-- A code's value: its scaled magnitude over `2¹⁰⁷⁴`. -/
 noncomputable def val (c : Int) : ℝ := (scaled c : ℝ) / 2 ^ 1074
 
-/-- The core's rounding of a real: to the nearest multiple of `2⁻¹⁰⁷⁴`, then
-`ofExact`. Past the largest double the model asks nothing, and `fl` is the
-identity there. -/
-noncomputable def fl (z : ℝ) : ℝ :=
-  if |z| ≤ maxFinite then val (ofExact (round (z * 2 ^ 1074))) else z
+/-- The core's rounding of a multiple of `2⁻¹⁰⁷⁴`: `ofExact` up to the largest double. The model
+asks nothing past it, and a multiple stays as it is there. -/
+def onUnits (S : Int) : Int := if S.natAbs ≤ maxMag then scaled (ofExact S) else S
+
+/-- The core's rounding of a real: to the nearest multiple of `2⁻¹⁰⁷⁴`, then `ofExact`
+(`onUnits`). -/
+noncomputable def fl (z : ℝ) : ℝ := (onUnits (round (z * 2 ^ 1074)) : ℝ) / 2 ^ 1074
 
 theorem two_pow_pos' : (0 : ℝ) < 2 ^ 1074 := by positivity
 
@@ -58,13 +60,13 @@ theorem round_natAbs_le {z : ℝ} (hz : |z| ≤ maxFinite) : (round (z * 2 ^ 107
     rwa [hM, ← Int.cast_neg, round_intCast] at this
   omega
 
+theorem fl_of_le {z : ℝ} (hz : |z| ≤ maxFinite) :
+    fl z = val (ofExact (round (z * 2 ^ 1074))) := by
+  simp only [fl, onUnits, round_natAbs_le hz, ↓reduceIte, val]
+
 /-- **On the grid, `fl` is the core's `ofExact`.** -/
 theorem fl_grid {S : Int} (hS : S.natAbs ≤ maxMag) : fl ((S : ℝ) / 2 ^ 1074) = val (ofExact S) := by
-  have hz : |(S : ℝ) / 2 ^ 1074| ≤ maxFinite := by
-    rw [abs_div, abs_of_pos two_pow_pos', div_le_iff₀ two_pow_pos', maxFinite_scaled, ← Int.cast_abs]
-    have : (|S| : Int) ≤ (maxMag : Int) := by rw [Int.abs_eq_natAbs]; exact_mod_cast hS
-    exact_mod_cast this
-  simp only [fl, hz, ↓reduceIte, div_mul_cancel₀ _ two_pow_pos'.ne', round_intCast]
+  simp only [fl, onUnits, div_mul_cancel₀ _ two_pow_pos'.ne', round_intCast, hS, ↓reduceIte, val]
 
 /-- `u · tiny = 2⁻¹⁰⁷⁵`: half a unit of the grid. -/
 theorem u_mul_tiny : u * tiny = 1 / 2 / 2 ^ 1074 := by
@@ -79,7 +81,7 @@ theorem fl_err (z : ℝ) (hz : |z| ≤ maxFinite) : |fl z - z| ≤ u * (|z| + ti
   set g := round x
   have hxg : |x - g| ≤ 1 / 2 := abs_sub_round x
   have hfl : fl z - z = ((scaled (ofExact g) : ℝ) - x) / 2 ^ 1074 := by
-    simp only [fl, hz, ↓reduceIte, val, hxdef, g]; field_simp
+    rw [fl_of_le hz]; simp only [val, hxdef, g]; field_simp
   rw [hfl, abs_div, abs_of_pos hpos, div_le_iff₀ hpos, mul_add, add_mul, u_mul_tiny,
     div_mul_cancel₀ _ hpos.ne']
   have hux : u * |z| * 2 ^ 1074 = |x| / 2 ^ 53 := by
@@ -107,46 +109,37 @@ theorem fl_err (z : ℝ) (hz : |z| ≤ maxFinite) : |fl z - z| ≤ u * (|z| + ti
       rw [le_div_iff₀ (by positivity)]; linarith
     linarith
 
-theorem fl_nonneg (z : ℝ) (hz : 0 ≤ z) : 0 ≤ fl z := by
-  unfold fl
-  split
-  · next h =>
-    have hg := round_natAbs_le h
-    have h0 : (0 : Int) ≤ round (z * 2 ^ 1074) := by
-      have := round_mono' (show (0 : ℝ) ≤ z * 2 ^ 1074 by positivity)
-      rwa [round_zero] at this
-    have := scaled_ofExact_nonneg hg h0
-    exact div_nonneg (by exact_mod_cast this) two_pow_pos'.le
-  · exact hz
+theorem onUnits_mono {S T : Int} (h : S ≤ T) : onUnits S ≤ onUnits T := by
+  unfold onUnits
+  split <;> split
+  · exact scaled_mono (ofExact_mono h)
+  · have := scaled_ofExact_le (by assumption : S.natAbs ≤ maxMag); omega
+  · have := scaled_ofExact_le (by assumption : T.natAbs ≤ maxMag); omega
+  · exact h
 
-theorem fl_nonpos (z : ℝ) (hz : z ≤ 0) : fl z ≤ 0 := by
-  unfold fl
-  split
-  · next h =>
-    have hg := round_natAbs_le h
-    have h0 : round (z * 2 ^ 1074) ≤ 0 := by
-      have := round_mono' (show z * 2 ^ 1074 ≤ 0 from mul_nonpos_of_nonpos_of_nonneg hz two_pow_pos'.le)
-      rwa [round_zero] at this
-    have := scaled_ofExact_nonpos hg h0
-    exact div_nonpos_of_nonpos_of_nonneg (by exact_mod_cast this) two_pow_pos'.le
-  · exact hz
+theorem onUnits_zero : onUnits 0 = 0 := by
+  have := scaled_ofExact (g := 0) (by simp)
+  simpa [onUnits, roundMagDiv_zero] using this
+
+theorem onUnits_idem (S : Int) : onUnits (onUnits S) = onUnits S := by
+  by_cases h : S.natAbs ≤ maxMag
+  · simp only [onUnits, h, scaled_ofExact_le h, ↓reduceIte, ofExact_idem h]
+  · simp only [onUnits, h, ↓reduceIte]
+
+/-- The core's rounding is monotone. -/
+theorem fl_mono {a b : ℝ} (h : a ≤ b) : fl a ≤ fl b := by
+  have : round (a * 2 ^ 1074) ≤ round (b * 2 ^ 1074) :=
+    round_mono' (mul_le_mul_of_nonneg_right h two_pow_pos'.le)
+  exact div_le_div_of_nonneg_right (by exact_mod_cast onUnits_mono this) two_pow_pos'.le
 
 theorem fl_idem (z : ℝ) : fl (fl z) = fl z := by
-  by_cases hz : |z| ≤ maxFinite
-  · have hg := round_natAbs_le hz
-    have h := fl_grid (scaled_ofExact_le hg)
-    have hfz : fl z = (scaled (ofExact (round (z * 2 ^ 1074))) : ℝ) / 2 ^ 1074 := by
-      simp only [fl, hz, ↓reduceIte, val]
-    rw [hfz, h, ofExact_idem hg]; rfl
-  · simp only [fl, hz, ↓reduceIte]
+  simp only [fl, div_mul_cancel₀ _ two_pow_pos'.ne', round_intCast, onUnits_idem]
 
-theorem fl_zero : fl 0 = 0 := by
-  have : |(0 : ℝ)| ≤ maxFinite := by rw [abs_zero]; exact (fpFacts.max_ge.trans' (by positivity))
-  simp only [fl, this, ↓reduceIte, zero_mul, round_zero, val]
-  have : scaled (ofExact 0) = 0 := by
-    have := scaled_ofExact (g := 0) (by simp)
-    simpa [roundMagDiv_zero] using this
-  simp [this]
+theorem fl_zero : fl 0 = 0 := by simp [fl, onUnits_zero]
+
+theorem fl_nonneg (z : ℝ) (hz : 0 ≤ z) : 0 ≤ fl z := fl_zero ▸ fl_mono hz
+
+theorem fl_nonpos (z : ℝ) (hz : z ≤ 0) : fl z ≤ 0 := fl_zero ▸ fl_mono hz
 
 /-- **The core's rounding is a `StdModel`.** -/
 noncomputable def model : StdModel where

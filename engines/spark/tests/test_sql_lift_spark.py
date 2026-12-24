@@ -8,15 +8,18 @@ compared with `Rel.eval`)."""
 
 from __future__ import annotations
 
+import datetime
 import itertools
 import json
 import math
+import re
 import struct
 import subprocess
 import sys
 from collections.abc import Sequence
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 import ibis
 import ibis.expr.datatypes as dt
@@ -69,6 +72,21 @@ ROWS = {n: [tuple(r.values()) for r in t.to_pylist()] for n, t in TABLES.items()
 #: `z`'s zeros of either sign, NaN of either sign, an infinity and NULL. Each is the
 #: reference's comparison: NaN equals NaN and is the largest, `-0.0` equals `0.0`.
 DOUBLE_QUERIES = {
+    # Derived tables, and the operands of a set operation (spark-derived-table).
+    "Subquery": "SELECT s.a, s.m FROM (SELECT a, max(c) AS m FROM t GROUP BY a) s WHERE m > 2",
+    "Subquery column list": "SELECT x, y FROM (SELECT a, c FROM t) AS s(x, y)",
+    "Subquery star list": "WITH w(m, n) AS (SELECT * FROM u) SELECT x, y"
+    " FROM (SELECT * FROM (SELECT * FROM w) q) s(x, y)",
+    "Subquery top": "SELECT sum(c) AS n FROM (SELECT c FROM t ORDER BY a DESC LIMIT 3)",
+    "Subquery join": "SELECT s.a, r.v FROM (SELECT a FROM t WHERE p) s"
+    " LEFT JOIN (SELECT k, v FROM u) r ON s.a = r.k",
+    "Subquery with": "WITH q AS (SELECT 1 AS n) SELECT n FROM (WITH q AS (SELECT 2 AS n)"
+    " SELECT n FROM q) s",
+    "Subquery operand": "(SELECT a FROM t ORDER BY a DESC LIMIT 1) UNION ALL (SELECT k FROM u)",
+    "Subquery CTE": "WITH q AS ((SELECT a FROM t)) SELECT a FROM q",
+    "Subquery joined": "SELECT s.v FROM ((SELECT a FROM t) y JOIN u ON y.a = u.k) s",
+    "Subquery rank": "SELECT b, c FROM (SELECT b, c, row_number() OVER (PARTITION BY b"
+    " ORDER BY a DESC) AS r FROM t) s WHERE r = 1",
     "EQ": "SELECT k, x = y AS r, x = x AS s FROM z",
     "NEQ": "SELECT k, x <> y AS r FROM z",
     "NullSafeEQ": "SELECT k, x <=> y AS r FROM z",
@@ -115,6 +133,8 @@ QUERIES = {
     "Or": "SELECT p OR a > 1 AS r FROM t",
     "Not": "SELECT NOT p AS r FROM t",
     "In": "SELECT a IN (1, 2, NULL) AS r, b IN ('x') AS s FROM t",
+    "Between": "SELECT a BETWEEN 1 AND c AS r, NOT a BETWEEN 2 AND 1 AS s, d BETWEEN e AND d AS u,"
+    " c BETWEEN NULL AND 1 AS v, c BETWEEN 9 AND NULL AS w FROM t",
     "Is": "SELECT a IS NULL AS r, b IS NOT NULL AS s, (a = c) IS NULL AS u FROM t",
     "EQ": "SELECT a = c AS r, b = 'x' AS s FROM t",
     "NEQ": "SELECT a <> c AS r FROM t",
@@ -1307,6 +1327,39 @@ def test_a_windowed_sum_of_doubles_is_read() -> None:
     assert lifted.schema["s"].is_float64() and lifted.schema["v"].is_float64()
 
 
+@pytest.mark.parametrize(
+    ("query", "says"),
+    [
+        # Spark's ASSIGNMENT_ARITY_MISMATCH (spark-derived-table).
+        ("SELECT x FROM (SELECT a, c FROM t) s(x)", "names 1 columns of a query of 2"),
+        ("SELECT x FROM (SELECT a FROM t UNION SELECT k FROM u) s(x, y)", "names 2 columns"),
+        ("WITH s(x) AS (SELECT a, c FROM t) SELECT x FROM s", "names 1 columns of a query of 2"),
+        # Without LATERAL a derived table reads no column of its neighbour.
+        ("SELECT * FROM t, (SELECT v FROM u WHERE k = t.a) s", "cannot resolve"),
+        # In an expression, a subquery waits for its facts.
+        ("SELECT (SELECT max(k) FROM u) AS m FROM t", "in an expression"),
+        ("SELECT a FROM t WHERE a IN (SELECT k FROM u)", "in an expression"),
+        ("SELECT a FROM (t JOIN u ON t.a = u.k)", "a join in parentheses"),
+        ("SELECT count(*) AS r FROM ((SELECT a FROM t) y, u) s", "a comma or a CROSS JOIN"),
+        ("SELECT p FROM ((SELECT a FROM t) y JOIN u ON y.a = u.k) s(p)", "or of a join"),
+        ("SELECT t.a FROM t JOIN u ON ((SELECT true))", "in an expression"),
+        # The shared lift's refusals (#5329, #5350) hold here too.
+        ("SELECT a FROM ((SELECT a FROM t) LIMIT 1) s", "LIMIT after a query"),
+        ("SELECT a FROM t UNION ALL ((SELECT k FROM u) ORDER BY k LIMIT 1)", "after a query"),
+        ("SELECT count(*) AS n FROM ((SELECT a FROM t) y JOIN u ON y.a = u.k)", "a join in paren"),
+        ("SELECT x FROM (SELECT * FROM u) s(x)", "names 1 columns of a query of 2"),
+        ("SELECT x FROM (SELECT u.* FROM u) s(x, y)", "with a `*`"),
+        ("WITH s(x) AS (SELECT t.*, 1 AS o FROM t) SELECT x FROM s", "with a `*`"),
+        # `b` is the alias, not a column of `s`: Spark's LATERAL_COLUMN_ALIAS_IN_GROUP_BY.
+        ("SELECT a + 1 AS b, b AS g FROM (SELECT a FROM t) s GROUP BY g", "reads another alias"),
+    ],
+)
+def test_a_subquery_spark_rejects_or_no_fact_covers_is_refused(query: str, says: str) -> None:
+    with pytest.raises(Unsupported) as e:
+        lift_spark(query, SCHEMAS)
+    assert says in str(e.value)
+
+
 #: RANGE frames with an offset (ruling 481 S2), each bound's side and an empty frame.
 RANGE_FRAMES = [
     "1 PRECEDING AND CURRENT ROW",
@@ -1397,6 +1450,165 @@ def test_pipe_syntax_is_refused(query: str) -> None:
     with pytest.raises(Unsupported, match="pipe syntax") as e:
         lift_spark(query, SCHEMAS)
     assert e.value.construct == "PIPE SYNTAX"
+
+
+@pytest.mark.parametrize(("arg", "want"), [("* EXCEPT (b)", 3), ("DISTINCT *", 2), ("*, a", 3)])
+def test_a_count_of_a_star_spark_reads_as_its_columns_is_refused(
+    spark, arg: str, want: int
+) -> None:
+    """#5329: Spark counts the rows, or the distinct rows, whose columns hold no
+    NULL; the lift read `count(*)`."""
+    tables = {
+        "t": pa.table({"a": pa.array([1, 2, 2, None]), "b": pa.array([1, 2, 2, 3])}),
+    }
+    query = f"SELECT count({arg}) AS n FROM t"
+    assert _spark_rows(spark, query, tables) == [(want,)]
+    with pytest.raises(Unsupported, match="doesn't count every row"):
+        _lean_rows(query, tables)
+
+
+def _temporal_table() -> pa.Table:
+    """A DATE, a TIMESTAMP_NTZ and a TIMESTAMP column (`d`, `n`, `z`)."""
+    day = [
+        datetime.date(1, 1, 1),
+        datetime.date(1582, 10, 4),
+        datetime.date(1582, 10, 15),
+        datetime.date(1969, 12, 31),
+        datetime.date(2024, 2, 29),
+        datetime.date(9999, 12, 31),
+        None,
+        datetime.date(2024, 2, 29),
+    ]
+    at = [
+        datetime.datetime(1, 1, 1),
+        datetime.datetime(1582, 10, 4, 23, 59, 59, 999999),
+        datetime.datetime(1969, 12, 31, 23, 59, 59, 999999),
+        datetime.datetime(2024, 3, 10, 2, 30),
+        datetime.datetime(2024, 3, 10, 2, 30, 0, 1),
+        datetime.datetime(9999, 12, 31, 23, 59, 59, 999999),
+        None,
+        datetime.datetime(2024, 3, 10, 2, 30),
+    ]
+    return pa.table(
+        {
+            "id": pa.array(range(8), pa.int64()),
+            "g": pa.array([0, 0, 1, 1, 0, 1, 0, 1], pa.int64()),
+            "d": pa.array(day, pa.date32()),
+            "n": pa.array(at, pa.timestamp("us")),
+            "z": pa.array(at, pa.timestamp("us")).cast(pa.timestamp("us", tz="UTC")),
+        }
+    )
+
+
+def _counted(rows: list[tuple]) -> list[tuple]:
+    """`rows` in one order, a date as its day number and a timestamp as its
+    microseconds, which no Python float rounds."""
+    epoch = datetime.datetime(1970, 1, 1)
+
+    def count(v: Any) -> Any:
+        if isinstance(v, datetime.datetime):
+            return (v.replace(tzinfo=None) - epoch) // datetime.timedelta(microseconds=1)
+        return (v - epoch.date()).days if isinstance(v, datetime.date) else v
+
+    return sorted((tuple(count(v) for v in row) for row in rows), key=str)
+
+
+#: Queries over a temporal column `k`, and those the checker reads for an
+#: instant too (spark-temporal-order).
+TEMPORAL_QUERIES = [
+    "SELECT id, k FROM t",
+    "SELECT id, k IS NULL AS r FROM t WHERE k >= k",
+    "SELECT k AS r, count(*) AS c FROM t GROUP BY k",
+    "SELECT DISTINCT k AS r FROM t",
+    "SELECT k AS r FROM t UNION SELECT k FROM t",
+    "SELECT g, min(k) AS a, max(k) AS b, count(k) AS c FROM t GROUP BY g",
+    "SELECT a.id, b.id AS j FROM t a JOIN t b ON a.k = b.k",
+    "SELECT a.id, b.id AS j FROM t a JOIN t b ON a.k < b.k",
+    "SELECT a.id, b.id AS j, a.k <=> b.k AS r FROM t a JOIN t b ON a.g = b.g",
+    "SELECT a.id, b.id AS j FROM t a JOIN t b ON a.k BETWEEN b.k AND b.k",
+    "SELECT id, k IN (k) AS r FROM t",
+    "SELECT id, k FROM t ORDER BY k, id LIMIT 3",
+    "SELECT id, k FROM t ORDER BY k DESC, id LIMIT 3",
+    "SELECT id, row_number() OVER (PARTITION BY g ORDER BY k DESC, id) AS r FROM t",
+    "SELECT id FROM (SELECT id, row_number() OVER (PARTITION BY g ORDER BY k DESC, id) AS r"
+    " FROM t) s WHERE r = 1",
+    "SELECT id, count(*) OVER (ORDER BY k) AS r FROM t",
+    "SELECT id, max(k) OVER (PARTITION BY g ORDER BY id) AS r FROM t",
+]
+ZONELESS_QUERIES = [
+    "SELECT id, lag(k) OVER (ORDER BY id) AS r FROM t",
+    "SELECT id, first_value(k) OVER (PARTITION BY g ORDER BY k DESC) AS r FROM t",
+    "SELECT id, CASE WHEN id > 3 THEN k END AS r FROM t",
+    "SELECT a.id, b.id AS j, coalesce(a.k, b.k) AS r FROM t a JOIN t b ON a.g = b.g",
+]
+
+
+@pytest.mark.parametrize(
+    ("column", "query"),
+    [(c, q) for c in "dnz" for q in TEMPORAL_QUERIES + (ZONELESS_QUERIES if c != "z" else [])],
+)
+def test_temporal_columns_are_sparks(spark, column: str, query: str) -> None:
+    """spark-temporal-order: the first and the last day, days around 1582 and
+    1970, two values a microsecond apart, a tie and a NULL."""
+    query = re.sub(r"\bk\b", column, query)
+    tables = {"t": _temporal_table()}
+    put_tables(tables, spark)
+    try:
+        # Through Arrow: PySpark's own rows round a far timestamp's microseconds.
+        want = [tuple(r.values()) for r in spark.sql(query).toArrow().to_pylist()]
+    finally:
+        put_tables({"t": TABLES["t"]}, spark)
+    assert _counted(_lean_rows(query, tables)) == _counted(want)
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "SELECT d < n AS r FROM t",
+        "SELECT n = z AS r FROM t",
+        "SELECT d < '2024-01-01' AS r FROM t",
+        "SELECT d = '2024-02-29' AS r FROM t",
+        "SELECT '2024-02-29' <=> d AS r FROM t",
+        "SELECT n IN ('2024-03-10 02:30:00') AS r FROM t",
+        "SELECT d BETWEEN '2024-01-01' AND d AS r FROM t",
+        "SELECT coalesce(d, '2024-02-29') AS r FROM t",
+        "SELECT CASE WHEN id > 3 THEN z ELSE '2024-02-29' END AS r FROM t",
+        "SELECT d FROM t UNION ALL SELECT '2024-02-29' FROM t",
+        "SELECT t.id FROM t JOIN (SELECT '2024-02-29' AS d) u USING (d)",
+        "SELECT coalesce(d, n) AS r FROM t",
+        "SELECT d FROM t UNION ALL SELECT n FROM t",
+        "SELECT d + 1 AS r FROM t",
+        "SELECT count(*) OVER (ORDER BY d RANGE BETWEEN 1 PRECEDING AND CURRENT ROW) AS r FROM t",
+        "SELECT count(*) OVER (ORDER BY n RANGE BETWEEN 1 PRECEDING AND CURRENT ROW) AS r FROM t",
+        "SELECT count(*) OVER (ORDER BY z RANGE BETWEEN 0 PRECEDING AND CURRENT ROW) AS r FROM t",
+    ],
+)
+def test_temporal_values_beside_another_type_are_refused(query: str) -> None:
+    """Spark converts one of them, which waits for a fact (#3499), or rejects the
+    query: an integer RANGE offset over a timestamp."""
+    schema = ibis.Schema.from_pyarrow(_temporal_table().schema)
+    with pytest.raises(Unsupported):
+        lift_spark(query, {"t": schema})
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "SELECT a, 'from' AS r FROM t WHERE b IN ('to', 'from')",
+        "SELECT a, `from` FROM (SELECT a, b AS `from` FROM t) s",
+        "SELECT 2 * a AS r, t.* EXCEPT (a, b, d, e, p) FROM t",
+    ],
+)
+def test_text_like_a_select_lists_is_read(query: str) -> None:
+    """A string, a quoted name or a product is no clause (#5397)."""
+    lift_spark(query, SCHEMAS)
+
+
+@pytest.mark.parametrize("bounds", ["b BETWEEN 'a' AND 'b'", "p BETWEEN false AND true"])
+def test_between_waits_for_an_order_as_a_comparison_does(bounds: str) -> None:
+    """No fact states Spark's order of strings (#2629) or booleans."""
+    with pytest.raises(Unsupported, match="an order Spark SQL is not read with yet"):
+        lift_spark(f"SELECT {bounds} AS r FROM t", SCHEMAS)
 
 
 @pytest.mark.parametrize("name", ["row_number", "rank", "dense_rank", "ntile"])
@@ -1607,6 +1819,20 @@ def test_a_join_key_the_sides_spell_differently_is_refused(join) -> None:
         ("SELECT 1E309 AS r", "past the range of a DOUBLE"),
         ("SELECT 1234567890123456789012345678901234567890.0 AS r", "more than 38 digits"),
         ("SELECT a FROM t WHERE a IN ()", "IN \\(\\) with no values"),
+        ("SELECT * EXCLUDE (b) FROM t", "\\* EXCLUDE, which Spark rejects"),
+        ("SELECT t.* EXCLUDE b FROM t", "\\* EXCLUDE"),
+        ("SELECT * EXCEPT b FROM t", "\\* EXCEPT without parentheses"),
+        ("SELECT * REPLACE (a + 1 AS a) FROM t", "\\* REPLACE"),
+        ("SELECT a, * RENAME (a AS z) FROM t", "\\* RENAME"),
+        ("SELECT * ILIKE 'a%' FROM t", "\\* ILIKE"),
+        ("SELECT * EXCEPT `b` FROM t", "\\* EXCEPT without parentheses"),
+        ("SELECT * EXCEPT (b) REPLACE (a + 1 AS a) FROM t", "with a REPLACE or RENAME after it"),
+        ("SELECT a, FROM t", "a comma with nothing after it"),
+        ("SELECT a FROM t WHERE a IN (1, 2,)", "a comma with nothing after it"),
+        ("SELECT a FROM t GROUP BY a,", "a comma with nothing after it"),
+        ("SELECT a BETWEEN ASYMMETRIC 1 AND 3 AS r FROM t", "BETWEEN ASYMMETRIC"),
+        ("SELECT a BETWEEN 1 AND 2 IS NULL AS r FROM t", "a predicate on another"),
+        ("SELECT a IS NULL IN (true) AS r FROM t", "a predicate on another"),
         ("WITH r1 AS (SELECT * FROM r2), r2 AS (SELECT 1 AS x) SELECT 2 AS y", "defines after it"),
         ("SELECT * FROM u GROUP BY k, v, 1", "grouped by a position"),
         ("SELECT a AS l, l + 1 AS m FROM t GROUP BY a, m", "reads another alias"),
@@ -1697,3 +1923,24 @@ def test_a_grouped_column_beside_a_having_over_a_natural_join_is_not_refused_as_
             SCHEMAS,
         )
     assert "NATURAL JOIN" not in str(e.value)
+
+
+@pytest.mark.parametrize(
+    ("query", "says"),
+    [
+        ("SELECT * EXCEPT (bb) FROM t", "did you mean 'b'"),
+        ("SELECT t.* EXCEPT (v) FROM t JOIN u ON t.a = u.k", "no column v"),
+        ("SELECT * EXCEPT (zz) FROM t JOIN u ON t.a = u.k", "no column zz"),
+        ("WITH q AS (SELECT a FROM t) SELECT * EXCEPT (b) FROM q", "no column b"),
+        ("SELECT * EXCEPT (b) FROM (SELECT * EXCEPT (b) FROM t) s", "no column b"),
+        ("SELECT * EXCEPT (a, a) FROM t", "lists a twice"),
+    ],
+)
+def test_a_name_except_does_not_find_is_refused(spark, query: str, says: str) -> None:
+    """Spark rejects each, UNRESOLVED_COLUMN or EXCEPT_OVERLAPPING_COLUMNS; the
+    lift left a misspelt column in the output (#5408)."""
+    put_tables(TABLES, spark)
+    with pytest.raises(Exception, match="UNRESOLVED_COLUMN|EXCEPT_OVERLAPPING_COLUMNS"):
+        spark.sql(query).collect()
+    with pytest.raises(Unsupported, match=says):
+        lift_spark(query, SCHEMAS)

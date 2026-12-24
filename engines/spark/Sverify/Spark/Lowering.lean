@@ -1,3 +1,4 @@
+import Sverify.Engines.Families
 import Sverify.Engines.LoweringExport
 import Sverify.Spark.LoweringOn.Table
 
@@ -182,5 +183,25 @@ def Lowering.sparkStated (c : String) : Bool :=
 
 /-- The Spark table, exported: its entries that are not the native call. -/
 def Lowering.sparkTableJson : Lean.Json := LoweringExport.tableJson sparkOn
+
+/-! ## The entries with a parameter, as cases (#5013) -/
+
+/-- **Spark's functions with a parameter**: a double cast to a decimal, which the lowering refuses,
+and every other as Spark's own. -/
+def Lowering.sparkFamilies : List Family := Family.all [
+  { fn := "Substrait.UnFn.ftod", cases := [⟨.any, .refused none⟩] }]
+
+#guard Lowering.sparkFamilies.all Family.wf
+
+/-- **The families are the entries of Spark's lowering** (`Family.Of`). -/
+theorem Lowering.spark_families : Family.Of Lowering.sparkFamilies Lowering.spark where
+  un f t _ h := by
+    cases f <;> simp only [Family.un, UnFn.family?, Option.map_none, Option.map_some, reduceCtorEq] at h <;>
+      cases h
+    all_goals rfl
+  bin f t h := by
+    cases f <;> simp only [Family.bin, BinFn.family?, Option.map_none, Option.map_some, reduceCtorEq] at h <;>
+      cases h
+    all_goals rfl
 
 end Substrait

@@ -4,9 +4,9 @@
  "license": "Apache-2.0",
  "file": "results/cte-with-multi-children-operators.sql.out",
  "summary": {
-  "agree": 0,
+  "agree": 6,
   "disagree": 0,
-  "refused": 14,
+  "refused": 8,
   "skipped": 0
  },
  "agree_ambiguous": 0,
@@ -15,99 +15,87 @@
    "line": 20,
    "query": "b209101fafa4de1e",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "DUPLICATE OUTPUT COLUMN",
+   "design": "an ambiguous output name the user renames"
   },
   {
    "line": 44,
    "query": "9357da8819ab970b",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "DUPLICATE OUTPUT COLUMN",
+   "design": "an ambiguous output name the user renames"
   },
   {
    "line": 68,
    "query": "eec90a830e7edee1",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "DUPLICATE OUTPUT COLUMN",
+   "design": "an ambiguous output name the user renames"
   },
   {
    "line": 92,
    "query": "375cfd45d9f46939",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "DUPLICATE OUTPUT COLUMN",
+   "design": "an ambiguous output name the user renames"
   },
   {
    "line": 116,
    "query": "f178d33757fb66b0",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 129,
    "query": "34e24976a2de943f",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 139,
    "query": "23c476717b9ee00a",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 152,
    "query": "68ba73f23d333b7e",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "DUPLICATE OUTPUT COLUMN",
+   "design": "an ambiguous output name the user renames"
   },
   {
    "line": 176,
    "query": "a5f531bc6fef37b5",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "DUPLICATE OUTPUT COLUMN",
+   "design": "an ambiguous output name the user renames"
   },
   {
    "line": 200,
    "query": "4d395269f16e5413",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "DUPLICATE OUTPUT COLUMN",
+   "design": "an ambiguous output name the user renames"
   },
   {
    "line": 224,
    "query": "7ffc689e4d0c73ad",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "DUPLICATE OUTPUT COLUMN",
+   "design": "an ambiguous output name the user renames"
   },
   {
    "line": 248,
    "query": "ea0a81672558c6c3",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 261,
    "query": "adcba1288893f8e2",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 271,
    "query": "3a92aff91377b1f7",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   }
  ]
 }

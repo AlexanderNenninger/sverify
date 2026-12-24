@@ -21,12 +21,16 @@ def _():
     import datetime as dt
     import json
     import math
+    import os
 
     import ibis
     import marimo as mo
     import pyarrow as pa
     import sverify as sv
     from sverify import display
+
+    # DuckDB and Polars are both installed here: DuckDB runs what names no engine.
+    os.environ.setdefault("SVERIFY_ENGINE", "duckdb")
 
     return dt, display, ibis, json, math, mo, pa, sv
 
@@ -99,7 +103,7 @@ def _(pa, sv):
     def orders_with_city(o, c):
         return o.join(c, o.customer == c.name).select(o.id, c.city)
 
-    view = orders.pipe(orders_with_city, c=customers)  # plans run on DuckDB by default
+    view = orders.pipe(orders_with_city, c=customers)  # plans run on DuckDB
     view.refresh()
     view.to_pandas()
     return (

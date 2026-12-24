@@ -80,7 +80,9 @@ def test_the_built_checker_lists_its_sources_and_matches_the_checkout():
     listed = subprocess.run([path, "--sources"], capture_output=True, text=True).stdout
     files = {line.partition(" ")[2] for line in listed.splitlines()}
     assert {"Main.lean", "SubstraitCheck.lean", "lean-toolchain"} <= files
-    assert any(f.startswith("core/") for f in files)
+    # The packages share the root name `Sverify`: a lookup by it finds the first of them alone.
+    for package in ("core", "analysis", "frontend", "engines", "engines/duckdb", "engines/polars"):
+        assert any(f.startswith(f"{package}/Sverify/") for f in files), package
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         check(path, None, _checker._REPO_ROOT)

@@ -7,8 +7,10 @@ ibis-substrait (Apache License 2.0); `__init__.py` notes the changes.
 
 from __future__ import annotations
 
+import calendar
 import functools
 from collections.abc import Callable, Iterable, Mapping
+from datetime import datetime, timedelta
 from typing import Any, Optional
 
 import ibis
@@ -23,16 +25,19 @@ from ibis.expr.schema import Schema
 from sverify import _decorrelation
 from sverify._plan_read import function_names
 from sverify.ibis_substrait._base import Exprs, _sort_key, register, register_rels, rel, same_type
-from sverify.ibis_substrait.aggregates import measure, split_multi_quantiles
+from sverify.ibis_substrait.aggregates import keep_nulls, measure, split_multi_quantiles
+from sverify.ibis_substrait.temporal import _const_interval
 from sverify.ibis_substrait.windows import (
     _window_functions,
     window,
     window_inputs,
 )
 from sverify.plan_json import (
+    SERIES_ROWS,
     Json,
     ProducerUnsupported,
     Unsupported,
+    asof_rel,
     call,
     chain,
     distinct_rel,
@@ -40,10 +45,12 @@ from sverify.plan_json import (
     field_ref,
     literal,
     logical,
+    numbered_rel,
     project_rel,
     read_rel,
     select,
     semantics,
+    series,
     values_rel,
 )
 from sverify.plan_json import anchor as _anchor
@@ -440,7 +447,7 @@ def _count_distinct_rows(op: Any, x: Exprs) -> Json:
 def _aggregate(op: Any) -> Json:
     if any(isinstance(m, ops.CountDistinctStar) for m in op.metrics.values()):
         return _count_distinct_rows(op, Exprs({op.parent: 0}))
-    metrics = [split_multi_quantiles(m) for m in op.metrics.values()]
+    metrics = [split_multi_quantiles(keep_nulls(m)) for m in op.metrics.values()]
     # Arithmetic over reductions (`a.sum() / b.sum()`, #67): each reduction
     # is a measure of its own, and a projection computes the metrics from them.
     reductions = _reductions(metrics)
@@ -573,6 +580,12 @@ def _join_chain(op: Any) -> Json:
             offsets[link.table] = width
             width += len(link.table.schema)
             continue
+        if link.how == "asof":
+            m = len(link.table.schema)
+            current = _asof(current, offsets, width, right, m, link)
+            offsets[link.table] = width
+            width += m
+            continue
         if link.how not in _JOIN_TYPES:
             raise ProducerUnsupported(f"{link.how} joins are not supported", construct="JOIN")
         x = Exprs({**offsets, link.table: width})
@@ -592,19 +605,45 @@ def _join_chain(op: Any) -> Json:
     return select(current, width, [x(v) for v in op.values.values()])
 
 
-def numbered(input: Json, width: int) -> Json:
-    """`input` with a column numbering the copies of each row from 1:
-    `ROW_NUMBER() OVER (PARTITION BY` every column`)`."""
-    win = {
-        "windowFunction": {
-            "functionReference": _anchor("row_number"),
-            "partitions": [field_ref(i) for i in range(width)],
-            "lowerBound": {"unbounded": {}},
-            "upperBound": {"unbounded": {}},
-            "boundsType": "BOUNDS_TYPE_ROWS",
-        }
-    }
-    return {"project": {"input": input, "expressions": [win]}}
+def _asof(left: Json, offsets: dict[Any, int], n: int, right: Json, m: int, link: Any) -> Json:
+    """The as-of link of a join chain: `ASOF LEFT JOIN`, as Ibis on DuckDB
+    writes it, with the plan the SQL lift gives that join. Ibis's `tolerance=`
+    is further joins and filters of its own, which arrive here as such."""
+
+    def side(e: Any) -> bool | None:
+        """Whether `e` reads the right table (False: the left ones)."""
+        rels = {f.rel == link.table for f in e.find(ops.Field, filter=ops.Value)}
+        return rels.pop() if len(rels) == 1 else None
+
+    order = ops.GreaterEqual | ops.Greater | ops.LessEqual | ops.Less
+    predicates = [c for p in link.predicates for c in _conjuncts(p)]
+    times = [p for p in predicates if isinstance(p, order)]
+    if len(times) != 1:
+        raise ProducerUnsupported(
+            "asof_join needs exactly one of >=, >, <= and <, on the time",
+            "pass the time's column or comparison as `on`, and the keys as `predicates`",
+            construct="ASOF JOIN",
+        )
+    (on,) = times
+    a, b = side(on.left), side(on.right)
+    if {a, b} != {True, False}:
+        raise ProducerUnsupported(
+            "asof_join needs its time comparison between the left and the right table",
+            construct="ASOF JOIN",
+        )
+    # Is the right table's time at or before the left's (keep the latest)?
+    latest = isinstance(on, ops.GreaterEqual | ops.Greater) == (b is True)
+    x = Exprs({**offsets, link.table: n + 1})
+    return asof_rel(
+        left,
+        n,
+        right,
+        m,
+        chain("and", [x(p) for p in predicates]),
+        x(on.right if b else on.left),
+        latest=latest,
+        outer=True,
+    )
 
 
 def _set_op(op: Any) -> Json:
@@ -630,7 +669,7 @@ def _set_op(op: Any) -> Json:
     n = len(op.schema)
     width = n if op.distinct else n + 1
     if not op.distinct:
-        left, right = numbered(left, n), numbered(right, n)
+        left, right = numbered_rel(left, n), numbered_rel(right, n)
     same = [call("is_not_distinct_from", [field_ref(i), field_ref(width + i)]) for i in range(n)]
     if not op.distinct:
         same.append(call("equal", [field_ref(n), field_ref(width + n)]))
@@ -670,7 +709,110 @@ def _memtable(op: Any) -> Json:
     return values_rel(op.schema, rows)
 
 
+def _bound(op: Any) -> Any:
+    """A constant bound of a range: an integer, or a timestamp without a zone
+    (a constant date cast to one too); None for anything else."""
+    if isinstance(op, ops.Cast) and op.to.is_timestamp() and op.arg.dtype.is_date():
+        day = op.arg.value if isinstance(op.arg, ops.Literal) else None
+        return None if day is None else datetime(day.year, day.month, day.day)
+    if not isinstance(op, ops.Literal) or getattr(op.dtype, "timezone", None) is not None:
+        return None
+    return op.value
+
+
+def _months_later(at: datetime, months: int) -> datetime:
+    """`at` plus `months`, on the month's last day where it has no such day."""
+    year, month = divmod(at.year * 12 + at.month - 1 + months, 12)
+    if not 1 <= year <= 9999:
+        raise OverflowError
+    day = min(at.day, calendar.monthrange(year, month + 1)[1])
+    return at.replace(year=year, month=month + 1, day=day)
+
+
+def _range_values(op: Any) -> list[Any]:
+    """The values of `ibis.range(start, stop, step)` of constants, as DuckDB's
+    `range` lists them: `stop` left out, months stepped one after another (31
+    January, 29 February, 29 March), and none for a step of 0."""
+    start, stop = _bound(op.start), _bound(op.stop)
+    if start is None or stop is None:
+        raise ProducerUnsupported(
+            "ibis.range() with bounds that are not constants is not supported",
+            "write constant bounds: the relation's size cannot depend on the data",
+            construct="function range",
+            issue=60,
+        )
+    advance: Callable[[Any], Any]
+    if isinstance(op, ops.TimestampRange):
+        step = _const_interval(op.step)
+        if step is None or all(step):
+            raise ProducerUnsupported(
+                "ibis.range() of timestamps needs a constant step in one unit",
+                "write the step as ibis.interval(days=1), or in another single unit",
+                construct="function range",
+                issue=60,
+            )
+        months, micros = step
+        forward = (months or micros) > 0
+        if months:
+            advance = functools.partial(_months_later, months=months)
+        else:
+            advance = lambda at: at + timedelta(microseconds=micros)  # noqa: E731
+    else:
+        by = _bound(op.step)
+        if by is None:
+            raise ProducerUnsupported(
+                "ibis.range() needs a constant step",
+                "write the step as a number",
+                construct="function range",
+                issue=60,
+            )
+        months, micros, forward = 0, by, by > 0
+        advance = lambda at: at + by  # noqa: E731
+    if not (months or micros):
+        return []
+    values = series(start, stop, advance, forward=forward)
+    if values is None:
+        raise ProducerUnsupported(
+            f"ibis.range() lists more than {SERIES_ROWS} rows, which is not supported",
+            "read a longer range from a table",
+            construct="function range",
+            issue=60,
+        )
+    return values
+
+
+def _spine(op: Any, unnests: list[Any]) -> Json:
+    """`ibis.range(…).unnest().as_table()`, the usual number or date spine
+    (#321): the rows its constant bounds list, and the values over them."""
+    (unnest, *more) = unnests
+    if more or not isinstance(unnest.arg, ops.IntegerRange | ops.TimestampRange):
+        raise ProducerUnsupported(
+            "unnest() outside a table is only supported of one ibis.range()",
+            "put the values in a table (ibis.memtable), or cross join two ranges",
+            construct="function unnest",
+            issue=60,
+        )
+    t = unnest.dtype
+    schema = ibis.schema({"range": t})
+    if values := _range_values(unnest.arg):
+        rows = values_rel(schema, [[literal(v, t)] for v in values])
+    else:
+        rows = {
+            "filter": {
+                "input": values_rel(schema, [[literal(None, t)]]),
+                "condition": literal(False, dt.boolean),
+            }
+        }
+    x = Exprs({}, {unnest: 0})
+    return select(rows, 1, [x(v) for v in op.values.values()])
+
+
 def _dummy_table(op: Any) -> Json:
+    unnests: list[Any] = []
+    for v in op.values.values():
+        unnests += [u for u in v.find(ops.Unnest, filter=ops.Value) if u not in unnests]
+    if unnests:
+        return _spine(op, unnests)
     # `SELECT <values>` without FROM: one row of the values, as literals, or
     # computed over one row of no columns.
     x = Exprs({})

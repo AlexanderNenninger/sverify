@@ -5,9 +5,9 @@
   "data": "https://github.com/ibis-project/testing-data/tree/b26bd40cf29004372319df620c4bbe41420bb6f8",
   "module": "test_array",
   "summary": {
-    "agree": 19,
+    "agree": 28,
     "disagree": 0,
-    "refused": 155,
+    "refused": 146,
     "unproved": 7,
     "skipped": 1
   },
@@ -210,24 +210,16 @@
       "issue": 327
     },
     "test_array_flatten[duckdb-empty]": {
-      "outcome": "refused",
-      "construct": "ProducerUnsupported: ArrayFlatten is not supported yet (see #60, ",
-      "issue": 60
+      "outcome": "agree"
     },
     "test_array_flatten[duckdb-happy]": {
-      "outcome": "refused",
-      "construct": "ProducerUnsupported: ArrayFlatten is not supported yet (see #60, ",
-      "issue": 60
+      "outcome": "agree"
     },
     "test_array_flatten[duckdb-mixed_nulls]": {
-      "outcome": "refused",
-      "construct": "ProducerUnsupported: ArrayFlatten is not supported yet (see #60, ",
-      "issue": 60
+      "outcome": "agree"
     },
     "test_array_flatten[duckdb-nulls_only]": {
-      "outcome": "refused",
-      "construct": "ProducerUnsupported: ArrayFlatten is not supported yet (see #60, ",
-      "issue": 60
+      "outcome": "agree"
     },
     "test_array_index[duckdb-0]": {
       "outcome": "agree"
@@ -319,7 +311,7 @@
     },
     "test_array_of_struct_unnest[duckdb]": {
       "outcome": "refused",
-      "construct": "ProducerUnsupported: Alias is not supported yet (see #60, ",
+      "construct": "ProducerUnsupported: Unnest is not supported yet (see #60, ",
       "issue": 60
     },
     "test_array_position[duckdb-none-empty]": {
@@ -456,9 +448,7 @@
       "issue": 348
     },
     "test_flatten[duckdb]": {
-      "outcome": "refused",
-      "construct": "ProducerUnsupported: ArrayFlatten is not supported yet (see #60, ",
-      "issue": 60
+      "outcome": "agree"
     },
     "test_list_literal[duckdb]": {
       "outcome": "agree"
@@ -482,19 +472,13 @@
       "issue": 60
     },
     "test_range_single_argument_unnest[duckdb--2]": {
-      "outcome": "refused",
-      "construct": "ProducerUnsupported: Unnest is not supported yet (see #60, ",
-      "issue": 60
+      "outcome": "agree"
     },
     "test_range_single_argument_unnest[duckdb-0]": {
-      "outcome": "refused",
-      "construct": "ProducerUnsupported: Unnest is not supported yet (see #60, ",
-      "issue": 60
+      "outcome": "agree"
     },
     "test_range_single_argument_unnest[duckdb-2]": {
-      "outcome": "refused",
-      "construct": "ProducerUnsupported: Unnest is not supported yet (see #60, ",
-      "issue": 60
+      "outcome": "agree"
     },
     "test_range_start_stop_step[duckdb--1--7--7]": {
       "outcome": "refused",
@@ -827,9 +811,7 @@
       "issue": 60
     },
     "test_unnest_range[duckdb]": {
-      "outcome": "refused",
-      "construct": "ProducerUnsupported: Unnest is not supported yet (see #60, ",
-      "issue": 60
+      "outcome": "agree"
     },
     "test_unnest_simple[duckdb]": {
       "outcome": "refused",

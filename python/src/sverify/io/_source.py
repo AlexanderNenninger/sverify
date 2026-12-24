@@ -17,6 +17,7 @@ on it are checked on the rows.
 from __future__ import annotations
 
 import os
+import weakref
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -26,7 +27,7 @@ import pyarrow as pa
 import pyarrow.compute as pc
 
 from sverify._pipe import Pipeable
-from sverify._weighted import ChangeLog, split, weighted
+from sverify._weighted import ChangeLog, split, weighted, weightless
 from sverify.engine import plain_schema
 from sverify.incremental import (
     Snapshot,
@@ -35,7 +36,7 @@ from sverify.incremental import (
     content_digest,
     snapshot_diff,
 )
-from sverify.io._common import UNRECORDED, cursor_value
+from sverify.io._common import UNRECORDED, cursor_json, cursor_value
 from sverify.io._credentials import Credentials, declared
 from sverify.io._secrets import Secret
 from sverify.io._storage import Storage
@@ -127,10 +128,23 @@ class _State:
     earlier process's, or the table before the first read."""
     restored: bool = False
     """The table is what `restore` returned."""
+    start: Any = UNRECORDED
+    """The cursor `restore` was given, at version `oldest`."""
+    restored_digest: str | None = None
+    """The content digest at version `oldest`, if the source restored by it."""
+    named: Any = UNRECORDED
+    """The cursor the latest version was read at. `cursor` is past it once a
+    batch without rows came: that moves the cursor and not the version, and
+    the nodes of a job must record one cursor for one version."""
     fresh: bool = True
     """Nothing but the schema was handed out yet: no version was read."""
     digest: tuple[int, str] | None = None
     """The version and `content_digest` of its table, once computed."""
+    committed: weakref.WeakKeyDictionary[object, tuple[int, int]] = field(
+        default_factory=weakref.WeakKeyDictionary
+    )
+    """The version each reader committed before its latest one, and that one,
+    in a restored state (`consumed`)."""
 
 
 class Source(Pipeable, ABC):
@@ -274,6 +288,16 @@ class Source(Pipeable, ABC):
         self._declared = schema
         if assumes is not None:
             self.assumes = assumes
+
+    _restarts = 0
+    """How often the source started over (`_start_over`): a node whose state
+    was built before it started over last starts over too."""
+
+    def _start_over(self) -> None:
+        """Forget what was read, as a new process does: another job wrote a
+        sink from another read of this source (#4315)."""
+        self._state, self._base, self._unrestored = None, 0, False
+        self._restarts += 1
 
     @abstractmethod
     def read(self, since: Any) -> Batch | None:
@@ -435,9 +459,32 @@ class Source(Pipeable, ABC):
 
     def consumed(self, reader: object, version: int) -> None:
         """`reader` has committed `version`: the log drops the batches every
-        reader has read (`ChangeLog.consumed`)."""
+        reader has read (`ChangeLog.consumed`). A source that a restarted job
+        restored stays one version behind each reader: a node commits before
+        the next one resumes, at the version its own sink recorded, and the
+        log may not know that one yet (#5356)."""
+        st = self._state
+        if st is None:
+            return
+        if st.restored:
+            before, now = st.committed.get(reader, (version, version))
+            if version != now:
+                before = now
+            st.committed[reader] = before, version
+            version = before
+        st.log.consumed(reader, version)
+
+    def _awaits(self, node: object, version: int) -> None:
+        """`node` resumes at `version`, as its sink recorded: the log keeps
+        what came after it until the node has (`_resumed`), also over
+        refreshes in which it is held or fails."""
         if self._state is not None:
-            self._state.log.consumed(reader, version)
+            self._state.log.readers[node] = version
+
+    def _resumed(self, node: object) -> None:
+        """`node` has its state: from here on its pipeline is the reader."""
+        if self._state is not None:
+            self._state.log.readers.pop(node, None)
 
     def _st(self) -> _State:
         """The state, reading the table the first time."""
@@ -483,6 +530,10 @@ class Source(Pipeable, ABC):
         elif batch.kind == "snapshot":
             if rows.equals(st.table):
                 inserts = deletes = empty
+            elif not st.table.num_rows:
+                # A snapshot over an empty table is all new. A node's schema may be read from
+                # it before any engine is named, so it asks for none (#5003).
+                inserts, deletes = weightless(rows), empty
             else:
                 inserts, deletes = split(snapshot_diff(st.table, rows))
             table = rows
@@ -492,7 +543,10 @@ class Source(Pipeable, ABC):
             table = self._changed(st.table, inserts, deletes)
         st.cursor = batch.cursor
         if not inserts.num_rows and not deletes.num_rows:
+            if st.named is UNRECORDED:
+                st.named = batch.cursor
             return
+        st.named = batch.cursor
         st.version += 1
         st.table = table
         st.log.add(st.version, _Entry(inserts, deletes, batch.kind, batch.cursor))
@@ -518,6 +572,16 @@ class Source(Pipeable, ABC):
         """Whether the source's cursors last across processes (`restore`)."""
         return type(self).restore is not Source.restore
 
+    def _by_cursor(self) -> bool:
+        """Whether the cursor names what was read, for a sink to record. Else
+        the content digest does, as for a source that can't restore: a cursor
+        of None names nothing, and one without a JSON form (a NaN, a duration)
+        can't be recorded (ruling 526, amendment A)."""
+        if not self._durable():
+            return False
+        cursor = None if self._state is None else cursor_json(self._state.cursor)
+        return self._state is None or (cursor is not None and cursor is not UNRECORDED)
+
     def _cursor_at(self, version: int) -> Any:
         """The cursor read at `version`, for a sink to record, or
         `UNRECORDED` (the cursors do not last, or `version` is not kept)."""
@@ -525,19 +589,53 @@ class Source(Pipeable, ABC):
         if st is None or not self._durable():
             return UNRECORDED
         if version == st.version:
-            return st.cursor
+            return st.named
         entry = st.log.at(version)
         return UNRECORDED if entry is None else entry.cursor
+
+    def _stands_at(self, version: int, cursor: Any, digest: str | None) -> bool:
+        """Whether a sink's record is this source's state at `version`, for a
+        source this process restored: whether it had the `cursor` recorded (its
+        JSON form) there, or, for a source whose cursors don't last, contents
+        with the `digest`. The number alone says nothing: two processes, or two
+        nodes of one job refreshed apart, number their reads independently
+        (#4315, #5368). A record without either is no state of it."""
+        st = self._state
+        if st is None or not st.restored or not max(st.log.floor, st.oldest) <= version:
+            return False
+        if version > st.version:
+            return False
+        if cursor is not UNRECORDED:
+            entry = st.log.at(version)
+            read = [st.start if version == st.oldest else UNRECORDED]
+            read += [] if entry is None else [entry.cursor]
+            # An earlier release recorded the cursor after batches without rows.
+            read += [st.named, st.cursor] if version == st.version else []
+            return any(c is not UNRECORDED and cursor_json(c) == cursor for c in read)
+        if digest is None:
+            return False
+        if version == st.oldest and st.restored_digest is not None:
+            return st.restored_digest == digest
+        return content_digest(self.snapshot(version).table) == digest
+
+    def _read_otherwise(self, version: int, cursor: Any, digest: str | None) -> bool:
+        """Whether a restored source has something else at `version` than a
+        sink's record says (`_stands_at`). False for a version it no longer
+        keeps: reading that fails by itself, and says so."""
+        st = self._state
+        if st is None or not st.restored or version < max(st.log.floor, st.oldest):
+            return False
+        return not self._stands_at(version, cursor, digest)
 
     @property
     def digest(self) -> str | None:
         """The content digest of the table as of the latest version, for a
         source whose cursors do not last (`restore`): its versions count
         this process's reads, so a sink records the digest with the version
-        and tells other contents at the same version. None for a
-        source that restores, whose versions last."""
+        and tells other contents at the same version. None where the cursor
+        does (`_by_cursor`)."""
         st = self._state
-        if st is None or self._durable():
+        if st is None or self._by_cursor():
             return None
         if st.digest is None or st.digest[0] != st.version:
             st.digest = (st.version, content_digest(st.table))
@@ -555,20 +653,27 @@ class Source(Pipeable, ABC):
         read made only for the schema is dropped. Else number the versions
         of this process above `version`, so that they keep growing: the
         table read so far (or the first read) becomes version `version +
-        1`. Of several sinks' records, only the greatest version restores.
+        1`, unless the record is a state it has (`_stands_at`). Of several
+        sinks' records, only the greatest version restores, and of equal
+        versions the first in the run's order.
 
         A source that cannot restore restores by `digest`, the content digest
         the sink recorded: if its first read has it, that read is the table
         at `version`, and the node resumes from its sink (#889)."""
-        if digest is not None and not self._durable() and self._digest_restores(version, digest):
+        if digest is not None and cursor is UNRECORDED and self._digest_restores(version, digest):
             return
         st = self._state
         if st is not None and not st.fresh:
-            self._above(version)
+            if not self._stands_at(version, cursor, digest):
+                self._above(version, keeps=st.restored)
             return
         highest = version >= self._base
         self._base = max(self._base, version)
-        if not highest or (st is not None and st.restored and st.version >= version):
+        if not highest or (st is not None and st.restored and st.oldest >= version):
+            if st is not None and st.restored and not self._stands_at(version, cursor, digest):
+                # The node is computed again: at the number its sink has, the
+                # write would be taken for the one it holds (#5368).
+                self._above(version, keeps=True)
             return
         restored = self._restored(version, cursor)
         self._unrestored = restored is None
@@ -598,19 +703,24 @@ class Source(Pipeable, ABC):
             ChangeLog(KEEP, floor=version),
             oldest=version,
             restored=True,
+            restored_digest=digest,
+            named=st.named,
             digest=(version, digest),
         )
         return True
 
-    def _above(self, version: int) -> None:
-        """Number the table read so far `version + 1`, if it is not above."""
+    def _above(self, version: int, *, keeps: bool = False) -> None:
+        """Number the table read so far `version + 1`, if it is not above. The
+        versions before it are then an earlier process's, unless it `keeps`
+        them: this process read them, and only the number moves on (`_align`)."""
         st = self._state
         assert st is not None
         if st.version <= version:
             st.version = version + 1
             empty = st.table.schema.empty_table()
-            st.log.add(st.version, _Entry(empty, empty, None, st.cursor))
-            st.oldest = st.version
+            st.log.add(st.version, _Entry(empty, empty, None, st.named))
+            if not keeps:
+                st.oldest = st.version
 
     def _restored(self, version: int, cursor: Any) -> _State | None:
         """The state at `version` from `restore(cursor)`, or None."""
@@ -623,8 +733,9 @@ class Source(Pipeable, ABC):
         table = as_arrow(data)
         schema = self._declared if self._declared is not None else table.schema
         rows = self._fit(table, plain_schema(schema))
+        log: ChangeLog[_Entry] = ChangeLog(KEEP, floor=version)
         return _State(
-            version, rows, value, ChangeLog(KEEP, floor=version), oldest=version, restored=True
+            version, rows, value, log, oldest=version, restored=True, start=value, named=value
         )
 
     def _reread(self, version: int) -> pa.Table:
@@ -702,6 +813,7 @@ class _Query(Source):
             if self.cursor_on in st.table.column_names:
                 value = pc.call_function("max", [st.table.column(self.cursor_on)]).as_py()
             st.cursor = {"on": self.cursor_on, "value": st.cursor if value is None else value}
+            st.named = st.cursor
             self._unnamed = True
         return st
 

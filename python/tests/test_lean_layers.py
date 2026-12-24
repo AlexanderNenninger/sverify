@@ -202,9 +202,12 @@ ROOT_CHECKER = {
     "ShardCheck",
     "Epsilon",
     "EngineRobust",
+    "OwnRaises",
     "Realize",
     "EngineTables",
     "Engine",
+    "Manifests",
+    "Version",
     "Obligations",
     "Examples",
 }

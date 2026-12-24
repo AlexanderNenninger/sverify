@@ -94,6 +94,16 @@
   "polars": {"class": "exact", "evidence": "tested", "rerun": {"multiset": "proved", "sequence": "proved", "within": "proved"}, "shims": []},
   "spark": {"class": "exact", "evidence": "tested", "rerun": {"multiset": "proved", "sequence": "proved", "within": "proved"}, "shims": []}
 },
+"coverage: rows: number spine": {
+  "duckdb": {"class": "exact", "evidence": "tested", "rerun": {"multiset": "proved", "sequence": "proved", "within": "proved"}, "shims": []},
+  "polars": {"class": "exact", "evidence": "tested", "rerun": {"multiset": "proved", "sequence": "proved", "within": "proved"}, "shims": []},
+  "spark": {"class": "exact", "evidence": "tested", "rerun": {"multiset": "proved", "sequence": "proved", "within": "proved"}, "shims": []}
+},
+"coverage: rows: date spine": {
+  "duckdb": {"class": "exact", "evidence": "tested", "rerun": {"multiset": "proved", "sequence": "proved", "within": "proved"}, "shims": []},
+  "polars": {"class": "exact", "evidence": "tested", "rerun": {"multiset": "proved", "sequence": "proved", "within": "proved"}, "shims": []},
+  "spark": {"class": "exact", "evidence": "tested", "rerun": {"multiset": "proved", "sequence": "proved", "within": "proved"}, "shims": []}
+},
 "coverage: rows: alias": {
   "duckdb": {"class": "exact", "evidence": "tested", "rerun": {"multiset": "proved", "sequence": "proved", "within": "proved"}, "shims": []},
   "polars": {"class": "exact", "evidence": "tested", "rerun": {"multiset": "proved", "sequence": "proved", "within": "proved"}, "shims": []},
@@ -138,6 +148,11 @@
   "duckdb": {"class": "exact", "evidence": "tested", "rerun": {"multiset": "proved", "sequence": "proved", "within": "proved"}, "shims": []},
   "polars": {"class": "exact", "evidence": "tested", "rerun": {"multiset": "proved", "sequence": "proved", "within": "proved"}, "shims": []},
   "spark": {"class": "exact", "evidence": "tested", "rerun": {"multiset": "proved", "sequence": "proved", "within": "proved"}, "shims": []}
+},
+"coverage: joins: asof_join": {
+  "duckdb": {"class": "exact", "evidence": "tested", "rerun": {"multiset": "refused", "sequence": "refused", "within": "refused"}, "shims": []},
+  "polars": {"class": "exact", "evidence": "tested", "rerun": {"multiset": "refused", "sequence": "refused", "within": "refused"}, "shims": []},
+  "spark": {"class": "exact", "evidence": "tested", "rerun": {"multiset": "refused", "sequence": "refused", "within": "refused"}, "shims": []}
 },
 "coverage: joins: semi join": {
   "duckdb": {"class": "exact", "evidence": "tested", "rerun": {"multiset": "proved", "sequence": "proved", "within": "proved"}, "shims": []},
@@ -324,6 +339,11 @@
   "polars": {"class": "refused", "evidence": null, "refused": ["domain error"], "rerun": {"multiset": "refused", "sequence": "refused", "within": "refused"}, "shims": []},
   "spark": {"class": "refused", "evidence": null, "refused": ["domain error"], "rerun": {"multiset": "refused", "sequence": "refused", "within": "refused"}, "shims": []}
 },
+"coverage: aggregation: first, last include_null": {
+  "duckdb": {"class": "shim", "evidence": "tested", "rerun": {"multiset": "refused", "sequence": "refused", "within": "refused"}, "shims": ["agg.first's agg_nulls: agg_nulls"]},
+  "polars": {"class": "shim", "evidence": "tested", "rerun": {"multiset": "refused", "sequence": "refused", "within": "refused"}, "shims": ["agg.first's agg_nulls: agg_nulls"]},
+  "spark": {"class": "shim", "evidence": "tested", "rerun": {"multiset": "refused", "sequence": "refused", "within": "refused"}, "shims": ["agg.first's tie_pick: writer_sort", "agg.first's agg_nulls: agg_nulls"]}
+},
 "coverage: aggregation: collect": {
   "duckdb": {"class": "shim", "evidence": "tested", "rerun": {"multiset": "refused", "sequence": "refused", "within": "refused"}, "shims": ["agg.list's agg_nulls: collect_nulls_empty"]},
   "polars": {"class": "shim", "evidence": "proved", "rerun": {"multiset": "refused", "sequence": "refused", "within": "refused"}, "shims": ["agg.list's agg_nulls: collect_nulls_empty"]},
@@ -333,6 +353,11 @@
   "duckdb": {"class": "shim", "evidence": "tested", "rerun": {"multiset": "refused", "sequence": "refused", "within": "refused"}, "shims": ["agg.list's agg_nulls: collect_nulls_empty"]},
   "polars": {"class": "shim", "evidence": "proved", "rerun": {"multiset": "tested", "sequence": "refused", "within": "tested"}, "shims": ["agg.list's agg_nulls: collect_nulls_empty"]},
   "spark": {"class": "shim", "evidence": "tested", "rerun": {"multiset": "refused", "sequence": "refused", "within": "refused"}, "shims": ["agg.list's tie_order: writer_sort"]}
+},
+"coverage: aggregation: collect include_null": {
+  "duckdb": {"class": "shim", "evidence": "tested", "rerun": {"multiset": "refused", "sequence": "refused", "within": "refused"}, "shims": ["agg.list's agg_nulls: collect_nulls_empty"]},
+  "polars": {"class": "refused", "evidence": null, "refused": ["flatten() (SQL flatten"], "rerun": {"multiset": "refused", "sequence": "refused", "within": "refused"}, "shims": []},
+  "spark": {"class": "refused", "evidence": null, "refused": ["flatten() (SQL flatten"], "rerun": {"multiset": "refused", "sequence": "refused", "within": "refused"}, "shims": []}
 },
 "coverage: aggregation: scalar subquery": {
   "duckdb": {"class": "refused", "evidence": null, "refused": ["a filter"], "rerun": {"multiset": "refused", "sequence": "refused", "within": "refused"}, "shims": []},

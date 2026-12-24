@@ -34,6 +34,7 @@ from sverify.plan_json import (
     field_ref,
     if_then,
     literal,
+    numbered_rel,
     plan,
     project_rel,
     read_rel,
@@ -112,7 +113,6 @@ from sverify.sql_lift.windows import (
     _grouping_value,
     _groupings,
     _nan_corr,
-    _numbered,
     _windows,
 )
 
@@ -407,7 +407,7 @@ class _Lift:
         else:
             width = n if distinct else n + 1
             if not distinct:
-                left, right = _numbered(left, n), _numbered(right, n)
+                left, right = numbered_rel(left, n), numbered_rel(right, n)
             same = [
                 fn("is_not_distinct_from", [field_ref(i), field_ref(width + i)], dt.boolean)
                 for i in range(width)

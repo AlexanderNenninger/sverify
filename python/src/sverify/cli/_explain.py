@@ -98,9 +98,10 @@ CODES: dict[str, str] = {
     "own_raise": (
         'Under an engine\'s own semantics (`semantics="duckdb"`), the plan reads a case where '
         "that engine may raise and the portable semantics does not, such as a shift past "
-        "the width or a degenerate variance. State a precondition in `requires` that rules "
-        "the case out, or verify under the portable semantics, where sverify's translation "
-        "gives the portable result on that engine."
+        "the width, a degenerate variance, or the square root of a value computed from a "
+        "mean, which the engine rounds. State a precondition in `requires` that rules the "
+        "case out, clamp the argument (`greatest(0.1 - m, 0)`), or verify under the portable "
+        "semantics, where sverify's translation gives the portable result on that engine."
     ),
     "overflow_to_infinity": (
         "An operation on finite doubles, or their SUM or AVG, may give ±infinity. Bound "

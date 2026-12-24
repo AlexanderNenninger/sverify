@@ -85,14 +85,14 @@ def _no_float(v: float) -> str:
 
 @functools.cache
 def _dtrunc_entry() -> Any:
-    tmpl = entry("duckdb", "Substrait.UnFn.dtrunc", k=0)
+    tmpl = entry("duckdb", "Substrait.UnFn.dtrunc", 0)
     assert tmpl is not None, "DuckDB's table has a dtrunc entry at every scale"
     return tmpl
 
 
 def _dtrunc(x: str, width: str = "HUGEINT") -> str:
     """DuckDB's decimal cast to an integer as its entry writes it at every scale
-    (`Lowering.dtruncEntry`, through `--entry`): `dtrunc k (x − x % 10ᵏ)`, the cast as a
+    (`Lowering.dtruncEntry`): `dtrunc k (x − x % 10ᵏ)`, the cast as a
     HUGEINT, which never raises on 38 digits, or as a BIGINT where the caller has the bound
     that it cannot fail (`width`). The template has one shape at every scale, so it is read
     at 0, once a process."""
@@ -149,6 +149,12 @@ class DuckDBDialect(Dialect):
         # DuckDB materializes a CTE once by default, and evaluates a NOT MATERIALIZED
         # one per reference (duckdb-exec-cte-shared): the writer says which.
         return "MATERIALIZED " if materialized else "NOT MATERIALIZED "
+
+    def bare_limit(self, count: int) -> str:
+        # DuckDB 2.0 drops a bare LIMIT over an outer join whose optional side its
+        # statistics prove empty (DD-27, #5352), also inside a view, which reads as a
+        # table here. It keeps one with an OFFSET, which costs at most 0.5 ms.
+        return f"{super().bare_limit(count)} OFFSET 0"
 
     def interval_lit(self, micros: int) -> str:
         return f"to_microseconds({self.int_lit(micros)})"

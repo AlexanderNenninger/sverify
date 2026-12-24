@@ -15,14 +15,14 @@
    "line": 27,
    "query": "04d491cd30dae775",
    "cls": "refused",
-   "construct": "TUPLE",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 35,
    "query": "27c9cf8bf21498b2",
    "cls": "refused",
-   "construct": "TUPLE",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {

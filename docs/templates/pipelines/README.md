@@ -142,7 +142,7 @@ the sverify container image exists
 ## Files
 
 - `pipelines/`: the pipelines; `_eurostat.py` and `_lake.py` are helpers.
-- `pipelines.toml`: what `refresh` runs and what the catalog says.
+- `pipelines.toml`: the engine `refresh` runs on, what it runs and what the catalog says.
 - `scripts/lake.py`: the steps the workflows run (check, refresh, catalog).
 - `catalog/`: the catalog's style and its DuckDB-WASM query box.
 - `tests/`: the workflows' steps on recorded data.

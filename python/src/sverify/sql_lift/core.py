@@ -471,6 +471,9 @@ def _between(lf: _Lift, node: sge.Between, sub: Sub, scope: list[Column]) -> E:
         es.append(sub(node.args["high"]))
     finally:
         lf.shared = saved
+    for e in es:
+        if not e.type.is_null():
+            lf.ordered_by(e.type, node)
     if any(e.type.is_array() for e in es):
         _list_order(lf, node, [node.this, node.args["low"], node.args["high"]])
     x, lo, hi = _operands(lf, es, "BETWEEN", node)

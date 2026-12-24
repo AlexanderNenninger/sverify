@@ -51,18 +51,24 @@ def _indices(n: int) -> pa.Array:
     return _call("subtract", _call("cumulative_sum", ones), 1)
 
 
-def weighted(rows: pa.Table, weight: int) -> pa.Table:
-    """`rows` with the weight `weight` on every row.
+def weightless(rows: pa.Table) -> pa.Table:
+    """`rows`, which have no column of the weight's name.
 
     Raises:
-        ValueError: `rows` has a column of the weight's name (#4319).
+        ValueError: They have one (#4319).
     """
     if WEIGHT in rows.column_names:
         raise ValueError(
             f"a table has a column named {WEIGHT!r}, which sverify reserves for the weight of "
             "a row in a change: rename it"
         )
-    return rows.append_column(WEIGHT, pa.repeat(pa.scalar(weight, pa.int64()), rows.num_rows))
+    return rows
+
+
+def weighted(rows: pa.Table, weight: int) -> pa.Table:
+    """`rows` with the weight `weight` on every row; refuses as `weightless`."""
+    weights = pa.repeat(pa.scalar(weight, pa.int64()), rows.num_rows)
+    return weightless(rows).append_column(WEIGHT, weights)
 
 
 def rows_of(z: pa.Table) -> pa.Table:
@@ -97,16 +103,19 @@ def split(z: pa.Table) -> tuple[pa.Table, pa.Table]:
 
 
 class ChangeLog[T]:
-    """A table's changes by version, the last `keep` of them (all if None).
-    It holds every change after version `floor`.
+    """A table's changes by version: every change after version `floor`, up to
+    the last `keep` of them (all if None). `floor` follows the oldest version
+    that a reader has reported (`consumed`).
 
     A source's readers report the version each has durably committed
     (`consumed`): written to its sink, or refreshed where it has none,
     and the log drops the changes every reader has read: a source then keeps
     the changes no reader has, not every change since it was built (#1329).
     A reader older than the log, one it no longer counts, gets the whole
-    table to diff (`since` is None), so dropping a change costs time, never
-    a result."""
+    table to diff (`since` is None). A node that would resume from its sink at
+    a version older than the log is computed again instead, which can lose rows
+    that the source has forgotten, or stop (#5356): a source keeps what such a
+    node needs (`Source.consumed`)."""
 
     def __init__(self, keep: int | None = None, floor: int = 0) -> None:
         self.keep = keep

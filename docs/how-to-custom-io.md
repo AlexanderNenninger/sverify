@@ -129,7 +129,7 @@ except AuditError as e:
 
 Nothing was applied, so the node and its sinks keep the last state that passed.
 
-An audited restart checks the stored rows too. A source that implements `restore` reads its table again as of the recorded cursor, so a row that arrived at or below the cursor while the job was down is in the restored table and not in the sink. The first `refresh(audit=True)` after a restart compares the rows the sink stored with the recomputation on the restored table, before any batch, and raises `AuditError` naming the source and its `assumes` where they differ. Nothing is written. Start the node on a new sink to read the sources again. The comparison covers the buckets a node with [retention](how-to-time-buckets.md) still maintains: a row that arrived late into a final bucket is not found. An unaudited restart resumes as before. Once per process and node, it costs one recomputation.
+An audited restart checks the stored rows too. A source that implements `restore` reads its table again as of the recorded cursor, so a row that arrived at or below the cursor while the job was down is in the restored table and not in the sink. The first `refresh(audit=True)` after a restart compares the rows the sink stored with the recomputation on the restored table, before any batch, and raises `AuditError` naming the source and its `assumes` where they differ. Nothing is written. Start the node on a new sink to read the sources again. The comparison covers the buckets a node with [retention](how-to-time-buckets.md) still maintains: a row missing from a final bucket is not found, and the refresh report says which it left out (`audit: matches recomputation; final buckets through 2026-11-03T01:00:00 not compared`). To check those, write the node to a new sink and compare the two tables. An unaudited restart resumes as before. Once per process and node, it costs one recomputation.
 
 A source with no metadata, such as this one, has its preconditions checked on the rows of every batch (`checked on data` in the report).
 
@@ -210,6 +210,14 @@ print(restarted.refresh().writes[0])
 ```
 
 The restarted job computed the node from the restored table, at the version the sink recorded, and wrote nothing: the sink already held that state. `restore` returns None when the cursor's rows are gone, such as a truncated log. Then the job reads the whole table with `read(None)` and recomputes. The sink stores the cursor as plain text, readable by everyone who reads the table: never make a cursor a credential, a signed URL or a token. A cursor needs a JSON form; datetimes, dates, decimals, bytes and tuples are tagged and come back as they were.
+
+### Two jobs on one sink
+
+Two jobs that read the same source each number their own reads, so version 2 of one can hold other rows than version 2 of the other. The cursor tells them apart. If a job finds that another one wrote its sink from a different read, it starts over from the sink, as after a restart, and reads on from the recorded cursor. The refresh report says so (`started over, as another job wrote a sink of its source`). No row that either job read is lost.
+
+Sverify records the cursor as JSON: a number that is finite, a text, a boolean, a date or time, a decimal, bytes, or a list, tuple or dict of these. For any other cursor, such as a duration, it compares the table's contents instead, which reads the whole table at each write.
+
+If the other job writes while a refresh is running, the refresh raises `ConcurrentWriteError` and writes nothing. Refresh again. A sink of your own that keeps retired rows (`keeps_retired = True`) and can't be read back takes one job only, unless everything its node reads can be read again in full: a second job gets the same error at every refresh.
 
 A recompute reads only what the sources still return. After a change of the node's plan, the sink is written from those rows, so rows that a `from_query` query or a source of your own has dropped since are gone from the sink too. To keep them, write the changed node to a new sink. Where a new version of sverify asks for the recompute, it first compares: if the sink holds a row the result lacks, the refresh raises a `ValueError` and writes nothing ([#5137](https://github.com/AlexanderNenninger/sverify/issues/5137)).
 

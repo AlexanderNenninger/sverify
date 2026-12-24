@@ -15,7 +15,7 @@
    "line": 2,
    "query": "9b3d5a9ca455b681",
    "cls": "refused",
-   "construct": "VALUES",
+   "construct": "TABLE ALIAS",
    "issue": 3499
   },
   {
@@ -29,7 +29,7 @@
    "line": 52,
    "query": "ee07a9f16ddeb6a5",
    "cls": "refused",
-   "construct": "VALUES",
+   "construct": "TABLE ALIAS",
    "issue": 3499
   },
   {
@@ -109,7 +109,7 @@
    "line": 633,
    "query": "2b8309df981074c5",
    "cls": "refused",
-   "construct": "VALUES",
+   "construct": "TABLE ALIAS",
    "issue": 3499
   },
   {
@@ -123,7 +123,7 @@
    "line": 679,
    "query": "d9841ad7b4a6d2c9",
    "cls": "refused",
-   "construct": "VALUES",
+   "construct": "TABLE ALIAS",
    "issue": 3499
   },
   {
@@ -157,7 +157,7 @@
    "line": 769,
    "query": "50fc774fe80e4898",
    "cls": "refused",
-   "construct": "VALUES",
+   "construct": "TABLE ALIAS",
    "issue": 3499
   },
   {
@@ -171,8 +171,8 @@
    "line": 803,
    "query": "228f0455b72f5f4d",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "NAME RESOLUTION",
+   "design": "a name the declared schemas lack"
   },
   {
    "line": 825,
@@ -185,91 +185,91 @@
    "line": 842,
    "query": "3c2d08882389aeb3",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "WITH RECURSIVE",
+   "issue": 320
   },
   {
    "line": 875,
    "query": "ffb7115b10df9947",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "WITH RECURSIVE",
+   "issue": 320
   },
   {
    "line": 905,
    "query": "323297ec32b33997",
    "cls": "refused",
-   "construct": "VALUES",
+   "construct": "TABLE ALIAS",
    "issue": 3499
   },
   {
    "line": 930,
    "query": "55b56861c0179525",
    "cls": "refused",
-   "construct": "VALUES",
+   "construct": "TABLE ALIAS",
    "issue": 3499
   },
   {
    "line": 957,
    "query": "cdf6e1cccb68d237",
    "cls": "refused",
-   "construct": "VALUES",
+   "construct": "TABLE ALIAS",
    "issue": 3499
   },
   {
    "line": 979,
    "query": "772886501424602d",
    "cls": "refused",
-   "construct": "VALUES",
+   "construct": "TABLE ALIAS",
    "issue": 3499
   },
   {
    "line": 1006,
    "query": "049bc5353136c204",
    "cls": "refused",
-   "construct": "VALUES",
+   "construct": "TABLE ALIAS",
    "issue": 3499
   },
   {
    "line": 1028,
    "query": "b0fdac6e50e47f7d",
    "cls": "refused",
-   "construct": "VALUES",
+   "construct": "TABLE ALIAS",
    "issue": 3499
   },
   {
    "line": 1050,
    "query": "76cbb418eff241e7",
    "cls": "refused",
-   "construct": "VALUES",
+   "construct": "TABLE ALIAS",
    "issue": 3499
   },
   {
    "line": 1077,
    "query": "702bd4df5316915d",
    "cls": "refused",
-   "construct": "VALUES",
+   "construct": "TABLE ALIAS",
    "issue": 3499
   },
   {
    "line": 1098,
    "query": "4e79c12b5a5098b8",
    "cls": "refused",
-   "construct": "VALUES",
+   "construct": "TABLE ALIAS",
    "issue": 3499
   },
   {
    "line": 1125,
    "query": "6c119833a8b85c5a",
    "cls": "refused",
-   "construct": "VALUES",
+   "construct": "TABLE ALIAS",
    "issue": 3499
   },
   {
    "line": 1146,
    "query": "8abce3636fbd8d4d",
    "cls": "refused",
-   "construct": "VALUES",
+   "construct": "TABLE ALIAS",
    "issue": 3499
   },
   {
@@ -322,14 +322,14 @@
    "line": 1409,
    "query": "dc639b726bd590bd",
    "cls": "refused",
-   "construct": "VALUES",
+   "construct": "TABLE ALIAS",
    "issue": 3499
   },
   {
    "line": 1433,
    "query": "09120f2f8db095a7",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "TABLE ALIAS",
    "issue": 3499
   },
   {
@@ -378,7 +378,7 @@
    "line": 1684,
    "query": "699aefee64435924",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "TABLE ALIAS",
    "issue": 3499
   },
   {
@@ -406,21 +406,21 @@
    "line": 1776,
    "query": "e26c3604da597f21",
    "cls": "refused",
-   "construct": "VALUES",
+   "construct": "TABLE ALIAS",
    "issue": 3499
   },
   {
    "line": 1803,
    "query": "e26c3604da597f21",
    "cls": "refused",
-   "construct": "VALUES",
+   "construct": "TABLE ALIAS",
    "issue": 3499
   },
   {
    "line": 1830,
    "query": "20f40b9f3a33340e",
    "cls": "refused",
-   "construct": "VALUES",
+   "construct": "TABLE ALIAS",
    "issue": 3499
   },
   {
@@ -520,8 +520,8 @@
    "line": 2159,
    "query": "1eeb71f9a1511b77",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "WITH RECURSIVE",
+   "issue": 320
   },
   {
    "line": 2176,
@@ -555,8 +555,8 @@
    "line": 2242,
    "query": "bfac38cc192b62df",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "WITH RECURSIVE",
+   "issue": 320
   }
  ]
 }

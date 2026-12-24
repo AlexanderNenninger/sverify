@@ -58,7 +58,7 @@ RUN_PLAN = incremental._run_plan
 
 def run(expr, engine: str, rows: Rows, t: pa.Table, d: pa.Table, batch: pa.Table) -> tuple:
     """The view built and given `batch`, with every plan run under `rows`."""
-    con = sv.connect()
+    con = sv.connect("duckdb")
     con.put("t", t)
     con.put("d", d)
 

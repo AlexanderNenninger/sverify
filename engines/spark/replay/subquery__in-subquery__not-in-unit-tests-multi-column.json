@@ -15,49 +15,49 @@
    "line": 26,
    "query": "17cd92fe2822eb5e",
    "cls": "refused",
-   "construct": "TUPLE",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 41,
    "query": "2f08a0334ada1402",
    "cls": "refused",
-   "construct": "TUPLE",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 53,
    "query": "f7c4c062567db8e8",
    "cls": "refused",
-   "construct": "TUPLE",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 66,
    "query": "5954f8635530b662",
    "cls": "refused",
-   "construct": "TUPLE",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 79,
    "query": "7018587f5e8631c0",
    "cls": "refused",
-   "construct": "TUPLE",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 92,
    "query": "9ea0495d4c654ce6",
    "cls": "refused",
-   "construct": "TUPLE",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 105,
    "query": "a8ed6dd78e9e4e98",
    "cls": "refused",
-   "construct": "TUPLE",
+   "construct": "SUBQUERY",
    "issue": 3499
   }
  ]

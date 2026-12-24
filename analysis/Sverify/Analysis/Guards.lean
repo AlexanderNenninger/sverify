@@ -427,40 +427,98 @@ def okMeasures (ms : List Measure) (ok : Measure → Bool) : List Nat :=
 analyses them on, by slot (`Marks.slots`): a filter's, join's or semi-join's
 condition is slot 0, a projection's expressions are slots 0, 1, …, and an
 aggregate's grouping expressions and measures' arguments and filters are slot
-0 and its measure `i` slot `i + 1`. -/
+0 and its measure `i` slot `i + 1`. `ok` takes an expression out of the marks where it is false: the
+run of an engine whose own values keep a check (`Epsilon.engineKept`, #5230). Fewer marks only add
+checks, so `Rel.evalG_marks` holds for every `ok`. -/
 def Rel.marks (cat : Catalog) (A : String → List AVal) (F : String → List Fact) (T : WindowKeys)
-    (caps : String → Option Nat) : Bool → Rel → Marks
-  | _, .read _ | _, .values _ _ => .checked
-  | _, .filter r c =>
+    (caps : String → Option Nat) (u : Bool) (ok : Rel → Expr → Bool := fun _ _ => true) :
+    Rel → Marks
+  | .read _ | .values _ _ => .checked
+  | .filter r c =>
     .mk (if (c.mayIssues (r.loose.aeval cat A F T true) (r.loose.facts cat F T)).isEmpty
-      then [0] else []) [r.marks cat A F T caps true]
-  | u, .project r es =>
+        && ok r c then [0] else []) [r.marks cat A F T caps true ok]
+  | .project r es =>
     let s := if u then r.loose else r
-    .mk (okSlots es fun e => (e.mayIssues (s.aeval cat A F T true) (s.facts cat F T)).isEmpty)
-      [r.marks cat A F T caps u]
-  | u, .emit r _ | u, .fetch r _ _ | u, .orderBy r _ | u, .distinct r
-  | u, .unnest r _ | u, .window r _ _ _ => .mk [] [r.marks cat A F T caps u]
-  | u, .cross a b | u, .unionAll a b => .mk [] [a.marks cat A F T caps u, b.marks cat A F T caps u]
-  | _, .join a b _ on | _, .semi a b _ on =>
+    let k := ok r
+    .mk (okSlots es fun e =>
+        (e.mayIssues (s.aeval cat A F T true) (s.facts cat F T)).isEmpty && k e)
+      [r.marks cat A F T caps u ok]
+  | .emit r _ | .fetch r _ _ | .orderBy r _ | .distinct r | .unnest r _
+  | .window r _ _ _ => .mk [] [r.marks cat A F T caps u ok]
+  | .cross a b | .unionAll a b =>
+    .mk [] [a.marks cat A F T caps u ok, b.marks cat A F T caps u ok]
+  | .join a b _ on | .semi a b _ on =>
     let ab := Rel.cross a.loose b.loose
-    .mk (if (on.mayIssues (ab.aeval cat A F T true) (ab.facts cat F T)).isEmpty then [0] else [])
-      [a.marks cat A F T caps true, b.marks cat A F T caps true]
-  | u, .aggregate r gs ms =>
+    .mk (if (on.mayIssues (ab.aeval cat A F T true) (ab.facts cat F T)).isEmpty
+        && ok (Rel.cross a b) on then [0] else [])
+      [a.marks cat A F T caps true ok, b.marks cat A F T caps true ok]
+  | .aggregate r gs ms =>
     let s := if u then r.loose else r
+    let k := ok r
     -- Slot 0: the grouping expressions and the measures' arguments and
     -- filters. Slot `i + 1`: measure `i`'s own check against `±∞`, where no
     -- summation order overflows (`Measure.finiteAnyOrder`, ruling 238).
     .mk ((if (gs ++ ms.flatMap Measure.exprs).all
-        (fun e => (e.mayIssues (s.aeval cat A F T true) (s.facts cat F T)).isEmpty)
+        (fun e => (e.mayIssues (s.aeval cat A F T true) (s.facts cat F T)).isEmpty && k e)
       then [0] else []) ++
       (okMeasures ms fun m => m.finiteAnyOrder
         (·.absD (s.aeval cat A F T true) (s.facts cat F T)) (r.capReads caps).maxRows).map (· + 1))
-      [r.marks cat A F T caps u]
+      [r.marks cat A F T caps u ok]
+
+/-- `Rel.marks`, as compiled code runs it (`Rel.marks_csimp`): the input is described once, as in
+`Rel.mayIssuesOnce` (#5421). -/
+def Rel.marksOnce (cat : Catalog) (A : String → List AVal) (F : String → List Fact) (T : WindowKeys)
+    (caps : String → Option Nat) (u : Bool) (ok : Rel → Expr → Bool := fun _ _ => true) :
+    Rel → Marks
+  | .read _ | .values _ _ => .checked
+  | .filter r c =>
+    .mk (if (c.mayIssues (r.loose.aeval cat A F T true) (r.loose.facts cat F T)).isEmpty
+        && ok r c then [0] else []) [r.marksOnce cat A F T caps true ok]
+  | .project r es =>
+    let s := if u then r.loose else r
+    let env := s.aeval cat A F T true
+    let fs := s.facts cat F T
+    let k := ok r
+    .mk (okSlots es fun e =>
+        (e.mayIssues env fs).isEmpty && k e)
+      [r.marksOnce cat A F T caps u ok]
+  | .emit r _ | .fetch r _ _ | .orderBy r _ | .distinct r | .unnest r _
+  | .window r _ _ _ => .mk [] [r.marksOnce cat A F T caps u ok]
+  | .cross a b | .unionAll a b =>
+    .mk [] [a.marksOnce cat A F T caps u ok, b.marksOnce cat A F T caps u ok]
+  | .join a b _ on | .semi a b _ on =>
+    let ab := Rel.cross a.loose b.loose
+    .mk (if (on.mayIssues (ab.aeval cat A F T true) (ab.facts cat F T)).isEmpty
+        && ok (Rel.cross a b) on then [0] else [])
+      [a.marksOnce cat A F T caps true ok, b.marksOnce cat A F T caps true ok]
+  | .aggregate r gs ms =>
+    let s := if u then r.loose else r
+    let env := s.aeval cat A F T true
+    let fs := s.facts cat F T
+    let k := ok r
+    -- Slot 0: the grouping expressions and the measures' arguments and
+    -- filters. Slot `i + 1`: measure `i`'s own check against `±∞`, where no
+    -- summation order overflows (`Measure.finiteAnyOrder`, ruling 238).
+    .mk ((if (gs ++ ms.flatMap Measure.exprs).all
+        (fun e => (e.mayIssues env fs).isEmpty && k e)
+      then [0] else []) ++
+      (okMeasures ms fun m => m.finiteAnyOrder
+        (·.absD env fs) (r.capReads caps).maxRows).map (· + 1))
+      [r.marksOnce cat A F T caps u ok]
+
+omit [Boxes.Ambient] in
+@[csimp] theorem Rel.marks_csimp : @Rel.marks = @Rel.marksOnce := by
+  funext _ cat A F T caps u ok r
+  induction r generalizing u <;> simp_all only [Rel.marks, Rel.marksOnce]
 
 omit [Boxes.Ambient] in
 theorem contains_zero_ite {c : Bool} (h : (if c = true then [0] else ([] : List Nat)).contains 0 = true) :
     c = true := by
   cases c <;> simp_all
+
+omit [Boxes.Ambient] in
+theorem and_left_of {a b : Bool} (h : (a && b) = true) : a = true := by
+  cases a <;> cases b <;> simp_all
 
 omit [Boxes.Ambient] in
 /-- An aggregate's slot 0 is marked only by its own test: the measure slots
@@ -568,93 +626,94 @@ theorem Rel.loose_if_small {u : Bool} {r : Rel} (h : r.Small cat) :
 include hcat hA hF hT hI in
 /-- **Per-expression guard elimination**: on every catalog that satisfies the
 preconditions and the size hypothesis, the plan with the expressions
-`Rel.marks` lists unchecked gives `Rel.eval`. -/
-theorem Rel.evalG_marks :
+`Rel.marks` lists unchecked gives `Rel.eval`, and so does any `ok` that takes expressions out of them. -/
+theorem Rel.evalG_marks {ok : Rel → Expr → Bool} :
     ∀ {u : Bool} {r : Rel}, r.WF cat → r.Small cat → r.looseSub = true →
-      r.evalG I cat (r.marks cat A F T caps u) = r.eval cat
+      r.evalG I cat (r.marks cat A F T caps u ok) = r.eval cat
   | _, .read _, _, _, _ | _, .values _ _, _, _, _ => rfl
   | _, .filter r c, hwf, hsm, hs => by
-    have ih := evalG_marks (u := true) (r := r) hwf.1 hsm hs
+    have ih := evalG_marks (ok := ok) (u := true) (r := r) hwf.1 hsm hs
     simp only [evalG, marks, Marks.input, Marks.slots, List.getD_cons_zero, eval, ih]
     refine List.filter_congr fun row hr => ?_
     rw [Expr.evalIf_eq fun hc => Expr.evalI_of_safe hcat hA hF hT hI (loose_wf hwf.1)
-      (Rel.Small.loose (r := r) hsm) (contains_zero_ite hc) (mem_loose (r := r) hs row hr)]
+      (Rel.Small.loose (r := r) hsm) (and_left_of (contains_zero_ite hc))
+      (mem_loose (r := r) hs row hr)]
   | u, .project r es, hwf, hsm, hs => by
-    have ih := evalG_marks (u := u) (r := r) hwf.1 hsm hs
+    have ih := evalG_marks (ok := ok) (u := u) (r := r) hwf.1 hsm hs
     simp only [evalG, marks, Marks.input, Marks.slots, List.getD_cons_zero, eval, ih]
     refine List.map_congr_left fun row hr => congrArg (row ++ ·) (mapIdx_eq_map fun i hi => ?_)
     refine Expr.evalIf_eq fun hc => Expr.evalI_of_safe hcat hA hF hT hI (loose_if_wf hwf.1)
       (loose_if_small hsm) ?_ (mem_loose_if (r := r) hs u hr)
-    exact okSlots_mem hi (by simpa using hc)
+    exact and_left_of (okSlots_mem hi (by simpa using hc))
   | u, .emit r _, hwf, hsm, hs => by
     simp only [evalG, marks, Marks.input, List.getD_cons_zero, eval,
-      evalG_marks (u := u) (r := r) hwf.1 hsm hs]
+      evalG_marks (ok := ok) (u := u) (r := r) hwf.1 hsm hs]
   | u, .fetch r _ cnt, hwf, hsm, hs => by
     simp only [looseSub] at hs
-    have ih := evalG_marks (u := u) (r := r) hwf hsm hs
+    have ih := evalG_marks (ok := ok) (u := u) (r := r) hwf hsm hs
     cases cnt <;> simp only [evalG, marks, Marks.input, List.getD_cons_zero, eval, ih]
   | u, .window r _ _ _, hwf, hsm, hs => by
     simp only [looseSub] at hs
     simp only [evalG, marks, Marks.input, List.getD_cons_zero, eval,
-      evalG_marks (u := u) (r := r) hwf.1 hsm.2 hs]
+      evalG_marks (ok := ok) (u := u) (r := r) hwf.1 hsm.2 hs]
   | u, .orderBy r _, hwf, hsm, hs => by
     simp only [evalG, marks, Marks.input, List.getD_cons_zero, eval,
-      evalG_marks (u := u) (r := r) hwf.1 hsm hs]
+      evalG_marks (ok := ok) (u := u) (r := r) hwf.1 hsm hs]
   | u, .distinct r, hwf, hsm, hs => by
     simp only [evalG, marks, Marks.input, List.getD_cons_zero, eval,
-      evalG_marks (u := u) (r := r) hwf hsm hs]
+      evalG_marks (ok := ok) (u := u) (r := r) hwf hsm hs]
   | _, .unnest _ _, _, _, hs => by simp [looseSub] at hs
   | u, .cross a b, hwf, hsm, hs => by
     simp only [looseSub, Bool.and_eq_true] at hs
     simp only [evalG, marks, Marks.input, List.getD_cons_zero, List.getD_cons_succ, eval,
-      evalG_marks (u := u) (r := a) hwf.1 hsm.1 hs.1,
-      evalG_marks (u := u) (r := b) hwf.2 hsm.2 hs.2]
+      evalG_marks (ok := ok) (u := u) (r := a) hwf.1 hsm.1 hs.1,
+      evalG_marks (ok := ok) (u := u) (r := b) hwf.2 hsm.2 hs.2]
   | u, .unionAll a b, hwf, hsm, hs => by
     simp only [looseSub, Bool.and_eq_true] at hs
     simp only [evalG, marks, Marks.input, List.getD_cons_zero, List.getD_cons_succ, eval,
-      evalG_marks (u := u) (r := a) hwf.1 hsm.1 hs.1,
-      evalG_marks (u := u) (r := b) hwf.2.1 hsm.2 hs.2]
+      evalG_marks (ok := ok) (u := u) (r := a) hwf.1 hsm.1 hs.1,
+      evalG_marks (ok := ok) (u := u) (r := b) hwf.2.1 hsm.2 hs.2]
   | _, .join a b .inner on, hwf, hsm, hs => by
     simp only [looseSub, Bool.and_eq_true] at hs
     simp only [evalG, marks, Marks.input, Marks.slots, List.getD_cons_zero, List.getD_cons_succ,
-      eval, evalG_marks (u := true) (r := a) hwf.1 hsm.1 hs.1,
-      evalG_marks (u := true) (r := b) hwf.2.1 hsm.2 hs.2]
+      eval, evalG_marks (ok := ok) (u := true) (r := a) hwf.1 hsm.1 hs.1,
+      evalG_marks (ok := ok) (u := true) (r := b) hwf.2.1 hsm.2 hs.2]
     refine List.filter_congr fun row hr => ?_
     obtain ⟨x, hx, y, hy, rfl⟩ := mem_crossRows.mp hr
     rw [Expr.evalIf_eq fun hc => Expr.evalI_of_safe_cond hcat hA hF hT hI hwf.1 hwf.2.1 hsm.1
-      hsm.2 (contains_zero_ite hc) (mem_loose hs.1 x hx) (mem_loose hs.2 y hy)]
+      hsm.2 (and_left_of (contains_zero_ite hc)) (mem_loose hs.1 x hx) (mem_loose hs.2 y hy)]
   | _, .join a b .left on, hwf, hsm, hs => by
     simp only [looseSub, Bool.and_eq_true] at hs
     simp only [evalG, marks, Marks.input, Marks.slots, List.getD_cons_zero, List.getD_cons_succ,
-      eval, evalG_marks (u := true) (r := a) hwf.1 hsm.1 hs.1,
-      evalG_marks (u := true) (r := b) hwf.2.1 hsm.2 hs.2]
+      eval, evalG_marks (ok := ok) (u := true) (r := a) hwf.1 hsm.1 hs.1,
+      evalG_marks (ok := ok) (u := true) (r := b) hwf.2.1 hsm.2 hs.2]
     refine flatMap_congr fun x hx => ?_
     split
     · rename_i hc
       exact leftJoinRowI_eq fun y hy => Expr.evalI_of_safe_cond hcat hA hF hT hI hwf.1 hwf.2.1
-        hsm.1 hsm.2 hc (mem_loose hs.1 x hx) (mem_loose hs.2 y hy)
+        hsm.1 hsm.2 (and_left_of hc) (mem_loose hs.1 x hx) (mem_loose hs.2 y hy)
     · rfl
   | _, .semi a b _ on, hwf, hsm, hs => by
     simp only [looseSub, Bool.and_eq_true] at hs
     simp only [evalG, marks, Marks.input, Marks.slots, List.getD_cons_zero, List.getD_cons_succ,
-      eval, evalG_marks (u := true) (r := a) hwf.1 hsm.1 hs.1,
-      evalG_marks (u := true) (r := b) hwf.2.1 hsm.2 hs.2]
+      eval, evalG_marks (ok := ok) (u := true) (r := a) hwf.1 hsm.1 hs.1,
+      evalG_marks (ok := ok) (u := true) (r := b) hwf.2.1 hsm.2 hs.2]
     refine List.filter_congr fun x hx => ?_
     split
     · rename_i hc
       rw [hasMatchI_eq fun y hy => Expr.evalI_of_safe_cond hcat hA hF hT hI hwf.1 hwf.2.1
-        hsm.1 hsm.2 hc (mem_loose hs.1 x hx) (mem_loose hs.2 y hy)]
+        hsm.1 hsm.2 (and_left_of hc) (mem_loose hs.1 x hx) (mem_loose hs.2 y hy)]
       simp
     · rfl
   | u, .aggregate r gs ms, hwf, hsm, hs => by
     simp only [looseSub] at hs
-    have ih := evalG_marks (u := u) (r := r) hwf.1 hsm.2 hs
+    have ih := evalG_marks (ok := ok) (u := u) (r := r) hwf.1 hsm.2 hs
     simp only [evalG, marks, Marks.input, Marks.slots, List.getD_cons_zero, eval, ih]
     refine ite_eq_right_of fun hc => ?_
     have hall := contains_zero_ite_append hc
     exact aggregateEval_congr fun row hr e he =>
       Expr.evalI_of_safe hcat hA hF hT hI (loose_if_wf hwf.1) (loose_if_small hsm.2)
-        (List.all_eq_true.mp hall e he.mem) (mem_loose_if (r := r) hs u hr)
+        (and_left_of (List.all_eq_true.mp hall e he.mem)) (mem_loose_if (r := r) hs u hr)
 
 end
 

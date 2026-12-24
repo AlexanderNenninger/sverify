@@ -69,10 +69,13 @@ print(rollup.refresh())  # samples until 4:50, so the hours before 2:00 are fina
   it is.
 - A node can stop dropping buckets, for example when you add a `max_rows` or
   remove its `arrives_within`. Its sink may still have the only copy of the
-  final buckets from before. A change of the source that would delete or
-  replace one of their rows raises a `ValueError`, and nothing is written.
+  final buckets from before. A change of the source that would add, delete or
+  replace a row of theirs raises a `ValueError`, and nothing is written.
   Go back to the node that drops buckets, or write the changed node to a new
-  sink and keep the old one as the record.
+  sink and keep the old one as the record. Where the sink's record can't say
+  which buckets are final, a row that is only added passes. That is so on a
+  sink that 0.11 wrote, and until its next write on one that 0.12 wrote for a
+  node that filters its groups (`HAVING`).
 - The buckets the sink keeps after an expiry were each final on a state of
   the source that met every precondition, but they need not meet a
   precondition about the whole table together. So a postcondition about each
@@ -136,3 +139,52 @@ The refresh still recomputes the aggregate from the source, and keeps the
 buckets after the last one retired. Windows over time with bounded frames,
 and interval joins, keep every bucket. Bounded state for them is tracked in
 [issue #294](https://github.com/AlexanderNenninger/sverify/issues/294).
+
+## Move a node to a new sink
+
+If you write a node to a new sink, or move its table away, the node is
+computed from what its sources hold now. The nodes that read it are computed
+again too, from its new table. A node that would lose stored rows this way
+stops with a `ValueError` and writes nothing, where one of the stored nodes
+before it drops final buckets or reads a source that forgets rows, such as
+`from_query`. New data that changed one of its rows stops it as well.
+
+1. Write each node that stops to a new sink too.
+2. Compare the new tables with the old ones.
+3. Keep the old tables as the record of the rows that only they have.
+
+Where no node before it can have lost rows, the node is replaced, and the
+refresh report counts the stored rows that the result lacks. A warning says so
+if there are any. A table that another job writes counts as a source: its
+readers are replaced, with the count and the warning.
+
+## Delete a person's rows for good
+
+A final bucket may exist in the sink alone, so rows in it can only be deleted
+there. Delete them between two refreshes of one process: a job that starts on a
+sink that someone else changed stops, since it can't tell what changed
+([#4595](https://github.com/AlexanderNenninger/sverify/issues/4595)). This
+deletes host `b` of the first example up to 2:00, the end of the final buckets:
+
+```python
+from deltalake import DeltaTable
+
+rollup.refresh()
+DeltaTable("lake/samples").delete("host = 'b' and ts < '2026-11-03 02:00:00'")
+DeltaTable("lake/hourly").delete("host = 'b' and hour < '2026-11-03 02:00:00'")
+rollup.refresh()  # the same node object
+left = DeltaTable("lake/hourly").to_pyarrow_table().to_pylist()
+print(sorted(r["hour"].hour for r in left if r["host"] == "b"))
+# [2, 3, 4]
+```
+
+A row at or after the watermark can be deleted from the source at any time, and
+the refresh takes it out of its bucket. A row before the watermark whose bucket
+is still open can't: the refresh raises `PreconditionError` and applies nothing.
+Delete it once its bucket is final. Here those are the rows of host `b` from 2:00 to 2:40.
+
+The second refresh records the new state, and later jobs resume from it. The
+rows don't come back, and the other rows in the final buckets stay. In a bucket
+that is still open, a row that you delete only in the sink does come back, so
+delete it from the source too. The deleted rows stay in the tables' earlier
+versions until a `VACUUM`.

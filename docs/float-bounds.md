@@ -292,14 +292,21 @@ the bound the checker proves on that column (`ε`, below).
   constant close to the largest double
   ([#5204](https://github.com/AlexanderNenninger/sverify/issues/5204)).
 
-  One corner stays open. An engine's `AVG` without a row cap (`sv.max_rows`),
-  or of values past about 2.6e120, has no proved upper end. There an operation
-  is refused only where it would overflow with a value 0.1 % larger than the
-  exact range allows, which is a precaution and not a proof. Past that, or
-  where such a mean divides and comes out far too small, the operation may overflow on the engine although
-  the exact result is finite, and give an infinity, or a NaN where that
-  infinity meets a zero or an opposite infinity
-  ([#5230](https://github.com/AlexanderNenninger/sverify/issues/5230)).
+  One corner stays a precaution. An engine's `AVG` without a row cap
+  (`sv.max_rows`), or of values past about 2.6e120, has no proved upper end.
+  There an operation is refused only where it would overflow with a value
+  0.1 % larger than the exact range allows. Past that, the operation may
+  overflow on the engine although the exact result is finite, and give an
+  infinity, or a NaN where that infinity meets a zero or an opposite infinity.
+  Where neither that range nor the engine's own one shows the result finite,
+  the run keeps the operation's check against an infinity, so it raises
+  ([#5230](https://github.com/AlexanderNenninger/sverify/issues/5230)). The
+  route lists that check (`Route.kept_checks`), and a run may stop on it with
+  the verdict standing. The verdict and `Report.assumed` still speak of the
+  portable semantics. A kept check writes every guard of its operation today,
+  so a quotient also keeps its division-by-zero guard. On `1.0 / avg(x)` per
+  group, over 10 million rows in 100,000 groups, the run takes 1 % longer
+  (the PR that added it gives the measurements).
 
   A `HAVING` on a `SUM` or `AVG` of doubles runs with a check on the data:
   `report.run` refuses the batch where a group's sum lies within its bound of
@@ -324,6 +331,14 @@ the bound the checker proves on that column (`ε`, below).
   may decide on its own rounded value. Two runs may then decide differently, so
   a run that must reproduce (`reproducible=`, a sink's default included) is
   refused.
+
+  A function with a domain, or a divisor, that reads such a double is an error
+  of kind `own_raise` there, where the engine's rounded value may leave the
+  domain ([#5309](https://github.com/AlexanderNenninger/sverify/issues/5309)).
+  Clamp the argument, as in `sqrt(greatest(0.1 - m, 0))`, or ask first in a
+  `CASE` (`CASE WHEN d <> 0 THEN x / d END`, `x / NULLIF(d, 0)`). A `WHERE` on
+  the computed value doesn't count. A cast of a rounded double at the edge of
+  its type isn't asked about yet.
 
 [Notebook 05](notebooks/05_pipelines_and_engines.py) ("Averages round")
 runs both.
@@ -499,6 +514,30 @@ every group, but each group has its own bound. `"epsilon"` reports that
 bound as `"per_group"`, in place of a missing `"abs"`
 (`StdModel.epsilon_group`).
 
+An `AVG` with no row cap still has a bound on its size
+([`MeanSize.lean`](../float-bounds/FloatBounds/MeanSize.lean)):
+
+| Theorem | Bound, for doubles of magnitude at most `B` and no addition that overflows |
+|---|---|
+| `FitSum.size` | a `SUM` of `n` values: `3 · n · B` |
+| `FitSum.mean_size` | an `AVG`: `3 · B + 2⁻¹⁰⁷⁵` |
+
+They say nothing of the distance to the exact value, of its sign or of a lower end.
+They hold for every tree of additions of up to 2⁶⁴ values, as `TreeSum.avg_away` does:
+these theorems about an engine's aggregate speak of no more rows than its 64-bit
+counter holds. The checker doesn't use them yet
+([#5230](https://github.com/AlexanderNenninger/sverify/issues/5230)).
+
+They need rounding to nearest itself (`StdModel.Nearest`): no double is nearer to an
+exact sum than the rounded one. So a sum of two doubles errs by at most the smaller of
+them. The standard model allows a rounding that always goes up, and under it a long
+sum can grow without limit. The engines' facts state rounding to nearest for an addition:
+[DuckDB](../engines/duckdb/facts/duckdb-float-ieee.json),
+[Polars](../engines/polars/facts/polars-fp-ieee.json) and
+[Spark](../engines/spark/facts/spark-double-arith.json). For Polars that is `+` on two
+columns; the fact on the additions inside its sum and its mean comes with
+[#5375](https://github.com/AlexanderNenninger/sverify/pull/5375).
+
 Each column whose range leaves out zero also has a relative bound: `ε` over
 the least magnitude of the portable profile's value. A difference of nearly equal
 values has a range that reaches zero and gets no relative bound:
@@ -511,6 +550,11 @@ On multiples of `2⁻¹⁰⁷⁴`, the values the core adds, that model's roundi
 `ofExact` (`model_fl_grid`). So the theorems here about `StdModel.fl` hold of
 the core's codes with no trusted link. `NativeLink` remains the link for
 Lean's `Float`.
+
+[`FloatBridge/Nearest.lean`](../float-bounds/FloatBridge/Nearest.lean) proves that the
+model also meets `Grid`, `Mono`, `ExactInts` and `Nearest`, what the theorems here ask
+beyond the standard model. So these hypotheses can hold together
+([the list](proofs.md#float-bounds)).
 
 `float-bounds/FloatBridge/Sums.lean` carries the model to the core's sums. A
 `FloatSums` sum (`ANY`, `PAIRWISE`, `SEQUENTIAL`) of finite doubles is a

@@ -2,7 +2,7 @@
 
 <!-- Generated from `bugs/*.json` by `python -m sverify_dev.bugs --write`. -->
 
-Sverify's upstream ledger holds 158 entries ([README](README.md)). 35 are bugs to report: each reproduces on the version named, and no upstream issue reports it. Each entry has the repro, what was searched and how sverify handles it. The `upstream-report` skill drafts the issue.
+Sverify's upstream ledger holds 160 entries ([README](README.md)). 36 are bugs to report: each reproduces on the version named, and no upstream issue reports it. Each entry has the repro, what was searched and how sverify handles it. The `upstream-report` skill drafts the issue.
 
 ## To report
 
@@ -39,6 +39,7 @@ Sverify's upstream ledger holds 158 entries ([README](README.md)). 35 are bugs t
 | [IB-15](bugs/IB-15.json) | Ibis | Ibis's DuckDB SQL for `date - date` is a day count, typed as an interval, so comparing it with an interval fails | ibis-framework 12.0.0, ibis main 6d40f963, duckdb 2.0.1, polars 2.2.0 (2026-11-30) |
 | [IB-16](bugs/IB-16.json) | Ibis | Ibis's Polars backend gives each `ibis.now()` in a query a value of its own | ibis-framework 12.0.0, ibis main f836ea6e, polars 2.2.0 (2026-12-10) |
 | [IB-17](bugs/IB-17.json) | Ibis | DuckDB compiler passes a str interval unit, which SQLGlot's compiled build rejects | ibis-framework 12.0.0, ibis main f836ea6e, sqlglot 30.35.0, sqlglotc 30.35.0 (2026-12-12) |
+| [IB-26](bugs/IB-26.json) | Ibis | Polars backend: asof_join with a strict comparison (> or <) also matches equal times | ibis-framework 12.0.0, duckdb 2.0.1, polars 2.2.0 (2026-12-23) |
 | [DL-6](bugs/DL-6.json) | delta-rs | add_constraint stores a decimal literal without its scale | deltalake 1.6.6 (2026-12-09) |
 | [DF-17](bugs/DF-17.json) | DataFusion | `date_trunc` to a month fails on a microsecond timestamp outside ±2⁶³ ns | datafusion 55.0.0, datafusion (Rust) 56.0.0 (2026-11-30) |
 | [DF-20](bugs/DF-20.json) | DataFusion | The Substrait consumer has no `ListElement` reference | datafusion 55.0.0, datafusion (Rust) 56.0.0 (2026-11-30) |
@@ -126,17 +127,17 @@ What was reported upstream and where it stands, with how sverify handles each.
 
 | Project | report | filed | fixed | duplicate | not-a-bug | spec-gap | unverified | total |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| DuckDB | 4 | 6 | 9 | 2 | 2 | 0 | 3 | 26 |
+| DuckDB | 4 | 6 | 10 | 2 | 2 | 0 | 3 | 27 |
 | Polars | 5 | 0 | 2 | 5 | 4 | 0 | 8 | 24 |
 | Spark | 8 | 2 | 0 | 0 | 0 | 0 | 1 | 11 |
 | SQLGlot | 4 | 5 | 9 | 0 | 1 | 0 | 0 | 19 |
-| Ibis | 10 | 0 | 0 | 6 | 0 | 0 | 9 | 25 |
+| Ibis | 11 | 0 | 0 | 6 | 0 | 0 | 9 | 26 |
 | delta-rs | 1 | 0 | 2 | 2 | 0 | 0 | 1 | 6 |
 | pyiceberg | 0 | 0 | 1 | 0 | 0 | 0 | 1 | 2 |
 | Great Docs | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 1 |
 | DataFusion | 3 | 5 | 7 | 4 | 5 | 0 | 1 | 25 |
 | Substrait | 0 | 3 | 0 | 1 | 0 | 15 | 0 | 19 |
-| total | 35 | 21 | 30 | 21 | 12 | 15 | 24 | 158 |
+| total | 36 | 21 | 31 | 21 | 12 | 15 | 24 | 160 |
 
 The classes:
 
@@ -150,7 +151,7 @@ The classes:
 
 filed: [DD-3](bugs/DD-3.json), [DD-4](bugs/DD-4.json), [DD-5](bugs/DD-5.json), [DD-8](bugs/DD-8.json), [DD-9](bugs/DD-9.json), [DD-24](bugs/DD-24.json), [SP-1](bugs/SP-1.json), [SP-2](bugs/SP-2.json), [SG-8](bugs/SG-8.json), [SG-14](bugs/SG-14.json), [SG-15](bugs/SG-15.json), [SG-16](bugs/SG-16.json), [SG-18](bugs/SG-18.json), [DF-1](bugs/DF-1.json), [DF-4](bugs/DF-4.json), [DF-8](bugs/DF-8.json), [DF-9](bugs/DF-9.json), [DF-10](bugs/DF-10.json), [ST-13](bugs/ST-13.json), [ST-14](bugs/ST-14.json), [ST-15](bugs/ST-15.json).
 
-fixed: [DD-1](bugs/DD-1.json), [DD-6](bugs/DD-6.json), [DD-7](bugs/DD-7.json), [DD-17](bugs/DD-17.json), [DD-18](bugs/DD-18.json), [DD-19](bugs/DD-19.json), [DD-20](bugs/DD-20.json), [DD-21](bugs/DD-21.json), [DD-25](bugs/DD-25.json), [PL-7](bugs/PL-7.json), [PL-14](bugs/PL-14.json), [SG-1](bugs/SG-1.json), [SG-3](bugs/SG-3.json), [SG-4](bugs/SG-4.json), [SG-5](bugs/SG-5.json), [SG-6](bugs/SG-6.json), [SG-7](bugs/SG-7.json), [SG-10](bugs/SG-10.json), [SG-11](bugs/SG-11.json), [SG-13](bugs/SG-13.json), [DL-1](bugs/DL-1.json), [DL-3](bugs/DL-3.json), [PI-1](bugs/PI-1.json), [DF-2](bugs/DF-2.json), [DF-3](bugs/DF-3.json), [DF-6](bugs/DF-6.json), [DF-11](bugs/DF-11.json), [DF-15](bugs/DF-15.json), [DF-18](bugs/DF-18.json), [DF-22](bugs/DF-22.json).
+fixed: [DD-1](bugs/DD-1.json), [DD-6](bugs/DD-6.json), [DD-7](bugs/DD-7.json), [DD-17](bugs/DD-17.json), [DD-18](bugs/DD-18.json), [DD-19](bugs/DD-19.json), [DD-20](bugs/DD-20.json), [DD-21](bugs/DD-21.json), [DD-25](bugs/DD-25.json), [DD-27](bugs/DD-27.json), [PL-7](bugs/PL-7.json), [PL-14](bugs/PL-14.json), [SG-1](bugs/SG-1.json), [SG-3](bugs/SG-3.json), [SG-4](bugs/SG-4.json), [SG-5](bugs/SG-5.json), [SG-6](bugs/SG-6.json), [SG-7](bugs/SG-7.json), [SG-10](bugs/SG-10.json), [SG-11](bugs/SG-11.json), [SG-13](bugs/SG-13.json), [DL-1](bugs/DL-1.json), [DL-3](bugs/DL-3.json), [PI-1](bugs/PI-1.json), [DF-2](bugs/DF-2.json), [DF-3](bugs/DF-3.json), [DF-6](bugs/DF-6.json), [DF-11](bugs/DF-11.json), [DF-15](bugs/DF-15.json), [DF-18](bugs/DF-18.json), [DF-22](bugs/DF-22.json).
 
 not-a-bug: [DD-2](bugs/DD-2.json), [DD-15](bugs/DD-15.json), [PL-1](bugs/PL-1.json), [PL-3](bugs/PL-3.json), [PL-4](bugs/PL-4.json), [PL-13](bugs/PL-13.json), [SG-2](bugs/SG-2.json), [DF-5](bugs/DF-5.json), [DF-7](bugs/DF-7.json), [DF-23](bugs/DF-23.json), [DF-24](bugs/DF-24.json), [DF-25](bugs/DF-25.json).
 
