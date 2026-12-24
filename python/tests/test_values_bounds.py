@@ -3,9 +3,11 @@
 import ibis
 import pyarrow as pa
 import pytest
+from ibis import _
 
 import sverify as sv
-from sverify.report import violations
+from sverify.errors import PreconditionError
+from sverify.report import violating_rows, violations
 
 
 def check(query, **contract):
@@ -45,7 +47,22 @@ def test_an_ibis_memtable_is_bounded_by_its_rows():
     assert sv.verify(t.select(j=t.i + 100)).verdict == sv.Verdict.PROVED
 
 
-def test_a_condition_in_sql_counts_the_rows_of_a_memtable_nobody_has_run():
-    """Its check is raw SQL, which doesn't register a memtable by itself."""
-    table = ibis.memtable(pa.table({"x": pa.array([1, 5], pa.int64())}))
-    assert violations(table, '"x" < 3') == 1
+def fresh(*values):
+    """A memtable nothing has run yet, so that Ibis has not registered it."""
+    return ibis.memtable(pa.table({"x": pa.array(values, pa.int64())}))
+
+
+def test_a_condition_in_sql_reads_a_memtable_nothing_has_run():
+    """Its check is raw SQL on the memtable's own backend, which registers no memtable by itself."""
+    assert violations(fresh(1, 5), '"x" < 3') == 1
+    rows = violating_rows(fresh(1, 5), '"x" < 3')
+    assert rows is not None and rows.to_pydict() == {"x": [5]}
+
+
+def test_a_transform_checks_an_inferred_bound_on_a_fresh_memtable():
+    double = sv.transform(requires={"t": [_.x >= 0]}, ensures=[_.y >= 0], on_inferred="ignore")(
+        lambda t: t.mutate(y=_.x * 2)
+    )
+    assert double(fresh(1, 5)).to_pyarrow().column("y").to_pylist() == [2, 10]
+    with pytest.raises(PreconditionError, match="1 row"):
+        double(fresh(2**62 + 5))
