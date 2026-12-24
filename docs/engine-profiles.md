@@ -716,7 +716,9 @@ Two groups of settings refuse runs:
 
 - ANSI mode, `timestampType`, the session time zone, `caseSensitive`,
   `escapedStringLiterals` and `variable.substitute` refuse every run when
-  they differ from `SPARK_CONF`.
+  they differ from `SPARK_CONF`, and so does `optimizer.excludedRules`
+  unless its list holds `InferFiltersFromConstraints`
+  (spark-exec-evaluation-order).
 - `legacy.statisticalAggregate`, `decimalOperations.allowPrecisionLoss` and
   `legacy.percentileDiscCalculation` refuse the plans whose options they
   change.
@@ -1195,7 +1197,9 @@ engine. The session needs the settings of `SPARK_CONF`:
 - NTZ timestamps;
 - case-sensitive names;
 - backslash escapes in string literals;
-- for a time of day, `spark.sql.timeType.enabled`.
+- for a time of day, `spark.sql.timeType.enabled`;
+- `InferFiltersFromConstraints` in `spark.sql.optimizer.excludedRules`,
+  without which a proved join can overflow on a row it drops.
 
 The SQL matches Lean where Spark differs:
 
