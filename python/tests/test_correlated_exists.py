@@ -359,10 +359,10 @@ def test_a_filter_carries_no_key_that_can_raise_to_another_column():
 
 @pytest.mark.parametrize("statistics", [True, False], ids=["tables", "arrow"])
 def test_a_key_carried_to_a_third_table_does_not_raise(statistics):
-    """From `t.i = 2`, `t.i = u.w - 1` and `u.w = z.n` DuckDB makes `z.n - 1 = 2` (#5525). It
-    raises on the tables as they are, and not in the form sverify writes, though its plan has it
-    too: no rule of DuckDB is known that says so. Where this fails, on a new release's canary run
-    too, a proved plan can raise."""
+    """From `t.i = 2`, `t.i = u.w - 1` and `u.w = z.n` DuckDB makes `z.n - 1 = 2` (#5525) and
+    evaluates it on `z` alone, where it raises. In the form sverify writes it stands above the join
+    of `u` and `z`, whose rows have `z.n = u.w`. No rule of DuckDB is known that says so: where
+    this fails, on a new release's canary run too, a proved plan can raise."""
     tables = {
         "t": pa.table({"i": range(200)}),
         "u": pa.table({"w": range(200)}),
@@ -374,14 +374,32 @@ def test_a_key_carried_to_a_third_table_does_not_raise(statistics):
             db.execute(f"CREATE TABLE {name} AS SELECT * FROM rows")
         else:
             db.register(name, rows)
+
+    def places(sql: str) -> set[int]:
+        """The number of tables below each comparison of a difference with 2."""
+        found = set()
+
+        def tables_below(node: dict) -> int:
+            below = sum(map(tables_below, node["children"])) + ("SCAN" in node["name"])
+            info = node["extra_info"]
+            if "- 1) = 2" in f"{info.get('Filters')} {info.get('Expression')}":
+                found.add(below)
+            return below
+
+        tables_below(json.loads(db.execute(f"EXPLAIN (FORMAT JSON) {sql}").fetchall()[0][1])[0])
+        return found
+
     query = "SELECT t.i FROM u JOIN z ON u.w = z.n JOIN t ON t.i = u.w - 1 WHERE t.i = 2"
-    if statistics:
-        with pytest.raises(duckdb.OutOfRangeException):
-            db.execute(query).fetchall()
+    assert places(query) == {1}  # in the scans of `u` and `z`
     schemas = {"t": {"i": "int64"}, "u": {"w": "int64"}, "z": {"n": "int64"}}
     report = sv.verify(query, tables=schemas, requires={"u": ["w BETWEEN 0 AND 1000"]})
     assert report.verdict is sv.Verdict.PROVED
-    assert db.execute(report.to_sql("duckdb")).fetchall() == [(2,)]
+    written = report.to_sql("duckdb")
+    assert places(written) == {2}  # above their join
+    assert db.execute(written).fetchall() == [(2,)]
+    if statistics:
+        with pytest.raises(duckdb.OutOfRangeException):
+            db.execute(query).fetchall()
 
 
 PAIR = {"t": {"i": "int64", "j": "int64"}, "u": {"k": "int64", "v": "int64"}}

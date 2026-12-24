@@ -2819,8 +2819,8 @@ def _stay(on: Expr, nl: int) -> set[int]:
     - an order between the sides (`u.v >= t.i - 10`), by which it joins ranges;
     - the first key that can raise, where no other key stays, so that the join is hashed.
       No other term that stays then reads a column of that key: over an equality of such a
-      column (`u.w = u.x`) the engine would copy the key's expression too. Another join's key
-      on that column still lets it, in the plan; no run has raised (#5525)."""
+      column (`u.w = u.x`) the engine would copy the key's expression too. Over another
+      join's key on that column it doesn't: by probes, not by a known rule (#5525)."""
     terms = _conjuncts(on)
     keys = [c for c in terms if _across(c, nl) == "eq"]
     stay = [c for c in terms if _is_plain(c) or _across(c, nl) == "lt"]
