@@ -29,6 +29,7 @@
   },
   "description": [
     "A string constant beside a DATE (`=`, `<=>`, `<`, `IN`, `BETWEEN`, CASE, COALESCE, UNION) is cast to a DATE, and beside a TIMESTAMP_NTZ to a TIMESTAMP_NTZ, as `CAST` and the typed literal read it: `2024-02-29`, and `2024-02-29 10:30[:00[.ffffff]]` with a space or a `T`. Spaces around it are trimmed, and digits past the microsecond are cut.",
+    "`x BETWEEN lo AND hi` compares pair by pair, each at its own type. So `'2024-02-29 10:30:00' BETWEEN n AND d` compares the whole text with the TIMESTAMP_NTZ and only its day with the DATE, and beside a string bound the text is compared as text. `IN` brings all its operands to one type.",
     "Spark also reads `2024-2-29`, `2024-02`, `2024`, `+2024-02-29`, years before 1 and past 9999, `epoch`, `today` and `now`. As a DATE, text with a time of day loses it: `d = '2024-02-29 10:30:00'` is true for 2024-02-29. As a TIMESTAMP_NTZ, text with an offset loses the offset.",
     "`TIMESTAMP '…'` with an offset is that instant under both values of `spark.sql.timestampType`. Without an offset it is an instant of the session's zone under TIMESTAMP_LTZ, Spark's default, and a TIMESTAMP_NTZ under TIMESTAMP_NTZ, sverify's session.",
     "`CAST(… AS TIMESTAMP)` follows the setting too: under TIMESTAMP_NTZ it drops the offset, so `CAST('2024-02-29 10:30:00+02:00' AS TIMESTAMP)` is 10:30 there and the instant 08:30 UTC under the default. `CAST(… AS TIMESTAMP_LTZ)` is the instant under both.",
@@ -51,6 +52,10 @@
         {
           "file": "engines/spark/probes/temporal_literals.py",
           "note": "python engines/spark/probes/temporal_literals.py; 19 spellings of a date and 18 of a timestamp, each as a literal, in a CAST and beside a column read from Parquet, then the comparisons, choices and casts of two types; ten offsets and the casts to a plain TIMESTAMP under both settings"
+        },
+        {
+          "sql": "SELECT '2024-02-29 10:30:00' BETWEEN n AND d, for n = 2024-02-29 00:00:00 and d = 2024-02-29; '2024-02-29' BETWEEN ' 2024-03-01' AND d",
+          "observed": "true; true"
         },
         {
           "sql": "SELECT id FROM t WHERE d = '2024-02-29 10:30:00'",

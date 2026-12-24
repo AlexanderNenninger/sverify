@@ -1380,6 +1380,36 @@ def _cast(lf: Any, node: sge.Cast, sub: Any, scope: Any) -> E:
     return E(literal(n, t), t, n)
 
 
+def _between(lf: Any, node: sge.Between, sub: Any, scope: Any) -> E:
+    """`x BETWEEN lo AND hi`, which Spark compares pair by pair, each at its own type
+    (spark-temporal-literals), where the shared rule brings the three to one. They
+    differ for a string constant `x` between bounds of two types: beside a DATE its
+    time is cut off, beside a string it is compared as text. Refused."""
+    sub = read_once(sub)
+    x = sub(node.this)
+    if x.constant and x.type.is_string():
+        saved, lf.shared = lf.shared, None  # as the shared rule reads the upper bound
+        try:
+            bounds = [sub(node.args[k]).type for k in ("low", "high")]
+        finally:
+            lf.shared = saved
+        low, high = bounds
+        if not (low.is_null() or high.is_null()) and _kind(low) != _kind(high):
+            raise SqlUnsupported(
+                f"{node.sql(dialect='spark')}: Spark compares the text with a {low} and a "
+                f"{high}, each in its own way",
+                hint="write the text as DATE '…' or TIMESTAMP_NTZ '…'",
+                issue=ISSUE,
+                construct="BETWEEN",
+            )
+    return SHARED[sge.Between](lf, node, sub, scope)
+
+
+def _kind(t: Any) -> tuple[bool, bool | None]:
+    """A type by how a string beside it is read: a date, a timestamp by its zone, or neither."""
+    return t.is_date(), _zoned(t)
+
+
 #: The Spark hand rules, read in place of the shared rules.
 TRANSLATIONS: Mapping[type, Any] = {
     sge.Literal: _literal,
@@ -1390,6 +1420,7 @@ TRANSLATIONS: Mapping[type, Any] = {
     **dict.fromkeys((*(getattr(sge, n) for n in ELEMENTARY), sge.Pow), generated_elementary),
     # Integers from strings (#3260)
     sge.Cast: _cast,
+    sge.Between: _between,
 }
 
 

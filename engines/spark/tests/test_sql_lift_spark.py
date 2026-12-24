@@ -1645,6 +1645,8 @@ CONSTANT_QUERIES = [
     "SELECT id FROM t WHERE d IN ('2024-02-29', DATE '0001-01-01')",
     "SELECT id FROM t WHERE d NOT IN ('2024-02-29', NULL)",
     "SELECT id FROM t WHERE d BETWEEN '1582-10-04' AND '1970-01-01'",
+    "SELECT id FROM t WHERE '2024-02-29' BETWEEN d AND d OR n BETWEEN d AND '2024-03-10 02:30:00'",
+    "SELECT id FROM t WHERE d BETWEEN n AND DATE '9999-12-31' OR '1582-10-04' BETWEEN d AND NULL",
     "SELECT id FROM t WHERE n = '2024-03-10 02:30:00.000001' OR n < '1582-10-04'",
     "SELECT id FROM t WHERE n > TIMESTAMP_NTZ '2024-03-10T02:30' OR n = '0001-01-01'",
     "SELECT id FROM t WHERE z = TIMESTAMP '2024-03-10 04:30:00+02:00'",
@@ -1682,6 +1684,10 @@ def test_temporal_constants_are_sparks(spark, query: str) -> None:
         ("SELECT d = '2024-02-29 10:00:00' AS r FROM t", "as a date"),
         ("SELECT n = '2024-02-29 10:00:00Z' AS r FROM t", "has a time zone"),
         ("SELECT d = 'epoch' AS r FROM t", "cannot read 'epoch'"),
+        # Spark compares the text with each bound at that bound's type.
+        ("SELECT '2024-02-29 10:30:00' BETWEEN n AND d AS r FROM t", "each in its own way"),
+        ("SELECT '2024-02-29' NOT BETWEEN d AND n AS r FROM t", "each in its own way"),
+        ("SELECT '2024-02-29' BETWEEN ' 2024-03-01' AND d AS r FROM t", "each in its own way"),
         # The session's time zone decides.
         ("SELECT TIMESTAMP '2024-02-29 10:00:00' AS r", "session's time zone"),
         # The setting `spark.sql.timestampType` decides.
