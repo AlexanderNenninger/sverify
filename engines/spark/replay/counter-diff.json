@@ -218,8 +218,8 @@
    "line": 454,
    "query": "07b37dd4795ff6b6",
    "cls": "refused",
-   "construct": "WINDOW",
-   "issue": 3499
+   "construct": "CAST",
+   "design": "TIMESTAMP as a cast's type, which a setting names"
   },
   {
    "line": 471,

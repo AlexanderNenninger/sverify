@@ -435,5 +435,5 @@ def test_padded_date_strings_are_read_as_duckdb_reads_them():
             sv.verify(sql, tables=j, ensures=[f"c = CAST('2024-01-01' AS {kind})"]).verdict
             == sv.Verdict.PROVED
         )
-    with pytest.raises(ValueError, match="DuckDB cannot read"):
+    with pytest.raises(ValueError, match="it ends in a space"):
         sv.verify("SELECT CAST('2024-01-01 ' AS TIMESTAMP) AS c FROM j", tables=j)

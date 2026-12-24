@@ -118,6 +118,8 @@ DESIGNS: tuple[tuple[str, str], ...] = (
     ("takes one argument", "a call of several arguments the hint rewrites as one"),
     ("sorts by nothing", "a constant sort key, which orders nothing; the hint drops it"),
     ("EXISTS of a subquery is read", "EXISTS as a value, NULL in Spark beside an empty aggregate"),
+    ("by the setting spark.sql.timestampType", "TIMESTAMP as a cast's type, which a setting names"),
+    ("is an instant of the session's time zone", "a TIMESTAMP whose text gives no offset"),
     ("Spark reads doubled parentheses", "IN ((SELECT …)), which the hint writes with one pair"),
     ("GROUP BY ALL with a subquery", "GROUP BY ALL beside a subquery; the hint names the keys"),
 )
