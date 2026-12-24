@@ -242,7 +242,7 @@ class Profile:
     a plan on it: `sverify._context.of_ibis` refuses them under this engine's
     semantics or on its backend, citing the fact (#3239). Never set with
     `context_fact`."""
-    refuse: Callable[[Any], None] | None = None
+    refuse_plan: Callable[[Any], None] | None = None
     """Raises `Unsupported` for a plan (Substrait JSON) its profile does not
     state what the engine computes for, called on every plan verified under
     the profile, whatever its frontend (ruling 403, amendment A2): DuckDB's
@@ -676,9 +676,11 @@ class EnginePlugin:
     aggregate."""
     refuses: Mapping[str, tuple[str, str]] = field(default_factory=dict)
     """The functions it refuses with a reason of their own: by plan name, the
-    reason and what tracks it (an issue or an upstream bug)."""
+    reason and what tracks it (an issue or an upstream bug), `""` where the
+    engine refuses the function for good."""
     guards: tuple[str, ...] = ()
-    """The guards that raise (`sverify_raise`) it runs or writes, by the start
+    """Unlike `Dialect.guards`, which says whether a writer writes the run-time
+    checks at all: the guards that raise (`sverify_raise`) it runs or writes, by the start
     of their message, beside the ones it runs as functions."""
     fired_check: Callable[[BaseException], str | None] | None = None
     """Whether an error is one of the engine's run-time checks firing (ruling

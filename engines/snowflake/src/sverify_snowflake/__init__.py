@@ -240,7 +240,25 @@ PROFILE = EnginePlugin(
             "Snowflake's SQL of the date guards grows past what it runs: a date from "
             "columns writes 208 MB of nested CASEs",
             COVERAGE,
-        )
+        ),
+        # Its elementary functions of doubles are not documented to be C's libm,
+        # which the Lean model uses, and its bit shifts are not 64-bit.
+        **{
+            f: (
+                f"Snowflake's {f.upper()} is not documented to be C's libm, "
+                "which the Lean model uses",
+                "",
+            )
+            for f in (
+                *("sqrt", "exp", "ln", "log10", "log2"),
+                *("sin", "cos", "tan", "asin", "acos", "atan"),
+            )
+        },
+        "atan2": ("Snowflake's ATAN2 is not documented to be C's libm", ""),
+        **{
+            f: (f"Snowflake's bit shifts are not 64-bit ({f})", "")
+            for f in ("bitwise_shift_left", "bitwise_shift_right")
+        },
     },
     guards=(RANGE_GUARD,),
     fired_check=_fired_check,

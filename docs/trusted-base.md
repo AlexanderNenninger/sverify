@@ -152,7 +152,7 @@ lets the exact product decide a midpoint at those digits. Elsewhere the
 entry is DuckDB's own call. The formula's step to `FloatCode.roundTo` is
 native `Float` arithmetic, which is tested and unproved. So `verify` under
 `semantics="duckdb"` refuses those digits, whatever the frontend (DuckDB's
-`Profile.refuse`, in `sverify_duckdb`).
+`Profile.refuse_plan`, in `sverify_duckdb`).
 
 | Engine | Model function | Writer hook | Fact | Test |
 |---|---|---|---|---|

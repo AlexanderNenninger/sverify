@@ -134,8 +134,8 @@ class Fn:
     """Engines agree off a raise set of scalars (`_case_tables`, D51): whose."""
     sql: str | None = None
     """The SQL a dialect writes unless it spells the function its own way
-    (`Dialect.spellings`) or refuses it (`Dialect.refusals`), with `{0}`,
-    `{1}` for the operands; without one, a dialect that has no spelling
+    (`Dialect.spellings`) or refuses it (`EnginePlugin.refuses`), with
+    `{0}`, `{1}` for the operands; without one, a dialect that has no spelling
     refuses it (`Dialect.refused`)."""
     aliases: tuple[str, ...] = ()
     """Other names `mkCall` reads."""
