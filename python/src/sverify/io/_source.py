@@ -643,8 +643,10 @@ class Source(Pipeable, ABC):
         since this version, whose number is another read's (#4315). Why not, if
         it can't."""
         st, now = self._state, shared._state
-        if st is None or now is None or not st.restored or st.version >= now.version:
+        if st is None or now is None or not st.restored or st.version > now.version:
             return "the source has no later read"
+        if st.version == now.version and st.cursor == now.cursor:
+            return None  # `shared` stands at this record: another source is apart
         inserts, deletes = split(snapshot_diff(st.table, now.table))
         if deletes.num_rows and self._adds_only:
             return (

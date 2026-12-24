@@ -2491,12 +2491,17 @@ def _own_sources(order: Sequence[Node]) -> list[Any]:
 
 
 def _pins(order: Sequence[Node]) -> dict[int, int]:
-    """The latest version of each source the nodes of `order` read."""
+    """The latest version of each source the nodes of `order` read. A source is
+    read once, so that all of them are computed from the same read."""
     pins: dict[int, int] = {}
+    read: dict[int, int] = {}
     for n in order:
         for leaf in n._leaves():
             if isinstance(leaf, _Source) and id(leaf) not in pins:
-                pins[id(leaf)] = leaf.source.latest()
+                source = leaf.source
+                if id(source) not in read:
+                    read[id(source)] = source.latest()
+                pins[id(leaf)] = read[id(source)]
     return pins
 
 

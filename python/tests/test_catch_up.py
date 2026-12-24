@@ -15,7 +15,7 @@ import pytest
 import sverify as sv
 from _engines import PROFILED
 from sverify.io import Batch, DeltaSink, Source, from_query
-from sverify.nodes import SinkKept
+from sverify.nodes import AuditError, SinkKept
 from test_own_source_forgot import held
 
 pytest.importorskip("deltalake")
@@ -236,22 +236,25 @@ def test_a_row_changed_between_the_two_reads(tmp_path: Path) -> None:
 
 
 def test_a_job_that_reads_page_by_page(tmp_path: Path) -> None:
-    """The job hasn't got to the node's cursor yet: the node waits for it, and
-    is caught up once the job has read on."""
+    """Its read may not have got to the node's cursor yet. The node ends with
+    every row once, after the job has read on."""
 
-    def paged(feed: Feed) -> Source:
-        return from_query(lambda k: feed.since(k).slice(0, 4), cursor_on="k", name="events")
+    class Paged(Counted):
+        def read(self, since: Any) -> Batch:
+            page = self.feed.since(since).slice(0, 4)
+            return Batch(table=page, cursor=max(page["k"].to_pylist(), default=since))
 
-    job = Job(tmp_path, keep, *range(1, 5), source=paged)
+    job = Job(tmp_path, keep, *range(1, 5), source=Paged)
     for more in (range(5, 9), range(9, 13)):
         job.apart(*more)
     job.start()
     job.refresh("ahead")  # to 8, where the node has read to 12
-    first = job.refresh()
-    assert CAUGHT not in first
     for _ in range(3):
-        job.refresh("ahead")
         job.refresh()
+        assert set(job.rows()) <= {(k, k) for k in range(1, 13)}
+        assert len(job.rows()) == len(set(job.rows()))
+        job.refresh("ahead")
+    job.refresh()
     assert job.rows() == [(k, k) for k in range(1, 13)]
 
 
@@ -302,7 +305,7 @@ def test_an_audit_compares_at_the_record(tmp_path: Path) -> None:
     job.feed.add(14)
     job.refresh("ahead")
     job.feed.rows[1] = 100  # nothing touches its group
-    with pytest.raises(sv.AuditError):
+    with pytest.raises(AuditError):
         job.refresh(audit=True)
 
 
