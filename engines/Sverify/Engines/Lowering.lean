@@ -1148,7 +1148,7 @@ engine's profile, and that the SQL printer is faithful. -/
 theorem Lowering.lowerRel_sound {p : Profile} {L : Lowering p} (hL : L.Total) (hN : L.NoneOnDbl)
     {cat : Catalog} {r : Rel} (h : ¬(L.lowerRel r).Raises p cat) :
     (L.lowerRel r).eval cat p.impl = r.eval cat :=
-  Rel.evalI_mapExprs (lowerE_exact hL hN) (fun _ => rfl) h
+  Rel.evalI_mapExprs (lowerE_exact hL hN) h
 
 /-- The constants of a plan are doubles: its literals, `VALUES` rows and window
 defaults (`Rel.litDbl`), and the literals of its mapped expressions. -/
@@ -1162,7 +1162,7 @@ theorem Lowering.lowerRel_sound_dbl {p : Profile} {L : Lowering p} (hL : L.Total
     (hcat : cat.Dbl) {r : Rel} (hc : r.ConstsDbl) (h : ¬(L.lowerRel r).Raises p cat) :
     (L.lowerRel r).eval cat p.impl = r.eval cat :=
   Rel.evalI_mapExprs_rows (Q := fun e => e.litDbl = true) (R := Row.Dbl)
-    (fun e he _ hr => lowerE_exactAt hL e (.inr ⟨hr, he⟩)) (fun _ => rfl)
+    (fun e he _ hr => lowerE_exactAt hL e (.inr ⟨hr, he⟩))
     (Rel.exprRows_dbl hcat r hc.1) hc.2 h
 
 /-! ## A partial table
@@ -1213,7 +1213,7 @@ theorem Lowering.lowerRel?_sound {p : Profile} {L : Lowering p} (hN : L.NoneOnDb
   · rename_i hall
     cases hr
     exact Rel.evalI_mapExprs_on (Q := fun e => (L.lower e).isSome = true)
-      (fun _ he => L.lowerE_exact_of hN he) (fun _ => rfl)
+      (fun _ he => L.lowerE_exact_of hN he)
       (fun e he => List.all_eq_true.mp hall e he) h
   · cases hr
 
@@ -1228,7 +1228,7 @@ theorem Lowering.lowerRel?_sound_dbl {p : Profile} {L : Lowering p} {cat : Catal
     cases hr
     exact Rel.evalI_mapExprs_rows (Q := fun e => (L.lower e).isSome = true ∧ e.litDbl = true)
       (R := Row.Dbl) (fun _ he _ hrow => L.lowerE_exactAt_of he.1 (.inr ⟨hrow, he.2⟩))
-      (fun _ => rfl) (Rel.exprRows_dbl hcat r hc.1)
+      (Rel.exprRows_dbl hcat r hc.1)
       (fun e he => ⟨List.all_eq_true.mp hall e he, hc.2 e he⟩) h
   · cases hr
 

@@ -237,7 +237,7 @@ A node can also be computed again as a whole after a restart, with no change of 
 
 The same comparison runs where another tool changed the rows of the sink's table after sverify's last commit. The new sink is the way on there, since a source object of its own doesn't bring the old record back.
 
-If that comparison can't be made, the node is computed again, and the report and a warning say how many stored rows the result lacks. After another tool's change, the refresh raises `SinkKept` then, if a row of the table isn't in the result. That is so where `restore` no longer has the recorded cursor, or where the node also reads a table in memory that has changed.
+If that comparison can't be made, the node is computed again, and the report and a warning say how many stored rows the result lacks. That is so where `restore` no longer has the recorded cursor, or where the node also reads a table in memory that has changed. After another tool's change, the refresh raises `SinkKept` instead if a row of the table isn't in the result.
 
 The comparison doesn't see each purge:
 
