@@ -412,9 +412,8 @@ def test_an_engines_own_raise_is_a_finding_where_verify_predicts_none(monkeypatc
         raise SparkError("long overflow")
 
     condition = "ARITHMETIC_OVERFLOW"
-    monkeypatch.setattr(fuzz, "EXCUSED", [])
-    monkeypatch.setattr(fuzz, "HELD", [])
-    monkeypatch.setattr(fuzz, "ADDED", [])
+    for kept_here in ("EXCUSED", "REPORT_ONLY", "HELD", "ADDED"):
+        monkeypatch.setattr(fuzz, kept_here, [])
     monkeypatch.setattr(fuzz, "_run_plan", overflow)
     joined = "SELECT t.i, u.k FROM t JOIN u ON t.i = u.k"
     sql = f"SELECT COUNT(i) AS c0 FROM ({joined}) AS q WHERE {where}"
@@ -426,15 +425,13 @@ def test_an_engines_own_raise_is_a_finding_where_verify_predicts_none(monkeypatc
 
     assert oracles() == found
     # No row of the plan overflows, so the checker finds none: the query is kept.
-    kept = [] if found else [f"spark: {q.sql}"]
-    assert fuzz.excused_record() == {
-        "tagged": 0,
-        "on the data": 0,
-        "guard": 0,
-        "report only": kept,
-        "held": [],
-        "added": 0,
-    }
+    record = json.loads(json.dumps(fuzz.excused_record()))
+    kept = record.pop("report only")
+    assert record == {"tagged": 0, "on the data": 0, "guard": 0, "held": [], "added": 0}
+    assert [k["engine"] for k in kept] == ([] if found else ["spark"])
+    for k in kept:  # with its data, so that it can run again
+        query, data = fuzz.case_of(k)
+        assert query == q and data["t"] == tables["t"] and data["u"] == tables["u"]
     # An error class that the table does not hold explains nothing.
     condition = "INTERNAL_ERROR"
     assert oracles() == ["rows:spark"]
@@ -454,6 +451,7 @@ def test_an_error_class_outside_the_table_is_a_finding(monkeypatch):
     need = SimpleNamespace(table="t", sql="i < 0", issue=None)
     monkeypatch.setattr(fuzz, "report_of", lambda _sql: SimpleNamespace(errors=[], needs=[need]))
     monkeypatch.setattr(fuzz, "EXCUSED", [])
+    monkeypatch.setattr(fuzz, "REPORT_ONLY", [])
     monkeypatch.setattr(fuzz, "_run_plan", fails)
     q = Query("SELECT i AS c0 FROM t", {"c0": fuzz.INT})
     tables = {"t": [(1, None, None, None, None, None)]}
