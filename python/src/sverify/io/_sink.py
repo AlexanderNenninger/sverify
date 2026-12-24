@@ -56,6 +56,8 @@ if TYPE_CHECKING:
 KEEP = 64
 """Writes the in-memory table of a sink keeps for the nodes reading it."""
 
+ROWS_CHANGED = "another writer changed the table's rows"
+
 
 class _SinkWriter(Protocol):
     """An engine's writer of a sink's Parquet files for a change, from tables
@@ -471,6 +473,9 @@ class Sink:
         names. False by default: the sink is trusted as its only writer."""
         return False
 
+    _changed = ROWS_CHANGED
+    """Why the sink is `_foreign`, for the report."""
+
     def _stored(self) -> Stored | None:
         """The state a restarted job resumes from: for a sink that sets
         `writes_atomically`, the rows `source()` reads under the record
@@ -581,7 +586,8 @@ class Sink:
             # skip this epoch, which says nothing about these rows, nor write
             # a change on top of them; replace them.
             self._written = None
-            cause = _cause(done, contract, other, rolled, foreign, view.context is not None)
+            changed = self._changed if foreign else None
+            cause = _cause(done, contract, other, rolled, changed, view.context is not None)
         elif done is not None and (
             _at_or_after(done, contract, at_cursor)
             or _same_contents(view, done, contract, at_cursor)
@@ -1032,7 +1038,12 @@ def _state_key(record: Contract | Stored) -> tuple:
 
 
 def _cause(
-    done: Contract, contract: Contract, other: bool, rolled: list[str], foreign: bool, context: bool
+    done: Contract,
+    contract: Contract,
+    other: bool,
+    rolled: list[str],
+    changed: str | None,
+    context: bool,
 ) -> str:
     """Why the sink's rows are replaced, in a few words (`SinkWrite.cause`)."""
     if done.plan != contract.plan:
@@ -1045,8 +1056,8 @@ def _cause(
         )
     if other:
         return "the table holds rows computed from another table of a source's name"
-    if foreign:
-        return "another writer changed the table's rows"
+    if changed is not None:
+        return changed
     if context:
         return "the view reads the context, which it recomputes on every run"
     raise RuntimeError("a sink's rows are replaced for no reason `_commit` gives")
