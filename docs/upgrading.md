@@ -19,7 +19,7 @@ differently. [The changelog](CHANGELOG.md) lists the cases.
 If a refresh with 0.12.0 stopped with a `DeltaError` that names `timestampNtz`, after the node's query gained a timestamp column, the table can't be opened ([#5503](https://github.com/AlexanderNenninger/sverify/issues/5503)). No data is lost, and 0.12.1 doesn't repair the table by itself: a refresh with it fails, and the error names these steps.
 
 1. Upgrade, and stop everything that writes the table.
-2. In `_delta_log`, find the file whose `metaData` names a `timestamp_ntz` column that the table didn't have. It is normally the last one. Move it away, and every later one too, if another writer has committed since. A good file moved by mistake can be put back.
+2. In `_delta_log`, find the file whose `metaData` names a `timestamp_ntz` column that the table didn't have. It is normally the last one. Move it away, and every later one too, if another writer has committed since. A good file moved by mistake can be put back before the next refresh.
 3. Refresh the node. The refresh adds the table feature itself.
 
 If you added the table feature by hand with `add_feature`, as the issue first advised, install 0.12.1 before the next refresh: 0.12.0 forgot the node's record after that and could lose stored rows over a source that has purged rows ([#5513](https://github.com/AlexanderNenninger/sverify/issues/5513)). 0.12.1 keeps the record.
@@ -50,7 +50,7 @@ read differently, in these cases:
 - `ROLLUP`, `CUBE` or `GROUPING SETS` that names one column in two ways, as in
   `ROLLUP (b, t.b)`, also an expression, as in
   `ROLLUP (coalesce(s, 'k'), coalesce("s", 'k'))`: write each column once, under
-  one name and without parentheses of its own. Some of these gave the right rows
+  one name. Some of these gave the right rows
   under 0.12.0 and are refused too.
 - A `PIVOT` or `UNPIVOT` directly on a `VALUES`: put the `VALUES` in a CTE and,
   for an `UNPIVOT`, label the columns, `UNPIVOT (x FOR k IN (a AS 'a', b AS 'b'))`.
