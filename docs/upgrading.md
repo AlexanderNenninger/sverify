@@ -22,7 +22,7 @@ If a refresh with 0.12.0 stopped with a `DeltaError` that names `timestampNtz`, 
 2. Move the last file of its `_delta_log` away: the one whose `metaData` holds the new timestamp column.
 3. Refresh the node. The refresh adds the table feature itself.
 
-Earlier versions of the table open with `DeltaTable(path, version=n)`. A table that 0.12.0 hasn't touched needs nothing: 0.12.1 writes it right. If you stay on 0.12.0, don't add such a column, or write the changed node to a new table.
+Earlier versions of the table open with `DeltaTable(path, version=n)`. A table that 0.12.0 hasn't touched needs nothing: 0.12.1 writes it right. If you stay on 0.12.0, write a node that gains such a column to a new table.
 
 ### Upgrade the engine packages with sverify
 
