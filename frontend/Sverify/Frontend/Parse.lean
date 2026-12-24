@@ -2543,14 +2543,14 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
 -- remainder, `ABS`, a division that is NULL on zero), and the writer's bare call 64.
 #guard letI := Boxes.Ambient.none
   let field (i : Nat) := Json.mkObj [("value", Json.mkObj [("selection", Json.mkObj
-    [("directReference", Json.mkObj [("structField", Json.mkObj [("field", toJson i)])]),
+    [("directReference", Json.mkObj [("structField", Json.mkObj [("field", Lean.toJson i)])]),
       ("rootReference", Json.mkObj [])])])]
   let width (typed : Bool) : String × Nat × List (String × String) → Option Nat
     | (f, n, opts) =>
-      let call := [("functionReference", toJson 1),
+      let call := [("functionReference", Lean.toJson 1),
         ("arguments", Json.arr ((List.range n).map field).toArray),
         ("options", Json.arr (opts.map fun (k, v) => Json.mkObj
-          [("name", toJson k), ("preference", Json.arr #[toJson v])]).toArray)] ++
+          [("name", Lean.toJson k), ("preference", Json.arr #[Lean.toJson v])]).toArray)] ++
         if typed then [("outputType", Json.mkObj [("i32", Json.mkObj [])])] else []
       (parseExpr [(1, f)] [.int, .int] [32, 32]
         (Json.mkObj [("scalarFunction", Json.mkObj call)])).toOption.map (·.bits [32, 32])
