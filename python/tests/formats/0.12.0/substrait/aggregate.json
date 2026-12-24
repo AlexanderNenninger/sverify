@@ -1,0 +1,1068 @@
+{
+  "advancedExtensions": {
+    "optimization": [
+      {
+        "@type": "type.googleapis.com/io.sverify.substrait.v1.Contract",
+        "ensures": [
+          {
+            "kind": "row",
+            "plan": {
+              "extensionUrns": [
+                {
+                  "extensionUrnAnchor": 1,
+                  "urn": "extension:io.substrait:functions_aggregate_generic"
+                },
+                {
+                  "extensionUrnAnchor": 2,
+                  "urn": "extension:io.substrait:functions_arithmetic"
+                },
+                {
+                  "extensionUrnAnchor": 3,
+                  "urn": "extension:io.substrait:functions_boolean"
+                },
+                {
+                  "extensionUrnAnchor": 4,
+                  "urn": "extension:io.substrait:functions_comparison"
+                }
+              ],
+              "extensions": [
+                {
+                  "extensionFunction": {
+                    "extensionUrnReference": 1,
+                    "functionAnchor": 1,
+                    "name": "count:any"
+                  }
+                },
+                {
+                  "extensionFunction": {
+                    "extensionUrnReference": 2,
+                    "functionAnchor": 2,
+                    "name": "sum:i64"
+                  }
+                },
+                {
+                  "extensionFunction": {
+                    "extensionUrnReference": 4,
+                    "functionAnchor": 3,
+                    "name": "lt:any_any"
+                  }
+                },
+                {
+                  "extensionFunction": {
+                    "extensionUrnReference": 3,
+                    "functionAnchor": 4,
+                    "name": "not:bool"
+                  }
+                }
+              ],
+              "relations": [
+                {
+                  "root": {
+                    "input": {
+                      "project": {
+                        "common": {
+                          "emit": {
+                            "outputMapping": [
+                              3
+                            ]
+                          }
+                        },
+                        "expressions": [
+                          {
+                            "scalarFunction": {
+                              "arguments": [
+                                {
+                                  "value": {
+                                    "scalarFunction": {
+                                      "arguments": [
+                                        {
+                                          "value": {
+                                            "selection": {
+                                              "directReference": {
+                                                "structField": {
+                                                  "field": 1
+                                                }
+                                              },
+                                              "rootReference": {}
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "value": {
+                                            "literal": {
+                                              "i64": "1"
+                                            }
+                                          }
+                                        }
+                                      ],
+                                      "functionReference": 3,
+                                      "outputType": {
+                                        "bool": {
+                                          "nullability": "NULLABILITY_NULLABLE"
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              ],
+                              "functionReference": 4,
+                              "outputType": {
+                                "bool": {
+                                  "nullability": "NULLABILITY_NULLABLE"
+                                }
+                              }
+                            }
+                          }
+                        ],
+                        "input": {
+                          "aggregate": {
+                            "groupingExpressions": [
+                              {
+                                "selection": {
+                                  "directReference": {
+                                    "structField": {
+                                      "field": 3
+                                    }
+                                  },
+                                  "rootReference": {}
+                                }
+                              }
+                            ],
+                            "groupings": [
+                              {
+                                "expressionReferences": [
+                                  0
+                                ]
+                              }
+                            ],
+                            "input": {
+                              "read": {
+                                "baseSchema": {
+                                  "names": [
+                                    "id",
+                                    "amount",
+                                    "x",
+                                    "region"
+                                  ],
+                                  "struct": {
+                                    "nullability": "NULLABILITY_REQUIRED",
+                                    "types": [
+                                      {
+                                        "i64": {
+                                          "nullability": "NULLABILITY_NULLABLE"
+                                        }
+                                      },
+                                      {
+                                        "i64": {
+                                          "nullability": "NULLABILITY_NULLABLE"
+                                        }
+                                      },
+                                      {
+                                        "fp64": {
+                                          "nullability": "NULLABILITY_NULLABLE"
+                                        }
+                                      },
+                                      {
+                                        "string": {
+                                          "nullability": "NULLABILITY_NULLABLE"
+                                        }
+                                      }
+                                    ]
+                                  }
+                                },
+                                "namedTable": {
+                                  "names": [
+                                    "orders"
+                                  ]
+                                }
+                              }
+                            },
+                            "measures": [
+                              {
+                                "measure": {
+                                  "arguments": [
+                                    {
+                                      "value": {
+                                        "literal": {
+                                          "i64": "1"
+                                        }
+                                      }
+                                    }
+                                  ],
+                                  "functionReference": 1,
+                                  "invocation": "AGGREGATION_INVOCATION_ALL",
+                                  "outputType": {
+                                    "i64": {
+                                      "nullability": "NULLABILITY_NULLABLE"
+                                    }
+                                  }
+                                }
+                              },
+                              {
+                                "measure": {
+                                  "arguments": [
+                                    {
+                                      "value": {
+                                        "selection": {
+                                          "directReference": {
+                                            "structField": {
+                                              "field": 1
+                                            }
+                                          },
+                                          "rootReference": {}
+                                        }
+                                      }
+                                    }
+                                  ],
+                                  "functionReference": 2,
+                                  "invocation": "AGGREGATION_INVOCATION_ALL",
+                                  "outputType": {
+                                    "i64": {
+                                      "nullability": "NULLABILITY_NULLABLE"
+                                    }
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "names": [
+                      "(_.n >= 1)"
+                    ]
+                  }
+                }
+              ]
+            },
+            "proved": true,
+            "text": "(_.n >= 1)"
+          },
+          {
+            "kind": "row",
+            "plan": {
+              "extensionUrns": [
+                {
+                  "extensionUrnAnchor": 1,
+                  "urn": "extension:io.substrait:functions_aggregate_generic"
+                },
+                {
+                  "extensionUrnAnchor": 2,
+                  "urn": "extension:io.substrait:functions_arithmetic"
+                },
+                {
+                  "extensionUrnAnchor": 3,
+                  "urn": "extension:io.substrait:functions_boolean"
+                },
+                {
+                  "extensionUrnAnchor": 4,
+                  "urn": "extension:io.substrait:functions_comparison"
+                }
+              ],
+              "extensions": [
+                {
+                  "extensionFunction": {
+                    "extensionUrnReference": 1,
+                    "functionAnchor": 1,
+                    "name": "count:any"
+                  }
+                },
+                {
+                  "extensionFunction": {
+                    "extensionUrnReference": 2,
+                    "functionAnchor": 2,
+                    "name": "sum:i64"
+                  }
+                },
+                {
+                  "extensionFunction": {
+                    "extensionUrnReference": 4,
+                    "functionAnchor": 3,
+                    "name": "lt:any_any"
+                  }
+                },
+                {
+                  "extensionFunction": {
+                    "extensionUrnReference": 3,
+                    "functionAnchor": 4,
+                    "name": "not:bool"
+                  }
+                }
+              ],
+              "relations": [
+                {
+                  "root": {
+                    "input": {
+                      "project": {
+                        "common": {
+                          "emit": {
+                            "outputMapping": [
+                              3
+                            ]
+                          }
+                        },
+                        "expressions": [
+                          {
+                            "scalarFunction": {
+                              "arguments": [
+                                {
+                                  "value": {
+                                    "scalarFunction": {
+                                      "arguments": [
+                                        {
+                                          "value": {
+                                            "selection": {
+                                              "directReference": {
+                                                "structField": {
+                                                  "field": 2
+                                                }
+                                              },
+                                              "rootReference": {}
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "value": {
+                                            "literal": {
+                                              "i64": "0"
+                                            }
+                                          }
+                                        }
+                                      ],
+                                      "functionReference": 3,
+                                      "outputType": {
+                                        "bool": {
+                                          "nullability": "NULLABILITY_NULLABLE"
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              ],
+                              "functionReference": 4,
+                              "outputType": {
+                                "bool": {
+                                  "nullability": "NULLABILITY_NULLABLE"
+                                }
+                              }
+                            }
+                          }
+                        ],
+                        "input": {
+                          "aggregate": {
+                            "groupingExpressions": [
+                              {
+                                "selection": {
+                                  "directReference": {
+                                    "structField": {
+                                      "field": 3
+                                    }
+                                  },
+                                  "rootReference": {}
+                                }
+                              }
+                            ],
+                            "groupings": [
+                              {
+                                "expressionReferences": [
+                                  0
+                                ]
+                              }
+                            ],
+                            "input": {
+                              "read": {
+                                "baseSchema": {
+                                  "names": [
+                                    "id",
+                                    "amount",
+                                    "x",
+                                    "region"
+                                  ],
+                                  "struct": {
+                                    "nullability": "NULLABILITY_REQUIRED",
+                                    "types": [
+                                      {
+                                        "i64": {
+                                          "nullability": "NULLABILITY_NULLABLE"
+                                        }
+                                      },
+                                      {
+                                        "i64": {
+                                          "nullability": "NULLABILITY_NULLABLE"
+                                        }
+                                      },
+                                      {
+                                        "fp64": {
+                                          "nullability": "NULLABILITY_NULLABLE"
+                                        }
+                                      },
+                                      {
+                                        "string": {
+                                          "nullability": "NULLABILITY_NULLABLE"
+                                        }
+                                      }
+                                    ]
+                                  }
+                                },
+                                "namedTable": {
+                                  "names": [
+                                    "orders"
+                                  ]
+                                }
+                              }
+                            },
+                            "measures": [
+                              {
+                                "measure": {
+                                  "arguments": [
+                                    {
+                                      "value": {
+                                        "literal": {
+                                          "i64": "1"
+                                        }
+                                      }
+                                    }
+                                  ],
+                                  "functionReference": 1,
+                                  "invocation": "AGGREGATION_INVOCATION_ALL",
+                                  "outputType": {
+                                    "i64": {
+                                      "nullability": "NULLABILITY_NULLABLE"
+                                    }
+                                  }
+                                }
+                              },
+                              {
+                                "measure": {
+                                  "arguments": [
+                                    {
+                                      "value": {
+                                        "selection": {
+                                          "directReference": {
+                                            "structField": {
+                                              "field": 1
+                                            }
+                                          },
+                                          "rootReference": {}
+                                        }
+                                      }
+                                    }
+                                  ],
+                                  "functionReference": 2,
+                                  "invocation": "AGGREGATION_INVOCATION_ALL",
+                                  "outputType": {
+                                    "i64": {
+                                      "nullability": "NULLABILITY_NULLABLE"
+                                    }
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "names": [
+                      "(_.total >= 0)"
+                    ]
+                  }
+                }
+              ]
+            },
+            "proved": true,
+            "text": "(_.total >= 0)"
+          },
+          {
+            "entry": {
+              "class": "Unique",
+              "fields": {
+                "cols": [
+                  "region"
+                ]
+              }
+            },
+            "kind": "Unique",
+            "proved": true,
+            "text": "unique(region)"
+          }
+        ],
+        "manifest": {
+          "asof_max_pairs": null,
+          "assumptions": [],
+          "checker_contract": {
+            "columns": {
+              "orders": [
+                "id",
+                "amount",
+                "x",
+                "region"
+              ]
+            },
+            "engines": [
+              "duckdb"
+            ],
+            "ensures_keys": [
+              [
+                0.0
+              ]
+            ],
+            "keys": {
+              "orders": []
+            },
+            "max_rows": {
+              "orders": 1000.0
+            },
+            "min_rows": {},
+            "observation": {
+              "approx": [
+                false,
+                false
+              ],
+              "coarsens": [
+                "rows",
+                "elements",
+                "floats",
+                "zeros"
+              ],
+              "ensures_meta": [
+                {
+                  "approx": false,
+                  "kind": "expr",
+                  "reads": [
+                    1.0
+                  ]
+                },
+                {
+                  "approx": false,
+                  "kind": "expr",
+                  "reads": [
+                    2.0
+                  ]
+                },
+                {
+                  "approx": false,
+                  "kind": "unique",
+                  "reads": [
+                    0.0
+                  ]
+                }
+              ],
+              "floats_plan": true,
+              "lenses": {
+                "decimals": "exact",
+                "elements": "multiset",
+                "errors": "exact",
+                "floats": "plan",
+                "rows": "multiset",
+                "strings": "exact",
+                "timestamps": "ns",
+                "zeros": "canon"
+              },
+              "rows": "multiset",
+              "sql": false,
+              "table_reads": [
+                {
+                  "reads": [
+                    0.0
+                  ],
+                  "tolerant": false
+                }
+              ]
+            },
+            "ranges": {},
+            "references": {
+              "orders": []
+            },
+            "rows_per": {},
+            "text": {
+              "orders": {}
+            }
+          },
+          "class": "exact",
+          "context": null,
+          "deterministic": true,
+          "evidence": "proved",
+          "extension_urns": [
+            "extension:io.substrait:functions_aggregate_generic",
+            "extension:io.substrait:functions_arithmetic"
+          ],
+          "format": 3.0,
+          "lenses": "equivalent(elements='multiset', floats=plan, zeros='canon')",
+          "lenses_components": {
+            "decimals": "exact",
+            "elements": "multiset",
+            "errors": "exact",
+            "floats": "plan",
+            "rows": "multiset",
+            "strings": "exact",
+            "timestamps": "ns",
+            "zeros": "canon"
+          },
+          "output": {
+            "n": "!int64",
+            "region": "string",
+            "total": "!int64"
+          },
+          "params": [],
+          "pinned": [
+            {
+              "functions": [
+                "sum:i64"
+              ],
+              "group": "agg.isum",
+              "option": "overflow",
+              "values": [
+                "ERROR"
+              ],
+              "yaml_option": "overflow"
+            }
+          ],
+          "rows": 1000.0,
+          "semantics": "portable",
+          "shims": [],
+          "shims_mode": "apply",
+          "substrait": "0.106.0",
+          "sverify": "0.12.0",
+          "unexercised": [],
+          "up_to": []
+        },
+        "requires": [
+          {
+            "kind": "row",
+            "plan": {
+              "extensionUrns": [
+                {
+                  "extensionUrnAnchor": 1,
+                  "urn": "extension:io.substrait:functions_boolean"
+                },
+                {
+                  "extensionUrnAnchor": 2,
+                  "urn": "extension:io.substrait:functions_comparison"
+                }
+              ],
+              "extensions": [
+                {
+                  "extensionFunction": {
+                    "extensionUrnReference": 2,
+                    "functionAnchor": 1,
+                    "name": "lt:any_any"
+                  }
+                },
+                {
+                  "extensionFunction": {
+                    "extensionUrnReference": 1,
+                    "functionAnchor": 2,
+                    "name": "not:bool"
+                  }
+                }
+              ],
+              "relations": [
+                {
+                  "root": {
+                    "input": {
+                      "project": {
+                        "common": {
+                          "emit": {
+                            "outputMapping": [
+                              4
+                            ]
+                          }
+                        },
+                        "expressions": [
+                          {
+                            "scalarFunction": {
+                              "arguments": [
+                                {
+                                  "value": {
+                                    "scalarFunction": {
+                                      "arguments": [
+                                        {
+                                          "value": {
+                                            "selection": {
+                                              "directReference": {
+                                                "structField": {
+                                                  "field": 1
+                                                }
+                                              },
+                                              "rootReference": {}
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "value": {
+                                            "literal": {
+                                              "i64": "0"
+                                            }
+                                          }
+                                        }
+                                      ],
+                                      "functionReference": 1,
+                                      "outputType": {
+                                        "bool": {
+                                          "nullability": "NULLABILITY_NULLABLE"
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              ],
+                              "functionReference": 2,
+                              "outputType": {
+                                "bool": {
+                                  "nullability": "NULLABILITY_NULLABLE"
+                                }
+                              }
+                            }
+                          }
+                        ],
+                        "input": {
+                          "read": {
+                            "baseSchema": {
+                              "names": [
+                                "id",
+                                "amount",
+                                "x",
+                                "region"
+                              ],
+                              "struct": {
+                                "nullability": "NULLABILITY_REQUIRED",
+                                "types": [
+                                  {
+                                    "i64": {
+                                      "nullability": "NULLABILITY_NULLABLE"
+                                    }
+                                  },
+                                  {
+                                    "i64": {
+                                      "nullability": "NULLABILITY_NULLABLE"
+                                    }
+                                  },
+                                  {
+                                    "fp64": {
+                                      "nullability": "NULLABILITY_NULLABLE"
+                                    }
+                                  },
+                                  {
+                                    "string": {
+                                      "nullability": "NULLABILITY_NULLABLE"
+                                    }
+                                  }
+                                ]
+                              }
+                            },
+                            "namedTable": {
+                              "names": [
+                                "orders"
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "names": [
+                      "c"
+                    ]
+                  }
+                }
+              ]
+            },
+            "table": "orders",
+            "text": "(_.amount >= 0)"
+          },
+          {
+            "kind": "row",
+            "plan": {
+              "extensionUrns": [
+                {
+                  "extensionUrnAnchor": 1,
+                  "urn": "extension:io.substrait:functions_comparison"
+                }
+              ],
+              "extensions": [
+                {
+                  "extensionFunction": {
+                    "extensionUrnReference": 1,
+                    "functionAnchor": 1,
+                    "name": "lt:any_any"
+                  }
+                }
+              ],
+              "relations": [
+                {
+                  "root": {
+                    "input": {
+                      "project": {
+                        "common": {
+                          "emit": {
+                            "outputMapping": [
+                              4
+                            ]
+                          }
+                        },
+                        "expressions": [
+                          {
+                            "scalarFunction": {
+                              "arguments": [
+                                {
+                                  "value": {
+                                    "selection": {
+                                      "directReference": {
+                                        "structField": {
+                                          "field": 1
+                                        }
+                                      },
+                                      "rootReference": {}
+                                    }
+                                  }
+                                },
+                                {
+                                  "value": {
+                                    "literal": {
+                                      "i64": "1000"
+                                    }
+                                  }
+                                }
+                              ],
+                              "functionReference": 1,
+                              "outputType": {
+                                "bool": {
+                                  "nullability": "NULLABILITY_NULLABLE"
+                                }
+                              }
+                            }
+                          }
+                        ],
+                        "input": {
+                          "read": {
+                            "baseSchema": {
+                              "names": [
+                                "id",
+                                "amount",
+                                "x",
+                                "region"
+                              ],
+                              "struct": {
+                                "nullability": "NULLABILITY_REQUIRED",
+                                "types": [
+                                  {
+                                    "i64": {
+                                      "nullability": "NULLABILITY_NULLABLE"
+                                    }
+                                  },
+                                  {
+                                    "i64": {
+                                      "nullability": "NULLABILITY_NULLABLE"
+                                    }
+                                  },
+                                  {
+                                    "fp64": {
+                                      "nullability": "NULLABILITY_NULLABLE"
+                                    }
+                                  },
+                                  {
+                                    "string": {
+                                      "nullability": "NULLABILITY_NULLABLE"
+                                    }
+                                  }
+                                ]
+                              }
+                            },
+                            "namedTable": {
+                              "names": [
+                                "orders"
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "names": [
+                      "c"
+                    ]
+                  }
+                }
+              ]
+            },
+            "table": "orders",
+            "text": "(_.amount < 1000)"
+          },
+          {
+            "entry": {
+              "class": "MaxRows",
+              "fields": {
+                "n": 1000.0
+              }
+            },
+            "kind": "MaxRows",
+            "table": "orders",
+            "text": "max_rows(1000)"
+          }
+        ]
+      }
+    ]
+  },
+  "expectedTypeUrls": [
+    "type.googleapis.com/io.sverify.substrait.v1.Contract"
+  ],
+  "extensionUrns": [
+    {
+      "extensionUrnAnchor": 1,
+      "urn": "extension:io.substrait:functions_aggregate_generic"
+    },
+    {
+      "extensionUrnAnchor": 2,
+      "urn": "extension:io.substrait:functions_arithmetic"
+    }
+  ],
+  "extensions": [
+    {
+      "extensionFunction": {
+        "extensionUrnReference": 1,
+        "functionAnchor": 1,
+        "name": "count:any"
+      }
+    },
+    {
+      "extensionFunction": {
+        "extensionUrnReference": 2,
+        "functionAnchor": 2,
+        "name": "sum:i64"
+      }
+    }
+  ],
+  "relations": [
+    {
+      "root": {
+        "input": {
+          "aggregate": {
+            "groupingExpressions": [
+              {
+                "selection": {
+                  "directReference": {
+                    "structField": {
+                      "field": 3
+                    }
+                  },
+                  "rootReference": {}
+                }
+              }
+            ],
+            "groupings": [
+              {
+                "expressionReferences": [
+                  0
+                ]
+              }
+            ],
+            "input": {
+              "read": {
+                "baseSchema": {
+                  "names": [
+                    "id",
+                    "amount",
+                    "x",
+                    "region"
+                  ],
+                  "struct": {
+                    "nullability": "NULLABILITY_REQUIRED",
+                    "types": [
+                      {
+                        "i64": {
+                          "nullability": "NULLABILITY_NULLABLE"
+                        }
+                      },
+                      {
+                        "i64": {
+                          "nullability": "NULLABILITY_NULLABLE"
+                        }
+                      },
+                      {
+                        "fp64": {
+                          "nullability": "NULLABILITY_NULLABLE"
+                        }
+                      },
+                      {
+                        "string": {
+                          "nullability": "NULLABILITY_NULLABLE"
+                        }
+                      }
+                    ]
+                  }
+                },
+                "namedTable": {
+                  "names": [
+                    "orders"
+                  ]
+                }
+              }
+            },
+            "measures": [
+              {
+                "measure": {
+                  "arguments": [
+                    {
+                      "value": {
+                        "literal": {
+                          "i64": "1"
+                        }
+                      }
+                    }
+                  ],
+                  "functionReference": 1,
+                  "invocation": "AGGREGATION_INVOCATION_ALL",
+                  "outputType": {
+                    "i64": {
+                      "nullability": "NULLABILITY_NULLABLE"
+                    }
+                  }
+                }
+              },
+              {
+                "measure": {
+                  "arguments": [
+                    {
+                      "value": {
+                        "selection": {
+                          "directReference": {
+                            "structField": {
+                              "field": 1
+                            }
+                          },
+                          "rootReference": {}
+                        }
+                      }
+                    }
+                  ],
+                  "functionReference": 2,
+                  "invocation": "AGGREGATION_INVOCATION_ALL",
+                  "options": [
+                    {
+                      "name": "overflow",
+                      "preference": [
+                        "ERROR"
+                      ]
+                    }
+                  ],
+                  "outputType": {
+                    "i64": {
+                      "nullability": "NULLABILITY_NULLABLE"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "names": [
+          "region",
+          "n",
+          "total"
+        ]
+      }
+    }
+  ],
+  "version": {
+    "minorNumber": 106,
+    "producer": "sverify 0.12.0"
+  }
+}

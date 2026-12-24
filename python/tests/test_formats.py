@@ -51,7 +51,7 @@ def _valid(doc: object, schema: str) -> None:
 
 #: The releases whose fixtures stay: a release adds its version
 #: (`python -m sverify_dev.formats`), and none leaves. 0.4.0 wrote the sink record only.
-RELEASED = ("0.4.0", "0.8.0", "0.9.0", "0.10.0", "0.11.0")
+RELEASED = ("0.4.0", "0.8.0", "0.9.0", "0.10.0", "0.11.0", "0.12.0")
 #: The cases every release since 0.8.0 keeps: a fixture deleted from a released
 #: version fails here, where a check that each version has some fixture passes (V99).
 RELEASED_EXPORTS = {"aggregate", "double_shims", "row_and_table", "substrait_profile"}
