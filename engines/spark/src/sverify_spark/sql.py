@@ -716,7 +716,7 @@ def _check_subqueries(tree: Any) -> Any:
             )
         if not _filters(node):
             what, why = (
-                ("IN", "for some rows Spark gives FALSE there, where SQL gives NULL")
+                ("IN", "for some rows Spark gives FALSE there, where SQL gives NULL (SP-12)")
                 if isinstance(node, sge.In)
                 else ("EXISTS", "beside an aggregate of no rows Spark gives NULL for it")
             )

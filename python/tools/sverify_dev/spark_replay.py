@@ -117,13 +117,21 @@ DESIGNS: tuple[tuple[str, str], ...] = (
     ("which Spark rejects", "SQL Spark rejects; the lift refuses it, saying why"),
     ("takes one argument", "a call of several arguments the hint rewrites as one"),
     ("sorts by nothing", "a constant sort key, which orders nothing; the hint drops it"),
+    ("EXISTS of a subquery is read", "EXISTS as a value, NULL in Spark beside an empty aggregate"),
+    ("Spark reads doubled parentheses", "IN ((SELECT …)), which the hint writes with one pair"),
+    ("GROUP BY ALL with a subquery", "GROUP BY ALL beside a subquery; the hint names the keys"),
 )
+
+#: The issue a refusal waits on where the shared lift's message gives it no
+#: `issue`, by a phrase of the message.
+TRACKED: tuple[tuple[str, int], ...] = (("correlated s", 813),)
 _UPSTREAM = re.compile(r"\b(?:SG|DD|PL|SP|IB)-\d+\b")
 
 
 def waits_on(message: str, issue: int | None = None) -> dict[str, Any]:
-    """What a refusal waits on: its `issue`, the upstream bug its `message`
-    names, or its design reason (`DESIGNS`); empty if none."""
+    """What a refusal waits on: its `issue` (or `TRACKED`'s), the upstream bug its
+    `message` names, or its design reason (`DESIGNS`); empty if none."""
+    issue = issue or next((n for phrase, n in TRACKED if phrase in message), None)
     if issue is not None:
         return {"issue": issue}
     if m := _UPSTREAM.search(message):
