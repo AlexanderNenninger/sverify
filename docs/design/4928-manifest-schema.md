@@ -117,20 +117,18 @@ Per function of the model, one of:
 |---|---|---|
 | native | nothing beside the flags | `UnEntry.native` |
 | template | the template as `exprJson` writes it | `tableJson` |
-| template with a parameter | the template with the parameter as a hole, and the inclusive range it holds on | `Rendering.params` today, for `froundTo` |
+| cases, for a function with a parameter | per case the values it holds for and a form of this table, whose template may have holes (the amendment on #5013) | `Family` |
 | rendering | the writer hook's name, its facts and its test | `Rendering` (ruling 314 R3) |
 | refused | the reason and what tracks it | `missing`, `Dialect.refusals`, `ProfilePlugin.refuses` |
 
 with the flags the checker's per-plan fields read: `exact`, `onDbl`,
 whether the template is the native call.
 
-- A rendering is the form for a shim a template cannot hold, such as
-  Polars's decimal rescale with its literal `10^k/2`: Python writes it, the
-  manifest names the hook, and a test ties the two (Amendment B1). The
-  structure exists; the manifest carries it.
+- A rendering is the form for a shim a template cannot hold: Python writes
+  it, the manifest names the hook, and a test ties the two (Amendment B1).
+  The structure exists; the manifest carries it.
 - DECIDED by the maintainer on 2026-12-22: the rendering is the escape
-  hatch for a function the hole-and-range form cannot express (`substr`
-  today). The manifest marks it as written by the plugin's Python writer,
+  hatch for a function the hole-and-range form cannot express. The manifest marks it as written by the plugin's Python writer,
   and such a function is not checked from the manifest alone: its evidence
   is the rendering's facts and test, never a row's theorem.
 - A function with no entry is unstated: a plan that calls it is refused on
@@ -257,8 +255,8 @@ inverts the printer would remove the second; it is not planned for 1.0.
 ## Not in v1
 
 - A shim binary, decision code in a manifest, `.olean` files.
-- A template language with arithmetic on a parameter. A rendering takes
-  that place.
+- A template language beyond a hole of the form `p + c` or `c - p` (the
+  amendment on #5013). A rendering takes that place.
 - A publisher policy.
 
 ## After 1.0, by the maintainer's answer of 2026-12-22
@@ -297,3 +295,24 @@ b0d0b1db5: `EngineProfile`, `EngineEntry`, `Digest.sha256`. Nothing run.
 - The seal is over the parsed value in canonical form (keys in Lean's
   `String` order, no whitespace, integers only, fractions as strings),
   never over the file's bytes. The checker's writer is the definition.
+
+## Amendment, 2026-12-23: the key names, and functions with a parameter (#5010, #5013)
+
+- The keys below the header are the Lean fields' own names (`exactRuns`,
+  `sameLibm`, `shimText`), since the encoding is derived from the types. A
+  renamed field is a change of format, and a test pins the key set.
+- A function with a parameter of infinitely many values is a family of
+  cases (`Family`). A case holds for a range with inclusive ends, open
+  above or not, for no value given, or for every value. The cases of a
+  family share no value, and a value in no case is refused.
+- A hole is `p + c` or `c - p` for the parameter `p` and an integer
+  constant `c`. It stands for an integer literal or a function's integer
+  parameter, and never in a text or a name. Where a natural number is
+  needed the hole is one over its whole case. The reader checks both.
+  Anything past this form is a rendering.
+- `substring` on Polars has a hole for its length. A decimal cast has one
+  case for each scale from 0 to 38, so no power of ten needs a hole.
+- Lean proves for each built-in engine that a case, filled in, is the entry
+  its lowering uses (`Lowering.polars_families`).
+- A function in `profile.missing` is refused in the lowering, with a reason
+  that names its facts, and the reader refuses a file that says otherwise.
