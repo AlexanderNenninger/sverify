@@ -252,17 +252,21 @@ def test_one_read_under_two_numbers_resumes(
 
 
 @KINDS
-def test_a_node_that_fails_first_still_resumes(
-    tmp_path: pathlib.Path, kind: str, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("fails", ["hourly", "keep"])
+def test_a_node_that_fails_still_resumes_later(
+    tmp_path: pathlib.Path, kind: str, fails: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """It has the lower number, and the source is restored again for the other
-    one, which goes on alone: the log keeps what the first one needs."""
-    job = one_read_two_numbers(tmp_path, kind)
+    """The other one goes on alone, and the log keeps what this one needs. If
+    `hourly` fails, the source was restored for it and again for `keep`; if
+    `keep` does, at the lower number, which its record doesn't have."""
+    job, other = one_read_two_numbers(tmp_path, kind), "keep" if fails == "hourly" else "hourly"
     job.start()
+    if fails == "keep":
+        job.refresh("hourly")
     build = stages._Stage.build
 
     def down(node: Any, *args: Any, **kw: Any) -> Any:
-        if node is job.nodes["hourly"]:
+        if node is job.nodes[fails]:
             raise Down
         return build(node, *args, **kw)
 
@@ -271,11 +275,11 @@ def test_a_node_that_fails_first_still_resumes(
     with pytest.raises(Down):
         job.refresh("hourly", "keep")
     for k in (26, 27, 28):
-        job.refresh("keep")
+        job.refresh(other)
         job.add(k)
     monkeypatch.undo()
-    assert job.refresh("hourly")[0].startswith("resumed")
-    job.refresh("keep")
+    assert job.refresh(fails)[0].startswith("resumed")
+    job.refresh(other)
     job.right()
 
 

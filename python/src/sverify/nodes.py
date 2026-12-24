@@ -2459,9 +2459,12 @@ def _continue_versions(node: _Stored) -> None:
     for name, src in resumes.items():
         if (version := contract.sources.get(name)) is None:
             continue
-        src._resume_after(version, cursors.get(name, UNRECORDED), digest=digests.get(name))
+        cursor = cursors.get(name, UNRECORDED)
+        src._resume_after(version, cursor, digest=digests.get(name))
         if hasattr(src, "_awaits"):  # not a stored node held in memory (`_Kept`)
-            src._awaits(node, version)
+            # At the version it will resume from, whatever its record's number.
+            restored = src._restored_as(cursor)
+            src._awaits(node, version if restored is None else restored)
 
 
 def _proof(node: Node) -> Report | None:
