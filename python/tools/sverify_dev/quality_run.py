@@ -70,7 +70,8 @@ class Runner:
         self.duckdb = [corpus.connect(half, d, 0) for d in range(len(h["data"]))]
         self.cons = []
         for con in self.duckdb:
-            to = sv.connect(engine)
+            # Spark runs over the tables of a DuckDB connection, in sverify's own session.
+            to = sv.connect("duckdb" if engine == "spark" else engine)
             for name in h["schemas"]:
                 to.put(name, con.execute(f"SELECT * FROM {name}").to_arrow_table())
             self.cons.append(to)
