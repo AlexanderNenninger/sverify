@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Collection, Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from sverify._plan_read import function_names, objects
@@ -44,6 +44,8 @@ class _Rel:
     """Its rows are the groups or distinct rows of others."""
     limited: frozenset[int] = frozenset()
     """The limits under it: which rows it has is a result too."""
+    order: frozenset[int] = frozenset()
+    """The results that it is sorted by."""
 
 
 @dataclass
@@ -59,8 +61,9 @@ class Needs:
     measures: list[Tables] = field(default_factory=list)
     """The tables under each measure that its stored value doesn't carry on."""
     extremes: list[Tables] = field(default_factory=list)
-    """The tables under each result that a deleted row brings others into: the
-    next value of a `MIN`, a row of a `DISTINCT` or of a top-N."""
+    """The tables under each result that a deleted row can bring others into,
+    such as the next value of a `MIN` or a row of a top-N, or can end, as the
+    last row of a group does."""
     outer: bool = False
     """Whether a join can give a row for the lack of a partner, or give a row
     once whatever the number of its partners."""
@@ -111,7 +114,10 @@ class _Reader:
         """The tables under each aggregate, window and limit."""
         self.measures: dict[int, tuple[bool, list[int]]] = {}
         """Each measure, whether its value carries on, and its group's keys."""
+        self.windows: set[int] = set()
         self.n = 0
+        self.subqueries: list[set[str]] = [set()]
+        """The tables that the subqueries of each relation being read have."""
 
     def new(self, tables: Tables) -> int:
         self.n += 1
@@ -120,6 +126,11 @@ class _Reader:
 
     def hide(self, results: Iterable[int]) -> None:
         self.out.hidden += [self.under[r] for r in results]
+
+    def drop(self, rel: _Rel) -> None:
+        """Rows of `rel` may be left out. Each value of a window needs all the
+        rows of its partition, so none of them may be missing."""
+        self.hide(rel.limited.union(*(c.results & self.windows for c in rel.columns)))
 
     def value(self, expr: Any, rel: _Rel) -> frozenset[int]:
         """The results that `expr` over the rows of `rel` is computed from."""
@@ -139,18 +150,21 @@ class _Reader:
             return rel.columns[ref["directReference"]["structField"].get("field", 0)].results
         if "windowFunction" in expr:
             read = self.value(list(expr["windowFunction"].values()), rel)
-            return read | {self.new(rel.tables)}
+            window = self.new(rel.tables)
+            self.windows.add(window)
+            return read | {window}
         return found.union(*(self.value(e, rel) for e in expr.values()))
 
     def subquery(self, sub: dict[str, Any], rel: _Rel) -> frozenset[int]:
+        read: frozenset[int] = frozenset()
         if "scalar" in sub:
             inner = self.rel(sub["scalar"]["input"])
-            return inner.limited.union(*(c.results for c in inner.columns))
-        if "inPredicate" in sub:
+        elif "inPredicate" in sub:
             inner = self.rel(sub["inPredicate"]["haystack"])
             read = self.value(sub["inPredicate"]["needles"], rel)
         else:
-            inner, read = self.rel(sub["setPredicate"]["tuples"]), frozenset()
+            inner = self.rel(sub["setPredicate"]["tuples"])
+        self.subqueries[-1] |= inner.tables
         self.out.joins.append((rel.tables, inner.tables))
         self.out.outer = True
         return read.union(inner.limited, *(c.results for c in inner.columns))
@@ -167,11 +181,13 @@ class _Reader:
         found = getattr(self, f"{kind}_rel", None)
         if found is None:
             raise KeyError(kind)
+        self.subqueries.append(set())
         rel: _Rel = found(r)
+        rel = replace(rel, tables=rel.tables | self.subqueries.pop())
         emit = r.get("common", {}).get("emit")
         if emit is not None:
             columns = [rel.columns[i] for i in emit.get("outputMapping", [])]
-            rel = _Rel(columns, rel.tables, rel.distinct, rel.limited)
+            rel = replace(rel, columns=columns)
         return rel
 
     def read_rel(self, r: dict[str, Any]) -> _Rel:
@@ -183,35 +199,40 @@ class _Reader:
 
     def filter_rel(self, r: dict[str, Any]) -> _Rel:
         rel = self.rel(r["input"])
-        self.hide(self.value(r["condition"], rel) | rel.limited)
+        self.hide(self.value(r["condition"], rel))
+        self.drop(rel)
         return rel
 
     def project_rel(self, r: dict[str, Any]) -> _Rel:
         rel = self.rel(r["input"])
         more = [self.held(e, rel) for e in r.get("expressions", [])]
-        return _Rel(rel.columns + more, rel.tables, rel.distinct, rel.limited)
+        return replace(rel, columns=rel.columns + more)
 
     def sort_rel(self, r: dict[str, Any]) -> _Rel:
-        return self.rel(r["input"])
+        rel = self.rel(r["input"])
+        return replace(rel, order=self.value(r.get("sorts", []), rel))
 
     def fetch_rel(self, r: dict[str, Any]) -> _Rel:
-        below = r["input"].get("sort", {})
         rel = self.rel(r["input"])
         # The rows are the first by the sort: a result among its keys decides.
-        self.hide(self.value(below.get("sorts", []), rel) | rel.limited)
+        self.hide(rel.order)
+        self.drop(rel)
         self.out.extremes.append(rel.tables)
         offset = r.get("offsetExpr", {}).get("literal", {"i64": r.get("offset", 0)})
         if any(int(v) for v in offset.values()):
             self.out.hidden.append(rel.tables)
-        return _Rel(rel.columns, rel.tables, rel.distinct, frozenset({self.new(rel.tables)}))
+        return replace(rel, limited=frozenset({self.new(rel.tables)}))
 
     def join_rel(self, r: dict[str, Any]) -> _Rel:
         left, right = self.rel(r["left"]), self.rel(r["right"])
         both = _Rel(left.columns + right.columns, left.tables | right.tables)
+        kind = r.get("type", "JOIN_TYPE_INNER").removeprefix("JOIN_TYPE_")
         on = [r.get("expression"), r.get("postJoinFilter")]
         self.hide(self.value(on, both) | left.limited | right.limited)
+        for side, kept in ((left, ("LEFT", "OUTER")), (right, ("RIGHT", "OUTER"))):
+            if kind not in kept:
+                self.drop(side)
         self.out.joins.append((left.tables, right.tables))
-        kind = r.get("type", "JOIN_TYPE_INNER").removeprefix("JOIN_TYPE_")
         self.out.outer |= kind != "INNER"
         columns = both.columns
         if kind in _LEFT_ONLY:
@@ -255,16 +276,15 @@ class _Reader:
             raise KeyError("groupings")
         # What it reads of another result isn't in its own rows.
         self.hide(self.value([by, measures], rel) | rel.limited)
+        if self.subqueries[-1]:
+            raise KeyError("subquery")
+        self.out.extremes.append(rel.tables)
         keys = [self.new(rel.tables) for _ in by]
         columns = [_Column(is_=frozenset({k})) for k in keys]
-        if not measures:
-            self.out.extremes.append(rel.tables)
         for m in measures:
             name = self.names[m["measure"]["functionReference"]].partition(":")[0]
             twice = m["measure"].get("invocation") == "AGGREGATION_INVOCATION_DISTINCT"
             carried = name in (_OF_DISTINCT if twice or rel.distinct else _CARRIED)
-            if name in ("min", "max") or twice or rel.distinct:
-                self.out.extremes.append(rel.tables)
             result = self.new(rel.tables)
             self.measures[result] = carried, keys
             columns.append(_Column(frozenset({result}), frozenset({result})))

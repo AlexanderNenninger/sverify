@@ -392,6 +392,7 @@ def table(name: str, **columns: str) -> Any:
 CON: Any = None  # the plan needs no connection
 E = table("e", i="int64", g="int64", v="int64")
 D = table("d", j="int64", g="int64")
+X = table("x", k="int64", g="int64")
 BY = E.group_by("g")
 RANKED = E.mutate(r=ibis.row_number().over(group_by="g", order_by="v"))
 JOIN, HIDDEN, MEASURE = "a join needs", "a group that isn't stored", "measure"
@@ -421,7 +422,33 @@ NEEDS: dict[str, tuple[Any, str, str | None]] = {
     "having": (BY.aggregate(n=E.count()).filter(lambda t: t.n < 4), "e", HIDDEN),
     "having, other table": (BY.aggregate(n=E.count()).filter(lambda t: t.n < 4), "d", None),
     "rank": (RANKED.filter(lambda t: t.r == 0), "e", HIDDEN),
-    "scalar": (E.filter(E.v > E.v.mean().as_scalar()), "e", HIDDEN),
+    "filter above a window": (
+        E.mutate(s=E.v.sum().over(group_by="g")).filter(lambda t: t.v > 0),
+        "e",
+        HIDDEN,
+    ),
+    "join above a window": (RANKED.semi_join(D, "g"), "e", HIDDEN),
+    "left join above a window": (RANKED.left_join(D, "g"), "e", None),
+    "limit above a window": (RANKED.order_by("i").limit(3), "e", HIDDEN),
+    "window above a filter": (
+        E.filter(E.v > 0).mutate(r=ibis.row_number().over(group_by="g", order_by="v")),
+        "e",
+        None,
+    ),
+    "scalar": (E.filter(E.v > E.v.mean().as_scalar()), "e", JOIN),
+    "scalar of another table": (D.filter(D.j > E.v.mean().as_scalar()), "d", JOIN),
+    "scalar, own side": (E.filter(E.v > D.j.mean().as_scalar()), "d", JOIN),
+    "scalar column": (D.mutate(m=E.v.mean().as_scalar()), "d", JOIN),
+    "join above an in": (
+        D.filter(D.g.isin(E.g)).join(X, "g"),
+        "x",
+        JOIN,
+    ),
+    "top by a sum": (
+        BY.aggregate(s=E.v.sum()).order_by(_.s.desc()).select("g").limit(3),
+        "e",
+        HIDDEN,
+    ),
     "largest group": (BY.aggregate(n=E.count()).aggregate(m=_.n.max()), "e", HIDDEN),
     "join on a count": (
         (c := BY.aggregate(n=E.count())).join(D, c.n == D.j).select("n"),
@@ -458,14 +485,16 @@ def test_what_a_view_needs_of_a_removed_file(case: str) -> None:
         why = MEASURE
     assert why is None if want is None else want in str(why)
     # Nothing is needed where no file is gone.
-    assert needs.refused((), {"d", "e"}, {"d", "e"}) is None
-    assert not needs.measured((), {"d", "e"})
+    every = {"d", "e", "x"}
+    assert needs.refused((), every, every) is None
+    assert not needs.measured((), every)
 
 
 @pytest.mark.parametrize(
     "view",
     [
         BY.aggregate(m=E.v.min()),
+        BY.aggregate(m=E.v.sum()),
         E.select("g").distinct(),
         E.order_by("v").limit(3),
         E.select("g").union(D.select("g"), distinct=True),
@@ -508,7 +537,7 @@ class Two(Drop):
     def pair(self, node: Any) -> Any:
         events = from_files(str(self.tmp / "drop"), name="events", schema=self.schema)
         groups = from_files(str(self.tmp / "groups"), name="groups")
-        step: Any = sv.transform(node)
+        step: Any = sv.transform(requires={"e": [], "d": []})(node)
         return step(events, groups).write(DeltaSink(str(self.tmp / node.__name__)))
 
 
@@ -595,6 +624,29 @@ def test_a_group_that_a_filter_hid_stops(drop: Drop) -> None:
 
 def average(e: Any) -> Any:
     return e.group_by("g").aggregate(a=(e.g * 2).mean())
+
+
+def share(e: Any) -> Any:
+    return e.select("i", a=e.i.mean().over(group_by=e.g))
+
+
+def above(e: Any) -> Any:
+    return e.mutate(n=e.count().over(group_by=e.g)).filter(lambda t: t.i > 3).select("i", "n")
+
+
+@pytest.mark.parametrize("node", [share, above])
+def test_a_window_stops_where_its_partition_lost_rows(drop: Drop, node: Any) -> None:
+    """`share` doesn't have the partition's key; `above` hides the removed rows."""
+    drop.run(node)
+    before = drop.held(node)
+    drop.remove("a")
+    drop.put("c", {7: 0})
+    with pytest.raises(SinkKept, match=BACK):
+        drop.run(node)
+    assert drop.held(node) == before
+    drop.put("a", {1: 0, 2: 0, 3: 0})
+    drop.run(node)
+    assert drop.held(node)[-1] == ((7, 3.25) if node is share else (7, 4))
 
 
 def test_an_average_stops_where_its_group_is_touched(drop: Drop) -> None:
