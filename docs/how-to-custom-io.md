@@ -256,7 +256,7 @@ That last threshold can also be too narrow, so that a refresh stops though no ro
 
 ### Files that were read and removed
 
-You can delete a file that `from_files` has read, or archive it outside the directory. Don't rename it, merge it with others or move it inside the directory: sverify takes the file for a new one and stores its rows a second time. Subfolders are read too, so a file that went to one, such as `archive/`, raises `SinkKept`.
+Once every node that reads the directory has stored a file, you can delete it, or archive it outside the directory. Don't rename it, merge it with others or move it inside the directory: sverify takes the file for a new one and stores its rows a second time. Subfolders are read too, so a file that went to one, such as `archive/`, raises `SinkKept`.
 
 After a file is gone, the nodes keep what was computed from it, also after a restart, and the refresh report counts such files. A file that comes back under its name isn't read twice. If other files are new at the same time, the report also says that they may be the same files, moved.
 
@@ -265,7 +265,7 @@ If you move the whole directory, a restart raises `SinkKept`: every file would c
 Sverify can go on without the file, but it can't build a node again:
 
 - New rows for a group that has rows of a removed file raise `SinkKept`.
-- New rows that may belong to a removed file's rows raise it too, where the stored rows can't show it: rows of one side of a join while a file of the other side is gone, rows that reach a filter over groups or over a window, and rows for a stored group with an average or a median.
+- New rows that may belong to a removed file's rows raise it too, where the stored rows can't show it: rows of one side of a join while a file of the other side is gone, rows that reach a filter over groups or over a window, and rows for a stored group whose columns don't carry it on, such as an average, a median, or a ratio without its two parts.
 - A restart that has to compare or compute a node at its own record raises `SinkKept` if stored rows came from a removed file.
 - If several nodes share the source and a file goes before each of them has read it, a restart raises `SinkKept` for a node that would miss it, or read it twice once it's back.
 - `refresh(audit=True)` reads the files again, so it raises `AuditError` once one of them is gone.

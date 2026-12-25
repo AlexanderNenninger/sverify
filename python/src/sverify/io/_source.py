@@ -1202,7 +1202,7 @@ class _Files(Source):
             return ""
         absent = shared._absent.get(tuple(now.start or ()), frozenset())
         unread = sorted(absent.difference(st.cursor or ()))
-        return f"{self.name} had read {_named(unread)} for another node" if unread else ""
+        return f"another node of the job had {self.name} read {_named(unread)}" if unread else ""
 
     def _check_directory(self, cursor: Sequence[str]) -> None:
         """Refuse to go on from files of another directory. Each file there
@@ -1280,7 +1280,8 @@ def from_files(
     it was read is not noticed, except by `refresh(audit=True)`, which reads
     the files read so far again and compares.
 
-    A file may be deleted, or archived outside the directory, once it was read.
+    A file may be deleted, or archived outside the directory, once every node
+    that reads the source has stored it.
     One that is renamed, merged or moved inside it counts as new, and its rows
     are stored a second time. A read raises `SinkKept` where a file went to a
     subfolder of its folder, as subfolders are read too. After a file is gone, the nodes keep what

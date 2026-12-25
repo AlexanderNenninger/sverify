@@ -9,5 +9,5 @@
     5612
   ],
   "source": "fable-ruling-548-5612-from-files-restores-the-recorded-files-that-are-left.md",
-  "note": "Amendment C corrects the ruling's first form, which had F533's limits for files too. Amendments A and B: a source whose recorded files lie in another directory stops, and so does a read where a removed file's name is new in a subfolder of its folder. Any other move inside the directory counts as a removed and a new file, which the report says. The rule for a node that catches up is F538's."
+  "note": "Amendment C corrects the ruling's first form, which had F533's limits for files too. Amendments A and B: a source whose recorded files lie in another directory stops, and so does a read where a removed file's name is new in a subfolder of its folder. Any other move inside the directory counts as a removed and a new file, which the report says. The rule for a node that catches up is F538's. Amendment D: a node that catches up past a file it never read, and that is gone, stops."
 }

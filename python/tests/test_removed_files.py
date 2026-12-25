@@ -228,7 +228,7 @@ def test_a_file_that_went_before_a_node_read_it_stops_that_node(drop: Drop, back
     drop.remove("c")
     first, second = drop.job(rows, late)
     first.refresh(engine=drop.engine)
-    with pytest.raises(SinkKept, match=r"had read c\.parquet for another node, and it is gone"):
+    with pytest.raises(SinkKept, match=r"had events read c\.parquet, which is gone"):
         second.refresh(engine=drop.engine)
     assert drop.held(late) == [(4,), (5,), (6,)]
     if back:
@@ -240,6 +240,10 @@ def test_a_file_that_went_before_a_node_read_it_stops_that_node(drop: Drop, back
         drop.put("d", {8: 1})
         drop.run(late)
         assert drop.held(late) == [(4,), (5,), (6,), (8,)]
+        drop.put("c", {7: 1})
+        for _again in range(2):  # new to this node, and read once
+            drop.run(late)
+            assert drop.held(late) == [(4,), (5,), (6,), (7,), (8,)]
 
 
 def moved(drop: Drop, how: str) -> None:
@@ -427,6 +431,14 @@ NEEDS: dict[str, tuple[Any, str, str | None]] = {
     "offset": (E.order_by("v").limit(3, offset=1), "e", HIDDEN),
     "average": (BY.aggregate(a=E.v.mean()), "e", MEASURE),
     "median": (BY.aggregate(a=E.v.median()), "e", MEASURE),
+    "largest by": (BY.aggregate(i=E.i.argmax(E.v)), "e", MEASURE),
+    "mode": (BY.aggregate(m=E.v.mode()), "e", MEASURE),
+    "variance": (BY.aggregate(m=E.v.var()), "e", MEASURE),
+    "comparison of a sum": (
+        BY.aggregate(s=E.v.sum()).select("g", big=_.s > 4),
+        "e",
+        MEASURE,
+    ),
     "ratio": (BY.aggregate(a=E.v.sum() / E.count()), "e", MEASURE),
     "ratio beside its parts": (
         BY.aggregate(s=E.v.sum(), n=E.count()).mutate(a=_.s / _.n),

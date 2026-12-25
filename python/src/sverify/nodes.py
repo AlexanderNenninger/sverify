@@ -1102,10 +1102,10 @@ def _caught_up(
         for name, src in shared.items():
             if unread := stage.pipe.sources[name]._unread(src):  # type: ignore[attr-defined]
                 raise SinkKept._of_gone_files(
-                    f"{node.name}: {unread}, and it is gone. This node hasn't read it, and would "
-                    "count it as read from now on. Nothing was written. Put it back, and run the "
-                    "job again. If it can't come back, give this node a source object of its own: "
-                    "it then goes on from its own record, without the file"
+                    f"{node.name}: {unread}, which is gone. This node hasn't read it, and "
+                    "would count it as read from now on. Nothing was written. Put it back, and run "
+                    "the job again. If it can't come back, give this node a source object of its "
+                    "own: it then goes on from its own record, without the file"
                 )
         with _reading_the_record(node, own, stored):
             if audit and (line := stage.view._compare_resumed()):
