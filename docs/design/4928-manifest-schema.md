@@ -434,3 +434,6 @@ b0d0b1db5: `EngineProfile`, `EngineEntry`, `Digest.sha256`. Nothing run.
 - Left out: the words of a route's line (`translation`), `floor_division`, `refuse_plan`, which is code, and
   `built_for`, which speaks of the Python package. A publisher's policy, signing (#5025) and a theorem that
   the reader inverts the printer are left out too.
+- Left out too: the pairs of a window function and a kind of frame that a plugin refuses in
+  `EnginePlugin.refuses` ([#5669](https://github.com/AlexanderNenninger/sverify/issues/5669)). `functions.refused`
+  holds plain names, so the pairs stay in Python's record.
