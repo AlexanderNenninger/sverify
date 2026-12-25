@@ -31,6 +31,12 @@ name: Script
 # Fabric's behaviour, no private notes, paths or personal details. Timings
 # here vary with the runner: take them on homelab.
 #
+# It runs only on a branch of your own, never on main, `release/*`, `batch/*`,
+# `published` or a tag: a run writes its caches in the scope of the ref it
+# starts on, and CI and the release's wheels read those of main and the tags.
+# The branch needs a main from after this workflow was added; the checked-out
+# `ref` may be any branch, and `gh-run` starts the workflow on it.
+#
 # Safe by construction: the token reads contents and, in the plan job, the
 # list of runs; there are no secrets and no environment, the checkout keeps no
 # credentials, and the script reaches the shell through a file written from an
@@ -109,6 +115,7 @@ jobs:
     steps:
       - id: plan
         env:
+          WORKFLOW_REF: ${{ github.ref }}
           GH_TOKEN: ${{ github.token }}
           REF: ${{ inputs.ref }}
           OTHER_REF: ${{ inputs.other_ref }}
@@ -119,6 +126,15 @@ jobs:
           SCRIPT: ${{ inputs.script }}
         run: |
           die() { echo "::error title=script::$*"; exit 1; }
+          # The run's caches are written in the scope of the ref it started on.
+          # On main, a release branch, a merge batch or a tag, that scope is read
+          # by CI and the release's wheels, so the workflow runs on a branch of
+          # your own (a branch cut from a main that has this file).
+          case "$WORKFLOW_REF" in
+            refs/heads/main|refs/heads/release/*|refs/heads/batch/*|refs/heads/published|refs/heads/docs-versions) die "the workflow never runs on $WORKFLOW_REF: its caches would be read by CI: start it on a branch of your own" ;;
+            refs/heads/*) ;;
+            *) die "the workflow runs only on a branch ($WORKFLOW_REF is not one)" ;;
+          esac
           ref_ok='^[A-Za-z0-9_./~^-]+$'
           [[ "$REF" =~ $ref_ok ]] || die "ref may hold only letters, digits and _ . / ~ ^ -"
           case "$REF/$OTHER_REF" in refs/pull/*|*/refs/pull/*) die "a pull request's ref is not run here: its code is not main's" ;; esac

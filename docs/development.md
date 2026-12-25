@@ -213,7 +213,12 @@ for the work homelab has no slot for: a random search split into shards, a
 replay, a comparison of two checkers. It reads `ref` (a pushed branch, tag or
 commit), `script` (its text, at most 64 KB), `language` (`bash` or `python`),
 `checker` (`none`, `ref`, or `both` with `other_ref`), `shards` (1 to 10) and
-`timeout` (minutes, at most 300). The `gh-run` driver in
+`timeout` (minutes, at most 300). It runs only on a branch of your own, never
+on `main`, `release/*`, `batch/*`, `published` or a tag: a run writes its caches
+in the scope of the ref it starts on, and CI and the release's wheels read those
+of main and the tags. The branch needs a main from after the workflow was
+added; `gh-run` starts the workflow on the branch it checks out, or on
+`--workflow-ref BRANCH` when `ref` is a commit, a tag or `main`. The `gh-run` driver in
 `~/Projects/agentic-tools/drivers` starts it, waits at most one check a minute
 and downloads the results:
 
