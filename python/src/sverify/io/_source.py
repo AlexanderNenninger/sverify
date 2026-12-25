@@ -637,6 +637,22 @@ class Source(Pipeable, ABC):
         own._resume_after(version, cursor, digest=digest)
         return own if own._state is not None and own._state.restored else None
 
+    def _lacked_by(self, shared: Source) -> str:
+        """The rows of this copy at a record that the latest read of `shared`
+        lacks, for a source whose rows never leave it; "" without one."""
+        st, now = self._state, shared._state
+        if not self._adds_only or st is None or now is None:
+            return ""
+        return self._lacks(split(snapshot_diff(st.table, now.table))[1])
+
+    def _lacks(self, gone: pa.Table) -> str:
+        if not gone.num_rows or not self._adds_only:
+            return ""
+        return (
+            f"{self.name}'s table at the recorded cursor has {gone.num_rows} row(s) that its "
+            "latest read lacks"
+        )
+
     def _catch_up(self, shared: Source) -> str | None:
         """Take over the state of `shared`, which this is a copy of: one batch,
         the difference of the two tables. Never the batches `shared` holds
@@ -648,12 +664,8 @@ class Source(Pipeable, ABC):
         if st.version == now.version and st.cursor == now.cursor:
             return None  # `shared` stands at this record: another source is apart
         inserts, deletes = split(snapshot_diff(st.table, now.table))
-        if deletes.num_rows and self._adds_only:
-            return (
-                f"{self.name}'s table at the recorded cursor has {deletes.num_rows} row(s) that "
-                "its latest read lacks: rows below the cursor changed, or the read hasn't got "
-                "to that cursor yet"
-            )
+        if lacks := self._lacks(deletes):
+            return f"{lacks}: rows below the cursor changed, or the read hasn't got there yet"
         st.log.add(now.version, _Entry(inserts, deletes, "snapshot", now.named))
         st.version, st.table = now.version, now.table
         st.cursor, st.named = now.cursor, now.named

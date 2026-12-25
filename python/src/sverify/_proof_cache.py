@@ -42,6 +42,7 @@ import time
 import warnings
 from pathlib import Path
 
+from sverify import _proof_env
 from sverify._meta import PROTOCOL, VERSION
 
 #: The checker's modes whose answers are kept: those that prove or write a
@@ -56,11 +57,11 @@ _OFF = {"0", "off", "false", "no"}
 
 def cache_dir() -> Path | None:
     """The cache's directory, or None when `SVERIFY_CACHE` turns it off."""
-    if os.environ.get("SVERIFY_CACHE", "").strip().lower() in _OFF:
+    if (_proof_env.getenv("SVERIFY_CACHE") or "").strip().lower() in _OFF:
         return None
-    if env := os.environ.get("SVERIFY_CACHE_DIR", "").strip():
+    if env := (_proof_env.getenv("SVERIFY_CACHE_DIR") or "").strip():
         return Path(env).expanduser()
-    base = os.environ.get("XDG_CACHE_HOME", "").strip()
+    base = (_proof_env.getenv("XDG_CACHE_HOME") or "").strip()
     return (Path(base) if base else Path.home() / ".cache") / "sverify"
 
 

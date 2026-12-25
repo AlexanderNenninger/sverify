@@ -24,7 +24,7 @@ from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
-from sverify import _lean_tables, _manifests, _plugins, _proof_cache, _stages
+from sverify import _lean_tables, _manifests, _plugins, _proof_cache, _proof_env, _stages
 from sverify._manifests import Answer, Handed
 from sverify._meta import PROTOCOL
 from sverify._unsupported import (
@@ -237,7 +237,7 @@ def checker_build() -> Hashable:
 def _checker_source() -> tuple[Path, str]:
     """The checker in use and where it comes from: `"env"`, the engine
     whose profile names it, or `"bundled"`."""
-    if env := os.environ.get("SVERIFY_CHECKER"):
+    if env := _proof_env.getenv("SVERIFY_CHECKER"):
         return Path(env), "env"
     # A profile from outside ships a checker over the built-in profiles and its own.
     if plugged := _plugins.checker():
@@ -264,7 +264,8 @@ class CheckerMemoryError(MemoryLimitError):
 def memory_cap_mb() -> int:
     """The checker's memory cap in MB: `$SVERIFY_CHECKER_MEMORY_MB`, else
     4096. 0 turns the cap off."""
-    return int(os.environ.get("SVERIFY_CHECKER_MEMORY_MB", "4096"))
+    cap = _proof_env.getenv("SVERIFY_CHECKER_MEMORY_MB")
+    return int("4096" if cap is None else cap)
 
 
 def _rss_linux(pid: int) -> int | None:
@@ -339,6 +340,7 @@ class _Checker:
         # sample then never outlives the request it was taken in.
         self.sample = threading.Lock()
         self.over: int | None = None
+        self.cap = 0  # the running request's memory cap in MB: the watchdog reads it here
         self.watchdog: threading.Thread | None = None
 
     def ask(
@@ -418,7 +420,7 @@ class _Checker:
         assert self.proc is not None
         assert self.proc.stdin is not None and self.proc.stdout is not None
         data = stdin.encode()
-        cap = memory_cap_mb()
+        cap = self.cap = memory_cap_mb()
         if cap > 0 and _RSS is not None and self.watchdog is None:
             self.watchdog = threading.Thread(target=self._watch, daemon=True)
             self.watchdog.start()
@@ -465,7 +467,7 @@ class _Checker:
             self.busy.wait()
             time.sleep(0.1)
             with self.sample:
-                proc, cap = self.proc, memory_cap_mb() << 20
+                proc, cap = self.proc, self.cap << 20
                 if not self.busy.is_set() or proc is None or cap <= 0:
                     continue
                 rss = _RSS(proc.pid)
