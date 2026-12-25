@@ -960,8 +960,8 @@ meaning.
 
 
 No Ibis backend implements this semantics on every row. To run a proved
-expression with exactly this meaning, run the plan with
-`sverify.engines.run(con, plan, engine)` on DuckDB, Polars or Spark
+expression with exactly this meaning, run its report (`Report.run`) or its
+node's plan (`sverify.engines.run(con, node.internal_plan, engine)`) on DuckDB, Polars or Spark
 ([the engines](stability.md#engines)). Their translations raise where they
 would differ.
 
