@@ -1119,7 +1119,7 @@ def _refuse_forgotten(
         "nodes together keeps them at one read. Write the node to a new sink to compute it "
         "from what is left, and keep this one as the record. Or, to do that at the same place, "
         "move the old table away and refresh again; delete it only once you have compared the "
-        f"two, as its history goes with it. {READERS}",
+        f"two, as its history goes with it.{view.rounded_apart(rows)} {READERS}",
         lost.slice(0, ROWS_SHOWN),
     )
 
@@ -1170,7 +1170,7 @@ def _refuse_foreign(
         "or newer data changed a group. Write the node to a new sink, and keep this table as the "
         "record. Or, to compute it at the same place from what the source has now, move the table "
         "away and refresh again; delete it only once you have compared the two, as its history "
-        f"goes with it. {READERS}",
+        f"goes with it.{'' if rows is None else view.rounded_apart(rows)} {READERS}",
         missing.slice(0, ROWS_SHOWN),
     )
 

@@ -250,6 +250,9 @@ The comparison doesn't see each purge:
 - An aggregate over a join is compared by its groups. A new row whose partner was purged is in no group.
 - A join whose key isn't among the node's columns, or that another step reads, can't be compared by key. The refresh goes on, and the report says that stored rows differ.
 - Where the plan leaves a value open, such as a tie, nothing is compared, and the report says so.
+- An engine adds doubles in an order of its own, so a sum, a mean or a statistic that sverify doesn't keep exactly can come out with other last digits. That is so beside a `min` or `max`, and in a window. Such a value counts as unchanged if it differs by less than a billionth, or by less than about 10⁻¹² of the largest double that the node reads. A purge that moves it by less isn't seen.
+
+That last threshold can also be too narrow, so that a refresh stops though no row is missing: where positive and negative doubles nearly cancel in a large group, where the doubles added up are computed from larger ones, and where several rows of the node have the same values in all other columns. The message then shows the two values, or the rows. `refresh(audit=True)` compares in the same way.
 
 ## Passing credentials
 
