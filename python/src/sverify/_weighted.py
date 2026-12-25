@@ -113,9 +113,11 @@ class ChangeLog[T]:
     the changes no reader has, not every change since it was built (#1329).
     A reader older than the log, one it no longer counts, gets the whole
     table to diff (`since` is None). A node that would resume from its sink at
-    a version older than the log is computed again instead, which can lose rows
-    that the source has forgotten, or stop (#5356): a source keeps what such a
-    node needs (`Source.consumed`)."""
+    a version older than the log catches up from the table at its own cursor
+    instead (`nodes._caught_up`, #5358), so dropping a change costs time and
+    never a result, where the source gives that table and the stored rows can be
+    compared. Elsewhere it is computed again, which can stop (#5412): a source
+    keeps what such a node needs (`Source.consumed`)."""
 
     def __init__(self, keep: int | None = None, floor: int = 0) -> None:
         self.keep = keep

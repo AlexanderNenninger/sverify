@@ -217,7 +217,7 @@ def test_the_other_nodes_of_the_source_start_over_too(tmp_path):
 
 def test_a_restart_over_two_sinks_of_different_reads(tmp_path):
     """One job wrote `out` from a and b, another `beside` from a and c, both
-    at v2: a job over both sinks resumes one, and computes the other again."""
+    at v2: a job over both sinks resumes one, and the other catches up."""
     sources = [Shelf(SHELF, "a"), Shelf(SHELF, "a")]
     nodes = [
         s.pipe(f).write(DeltaSink(str(tmp_path / n)))
@@ -236,8 +236,8 @@ def test_a_restart_over_two_sinks_of_different_reads(tmp_path):
     )
     first, second = both.refresh().nodes
     assert str(first.started).startswith("resumed from")
-    assert "it was stored from another read of" in str(second.started)
-    # One commit, which has the rows of c, that only its own record covered.
+    assert str(second.started).endswith("caught up from its own record")
+    # One commit: the rows of b. Those of c, only its own record covered.
     assert DeltaTable(str(tmp_path / "beside")).version() == before + 1
     assert held(tmp_path / "out") == [(1,), (2,), (4,)]
     assert held(tmp_path / "beside") == [(0, 6, 2), (1, 1, 1)]

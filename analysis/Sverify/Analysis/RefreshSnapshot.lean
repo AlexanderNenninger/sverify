@@ -34,6 +34,12 @@ its table at the record's cursor: the rows up to it have changed, so the cursor
 names no state, and the source is numbered above the record. A cursor that
 can't be recorded is replaced by the digest itself, for that commit.
 
+A job may store several nodes over one source, and each node is a process of
+this model. The source stands at one node's record after a restart. For a node
+whose record is of another read, sverify restores a copy of the source at that
+record, which is this model's `start` for the node, and its first refresh is the
+step to the cursor that the job has read up to (`nodes._caught_up`, #5358).
+
 The view a process computes is left out, and that is sound. In the TLA+ model a
 process's view is `rows plan c` of the contents `c` it read, except on its first
 refresh when it resumes: there the view is `rows plan c` only if the table it
