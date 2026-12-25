@@ -21,4 +21,4 @@ Change one of these:
 - Keep the rows outside the range and give them NULL:
   `CASE WHEN x BETWEEN -32768 AND 32767 THEN CAST(floor(x) AS SMALLINT) END`.
 - Clamp them: `CAST(floor(least(greatest(x, -32768), 32767)) AS SMALLINT)`. This changes the
-  result without a message: 40000 becomes 32767, and so does NaN.
+  result without a message: 40000 becomes 32767, and so does NaN; NULL becomes -32768.

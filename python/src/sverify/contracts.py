@@ -664,7 +664,7 @@ def _narrow_hint(narrow: tuple[str, int, int], state: str | None) -> str:
         f"{state or 'state a bound in `requires` that keeps it inside'}, or cast to a wider type "
         "that the bound fits. To keep rows outside the range, give them NULL with "
         f"`CASE WHEN x BETWEEN {lo} AND {hi} THEN … END`, or clamp them with "
-        f"`least(greatest(x, {lo}), {hi})`"
+        f"`least(greatest(x, {lo}), {hi})`, which also turns NULL into {lo}"
     )
 
 

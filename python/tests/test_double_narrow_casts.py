@@ -127,7 +127,7 @@ def test_one_hint_for_a_value_that_may_leave_the_type(value):
     assert issue.hint.endswith(
         ", or cast to a wider type that the bound fits. To keep rows outside the range, give "
         "them NULL with `CASE WHEN x BETWEEN -32768 AND 32767 THEN … END`, or clamp them with "
-        "`least(greatest(x, -32768), 32767)`"
+        "`least(greatest(x, -32768), 32767)`, which also turns NULL into -32768"
     )
 
 
@@ -143,16 +143,25 @@ def test_the_bound_the_hint_names_proves_the_cast(name):
 @pytest.mark.parametrize(
     ("expr", "got"),
     [
-        ("CASE WHEN x BETWEEN -32768 AND 32767 THEN CAST(floor(x) AS SMALLINT) END", [3, None]),
-        ("CAST(floor(least(greatest(x, -32768), 32767)) AS SMALLINT)", [3, 32767]),
-        ("CAST(floor(least(greatest(x, 0), 1000000)) AS INTEGER)", [3, 40000]),
+        (
+            "CASE WHEN x BETWEEN -32768 AND 32767 THEN CAST(floor(x) AS SMALLINT) END",
+            [3, None, None, None],
+        ),
+        ("CAST(floor(least(greatest(x, -32768), 32767)) AS SMALLINT)", [3, 32767, 32767, -32768]),
+        ("CAST(floor(least(greatest(x, 0), 1000000)) AS INTEGER)", [3, 40000, 1000000, 0]),
     ],
 )
 def test_the_ways_on_are_proved_and_run(expr, got):
-    report = verify(f"SELECT {expr} AS r FROM t")
+    """`CASE` gives NULL for what doesn't fit. A clamp gives NaN the upper end and NULL the lower
+    one, since `greatest` skips a NULL."""
+    report = sv.verify(
+        f"SELECT {expr} AS r FROM t",
+        tables={"t": ibis.schema({"x": "float64"})},
+        counterexamples=0,
+    )
     assert report.verdict == "proved", report.errors
     con = sv.connect()
-    con.put("t", pa.table({"x": [3.7, 40000.0]}, schema=X))
+    con.put("t", pa.table({"x": [3.7, 40000.0, float("nan"), None]}))
     assert report.run(con, "duckdb").column("r").to_pylist() == got
 
 

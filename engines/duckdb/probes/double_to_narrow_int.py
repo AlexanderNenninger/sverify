@@ -13,7 +13,7 @@ import duckdb
 TYPES = {"TINYINT": 8, "SMALLINT": 16, "INTEGER": 32}
 
 
-def cast(con: duckdb.DuckDBPyConnection, expr: str, x: float) -> str:
+def cast(con: duckdb.DuckDBPyConnection, expr: str, x: float | None) -> str:
     con.execute("CREATE OR REPLACE TABLE t (x DOUBLE)")
     con.execute("INSERT INTO t VALUES (?)", [x])
     try:
@@ -37,8 +37,8 @@ def main() -> None:
         print(f"{name}: {right} of {3 * (len(inside) + len(outside))} as stated")
         clamp = f"CAST(round(least(greatest(x, {lo}), {hi})) AS {name})"
         case = f"CASE WHEN x BETWEEN {lo} AND {hi} THEN CAST(round(x) AS {name}) END"
-        print("  outside, clamped:", [cast(con, clamp, x) for x in outside])
-        print("  outside, CASE:   ", [cast(con, case, x) for x in outside])
+        print("  outside and NULL, clamped:", [cast(con, clamp, x) for x in [*outside, None]])
+        print("  outside and NULL, CASE:   ", [cast(con, case, x) for x in [*outside, None]])
 
 
 if __name__ == "__main__":
