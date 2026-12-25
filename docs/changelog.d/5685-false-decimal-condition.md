@@ -13,6 +13,9 @@ The same happens, whether or not the first step is stored, where the first step 
 - a decimal combined with an integer or a double;
 - an average, or a sum or maximum of products.
 
-Cast the column in the first step to a type that holds it, such as
-`(t.price * t.rate).cast("decimal(18,4)")`, or to `float64` where a double is involved: the false
-condition is then not proved. The example is proved by 0.9.0 to 0.12.1, too.
+Cast the column in the first step to a type that holds it, or to `float64` where a double is involved:
+the false condition is then not proved. Cast a product, as in
+`(t.price * t.rate).cast("decimal(18, 4)")`, to a decimal with as many
+decimal places as both factors have together: `decimal(18, 4)` for two columns with 2 places each,
+`decimal(38, 6)` for 4 and 2. With fewer, Ibis can drop the cast
+([#5686](https://github.com/AlexanderNenninger/sverify/issues/5686)). The example is proved by 0.9.0 to 0.12.1, too.
