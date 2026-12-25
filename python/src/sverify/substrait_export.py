@@ -1053,7 +1053,8 @@ class _Typer:
         elif _known(base, kinds, args):
             return args
         for arg, t in zip(f["arguments"][:n], args[:n], strict=True):
-            arg["value"] = _widened(arg["value"], t, width)
+            if isinstance(t, Ty):  # each is, or there would be no widest
+                arg["value"] = _widened(arg["value"], t, width)
         return [width] * n + args[n:]
 
     def run(self) -> None:
