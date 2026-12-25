@@ -747,17 +747,27 @@ def rerunMissed (required : Seen) (d : Dep) (v : Obs) : Option Json :=
   if missed.isEmpty then none else some (Json.mkObj ([("code", toJson "rerun_missed"),
     ("components", toJson missed), ("observed", rest.sparseJson)] ++ where_ d))
 
+/-- The problem of a dependency at which the engine states nothing about reruns. -/
+def rerunUnknown (d : Dep) : Json := Json.mkObj ([("code", toJson "rerun_unknown")] ++ where_ d)
+
+/-- The problem of a dependency where a rerun may give another kind of value. -/
+def rerunOpen (d : Dep) (ev : Evidence) : Json :=
+  Json.mkObj ([("code", toJson "rerun_open"), ("facts", toJson ev.facts)] ++ where_ d)
+
 /-- **Where the engine leaves open which member of a class of doubles it returns**, under lenses
-that read the members: a class pick, and a dependency whose zeros the engine's rerun statement
-gives only up to their class. No route carries such a plan as exact (ruling 517, J3): the
-statement is a fact of the engine, whichever profile the verdict is under. The rerun check words
-the same two problems (`classPicks`, `rerunMissed`), beside those about two runs. -/
+that read the members: a class pick, a dependency whose zeros the engine's rerun statement
+gives only up to their class, and one on an option that chooses a member (`choosesMember`) where
+the engine states nothing, or a value of another kind: silence is no statement (ruling 517, L).
+No route carries such a plan as exact (ruling 517, J3): the statement is a fact of the engine,
+whichever profile the verdict is under. The rerun check words the same problems, beside those
+about two runs. -/
 def openMembers (exact : Bool) (required : Seen)
     (rows : List (Dep × Option (RerunStmt × Evidence))) : List Json :=
   if !required.readsMembers then [] else
     classPicks exact required ++ rows.filterMap fun
       | (d, some (.upTo v, _)) => if v.zeros == .exact then none else rerunMissed required d v
-      | _ => none
+      | (d, some (.open, ev)) => if choosesMember d.option then some (rerunOpen d ev) else none
+      | (d, none) => if choosesMember d.option then some (rerunUnknown d) else none
 
 /-- The rerun check's problems, as data, and whether its answer is proved. `det` is the
 report's `class_determined`, `exact` its `deterministic`, `rowsExact` whether every row
@@ -778,12 +788,11 @@ def rerunCheck (det exact rowsExact : Bool) (required : Seen) (eps : List (Strin
   for (d, s?) in rows do
     let some (s, ev) := s?
       | proved := false
-        problems := problems ++ [Json.mkObj ([("code", toJson "rerun_unknown")] ++ where_ d)]
+        problems := problems ++ [rerunUnknown d]
         continue
     let .upTo v := s
       | proved := false
-        problems := problems ++ [Json.mkObj ([("code", toJson "rerun_open"),
-          ("facts", toJson ev.facts)] ++ where_ d)]
+        problems := problems ++ [rerunOpen d ev]
         continue
     let (pb, unproved) :=
       if v.floats != .exact then planBound required.floats runs [] else ([], false)
@@ -876,13 +885,21 @@ private def sums (s : Seen) : List String × Bool :=
 #guard codes (rerunCheck true true true equivalent eps [(sumDep, sumRow (some {}) .none)]) ==
   ([], false)
 -- A route is refused for an open member and for nothing else the rerun check finds: not for a
--- summation order, a row order or an option without a statement, and under no lens that reads
--- one zero.
+-- summation order, a row order or an option without a statement that chooses no member, and
+-- under no lens that reads one zero.
 #guard (openMembers true equivalent
     [(sumDep, sumRow (some { zeros := .canon })), (sumDep, planVaries), (sumDep, none),
       (sumDep, sumRow (some { rows := .multiset }))]).map
   (fun j => (j.getObjValAs? String "code").toOption) == [some "rerun_missed"]
 #guard (openMembers false equivalent [(sumDep, sumRow (some {}))]).length == 1
+-- An option that chooses a member, at which the engine states nothing or an open value (#5558).
+#guard
+  let zero : Dep := ⟨"fp.arith", "zero_sign", [], false⟩
+  let codes (s : Seen) := (openMembers true s [(zero, none),
+      (zero, some (RerunStmt.«open», .tested ["f"] none)), (zero, sumRow (some {}))]).map fun j =>
+    (j.getObjValAs? String "code").toOption
+  codes equivalent == [some "rerun_unknown", some "rerun_open"] &&
+    codes { equivalent with q := { equivalent.q with zeros := .canon } } == []
 #guard (openMembers false Seen.planBound [(sumDep, sumRow (some { zeros := .canon }))]).isEmpty &&
   (openMembers false { equivalent with q := { equivalent.q with zeros := .canon } }
     [(sumDep, sumRow (some { zeros := .canon }))]).isEmpty
@@ -998,6 +1015,15 @@ def enginesJson (es : List EngineProfile) (P : Epsilon.Parsed) (rowsExact : Json
     let cols := List.range (plan.root.arity P.R.cat)
     (Rel.emit (.project plan.root (cols.map Expr.tieDown)) (cols.map (· + cols.length))).allFixed
       P.R.cat K.cols K.facts K.keys
+  -- The report's places that leave a member open, beside ties of rows, which every
+  -- route carries: a place tied down is dropped only where all are.
+  let picks := rep.tiePlaces.any fun (_, _, kind, _) => kind == "class" || kind == "zero"
+  let membersOf (rows : List (Dep × Option (RerunStmt × Evidence))) : List Json :=
+    (stated?.map fun st => openMembers (!picks) st rows).getD [] |>.map fun p =>
+      p.setObjVal! "tie_down" (toJson <|
+        if (p.getObjValAs? String "code").toOption == some "class_picks" then tiedPicks.get
+        else !tied.any fun d => (p.getObjValAs? String "group").toOption == some d.group &&
+          (p.getObjValAs? String "option").toOption == some d.option)
   let profiled := es.map fun E =>
     let gone := based.filter fun (d, b) => (keptAt E d b).isNone
     let ds := ds.filter fun d => !gone.any fun (g, _) => g.group == d.group && g.option == d.option
@@ -1025,15 +1051,7 @@ def enginesJson (es : List EngineProfile) (P : Epsilon.Parsed) (rowsExact : Json
         let added : List Json := if st.floats == .plan then [] else
           let (_, base) := realizeJson E rows v { st with floats := .plan } cols []
           asked.filter (!base.contains ·)
-        -- The report's places that leave a member open, beside ties of rows, which every
-        -- route carries: a place tied down is dropped only where all are.
-        let picks := rep.tiePlaces.any fun (_, _, kind, _) => kind == "class" || kind == "zero"
-        let members := openMembers (!picks) st
-          (ds.map fun d => (d, E.rerunAt? d.group d.option))
-        let members := members.map fun p => p.setObjVal! "tie_down" (toJson <|
-          if (p.getObjValAs? String "code").toOption == some "class_picks" then tiedPicks.get
-          else !tied.any fun d => (p.getObjValAs? String "group").toOption == some d.group &&
-            (p.getObjValAs? String "option").toOption == some d.option)
+        let members := membersOf (ds.map fun d => (d, E.rerunAt? d.group d.option))
         v.setObjVal! "realized" realized |>.setObjVal! "floats_added" (Json.arr added.toArray)
           |>.setObjVal! "open_members" (Json.arr members.toArray)
       | none => v
@@ -1055,7 +1073,8 @@ def enginesJson (es : List EngineProfile) (P : Epsilon.Parsed) (rowsExact : Json
     let probs := unprofiledProblems n heldNone (epsCols epsN) rows
     (n, unprofiledJson.setObjVal! "epsilon" epsN
       |>.setObjVal! "problems" (Json.arr probs.toArray)
-      |>.setObjVal! "rerun" (rerunOf none))
+      |>.setObjVal! "rerun" (rerunOf none)
+      |>.setObjVal! "open_members" (Json.arr (membersOf (ds.map (·, none))).toArray))
   return [("engines", Json.mkObj (profiled ++ others)),
     ("seen", Json.mkObj [("held", Json.mkObj (held.map fun (c, i) => (c, toJson i)))]),
     ("epsilon_bounds", epsilonBounds none eps),

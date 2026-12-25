@@ -681,6 +681,20 @@ def test_a_limit_keeps_a_tied_down_pick_open() -> None:
     assert _route(_tied(_ADDED) + limit, "polars", _EXACT, tables={"t": _T}).cls == "exact"
 
 
+def test_an_engine_that_states_no_rerun_is_not_exact(monkeypatch) -> None:
+    """Silence is no statement (ruling 517, L): an engine without a profile states nothing about
+    the zero it returns, so no route carries a plan that reads the sign (#5558)."""
+    found = routes.translations()
+    monkeypatch.setattr(routes, "translations", lambda: {**found, "outside": "its translation"})
+    added = _T.select("k", m=_T.x + 0.0)
+    r = _route(added, "outside", sv.equivalent())
+    assert r.refused and "Nothing says which one outside returns" in r.why
+    assert "fp.arith's zero_sign" in r.why and routes.TIE_DOWN in r.why
+    assert _route(added, "outside", sv.equivalent(zeros="canon")).cls == "exact"
+    assert _route(_tied(_ADDED), "outside", _EXACT, tables={"t": _T}).cls == "exact"
+    assert _route(_T.select("k", "n"), "outside", sv.equivalent()).cls == "exact"
+
+
 def test_the_tie_down_is_the_checkers() -> None:
     (place,) = sv.verify(_T.group_by("k").aggregate(m=_T.x.min()))._tie_places
     assert routes.TIE_DOWN in place.what

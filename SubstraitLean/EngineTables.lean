@@ -105,6 +105,21 @@ engine's rows are written once here; the registry (`builtinEntries`,
 `builtinEntries_rows` proves the tables are its own. -/
 def builtinEngines : List EngineProfile := [duckdbRows, polarsRows, sparkRows]
 
+/-- Does the option `o` choose only which member of its class a result is: does any behaviour of
+it give the reference's value up to canonical codes? As the tables have it: what the reference
+leaves open there (`Profile.reference.tools`), or how Substrait's own looseness relates to the
+reference (`Profile.substrait.obs`). -/
+def choosesMember (o : String) : Bool :=
+  (Profile.reference.tools.any fun t => t.option == o && t.q == some { zeros := .canon }) ||
+    Profile.substrait.obs.any fun (g, o', r) => g.isNone && o' == o && r.q == { zeros := .canon }
+
+#guard (options.map (·.id)).filter choosesMember == ["zero_sign", "round_zero_sign", "nan_kind"]
+-- Each engine states what a rerun gives at every option that chooses a member: a plan that reads
+-- the members is refused where an entry says nothing (`Realize.openMembers`, #5558).
+#guard builtinEngines.all fun E =>
+  (Functions.groups.flatMap (fun (g, os) => os.map (g, ·)) ++ relationalReads).all fun (g, o) =>
+    !choosesMember o || (E.rerunAt? g o).isSome
+
 /-- The elementary functions an engine may bound in `elemUlps`, by the names it is read by
 (`Epsilon.elemKey`): `sqrt` is correctly rounded everywhere, and `exp` has a rule of its own. -/
 def elemNames : List String :=
