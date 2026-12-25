@@ -19,7 +19,7 @@ from ibis import _
 import sverify as sv
 from _repo import ROOT, needs_repo
 from sverify.contracts import discharge
-from sverify.errors import PreconditionError
+from sverify.errors import PreconditionError, UnsupportedError
 
 T = ibis.table({"x": "int64"}, name="t")
 U = ibis.table({"k": "int64"}, name="u")
@@ -210,3 +210,14 @@ def test_a_tables_check_that_is_no_answer_refuses_before_the_run(change, refusal
     report.check_inputs(con)
     with pytest.raises(PreconditionError, match=refusal):
         _with_checks(report, change).check_inputs(con)
+
+
+def test_a_check_that_cannot_be_written_refuses_before_the_run():
+    """The checker writes the plan as an engine runs it, or says why it can't (#5559)."""
+    report = sv.verify(T.select("x"), requires={"t": THREE})
+    con = sv.connect()
+    con.put("t", pa.table({"x": [1, 2]}))
+    unwritten = _with_checks(report, lambda c: c[0].update(refused="this decimal arithmetic"))
+    with pytest.raises(UnsupportedError, match="can't be written: this decimal") as refused:
+        unwritten.check_inputs(con)
+    assert refused.value.hint

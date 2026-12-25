@@ -41,31 +41,33 @@ def moduleSource? (m : Name) : IO (Option (String × String)) := do
 open Lean Elab Term in
 /-- The modules of this repository that the file imports, each with the git blob id of its source,
 one `<module> <blob>` line each, sorted. It names modules and no paths, so a package that builds on
-sverify gets the same text from its own copy of the same sources. Empty where git or a source is
-missing. -/
+sverify gets the same text from its own copy of the same sources. The build fails where git or a
+source is missing: a checker without a model refuses every manifest, its own too (#5563). -/
 elab "model_sources%" : term => do
   let mut mods : Array (String × String) := #[]
   for m in (← getEnv).header.moduleNames do
     unless m.getRoot == `Sverify || m.getRoot == `SubstraitLean do continue
-    let some (_, file) ← moduleSource? m | return mkStrLit ""
+    let some (_, file) ← moduleSource? m
+      | throwError "the hash of sverify's model needs the source of {m}, which the build did not find"
     mods := mods.push (m.toString, file)
   let sorted := mods.qsort fun a b => a.1 < b.1
-  let out ← try
-      let out ← IO.Process.output { cmd := "git", args := #["hash-object", "--"] ++ sorted.map (·.2) }
-      pure (if out.exitCode == 0 then out.stdout else "")
-    catch _ => pure ""
-  let blobs := ((out.splitOn "\n").filter (· ≠ "")).toArray
-  if blobs.size ≠ sorted.size then return mkStrLit ""
+  -- Only the files' bytes count, so git looks for no repository: the wheel is built in uv's cache,
+  -- where an empty file `.git` stops git that looks for one.
+  let out ← IO.Process.output {
+    cmd := "git", args := #["hash-object", "--no-filters", "--"] ++ sorted.map (·.2)
+    env := #[("GIT_DIR", some "/dev/null")] }
+  let blobs := ((out.stdout.splitOn "\n").filter (· ≠ "")).toArray
+  if out.exitCode ≠ 0 || blobs.size ≠ sorted.size then
+    throwError "the hash of sverify's model needs `git hash-object`, which failed: {out.stderr}"
   return mkStrLit (String.join ((sorted.zip blobs).toList.map fun ((m, _), b) => s!"{m} {b}\n"))
 
 /-- The sources of sverify's model and of its engines, by module (`model_sources%`). -/
 def modelSources : String := model_sources%
 
 /-- Which model a manifest's claims were made against, for the sverify at `version`: the SHA-256 of
-`modelSources`. None where the build could not list them. -/
-def modelAt (version : String) : Option Manifest.Model :=
-  if modelSources.isEmpty then none
-  else some { hash := Digest.sha256 modelSources, sverify := version }
+`modelSources`. -/
+def modelAt (version : String) : Manifest.Model :=
+  { hash := Digest.sha256 modelSources, sverify := version }
 
 open Lean Elab Term Meta in
 /-- `axioms_of% thm`: the names of the axioms the theorem `thm` rests on, sorted. `sorryAx` is among
