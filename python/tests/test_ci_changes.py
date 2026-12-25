@@ -155,7 +155,7 @@ SINGLE = [
         "code polars proofs spark",
     ),
     ("frontend/lakefile.toml", "code polars proofs spark"),
-    ("lean-toolchain", "code floats polars proofs spark"),
+    ("lean-toolchain", "code floats lowerings polars proofs spark"),
     ("engines/spark/Sverify/Spark/LoweringOn/Bits.lean", "code lowerings proofs spark"),
     ("python/scripts/lean/RegenLift.lean", "code polars spark"),
     ("python/scripts/lean/RegenLoweringSpark.lean", "code lowerings polars spark"),

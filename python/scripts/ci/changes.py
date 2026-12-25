@@ -113,9 +113,10 @@ AREAS: dict[str, str] = {
     "trust": (
         r"^(docs/(trusted-base|review-guide)\.md|python/tools/sverify_dev/trusted_base\.py)$"
     ),
-    # The generated lowerings and the scripts that write them (`poe regen-lowering`).
+    # The generated lowerings, the scripts that write them (`poe regen-lowering`) and
+    # Lean's version, since the search keeps what its tactics prove.
     "lowerings": (
-        r"^(engines/(duckdb|polars|spark)/Sverify/[^/]+/LoweringOn/|python/scripts/lean/RegenLowering[^/]*\.lean$)"
+        r"^(lean-toolchain$|engines/(duckdb|polars|spark)/Sverify/[^/]+/LoweringOn/|python/scripts/lean/RegenLowering[^/]*\.lean$)"
     ),
     "float-bounds": r"^float-bounds/",
     # float-bounds requires the core and the analysis packages.
