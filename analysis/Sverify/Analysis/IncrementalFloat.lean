@@ -220,16 +220,6 @@ theorem pairs_sum (f : Int × Int → Int) : ∀ vs : List Value,
     cases pairOf v <;> simp [ih]
 
 omit [Boxes.Ambient] in
-theorem pairs_length : ∀ vs : List Value,
-    ((pairsOf vs).length : Int) = (vs.map (pairFeat fun _ => 1)).sum
-  | [] => rfl
-  | v :: vs => by
-    have ih := pairs_length vs
-    rw [pairsOf_eq] at ih ⊢
-    simp only [List.filterMap_cons, List.map_cons, List.sum_cons, pairFeat]
-    cases pairOf v <;> simp [ih] <;> omega
-
-omit [Boxes.Ambient] in
 theorem pairCodes_count (p : Int → Bool) : ∀ ps : List (Int × Int),
     ((pairCodes ps).map (codeCount p)).sum =
       (ps.map fun q => (if p (canon q.1) then 1 else 0) + (if p (canon q.2) then 1 else 0)).sum
@@ -348,11 +338,6 @@ theorem sqSumOf_snd (ps : List (Int × Int)) :
 omit [Boxes.Ambient] in
 theorem prodSumOf_eq (ps : List (Int × Int)) :
     prodSumOf ps = (ps.map fun q => scaled q.1 * scaled q.2).sum := rfl
-
-/-- The apply of a pair aggregate at no values is its function's at no pairs. -/
-theorem covOf_nil (sample : Bool) : AggFn.apply (.cov sample) [] = covOf sample [] := rfl
-
-theorem corrOf_nil : AggFn.apply .corr [] = corrOf [] := rfl
 
 /-- **The exact state finishes to `COVAR_*`** (`covOf`). -/
 theorem covState_sound {m : Measure} {sample : Bool} (hf : m.fn = .cov sample)

@@ -107,13 +107,6 @@ def nativeOffIs (t : ProfileTable) (obs : ObsTable) (un : UnFn → Bool) (bin : 
   let rest := off.filter (!c7.contains ·)
   c7.all off.contains && rest.length == pending.length && rest.all pending.contains
 
-/-- The native functions whose group reads an option: those `nativeOffReference`
-checks. -/
-def nativeReading (un : UnFn → Bool) (bin : BinFn → Bool) : List Functions.Ctor :=
-  (nativeFns un bin).filter fun c => match Functions.rowOf c with
-    | some r => !((Functions.groups.lookup r.group).getD []).isEmpty
-    | none => false
-
 /-- `extraAtB t c o` for a pair of `ps`, from one check of them all. Each
 `decide` of `extraAtB` evaluates the table anew, so a proof that needs many
 pairs decides its list once (`Profile.duckdb_extras`). -/
@@ -324,10 +317,6 @@ def Engine.reference : Engine where
 
 /-! ## The rows a plan relies on -/
 
-/-- The observation rows of `E` at the options `r` reads. -/
-def Engine.rowsUsed (E : Engine) (r : Rel) : List ObsRow :=
-  r.reads.filterMap fun (g, o, _) => E.obs.row? g o
-
 /-- Is the evidence a Lean theorem? -/
 def Evidence.isProved : Evidence → Bool
   | .proved _ _ => true
@@ -341,14 +330,6 @@ the certificate lists exactly the tested rows a result rests on. -/
 def Engine.Refines (E : Engine) (r : Rel) (tested : ObsRow → Prop) : Prop :=
   ∀ rd ∈ r.reads, ∃ row, E.obs.row? rd.1 rd.2.1 = some row ∧
     (row.evidence.isProved = true ∨ tested row)
-
-theorem Engine.Refines.rowsUsed {E : Engine} {r : Rel} {tested : ObsRow → Prop}
-    (h : E.Refines r tested) : ∀ row ∈ E.rowsUsed r, row.evidence.isProved = true ∨ tested row := by
-  intro row hr
-  obtain ⟨⟨g, o, ps⟩, hrd, hrow⟩ := List.mem_filterMap.1 hr
-  obtain ⟨row', h1, h2⟩ := h _ hrd
-  simp only at h1 hrow
-  rw [h1] at hrow; cases hrow; exact h2
 
 /-- The rows of `E` a plan may rely on whose evidence is not a theorem. -/
 def Engine.testedRows (E : Engine) : List ObsRow :=
