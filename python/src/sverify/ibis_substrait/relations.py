@@ -24,6 +24,7 @@ from ibis.expr.schema import Schema
 
 from sverify import _decorrelation
 from sverify._plan_read import function_names
+from sverify._plugins import SQL_DIALECT
 from sverify.ibis_substrait._base import (
     Exprs,
     _field_exact,
@@ -858,7 +859,7 @@ def _physical_tables(op: Any) -> dict[str, Any]:
 
 
 def _lift(
-    query: str, tables: Mapping[str, Any], semantics: str = "portable", dialect: str = "duckdb"
+    query: str, tables: Mapping[str, Any], semantics: str = "portable", dialect: str = SQL_DIALECT
 ) -> Any:
     """The lift of `query` by the installed front-end of `dialect`, once per
     query, inputs and semantics: a `sverify.sql` step is read for its schema,
@@ -913,7 +914,7 @@ def _backend_sql(backends: Iterable[Any]) -> tuple[str, str]:
             construct="function sql",
         )
     if not names:
-        plugin, _ = _plugins.sql_front_end(_plugins.SQL_DIALECT)
+        plugin, _ = _plugins.sql_front_end(SQL_DIALECT)
         where = "on tables bound to no backend"
     else:
         (name,) = names
@@ -1028,7 +1029,7 @@ class SQLModel(ops.Relation):
 
 
 def sql_model_schema(
-    query: str, tables: Mapping[str, Any], semantics: str = "portable", dialect: str = "duckdb"
+    query: str, tables: Mapping[str, Any], semantics: str = "portable", dialect: str = SQL_DIALECT
 ) -> Any:
     """The schema of `query` over tables of these (Ibis) schemas."""
     return _lift(query, tables, semantics, dialect).schema
@@ -1038,7 +1039,7 @@ def lifted(op: Any) -> Any:
     """The lift of the `sverify.sql` step `op` (`SQLModel`), once per query,
     inputs and semantics (`_lift`)."""
     tables = {n: i.schema for n, i in zip(op.names, op.inputs, strict=True)}
-    return _lift(op.query, tables, op.semantics or "portable", op.dialect or "duckdb")
+    return _lift(op.query, tables, op.semantics or "portable", op.dialect or SQL_DIALECT)
 
 
 def _sql_model(op: Any) -> Json:

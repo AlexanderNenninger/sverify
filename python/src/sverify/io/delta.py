@@ -60,6 +60,7 @@ except ImportError as e:
 from sverify import _quarantine
 from sverify._duration import Duration, duration
 from sverify._meta import fresh
+from sverify._plugins import SQL_DIALECT
 from sverify._quarantine import Policy
 from sverify._scan import Native, Scan, ScanSnapshot, local_path
 from sverify._weighted import WEIGHT, arrow_of, expanded, rows_of
@@ -877,7 +878,7 @@ def _row_checks(contract: Contract) -> dict[str, str]:
     name: the contract's CHECK constraints and its NOT NULL columns."""
     out = dict(contract.checks)
     for col in contract.not_null:
-        out[f"{col} NOT NULL"] = f"{sg.exp.column(col, quoted=True).sql('duckdb')} IS NOT NULL"
+        out[f"{col} NOT NULL"] = f"{sg.exp.column(col, quoted=True).sql(SQL_DIALECT)} IS NOT NULL"
     return out
 
 
