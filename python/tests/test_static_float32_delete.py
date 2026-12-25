@@ -35,3 +35,15 @@ def test_a_tuple_is_read_as_before() -> None:
     source = StaticSource(ROWS, name="src")
     source.apply(Changes(inserts=[(0.1,)]))
     assert len(source.table) == 3
+
+
+def test_a_tuple_deletes_the_row_it_names() -> None:
+    source = StaticSource(pa.table({"x": pa.array([0.1, 1.0], pa.float32())}), name="src")
+    source.apply(Changes(deletes=[(0.1,)]))
+    assert source.table["x"].to_pylist() == [1.0]
+
+
+def test_a_string_column_is_cast_as_before() -> None:
+    source = StaticSource(ROWS, name="src")
+    source.apply(Changes(inserts=pa.table({"x": ["1.5"]})))
+    assert source.table["x"].to_pylist() == [16777216.0, 1.0, 1.5]

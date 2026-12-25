@@ -681,8 +681,16 @@ def _bucket_range(r: Any, keys: pa.Table) -> tuple[Any, Any, Any] | None:
 def _check_fits(col: pa.ChunkedArray, back: pa.ChunkedArray, f: pa.Field) -> None:
     """Raise if `back`, `col` cast to field `f`, is not what `col` held:
     Arrow's safe cast rounds a double to a float without a word (G38, #5698)."""
-    if col.type != f.type and pa.types.is_floating(f.type) and not _round_trips(col, back):
-        raise ValueError(f"a value of column {f.name} does not fit {f.type}")
+    if (
+        pa.types.is_floating(col.type)
+        and col.type != f.type
+        and pa.types.is_floating(f.type)
+        and not _round_trips(col, back)
+    ):
+        raise ValueError(
+            f"a value of column {f.name} does not fit {f.type}: cast the column to {f.type} "
+            "first, if rounding is what you mean"
+        )
 
 
 def _round_trips(col: pa.ChunkedArray, back: pa.ChunkedArray) -> bool:
