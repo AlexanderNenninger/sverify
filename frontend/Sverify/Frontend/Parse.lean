@@ -614,7 +614,22 @@ def _root_.Substrait.Expr.isFloorMod : Expr → Bool
       Expr.floorModOf a b
   | _ => false
 
-/-- The width of an integer expression over columns of widths `cols` (64 for
+/-- Does the aggregate return one of its argument's values, and so at the argument's width
+(duckdb-pick-width)? With `BinFn.returnsOperand` this is the list of the functions that do
+(#5576, ruling 551). The window functions that do (`LAG`, `LEAD`, `FIRST_VALUE`,
+`LAST_VALUE`, `NTH_VALUE`) read a column, not an expression, so `Rel.bitsBy` looks its width
+up. -/
+def _root_.Substrait.AggFn.returnsArg : AggFn → Bool
+  | .min | .max | .pick _ | .mode | .quantile false _ _ => true
+  | .count | .sum | .fsum | .avg | .iavg | .collect | .bit _ | .var _ _ | .cov _ | .corr
+  | .concat _ | .bbox _ | .quantile true _ _ => false
+
+/-- Does the operation return one of its operands (`AggFn.returnsArg`)? -/
+def _root_.Substrait.BinFn.returnsOperand : BinFn → Bool
+  | .greatest | .least => true
+  | _ => false
+
+/-- The width of an integer or a double over columns of widths `cols` (64 for
 anything else). A literal does not widen (the parser looks at its type where
 it is an argument). Arithmetic without a mark is 64 bits: the parser marks every
 narrower one with `UnFn.wrap`, and a cast to `BIGINT` that widened an operand leaves
@@ -630,6 +645,7 @@ def _root_.Substrait.Expr.bits (cols : List Nat) : Expr → Nat
     if (Expr.ifThen c t (.ifThen c' t' e')).isFloorMod then e'.bits cols
     else max (t.bits cols) (max (t'.bits cols) (e'.bits cols))
   | .ifThen _ t e => max (t.bits cols) (e.bits cols)
+  | .bin f a b => if f.returnsOperand then max (a.bits cols) (b.bits cols) else 64
   | _ => 64
 
 /-- The width of a column computed by `e`. A literal column is a `BIGINT`, the
@@ -640,7 +656,10 @@ def _root_.Substrait.Expr.colBits (cols : List Nat) : Expr → Nat
   | .lit _ => 64
   | e => e.bits cols
 
-def _root_.Substrait.Rel.bitsBy (eb : List Nat → Expr → Nat) (tables : Tables)
+/-- The widths of a relation's columns: `eb` gives a computed column's, and `ofArg` says which
+aggregates have their argument's. -/
+def _root_.Substrait.Rel.bitsBy (eb : List Nat → Expr → Nat) (ofArg : AggFn → Bool)
+    (tables : Tables)
     (proj : List Nat → List Expr → List Nat := fun bs es => es.map (eb bs)) : Rel → List Nat
   | .read t => match tables.lookup t with
     | some (_, s) => schemaBits s
@@ -648,33 +667,31 @@ def _root_.Substrait.Rel.bitsBy (eb : List Nat → Expr → Nat) (tables : Table
   | .values n rows => match tables.lookup (valuesKey n rows) with
     | some (_, s) => schemaBits s
     | none => List.replicate n 64
-  | .filter r _ | .fetch r _ _ => r.bitsBy eb tables proj
+  | .filter r _ | .fetch r _ _ => r.bitsBy eb ofArg tables proj
   | .project r es =>
-      let bs := r.bitsBy eb tables proj
+      let bs := r.bitsBy eb ofArg tables proj
       bs ++ proj bs es
   | .emit r m =>
-      let bs := r.bitsBy eb tables proj
+      let bs := r.bitsBy eb ofArg tables proj
       m.map (bs.getD · 64)
-  | .cross a b | .join a b _ _ => a.bitsBy eb tables proj ++ b.bitsBy eb tables proj
-  | .unionAll a _ => a.bitsBy eb tables proj
+  | .cross a b | .join a b _ _ => a.bitsBy eb ofArg tables proj ++ b.bitsBy eb ofArg tables proj
+  | .unionAll a _ => a.bitsBy eb ofArg tables proj
   | .window r _ _ fns =>
-      let bs := r.bitsBy eb tables proj
+      let bs := r.bitsBy eb ofArg tables proj
       bs ++ fns.map fun
         | .lag c _ _ | .lead c _ _ | .firstValue c _ _ | .lastValue c _ _ | .nthValue c _ _ _ =>
           bs.getD c 64
-        | .agg m _ _ => match m.fn with
-          | .min | .max => eb bs m.arg
-          | _ => 64
+        | .agg m _ _ => measure bs m
         | _ => 64
-  | .semi a _ _ _ => a.bitsBy eb tables proj
-  | .orderBy r _ | .distinct r => r.bitsBy eb tables proj
+  | .semi a _ _ _ => a.bitsBy eb ofArg tables proj
+  | .orderBy r _ | .distinct r => r.bitsBy eb ofArg tables proj
   -- A list element's width is not tracked.
-  | .unnest r c => (r.bitsBy eb tables proj).set c 64
+  | .unnest r c => (r.bitsBy eb ofArg tables proj).set c 64
   | .aggregate r gs ms =>
-      let bs := r.bitsBy eb tables proj
-      gs.map (eb bs) ++ ms.map fun m => match m.fn with
-        | .min | .max => eb bs m.arg
-        | _ => 64
+      let bs := r.bitsBy eb ofArg tables proj
+      gs.map (eb bs) ++ ms.map (measure bs)
+where
+  measure (bs : List Nat) (m : Measure) : Nat := if ofArg m.fn then eb bs m.arg else 64
 
 /-- The entry in `Tables` of the integer widths a projection's source plan
 declares where `Expr.colBits` cannot see them (a `CASE` of literals, #1968):
@@ -700,7 +717,7 @@ def declaredProjectBits (tables : Tables) (eb : List Nat → Expr → Nat) (bs :
 
 /-- The width of each column of a relation's rows as the parser tracks it. -/
 def _root_.Substrait.Rel.bits (tables : Tables) (r : Rel) : List Nat :=
-  r.bitsBy Expr.colBits tables (declaredProjectBits tables Expr.colBits)
+  r.bitsBy Expr.colBits AggFn.returnsArg tables (declaredProjectBits tables Expr.colBits)
 
 /-- An expression's width in the plan the writer writes: a column keeps its declared width,
 a cast to an integer type has the width it names (ruling 114, #1772: the model checks its range,
@@ -713,9 +730,12 @@ def _root_.Substrait.Expr.outBits (cols : List Nat) : Expr → Nat
 
 /-- The width of each column of the result as the written plan and its run give it
 (`Report.output`'s integers, #1484): a projected cast or literal keeps the width the source
-plan declares for it, `CAST(b AS BIGINT)` of a `SMALLINT` included (ruling 114, #1772). -/
+plan declares for it, `CAST(b AS BIGINT)` of a `SMALLINT` included (ruling 114, #1772). Of the
+aggregates that return an argument's value, only `MIN` and `MAX` have its width here (ruling
+551, R3). -/
 def _root_.Substrait.Rel.outBits (tables : Tables) (r : Rel) : List Nat :=
-  r.bitsBy Expr.outBits tables (declaredProjectBits tables Expr.outBits)
+  r.bitsBy Expr.outBits (fun f => f == .min || f == .max) tables
+    (declaredProjectBits tables Expr.outBits)
 
 /-- Does the expression read a column of the row, past `k` lambda
 parameters? -/
@@ -772,6 +792,19 @@ partial def branchBits (j : Json) : Nat :=
   (Expr.bin .add a a).bits [32] == 64 && (Expr.un (.wrap 32) (.bin .add a a)).bits [32] == 32 &&
     (Expr.un .neg a).bits [32] == 64 && (Expr.bin .imod a a).bits [32] == 32 &&
     (Expr.floorModOf a a).bits [32] == 32 && (Expr.floorDivOf a a).bits [32] == 64
+
+-- Every function that returns an argument's value has its width, and no other does (#5576).
+#guard
+  let a : Expr := .field 0
+  let agg (f : AggFn) := (Rel.aggregate (.values 1 []) [] [⟨f, a, false, none, []⟩]).bitsBy
+    (fun _ _ => 32) AggFn.returnsArg []
+  let same : List AggFn :=
+    [.min, .max, .pick false, .pick true, .mode, .quantile false 5 1]
+  same.all (agg · == [32]) &&
+    [AggFn.count, .sum, .fsum, .avg, .iavg, .quantile true 5 1].all (agg · == [64]) &&
+    [BinFn.greatest, .least].all fun f =>
+      (Expr.bin f a a).bits [32] == 32 && (Expr.bin f a (.field 1)).bits [32, 64] == 64 &&
+        (Expr.bin f a (.lit (.int 1))).bits [16] == 16
 
 /-- The width of an argument: a literal's own type, or the expression's. -/
 def argBits (cols : List Nat) (j : Json) (e : Expr) : Nat :=
