@@ -21,7 +21,7 @@ jobs:
           python -m pip install dbt-duckdb
           dbt seed --profiles-dir .
           dbt docs generate --profiles-dir .
-      - uses: AlexanderNenninger/sverify/distribution/github-action@v0.12.0
+      - uses: AlexanderNenninger/sverify/distribution/github-action@v0.12.1
         with:
           targets: .
           dbt-profiles-dir: .
