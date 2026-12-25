@@ -1,6 +1,6 @@
 ### Some stored tables are computed again
 
-This release corrects the result of some queries that 0.12.0 may have stored wrongly. The
+This release corrects the result of some queries that 0.12.0 or 0.12.1 may have stored wrongly. The
 first refresh with it computes such a node again, and `started` in the refresh's
 report says `sverify changed what this plan computes`, with the issue. Every other
 node resumes as before. These queries are touched, on every engine, also where the
@@ -10,11 +10,11 @@ engine computed them right:
   `float32` column, also one that the query doesn't use
   ([#5538](https://github.com/AlexanderNenninger/sverify/issues/5538)).
 - A query that has an aggregate or a window function and adds, subtracts, multiplies or
-  negates integers, over a table with an integer column narrower than `BIGINT`. Arithmetic
-  on the result of a subquery, a join or another calculation counts whatever its type, also
-  if the query doesn't use the narrow column
+  negates integers, if a type narrower than `BIGINT` occurs in it: a column of a table it
+  reads, used or not, or a cast, as in `max(j::INTEGER::BIGINT + j)`. Arithmetic on the
+  result of a subquery, a join or another calculation then counts whatever its type
   ([#5543](https://github.com/AlexanderNenninger/sverify/issues/5543)). `DISTINCT`,
-  `UNION`, `INTERSECT` and `EXCEPT` count as aggregates.
+  `UNION`, `INTERSECT`, `EXCEPT` and `NOT IN` count as aggregates.
 
 One cast of a `float32` is still wrong on DuckDB: where the cast stands on
 `greatest`, `least`, `any_value` or `arg_max` of `float32` columns, as in
@@ -36,7 +36,8 @@ table holds, and the refresh stops with a `SinkKept` error before it writes:
 Write such a node to a new sink, and keep the old table until you have compared the
 two.
 
-A table that 0.12.1 wrote from the start has the right rows for these queries, but its
-record looks like that of a table that 0.12.0 began. So it is treated the same: its node
-is computed again once, with the same rows, or stops in the two cases above and needs a
+A table that 0.12.1 wrote from the start has the right rows for the `float32` queries (#5538).
+For the integer queries (#5543) it may hold wrong rows if Polars wrote it, as one that 0.12.0
+wrote may. Its record looks like that of a table that 0.12.0 began, so it is treated the same
+in both cases: its node is computed again once, or stops in the two cases above and needs a
 new sink.
