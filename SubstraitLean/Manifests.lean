@@ -191,7 +191,7 @@ private def withoutProofs (l : Manifest.Lift) : Manifest.Lift :=
       wrong (functions ({ · with extra := ["md5", "md5"] })) "functions.extra: md5: stated twice" &&
       wrong (functions ({ · with extra := ["md5"], refused := [("md5", "why")] }))
         "functions.refused: md5: a function the engine runs" &&
-      wrong (functions ({ · with refused := [("md5", "")] })) "functions.refused: md5: no reason" &&
+      wrong (functions fun _ => { refused := [("md5", "")] }) "functions.refused: md5: no reason" &&
       wrong { m with profile := m.profile.map ({ · with sameLibm := some [] }) } "profile.sameLibm"
 
 -- Each function a lowering refuses has a reason, and a verdict that stands for the engine's own run is
@@ -226,7 +226,7 @@ private def withoutProofs (l : Manifest.Lift) : Manifest.Lift :=
         has (why { m with header := { m.header with versions := ["0"] } } own) "issues/5482" &&
         has (why (asks [d, d]) own) "2 kinds" && has (why (asks [⟨"x", d.claim⟩]) own) "x: a kind" &&
         has (why exact own) "not what the kind needs"
-    | _ => why m [] == ""
+    | _ => why m own == ""
 
 -- An engine without a profile has a header and a lowering, and gives no rows.
 #guard (builtinManifests noBuild).all fun m =>
