@@ -12,6 +12,7 @@ from _repo import ROOT, needs_repo
 from sverify import incremental
 from sverify.ibis_substrait import to_substrait_json
 from sverify.incremental import can_move, plan_digest, unseen_changes
+from sverify.sql import parse_plan
 
 
 def _plan() -> dict:
@@ -156,10 +157,65 @@ def test_a_change_of_meaning_moves_every_plan_unless_its_test_says() -> None:
         got = [c for c in incremental.MEANING_CHANGES if can_move(c, plan)]
         assert got == [*through_0_11, *moved], name
         old = plan_digest(plan, through_0_11)
-        assert unseen_changes(old, plan, "portable") == incremental.MEANING_CHANGES[4:]
+        since = incremental.MEANING_CHANGES[4 : incremental.BEFORE_NARROW]
+        assert unseen_changes(old, plan, "portable") == since, name
         assert unseen_changes(old, plan, "duckdb") is None
         assert unseen_changes("0" * 64, plan, "portable") is None
     assert incremental.MEANING_TESTS.keys() <= set(incremental.MEANING_CHANGES)
+
+
+def test_the_changes_of_meaning_keep_their_order() -> None:
+    """A sink's digest is found as a prefix of these: append, and in the same order on `main` and
+    on a release branch (ruling 544 R3)."""
+    assert (
+        *("D71", "D74", "#3072", "#3920", "D57", "#4491", "#4441", "#4863"),
+        "#5538",
+    ) == incremental.MEANING_CHANGES
+    assert incremental.BEFORE_NARROW == 8
+
+
+FLOATS = {"f": "float32", "g": "float32", "x": "float64", "i": "int64", "s": "string"}
+#: Released answers: a yes that becomes a no gives a stored node a digest no release finds.
+NARROW = {
+    "SELECT f::DOUBLE + g::DOUBLE AS v FROM t": {"#5538"},
+    "SELECT i FROM t WHERE f::DOUBLE * g::DOUBLE > 0.5": {"#5538"},
+    "SELECT sum(f::DOUBLE) AS v FROM t": {"#5538"},
+    "SELECT v + v AS w FROM (SELECT CAST(f AS DOUBLE) AS v FROM t) q": {"#5538"},
+    # Broad: the integer's cast was written before, but the plan reads a float32 too.
+    "SELECT i::DOUBLE AS v FROM t": {"#5538"},
+    "SELECT f AS v FROM t": set(),
+    "SELECT i + 1 AS v FROM t": set(),
+    "SELECT i::DOUBLE AS v FROM (SELECT i FROM u) q": set(),
+    "SELECT x::DOUBLE + 1.5::DOUBLE AS v FROM u": set(),
+}
+
+
+@pytest.mark.parametrize("query", NARROW)
+def test_a_narrow_change_is_in_the_digest_of_the_plans_it_can_move(query: str) -> None:
+    """Ruling 544: no other plan's digest holds it, so those sinks resume."""
+    wide = {name: ty for name, ty in FLOATS.items() if ty != "float32"}
+    report = sv.verify(query, tables={"t": FLOATS, "u": wide}, counterexamples=0)
+    assert report.internal_plan is not None
+    plan = incremental.written_plan(report.internal_plan)
+    before = incremental.MEANING_CHANGES[: incremental.BEFORE_NARROW]
+    assert set(incremental.changes_of(plan)) == {*before, *NARROW[query]}
+    stored = plan_digest(plan, before)  # by a release that had no narrow entry
+    assert (plan_digest(plan) == stored) == (not NARROW[query])
+    assert unseen_changes(stored, plan, "portable") == tuple(sorted(NARROW[query]))
+
+
+@pytest.mark.parametrize("query", NARROW)
+def test_the_change_of_5538_is_seen_wherever_the_fix_writes_a_cast(query: str) -> None:
+    """Ruling 544 R2: the fix changes the SQL where the writer reads a `fwiden`, and its result
+    where a float32 is widened. Each such plan has the entry."""
+    wide = {name: ty for name, ty in FLOATS.items() if ty != "float32"}
+    report = sv.verify(query, tables={"t": FLOATS, "u": wide}, counterexamples=0)
+    assert report.internal_plan is not None
+    plan = incremental.written_plan(report.internal_plan)
+    written = "fwiden" in repr(parse_plan(json.loads(plan)).root)
+    assert written or "f::DOUBLE" not in query and "f AS DOUBLE" not in query
+    if written and '"fp32"' in plan:
+        assert "#5538" in incremental.changes_of(plan)
 
 
 @pytest.mark.parametrize("outside", ["where", "quarantine", "arrival", None])

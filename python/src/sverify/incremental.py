@@ -58,7 +58,7 @@ import math
 import re
 import uuid
 import warnings
-from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
@@ -705,6 +705,7 @@ def _refuse_schema(plan: str, tables: Mapping[str, pa.Table], source: str | None
 MEANING_CHANGES: tuple[str, ...] = (
     *("D71", "D74", "#3072", "#3920"),  # through 0.11.0
     *("D57", "#4491", "#4441", "#4863"),
+    "#5538",
 )
 """The changes that make an unchanged plan compute another result than before,
 one entry per change, in the order they landed: `"D53"` for a decision that
@@ -715,15 +716,33 @@ leaves the stored rows among the allowed results and is not recorded. The
 record is hashed into `plan_digest`, so a sink written before one of these
 changes is recomputed, and a refresh says which change did it
 (`tests/test_plan_digest.py` checks the record against the decisions). Append
-an entry; two changes in different releases give different digests. Every
-sink is computed again after one, but for a node whose sink may hold the only
-copy of its final buckets: there `MEANING_TESTS` says whether the entry can
-have moved the rows (`IncrementalView._resumes_unchecked`)."""
+an entry with its fix, never before it, in the same order on every branch; two
+changes in different releases give different digests. An entry with a test in
+`MEANING_TESTS` is narrow (ruling 544): it is hashed into the digest of the
+plans that it can move, and every other sink resumes (`changes_of`). One
+without a test has every sink computed again."""
+
+BEFORE_NARROW = 8
+"""The entries of `MEANING_CHANGES` that are in every stored digest, since they
+landed before an entry could be narrow, and so stay in every digest. The tests
+of the last four decide only whether a node resumes unchecked on a record of
+0.11 or earlier (`IncrementalView._resumes_unchecked`)."""
 
 
 def _calls(*names: str) -> Callable[[Any], bool]:
     """Whether a plan's canonical form calls one of the functions `names`."""
     return lambda plan: any(n.get("functionReference") in names for n in objects(plan))
+
+
+def _reads_type(plan: Any, kind: str) -> bool:
+    """Whether a plan's canonical form names the type `kind` anywhere, a read's schema too."""
+    return any(kind in n for n in objects(plan))
+
+
+def _casts_to(plan: Any, kind: str) -> bool:
+    """Whether a plan's canonical form casts anything but a constant to `kind`."""
+    casts = [n["cast"] for n in objects(plan) if "cast" in n]
+    return any(kind in c["type"] and "literal" not in c["input"] for c in casts)
 
 
 MEANING_TESTS: dict[str, Callable[[Any], bool]] = {
@@ -735,12 +754,19 @@ MEANING_TESTS: dict[str, Callable[[Any], bool]] = {
     "#4441": _calls("logb"),
     # The statistics an engine may give as NaN: the writers' `clamp_stat` sites.
     "#4863": _calls("variance", "std_dev", "covar_samp", "covar_pop", "corr"),
+    # The fix writes the cast of a float32 to DOUBLE, which the SQL left out. Without such a
+    # cast in the plan no text changes, and without a float32 it changes no value: a double's
+    # cast to DOUBLE is the double. A constant's cast was written before.
+    "#5538": lambda plan: _reads_type(plan, "fp32") and _casts_to(plan, "fp64"),
 }
 """For an entry of `MEANING_CHANGES`, whether it can move the result of a plan,
 given in its canonical form (`_canonical`): False only where it cannot. It
 counts every function the change can move, also one that the model or a
 writer computes through the changed one, with one line of reason. An entry
-without a test moves every plan, the safe default. The engine that wrote a
+without a test moves every plan, the safe default. A test is fixed once
+released: a yes that became a no would give a stored node a digest that no
+prefix of its changes has. A correction is a new entry with its own test
+(ruling 544 R3; `tests/test_plan_digest.py` pins the answers). The engine that wrote a
 sink is no part of a test: a record names the last one, and a determined view
 resumes across engines (`IncrementalView._engine_change`)."""
 
@@ -748,11 +774,24 @@ resumes across engines (`IncrementalView._engine_change`)."""
 def unseen_changes(recorded: str, plan: str, semantics: str) -> tuple[str, ...] | None:
     """The entries of `MEANING_CHANGES` that landed after a sink wrote the
     digest `recorded` of `plan`; None where it is another plan's digest, or
-    another semantics'."""
-    for k in range(len(MEANING_CHANGES), -1, -1):
-        if recorded == plan_digest(plan, MEANING_CHANGES[:k], semantics):
-            return MEANING_CHANGES[k:]
+    another semantics'. Only those that are in the plan's digest (`changes_of`)."""
+    changes = changes_of(plan)
+    for k in range(len(changes), -1, -1):
+        if recorded == plan_digest(plan, changes[:k], semantics):
+            return changes[k:]
     return None
+
+
+def changes_of(plan: str) -> tuple[str, ...]:
+    """The entries of `MEANING_CHANGES` that `plan`'s digest holds, in their order: those
+    from before entries could be narrow, and of the later ones each that can move the plan."""
+    return _changes_of(plan, MEANING_CHANGES)
+
+
+@functools.lru_cache(maxsize=64)
+def _changes_of(plan: str, changes: tuple[str, ...]) -> tuple[str, ...]:
+    later = (c for c in changes[BEFORE_NARROW:] if can_move(c, plan))
+    return (*changes[:BEFORE_NARROW], *later)
 
 
 def can_move(change: str, plan: str) -> bool:
@@ -762,11 +801,46 @@ def can_move(change: str, plan: str) -> bool:
     return test is None or test(json.loads(_canonical(plan)))
 
 
+def marked(text: str, plans: Iterable[str]) -> str:
+    """The text a record keeps of a condition that sets rows aside
+    (`condition_text`), with each narrow entry of `MEANING_CHANGES` that can
+    move one of the `plans` that check it. A condition is no part of the view's
+    plan, so its digest can't say so (ruling 544 R6)."""
+    moving = {c for p in plans for c in changes_of(p)[BEFORE_NARROW:]}
+    moved = [c for c in MEANING_CHANGES if c in moving]
+    return json.dumps([*json.loads(text), *moved]) if moved else text
+
+
+def remarked(
+    stored: Mapping[str, Mapping[str, str]], now: Mapping[str, Mapping[str, str]]
+) -> str | None:
+    """Why the conditions that a record `stored` differ from those of `now`, if
+    only by the entries that `marked` adds; None if a condition changed."""
+    entries: set[str] = set()
+
+    def plain(conds: Mapping[str, Mapping[str, str]]) -> dict[str, dict[str, str]]:
+        out: dict[str, dict[str, str]] = {}
+        for table, texts in conds.items():
+            for text, policy in texts.items():
+                parts = json.loads(text)
+                entries.symmetric_difference_update(
+                    f"{table} {parts[1]} {p}" for p in parts[2:] if p in MEANING_CHANGES
+                )
+                rest = [p for i, p in enumerate(parts) if i < 2 or p not in MEANING_CHANGES]
+                out.setdefault(table, {})[json.dumps(rest)] = policy
+        return out
+
+    if plain(stored) != plain(now) or not entries:
+        return None
+    what = sorted({e.rsplit(" ", 1)[1] for e in entries})
+    return f"sverify changed what a condition that sets rows aside computes ({', '.join(what)})"
+
+
 def plan_digest(
     plan: str, changes: tuple[str, ...] | None = None, semantics: str = "portable"
 ) -> str:
-    """The sha256 of a plan's canonical form and of the changes of meaning
-    (`MEANING_CHANGES`, or `changes`): its JSON with sorted keys, no
+    """The sha256 of a plan's canonical form and of the changes of meaning that
+    can move it (`changes_of`, or `changes`): its JSON with sorted keys, no
     `extensions` (which once listed every function the writer knows, and grew
     with each release), each `functionReference` replaced by the function's name.
     The profile the plan was verified under is a component of its own, left out
@@ -778,7 +852,7 @@ def plan_digest(
     once, and its changelog says so (`tests/test_plan_digest.py` pins a
     digest)."""
     text = _canonical(plan)
-    if changes := MEANING_CHANGES if changes is None else changes:
+    if changes := changes_of(plan) if changes is None else changes:
         text += "\n" + json.dumps(list(changes))
     if semantics != "portable":
         # The digest's text keeps its word: stored digests are compared with it.
@@ -1868,7 +1942,8 @@ class IncrementalView:
                 "deferred (`_.amount >= 0`) or SQL to resume"
             )
         if stored.conditions != now:
-            return "the conditions that set rows aside changed"
+            changed = remarked(stored.conditions, now)
+            return changed or "the conditions that set rows aside changed"
         return None
 
     def set_aside(self) -> tuple[dict[str, dict[str, str]], list[str]]:
@@ -1892,8 +1967,18 @@ class IncrementalView:
                         # process's record never matches it, so its sink
                         # replaces rows another callable kept (#3688).
                         text = json.dumps(["opaque", label(c), self._token])
-                    out.setdefault(base, {})[text] = p
+                    out.setdefault(base, {})[marked(text, self._plans_of(base, c))] = p
         return out, sorted(set(opaque))
+
+    def _plans_of(self, base: str, c: Condition) -> list[str]:
+        """The plans that check `c` on the source table `base`. One without a
+        plan runs as the user's SQL or Ibis's, which no entry changes."""
+        return [
+            json.dumps(plan)
+            for name, request in self.pipeline.checks.get(base, [])
+            for stated, plan in zip(request["labels"]["requires"], request["requires"], strict=True)
+            if stated == f"{name}: {label(c)}"
+        ]
 
     def _engine_change(self, stored: Stored) -> tuple[str | None, str | None]:
         """What a record that names other engines or releases than this run's

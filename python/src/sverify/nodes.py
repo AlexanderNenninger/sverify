@@ -1392,11 +1392,12 @@ def _check_forgotten(view: IncrementalView, sink: Sink, stored: Stored) -> None:
     recompute reads only what is left. Where another release wrote the record,
     sverify may be the cause, so a stored row that isn't in the result refuses
     the refresh; a row that a fix corrects looks
-    the same, and stops here too. Under one release the user asked for it, where
-    a change of theirs caused the recompute: the report says what a source that
-    forgets has it rebuilt from. Where sverify caused it, nobody asked:
-    `_refuse_forgotten` compares first, and this is what is left where it can't
-    (ruling 535)."""
+    the same, and stops here too. So it does where a change of meaning is the
+    reason, whichever release wrote the record. Otherwise, under one release,
+    the user asked for it, where a change of theirs caused the recompute: the
+    report says what a source that forgets has it rebuilt from. Where sverify
+    caused it, nobody asked: `_refuse_forgotten` compares first, and this is
+    what is left where it can't (ruling 535)."""
     if view.resumed is None or not view.resumed.startswith("computed: "):
         return
     if view.context is not None:  # computed again on every run
@@ -1405,7 +1406,8 @@ def _check_forgotten(view: IncrementalView, sink: Sink, stored: Stored) -> None:
     forgetful = view._forgetful()
     names = ", ".join(forgetful)
     why = view.resumed.removeprefix("computed: ").rsplit(" (stored at ", 1)[0]
-    ours = _ours(view, stored)
+    # A build of one release can have an entry of `MEANING_CHANGES` that its last one hadn't.
+    ours = _ours(view, stored) and not why.startswith("sverify changed")
     rewritten = not ours and _may_hold_final(sink, stored) and _rewritten(view, stored)
     if not forgetful and not rewritten and (ours or not _hides_dropped(view, sink, stored)):
         return

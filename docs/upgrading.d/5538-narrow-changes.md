@@ -1,0 +1,38 @@
+### Some stored tables are computed again
+
+This release corrects the result of some queries that 0.12.0 may have stored wrongly. The
+first refresh with it computes such a node again, and `started` in the refresh's
+report says `sverify changed what this plan computes`, with the issue. Every other
+node resumes as before. These queries are touched, on every engine, also where the
+engine computed them right:
+
+- A query that casts a column or an expression to `float64` and reads a table with a
+  `float32` column, also one that the query doesn't use
+  ([#5538](https://github.com/AlexanderNenninger/sverify/issues/5538)).
+
+One such cast is still wrong on DuckDB: where the cast stands on
+`greatest`, `least`, `any_value` or `arg_max` of `float32` columns, as in
+`greatest(f, g)::DOUBLE * least(f, g)::DOUBLE`, the engine computes in single precision
+([#5572](https://github.com/AlexanderNenninger/sverify/issues/5572)). Cast the columns
+themselves instead, `greatest(f::DOUBLE, g::DOUBLE)`.
+
+A condition that sets rows aside (`on_violation="quarantine"`) is touched in the
+same cases, and its node is computed again too.
+
+Some touched nodes can't be computed again without a risk to rows that only the
+table holds, and the refresh stops with a `SinkKept` error before it writes:
+
+- a node whose time buckets are final (`arrives_within`);
+- a node over a source that may forget rows, such as `from_query`, if a stored row
+  isn't in the new result. A corrected row looks the same as a lost one, so this
+  stops also where the source still has every row.
+
+Write such a node to a new sink, and keep the old table until you have compared the
+two.
+
+A table that 0.12.1 wrote from the start has the right rows for these queries, but its
+record looks like that of a table that 0.12.0 began. So it is treated the same: its node
+is computed again once, with the same rows, or stops in the two cases above and needs a
+new sink.
+
+If 0.12.2 has already refreshed a node, this release resumes it.
