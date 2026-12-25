@@ -416,7 +416,7 @@ constructor, so `add` has a row in `int.arith`, `fp.arith`, `dec.arith` and
 | windows | `win.agg` | aggregates over a frame | the aggregate's group's, and `window_sum_algo` (how the frame's sum is kept) |
 | casts | `cast.num` | double or decimal to integer (`CAST`, `TRY_CAST`) | `float_to_int` |
 | casts | `cast.dec` | a decimal to a smaller scale, a double to a decimal | `decimal_rescale` |
-| relations | `rel.sort` | `orderBy`, a window's order, a measure's order (`string_agg`, `first`, … with `ORDER BY`) | `null_order`, `clustered` (ties in any order: one behaviour, read by none) |
+| relations | `rel.sort` | `orderBy`, a window's order, a measure's order (`string_agg`, `first`, … with `ORDER BY`) | `null_order`, `clustered` (ties in any order: one behaviour, read by none); by the key's type `nan_order` and `zero_sign` (a double) and `list_null_order` (a list or a struct) |
 | relations | `rel.keys` | `aggregate`'s keys, `distinct`, joins, `UNION DISTINCT`, `INTERSECT`, `EXCEPT`, a window's partition, a measure's `DISTINCT` and `MODE` | `nan_equality`, `zero_sign` |
 
 `tests/test_functions.py` checks this table against `Functions.groups`.

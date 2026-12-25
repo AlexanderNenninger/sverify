@@ -2476,33 +2476,59 @@ def mayListKind : Kind → Bool
   | .list _ | .struct _ | .other => true
   | _ => false
 
-/-- Does the plan sort by a key that may hold a list (`mayListKind`): in an
-`ORDER BY`, a window's order or an ordered measure? A sort reads no option, so the
-transfer check does not see that an engine may order such a key otherwise than the
-reference (#3004). -/
-def listSortKey (schemas : Write.Schemas) (cat : Catalog) : Rel → Bool
-  | .read _ | .values _ _ => false
+/-- The kinds of a plan's sort keys: of an `ORDER BY`, a window's order, over which its ranks
+count, and an ordered measure's. -/
+def sortKeyKinds (schemas : Write.Schemas) (cat : Catalog) : Rel → List Kind
+  | .read _ | .values _ _ => []
   | .filter r _ | .project r _ | .emit r _ | .fetch r _ _ | .distinct r | .unnest r _ =>
-    listSortKey schemas cat r
-  | .orderBy r ks => keyed r ks || listSortKey schemas cat r
+    sortKeyKinds schemas cat r
+  | .orderBy r ks => keyed r ks ++ sortKeyKinds schemas cat r
   | .window r _ ks fns =>
-    keyed r (ks ++ fns.flatMap fun | .agg m _ _ => m.sort | _ => []) || listSortKey schemas cat r
-  | .aggregate r _ ms => keyed r (ms.flatMap (·.sort)) || listSortKey schemas cat r
+    keyed r (ks ++ fns.flatMap fun | .agg m _ _ => m.sort | _ => []) ++ sortKeyKinds schemas cat r
+  | .aggregate r _ ms => keyed r (ms.flatMap (·.sort)) ++ sortKeyKinds schemas cat r
   | .cross a b | .unionAll a b | .join a b _ _ | .semi a b _ _ =>
-    listSortKey schemas cat a || listSortKey schemas cat b
+    sortKeyKinds schemas cat a ++ sortKeyKinds schemas cat b
 where
-  keyed (r : Rel) (ks : List SortKey) : Bool :=
-    let cols := (Write.relKinds schemas cat r).map Write.WKind.toKind
-    ks.any fun k => mayListKind (cols.getD k.col .other)
+  keyed (r : Rel) (ks : List SortKey) : List Kind :=
+    -- The input's kinds, only where there is a key.
+    if ks.isEmpty then [] else
+      let cols := (Write.relKinds schemas cat r).map Write.WKind.toKind
+      ks.map fun k => cols.getD k.col .other
 
--- A sort on an `array_agg` is refused, one on the integer column it collects is not.
+/-- **How the plan's sorts order their keys' values** (`sortKeyOptions`): NaN and the zeros where a
+key may hold a double, a NULL element where one may hold a list. A key of unknown kind may hold
+both. `Rel.reads` has none of them, so the dependencies (`dependsReads`) and the verdicts under a
+profile's own table (`SubstraitCheck.sortKeysOpen`) ask here (ruling 561). -/
+def sortKeyReads (schemas : Write.Schemas) (cat : Catalog) (r : Rel) : List Read :=
+  let ks := sortKeyKinds schemas cat r
+  sortKeyOptions.filter fun p =>
+    ks.any (if p.2.1 == "list_null_order" then mayListKind else Kind.mayDouble)
+
+-- **Every place a sort key stands names its options, by the key's kind**, and no other place does:
+-- `ORDER BY`, a window's order, with a rank or without, and an ordered measure, grouped or over a
+-- window, each at the top of the plan and on both sides of a join.
 #guard letI := Boxes.Ambient.none
-  let schemas : Write.Schemas := ⟨fun _ n => Write.placeholderSchema n, false⟩
-  let cat : Catalog := fun _ => ⟨1, []⟩
-  let t : Rel := .orderBy (.read "t") [{ col := 0 }]
-  let lists : Rel := .orderBy (.aggregate (.read "t") [] [{ fn := .collect, arg := .field 0 }])
-    [{ col := 0 }]
-  listSortKey schemas cat lists && !listSortKey schemas cat t
+  let ty (tag : String) : Json := .mkObj [(tag, .mkObj [])]
+  let list (t : Json) : Json := .mkObj [("list", .mkObj [("type", t)])]
+  let struct (ts : List Json) : Json := .mkObj [("struct", .mkObj [("types", .arr ts.toArray)])]
+  let nans := ["nan_order", "zero_sign"]
+  let kinds : List (Json × List String) := [(ty "fp64", nans), (ty "i64", []), (ty "string", []),
+    (list (ty "i64"), ["list_null_order"]), (list (ty "fp64"), nans ++ ["list_null_order"]),
+    (struct [ty "i64", ty "fp64"], nans ++ ["list_null_order"]),
+    (ty "unheard_of", nans ++ ["list_null_order"])]
+  let t : Rel := .read "t"
+  let key : List SortKey := [{ col := 0 }]
+  let first : Measure := { fn := .pick false, arg := .field 0, sort := key }
+  let sorts : List Rel := [.orderBy t key, .window t [] key [.rowNumber], .window t [] key [.rank 0],
+    .aggregate t [] [first], .window t [] [] [.agg first [] .all]]
+  let others : List Rel := [t, .distinct t, .window t [0] [] [.rowNumber],
+    .aggregate t [.field 0] [{ fn := .count, arg := .field 0 }]]
+  let below (r : Rel) : List Rel := [r, .cross r t, .cross t (.filter r (.lit (.bool true)))]
+  let named (k : Json) (r : Rel) : List String :=
+    (sortKeyReads ⟨fun _ _ => .mkObj [("struct", .mkObj [("types", .arr #[k])])], false⟩
+      (fun _ => ⟨1, []⟩) r).map (·.2.1)
+  kinds.all fun (k, os) => (sorts.flatMap below).all (named k · == os) &&
+    (others.flatMap below).all (named k · == [])
 
 /-- Does a call that reads `list_null_order` (`ctorReads`: `MIN`, `MAX`, `list_lt`, …)
 take an argument that may be a list? Its scalar calls are found in `exprs` (each with its
@@ -2793,7 +2819,7 @@ def dependsReads (P : Parsed) (tied : Bool := false) : Except String (Option (Li
       !(g == "cmp" && !cmp) &&
       !(o == "min_mod_neg_one" && !minMod) && !(o == "list_null_order" && !lists) &&
       !(g == "agg.order" && o == "zero_sign" && !zeros)
-  return some reads
+  return some (reads ++ sortKeyReads ps cat plan.root)
 
 /-- `"depends"` of a `--contract` request. -/
 def depends (P : Parsed) : Except String Json :=

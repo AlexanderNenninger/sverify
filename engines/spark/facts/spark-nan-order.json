@@ -31,6 +31,21 @@
       "types": [
         "fp64"
       ]
+    },
+    {
+      "group": "rel.sort",
+      "option": "nan_order",
+      "types": [
+        "fp64"
+      ]
+    },
+    {
+      "group": "rel.sort",
+      "option": "nan_order",
+      "types": [
+        "fp32"
+      ],
+      "evidence": "source"
     }
   ],
   "constructs": [

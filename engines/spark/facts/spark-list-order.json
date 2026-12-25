@@ -23,6 +23,14 @@
         "list"
       ],
       "evidence": "probe"
+    },
+    {
+      "group": "rel.sort",
+      "option": "list_null_order",
+      "types": [
+        "list"
+      ],
+      "evidence": "probe"
     }
   ],
   "constructs": [

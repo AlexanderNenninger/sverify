@@ -145,3 +145,30 @@ def test_substrait_does_not_prove_it() -> None:
     report = sv.verify(QUERIES["limit"], semantics="substrait", counterexamples=0)
     assert report.verdict == sv.Verdict.UNPROVED
     assert any(f["option"] == "list_null_order" for f in report._transfer or ())
+
+
+D = ibis.table({"x": "string", "d": "float64", "i": "int64"}, name="t")
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        lambda k: D.order_by(k).limit(1).select("x"),
+        lambda k: D.aggregate(f=D.x.first(order_by=k)),
+        lambda k: D.select("x", n=ibis.rank().over(ibis.window(order_by=k))),
+    ],
+    ids=["order_by", "first", "rank"],
+)
+def test_a_double_key_names_how_it_sorts(query: Any) -> None:
+    """A sort by a double depends on where NaN goes and whether the zeros tie, in every place a
+    key stands; one by an integer doesn't (#5626). Substrait leaves NaN's place open."""
+
+    def sorts(key: Any, semantics: str) -> set[str]:
+        report = sv.verify(query(key), semantics=semantics, counterexamples=0)
+        found = report._transfer if semantics == "substrait" else report._depends
+        return {d["option"] for d in found or () if d["group"] == "rel.sort"} - {"null_order"}
+
+    assert sorts(D.d, "portable") >= {"nan_order", "zero_sign"}
+    assert sorts(D.d, "substrait") >= {"nan_order", "zero_sign"}
+    for semantics in ("portable", "substrait"):
+        assert not sorts(D.i, semantics) & {"nan_order", "zero_sign", "list_null_order"}

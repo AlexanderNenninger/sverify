@@ -537,6 +537,7 @@ def Profile.reference.table : ProfileTable where
     (none, "list_null_order", .oneOf ["NULL"]),
     -- The comparison `MIN`, `MAX` and every sort use (`Value.le`, #3004).
     (some "agg.order", "list_null_order", .oneOf ["GREATEST"]),
+    (some "rel.sort", "list_null_order", .oneOf ["GREATEST"]),
     -- D25: the exact sum rounded once; engines add in their own order.
     (none, "sum_order", .oneOf ["EXACT"]),
     -- D30: the exact moments rounded once; engines keep their own algorithms.
@@ -572,11 +573,14 @@ example : options.all fun o =>
 /-- Every group's options are options. -/
 example : Functions.groups.all fun (_, os) => os.all fun o => (OptionSpec.find? o).isSome := by
   decide +kernel
-/-- The reference chooses at every option, and only behaviours the core allows. -/
+/-- The reference chooses at every option, and only behaviours the core allows. A group is a
+function's, with the option among its own, or a sort's keys (`rel.sort`), whose lists order as
+`MAX` orders them (ruling 561). -/
 example : options.all fun o => (Profile.reference.table.choices.any (·.2.1 == o.id)) := by
   decide +kernel
 example : Profile.reference.table.choices.all fun (g, o, c) =>
-    g.all (Functions.groups.lookup · |>.any (·.contains o)) &&
+    ((g, o) == (some "rel.sort", "list_null_order") ||
+      g.all (Functions.groups.lookup · |>.any (·.contains o))) &&
     ((OptionSpec.find? o).map (c.within ·.core)).getD false := by
   decide +kernel
 
