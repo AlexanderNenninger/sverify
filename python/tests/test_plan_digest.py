@@ -341,12 +341,65 @@ def test_a_narrow_change_is_in_the_digest_of_the_plans_it_can_move(query: str) -
     assert unseen_changes(stored, plan, "portable") == tuple(sorted(NARROW[query]))
 
 
-def test_an_average_and_a_count_of_a_product_are_not_touched_by_5678() -> None:
+def _touched_by_5678(query: Any) -> bool:
+    plan = sv.verify(query, counterexamples=0).internal_plan
+    assert plan is not None
+    return "#5678" in incremental.changes_of(incremental.written_plan(plan))
+
+
+#: Averages over a product `p`: the ones that 0.12.1 stored right, one for each function of
+#: `_AVERAGED_RIGHT`, and ones it stored wrong.
+AVERAGES: dict[str, tuple[Callable[[Any, Any], Any], bool]] = {
+    "the product": (lambda t, p: p, False),
+    "times a column": (lambda t, p: p * t.r, False),
+    "plus": (lambda t, p: p + t.p, False),
+    "minus": (lambda t, p: t.p - p, False),
+    "negated": (lambda t, p: -p, False),
+    "abs": (lambda t, p: p.abs(), False),
+    "divided": (lambda t, p: p / 2, False),
+    "coalesce": (lambda t, p: ibis.coalesce(p, t.p), False),
+    "nullif": (lambda t, p: p.nullif(0), False),
+    "greatest": (lambda t, p: ibis.greatest(p, t.p), False),
+    "least": (lambda t, p: ibis.least(p, t.p), False),
+    "clip": (lambda t, p: p.clip(0, 3), False),
+    "case": (lambda t, p: ibis.ifelse((p > 1) & (t.n != 2), p, 0), False),
+    "a remainder under a cast": (lambda t, p: (p % 5).cast("decimal(13,4)"), False),
+    "a remainder": (lambda t, p: p % 5, True),
+    "a negated remainder": (lambda t, p: -(p % 5), True),
+    "abs of a remainder": (lambda t, p: (p % 5).abs(), True),
+    "a remainder times a column": (lambda t, p: (p % 5) * t.r, True),
+    "a remainder plus a column": (lambda t, p: p % 5 + t.p, True),
+    "a case with a remainder": (lambda t, p: ibis.ifelse(t.n > 1, p % 5, 0), True),
+    "a remainder under a dropped cast": (lambda t, p: (p % 5).cast("decimal(9,2)"), True),
+}
+
+
+@pytest.mark.parametrize("name", AVERAGES)
+def test_the_averages_that_5678_touches(name: str) -> None:
+    value, touched = AVERAGES[name]
     t = ibis.table(DECIMALS, name="t")
-    q = t.group_by("k").agg(v=(t.p * t.r).mean(), n=(t.p * t.r).count())
+    q = t.group_by("k").agg(v=value(t, t.p * t.r).mean(), n=(t.p * t.r).count())
+    assert _touched_by_5678(q) == touched
+
+
+def test_an_average_under_an_unlisted_function_is_touched_by_5678(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A function counts until a run shows its averages right."""
+    t = ibis.table(DECIMALS, name="t")
+    q = t.group_by("k").agg(v=(t.p * t.r).abs().mean())
     plan = sv.verify(q, counterexamples=0).internal_plan
     assert plan is not None
-    assert "#5678" not in incremental.changes_of(incremental.written_plan(plan))
+    written = incremental.written_plan(plan)
+    assert not incremental.can_move("#5678", written)
+    known = incremental._AVERAGED_RIGHT - {"abs"}
+    monkeypatch.setattr(incremental, "_AVERAGED_RIGHT", known)
+    assert incremental.can_move("#5678", written)
+
+
+def test_a_product_in_a_measures_filter_is_not_touched_by_5678() -> None:
+    t = ibis.table(DECIMALS, name="t")
+    assert not _touched_by_5678(t.group_by("k").agg(v=t.p.sum(where=(t.p * t.r) % 5 > 1)))
 
 
 @pytest.mark.parametrize(("to", "touched"), [("decimal(9,2)", True), ("decimal(13,4)", False)])
@@ -354,10 +407,7 @@ def test_a_cast_that_ibis_drops_leaves_a_product_touched_by_5678(to: str, touche
     """Ibis drops a cast to the type it gives the product, so the plan has none (#5686)."""
     t = ibis.table(DECIMALS, name="t")
     for value in (t.p * t.r, (t.p * t.r) % 5):
-        q = t.group_by("k").agg(v=value.cast(to).sum())
-        plan = sv.verify(q, counterexamples=0).internal_plan
-        assert plan is not None
-        assert ("#5678" in incremental.changes_of(incremental.written_plan(plan))) == touched
+        assert _touched_by_5678(t.group_by("k").agg(v=value.cast(to).sum())) == touched
 
 
 REMAINDERS: dict[str, tuple[Callable[[Any], Any], bool]] = {
@@ -378,10 +428,7 @@ def test_the_remainders_that_5678_touches(name: str, how: str) -> None:
     """An average kept the places of a product, but not those of a remainder."""
     value, touched = REMAINDERS[name]
     t = ibis.table(DECIMALS, name="t")
-    q = t.group_by("k").agg(v=getattr(value(t), how)())
-    plan = sv.verify(q, counterexamples=0).internal_plan
-    assert plan is not None
-    assert ("#5678" in incremental.changes_of(incremental.written_plan(plan))) == touched
+    assert _touched_by_5678(t.group_by("k").agg(v=getattr(value(t), how)())) == touched
 
 
 @pytest.mark.parametrize("how", ["semi_join", "anti_join", "inner_join"])

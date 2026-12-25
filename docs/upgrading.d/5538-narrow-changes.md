@@ -26,11 +26,11 @@ engine computed them right:
 - A query that groups, uses `DISTINCT` or a semi or anti join, and multiplies two decimals
   that both have decimal places, as in `sum(price * rate)`, or takes a remainder of such a
   product or of a constant
-  ([#5678](https://github.com/AlexanderNenninger/sverify/issues/5678)). A product cast to more
-  decimal places than either factor has, a product in a filter, in an Ibis `mean` or `count`,
-  or above the group doesn't count, and neither does a query with one aggregate over another.
-  SQL nodes are touched too, though their rows were right. A node that reads such a table
-  resumes, and gets the corrected rows once the table has them.
+  ([#5678](https://github.com/AlexanderNenninger/sverify/issues/5678)). It doesn't count in a
+  filter, in an Ibis `count`, in an Ibis `mean` without a remainder, above the group, or under a
+  cast to more decimal places than either factor has, and neither does a query with one
+  aggregate over another. SQL nodes are touched too, though their rows were right. A node that
+  reads such a table resumes, and gets the corrected rows once the table has them.
 
 To see whether a refresh rounded a table (#5678), look at the decimal places of the column:
 `sum(price * rate)` of two columns with two places has four, and a rounded sum ends in `00`,

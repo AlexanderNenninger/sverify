@@ -15,15 +15,16 @@ is
 
 The remainder of a product, `(price * rate) % 5`, and that of a constant with more decimal
 places than the column, `Decimal("0.001") % price`, were rounded in the same places and in an
-average. The second isn't proved by itself, so only a node with `on_unproved="warn"` could store it.
+average. The second isn't proved by itself, so only a node with `on_unproved="warn"` could store
+it.
 
 On DuckDB the first run could be wrong too, where a condition chooses between a column and such
 a remainder: `ibis.ifelse(late, price, (price * rate) % 5).sum()` lost decimal places. The plan
 of such a query changes, so its nodes are computed again. Polars refused some of these queries
 and runs them now.
 
-Otherwise projections, inner joins, totals without a group, averages and SQL nodes were right. So was a
-product cast to as many decimal places as both factors have together,
+Otherwise projections, inner joins, totals without a group, averages and SQL nodes were right.
+So was a product cast to as many decimal places as both factors have together,
 `(t.price * t.rate).cast("decimal(13,4)")`. A cast to fewer places may do nothing: Ibis drops
 one to the type it gives the product
 ([#5686](https://github.com/AlexanderNenninger/sverify/issues/5686)). 0.9.0 to 0.12.1 do this, on
