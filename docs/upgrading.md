@@ -9,7 +9,7 @@ names the engine fact or upstream record behind its soundness fixes.
 
 ## From 0.12.1 to 0.12.2
 
-0.12.2 fixes one wrong result of 0.12.1 and changes no API.
+0.12.2 fixes wrong results of 0.12.1 and changes no API.
 
 ### A table that Polars wrote from widened arithmetic
 
