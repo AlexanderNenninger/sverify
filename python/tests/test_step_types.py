@@ -160,7 +160,7 @@ def test_the_next_step_reads_the_types_of_the_proof(name: str) -> None:
 
             seen = later(made)
             made_by = provenance(made)
-            assert made_by is not None
+            assert made_by is not None and later.report is not None
             held = made_by.report.output["v"]
             assert later.report.output["v"] == held, (a, name, b)
             assert seen.v.type() == made.v.type()

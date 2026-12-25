@@ -21,7 +21,8 @@ from _pipelines import (
     spy_on,
 )
 from sverify import nodes
-from sverify.conditions import label
+from sverify.conditions import label, range_conditions
+from sverify.contracts import _NO_OVERFLOW
 from sverify.engines import ENGINES
 from sverify.engines.plan import delta_plans
 from sverify.errors import (
@@ -32,6 +33,9 @@ from sverify.errors import (
 )
 from sverify.io import Changes, DeltaSink, DeltaSource, StaticSource, sink_from
 from sverify.report import violations
+
+#: What a step hands on of `doubled` beside its `ensures` (`Provenance.ranges`).
+FITS = [label(c) for c in range_conditions({"doubled": _NO_OVERFLOW})]
 
 SETTINGS = settings(max_examples=20, deadline=None, suppress_health_check=[HealthCheck.too_slow])
 
@@ -600,7 +604,12 @@ def test_nodes_read_stored_nodes_and_contracts_connect():
     # `flagged`'s precondition on `base` was proved from `doubled`'s contract.
     assert flagged.report is not None
     assert flagged.report.requires == {
-        "doubled": ["(_.doubled >= 0)", "_.doubled.notnull()", "unique(id)"]
+        "doubled": [
+            "(_.doubled >= 0)",
+            "_.doubled.notnull()",
+            "unique(id)",
+            *FITS,
+        ]
     }
     jobs = sv.group(base, by_city, loc, rich)
     jobs.refresh()

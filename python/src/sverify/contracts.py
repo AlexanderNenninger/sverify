@@ -3477,13 +3477,17 @@ class Provenance:
         if not self.report._proved:
             return {}
         held = self.report.output
-        ints = {
+        ints: dict[str, tuple[Any, Any]] = {
             c: (t, held[c])
             for c, t in self.body.schema().items()
             if t.is_integer() and c in held and held[c].is_integer()
         }
         out = self._proved_ranges(
-            {c: tuple(t.bounds) for c, (t, h) in ints.items() if t.nbytes < h.nbytes}
+            {
+                c: (t.bounds.lower, t.bounds.upper)
+                for c, (t, h) in ints.items()
+                if t.nbytes < h.nbytes
+            }
         )
         wide = {c: _NO_OVERFLOW for c, (_, h) in ints.items() if h.nbytes == 8 and c not in out}
         return out | self._proved_ranges(wide)

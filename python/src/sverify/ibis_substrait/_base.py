@@ -19,6 +19,7 @@ from typing import Any
 
 import ibis.expr.datatypes as dt
 import ibis.expr.operations as ops
+import ibis.expr.rules as rlz
 import ibis.expr.types as ir
 
 from sverify import _decimals, _functions
@@ -482,10 +483,27 @@ def _branches(op: Any) -> list[Any]:
     return []
 
 
+class AsIbis(ops.Value):
+    """`arg`, which Ibis sees at its own type `to`, and the plan at its exact type. Ibis then
+    types and accepts what the user wrote above `arg` as it did for them: it gives a product
+    of decimals too few decimal places, and refuses some arithmetic at the exact types."""
+
+    arg: ops.Value
+    to: dt.DataType
+
+    shape = rlz.shape_like("arg")
+
+    @property
+    def dtype(self) -> Any:
+        return self.to
+
+
 @_remembered
 def exact(op: Any) -> Any:
     """The type of `op`'s value in the plan: Ibis's, except for decimals, and
     for a float32 that Ibis types a float64 (`_exact_float`)."""
+    if isinstance(op, AsIbis):
+        return exact(op.arg)
     t = op.dtype
     branches = _branches(op)
     _common(*(b.dtype for b in branches))  # refuses an instant mixed with a timestamp
