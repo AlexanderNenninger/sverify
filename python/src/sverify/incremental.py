@@ -1512,14 +1512,12 @@ class IncrementalView:
             pipeline._covers(self)
         self.lens_rows: SqlRows = (
             "multiset"
-            if (contract is None or contract.rows == "multiset")
-            and (self.deterministic or not _open_choices(self.plan))
+            if (contract is None or contract.rows == "multiset") and not self.ties_open
             else "sequence"
         )
         """`to_sql`'s `rows` for the view's plans (ruling 300 Q4). Its state is a
         bag, so they run without the row ordinal unless the view's lens reads the
-        order (`ViewContract.rows`), or the plan has open choices (a `LIMIT` or
-        a window over ties) and the report doesn't make them one result: the
+        order (`ViewContract.rows`), or its ties are open (`ties_open`): the
         state then holds the choices of earlier runs, which a later run, as the
         audit's recomputation, reads only through the ordinal (#2795)."""
         self.requires: dict[str, list[Condition]] = contract.requires if contract else {}
@@ -1704,6 +1702,17 @@ class IncrementalView:
         self.pipeline._views.append(self)
 
     def _plan(self, query: ir.Table | str, *, standalone: bool) -> None:
+        """Plan the view, and how a batch changes it."""
+        self._plan_strategy(query, standalone=standalone)
+        self.ties_open: bool = not self.deterministic and _open_choices(self.plan)
+        """The plan has open choices (a `LIMIT`, a window over ties or a measure
+        that picks a row) and the report doesn't make them one result: its rows
+        follow the order of its inputs' rows, which every change of them may
+        move. So the view is computed as a whole (ruling 559)."""
+        if self.ties_open and self.touched is not None:
+            self.touched, self.touched_off = None, _TIES_OPEN
+
+    def _plan_strategy(self, query: ir.Table | str, *, standalone: bool) -> None:
         plan = json.loads(plan_json(self.con, query))
         self.columns: list[str] = plan["relations"][0]["root"]["names"]
         self.tables = read_tables(plan)
@@ -2202,7 +2211,7 @@ class IncrementalView:
     def _incomparable(self) -> str | None:
         """Why the resumed rows can differ from the view's although every
         source gives what it gave; None where they can't."""
-        if self._open_engine or not (self.deterministic or not _open_choices(self.plan)):
+        if self._open_engine or self.ties_open:
             return "the plan leaves a value open"
         if self.unchecked_since is not None:
             return f"sverify {self.unchecked_since} stored them"
@@ -3348,6 +3357,13 @@ def _flips(before: pa.Table, after: pa.Table, keys: list[str], anti: bool) -> pa
     )
 
 
+_TIES_OPEN = (
+    "it may choose among tied rows; an ORDER BY that ends in a key declared with "
+    "sv.unique keeps them"
+)
+"""Why a view that could be kept by touched groups isn't (`ties_open`)."""
+
+
 def _open_choices(plan: str) -> bool:
     """Whether `plan` has nodes whose rows `Rel.Allowed` leaves open
     (`open_choices`); a plan the SQL model does not read counts as one."""
@@ -4474,7 +4490,7 @@ class Pipeline:
                 summed.add(t)
                 facts[t] = batch.facts
                 mode, detail = batch.mode, batch.assumes
-                if native is not None and not audit:
+                if native is not None:
                     if (lost := self.store.missing(current, ch)).num_rows:
                         (row,) = arrow_rows(rows_of(lost.slice(0, 1)))
                         raise ValueError(f"cannot delete {row!r} from {t}: no such row")
@@ -4782,7 +4798,10 @@ class Pipeline:
         diffed; `versions` are recorded with the commit. A table in `whole`
         (its source's snapshot at the new version) becomes that table; the
         caller checked that the change's deletes exist. A change of a table
-        in `summed` is consolidated already, and is not added up again.
+        in `summed` is consolidated already, and is not added up again. A view
+        with open ties over a table of `changes` is computed as a whole, also
+        where no row changed: a compaction, or the store's own merge, gives the
+        rows another order (ruling 559).
 
         A view whose state DuckDB holds is updated in place at the commit,
         at the cost of its change (`Store.apply`), unless its new
@@ -4819,8 +4838,13 @@ class Pipeline:
         framed: dict[str, int] = {}
         diffed: dict[str, str] = {}
         groups: dict[str, State] = {}
+        moved, retied = set(changes), set()
         for v in self._views:
-            if v.recomputed or rerun & set(v.tables):
+            if moved & set(v.tables):
+                moved.add(v.name)
+                if v.ties_open:
+                    retied.add(v.name)
+            if v.recomputed or v.name in retied or rerun & set(v.tables):
                 rerun.add(v.name)
                 read_new.update(v.tables)
             elif v.touched is not None or (v.linear is not None and v.linear.regroup):
@@ -4874,12 +4898,14 @@ class Pipeline:
         # is replaced until every view has its change.
         forced = set(stale)
         for v in self._views:
-            if v.context is None and not any(
-                t in forced or (t in deltas and deltas[t].num_rows) for t in v.tables
+            if (
+                v.context is None
+                and v.name not in retied
+                and not any(t in forced or (t in deltas and deltas[t].num_rows) for t in v.tables)
             ):
                 continue
             v._check_margins(new_tables)
-            rerun = v.recomputed or any(t in stale for t in v.tables)
+            rerun = v.recomputed or v.name in retied or any(t in stale for t in v.tables)
             if rerun:
                 stale.add(v.name)
                 diffed[v.name] = v.cause or "it reads a view that is recomputed"
