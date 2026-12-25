@@ -5,16 +5,18 @@ from __future__ import annotations
 import json
 from typing import Any
 
+import ibis
 import pytest
 
 from sverify import _plugins
+from sverify.ibis_substrait import to_substrait_json
 from sverify.sql import Unsupported, dialect_of
 from sverify.sql.core import to_sql
 from sverify.sql.core._base import Dialect, Kind, _type_kinds
 
 _N: dict[str, Any] = {"nullability": "NULLABILITY_NULLABLE"}
 #: Every type of a column that the model knows (an interval column isn't one),
-#: without the decimals (`test_a_decimal_is_carried_without_decimal_arithmetic`).
+#: without the decimals (`test_a_decimal_is_read_and_not_computed_without_decimal_arithmetic`).
 TYPES: dict[str, dict] = {
     "integer": {"i32": _N},
     "double": {"fp64": _N},
@@ -71,10 +73,13 @@ def test_a_type_the_model_does_not_know_is_not_the_dialects_to_refuse() -> None:
         assert '"col"' in to_sql(_plan(ty), NoDates("acme"))
 
 
-def test_a_decimal_is_carried_without_decimal_arithmetic() -> None:
+def test_a_decimal_is_read_and_not_computed_without_decimal_arithmetic() -> None:
     d = NoDates("acme")
     assert not d.decimals
-    assert '"col"' in to_sql(_plan({"decimal": {"precision": 12, "scale": 2, **_N}}), d)
+    t = ibis.table({"col": "decimal(12, 2)"}, name="t")
+    assert '"col"' in to_sql(to_substrait_json(t), d)
+    with pytest.raises(Unsupported, match="does not compute decimals"):
+        to_sql(to_substrait_json(t.select(y=t.col + t.col)), d)
 
 
 @pytest.mark.parametrize("ty", TYPES)

@@ -2351,13 +2351,17 @@ def _type_kinds(ty: Any) -> tuple[LeanKind, Kind | None]:
     return "other", None
 
 
-def _asked(kind: Kind | None) -> Kind:
+def _asked(kind: Kind | None, decimals: bool) -> Kind:
     """What `Dialect.type_name` is asked about a table's column of `kind`: an integer, which
-    every dialect has, stands for a type the model doesn't know (a binary column) and for a
-    decimal, which a dialect without decimal arithmetic (`Dialect.decimals`) still carries."""
+    every dialect has, stands for a type the model doesn't know (a binary column), and for a
+    decimal without `decimals` (`Dialect.decimals`). There `type_name` refuses the arithmetic,
+    not a type the engine lacks, so the column is still read; the exception goes when the last
+    dialect computes decimals."""
     if isinstance(kind, Lst):
-        return Lst(_asked(kind.elem))
-    return "int" if kind is None or isinstance(kind, Dec) else kind
+        return Lst(_asked(kind.elem, decimals))
+    if kind is None or (isinstance(kind, Dec) and not decimals):
+        return "int"
+    return kind
 
 
 def _lean_type_kind(ty: Any) -> LeanKind:
@@ -5670,7 +5674,7 @@ class _Writer:
                 read = [i for i in range(n) if keep is None or i in keep]
                 for i in read:
                     try:
-                        d.type_name(_asked(r.kinds[i]))
+                        d.type_name(_asked(r.kinds[i], d.decimals))
                     except Unsupported as e:
                         where = f"column {columns[i]} of table {'.'.join(name)}"
                         why = f"{where}: {e.why}"
