@@ -123,7 +123,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 
 
 <link rel="stylesheet" href="../brand.css">
@@ -334,7 +334,7 @@ main section.level2 {
   margin-top: 2.25rem; padding-top: 0.75rem;
 }
 </style>
-<p><code>distribution/docker/Dockerfile</code> builds an image with sverify and the DuckDB, Delta Lake and Iceberg extras, for CI that is not GitHub Actions and for refreshes run as jobs in your cloud. The wheel bundles the checker, so the image adds nothing to a release (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/distribution/docker/Dockerfile">the Dockerfile</a>).</p>
+<p><code>distribution/docker/Dockerfile</code> builds an image with sverify and the DuckDB, Delta Lake and Iceberg extras, for CI that is not GitHub Actions and for refreshes run as jobs in your cloud. The wheel bundles the checker, so the image adds nothing to a release (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/distribution/docker/Dockerfile">the Dockerfile</a>).</p>
 <section id="what-is-in-it" class="level1">
 <h1>What is in it</h1>
 <ul>
@@ -347,7 +347,7 @@ main section.level2 {
 </section>
 <section id="tags" class="level1">
 <h1>Tags</h1>
-<p>No registry publishes the image yet (<a href="https://github.com/AlexanderNenninger/sverify/issues/770">#770</a>), so it has no published name or tags. Build it from a release and tag it yourself. The Wheels workflow builds it from each run’s wheels, checks the <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/templates/pipelines/README.md">pipelines template</a> in it on each platform, and pushes nothing (job <code>image</code> of <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/.github/workflows/wheels.yml">wheels.yml</a>).</p>
+<p>No registry publishes the image yet (<a href="https://github.com/AlexanderNenninger/sverify/issues/770">#770</a>), so it has no published name or tags. Build it from a release and tag it yourself. The Wheels workflow builds it from each run’s wheels, checks the <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/templates/pipelines/README.md">pipelines template</a> in it on each platform, and pushes nothing (job <code>image</code> of <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/.github/workflows/wheels.yml">wheels.yml</a>).</p>
 </section>
 <section id="build-it" class="level1">
 <h1>Build it</h1>
@@ -375,7 +375,7 @@ main section.level2 {
 <ul>
 <li><a href="../examples/how-to-install.html">Install</a> has the extras and the wheels the image is built from.</li>
 <li><a href="../ci/action-check.html">The check action</a> runs the same <code>check</code> on GitHub Actions.</li>
-<li><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/templates/pipelines/README.md">The pipelines template</a> describes the refresh as a job in your cloud, which this image is for; its <code>scripts/cloud-job.sh</code> waits for a published image.</li>
+<li><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/templates/pipelines/README.md">The pipelines template</a> describes the refresh as a job in your cloud, which this image is for; its <code>scripts/cloud-job.sh</code> waits for a published image.</li>
 </ul>
 
 

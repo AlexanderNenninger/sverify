@@ -35,6 +35,7 @@ Report(
     _input_checks=None,
     _assumed_check=None,
     _standalone=False,
+    _assumed_moved=list(),
     _run_gates=dict(),
     _proposals=list(),
     _inferred=dict(),
@@ -170,13 +171,16 @@ Per engine whose generated table has a one-sided entry, whether the plan as writ
 Per engine of the checker's entries, whether it runs `_run_plan` past the `near` gate, asked at its own table (`Request.nearAt`, ruling 494 R3); an engine the checker has no entry for runs the plan as written. None where `_run_plan` is, or where the checker gave no answer, as an older one does.
 
 `_input_checks: list[dict] | None = None`  
-The checker's plans of the row preconditions (D4, \#4641): for each table with one, `{"table", "plan", "indices"}`, the plan's columns each checking the [requires](ContractedTransform.md#sverify.ContractedTransform.requires) plan at its index (`table_check`).
+The checker's plans of the row preconditions (D4, \#4641): for each table with one, `{"table", "plan", "indices"}`, the plan in the written form, its columns each checking the [requires](ContractedTransform.md#sverify.ContractedTransform.requires) plan at its index (`table_check`).
 
 `_assumed_check: tuple[dict, list[tuple[str, str]]] | None = None`  
 The check of the assumed issues (#2018, ruling 195): a plan of one row whose columns say where an issue of [assumed](types.Issue.md#sverify.types.Issue.assumed) occurs on the data, on the plan as written (`assumedCheck`, `Sverify/Analysis/AssumedCheck.lean`), and the issue each column checks, by the checker's kind and expression. None without assumed issues.
 
 `_standalone: bool = ``False`  
 Whether the checker found the check's plan free of choices, so it runs as a statement of its own on any runner (`assumed_check.standalone`: the plan is well-formed and `Rel.detPlan` holds; ruling 482, amendment Q). False where the checker gives no answer, as an older one does.
+
+`_assumed_moved: list[tuple[str, str, tuple[str, …]]] = list()`  
+Under an engine's own verdict, the assumed issues whose check reads rows that the engine may choose otherwise in each statement, by the checker's kind and expression, with the options that decide it (`assumedMoved`; ruling 521, amendment Z).
 
 `_run_gates: dict[str, RewriteRunReason] = dict()`  
 Per engine (or `"to_sql"`), why its last run took the plan as written where the checker gave a rewrite (`_run_gate` is None): `"route"` (a route that does not rest on this report), `"unchecked"` (the run did not check the preconditions on its data, or [to_sql](sql.to_sql.md#sverify.sql.to_sql) without `optimize=True`), `"near"` (the engine's table keeps the plan as written: `_run_engines`), `"optimize"` (`run(optimize=False)`) or `"writer"` (the engine's writer refused the rewrite). A run's own gate, apart from the checker's (ruling 150, C2).
@@ -266,7 +270,7 @@ How far each double output column may be from a result the portable semantics al
 The plan's as-of joins (#1447, `Rel.asofSite`): where each is and what it joins on, and whether it keeps one row per left row (`left_exact`). An engine's writer reads the sites of the plan it takes itself (`sverify._checker.asof_sites`) and runs each as the engine's own as-of join.
 
 `_margin_checks: list[dict[str, Any]] = list()`  
-The margin checks of the plan's threshold filters on double sums (#929): per filter, a plan that counts the groups whose sum lies within its bound's margin of the threshold (`Rel.marginCheck`). [run](Report.run.md#sverify.Report.run) runs each on the engine before the plan (`_check_margins`); [rows_exact](engines.Sharded.md#sverify.engines.Sharded.rows_exact) holds given them.
+The margin checks of the plan's threshold filters on double sums (#929): per filter, a plan in the written form that counts the groups whose sum lies within its bound's margin of the threshold (`Rel.marginCheck`). [run](Report.run.md#sverify.Report.run) runs each on the engine before the plan (`_check_margins`); [rows_exact](engines.Sharded.md#sverify.engines.Sharded.rows_exact) holds given them.
 
 `black_boxes: Mapping[str, tuple[Law, …]] = dict()`  
 The black boxes the transformation calls, in the order of first call, each with the laws its row declares, as `sverify.black_box.Law` tuples (`("non_null",)`, `("at_least", 0)`), from the checker (#1484). The proofs trust a black box for these laws, its signature and its strictness, and `test_black_box.py` tests them (D16); no run checks them on the data. The verdict does not read this field.

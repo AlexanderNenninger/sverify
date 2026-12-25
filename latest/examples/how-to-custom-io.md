@@ -119,7 +119,7 @@ The batch's [kind](../reference/types.Issue.md#sverify.types.Issue.kind) says wh
 
 Each batch that changes something is a new version of the source: 1, 2 and so on. A refresh hands each node reading the source the change between the version it last saw and the latest. Pass `schema=` to `Source.__init__`: a node then proves its contract when you build it, without reading the source, and a source whose first read returns nothing still has a schema.
 
-Sverify keeps the source's whole table, as of its latest version, in memory in the Python process. It needs that copy to diff snapshots and to check deletes ([`Source`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/src/sverify/io/_source.py)). If the table does not fit in memory, keep it in a [table format](how-to-table-formats.md) instead.
+Sverify keeps the source's whole table, as of its latest version, in memory in the Python process. It needs that copy to diff snapshots and to check deletes ([`Source`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/src/sverify/io/_source.py)). If the table does not fit in memory, keep it in a [table format](how-to-table-formats.md) instead.
 
 
 # Stating what a source assumes
@@ -298,4 +298,4 @@ for use in stored.credentials():
 
 # Next
 
-The tour's [notebook 5](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/notebooks/05_pipelines_and_engines.py) builds a pipeline from sources and sinks of your own. A table format with metadata and a change feed implements the full [sverify.io.VersionedSource](../reference/io.VersionedSource.md#sverify.io.VersionedSource) protocol instead, as [`DeltaSource`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/src/sverify/io/delta.py) does.
+The tour's [notebook 5](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/notebooks/05_pipelines_and_engines.py) builds a pipeline from sources and sinks of your own. A table format with metadata and a change feed implements the full [sverify.io.VersionedSource](../reference/io.VersionedSource.md#sverify.io.VersionedSource) protocol instead, as [`DeltaSource`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/src/sverify/io/delta.py) does.

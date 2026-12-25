@@ -122,7 +122,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 
 
 <link rel="stylesheet" href="../brand.css">
@@ -353,7 +353,7 @@ main section.level2 {
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install <span class="st">'sverify[spark]'</span>     <span class="co"># runs plans: adds PySpark 4.3, needs Java 17 or 21</span></span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install sverify-spark        <span class="co"># writes Spark SQL and verifies under Spark's profile, without PySpark</span></span></code></pre></div>
 <p>The extra installs <code>sverify-spark[run]</code>, which requires <code>pyspark&gt;=4.3.0,&lt;4.4</code>. The package is released with sverify at the same version and registers its <a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin" class="gdls-link gdls-code">ProfilePlugin</a> in the entry-point group <code>sverify.profiles</code>. The session needs a JVM (<code>JAVA_HOME</code> or <code>java</code> on <code>PATH</code>).</p>
-<p>The engine is fixed to Spark 4.3, the minor its facts probe (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/decisions.md#d70-engine-versions-probed-in-range-out-of-range">D70</a>). A run on an unprobed patch of 4.3 warns (<a href="../reference/errors.EngineVersionWarning.html#sverify.errors.EngineVersionWarning" class="gdls-link gdls-code">EngineVersionWarning</a>), and a run on another minor is refused (<a href="../reference/errors.EngineVersionError.html#sverify.errors.EngineVersionError" class="gdls-link gdls-code">EngineVersionError</a>). The version your session reports decides. The <a href="../ledgers/realizability.html">realizability table</a> names the probed patch.</p>
+<p>The engine is fixed to Spark 4.3, the minor its facts probe (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/decisions.md#d70-engine-versions-probed-in-range-out-of-range">D70</a>). A run on an unprobed patch of 4.3 warns (<a href="../reference/errors.EngineVersionWarning.html#sverify.errors.EngineVersionWarning" class="gdls-link gdls-code">EngineVersionWarning</a>), and a run on another minor is refused (<a href="../reference/errors.EngineVersionError.html#sverify.errors.EngineVersionError" class="gdls-link gdls-code">EngineVersionError</a>). The version your session reports decides. The <a href="../ledgers/realizability.html">realizability table</a> names the probed patch.</p>
 </section>
 <section id="what-sverify-proves-on-spark" class="level1">
 <h1>What sverify proves on Spark</h1>
@@ -361,14 +361,14 @@ main section.level2 {
 </section>
 <section id="the-profile-in-plain-words" class="level1">
 <h1>The profile in plain words</h1>
-<p>Spark’s profile states what Spark 4.3 computes under <code>SPARK_CONF</code>, from its <a href="https://github.com/AlexanderNenninger/sverify/tree/v0.12.0/engines/spark/facts">facts</a>:</p>
+<p>Spark’s profile states what Spark 4.3 computes under <code>SPARK_CONF</code>, from its <a href="https://github.com/AlexanderNenninger/sverify/tree/v0.12.1/engines/spark/facts">facts</a>:</p>
 <ul>
-<li>Under ANSI mode, integer overflow and a zero divisor raise, as the portable semantics does (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/facts/spark-int-arith.json">int-arith</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/facts/spark-int-divide.json">int-divide</a>). Integer <code>div</code> and <code>%</code> truncate (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/facts/spark-int-modulus.json">int-modulus</a>); <code>/</code> divides as doubles.</li>
-<li>A double divided by zero raises (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/facts/spark-double-divide.json">double-divide</a>).</li>
-<li>NULLs sort first ascending and last descending (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/facts/spark-null-order.json">null-order</a>).</li>
-<li>Integer <code>AVG</code> is a <code>DOUBLE</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/facts/spark-avg-int.json">avg-int</a>).</li>
-<li>Decimals follow Hive’s result types and round half up (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/facts/spark-decimal-arith.json">decimal-arith</a>).</li>
-<li>Regular expressions are <code>java.util.regex</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/facts/spark-regex.json">regex</a>).</li>
+<li>Under ANSI mode, integer overflow and a zero divisor raise, as the portable semantics does (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/facts/spark-int-arith.json">int-arith</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/facts/spark-int-divide.json">int-divide</a>). Integer <code>div</code> and <code>%</code> truncate (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/facts/spark-int-modulus.json">int-modulus</a>); <code>/</code> divides as doubles.</li>
+<li>A double divided by zero raises (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/facts/spark-double-divide.json">double-divide</a>).</li>
+<li>NULLs sort first ascending and last descending (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/facts/spark-null-order.json">null-order</a>).</li>
+<li>Integer <code>AVG</code> is a <code>DOUBLE</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/facts/spark-avg-int.json">avg-int</a>).</li>
+<li>Decimals follow Hive’s result types and round half up (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/facts/spark-decimal-arith.json">decimal-arith</a>).</li>
+<li>Regular expressions are <code>java.util.regex</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/facts/spark-regex.json">regex</a>).</li>
 </ul>
 <p>The profile stands beside the others; it refines neither DuckDB’s nor Polars’s nor the portable semantics (<a href="../design/engine-profiles.html#spark-as-a-profile">Engine profiles</a>).</p>
 </section>
@@ -388,7 +388,7 @@ main section.level2 {
 <tbody>
 <tr class="odd">
 <td><code>decimal_negate_sub</code></td>
-<td>negates a decimal as <code>0 - x</code>, since Spark’s <code>-x</code> rounds past 34 digits (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/SP-1.json">SP-1</a>)</td>
+<td>negates a decimal as <code>0 - x</code>, since Spark’s <code>-x</code> rounds past 34 digits (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/SP-1.json">SP-1</a>)</td>
 <td>expression</td>
 <td>dec.arith: <code>overflow</code></td>
 </tr>
@@ -466,17 +466,17 @@ main section.level2 {
 <section id="known-engine-differences" class="level1">
 <h1>Known engine differences</h1>
 <ul>
-<li>A <code>BIGINT</code> <code>SUM</code> raises as soon as a partial sum leaves 64 bits, which depends on row order (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/facts/spark-sum-int.json">sum-int</a>).</li>
-<li>Spark’s cast of a double to a decimal rounds the double’s shortest text, so <code>CAST(1.005D AS DECIMAL(10,2))</code> is 1.01 where the portable semantics gives 1.00 (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/facts/spark-double-to-decimal.json">double-to-decimal</a>, <a href="../design/engine-profiles.html#spark-as-a-profile">Engine profiles</a>).</li>
-<li>Past 38 digits Spark cuts a decimal’s scale to no less than 6 (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/facts/spark-decimal-arith.json">decimal-arith</a>).</li>
-<li><code>TIME</code> casts and arithmetic need <code>spark.sql.timeType.enabled</code>, which <code>SPARK_CONF</code> sets and Spark 4.3 leaves off (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/facts/spark-time-type.json">time-type</a>).</li>
-<li>The parser refuses a statement nested about 80 levels deep (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/facts/spark-exec-parser-depth.json">exec-parser-depth</a>); sverify then raises <a href="../reference/sql.Unsupported.html#sverify.sql.Unsupported" class="gdls-link gdls-code">Unsupported</a> naming the fact.</li>
+<li>A <code>BIGINT</code> <code>SUM</code> raises as soon as a partial sum leaves 64 bits, which depends on row order (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/facts/spark-sum-int.json">sum-int</a>).</li>
+<li>Spark’s cast of a double to a decimal rounds the double’s shortest text, so <code>CAST(1.005D AS DECIMAL(10,2))</code> is 1.01 where the portable semantics gives 1.00 (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/facts/spark-double-to-decimal.json">double-to-decimal</a>, <a href="../design/engine-profiles.html#spark-as-a-profile">Engine profiles</a>).</li>
+<li>Past 38 digits Spark cuts a decimal’s scale to no less than 6 (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/facts/spark-decimal-arith.json">decimal-arith</a>).</li>
+<li><code>TIME</code> casts and arithmetic need <code>spark.sql.timeType.enabled</code>, which <code>SPARK_CONF</code> sets and Spark 4.3 leaves off (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/facts/spark-time-type.json">time-type</a>).</li>
+<li>The parser refuses a statement nested about 80 levels deep (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/facts/spark-exec-parser-depth.json">exec-parser-depth</a>); sverify then raises <a href="../reference/sql.Unsupported.html#sverify.sql.Unsupported" class="gdls-link gdls-code">Unsupported</a> naming the fact.</li>
 </ul>
 <p>The <a href="../ledgers/">ledgers</a> render every Spark fact, searchable by id, function and option.</p>
 </section>
 <section id="settings" class="level1">
 <h1>Settings</h1>
-<p>A run reads the session’s <code>spark.conf</code>. These settings refuse every run when they differ from <code>SPARK_CONF</code> (<code>sverify_spark.dialect</code>): <code>spark.sql.ansi.enabled</code>, <code>spark.sql.timestampType</code> (<code>TIMESTAMP_NTZ</code>), <code>spark.sql.session.timeZone</code> (UTC), <code>spark.sql.caseSensitive</code>, <code>spark.sql.parser.escapedStringLiterals</code> and <code>spark.sql.variable.substitute</code> (false). These refuse only the plans whose options they change: <code>spark.sql.legacy.statisticalAggregate</code>, <code>spark.sql.decimalOperations.allowPrecisionLoss</code> and <code>spark.sql.legacy.percentileDiscCalculation</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/src/sverify_spark/__init__.py"><code>SETTINGS</code></a>). Sverify’s local session starts with <code>SPARK_CONF</code>; a session you pass in is checked as it is.</p>
+<p>A run reads the session’s <code>spark.conf</code>. These settings refuse every run when they differ from <code>SPARK_CONF</code> (<code>sverify_spark.dialect</code>): <code>spark.sql.ansi.enabled</code>, <code>spark.sql.timestampType</code> (<code>TIMESTAMP_NTZ</code>), <code>spark.sql.session.timeZone</code> (UTC), <code>spark.sql.caseSensitive</code>, <code>spark.sql.parser.escapedStringLiterals</code> and <code>spark.sql.variable.substitute</code> (false). <code>spark.sql.optimizer.excludedRules</code> only warns when its list lacks <code>org.apache.spark.sql.catalyst.optimizer.InferFiltersFromConstraints</code>; from 0.13 it refuses every run. Without that rule in the list Spark copies a filter on a join key to the other table, where it can overflow on rows that the join drops (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/facts/spark-exec-evaluation-order.json">exec-evaluation-order</a>). These refuse only the plans whose options they change: <code>spark.sql.legacy.statisticalAggregate</code>, <code>spark.sql.decimalOperations.allowPrecisionLoss</code> and <code>spark.sql.legacy.percentileDiscCalculation</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/src/sverify_spark/__init__.py"><code>SETTINGS</code></a>). Sverify’s local session starts with <code>SPARK_CONF</code>; a session you pass in is checked as it is.</p>
 </section>
 <section id="reading-tables-in-object-stores" class="level1">
 <h1>Reading tables in object stores</h1>

@@ -305,6 +305,7 @@ stages (`SqlWriter.aggregate`), where it is measured to pay on the engine and ev
 | [is_inf()](#is_inf) | TRUE for `±∞`, NULL for NULL. |
 | [is_nan()](#is_nan) | TRUE for NaN, NULL for NULL. |
 | [is_true()](#is_true) | TRUE when `a` is TRUE, FALSE when it is FALSE or NULL. |
+| [join_term()](#join_term) | The conjunct `a` of a join's condition, or of an `EXISTS`'s, that is more than |
 | [keeps_nulls()](#keeps_nulls) | Does the engine's own [fn](sql.Dialect.md#sverify.sql.Dialect.fn) keep a NULL value (`sverify._checker.keeps_nulls`)? |
 | [least()](#least) | `LEAST(a, b)`, skipping NULLs. |
 | [like()](#like) | `s LIKE pattern` with `\` as the escape character; the pattern has |
@@ -365,7 +366,7 @@ stages (`SqlWriter.aggregate`), where it is measured to pay on the engine and ev
 | [unnest_from()](#unnest_from) | [source](io.Sink.md#sverify.io.Sink.source) joined with the elements of its list column `lst`, as |
 | [values()](#values) | A FROM item with these rows (at least one) and column names. |
 | [var_nan()](#var_nan) | A variance's `body` (over the window `over`, or the group with |
-| [where()](#where) | The condition `a` in a `WHERE`, which keeps a row only when it is |
+| [where()](#where) | The condition `a` of a filter, which keeps a row only when it is TRUE: |
 | [window_float_sum()](#window_float_sum) | `floatSumCR` of the frame's doubles (D25): the engine's own `SUM`, |
 | [window_int_sum()](#window_int_sum) | `SUM` of BIGINTs over a frame; must raise where it leaves 64 bits. |
 | [window_pick()](#window_pick) | `AggFn.pick` over the frame `w` (#811): the frame's first or last value of |
@@ -1669,6 +1670,25 @@ is_true(a)
 ------------------------------------------------------------------------
 
 
+#### join_term()
+
+
+The conjunct `a` of a join's condition, or of an `EXISTS`'s, that is more than
+
+
+Usage
+
+``` python
+join_term(a)
+```
+
+
+a comparison of columns: as it stands, or in a form that the engine evaluates only there (DuckDB). Both keep a pair of rows only when `a` is TRUE.
+
+
+------------------------------------------------------------------------
+
+
 #### keeps_nulls()
 
 
@@ -2751,7 +2771,7 @@ var_nan(v, over, body)
 #### where()
 
 
-The condition `a` in a `WHERE`, which keeps a row only when it is
+The condition `a` of a filter, which keeps a row only when it is TRUE:
 
 
 Usage
@@ -2761,7 +2781,7 @@ where(a)
 ```
 
 
-TRUE: `is_true(a)`, or `a` itself where [is_true](sql.Dialect.md#sverify.sql.Dialect.is_true) would hide a correlation from the engine (Snowflake's `EXISTS`).
+`is_true(a)`, or `a` itself (Snowflake), which says the same in a `WHERE`.
 
 
 ------------------------------------------------------------------------

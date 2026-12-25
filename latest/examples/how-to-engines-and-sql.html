@@ -123,7 +123,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 
 
 <link rel="stylesheet" href="../brand.css">
@@ -588,7 +588,7 @@ main section.level2 {
 <span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a>polars_result <span class="op">=</span> means.run(readings, <span class="st">"polars"</span>, route<span class="op">=</span><span class="st">"auto"</span>)</span>
 <span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a>means.lenses.equal(duckdb_result, polars_result)  <span class="co"># True</span></span></code></pre></div>
 <p>Polars sums doubles in its own order, so its mean is within the plan’s bound of the portable profile’s. Here the bound is about <code>2.2e-4</code>, from the bounds on <code>x</code> and the row cap (<code>--contract</code>’s <code>epsilon</code>, <code>SubstraitLean/Epsilon.lean</code>). The values may cancel, so only an absolute bound holds, and the tolerance is absolute.</p>
-<p>Doubles follow one model. Without <code>sv.equivalent</code> in <code>ensures</code>, the default lenses apply (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/core-semantics.md#the-default-observation">the table</a>):</p>
+<p>Doubles follow one model. Without <code>sv.equivalent</code> in <code>ensures</code>, the default lenses apply (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/core-semantics.md#the-default-observation">the table</a>):</p>
 <ul>
 <li>rows and list elements are multisets;</li>
 <li>one zero and one NaN are read;</li>
@@ -654,7 +654,7 @@ main section.level2 {
 <span id="cb6-16"><a href="#cb6-16" aria-hidden="true" tabindex="-1"></a>    {<span class="st">"customer"</span>: <span class="st">"cy"</span>, <span class="st">"total"</span>: <span class="dv">50</span>},</span>
 <span id="cb6-17"><a href="#cb6-17" aria-hidden="true" tabindex="-1"></a>]</span></code></pre></div>
 <p>Pass inputs by their SQL names in one mapping, for example <code>sv.sql(query, tables={"orders": orders, "customers": customers})</code>. The SQL is DuckDB’s. Sverify plans it itself, through SQLGlot, with sverify’s portable semantics (<code>semantics="portable"</code>, the default) or DuckDB’s (<code>semantics="duckdb"</code>). It reads a subset of SQL so far (<a href="../semantics/portable-semantics.html#what-the-sql-lift-reads">what the SQL lift reads</a>).</p>
-<p><code>sverify check</code> reads a Python file, or a <code>.sql</code> file of one query with <code>--schema</code> for its tables (<a href="../examples/how-to-command-line.html#the-command-line">The command line</a>). A directory with a <code>dbt_project.yml</code> goes to <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/dbt/README.md">sverify-dbt</a>.</p>
+<p><code>sverify check</code> reads a Python file, or a <code>.sql</code> file of one query with <code>--schema</code> for its tables (<a href="../examples/how-to-command-line.html#the-command-line">The command line</a>). A directory with a <code>dbt_project.yml</code> goes to <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/dbt/README.md">sverify-dbt</a>.</p>
 
 
 </section>

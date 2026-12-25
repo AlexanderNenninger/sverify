@@ -1,7 +1,7 @@
 {
  "latest": {
-  "commit": "a4f9f20f806618a05c0593e0364336ff0c98f903",
-  "ref": "v0.12.0"
+  "commit": "be4cfacd4ae9f855fd54032b9a6cbe92ef8e6a79",
+  "ref": "v0.12.1"
  },
  "v/0.10": {
   "commit": "92af20626e9c5c1a8b3a8f08de0d3b5a2e5aa852",
@@ -16,7 +16,7 @@
   "ref": "v0.9.0"
  },
  "v/dev": {
-  "commit": "067b56d980c5ce9d49e1bc992177e4c757d3d2fe",
+  "commit": "eeb2cbc393cacc4e317799172d5229608e9cd8dd",
   "ref": "HEAD"
  }
 }

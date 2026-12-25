@@ -38,7 +38,7 @@ pip install sverify             # writes DuckDB SQL and verifies, without runnin
 
 `sverify[duckdb]` installs `sverify-duckdb[run]`, which requires `duckdb>=2.0.0,<2.1`. The package is released with sverify at the same version, and sverify finds it through its [ProfilePlugin](../reference/profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin) in the entry-point group `sverify.profiles`.
 
-The engine is fixed to one minor version, DuckDB 2.0, the one its facts probe ([D70](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/decisions.md#d70-engine-versions-probed-in-range-out-of-range)). A run on an unprobed patch of 2.0 warns ([EngineVersionWarning](../reference/errors.EngineVersionWarning.md#sverify.errors.EngineVersionWarning)), and a run on another minor is refused ([EngineVersionError](../reference/errors.EngineVersionError.md#sverify.errors.EngineVersionError)). Each fact names the patch it was probed at, and the [realizability table](../ledgers/realizability.md) names the patch of the profile.
+The engine is fixed to one minor version, DuckDB 2.0, the one its facts probe ([D70](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/decisions.md#d70-engine-versions-probed-in-range-out-of-range)). A run on an unprobed patch of 2.0 warns ([EngineVersionWarning](../reference/errors.EngineVersionWarning.md#sverify.errors.EngineVersionWarning)), and a run on another minor is refused ([EngineVersionError](../reference/errors.EngineVersionError.md#sverify.errors.EngineVersionError)). Each fact names the patch it was probed at, and the [realizability table](../ledgers/realizability.md) names the patch of the profile.
 
 
 # What sverify proves on DuckDB
@@ -50,13 +50,13 @@ With `semantics="duckdb"`, [verify](../reference/verify.md#sverify.verify) prove
 
 # DuckDB's profile
 
-DuckDB's profile states what DuckDB 2.0 computes under its default settings, from its [facts](https://github.com/AlexanderNenninger/sverify/tree/v0.12.0/engines/duckdb/facts):
+DuckDB's profile states what DuckDB 2.0 computes under its default settings, from its [facts](https://github.com/AlexanderNenninger/sverify/tree/v0.12.1/engines/duckdb/facts):
 
-- Integer arithmetic raises on overflow at the declared width, and a division by zero raises ([R1](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/duckdb/facts/duckdb-R1.json), [R2](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/duckdb/facts/duckdb-R2.json)). Integer division and remainder truncate toward zero.
-- With `ieee_floating_point_ops` on, doubles follow IEEE 754 and NaN and ±inf arise from arithmetic ([R14](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/duckdb/facts/duckdb-R14.json) records its treatment of -0.0).
-- NULLs sort last in both directions ([F2](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/duckdb/facts/duckdb-F2.json)).
-- Casts of doubles to integers round half to even, and casts of decimals round half away from zero ([R9](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/duckdb/facts/duckdb-R9.json)).
-- A sum of doubles adds in the order the parallel plan delivers ([sum-double](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/duckdb/facts/duckdb-sum-double.json)), so the proof allows it within the plan's float bound.
+- Integer arithmetic raises on overflow at the declared width, and a division by zero raises ([R1](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/duckdb/facts/duckdb-R1.json), [R2](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/duckdb/facts/duckdb-R2.json)). Integer division and remainder truncate toward zero.
+- With `ieee_floating_point_ops` on, doubles follow IEEE 754 and NaN and ±inf arise from arithmetic ([R14](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/duckdb/facts/duckdb-R14.json) records its treatment of -0.0).
+- NULLs sort last in both directions ([F2](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/duckdb/facts/duckdb-F2.json)).
+- Casts of doubles to integers round half to even, and casts of decimals round half away from zero ([R9](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/duckdb/facts/duckdb-R9.json)).
+- A sum of doubles adds in the order the parallel plan delivers ([sum-double](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/duckdb/facts/duckdb-sum-double.json)), so the proof allows it within the plan's float bound.
 
 The engine profiles are siblings, and no engine profile refines another or the portable semantics ([Engine profiles](../design/engine-profiles.md)).
 
@@ -87,24 +87,25 @@ The counts and each option's class are in the [realizability table](../ledgers/r
 
 The facts record each difference with its evidence and the engine version. These differences shape a plan:
 
-- Integer `SUM` returns a `HUGEINT` that never overflows at 64 bits, so the written SQL casts the result back and raises past `i64` ([R6](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/duckdb/facts/duckdb-R6.json)). An `AVG` of integers lifted under `semantics="duckdb"` checks the same 64-bit sum ([`liftDuckDB.avgBigint`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/duckdb/Sverify/DuckDB/Lift/Duckdb/Aggregates.lean), ruling 455, [\#4147](https://github.com/AlexanderNenninger/sverify/issues/4147)).
-- Integer `AVG` is a `DOUBLE` within a bound of the exact mean ([avg-int](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/duckdb/facts/duckdb-avg-int.json)).
-- Decimal result types are DuckDB's own, capped at 18 digits while the operands fit 64 bits ([decimal-arith](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/duckdb/facts/duckdb-decimal-arith.json)); the writer casts around each operation.
-- `/` on integers divides as doubles and `//` as integers ([F1](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/duckdb/facts/duckdb-F1.json)).
-- `MIN % -1` returns 0 at 2.0.1 and raised at 2.0.0 ([int-modulus-min-neg-one](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/duckdb/facts/duckdb-int-modulus-min-neg-one.json)).
+- DuckDB copies a condition on a join key to the other table and evaluates it there, also on rows that the join drops, where it can overflow or divide by zero ([exec-filter-pushdown](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/duckdb/facts/duckdb-exec-filter-pushdown.json)). Sverify writes such a condition in a form that DuckDB leaves in place. The proof holds for the SQL sverify writes: your own SQL, run on DuckDB directly, can raise although [verify](../reference/verify.md#sverify.verify) proves it.
+- Integer `SUM` returns a `HUGEINT` that never overflows at 64 bits, so the written SQL casts the result back and raises past `i64` ([R6](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/duckdb/facts/duckdb-R6.json)). An `AVG` of integers lifted under `semantics="duckdb"` checks the same 64-bit sum ([`liftDuckDB.avgBigint`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/duckdb/Sverify/DuckDB/Lift/Duckdb/Aggregates.lean), ruling 455, [\#4147](https://github.com/AlexanderNenninger/sverify/issues/4147)).
+- Integer `AVG` is a `DOUBLE` within a bound of the exact mean ([avg-int](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/duckdb/facts/duckdb-avg-int.json)).
+- Decimal result types are DuckDB's own, capped at 18 digits while the operands fit 64 bits ([decimal-arith](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/duckdb/facts/duckdb-decimal-arith.json)); the writer casts around each operation.
+- `/` on integers divides as doubles and `//` as integers ([F1](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/duckdb/facts/duckdb-F1.json)).
+- `MIN % -1` returns 0 at 2.0.1 and raised at 2.0.0 ([int-modulus-min-neg-one](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/duckdb/facts/duckdb-int-modulus-min-neg-one.json)).
 
 The [ledgers](../ledgers/) render every DuckDB fact, searchable by id, function and option, with the replay of DuckDB's own sqllogictests.
 
 
 # Settings
 
-A run reads DuckDB's settings and compares them with what the facts assume. A setting that differs refuses the run where the plan relies on a choice that depends on it, and otherwise warns ([Checking engine settings and versions](../examples/how-to-production.md#checking-engine-settings-and-versions)). The settings include `default_null_order`, `default_order`, `integer_division`, `error_on_division_by_zero`, `ieee_floating_point_ops`, `default_collation` and `scalar_subquery_error_on_multiple_rows`, among others ([`SETTINGS`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/duckdb/src/sverify_duckdb/__init__.py)). Sverify runs each plan on a cursor of its own, so a `SET` on another cursor leaves it alone and `SET GLOBAL` reaches it.
+A run reads DuckDB's settings and compares them with what the facts assume. A setting that differs refuses the run where the plan relies on a choice that depends on it, and otherwise warns ([Checking engine settings and versions](../examples/how-to-production.md#checking-engine-settings-and-versions)). The settings include `default_null_order`, `default_order`, `integer_division`, `error_on_division_by_zero`, `ieee_floating_point_ops`, `default_collation` and `scalar_subquery_error_on_multiple_rows`, among others ([`SETTINGS`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/duckdb/src/sverify_duckdb/__init__.py)). Sverify runs each plan on a cursor of its own, so a `SET` on another cursor leaves it alone and `SET GLOBAL` reaches it.
 
 
 # Limits
 
 - The soundness theorem covers plans proved never to raise. Where a plan keeps a guard, the run raises where the portable semantics does, and the guard is checked on the data.
-- Of a plan's timestamp conversions on UTC-zoned instants, only those to and from a naive timestamp are written, by their microseconds ([instant-conversion](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/duckdb/facts/duckdb-instant-conversion.json)). The others are refused, and so are calendar functions of an instant in SQL, interval arithmetic and differences of instants, since the written SQL never reads `TimeZone`. The Ibis producer writes a calendar function of an instant over its UTC wall clock, a cast to a naive timestamp ([D69](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/decisions.md#d69-a-calendar-function-of-a-utc-instant-in-ibis-reads-its-utc-wall-clock)) ([time-zones](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/duckdb/facts/duckdb-time-zones.json), [the plugin's settings note](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/duckdb/src/sverify_duckdb/__init__.py)).
+- Of a plan's timestamp conversions on UTC-zoned instants, only those to and from a naive timestamp are written, by their microseconds ([instant-conversion](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/duckdb/facts/duckdb-instant-conversion.json)). The others are refused, and so are calendar functions of an instant in SQL, interval arithmetic and differences of instants, since the written SQL never reads `TimeZone`. The Ibis producer writes a calendar function of an instant over its UTC wall clock, a cast to a naive timestamp ([D69](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/decisions.md#d69-a-calendar-function-of-a-utc-instant-in-ibis-reads-its-utc-wall-clock)) ([time-zones](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/duckdb/facts/duckdb-time-zones.json), [the plugin's settings note](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/duckdb/src/sverify_duckdb/__init__.py)).
 - Sums of doubles are within the plan's float bound of the portable profile's correctly rounded sum and can differ from it in the last bits ([float bounds](../design/float-bounds.md)).
 - The writer and the code that runs it are tested and trusted.
 

@@ -88,7 +88,7 @@ ul.task-list li input[type="checkbox"] {
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 <script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/dev/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
 
 
@@ -8018,7 +8018,7 @@ Provenance
 <div class="lg-meta">
 <p><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">Polars 2.2.0</span> <span class="lg-tag">aggregates</span></p>
 </div>
-<p>Verdict: -0.0 for a one-row group or frame holding -0.0; +0.0 otherwise</p>
+<p>Verdict: -0.0 for a one-row group or frame holding -0.0 in memory, and in streaming for a table of one row; +0.0 otherwise</p>
 <p>A grouped <code>sum</code>/<code>mean</code> (in memory; in streaming for a table of one row, but <code>+0.0</code> for the tables of 2 to 5,000 one-row groups probed) and an in-memory <code>.over</code> window of a group whose only value is <code>-0.0</code> return <code>-0.0</code>: a one-row group’s sum is its value. Ungrouped <code>sum</code>/<code>mean</code>, <code>cum_sum</code>, a streaming <code>.over</code>, and every group of two <code>-0.0</code> give <code>+0.0</code>, as the accumulator starts at <code>+0.0</code>.</p>
 <p>sverify’s translation gives Polars’s own zero for every double SUM and AVG, grouped, ungrouped and windowed (ruling 411, #3683): the member is within the class (D47 rule 1, as amended), and the exact level (<code>zeros="exact"</code>) names each such place open until a tie-down above it fixes the zero (<code>CASE WHEN x = 0.0 THEN 0.0 WHEN isnan(x) THEN …</code>, ruling 301). From ruling 367 (#3029) to ruling 411 the translation gave the reference’s +0.0 through <code>shims.reference_zero</code>, <code>pl.when(s == 0.0).then(pl.lit(0.0)).otherwise(s)</code>; ruling 285 F1’s <code>s + 0.0</code> would meet the literal shortcut of polars-zero-add.</p>
 <div class="lg-fields">
@@ -8058,6 +8058,10 @@ Provenance
 <ul>
 <li><code>group_by(k).agg(sum(x), mean(x)) over 1, 2, 10, 300 and 5,000 groups of one row holding -0.0, collected in memory and streaming</code> gives <code>in memory: -0.0 at every size; streaming: -0.0 for one group, +0.0 for 2, 10, 300 and 5,000 groups</code></li>
 <li><code>sverify's translation on Polars, 300 rows of -0.0: SUM and AVG grouped (one row a group), over a partition, and over frames ROWS BETWEEN CURRENT ROW AND CURRENT ROW and ROWS BETWEEN 1 PRECEDING AND CURRENT ROW</code> gives <code>frames of one row: -0.0; grouped, over a partition and frames of two rows: +0.0</code></li>
+</ul></li>
+<li>2026-12-24, probe, by the reviewer of #5532: polars 2.2.0, Linux x86-64, 12 threads
+<ul>
+<li><code>the grouped probe above, up to 200,000 groups of one row holding -0.0, streaming</code> gives <code>-0.0 for a table of one row only, +0.0 for the others</code></li>
 </ul></li>
 </ul>
 </details>

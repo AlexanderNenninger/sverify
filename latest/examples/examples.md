@@ -40,7 +40,7 @@ The `duckdb` extra runs plans on DuckDB and maintains views incrementally. The p
 3.  Results kept up to date from the changes. Sverify updates a result from the inserts and deletes alone, by a delta plan proved equal to a full recompute. It reads Delta's Change Data Feed and Iceberg's appends. It writes each state to a sink exactly once, with the contract attached.
 4.  Proved optimizations. Sverify splits a plan across shards and combines the results, drops overflow checks that a contract makes unnecessary, and rewrites a plan with what a contract establishes ([optimizations.md](../design/optimizations.md)).
 
-A correlated scalar subquery is checked when it aggregates per key, and other correlated subqueries are refused ([how-it-works.md](../design/how-it-works.md#the-ibis-producer)). Sverify checks an `ibis.param` for every value of its type, and each run binds it, as in `report.run(con, params={threshold: 50})`. [The Ibis coverage table](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/coverage.md) lists what gets through.
+A correlated scalar subquery is checked when it aggregates per key, and other correlated subqueries are refused ([how-it-works.md](../design/how-it-works.md#the-ibis-producer)). Sverify checks an `ibis.param` for every value of its type, and each run binds it, as in `report.run(con, params={threshold: 50})`. [The Ibis coverage table](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/coverage.md) lists what gets through.
 
 
 # 1. A contract, proved and run
@@ -105,7 +105,7 @@ print(report.run(con).to_pylist())
 
 `report.run` refuses a report that did not prove with a [RouteError](../reference/errors.RouteError.md#sverify.errors.RouteError). Such a report has `report.verdict == sv.Verdict.PROVED` False. To run it anyway, call `report.run(con, unverified=True)`.
 
-A verified plan is proved (`report.verdict`). It is also determined up to what its profile observes (`report.deterministic`). Determined means every result the portable semantics allows is the same answer up to that observation, so every sound engine gives it ([Terminology](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/core-semantics.md#terminology)). `report.run` checks the verdict alone. A proved plan that is not determined still runs, and its rows may differ between engines where the portable semantics leaves them open.
+A verified plan is proved (`report.verdict`). It is also determined up to what its profile observes (`report.deterministic`). Determined means every result the portable semantics allows is the same answer up to that observation, so every sound engine gives it ([Terminology](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/core-semantics.md#terminology)). `report.run` checks the verdict alone. A proved plan that is not determined still runs, and its rows may differ between engines where the portable semantics leaves them open.
 
 The SQL is DuckDB's dialect, read with sverify's portable semantics. To read it as DuckDB computes it, pass `semantics="duckdb"`. Where the two differ on a value, the lift (sverify's SQL reader) either refuses the construct or lists it in `report.dialect_differences` ([the list](../semantics/portable-semantics.md#duckdb-sql-under-the-portable-semantics)). A refusal names the spellings the lift reads. For example, DuckDB rounds `CAST(x AS INTEGER)` of a double half to even. The lift refuses it and names `CAST(round(x) AS INTEGER)` (halves away from zero), `floor` and `ceil`. In the query above, `//` is integer division, and `/` would give a double.
 
@@ -248,14 +248,14 @@ print(totals.refresh(engine="polars", route="auto"))
 #   wrote sums from readings@v1: merge v2, 1 row(s) written, 1 deleted
 ```
 
-The second refresh adds the insert to its group's exact sum and rounds it once, without reading the input ([`LinearAgg.fsum_no_drift`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/analysis/Sverify/Analysis/IncrementalFloat.lean)). A result not determined up to row order, such as a `LIMIT` over ties, is refused by every sink.
+The second refresh adds the insert to its group's exact sum and rounds it once, without reading the input ([`LinearAgg.fsum_no_drift`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/analysis/Sverify/Analysis/IncrementalFloat.lean)). A result not determined up to row order, such as a `LIMIT` over ties, is refused by every sink.
 
 
 # 7. A plan checked under DuckDB's profile
 
 `semantics="duckdb"` checks a plan under what DuckDB does, from its [characterization](../ledgers/duckdb-facts.md). A route to Polars then runs the checker's transfer check, proved in [proved-theorems.md](../design/proved-theorems.md). The transfer check takes the proof across only where Polars's choices are within DuckDB's on every option the plan reads. Where they are not, it names the options and facts.
 
-For example, `ROUND(x)` of a double reads the `rounding` option. DuckDB rounds halves away from zero ([duckdb-R15-round](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/duckdb/facts/duckdb-R15-round.json)), and Polars rounds them to even ([polars-round](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/polars/facts/polars-round.json)). So a rounded column fails the transfer check:
+For example, `ROUND(x)` of a double reads the `rounding` option. DuckDB rounds halves away from zero ([duckdb-R15-round](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/duckdb/facts/duckdb-R15-round.json)), and Polars rounds them to even ([polars-round](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/polars/facts/polars-round.json)). So a rounded column fails the transfer check:
 
 ``` python
 t = con.table("orders")
@@ -379,18 +379,18 @@ except ExportError as e:
 
 # Three complete jobs
 
-The first three notebooks of the [tour](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/README.md#the-tour) are complete jobs, condensed from the [query catalogue](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/catalogue/INDEX.md) of 139 real analytical queries. Each starts from source tables and states and proves a contract. It runs on every engine, keeps up with new data and writes a sink. Each also shows what goes wrong without the checker.
+The first three notebooks of the [tour](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/README.md#the-tour) are complete jobs, condensed from the [query catalogue](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/catalogue/INDEX.md) of 139 real analytical queries. Each starts from source tables and states and proves a contract. It runs on every engine, keeps up with new data and writes a sink. Each also shows what goes wrong without the checker.
 
 | Workflow | Sources and sinks | What the checker catches |
 |----|----|----|
-| [Duplicate card payments](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/notebooks/01_duplicate_payments.py) | Delta table with Change Data Feed → Delta sink → a downstream job | a self-join matching each payment with itself; a watermark job that misses a late duplicate and keeps a reversed one |
-| [Sensor alerts](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/notebooks/02_sensor_alerts.py) | Iceberg table → Iceberg sink | an alert over `LAG` that depends on how ties break; a NaN reading raising a false alert (`NaN > 30` is TRUE in SQL); a sensor sending twice |
-| [An orders mart](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/notebooks/03_orders_mart.py) | Delta orders and a type-2 customer dimension → Delta sink | dbt's `not_null(city)` failing after a point-in-time left join; `/` meaning three things on three engines |
+| [Duplicate card payments](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/notebooks/01_duplicate_payments.py) | Delta table with Change Data Feed → Delta sink → a downstream job | a self-join matching each payment with itself; a watermark job that misses a late duplicate and keeps a reversed one |
+| [Sensor alerts](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/notebooks/02_sensor_alerts.py) | Iceberg table → Iceberg sink | an alert over `LAG` that depends on how ties break; a NaN reading raising a false alert (`NaN > 30` is TRUE in SQL); a sensor sending twice |
+| [An orders mart](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/notebooks/03_orders_mart.py) | Delta orders and a type-2 customer dimension → Delta sink | dbt's `not_null(city)` failing after a point-in-time left join; `/` meaning three things on three engines |
 
 
 # What goes wrong without it
 
-The catalogue probed its 139 queries on DuckDB, Polars and Snowflake SQL and recorded each query's cross-engine pitfalls ([`pitfalls.toml`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/catalogue/pitfalls.toml), [FINDINGS](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/catalogue/FINDINGS.md)). The most common, and what sverify does about each:
+The catalogue probed its 139 queries on DuckDB, Polars and Snowflake SQL and recorded each query's cross-engine pitfalls ([`pitfalls.toml`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/catalogue/pitfalls.toml), [FINDINGS](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/catalogue/FINDINGS.md)). The most common, and what sverify does about each:
 
 | Pitfall | What the engines do | sverify |
 |----|----|----|
@@ -398,13 +398,13 @@ The catalogue probed its 139 queries on DuckDB, Polars and Snowflake SQL and rec
 | NULL join keys | SQL engines never match them; pandas [merge](../reference/profiles.Runtime.md#sverify.profiles.Runtime.merge) does, Polars with `nulls_equal=True` | the portable profile's semantics, on every engine; proofs use it (`merchant` is never NULL after `a.merchant = b.merchant`) |
 | Integer division | PostgreSQL truncates; DuckDB and Spark give a double; Snowflake a NUMBER with extra scale | each front end's operator keeps its meaning on every engine: DuckDB SQL's `/` divides as doubles (`4699 / 2` is `2349.5`), and Ibis's integer `//` floors (`-7 // 2` is `-4`) |
 | Division by zero (14 queries) | Snowflake and PostgreSQL raise; DuckDB raises by default and returns NULL with `error_on_division_by_zero` off; Polars null or inf | proved impossible, or reported as `may fail` before the job runs |
-| Integer overflow | Polars wraps silently; DuckDB raises; Snowflake's NUMBER(38) doesn't overflow | an error at the declared width, reported as `may fail` unless a precondition rules it out; at the probed versions DuckDB and Spark raise there ([DuckDB](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/duckdb/facts/duckdb-R15-int-arith.json), [Spark](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/facts/spark-int-arith.json)) and sverify guards Polars ([Polars](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/polars/facts/polars-int-arith.json)). A `SUM` that may overflow is assumed to fit (inferred) and checked on the data before the run |
+| Integer overflow | Polars wraps silently; DuckDB raises; Snowflake's NUMBER(38) doesn't overflow | an error at the declared width, reported as `may fail` unless a precondition rules it out; at the probed versions DuckDB and Spark raise there ([DuckDB](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/duckdb/facts/duckdb-R15-int-arith.json), [Spark](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/facts/spark-int-arith.json)) and sverify guards Polars ([Polars](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/polars/facts/polars-int-arith.json)). A `SUM` that may overflow is assumed to fit (inferred) and checked on the data before the run |
 | NaN | in SQL engines NaN equals itself and is above every number (`NaN > 30` is TRUE); in Python and pandas it compares False | one NaN, as SQL engines have it, on every engine; contracts see it (`~_.v.isnan()` is refused unless proved; `isnan()` of NULL is NULL, so a column that may be NULL asks for `(~_.v.isnan()).fill_null(True)`) |
 | `NOT IN` with a NULL | standard SQL returns no rows | read as SQL reads it: `2 NOT IN (1, NULL)` is NULL, so the row is dropped. An equality anti join keeps that row, so it is no drop-in replacement |
 | Guards that don't guard | DuckDB and Polars evaluate both operands of `AND` and `OR`, so `WHERE n <> 0 AND x / n > 1` can still fail; Polars evaluates a constant `when` branch once for the whole query, so it raises even where no row takes it | the runtime-error analysis only counts guards that hold: a `CASE` branch, `NULLIF`, a filter below a projection, and the operand before it in the same `AND` or `OR`, which the written plan keeps guarded ([Guards](how-to-guards.md#guards)); a constant that raises makes the whole plan raise |
 | NULL ordering | PostgreSQL and Snowflake put NULLs last ascending and first descending, DuckDB last both ways, Spark first ascending, a Polars sort first | every `ORDER BY` says where NULLs go |
 
-Front ends change meaning too. The catalogue found Ibis rewriting TPC-H Q11's threshold, a total over all parts, into each part's own sum. The query then compared each part with itself, and nothing failed. [backend_semantics.py](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/catalogue/backend_semantics.py) checks every such quirk against the model.
+Front ends change meaning too. The catalogue found Ibis rewriting TPC-H Q11's threshold, a total over all parts, into each part's own sum. The query then compared each part with itself, and nothing failed. [backend_semantics.py](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/catalogue/backend_semantics.py) checks every such quirk against the model.
 
 
 # How it works, in brief
@@ -421,7 +421,7 @@ A plan goes through four steps. [trusted-base.md](../design/trusted-base.md) say
 
 # Where next
 
-- The [tour](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/README.md#the-tour): eight notebooks, three complete jobs and five guides. The guides cover contracts, pipelines and engines, running in production, the engines one by one, and dbt.
+- The [tour](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/README.md#the-tour): eight notebooks, three complete jobs and five guides. The guides cover contracts, pipelines and engines, running in production, the engines one by one, and dbt.
 - [How to](tasks.md): one section per task, from the command line to credentials, OpenLineage and ODCS.
 - The [API reference](../reference/): every public function and class.
 - The [ledgers](../ledgers/): what sverify knows about each engine, and the upstream bugs it works around.

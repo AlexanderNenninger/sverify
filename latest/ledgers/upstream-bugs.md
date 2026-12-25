@@ -323,7 +323,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 
 [All entries](index.md)[Upstream bugs](upstream-bugs.md)[Spec gaps](spec-gaps.md)[DuckDB facts](duckdb-facts.md)[Polars facts](polars-facts.md)[Spark facts](spark-facts.md)[Other engines](other-facts.md)[Coverage](coverage.md)[Realizability](realizability.md)
 
-Bugs and surprising behaviours sverify found in the projects it builds on, from [`docs/upstream/bugs/`](https://github.com/AlexanderNenninger/sverify/tree/v0.12.0/docs/upstream/bugs) ([the format](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bug.schema.json), [the prefixes](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/README.md)).
+Bugs and surprising behaviours sverify found in the projects it builds on, from [`docs/upstream/bugs/`](https://github.com/AlexanderNenninger/sverify/tree/v0.12.1/docs/upstream/bugs) ([the format](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bug.schema.json), [the prefixes](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/README.md)).
 
 
 # DataFusion
@@ -764,7 +764,7 @@ How sverify handles it:
 
 Status: Reproduces on 55.0.0, the latest release, which fails where 51.0.0 gave a wrong date. No open issue: \#25129 and \#25432 (closed) fixed other [date_trunc](../reference/sql.Dialect.md#sverify.sql.Dialect.date_trunc) paths. Main not checked.
 
-See: files [`core/Sverify/Core/Time.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/core/Sverify/Core/Time.lean), [`engines/polars/src/sverify_polars/engine.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/polars/src/sverify_polars/engine.py), [`python/src/sverify/sql/core/_base.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/src/sverify/sql/core/_base.py).
+See: files [`core/Sverify/Core/Time.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/core/Sverify/Core/Time.lean), [`engines/polars/src/sverify_polars/engine.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/polars/src/sverify_polars/engine.py), [`python/src/sverify/sql/core/_base.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/src/sverify/sql/core/_base.py).
 
 Found by audit of DataFusion's limits on the shared path (2026-11-08).
 
@@ -791,7 +791,7 @@ How sverify handles it:
 
 Status: Fixed upstream ([apache/datafusion#21060](https://github.com/apache/datafusion/issues/21060), PR [\#21405](https://github.com/apache/datafusion/pull/21405), merged 2026-04-09): `translate` uses code points on 55.0.0.
 
-See: issues [\#60](https://github.com/AlexanderNenninger/sverify/issues/60); upstream <https://github.com/apache/datafusion/issues/21060>, <https://github.com/apache/datafusion/pull/21405>; files [`core/Sverify/Core/Text.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/core/Sverify/Core/Text.lean), [`python/src/sverify/ibis_substrait/strings.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/src/sverify/ibis_substrait/strings.py).
+See: issues [\#60](https://github.com/AlexanderNenninger/sverify/issues/60); upstream <https://github.com/apache/datafusion/issues/21060>, <https://github.com/apache/datafusion/pull/21405>; files [`core/Sverify/Core/Text.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/core/Sverify/Core/Text.lean), [`python/src/sverify/ibis_substrait/strings.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/src/sverify/ibis_substrait/strings.py).
 
 Found by audit of DataFusion's limits on the shared path (2026-11-08).
 
@@ -1030,7 +1030,7 @@ How sverify handles it:
 
 Status: not a bug: the docs say `concat` skips `NULL` inputs; same on 2.0.0 and the 2.0.1/2.1.0 nightlies.
 
-See: facts [duckdb-null-concat](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/duckdb-facts.md#duckdb-null-concat); pull requests [\#255](https://github.com/AlexanderNenninger/sverify/pull/255).
+See: facts [duckdb-null-concat](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/duckdb-facts.md#duckdb-null-concat); pull requests [\#255](https://github.com/AlexanderNenninger/sverify/pull/255).
 
 Found by \#255.
 
@@ -1057,7 +1057,7 @@ How sverify handles it:
 
 Status: filed [\#28329](https://github.com/duckdb/duckdb/issues/28329), open (reproduced); fix [\#28344](https://github.com/duckdb/duckdb/pull/28344) open. Reproduces on 2.0.0 and the 2.0.1.dev2610291258 and 2.1.0.dev2610310630 nightlies.
 
-See: issues [\#54](https://github.com/AlexanderNenninger/sverify/issues/54); upstream <https://github.com/duckdb/duckdb/issues/28329>, <https://github.com/duckdb/duckdb/pull/28344>; files [`SubstraitLean/EngineTables.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/SubstraitLean/EngineTables.lean), [`engines/polars/src/sverify_polars/shims.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/polars/src/sverify_polars/shims.py), [`python/src/sverify/sql/core/_base.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/src/sverify/sql/core/_base.py).
+See: issues [\#54](https://github.com/AlexanderNenninger/sverify/issues/54); upstream <https://github.com/duckdb/duckdb/issues/28329>, <https://github.com/duckdb/duckdb/pull/28344>; files [`SubstraitLean/EngineTables.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/SubstraitLean/EngineTables.lean), [`engines/polars/src/sverify_polars/shims.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/polars/src/sverify_polars/shims.py), [`python/src/sverify/sql/core/_base.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/src/sverify/sql/core/_base.py).
 
 Found by \#54.
 
@@ -1084,7 +1084,7 @@ How sverify handles it:
 
 Status: filed [\#25521](https://github.com/duckdb/duckdb/issues/25521), open (reproduced); reproduces on 2.0.0 and the 2.0.1/2.1.0 nightlies. Main adds an opt-in `parquet_can_have_nan` setting ([\#27969](https://github.com/duckdb/duckdb/pull/27969)); the default still trusts the statistics. The wrong `max(x)` is new since 1.5 (1.4.1 gives NaN). The Parquet docs document the `can_have_nan` option (default `false`), with which the reader accounts for NaN in a column's min/max statistics (https://duckdb.org/docs/2.0/data/parquet/overview#parameters): the wrong results under the default are documented behaviour, and the report should cite the option.
 
-See: issues [\#173](https://github.com/AlexanderNenninger/sverify/issues/173); upstream <https://github.com/duckdb/duckdb/issues/25521>, <https://github.com/duckdb/duckdb/pull/27969>; files [`python/tests/test_io_native.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/test_io_native.py), [`docs/how-it-works.md`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/how-it-works.md).
+See: issues [\#173](https://github.com/AlexanderNenninger/sverify/issues/173); upstream <https://github.com/duckdb/duckdb/issues/25521>, <https://github.com/duckdb/duckdb/pull/27969>; files [`python/tests/test_io_native.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tests/test_io_native.py), [`docs/how-it-works.md`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/how-it-works.md).
 
 Found by \#173.
 
@@ -1116,7 +1116,7 @@ How sverify handles it:
 
 Status: known upstream: [duckdb-python#568](https://github.com/duckdb/duckdb-python/issues/568) (UHUGEINT \>= 2^127 negative), open, untriaged; the lossy decimal mapping is deliberate ([duckdb-python#104](https://github.com/duckdb/duckdb-python/issues/104)). The HUGEINT \>= 10^38 half has no issue. Reproduces on 2.0.0 and the 2.0.1/2.1.0 nightlies; `arrow_converter.cpp` unchanged on main (02aa9fa).
 
-See: issues [\#618](https://github.com/AlexanderNenninger/sverify/issues/618); upstream <https://github.com/duckdb/duckdb-python/issues/568>; files [`python/tools/sverify_dev/slt.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tools/sverify_dev/slt.py), [`python/tests/test_slt.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/test_slt.py).
+See: issues [\#618](https://github.com/AlexanderNenninger/sverify/issues/618); upstream <https://github.com/duckdb/duckdb-python/issues/568>; files [`python/tools/sverify_dev/slt.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tools/sverify_dev/slt.py), [`python/tests/test_slt.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tests/test_slt.py).
 
 Found by the characterization pipeline's round 3 (DuckDB's `uhugeint_try_cast.test` L115 replayed through `sverify_dev.slt`).
 
@@ -1144,7 +1144,7 @@ How sverify handles it:
 
 Status: Fixed on main by [duckdb#29101](https://github.com/duckdb/duckdb/pull/29101) (merged 2026-11-20): `FLOAT` now goes through `LeastGreatestFunction<float>`, which copies the winning argument as `DOUBLE` does, so both the zero sign (in its tests) and a NaN's sign (read in `least.cpp` on main, not run) are kept. Not yet released: 2.0.1 and the 2.0.2 nightly, from the v2.0 branch, still reproduce.
 
-See: facts [duckdb-float-signs](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/duckdb-facts.md#duckdb-float-signs); issues [\#444](https://github.com/AlexanderNenninger/sverify/issues/444); upstream <https://github.com/duckdb/duckdb/pull/29101>; files [`python/tools/sverify_dev/probe.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tools/sverify_dev/probe.py), [`engines/duckdb/replay/probes.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/duckdb/replay/probes.json).
+See: facts [duckdb-float-signs](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/duckdb-facts.md#duckdb-float-signs); issues [\#444](https://github.com/AlexanderNenninger/sverify/issues/444); upstream <https://github.com/duckdb/duckdb/pull/29101>; files [`python/tools/sverify_dev/probe.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tools/sverify_dev/probe.py), [`engines/duckdb/replay/probes.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/duckdb/replay/probes.json).
 
 Found by characterization pipeline round 4 probe (#444), from round 2's source reading.
 
@@ -1178,7 +1178,7 @@ How sverify handles it:
 
 Status: Fixed on main by [\#27300](https://github.com/duckdb/duckdb/pull/27300) and [\#27619](https://github.com/duckdb/duckdb/pull/27619) (the `CASE` simplification uses `TryEvaluateScalar`), backported to v2.0-cyanoptera; released in 2.0.1, and 2.0.0 still raises.
 
-See: facts [duckdb-exec-short-circuit](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/duckdb-facts.md#duckdb-exec-short-circuit); issues [\#444](https://github.com/AlexanderNenninger/sverify/issues/444), [\#604](https://github.com/AlexanderNenninger/sverify/issues/604); upstream <https://github.com/duckdb/duckdb/pull/27300>, <https://github.com/duckdb/duckdb/pull/27619>; files [`python/tools/sverify_dev/probe.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tools/sverify_dev/probe.py), [`engines/duckdb/replay/probes.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/duckdb/replay/probes.json).
+See: facts [duckdb-exec-short-circuit](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/duckdb-facts.md#duckdb-exec-short-circuit); issues [\#444](https://github.com/AlexanderNenninger/sverify/issues/444), [\#604](https://github.com/AlexanderNenninger/sverify/issues/604); upstream <https://github.com/duckdb/duckdb/pull/27300>, <https://github.com/duckdb/duckdb/pull/27619>; files [`python/tools/sverify_dev/probe.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tools/sverify_dev/probe.py), [`engines/duckdb/replay/probes.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/duckdb/replay/probes.json).
 
 Found by characterization pipeline round 4 probe (#444), from round 2's source reading.
 
@@ -1212,7 +1212,7 @@ How sverify handles it:
 
 Status: Filed as [duckdb/duckdb-web#7936](https://github.com/duckdb/duckdb-web/issues/7936) on 2026-11-30, one issue with DD-9; this entry is its part on `%` by zero on FLOAT/DOUBLE and `%` truncating on doubles. Reproduces on 2.0.1 and the 2.0.2 and 2.1.0 nightlies; the page is unchanged on duckdb-web main (940c8fb5c3).
 
-See: facts [duckdb-R15-double-modulus](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/duckdb-facts.md#duckdb-R15-double-modulus); issues [\#444](https://github.com/AlexanderNenninger/sverify/issues/444); upstream <https://github.com/duckdb/duckdb-web/issues/7936>.
+See: facts [duckdb-R15-double-modulus](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/duckdb-facts.md#duckdb-R15-double-modulus); issues [\#444](https://github.com/AlexanderNenninger/sverify/issues/444); upstream <https://github.com/duckdb/duckdb-web/issues/7936>.
 
 Found by characterization pipeline reverse pass (#444): the docs read against duckdb-R15-double-modulus.
 
@@ -1242,7 +1242,7 @@ How sverify handles it:
 
 Status: Filed as [duckdb/duckdb-web#7936](https://github.com/duckdb/duckdb-web/issues/7936) on 2026-11-30, one issue with DD-8; this entry is its part on the `**`/`pow` result type. Reproduces on 2.0.1 and the 2.0.2 and 2.1.0 nightlies; the page is unchanged on duckdb-web main (940c8fb5c3).
 
-See: facts [duckdb-int-pow](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/duckdb-facts.md#duckdb-int-pow); issues [\#444](https://github.com/AlexanderNenninger/sverify/issues/444); upstream <https://github.com/duckdb/duckdb-web/issues/7936>; files [`engines/duckdb/src/sverify_duckdb/dialect.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/duckdb/src/sverify_duckdb/dialect.py).
+See: facts [duckdb-int-pow](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/duckdb-facts.md#duckdb-int-pow); issues [\#444](https://github.com/AlexanderNenninger/sverify/issues/444); upstream <https://github.com/duckdb/duckdb-web/issues/7936>; files [`engines/duckdb/src/sverify_duckdb/dialect.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/duckdb/src/sverify_duckdb/dialect.py).
 
 Found by characterization pipeline reverse pass (#444): the docs read against duckdb-int-pow.
 
@@ -1272,7 +1272,7 @@ How sverify handles it:
 
 Status: Reproduces on 2.0.0 (Python wheel) on arm64 macOS; read in the source at v2.0.0. Not checked against the latest release or main, and the duckdb/duckdb issues were not searched.
 
-See: facts [duckdb-avg-int](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/duckdb-facts.md#duckdb-avg-int); issues [\#1608](https://github.com/AlexanderNenninger/sverify/issues/1608); files [`engines/duckdb/probes/avg_int_shapes.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/duckdb/probes/avg_int_shapes.py).
+See: facts [duckdb-avg-int](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/duckdb-facts.md#duckdb-avg-int); issues [\#1608](https://github.com/AlexanderNenninger/sverify/issues/1608); files [`engines/duckdb/probes/avg_int_shapes.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/duckdb/probes/avg_int_shapes.py).
 
 Found by worker 8 (#1608 item 12, 12d), ruling 74; engines/duckdb/probes/avg_int_shapes.py, 'negative sum' pool.
 
@@ -1299,7 +1299,7 @@ How sverify handles it:
 
 Status: Reproduces on 2.0.0 (Python wheel) on x86-64 Linux; arm64 macOS gives the same value for both queries, where `long double` is a double. Not checked against the latest release or main, and the duckdb/duckdb issues were not searched.
 
-See: facts [duckdb-avg-int](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/duckdb-facts.md#duckdb-avg-int); issues [\#1608](https://github.com/AlexanderNenninger/sverify/issues/1608); files [`engines/duckdb/probes/avg_int_shapes.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/duckdb/probes/avg_int_shapes.py).
+See: facts [duckdb-avg-int](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/duckdb-facts.md#duckdb-avg-int); issues [\#1608](https://github.com/AlexanderNenninger/sverify/issues/1608); files [`engines/duckdb/probes/avg_int_shapes.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/duckdb/probes/avg_int_shapes.py).
 
 Found by worker 8 (#1608 item 12, 12d), ruling 74; engines/duckdb/probes/avg_int_shapes.py.
 
@@ -1326,7 +1326,7 @@ How sverify handles it:
 
 Status: Covered by [duckdb/duckdb-avro#148](https://github.com/duckdb/duckdb-avro/issues/148) (open, no fix yet): DuckDB 2.0 rejects the empty manifest list pyiceberg writes. Reproduces on 2.0.1 and the 2.0.2 nightly with pyiceberg 0.12.0; the overwrite case is worth a comment there.
 
-See: upstream <https://github.com/duckdb/duckdb-avro/issues/148>; files [`python/tests/test_io_sink_readers.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/test_io_sink_readers.py).
+See: upstream <https://github.com/duckdb/duckdb-avro/issues/148>; files [`python/tests/test_io_sink_readers.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tests/test_io_sink_readers.py).
 
 Found by \#2423: DuckDB's iceberg_scan as an outside reader of the quarantine table.
 
@@ -1360,7 +1360,7 @@ How sverify handles it:
 
 Status: Reproduces on DuckDB 2.0.1, the latest release, and on the 2.0.2 and 2.1.0 nightlies. duckdb#24314 (closed) fixed the DECIMAL(38,0) case. The open PR [duckdb#24883](https://github.com/duckdb/duckdb/pull/24883) gives integer and DECIMAL widths exact interpolation, which would fix the first case; it and \#29343 treat truncation of the second case as intended. Report the first case, citing \#24883, or comment there.
 
-See: facts [duckdb-quantile-cont-interpolation](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/duckdb-facts.md#duckdb-quantile-cont-interpolation); upstream <https://github.com/duckdb/duckdb/issues/24314>, <https://github.com/duckdb/duckdb/pull/24883>.
+See: facts [duckdb-quantile-cont-interpolation](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/duckdb-facts.md#duckdb-quantile-cont-interpolation); upstream <https://github.com/duckdb/duckdb/issues/24314>, <https://github.com/duckdb/duckdb/pull/24883>.
 
 Found by the upstream-bug sweep of 2026-11-29: engine fact duckdb-quantile-cont-interpolation (probe of 2026-11-20).
 
@@ -1389,7 +1389,7 @@ How sverify handles it:
 
 Status: The documentation, not the engine. Reproduces on DuckDB 2.0.1, the latest release. No upstream issue found.
 
-See: facts [duckdb-string-match-case](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/duckdb-facts.md#duckdb-string-match-case).
+See: facts [duckdb-string-match-case](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/duckdb-facts.md#duckdb-string-match-case).
 
 Found by the upstream-bug sweep of 2026-11-29: engine fact duckdb-string-match-case.
 
@@ -1421,7 +1421,7 @@ How sverify handles it:
 
 Status: Intended: DuckDB's narrowing casts round to the nearest unit, ties away from the epoch (`Timestamp::GetEpochRounded`, "Round away from the epoch"; its test `test_timestamp_round_to_lower_precision_overflow`). The first reading, truncation toward zero for `TIMESTAMP_NS` and a floor for `TIMESTAMP_S`, came from probes whose values cannot tell rounding apart from either. Checked on DuckDB 2.0.1.
 
-See: facts [duckdb-ts-narrow-rounds](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/duckdb-facts.md#duckdb-ts-narrow-rounds); files [`python/src/sverify/sql_lift/casts.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/src/sverify/sql_lift/casts.py), [`engines/duckdb/facts/duckdb-ts-narrow-rounds.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/duckdb/facts/duckdb-ts-narrow-rounds.json).
+See: facts [duckdb-ts-narrow-rounds](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/duckdb-facts.md#duckdb-ts-narrow-rounds); files [`python/src/sverify/sql_lift/casts.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/src/sverify/sql_lift/casts.py), [`engines/duckdb/facts/duckdb-ts-narrow-rounds.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/duckdb/facts/duckdb-ts-narrow-rounds.json).
 
 Found by the upstream-bug sweep of 2026-11-29: engine fact duckdb-ts-narrow-toward-zero.
 
@@ -1451,7 +1451,7 @@ How sverify handles it:
 
 Status: Reproduces on DuckDB 2.0.1, the latest release. Minor. No upstream issue found.
 
-See: files [`python/src/sverify/sql_lift/temporal.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/src/sverify/sql_lift/temporal.py).
+See: files [`python/src/sverify/sql_lift/temporal.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/src/sverify/sql_lift/temporal.py).
 
 Found by the upstream-bug sweep of 2026-11-29: a comment in python/src/sverify/sql_lift/temporal.py.
 
@@ -1482,7 +1482,7 @@ How sverify handles it:
 
 Status: Reproduces on DuckDB 2.0.0; fixed in 2.0.1, the release uv.lock pins.
 
-See: facts [duckdb-struct-cast-by-name](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/duckdb-facts.md#duckdb-struct-cast-by-name).
+See: facts [duckdb-struct-cast-by-name](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/duckdb-facts.md#duckdb-struct-cast-by-name).
 
 Found by the upstream-bug sweep of 2026-11-29: engine fact duckdb-struct-cast-by-name.
 
@@ -1512,7 +1512,7 @@ How sverify handles it:
 
 Status: Reproduces on DuckDB 2.0.0; fixed in 2.0.1, the release uv.lock pins.
 
-See: facts [duckdb-R15-int-modulus](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/duckdb-facts.md#duckdb-R15-int-modulus); files [`python/src/sverify/sql_lift/core.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/src/sverify/sql_lift/core.py).
+See: facts [duckdb-R15-int-modulus](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/duckdb-facts.md#duckdb-R15-int-modulus); files [`python/src/sverify/sql_lift/core.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/src/sverify/sql_lift/core.py).
 
 Found by the upstream-bug sweep of 2026-11-29: engine fact duckdb-R15-int-modulus.
 
@@ -1542,7 +1542,7 @@ How sverify handles it:
 
 Status: Reproduces on DuckDB 2.0.0; fixed in 2.0.1, the release uv.lock pins.
 
-See: facts [duckdb-fsum-infinity](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/duckdb-facts.md#duckdb-fsum-infinity).
+See: facts [duckdb-fsum-infinity](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/duckdb-facts.md#duckdb-fsum-infinity).
 
 Found by the upstream-bug sweep of 2026-11-29: engine fact duckdb-fsum-infinity.
 
@@ -1572,7 +1572,7 @@ How sverify handles it:
 
 Status: Reproduces on DuckDB 2.0.0; fixed in 2.0.1, the release uv.lock pins.
 
-See: facts [duckdb-yearweek](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/duckdb-facts.md#duckdb-yearweek); files [`python/src/sverify/black_box.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/src/sverify/black_box.py).
+See: facts [duckdb-yearweek](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/duckdb-facts.md#duckdb-yearweek); files [`python/src/sverify/black_box.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/src/sverify/black_box.py).
 
 Found by the upstream-bug sweep of 2026-11-29: engine fact duckdb-yearweek.
 
@@ -1602,7 +1602,7 @@ How sverify handles it:
 
 Status: Reproduces on DuckDB 2.0.0; fixed in 2.0.1, the release uv.lock pins.
 
-See: facts [duckdb-exec-try](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/duckdb-facts.md#duckdb-exec-try).
+See: facts [duckdb-exec-try](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/duckdb-facts.md#duckdb-exec-try).
 
 Found by the upstream-bug sweep of 2026-11-29: engine fact duckdb-exec-try.
 
@@ -1633,7 +1633,7 @@ How sverify handles it:
 
 Status: Seen on DuckDB 2.0.0 with the unity_catalog extension against a local Unity Catalog server; not run in this sweep, which had no catalog server. duckdb/unity_catalog#48 (open, on 1.3.0) reports that a named secret is not supported.
 
-See: facts [duckdb-IO1](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/duckdb-facts.md#duckdb-IO1); upstream <https://github.com/duckdb/unity_catalog/issues/48>.
+See: facts [duckdb-IO1](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/duckdb-facts.md#duckdb-IO1); upstream <https://github.com/duckdb/unity_catalog/issues/48>.
 
 Found by the upstream-bug sweep of 2026-11-29: engine fact duckdb-IO1.
 
@@ -1659,7 +1659,7 @@ How sverify handles it:
 
 Status: Seen on DuckDB 2.0.0 with the unity_catalog extension and MinIO; not run in this sweep, which had no catalog server. duckdb/unity_catalog#116 (open) is about vending on non-AWS clouds, not the endpoint.
 
-See: facts [duckdb-IO2](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/duckdb-facts.md#duckdb-IO2).
+See: facts [duckdb-IO2](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/duckdb-facts.md#duckdb-IO2).
 
 Found by the upstream-bug sweep of 2026-11-29: engine fact duckdb-IO2.
 
@@ -1692,7 +1692,7 @@ How sverify handles it:
 
 Status: Filed as [duckdb#29616](https://github.com/duckdb/duckdb/issues/29616) on 2026-11-30. Reproduces on 2.0.1 and the 2.0.2 and 2.1.0 nightlies. Two optimizer passes each push the raising conjunct into the join input's scan: `filter_pushdown` and `join_order`; with both disabled the queries return no rows. DuckDB fixed the same pattern for aggregates (#28568, by \#28573).
 
-See: facts [duckdb-exec-filter-pushdown](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/duckdb-facts.md#duckdb-exec-filter-pushdown); upstream <https://github.com/duckdb/duckdb/issues/29616>; files [`engines/duckdb/facts/duckdb-exec-filter-pushdown.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/duckdb/facts/duckdb-exec-filter-pushdown.json), [`python/tools/sverify_dev/slt.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tools/sverify_dev/slt.py).
+See: facts [duckdb-exec-filter-pushdown](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/duckdb-facts.md#duckdb-exec-filter-pushdown); upstream <https://github.com/duckdb/duckdb/issues/29616>; files [`engines/duckdb/facts/duckdb-exec-filter-pushdown.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/duckdb/facts/duckdb-exec-filter-pushdown.json), [`python/tools/sverify_dev/slt.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tools/sverify_dev/slt.py).
 
 Found by the upstream-bug sweep of 2026-11-29: engine fact duckdb-exec-filter-pushdown.
 
@@ -1723,12 +1723,43 @@ How sverify handles it:
 
 Status: Reproduces on DuckDB 2.0.0; not seen on 2.0.1, the release uv.lock pins. sverify supports 2.0.0 too.
 
-See: facts [duckdb-decimal-to-double](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/duckdb-facts.md#duckdb-decimal-to-double); issues [\#2824](https://github.com/AlexanderNenninger/sverify/issues/2824); files [`engines/duckdb/facts/duckdb-decimal-to-double.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/duckdb/facts/duckdb-decimal-to-double.json), [`engines/duckdb/tests/test_duckdb_renderings.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/duckdb/tests/test_duckdb_renderings.py), [`python/src/sverify/sql/core/_base.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/src/sverify/sql/core/_base.py).
+See: facts [duckdb-decimal-to-double](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/duckdb-facts.md#duckdb-decimal-to-double); issues [\#2824](https://github.com/AlexanderNenninger/sverify/issues/2824); files [`engines/duckdb/facts/duckdb-decimal-to-double.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/duckdb/facts/duckdb-decimal-to-double.json), [`engines/duckdb/tests/test_duckdb_renderings.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/duckdb/tests/test_duckdb_renderings.py), [`python/src/sverify/sql/core/_base.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/src/sverify/sql/core/_base.py).
 
 Found by \#2824's named renderings: a probe of the native cast on 2.0.0 and 2.0.1 (engine fact duckdb-decimal-to-double).
 
 - Checked 2026-12-05 against duckdb 2.0.0: 583 of 143,550 values over every DECIMAL(p, s) differ from the nearest double
 - Checked 2026-12-05 against duckdb 2.0.1: none of the same values differ
+
+
+## DD-28: From `t.i = u.k AND t.i + t.i = 2` the optimizer makes `u.k + u.k = 2` and evaluates it in `u`'s scan
+
+
+<span class="lg-dot lg-dot-open">confirmed</span> DuckDB 2.0.1 bug
+
+
+From `t.i = u.k AND t.i + t.i = 2` the optimizer makes `u.k + u.k = 2` and evaluates it in `u`'s scan. It raises there on a row that no row of `t` meets: an overflow, a division by zero, a failed cast. An inner and a left join do it, and a correlated `EXISTS` and `NOT EXISTS`, for a comparison of the expression with a constant, also where the constant comes through a second equality (`u.v = t.i + t.i AND u.v = 2`). Unlike DD-24, neither input has to be empty.
+
+Reproduction:
+
+- ``` sql
+  CREATE TABLE t AS SELECT unnest([1, 2])::BIGINT AS i;
+  CREATE TABLE u AS SELECT unnest([1, 9223372036854775807])::BIGINT AS k;
+  SELECT t.i FROM t JOIN u ON t.i = u.k AND t.i + t.i = 2;
+  -- Overflow in addition of INT64 (9223372036854775807 + 9223372036854775807)!
+  -- with SET disabled_optimizers = 'filter_pullup' (or 'filter_pushdown'): 1
+  ```
+
+How sverify handles it:
+
+- On DuckDB sverify writes a term of a join's condition, or of an `EXISTS`'s, that can raise as `CASE WHEN c THEN TRUE ELSE FALSE END`, which DuckDB doesn't copy (`DuckDBDialect.join_term`). One key at least and the orders between the sides stay as they are, so the join is still hashed. The user's own SQL, run on DuckDB directly, can raise although [verify](../reference/verify.md#sverify.verify) proves the query.
+
+Status: Reproduces on 2.0.1. Not run on a nightly or on main. Two searches of DuckDB's issues found no duplicate.
+
+See: facts [duckdb-exec-filter-pushdown](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/duckdb-facts.md#duckdb-exec-filter-pushdown); issues [\#5464](https://github.com/AlexanderNenninger/sverify/issues/5464); files [`engines/duckdb/src/sverify_duckdb/dialect.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/duckdb/src/sverify_duckdb/dialect.py), [`engines/duckdb/facts/duckdb-exec-filter-pushdown.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/duckdb/facts/duckdb-exec-filter-pushdown.json), [`python/tests/test_correlated_exists.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tests/test_correlated_exists.py).
+
+Found by a probe for \#5151.
+
+- Checked 2026-12-24 against duckdb 2.0.1: the repro above, with each of the two optimizers disabled too.
 
 
 # Great Docs
@@ -1765,7 +1796,7 @@ How sverify handles it:
 
 Status: posit-dev/great-docs#774 (open) reports the result: the site of a release shows pages of the unreleased version, and a maintainer answered on it that it is not fixed yet. The cause below is read from 0.17.0's source (`_versioned_build.py`); the notes of 0.18.0, the latest release, change versioned builds' scoping and freeze caches, not where a version's pages come from.
 
-See: upstream <https://github.com/posit-dev/great-docs/issues/774>; files [`python/scripts/ci/docs_versions.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/scripts/ci/docs_versions.py), [`.github/workflows/docs.yml`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/.github/workflows/docs.yml).
+See: upstream <https://github.com/posit-dev/great-docs/issues/774>; files [`python/scripts/ci/docs_versions.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/scripts/ci/docs_versions.py), [`.github/workflows/docs.yml`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/.github/workflows/docs.yml).
 
 Found by \#2605, the docs site's version selector: reading 0.17.0's `_versioned_build.py` and `version-selector.js`.
 
@@ -1793,7 +1824,7 @@ How sverify handles it:
 
 Status: Covered by [ibis-project/ibis#12219](https://github.com/ibis-project/ibis/issues/12219) (open, filed 2026-11-14), with fix PR [\#12220](https://github.com/ibis-project/ibis/pull/12220) (open). Reproduces on Ibis 12.0.0 and main with pandas 3.1.2; a comment could add that every user `execute()` warns.
 
-See: issues [\#479](https://github.com/AlexanderNenninger/sverify/issues/479); upstream <https://github.com/ibis-project/ibis/issues/12219>, <https://github.com/ibis-project/ibis/pull/12220>; files [`python/src/sverify/conditions.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/src/sverify/conditions.py), [`python/pyproject.toml`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/pyproject.toml).
+See: issues [\#479](https://github.com/AlexanderNenninger/sverify/issues/479); upstream <https://github.com/ibis-project/ibis/issues/12219>, <https://github.com/ibis-project/ibis/pull/12220>; files [`python/src/sverify/conditions.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/src/sverify/conditions.py), [`python/pyproject.toml`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/pyproject.toml).
 
 Found by \#479.
 
@@ -1821,7 +1852,7 @@ How sverify handles it:
 
 Status: Reproduces on 12.0.0 with DuckDB 2.0.0; on Ibis main (6d40f963) the DuckDB compiler still has no `visit_TimeTruncate`. No upstream issue found.
 
-See: facts [duckdb-time-plus-interval](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/duckdb-facts.md#duckdb-time-plus-interval); issues [\#507](https://github.com/AlexanderNenninger/sverify/issues/507); files [`engines/duckdb/src/sverify_duckdb/dialect.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/duckdb/src/sverify_duckdb/dialect.py), [`python/tools/sverify_dev/coverage_cases/temporal.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tools/sverify_dev/coverage_cases/temporal.py).
+See: facts [duckdb-time-plus-interval](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/duckdb-facts.md#duckdb-time-plus-interval); issues [\#507](https://github.com/AlexanderNenninger/sverify/issues/507); files [`engines/duckdb/src/sverify_duckdb/dialect.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/duckdb/src/sverify_duckdb/dialect.py), [`python/tools/sverify_dev/coverage_cases/temporal.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tools/sverify_dev/coverage_cases/temporal.py).
 
 Found by \#507.
 
@@ -1849,7 +1880,7 @@ How sverify handles it:
 
 Status: Reproduces on 12.0.0 and Ibis main (f73d329), for a group whose keys are all NULL: DuckDB's `FIRST(x ORDER BY k)` gives the `x` of a NULL-key row, Ibis's Postgres SQL gives NULL. A NULL `x` at the extreme key is Ibis's chosen meaning ([\#10227](https://github.com/ibis-project/ibis/pull/10227), [\#10193](https://github.com/ibis-project/ibis/issues/10193)), so only the all-NULL-key group goes in the report.
 
-See: facts [duckdb-arg-min-nulls](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/duckdb-facts.md#duckdb-arg-min-nulls); issues [\#53](https://github.com/AlexanderNenninger/sverify/issues/53); files [`python/src/sverify/ibis_substrait/aggregates.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/src/sverify/ibis_substrait/aggregates.py), [`python/tools/sverify_dev/coverage_cases/aggregation.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tools/sverify_dev/coverage_cases/aggregation.py).
+See: facts [duckdb-arg-min-nulls](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/duckdb-facts.md#duckdb-arg-min-nulls); issues [\#53](https://github.com/AlexanderNenninger/sverify/issues/53); files [`python/src/sverify/ibis_substrait/aggregates.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/src/sverify/ibis_substrait/aggregates.py), [`python/tools/sverify_dev/coverage_cases/aggregation.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tools/sverify_dev/coverage_cases/aggregation.py).
 
 Found by \#53.
 
@@ -1877,7 +1908,7 @@ How sverify handles it:
 
 Status: Reproduces on 12.0.0 with DuckDB 2.0.0 (DuckDB raises once the table has rows); `visit_WindowFunction` on Ibis main (6d40f963) still writes the signed offset. No upstream issue: [\#8694](https://github.com/ibis-project/ibis/issues/8694) (closed 2024) made Ibis keep the sign of a range bound, which is what writes `-1 following`.
 
-See: upstream <https://github.com/ibis-project/ibis/issues/8694>; files [`python/src/sverify/ibis_substrait/windows.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/src/sverify/ibis_substrait/windows.py), [`python/tests/test_windows.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/test_windows.py), [`docs/decisions.md`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/decisions.md).
+See: upstream <https://github.com/ibis-project/ibis/issues/8694>; files [`python/src/sverify/ibis_substrait/windows.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/src/sverify/ibis_substrait/windows.py), [`python/tests/test_windows.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tests/test_windows.py), [`docs/decisions.md`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/decisions.md).
 
 Found by catalogue probe of fin-volume-spike.
 
@@ -1912,7 +1943,7 @@ How sverify handles it:
 
 Status: Seen on 12.0.0, the release uv.lock pins, with DuckDB 2.0.1; not yet checked against the latest release or searched upstream.
 
-See: files [`docs/decisions.md`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/decisions.md), [`python/tests/test_ibis_vs_duckdb.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/test_ibis_vs_duckdb.py).
+See: files [`docs/decisions.md`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/decisions.md), [`python/tests/test_ibis_vs_duckdb.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tests/test_ibis_vs_duckdb.py).
 
 Found by the Ibis frontend audit's check of D74's exceptions against Ibis on DuckDB (ruling 293, C1).
 
@@ -1953,7 +1984,7 @@ How sverify handles it:
 
 Status: Seen on 12.0.0, the release uv.lock pins, with DuckDB 2.0.1; not yet checked against the latest release or searched upstream.
 
-See: facts [duckdb-decimal-arith](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/duckdb-facts.md#duckdb-decimal-arith); files [`docs/decisions.md`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/decisions.md), [`python/tests/test_ibis_vs_duckdb.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/test_ibis_vs_duckdb.py).
+See: facts [duckdb-decimal-arith](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/duckdb-facts.md#duckdb-decimal-arith); files [`docs/decisions.md`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/decisions.md), [`python/tests/test_ibis_vs_duckdb.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tests/test_ibis_vs_duckdb.py).
 
 Found by the D74 fuzz with decimal `*` added to its grammar (ruling 297, E1 and E2): 21 of 27 cases where Ibis on DuckDB raises and the reference gives a value.
 
@@ -1983,7 +2014,7 @@ How sverify handles it:
 
 Status: Reproduces on Ibis 12.0.0, the latest release. ibis-project/ibis#12038 (an open PR) fixes it.
 
-See: issues [\#1484](https://github.com/AlexanderNenninger/sverify/issues/1484); upstream <https://github.com/ibis-project/ibis/pull/12038>; files [`python/tests/test_backend_semantics.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/test_backend_semantics.py).
+See: issues [\#1484](https://github.com/AlexanderNenninger/sverify/issues/1484); upstream <https://github.com/ibis-project/ibis/pull/12038>; files [`python/tests/test_backend_semantics.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tests/test_backend_semantics.py).
 
 Found by the upstream-bug sweep of 2026-11-29: issue \#1484 (round 8, the Ibis differential) and python/tests/test_backend_semantics.py.
 
@@ -2015,7 +2046,7 @@ How sverify handles it:
 
 Status: Reproduces for `length` on Ibis 12.0.0 and main: the Polars backend compiles `str.len_bytes()`. `find` gives the character offset since Polars 2.2.0. [ibis-project/ibis#10029](https://github.com/ibis-project/ibis/issues/10029) (open) proposes characters for `length`, and its table lists Polars as `str.len_chars()`, which Ibis does not use; worth a comment there about `length`.
 
-See: issues [\#1484](https://github.com/AlexanderNenninger/sverify/issues/1484); upstream <https://github.com/ibis-project/ibis/issues/10029>; files [`python/tests/test_backend_semantics.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/test_backend_semantics.py).
+See: issues [\#1484](https://github.com/AlexanderNenninger/sverify/issues/1484); upstream <https://github.com/ibis-project/ibis/issues/10029>; files [`python/tests/test_backend_semantics.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tests/test_backend_semantics.py).
 
 Found by the upstream-bug sweep of 2026-11-29: issue \#1484 (round 8, the Ibis differential) and python/tests/test_backend_semantics.py.
 
@@ -2046,7 +2077,7 @@ How sverify handles it:
 
 Status: Reproduces on Ibis 12.0.0, the latest release. ibis-project/ibis#12240 (an open PR) fixes it.
 
-See: issues [\#1484](https://github.com/AlexanderNenninger/sverify/issues/1484); upstream <https://github.com/ibis-project/ibis/pull/12240>; files [`python/tests/test_backend_semantics.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/test_backend_semantics.py).
+See: issues [\#1484](https://github.com/AlexanderNenninger/sverify/issues/1484); upstream <https://github.com/ibis-project/ibis/pull/12240>; files [`python/tests/test_backend_semantics.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tests/test_backend_semantics.py).
 
 Found by the upstream-bug sweep of 2026-11-29: issue \#1484 (round 8, the Ibis differential) and python/tests/test_backend_semantics.py.
 
@@ -2139,7 +2170,7 @@ How sverify handles it:
 
 Status: Reproduces on Ibis 12.0.0, the latest release. No upstream issue found.
 
-See: files [`python/src/sverify/sql_lift/casts.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/src/sverify/sql_lift/casts.py).
+See: files [`python/src/sverify/sql_lift/casts.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/src/sverify/sql_lift/casts.py).
 
 Found by the upstream-bug sweep of 2026-11-29: a comment in python/src/sverify/sql_lift/casts.py.
 
@@ -2171,7 +2202,7 @@ How sverify handles it:
 
 Status: Reproduces on Ibis 12.0.0, the latest release. ibis-project/ibis#11311 (an open PR) forwards `include_null` to `FirstValue`.
 
-See: upstream <https://github.com/ibis-project/ibis/pull/11311>; files [`python/src/sverify/ibis_substrait/windows.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/src/sverify/ibis_substrait/windows.py).
+See: upstream <https://github.com/ibis-project/ibis/pull/11311>; files [`python/src/sverify/ibis_substrait/windows.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/src/sverify/ibis_substrait/windows.py).
 
 Found by the upstream-bug sweep of 2026-11-29: a comment in python/src/sverify/ibis_substrait/windows.py.
 
@@ -2202,7 +2233,7 @@ How sverify handles it:
 
 Status: Reproduces on Ibis 12.0.0, the latest release. Minor: an unhelpful error. No upstream issue found; ibis-project/ibis#11566 (open) asks about exporting parameters.
 
-See: issues [\#440](https://github.com/AlexanderNenninger/sverify/issues/440); files [`python/src/sverify/contracts.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/src/sverify/contracts.py).
+See: issues [\#440](https://github.com/AlexanderNenninger/sverify/issues/440); files [`python/src/sverify/contracts.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/src/sverify/contracts.py).
 
 Found by the upstream-bug sweep of 2026-11-29: a comment in python/src/sverify/contracts.py.
 
@@ -2233,7 +2264,7 @@ How sverify handles it:
 
 Status: Reproduces on Ibis 12.0.0, the latest release, with DuckDB 2.0.1. No upstream issue found.
 
-See: files [`python/tools/sverify_dev/coverage_cases/temporal.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tools/sverify_dev/coverage_cases/temporal.py).
+See: files [`python/tools/sverify_dev/coverage_cases/temporal.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tools/sverify_dev/coverage_cases/temporal.py).
 
 Found by the upstream-bug sweep of 2026-11-29: python/tools/sverify_dev/coverage_cases/temporal.py (NO_DUCKDB_SQL).
 
@@ -2266,7 +2297,7 @@ How sverify handles it:
 
 Status: Reproduces on Ibis 12.0.0, the latest release, with Polars 2.2.0; main (f836ea6e) compiles it the same way. No upstream issue found.
 
-See: facts [polars-current-timestamp-per-query](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/polars-facts.md#polars-current-timestamp-per-query); files [`python/src/sverify/_context.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/src/sverify/_context.py), [`python/tests/test_context.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/test_context.py).
+See: facts [polars-current-timestamp-per-query](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/polars-facts.md#polars-current-timestamp-per-query); files [`python/src/sverify/_context.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/src/sverify/_context.py), [`python/tests/test_context.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tests/test_context.py).
 
 Found by \#1098 step 1 (ruling 386, K4): engines/polars/probes/current_timestamp_per_query.py.
 
@@ -2298,7 +2329,7 @@ How sverify handles it:
 
 Status: Reproduces on Ibis 12.0.0, the latest release, with SQLGlot's compiled build (sqlglotc 30.35.0); Ibis main has the same code. No open issue in Ibis or SQLGlot reports it. Exit: once an Ibis release passes the unit as a node, sverify can depend on `sqlglot[c]` (#3205).
 
-See: issues [\#1787](https://github.com/AlexanderNenninger/sverify/issues/1787), [\#3205](https://github.com/AlexanderNenninger/sverify/issues/3205); files [`python/scripts/bench/bench_lift.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/scripts/bench/bench_lift.py).
+See: issues [\#1787](https://github.com/AlexanderNenninger/sverify/issues/1787), [\#3205](https://github.com/AlexanderNenninger/sverify/issues/3205); files [`python/scripts/bench/bench_lift.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/scripts/bench/bench_lift.py).
 
 Found by \#3205 and \#3513: the fast suite under the compiled build fails every Ibis query with an interval.
 
@@ -2329,7 +2360,7 @@ How sverify handles it:
 
 Status: Reproduces on Ibis 12.0.0, the latest release, with DuckDB 2.0.1. Ibis main and its issues not checked yet: the maintainer does that before filing.
 
-See: facts [duckdb-coerce-int-literal-width](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/duckdb-facts.md#duckdb-coerce-int-literal-width); issues [\#4342](https://github.com/AlexanderNenninger/sverify/issues/4342); files [`python/tests/test_ibis_d74_rows.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/test_ibis_d74_rows.py), [`docs/decisions.md`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/decisions.md), [`docs/portable-semantics.md`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/portable-semantics.md), [`python/tests/test_ibis_vs_duckdb.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/test_ibis_vs_duckdb.py).
+See: facts [duckdb-coerce-int-literal-width](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/duckdb-facts.md#duckdb-coerce-int-literal-width); issues [\#4342](https://github.com/AlexanderNenninger/sverify/issues/4342); files [`python/tests/test_ibis_d74_rows.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tests/test_ibis_d74_rows.py), [`docs/decisions.md`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/decisions.md), [`docs/portable-semantics.md`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/portable-semantics.md), [`python/tests/test_ibis_vs_duckdb.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tests/test_ibis_vs_duckdb.py).
 
 Found by Codex's review of the Ibis producer (2026-12).
 
@@ -2359,7 +2390,7 @@ How sverify handles it:
 
 Status: Reproduces on Ibis 12.0.0, the latest release, with DuckDB 2.0.1. Ibis main and its issues not checked yet: the maintainer does that before filing.
 
-See: issues [\#4347](https://github.com/AlexanderNenninger/sverify/issues/4347); files [`python/tests/test_ibis_d74_rows.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/test_ibis_d74_rows.py), [`docs/decisions.md`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/decisions.md), [`docs/portable-semantics.md`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/portable-semantics.md).
+See: issues [\#4347](https://github.com/AlexanderNenninger/sverify/issues/4347); files [`python/tests/test_ibis_d74_rows.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tests/test_ibis_d74_rows.py), [`docs/decisions.md`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/decisions.md), [`docs/portable-semantics.md`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/portable-semantics.md).
 
 Found by Codex's review of the Ibis producer (2026-12).
 
@@ -2390,7 +2421,7 @@ How sverify handles it:
 
 Status: Reproduces on Ibis 12.0.0, the latest release, with DuckDB 2.0.1. Ibis main and its issues not checked yet: the maintainer does that before filing.
 
-See: issues [\#4348](https://github.com/AlexanderNenninger/sverify/issues/4348); files [`python/tests/test_ibis_d74_rows.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/test_ibis_d74_rows.py), [`docs/decisions.md`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/decisions.md), [`docs/portable-semantics.md`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/portable-semantics.md).
+See: issues [\#4348](https://github.com/AlexanderNenninger/sverify/issues/4348); files [`python/tests/test_ibis_d74_rows.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tests/test_ibis_d74_rows.py), [`docs/decisions.md`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/decisions.md), [`docs/portable-semantics.md`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/portable-semantics.md).
 
 Found by Codex's review of the Ibis producer (2026-12).
 
@@ -2421,7 +2452,7 @@ How sverify handles it:
 
 Status: Reproduces on Ibis 12.0.0, the latest release, with DuckDB 2.0.1. Ibis main and its issues not checked yet: the maintainer does that before filing.
 
-See: issues [\#4352](https://github.com/AlexanderNenninger/sverify/issues/4352); files [`python/tests/test_ibis_d74_rows.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/test_ibis_d74_rows.py), [`docs/decisions.md`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/decisions.md), [`docs/portable-semantics.md`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/portable-semantics.md).
+See: issues [\#4352](https://github.com/AlexanderNenninger/sverify/issues/4352); files [`python/tests/test_ibis_d74_rows.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tests/test_ibis_d74_rows.py), [`docs/decisions.md`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/decisions.md), [`docs/portable-semantics.md`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/portable-semantics.md).
 
 Found by Codex's review of the Ibis producer (2026-12).
 
@@ -2450,7 +2481,7 @@ How sverify handles it:
 
 Status: Reproduces on Ibis 12.0.0, the latest release, with DuckDB 2.0.1. Ibis main and its issues not checked yet: the maintainer does that before filing.
 
-See: issues [\#4352](https://github.com/AlexanderNenninger/sverify/issues/4352); files [`python/tests/test_ibis_d74_rows.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/test_ibis_d74_rows.py), [`docs/decisions.md`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/decisions.md), [`docs/portable-semantics.md`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/portable-semantics.md).
+See: issues [\#4352](https://github.com/AlexanderNenninger/sverify/issues/4352); files [`python/tests/test_ibis_d74_rows.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tests/test_ibis_d74_rows.py), [`docs/decisions.md`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/decisions.md), [`docs/portable-semantics.md`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/portable-semantics.md).
 
 Found by Codex's review of the Ibis producer (2026-12).
 
@@ -2479,7 +2510,7 @@ How sverify handles it:
 
 Status: Reproduces on Ibis 12.0.0, the latest release, with DuckDB 2.0.1. Ibis main and its issues not checked yet: the maintainer does that before filing.
 
-See: issues [\#4352](https://github.com/AlexanderNenninger/sverify/issues/4352); files [`python/tests/test_ibis_d74_rows.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/test_ibis_d74_rows.py), [`docs/decisions.md`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/decisions.md), [`docs/portable-semantics.md`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/portable-semantics.md).
+See: issues [\#4352](https://github.com/AlexanderNenninger/sverify/issues/4352); files [`python/tests/test_ibis_d74_rows.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tests/test_ibis_d74_rows.py), [`docs/decisions.md`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/decisions.md), [`docs/portable-semantics.md`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/portable-semantics.md).
 
 Found by Codex's review of the Ibis producer (2026-12).
 
@@ -2510,7 +2541,7 @@ How sverify handles it:
 
 Status: Covered by [ibis-project/ibis#11726](https://github.com/ibis-project/ibis/issues/11726) (open, no fix yet), which reports it on BigQuery. The cause is in the shared rewrite, so DuckDB and every SQL backend have it; that is worth a comment there. Reproduces on Ibis 12.0.0, the latest release, with DuckDB 2.0.1, and Ibis main (faa3de85) has the same rewrite.
 
-See: issues [\#4352](https://github.com/AlexanderNenninger/sverify/issues/4352); upstream <https://github.com/ibis-project/ibis/issues/11726>; files [`python/tests/test_ibis_d74_rows.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/test_ibis_d74_rows.py), [`docs/decisions.md`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/decisions.md).
+See: issues [\#4352](https://github.com/AlexanderNenninger/sverify/issues/4352); upstream <https://github.com/ibis-project/ibis/issues/11726>; files [`python/tests/test_ibis_d74_rows.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tests/test_ibis_d74_rows.py), [`docs/decisions.md`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/decisions.md).
 
 Found by The SQL-lift lane, comparing a lifted `LAST_VALUE` with Ibis on DuckDB (2026-12-19).
 
@@ -2541,7 +2572,7 @@ How sverify handles it:
 
 Status: Seen on Ibis 12.0.0, the latest release sverify allows, with DuckDB 2.0.1. Not yet searched upstream.
 
-See: issues [\#5146](https://github.com/AlexanderNenninger/sverify/issues/5146); files [`python/src/sverify/ibis_substrait/numbers.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/src/sverify/ibis_substrait/numbers.py), [`python/tests/test_exact_decimals.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/test_exact_decimals.py).
+See: issues [\#5146](https://github.com/AlexanderNenninger/sverify/issues/5146); files [`python/src/sverify/ibis_substrait/numbers.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/src/sverify/ibis_substrait/numbers.py), [`python/tests/test_exact_decimals.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tests/test_exact_decimals.py).
 
 Found by the check of the paths beside \#5144 (#5146).
 
@@ -2569,7 +2600,7 @@ How sverify handles it:
 
 Status: Upstream treats it as intended: [pola-rs/polars#30398](https://github.com/pola-rs/polars/issues/30398) was closed as not planned on 2026-11-12, citing the user guide, which promises no exact float results. Unchanged on Polars 2.2.0 (`x % inf` is NaN, `1e20 % 3.0` is 0.0). A narrow report of `x % inf` giving NaN, which is no rounding error, remains possible.
 
-See: facts [polars-double-modulus](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/polars-facts.md#polars-double-modulus); upstream <https://github.com/pola-rs/polars/issues/30398>; files [`engines/polars/probes/probes.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/polars/probes/probes.json).
+See: facts [polars-double-modulus](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/polars-facts.md#polars-double-modulus); upstream <https://github.com/pola-rs/polars/issues/30398>; files [`engines/polars/probes/probes.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/polars/probes/probes.json).
 
 Found by the Polars characterization (sverify_dev.probe_polars, `Float64 % Float64`).
 
@@ -2597,7 +2628,7 @@ How sverify handles it:
 
 Status: Covered by [pola-rs/polars#25742](https://github.com/pola-rs/polars/issues/25742) (open): printing or casting an out-of-range temporal value panics in `temporal_conversions.rs`; this is the same panic for `Date`. Worth a comment there with this case. Reproduces on Polars 2.1.0.
 
-See: facts [polars-date-range](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/polars-facts.md#polars-date-range); issues [\#251](https://github.com/AlexanderNenninger/sverify/issues/251); upstream <https://github.com/pola-rs/polars/issues/25742>, <https://github.com/pola-rs/polars/issues/11991>; files [`engines/polars/probes/probes.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/polars/probes/probes.json).
+See: facts [polars-date-range](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/polars-facts.md#polars-date-range); issues [\#251](https://github.com/AlexanderNenninger/sverify/issues/251); upstream <https://github.com/pola-rs/polars/issues/25742>, <https://github.com/pola-rs/polars/issues/11991>; files [`engines/polars/probes/probes.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/polars/probes/probes.json).
 
 Found by the Polars characterization (sverify_dev.probe_polars, `date-physical-range`).
 
@@ -2628,7 +2659,7 @@ How sverify handles it:
 
 Status: not a bug upstream: filed [pola-rs/polars#30594](https://github.com/pola-rs/polars/issues/30594), closed as not planned on 2026-11-05 ("Like the linked issues, not a bug"). Polars computes a scalar divisor's reciprocal on purpose; sverify records it in the facts below. The docs that promise IEEE division are PL-8.
 
-See: facts [polars-double-scalar-divisor](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/polars-facts.md#polars-double-scalar-divisor), [polars-double-divide](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/polars-facts.md#polars-double-divide), [polars-double-modulus](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/polars-facts.md#polars-double-modulus), [polars-fp-ieee](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/polars-facts.md#polars-fp-ieee); upstream <https://github.com/pola-rs/polars/issues/30594>, <https://github.com/pola-rs/polars/issues/23741>, <https://github.com/pola-rs/polars/issues/14596>, <https://github.com/pola-rs/polars/issues/30398>; files [`engines/polars/facts/polars-double-scalar-divisor.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/polars/facts/polars-double-scalar-divisor.json), [`engines/polars/facts/polars-double-divide.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/polars/facts/polars-double-divide.json), [`engines/polars/facts/polars-double-modulus.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/polars/facts/polars-double-modulus.json), [`engines/polars/facts/polars-fp-ieee.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/polars/facts/polars-fp-ieee.json).
+See: facts [polars-double-scalar-divisor](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/polars-facts.md#polars-double-scalar-divisor), [polars-double-divide](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/polars-facts.md#polars-double-divide), [polars-double-modulus](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/polars-facts.md#polars-double-modulus), [polars-fp-ieee](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/polars-facts.md#polars-fp-ieee); upstream <https://github.com/pola-rs/polars/issues/30594>, <https://github.com/pola-rs/polars/issues/23741>, <https://github.com/pola-rs/polars/issues/14596>, <https://github.com/pola-rs/polars/issues/30398>; files [`engines/polars/facts/polars-double-scalar-divisor.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/polars/facts/polars-double-scalar-divisor.json), [`engines/polars/facts/polars-double-divide.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/polars/facts/polars-double-divide.json), [`engines/polars/facts/polars-double-modulus.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/polars/facts/polars-double-modulus.json), [`engines/polars/facts/polars-fp-ieee.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/polars/facts/polars-fp-ieee.json).
 
 Found by characterizing Polars against the formalization (engines/polars/facts, round 2 source reading of the arithmetic kernels, then a manual repro).
 
@@ -2657,7 +2688,7 @@ How sverify handles it:
 
 Status: not a bug by Polars's own terms: the user guide gives no error bound for floating point unless stated ([data types, floating point](https://docs.pola.rs/user-guide/concepts/data-types/overview/#floating-point)), and a maintainer quoted that to close [\#14596](https://github.com/pola-rs/polars/issues/14596). The fact `polars-log-base` records it. A feature request remains possible: `log` with base e, 2 or 10 could call `ln`, `log2` or `log10`. Reproduces on Polars 2.1.0.
 
-See: facts [polars-log-base](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/polars-facts.md#polars-log-base); issues [\#417](https://github.com/AlexanderNenninger/sverify/issues/417); upstream <https://github.com/pola-rs/polars/issues/23741>; files [`engines/polars/facts/polars-log-base.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/polars/facts/polars-log-base.json).
+See: facts [polars-log-base](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/polars-facts.md#polars-log-base); issues [\#417](https://github.com/AlexanderNenninger/sverify/issues/417); upstream <https://github.com/pola-rs/polars/issues/23741>; files [`engines/polars/facts/polars-log-base.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/polars/facts/polars-log-base.json).
 
 Found by characterizing Polars against the formalization (engines/polars/facts, round 2 source reading of `LogSeries::log`, then a manual repro).
 
@@ -2685,7 +2716,7 @@ How sverify handles it:
 
 Status: Covered by [pola-rs/polars#30759](https://github.com/pola-rs/polars/issues/30759) (open, filed 2026-11-13): the same repro and cause, the dtype check in `cov.rs`; no fix PR yet. Reproduces on Polars 2.2.0 with `engine="streaming"`.
 
-See: facts [polars-cov](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/polars-facts.md#polars-cov), [polars-corr](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/polars-facts.md#polars-corr); upstream <https://github.com/pola-rs/polars/issues/30759>; files [`engines/polars/facts/polars-cov.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/polars/facts/polars-cov.json), [`engines/polars/facts/polars-corr.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/polars/facts/polars-corr.json).
+See: facts [polars-cov](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/polars-facts.md#polars-cov), [polars-corr](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/polars-facts.md#polars-corr); upstream <https://github.com/pola-rs/polars/issues/30759>; files [`engines/polars/facts/polars-cov.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/polars/facts/polars-cov.json), [`engines/polars/facts/polars-corr.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/polars/facts/polars-corr.json).
 
 Found by the Polars characterization round 2 (source reading of crates/polars-expr/src/reduce/cov.rs, then a manual repro).
 
@@ -2714,7 +2745,7 @@ How sverify handles it:
 
 Status: Covered by [pola-rs/polars#30746](https://github.com/pola-rs/polars/issues/30746) (open, filed 2026-11-12): CSE hoists fallible expressions out of a guarded `when/then`; no fix PR yet. Reproduces on Polars 2.2.0, both engines, with CSE on.
 
-See: facts [polars-exec-cse-hoist](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/polars-facts.md#polars-exec-cse-hoist), [polars-exec-when-eager](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/polars-facts.md#polars-exec-when-eager); issues [\#444](https://github.com/AlexanderNenninger/sverify/issues/444), [\#604](https://github.com/AlexanderNenninger/sverify/issues/604); upstream <https://github.com/pola-rs/polars/issues/30746>; files [`engines/polars/facts/polars-exec-cse-hoist.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/polars/facts/polars-exec-cse-hoist.json), [`engines/polars/probes/probes-streaming.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/polars/probes/probes-streaming.json), [`python/tools/sverify_dev/probe_polars.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tools/sverify_dev/probe_polars.py).
+See: facts [polars-exec-cse-hoist](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/polars-facts.md#polars-exec-cse-hoist), [polars-exec-when-eager](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/polars-facts.md#polars-exec-when-eager); issues [\#444](https://github.com/AlexanderNenninger/sverify/issues/444), [\#604](https://github.com/AlexanderNenninger/sverify/issues/604); upstream <https://github.com/pola-rs/polars/issues/30746>; files [`engines/polars/facts/polars-exec-cse-hoist.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/polars/facts/polars-exec-cse-hoist.json), [`engines/polars/probes/probes-streaming.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/polars/probes/probes-streaming.json), [`python/tools/sverify_dev/probe_polars.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tools/sverify_dev/probe_polars.py).
 
 Found by the Polars characterization round 4 (streaming probes, `sverify_dev.probe_polars --diff`, construct s-when-cse-lazy), after round 2's source reading of crates/polars-plan/src/plans/optimizer/cse/csee.rs.
 
@@ -2745,7 +2776,7 @@ How sverify handles it:
 
 Status: Reproduces on Polars 2.1.0, the latest release; `is_fallible_top_level` was unchanged on main on 2026-11-04 (35a2cb73). No upstream issue: [\#22284](https://github.com/pola-rs/polars/issues/22284) fixed the class for strict casts, and [\#28521](https://github.com/pola-rs/polars/issues/28521) (open) is a strict `strptime` pushed into a Parquet scan.
 
-See: facts [polars-exec-predicate-pushdown](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/polars-facts.md#polars-exec-predicate-pushdown); issues [\#444](https://github.com/AlexanderNenninger/sverify/issues/444); upstream <https://github.com/pola-rs/polars/issues/22284>, <https://github.com/pola-rs/polars/issues/28521>; files [`engines/polars/src/sverify_polars/engine.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/polars/src/sverify_polars/engine.py), [`engines/polars/facts/polars-exec-predicate-pushdown.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/polars/facts/polars-exec-predicate-pushdown.json).
+See: facts [polars-exec-predicate-pushdown](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/polars-facts.md#polars-exec-predicate-pushdown); issues [\#444](https://github.com/AlexanderNenninger/sverify/issues/444); upstream <https://github.com/pola-rs/polars/issues/22284>, <https://github.com/pola-rs/polars/issues/28521>; files [`engines/polars/src/sverify_polars/engine.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/polars/src/sverify_polars/engine.py), [`engines/polars/facts/polars-exec-predicate-pushdown.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/polars/facts/polars-exec-predicate-pushdown.json).
 
 Found by the Polars characterization reverse pass (2026-11-04): each open fact checked against the source, docstrings and user guide at py-2.1.0 and Polars's own tests, with light probes on both engines; the source reading of predicate pushdown for polars-exec-predicate-pushdown, then a manual repro.
 
@@ -2777,7 +2808,7 @@ How sverify handles it:
 
 Status: A bug in the documentation. The engine's behaviour (PL-3) was closed as intended on 2026-11-05 ([\#30594](https://github.com/pola-rs/polars/issues/30594)), so the `truediv` Notes and the user guide's IEEE 754 claim are what is wrong. Unchanged on main (35a2cb73, 2026-11-04). No docs issue found.
 
-See: facts [polars-double-scalar-divisor](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/polars-facts.md#polars-double-scalar-divisor), [polars-double-divide](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/polars-facts.md#polars-double-divide), [polars-int-true-divide](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/polars-facts.md#polars-int-true-divide); issues [\#444](https://github.com/AlexanderNenninger/sverify/issues/444); upstream <https://github.com/pola-rs/polars/issues/23741>, <https://github.com/pola-rs/polars/issues/14596>, <https://github.com/pola-rs/polars/issues/30398>, <https://github.com/pola-rs/polars/issues/30594>; files [`engines/polars/facts/polars-double-scalar-divisor.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/polars/facts/polars-double-scalar-divisor.json), [`engines/polars/facts/polars-double-divide.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/polars/facts/polars-double-divide.json), [`engines/polars/facts/polars-int-true-divide.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/polars/facts/polars-int-true-divide.json).
+See: facts [polars-double-scalar-divisor](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/polars-facts.md#polars-double-scalar-divisor), [polars-double-divide](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/polars-facts.md#polars-double-divide), [polars-int-true-divide](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/polars-facts.md#polars-int-true-divide); issues [\#444](https://github.com/AlexanderNenninger/sverify/issues/444); upstream <https://github.com/pola-rs/polars/issues/23741>, <https://github.com/pola-rs/polars/issues/14596>, <https://github.com/pola-rs/polars/issues/30398>, <https://github.com/pola-rs/polars/issues/30594>; files [`engines/polars/facts/polars-double-scalar-divisor.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/polars/facts/polars-double-scalar-divisor.json), [`engines/polars/facts/polars-double-divide.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/polars/facts/polars-double-divide.json), [`engines/polars/facts/polars-int-true-divide.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/polars/facts/polars-int-true-divide.json).
 
 Found by the Polars characterization reverse pass (2026-11-04): the docstrings and user guide at py-2.1.0 checked against each open fact.
 
@@ -2807,7 +2838,7 @@ How sverify handles it:
 
 Status: A bug in the documentation, or in `round`: the docs and the kernel disagree. Reproduces on Polars 2.1.0 (2.675 rounds to 2.68 in both `half_` modes); the docstring was unchanged on main on 2026-11-04. No upstream issue found.
 
-See: facts [polars-round-digits](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/polars-facts.md#polars-round-digits), [polars-ulp-round](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/polars-facts.md#polars-ulp-round); issues [\#444](https://github.com/AlexanderNenninger/sverify/issues/444); upstream <https://github.com/pola-rs/polars/issues/12812>; files [`engines/polars/facts/polars-round-digits.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/polars/facts/polars-round-digits.json), [`engines/polars/facts/polars-ulp-round.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/polars/facts/polars-ulp-round.json).
+See: facts [polars-round-digits](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/polars-facts.md#polars-round-digits), [polars-ulp-round](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/polars-facts.md#polars-ulp-round); issues [\#444](https://github.com/AlexanderNenninger/sverify/issues/444); upstream <https://github.com/pola-rs/polars/issues/12812>; files [`engines/polars/facts/polars-round-digits.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/polars/facts/polars-round-digits.json), [`engines/polars/facts/polars-ulp-round.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/polars/facts/polars-ulp-round.json).
 
 Found by the Polars characterization reverse pass (2026-11-04): the docstrings and user guide at py-2.1.0 checked against each open fact.
 
@@ -2835,7 +2866,7 @@ How sverify handles it:
 
 Status: A minor bug in the documentation's text. On main (8dcc6b28, 2026-11-07) `nan_min` names numpy's `nanmin`, so the wrong name is fixed there; the reason in both `nan_max` and `nan_min` still says numpy's `nanmax`/`nanmin` propagate NaN. No upstream issue found.
 
-See: facts [polars-min-max-nan](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/polars-facts.md#polars-min-max-nan); issues [\#444](https://github.com/AlexanderNenninger/sverify/issues/444); upstream <https://github.com/pola-rs/polars/issues/17513>; files [`engines/polars/facts/polars-min-max-nan.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/polars/facts/polars-min-max-nan.json).
+See: facts [polars-min-max-nan](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/polars-facts.md#polars-min-max-nan); issues [\#444](https://github.com/AlexanderNenninger/sverify/issues/444); upstream <https://github.com/pola-rs/polars/issues/17513>; files [`engines/polars/facts/polars-min-max-nan.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/polars/facts/polars-min-max-nan.json).
 
 Found by the Polars characterization reverse pass (2026-11-04): the docstrings and user guide at py-2.1.0 checked against each open fact.
 
@@ -2865,7 +2896,7 @@ How sverify handles it:
 
 Status: A bug in the documentation. Reproduces on Polars 2.1.0 ([quantile](../reference/sql.Dialect.md#sverify.sql.Dialect.quantile) of `Float32` is `Float32`); the docstring was unchanged on main on 2026-11-04. No upstream issue found.
 
-See: facts [polars-quantile](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/polars-facts.md#polars-quantile); issues [\#444](https://github.com/AlexanderNenninger/sverify/issues/444); files [`engines/polars/facts/polars-quantile.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/polars/facts/polars-quantile.json).
+See: facts [polars-quantile](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/polars-facts.md#polars-quantile); issues [\#444](https://github.com/AlexanderNenninger/sverify/issues/444); files [`engines/polars/facts/polars-quantile.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/polars/facts/polars-quantile.json).
 
 Found by the Polars characterization reverse pass (2026-11-04): the docstrings and user guide at py-2.1.0 checked against each open fact.
 
@@ -2895,7 +2926,7 @@ How sverify handles it:
 
 Status: A bug in the documentation. Reproduces on Polars 2.1.0 (an out-of-range `list.get` raises `ComputeError`); the sentence was unchanged on main on 2026-11-04. No upstream issue found.
 
-See: facts [polars-list-index](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/polars-facts.md#polars-list-index); issues [\#444](https://github.com/AlexanderNenninger/sverify/issues/444); files [`engines/polars/facts/polars-list-index.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/polars/facts/polars-list-index.json).
+See: facts [polars-list-index](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/polars-facts.md#polars-list-index); issues [\#444](https://github.com/AlexanderNenninger/sverify/issues/444); files [`engines/polars/facts/polars-list-index.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/polars/facts/polars-list-index.json).
 
 Found by the Polars characterization reverse pass (2026-11-04): the docstrings and user guide at py-2.1.0 checked against each open fact.
 
@@ -2925,7 +2956,7 @@ How sverify handles it:
 
 Status: not a bug: the docs are stricter than the code, so a reader who follows them is safe, and the masking is pinned by Polars's own tests. The facts below record what the code does. Related: [\#25457](https://github.com/pola-rs/polars/issues/25457) (open) asks to clarify the same paragraph.
 
-See: facts [polars-exec-when-eager](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/polars-facts.md#polars-exec-when-eager), [polars-exec-cse-hoist](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/polars-facts.md#polars-exec-cse-hoist); issues [\#444](https://github.com/AlexanderNenninger/sverify/issues/444); upstream <https://github.com/pola-rs/polars/issues/25457>; files [`engines/polars/facts/polars-exec-when-eager.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/polars/facts/polars-exec-when-eager.json), [`engines/polars/facts/polars-exec-cse-hoist.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/polars/facts/polars-exec-cse-hoist.json).
+See: facts [polars-exec-when-eager](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/polars-facts.md#polars-exec-when-eager), [polars-exec-cse-hoist](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/polars-facts.md#polars-exec-cse-hoist); issues [\#444](https://github.com/AlexanderNenninger/sverify/issues/444); upstream <https://github.com/pola-rs/polars/issues/25457>; files [`engines/polars/facts/polars-exec-when-eager.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/polars/facts/polars-exec-when-eager.json), [`engines/polars/facts/polars-exec-cse-hoist.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/polars/facts/polars-exec-cse-hoist.json).
 
 Found by the Polars characterization reverse pass (2026-11-04): the docstrings and user guide at py-2.1.0 checked against each open fact.
 
@@ -2951,7 +2982,7 @@ How sverify handles it:
 
 Status: Reproduces on Polars 2.1.0, the latest release, streaming engine only, when the group key is one input column taken as it is. Not checked against main. No upstream issue found (searched streaming var/std of a null group).
 
-See: facts [polars-var-std-streaming](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/polars-facts.md#polars-var-std-streaming), [polars-var-pop-one-nan](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/polars-facts.md#polars-var-pop-one-nan); issues [\#918](https://github.com/AlexanderNenninger/sverify/issues/918); files [`python/tools/sverify_dev/probe_statistics.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tools/sverify_dev/probe_statistics.py), [`engines/polars/facts/polars-var-std-streaming.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/polars/facts/polars-var-std-streaming.json).
+See: facts [polars-var-std-streaming](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/polars-facts.md#polars-var-std-streaming), [polars-var-pop-one-nan](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/polars-facts.md#polars-var-pop-one-nan); issues [\#918](https://github.com/AlexanderNenninger/sverify/issues/918); files [`python/tools/sverify_dev/probe_statistics.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tools/sverify_dev/probe_statistics.py), [`engines/polars/facts/polars-var-std-streaming.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/polars/facts/polars-var-std-streaming.json).
 
 Found by sverify_dev.probe_statistics (statistics evidence session for \#918 Part B, 2026-11-07): the n0 case, grouped, on the streaming engine.
 
@@ -2985,7 +3016,7 @@ How sverify handles it:
 
 Status: Reproduced on Polars 2.1.0, the release uv.lock pins; not checked on the latest release (2.2.0). No upstream issue found (searched signed and negative zero).
 
-See: facts [polars-zero-add](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/polars-facts.md#polars-zero-add), [polars-zero-sign-streaming](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/polars-facts.md#polars-zero-sign-streaming), [polars-double-arith](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/polars-facts.md#polars-double-arith); pull requests [\#2589](https://github.com/AlexanderNenninger/sverify/pull/2589), [\#2722](https://github.com/AlexanderNenninger/sverify/pull/2722).
+See: facts [polars-zero-add](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/polars-facts.md#polars-zero-add), [polars-zero-sign-streaming](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/polars-facts.md#polars-zero-sign-streaming), [polars-double-arith](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/polars-facts.md#polars-double-arith); pull requests [\#2589](https://github.com/AlexanderNenninger/sverify/pull/2589), [\#2722](https://github.com/AlexanderNenninger/sverify/pull/2722).
 
 Found by the upstream-bug sweep of 2026-11-29: engine facts polars-zero-add and polars-zero-sign-streaming (PR \#2722, \#2589).
 
@@ -3017,7 +3048,7 @@ How sverify handles it:
 
 Status: Reproduces on Polars 2.1.0. pola-rs/polars#25491 (open) reports it; JSON serialization of a LazyFrame is deprecated.
 
-See: upstream <https://github.com/pola-rs/polars/issues/25491>; pull requests [\#2645](https://github.com/AlexanderNenninger/sverify/pull/2645); files [`python/tools/sverify_dev/polars_tests.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tools/sverify_dev/polars_tests.py).
+See: upstream <https://github.com/pola-rs/polars/issues/25491>; pull requests [\#2645](https://github.com/AlexanderNenninger/sverify/pull/2645); files [`python/tools/sverify_dev/polars_tests.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tools/sverify_dev/polars_tests.py).
 
 Found by the upstream-bug sweep of 2026-11-29: PR \#2645 (the Polars test replay).
 
@@ -3048,7 +3079,7 @@ How sverify handles it:
 
 Status: Reproduced on Polars 2.1.0, the release uv.lock pins; not checked on the latest release (2.2.0). No upstream issue found.
 
-See: facts [polars-exec-platform](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/polars-facts.md#polars-exec-platform), [polars-elem-rounding](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/polars-facts.md#polars-elem-rounding).
+See: facts [polars-exec-platform](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/polars-facts.md#polars-exec-platform), [polars-elem-rounding](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/polars-facts.md#polars-elem-rounding).
 
 Found by the upstream-bug sweep of 2026-11-29: engine facts polars-exec-platform and polars-elem-rounding.
 
@@ -3080,7 +3111,7 @@ How sverify handles it:
 
 Status: Reproduces on Polars 2.1.0. pola-rs/polars#22435 (open, "Supertyping of TimeUnit is lossy") covers it.
 
-See: facts [polars-ts-units-compare-coarse](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/polars-facts.md#polars-ts-units-compare-coarse); upstream <https://github.com/pola-rs/polars/issues/22435>.
+See: facts [polars-ts-units-compare-coarse](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/polars-facts.md#polars-ts-units-compare-coarse); upstream <https://github.com/pola-rs/polars/issues/22435>.
 
 Found by the upstream-bug sweep of 2026-11-29: engine fact polars-ts-units-compare-coarse.
 
@@ -3112,7 +3143,7 @@ How sverify handles it:
 
 Status: Reproduced on Polars 2.1.0, the release uv.lock pins; not checked on the latest release (2.2.0). No upstream issue found; pola-rs/polars#31066 (open) handles other time-unit edge cases at ingest.
 
-See: facts [polars-ts-widen-wraps](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/polars-facts.md#polars-ts-widen-wraps).
+See: facts [polars-ts-widen-wraps](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/polars-facts.md#polars-ts-widen-wraps).
 
 Found by the upstream-bug sweep of 2026-11-29: engine fact polars-ts-widen-wraps.
 
@@ -3143,7 +3174,7 @@ How sverify handles it:
 
 Status: Reproduced on Polars 2.1.0, the release uv.lock pins; not checked on the latest release (2.2.0). Not reported upstream; pola-rs/polars#31173 (open) is the same formatter limit in `str.zfill`.
 
-See: files [`engines/polars/src/sverify_polars/engine.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/polars/src/sverify_polars/engine.py).
+See: files [`engines/polars/src/sverify_polars/engine.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/polars/src/sverify_polars/engine.py).
 
 Found by the upstream-bug sweep of 2026-11-29: a comment in engines/polars/src/sverify_polars/engine.py.
 
@@ -3175,7 +3206,7 @@ How sverify handles it:
 
 Status: Reproduced on Polars 2.1.0, the release uv.lock pins; not checked on the latest release (2.2.0). pola-rs/polars#30471 (closed 2026-11-03, after 2.1.0) is about strict struct casts accepting reordered fields; this one refuses a reorder that narrows. Not checked whether 2.2.0 changed it.
 
-See: facts [polars-struct-cast-by-name](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/polars-facts.md#polars-struct-cast-by-name).
+See: facts [polars-struct-cast-by-name](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/polars-facts.md#polars-struct-cast-by-name).
 
 Found by the upstream-bug sweep of 2026-11-29: engine fact polars-struct-cast-by-name.
 
@@ -3206,7 +3237,7 @@ How sverify handles it:
 
 Status: Reproduced on Polars 2.1.0, the release uv.lock pins; not checked on the latest release (2.2.0). No upstream issue found.
 
-See: facts [polars-var-bound](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/polars-facts.md#polars-var-bound).
+See: facts [polars-var-bound](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/polars-facts.md#polars-var-bound).
 
 Found by the upstream-bug sweep of 2026-11-29: engine fact polars-var-bound.
 
@@ -3239,7 +3270,7 @@ How sverify handles it:
 
 Status: Reproduced on Polars 2.1.0, the release uv.lock pins; not checked on the latest release (2.2.0). pola-rs/polars#29319 (merged before 2.1.0) fixed a case of it; this one remains.
 
-See: facts [polars-corr-degenerate-ungrouped](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/polars-facts.md#polars-corr-degenerate-ungrouped); upstream <https://github.com/pola-rs/polars/pull/29319>.
+See: facts [polars-corr-degenerate-ungrouped](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/polars-facts.md#polars-corr-degenerate-ungrouped); upstream <https://github.com/pola-rs/polars/pull/29319>.
 
 Found by the upstream-bug sweep of 2026-11-29: engine fact polars-corr-degenerate-ungrouped.
 
@@ -3275,7 +3306,7 @@ How sverify handles it:
 
 Status: Reproduces on Polars 2.1.0, the release uv.lock pins, with 2 or 4 threads (POLARS_MAX_THREADS) on macOS arm64 and Linux x86_64; 1 and 12 threads give the right result. Not run on 2.2.0, the latest release, whose `repeat_opt_bool_ae` (type_coercion/binary.rs) is the same code as main's. No upstream issue found.
 
-See: issues [\#2761](https://github.com/AlexanderNenninger/sverify/issues/2761); files [`engines/polars/src/sverify_polars/expr.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/polars/src/sverify_polars/expr.py), [`engines/polars/tests/test_polars_null_compare.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/polars/tests/test_polars_null_compare.py).
+See: issues [\#2761](https://github.com/AlexanderNenninger/sverify/issues/2761); files [`engines/polars/src/sverify_polars/expr.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/polars/src/sverify_polars/expr.py), [`engines/polars/tests/test_polars_null_compare.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/polars/tests/test_polars_null_compare.py).
 
 Found by the nightly fuzz (run 46210789830, signature bacf36e5c265, seed 4802; \#2761).
 
@@ -3313,7 +3344,7 @@ How sverify handles it:
 
 Status: Reproduces on pyiceberg 0.12.0, the latest release. apache/iceberg-python#4401, merged into main on 2026-11-18, counts the NaNs of top-level float and double columns; no release has it yet. apache/iceberg-python#4396 and \#4130 report it, and \#4131 asks for nested fields.
 
-See: upstream <https://github.com/apache/iceberg-python/pull/4401>, <https://github.com/apache/iceberg-python/issues/4396>, <https://github.com/apache/iceberg-python/issues/4130>; files [`python/src/sverify/io/_common.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/src/sverify/io/_common.py), [`python/tests/test_io_iceberg.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/test_io_iceberg.py).
+See: upstream <https://github.com/apache/iceberg-python/pull/4401>, <https://github.com/apache/iceberg-python/issues/4396>, <https://github.com/apache/iceberg-python/issues/4130>; files [`python/src/sverify/io/_common.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/src/sverify/io/_common.py), [`python/tests/test_io_iceberg.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tests/test_io_iceberg.py).
 
 Found by the upstream-bug sweep of 2026-11-29: the comment in python/tests/test_io_iceberg.py.
 
@@ -3338,7 +3369,7 @@ How sverify handles it:
 
 Status: Not reproduced: it needs Windows, and none is at hand. Seen in sverify's Windows CI (#183). apache/iceberg-python#3721 (Windows drive letters read as URI schemes) is related and was closed unmerged; no issue found for the `file://C:\` form.
 
-See: issues [\#183](https://github.com/AlexanderNenninger/sverify/issues/183); upstream <https://github.com/apache/iceberg-python/pull/3721>; files [`python/src/sverify/_scan.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/src/sverify/_scan.py), [`python/tests/test_io_sink_readers.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/test_io_sink_readers.py).
+See: issues [\#183](https://github.com/AlexanderNenninger/sverify/issues/183); upstream <https://github.com/apache/iceberg-python/pull/3721>; files [`python/src/sverify/_scan.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/src/sverify/_scan.py), [`python/tests/test_io_sink_readers.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tests/test_io_sink_readers.py).
 
 Found by the upstream-bug sweep of 2026-11-29: the comment in python/tests/test_io_sink_readers.py (#183).
 
@@ -3419,7 +3450,7 @@ How sverify handles it:
 
 Status: The filed part, top-n `min(x, n)`, fixed upstream in 30.30.0 ([\#8888](https://github.com/tobymao/sqlglot/issues/8888), PR [\#8896](https://github.com/tobymao/sqlglot/pull/8896)): writing it to a dialect without top-n warns. The other cases (`strftime`, `POSITIONAL`/`ASOF`, `TRY`) need a DataFusion dialect, which SQLGlot does not have, so there is nothing to report.
 
-See: upstream <https://github.com/tobymao/sqlglot/issues/8541>, <https://github.com/tobymao/sqlglot/issues/8888>, <https://github.com/tobymao/sqlglot/pull/8896>; pull requests [\#201](https://github.com/AlexanderNenninger/sverify/pull/201), [\#264](https://github.com/AlexanderNenninger/sverify/pull/264); files [`python/tools/sverify_dev/slt.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tools/sverify_dev/slt.py).
+See: upstream <https://github.com/tobymao/sqlglot/issues/8541>, <https://github.com/tobymao/sqlglot/issues/8888>, <https://github.com/tobymao/sqlglot/pull/8896>; pull requests [\#201](https://github.com/AlexanderNenninger/sverify/pull/201), [\#264](https://github.com/AlexanderNenninger/sverify/pull/264); files [`python/tools/sverify_dev/slt.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tools/sverify_dev/slt.py).
 
 Found by sqllogictest replay (#201).
 
@@ -3446,7 +3477,7 @@ How sverify handles it:
 
 Status: fixed upstream in 30.30.0 ([\#8889](https://github.com/tobymao/sqlglot/issues/8889), PR [\#8892](https://github.com/tobymao/sqlglot/pull/8892)); the repro matches DuckDB on 30.30.0.
 
-See: upstream <https://github.com/tobymao/sqlglot/issues/8889>, <https://github.com/tobymao/sqlglot/pull/8892>; files [`engines/duckdb/src/sverify_duckdb/sql.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/duckdb/src/sverify_duckdb/sql.py).
+See: upstream <https://github.com/tobymao/sqlglot/issues/8889>, <https://github.com/tobymao/sqlglot/pull/8892>; files [`engines/duckdb/src/sverify_duckdb/sql.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/duckdb/src/sverify_duckdb/sql.py).
 
 Found by sqllogictest replay through the lift, `parser/digit_separators.test`, `parser/unquoted_underscore_digit_identifiers.test`.
 
@@ -3473,7 +3504,7 @@ How sverify handles it:
 
 Status: fixed upstream in 30.30.0 ([\#8890](https://github.com/tobymao/sqlglot/issues/8890), PR [\#8893](https://github.com/tobymao/sqlglot/pull/8893)); the repro keeps the `USING` columns in `t.*` on 30.30.0.
 
-See: upstream <https://github.com/tobymao/sqlglot/issues/8890>, <https://github.com/tobymao/sqlglot/pull/8893>; files [`python/src/sverify/sql_lift/parse.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/src/sverify/sql_lift/parse.py).
+See: upstream <https://github.com/tobymao/sqlglot/issues/8890>, <https://github.com/tobymao/sqlglot/pull/8893>; files [`python/src/sverify/sql_lift/parse.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/src/sverify/sql_lift/parse.py).
 
 Found by replay, `join/empty_joins.test`.
 
@@ -3500,7 +3531,7 @@ How sverify handles it:
 
 Status: fixed upstream in 30.30.0 ([\#8891](https://github.com/tobymao/sqlglot/issues/8891), PR [\#8897](https://github.com/tobymao/sqlglot/pull/8897)); `TABLE t` parses as `SELECT * FROM t` on 30.30.0.
 
-See: issues [\#344](https://github.com/AlexanderNenninger/sverify/issues/344); upstream <https://github.com/tobymao/sqlglot/issues/8891>, <https://github.com/tobymao/sqlglot/pull/8897>; files [`python/src/sverify/sql_lift/parse.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/src/sverify/sql_lift/parse.py), [`python/tests/test_sql_lift_relations.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/test_sql_lift_relations.py).
+See: issues [\#344](https://github.com/AlexanderNenninger/sverify/issues/344); upstream <https://github.com/tobymao/sqlglot/issues/8891>, <https://github.com/tobymao/sqlglot/pull/8897>; files [`python/src/sverify/sql_lift/parse.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/src/sverify/sql_lift/parse.py), [`python/tests/test_sql_lift_relations.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tests/test_sql_lift_relations.py).
 
 Found by sqllogictest replay through the lift (#344), `setops/`.
 
@@ -3527,7 +3558,7 @@ How sverify handles it:
 
 Status: Fixed on Ibis main by [\#12104](https://github.com/ibis-project/ibis/pull/12104) (f73d329, 2026-11-02), not released: Ibis 12.0.0 is the latest release. The report, [ibis#12124](https://github.com/ibis-project/ibis/issues/12124), is still open.
 
-See: issues [\#442](https://github.com/AlexanderNenninger/sverify/issues/442); upstream <https://github.com/ibis-project/ibis/issues/12124>, <https://github.com/ibis-project/ibis/pull/12104>, <https://github.com/ibis-project/ibis/issues/12101>; files [`python/pyproject.toml`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/pyproject.toml), [`python/tests/test_dependencies.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/test_dependencies.py).
+See: issues [\#442](https://github.com/AlexanderNenninger/sverify/issues/442); upstream <https://github.com/ibis-project/ibis/issues/12124>, <https://github.com/ibis-project/ibis/pull/12104>, <https://github.com/ibis-project/ibis/issues/12101>; files [`python/pyproject.toml`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/pyproject.toml), [`python/tests/test_dependencies.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tests/test_dependencies.py).
 
 Found by homelab cycling demo (#442).
 
@@ -3561,7 +3592,7 @@ How sverify handles it:
 
 Status: Filed as [tobymao/sqlglot#9429](https://github.com/tobymao/sqlglot/issues/9429) on 2026-11-30: `INTERVAL '1 day ago'` becomes `INTERVAL '1' DAY` (Postgres read too); the report includes a one-line fix in `_parse_interval_span`, checked on the repro only. Reproduces on 30.35.0 and main (cce8bd3bf7).
 
-See: issues [\#626](https://github.com/AlexanderNenninger/sverify/issues/626); upstream <https://github.com/tobymao/sqlglot/issues/9429>; files [`engines/duckdb/src/sverify_duckdb/sql.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/duckdb/src/sverify_duckdb/sql.py), [`python/tests/test_sql_lift_temporal.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/test_sql_lift_temporal.py).
+See: issues [\#626](https://github.com/AlexanderNenninger/sverify/issues/626); upstream <https://github.com/tobymao/sqlglot/issues/9429>; files [`engines/duckdb/src/sverify_duckdb/sql.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/duckdb/src/sverify_duckdb/sql.py), [`python/tests/test_sql_lift_temporal.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tests/test_sql_lift_temporal.py).
 
 Found by the characterization pipeline's round 3 (DuckDB's `test_interval.test` L93 replayed through `sverify_dev.slt`).
 
@@ -3589,7 +3620,7 @@ How sverify handles it:
 
 Status: Reproduces on 30.30.0, the latest release; main (b99f5d58b1, 2026-11-07) has no `EXPORT_STATE` in the DuckDB dialect or the parser, read in the source. No upstream issue found.
 
-See: issues [\#810](https://github.com/AlexanderNenninger/sverify/issues/810); files [`python/src/sverify/sql_lift/parse.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/src/sverify/sql_lift/parse.py), [`python/tests/test_sql_lift_aggregates.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/test_sql_lift_aggregates.py).
+See: issues [\#810](https://github.com/AlexanderNenninger/sverify/issues/810); files [`python/src/sverify/sql_lift/parse.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/src/sverify/sql_lift/parse.py), [`python/tests/test_sql_lift_aggregates.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tests/test_sql_lift_aggregates.py).
 
 Found by sqllogictest replay through the lift (#810), `aggregate/aggregate_state_export/ordered_aggregate_export_state.test`.
 
@@ -3621,7 +3652,7 @@ How sverify handles it:
 
 Status: fixed upstream in 30.30.0 by PR [\#8840](https://github.com/tobymao/sqlglot/pull/8840) ("parse ~ as a partial regex match from DuckDB 2.0"): `'abc' ~ 'b'` reads as `REGEXP_MATCHES` on 30.30.0.
 
-See: issues [\#808](https://github.com/AlexanderNenninger/sverify/issues/808); upstream <https://github.com/tobymao/sqlglot/pull/8840>; files [`python/tests/test_sql_lift_strings.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/test_sql_lift_strings.py).
+See: issues [\#808](https://github.com/AlexanderNenninger/sverify/issues/808); upstream <https://github.com/tobymao/sqlglot/pull/8840>; files [`python/tests/test_sql_lift_strings.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tests/test_sql_lift_strings.py).
 
 Found by the replay of DuckDB's sqllogictests (`function/string/regex_operators.test` L11, `test_similar_to.test` L87) through `sverify_dev.slt`, on \#894.
 
@@ -3654,7 +3685,7 @@ How sverify handles it:
 
 Status: Fixed in 30.26.0 by [tobymao/sqlglot#8704](https://github.com/tobymao/sqlglot/pull/8704) (respect dialect `INTERSECT` precedence): on 30.35.0 and main, `a UNION ALL b INTERSECT ALL c` parses as `a UNION ALL (b INTERSECT ALL c)` for DuckDB and Spark. sverify requires `sqlglot>=30.35.0` (#3578), past the fix.
 
-See: issues [\#2615](https://github.com/AlexanderNenninger/sverify/issues/2615); upstream <https://github.com/tobymao/sqlglot/pull/8704>; files [`python/src/sverify/sql_lift/parse.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/src/sverify/sql_lift/parse.py), [`python/tests/test_sql_lift_relations.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/test_sql_lift_relations.py).
+See: issues [\#2615](https://github.com/AlexanderNenninger/sverify/issues/2615); upstream <https://github.com/tobymao/sqlglot/pull/8704>; files [`python/src/sverify/sql_lift/parse.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/src/sverify/sql_lift/parse.py), [`python/tests/test_sql_lift_relations.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tests/test_sql_lift_relations.py).
 
 Found by the replay of Spark's golden files through the Spark SQL lift (`results/intersect-all.sql.out` L162 and L181, \#2615), then checked on DuckDB.
 
@@ -3685,7 +3716,7 @@ How sverify handles it:
 
 Status: Reproduces on SQLGlot 30.22.0 (then the development pin; the lock is on 30.35.0 since \#2955), on 30.35.0, the latest release, and on main (cce8bd3bf7, 2026-11-30). No upstream issue found (searched 2026-11-30).
 
-See: issues [\#2615](https://github.com/AlexanderNenninger/sverify/issues/2615); files [`engines/spark/src/sverify_spark/sql.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/src/sverify_spark/sql.py), [`engines/spark/tests/test_sql_lift_spark.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/tests/test_sql_lift_spark.py).
+See: issues [\#2615](https://github.com/AlexanderNenninger/sverify/issues/2615); files [`engines/spark/src/sverify_spark/sql.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/src/sverify_spark/sql.py), [`engines/spark/tests/test_sql_lift_spark.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/tests/test_sql_lift_spark.py).
 
 Found by the replay of Spark's golden files through the Spark SQL lift (`results/typeCoercion/native/promoteStrings.sql.out` L3838, \#2615).
 
@@ -3718,7 +3749,7 @@ How sverify handles it:
 
 Status: Fixed in 30.23.0 by [tobymao/sqlglot#8592](https://github.com/tobymao/sqlglot/pull/8592) (qualify bare USING columns after SEMI/ANTI JOIN, closing \#8590): on 30.35.0 and main, `qualify` resolves `SELECT k FROM a LEFT SEMI JOIN b USING (k)` to `a.k`. sverify requires `sqlglot>=30.35.0` (#3578), past the fix.
 
-See: issues [\#2615](https://github.com/AlexanderNenninger/sverify/issues/2615); upstream <https://github.com/tobymao/sqlglot/pull/8592>; files [`python/src/sverify/sql_lift/parse.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/src/sverify/sql_lift/parse.py), [`python/tests/test_sql_lift_relations.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/test_sql_lift_relations.py).
+See: issues [\#2615](https://github.com/AlexanderNenninger/sverify/issues/2615); upstream <https://github.com/tobymao/sqlglot/pull/8592>; files [`python/src/sverify/sql_lift/parse.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/src/sverify/sql_lift/parse.py), [`python/tests/test_sql_lift_relations.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tests/test_sql_lift_relations.py).
 
 Found by the replay of Spark's golden files through the Spark SQL lift (`results/using-join.sql.out` L135 and L162, \#2615).
 
@@ -3750,7 +3781,7 @@ How sverify handles it:
 
 Status: Filed as [tobymao/sqlglot#9428](https://github.com/tobymao/sqlglot/issues/9428) on 2026-11-30: Spark half filed with SG-18 as one report; the DuckDB half is fixed in 30.24.0 (#8676). Reproduces on 30.35.0 and main (cce8bd3bf7).
 
-See: issues [\#2663](https://github.com/AlexanderNenninger/sverify/issues/2663); upstream <https://github.com/tobymao/sqlglot/issues/9428>, <https://github.com/tobymao/sqlglot/pull/8676>; files [`python/src/sverify/sql_lift/parse.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/src/sverify/sql_lift/parse.py), [`engines/spark/src/sverify_spark/sql.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/src/sverify_spark/sql.py), [`python/tests/test_sql_lift_core.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/test_sql_lift_core.py), [`engines/spark/tests/test_sql_lift_spark.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/tests/test_sql_lift_spark.py).
+See: issues [\#2663](https://github.com/AlexanderNenninger/sverify/issues/2663); upstream <https://github.com/tobymao/sqlglot/issues/9428>, <https://github.com/tobymao/sqlglot/pull/8676>; files [`python/src/sverify/sql_lift/parse.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/src/sverify/sql_lift/parse.py), [`engines/spark/src/sverify_spark/sql.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/src/sverify_spark/sql.py), [`python/tests/test_sql_lift_core.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tests/test_sql_lift_core.py), [`engines/spark/tests/test_sql_lift_spark.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/tests/test_sql_lift_spark.py).
 
 Found by an audit of the lift's operator precedence: every pair of DuckDB operators, parsed by SQLGlot, fully parenthesised and compared with DuckDB on constants, then oracle A (`sverify_dev.lift.check`) on `c = c IS NULL` and `a IS DISTINCT FROM b = false`, and the Spark lift against Spark 4.3.
 
@@ -3786,7 +3817,7 @@ How sverify handles it:
 
 Status: Filed as [tobymao/sqlglot#9426](https://github.com/tobymao/sqlglot/issues/9426) on 2026-11-30: `qualify` drops `c.k` from `SELECT * FROM a NATURAL JOIN b JOIN c ON a.k = c.k` (and the USING form); the report includes a one-line fix in `_expand_stars`, checked on the repro only. Reproduces on 30.35.0 and main (cce8bd3bf7).
 
-See: issues [\#2679](https://github.com/AlexanderNenninger/sverify/issues/2679), [\#2615](https://github.com/AlexanderNenninger/sverify/issues/2615); upstream <https://github.com/tobymao/sqlglot/issues/9426>; files [`python/src/sverify/sql_lift/parse.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/src/sverify/sql_lift/parse.py), [`python/tests/test_sql_lift_relations.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/test_sql_lift_relations.py).
+See: issues [\#2679](https://github.com/AlexanderNenninger/sverify/issues/2679), [\#2615](https://github.com/AlexanderNenninger/sverify/issues/2615); upstream <https://github.com/tobymao/sqlglot/issues/9426>; files [`python/src/sverify/sql_lift/parse.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/src/sverify/sql_lift/parse.py), [`python/tests/test_sql_lift_relations.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tests/test_sql_lift_relations.py).
 
 Found by the replay of Spark's golden files through the Spark SQL lift, once it compared the golden schema (`results/natural-join.sql.out` L157, L281-L329, \#2615), then checked on DuckDB (#2679).
 
@@ -3817,7 +3848,7 @@ How sverify handles it:
 
 Status: Filed as [tobymao/sqlglot#9430](https://github.com/tobymao/sqlglot/issues/9430) on 2026-11-30: DuckDB `l[-1]` transpiles to Spark `l[-2]`, which raises `INVALID_ARRAY_INDEX` under ANSI (NULL without); the report suggests `ELEMENT_AT(l, -1)`. Reproduces on 30.35.0 and main (cce8bd3bf7); Spark 4.3.0 output captured.
 
-See: upstream <https://github.com/tobymao/sqlglot/issues/9430>; files [`python/src/sverify/sql_lift/nested.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/src/sverify/sql_lift/nested.py).
+See: upstream <https://github.com/tobymao/sqlglot/issues/9430>; files [`python/src/sverify/sql_lift/nested.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/src/sverify/sql_lift/nested.py).
 
 Found by the upstream-bug sweep of 2026-11-29: a comment in python/src/sverify/sql_lift/nested.py.
 
@@ -3848,7 +3879,7 @@ How sverify handles it:
 
 Status: Reproduces on SQLGlot 30.22.0 (then the development pin; the lock is on 30.35.0 since \#2955), on 30.35.0, the latest release, and on main (cce8bd3bf7, 2026-11-30). No upstream issue found (searched 2026-11-30).
 
-See: files [`python/tools/sverify_dev/spark_replay.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tools/sverify_dev/spark_replay.py), [`python/tests/test_spark_replay.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/test_spark_replay.py).
+See: files [`python/tools/sverify_dev/spark_replay.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tools/sverify_dev/spark_replay.py), [`python/tests/test_spark_replay.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tests/test_spark_replay.py).
 
 Found by the upstream-bug sweep of 2026-11-29: python/tools/sverify_dev/spark_replay.py.
 
@@ -3880,7 +3911,7 @@ How sverify handles it:
 
 Status: Filed as [tobymao/sqlglot#9428](https://github.com/tobymao/sqlglot/issues/9428) on 2026-11-30: filed with SG-14's Spark half as one report on Spark's comparison and predicate precedence; Spark 4.3.0 output captured (`false = true < false` is FALSE, the tree's reading TRUE, `simplify` gives a TRUE expression). Reproduces on 30.35.0 and main (cce8bd3bf7).
 
-See: upstream <https://github.com/tobymao/sqlglot/issues/9428>; files [`engines/spark/tests/test_sql_lift_spark.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/tests/test_sql_lift_spark.py), [`engines/spark/src/sverify_spark/sql.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/src/sverify_spark/sql.py), [`python/tools/sverify_dev/spark_replay.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tools/sverify_dev/spark_replay.py).
+See: upstream <https://github.com/tobymao/sqlglot/issues/9428>; files [`engines/spark/tests/test_sql_lift_spark.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/tests/test_sql_lift_spark.py), [`engines/spark/src/sverify_spark/sql.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/src/sverify_spark/sql.py), [`python/tools/sverify_dev/spark_replay.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tools/sverify_dev/spark_replay.py).
 
 Found by the upstream-bug sweep of 2026-11-29: a Spark probe of comparison chains.
 
@@ -3915,7 +3946,7 @@ How sverify handles it:
 
 Status: Reproduces on 30.41.0, the latest release. A search of tobymao/sqlglot's issues and pull requests for the pipe aggregate found none.
 
-See: issues [\#5276](https://github.com/AlexanderNenninger/sverify/issues/5276); files [`python/src/sverify/sql_lift/parse.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/src/sverify/sql_lift/parse.py), [`python/tests/test_sql_lift_relations.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/test_sql_lift_relations.py), [`engines/spark/tests/test_sql_lift_spark.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/tests/test_sql_lift_spark.py), [`dbt/src/sverify_dbt/check.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/dbt/src/sverify_dbt/check.py), [`dbt/tests/test_adapters.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/dbt/tests/test_adapters.py), [`python/src/sverify/openlineage.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/src/sverify/openlineage.py), [`engines/fabric/src/sverify_fabric/preamble.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/fabric/src/sverify_fabric/preamble.py).
+See: issues [\#5276](https://github.com/AlexanderNenninger/sverify/issues/5276); files [`python/src/sverify/sql_lift/parse.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/src/sverify/sql_lift/parse.py), [`python/tests/test_sql_lift_relations.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tests/test_sql_lift_relations.py), [`engines/spark/tests/test_sql_lift_spark.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/tests/test_sql_lift_spark.py), [`dbt/src/sverify_dbt/check.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/dbt/src/sverify_dbt/check.py), [`dbt/tests/test_adapters.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/dbt/tests/test_adapters.py), [`python/src/sverify/openlineage.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/src/sverify/openlineage.py), [`engines/fabric/src/sverify_fabric/preamble.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/fabric/src/sverify_fabric/preamble.py).
 
 Found by the dry replay of Spark's golden files for \#3499.
 
@@ -3945,7 +3976,7 @@ How sverify handles it:
 
 Status: Reproduces on Spark 4.3.0 in both ANSI modes, interpreted and codegen. SPARK-45438 (open since 2023, Scala 2.13 builds) reports the raise for `-x` and `abs(x)` at the largest 38-digit decimal; the silent rounding of any decimal past 34 significant digits is the same cause and is not in it. Source at v4.3.0 (98bc0212): `Decimal.unary_-` still negates the Scala `BigDecimal`, whose `MathContext` is `DECIMAL128`.
 
-See: facts [spark-decimal-negate](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/spark-facts.md#spark-decimal-negate); issues [\#738](https://github.com/AlexanderNenninger/sverify/issues/738), [\#739](https://github.com/AlexanderNenninger/sverify/issues/739); upstream <https://issues.apache.org/jira/browse/SPARK-45438>; files [`engines/spark/probes/probes.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/probes/probes.json), [`engines/spark/facts/spark-decimal-negate.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/facts/spark-decimal-negate.json), [`engines/spark/probes/fuzz.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/probes/fuzz.json), [`engines/spark/src/sverify_spark/dialect.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/src/sverify_spark/dialect.py), [`engines/spark/Sverify/Spark/Shims.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/Sverify/Spark/Shims.lean), [`engines/spark/tests/test_spark_decimal.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/tests/test_spark_decimal.py).
+See: facts [spark-decimal-negate](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/spark-facts.md#spark-decimal-negate); issues [\#738](https://github.com/AlexanderNenninger/sverify/issues/738), [\#739](https://github.com/AlexanderNenninger/sverify/issues/739); upstream <https://issues.apache.org/jira/browse/SPARK-45438>; files [`engines/spark/probes/probes.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/probes/probes.json), [`engines/spark/facts/spark-decimal-negate.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/facts/spark-decimal-negate.json), [`engines/spark/probes/fuzz.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/probes/fuzz.json), [`engines/spark/src/sverify_spark/dialect.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/src/sverify_spark/dialect.py), [`engines/spark/Sverify/Spark/Shims.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/Sverify/Spark/Shims.lean), [`engines/spark/tests/test_spark_decimal.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/tests/test_spark_decimal.py).
 
 Found by the Spark characterization (#738): sverify_dev.probe_spark, then a manual repro of `decimal-overflow-subtract`.
 
@@ -3971,7 +4002,7 @@ How sverify handles it:
 
 Status: Reproduces on Spark 4.3.0 in both ANSI modes, interpreted and codegen. Filed upstream as SPARK-59859 (open, 2026-09-29), which describes the same wrap for `date_add`, `date_sub`, `date ± int` and `try_add`.
 
-See: facts [spark-date-range](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/spark-facts.md#spark-date-range); issues [\#738](https://github.com/AlexanderNenninger/sverify/issues/738), [\#251](https://github.com/AlexanderNenninger/sverify/issues/251); upstream <https://issues.apache.org/jira/browse/SPARK-59859>; files [`engines/spark/probes/probes.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/probes/probes.json), [`engines/spark/facts/spark-date-range.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/facts/spark-date-range.json).
+See: facts [spark-date-range](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/spark-facts.md#spark-date-range); issues [\#738](https://github.com/AlexanderNenninger/sverify/issues/738), [\#251](https://github.com/AlexanderNenninger/sverify/issues/251); upstream <https://issues.apache.org/jira/browse/SPARK-59859>; files [`engines/spark/probes/probes.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/probes/probes.json), [`engines/spark/facts/spark-date-range.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/facts/spark-date-range.json).
 
 Found by the Spark characterization (#738): sverify_dev.probe_spark, probe date-range-far.
 
@@ -3996,7 +4027,7 @@ How sverify handles it:
 
 Status: Reproduces on Spark 4.3.0, the latest release, in both ANSI modes; main not read. No issue for the missing error class: SPARK-54836 (open) asks for the timestamp's value in the same `ArithmeticException`.
 
-See: facts [spark-date-range](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/spark-facts.md#spark-date-range); issues [\#738](https://github.com/AlexanderNenninger/sverify/issues/738); files [`engines/spark/probes/probes.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/probes/probes.json), [`engines/spark/facts/spark-date-range.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/facts/spark-date-range.json).
+See: facts [spark-date-range](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/spark-facts.md#spark-date-range); issues [\#738](https://github.com/AlexanderNenninger/sverify/issues/738); files [`engines/spark/probes/probes.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/probes/probes.json), [`engines/spark/facts/spark-date-range.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/facts/spark-date-range.json).
 
 Found by the Spark characterization (#738): sverify_dev.probe_spark, probe timestamp-overflow.
 
@@ -4023,7 +4054,7 @@ How sverify handles it:
 
 Status: Reproduces on Spark 4.3.0, the latest release: `INVALID_PARAMETER_VALUE.PATTERN` interpreted, a bare `PatternSyntaxException` through codegen; main not read. No upstream issue found in ASF JIRA.
 
-See: facts [spark-regex](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/spark-facts.md#spark-regex); issues [\#738](https://github.com/AlexanderNenninger/sverify/issues/738), [\#50](https://github.com/AlexanderNenninger/sverify/issues/50); files [`engines/spark/probes/probes.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/probes/probes.json), [`engines/spark/facts/spark-regex.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/facts/spark-regex.json).
+See: facts [spark-regex](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/spark-facts.md#spark-regex); issues [\#738](https://github.com/AlexanderNenninger/sverify/issues/738), [\#50](https://github.com/AlexanderNenninger/sverify/issues/50); files [`engines/spark/probes/probes.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/probes/probes.json), [`engines/spark/facts/spark-regex.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/facts/spark-regex.json).
 
 Found by the Spark characterization (#738): sverify_dev.probe_spark, probe string-regex-invalid.
 
@@ -4050,7 +4081,7 @@ How sverify handles it:
 
 Status: Reproduces on Spark 4.3.0, the latest release, with ANSI on (`floor(NaN)` and `ceil(NaN)` are 0); main not read. No upstream issue found in ASF JIRA; SPARK-28135 is about large values, not NaN.
 
-See: facts [spark-round](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/spark-facts.md#spark-round); issues [\#738](https://github.com/AlexanderNenninger/sverify/issues/738), [\#739](https://github.com/AlexanderNenninger/sverify/issues/739); files [`engines/spark/probes/probes.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/probes/probes.json), [`engines/spark/facts/spark-round.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/facts/spark-round.json).
+See: facts [spark-round](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/spark-facts.md#spark-round); issues [\#738](https://github.com/AlexanderNenninger/sverify/issues/738), [\#739](https://github.com/AlexanderNenninger/sverify/issues/739); files [`engines/spark/probes/probes.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/probes/probes.json), [`engines/spark/facts/spark-round.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/facts/spark-round.json).
 
 Found by the Spark characterization (#738): sverify_dev.probe_spark, probes double-floor-nan and double-floor-inf.
 
@@ -4077,7 +4108,7 @@ How sverify handles it:
 
 Status: Reproduces on Spark 4.3.0, the latest release, in both ANSI modes; main not read. No upstream issue found in ASF JIRA; related, other functions: SPARK-60073 (`try_make_timestamp`), SPARK-47571 (`date_format`).
 
-See: facts [spark-raise-set](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/spark-facts.md#spark-raise-set), [spark-date-range](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/spark-facts.md#spark-date-range); issues [\#738](https://github.com/AlexanderNenninger/sverify/issues/738); files [`engines/spark/facts/spark-raise-set.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/facts/spark-raise-set.json), [`engines/spark/facts/spark-date-range.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/facts/spark-date-range.json).
+See: facts [spark-raise-set](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/spark-facts.md#spark-raise-set), [spark-date-range](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/spark-facts.md#spark-date-range); issues [\#738](https://github.com/AlexanderNenninger/sverify/issues/738); files [`engines/spark/facts/spark-raise-set.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/facts/spark-raise-set.json), [`engines/spark/facts/spark-date-range.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/facts/spark-date-range.json).
 
 Found by Spark's SQL query tests at v4.3.0 (sverify_dev.spark_tests, Spark evidence session): datetime-parsing-invalid.sql.
 
@@ -4104,7 +4135,7 @@ How sverify handles it:
 
 Status: Reproduces on Spark 4.3.0, the latest release, in both ANSI modes; main not read. No upstream issue found in ASF JIRA ("Rounding necessary": none).
 
-See: facts [spark-raise-set](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/spark-facts.md#spark-raise-set), [spark-timestamp-precision](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/spark-facts.md#spark-timestamp-precision); issues [\#738](https://github.com/AlexanderNenninger/sverify/issues/738); files [`engines/spark/facts/spark-raise-set.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/facts/spark-raise-set.json), [`engines/spark/facts/spark-timestamp-precision.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/facts/spark-timestamp-precision.json).
+See: facts [spark-raise-set](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/spark-facts.md#spark-raise-set), [spark-timestamp-precision](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/spark-facts.md#spark-timestamp-precision); issues [\#738](https://github.com/AlexanderNenninger/sverify/issues/738); files [`engines/spark/facts/spark-raise-set.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/facts/spark-raise-set.json), [`engines/spark/facts/spark-timestamp-precision.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/facts/spark-timestamp-precision.json).
 
 Found by Spark's SQL query tests at v4.3.0 (sverify_dev.spark_tests, Spark evidence session): timestamp.sql.
 
@@ -4131,7 +4162,7 @@ How sverify handles it:
 
 Status: Reproduces on pyspark 4.3.0 with pyarrow 26.0.1 (local session). Not yet checked against Spark's main, and ASF JIRA not searched.
 
-See: issues [\#1608](https://github.com/AlexanderNenninger/sverify/issues/1608); files [`engines/spark/src/sverify_spark/engine.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/src/sverify_spark/engine.py), [`engines/spark/tests/test_spark_tie_free.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/tests/test_spark_tie_free.py).
+See: issues [\#1608](https://github.com/AlexanderNenninger/sverify/issues/1608); files [`engines/spark/src/sverify_spark/engine.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/src/sverify_spark/engine.py), [`engines/spark/tests/test_spark_tie_free.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/tests/test_spark_tie_free.py).
 
 Found by A Spark run of `tests/test_touched.py::test_touched_partitions_match_a_full_recompute[1-spark]` (#1608): 31 rows of 33 reached Spark, also on a full recompute..
 
@@ -4156,7 +4187,7 @@ How sverify handles it:
 
 Status: Reproduces on Spark 4.3.0 (and 4.0.1); main not read. The javadoc of `CollationAwareUTF8String.toUpperCase(UTF8String)` and `toLowerCase(UTF8String)` says "using the ICU root locale rules"; the code calls `UCharacter.toUpperCase(String)`, which takes the JVM's default locale. No upstream issue searched yet.
 
-See: facts [spark-case](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/spark-facts.md#spark-case), [spark-case-collated](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/spark-facts.md#spark-case-collated); files [`engines/spark/facts/spark-case.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/facts/spark-case.json), [`engines/spark/facts/spark-case-collated.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/facts/spark-case-collated.json).
+See: facts [spark-case](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/spark-facts.md#spark-case), [spark-case-collated](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/spark-facts.md#spark-case-collated); files [`engines/spark/facts/spark-case.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/facts/spark-case.json), [`engines/spark/facts/spark-case-collated.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/facts/spark-case-collated.json).
 
 Found by the D51 case-mapping probes (sverify_dev.case_tables -spark-setting).
 
@@ -4187,7 +4218,7 @@ How sverify handles it:
 
 Status: Reproduces on Spark 4.3.0, the latest release. No JIRA issue found (searched 2026-11-29 for the 2^63 double-to-long overflow; SPARK-60943, a resolved DECIMAL(19,0)-to-BIGINT overflow, is related).
 
-See: facts [spark-cast-double-to-int](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/spark-facts.md#spark-cast-double-to-int); pull requests [\#2630](https://github.com/AlexanderNenninger/sverify/pull/2630); files [`engines/spark/facts/spark-cast-double-to-int.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/facts/spark-cast-double-to-int.json), [`engines/spark/probes/cast_double_to_bigint_edges.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/probes/cast_double_to_bigint_edges.py), [`engines/spark/src/sverify_spark/dialect.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/src/sverify_spark/dialect.py).
+See: facts [spark-cast-double-to-int](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/spark-facts.md#spark-cast-double-to-int); pull requests [\#2630](https://github.com/AlexanderNenninger/sverify/pull/2630); files [`engines/spark/facts/spark-cast-double-to-int.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/facts/spark-cast-double-to-int.json), [`engines/spark/probes/cast_double_to_bigint_edges.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/probes/cast_double_to_bigint_edges.py), [`engines/spark/src/sverify_spark/dialect.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/src/sverify_spark/dialect.py).
 
 Found by the upstream-bug sweep of 2026-11-29: the description of engines/spark/facts/spark-cast-double-to-int.json.
 
@@ -4218,7 +4249,7 @@ How sverify handles it:
 
 Status: Reproduces on Spark 4.3.0, the latest release, with ANSI on and off. No JIRA issue found (searched 2026-11-29 for decimal comparisons that round past 38 digits).
 
-See: facts [spark-decimal-compare-scale](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/spark-facts.md#spark-decimal-compare-scale); issues [\#1484](https://github.com/AlexanderNenninger/sverify/issues/1484); files [`engines/spark/facts/spark-decimal-compare-scale.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/facts/spark-decimal-compare-scale.json), [`engines/spark/src/sverify_spark/dialect.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/src/sverify_spark/dialect.py).
+See: facts [spark-decimal-compare-scale](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/spark-facts.md#spark-decimal-compare-scale); issues [\#1484](https://github.com/AlexanderNenninger/sverify/issues/1484); files [`engines/spark/facts/spark-decimal-compare-scale.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/facts/spark-decimal-compare-scale.json), [`engines/spark/src/sverify_spark/dialect.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/src/sverify_spark/dialect.py).
 
 Found by the upstream-bug sweep of 2026-11-29: the description of engines/spark/facts/spark-decimal-compare-scale.json.
 
@@ -4247,7 +4278,7 @@ How sverify handles it:
 
 Status: Filed as [substrait-io/substrait#1353](https://github.com/substrait-io/substrait/issues/1353) on 2026-11-30: 14 cases (the ledger's 13 plus `variance.test` L45, fp64 with `rounding:TRUNCATE`), each with the value its input gives, recomputed exactly; DuckDB 2.0.1 agrees. Checked on main 9e7fe5683e9e (v0.109.1).
 
-See: issues [\#444](https://github.com/AlexanderNenninger/sverify/issues/444); upstream <https://github.com/substrait-io/substrait/issues/1353>; files [`python/tools/sverify_dev/substrait_cases.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tools/sverify_dev/substrait_cases.py), [`docs/upstream/substrait-cases.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/substrait-cases.json).
+See: issues [\#444](https://github.com/AlexanderNenninger/sverify/issues/444); upstream <https://github.com/substrait-io/substrait/issues/1353>; files [`python/tools/sverify_dev/substrait_cases.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tools/sverify_dev/substrait_cases.py), [`docs/upstream/substrait-cases.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/substrait-cases.json).
 
 Found by sverify_dev.substrait_cases, the replay of Substrait's function test cases against Profile.substrait (#444 step 4).
 
@@ -4275,7 +4306,7 @@ How sverify handles it:
 
 Status: Filed as [substrait-io/substrait#1355](https://github.com/substrait-io/substrait/issues/1355) on 2026-11-30: every case in `logb.test` passes the base first, while the YAML defines `logb(x, base)`; seven cases are wrong under the YAML's reading (L5-L7, L10 and the `on_log_zero` cases L16-L18). Checked on main 9e7fe5683e9e (v0.109.1).
 
-See: issues [\#444](https://github.com/AlexanderNenninger/sverify/issues/444); upstream <https://github.com/substrait-io/substrait/issues/1355>; files [`python/tools/sverify_dev/substrait_cases.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tools/sverify_dev/substrait_cases.py), [`docs/upstream/substrait-cases.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/substrait-cases.json).
+See: issues [\#444](https://github.com/AlexanderNenninger/sverify/issues/444); upstream <https://github.com/substrait-io/substrait/issues/1355>; files [`python/tools/sverify_dev/substrait_cases.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tools/sverify_dev/substrait_cases.py), [`docs/upstream/substrait-cases.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/substrait-cases.json).
 
 Found by sverify_dev.substrait_cases, the replay of Substrait's function test cases against Profile.substrait (#444 step 4).
 
@@ -4303,7 +4334,7 @@ How sverify handles it:
 
 Status: Filed as [substrait-io/substrait#1354](https://github.com/substrait-io/substrait/issues/1354) on 2026-11-30: 45 of the 164 cases that state options, recounted on main with an independent check; the `on_log_zero:NAN = null` cases are a separate section. Checked on main 9e7fe5683e9e (v0.109.1).
 
-See: issues [\#444](https://github.com/AlexanderNenninger/sverify/issues/444); upstream <https://github.com/substrait-io/substrait/issues/1354>; files [`python/tools/sverify_dev/substrait_cases.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tools/sverify_dev/substrait_cases.py), [`docs/upstream/substrait-cases.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/substrait-cases.json).
+See: issues [\#444](https://github.com/AlexanderNenninger/sverify/issues/444); upstream <https://github.com/substrait-io/substrait/issues/1354>; files [`python/tools/sverify_dev/substrait_cases.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tools/sverify_dev/substrait_cases.py), [`docs/upstream/substrait-cases.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/substrait-cases.json).
 
 Found by sverify_dev.substrait_cases, the replay of Substrait's function test cases against Profile.substrait (#444 step 4).
 
@@ -4331,7 +4362,7 @@ How sverify handles it:
 
 Status: substrait-io/substrait-validator#608 (open) asks to implement the precision temporal types; the validator reports their literals as not implemented, at error level.
 
-See: issues [\#862](https://github.com/AlexanderNenninger/sverify/issues/862); upstream <https://github.com/substrait-io/substrait-validator/issues/608>; files [`python/tools/sverify_dev/substrait_validator.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tools/sverify_dev/substrait_validator.py), [`python/tests/substrait_validator.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/substrait_validator.json).
+See: issues [\#862](https://github.com/AlexanderNenninger/sverify/issues/862); upstream <https://github.com/substrait-io/substrait-validator/issues/608>; files [`python/tools/sverify_dev/substrait_validator.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tools/sverify_dev/substrait_validator.py), [`python/tests/substrait_validator.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tests/substrait_validator.json).
 
 Found by sverify_dev.substrait_validator, the validation of every plan to_substrait exports (#862).
 
@@ -4360,7 +4391,7 @@ How sverify handles it:
 
 Status: Fixed in deltalake 1.7.0 (python-v1.7.0, 2026-11-22): `history()` by [\#4797](https://github.com/delta-io/delta-rs/pull/4797) and `set_table_properties()` by [\#5005](https://github.com/delta-io/delta-rs/pull/5005) (merged 2026-11-09, closing [\#4978](https://github.com/delta-io/delta-rs/issues/4978)); both commits are in the tag. On 1.7.0 the repro's calls all return at once against an in-process moto server; 1.6.6 still hangs.
 
-See: issues [\#377](https://github.com/AlexanderNenninger/sverify/issues/377); upstream <https://github.com/delta-io/delta-rs/pull/4797>, <https://github.com/delta-io/delta-rs/issues/4978>, <https://github.com/delta-io/delta-rs/pull/5005>; files [`python/pyproject.toml`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/pyproject.toml), [`python/tests/test_io_delta_s3.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/test_io_delta_s3.py).
+See: issues [\#377](https://github.com/AlexanderNenninger/sverify/issues/377); upstream <https://github.com/delta-io/delta-rs/pull/4797>, <https://github.com/delta-io/delta-rs/issues/4978>, <https://github.com/delta-io/delta-rs/pull/5005>; files [`python/pyproject.toml`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/pyproject.toml), [`python/tests/test_io_delta_s3.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tests/test_io_delta_s3.py).
 
 Found by \#377.
 
@@ -4387,7 +4418,7 @@ How sverify handles it:
 
 Status: Covered by [delta-io/delta-rs#5167](https://github.com/delta-io/delta-rs/issues/5167) (open, filed 2026-11-30): `history()` labels entries with the wrong version when the log has commits newer than the loaded table. Reproduces on deltalake 1.7.0.
 
-See: upstream <https://github.com/delta-io/delta-rs/issues/5167>; files [`python/src/sverify/io/delta.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/src/sverify/io/delta.py), [`python/tests/test_api_1_0_io.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/test_api_1_0_io.py).
+See: upstream <https://github.com/delta-io/delta-rs/issues/5167>; files [`python/src/sverify/io/delta.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/src/sverify/io/delta.py), [`python/tests/test_api_1_0_io.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tests/test_api_1_0_io.py).
 
 Found by the API review's sweep (E2), tests/test_api_1_0_io.py.
 
@@ -4424,7 +4455,7 @@ How sverify handles it:
 
 Status: The silent NULLs are gone in deltalake 1.7.0: the pyarrow readers refuse a column-mapped table ([delta-io/delta-rs#4927](https://github.com/delta-io/delta-rs/pull/4927)), and reading it through them is the open feature request [\#5114](https://github.com/delta-io/delta-rs/issues/5114). 1.6.6 still returns NULLs; `QueryBuilder` returns the values on both.
 
-See: issues [\#173](https://github.com/AlexanderNenninger/sverify/issues/173); upstream <https://github.com/delta-io/delta-rs/pull/4927>, <https://github.com/delta-io/delta-rs/issues/5114>; files [`python/src/sverify/io/delta.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/src/sverify/io/delta.py), [`python/tests/test_io_native.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/test_io_native.py).
+See: issues [\#173](https://github.com/AlexanderNenninger/sverify/issues/173); upstream <https://github.com/delta-io/delta-rs/pull/4927>, <https://github.com/delta-io/delta-rs/issues/5114>; files [`python/src/sverify/io/delta.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/src/sverify/io/delta.py), [`python/tests/test_io_native.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tests/test_io_native.py).
 
 Found by \#173.
 
@@ -4462,7 +4493,7 @@ How sverify handles it:
 
 Status: Covered by [delta-io/delta-rs#4991](https://github.com/delta-io/delta-rs/issues/4991) (open): `load_cdf` reports rows from commits without CDF; open PR [\#5147](https://github.com/delta-io/delta-rs/pull/5147) says it fixes it. Reproduces on deltalake 1.7.0, the latest release (2026-11-30).
 
-See: upstream <https://github.com/delta-io/delta-rs/issues/4991>, <https://github.com/delta-io/delta-rs/pull/5147>; files [`python/src/sverify/io/delta.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/src/sverify/io/delta.py).
+See: upstream <https://github.com/delta-io/delta-rs/issues/4991>, <https://github.com/delta-io/delta-rs/pull/5147>; files [`python/src/sverify/io/delta.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/src/sverify/io/delta.py).
 
 Found by the upstream-bug sweep of 2026-11-29: a docstring in python/src/sverify/io/delta.py.
 
@@ -4488,7 +4519,7 @@ How sverify handles it:
 
 Status: Seen on deltalake 1.6.6 against a Unity Catalog server (#451). In this sweep, with no catalog server and no credentials, `is_deltatable('uc://…')` returned an error at once, so the hang needs a reachable catalog.
 
-See: issues [\#451](https://github.com/AlexanderNenninger/sverify/issues/451); files [`python/src/sverify/io/delta.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/src/sverify/io/delta.py), [`python/tests/test_io_delta_catalog.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/test_io_delta_catalog.py).
+See: issues [\#451](https://github.com/AlexanderNenninger/sverify/issues/451); files [`python/src/sverify/io/delta.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/src/sverify/io/delta.py), [`python/tests/test_io_delta_catalog.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tests/test_io_delta_catalog.py).
 
 Found by the upstream-bug sweep of 2026-11-29: a comment in python/src/sverify/io/delta.py (#451).
 
@@ -4513,7 +4544,7 @@ How sverify handles it:
 
 Status: Reproduced on deltalake 1.6.6, the release sverify pins on 2026-12-09; the duplicate search is left to the upstream-report pass.
 
-See: issues [\#3122](https://github.com/AlexanderNenninger/sverify/issues/3122); files [`python/src/sverify/io/delta.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/src/sverify/io/delta.py), [`python/tests/test_io_engine_sinks.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/test_io_engine_sinks.py).
+See: issues [\#3122](https://github.com/AlexanderNenninger/sverify/issues/3122); files [`python/src/sverify/io/delta.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/src/sverify/io/delta.py), [`python/tests/test_io_engine_sinks.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tests/test_io_engine_sinks.py).
 
 Found by fixing \#3122, from the table-constraints corpus (#3118).
 

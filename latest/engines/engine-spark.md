@@ -37,7 +37,7 @@ pip install sverify-spark        # writes Spark SQL and verifies under Spark's p
 
 The extra installs `sverify-spark[run]`, which requires `pyspark>=4.3.0,<4.4`. The package is released with sverify at the same version and registers its [ProfilePlugin](../reference/profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin) in the entry-point group `sverify.profiles`. The session needs a JVM (`JAVA_HOME` or `java` on `PATH`).
 
-The engine is fixed to Spark 4.3, the minor its facts probe ([D70](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/decisions.md#d70-engine-versions-probed-in-range-out-of-range)). A run on an unprobed patch of 4.3 warns ([EngineVersionWarning](../reference/errors.EngineVersionWarning.md#sverify.errors.EngineVersionWarning)), and a run on another minor is refused ([EngineVersionError](../reference/errors.EngineVersionError.md#sverify.errors.EngineVersionError)). The version your session reports decides. The [realizability table](../ledgers/realizability.md) names the probed patch.
+The engine is fixed to Spark 4.3, the minor its facts probe ([D70](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/decisions.md#d70-engine-versions-probed-in-range-out-of-range)). A run on an unprobed patch of 4.3 warns ([EngineVersionWarning](../reference/errors.EngineVersionWarning.md#sverify.errors.EngineVersionWarning)), and a run on another minor is refused ([EngineVersionError](../reference/errors.EngineVersionError.md#sverify.errors.EngineVersionError)). The version your session reports decides. The [realizability table](../ledgers/realizability.md) names the probed patch.
 
 
 # What sverify proves on Spark
@@ -47,14 +47,14 @@ Sverify verifies a plan under the portable profile and writes Spark SQL through 
 
 # The profile in plain words
 
-Spark's profile states what Spark 4.3 computes under `SPARK_CONF`, from its [facts](https://github.com/AlexanderNenninger/sverify/tree/v0.12.0/engines/spark/facts):
+Spark's profile states what Spark 4.3 computes under `SPARK_CONF`, from its [facts](https://github.com/AlexanderNenninger/sverify/tree/v0.12.1/engines/spark/facts):
 
-- Under ANSI mode, integer overflow and a zero divisor raise, as the portable semantics does ([int-arith](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/facts/spark-int-arith.json), [int-divide](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/facts/spark-int-divide.json)). Integer `div` and `%` truncate ([int-modulus](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/facts/spark-int-modulus.json)); `/` divides as doubles.
-- A double divided by zero raises ([double-divide](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/facts/spark-double-divide.json)).
-- NULLs sort first ascending and last descending ([null-order](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/facts/spark-null-order.json)).
-- Integer `AVG` is a `DOUBLE` ([avg-int](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/facts/spark-avg-int.json)).
-- Decimals follow Hive's result types and round half up ([decimal-arith](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/facts/spark-decimal-arith.json)).
-- Regular expressions are `java.util.regex` ([regex](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/facts/spark-regex.json)).
+- Under ANSI mode, integer overflow and a zero divisor raise, as the portable semantics does ([int-arith](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/facts/spark-int-arith.json), [int-divide](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/facts/spark-int-divide.json)). Integer `div` and `%` truncate ([int-modulus](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/facts/spark-int-modulus.json)); `/` divides as doubles.
+- A double divided by zero raises ([double-divide](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/facts/spark-double-divide.json)).
+- NULLs sort first ascending and last descending ([null-order](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/facts/spark-null-order.json)).
+- Integer `AVG` is a `DOUBLE` ([avg-int](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/facts/spark-avg-int.json)).
+- Decimals follow Hive's result types and round half up ([decimal-arith](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/facts/spark-decimal-arith.json)).
+- Regular expressions are `java.util.regex` ([regex](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/facts/spark-regex.json)).
 
 The profile stands beside the others; it refines neither DuckDB's nor Polars's nor the portable semantics ([Engine profiles](../design/engine-profiles.md#spark-as-a-profile)).
 
@@ -65,7 +65,7 @@ Spark gives the portable profile's value natively for 31 options. For the rest, 
 
 | Shim | What it does | Cost | Options |
 |----|----|----|----|
-| `decimal_negate_sub` | negates a decimal as `0 - x`, since Spark's `-x` rounds past 34 digits ([SP-1](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/SP-1.json)) | expression | dec.arith: `overflow` |
+| `decimal_negate_sub` | negates a decimal as `0 - x`, since Spark's `-x` rounds past 34 digits ([SP-1](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/SP-1.json)) | expression | dec.arith: `overflow` |
 | `int_sum_decimal` | sums an integer column as exact `DECIMAL(38,0)` values, since Spark raises as soon as a partial sum leaves 64 bits | expression | agg.isum: `overflow` |
 | `integer power as checked products` | writes integer `POWER` as products that raise on overflow | expression | int.pow: `on_domain_error`, int.pow: `overflow` |
 | [decimal_cast](../reference/sql.Dialect.md#sverify.sql.Dialect.decimal_cast) | writes a double-to-decimal cast as the portable semantics rounds it | expression | cast.dec: `decimal_rescale` |
@@ -83,18 +83,18 @@ The counts and each option's class are in the [realizability table](../ledgers/r
 
 # Known engine differences
 
-- A `BIGINT` `SUM` raises as soon as a partial sum leaves 64 bits, which depends on row order ([sum-int](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/facts/spark-sum-int.json)).
-- Spark's cast of a double to a decimal rounds the double's shortest text, so `CAST(1.005D AS DECIMAL(10,2))` is 1.01 where the portable semantics gives 1.00 ([double-to-decimal](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/facts/spark-double-to-decimal.json), [Engine profiles](../design/engine-profiles.md#spark-as-a-profile)).
-- Past 38 digits Spark cuts a decimal's scale to no less than 6 ([decimal-arith](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/facts/spark-decimal-arith.json)).
-- `TIME` casts and arithmetic need `spark.sql.timeType.enabled`, which `SPARK_CONF` sets and Spark 4.3 leaves off ([time-type](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/facts/spark-time-type.json)).
-- The parser refuses a statement nested about 80 levels deep ([exec-parser-depth](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/facts/spark-exec-parser-depth.json)); sverify then raises [Unsupported](../reference/sql.Unsupported.md#sverify.sql.Unsupported) naming the fact.
+- A `BIGINT` `SUM` raises as soon as a partial sum leaves 64 bits, which depends on row order ([sum-int](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/facts/spark-sum-int.json)).
+- Spark's cast of a double to a decimal rounds the double's shortest text, so `CAST(1.005D AS DECIMAL(10,2))` is 1.01 where the portable semantics gives 1.00 ([double-to-decimal](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/facts/spark-double-to-decimal.json), [Engine profiles](../design/engine-profiles.md#spark-as-a-profile)).
+- Past 38 digits Spark cuts a decimal's scale to no less than 6 ([decimal-arith](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/facts/spark-decimal-arith.json)).
+- `TIME` casts and arithmetic need `spark.sql.timeType.enabled`, which `SPARK_CONF` sets and Spark 4.3 leaves off ([time-type](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/facts/spark-time-type.json)).
+- The parser refuses a statement nested about 80 levels deep ([exec-parser-depth](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/facts/spark-exec-parser-depth.json)); sverify then raises [Unsupported](../reference/sql.Unsupported.md#sverify.sql.Unsupported) naming the fact.
 
 The [ledgers](../ledgers/) render every Spark fact, searchable by id, function and option.
 
 
 # Settings
 
-A run reads the session's `spark.conf`. These settings refuse every run when they differ from `SPARK_CONF` (`sverify_spark.dialect`): `spark.sql.ansi.enabled`, `spark.sql.timestampType` (`TIMESTAMP_NTZ`), `spark.sql.session.timeZone` (UTC), `spark.sql.caseSensitive`, `spark.sql.parser.escapedStringLiterals` and `spark.sql.variable.substitute` (false). These refuse only the plans whose options they change: `spark.sql.legacy.statisticalAggregate`, `spark.sql.decimalOperations.allowPrecisionLoss` and `spark.sql.legacy.percentileDiscCalculation` ([`SETTINGS`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/src/sverify_spark/__init__.py)). Sverify's local session starts with `SPARK_CONF`; a session you pass in is checked as it is.
+A run reads the session's `spark.conf`. These settings refuse every run when they differ from `SPARK_CONF` (`sverify_spark.dialect`): `spark.sql.ansi.enabled`, `spark.sql.timestampType` (`TIMESTAMP_NTZ`), `spark.sql.session.timeZone` (UTC), `spark.sql.caseSensitive`, `spark.sql.parser.escapedStringLiterals` and `spark.sql.variable.substitute` (false). `spark.sql.optimizer.excludedRules` only warns when its list lacks `org.apache.spark.sql.catalyst.optimizer.InferFiltersFromConstraints`; from 0.13 it refuses every run. Without that rule in the list Spark copies a filter on a join key to the other table, where it can overflow on rows that the join drops ([exec-evaluation-order](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/facts/spark-exec-evaluation-order.json)). These refuse only the plans whose options they change: `spark.sql.legacy.statisticalAggregate`, `spark.sql.decimalOperations.allowPrecisionLoss` and `spark.sql.legacy.percentileDiscCalculation` ([`SETTINGS`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/src/sverify_spark/__init__.py)). Sverify's local session starts with `SPARK_CONF`; a session you pass in is checked as it is.
 
 
 # Reading tables in object stores

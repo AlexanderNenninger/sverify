@@ -3,6 +3,25 @@
 This changelog is generated automatically from [GitHub Releases](https://github.com/AlexanderNenninger/sverify/releases).
 
 
+# Nightly wheels
+
+*2026-11-03* · *(pre-release)* · [GitHub](https://github.com/AlexanderNenninger/sverify/releases/tag/nightly)
+
+Wheels of [main](reference/cli.main.html#sverify.cli.main) at 6ae3426dca65fd72ee8d6ca4c9dee5feaa1541f7, built 2026-12-24, version `0.12.0.dev12595+g6ae3426`. The nightly run adds newer ones when [main](reference/cli.main.html#sverify.cli.main) changes, and each build's wheels stay here for 30 days, so a pinned wheel URL works that long. They are not on PyPI.
+
+``` bash
+uv add "sverify>=0.12.0.dev0" --find-links https://github.com/AlexanderNenninger/sverify/releases/expanded_assets/nightly
+pip install --pre sverify --find-links https://github.com/AlexanderNenninger/sverify/releases/expanded_assets/nightly
+```
+
+uv does not record the page, so add it to your `pyproject.toml`, and run `uv lock --upgrade-package sverify` for a newer nightly:
+
+``` toml
+[tool.uv]
+find-links = ["https://github.com/AlexanderNenninger/sverify/releases/expanded_assets/nightly"]
+```
+
+
 # sverify 0.12.0
 
 *2026-12-24* · [GitHub](https://github.com/AlexanderNenninger/sverify/releases/tag/v0.12.0)
@@ -144,22 +163,3 @@ Other:
 - Ibis's own `execute` of the expression a transform returns may still round a `Decimal` with more than three decimals to three. Run the plan with [Report.run](reference/Report.run.html#sverify.Report.run) ([\#5149](https://github.com/AlexanderNenninger/sverify/issues/5149)).
 
 The [changelog](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/CHANGELOG.md) has every change in full.
-
-
-# Nightly wheels
-
-*2026-11-03* · *(pre-release)* · [GitHub](https://github.com/AlexanderNenninger/sverify/releases/tag/nightly)
-
-Wheels of [main](reference/cli.main.html#sverify.cli.main) at d9cbb3022644028eaab7a7e14a86c6df4517b534, built 2026-12-23, version `0.12.0.dev12065+gd9cbb30`. The nightly run adds newer ones when [main](reference/cli.main.html#sverify.cli.main) changes, and each build's wheels stay here for 30 days, so a pinned wheel URL works that long. They are not on PyPI.
-
-``` bash
-uv add "sverify>=0.12.0.dev0" --find-links https://github.com/AlexanderNenninger/sverify/releases/expanded_assets/nightly
-pip install --pre sverify --find-links https://github.com/AlexanderNenninger/sverify/releases/expanded_assets/nightly
-```
-
-uv does not record the page, so add it to your `pyproject.toml`, and run `uv lock --upgrade-package sverify` for a newer nightly:
-
-``` toml
-[tool.uv]
-find-links = ["https://github.com/AlexanderNenninger/sverify/releases/expanded_assets/nightly"]
-```

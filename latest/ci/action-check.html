@@ -122,7 +122,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 
 
 <link rel="stylesheet" href="../brand.css">
@@ -350,11 +350,11 @@ main section.level2 {
 <span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">runs-on</span><span class="kw">:</span><span class="at"> ubuntu-latest</span></span>
 <span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">steps</span><span class="kw">:</span></span>
 <span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="kw">-</span><span class="at"> </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> actions/checkout@v4</span></span>
-<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="kw">-</span><span class="at"> </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> AlexanderNenninger/sverify/distribution/github-action@v0.12.0</span></span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="kw">-</span><span class="at"> </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> AlexanderNenninger/sverify/distribution/github-action@v0.12.1</span></span>
 <span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a><span class="at">        </span><span class="fu">with</span><span class="kw">:</span></span>
 <span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a><span class="at">          </span><span class="fu">targets</span><span class="kw">:</span><span class="at"> pipelines/orders.py pipelines/revenue.py</span></span>
 <span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a><span class="at">          </span><span class="fu">require-proved</span><span class="kw">:</span><span class="at"> </span><span class="st">"true"</span></span></code></pre></div>
-<p>The action imports each target, as <code>sverify check</code> does, which runs the file’s top-level code but no pipeline: <a href="../reference/Node.refresh.html#sverify.Node.refresh" class="gdls-link gdls-code">refresh()</a> raises while a file is checked (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/src/sverify/cli/_discover.py"><code>_discover.py</code></a>). A target that imports other packages needs them installed first, in a step before the action (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/templates/pipelines/.github/workflows/check.yml">the pipelines template</a> installs its <code>requirements.txt</code> there). The action installs sverify itself.</p>
+<p>The action imports each target, as <code>sverify check</code> does, which runs the file’s top-level code but no pipeline: <a href="../reference/Node.refresh.html#sverify.Node.refresh" class="gdls-link gdls-code">refresh()</a> raises while a file is checked (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/src/sverify/cli/_discover.py"><code>_discover.py</code></a>). A target that imports other packages needs them installed first, in a step before the action (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/templates/pipelines/.github/workflows/check.yml">the pipelines template</a> installs its <code>requirements.txt</code> there). The action installs sverify itself.</p>
 </section>
 <section id="what-it-does" class="level1">
 <h1>What it does</h1>
@@ -374,7 +374,7 @@ main section.level2 {
 <li>a pipeline file, <code>pipelines/orders.py</code>, or one node of it, <code>pipelines/orders.py:paid</code>;</li>
 <li>the directory of a dbt project, the one that holds <code>dbt_project.yml</code>.</li>
 </ul>
-<p>A <code>.sql</code> file is not a target yet: <code>sverify check</code> needs <code>--schema FILE</code> for one (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/src/sverify/cli/_sql.py"><code>_sql.py</code></a>), and the action has no input to pass it. Run <code>sverify check query.sql --schema schema.json</code> in a step of its own.</p>
+<p>A <code>.sql</code> file is not a target yet: <code>sverify check</code> needs <code>--schema FILE</code> for one (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/src/sverify/cli/_sql.py"><code>_sql.py</code></a>), and the action has no input to pass it. Run <code>sverify check query.sql --schema schema.json</code> in a step of its own.</p>
 </section>
 <section id="inputs" class="level1">
 <h1>Inputs</h1>
@@ -397,7 +397,7 @@ main section.level2 {
 <tr class="even">
 <td><a href="../reference/types.Reading.html#sverify.types.Reading.version" class="gdls-link gdls-code">version</a></td>
 <td></td>
-<td><code>0.12.0</code></td>
+<td><code>0.12.1</code></td>
 <td>The sverify version to install from PyPI, 0.10.0 or later. At a release tag the default is that release, so a workflow pinned to the tag gets one fixed pair of sverify and sverify-dbt; <a href="../reference/io.Source.html#sverify.io.Source.latest" class="gdls-link gdls-code">latest</a> installs the newest release; on a branch the default is <a href="../reference/io.Source.html#sverify.io.Source.latest" class="gdls-link gdls-code">latest</a>.</td>
 </tr>
 <tr class="odd">
@@ -496,8 +496,8 @@ main section.level2 {
 <section id="what-it-produces" class="level1">
 <h1>What it produces</h1>
 <p>A SARIF 2.1.0 log in one run, since code scanning takes one run per category. It has one rule per finding code, with the text <code>sverify explain</code> gives, and a result per finding on the line of the transform. A transform’s first <a href="../reference/Report.needs.html#sverify.Report.needs" class="gdls-link gdls-code">needs</a> result carries a fix: the edits <code>sverify check --fix</code> makes to its <code>requires=</code> (<a href="../examples/how-to-command-line.html#in-github-actions">the formats</a>).</p>
-<p>In a public repository, code scanning shows the results on the pull request’s lines. A private repository needs GitHub Code Security for it, and <code>actions: read</code> as well (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/templates/pipelines/.github/workflows/check.yml">the template’s check workflow</a> says so). Without code scanning, set <code>upload: "false"</code> and run <code>sverify check --format github</code> in a step of your own: it prints one annotation per finding, which GitHub shows on the line in any repository.</p>
-<p>For a dbt project, the findings join the SARIF with their paths from the repository’s root. With <code>selectors</code> on, the action writes the selector <code>sverify_proved</code> to the project’s <code>selectors.yml</code> and lists the proved tests in the job summary, so <code>dbt build --exclude selector:sverify_proved</code> skips them. <code>require-proved</code> does not apply to a dbt project: sverify-dbt fails a job on a contract that does not match (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/dbt/README.md">sverify-dbt</a>). <a href="../dbt/how-to-dbt.html">Checking a dbt project</a> has the rest.</p>
+<p>In a public repository, code scanning shows the results on the pull request’s lines. A private repository needs GitHub Code Security for it, and <code>actions: read</code> as well (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/templates/pipelines/.github/workflows/check.yml">the template’s check workflow</a> says so). Without code scanning, set <code>upload: "false"</code> and run <code>sverify check --format github</code> in a step of your own: it prints one annotation per finding, which GitHub shows on the line in any repository.</p>
+<p>For a dbt project, the findings join the SARIF with their paths from the repository’s root. With <code>selectors</code> on, the action writes the selector <code>sverify_proved</code> to the project’s <code>selectors.yml</code> and lists the proved tests in the job summary, so <code>dbt build --exclude selector:sverify_proved</code> skips them. <code>require-proved</code> does not apply to a dbt project: sverify-dbt fails a job on a contract that does not match (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/dbt/README.md">sverify-dbt</a>). <a href="../dbt/how-to-dbt.html">Checking a dbt project</a> has the rest.</p>
 </section>
 <section id="versions-and-pinning" class="level1">
 <h1>Versions and pinning</h1>
@@ -514,8 +514,8 @@ main section.level2 {
 <h1>Where next</h1>
 <ul>
 <li><a href="../examples/how-to-command-line.html">Checking without running, and the command line</a> has the <code>check</code> command the action runs.</li>
-<li><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/templates/pipelines/README.md">The pipelines template</a> runs the action on every pull request with <code>require-proved</code>.</li>
-<li><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/dbt/examples/jaffle_shop_ci/README.md"><code>dbt/examples/jaffle_shop_ci</code></a> runs it on a dbt project.</li>
+<li><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/templates/pipelines/README.md">The pipelines template</a> runs the action on every pull request with <code>require-proved</code>.</li>
+<li><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/dbt/examples/jaffle_shop_ci/README.md"><code>dbt/examples/jaffle_shop_ci</code></a> runs it on a dbt project.</li>
 <li><a href="../ci/image.html">The container image</a> runs the same checks where Actions is not the runner.</li>
 </ul>
 

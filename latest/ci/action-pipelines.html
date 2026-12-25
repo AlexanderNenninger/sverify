@@ -87,7 +87,7 @@ ul.task-list li input[type="checkbox"] {
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 
 
 <link rel="stylesheet" href="../brand.css">
@@ -301,7 +301,7 @@ main section.level2 {
   margin-top: 2.25rem; padding-top: 0.75rem;
 }
 </style>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/templates/pipelines/README.md">The pipelines template</a> holds two composite actions in its <code>.github/actions/</code> folder, <code>setup</code> and <code>store</code>. Its workflows call them as <code>./.github/actions/setup</code> and <code>./.github/actions/store</code>. They are part of the template and are not published on their own: use the template, or copy the folders into your repository.</p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/templates/pipelines/README.md">The pipelines template</a> holds two composite actions in its <code>.github/actions/</code> folder, <code>setup</code> and <code>store</code>. Its workflows call them as <code>./.github/actions/setup</code> and <code>./.github/actions/store</code>. They are part of the template and are not published on their own: use the template, or copy the folders into your repository.</p>
 <section id="setup" class="level1">
 <h1>setup</h1>
 <p><code>setup</code> takes no inputs. It installs Python 3.12 with pip’s cache keyed on <code>requirements.txt</code>, then runs <code>pip install -r requirements.txt</code>. The requirements name <code>sverify[delta,duckdb]&gt;=0.10.0</code>.</p>
@@ -410,14 +410,14 @@ main section.level2 {
 </tbody>
 </table>
 <p>For <code>minio</code> and <code>r2</code>, <code>AWS_ENDPOINT_URL</code> is required, <code>AWS_REGION</code> defaults to <code>auto</code>, and an <code>http://</code> endpoint sets <code>AWS_ALLOW_HTTP</code>. Outside <code>repository</code>, <code>bucket</code> is required and the lake is <code>&lt;bucket&gt;/&lt;stage&gt;</code>.</p>
-<p>The OIDC logins need the job’s permission <code>id-token: write</code>. <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/templates/pipelines/docs/for-enterprise.md">The enterprise guide</a> has each store’s setup, the two variables <code>SVERIFY_STORE</code> and <code>SVERIFY_BUCKET</code>, and the roles of each stage.</p>
+<p>The OIDC logins need the job’s permission <code>id-token: write</code>. <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/templates/pipelines/docs/for-enterprise.md">The enterprise guide</a> has each store’s setup, the two variables <code>SVERIFY_STORE</code> and <code>SVERIFY_BUCKET</code>, and the roles of each stage.</p>
 </section>
 </section>
 <section id="where-next" class="level1">
 <h1>Where next</h1>
 <ul>
-<li><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/templates/pipelines/README.md">The pipelines template</a> shows the workflows that use both.</li>
-<li><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/templates/pipelines/docs/for-enterprise.md">The enterprise guide</a> sets up the cloud stores.</li>
+<li><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/templates/pipelines/README.md">The pipelines template</a> shows the workflows that use both.</li>
+<li><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/templates/pipelines/docs/for-enterprise.md">The enterprise guide</a> sets up the cloud stores.</li>
 </ul>
 
 

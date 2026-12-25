@@ -15,7 +15,7 @@ main section.level2 {
 }
 </style>
 
-For using sverify, start with [Getting started](../examples/examples.md) and [Tasks](../examples/tasks.md). [Proofs](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/proofs.md) maps the proofs: each module's job, and the theorems each guarantee rests on.
+For using sverify, start with [Getting started](../examples/examples.md) and [Tasks](../examples/tasks.md). [Proofs](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/proofs.md) maps the proofs: each module's job, and the theorems each guarantee rests on.
 
 ``` python
 import ibis
@@ -85,11 +85,11 @@ rows (3):
   (3, "ada")
 ```
 
-The checker accepts the model's fragment. [`core/Sverify/Core/Rel.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/core/Sverify/Core/Rel.lean) lists its operators. The coverage table under [What is supported](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/coverage.md) probes the fragment from the Ibis side. The catalogue's [`features.toml`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/catalogue/features.toml) records it per feature. Function calls are matched by name in `extensions`, and the checker rejects anything else.
+The checker accepts the model's fragment. [`core/Sverify/Core/Rel.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/core/Sverify/Core/Rel.lean) lists its operators. The coverage table under [What is supported](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/coverage.md) probes the fragment from the Ibis side. The catalogue's [`features.toml`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/catalogue/features.toml) records it per feature. Function calls are matched by name in `extensions`, and the checker rejects anything else.
 
 The CLI also reports whether the plan is in the incremental fragment (`isIncremental`, which the proofs show equals the formal definition). It also reports whether writing the plan back out as JSON and re-parsing it gives the same plan (`roundtrip: ok`).
 
-The parser ([Parse.lean](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/frontend/Sverify/Frontend/Parse.lean)) and writer ([Write.lean](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/frontend/Sverify/Frontend/Write.lean)) are trusted, unproved code. The proofs are about `Rel`, so a parser bug would make the CLI check the wrong plan. The golden tests in `tests/fixtures` guard against that. The `df_*.json` fixtures are real plans that DataFusion's Substrait producer (`datafusion==51.0.0`) wrote for the Ibis pipelines in `sverify_dev/examples.py`, before sverify stopped planning SQL with DataFusion (#211). They stay as static golden inputs ([`tests/fixtures/README.md`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/tests/fixtures/README.md)). The other fixtures are hand-written.
+The parser ([Parse.lean](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/frontend/Sverify/Frontend/Parse.lean)) and writer ([Write.lean](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/frontend/Sverify/Frontend/Write.lean)) are trusted, unproved code. The proofs are about `Rel`, so a parser bug would make the CLI check the wrong plan. The golden tests in `tests/fixtures` guard against that. The `df_*.json` fixtures are real plans that DataFusion's Substrait producer (`datafusion==51.0.0`) wrote for the Ibis pipelines in `sverify_dev/examples.py`, before sverify stopped planning SQL with DataFusion (#211). They stay as static golden inputs ([`tests/fixtures/README.md`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/tests/fixtures/README.md)). The other fixtures are hand-written.
 
 
 # How incremental views work
@@ -139,7 +139,7 @@ The Ibis tables go through an in-memory Ibis DuckDB backend that views the Arrow
 
 On DuckDB, sverify holds a Delta or Iceberg source as a scan ([sverify._scan.Scan](../reference/engines.Scan.md#sverify.engines.Scan)). A scan records the data files sverify keeps after its own pruning and the schema. It also records the source's filter, and the rows that deletion vectors or position delete files remove, by file and row position. DuckDB reads the scan as a view over `read_parquet`. The Ibis backend views the same files, so the table never passes through Python.
 
-DuckDB casts the scan's columns to the types it gives the Arrow schema, and a column that no file has is NULL. Doubles are read as the portable profile has them. That also keeps DuckDB from trusting Parquet's NaN-free statistics ([`upstream/bugs/DD-4.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/upstream/bugs/DD-4.json)). The other engines get the table as Arrow: `con.rows`, or an engine other than DuckDB, reads the scan into Arrow.
+DuckDB casts the scan's columns to the types it gives the Arrow schema, and a column that no file has is NULL. Doubles are read as the portable profile has them. That also keeps DuckDB from trusting Parquet's NaN-free statistics ([`upstream/bugs/DD-4.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/upstream/bugs/DD-4.json)). The other engines get the table as Arrow: `con.rows`, or an engine other than DuckDB, reads the scan into Arrow.
 
 A refresh holds the table as the files of the new version, after DuckDB checks that the batch's deletes are in the old files. If those files were vacuumed, the views reading the table are recomputed on the new snapshot. `python/tests/test_io_native.py` compares both paths at every version and through refreshes.
 
@@ -155,7 +155,7 @@ On every engine, one plan adds up states and changes (`sverify._state.Merger`), 
 
 Two kinds of view have no merge plan:
 
-- a view with an opaque column (binary or map), which no plan groups by ([D67](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/decisions.md#d67-opaque-columns-a-kind-with-no-operations));
+- a view with an opaque column (binary or map), which no plan groups by ([D67](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/decisions.md#d67-opaque-columns-a-kind-with-no-operations));
 - on DuckDB, a view with a struct column, which DuckDB's lowering refuses ([\#94](https://github.com/AlexanderNenninger/sverify/issues/94)).
 
 For these, the refresh adds the states up in the driver's memory, not on the engine. It compares an opaque column's values only for sameness, so the state holds the view's rows and counts (ruling 438). When the refresh builds such a view's state, it says so with a [SverifyWarning](../reference/errors.SverifyWarning.md#sverify.errors.SverifyWarning) that names the column. On DuckDB, Polars and a local Spark session the refresh goes on. On a Spark cluster or Spark Connect session the view is refused, since its whole state would pass through the driver. Spark refuses a view with a map column on any session: Spark compares no map values, and a delete or a sink's merge looks the state's rows up by every column. To keep such a state on the engine, leave the column out of the maintained view and join it back by key downstream.
@@ -283,7 +283,7 @@ def passthrough(orders): ...
 
 [Engine profiles](engine-profiles.md#the-translations-today) gives each engine's translation, what it pins, how it is tested and its known gaps.
 
-Some parts are trusted: the parser and writer, the glue, the translators, each engine's execution and the size hypothesis. Golden tests, round trips and the differential tests cover them. [What is trusted](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/proofs.md#what-is-trusted) lists each.
+Some parts are trusted: the parser and writer, the glue, the translators, each engine's execution and the size hypothesis. Golden tests, round trips and the differential tests cover them. [What is trusted](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/proofs.md#what-is-trusted) lists each.
 
 
 # How the results are checked
@@ -294,7 +294,7 @@ Some parts are trusted: the parser and writer, the glue, the translators, each e
 
 # What is proved
 
-[Proved theorems](proved-theorems.md) lists what `lake build` re-checks for each guarantee: contracts, composition, runtime errors, incremental view maintenance and table formats. [Proofs](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/proofs.md) maps each guarantee to its module.
+[Proved theorems](proved-theorems.md) lists what `lake build` re-checks for each guarantee: contracts, composition, runtime errors, incremental view maintenance and table formats. [Proofs](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/proofs.md) maps each guarantee to its module.
 
 
 # Where an engine evaluates an expression
@@ -306,7 +306,7 @@ A runtime error depends on which rows an engine evaluates an expression on, and 
 - A `CASE` evaluates a branch only on the rows that take it.
 - Each part of a condition that always runs may run on the rows of the join inputs it reads alone, even when another input is empty. DuckDB's filter pushdown and hash joins do this (#1484).
 
-The header of [`Safety.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/analysis/Sverify/Analysis/Safety.lean) states these assumptions. The checker proves that it reports every issue they allow, on every order of the ties ([the runtime-error theorems](proved-theorems.md#runtime-errors)).
+The header of [`Safety.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/analysis/Sverify/Analysis/Safety.lean) states these assumptions. The checker proves that it reports every issue they allow, on every order of the ties ([the runtime-error theorems](proved-theorems.md#runtime-errors)).
 
 
 # Modelling choices

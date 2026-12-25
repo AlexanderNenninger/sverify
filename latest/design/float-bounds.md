@@ -20,27 +20,27 @@ Doubles round. Sverify models them exactly where it can: comparisons, `MIN` and 
 
 # Where the proofs live
 
-The proofs are in a separate Lake package, [`float-bounds/`](https://github.com/AlexanderNenninger/sverify/tree/v0.12.0/float-bounds), that depends on Mathlib (`v4.35.0`, the tag for the repository's toolchain). The core package `SubstraitLean` stays free of Mathlib, so its build, CI cache and toolchain pin are unchanged. CI's `float-bounds` job builds the package with Mathlib's prebuilt oleans, and `poe check-float-bounds` does the same locally. The package is not part of `poe qa`, because of the Mathlib download.
+The proofs are in a separate Lake package, [`float-bounds/`](https://github.com/AlexanderNenninger/sverify/tree/v0.12.1/float-bounds), that depends on Mathlib (`v4.35.0`, the tag for the repository's toolchain). The core package `SubstraitLean` stays free of Mathlib, so its build, CI cache and toolchain pin are unchanged. CI's `float-bounds` job builds the package with Mathlib's prebuilt oleans, and `poe check-float-bounds` does the same locally. The package is not part of `poe qa`, because of the Mathlib download.
 
 The core cross-references the bound formulas to the proofs here. It proves the arithmetic ones itself (`core/Sverify/Core/FloatArith.lean`). `FloatCode.exp_fin` stays a trusted fact, next to the core's other trust in native `Float` (`core/Sverify/Core/Float.lean`).
 
 
 # Rounding model
 
-[`Model.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/float-bounds/FloatBounds/Model.lean) states the standard model of rounding (Higham, *Accuracy and Stability of Numerical Algorithms*, §2.1) with its underflow term. Without overflow, a rounded result is the exact one `z` up to
+[`Model.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/float-bounds/FloatBounds/Model.lean) states the standard model of rounding (Higham, *Accuracy and Stability of Numerical Algorithms*, §2.1) with its underflow term. Without overflow, a rounded result is the exact one `z` up to
 
     |fl(z) − z| ≤ u · (|z| + tiny),   u = 2⁻⁵³, tiny = 2⁻¹⁰²²,
 
 where `u · tiny = 2⁻¹⁰⁷⁵` is half the spacing of the subnormals. Without that term, no rounding meets the model: `2⁻¹⁰⁸⁰` rounds to `0` or `2⁻¹⁰⁷⁴`. Rounding also keeps the sign of a result, as rounding to nearest does. `StdModel` is a structure that theorems take as a hypothesis. `γ n = n·u / (1 − n·u)` bounds the relative error of `n` roundings.
 
-[`Link.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/float-bounds/FloatBounds/Link.lean) states the trusted link to Lean's `Float`, `NativeLink`. It says that addition, subtraction, multiplication, division and square root of finite doubles round as one `StdModel` does. These operations also give a finite double when the exact result is at most the largest finite double. This is IEEE 754 binary64 with round to nearest. `NativeLink` is a hypothesis, like `Impl.Faithful` in `analysis/Sverify/Analysis/Guards.lean`.
+[`Link.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/float-bounds/FloatBounds/Link.lean) states the trusted link to Lean's `Float`, `NativeLink`. It says that addition, subtraction, multiplication, division and square root of finite doubles round as one `StdModel` does. These operations also give a finite double when the exact result is at most the largest finite double. This is IEEE 754 binary64 with round to nearest. `NativeLink` is a hypothesis, like `Impl.Faithful` in `analysis/Sverify/Analysis/Guards.lean`.
 
 `native_sum_error` and `native_avg_error` apply the bounds below to a fold of native doubles, `xs.foldl (· + ·) 0`, which is what `floatSum` computes. Since Lean 4.35, `Float` has a logical model in the kernel (`Init/Data/Float/Model`). The link could be proved from that model once Lean has lemmas about it.
 
 
 # `SUM` and `AVG`
 
-[`Sum.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/float-bounds/FloatBounds/Sum.lean) proves these bounds, with `mag xs = Σ (|xᵢ| + tiny)`:
+[`Sum.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/float-bounds/FloatBounds/Sum.lean) proves these bounds, with `mag xs = Σ (|xᵢ| + tiny)`:
 
 | Theorem | Bound |
 |----|----|
@@ -52,14 +52,14 @@ where `u · tiny = 2⁻¹⁰⁷⁵` is half the spacing of the subnormals. Witho
 
 Each assumes that no partial result overflows. The assumption is a condition on the exact values, `(1 + γ) · mag xs ≤ maxFinite`. Together with `sum_error`, `sharded_error` bounds how far a sharded sum is from the sequential one.
 
-[`Core.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/float-bounds/FloatBounds/Core.lean) proves the bounds of the sequential sum in the integer form the contract checker uses, where a value `x` is scaled to `x · 2¹⁰⁷⁴` (`core_sum`, `core_avg`). Take `n ≤ N` values in `[lo, hi]`, with `N ≤ 2³²` and `|x| ≤ 2⁴⁰⁰`. Their sum lies in `[min(lo, N·lo) − τ, max(hi, N·hi) + τ]`, and their mean in `[lo − τ', hi + τ']`. Here `τ = sumTolScaled N Bs / 2¹⁰⁷⁴` and `τ' = avgTolScaled N Bs / 2¹⁰⁷⁴` round the bounds above up.
+[`Core.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/float-bounds/FloatBounds/Core.lean) proves the bounds of the sequential sum in the integer form the contract checker uses, where a value `x` is scaled to `x · 2¹⁰⁷⁴` (`core_sum`, `core_avg`). Take `n ≤ N` values in `[lo, hi]`, with `N ≤ 2³²` and `|x| ≤ 2⁴⁰⁰`. Their sum lies in `[min(lo, N·lo) − τ, max(hi, N·hi) + τ]`, and their mean in `[lo − τ', hi + τ']`. Here `τ = sumTolScaled N Bs / 2¹⁰⁷⁴` and `τ' = avgTolScaled N Bs / 2¹⁰⁷⁴` round the bounds above up.
 
 The tolerances `τ` and `τ'` allow for the decoding of codes with more than 53 significant bits (`Decoded`). `core_sign` keeps signs exact: a `SUM` or `AVG` of values `≥ 0` is `≥ 0`.
 
 
 # Sharded `SUM` and `AVG`
 
-`--shard` with `float_order="any"` adds each shard's doubles first, then the partial sums (`floatPartial`, `floatCombine` in `analysis/Sverify/Analysis/Partition.lean`). So does [sverify.engines.run_sharded](../reference/engines.run_sharded.md#sverify.engines.run_sharded) with a `reproducible=` that accepts a tolerance on doubles. The portable semantics adds all the doubles in one pass. [`Shard.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/float-bounds/FloatBounds/Shard.lean) bounds the difference from what the partial rows report:
+`--shard` with `float_order="any"` adds each shard's doubles first, then the partial sums (`floatPartial`, `floatCombine` in `analysis/Sverify/Analysis/Partition.lean`). So does [sverify.engines.run_sharded](../reference/engines.run_sharded.md#sverify.engines.run_sharded) with a `reproducible=` that accepts a tolerance on doubles. The portable semantics adds all the doubles in one pass. [`Shard.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/float-bounds/FloatBounds/Shard.lean) bounds the difference from what the partial rows report:
 
 | Theorem | Bound |
 |----|----|
@@ -87,13 +87,13 @@ for `n ≤ 2³²` pairs, all at most `B` in magnitude, with `2⁻⁵⁰⁰ ≤ B
 
 | Algorithm | Theorem | Used by |
 |----|----|----|
-| Two-pass: the means, then `Σ (xᵢ − x̄)(yᵢ − ȳ)` added in order | `twoPass_error` ([`TwoPass.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/float-bounds/FloatBounds/TwoPass.lean)) | Lean's reference (`sqDevSum`, `coDevSum`) |
-| Textbook: `Σxy − Σx · Σy / n` | `textbook_error` ([`Textbook.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/float-bounds/FloatBounds/Textbook.lean)) | the weakest, absolute error `O(n · u · Σx²)` |
-| Welford's update and Chan's merge, in any tree | `plan_good` ([`Welford.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/float-bounds/FloatBounds/Welford.lean)) | DuckDB and Spark, each in its order of operations |
+| Two-pass: the means, then `Σ (xᵢ − x̄)(yᵢ − ȳ)` added in order | `twoPass_error` ([`TwoPass.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/float-bounds/FloatBounds/TwoPass.lean)) | Lean's reference (`sqDevSum`, `coDevSum`) |
+| Textbook: `Σxy − Σx · Σy / n` | `textbook_error` ([`Textbook.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/float-bounds/FloatBounds/Textbook.lean)) | the weakest, absolute error `O(n · u · Σx²)` |
+| Welford's update and Chan's merge, in any tree | `plan_good` ([`Welford.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/float-bounds/FloatBounds/Welford.lean)) | DuckDB and Spark, each in its order of operations |
 
 `64 · n² · u · B²` is of the form `γ_{cn} · Σxᵢ²` with `Σxᵢ² ≤ n · B²`. If an engine ever pins its algorithm, a tighter bound for that algorithm can come later.
 
-[`Variance.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/float-bounds/FloatBounds/Variance.lean) derives the results from any co-moment within `E` of `C`:
+[`Variance.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/float-bounds/FloatBounds/Variance.lean) derives the results from any co-moment within `E` of `C`:
 
 - `VAR_*` and `COVAR_*` divide by `d = n` or `n − 1`. The result is within `E / d + 3u · Cm / d` of `C / d`, where `|C| ≤ Cm` (`covar_error`).
 - `STDDEV_*` is the square root of a variance within `E`. It is within `√E + u · (√V + √E + tiny)`, and at most `(1 + u)·√W + u · tiny` for any upper bound `W` of the variance (`stddev_error`, `stddev_le`).
@@ -157,26 +157,26 @@ A route to an engine checks each postcondition that reads a double against the b
 
   A plan verified under an engine's own semantics runs there, since the engine may decide on its own rounded value. Two runs may then decide differently, so a run that must reproduce (`reproducible=`, a sink's default included) is refused.
 
-[Notebook 05](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/notebooks/05_pipelines_and_engines.py) ("Averages round") runs both.
+[Notebook 05](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/notebooks/05_pipelines_and_engines.py) ("Averages round") runs both.
 
 <span id="the-engines-orders-and-epsilon-444"></span>
 
 
 # The engines' orders and `epsilon`
 
-An engine may add a double `SUM` in another order than the portable semantics. So a contract's double `SUM` or `AVG` is `observed`: within a per-plan `ε` of a result the portable semantics allows. `substrait-check --contract` reports `ε` per output column (`"epsilon"`, `SubstraitLean/Epsilon.lean`). [`Epsilon.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/float-bounds/FloatBounds/Epsilon.lean) proves the bound for every order the engine profiles allow (`sum_order`):
+An engine may add a double `SUM` in another order than the portable semantics. So a contract's double `SUM` or `AVG` is `observed`: within a per-plan `ε` of a result the portable semantics allows. `substrait-check --contract` reports `ε` per output column (`"epsilon"`, `SubstraitLean/Epsilon.lean`). [`Epsilon.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/float-bounds/FloatBounds/Epsilon.lean) proves the bound for every order the engine profiles allow (`sum_order`):
 
 | Behaviour | Algorithm | Theorem |
 |----|----|----|
-| `SEQUENTIAL`, `ANY`, `PAIRWISE` | a tree of rounded additions in any order (`FloatSums`, `core/Sverify/Core/AllowedP.lean`) | `Rnd.Tree.error`, `TreeSum.tree` ([`Tree.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/float-bounds/FloatBounds/Tree.lean)) |
-| `SCALED_CONSTANT` | DuckDB's constant run, one `fl(k · x)` ([duckdb-sum-double](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/duckdb/facts/duckdb-sum-double.json)) | `TreeSum.const` |
-| `COMPENSATED` | Kahan's sum, DuckDB 2.0.0's `kahan_sum` ([duckdb-kahan-sum](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/duckdb/facts/duckdb-kahan-sum.json)) | `Rnd.kahan_near` ([`Kahan.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/float-bounds/FloatBounds/Kahan.lean)) |
+| `SEQUENTIAL`, `ANY`, `PAIRWISE` | a tree of rounded additions in any order (`FloatSums`, `core/Sverify/Core/AllowedP.lean`) | `Rnd.Tree.error`, `TreeSum.tree` ([`Tree.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/float-bounds/FloatBounds/Tree.lean)) |
+| `SCALED_CONSTANT` | DuckDB's constant run, one `fl(k · x)` ([duckdb-sum-double](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/duckdb/facts/duckdb-sum-double.json)) | `TreeSum.const` |
+| `COMPENSATED` | Kahan's sum, DuckDB 2.0.0's `kahan_sum` ([duckdb-kahan-sum](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/duckdb/facts/duckdb-kahan-sum.json)) | `Rnd.kahan_near` ([`Kahan.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/float-bounds/FloatBounds/Kahan.lean)) |
 
 Each order is within `γ n · Σ (|xᵢ| + tiny)` of the exact sum, the sequential sum's bound, for `n ≤ 2³²` doubles. For a tree, an error grows with the additions on one value's path to the root (Higham, §4.2). For Kahan's sum the proof is cruder than Knuth's `(2u + O(n u²)) Σ |xᵢ|`. Each step after the second adds at most `2u |x| + 3u · tiny + 14 u² A` to the error of `s − c`. The first two steps are exact or nearly so, which keeps `n = 3` within `γ 3`.
 
 So two results of any of these orders are within twice the core's tolerance of each other. One of them is within the tolerance plus `u` of the portable profile's correctly rounded sum, which `"epsilon"` reports.
 
-Integers add exactly. Where every value is an integer and `Σ |xᵢ| ≤ 2⁵³`, every partial sum is an integer binary64 holds. So every order above gives the exact sum, under the model hypothesis `StdModel.ExactInts` (`StdModel.Summed.int_exact`, [`IntExact.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/float-bounds/FloatBounds/IntExact.lean)). The core proves the shaped orders itself and states the others in `SumOrder` (D35, amended 2026-11-19). `"epsilon"` is then `0` for a `SUM` or `AVG` of converted integers with `N · max M 1 ≤ 2⁵²` (`Epsilon.intMeanExact`, \#1608).
+Integers add exactly. Where every value is an integer and `Σ |xᵢ| ≤ 2⁵³`, every partial sum is an integer binary64 holds. So every order above gives the exact sum, under the model hypothesis `StdModel.ExactInts` (`StdModel.Summed.int_exact`, [`IntExact.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/float-bounds/FloatBounds/IntExact.lean)). The core proves the shaped orders itself and states the others in `SumOrder` (D35, amended 2026-11-19). `"epsilon"` is then `0` for a `SUM` or `AVG` of converted integers with `N · max M 1 ≤ 2⁵²` (`Epsilon.intMeanExact`, \#1608).
 
 These theorems give the values of `"epsilon"`:
 
@@ -200,7 +200,7 @@ A route that rests on a proved bound has evidence [proved](../reference/types.Po
 
 ## Against the correctly rounded sum
 
-The portable profile's `SUM` of doubles is the exact sum of the values rounded once ([float aggregates](../semantics/portable-semantics.md#aggregates-of-doubles)). Its `AVG` is the exact mean rounded once (`floatSumCR`, `floatAvgCR`, [`FloatExact.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/core/Sverify/Core/FloatExact.lean)). The core computes them on integers, since every finite double is a multiple of `2⁻¹⁰⁷⁴`. It proves without axioms that the result is the nearest double (`FloatCode.ofExactDiv_within`), within `u` of the exact value relatively (`FloatCode.ofExact_rel`), monotone, and a function of the multiset (`floatSumCR_perm`).
+The portable profile's `SUM` of doubles is the exact sum of the values rounded once ([float aggregates](../semantics/portable-semantics.md#aggregates-of-doubles)). Its `AVG` is the exact mean rounded once (`floatSumCR`, `floatAvgCR`, [`FloatExact.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/core/Sverify/Core/FloatExact.lean)). The core computes them on integers, since every finite double is a multiple of `2⁻¹⁰⁷⁴`. It proves without axioms that the result is the nearest double (`FloatCode.ofExactDiv_within`), within `u` of the exact value relatively (`FloatCode.ofExact_rel`), monotone, and a function of the multiset (`floatSumCR_perm`).
 
 `floatSumCR_mem`, `floatAvgCR_mem` and `floatSumCR_sign` state the checker's bounds as theorems about the correctly rounded sum.
 
@@ -216,7 +216,7 @@ An engine's result is then within its order's bound of the exact sum, plus `u` o
 
 ## Through arithmetic
 
-`"epsilon_by_engine"` carries each column's `ε` through the double arithmetic between the aggregates and the output (forward mode). [`Propagate.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/float-bounds/FloatBounds/Propagate.lean) proves the rules. The portable semantics rounds the exact result `z` of its inputs once, and the engine rounds `z'` of its own. `StdModel.transfer` adds the two roundings to the difference `Δ` of the exact results. With `|a| ≤ ma`, `|b| ≤ mb`:
+`"epsilon_by_engine"` carries each column's `ε` through the double arithmetic between the aggregates and the output (forward mode). [`Propagate.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/float-bounds/FloatBounds/Propagate.lean) proves the rules. The portable semantics rounds the exact result `z` of its inputs once, and the engine rounds `z'` of its own. `StdModel.transfer` adds the two roundings to the difference `Δ` of the exact results. With `|a| ≤ ma`, `|b| ≤ mb`:
 
 | Operation | Rule |
 |----|----|
@@ -231,7 +231,7 @@ An engine's result is then within its order's bound of the exact sum, plus `u` o
 
 A comparison is exact where the ranges of its sides, widened by their `ε`, do not meet (`rule_threshold`). Then a filter, `CASE` condition, grouping key or sort key on the comparison keeps the same rows on both sides. Where the ranges meet, the rows may differ, and no column's bound below or after the comparison is marked proved.
 
-A comparison whose ranges meet can still be decided on the data. [`Margin.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/float-bounds/FloatBounds/Margin.lean) bounds a group's sum against the portable profile's from its own row count `n` and `Σ |xᵢ|`, in any order an engine adds. The bound is `(γₙ + u) · Σ(|xᵢ| + tiny)` (`StdModel.epsilon_group`).
+A comparison whose ranges meet can still be decided on the data. [`Margin.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/float-bounds/FloatBounds/Margin.lean) bounds a group's sum against the portable profile's from its own row count `n` and `Σ |xᵢ|`, in any order an engine adds. The bound is `(γₙ + u) · Σ(|xᵢ| + tiny)` (`StdModel.epsilon_group`).
 
 The engine computes a check per group from its `SUM(ABS(x))` `A`: `|fl(v − t)| > fl(cₙ · fl(A + n · tiny))`, `cₙ = (8n + 16) · 2⁻⁵³`. The check is exact in doubles but for its two roundings. A group that passes is farther than twice the bound from `t` (`StdModel.check_sound`). So every evaluation of its sum, the check's and the filter's, lies on the portable profile's side of `t` (`margin_sound`, `StdModel.margin_check`). The factor 2 covers an engine that computes the sum twice, in two orders.
 
@@ -241,7 +241,7 @@ A row's value against its partition's window `SUM` or `AVG` over the whole parti
 
 The checker writes the check as a plan of its own (`Rel.marginCheck`, `"margin_checks"` of `--contract`). Given the check, the threshold filter it covers keeps the portable profile's rows. [Report.run](../reference/Report.run.md#sverify.Report.run) runs the check on the engine before the plan. A flagged group refuses the run with a [PreconditionError](../reference/errors.PreconditionError.md#sverify.errors.PreconditionError) that counts the flagged groups. Verified with `on_inferred="warn"`, the run gives a warning that counts them, and the flagged groups are kept up to the bound.
 
-A refresh of a node runs the check too, on the rows it reads and before it stores any. A flagged group raises there also under `on_inferred="warn"`, and leaves the sink as it was. Where a node has several transforms, the check and the threshold rule are those of its whole query, since a later step may filter on a double that an earlier one computes. A node whose store keeps the sums exactly ([proofs](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/proofs.md)) needs no check: its filter reads the portable profile's sum.
+A refresh of a node runs the check too, on the rows it reads and before it stores any. A flagged group raises there also under `on_inferred="warn"`, and leaves the sink as it was. Where a node has several transforms, the check and the threshold rule are those of its whole query, since a later step may filter on a double that an earlier one computes. A node whose store keeps the sums exactly ([proofs](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/proofs.md)) needs no check: its filter reads the portable profile's sum.
 
 A double `SUM` of exact values with no row cap has no number that bounds every group, but each group has its own bound. `"epsilon"` reports that bound as `"per_group"`, in place of a missing `"abs"` (`StdModel.epsilon_group`).
 
@@ -258,7 +258,7 @@ The core's own rounding meets the standard model. `float-bounds/FloatBridge/Code
 
 Both take the values to be doubles' codes (`FloatCode.Dbl`, ruling 268), which the portable semantics keeps (`Rel.eval_dbl`, `Expr.eval_dbl`).
 
-`exp` is the platform's `libm` on both sides, and IEEE 754 does not require `libm` to round correctly. `NativeLink.exp` trusts it to one ulp. That is what glibc's manual lists for x86_64 and AArch64 ([Errors in Math Functions](https://sourceware.org/glibc/manual/2.39/html_node/Errors-in-Math-Functions.html), glibc 2.39, the largest error its tests found). The probes measured 0.502 ulp on macOS ([duckdb-ulp-libm](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/duckdb/facts/duckdb-ulp-libm.json)). `rule_exp` bounds `exp a`, `a ≤ ha`, by `εa · exp(ha + εa)(1 + 2u) + 4u (exp ha + tiny)`. The other elementary functions stay tested.
+`exp` is the platform's `libm` on both sides, and IEEE 754 does not require `libm` to round correctly. `NativeLink.exp` trusts it to one ulp. That is what glibc's manual lists for x86_64 and AArch64 ([Errors in Math Functions](https://sourceware.org/glibc/manual/2.39/html_node/Errors-in-Math-Functions.html), glibc 2.39, the largest error its tests found). The probes measured 0.502 ulp on macOS ([duckdb-ulp-libm](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/duckdb/facts/duckdb-ulp-libm.json)). `rule_exp` bounds `exp a`, `a ≤ ha`, by `εa · exp(ha + εa)(1 + 2u) + 4u (exp ha + tiny)`. The other elementary functions stay tested.
 
 The checker evaluates the formulas exactly, in rationals (`core/Sverify/Core/ExactBound.lean`, [\#660](https://github.com/AlexanderNenninger/sverify/issues/660)):
 
@@ -269,7 +269,7 @@ The checker evaluates the formulas exactly, in rationals (`core/Sverify/Core/Exa
 
 ## One operation's bounds and overflow
 
-The checker bounds a double `+`, `-`, `*` and `/` from its inputs' bounds (`faddBound`, `fmulBound`, `fdivBound` in `analysis/Sverify/Analysis/Contracts/Transfer.lean`). So chains such as `(a + b) * c` have bounds. A result the bounds keep below the largest double needs no "stays finite" precondition on the data (`BinFn.mayInf`). The core states one fact per operation on scaled values, and proves all but `exp_fin` in `FloatArith.lean`. [`Arith.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/float-bounds/FloatBounds/Arith.lean) proves each fact for native doubles decoded within `2u` of the codes' values:
+The checker bounds a double `+`, `-`, `*` and `/` from its inputs' bounds (`faddBound`, `fmulBound`, `fdivBound` in `analysis/Sverify/Analysis/Contracts/Transfer.lean`). So chains such as `(a + b) * c` have bounds. A result the bounds keep below the largest double needs no "stays finite" precondition on the data (`BinFn.mayInf`). The core states one fact per operation on scaled values, and proves all but `exp_fin` in `FloatArith.lean`. [`Arith.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/float-bounds/FloatBounds/Arith.lean) proves each fact for native doubles decoded within `2u` of the codes' values:
 
 | Core fact | Theorem | Where | Result, against the exact one |
 |----|----|----|----|
@@ -292,28 +292,28 @@ A sum of two bounds with finite lower ends keeps the sum of the ends as its lowe
 
 An engine's `VAR_*`, `STDDEV_*`, `COVAR_*` and `CORR` have the generic properties (`StatProps`, [portable semantics](../semantics/portable-semantics.md#statistical-aggregates)). The portable profile's own value is the exact moments rounded once ([statistical aggregates](../semantics/portable-semantics.md#statistical-aggregates)), within half an ulp of the exact value. So an engine is within these bounds plus that half ulp of the portable profile's value (`Epsilon.statEps`).
 
-[`CoreKappa.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/float-bounds/FloatBounds/CoreKappa.lean) proves the properties of Lean's native two-pass results. `core_var_k`, `core_cov_k` and `core_corr_k` cover two-pass on the decoded doubles. `core_stddev` with `sd_mono` covers the deviation. Decoding moves a co-moment by `2u (√(S_xx Q'_y) + √(S_yy Q'_x)) + 4u² √(Q'_x Q'_y)` (`decode_cov`), which the bounds absorb.
+[`CoreKappa.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/float-bounds/FloatBounds/CoreKappa.lean) proves the properties of Lean's native two-pass results. `core_var_k`, `core_cov_k` and `core_corr_k` cover two-pass on the decoded doubles. `core_stddev` with `sd_mono` covers the deviation. Decoding moves a co-moment by `2u (√(S_xx Q'_y) + √(S_yy Q'_x)) + 4u² √(Q'_x Q'_y)` (`decode_cov`), which the bounds absorb.
 
 The bounds are the ones below, with the constants rounded up to cover DuckDB's algorithm and the final division. For `CORR`, one witness `R` stands for all the square roots, which keeps the statement small.
 
-The generic bound, `128 n² u B²` with `B = max |xᵢ|` ([`CoreStats.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/float-bounds/FloatBounds/CoreStats.lean)), does not scale with the spread. For a variance it is about `128 · n · u · B²`. That is far below the last digit that matters for CPU percentages (`B = 100`). For `10⁶` values near `10⁶` that vary by about `1` (timestamps in seconds), it is `1.4 · 10⁴`, against a variance of about `1`.
+The generic bound, `128 n² u B²` with `B = max |xᵢ|` ([`CoreStats.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/float-bounds/FloatBounds/CoreStats.lean)), does not scale with the spread. For a variance it is about `128 · n · u · B²`. That is far below the last digit that matters for CPU percentages (`B = 100`). For `10⁶` values near `10⁶` that vary by about `1` (timestamps in seconds), it is `1.4 · 10⁴`, against a variance of about `1`.
 
 Bounds that scale with the spread are proved for three of the algorithms:
 
-- Two-pass ([`TwoPassRel.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/float-bounds/FloatBounds/TwoPassRel.lean), `twoPass_var_rel`): `|Ŝ − S| ≤ 8 n u S + 80 n² u² Σx² + 8 n² u · tiny`. The error of the mean adds `n ε²` to the sum of squares, because the deviations from the exact mean sum to `0`. So the bound is first order in `u` relative to `S` itself.
-- Welford's update within one thread ([`WelfordRel.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/float-bounds/FloatBounds/WelfordRel.lean), `welfordVar_rel`): `|Ŝ − S| ≤ 32 n u √(Q' S) + 104 n² u² Q' + 4 n u · tiny`, with `Q' = Σ (|x| + tiny)²`. This is the first-order behaviour Chan, Golub and LeVeque (1983) describe. The proof needs the model to know that a double rounds to itself (`StdModel.idem`, `StdModel.zero`), which makes Welford's first step exact.
-- DuckDB's parallel aggregation: Welford's update in each thread, and Chan's merge of the threads' states in any order ([`MergeRel.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/float-bounds/FloatBounds/MergeRel.lean), `chanVar_rel`): `|Ŝ − S| ≤ 148 n u √(Q' S) + 3961 n² u² Q' + 793 n u · tiny`. DuckDB's merge computes the mean with a fused multiply-add (`dmean_spec`). A merge of `a` and `b` values adds `2 min(a, b)` to a weight that stays below `2 n (⌈log₂ n⌉ + 1)` (`Lw_merge`). The constants take `⌈log₂ n⌉ ≤ 32`.
+- Two-pass ([`TwoPassRel.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/float-bounds/FloatBounds/TwoPassRel.lean), `twoPass_var_rel`): `|Ŝ − S| ≤ 8 n u S + 80 n² u² Σx² + 8 n² u · tiny`. The error of the mean adds `n ε²` to the sum of squares, because the deviations from the exact mean sum to `0`. So the bound is first order in `u` relative to `S` itself.
+- Welford's update within one thread ([`WelfordRel.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/float-bounds/FloatBounds/WelfordRel.lean), `welfordVar_rel`): `|Ŝ − S| ≤ 32 n u √(Q' S) + 104 n² u² Q' + 4 n u · tiny`, with `Q' = Σ (|x| + tiny)²`. This is the first-order behaviour Chan, Golub and LeVeque (1983) describe. The proof needs the model to know that a double rounds to itself (`StdModel.idem`, `StdModel.zero`), which makes Welford's first step exact.
+- DuckDB's parallel aggregation: Welford's update in each thread, and Chan's merge of the threads' states in any order ([`MergeRel.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/float-bounds/FloatBounds/MergeRel.lean), `chanVar_rel`): `|Ŝ − S| ≤ 148 n u √(Q' S) + 3961 n² u² Q' + 793 n u · tiny`. DuckDB's merge computes the mean with a fused multiply-add (`dmean_spec`). A merge of `a` and `b` values adds `2 min(a, b)` to a weight that stays below `2 n (⌈log₂ n⌉ + 1)` (`Lw_merge`). The constants take `⌈log₂ n⌉ ≤ 32`.
 
 The covariance has the same kind of bounds, with `S_xx`, `S_yy` the co-moments of each side and `Q'_x = Σ (|x| + tiny)²`:
 
-- Two-pass ([`CovTwoPass.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/float-bounds/FloatBounds/CovTwoPass.lean), `twoPass_cov_rel`): `|Ĉ − C| ≤ 6 n u √(S_xx S_yy) + 1.1 u (√(Q'_y S_xx) + √(Q'_x S_yy)) + 120 n² u² √(Q'_x Q'_y) + 4 n² u · tiny`.
-- DuckDB's parallel aggregation, Welford's update and the merge with the weighted mean ([`CovRel.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/float-bounds/FloatBounds/CovRel.lean), `chanCov_rel`): `|Ĉ − C| ≤ 70 n u (√(Q'_x S_yy) + √(Q'_y S_xx)) + 11 n u √(S_xx S_yy) + 3961 n² u² √(Q'_x Q'_y) + 793 n u · tiny`.
+- Two-pass ([`CovTwoPass.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/float-bounds/FloatBounds/CovTwoPass.lean), `twoPass_cov_rel`): `|Ĉ − C| ≤ 6 n u √(S_xx S_yy) + 1.1 u (√(Q'_y S_xx) + √(Q'_x S_yy)) + 120 n² u² √(Q'_x Q'_y) + 4 n² u · tiny`.
+- DuckDB's parallel aggregation, Welford's update and the merge with the weighted mean ([`CovRel.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/float-bounds/FloatBounds/CovRel.lean), `chanCov_rel`): `|Ĉ − C| ≤ 70 n u (√(Q'_x S_yy) + √(Q'_y S_xx)) + 11 n u √(S_xx S_yy) + 3961 n² u² √(Q'_x Q'_y) + 793 n u · tiny`.
 
 By Cauchy-Schwarz every partial co-moment and every increment is at most `√(S_xx S_yy)` (`comoment_sq_le`). The proofs scale with that quantity.
 
 Take those timestamps again (`10⁶` rows near `10⁶`, spread `1`), whose variance is `1`. Welford's bound on the variance is about `32 · 10⁶ · 1.1 · 10⁻¹⁶ · 10⁶ ≈ 3.6 · 10⁻³`. The parallel bound is about `1.6 · 10⁻²`, and two-pass's about `10⁻⁶`.
 
-DuckDB's own results have the properties the portable semantics allows. [`Chan.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/float-bounds/FloatBounds/Chan.lean) and [`ChanCorr.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/float-bounds/FloatBounds/ChanCorr.lean) prove them for Welford's update with Chan's merge in any tree, as DuckDB computes them:
+DuckDB's own results have the properties the portable semantics allows. [`Chan.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/float-bounds/FloatBounds/Chan.lean) and [`ChanCorr.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/float-bounds/FloatBounds/ChanCorr.lean) prove them for Welford's update with Chan's merge in any tree, as DuckDB computes them:
 
 | Theorem | Property |
 |----|----|
@@ -327,11 +327,11 @@ DuckDB's own results have the properties the portable semantics allows. [`Chan.l
 
 `vEval_nonneg` needs two facts of IEEE rounding beyond the standard model. Rounding is monotone (`StdModel.Mono`), and doubles are multiples of `2⁻¹⁰⁷⁴` that round relatively (`Grid`). With them, Welford's new mean lies between the old one and the value. So the two differences that Welford's update multiplies have one sign. DuckDB's `stat_algo` row for `VAR_*` and `STDDEV_*` cites `core_var_chan` ([realizability](../ledgers/realizability.md)).
 
-DuckDB's `COVAR_*` and `CORR` rows are tested, not proved ([\#5236](https://github.com/AlexanderNenninger/sverify/issues/5236)). The proofs are about an update that rounds the product and then the sum, and DuckDB 2.0.1 rounds the covariance update once ([duckdb-covar](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/duckdb/facts/duckdb-covar.json)). No wrong result is known. The rows return to proved with the theorem about the step with one rounding.
+DuckDB's `COVAR_*` and `CORR` rows are tested, not proved ([\#5236](https://github.com/AlexanderNenninger/sverify/issues/5236)). The proofs are about an update that rounds the product and then the sum, and DuckDB 2.0.1 rounds the covariance update once ([duckdb-covar](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/duckdb/facts/duckdb-covar.json)). No wrong result is known. The rows return to proved with the theorem about the step with one rounding.
 
 Spark's rows are tested too ([\#5240](https://github.com/AlexanderNenninger/sverify/issues/5240)). Its variance update is `m2 += delta * (delta - deltaN)`, which matches the model's step `d * (z - m')` in 28 of 300 random groups, and the merge of its partitions is not one the theorem is about.
 
-Polars computes the same state with other kernels ([`SchubertGertz.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/float-bounds/FloatBounds/SchubertGertz.lean)):
+Polars computes the same state with other kernels ([`SchubertGertz.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/float-bounds/FloatBounds/SchubertGertz.lean)):
 
 - a two-pass block of at most 128 values, its sums in any order and each square rounded or fused into its addition (`Block`);
 - Welford's update for groups;
@@ -341,17 +341,17 @@ The merge's correction term `n_b (m_b − m) Δ` cancels in `m_b − m`, whose e
 
 Any merge that meets `MergeSpec` keeps the invariant (`tInv_merge_of`). DuckDB's merge (`dMerge_spec`) and Polars's (`sgMerge_spec`) both meet it. So Polars's co-moment is within DuckDB's bound (`plVar_rel`). Its `VAR_*`, clamped at `0` as `VarState::finalize` does, is within `varTol` (`core_var_polars`). The fuzz (`polars-var-bound`) measured `1.03 n u √(Q' S)` against the proved `148`, and Polars's `agg.var` row cites `core_var_polars`.
 
-Polars's `COVAR_*` (`CovState`, [`CovSG.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/float-bounds/FloatBounds/CovSG.lean)) merges with Schubert and Gertz's update too, which falls outside Chan's constants. Its `n_b (m_b − m̂)` term carries `u n_b |Δ_x| |Δ_y|`, which Chan's merge does not. Any merge that meets `CMergeSpec C` keeps the covariance invariant at the constants `C` (`cInv_merge_of`). Schubert and Gertz's merge meets it at `CConst.sg` (`sgCov_spec`).
+Polars's `COVAR_*` (`CovState`, [`CovSG.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/float-bounds/FloatBounds/CovSG.lean)) merges with Schubert and Gertz's update too, which falls outside Chan's constants. Its `n_b (m_b − m̂)` term carries `u n_b |Δ_x| |Δ_y|`, which Chan's merge does not. Any merge that meets `CMergeSpec C` keeps the covariance invariant at the constants `C` (`cInv_merge_of`). Schubert and Gertz's merge meets it at `CConst.sg` (`sgCov_spec`).
 
 A two-pass block of pairs meets the invariant with `D_x = √(n S_xx)` (`cInvC_block`). So every plan of blocks, single pairs and merges meets it (`cInvC_pcrun`). The invariant's bound over any constants (`covRel_of_cInvC`) gives the co-moment within `106 n u (…)`, against DuckDB's `70` (`plCov_rel`). `COVAR_*` is then within `covTolK 107` (`core_cov_polars`, `StatTol.sg` in `StatProps.lean`, ruling 271).
 
-Polars's `CORR` ([`CorrSG.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/float-bounds/FloatBounds/CorrSG.lean)) keeps one `PearsonState`. Its two sides and co-moment are, term for term, the variance's and the covariance's states over the same means (`PRRun.proj`). `dp_xy / √(dp_xx · dp_yy)` takes three roundings, fewer than DuckDB's formula. It stays within `1 + 3E/L + 8u` at Chan's `corrErr` (`corr_pl_le`, `core_corr_polars`). The `agg.stat` row cites `core_cov_polars` and is proved ([\#1808](https://github.com/AlexanderNenninger/sverify/issues/1808)).
+Polars's `CORR` ([`CorrSG.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/float-bounds/FloatBounds/CorrSG.lean)) keeps one `PearsonState`. Its two sides and co-moment are, term for term, the variance's and the covariance's states over the same means (`PRRun.proj`). `dp_xy / √(dp_xx · dp_yy)` takes three roundings, fewer than DuckDB's formula. It stays within `1 + 3E/L + 8u` at Chan's `corrErr` (`corr_pl_le`, `core_corr_polars`). The `agg.stat` row cites `core_cov_polars` and is proved ([\#1808](https://github.com/AlexanderNenninger/sverify/issues/1808)).
 
 `Epsilon.statEps` reports these bounds per column. A `VAR_*`'s and a `COVAR_*`'s bounds are `epsilon_var_cr` and `epsilon_cov_cr`, for ranges `[-B, B]` and the row cap `n`. For a pair, each of its two sides has a range (`BinFn.pair`). The bounds are proved on the engines `statsProvedOn` names for the measure's group, and tested on the others. `"proved_on"` lists DuckDB, Polars and Spark for `VAR_*`, `STDDEV_*` and `COVAR_*`.
 
 A `STDDEV_*`'s bound is `epsilon_stddev_cr`. The variance's bound passes through the square root as `|√a − √b| ≤ √|a − b|`, so it needs no lower bound on the variance. `CORR` has no bound: its error grows as a side's variance shrinks, and ranges give no lower bound on a variance.
 
-Snowflake's textbook formula on values shifted by their group's mean is the corrected two-pass algorithm. The shift keeps the portable profile's value (`momentNum_shift`). [`CorrTwoPass.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/float-bounds/FloatBounds/CorrTwoPass.lean) bounds the algorithm for any shift `c` and any summation order (`StdModel.Summed`).
+Snowflake's textbook formula on values shifted by their group's mean is the corrected two-pass algorithm. The shift keeps the portable profile's value (`momentNum_shift`). [`CorrTwoPass.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/float-bounds/FloatBounds/CorrTwoPass.lean) bounds the algorithm for any shift `c` and any summation order (`StdModel.Summed`).
 
 The result is within `(2n + 9) u W + 7 u K √(n W) + 128 n² u² W + 64 n² u · tiny` of `S` (`corrTwoPass_error`). Here `W = Σ (|xᵢ − c| + tiny)²` and `K = |Σ (xᵢ − c)|`. For the group's computed mean, `K` is of order `n u` and `W` is `S` to first order, so the bound is `(2n + 9) u S` to first order. The private fuzz measured `2 n u S`. Snowflake's `stat_algo` row, which cites the theorem, is private.
 

@@ -326,7 +326,7 @@ Attributes:
     name: The wrapped function's name; also the name of the nodes it
         builds.
 
-Report(*, requires: 'dict[str, list[str]]', ensures: 'list[Postcondition]', facts: 'dict[str, ColumnFacts]' = <factory>, deterministic: 'bool' = True, _exact: 'bool' = True, _class_places: 'list[TiePlace]' = <factory>, _windows_total: 'bool' = True, _table_ignores: 'list[tuple[list[str], list[str]]]' = <factory>, _tie_places: 'list[TiePlace]' = <factory>, issues: 'list[Issue]' = <factory>, _guard_free: 'bool' = False, _unchecked: 'dict | None' = None, _optimized: 'dict | None' = None, _optimized_rules: 'list[str]' = <factory>, _rewrite_rules: 'list[str]' = <factory>, _fk_joins: 'list[tuple[str, str, str, str, bool]]' = <factory>, _run_plan: 'dict | None' = None, _run_gate: 'RewriteGate | None' = None, _run_unchecked: 'dict | None' = None, _unchecked_on: 'dict | None' = None, _exact_lowering: 'dict[str, bool] | None' = None, _run_exact_lowering: 'dict[str, bool] | None' = None, _run_engines: 'dict[str, bool] | None' = None, _input_checks: 'list[dict] | None' = None, _assumed_check: 'tuple[dict, list[tuple[str, str]]] | None' = None, _standalone: 'bool' = False, _run_gates: 'dict[str, RewriteRunReason]' = <factory>, _proposals: 'list[Proposal]' = <factory>, _inferred: 'dict[str, list[Condition]]' = <factory>, _implied: 'dict[str, str]' = <factory>, assumed: 'list[Issue]' = <factory>, _table_params: 'dict[str, str]' = <factory>, _params: 'list[str]' = <factory>, _context: 'pa.Schema | None' = None, _context_bound: 'dict[str, str]' = <factory>, _unbound: 'dict[Any, str]' = <factory>, _hints: 'list[str]' = <factory>, _bounds: 'dict[str, tuple[int | None, int | None]]' = <factory>, rows: 'int | None' = None, _relations: 'list[RelationRows]' = <factory>, meaning: 'Meaning | None' = None, _profile: 'str | None' = 'reference', semantics: 'Semantics' = 'portable', engine_version: 'str | None' = None, internal_plan: 'str | None' = None, lenses: 'Lenses' = <factory>, _stated: 'bool' = False, _floats_on: 'dict[str, list[str]]' = <factory>, _depends: 'list[dict] | None' = None, routes: 'dict[str, Route]' = <factory>, _contract: 'dict | None' = None, _transfer: 'list[dict] | None' = None, output: 'dict[str, Any]' = <factory>, _epsilon: 'dict[str, dict[str, Any]] | None' = None, _asof_checks: 'list[dict[str, Any]]' = <factory>, _margin_checks: 'list[dict[str, Any]]' = <factory>, black_boxes: 'Mapping[str, tuple[Law, ...]]' = <factory>, _margin_flags: 'dict[str, int]' = <factory>, _rows_exact: 'dict[str, bool] | None' = None, _engines: 'dict[str, dict[str, Any]] | None' = None, _checker: 'Mapping[str, Any]' = <factory>, _sorted: 'bool | None' = None, _sequence_determined: 'bool' = False, _conditions: 'dict[str, list[Condition]]' = <factory>, _dialect: "Literal['ibis', 'sql']" = 'ibis', ties: 'dict[str, list[str]]' = <factory>, sql_front_ends: 'tuple[Reading, ...]' = (), dialect_differences: 'tuple[DialectDifference, ...]' = (), _no_facts: 'str | None' = None, _stated_facts: 'dict[str, ColumnFacts] | None' = None, _on_inferred: 'OnInferred' = 'error', _inferred_from: 'dict[str, Issue]' = <factory>, _postconditions: 'list[Condition]' = <factory>, inputs: 'dict[str, ibis.Schema]' = <factory>, preconditions: 'list[Discharged]' = <factory>) -> None
+Report(*, requires: 'dict[str, list[str]]', ensures: 'list[Postcondition]', facts: 'dict[str, ColumnFacts]' = <factory>, deterministic: 'bool' = True, _exact: 'bool' = True, _class_places: 'list[TiePlace]' = <factory>, _windows_total: 'bool' = True, _table_ignores: 'list[tuple[list[str], list[str]]]' = <factory>, _tie_places: 'list[TiePlace]' = <factory>, issues: 'list[Issue]' = <factory>, _guard_free: 'bool' = False, _unchecked: 'dict | None' = None, _optimized: 'dict | None' = None, _optimized_rules: 'list[str]' = <factory>, _rewrite_rules: 'list[str]' = <factory>, _fk_joins: 'list[tuple[str, str, str, str, bool]]' = <factory>, _run_plan: 'dict | None' = None, _run_gate: 'RewriteGate | None' = None, _run_unchecked: 'dict | None' = None, _unchecked_on: 'dict | None' = None, _exact_lowering: 'dict[str, bool] | None' = None, _run_exact_lowering: 'dict[str, bool] | None' = None, _run_engines: 'dict[str, bool] | None' = None, _input_checks: 'list[dict] | None' = None, _assumed_check: 'tuple[dict, list[tuple[str, str]]] | None' = None, _standalone: 'bool' = False, _assumed_moved: 'list[tuple[str, str, tuple[str, ...]]]' = <factory>, _run_gates: 'dict[str, RewriteRunReason]' = <factory>, _proposals: 'list[Proposal]' = <factory>, _inferred: 'dict[str, list[Condition]]' = <factory>, _implied: 'dict[str, str]' = <factory>, assumed: 'list[Issue]' = <factory>, _table_params: 'dict[str, str]' = <factory>, _params: 'list[str]' = <factory>, _context: 'pa.Schema | None' = None, _context_bound: 'dict[str, str]' = <factory>, _unbound: 'dict[Any, str]' = <factory>, _hints: 'list[str]' = <factory>, _bounds: 'dict[str, tuple[int | None, int | None]]' = <factory>, rows: 'int | None' = None, _relations: 'list[RelationRows]' = <factory>, meaning: 'Meaning | None' = None, _profile: 'str | None' = 'reference', semantics: 'Semantics' = 'portable', engine_version: 'str | None' = None, internal_plan: 'str | None' = None, lenses: 'Lenses' = <factory>, _stated: 'bool' = False, _floats_on: 'dict[str, list[str]]' = <factory>, _depends: 'list[dict] | None' = None, routes: 'dict[str, Route]' = <factory>, _contract: 'dict | None' = None, _transfer: 'list[dict] | None' = None, output: 'dict[str, Any]' = <factory>, _epsilon: 'dict[str, dict[str, Any]] | None' = None, _asof_checks: 'list[dict[str, Any]]' = <factory>, _margin_checks: 'list[dict[str, Any]]' = <factory>, black_boxes: 'Mapping[str, tuple[Law, ...]]' = <factory>, _margin_flags: 'dict[str, int]' = <factory>, _rows_exact: 'dict[str, bool] | None' = None, _engines: 'dict[str, dict[str, Any]] | None' = None, _checker: 'Mapping[str, Any]' = <factory>, _sorted: 'bool | None' = None, _sequence_determined: 'bool' = False, _conditions: 'dict[str, list[Condition]]' = <factory>, _dialect: "Literal['ibis', 'sql']" = 'ibis', ties: 'dict[str, list[str]]' = <factory>, sql_front_ends: 'tuple[Reading, ...]' = (), dialect_differences: 'tuple[DialectDifference, ...]' = (), _no_facts: 'str | None' = None, _stated_facts: 'dict[str, ColumnFacts] | None' = None, _on_inferred: 'OnInferred' = 'error', _inferred_from: 'dict[str, Issue]' = <factory>, _postconditions: 'list[Condition]' = <factory>, inputs: 'dict[str, ibis.Schema]' = <factory>, preconditions: 'list[Discharged]' = <factory>) -> None
 
 What the checker proved about a transformation, returned by `verify` and kept
 in `ContractedTransform.report`.
@@ -651,7 +651,9 @@ Args:
         checker computes for the plan (the bound `report.lenses` prints), what
         `ensures` observes without `equivalent`, and the default of a
         sink's `reproducible`.
-    zeros: `"canon"` makes `-0.0` equal `0.0` and every NaN equal.
+    zeros: `"exact"` (the default here) tells `-0.0` from `0.0` where `floats` is exact
+        too, and no engine runs a plan whose zero or NaN it leaves open; `"canon"` makes
+        `-0.0` equal `0.0` and every NaN equal.
     timestamps: The finest precision observed: `"ms"` ignores
         microseconds and nanoseconds. Default `"ns"`, every digit.
     strings: `"nfc"` compares strings after Unicode normalisation,
@@ -3088,7 +3090,10 @@ Raises:
 run_plan(con: 'Connection', plan: 'str', engine: 'Engine | Any' = None, *, finite: 'Finite' = True, tie_free: 'bool' = False, credentials: 'Mapping[str, Any] | None' = None) -> 'pa.Table'
 
 Run a plan in Lean's written form on `engine` (default: the
-connection's), over the tables of `con`. `"spark"` runs it
+connection's), over the tables of `con`. Any other plan is read as if it were in
+that form, so narrow integer arithmetic without an output type isn't checked.
+A report's `internal_plan` is such a plan: use `Report.run`, or pass it through
+`written_plan` first. `"spark"` runs it
 on the local Spark session (`sverify_spark.engine.session`), and a Spark
 session as `engine` runs it there. Any other engine an installed package
 registers (`sverify.engines`, `Runner.run`) runs by its name,
@@ -3106,7 +3111,7 @@ This is `sverify.engines.run`.
 
 Args:
     con: The connection whose tables the plan reads.
-    plan: A plan in Lean's written form (a node's `plan`, or
+    plan: A plan in Lean's written form (a node's `internal_plan`, or
         `sverify.engines.plan.written_plan`'s output).
     engine: `"duckdb"`, `"polars"`, `"spark"`, a Spark session, or
         the name or a session of an engine a plugin package registers.
@@ -3305,7 +3310,11 @@ Before running, the split keys and `unique` column sets are checked on
 the data.
 
 Args:
-    plan: A Substrait JSON plan, as a string or parsed.
+    plan: A front end's Substrait JSON plan, as a string or parsed: a report's
+        `internal_plan` or `substrait_json`'s output. The checker's written form
+        (`written_plan`, a node's `internal_plan`) is read as a front end's too: the
+        shards keep their row checks, so they stop where its 64-bit arithmetic over
+        narrow columns passes the columns' width.
     shards: One mapping per shard, from each split table to its rows on
         that shard. The tables are the mappings' keys, the same on every
         shard.
@@ -3463,6 +3472,11 @@ The plan as Lean parsed it, written back out from its `Rel`
 (`substrait-check --write`; the golden tests check this round trip), once
 the checker has found it well-formed.
 
+`plan_json` is a front end's plan. A plan the checker returned (a check of a
+report, this function's own result) is in the written form already: written
+again, its 64-bit arithmetic over narrow columns would be checked at their
+width (#5559).
+
 This is the form `sverify.engines.run` and `sverify.engines.plan.to_sql`
 take, and what a node's `plan` holds.
 
@@ -3545,7 +3559,9 @@ engine_plan(plan_json: 'str', engine: 'str') -> 'str'
 The plan `engine`'s runner runs: `plan_json` with the aggregate shims
 of `engine`'s profile written into it and every sort key's NULL placement
 stated (`substrait-check --write-engine`: `Rel.aggShims`, proved by
-`Rel.AllowedI.aggShims`, then `Rel.writeSorts`). Where the engine's table
+`Rel.AllowedI.aggShims`, then `Rel.writeSorts`). `plan_json` is in the checker's
+written form (`written_plan`), where arithmetic without a type is 64-bit (#5543).
+Where the engine's table
 allows an aggregate a behaviour the portable semantics does not, at an option the
 shims decide (`aggShimOptions`: a `SUM` or `AVG` of no values), the plan
 computes the portable profile's value itself, so the writer renders the native

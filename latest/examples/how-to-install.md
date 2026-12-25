@@ -15,7 +15,7 @@ main section.level2 {
 }
 </style>
 
-[The README](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/README.md#install) has the short form.
+[The README](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/README.md#install) has the short form.
 
 
 # Extras
@@ -36,7 +36,7 @@ The core verifies without an engine and writes DuckDB SQL. Snowflake SQL needs t
 | Development | `testing` | Hypothesis and pytest, for `sverify.testing` |
 | Secrets | `secrets-aws`, `secrets-gcp`, `secrets-azure`, `secrets-keychain` | one secret backend each ([Credentials](how-to-credentials.md)) |
 
-`all` installs every extra except `snowflake` and the secret backends ([`pyproject.toml`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/pyproject.toml)).
+`all` installs every extra except `snowflake` and the secret backends ([`pyproject.toml`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/pyproject.toml)).
 
 The engine extras install the engine packages with their runtimes. Without `spark`, `report.to_sql("spark")` raises an error that names the extra. [Engines and installs](../design/engines.md#installing) says what each engine package does without its runtime.
 
@@ -55,7 +55,7 @@ If you already have a built checker, set `SVERIFY_PREBUILT_CHECKER=<path to subs
 
 # Container image
 
-[distribution/docker/Dockerfile](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/distribution/docker/Dockerfile) builds an image with sverify and the `delta`, `iceberg` and `duckdb` extras. No registry publishes it yet ([\#770](https://github.com/AlexanderNenninger/sverify/issues/770)). [The container image](../ci/image.md) describes the image, how to build it and how to run `check` in it.
+[distribution/docker/Dockerfile](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/distribution/docker/Dockerfile) builds an image with sverify and the `delta`, `iceberg` and `duckdb` extras. No registry publishes it yet ([\#770](https://github.com/AlexanderNenninger/sverify/issues/770)). [The container image](../ci/image.md) describes the image, how to build it and how to run `check` in it.
 
 
 # Nightly builds

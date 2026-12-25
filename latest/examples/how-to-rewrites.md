@@ -145,7 +145,7 @@ print(native.routes["duckdb"].taken, native.rewrites)
 
 # Reading why a run took the plan as written
 
-[rewrites](../reference/Report.rewrites.md#sverify.Report.rewrites) holds two reasons. [gate](../reference/types.Rewrites.md#sverify.types.Rewrites.gate) is the checker's, the same for every engine. It names the first check that failed ([`RunPlan.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/SubstraitLean/RunPlan.lean)):
+[rewrites](../reference/Report.rewrites.md#sverify.Report.rewrites) holds two reasons. [gate](../reference/types.Rewrites.md#sverify.types.Rewrites.gate) is the checker's, the same for every engine. It names the first check that failed ([`RunPlan.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/SubstraitLean/RunPlan.lean)):
 
 | [gate](../reference/types.Rewrites.md#sverify.types.Rewrites.gate) | The checker kept the plan as written because |
 |----|----|

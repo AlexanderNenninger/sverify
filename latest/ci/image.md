@@ -15,7 +15,7 @@ main section.level2 {
 }
 </style>
 
-`distribution/docker/Dockerfile` builds an image with sverify and the DuckDB, Delta Lake and Iceberg extras, for CI that is not GitHub Actions and for refreshes run as jobs in your cloud. The wheel bundles the checker, so the image adds nothing to a release ([the Dockerfile](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/distribution/docker/Dockerfile)).
+`distribution/docker/Dockerfile` builds an image with sverify and the DuckDB, Delta Lake and Iceberg extras, for CI that is not GitHub Actions and for refreshes run as jobs in your cloud. The wheel bundles the checker, so the image adds nothing to a release ([the Dockerfile](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/distribution/docker/Dockerfile)).
 
 
 # What is in it
@@ -30,7 +30,7 @@ Polars, Spark and dbt are not in it. Add them in your own image on top, with `pi
 
 # Tags
 
-No registry publishes the image yet ([\#770](https://github.com/AlexanderNenninger/sverify/issues/770)), so it has no published name or tags. Build it from a release and tag it yourself. The Wheels workflow builds it from each run's wheels, checks the [pipelines template](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/templates/pipelines/README.md) in it on each platform, and pushes nothing (job `image` of [wheels.yml](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/.github/workflows/wheels.yml)).
+No registry publishes the image yet ([\#770](https://github.com/AlexanderNenninger/sverify/issues/770)), so it has no published name or tags. Build it from a release and tag it yourself. The Wheels workflow builds it from each run's wheels, checks the [pipelines template](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/templates/pipelines/README.md) in it on each platform, and pushes nothing (job `image` of [wheels.yml](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/.github/workflows/wheels.yml)).
 
 
 # Build it
@@ -72,4 +72,4 @@ The Wheels workflow runs this command to check the template's pipelines in the i
 
 - [Install](../examples/how-to-install.md) has the extras and the wheels the image is built from.
 - [The check action](action-check.md) runs the same `check` on GitHub Actions.
-- [The pipelines template](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/templates/pipelines/README.md) describes the refresh as a job in your cloud, which this image is for; its `scripts/cloud-job.sh` waits for a published image.
+- [The pipelines template](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/templates/pipelines/README.md) describes the refresh as a job in your cloud, which this image is for; its `scripts/cloud-job.sh` waits for a published image.

@@ -13,7 +13,7 @@ engines.run(
 ```
 
 
-connection's), over the tables of `con`. `"spark"` runs it on the local Spark session (`sverify_spark.engine.session`), and a Spark session as [engine](io.Stored.md#sverify.io.Stored.engine) runs it there. Any other engine an installed package registers (`sverify.engines`, [Runner.run](engines.Runner.md#sverify.engines.Runner.run)) runs by its name, or on a session of it, through that package's runner.
+connection's), over the tables of `con`. Any other plan is read as if it were in that form, so narrow integer arithmetic without an output type isn't checked. A report's [internal_plan](Node.internal_plan.md#sverify.Node.internal_plan) is such a plan: use [Report.run](Report.run.md#sverify.Report.run), or pass it through [written_plan](engines.plan.written_plan.md#sverify.engines.plan.written_plan) first. `"spark"` runs it on the local Spark session (`sverify_spark.engine.session`), and a Spark session as [engine](io.Stored.md#sverify.io.Stored.engine) runs it there. Any other engine an installed package registers (`sverify.engines`, [Runner.run](engines.Runner.md#sverify.engines.Runner.run)) runs by its name, or on a session of it, through that package's runner.
 
 DuckDB runs the SQL [sverify.engines.plan.to_sql](engines.plan.to_sql.md#sverify.engines.plan.to_sql) writes for the plan, Polars a translation to a lazy frame, Spark the Spark SQL [sverify.engines.plan.to_sql](engines.plan.to_sql.md#sverify.engines.plan.to_sql) writes in Spark's dialect (`sverify_spark.dialect.SPARK`); each is written to give the result `Rel.eval` gives. The lowering of the plan's expressions is proved against a model of the engine's functions; the writers are tested against the engines (`docs/trusted-base.md`, "What a proved engine run covers"). A plugin engine runs what its package's runner writes. This is [sverify.engines.run](engines.run.md#sverify.engines.run).
 
@@ -25,7 +25,7 @@ DuckDB runs the SQL [sverify.engines.plan.to_sql](engines.plan.to_sql.md#sverify
 The connection whose tables the plan reads.
 
 `plan: str`  
-A plan in Lean's written form (a node's [plan](io.Stored.md#sverify.io.Stored.plan), or [sverify.engines.plan.written_plan](engines.plan.written_plan.md#sverify.engines.plan.written_plan)'s output).
+A plan in Lean's written form (a node's [internal_plan](Node.internal_plan.md#sverify.Node.internal_plan), or [sverify.engines.plan.written_plan](engines.plan.written_plan.md#sverify.engines.plan.written_plan)'s output).
 
 `engine: Engine | Any = None`  
 `"duckdb"`, `"polars"`, `"spark"`, a Spark session, or the name or a session of an engine a plugin package registers. Default: the connection's engine.

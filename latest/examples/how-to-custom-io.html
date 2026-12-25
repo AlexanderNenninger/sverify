@@ -123,7 +123,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 
 
 <link rel="stylesheet" href="../brand.css">
@@ -531,7 +531,7 @@ main section.level2 {
 <li><code>"changes"</code>: rows added, with <code>deletes=</code> the rows removed, one copy each.</li>
 </ul>
 <p>Each batch that changes something is a new version of the source: 1, 2 and so on. A refresh hands each node reading the source the change between the version it last saw and the latest. Pass <code>schema=</code> to <code>Source.__init__</code>: a node then proves its contract when you build it, without reading the source, and a source whose first read returns nothing still has a schema.</p>
-<p>Sverify keeps the source’s whole table, as of its latest version, in memory in the Python process. It needs that copy to diff snapshots and to check deletes (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/src/sverify/io/_source.py"><code>Source</code></a>). If the table does not fit in memory, keep it in a <a href="../examples/how-to-table-formats.html">table format</a> instead.</p>
+<p>Sverify keeps the source’s whole table, as of its latest version, in memory in the Python process. It needs that copy to diff snapshots and to check deletes (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/src/sverify/io/_source.py"><code>Source</code></a>). If the table does not fit in memory, keep it in a <a href="../examples/how-to-table-formats.html">table format</a> instead.</p>
 </section>
 <section id="stating-what-a-source-assumes" class="level1">
 <h1>Stating what a source assumes</h1>
@@ -676,7 +676,7 @@ main section.level2 {
 </section>
 <section id="next" class="level1">
 <h1>Next</h1>
-<p>The tour’s <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/notebooks/05_pipelines_and_engines.py">notebook 5</a> builds a pipeline from sources and sinks of your own. A table format with metadata and a change feed implements the full <a href="../reference/io.VersionedSource.html#sverify.io.VersionedSource" class="gdls-link gdls-code">sverify.io.VersionedSource</a> protocol instead, as <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/src/sverify/io/delta.py"><code>DeltaSource</code></a> does.</p>
+<p>The tour’s <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/notebooks/05_pipelines_and_engines.py">notebook 5</a> builds a pipeline from sources and sinks of your own. A table format with metadata and a change feed implements the full <a href="../reference/io.VersionedSource.html#sverify.io.VersionedSource" class="gdls-link gdls-code">sverify.io.VersionedSource</a> protocol instead, as <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/src/sverify/io/delta.py"><code>DeltaSource</code></a> does.</p>
 
 
 </section>

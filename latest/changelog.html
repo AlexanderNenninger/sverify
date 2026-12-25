@@ -120,7 +120,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 
 
 <link rel="stylesheet" href="brand.css">
@@ -248,8 +248,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <h2 id="toc-title">On this page</h2>
    
   <ul class="collapse">
-  <li><a href="#sverify-0.12.0" id="toc-sverify-0.12.0" class="nav-link active" data-scroll-target="#sverify-0.12.0">sverify 0.12.0</a></li>
-  <li><a href="#nightly-wheels" id="toc-nightly-wheels" class="nav-link" data-scroll-target="#nightly-wheels">Nightly wheels</a></li>
+  <li><a href="#nightly-wheels" id="toc-nightly-wheels" class="nav-link active" data-scroll-target="#nightly-wheels">Nightly wheels</a></li>
+  <li><a href="#sverify-0.12.0" id="toc-sverify-0.12.0" class="nav-link" data-scroll-target="#sverify-0.12.0">sverify 0.12.0</a></li>
   </ul>
 </nav>
     </div>
@@ -276,6 +276,16 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 
 <p>This changelog is generated automatically from <a href="https://github.com/AlexanderNenninger/sverify/releases">GitHub Releases</a>.</p>
+<section id="nightly-wheels" class="level1 changelog-version">
+<h1 class="changelog-version">Nightly wheels</h1>
+<p><em>2026-11-03</em> · <em>(pre-release)</em> · <a href="https://github.com/AlexanderNenninger/sverify/releases/tag/nightly">GitHub</a></p>
+<p>Wheels of <a href="reference/cli.main.html#sverify.cli.main" class="gdls-link gdls-code">main</a> at 6ae3426dca65fd72ee8d6ca4c9dee5feaa1541f7, built 2026-12-24, version <code>0.12.0.dev12595+g6ae3426</code>. The nightly run adds newer ones when <a href="reference/cli.main.html#sverify.cli.main" class="gdls-link gdls-code">main</a> changes, and each build’s wheels stay here for 30 days, so a pinned wheel URL works that long. They are not on PyPI.</p>
+<div class="sourceCode" id="cb1"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ex">uv</span> add <span class="st">"sverify&gt;=0.12.0.dev0"</span> <span class="at">--find-links</span> https://github.com/AlexanderNenninger/sverify/releases/expanded_assets/nightly</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install <span class="at">--pre</span> sverify <span class="at">--find-links</span> https://github.com/AlexanderNenninger/sverify/releases/expanded_assets/nightly</span></code></pre></div>
+<p>uv does not record the page, so add it to your <code>pyproject.toml</code>, and run <code>uv lock --upgrade-package sverify</code> for a newer nightly:</p>
+<div class="sourceCode" id="cb2"><pre class="sourceCode toml"><code class="sourceCode toml"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="kw">[tool.uv]</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="dt">find-links</span> <span class="op">=</span> <span class="op">[</span><span class="st">"https://github.com/AlexanderNenninger/sverify/releases/expanded_assets/nightly"</span><span class="op">]</span></span></code></pre></div>
+</section>
 <section id="sverify-0.12.0" class="level1 changelog-version">
 <h1 class="changelog-version">sverify 0.12.0</h1>
 <p><em>2026-12-24</em> · <a href="https://github.com/AlexanderNenninger/sverify/releases/tag/v0.12.0">GitHub</a></p>
@@ -413,19 +423,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li>Ibis’s own <code>execute</code> of the expression a transform returns may still round a <code>Decimal</code> with more than three decimals to three. Run the plan with <a href="reference/Report.run.html#sverify.Report.run" class="gdls-link gdls-code">Report.run</a> (<a href="https://github.com/AlexanderNenninger/sverify/issues/5149">#5149</a>).</li>
 </ul>
 <p>The <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/CHANGELOG.md">changelog</a> has every change in full.</p>
-</section>
-</section>
-<section id="nightly-wheels" class="level1 changelog-version">
-<h1 class="changelog-version">Nightly wheels</h1>
-<p><em>2026-11-03</em> · <em>(pre-release)</em> · <a href="https://github.com/AlexanderNenninger/sverify/releases/tag/nightly">GitHub</a></p>
-<p>Wheels of <a href="reference/cli.main.html#sverify.cli.main" class="gdls-link gdls-code">main</a> at d9cbb3022644028eaab7a7e14a86c6df4517b534, built 2026-12-23, version <code>0.12.0.dev12065+gd9cbb30</code>. The nightly run adds newer ones when <a href="reference/cli.main.html#sverify.cli.main" class="gdls-link gdls-code">main</a> changes, and each build’s wheels stay here for 30 days, so a pinned wheel URL works that long. They are not on PyPI.</p>
-<div class="sourceCode" id="cb1"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ex">uv</span> add <span class="st">"sverify&gt;=0.12.0.dev0"</span> <span class="at">--find-links</span> https://github.com/AlexanderNenninger/sverify/releases/expanded_assets/nightly</span>
-<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install <span class="at">--pre</span> sverify <span class="at">--find-links</span> https://github.com/AlexanderNenninger/sverify/releases/expanded_assets/nightly</span></code></pre></div>
-<p>uv does not record the page, so add it to your <code>pyproject.toml</code>, and run <code>uv lock --upgrade-package sverify</code> for a newer nightly:</p>
-<div class="sourceCode" id="cb2"><pre class="sourceCode toml"><code class="sourceCode toml"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="kw">[tool.uv]</span></span>
-<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="dt">find-links</span> <span class="op">=</span> <span class="op">[</span><span class="st">"https://github.com/AlexanderNenninger/sverify/releases/expanded_assets/nightly"</span><span class="op">]</span></span></code></pre></div>
 
 
+</section>
 </section>
 
 </main> <!-- /main -->

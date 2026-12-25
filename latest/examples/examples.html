@@ -122,7 +122,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 
 
 <link rel="stylesheet" href="../brand.css">
@@ -458,7 +458,7 @@ main section.level2 {
 <li>Results kept up to date from the changes. Sverify updates a result from the inserts and deletes alone, by a delta plan proved equal to a full recompute. It reads Delta’s Change Data Feed and Iceberg’s appends. It writes each state to a sink exactly once, with the contract attached.</li>
 <li>Proved optimizations. Sverify splits a plan across shards and combines the results, drops overflow checks that a contract makes unnecessary, and rewrites a plan with what a contract establishes (<a href="../design/optimizations.html">optimizations.md</a>).</li>
 </ol>
-<p>A correlated scalar subquery is checked when it aggregates per key, and other correlated subqueries are refused (<a href="../design/how-it-works.html#the-ibis-producer">how-it-works.md</a>). Sverify checks an <code>ibis.param</code> for every value of its type, and each run binds it, as in <code>report.run(con, params={threshold: 50})</code>. <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/coverage.md">The Ibis coverage table</a> lists what gets through.</p>
+<p>A correlated scalar subquery is checked when it aggregates per key, and other correlated subqueries are refused (<a href="../design/how-it-works.html#the-ibis-producer">how-it-works.md</a>). Sverify checks an <code>ibis.param</code> for every value of its type, and each run binds it, as in <code>report.run(con, params={threshold: 50})</code>. <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/coverage.md">The Ibis coverage table</a> lists what gets through.</p>
 </section>
 <section id="1-a-contract-proved-and-run" class="level1">
 <h1>1. A contract, proved and run</h1>
@@ -512,7 +512,7 @@ main section.level2 {
 <span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(report.run(con).to_pylist())</span>
 <span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a><span class="co"># [{'id': 1, 'unit': 25}, {'id': 2, 'unit': 50}]</span></span></code></pre></div>
 <p><code>report.run</code> refuses a report that did not prove with a <a href="../reference/errors.RouteError.html#sverify.errors.RouteError" class="gdls-link gdls-code">RouteError</a>. Such a report has <code>report.verdict == sv.Verdict.PROVED</code> False. To run it anyway, call <code>report.run(con, unverified=True)</code>.</p>
-<p>A verified plan is proved (<code>report.verdict</code>). It is also determined up to what its profile observes (<code>report.deterministic</code>). Determined means every result the portable semantics allows is the same answer up to that observation, so every sound engine gives it (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/core-semantics.md#terminology">Terminology</a>). <code>report.run</code> checks the verdict alone. A proved plan that is not determined still runs, and its rows may differ between engines where the portable semantics leaves them open.</p>
+<p>A verified plan is proved (<code>report.verdict</code>). It is also determined up to what its profile observes (<code>report.deterministic</code>). Determined means every result the portable semantics allows is the same answer up to that observation, so every sound engine gives it (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/core-semantics.md#terminology">Terminology</a>). <code>report.run</code> checks the verdict alone. A proved plan that is not determined still runs, and its rows may differ between engines where the portable semantics leaves them open.</p>
 <p>The SQL is DuckDB’s dialect, read with sverify’s portable semantics. To read it as DuckDB computes it, pass <code>semantics="duckdb"</code>. Where the two differ on a value, the lift (sverify’s SQL reader) either refuses the construct or lists it in <code>report.dialect_differences</code> (<a href="../semantics/portable-semantics.html#duckdb-sql-under-the-portable-semantics">the list</a>). A refusal names the spellings the lift reads. For example, DuckDB rounds <code>CAST(x AS INTEGER)</code> of a double half to even. The lift refuses it and names <code>CAST(round(x) AS INTEGER)</code> (halves away from zero), <code>floor</code> and <code>ceil</code>. In the query above, <code>//</code> is integer division, and <code>/</code> would give a double.</p>
 </section>
 <section id="3-the-preconditions-a-plan-needs-declared-and-checked-before-the-run" class="level1">
@@ -625,12 +625,12 @@ main section.level2 {
 <span id="cb9-30"><a href="#cb9-30" aria-hidden="true" tabindex="-1"></a><span class="co"># ...</span></span>
 <span id="cb9-31"><a href="#cb9-31" aria-hidden="true" tabindex="-1"></a><span class="co">#   view sums: readings@v1</span></span>
 <span id="cb9-32"><a href="#cb9-32" aria-hidden="true" tabindex="-1"></a><span class="co">#   wrote sums from readings@v1: merge v2, 1 row(s) written, 1 deleted</span></span></code></pre></div>
-<p>The second refresh adds the insert to its group’s exact sum and rounds it once, without reading the input (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/analysis/Sverify/Analysis/IncrementalFloat.lean"><code>LinearAgg.fsum_no_drift</code></a>). A result not determined up to row order, such as a <code>LIMIT</code> over ties, is refused by every sink.</p>
+<p>The second refresh adds the insert to its group’s exact sum and rounds it once, without reading the input (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/analysis/Sverify/Analysis/IncrementalFloat.lean"><code>LinearAgg.fsum_no_drift</code></a>). A result not determined up to row order, such as a <code>LIMIT</code> over ties, is refused by every sink.</p>
 </section>
 <section id="7-a-plan-checked-under-duckdbs-profile" class="level1">
 <h1>7. A plan checked under DuckDB’s profile</h1>
 <p><code>semantics="duckdb"</code> checks a plan under what DuckDB does, from its <a href="../ledgers/duckdb-facts.html">characterization</a>. A route to Polars then runs the checker’s transfer check, proved in <a href="../design/proved-theorems.html">proved-theorems.md</a>. The transfer check takes the proof across only where Polars’s choices are within DuckDB’s on every option the plan reads. Where they are not, it names the options and facts.</p>
-<p>For example, <code>ROUND(x)</code> of a double reads the <code>rounding</code> option. DuckDB rounds halves away from zero (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/duckdb/facts/duckdb-R15-round.json">duckdb-R15-round</a>), and Polars rounds them to even (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/polars/facts/polars-round.json">polars-round</a>). So a rounded column fails the transfer check:</p>
+<p>For example, <code>ROUND(x)</code> of a double reads the <code>rounding</code> option. DuckDB rounds halves away from zero (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/duckdb/facts/duckdb-R15-round.json">duckdb-R15-round</a>), and Polars rounds them to even (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/polars/facts/polars-round.json">polars-round</a>). So a rounded column fails the transfer check:</p>
 <div class="sourceCode" id="cb10"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> con.table(<span class="st">"orders"</span>)</span>
 <span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a>rounded <span class="op">=</span> sv.verify(t.select(<span class="st">"id"</span>, r<span class="op">=</span>(t.total <span class="op">/</span> <span class="dv">3</span>).<span class="bu">round</span>()), semantics<span class="op">=</span><span class="st">"duckdb"</span>)</span>
 <span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a><span class="cf">try</span>:</span>
@@ -730,7 +730,7 @@ main section.level2 {
 </section>
 <section id="three-complete-jobs" class="level1">
 <h1>Three complete jobs</h1>
-<p>The first three notebooks of the <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/README.md#the-tour">tour</a> are complete jobs, condensed from the <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/catalogue/INDEX.md">query catalogue</a> of 139 real analytical queries. Each starts from source tables and states and proves a contract. It runs on every engine, keeps up with new data and writes a sink. Each also shows what goes wrong without the checker.</p>
+<p>The first three notebooks of the <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/README.md#the-tour">tour</a> are complete jobs, condensed from the <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/catalogue/INDEX.md">query catalogue</a> of 139 real analytical queries. Each starts from source tables and states and proves a contract. It runs on every engine, keeps up with new data and writes a sink. Each also shows what goes wrong without the checker.</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -741,17 +741,17 @@ main section.level2 {
 </thead>
 <tbody>
 <tr class="odd">
-<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/notebooks/01_duplicate_payments.py">Duplicate card payments</a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/notebooks/01_duplicate_payments.py">Duplicate card payments</a></td>
 <td>Delta table with Change Data Feed → Delta sink → a downstream job</td>
 <td>a self-join matching each payment with itself; a watermark job that misses a late duplicate and keeps a reversed one</td>
 </tr>
 <tr class="even">
-<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/notebooks/02_sensor_alerts.py">Sensor alerts</a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/notebooks/02_sensor_alerts.py">Sensor alerts</a></td>
 <td>Iceberg table → Iceberg sink</td>
 <td>an alert over <code>LAG</code> that depends on how ties break; a NaN reading raising a false alert (<code>NaN &gt; 30</code> is TRUE in SQL); a sensor sending twice</td>
 </tr>
 <tr class="odd">
-<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/notebooks/03_orders_mart.py">An orders mart</a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/notebooks/03_orders_mart.py">An orders mart</a></td>
 <td>Delta orders and a type-2 customer dimension → Delta sink</td>
 <td>dbt’s <code>not_null(city)</code> failing after a point-in-time left join; <code>/</code> meaning three things on three engines</td>
 </tr>
@@ -760,7 +760,7 @@ main section.level2 {
 </section>
 <section id="what-goes-wrong-without-it" class="level1">
 <h1>What goes wrong without it</h1>
-<p>The catalogue probed its 139 queries on DuckDB, Polars and Snowflake SQL and recorded each query’s cross-engine pitfalls (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/catalogue/pitfalls.toml"><code>pitfalls.toml</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/catalogue/FINDINGS.md">FINDINGS</a>). The most common, and what sverify does about each:</p>
+<p>The catalogue probed its 139 queries on DuckDB, Polars and Snowflake SQL and recorded each query’s cross-engine pitfalls (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/catalogue/pitfalls.toml"><code>pitfalls.toml</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/catalogue/FINDINGS.md">FINDINGS</a>). The most common, and what sverify does about each:</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -793,7 +793,7 @@ main section.level2 {
 <tr class="odd">
 <td>Integer overflow</td>
 <td>Polars wraps silently; DuckDB raises; Snowflake’s NUMBER(38) doesn’t overflow</td>
-<td>an error at the declared width, reported as <code>may fail</code> unless a precondition rules it out; at the probed versions DuckDB and Spark raise there (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/duckdb/facts/duckdb-R15-int-arith.json">DuckDB</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/spark/facts/spark-int-arith.json">Spark</a>) and sverify guards Polars (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/polars/facts/polars-int-arith.json">Polars</a>). A <code>SUM</code> that may overflow is assumed to fit (inferred) and checked on the data before the run</td>
+<td>an error at the declared width, reported as <code>may fail</code> unless a precondition rules it out; at the probed versions DuckDB and Spark raise there (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/duckdb/facts/duckdb-R15-int-arith.json">DuckDB</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/spark/facts/spark-int-arith.json">Spark</a>) and sverify guards Polars (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/polars/facts/polars-int-arith.json">Polars</a>). A <code>SUM</code> that may overflow is assumed to fit (inferred) and checked on the data before the run</td>
 </tr>
 <tr class="even">
 <td>NaN</td>
@@ -817,7 +817,7 @@ main section.level2 {
 </tr>
 </tbody>
 </table>
-<p>Front ends change meaning too. The catalogue found Ibis rewriting TPC-H Q11’s threshold, a total over all parts, into each part’s own sum. The query then compared each part with itself, and nothing failed. <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/catalogue/backend_semantics.py">backend_semantics.py</a> checks every such quirk against the model.</p>
+<p>Front ends change meaning too. The catalogue found Ibis rewriting TPC-H Q11’s threshold, a total over all parts, into each part’s own sum. The query then compared each part with itself, and nothing failed. <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/catalogue/backend_semantics.py">backend_semantics.py</a> checks every such quirk against the model.</p>
 </section>
 <section id="how-it-works-in-brief" class="level1">
 <h1>How it works, in brief</h1>
@@ -833,7 +833,7 @@ main section.level2 {
 <section id="where-next" class="level1">
 <h1>Where next</h1>
 <ul>
-<li>The <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/README.md#the-tour">tour</a>: eight notebooks, three complete jobs and five guides. The guides cover contracts, pipelines and engines, running in production, the engines one by one, and dbt.</li>
+<li>The <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/README.md#the-tour">tour</a>: eight notebooks, three complete jobs and five guides. The guides cover contracts, pipelines and engines, running in production, the engines one by one, and dbt.</li>
 <li><a href="../examples/tasks.html">How to</a>: one section per task, from the command line to credentials, OpenLineage and ODCS.</li>
 <li>The <a href="../reference/">API reference</a>: every public function and class.</li>
 <li>The <a href="../ledgers/">ledgers</a>: what sverify knows about each engine, and the upstream bugs it works around.</li>

@@ -15,7 +15,7 @@ main section.level2 {
 }
 </style>
 
-A refresh emits an OpenLineage run per node, and `sverify.openlineage` reads what upstream jobs emitted. [OpenLineage](https://openlineage.io) is the standard for lineage and run events. Airflow, Spark and dbt emit it, and Marquez, DataHub, OpenMetadata and the cloud catalogs read it. The events follow spec 2-0-2, the spec of `openlineage-python` 1.55.0. The tests validate every event and facet against it ([tests/standards/](https://github.com/AlexanderNenninger/sverify/tree/v0.12.0/python/tests/standards/openlineage-1.55.0), [test_openlineage.py](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/test_openlineage.py)).
+A refresh emits an OpenLineage run per node, and `sverify.openlineage` reads what upstream jobs emitted. [OpenLineage](https://openlineage.io) is the standard for lineage and run events. Airflow, Spark and dbt emit it, and Marquez, DataHub, OpenMetadata and the cloud catalogs read it. The events follow spec 2-0-2, the spec of `openlineage-python` 1.55.0. The tests validate every event and facet against it ([tests/standards/](https://github.com/AlexanderNenninger/sverify/tree/v0.12.1/python/tests/standards/openlineage-1.55.0), [test_openlineage.py](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tests/test_openlineage.py)).
 
 ``` python
 import tempfile
@@ -75,7 +75,7 @@ The run's inputs are the node's sources and the stored nodes it reads, at their 
 The run's output is the node's sink. It carries [schema](../reference/Node.schema.md#sverify.Node.schema), `dataSource`, [version](../reference/types.Reading.md#sverify.types.Reading.version) and `outputStatistics`, the postconditions checked on the data as `dataQualityAssertions`, and two more facets:
 
 - `columnLineage`, from the plan the checker proved: each output column with the input columns it is copied (`IDENTITY`), computed (`TRANSFORMATION`) or aggregated (`AGGREGATION`) from, and the columns that pick the rows (`FILTER`, `JOIN`, `GROUP_BY`, `SORT`, `WINDOW`).
-- `sverify_contract`, a custom facet. It holds the node, the sha256 of its plan, each postcondition with its status ([proved](../reference/types.Postcondition.md#sverify.types.Postcondition.proved), [checked](../reference/types.Postcondition.md#sverify.types.Postcondition.checked), `not_proved`), the preconditions, the route and class, the outcome, quarantined rows, and the proved plan exported to Substrait ([Exporting to Substrait](how-to-export.md#exporting-to-substrait)). `Lineage(plan=False)` leaves the plan out. The facet has a JSON schema, format 3 ([openlineage-contract-facet.schema.json](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/src/sverify/schemas/openlineage-contract-facet.schema.json)), served on the docs site at `https://alexandernenninger.github.io/sverify/schemas/openlineage-contract-facet/<format>.json`.
+- `sverify_contract`, a custom facet. It holds the node, the sha256 of its plan, each postcondition with its status ([proved](../reference/types.Postcondition.md#sverify.types.Postcondition.proved), [checked](../reference/types.Postcondition.md#sverify.types.Postcondition.checked), `not_proved`), the preconditions, the route and class, the outcome, quarantined rows, and the proved plan exported to Substrait ([Exporting to Substrait](how-to-export.md#exporting-to-substrait)). `Lineage(plan=False)` leaves the plan out. The facet has a JSON schema, format 3 ([openlineage-contract-facet.schema.json](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/src/sverify/schemas/openlineage-contract-facet.schema.json)), served on the docs site at `https://alexandernenninger.github.io/sverify/schemas/openlineage-contract-facet/<format>.json`.
 
 A COMPLETE run, and the FAIL run of a held node, also carry OpenLineage's standard `test` facet ([TestRunFacet](https://openlineage.io/docs/spec/facets/run-facets/test_run)), the shape dbt's integration uses for its tests. The facet holds one test per postcondition, named by its label. A proved postcondition passes. One checked on the data passes or fails with the run, and one neither proved nor checked is skipped. A key is a [unique](../reference/unique.md#sverify.unique) test and a row bound a [row_count](../reference/profiles.Runtime.md#sverify.profiles.Runtime.row_count) test. A row condition is a `custom_sql` test whose content is its SQL.
 
@@ -182,7 +182,7 @@ for q in openlineage.read("events.jsonl").queries():
     print(q.job, report.verdict)
 ```
 
-[The recorded events of a dbt-duckdb project](https://github.com/AlexanderNenninger/sverify/tree/v0.12.0/python/tests/openlineage_events/dbt_duckdb_project) and [the tests that verify them](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/test_openlineage.py) show the shape: two models and two tests, each a query that proves.
+[The recorded events of a dbt-duckdb project](https://github.com/AlexanderNenninger/sverify/tree/v0.12.1/python/tests/openlineage_events/dbt_duckdb_project) and [the tests that verify them](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tests/test_openlineage.py) show the shape: two models and two tests, each a query that proves.
 
 
 # Using Marquez and DataHub

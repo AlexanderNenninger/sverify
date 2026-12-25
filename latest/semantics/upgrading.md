@@ -15,7 +15,80 @@ main section.level2 {
 }
 </style>
 
-Each breaking change of a release has a migration note below: what to write in its place, with an example. [The changelog](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/CHANGELOG.md) lists the changes. Before 1.0 a name may go in any release. From 1.0 on a name goes only after a deprecation, and its note appears here in the release that deprecates it ([Deprecations](stability.md#deprecations)). Each release's last section names the engine fact or upstream record behind its soundness fixes.
+Each breaking change of a release has a migration note below: what to write in its place, with an example. [The changelog](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/CHANGELOG.md) lists the changes. Before 1.0 a name may go in any release. From 1.0 on a name goes only after a deprecation, and its note appears here in the release that deprecates it ([Deprecations](stability.md#deprecations)). Each release's last section names the engine fact or upstream record behind its soundness fixes.
+
+
+# From 0.12.0 to 0.12.1
+
+0.12.1 fixes results and times of 0.12.0 and changes no API, so no call of sverify's API needs to change. A pipeline that ran on 0.12.0 may now stop with an [UnsupportedError](../reference/errors.UnsupportedError.md#sverify.errors.UnsupportedError) for a query that the SQL lift used to read wrongly, and a few plans read differently. [The changelog](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/CHANGELOG.md) lists the cases.
+
+
+## Stored tables that 0.12.1 doesn't correct
+
+Two fixes of 0.12.1 change values, and neither recomputes the rows that a table already holds, since the plan's digest stays and a refresh resumes. For the `float32` case, those rows keep their old values until the node's next refresh that brings a change, which corrected them in our tests; to be sure, write the node to a new sink and compare. A query with two `float32` columns cast to `DOUBLE` and added, subtracted, multiplied or divided, run on DuckDB, could store other values than 0.12.1 computes ([\#5538](https://github.com/AlexanderNenninger/sverify/issues/5538)). A query with arithmetic on narrow integer columns cast to `BIGINT`, or in Ibis without a cast, can store wrong values on Polars; 0.12.1 doesn't change that, and 0.12.2 will fix it ([\#5543](https://github.com/AlexanderNenninger/sverify/issues/5543)). For the `float32` case, write the node to a new sink and keep the old table until you have compared the two: the source may no longer hold every row. For the integer case, a new sink written by the same query gets the same wrong values: write the way around into the query first (the first known issue of the changelog), or wait for 0.12.2, and then write the new sink.
+
+
+## A Delta table that a refresh with 0.12.0 broke
+
+If a refresh with 0.12.0 stopped with a `DeltaError` that names `timestampNtz`, after the node's query gained a timestamp column, the table can't be opened ([\#5503](https://github.com/AlexanderNenninger/sverify/issues/5503)). No data is lost, and 0.12.1 doesn't repair the table by itself: a refresh with it fails, and the error names these steps.
+
+1.  Upgrade, and stop everything that writes the table.
+2.  In `_delta_log`, find the file whose `metaData` names a `timestamp_ntz` column that the table didn't have. It is normally the last one. Move it away, and every later one too, if another writer has committed since. Keep it until the table is right: a good file moved by mistake can be put back before the next refresh.
+3.  Refresh the node. The refresh writes the new column with the table feature it needs.
+
+If you added the table feature by hand with `add_feature`, as the issue first advised, install 0.12.1 before the next refresh: 0.12.0 forgot the node's record after that and could lose stored rows over a source that has purged rows ([\#5513](https://github.com/AlexanderNenninger/sverify/issues/5513)). 0.12.1 keeps the record.
+
+A table that a refresh with 0.12.0 broke through column mapping, with an error about the `delta.columnMapping.physicalName` annotation ([\#5526](https://github.com/AlexanderNenninger/sverify/issues/5526)), is repaired by the same move of the last `_delta_log` file. Then the refresh stops again with a `DeltaError`, as 0.11.0 did, and the node needs a new table.
+
+Earlier versions of the table open with `DeltaTable(path, version=n)`. A table that 0.12.0 hasn't touched needs nothing: 0.12.1 writes it right. If you stay on 0.12.0, write a node that gains such a column to a new table.
+
+
+## On Spark, add the rule that 0.13 will require
+
+With a Spark session of your own, passed to [run](../reference/Report.run.md#sverify.Report.run) or already running in the process, add `InferFiltersFromConstraints` to `spark.sql.optimizer.excludedRules` now: a proved join can overflow on a row it drops without it ([\#5151](https://github.com/AlexanderNenninger/sverify/issues/5151)). 0.12.1 warns once, and 0.13 refuses a session without it.
+
+``` python
+spark.conf.set(
+    "spark.sql.optimizer.excludedRules",
+    spark.conf.get("spark.sql.optimizer.excludedRules", "")
+    + ",org.apache.spark.sql.catalyst.optimizer.InferFiltersFromConstraints",
+)
+```
+
+sverify's own session needs nothing.
+
+
+## Upgrade the engine packages with sverify
+
+`sverify-duckdb`, `sverify-polars`, `sverify-spark`, `sverify-dbt` and `sverify-snowflake` pin the sverify of their own release, so install them at one version. Name each package you use:
+
+``` bash
+pip install -U sverify sverify-spark
+```
+
+Upgrading sverify alone, `pip install -U sverify`, leaves an installed `sverify-spark` at 0.12.0. pip then prints that `sverify-spark 0.12.0 requires sverify==0.12.0`, and `pip check` fails. Run the command above to fix it.
+
+An engine plugin of your own, built for [PLUGIN_API](../reference/profiles.PLUGIN_API.md#sverify.profiles.PLUGIN_API) 19, needs no change.
+
+
+## A query that the SQL lift read wrongly is refused
+
+Run the queries of your pipelines again with 0.12.1. A query is refused, or read differently, in these cases:
+
+- `ROLLUP`, `CUBE` or `GROUPING SETS` that names one column in two ways, as in `ROLLUP (b, t.b)`, also an expression, as in `ROLLUP (coalesce(s, 'k'), coalesce("s", 'k'))`: write each column once, under one name. Some of these gave the right rows under 0.12.0 and are refused too.
+- A `PIVOT` or `UNPIVOT` directly on a `VALUES`: put the `VALUES` in a CTE and, for an `UNPIVOT`, label the columns, `UNPIVOT (x FOR k IN (a AS 'a', b AS 'b'))`.
+- On Spark, `rank(sum(a)) OVER (…)`: write `rank()`, since Spark's `rank` ignores the argument.
+- A cast to an `ENUM` written in the query: rank the text instead, as the known issue of [0.12.0](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/CHANGELOG.md#0120-2026-12-23) says.
+- A name in a star's `EXCLUDE`, `EXCEPT` or `REPLACE` that is no column of the star: correct the name. `report.output` lists the columns a plan gives.
+
+A grouping set with a column in parentheses, or with quotes in one place only, now gives the column's value where 0.12.0 gave NULL, as in `GROUPING SETS ((a, b), ("a"))` and `GROUPING SETS (((a), b), (a))`. Nothing is refused there, so a table that 0.12.0 stored from such a query holds the NULLs: run the plan again and compare.
+
+A table that a pipeline wrote from such a query under 0.12.0 can have wrong rows. Run the plan again with 0.12.1 and compare the two tables before you delete the old one.
+
+
+## Column types of a query that keeps no row
+
+A query over a filter that keeps no row, `WHERE FALSE` or a filter that a precondition rules out, now returns its columns in their own types, where 0.12.0 returned BIGINT. Code that read such a result as integers needs the type of the column.
 
 
 # From 0.11 to 0.12
@@ -555,11 +628,11 @@ These changes correct a proof or a value that 0.11 gave wrongly. The tables name
 
 | Changelog entry (0.12.0) | What you may have got | Decision |
 |----|----|----|
-| [abs](../reference/types.Within.md#sverify.types.Within.abs) of a double clears the sign (#3774) | value | [D57](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/decisions.md#d57-a-doubles-abs-clears-the-sign) |
-| A virtual table's timestamp cells have their column's precision (#4077) | misread | [D61](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/decisions.md#d61-timestamp-precisions) |
-| `log(+∞, +∞)` is a domain error (#4441) | value | [D37](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/decisions.md#d37-no-operation-creates-a-nan) |
-| A left join's condition no longer guards an expression above the join (#3993, \#4019): a report could leave out that the expression may raise | proof | [D81](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/decisions.md#d81-the-loose-reading-of-a-left-join-keeps-no-fact-from-its-condition) |
-| A timestamp moved past ±(2⁶³ − 2) microseconds raises (#4215) | value | [D82](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/decisions.md#d82-a-computed-timestamp-keeps-clear-of-the-ends-of-64-bits) |
+| [abs](../reference/types.Within.md#sverify.types.Within.abs) of a double clears the sign (#3774) | value | [D57](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/decisions.md#d57-a-doubles-abs-clears-the-sign) |
+| A virtual table's timestamp cells have their column's precision (#4077) | misread | [D61](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/decisions.md#d61-timestamp-precisions) |
+| `log(+∞, +∞)` is a domain error (#4441) | value | [D37](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/decisions.md#d37-no-operation-creates-a-nan) |
+| A left join's condition no longer guards an expression above the join (#3993, \#4019): a report could leave out that the expression may raise | proof | [D81](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/decisions.md#d81-the-loose-reading-of-a-left-join-keeps-no-fact-from-its-condition) |
+| A timestamp moved past ±(2⁶³ − 2) microseconds raises (#4215) | value | [D82](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/decisions.md#d82-a-computed-timestamp-keeps-clear-of-the-ends-of-64-bits) |
 
 The tables below list the other fixes, by area.
 
@@ -798,7 +871,7 @@ becomes
 
 # From 0.9 to 0.10
 
-0.10.0 keeps no deprecated alias: an old spelling raises, and [`tests/test_breaking_0_10.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/test_breaking_0_10.py) runs each one.
+0.10.0 keeps no deprecated alias: an old spelling raises, and [`tests/test_breaking_0_10.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tests/test_breaking_0_10.py) runs each one.
 
 
 ## `ProfilePendingWarning` is gone
@@ -891,11 +964,11 @@ Each soundness fix of 0.10.0 that refuses or changes a proof, with the engine fa
 
 | Changelog entry (0.10.0) | Evidence |
 |----|----|
-| `round(x, d)` on DuckDB 2.0.1 gives the portable profile's value at a midpoint (#2825) | [`duckdb-round-digits-3`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/duckdb/facts/duckdb-round-digits-3.json) |
-| `atan2` of a zero and a non-positive `x` raises (#2787) | [`polars-atan2`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/polars/facts/polars-atan2.json), [D76](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/decisions.md#d76-the-reference-raises-where-a-zeros-member-decides-the-result) |
+| `round(x, d)` on DuckDB 2.0.1 gives the portable profile's value at a midpoint (#2825) | [`duckdb-round-digits-3`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/duckdb/facts/duckdb-round-digits-3.json) |
+| `atan2` of a zero and a non-positive `x` raises (#2787) | [`polars-atan2`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/polars/facts/polars-atan2.json), [D76](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/decisions.md#d76-the-reference-raises-where-a-zeros-member-decides-the-result) |
 | Each engine states what a rerun gives (#2628) | each statement's facts, for example `duckdb-window-sum-order`, `polars-corr-degenerate-ungrouped`, `spark-zero-sign` |
 | A zero result is the engine's own member of the class (#2510) | `polars-zero-add`, `polars-min-max-zero`, `polars-zero-order`, `polars-zero-sign-streaming` |
-| A double `SUM` or `AVG` of zeros on Polars is the portable profile's `+0.0` (#3029) | [`polars-sum-negative-zero`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/polars/facts/polars-sum-negative-zero.json), [`polars-literal-sign`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/polars/facts/polars-literal-sign.json), ruling 367 |
+| A double `SUM` or `AVG` of zeros on Polars is the portable profile's `+0.0` (#3029) | [`polars-sum-negative-zero`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/polars/facts/polars-sum-negative-zero.json), [`polars-literal-sign`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/polars/facts/polars-literal-sign.json), ruling 367 |
 | Polars raises on non-ASCII text where engines differ (#2857) | the R3 probes in \#2857 |
 
 These rest on sverify's own reading of a plan, so no engine fact applies:
@@ -908,9 +981,9 @@ These rest on sverify's own reading of a plan, so no engine fact applies:
 
 # From 0.8 to 0.9
 
-Each breaking change of 0.9.0 has a migration note below: what to write in its place, with an example. [The changelog](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/CHANGELOG.md)'s 0.9.0 section lists the changes, and [Stability in 1.x](stability.md#the-python-api) states the rule each break follows. The last section names the engine fact or upstream record behind each soundness fix of 0.9.0.
+Each breaking change of 0.9.0 has a migration note below: what to write in its place, with an example. [The changelog](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/CHANGELOG.md)'s 0.9.0 section lists the changes, and [Stability in 1.x](stability.md#the-python-api) states the rule each break follows. The last section names the engine fact or upstream record behind each soundness fix of 0.9.0.
 
-0.9.0 keeps no deprecated alias. An old spelling raises. Through 0.10, a renamed name of a public module read as an attribute (`sverify.types.Observation`) and a removed flag also said what replaced them. After 0.10 they raise Python's own `AttributeError`, `ImportError` or argument error, and the notes below name the replacement ([\#3390](https://github.com/AlexanderNenninger/sverify/issues/3390)). A sink that sets `_keeps_retired` still raises a `TypeError` naming [keeps_retired](../reference/io.Sink.md#sverify.io.Sink.keeps_retired). [`tests/test_breaking_0_9.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/test_breaking_0_9.py) runs each old spelling.
+0.9.0 keeps no deprecated alias. An old spelling raises. Through 0.10, a renamed name of a public module read as an attribute (`sverify.types.Observation`) and a removed flag also said what replaced them. After 0.10 they raise Python's own `AttributeError`, `ImportError` or argument error, and the notes below name the replacement ([\#3390](https://github.com/AlexanderNenninger/sverify/issues/3390)). A sink that sets `_keeps_retired` still raises a `TypeError` naming [keeps_retired](../reference/io.Sink.md#sverify.io.Sink.keeps_retired). [`tests/test_breaking_0_9.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tests/test_breaking_0_9.py) runs each old spelling.
 
 
 ## Install
@@ -1233,7 +1306,7 @@ sverify-dbt check . --format json
 
 ## Soundness fixes and their evidence
 
-Each soundness fix of 0.9.0 that refuses or changes a proof, with the engine fact or upstream record that holds its evidence. Facts are under [`engines/<engine>/facts/`](https://github.com/AlexanderNenninger/sverify/tree/v0.12.0/engines), upstream records under [`docs/upstream/bugs/`](https://github.com/AlexanderNenninger/sverify/tree/v0.12.0/docs/upstream/bugs).
+Each soundness fix of 0.9.0 that refuses or changes a proof, with the engine fact or upstream record that holds its evidence. Facts are under [`engines/<engine>/facts/`](https://github.com/AlexanderNenninger/sverify/tree/v0.12.1/engines), upstream records under [`docs/upstream/bugs/`](https://github.com/AlexanderNenninger/sverify/tree/v0.12.1/docs/upstream/bugs).
 
 | Changelog entry (0.9.0) | Evidence |
 |----|----|

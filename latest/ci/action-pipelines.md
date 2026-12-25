@@ -15,7 +15,7 @@ main section.level2 {
 }
 </style>
 
-[The pipelines template](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/templates/pipelines/README.md) holds two composite actions in its `.github/actions/` folder, `setup` and `store`. Its workflows call them as `./.github/actions/setup` and `./.github/actions/store`. They are part of the template and are not published on their own: use the template, or copy the folders into your repository.
+[The pipelines template](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/templates/pipelines/README.md) holds two composite actions in its `.github/actions/` folder, `setup` and `store`. Its workflows call them as `./.github/actions/setup` and `./.github/actions/store`. They are part of the template and are not published on their own: use the template, or copy the folders into your repository.
 
 
 # setup
@@ -65,10 +65,10 @@ The login steps read their settings from the job's environment, which the templa
 
 For `minio` and `r2`, `AWS_ENDPOINT_URL` is required, `AWS_REGION` defaults to `auto`, and an `http://` endpoint sets `AWS_ALLOW_HTTP`. Outside `repository`, `bucket` is required and the lake is `<bucket>/<stage>`.
 
-The OIDC logins need the job's permission `id-token: write`. [The enterprise guide](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/templates/pipelines/docs/for-enterprise.md) has each store's setup, the two variables `SVERIFY_STORE` and `SVERIFY_BUCKET`, and the roles of each stage.
+The OIDC logins need the job's permission `id-token: write`. [The enterprise guide](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/templates/pipelines/docs/for-enterprise.md) has each store's setup, the two variables `SVERIFY_STORE` and `SVERIFY_BUCKET`, and the roles of each stage.
 
 
 # Where next
 
-- [The pipelines template](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/templates/pipelines/README.md) shows the workflows that use both.
-- [The enterprise guide](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/templates/pipelines/docs/for-enterprise.md) sets up the cloud stores.
+- [The pipelines template](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/templates/pipelines/README.md) shows the workflows that use both.
+- [The enterprise guide](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/templates/pipelines/docs/for-enterprise.md) sets up the cloud stores.

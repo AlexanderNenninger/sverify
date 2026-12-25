@@ -88,7 +88,7 @@ ul.task-list li input[type="checkbox"] {
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 <script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/dev/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
 
 
@@ -923,7 +923,7 @@ def toysql : EngineEntry :=
 </section>
 <section id="spark" class="level2">
 <h2 class="anchored" data-anchor-id="spark">Spark</h2>
-<p><code>to_sql(plan, SPARK)</code> (from <code>sverify_spark.dialect</code>) writes checked plans and Lean delta plans as Spark SQL, for Spark 4 and Databricks SQL. With the <code>spark</code> extra, <code>sverify.engines.run(con, plan, "spark")</code> runs a plan over a connection’s tables on a local session, or on a session passed as the engine. The session needs the settings of <code>SPARK_CONF</code>:</p>
+<p><code>to_sql(plan, SPARK)</code> (from <code>sverify_spark.dialect</code>) writes checked plans and Lean delta plans as Spark SQL, for Spark 4 and Databricks SQL. With the <code>spark</code> extra, <code>sverify.engines.run(con, node.internal_plan, "spark")</code> runs a node’s plan over a connection’s tables on a local session, or on a session passed as the engine. The session needs the settings of <code>SPARK_CONF</code>:</p>
 <ul>
 <li>ANSI mode (<code>spark.sql.ansi.enabled</code>), without which an overflow wraps around and a bad cast gives NULL;</li>
 <li>a pinned time zone;</li>

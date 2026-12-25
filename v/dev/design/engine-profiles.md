@@ -511,7 +511,7 @@ Time columns must be `TIMESTAMP_NTZ`, and string columns must have no collation.
 
 ## Spark
 
-`to_sql(plan, SPARK)` (from `sverify_spark.dialect`) writes checked plans and Lean delta plans as Spark SQL, for Spark 4 and Databricks SQL. With the `spark` extra, `sverify.engines.run(con, plan, "spark")` runs a plan over a connection's tables on a local session, or on a session passed as the engine. The session needs the settings of `SPARK_CONF`:
+`to_sql(plan, SPARK)` (from `sverify_spark.dialect`) writes checked plans and Lean delta plans as Spark SQL, for Spark 4 and Databricks SQL. With the `spark` extra, `sverify.engines.run(con, node.internal_plan, "spark")` runs a node's plan over a connection's tables on a local session, or on a session passed as the engine. The session needs the settings of `SPARK_CONF`:
 
 - ANSI mode (`spark.sql.ansi.enabled`), without which an overflow wraps around and a bad cast gives NULL;
 - a pinned time zone;

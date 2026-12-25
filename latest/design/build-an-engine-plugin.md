@@ -19,7 +19,7 @@ In this tutorial you build `sverify-toysql`, a package that gives sverify a new 
 
 You need Python 3.12, pytest and a sverify of the release your package pins; the package below pins sverify 0.12. For the profile, you also need Lean's toolchain, since a profile is proved.
 
-The finished package is [`docs/templates/engine/toysql/`](https://github.com/AlexanderNenninger/sverify/tree/v0.12.0/docs/templates/engine/toysql) in sverify's repository. CI installs it, runs its tests and runs this page's examples ([`test_engine_plugin_tutorial.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/python/tests/test_engine_plugin_tutorial.py)), so the output after each step is what sverify prints. [Engine profiles from outside](engine-profiles.md#engine-profiles-from-outside) explains how a plugin fits sverify's design, and the [API reference](../reference/)'s Plugin API section states every field.
+The finished package is [`docs/templates/engine/toysql/`](https://github.com/AlexanderNenninger/sverify/tree/v0.12.1/docs/templates/engine/toysql) in sverify's repository. CI installs it, runs its tests and runs this page's examples ([`test_engine_plugin_tutorial.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/python/tests/test_engine_plugin_tutorial.py)), so the output after each step is what sverify prints. [Engine profiles from outside](engine-profiles.md#engine-profiles-from-outside) explains how a plugin fits sverify's design, and the [API reference](../reference/)'s Plugin API section states every field.
 
 
 # Laying out the package
@@ -324,9 +324,9 @@ In production, name the token's place in `[tool.sverify.secrets]` ([naming crede
 
 So far, sverify verifies Toy SQL plans under the portable semantics, the reference that no engine owns. A profile states what the engine itself computes, so that `verify(semantics="toysql")` checks a plan under the engine's own behaviour. A profile has a Lean side: a Lean package that proves the engine's run sound and builds a checker over sverify's engines and its own. Steps that give Toy SQL a profile and a lowering of its own are coming ([\#4912](https://github.com/AlexanderNenninger/sverify/issues/4912)); until then, its profile is DuckDB's under another name.
 
-Toy SQL's Lean side is [`ToyEngine.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/templates/engine/SubstraitCheckExamples/ToyEngine.lean). It names DuckDB's engine `toysql`, proves its run sound from DuckDB's proof and writes the checker's entry from that proof; [a profile's Lean side](engine-profiles.md#a-profiles-lean-side) walks through it and states every field of the entry. An engine of its own brings its own table, lowering and proof, starting from [`DummyEngine.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/templates/engine/SubstraitCheckExamples/DummyEngine.lean).
+Toy SQL's Lean side is [`ToyEngine.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/templates/engine/SubstraitCheckExamples/ToyEngine.lean). It names DuckDB's engine `toysql`, proves its run sound from DuckDB's proof and writes the checker's entry from that proof; [a profile's Lean side](engine-profiles.md#a-profiles-lean-side) walks through it and states every field of the entry. An engine of its own brings its own table, lowering and proof, starting from [`DummyEngine.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/templates/engine/SubstraitCheckExamples/DummyEngine.lean).
 
-Build the checker from the package [`docs/templates/engine/outside/`](https://github.com/AlexanderNenninger/sverify/tree/v0.12.0/docs/templates/engine/outside), as the [Outside engine workflow](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/.github/workflows/outside-engine.yml) does, and copy it beside the module:
+Build the checker from the package [`docs/templates/engine/outside/`](https://github.com/AlexanderNenninger/sverify/tree/v0.12.1/docs/templates/engine/outside), as the [Outside engine workflow](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/.github/workflows/outside-engine.yml) does, and copy it beside the module:
 
 ``` bash
 # skip: builds a Lean package, which takes minutes
@@ -388,7 +388,7 @@ print(report.meaning.semantics, report.meaning.verdict)
 # toysql proved
 ```
 
-An engine with behaviour of its own needs a profile resting on that engine's facts, the evidence of what it computes ([what a fact is](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/README.md#what-a-fact-is)).
+An engine with behaviour of its own needs a profile resting on that engine's facts, the evidence of what it computes ([what a fact is](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/README.md#what-a-fact-is)).
 
 
 # Testing the plugin
@@ -432,7 +432,7 @@ def test_a_run_reads_the_token(monkeypatch: pytest.MonkeyPatch) -> None:
     assert report.run(con).to_pylist() == [{"id": 1, "next": 6}]
 ```
 
-The [whole file](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/templates/engine/toysql/tests/test_toysql.py) also verifies a query under `semantics="toysql"`, and skips those tests until the checker is built. Run the tests:
+The [whole file](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/templates/engine/toysql/tests/test_toysql.py) also verifies a query under `semantics="toysql"`, and skips those tests until the checker is built. Run the tests:
 
 ``` bash
 # skip: runs the package's tests
@@ -464,5 +464,5 @@ You have an engine package that reads its own SQL, verifies it under the portabl
 
 - [a profile's Lean side](engine-profiles.md#a-profiles-lean-side) explains the Lean package a profile of your engine's own needs;
 - the [API reference](../reference/)'s Plugin API section states every field of [ProfilePlugin](../reference/profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin), [Profile](../reference/profiles.Profile.md#sverify.profiles.Profile), [Runtime](../reference/profiles.Runtime.md#sverify.profiles.Runtime), [Setting](../reference/profiles.Setting.md#sverify.profiles.Setting) and [SQLFrontEnd](../reference/profiles.SQLFrontEnd.md#sverify.profiles.SQLFrontEnd);
-- a [dialect](../reference/types.Reading.md#sverify.types.Reading.dialect) field writes verified plans as your dialect's SQL, with a subclass of [sverify.engines.Dialect](../reference/engines.Dialect.md#sverify.engines.Dialect) such as [DuckDB's writer](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/engines/duckdb/src/sverify_duckdb/dialect.py);
+- a [dialect](../reference/types.Reading.md#sverify.types.Reading.dialect) field writes verified plans as your dialect's SQL, with a subclass of [sverify.engines.Dialect](../reference/engines.Dialect.md#sverify.engines.Dialect) such as [DuckDB's writer](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/engines/duckdb/src/sverify_duckdb/dialect.py);
 - `sverify check query.sql --dialect toysql` checks a `.sql` file in your dialect ([the command line](../examples/how-to-command-line.md)).

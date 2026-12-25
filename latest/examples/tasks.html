@@ -123,7 +123,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 
 
 <link rel="stylesheet" href="../brand.css">
@@ -451,7 +451,7 @@ main section.level2 {
 <span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a>first.refresh(engine<span class="op">=</span><span class="st">"polars"</span>, route<span class="op">=</span><span class="st">"auto"</span>)</span>
 <span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(first.to_arrow().to_pylist())</span>
 <span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a><span class="co"># [{'id': 3, 'doubled': 100}]</span></span></code></pre></div>
-<p>The <a href="../index.md">API reference</a> documents every public function and class, for the released version. <code>poe docs-build</code> builds it from <code>python/great-docs.yml</code>. The <a href="../skills.html">agent skills</a> document the same for coding agents that write sverify code. Install them with <code>npx skills add https://alexandernenninger.github.io/sverify/</code>, or find them in <code>sverify/skills/</code> in the wheel. The <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/README.md#the-tour">tour</a> covers each feature in notebooks 4 and 5.</p>
+<p>The <a href="../index.md">API reference</a> documents every public function and class, for the released version. <code>poe docs-build</code> builds it from <code>python/great-docs.yml</code>. The <a href="../skills.html">agent skills</a> document the same for coding agents that write sverify code. Install them with <code>npx skills add https://alexandernenninger.github.io/sverify/</code>, or find them in <code>sverify/skills/</code> in the wheel. The <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/README.md#the-tour">tour</a> covers each feature in notebooks 4 and 5.</p>
 <section id="using-the-api-in-brief" class="level1">
 <h1>Using the API, in brief</h1>
 <div class="sourceCode" id="cb3"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> ibis</span>
@@ -479,12 +479,12 @@ main section.level2 {
 <li><code>sv.equivalent(...)</code> in <code>ensures</code> names the lenses (what a comparison of results observes). <code>reproducible=</code> on a sink says what a rerun must reproduce.</li>
 <li><code>sverify.engines</code> has the engines, SQL dialects and plans. <a href="../reference/engines.run_sharded.html#sverify.engines.run_sharded" class="gdls-link gdls-code">run_sharded</a> runs a plan per shard and combines the results, with a proof that the result is the same. <code>sverify.errors</code> has the exceptions.</li>
 </ul>
-<p>Sverify refuses some operations for now, among those <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/coverage.md">the Ibis coverage table</a> marks ✗. They include correlated scalar subqueries in Ibis, <code>sample</code> and <code>random()</code>. An <code>ibis.param</code> is proved for every value and bound at each run, <code>report.run(con, params={p: 10})</code> (<a href="../semantics/portable-semantics.html#parameters">parameters</a>).</p>
+<p>Sverify refuses some operations for now, among those <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/coverage.md">the Ibis coverage table</a> marks ✗. They include correlated scalar subqueries in Ibis, <code>sample</code> and <code>random()</code>. An <code>ibis.param</code> is proved for every value and bound at each run, <code>report.run(con, params={p: 10})</code> (<a href="../semantics/portable-semantics.html#parameters">parameters</a>).</p>
 <p><a href="../design/how-it-works.html">How it works</a> says what is proved and what is trusted.</p>
 </section>
 <section id="finding-a-page" class="level1">
 <h1>Finding a page</h1>
-<p>Each how-to guide covers one task. <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/README.md">The map of the docs</a> lists every page by its kind.</p>
+<p>Each how-to guide covers one task. <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/README.md">The map of the docs</a> lists every page by its kind.</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
