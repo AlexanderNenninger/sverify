@@ -937,6 +937,8 @@ meaning.
 | `a + 1`, `a - 1`, `a * 2` with `a` an `int8`, `int16` or `int32` | the exact value at the wider type Ibis infers: `127 + 1` is `128` | error past the operands' width ([IB-18](upstream/bugs/IB-18.json)); cast an operand to the result type to get the value | wraps: `-128` |
 | `ts.epoch_seconds()` inside an expression | whole seconds, truncated toward zero: `00:00:00.5` is `0` | keeps the fraction ([IB-19](upstream/bugs/IB-19.json)); truncate first, `ts.truncate("s").epoch_seconds()` | same |
 | `d.mean()` of a `decimal(10, 2)` | the mean at four more places, `decimal(14, 6)`: `0.333333` | a double inside an expression, `0.33` at the result ([IB-20](upstream/bugs/IB-20.json)); cast the mean to `decimal(14, 6)` | a double inside an expression, `0.33` at the result |
+| `f == 0.1` with a float32 `f` | compared as a float32: true for the float32 0.1. With an exponent (`1e-05`) the constant is a double | same | compared as a double: false. `f.cast("float64") == 0.1` and `f == ibis.literal(0.1).cast("float32")` mean the same on both, and on Spark |
+| `f / 0.1`, `f + 0.1`, `f.fill_null(0.1)` with a float32 `f` | computed in double, and compared so: `f / 0.1 >= 7` is false for the float32 0.7 ([#5507](https://github.com/AlexanderNenninger/sverify/issues/5507)) | computed as a float32: true | same |
 | `x.round(2)` of a double | the double product rounded half away from zero: `2.675` is `2.68` | the exact product decides: `2.67`; `semantics="duckdb"` refuses these digits | half to even: `2.68`, and `0.125` is `0.12` |
 | `d * f`, a decimal and a double | the double: `0.75 * 0.5` is `0.375`, typed `float64` | the double rounded to the decimal Ibis declares: `0.38` ([IB-21](upstream/bugs/IB-21.json)) | same as DuckDB |
 | `v.corr(w)` with the default `how="sample"` | the correlation | error: only `how="pop"` is implemented | the correlation |
@@ -960,8 +962,8 @@ meaning.
 
 
 No Ibis backend implements this semantics on every row. To run a proved
-expression with exactly this meaning, run the plan with
-`sverify.engines.run(con, plan, engine)` on DuckDB, Polars or Spark
+expression with exactly this meaning, run its report (`Report.run`) or its
+node's plan (`sverify.engines.run(con, node.internal_plan, engine)`) on DuckDB, Polars or Spark
 ([the engines](stability.md#engines)). Their translations raise where they
 would differ.
 

@@ -1203,10 +1203,15 @@ class Dialect:
         return f"({a} IS TRUE)"
 
     def where(self, a: str) -> str:
-        """The condition `a` in a `WHERE`, which keeps a row only when it is
-        TRUE: `is_true(a)`, or `a` itself where `is_true` would hide a
-        correlation from the engine (Snowflake's `EXISTS`)."""
+        """The condition `a` of a filter, which keeps a row only when it is TRUE:
+        `is_true(a)`, or `a` itself (Snowflake), which says the same in a `WHERE`."""
         return self.is_true(a)
+
+    def join_term(self, a: str) -> str:
+        """The conjunct `a` of a join's condition, or of an `EXISTS`'s, that is more than
+        a comparison of columns: as it stands, or in a form that the engine evaluates
+        only there (DuckDB). Both keep a pair of rows only when `a` is TRUE."""
+        return a
 
     def case_when(self, c: str, t: str, e: str) -> str:
         """`t` when `c` is TRUE, else `e` (also when `c` is NULL)."""
@@ -1435,7 +1440,7 @@ class Field:
 CoreUnOp = Literal[
     "not", "is_null", "neg", "itof", "fneg", "ffloor", "fceil", "fround", "froundEven", "froundTo",
     "ftoi", "narrow", "itos", "dtext", "fmath", "dtrunc", "dtof", "fit", "ftoi_or_null",
-    "narrow_or_null", "black_box", "raise",
+    "narrow_or_null", "black_box", "raise", "fwiden",
 ]  # fmt: skip
 CoreBinOp = Literal[
     "add", "sub", "mul", "eq", "lt", "and", "or", "fadd", "fsub", "fmul", "fdiv", "fdivIeee",
@@ -1941,7 +1946,7 @@ def _issue_free(e: Expr) -> bool:
     match e:
         case Lit() | Field():
             return True
-        case Un(op="itof", arg=a):
+        case Un(op="itof" | "fwiden", arg=a):
             return _issue_free(a)
     return False
 
@@ -1984,6 +1989,7 @@ UN_KINDS: dict[str, FixedKind] = {
     "itof": "float", "fneg": "float", "ffloor": "float", "fceil": "float", "fround": "float",
     "froundEven": "float", "froundTo": "float", "ftoi": "int", "ftoi_or_null": "int",
     "narrow_or_null": "int", "narrow": "int", "fit": "int", "itos": "str", "dtext": "str",
+    "fwiden": "float",
     **_functions.kinds("core", un=True),
 }  # fmt: skip
 BIN_KINDS: dict[str, FixedKind] = {
@@ -2217,7 +2223,7 @@ def _always_evaluated(e: Expr) -> bool:
             op="fadd" | "fsub" | "fmul" | "fdiv" | "fdivIeee" | "fmod" | "fpow", left=a, right=b
         ):
             return _always_evaluated(a) and _always_evaluated(b)
-        case Un(op="fneg" | "itof" | "neg", arg=a):
+        case Un(op="fneg" | "itof" | "neg" | "fwiden", arg=a):
             return _always_evaluated(a)
         case Un(op=op, arg=a) if op in _DATE_OPS:
             return _always_evaluated(a)
@@ -2750,6 +2756,80 @@ def _conjuncts(e: Expr) -> list[Expr]:
     return [e]
 
 
+def _is_plain(e: Expr) -> bool:
+    """`Expr.plain`: columns and constants, joined by `=`, `<`, `IS NULL`, `NOT`, `AND` and
+    `OR`; a widening cast of a float stands for its input. It raises on no row
+    (`Expr.issues_plain`), whichever columns stand in it."""
+    match e:
+        case Field() | Lit() | DecOp(op="lit"):
+            return True
+        case Un(op="not" | "is_null" | "fwiden", arg=a):
+            return _is_plain(a)
+        case Bin(op="eq" | "lt" | "and" | "or", left=a, right=b):
+            return _is_plain(a) and _is_plain(b)
+    return False
+
+
+#: Operations that raise on no value, in the model and in the text written for DuckDB: beside
+#: another key, one of them stays a key (ruling 537 R4). `tests/test_plain_operands.py` runs
+#: each on its type's extremes. A missing one costs a join a hash key, never a raise.
+_NEVER_RAISE = frozenset({"concat", "itof", "itos", "length", "replace", "trim"})
+
+
+def _never_raises(e: Expr) -> bool:
+    """Is `e` plain, or built from plain expressions by `_NEVER_RAISE` and `CASE`?"""
+    match e:
+        case Un(op=op, arg=a) if op in _NEVER_RAISE:
+            return _never_raises(a)
+        case Bin(op=op, left=a, right=b) if op in _NEVER_RAISE:
+            return _never_raises(a) and _never_raises(b)
+        case If(cond=c, then=t, orelse=o):
+            return _never_raises(c) and _never_raises(t) and _never_raises(o)
+        case Bin(op="eq" | "lt" | "and" | "or", left=a, right=b):
+            return _never_raises(a) and _never_raises(b)
+        case Un(op="not" | "is_null", arg=a):
+            return _never_raises(a)
+    return _is_plain(e)
+
+
+def _across(e: Expr, nl: int) -> Literal["eq", "lt"] | None:
+    """How `e` compares a value of one side with a value of the other: an equality, a key
+    that an engine hashes, or an order, by which it joins ranges (also under NOT). None for
+    any other term. `nl` is the left side's arity."""
+    match e:
+        case Un(op="not", arg=Bin(op="eq" | "lt") as c):
+            return "lt" if _across(c, nl) else None
+        case Bin(op="eq" | "lt" as op, left=a, right=b):
+            sides = [{j < nl for j in expr_refs(x)} for x in (a, b)]
+            return op if sides in ([{True}, {False}], [{False}, {True}]) else None
+    return None
+
+
+def _stay(on: Expr, nl: int) -> set[int]:
+    """The conjuncts (by `id`) of a join's condition that are written as they stand; any
+    other goes through `Dialect.join_term`.
+
+    The invariant for an engine that puts one side's column in place of the other's in a
+    comparison and evaluates it there (DuckDB): an expression that can raise stands in no
+    comparison the engine may combine with another (ruling 537). So the plain terms stay
+    (`_is_plain`), and the keys that raise on no value (`_never_raises`). Two exceptions
+    keep joins fast, and rest on what the engine's fact (duckdb-exec-filter-pushdown) says it
+    copies:
+
+    - an order between the sides (`u.v >= t.i - 10`), by which it joins ranges;
+    - the first key that can raise, where no other key stays, so that the join is hashed.
+      No other term that stays then reads a column of that key: over an equality of such a
+      column (`u.w = u.x`) the engine would copy the key's expression too."""
+    terms = _conjuncts(on)
+    keys = [c for c in terms if _across(c, nl) == "eq"]
+    stay = [c for c in terms if _is_plain(c) or _across(c, nl) == "lt"]
+    stay += [k for k in keys if not _is_plain(k) and _never_raises(k)]
+    if keys and not any(_never_raises(k) for k in keys):
+        key = keys[0]
+        stay = [key, *(c for c in stay if not expr_refs(c) & expr_refs(key))]
+    return {id(c) for c in stay}
+
+
 def _asof_other(c: Expr, nl: int) -> bool:
     """Is the conjunct `c` of an as-of join's condition neither a key (a left
     column equal to a right one) nor the `on` conjunct (`NOT (left < right)`)?
@@ -3270,6 +3350,10 @@ class _Parser:
                     if bits == 64:
                         return e
                     return Un("narrow_or_null" if or_null else "narrow", e, digits=bits)
+                # A FLOAT column cast to DOUBLE: written, or the engine computes in
+                # single precision (#5538). A literal has no narrower type.
+                if target == "float" and k == "float":
+                    return e if isinstance(e, Lit) else Un("fwiden", e)
                 if target == k and target != "other":
                     return e
                 raise WriterUnsupported(f"unsupported cast from {k} to {target}")
@@ -5428,6 +5512,8 @@ class _Writer:
                     raise WriterUnsupported(
                         f"table {'.'.join(name)} needs one name per column in its baseSchema"
                     )
+                if "timeNs" in r.kinds:
+                    d.type_name("timeNs")  # an engine without the type can't hold the table
                 keep = self.keep(r)
                 items = [
                     f"{d.quote(col)} AS {self.c(i)}"
@@ -5576,7 +5662,7 @@ class _Writer:
                     return self.ref(la, self.c(j)) if j < nl else self.ref(ra, self.c(j - nl))
 
                 with self.slot(r, 0):
-                    on = self.expr(r.on, side, ks, "bool")
+                    on = self.join_condition(r.on, side, ks, nl)
                 join = "INNER JOIN" if r.type == "inner" else "LEFT JOIN"
                 return self.select(items, f"{lsub} {join} {rsub} ON {on}")
             case Fetch(input=OrderBy(input=src, keys=sort), offset=off, count=cnt) if sort:
@@ -5646,6 +5732,9 @@ class _Writer:
             case Semi(left=left, right=right, anti=anti, on=on):
                 # A correlated `EXISTS`: true when the condition is TRUE for
                 # some right row (`hasMatch`); the left rows keep their order.
+                # Its `WHERE` drops NULL as it drops FALSE, so the condition stands
+                # there as in a join's `ON`: under `IS TRUE` an engine sees no
+                # equality to hash on and compares every pair of rows (#5244).
                 la, ra = self.alias(), self.alias()
                 nl = arity(left)
                 self.check_refs(on, nl + arity(right))
@@ -5654,7 +5743,7 @@ class _Writer:
                     return self.ref(la, self.c(j)) if j < nl else self.ref(ra, self.c(j - nl))
 
                 with self.slot(r, 0):
-                    cond = d.where(self.expr(on, side, kinds(left) + kinds(right), "bool"))
+                    cond = self.join_condition(on, side, kinds(left) + kinds(right), nl)
                 rsub = d.subquery(self.rel(right, False), ra)
                 exists = f"{'NOT ' if anti else ''}EXISTS (SELECT 1 FROM {rsub} WHERE {cond})"
                 return self.select(
@@ -6611,6 +6700,21 @@ class _Writer:
                 return d.interval_lit(v)
         return d.int_lit(v)
 
+    def join_condition(
+        self, on: Expr, col: Callable[[int], str], ks: list[Kind | None], nl: int
+    ) -> str:
+        """The condition `on` of a join or an `EXISTS` whose left side has `nl` columns:
+        the terms of `_stay` as they stand, and any other as the dialect's `join_term`."""
+        stay = _stay(on, nl)
+
+        def write(e: Expr) -> str:
+            if isinstance(e, Bin) and e.op == "and":
+                return self.d.and3(write(e.left), write(e.right))
+            sql = self.expr(e, col, ks, "bool")
+            return sql if id(e) in stay else self.d.join_term(sql)
+
+        return write(on)
+
     def expr(
         self, e: Expr, ref: Callable[[int], str], cols: list[Kind | None], ctx: Kind | None
     ) -> str:
@@ -6647,6 +6751,8 @@ class _Writer:
                 return d.int_neg(self.int_operand(a, ref, cols, "negation"))
             case Un(op="itof", arg=a):
                 return d.int_to_float(self.int_operand(a, ref, cols, "CAST to DOUBLE"))
+            case Un(op="fwiden", arg=a):
+                return d.cast(self.float_operand(a, ref, cols), "float")
             # Values stay raw: a `-0.0` is the reference's too (D31), and the
             # engine's identity boundaries treat the two zeros as one.
             case Un(op="fneg", arg=a):

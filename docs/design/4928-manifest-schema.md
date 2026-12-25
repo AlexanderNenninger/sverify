@@ -208,12 +208,11 @@ refuses at load a manifest whose seal does not match.
 
 ## Load
 
-1. Python refuses a file it cannot read and an engine name that is not the
-   record's. It takes the name from the checker's answer and reads nothing in the
-   file (amended 2026-12-24, last section).
+1. Python reads `header` only: `schema`, `engine`, the seal. A mismatch is
+   refused before the checker starts, naming both versions.
 2. The checker reads every installed manifest when its `--serve` process
-   starts, at first use. For each: decode, check `schema`, recompute the seal,
-   compare `model` where the manifest cites a theorem, run `rowsWf`, `leCore`, `consistent`, `evidenced`, `tracked`,
+   starts, at first use. For each: decode, recompute the seal, compare
+   `model`, run `rowsWf`, `leCore`, `consistent`, `evidenced`, `tracked`,
    `elemBounded`, recompute `unmodelled`, check every theorem name.
 3. A manifest that fails is refused whole, by name, with the check that
    failed. The other engines keep working, as an entry point that fails to
@@ -332,6 +331,31 @@ b0d0b1db5: `EngineProfile`, `EngineEntry`, `Digest.sha256`. Nothing run.
   prints.
 - A manifest sealed by hand can state neither `exactRuns` nor `lift.ownVerdict`: each
   rests on a theorem, and only a build can check one.
+
+## Amendment, 2026-12-24: `lowering.decisions` (#5015)
+
+- `lowering.decisions` lists the exactness kinds the engine selects, each with its name
+  (`kind`) and the theorem that the engine meets the kind's claim (`claim`). At most one,
+  until a theorem composes two.
+- The claim is what the entries' `exact` flags can't show. For `decimal_avg_divided_first`
+  it is that the decimal product is the reference's within 2¹²⁶ - 1 and at `NULL`. A build
+  checks that the named theorem states it.
+- The reader refuses a kind it does not know, a kind whose needs the lowering's own
+  entries don't meet, and any decision in a manifest the checker doesn't print itself.
+  Nobody would apply the kind's rewrite to the plan such an engine runs
+  ([#5482](https://github.com/AlexanderNenninger/sverify/issues/5482)).
+
+## Amendment, 2026-12-24: the checks at load (#5011)
+
+- A refusal is `<key>: <reason>`: the place in the file, and the first problem found. The
+  order is the JSON, the schema, the keys, the seal, the model, the sections, then the claims.
+- The model binds a manifest that names a theorem: it must state the checker's own. One that
+  names none loads whatever build printed it.
+- `theorems` holds `guardFree`, `marks` and `cited` beside `sound` and `side`. `cited` lists every
+  theorem the manifest names. A name must be in it or among those sverify's own manifests
+  name. A manifest without proofs has no `theorems` section.
+- An option the table leaves out refuses a plan that reads it, on that engine, with the
+  problem `option_unstated`. It is not refused at load.
 
 ## Amendment, 2026-12-24: Python's side of the load (#5012)
 

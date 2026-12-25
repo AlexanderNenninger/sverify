@@ -394,7 +394,7 @@ def test_a_plan_without_a_decimal_product_runs_guard_free_on_polars(guard_free_c
 def test_a_decimal_avg_runs_guard_free_on_polars(guard_free_calls) -> None:
     """A decimal `AVG` is `SUM · 10⁴ ÷ COUNT` in the plan, a product no bound on a
     column covers. Polars divides first, as the plan its table lowers does
-    (`Polars.divideFirst`, `Rel.polars_sound_divided`), so it runs guard-free. The
+    (`DecimalAvg.divideFirst`, `Rel.polars_sound_divided`), so it runs guard-free. The
     `SUM`'s overflow stays a run-time check."""
     report, con = _decimal_report(
         lambda t: t.aggregate(m=t.a.mean(), n=t.a.count()), sv.Verdict.PROVED_WITH_CHECKS

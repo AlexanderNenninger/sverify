@@ -612,7 +612,8 @@ def stated_plan(plan_json: str) -> str:
     (`Rel.writeSorts`: an open key's placement as the portable semantics reads it,
     `NULLS_LAST`, D8, and a clustered key sorted in its direction), which
     rewrites nothing else and has none of `--write`'s gates, so a plan a writer
-    ran before is not refused. The front ends state every placement, and the
+    ran before is not refused. It reads `plan_json` in the written form
+    (`written_plan`). The front ends state every placement, and the
     checker writes every plan it hands an engine stated, so only a plan built
     by hand takes the call. Each public path to a writer (`run_plan`,
     `run_guard_free`, `sverify.engines.plan.to_sql`, `Node.to_sql`, the
@@ -689,7 +690,9 @@ def engine_plan(plan_json: str, engine: str) -> str:
     """The plan `engine`'s runner runs: `plan_json` with the aggregate shims
     of `engine`'s profile written into it and every sort key's NULL placement
     stated (`substrait-check --write-engine`: `Rel.aggShims`, proved by
-    `Rel.AllowedI.aggShims`, then `Rel.writeSorts`). Where the engine's table
+    `Rel.AllowedI.aggShims`, then `Rel.writeSorts`). `plan_json` is in the checker's
+    written form (`written_plan`), where arithmetic without a type is 64-bit (#5543).
+    Where the engine's table
     allows an aggregate a behaviour the portable semantics does not, at an option the
     shims decide (`aggShimOptions`: a `SUM` or `AVG` of no values), the plan
     computes the portable profile's value itself, so the writer renders the native
@@ -832,6 +835,11 @@ def written_plan(plan_json: str) -> str:
     (`substrait-check --write`; the golden tests check this round trip), once
     the checker has found it well-formed.
 
+    `plan_json` is a front end's plan. A plan the checker returned (a check of a
+    report, this function's own result) is in the written form already: written
+    again, its 64-bit arithmetic over narrow columns would be checked at their
+    width (#5559).
+
     This is the form `sverify.engines.run` and `sverify.engines.plan.to_sql`
     take, and what a node's `plan` holds.
 
@@ -866,7 +874,10 @@ def run_plan(
     credentials: Mapping[str, Any] | None = None,
 ) -> pa.Table:
     """Run a plan in Lean's written form on `engine` (default: the
-    connection's), over the tables of `con`. `"spark"` runs it
+    connection's), over the tables of `con`. Any other plan is read as if it were in
+    that form, so narrow integer arithmetic without an output type isn't checked.
+    A report's `internal_plan` is such a plan: use `Report.run`, or pass it through
+    `written_plan` first. `"spark"` runs it
     on the local Spark session (`sverify_spark.engine.session`), and a Spark
     session as `engine` runs it there. Any other engine an installed package
     registers (`sverify.engines`, `Runner.run`) runs by its name,
@@ -884,7 +895,7 @@ def run_plan(
 
     Args:
         con: The connection whose tables the plan reads.
-        plan: A plan in Lean's written form (a node's `plan`, or
+        plan: A plan in Lean's written form (a node's `internal_plan`, or
             `sverify.engines.plan.written_plan`'s output).
         engine: `"duckdb"`, `"polars"`, `"spark"`, a Spark session, or
             the name or a session of an engine a plugin package registers.

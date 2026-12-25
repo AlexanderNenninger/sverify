@@ -902,6 +902,22 @@ def _set_aside(
     return _set_apart(sink, leaves, record)
 
 
+def _renumbered(sink: Sink, leaves: Sequence[Node], stored: Stored) -> Stored:
+    """`stored` under the numbers its sources have now: two nodes of one job,
+    refreshed apart, can record one read of a source under two versions
+    (#5384, ruling 534)."""
+    if (record := sink.contract()) is None:
+        return stored
+    numbers = dict(stored.sources)
+    for leaf in leaves:
+        restored = getattr(getattr(leaf, "source", None), "_restored_as", None)
+        if restored is None or leaf.name not in numbers:
+            continue
+        if (n := restored(record.cursors.get(leaf.name, UNRECORDED))) is not None:
+            numbers[leaf.name] = n
+    return replace(stored, sources=numbers)
+
+
 def _set_apart(sink: Sink, leaves: Sequence[Node], record: Stored | Contract) -> str | None:
     """`_set_aside` for a reason that is sverify's own numbering of reads, and
     no change by the user (ruling 535, R3)."""
@@ -949,11 +965,17 @@ def _differing_at_record(
         if not (view.resumed or "").startswith("resumed") or view._incomparable() is not None:
             return None
         return view._all_differing()  # which may be the first to read a table's files
-    except Exception:
+    except Exception as e:
         # Any other failure, such as the engine out of memory, goes to the
         # user: going on would write over the rows this is to compare.
         if _versions_gone(own, stored):
             return None
+        e.add_note(
+            f"sverify was comparing the rows {node.name} stored at {stored.location} with its "
+            "sources up to the recorded cursor, before it computes the node again after a "
+            "restart. Nothing was written. A source object of its own for this node avoids the "
+            "comparison, and refreshing the job's nodes together (sv.group) does from now on"
+        )
         raise
 
 
@@ -1015,8 +1037,59 @@ def _refuse_forgotten(
         "nodes together keeps them at one read. Write the node to a new sink to compute it "
         "from what is left, and keep this one as the record. Or, to do that at the same place, "
         "move the old table away and refresh again; delete it only once you have compared the "
-        f"two, as its history goes with it. {READERS}",
+        f"two, as its history goes with it.{view.rounded_apart(rows)} {READERS}",
         lost.slice(0, ROWS_SHOWN),
+    )
+
+
+def _refuse_foreign(
+    node: Node,
+    leaves: Sequence[Node],
+    engine: Any,
+    sink: Sink,
+    last: Stored,
+    target: Sink | None,
+    view: IncrementalView,
+) -> None:
+    """Refuse to compute `node` again where another writer changed its sink's
+    rows since sverify's last record, `last`, and a source may no longer return
+    all that the record held (#5516, ruling 541): the table may have the only
+    copy, and nobody on the job's side asked for the recompute. The table as it
+    was at that record is compared with the view at the record's own cursors
+    (`_differing_at_record`). Where the two agree, the source still gives every
+    row, and newer data stops nothing. Where they can't be compared, a row of
+    the table that isn't in the result decides."""
+    names = view._forgetful()
+    if not names or view.context is not None:  # computed again on every run
+        return
+    source: Any = sink.source()
+    held = source.snapshot().table
+    version = source._record_version()
+    try:
+        recorded = None if version is None else source.snapshot(version).table
+    except Exception:  # noqa: BLE001 - its files were vacuumed: what is there now decides
+        recorded = None
+    rows = None
+    if recorded is not None:
+        stored = replace(last, table=recorded)
+        rows = _differing_at_record(node, leaves, engine, sink, stored, target)
+        if rows is not None and not rows.num_rows:
+            return
+    missing = view._missing(held)
+    missing = held if missing is None else missing  # its columns were changed
+    if not missing.num_rows:
+        return
+    raise SinkKept(
+        f"{view.name}: {sink._changed} in the sink {sink.location} after sverify's last commit "
+        f"(the newest: {source._last_change()}), and {missing.num_rows} row(s) of the table are "
+        "not in the node's result (`rows` of this error has some). Nothing was written, and the "
+        f"table is as that writer left it. Either {', '.join(names)} no longer returns rows that "
+        "they came from, and the table has the only copy; or that writer added or changed them; "
+        "or newer data changed a group. Write the node to a new sink, and keep this table as the "
+        "record. Or, to compute it at the same place from what the source has now, move the table "
+        "away and refresh again; delete it only once you have compared the two, as its history "
+        f"goes with it.{'' if rows is None else view.rounded_apart(rows)} {READERS}",
+        missing.slice(0, ROWS_SHOWN),
     )
 
 
@@ -1427,7 +1500,7 @@ class _Stage:
         found = sink._stored() if sink is not None else None
         if found is not None and sink is not None:
             found = replace(found, keeps_retired=sink.keeps_retired)
-        stored = found
+        stored = None if found is None or sink is None else _renumbered(sink, leaves, found)
         why: str | None = None
         apart = same = False
         unread: Contract | None = None
@@ -1462,13 +1535,14 @@ class _Stage:
                 if sink is not None:
                     _expired_on_load(stage.view, sink, stored)
                     _check_forgotten(stage.view, sink, stored)
-                    sink._attach(stage.view, stored)
+                    sink._attach(stage.view, found)
                 if audit and (line := stage.view._compare_resumed()):
                     stage.view.resumed = f"{stage.view.resumed}; {line}"
                 return stage
         stage = _Stage._load(node, leaves, versions, engine, None, target=target)
         if found is None and sink is not None and (last := _last_record(sink)) is not None:
             _refuse_over_final(stage.view, sink, last, foreign=True)
+            _refuse_foreign(node, leaves, engine, sink, last, target, stage.view)
         if found is not None and sink is not None:
             _refuse_over_final(stage.view, sink, found, why or failed or "")
             # sverify computes the node again, and nobody asked for it.
@@ -2437,9 +2511,12 @@ def _continue_versions(node: _Stored) -> None:
     for name, src in resumes.items():
         if (version := contract.sources.get(name)) is None:
             continue
-        src._resume_after(version, cursors.get(name, UNRECORDED), digest=digests.get(name))
+        cursor = cursors.get(name, UNRECORDED)
+        src._resume_after(version, cursor, digest=digests.get(name))
         if hasattr(src, "_awaits"):  # not a stored node held in memory (`_Kept`)
-            src._awaits(node, version)
+            # At the version it will resume from, whatever its record's number.
+            restored = src._restored_as(cursor)
+            src._awaits(node, version if restored is None else restored)
 
 
 def _proof(node: Node) -> Report | None:

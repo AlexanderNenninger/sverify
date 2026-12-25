@@ -339,8 +339,15 @@ the bound the checker proves on that column (`ε`, below).
   domain ([#5309](https://github.com/AlexanderNenninger/sverify/issues/5309)).
   Clamp the argument, as in `sqrt(greatest(0.1 - m, 0))`, or ask first in a
   `CASE` (`CASE WHEN d <> 0 THEN x / d END`, `x / NULLIF(d, 0)`). A `WHERE` on
-  the computed value doesn't count. A cast of a rounded double at the edge of
-  its type isn't asked about yet.
+  the computed value doesn't count.
+
+  The same holds of a cast of such a double, the integer and decimal arithmetic
+  on its result, a `SUM` of it, and a value that a comparison of it picks: with
+  a mean of 0.7, `CEIL(m * 10)` is 7 on the portable semantics and may be 8 on
+  DuckDB. Clamp the double before the cast, as in `CEIL(least(m * 10, 7))`.
+  Without a row cap an engine's `AVG` is known to stay within three times the
+  bound of its values, which clears a cast that has room for it, and no domain
+  or divisor. A `SUM` has a size only with a row cap.
 
 [Notebook 05](notebooks/05_pipelines_and_engines.py) ("Averages round")
 runs both.

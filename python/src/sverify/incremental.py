@@ -95,6 +95,7 @@ from sverify import (
     _touched,
 )
 from sverify._fired import fired_check
+from sverify._lineage import doubles_of
 from sverify._pipe import Pipeable
 from sverify._plan_read import function_names, objects
 from sverify._quarantine import Held, Policy, Quarantined, QuarantineReport
@@ -114,6 +115,7 @@ from sverify._weighted import (
     WEIGHT,
     ChangeLog,
     _call,
+    beyond_rounding,
     concat,
     deleted_count,
     expanded,
@@ -121,6 +123,7 @@ from sverify._weighted import (
     instants_schema,
     negated,
     negative,
+    one_pair,
     positive,
     rows_of,
     split,
@@ -268,6 +271,44 @@ def snapshot_diff(old: pa.Table, new: pa.Table, store: _plugins.Store | None = N
     else the default engine's (`default_store`)."""
     new = _in_order(new, old.column_names)
     return default_store(store).consolidated(weighted(new, 1), weighted(old.cast(new.schema), -1))
+
+
+def fitted(table: pa.Table, schema: pa.Schema) -> pa.Table:
+    """`table` with the columns of `schema`, by position. A column of only NULLs
+    takes its type and isn't cast: an engine gives such a one no type, or an
+    integer's, and Arrow casts no integer to a date (#5452)."""
+    columns = [
+        pa.nulls(len(c), f.type) if c.null_count == len(c) else c.cast(f.type)
+        for c, f in zip(table.columns, schema, strict=True)
+    ]
+    return pa.table(columns, schema=schema)
+
+
+def _kind(t: pa.DataType) -> Any:
+    """What a type is, without its width, unit or encoding."""
+    if pa.types.is_list(t) or pa.types.is_large_list(t) or pa.types.is_fixed_size_list(t):
+        return ("list", _kind(t.value_type))
+    if pa.types.is_struct(t):
+        return ("struct", *((f.name, _kind(f.type)) for f in t))
+    if pa.types.is_map(t):
+        return ("map", _kind(t.key_type), _kind(t.item_type))
+    if pa.types.is_timestamp(t):
+        return ("timestamp", t.tz is not None)
+    for kind in ("integer", "floating", "decimal", "date", "time", "boolean"):
+        if getattr(pa.types, f"is_{kind}")(t):
+            return kind
+    if pa.types.is_string(t) or pa.types.is_large_string(t) or pa.types.is_string_view(t):
+        return "string"
+    if pa.types.is_binary(t) or pa.types.is_large_binary(t) or pa.types.is_binary_view(t):
+        return "binary"
+    return str(t)
+
+
+def _other_type(given: pa.DataType, stated: pa.DataType) -> bool:
+    """Whether an engine's type isn't the `stated` one: it is of another kind, or
+    a number's of another width, which `Report.run` sets right too."""
+    kind = _kind(given)
+    return kind != _kind(stated) or (kind in ("integer", "floating") and given != stated)
 
 
 def _in_order(new: pa.Table, names: Sequence[str]) -> pa.Table:
@@ -1485,6 +1526,9 @@ class IncrementalView:
         self.resumed: str | None = None
         """How the view got its first state from `resume`, or why it could
         not and was computed instead."""
+        self._lost_types = False
+        """The engine gives a column of the view another type than its query
+        states (`_stated`)."""
         self._uncompared: str | None = None
         """Where the view's state was resumed from, until an audit compares it
         with its recomputation (`_compare_resumed`); None for a state computed
@@ -1532,8 +1576,13 @@ class IncrementalView:
         if resume is not None and reason is None:
             # The schema the engine gives the view, from a run on no rows.
             empty = {t: con.schema(t).empty_table() for t in self.tables}
-            schema = self._result_on(empty).schema
-            result = resume.table.select(schema.names).cast(schema)
+            given = self._result_on(empty).schema
+            # A sink keeps a column's type, also one that an earlier release
+            # stored without it, and its merge compares the two.
+            stored = resume.table.schema
+            schema = self._stated(given, lambda c, t: not _other_type(stored.field(c).type, t))
+            self._lost_types = not schema.equals(given)
+            result = fitted(resume.table.select(schema.names), schema)
             self.resumed = f"resumed from {resume.location}" + (f" ({note})" if note else "")
             if resume.retention is not None:
                 self.unchecked_since = resume.retention.get("unchecked_since")
@@ -1544,6 +1593,7 @@ class IncrementalView:
             self._lost_from = self._lost_at(resume.location)
         else:
             result, first = self._first_run()
+            result = self._retyped(result)
         if resume is not None and reason is not None:
             self.resumed = f"computed: {reason} (stored at {resume.location})"
         self._set_schema(result.schema)
@@ -1921,8 +1971,80 @@ class IncrementalView:
         """The rows by which `state` differs from the view's rows `want`, over
         the buckets the view maintains: weight 1 for a row only `want` has, -1
         for one only `state` has."""
-        given = weighted(self._kept(want.rename_columns(self.schema.names).cast(self.schema)), 1)
-        return arrow_of(self._merge(given, self.store.negated(self._kept(state))))
+        given = weighted(self._kept(fitted(want, self.schema)), 1)
+        return self._differing_by_more(
+            arrow_of(self._merge(given, self.store.negated(self._kept(state))))
+        )
+
+    @property
+    def reruns_vary(self) -> bool:
+        """Whether two computations of the rows on one engine may differ: the
+        plan leaves a choice open, or the engine adds doubles up in an order of
+        its own, where the state doesn't finish them exactly."""
+        if not self.deterministic or isinstance(self.query, str):
+            return True
+        exact = self.linear is not None and self.linear.exact
+        return not exact and _sums_doubles(self.query)
+
+    def _differing_by_more(self, rows: pa.Table) -> pa.Table:
+        """Of the rows by which the stored ones differ from the view's, those
+        that the engine's order of adding doubles can't explain (ruling 545)."""
+        if not rows.num_rows or not (rounded := self._rounded):
+            return rows
+        rows = beyond_rounding(rows, dict.fromkeys(rounded, 0.0))
+        return beyond_rounding(rows, self._largest(rounded)) if rows.num_rows else rows
+
+    @functools.cached_property
+    def _rounded(self) -> list[str]:
+        """The columns whose doubles an engine may give in other last digits when
+        it computes them again: those for which the checker proves no bound of
+        zero. Every floating one where no report says."""
+        if not self.reruns_vary:
+            return []
+        floating = [f.name for f in self.schema if pa.types.is_floating(f.type)]
+        report = None if self._prov is None else self._prov.report
+        if isinstance(self.query, ir.Table):
+            try:
+                report = self._joined_report()
+            except UnsupportedError:
+                report = None
+        bounds = (report._epsilon if report is not None else None) or {}
+
+        def exact(c: str) -> bool:
+            return bounds.get(c, {}).get("bounds", {}).get("abs", {}).get("value") == 0
+
+        return [c for c in floating if not exact(c)]
+
+    def rounded_apart(self, rows: pa.Table) -> str:
+        """What a message adds where a stored row differs from the view's in
+        rounded doubles alone, by more than the threshold (ruling 545 R6)."""
+        if (found := one_pair(rows, self._rounded)) is None:
+            return ""
+        column, stored, now = found
+        return (
+            f" Or the engine added the doubles of {column} in another order, and the two results "
+            f"are further apart than sverify allows for: {stored!r} is stored, and {now!r} is "
+            "computed now."
+        )
+
+    def _largest(self, columns: Sequence[str]) -> dict[str, float]:
+        """For each of `columns`, the size of the largest finite double it is
+        computed from. A double that a column doesn't read says nothing about
+        how it was rounded, and would hide a lost row if it is large."""
+        tables = {t: _as_arrow(self.con.get(t)) for t in self.tables}
+        names = {t: table.schema.names for t, table in tables.items()}
+
+        @functools.cache
+        def largest(t: str, c: str) -> float:
+            if not pa.types.is_floating(tables[t].schema.field(c).type):
+                return 0.0
+            size: Any = _call("abs", tables[t].column(c).cast(pa.float64()))
+            return _call("max", size.filter(_call("is_finite", size))).as_py() or 0.0
+
+        return {
+            column: max((largest(*c) for c in doubles_of(self.query, column, names)), default=0.0)
+            for column in columns
+        }
 
     def _missing(self, stored: pa.Table) -> pa.Table | None:
         """The rows of `stored`, each with its copies, that the view's state
@@ -1931,11 +2053,11 @@ class IncrementalView:
         if set(stored.column_names) != set(self.schema.names):
             return None
         try:
-            rows = stored.select(self.schema.names).cast(self.schema)
+            rows = fitted(stored.select(self.schema.names), self.schema)
         except pa.ArrowException:
             return stored
         rest = self._merge(weighted(rows, 1), self.store.negated(self.state))
-        return expanded(positive(arrow_of(rest)))
+        return expanded(positive(self._differing_by_more(arrow_of(rest))))
 
     def _compare_resumed(self) -> str | None:
         """Raise `AuditError` unless the state resumed from a sink is the
@@ -1952,8 +2074,8 @@ class IncrementalView:
             self._uncompared = None
             return "audit: not compared, the plan leaves a value open"
         self._check_margins({})
-        if self._differs(self.state, {}):
-            raise AuditError(self._unmatched(at))
+        if (rows := self._difference(self._finished_on({}), self.state)).num_rows:
+            raise AuditError(self._unmatched(at) + self.rounded_apart(rows))
         self._uncompared = None
         return "audit: matches recomputation" + self._audit_leaves_out()
 
@@ -1998,7 +2120,7 @@ class IncrementalView:
     def _all_differing(self) -> pa.Table:
         """The rows by which the state differs from the view on the tables as
         they are (`_difference`)."""
-        if self.linear is not None:
+        if self.linear is not None or self._lost_types:
             return self._difference(self._finished_on({}), self.state)
         # On the engine: only the rows that differ come to the process.
         given = self.store.weighted(
@@ -2013,7 +2135,7 @@ class IncrementalView:
             )
         )
         stored = self.store.negated(self._kept(self.state))
-        return arrow_of(self._merge(self._kept(given), stored))
+        return self._differing_by_more(arrow_of(self._merge(self._kept(given), stored)))
 
     def _unlike(self) -> pa.Table | None:
         """The rows by which the stored state differs from the view on the
@@ -2091,7 +2213,7 @@ class IncrementalView:
             "partition or key that can still change, or declare `arrives_within` on it where "
             "only recent time buckets change. A total over all time needs all its rows. Write "
             "the node to a new sink to compute it from what is left, and keep this one as the "
-            "record.",
+            f"record.{self.rounded_apart(rows)}",
             stored.slice(0, ROWS_SHOWN),
         )
 
@@ -2454,6 +2576,7 @@ class IncrementalView:
         self.margins = self._margins(self._prov)
         result, first = self._first_run()
         self.groups = first[1] if first else self._groups_on({})
+        result = self._retyped(result)
         self._set_schema(result.schema)
         self.state = self._merge(self.store.weighted(result), keep=self.store.keep)
         if past is not None and final is not None:
@@ -2461,12 +2584,52 @@ class IncrementalView:
             self._refuse_changed(final if missing is None else missing, past, "delete or replace")
             if past["final_through"] is not None and missing is not None:
                 now = _retention.held_final(expanded(arrow_of(self.state)), past)
-                old = weighted(final.select(self.schema.names).cast(self.schema), -1)
+                old = weighted(fitted(final.select(self.schema.names), self.schema), -1)
                 more = expanded(positive(arrow_of(self._merge(weighted(now, 1), old))))
                 self._refuse_changed(more, past, "add")
         self._record(None)
         self._publish()
         self.table = self.con.table(self.name)
+
+    def _stated(self, schema: pa.Schema, asks: Callable[[str, pa.DataType], bool]) -> pa.Schema:
+        """`schema`, the engine's, with the type the query states of each column
+        that has another one (`_other_type`), where `asks` says so of its name
+        and the stated type: a column of typed NULLs, whose type the plan lost
+        (#5452)."""
+        # The query's schema, not `Report.output`, which gives a NULL the
+        # narrowest integer: values that come later need the stated width.
+        if not isinstance(self.query, str):
+            stated = dict(self.query.schema().items())
+        else:
+            stated = {} if self._prov is None else dict(self._prov.report.output)
+        fields = []
+        for f in schema:
+            # A time stays as the engine gives it: Delta has no such type.
+            if (ty := stated.get(f.name)) is not None and not ty.is_time():
+                want = f.with_type(ty.to_pyarrow())
+                if pa.types.is_timestamp(want.type) and want.type.unit in ("s", "ms"):
+                    want = want.with_type(pa.timestamp("us", want.type.tz))  # as sverify reads one
+                (want,) = instants_schema(pa.schema([want]))
+                if _other_type(f.type, want.type) and asks(f.name, want.type):
+                    f = want
+            fields.append(f)
+        return pa.schema(fields, metadata=schema.metadata)
+
+    def _retyped(self, result: pa.Table | Resident) -> pa.Table | Resident:
+        """The view's first rows, with the types it states where a column holds
+        only NULLs (`_stated`)."""
+        held: list[pa.Table] = []
+
+        def empty(name: str, _: pa.DataType) -> bool:
+            if not held:
+                held.append(arrow_of(result))
+            return held[0].column(name).null_count == held[0].num_rows
+
+        schema = self._stated(result.schema, empty)
+        if schema.equals(result.schema):
+            return result
+        self._lost_types = True
+        return fitted(held[0], schema)
 
     def _set_schema(self, schema: pa.Schema) -> None:
         self.schema = schema = instants_schema(schema)
@@ -2579,8 +2742,7 @@ class IncrementalView:
     def _weighted(self, result: pa.Table) -> pa.Table:
         """A delta plan's result (the view's columns, then the weight) as a
         weighted table in the view's schema."""
-        schema = pa.schema([*self.schema, pa.field(WEIGHT, pa.int64())])
-        return result.rename_columns(schema.names).cast(schema)
+        return fitted(result, pa.schema([*self.schema, pa.field(WEIGHT, pa.int64())]))
 
     def _delta(self, deltas: Mapping[str, pa.Table]) -> pa.Table:
         """The view's change, from its delta plans, as a weighted table. The
@@ -2703,7 +2865,7 @@ class IncrementalView:
             for n in names:
                 con.drop(n)
         # With retention, the final buckets stay as they are.
-        new = self._kept(new.cast(self.schema))
+        new = self._kept(fitted(new, self.schema))
         change = self._merge(weighted(new, 1), self.store.negated(self._kept(old)))
         if fr is not None:
             return arrow_of(change), arrow_of(new).num_rows, "frames"
@@ -2734,7 +2896,7 @@ class IncrementalView:
             out = _run(self.con, view, self.engine, rows=self.lens_rows)
         finally:
             self.con.drop(name)
-        return out.rename_columns(self.schema.names).cast(self.schema)
+        return fitted(out, self.schema)
 
     def _exact_on(
         self, new_tables: Mapping[str, pa.Table | Native]
@@ -2783,7 +2945,7 @@ class IncrementalView:
             out = _run(self.con, spec.finish, self.engine, rows=self.lens_rows)
         finally:
             self.con.drop(state)
-        return out.rename_columns(schema.names).cast(schema)
+        return fitted(out, schema)
 
     def _groups_on(self, new_tables: Mapping[str, pa.Table | Native]) -> State | None:
         """The state per group (`groups`, or the count per key of `semi`)
@@ -2901,7 +3063,7 @@ class IncrementalView:
         finally:
             for t in tables.values():
                 con.drop(t)
-        out = self._kept(out.rename_columns(self.schema.names).cast(self.schema))
+        out = self._kept(fitted(out, self.schema))
         change = self._merge(weighted(out, 1), self.store.negated(self._kept(old)))
         live = _call("not_equal", new.column(_linear.COUNT), pa.scalar(0))
         if spec.exact:
@@ -3017,7 +3179,7 @@ class IncrementalView:
     def _diff(self, result: pa.Table) -> pa.Table:
         """The view's change from its state to `result`, its rows recomputed
         on the new inputs, as a weighted table."""
-        new = self._kept(result.cast(self.schema))
+        new = self._kept(fitted(result, self.schema))
         return arrow_of(self._merge(weighted(new, 1), self._kept(self.store.negated(self.state))))
 
     def _trimmed(self, groups: State, cutoff: Any) -> State:

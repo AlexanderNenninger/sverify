@@ -88,6 +88,7 @@ LAYERS: list[tuple[str, list[str]]] = [
             "_semi",
             "_touched",
             "_joins",
+            "_lineage",
             "incremental",
             "_store_checks",
         ],

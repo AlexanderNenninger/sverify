@@ -265,6 +265,9 @@ def _written(key: sge.Expr) -> str:
     key = key.unnest()
     if isinstance(key, sge.Column):
         return ".".join(p.name for p in key.parts).lower()
+    key = key.copy()
+    for name in key.find_all(sge.Identifier):
+        name.set("quoted", False)
     return _sql(key).lower()
 
 
@@ -573,10 +576,9 @@ def _check_star_lists(tree: sge.Expr, catalog: dict[str, object], read: str) -> 
             for e in select.expressions
             for c in e.find_all(sge.Column)
         }
-        seen: set[str] = set()
+        seen: list[tuple[str, str, str]] = []
         for word, node in listed:
             name = _normalized(node.alias_or_name)
-            key = _written(node) if isinstance(node, sge.Column) else name
             table = _normalized(node.table) if isinstance(node, sge.Column) and node.table else ""
             if name not in columns or (table and (table, name) not in owned):
                 raise SqlUnsupported(
@@ -586,13 +588,18 @@ def _check_star_lists(tree: sge.Expr, catalog: dict[str, object], read: str) -> 
                     + ("" if name in columns else did_you_mean(name, sorted(columns))),
                     construct="SELECT",
                 )
-            if key in seen and word != "RENAME":
+            # `a` is every table's `a`; DuckDB takes the last of two RENAMEs.
+            if any(
+                name == other and (not table or not its or table == its)
+                for before, its, other in seen
+                if (before, word) != ("RENAME", "RENAME")
+            ):
                 raise SqlUnsupported(
                     f"* {word} ({_shown(node)}): the * lists {node.alias_or_name} twice",
                     hint="name each column once",
                     construct="SELECT",
                 )
-            seen.add(key)
+            seen.append((word, table, name))
 
 
 #: The mark on a `COALESCE` the query writes, before `qualify` adds its own.

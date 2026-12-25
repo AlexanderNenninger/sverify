@@ -7,16 +7,16 @@ import Sverify.Analysis.Taint
 Under an engine's own verdict (`semantics="duckdb"`) the plan runs natively, on the engine's
 values. The report's issues are the reference's: `sqrt(0.1 - AVG(x))` with every `x` at most
 `0.1` raises nowhere there, and on DuckDB, whose mean of three `0.1`s is above `0.1`, it does.
-`ownIssues` lists what a function with a domain, or a division, may raise on such values beside
-the report's issues, at every position where a plan evaluates an expression (`raiseSites`). Not
-yet asked: a cast of a rounded double and the arithmetic on its result, a remainder by one, and a
-`SUM` or `AVG` of rounded values that leaves its type (ruling 527, R6).
+`ownIssues` lists what an operation may raise on such values beside the report's issues, at every
+position where a plan evaluates an expression (`raiseSites`): a function with a domain, a division,
+a cast, the integer and decimal arithmetic on a cast's result, and an aggregate whose sum leaves
+its type (ruling 527, R3 and R6).
 
 An operand none of the options without a basis can move (`Rel.taint`, ruling 384) is the
 reference's, and the report's issues cover it. Any other is judged by `engineIssues` on the
 engine's own description (`engineEnv`). That description speaks of the rounding of doubles and
 of the order of rows (`describedOptions`): where another option moves the operand there is none,
-and a function with a domain is listed.
+and an operation that may raise is listed.
 -/
 
 namespace Substrait.Epsilon
@@ -26,11 +26,12 @@ open Lean (Json toJson)
 variable [Boxes.Ambient]
 
 /-- A position of a plan where expressions are evaluated: the relation whose rows they read, the
-expressions, and what the position is. -/
+expressions, what the position is, and the aggregates computed there. -/
 structure RaiseSite where
   input : Rel
   exprs : List Expr
   what : String
+  measures : List Measure
 
 /-- **Every position where a plan evaluates an expression**, with the rows `Rel.mayIssues` reads
 there: a filter's and a join's condition over the loose input, and a projection, grouping key or
@@ -39,30 +40,38 @@ left out, so a new operator doesn't compile until it is placed. Sort keys, parti
 `FETCH` counts are columns and constants. -/
 def raiseSites : Bool → Rel → List RaiseSite
   | _, .read _ | _, .values _ _ => []
-  | _, .filter r c => raiseSites true r ++ [⟨r.loose, [c], "a filter's condition"⟩]
+  | _, .filter r c => raiseSites true r ++ [⟨r.loose, [c], "a filter's condition", []⟩]
   | u, .project r es =>
-    raiseSites u r ++ [⟨if u then r.loose else r, es, "a computed column"⟩]
+    raiseSites u r ++ [⟨if u then r.loose else r, es, "a computed column", []⟩]
   | u, .emit r _ | u, .fetch r _ _ | u, .orderBy r _ | u, .distinct r | u, .unnest r _ =>
     raiseSites u r
   | u, .window r _ _ fns =>
     raiseSites u r ++
-      [⟨r, (WinFn.aggs fns).flatMap Measure.exprs, "a window's aggregate"⟩]
+      [⟨r, (WinFn.aggs fns).flatMap Measure.exprs, "a window's aggregate", WinFn.aggs fns⟩]
   | u, .cross a b | u, .unionAll a b => raiseSites u a ++ raiseSites u b
   | _, .join a b _ on | _, .semi a b _ on =>
     raiseSites true a ++ raiseSites true b ++
-      [⟨.cross a.loose b.loose, [on], "a join's condition"⟩]
+      [⟨.cross a.loose b.loose, [on], "a join's condition", []⟩]
   | u, .aggregate r gs ms =>
     raiseSites u r ++
-      [⟨if u then r.loose else r, gs, "a grouping key"⟩,
-        ⟨if u then r.loose else r, ms.flatMap Measure.exprs, "an aggregate's argument"⟩]
+      [⟨if u then r.loose else r, gs, "a grouping key", []⟩,
+        ⟨if u then r.loose else r, ms.flatMap Measure.exprs, "an aggregate's argument", []⟩,
+        -- What the rows below the conditions give, as `Rel.mayIssues` asks it.
+        ⟨r, [], "an aggregate", ms⟩]
 
-/-- The options whose other choices `engineEnv` describes: how doubles are added, what an
-operation gives where the reference raises (the report lists that issue), and which rows come
+/-- The options that move a value only where the reference raises, or raise where it gives the value
+the engine gives otherwise. They move no operand: the report lists the reference's issue, a
+call on the engine's own operands is asked here, and what only the engine raises is an error of its
+option (ruling 378, R1). -/
+def raiseOptions : List String :=
+  ["nan_creation", "float_overflow", "on_domain_error", "on_log_zero", "on_division_by_zero",
+    "date_range", "overflow", "min_mod_neg_one"]
+
+/-- The options whose other choices `engineEnv` describes: how doubles are added, and which rows come
 first. -/
 def describedOptions : List String :=
-  ["sum_order", "window_sum_algo", "stat_algo", "nan_creation", "float_overflow",
-    "on_domain_error", "on_log_zero", "on_division_by_zero", "date_range", "overflow",
-    "zero_sign", "round_zero_sign", "null_order", "clustered", "tie_order", "tie_pick"]
+  ["sum_order", "window_sum_algo", "stat_algo", "zero_sign", "round_zero_sign", "null_order",
+    "clustered", "tie_order", "tie_pick"]
 
 /-- `r` without the conditions the sources `S` can move, a call or a column of theirs: `engineEnv`
 narrows the rows by a condition as the reference computes it. More rows pass, so a range that
@@ -88,30 +97,67 @@ where
   cond (a b : Rel) (on : Expr) : Expr :=
     if on.tainted S ((Rel.cross a b).taint S cat) then .lit (.bool true) else on
 
-/-- Any number of `a`'s kind, for a column the engine makes in a way `engineEnv` doesn't describe. -/
-def anyOfKind (a : AVal) : AVal :=
-  if a.nk.isSome then { null := true, int := some Bound.top, nk := a.nk } else AVal.top
+/-- Do the engine and the reference cast this double alike: is it whole by its shape? They round a
+fraction apart (`float_to_int`). -/
+def wholeDouble : Expr → Bool
+  | .un .itof _ | .un .ffloor _ | .un .fceil _ | .un .fround _ | .un .froundEven _ => true
+  | .bin .greatest a b | .bin .least a b => wholeDouble a && wholeDouble b
+  | .ifThen _ t e => wholeDouble t && wholeDouble e
+  | .lit .null => true
+  | _ => false
 
-/-- The operand that decides whether a function with a domain raises: its argument, a quotient's
-divisor, and both of a power or a logarithm. `EXP` takes every double. -/
-def domainArgs : Expr → List Expr
-  | .un (.fmath .exp) _ => []
-  | .un f a => if UnFn.onDouble f == .partialIn then [a] else []
-  | .bin .fdiv _ b | .bin .fdivIeee _ b => [b]
-  | .bin f a b => if BinFn.onDouble f == .partialIn then [a, b] else []
+/-- Is every conversion to an integer in the plan one of a double that is whole by its shape
+(`wholeDouble`), as the lift of a cast in DuckDB SQL writes it? Then `float_to_int` moves nothing. -/
+def castsWhole (root : Rel) : Bool :=
+  (raiseSites false root).all fun s => s.exprs.all fun x => (subExprs x).all fun
+    | .un .ftoi a | .un .ftoiOrNull a => wholeDouble a
+    | .un (.dtrunc _) _ => false
+    | .hof _ _ b => !b.ctors.any fun
+      | .un .ftoi | .un .ftoiOrNull | .un (.dtrunc _) => true
+      | _ => false
+    | _ => true
+
+/-- The operands that decide whether a call raises: its arguments, and of a quotient or remainder of
+doubles and of an integer remainder the divisor. With `doubles`, of the calls that read a
+double, which an overflow may reach. `EXP` takes every double. -/
+def raisingArgs (doubles : Bool) : Expr → List Expr
+  | .un f a =>
+    let v := if UnFn.readsDouble f then AVal.top.finitePart else AVal.top
+    if (!doubles || UnFn.readsDouble f) && (f.mayIssue v AVal.top).any Issue.stops then [a] else []
+  | .bin f a b =>
+    let v := if BinFn.readsDouble f then AVal.top.finitePart else AVal.top
+    if (!doubles || BinFn.readsDouble f) && (f.mayIssue v v AVal.top false none).any Issue.stops then
+      if f matches .fdiv | .fdivIeee | .fmod | .imod | .dmod then [b] else [a, b]
+    else []
   | _ => []
 
+/-- What an aggregate may raise over the engine's own values of its argument, described by `value`:
+an integer or decimal `SUM` past its type, on at most `rows` rows. -/
+def sumIssues (value : Expr → AVal) (exact : Expr → Bool) (rows : Nat) (m : Measure) :
+    List (Issue × Expr) :=
+  if m.fn = .sum ∧ !exact m.arg ∧ m.sumFits value (some rows) = false then [(.sumWraps, m.arg)]
+  else []
+
+/-- An aggregate of doubles that may leave them, its argument within `value`. -/
+def infIssues (value : Expr → AVal) (exact : Expr → Bool) (rows : Nat) (m : Measure) :
+    List (Issue × Expr) :=
+  if exact m.arg then [] else
+    let (m', env) := match m.arg with
+      | .bin .pair x y => ({ m with arg := .bin .pair (.field 0) (.field 1) }, [value x, value y])
+      | x => ({ m with arg := .field 0 }, [value x])
+    if m'.mayInf (m'.abs env [] false (some rows)) then [(.infinite, m.arg)] else []
+
 /-- What one position gives `ownIssues`: its issues, its overflows to `±∞`, whether a function
-with a domain reads a value there that the engine moves, and whether one was cleared by a step
-without a theorem. -/
+that raises on some double reads a value there that the engine moves, and whether one that raises
+was cleared by a step without a theorem. -/
 structure SiteIssues where
   issues : List (Issue × Expr × String) := []
   overflows : List (Issue × Expr × String) := []
   reads : Bool := false
   byRule : Bool := false
 
-/-- What `ownIssues` finds: the issues, each with its position, and whether a function with
-a domain was cleared by a step of `engineAbs` that no theorem of a measure covers (`ownCols`;
+/-- What `ownIssues` finds: the issues, each with its position, and whether an operation
+that may raise was cleared by a step of `engineAbs` that no theorem of a measure covers (`ownCols`;
 ruling 527, R7). -/
 structure OwnIssues where
   issues : List (Issue × Expr × String)
@@ -119,42 +165,54 @@ structure OwnIssues where
 
 /-- **What the plan may raise on the engine `E`'s own values** where the options `X` move them, beside
 the issues of its exact ones. An operation that overflows to `±∞` raises nothing itself: that is
-the engine's value there (ruling 200 A4 (2)). It is listed where a function with a domain may read
-what comes of it, in the same expression or at a later position. -/
+the engine's value there (ruling 200 A4 (2)), of a sum too: the size of a sum or mean is read only
+where no addition of up to `2⁶⁴` values can overflow (`smallSize`; ruling 536, R4). It is listed where a function that raises on some
+double, such as one with a domain or a cast, may read what comes of it, in the same expression or at a later position. -/
 def ownIssues (es : List EngineProfile) (E : EngineProfile) (cat : Catalog) (A : String → List AVal)
     (F : String → List Fact) (T : WindowKeys) (X : List String) (root : Rel) : OwnIssues :=
   if X.isEmpty then ⟨[], false⟩ else
+  let X := X.filter fun o => !raiseOptions.contains o && !(o == "float_to_int" && castsWhole root)
   let S := TaintSources.ofReset E.table X
   let S' := TaintSources.ofReset E.table (X.filter fun o => !describedOptions.contains o)
-  let recip := divRecip es E.name
+  -- `Expr.ownAbs` describes a cast's value, but not which rows a condition on it keeps.
+  let S'' := TaintSources.ofReset E.table
+    (X.filter fun o => !describedOptions.contains o && o != "float_to_int")
+  -- Every other call is the reference's function of the engine's own operands.
+  let same : Expr → Bool
+    | .un f _ => !S'.call (.un f)
+    | .bin f _ _ => !S'.call (.bin f)
+    | .hof _ _ _ => false
+    | _ => true
   let found : List SiteIssues := (raiseSites false root).map fun s =>
     let t := s.input.taint S cat
-    let t' := s.input.taint S' cat
+    let t' := s.input.taint S'' cat
     -- Other rows give a value that reads a column of theirs other values, a constant none.
     let exact (y : Expr) : Bool := (!t.rows || y.cols.isEmpty) && !y.tainted S t
-    if s.exprs.all exact then {} else
-      let known (y : Expr) : Bool := !y.ctors.any S'.call
-      -- A call `engineAbs` doesn't follow is the reference's function, unless a source moves it.
-      let plain (y : Expr) : Bool := (subExprs y).all fun
-        | .un f a => !(Expr.un f a).opaqueCall recip || !S.call (.un f)
-        | .bin f a b => !(Expr.bin f a b).opaqueCall recip || !S.call (.bin f)
-        | .hof _ _ _ => false
-        | _ => true
-      let env := s.input.aeval cat A F T
-      let eenv := (engineEnv es E.name cat A F T (describedRows S' cat s.input)).zipIdx.map fun
-        | (a, k) => if t'.col k then anyOfKind (env.getD k AVal.top) else a
+    if s.exprs.all exact && s.measures.all (exact ·.arg) then {} else
+      let env := s.input.aeval cat A F T true
+      let rows := describedRows S' cat s.input
+      let described (sized : Bool) : List AVal :=
+        (engineEnv es E.name cat A F T rows sized (some same)).zipIdx.map fun (a, k) =>
+          if t'.col k then anyOfKind (env.getD k AVal.top) else a
+      let eenv := described false
+      let senv := described true
       let own := ownCols es E.name cat A F T s.input
       let byRule (y : Expr) : Bool :=
         !exact y && !(match y with | .field k => own.getD k false | _ => false)
-      let moved : List (Expr × List Expr) :=
-        s.exprs.map fun x => (x, ((subExprs x).flatMap domainArgs).filter fun d => !exact d)
-      let all : List (Issue × Expr × Bool) := moved.flatMap fun (x, ds) =>
-        (engineIssues recip exact eenv env true known plain [] x).map fun (i, e) =>
+      let moved (doubles : Bool) (x : Expr) : List Expr :=
+        ((subExprs x).flatMap (raisingArgs doubles)).filter fun d => !exact d
+      let all : List (Issue × Expr × Bool) := s.exprs.flatMap fun x =>
+        let ds := moved true x
+        (engineIssues (divRecip es E.name) exact eenv senv env (some same) [] x).map fun (i, e) =>
           (i, e, i != Issue.infinite || ds.any fun d => (subExprs d).contains e)
-      { issues := (all.filter fun f => f.2.2).map fun (i, e, _) => (i, e, s.what)
-        overflows := (all.filter fun f => !f.2.2).map fun (i, e, _) => (i, e, s.what)
-        reads := moved.any fun m => !m.2.isEmpty
-        byRule := moved.any fun m => m.2.any byRule }
+      let n := s.input.sumRows
+      { issues := (all.filter fun f => f.2.2).map (fun (i, e, _) => (i, e, s.what)) ++
+          (s.measures.flatMap (sumIssues (·.ownAbs same senv []) exact n)).map fun (i, e) => (i, e, s.what)
+        overflows := (all.filter fun f => !f.2.2).map (fun (i, e, _) => (i, e, s.what)) ++
+          (s.measures.flatMap (infIssues (·.ownAbs same eenv []) exact n)).map fun (i, e) => (i, e, s.what)
+        reads := s.exprs.any fun x => !(moved true x).isEmpty
+        byRule := s.exprs.any (fun x => (moved false x).any byRule) ||
+          s.measures.any fun m => m.fn = .sum && byRule m.arg }
   -- Inner positions come first: an overflow counts where a later one reads.
   let rec kept : List SiteIssues → List (Issue × Expr × String)
     | [] => []
@@ -189,6 +247,7 @@ def ownIssuesJson (es : List EngineProfile) (E : EngineProfile) (P : Parsed) (X 
 `f(AVG(x))` over `x` in `[0, 0.1]`, at most 1,000 rows, on DuckDB, whose sums have an order of
 their own. -/
 
+private def int (i : Int) : Expr := .lit (.int i)
 private def dbl (x : Float) : Expr := .lit (.float (FloatCode.ofFloat x))
 private def means : Rel :=
   .aggregate (.fetch (.read "t") 0 (some 1000)) [.field 0] [{ fn := .avg, arg := .field 1 }]
@@ -226,13 +285,56 @@ private def raisesOn (r : Rel) (X : List String := ["sum_order"]) (most : Float 
 #guard raisesOn (.filter means (.bin .lt (.un (.fmath .sqrt) overMean) (dbl 0.1))) == [.domain]
 -- Nothing moves the values: the report's issues are the plan's.
 #guard raisesOn (.project means [.un (.fmath .sqrt) overMean]) [] == []
--- A cast rounds on DuckDB, which the engine's description doesn't say: its value may be anything,
--- and a clamp still bounds it.
+-- A cast rounds on DuckDB: of a mean up to 0.6 it is 0 on the reference and may be 1 there.
 private def cast : Expr := .un .itof (.un .ftoi (.field 1))
-#guard raisesOn (.project means [.un (.fmath .sqrt) (.bin .fadd cast (dbl 1))])
-  ["sum_order", "float_to_int"] == [.domain]
-#guard raisesOn (.project means [.un (.fmath .sqrt) (.bin .greatest cast (dbl 0))])
-  ["sum_order", "float_to_int"] == []
+#guard raisesOn (.project means [.un (.fmath .sqrt) (.bin .fsub (dbl 0) cast)])
+  ["sum_order", "float_to_int"] (most := 0.6) == [.domain]
+#guard raisesOn (.project means [.un (.fmath .sqrt) (.bin .greatest (.bin .fsub (dbl 0) cast) (dbl 0))])
+  ["sum_order", "float_to_int"] (most := 0.6) == []
+-- In a later step as well.
+#guard raisesOn (.project (.project (.read "t") [.un .ftoi (.field 1)])
+  [.bin .idiv (int 1) (.bin .sub (int 1) (.field 2))]) ["float_to_int"] (most := 0.6) == [.divByZero]
+#guard raisesOn (.project (.project (.read "t") [.un .ftoi (.field 1)])
+  [.bin .idiv (int 1) (.bin .sub (int 2) (.field 2))]) ["float_to_int"] (most := 0.6) == []
+
+-- A cast at the edge of its type, the arithmetic on its result, and a sum of it: `CEIL(10 · m)` is
+-- `1` on the reference and `2` on DuckDB.
+private def ceiled : Expr := .un .ftoi (.un .fceil (.bin .fmul (.field 1) (dbl 10)))
+#guard raisesOn (.project means [ceiled]) == []
+#guard raisesOn (.project means [.bin .add (int (2 ^ 63 - 2)) ceiled]) == [.wraps]
+#guard raisesOn (.project means [.bin .add (int (2 ^ 63 - 3)) ceiled]) == []
+#guard raisesOn (.project means [.bin .idiv (int 10) (.bin .sub (int 2) ceiled)]) == [.divByZero]
+#guard raisesOn (.project (.project means [ceiled]) [.bin .add (int (2 ^ 63 - 2)) (.field 2)]) ==
+  [.wraps]
+-- Lifted DuckDB SQL rounds before it casts, so `float_to_int` moves nothing.
+#guard raisesOn (.project means [.bin .add (int (2 ^ 63 - 3)) ceiled]) ["sum_order", "float_to_int"]
+  == []
+-- A value that a comparison of the rounded mean decides.
+#guard raisesOn (.project means [.bin .idiv (int 10)
+  (.ifThen (.bin .lt (dbl 0.1) (.field 1)) (int 0) (int 1))]) == [.divByZero]
+#guard raisesOn (.aggregate (.fetch (.project means [ceiled]) 0 (some 1)) []
+  [{ fn := .sum, arg := .bin .mul (.field 2) (int (2 ^ 62)) }]) == [.wraps, .sumWraps]
+
+-- A mean without a row cap has a size, three times its values' bound, which answers whether a
+-- value leaves its type and nothing else (ruling 536).
+private def freeMeans : Rel := .aggregate (.read "t") [.field 0] [{ fn := .avg, arg := .field 1 }]
+private def asInt (e : Expr) : Expr := .un .ftoi (.un .froundEven e)
+#guard raisesOn (.project freeMeans [asInt (.field 1)]) (most := 100) == []
+#guard raisesOn (.project freeMeans [.bin .add (int 1) (asInt (.field 1))]) (most := 100) == []
+#guard raisesOn (.project freeMeans [asInt (.field 1)]) (most := 4e18) == [.badCast]
+#guard raisesOn (.project means [asInt (.field 1)]) (most := 4e18) == []
+#guard raisesOn (.project freeMeans [.un (.fmath .acos) (.field 1)]) (most := 0.3) == [.domain]
+#guard raisesOn (.project freeMeans [.bin .idiv (int 100) (.bin .sub (int 500) (asInt (.field 1)))])
+  (most := 100) == [.divByZero]
+-- A window's mean has the size too, and a column that another option moves has none.
+#guard raisesOn (.project (.window (.read "t") [0] [] [.agg { fn := .avg, arg := .field 1 } [] .all])
+  [asInt (.field 2)]) (most := 100) == []
+#guard raisesOn (.project (.aggregate (.read "t") [.field 0]
+  [{ fn := .quantile true 1 1, arg := .field 1 }]) [asInt (.field 1)]) ["quantile_interp"]
+  (most := 100) == [.badCast]
+-- The mean is small enough, the sum that makes it isn't: no size.
+#guard raisesOn (.project freeMeans [asInt (.bin .fmul (.field 1) (dbl 1e-300))]) (most := 1e305) ==
+  [.badCast]
 
 -- An overflow is DuckDB's infinity and raises nothing, until a function with a domain reads it,
 -- in the same expression or in a later step.
@@ -245,9 +347,11 @@ private def huge : Float := 1.7976931348623157e298
   (most := huge)).contains .infinite
 -- A condition on a column the engine casts otherwise bounds nothing: `CAST(2.6 AS BIGINT)` is `2`
 -- on the reference and `3` on DuckDB, so `n < CAST(v AS BIGINT)` lets other rows through there.
+-- A cast reads one too, and raises on infinity and NaN.
+#guard (raisesOn (.project means [.un .ftoi (back big)]) (most := huge)).contains .infinite
 private def below : Rel :=
   .filter (.project (.read "t") [.un .ftoi (.field 1)]) (.bin .lt (.field 0) (.field 2))
-#guard raisesOn (.project below [.un (.fmath .sqrt) (.un .itof (.bin .sub (.lit (.int 1)) (.field 0)))])
-  ["float_to_int"] (most := 2.6) == [.domain]
+#guard (raisesOn (.project below [.un (.fmath .sqrt) (.un .itof (.bin .sub (int 1) (.field 0)))])
+  ["float_to_int"] (most := 2.6)).contains .domain
 
 end Substrait.Epsilon

@@ -19,7 +19,7 @@ checks that the table below lists the same modules, in the same order.
 | conditions | `observation`, `counterexample`, `conditions`, `_quarantine` | The table conditions and their checks on data, what a result is observed up to, the counterexample search, the rows a source sets aside |
 | report | `routes`, `_margin_input`, `_proposal`, `report`, `_verdict`, `report_json`, `substrait_export`, `_substrait_shims` | What a proof found (`Report`, `Issue`, the errors that carry a report), the one report of a checker answer (`verdict`), the routes a plan runs by, a margin check's input, a proposal and its confirmation, the report as JSON and as Substrait |
 | transform | `proposers`, `contracts` | The proposers `infer` and `search`, and the conditions `infer` writes; `verify`, inferred preconditions, composition and provenance, `transform` |
-| incremental | `_state`, `_retention`, `_exact_sum`, `_linear`, `_semi`, `_touched`, `_joins`, `incremental`, `_store_checks` | Incremental views and their state, with the exact state of a maintained aggregate of doubles |
+| incremental | `_state`, `_retention`, `_exact_sum`, `_linear`, `_semi`, `_touched`, `_joins`, `_lineage`, `incremental`, `_store_checks` | Incremental views and their state, with the exact state of a maintained aggregate of doubles |
 | io | `io` | Delta, Iceberg and Flight sources and sinks |
 | nodes | `steps`, `nodes`, `sql_model`, `partition`, `asof` | Pipelines: nodes, steps, SQL steps, partitioned and as-of nodes |
 | integrations | `odcs`, `openlineage` | Data contracts (ODCS) and OpenLineage events |

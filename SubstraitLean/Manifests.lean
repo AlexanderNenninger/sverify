@@ -41,31 +41,33 @@ def moduleSource? (m : Name) : IO (Option (String × String)) := do
 open Lean Elab Term in
 /-- The modules of this repository that the file imports, each with the git blob id of its source,
 one `<module> <blob>` line each, sorted. It names modules and no paths, so a package that builds on
-sverify gets the same text from its own copy of the same sources. Empty where git or a source is
-missing. -/
+sverify gets the same text from its own copy of the same sources. The build fails where git or a
+source is missing: a checker without a model refuses every manifest, its own too (#5563). -/
 elab "model_sources%" : term => do
   let mut mods : Array (String × String) := #[]
   for m in (← getEnv).header.moduleNames do
     unless m.getRoot == `Sverify || m.getRoot == `SubstraitLean do continue
-    let some (_, file) ← moduleSource? m | return mkStrLit ""
+    let some (_, file) ← moduleSource? m
+      | throwError "the hash of sverify's model needs the source of {m}, which the build did not find"
     mods := mods.push (m.toString, file)
   let sorted := mods.qsort fun a b => a.1 < b.1
-  let out ← try
-      let out ← IO.Process.output { cmd := "git", args := #["hash-object", "--"] ++ sorted.map (·.2) }
-      pure (if out.exitCode == 0 then out.stdout else "")
-    catch _ => pure ""
-  let blobs := ((out.splitOn "\n").filter (· ≠ "")).toArray
-  if blobs.size ≠ sorted.size then return mkStrLit ""
+  -- Only the files' bytes count, so git looks for no repository: the wheel is built in uv's cache,
+  -- where an empty file `.git` stops git that looks for one.
+  let out ← IO.Process.output {
+    cmd := "git", args := #["hash-object", "--no-filters", "--"] ++ sorted.map (·.2)
+    env := #[("GIT_DIR", some "/dev/null")] }
+  let blobs := ((out.stdout.splitOn "\n").filter (· ≠ "")).toArray
+  if out.exitCode ≠ 0 || blobs.size ≠ sorted.size then
+    throwError "the hash of sverify's model needs `git hash-object`, which failed: {out.stderr}"
   return mkStrLit (String.join ((sorted.zip blobs).toList.map fun ((m, _), b) => s!"{m} {b}\n"))
 
 /-- The sources of sverify's model and of its engines, by module (`model_sources%`). -/
 def modelSources : String := model_sources%
 
 /-- Which model a manifest's claims were made against, for the sverify at `version`: the SHA-256 of
-`modelSources`. None where the build could not list them. -/
-def modelAt (version : String) : Option Manifest.Model :=
-  if modelSources.isEmpty then none
-  else some { hash := Digest.sha256 modelSources, sverify := version }
+`modelSources`. -/
+def modelAt (version : String) : Manifest.Model :=
+  { hash := Digest.sha256 modelSources, sverify := version }
 
 open Lean Elab Term Meta in
 /-- `axioms_of% thm`: the names of the axioms the theorem `thm` rests on, sorted. `sorryAx` is among
@@ -91,7 +93,8 @@ def builtinManifests (b : Manifest.Build) : List Manifest :=
   builtinEntries.filterMap fun e => do
     let l ← e.lowered
     let (axioms, lift) ← builtinClaims.lookup e.name
-    return Manifest.ofEntry b e (.of l.lowering l.families l.renderings e.missing) axioms lift
+    return Manifest.ofEntry b e (.of l.lowering l.families l.renderings e.missing l.decision)
+      axioms lift
 
 /-- A build that knows nothing of itself. -/
 private def noBuild : Manifest.Build :=
@@ -150,6 +153,31 @@ private def withoutProofs (l : Manifest.Lift) : Manifest.Lift :=
     starts (why (j.setObjVal! "profile" (profile.setObjVal! "more" "x"))) "profile.more" &&
     starts (why (j.setObjVal! "more" "x")) "more" &&
     starts (why ({ m with rows := none }.print)) "rows: missing"
+
+-- Polars selects a kind of exactness decision. A manifest that does is refused where it is no
+-- engine's of the checker, where it selects two kinds or one unknown, and where its product is exact.
+#guard (builtinManifests noBuild).map (·.lowering.decisions) ==
+  [[], [⟨"decimal_avg_divided_first", "Lowering.polars_productWithin"⟩], []]
+#guard
+  let own := builtinManifests noBuild
+  let why (m : Manifest) (own : List Manifest) : String :=
+    match Manifest.read m.print.compress fun _ => own with | .ok _ => "" | .error e => e
+  let has (s part : String) : Bool := (s.splitOn part).length > 1
+  own.all fun m => match m.lowering.decisions with
+    | [d] =>
+      let asks (ds : List Manifest.Decision) : Manifest :=
+        { m with lowering := { m.lowering with decisions := ds } }
+      let exact : Manifest := { m with lowering := { m.lowering with
+        bin := m.lowering.bin.map fun (f, x) => (f, if f == .dmul then .native true false else x) } }
+      -- Another build's print of the same engine is read; another engine with its contents is not.
+      why m own == "" && has (why m []) "issues/5482" &&
+        why { m with header := { m.header with toolchain := some "x", generated_proofs := true } } own
+          == "" &&
+        has (why { m with header := { m.header with engine := "other" } } own) "issues/5482" &&
+        has (why { m with header := { m.header with versions := ["0"] } } own) "issues/5482" &&
+        has (why (asks [d, d]) own) "2 kinds" && has (why (asks [⟨"x", d.claim⟩]) own) "x: a kind" &&
+        has (why exact own) "not what the kind needs"
+    | _ => why m [] == ""
 
 -- An engine without a profile has a header and a lowering, and gives no rows.
 #guard (builtinManifests noBuild).all fun m =>

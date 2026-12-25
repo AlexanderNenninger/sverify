@@ -37,6 +37,7 @@ their outside evidence is the replay of Spark's golden files (#2615).
 from __future__ import annotations
 
 import collections
+import dataclasses
 import functools
 import itertools
 import re
@@ -44,6 +45,7 @@ from collections.abc import Callable, Mapping, Sequence
 from decimal import Decimal
 from typing import Any
 
+import ibis
 import ibis.expr.datatypes as dt
 import sqlglot.expressions as sge
 
@@ -64,6 +66,7 @@ from sverify.sql_lift import (
     _overflow,
     fn,
     generated_elementary,
+    ignore_argument,
     input_names,
     lift,
     literal,
@@ -435,6 +438,21 @@ def _check_windows(tree: Any) -> Any:
     return tree
 
 
+#: What an argument of a ranking function may hold: Spark evaluates it, so one that
+#: can raise (`rank(a / b)`) isn't read.
+_NEVER_RAISES = (sge.Column, sge.Identifier, sge.Star, sge.Literal, sge.Count, sge.Max, sge.Min)
+
+
+def _rank_arguments(tree: Any) -> Any:
+    """Let the arguments of `rank(a) OVER (…)` pass: Spark takes them in `rank`,
+    `dense_rank` and `percent_rank`, and ranks by the window's ORDER BY alone."""
+    for node in tree.find_all(sge.Rank, sge.DenseRank, sge.PercentRank):
+        plain = all(isinstance(n, _NEVER_RAISES) for e in node.expressions for n in e.walk())
+        if plain and isinstance(node.parent, sge.Window):
+            ignore_argument(node, "expressions")
+    return tree
+
+
 def _lazy_coalesce(tree: Any) -> Any:
     """Read `COALESCE(a, b, c)` as `CASE WHEN a IS NOT NULL THEN a WHEN b IS NOT
     NULL THEN b ELSE c END`: Spark evaluates an argument only on the rows the
@@ -727,6 +745,18 @@ def _check_subqueries(tree: Any) -> Any:
     another length than the query's columns (ASSIGNMENT_ARITY_MISMATCH), of a
     derived table or a CTE."""
     relations = sge.From | sge.Join | sge.SetOperation | sge.Subquery | sge.CTE
+    for join in tree.find_all(sge.Join):
+        on = join.args.get("on")
+        for node in on.walk() if on is not None else ():
+            clock = isinstance(node, sge.CurrentDate | sge.CurrentTimestamp)
+            if clock or (isinstance(node, sge.Anonymous) and node.name.lower() == "now"):
+                raise SqlUnsupported(
+                    f"{node.sql(dialect='spark')} in a join's condition is not read in "
+                    "Spark SQL yet",
+                    hint="compare with it in WHERE, or in a CTE that the join reads",
+                    issue=ISSUE,
+                    construct="JOIN",
+                )
     for node in tree.find_all(sge.In, sge.Exists):
         query = node.args.get("query")
         if isinstance(node, sge.In) and query is None:
@@ -805,6 +835,7 @@ def _check_spark_rejects(tree: Any) -> Any:
       `a IN (1) IS NULL` (PARSE_SYNTAX_ERROR). SQLGlot puts parentheses of its
       own around a negated one, `a NOT IN (1) IS NULL`, and one before `=`,
       which are read;
+    - `USING KEY` on a CTE (PARSE_SYNTAX_ERROR);
     - a CTE that reads a CTE defined after it in the same WITH
       (TABLE_OR_VIEW_NOT_FOUND: Spark binds every CTE, read or not), unless
       an input table has that name, which the CTE then reads;
@@ -853,6 +884,12 @@ def _check_spark_rejects(tree: Any) -> Any:
     for with_ in tree.find_all(sge.With):
         names = [c.alias.lower() for c in with_.expressions]
         for i, cte in enumerate(with_.expressions):
+            if cte.args.get("key_expressions"):
+                raise SqlUnsupported(
+                    f"USING KEY on the CTE {cte.alias}, which Spark rejects",
+                    hint="drop it",
+                    construct="WITH",
+                )
             later = set(names[i + 1 :]) - set(names[: i + 1]) - tables
             read = next(
                 (
@@ -962,15 +999,16 @@ DOUBLES = frozenset(
 #: The constructs that read a `DATE`, a `TIMESTAMP` or a `TIMESTAMP_NTZ` and
 #: give it back or compare it (spark-temporal-order): a column, the
 #: comparisons, the keys, `min`, `max` and `count`, and the choices. `values` has
-#: the casts and the constants (spark-temporal-literals); arithmetic, scalar
-#: subqueries and the clock wait for #3499's slices.
+#: the casts and the constants (spark-temporal-literals); arithmetic waits for
+#: #3499's slices. A scalar subquery is one the query writes or a read of the clock
+#: (`Surface.context`).
 TEMPORAL = frozenset(
     {
         *("Column", "Paren", "Alias", "Is", "Not"),
         *("EQ", "NEQ", "NullSafeEQ", "NullSafeNEQ", "LT", "LTE", "GT", "GTE", "In", "Between"),
         *("Min", "Max", "Count"),
         *("Group", "Distinct", "Union", "Intersect", "Except"),
-        *("Case", "If", "Coalesce"),
+        *("Case", "If", "Coalesce", "Subquery"),
     }
 )
 
@@ -1112,6 +1150,8 @@ def values(construct: str, operands: Sequence[Any], result: Any) -> bool:
         if found is None or not all(map(found[1], operands)):
             return False
     types = [*operands, result]
+    if construct in ("Except", "Intersect") and all(t.is_null() for t in types):
+        return False  # Spark matches no two NULLs without a type (spark-void-equality)
     if any(t.is_decimal() for t in types) and not any(t.is_float64() for t in types):
         return _decimal_values(construct, operands, result)
     if construct == "Cast":
@@ -1354,7 +1394,10 @@ def _cast(lf: Any, node: sge.Cast, sub: Any, scope: Any) -> E:
     if a.type.is_string() and target.is_type(*sge.DataType.TEMPORAL_TYPES):
         _check_temporal_text(a, target, shown)
     if not (a.type.is_string() and target.is_type(*sge.DataType.INTEGER_TYPES)):
-        return SHARED[sge.Cast](lf, node, sub, scope)
+        e = SHARED[sge.Cast](lf, node, sub, scope)
+        if e.type.is_timestamp() and e.type.scale is None:  # as `_micros` reads a column
+            return dataclasses.replace(e, type=e.type.copy(scale=6))
+        return e
     t = lf.surface.types.to_ibis(target).copy(nullable=True)
     if not a.constant:
         raise SqlUnsupported(
@@ -1405,6 +1448,22 @@ def _between(lf: Any, node: sge.Between, sub: Any, scope: Any) -> E:
     return SHARED[sge.Between](lf, node, sub, scope)
 
 
+def _compared(lf: Any, node: sge.Binary, sub: Any, scope: Any) -> E:
+    """`x <=> y`, `IS DISTINCT FROM`, `=` or `<>`, refused over two columns without a
+    type, such as `NULL AS n`: as a join's condition or in a correlated `EXISTS` Spark
+    matches none of their NULLs, also where its optimizer writes `<=>` for
+    `x = y OR (x IS NULL AND y IS NULL)` (spark-void-equality, SP-13)."""
+    sub = read_once(sub)
+    if all(e.type.is_null() and not e.constant for e in (sub(node.this), sub(node.expression))):
+        raise SqlUnsupported(
+            f"{node.sql(dialect='spark')} compares two columns of NULLs without a type, for "
+            "which Spark can give wrong rows in a join (SP-13)",
+            hint="give one a type: CAST(NULL AS …)",
+            construct="<=>",
+        )
+    return SHARED[type(node)](lf, node, sub, scope)
+
+
 def _kind(t: Any) -> tuple[bool, bool | None]:
     """A type by how a string beside it is read: a date, a timestamp by its zone, or neither."""
     return t.is_date(), _zoned(t)
@@ -1421,6 +1480,7 @@ TRANSLATIONS: Mapping[type, Any] = {
     # Integers from strings (#3260)
     sge.Cast: _cast,
     sge.Between: _between,
+    **dict.fromkeys((*_EQUALITY, sge.NullSafeEQ, sge.NullSafeNEQ), _compared),
 }
 
 
@@ -1512,6 +1572,7 @@ def spark_sql() -> Surface:
         rewrites=(
             _ansi_cast,
             _count_of_nothing,
+            _rank_arguments,
             _check_windows,
             _comparison_chain,
             _literal_sort_names,
@@ -1528,7 +1589,7 @@ def spark_sql() -> Surface:
         ),
         # One value per query, fixed by the optimizer (spark-current-timestamp-per-query):
         # a `TIMESTAMP_LTZ` and a `DATE`.
-        context={"now": dt.Timestamp(timezone="UTC"), "today": dt.date},
+        context={"now": dt.Timestamp(timezone="UTC", scale=6), "today": dt.date},
     )
 
 
@@ -1539,12 +1600,22 @@ ZONED = (
 )
 
 
+def _micros(schema: Any) -> Any:
+    """`schema` with the precision of Spark's timestamps, microseconds, where a type
+    leaves it out, as `TIMESTAMP` does: a constant beside a column has it."""
+    bare = {c: t for c, t in schema.items() if t.is_timestamp() and t.scale is None}
+    if not bare:
+        return schema
+    return ibis.schema({**schema, **{c: t.copy(scale=6) for c, t in bare.items()}})
+
+
 def lift_spark(query: str, schemas: Mapping[str, Any], semantics: str = "spark") -> Lifted:
     """Spark's SQL `query` lifted to a plan over the Ibis schemas `schemas`
     (by table name), under the profile `semantics` names (`"spark"` or
     `"portable"`)."""
     try:
-        return lift(query, schemas, semantics, surface=spark_sql())
+        micros = {name: _micros(schema) for name, schema in schemas.items()}
+        return lift(query, micros, semantics, surface=spark_sql())
     except Unsupported as e:
         if e.issue == 1725:  # a timestamp with a time zone
             e.args = (f"{e}; {ZONED}",)

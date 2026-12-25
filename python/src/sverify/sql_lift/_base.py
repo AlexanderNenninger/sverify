@@ -33,7 +33,9 @@ from sverify.plan_json import (
     distinct_rel,
     emit_rel,
     field_ref,
+    float_common,
     if_then,
+    join_condition,
     literal,
     numbered_rel,
     plan,
@@ -599,7 +601,7 @@ class _Lift:
                 raise SqlUnsupported(
                     f"{what} JOIN is not supported yet", construct=" ".join([what.upper(), "JOIN"])
                 )
-            cond = self.condition(on, scope + cols)
+            cond = join_condition(self.condition(on, scope + cols))
             rel = {"join": {"left": rel, "right": right, "expression": cond, "type": how}}
             # A semi or anti join keeps the left side's columns only.
             if kind not in ("SEMI", "ANTI"):
@@ -1032,7 +1034,7 @@ class _Lift:
                         this=match, expression=sge.Is(this=side.copy(), expression=sge.Null())
                     )
             corr = [match, *corr]
-        return right, self.condition(_and(corr), both), negated
+        return right, join_condition(self.condition(_and(corr), both)), negated
 
     @staticmethod
     def reads_outer(conj: sge.Expression, inner: list[Column], scope: list[Column]) -> bool:
@@ -1774,6 +1776,7 @@ class _Lift:
             raise SqlUnsupported(
                 f"{_shown(node)} compares {t} values, which {self.surface.title} SQL is not "
                 "read with yet",
+                hint="give the column a type: CAST(NULL AS …)" if t.is_null() else None,
                 issue=self.surface.issue,
                 construct=_category(node),
             )
@@ -1894,12 +1897,8 @@ class _Lift:
         if not ts:
             return dt.null
         if all(_numeric(t) or t.is_float32() for t in ts):
-            if any(t.is_float64() for t in ts):
-                return dt.float64
-            # DuckDB brings a REAL and an integer or a decimal to a REAL
-            # (`0.3::REAL = 0.3` is true), and a REAL and a DOUBLE to a DOUBLE.
-            if any(t.is_float32() for t in ts):
-                return dt.float32
+            if (floating := float_common(ts)) is not None:
+                return floating
             if any(t.is_decimal() for t in ts):
                 p, s = _decimals.common(_digits(t) for t in ts)
                 return _decimal(p + int(sum_digits), s)

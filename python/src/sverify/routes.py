@@ -783,6 +783,21 @@ _DIVISOR = (
     "divisor away from 0 and the quotient below that"
 )
 
+#: What every other operation may raise under an engine's own verdict, by the checker's kind of
+#: issue (`Issue.name`, ruling 527, R6).
+_MAY_RAISE = {
+    "cast out of range": "a cast",
+    "overflow": "an operation or cast whose result may leave its type",
+    "SUM overflow": "a sum that may leave its type",
+}
+_ROUNDED = (
+    "{what} may fail on {engine}: it reads a value made from a sum, mean or statistic of doubles, "
+    "which {engine} rounds in its own way, or a cast that {engine} rounds otherwise, although the "
+    "exact value stays in range; clamp the double before it is cast or compared, as in "
+    "`least(m, 100)`, or state bounds in `requires` that keep it clear of the edge, with a row "
+    "cap (`sv.max_rows`) where a sum or mean reads a table of any size"
+)
+
 
 def own_raise_text(engine: str, row: Mapping[str, Any]) -> str:
     """What `engine`'s own values may raise at one call, in the words of the refusal on the
@@ -791,8 +806,10 @@ def own_raise_text(engine: str, row: Mapping[str, Any]) -> str:
         return _DIVISOR.format(engine=engine)
     if row["kind"] == "overflow to infinity":
         return _OVERFLOW.format(engine=engine)
-    calls = _WITH_DOMAIN.get(row.get("function") or "", "a function with a domain")
-    return _DOMAIN.format(engine=engine, calls=calls)
+    calls = _WITH_DOMAIN.get(row.get("function") or "")
+    if row["kind"] == "domain error" and calls:
+        return _DOMAIN.format(engine=engine, calls=calls)
+    return _ROUNDED.format(engine=engine, what=_MAY_RAISE.get(row["kind"], "an operation"))
 
 
 def _over_aggregates(plan: Mapping[str, Any]) -> tuple[set[str], set[str]]:
@@ -920,6 +937,28 @@ def realization(engine: str, verdict: Mapping[str, Any] | None, report: Report) 
     )
 
 
+def open_members(engine: str, report: Report) -> str | None:
+    """Why no route carries the plan to `engine` under a postcondition that reads the members
+    of a class of doubles (`Lenses.reads_members`), or None: the engine leaves open which one
+    it returns, as the rerun check finds too (`"open_members"`, `Realize.openMembers`)."""
+    found = (verdict(report, engine) or {}).get("open_members") or ()
+    if not found:
+        return None
+    options = [p for p in found if p["code"] != "class_picks"]
+    places = [t for t in report._tie_places if t.kind in ("class", "zero")]
+    at = [_where(p.get("group"), p["option"]) for p in options]
+    if not at:
+        at = [f"the {t.op} at relation {t.relation}" for t in places] or ["a place of the plan"]
+    way = 'state sv.equivalent(zeros="canon") in ensures, which reads them as one'
+    # A key, a product, and a MIN or MAX beside a LIMIT stay open whatever stands above them.
+    if all(p["tie_down"] for p in found):
+        way += f", or fix the member in an outer query: {TIE_DOWN}, with c the column"
+    return (
+        f"{engine} leaves open which zero or NaN it returns ({', '.join(at)}), and the "
+        f"postcondition tells -0.0 from 0.0 ({seen_by(report)}); {way}"
+    )
+
+
 def _problem(engine: str, p: Mapping[str, Any], report: Report) -> str:
     """A problem of the checker's realization (`Realize.lean`) in words."""
     from sverify.observation import Within, from_json
@@ -941,6 +980,9 @@ def _problem(engine: str, p: Mapping[str, Any], report: Report) -> str:
     if code == "option_refused":
         where = _where(p.get("group"), p["option"])
         return f"{where} is refused on {engine}{_cited(p.get('facts'))}"
+    if code == "option_unstated":
+        where = _where(p.get("group"), p["option"])
+        return f"{engine}'s profile doesn't state what {where} does, and the plan reads it"
     if code == "threshold":
         return _threshold(engine, report)
     if code == "scalar_divisor":
@@ -1310,6 +1352,9 @@ CLASS_PICKS = (
     "sv.equivalent(floats='plan') or sv.equivalent(zeros='canon'), or change the plan so "
     "it picks no double"
 )
+
+#: The projection that gives a column one zero and one NaN (`ContractCheck.tieDownSql`).
+TIE_DOWN = "CASE WHEN c = 0.0 THEN 0.0 WHEN isnan(c) THEN CAST('NaN' AS DOUBLE) ELSE c END"
 
 #: How to make a result determined up to row order.
 TIES = (
@@ -1755,6 +1800,9 @@ def choose(
                 f"the {kind} route cites the verdict under {cited}'s profile, and the "
                 f"report's verdict is under {report._profile}'s"
             )
+        # A rerun statement is a fact of the engine, whichever profile the verdict is under.
+        if (members := open_members(e, report)) is not None:
+            return refuse(members)
         if kind != "translated":
             # Verified under the engine's own profile, or transferred to it by
             # monotonicity, and the verdict cited is that profile's: every

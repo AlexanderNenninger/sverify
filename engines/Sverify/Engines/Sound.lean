@@ -178,22 +178,26 @@ theorem Engine.contract_sound {E : Engine} {side : Catalog → Rel → Prop} (hE
   contract_sound_allowed hcat hS hpre hT hq hsafe hsh hrob hQ hW hproved
     (hE hl hside).postRows
 
-/-- **D16's trusted claim**: what `E` returns for `r` on `cat` is `out`, a
-result `E`'s table allows. The evidence behind it, each observation row `r`
-reads proved or tested (`Engine.Refines`), is listed in `trusted-base.md`
-and is no hypothesis here. For an engine that runs the plan as it is
-(`lower := some`), `Rel.AllowedE.allowedP` gives it from `Rel.AllowedE`. -/
-def Engine.Runs (E : Engine) (cat : Catalog) (r : Rel) (out : Relation) : Prop :=
-  r.AllowedP E.table cat out
+/-- **D16's trusted claim**, of an engine's table `u` alone: what the engine returns for `r` on `cat`
+is `out`, a result `u` allows. The evidence behind it, each observation row `r` reads proved or
+tested (`Engine.Refines`), is listed in `trusted-base.md` and is no hypothesis here. The theorems
+from it ask for no `Engine`, so they hold of an engine known by its table only, as one from a
+manifest without proofs is (#5016). -/
+def ProfileTable.Runs (u : ProfileTable) (cat : Catalog) (r : Rel) (out : Relation) : Prop :=
+  r.AllowedP u cat out
+
+/-- `ProfileTable.Runs` of `E`'s table. For an engine that runs the plan as it is (`lower := some`),
+`Rel.AllowedE.allowedP` gives it from `Rel.AllowedE`. -/
+abbrev Engine.Runs (E : Engine) : Catalog → Rel → Relation → Prop := E.table.Runs
 
 /-- **An engine's actual result is the one observed answer of a determined
-plan**, where `E`'s choices are within the reference's at every option the
-plan reads (`htr`) and D16's trusted claim holds of the result
-(`Engine.Runs`). Where `htr` fails (`sum_order`, `stat_algo`,
+plan**, where the choices of its table `u` are within the reference's at every
+option the plan reads (`htr`) and D16's trusted claim holds of the result
+(`ProfileTable.Runs`). Where `htr` fails (`sum_order`, `stat_algo`,
 `quantile_interp`, `zero_sign`) the near form is #929's; no theorem is stated
 for it. -/
-theorem Engine.Runs.equiv_eval {E : Engine} {cat : Catalog} {r : Rel} {out : Relation}
-    (hrun : E.Runs cat r out) (htr : transferB r Profile.reference.table E.table = true)
+theorem ProfileTable.Runs.equiv_eval {u : ProfileTable} {cat : Catalog} {r : Rel} {out : Relation}
+    (hrun : u.Runs cat r out) (htr : transferB r Profile.reference.table u = true)
     {o : Obs} {ctx : ObsCtx} (hd : r.DeterminedUpTo o ctx cat) :
     Relation.Equiv o ctx out (r.eval cat) :=
   hd _ (Rel.allowedP_reference.mp (Rel.transfer_of_transferB htr hrun))
@@ -225,18 +229,18 @@ theorem Rel.floatOpenSafeP_of_transferB {q : Obs} {ctx : ObsCtx} {cat : Catalog}
   fun out ho => h out (Rel.allowedP_reference.mp (Rel.transfer_of_transferB htr ho))
 
 /-- **A verified contract holds on the engine's actual result, open float
-rows included**, where every result `E`'s table allows for `T` is, up to `q`,
+rows included**, where every result its table `u` allows for `T` is, up to `q`,
 one of the reference's orders (`Rel.FloatOpenSafeP`), and D16's trusted claim
-holds of the result (`Engine.Runs`). Where `transferB` fails, a root
+holds of the result (`ProfileTable.Runs`). Where `transferB` fails, a root
 aggregate's double `SUM` and `AVG` discharge `hsafeE` by
 `Rel.floatOpenSafeP_aggregate`; other shapes are #929's (`Rel.FloatOpenSafeP`). -/
-theorem Engine.contract_sound_runs_near {E : Engine}
+theorem Engine.contract_sound_runs_near {u : ProfileTable}
     {cat : Catalog} (hcat : cat.WF) {S : String → List AVal}
     {pre : String → List Expr} {T : Rel} {es : List Expr} {mp : List Nat}
     (hS : ∀ t, ∀ row ∈ (cat t).rows, EnvMem (S t) row)
     (hpre : ∀ t, ∀ row ∈ (cat t).rows, ∀ e ∈ pre t, (e.eval row).isTrue = true)
     (hT : T.WF cat) {q : Obs} {ctx : ObsCtx} (hq : q.rows = .multiset)
-    (hsafeE : T.FloatOpenSafeP q ctx E.table cat) {sh : Nat → Option Shift}
+    (hsafeE : T.FloatOpenSafeP q ctx u cat) {sh : Nat → Option Shift}
     (hsh : ∀ i s, sh i = some s → s.Sound q ctx i)
     (hrob : ∀ j ∈ mp, (postExpr (T.arity cat) es j).robustB q ctx sh = true)
     (hQ : (Rel.emit (.project T (es.map (·.narrow sh))) mp).WF cat) {W : WindowKeys}
@@ -244,18 +248,44 @@ theorem Engine.contract_sound_runs_near {E : Engine}
     (hproved : ((Rel.emit (.project T (es.map (·.narrow sh))) mp).aeval cat
       (fun t => tableEnv (S t) (pre t)) (fun t => (pre t).flatMap Expr.factsOf) W).all
         AVal.certainlyTrue = true)
-    {out : Relation} (hrun : E.Runs cat T out) :
+    {out : Relation} (hrun : u.Runs cat T out) :
     ∀ row ∈ postRows es mp out, ∀ v ∈ row, v = .bool true := by
   obtain ⟨t', ht', heq⟩ := hsafeE out hrun
   exact contract_sound_near hcat hS hpre hT hq hsh hrob hQ hW hproved ht' heq
 
-/-- **A verified contract holds on the engine's actual result**, where `E`'s
-choices are within the reference's at every option `T` reads (`htr`) and D16's
-trusted claim holds of the result (`Engine.Runs`). `htr` fails where an
+/-- **A verified contract holds on a result that is an allowed one up to the class of its
+values**: `Engine.contract_sound_runs_near` for an engine that returns the other member of a
+class than its table allows, as Polars returns `-0.0` for `0.0` in two places
+(polars-sum-negative-zero, polars-zero-sign-streaming; #5115). `out` equals a result `s` the
+table allows but for the classes the observation `q` reads as one (`ObsCtx.classOnly`), so
+under `zeros="exact"` it is `s` up to the order of rows, and this says nothing of the sign. -/
+theorem Engine.contract_sound_runs_class {u : ProfileTable}
+    {cat : Catalog} (hcat : cat.WF) {S : String → List AVal}
+    {pre : String → List Expr} {T : Rel} {es : List Expr} {mp : List Nat}
+    (hS : ∀ t, ∀ row ∈ (cat t).rows, EnvMem (S t) row)
+    (hpre : ∀ t, ∀ row ∈ (cat t).rows, ∀ e ∈ pre t, (e.eval row).isTrue = true)
+    (hT : T.WF cat) {q : Obs} {ctx : ObsCtx} (hq : q.rows = .multiset)
+    (hsafeE : T.FloatOpenSafeP q ctx u cat) {sh : Nat → Option Shift}
+    (hsh : ∀ i s, sh i = some s → s.Sound q ctx i)
+    (hrob : ∀ j ∈ mp, (postExpr (T.arity cat) es j).robustB q ctx sh = true)
+    (hQ : (Rel.emit (.project T (es.map (·.narrow sh))) mp).WF cat) {W : WindowKeys}
+    (hW : W.SoundAll cat)
+    (hproved : ((Rel.emit (.project T (es.map (·.narrow sh))) mp).aeval cat
+      (fun t => tableEnv (S t) (pre t)) (fun t => (pre t).flatMap Expr.factsOf) W).all
+        AVal.certainlyTrue = true)
+    {s out : Relation} (hrun : u.Runs cat T s) (hout : Relation.Equiv q ctx.classOnly s out) :
+    ∀ row ∈ postRows es mp out, ∀ v ∈ row, v = .bool true := by
+  obtain ⟨t', ht', heq⟩ := hsafeE s hrun
+  exact contract_sound_near hcat hS hpre hT hq hsh hrob hQ hW hproved ht'
+    (Relation.Equiv.trans (.classOnly ctx) heq hout)
+
+/-- **A verified contract holds on the engine's actual result**, where the
+choices of its table `u` are within the reference's at every option `T` reads (`htr`) and
+D16's trusted claim holds of the result (`ProfileTable.Runs`). `htr` fails where an
 engine's choice is not the reference's (`sum_order`, `stat_algo`,
 `quantile_interp`, `zero_sign`); there `Engine.contract_sound_runs_near`
 takes `Rel.FloatOpenSafeP` over the engine's table instead. -/
-theorem Engine.contract_sound_runs {E : Engine}
+theorem Engine.contract_sound_runs {u : ProfileTable}
     {cat : Catalog} (hcat : cat.WF) {S : String → List AVal}
     {pre : String → List Expr} {T : Rel} {es : List Expr} {mp : List Nat}
     (hS : ∀ t, ∀ row ∈ (cat t).rows, EnvMem (S t) row)
@@ -269,8 +299,8 @@ theorem Engine.contract_sound_runs {E : Engine}
     (hproved : ((Rel.emit (.project T (es.map (·.narrow sh))) mp).aeval cat
       (fun t => tableEnv (S t) (pre t)) (fun t => (pre t).flatMap Expr.factsOf) W).all
         AVal.certainlyTrue = true)
-    (htr : transferB T Profile.reference.table E.table = true) {out : Relation}
-    (hrun : E.Runs cat T out) :
+    (htr : transferB T Profile.reference.table u = true) {out : Relation}
+    (hrun : u.Runs cat T out) :
     ∀ row ∈ postRows es mp out, ∀ v ∈ row, v = .bool true :=
   Engine.contract_sound_runs_near hcat hS hpre hT hq (Rel.floatOpenSafeP_of_transferB htr hsafe)
     hsh hrob hQ hW hproved hrun

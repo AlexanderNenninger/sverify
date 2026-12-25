@@ -271,7 +271,7 @@ def test_duckdb_writes_both_statements_with_the_ordinal_and_neither_warns():
     from sverify_duckdb.dialect import DUCKDB
 
     r = _open_site("duckdb")
-    plan = json.loads(written_plan(json.dumps(r._margin_checks[0]["plan"])))
+    plan = r._margin_checks[0]["plan"]
     assert "rowid" in to_sql(plan, DUCKDB)
     con = _con([1, 1, 2, 2, 3], [10.0, 20.0, 30.0, 40.0, 50.0])
     with warnings.catch_warnings():

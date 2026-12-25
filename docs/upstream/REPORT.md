@@ -2,7 +2,7 @@
 
 <!-- Generated from `bugs/*.json` by `python -m sverify_dev.bugs --write`. -->
 
-Sverify's upstream ledger holds 161 entries ([README](README.md)). 36 are bugs to report: each reproduces on the version named, and no upstream issue reports it. Each entry has the repro, what was searched and how sverify handles it. The `upstream-report` skill drafts the issue.
+Sverify's upstream ledger holds 164 entries ([README](README.md)). 38 are bugs to report: each reproduces on the version named, and no upstream issue reports it. Each entry has the repro, what was searched and how sverify handles it. The `upstream-report` skill drafts the issue.
 
 ## To report
 
@@ -12,6 +12,7 @@ Sverify's upstream ledger holds 161 entries ([README](README.md)). 36 are bugs t
 | [DD-14](bugs/DD-14.json) | DuckDB | Docs: `contains` is said not to support collations, but it applies a `NOCASE` collation | duckdb 2.0.1, duckdb-web main 940c8fb5 (2026-11-30) |
 | [DD-16](bugs/DD-16.json) | DuckDB | A cast of a date-only string with a trailing space to TIMESTAMP fails, though DATE and full timestamps accept it | duckdb 2.0.1, duckdb nightly 2.0.2.dev2611230823, duckdb main 06afe9150a (2026-11-30) |
 | [DD-26](bugs/DD-26.json) | DuckDB | A raising filter over INTERSECT or EXCEPT runs on both inputs, and raises on a row that isn't in the result | duckdb 2.0.1 (2026-12-23) |
+| [DD-28](bugs/DD-28.json) | DuckDB | A raising condition on a join key is copied to the other table, and raises on a row that the join drops | duckdb 2.0.1 (2026-12-24) |
 | [PL-8](bugs/PL-8.json) | Polars | Docs: float division by a literal or one-row divisor does not follow IEEE 754 as documented | polars 2.2.0, polars main 3894d7fa (2026-11-30) |
 | [PL-9](bugs/PL-9.json) | Polars | Docs: `round`'s `half_` modes do not round to the nearest value (2.675 gives 2.68) | polars 2.2.0, polars main 3894d7fa (2026-11-30) |
 | [PL-10](bugs/PL-10.json) | Polars | Docs: `nan_max` and `nan_min` describe numpy's `nanmax` and `nanmin` backwards | polars 2.2.0, polars main 3894d7fa (2026-11-30) |
@@ -41,6 +42,7 @@ Sverify's upstream ledger holds 161 entries ([README](README.md)). 36 are bugs t
 | [IB-17](bugs/IB-17.json) | Ibis | DuckDB compiler passes a str interval unit, which SQLGlot's compiled build rejects | ibis-framework 12.0.0, ibis main f836ea6e, sqlglot 30.35.0, sqlglotc 30.35.0 (2026-12-12) |
 | [IB-26](bugs/IB-26.json) | Ibis | Polars backend: asof_join with a strict comparison (> or <) also matches equal times | ibis-framework 12.0.0, duckdb 2.0.1, polars 2.2.0 (2026-12-23) |
 | [DL-6](bugs/DL-6.json) | delta-rs | add_constraint stores a decimal literal without its scale | deltalake 1.6.6 (2026-12-09) |
+| [DL-7](bugs/DL-7.json) | delta-rs | `get_add_actions(flatten=True)` raises where a file with a deletion vector is listed before one without | deltalake 1.6.6 (2026-12-24) |
 | [DF-17](bugs/DF-17.json) | DataFusion | `date_trunc` to a month fails on a microsecond timestamp outside ±2⁶³ ns | datafusion 55.0.0, datafusion (Rust) 56.0.0 (2026-11-30) |
 | [DF-20](bugs/DF-20.json) | DataFusion | The Substrait consumer has no `ListElement` reference | datafusion 55.0.0, datafusion (Rust) 56.0.0 (2026-11-30) |
 | [DF-21](bugs/DF-21.json) | DataFusion | The Substrait consumer does not know Substrait's `variance` and `std_dev` | datafusion 55.0.0, datafusion (Rust) 56.0.0 (2026-11-30) |
@@ -128,17 +130,17 @@ What was reported upstream and where it stands, with how sverify handles each.
 
 | Project | report | filed | fixed | duplicate | not-a-bug | spec-gap | unverified | total |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| DuckDB | 4 | 6 | 10 | 2 | 2 | 0 | 3 | 27 |
+| DuckDB | 5 | 6 | 10 | 2 | 2 | 0 | 3 | 28 |
 | Polars | 5 | 0 | 2 | 5 | 4 | 0 | 8 | 24 |
-| Spark | 8 | 2 | 0 | 1 | 0 | 0 | 1 | 12 |
+| Spark | 8 | 2 | 0 | 1 | 0 | 0 | 2 | 13 |
 | SQLGlot | 4 | 5 | 9 | 0 | 1 | 0 | 0 | 19 |
 | Ibis | 11 | 0 | 0 | 6 | 0 | 0 | 9 | 26 |
-| delta-rs | 1 | 0 | 2 | 2 | 0 | 0 | 1 | 6 |
+| delta-rs | 2 | 0 | 2 | 2 | 0 | 0 | 1 | 7 |
 | pyiceberg | 0 | 0 | 1 | 0 | 0 | 0 | 1 | 2 |
 | Great Docs | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 1 |
 | DataFusion | 3 | 5 | 7 | 4 | 5 | 0 | 1 | 25 |
 | Substrait | 0 | 3 | 0 | 1 | 0 | 15 | 0 | 19 |
-| total | 36 | 21 | 31 | 22 | 12 | 15 | 24 | 161 |
+| total | 38 | 21 | 31 | 22 | 12 | 15 | 25 | 164 |
 
 The classes:
 

@@ -141,7 +141,7 @@ def memory_limit_error(e: BaseException, stage: str, db: Any = None) -> MemoryLi
     except Exception:  # noqa: BLE001 - the limit only names itself in the message
         pass
     what = "refreshing" if stage == "refresh" else "running the plan"
-    return MemoryLimitError(
+    error = MemoryLimitError(
         f"DuckDB ran out of its memory limit ({limit}) while {what}"
         + ("; nothing was committed" if stage == "refresh" else "")
         + ": raise it with SVERIFY_MEMORY_LIMIT or --memory-limit (such as 4GB), "
@@ -150,6 +150,9 @@ def memory_limit_error(e: BaseException, stage: str, db: Any = None) -> MemoryLi
         limit=limit,
         setting="SVERIFY_MEMORY_LIMIT",
     )
+    for note in getattr(e, "__notes__", ()):
+        error.add_note(note)
+    return error
 
 
 def cursor() -> duckdb.DuckDBPyConnection:
