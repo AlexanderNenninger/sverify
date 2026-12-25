@@ -18,3 +18,6 @@ A constant written with an exponent, such as `ibis.literal(1e-05, "float32")`, i
 to DuckDB, so `greatest` or `coalesce` of a float32 and that constant is computed in
 double. Arithmetic that only Ibis calls a float32, such as `ibis.literal(0.1, "float32") * t.n`,
 stays refused, and the message shows it with a Python float.
+
+Sverify refuses `clip` of a float32 to a bound with an exponent, such as
+`t.f.clip(lower=ibis.literal(1e-05, "float32"))`, which ran before. Cast the column first.

@@ -7,6 +7,7 @@ shows the same expression with the cast to write
 | `t.f / 2`, also `//` and `%` | `t.f.cast("float64") / 2` |
 | `t.f + 0.1`, also `-` and `*` with such a constant | `t.f.cast("float64") + 0.1` |
 | `t.f.fill_null(0.0).sum()`, also `mean`, `var`, `std`, `median` | `t.f.cast("float64").fill_null(0.0).sum()` |
+| `t.f.clip(lower=ibis.literal(1e-05, "float32"))`, a bound with an exponent | `t.f.cast("float64").clip(lower=1e-05)` |
 | `t.f > t.n * 0.1`, or beside a column that holds a constant | `t.f.cast("float64") > t.n * 0.1` |
 
 `t.f.sum()` alone, and the other statistics of a float32 column, were refused before and
