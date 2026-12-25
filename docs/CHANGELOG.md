@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.2 (unreleased)
+
+### Arithmetic widened by a cast to BIGINT runs at 64 bits
+
+A sum, difference, product or negation of narrower columns that a cast widens, such as `max(a::BIGINT + b::BIGINT)` over `INTEGER` columns, was proved and then checked against the columns' own width when it ran, in any query that has an aggregate, a window function, `QUALIFY`, `DISTINCT`, `UNION`, `INTERSECT`, `EXCEPT`, `NOT IN` or a scalar subquery with an aggregate anywhere in it ([#5543](https://github.com/AlexanderNenninger/sverify/issues/5543)). On DuckDB and Spark the run stopped with `CAST to a 32-bit integer out of range`. On Polars it could return wrong values without a message: a sum past the narrower type became NULL, so `max`, `min`, `avg`, `count(DISTINCT)`, a group key or a `HAVING` was wrong. In Ibis no cast is needed to meet it, since `(t.a + t.a).max()` widens by itself. 0.10.0 to 0.12.1 do the same. 0.12.2 runs these queries at 64 bits. Arithmetic without a cast still stops past its column's width, as in DuckDB. Division isn't covered: `max(a::BIGINT // b)` still goes wrong for `-2147483648 // -1` ([#5552](https://github.com/AlexanderNenninger/sverify/issues/5552)). One call loses a check: `sverify.engines.run` given a report's `internal_plan`, for Ibis arithmetic on narrow integers under an aggregate, such as `(-t.s).max()` over `int16`. It stopped past the column's width, and now returns the wider value, as it did already without an aggregate. Use `Report.run`, or a node's `internal_plan`, which keep the check ([#5566](https://github.com/AlexanderNenninger/sverify/issues/5566)). The first refresh computes a stored table of such a query again, whichever engine wrote it: the upgrading page says which queries count, and when the refresh stops instead.
+
 ## 0.12.1 (2026-12-25)
 
 0.12.1 fixes wrong results, slow checks and Delta tables that 0.12.0 could leave unreadable, and changes nothing else. Its plugin interface (`PLUGIN_API` 19) and its checker protocol are those of 0.12.0, so an engine plugin of your own, built for 0.12.0, keeps working. The packages of sverify itself (`sverify-duckdb`, `sverify-polars`, `sverify-spark`, `sverify-dbt`) pin the exact sverify version: upgrade them together. The cases below are refused or give the right value; the upgrading page says what to change.

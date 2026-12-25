@@ -41,7 +41,7 @@ con.create("orders", ibis.schema({"id": "int64", "customer": "string", "amount":
            [(2, "bob", 5), (3, "cy", 50)])
 con.create("customers", ibis.schema({"name": "string", "city": "string"}),
            [("ada", "Paris"), ("cy", "Rome")])
-run(con, c.internal_plan, "polars")
+run(con, c.internal_plan, "polars")            # a node's plan; a report runs by report.run(con)
 ```
 
 `Node.to_sql` and `Report.to_sql` write the plan a proof checked as DuckDB,
@@ -57,8 +57,8 @@ proved under, and `engine=` names the engine that runs it. A
 other. The route is `native` for `semantics="duckdb"` on `engine="duckdb"`,
 and `translated` from the default `semantics="portable"`.
 
-`run(con, plan, "spark")` runs the Spark SQL on a local session, and
-`run(con, plan, session)` runs it on one you pass (the `spark` extra). The
+`run(con, node.internal_plan, "spark")` runs the Spark SQL on a local session, and
+`run(con, node.internal_plan, session)` runs it on one you pass (the `spark` extra). The
 generated SQL assumes the following about the warehouse:
 
 * Snowflake: time columns are `TIMESTAMP_NTZ`, strings have no
