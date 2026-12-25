@@ -242,6 +242,16 @@ def LoweringTable.of {p : Profile} (L : Lowering p) (families : List Family)
   renderings
   decisions := decision.toList.map fun d => { kind := d.kind.name, claim := reportedName d.claimName }
 
+/-- The functions the lowering writes with a template, as `--lowering-table` prints an engine's
+(`LoweringExport.tableJson`). -/
+def LoweringTable.tableJson (l : LoweringTable) : Json :=
+  let row (fn : String) (arity : Nat) : Form Substrait.Expr → Option Json
+    | .template tmpl .. => some (Json.mkObj [("fn", Json.str fn), ("arity", arity),
+        ("template", LoweringExport.exprJson tmpl)])
+    | _ => none
+  Json.arr ((l.un.filterMap fun (f, x) => row (LoweringExport.unName f) 1 x) ++
+    l.bin.filterMap fun (f, x) => row (LoweringExport.binName f) 2 x).toArray
+
 /-- The first function in `missing` that the lowering does not refuse, by its name in a plan. -/
 def LoweringTable.missing? (l : LoweringTable) (missing : List (String × List String)) : Option String :=
   let named (c : Functions.Ctor) : Option String :=
@@ -418,6 +428,8 @@ def sections (m : Manifest) (own : Unit → List Manifest) : Except String Unit 
     if let some c := l.own.unproved.head? then
       if l.ownVerdict then
         throw s!"lift.ownVerdict: {c} has no proof, and a verdict that stands for the engine's own run rests on every row of lift.own"
+    if l.ownVerdict && l.own.scalars.isEmpty && l.own.aggregates.isEmpty then
+      throw "lift.ownVerdict: lift.own has no row for a verdict to rest on"
   if let some fn := m.profile.bind fun p => m.lowering.missing? p.missing then
     throw s!"profile.missing: {fn}, which the lowering runs"
   if m.theorems.isSome && m.table.isNone then

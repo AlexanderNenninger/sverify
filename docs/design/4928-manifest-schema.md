@@ -208,11 +208,11 @@ refuses at load a manifest whose seal does not match.
 
 ## Load
 
-1. Python reads `header` only: `schema`, `engine`, the seal. A mismatch is
-   refused before the checker starts, naming both versions.
+1. Python refuses a file it cannot read, and one whose engine, as the
+   checker's answer names it, is not the record's. It parses no header.
 2. The checker reads every installed manifest when its `--serve` process
-   starts, at first use. For each: decode, recompute the seal, compare
-   `model`, run `rowsWf`, `leCore`, `consistent`, `evidenced`, `tracked`,
+   starts, at first use. For each: decode, compare `schema`, recompute the
+   seal, compare `model`, run `rowsWf`, `leCore`, `consistent`, `evidenced`, `tracked`,
    `elemBounded`, recompute `unmodelled`, check every theorem name.
 3. A manifest that fails is refused whole, by name, with the check that
    failed. The other engines keep working, as an entry point that fails to
@@ -356,3 +356,31 @@ b0d0b1db5: `EngineProfile`, `EngineEntry`, `Digest.sha256`. Nothing run.
   name. A manifest without proofs has no `theorems` section.
 - An option the table leaves out refuses a plan that reads it, on that engine, with the
   problem `option_unstated`. It is not refused at load.
+
+## Amendment, 2026-12-24: `--load-manifests` (#5012)
+
+- `--serve` takes the installed manifests in one request, once and before any other: a JSON
+  list of the files' texts. The answer has one entry for each, in order, `{engine, seal}` or
+  `{engine, refused}`, with exit 0 also where all are refused.
+- Two texts for one engine are both refused. A text for an engine of sverify's own is
+  refused, and the built-in engine stays. A text over 4 MB is refused before it is parsed.
+- A refused engine is missing from every answer, and a request that names it is refused with
+  the same reason.
+- A loaded engine has tables and no Lean model. `exact_lowering` and `exact_route` are false for
+  it, and `d77_branch` is (ii).
+- Its proved rows count as tested, and its theorems grant nothing, where its build did not check
+  the generated proofs, or they rest on an axiom outside sverify's trusted base
+  (`trustedAxioms`). While the schema is 0 that holds of every manifest from outside, since the
+  header lists the axioms of the soundness theorem alone. The load answer says so with
+  `"preview": "schema 0"`. This replaces the line of 2026-12-23 that a version-0 manifest is
+  loaded only for the checker's own engines.
+- `--options`, `--realizability`, `--lowering-table`, `--lift-table` and `--transfer` are answered in
+  `--serve` too, over the loaded engines. As commands they speak of sverify's own.
+- An engine's name is lower-case letters, digits and `_`, from a letter on. A name the served
+  tables use for a key of their own (`on`, `group`, `polars_families`, any name ending in
+  `_families`, `_renderings` or `_asks`) is refused.
+- A report's answers speak for sverify's engines, and for a loaded engine as well where the
+  request's profile is that engine. No loaded engine changes what is said of the others (ruling
+  547). Each loaded engine is judged with sverify's and itself. Where the report says something
+  that doesn't hold on it (a postcondition on every engine's doubles, a decision on a marked
+  value), it is refused that plan, with the problem `report_not_met`.

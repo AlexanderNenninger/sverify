@@ -144,8 +144,10 @@ one has a bound (C-out), every postcondition that reads one holds over it
 (C-contract), and every reported key holds through a key inside it that reads
 none (C-key, ruling 108). Each failure is an error issue: the source may keep other rows,
 or give other values, than the plan Sverify verified. Checked for the engine
-the request's `"profile"` names, or for every engine. -/
-def sourceIssues (es : List EngineProfile) (P : Epsilon.Parsed) : Except String (List Json) := do
+the request's `"profile"` names, or for every engine, and for `also` in any case: the loaded engine
+whose pass this is. -/
+def sourceIssues (es : List EngineProfile) (P : Epsilon.Parsed) (also : Option String := none) :
+    Except String (List Json) := do
   let some ⟨_, plan, cat, A, F, _, root, T⟩ := P.I? | return []
   -- No mark, no tainted value: nothing to check (every request comes here).
   unless Epsilon.Rel.hasMark root do return []
@@ -155,6 +157,7 @@ def sourceIssues (es : List EngineProfile) (P : Epsilon.Parsed) : Except String 
     | some e => if es.any (fun (E : EngineProfile) => E.name == e) then [e]
       else es.map (fun (E : EngineProfile) => E.name)
     | none => es.map (fun (E : EngineProfile) => E.name)
+  let engines := (engines ++ also.toList).eraseDups
   let issue (what : String) : Json := Json.mkObj [("kind", toJson "source_threshold"),
     ("error", toJson true), ("assumed", toJson false), ("expr", toJson what),
     ("constant", toJson false), ("under_and_or", toJson false), ("bound", .null)]
