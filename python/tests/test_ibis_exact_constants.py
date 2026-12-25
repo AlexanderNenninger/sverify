@@ -365,7 +365,8 @@ def test_isin_of_another_tables_column_compares_the_decimals():
     data = pa.table({"n": pa.array([2**53, 3], pa.int64()), "m": pa.array([2**53 + 1, 3])})
 
     def build(t):
-        return t.filter((t.n * 0.1).isin(t.view().select(q=t.view().m * 0.1).q)).select("n")
+        other = t.view()
+        return t.filter((t.n * 0.1).isin(other.select(q=other.m * 0.1).q)).select("n")
 
     ours, ibis_rows = both(data, build)
     assert ours == ibis_rows == [[3]]

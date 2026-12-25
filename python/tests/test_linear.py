@@ -665,14 +665,47 @@ def test_a_condition_on_a_kept_sum_compares_the_decimal():
     assert (row["total"], row["level"]) == (0.3, True)
 
 
-def test_a_key_that_is_a_decimal_ibis_types_float64_keeps_no_state():
-    def by_tenth(samples):
-        return samples.group_by(x=samples.cpu * 0.1).aggregate(n=samples.count())
+TOUCHED = {
+    "a key of tenths": lambda t: t.group_by(x=t.cpu * 0.1).aggregate(n=t.count()),
+    "distinct tenths": lambda t: t.group_by("host").aggregate(n=(t.cpu * 0.1).nunique()),
+    "a window over tenths": lambda t: t.mutate(
+        v=(t.cpu * 0.1).sum().over(ibis.window(group_by=t.host))
+    ),
+    "distinct decimals": lambda t: t.group_by("host").aggregate(
+        n=(t.cpu.cast("decimal(9, 2)") * t.minute.cast("decimal(9, 0)")).nunique()
+    ),
+}
 
-    src = StaticSource(samples([("a", 1, 3), ("b", 1, 3), ("b", 1, None)]), name="samples")
-    node = src.pipe(by_tenth)
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+@pytest.mark.parametrize("name", TOUCHED)
+def test_touched_groups_beside_decimal_arithmetic(name, engine):
+    """The keys' join is written back beside decimal arithmetic (#2508), and a
+    NULL key is one group."""
+    first, batches = random_batches(0, steps=6)
+    src = StaticSource(samples(first), name="samples")
+    node = src.pipe(TOUCHED[name])
+    node.refresh(engine=engine)
+    assert view(node).strategy == "touched groups"
+    for ins, dels in batches:
+        src.apply(Changes(inserts=samples(ins), deletes=samples(dels)))
+        node.refresh(engine=engine)
+        assert rows(node) == recomputed(node, src)
+
+
+def test_a_view_that_touched_groups_cannot_be_written_for_is_recomputed(monkeypatch):
+    from sverify import _touched
+    from sverify._unsupported import UnsupportedError
+
+    def refuse(name, query):
+        raise UnsupportedError("not written")
+
+    monkeypatch.setattr(_touched, "plan", refuse)
+    src = StaticSource(samples([("a", 1, 3), ("b", 1, 4)]), name="samples")
+    node = src.pipe(TOUCHED["distinct tenths"])
     node.refresh()
-    assert view(node).strategy != "state per group"
-    src.apply(Changes(inserts=samples([("c", 1, 3)]), deletes=samples([("a", 1, 3)])))
+    assert view(node).strategy == "recompute and diff"
+    assert "they could not be planned (not written)" in view(node).cause
+    src.apply(Changes(inserts=samples([("a", 1, 5)])))
     node.refresh()
-    assert rows(node) == recomputed(node, src) == [(0.3, 2), (None, 1)]
+    assert rows(node) == [("a", 2), ("b", 1)]
