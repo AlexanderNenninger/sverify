@@ -206,13 +206,13 @@ def test_reported_keys_name_the_keys_theorem(con) -> None:
     assert report.routes["polars"].exact_run == (POST, KEYS)
 
 
-@pytest.mark.parametrize("engine", ["snowflake", "toysql"])
-def test_engines_without_the_flag_are_never_asked(con, monkeypatch, engine) -> None:
+@pytest.mark.parametrize("entry", ["snowflake", "toysql"])
+def test_engines_without_the_flag_are_never_asked(con, monkeypatch, entry) -> None:
     """An engine whose entry states no exact run is not asked (R5)."""
     asked: list[str] = []
     monkeypatch.setattr(routes, "exact_route", lambda report, e: asked.append(e) or True)
     report = _plain(con)
-    route = routes.Route(engine, "translated", "portable", "")
+    route = routes.Route(entry, "translated", "portable", "")
     assert routes.with_exact_run(report, route, report.internal_plan or "", checked=True) is route
     assert asked == []
 
