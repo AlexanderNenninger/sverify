@@ -112,20 +112,18 @@ def test_a_text_stored_as_a_number_is_text_again(
 @pytest.mark.parametrize("release", ["0.12.0", "0.12.1"])
 @pytest.mark.parametrize("engine", PROFILED)
 def test_a_stored_column_of_nulls(nodes: Any, tmp_path: Path, engine: str, release: str) -> None:
-    """A text beside one was stored as a number (#5630). A sink holds every integer as a BIGINT,
-    so a `NULL::BIGINT` column, which reads as one now, keeps its stored type."""
+    """A text beside one was stored as a number (#5630). A `NULL::BIGINT` column was right: a sink
+    holds every integer as a BIGINT, and the plan's text is the same."""
     pytest.importorskip({"spark": "pyspark"}.get(engine, engine))
     root = tmp_path / "t"
     shutil.copytree(DATA / f"tables-{release}", root)
-    kept = {"filled": ("c", [7] * 10, ["007"] * 10), "width": ("b", [None] * 10, [None] * 10)}
-    for name, (column, before, after) in kept.items():
-        assert [r[column] for r in stored(root, name)] == before
-        started, _ = refresh(nodes, root, name, engine)
-        assert f"how sverify reads it since {release}" in started
-        assert [r[column] for r in stored(root, name)] == after
+    assert [r["c"] for r in stored(root, "filled")] == [7] * 10
+    started, _ = refresh(nodes, root, "filled", engine)
+    assert f"how sverify reads it since {release}" in started
+    assert [r["c"] for r in stored(root, "filled")] == ["007"] * 10
+    for name in ("filled", "width"):
         assert refresh(nodes, root, name, engine)[0].startswith("resumed")
-    schema = DeltaTable(str(root / "width")).to_pyarrow_table().schema
-    assert schema.field("b").type == pa.int64()
+    assert DeltaTable(str(root / "width")).to_pyarrow_table().schema.field("b").type == pa.int64()
 
 
 @pytest.mark.parametrize("engine", PROFILED)

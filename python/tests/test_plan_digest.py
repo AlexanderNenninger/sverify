@@ -306,7 +306,9 @@ def test_a_column_of_nulls_from_an_earlier_step_counts_as_touched_by_5504() -> N
     q = _T.mutate(n=ibis.null())
     plan = sv.verify(q.select(v=ibis.ifelse(q.i == 1, q.n, ibis.null("date"))), counterexamples=0)
     assert plan.internal_plan is not None
-    assert "#5504" in incremental.changes_of(incremental.written_plan(plan.internal_plan))
+    # As the query states it: the checker writes the `NULL` in the column's place (#5630).
+    assert "#5504" in incremental.changes_of(plan.internal_plan)
+    assert "#5504" not in incremental.changes_of(incremental.written_plan(plan.internal_plan))
 
 
 @pytest.mark.parametrize("inner", [{"null": {"i64": {}}}, {"i64": "1"}])

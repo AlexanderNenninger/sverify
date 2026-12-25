@@ -544,7 +544,9 @@ def _root_.Substrait.Parse.Plan.writtenPlan [Boxes.Ambient] (plan : Parse.Plan) 
   let bound := plan.filled (plan.boundRoot plan.catalog)
   if plan.root.decimalOps || !Write.roundtrips bound then
     let own := plan.filled plan.root
-    if own.root == plan.root || Write.roundtrips own then own else plan
+    -- The filled plan has the same rows (`Rel.eval_fillNulls`), so it goes where `plan` itself
+    -- doesn't parse back either (`max` of a `NULL`).
+    if own.root == plan.root || Write.roundtrips own || !Write.roundtrips plan then own else plan
   else bound
 
 /-- The root of `writtenPlan`. -/

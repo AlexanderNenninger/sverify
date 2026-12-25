@@ -12,6 +12,7 @@ import pytest
 
 import sverify as sv
 from _engines import PROFILED
+from sverify.engine import Connection
 from sverify.incremental import written_plan
 
 BIG = 2**53 + 1  # no double holds it
@@ -50,7 +51,7 @@ IBIS = {
 
 
 @pytest.fixture(params=PROFILED)
-def con(request: pytest.FixtureRequest) -> sv.Connection:
+def con(request: pytest.FixtureRequest) -> Connection:
     pytest.importorskip({"spark": "pyspark"}.get(request.param, request.param))
     con = sv.connect(request.param)
     con.put("t", TABLE)
@@ -62,7 +63,7 @@ def rows(table: pa.Table) -> list[str]:
 
 
 @pytest.mark.parametrize("form", IBIS)
-def test_a_column_of_nulls_does_not_type_a_value(form: str, con: sv.Connection) -> None:
+def test_a_column_of_nulls_does_not_type_a_value(form: str, con: Connection) -> None:
     own = duckdb.connect()
     own.register("t", TABLE)
     report = sv.verify(IBIS[form])
@@ -73,6 +74,10 @@ def test_a_column_of_nulls_does_not_type_a_value(form: str, con: sv.Connection) 
 
 SQL = {
     "in a subquery": "SELECT a, coalesce(n, '007') AS c FROM (SELECT a, NULL AS n FROM t) q",
+    "of a grouped max": """SELECT a, coalesce(x, 2.5::DOUBLE) AS c
+        FROM (SELECT a, max(NULL::DOUBLE) AS x FROM t GROUP BY a) q""",
+    "of a grouped first": """SELECT a, coalesce(x, '007') AS c
+        FROM (SELECT a, first(NULL::VARCHAR ORDER BY i) AS x FROM t GROUP BY a) q""",
     "written twice": """SELECT a, coalesce(CASE WHEN a = 9 THEN NULL::VARCHAR WHEN a = 8 THEN NULL
         END, CASE WHEN a = 9 THEN NULL::VARCHAR WHEN a = 8 THEN NULL END, '007') AS c,
         (SELECT max(a) FROM t) AS k FROM t""",
@@ -89,7 +94,7 @@ SQL |= {
 
 
 @pytest.mark.parametrize("form", SQL)
-def test_a_typed_null_converts_as_the_dialect_does(form: str, con: sv.Connection) -> None:
+def test_a_typed_null_converts_as_the_dialect_does(form: str, con: Connection) -> None:
     """The cast that DuckDB makes of the value stands in the plan; the `NULL` adds none."""
     own = duckdb.connect()
     own.register("t", TABLE)
@@ -111,7 +116,7 @@ WIDTHS = {
 
 
 @pytest.mark.parametrize("null", WIDTHS)
-def test_a_typed_null_keeps_its_width(null: str, con: sv.Connection) -> None:
+def test_a_typed_null_keeps_its_width(null: str, con: Connection) -> None:
     report = sv.verify(f"SELECT a, {null} AS c FROM t", tables={"t": TABLE.schema})
     assert report.output["c"].to_pyarrow() == WIDTHS[null]
     assert report.run(con).schema.field("c").type == WIDTHS[null]
