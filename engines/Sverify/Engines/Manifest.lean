@@ -317,10 +317,10 @@ with an engine of its own prints. Its families, renderings and decision are the 
 what it lacks (`EngineEntry.missing`) is refused. None for an entry without a lowering: it has
 nothing of its own to state, and `Manifest.alias` derives one from another engine's (#5017). -/
 def ofLowered (b : Build) (e : EngineEntry) (axioms : List String) (lift : Option Lift := none) :
-    Option Manifest := do
+    Option Manifest :=
   letI := Boxes.Ambient.none
-  let l ← e.lowered
-  return ofEntry b e (.of l.lowering l.families l.renderings e.missing l.decision) axioms lift
+  e.lowered.map fun l =>
+    ofEntry b e (.of l.lowering l.families l.renderings e.missing l.decision) axioms lift
 
 /-- The manifest of an engine that runs on another engine (ruling 447): `base`'s lowering under
 the entry `e`'s name, table, rows and soundness theorem. The lowering's decision stays with `base`,
