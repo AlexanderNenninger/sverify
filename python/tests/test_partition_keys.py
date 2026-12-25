@@ -2,6 +2,7 @@
 report what the loops they replaced did: the same verdict, and the same row
 named in the message (#1447)."""
 
+import datetime as dt
 import math
 import struct
 from collections.abc import Mapping, Sequence
@@ -62,18 +63,23 @@ _STRS = st.one_of(st.none(), st.sampled_from(["a", "b", ""]))
 _ROW = st.tuples(_INTS, _FLOATS, _STRS)
 
 
-def _table(rows: Sequence[tuple]) -> pa.Table:
+_INT64 = pa.int64()
+
+
+def _table(rows: Sequence[tuple], ints: pa.DataType = _INT64) -> pa.Table:
     a, b, c = (list(col) for col in zip(*rows, strict=True)) if rows else ([], [], [])
     return pa.table(
         {
-            "a": pa.array(a, pa.int64()),
+            "a": pa.array(a, ints),
             "b": pa.array(b, pa.float64()),
             "c": pa.array(c, pa.string()),
         }
     )
 
 
-_TABLE = st.lists(_ROW, max_size=6).map(_table)
+# The integer types the schema check takes for a column declared int64 (#5688).
+_INT_TYPES = st.sampled_from([_INT64, pa.int32(), pa.uint32(), pa.uint8()])
+_TABLE = st.builds(_table, st.lists(_ROW, max_size=6), _INT_TYPES)
 _NAMES = st.sampled_from([["a"], ["b"], ["c"], ["a", "b"], ["b", "c"], ["a", "b", "c"]])
 
 
@@ -117,6 +123,50 @@ def test_signed_zeros_and_nans_are_one_key_as_keyof_has_them():
         with pytest.raises(ValueError, match="is on shards 0 and 1"):
             shards = [{"t": _table([(None, a, "a")])}, {"t": _table([(None, b, "a")])}]
             check_keys(shards, {"t": ["b"]})
+
+
+_INSTANT = dt.datetime(2020, 1, 1, tzinfo=dt.UTC)
+
+
+@pytest.mark.parametrize(
+    ("value", "one", "other"),
+    [
+        (7, pa.uint32(), pa.int64()),
+        (7, pa.uint8(), pa.int32()),
+        (_INSTANT, pa.timestamp("us", "UTC"), pa.timestamp("us", "+00:00")),
+    ],
+)
+def test_equal_keys_of_two_physical_types_are_one_key(value, one, other):
+    """The schema check takes both types for one declared column, and the engine
+    joins them as equal, so a split between them would lose the match (#5688)."""
+    t, u = (pa.table({"k": pa.array([value], ty)}) for ty in (one, other))
+    with pytest.raises(ValueError, match="is on shards 0 and 1"):
+        check_keys([{"t": t}, {"t": u}], {"t": ["k"]})
+    with pytest.raises(ValueError, match="t has two rows with"):
+        check_unique({"t": [t, u]}, {"t": [["k"]]})
+
+
+def test_a_join_key_split_over_integer_types_is_refused_through_run_sharded():
+    """The run of #5688: it returned no row where the join has one."""
+    import ibis
+
+    from sverify.engine import connect, substrait_json
+    from sverify.partition import run_sharded
+
+    con = connect()
+    con.create("orders", ibis.schema({"id": "int64"}))
+    con.create("customers", ibis.schema({"id": "int64"}))
+    plan = substrait_json(con, "SELECT o.id FROM orders o JOIN customers c ON o.id = c.id")
+
+    def ids(values, ty):
+        return pa.table({"id": pa.array(values, ty)})
+
+    shards = [
+        {"orders": ids([7], pa.uint32()), "customers": ids([], pa.int64())},
+        {"orders": ids([], pa.uint32()), "customers": ids([7], pa.int64())},
+    ]
+    with pytest.raises(ValueError, match="is on shards 0 and 1"):
+        run_sharded(plan, shards, keys={"orders": ["id"], "customers": ["id"]})
 
 
 def test_a_repeated_key_across_pieces_is_named():

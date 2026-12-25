@@ -417,9 +417,10 @@ def tolerances(s: Split, partials: pa.Table, result: pa.Table) -> Sharded:
 def _key_columns(table: pa.Table, names: Sequence[str]) -> tuple[list[str], list[pa.Array]]:
     """The key columns `names` of `table` as Lean's `keyOf` compares them: doubles
     canonical (`-0.0` is `0.0` and every NaN one NaN, `canonV`), then by their
-    bits, integers as one width, text, binary and decimals of one scale each
-    as one type (the types `widens` takes for one column, #4309), each with a
-    tag of its kind so that kinds never meet."""
+    bits, integers as one type, signed or not, text, binary, decimals of one
+    scale and UTC timestamps of one unit each as one type (the types the schema
+    check takes for one column, #4309, #5688), each with a tag of its kind so
+    that kinds never meet."""
     kinds: list[str] = []
     arrays: list[pa.Array] = []
     for n in names:
@@ -427,7 +428,7 @@ def _key_columns(table: pa.Table, names: Sequence[str]) -> tuple[list[str], list
         if pa.types.is_floating(col.type):
             kinds.append("f")
             col = canonical_key(col.cast(pa.float64())).view(pa.int64())
-        elif pa.types.is_signed_integer(col.type):
+        elif pa.types.is_integer(col.type):
             kinds.append("i")
             col = col.cast(pa.int64())
         elif _is_text(col.type):
@@ -439,6 +440,10 @@ def _key_columns(table: pa.Table, names: Sequence[str]) -> tuple[list[str], list
         elif pa.types.is_decimal(col.type):
             kinds.append(f"d{col.type.scale}")
             col = col.cast(pa.decimal256(76, col.type.scale))
+        elif pa.types.is_timestamp(col.type) and col.type.tz is not None:
+            # An instant, whatever the spelling of its zone.
+            kinds.append(f"t{col.type.unit}")
+            col = col.cast(pa.timestamp(col.type.unit, "UTC"))
         else:
             kinds.append(str(col.type))
         arrays.append(col)
