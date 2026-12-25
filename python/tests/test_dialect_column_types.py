@@ -29,6 +29,7 @@ TYPES: dict[str, dict] = {
     "text": {"string": _N},
     "boolean": {"bool": _N},
     "list": {"list": {"type": {"date": _N}, **_N}},
+    "list of lists": {"list": {"type": {"list": {"type": {"date": _N}, **_N}}, **_N}},
 }
 
 
@@ -55,7 +56,7 @@ class NoDates(Dialect):
         return super().type_name(kind)
 
 
-@pytest.mark.parametrize("ty", ["date", "list"])
+@pytest.mark.parametrize("ty", ["date", "list", "list of lists"])
 def test_a_column_read_is_refused_by_its_type(ty: str) -> None:
     with pytest.raises(Unsupported, match="^column col of table t: acme has no DATE") as e:
         to_sql(_plan(TYPES[ty]), NoDates("acme"))
@@ -73,14 +74,19 @@ class Arrays(NoDates):
         return super().type_name(kind)
 
     def read_kind(self, kind: Kind | None) -> None:
-        super().read_kind(kind.elem if isinstance(kind, Lst) else kind)
+        if isinstance(kind, Lst):
+            self.read_kind(kind.elem)
+        else:
+            super().read_kind(kind)
 
 
 def test_a_dialect_reads_a_type_it_does_not_write() -> None:
     texts = {"list": {"type": {"string": _N}, **_N}}
-    assert '"col"' in to_sql(_plan(texts), Arrays("acme"))
-    with pytest.raises(Unsupported, match="column col of table t: acme has no DATE"):
-        to_sql(_plan(TYPES["list"]), Arrays("acme"))
+    for ty in (texts, {"list": {"type": texts, **_N}}):
+        assert '"col"' in to_sql(_plan(ty), Arrays("acme"))
+    for name in ("list", "list of lists"):
+        with pytest.raises(Unsupported, match="column col of table t: acme has no DATE"):
+            to_sql(_plan(TYPES[name]), Arrays("acme"))
 
 
 def test_a_column_the_plan_never_reads_is_allowed() -> None:

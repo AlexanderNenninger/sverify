@@ -144,7 +144,10 @@ class SnowflakeDialect(Dialect):
 
     def read_kind(self, kind: Kind | None) -> None:
         """A list column is read as an ARRAY, though `type_name` writes none."""
-        super().read_kind(kind.elem if isinstance(kind, Lst) else kind)
+        if isinstance(kind, Lst):
+            self.read_kind(kind.elem)
+        else:
+            super().read_kind(kind)
 
     def type_name(self, kind: Kind) -> str:
         if isinstance(kind, Dec):
