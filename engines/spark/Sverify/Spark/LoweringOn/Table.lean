@@ -8,6 +8,7 @@ import Sverify.Spark.LoweringOn.Native
 import Sverify.Spark.LoweringOn.Other
 import Sverify.Spark.LoweringOn.Math
 import Sverify.Spark.LoweringOn.Arith
+import Sverify.Spark.LoweringOn.Bits
 
 /-!
 # Substrait.sparkOn: the table
@@ -134,7 +135,11 @@ def Substrait.sparkOn : Substrait.Lowering (Substrait.Profile.spark) :=
     | Substrait.BinFn.dateDiff  => some (Substrait.BinEntry.native _ (Substrait.Lowering.bin_agree_of_eq (Substrait.Profile.spark_bin_same (by intros; rfl))))
     | Substrait.BinFn.fatan2  => none
     | Substrait.BinFn.flogb  => some (Substrait.BinEntry.native _ (Substrait.Lowering.bin_agree_of_eq (Substrait.Profile.spark_bin_same (by intros; rfl))))
-    | Substrait.BinFn.bit _ => some (Substrait.BinEntry.native _ (Substrait.Lowering.bin_agree_of_eq (Substrait.Profile.spark_bin_same (by intros; rfl))))
+    | Substrait.BinFn.bit Substrait.BitOp.and => some Substrait.sparkOn.bit_and
+    | Substrait.BinFn.bit Substrait.BitOp.or => some Substrait.sparkOn.bit_or
+    | Substrait.BinFn.bit Substrait.BitOp.xor => some Substrait.sparkOn.bit_xor
+    | Substrait.BinFn.bit Substrait.BitOp.shl => some Substrait.sparkOn.bit_shl
+    | Substrait.BinFn.bit Substrait.BitOp.shr => some Substrait.sparkOn.bit_shr
     | Substrait.BinFn.dadd  => some (Substrait.BinEntry.native _ (Substrait.Lowering.bin_agree_of_eq (Substrait.Profile.spark_bin_same (by intros; rfl))))
     | Substrait.BinFn.dsub  => some (Substrait.BinEntry.native _ (Substrait.Lowering.bin_agree_of_eq (Substrait.Profile.spark_bin_same (by intros; rfl))))
     | Substrait.BinFn.dmul  => some (Substrait.BinEntry.native _ (Substrait.Lowering.bin_agree_of_eq (Substrait.Profile.spark_bin_same (by intros; rfl))))
@@ -250,7 +255,11 @@ def Substrait.sparkOn.coverage : List (String × String × Nat) := [
   ("BinFn.dateDiff", "native", 0),
   ("BinFn.fatan2", "refused", 0),
   ("BinFn.flogb", "native", 0),
-  ("BinFn.bit", "native", 0),
+  ("BinFn.bit .and", "bit(#0, #1)", 0),
+  ("BinFn.bit .or", "bit(#0, #1)", 0),
+  ("BinFn.bit .xor", "bit(#0, #1)", 0),
+  ("BinFn.bit .shl", "hand-written schema: shl: error outside 0-63", 0),
+  ("BinFn.bit .shr", "hand-written schema: shr: error outside 0-63", 0),
   ("BinFn.dadd", "native", 0),
   ("BinFn.dsub", "native", 0),
   ("BinFn.dmul", "native", 0),
