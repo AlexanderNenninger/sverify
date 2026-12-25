@@ -56,6 +56,13 @@ def dummy : EngineEntry :=
 
 #check_engine_profiles [dummy]
 
+/-- Its manifest: Spark's lowering under dummy's name (`Manifest.alias`). An engine with a
+lowering of its own prints it with `Manifest.ofLowered`. -/
+def dummyManifests (b : Manifest.Build) : List Manifest :=
+  (builtinManifests b).filterMap fun m =>
+    if m.header.engine == "spark" then some (m.alias b dummy (axioms_of% Engine.dummy_sound))
+    else none
+
 -- An entry whose theorem does not state its engine's soundness does not
 -- elaborate: here Spark's table within the core's. Nor does one whose side
 -- condition is no named predicate.
