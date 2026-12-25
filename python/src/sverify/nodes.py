@@ -981,6 +981,11 @@ def _changed_by_sverify(view: IncrementalView) -> bool:
     return (view.resumed or "").startswith("computed: sverify changed")
 
 
+class _Unread(Exception):
+    """A source counts rows as read that it can't give a node behind it. Computing
+    the node again would hide that, so the refresh ends."""
+
+
 class _VersionGone(Exception):
     """A table no longer gives the version that a sink recorded."""
 
@@ -1099,6 +1104,14 @@ def _caught_up(
         stage.view._lost_from, stage.view.by_row = stored.location, True
         _expired_on_load(stage.view, sink, stored)
         sink._attach(stage.view, stored)
+        for name, src in shared.items():
+            if unread := stage.pipe.sources[name]._unread(src):  # type: ignore[attr-defined]
+                raise _Unread(
+                    f"{node.name}: {unread}, and it is gone. This node hasn't read it, and would "
+                    "count it as read from now on. Nothing was written. Put it back, and run the "
+                    "job again. If it can't come back, give this node a source object of its own: "
+                    "it then goes on from its own record, without the file"
+                )
         with _reading_the_record(node, own, stored):
             if audit and (line := stage.view._compare_resumed()):
                 stage.view.resumed = f"{stage.view.resumed}; {line}"
@@ -1106,6 +1119,8 @@ def _caught_up(
                 if (why := stage.pipe.sources[name]._catch_up(src)) is not None:  # type: ignore[attr-defined]
                     return why
             stage.first = stage.refresh(versions, audit)
+    except _Unread as e:
+        raise SinkKept(str(e)) from None
     except (_VersionGone, SinkKept):
         return ""
     stage.pipe.sources.update(shared)

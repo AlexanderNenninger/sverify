@@ -266,6 +266,7 @@ Sverify can go on without the file, but it can't build a node again:
 
 - New rows for a group that has rows of a removed file raise `SinkKept`, with [the limits above](#sources-whose-old-rows-are-purged).
 - A restart that has to compare or compute a node at its own record raises `SinkKept` if stored rows came from a removed file.
+- If several nodes share the source and a file goes before each of them has read it, a restart raises `SinkKept` for a node that would miss it, or read it twice once it's back.
 - `refresh(audit=True)` reads the files again, so it raises `AuditError` once one of them is gone.
 
 Each writes nothing and names the files. Put them back and run the job again. To have the rows of a removed file leave the table, write the node to a new sink, or move the old table away.

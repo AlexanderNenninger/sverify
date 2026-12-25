@@ -188,6 +188,54 @@ def test_a_node_at_another_read_stops_until_the_file_is_back(drop: Drop) -> None
     assert drop.held(counts) == [(0, 4), (1, 4)]
 
 
+@pytest.mark.parametrize("node", [rows, counts])
+def test_a_file_that_only_this_node_read_is_not_forgotten(drop: Drop, node: Any) -> None:
+    """The first node is behind, and so is the source that it restores: with that
+    source's list, `node` would read the file again when it comes back."""
+    first, second = drop.job(late, node)
+    first.refresh(engine=drop.engine)
+    drop.put("c", {7: 1})
+    second.refresh(engine=drop.engine)
+    before = drop.held(node)
+    drop.remove("c")
+    drop.put("d", {8: 0})
+    first, second = drop.job(late, node)
+    first.refresh(engine=drop.engine)
+    with pytest.raises(SinkKept, match=r"c\.parquet"):
+        second.refresh(engine=drop.engine)
+    assert drop.held(node) == before
+    drop.put("c", {7: 1})
+    for n in drop.job(late, node):
+        n.refresh(engine=drop.engine)
+    assert drop.held(node) == ([(0, 4), (1, 4)] if node is counts else [*before, (8, 0)])
+    assert drop.held(late) == [(4,), (5,), (6,), (7,), (8,)]
+
+
+@pytest.mark.parametrize("back", [True, False])
+def test_a_file_that_went_before_a_node_read_it_stops_that_node(drop: Drop, back: bool) -> None:
+    """The source counts it as read, for the node before: it wouldn't be read
+    when it comes back, and nothing would say so."""
+    first, second = drop.job(rows, late)
+    second.refresh(engine=drop.engine)
+    drop.put("c", {7: 1})
+    first.refresh(engine=drop.engine)
+    drop.remove("c")
+    first, second = drop.job(rows, late)
+    first.refresh(engine=drop.engine)
+    with pytest.raises(SinkKept, match=r"had read c\.parquet for another node, and it is gone"):
+        second.refresh(engine=drop.engine)
+    assert drop.held(late) == [(4,), (5,), (6,)]
+    if back:
+        drop.put("c", {7: 1})
+        for n in drop.job(rows, late):
+            n.refresh(engine=drop.engine)
+        assert drop.held(late) == [(4,), (5,), (6,), (7,)]
+    else:  # a source of its own
+        drop.put("d", {8: 1})
+        drop.run(late)
+        assert drop.held(late) == [(4,), (5,), (6,), (8,)]
+
+
 def moved(drop: Drop, how: str) -> None:
     at = drop.tmp / "drop"
     if how == "renamed":
@@ -325,6 +373,13 @@ def test_a_directory_whose_name_begins_as_the_other_is_another(
     run(old)
     with pytest.raises(SinkKept, match=f"reads the directory .*/{new}, .* files in .*/{old}\\."):
         run(new)
+
+
+def test_a_directory_that_is_gone_is_named(drop: Drop) -> None:
+    drop.run(rows)
+    (drop.tmp / "drop").rename(drop.tmp / "elsewhere")
+    with pytest.raises(FileNotFoundError, match=r"events: the directory .*drop, which the source"):
+        drop.run(rows)
 
 
 def test_other_sources_say_nothing_of_it(tmp_path: Path) -> None:
