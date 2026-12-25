@@ -1981,6 +1981,14 @@ def epsilonByEngine (es : List EngineProfile) (P : Parsed) : Except String Json 
         | none => (name, Json.mkObj [("abs", Json.null),
             ("proved", Json.mkObj [("abs", toJson false)])]))
 
+/-- May the value of `e` hold a double, over columns of the kinds `cols`: by its kind
+(`Kind.mayDouble`), which a literal and a raise don't need. A literal shows what it holds, and a
+raise gives no value; the kind of `NULL` and of a raise is unknown. -/
+def holdsDouble (cols : List Kind) : Expr → Bool
+  | .lit v => v.hasDouble
+  | .un (.raise _) _ => false
+  | e => (e.kind cols).mayDouble
+
 /-- Does a row decision of the plan read a double: a filter, sort key,
 `DISTINCT`, window key, join condition or grouping key on a double, a
 measure's own included (`Measure.decides`), or a projection that jumps in one
@@ -2001,14 +2009,14 @@ def rowDoubles (schemas : Write.Schemas) (cat : Catalog) : Rel → Bool
   | .emit r _ | .fetch r _ _ | .unnest r _ => rowDoubles schemas cat r
   | .cross a b | .unionAll a b => rowDoubles schemas cat a || rowDoubles schemas cat b
   | .join a b _ on | .semi a b _ on =>
-    (subExprs on).any (fun e => (e.kind (kinds a ++ kinds b)).mayDouble) ||
+    (subExprs on).any (holdsDouble (kinds a ++ kinds b)) ||
       rowDoubles schemas cat a || rowDoubles schemas cat b
   | .aggregate r gs ms => (gs ++ ms.flatMap Measure.decides).any (onDouble r) ||
       ms.any (fun m => (subExprs m.arg).any (jumps (kinds r))) ||
       rowDoubles schemas cat r
 where
   kinds (r : Rel) : List Kind := (Write.relKinds schemas cat r).map Write.WKind.toKind
-  onDouble (r : Rel) (e : Expr) : Bool := (subExprs e).any fun x => (x.kind (kinds r)).mayDouble
+  onDouble (r : Rel) (e : Expr) : Bool := (subExprs e).any (holdsDouble (kinds r))
 
 /-- `rowDoubles` of a parsed plan; false without one. -/
 def planRowDoubles (P : Parsed) : Bool :=
@@ -2438,9 +2446,9 @@ element. -/
 def cmpDouble (cols : List Kind) : Expr → Bool
   | .lit _ | .field _ => false
   | .un f a => cmpDouble cols a ||
-      f.compared != .no && (a.kind cols).mayDouble
+      f.compared != .no && holdsDouble cols a
   | .bin f a b => cmpDouble cols a || cmpDouble cols b ||
-      f.compared != .no && ((a.kind cols).mayDouble || (b.kind cols).mayDouble)
+      f.compared != .no && (holdsDouble cols a || holdsDouble cols b)
   | .ifThen c t e => cmpDouble cols c || cmpDouble cols t || cmpDouble cols e
   | .hof _ l b => cmpDouble cols l || cmpDouble (elemKind (l.kind cols) :: cols) b
 
@@ -2462,7 +2470,10 @@ def cmpDouble (cols : List Kind) : Expr → Bool
   let plain : List Kind := [.int, .str, .list .int, .struct [.int, .list .str]]
   let same : Expr := .bin .eq (.field 0) (.field 0)
   nested.all (fun k => cmpDouble [k] same && !cmpDouble [k] (.un .isNull (.field 0))) &&
-    plain.all fun k => !cmpDouble [k] same
+    plain.all (fun k => !cmpDouble [k] same) &&
+    -- Beside a `NULL` or a guard's raise, whose kind is unknown, an integer is still no double.
+    [Expr.lit .null, .un (.raise "") (.field 0)].all fun e =>
+      !cmpDouble [.int] (.bin .lt (.field 0) e) && cmpDouble [.float] (.bin .lt (.field 0) e)
 
 /-- May a value of this kind be a list: a list, a struct (whose fields may be),
 or a kind the analysis does not know. -/
@@ -2527,13 +2538,13 @@ def zeroOrders (schemas : Write.Schemas) (cat : Catalog) (exprs : List (Expr × 
   exprs.any (fun (e, cols) => (subExprs e).any (onDouble cols)) ||
     (aggNodes r).any fun (a, _, ms) => ms.any fun m =>
       let cols := (Write.relKinds schemas cat a).map Write.WKind.toKind
-      reads (.agg m.fn) && (m.arg.kind cols).mayDouble
+      reads (.agg m.fn) && holdsDouble cols m.arg
 where
   reads (c : Functions.Ctor) : Bool :=
     (ctorReads c).any fun (g, o, _) => g == "agg.order" && o == "zero_sign"
   onDouble (cols : List Kind) : Expr → Bool
-    | .un f a => reads (.un f) && (a.kind cols).mayDouble
-    | .bin f a b => reads (.bin f) && ((a.kind cols).mayDouble || (b.kind cols).mayDouble)
+    | .un f a => reads (.un f) && holdsDouble cols a
+    | .bin f a b => reads (.bin f) && (holdsDouble cols a || holdsDouble cols b)
     | .hof _ _ b => b.ctors.any reads
     | _ => false
 
@@ -2550,11 +2561,11 @@ def doubleKeys (schemas : Write.Schemas) (cat : Catalog) : Rel → Bool
   | .join a b _ on | .semi a b _ on =>
     cmpDouble (kinds a ++ kinds b) on || doubleKeys schemas cat a ||
       doubleKeys schemas cat b
-  | .aggregate r gs ms => gs.any (fun g => (g.kind (kinds r)).mayDouble) ||
+  | .aggregate r gs ms => gs.any (holdsDouble (kinds r)) ||
     ms.any (onDouble r) || doubleKeys schemas cat r
 where
   onDouble (r : Rel) (m : Measure) : Bool :=
-    m.comparesKeys && (m.arg.kind (kinds r)).mayDouble
+    m.comparesKeys && holdsDouble (kinds r) m.arg
   kinds (r : Rel) : List Kind := (Write.relKinds schemas cat r).map Write.WKind.toKind
 
 section keyPlaces
