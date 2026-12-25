@@ -2351,6 +2351,15 @@ def _type_kinds(ty: Any) -> tuple[LeanKind, Kind | None]:
     return "other", None
 
 
+def _asked(kind: Kind | None) -> Kind:
+    """What `Dialect.type_name` is asked about a table's column of `kind`: an integer, which
+    every dialect has, stands for a type the model doesn't know (a binary column) and for a
+    decimal, which a dialect without decimal arithmetic (`Dialect.decimals`) still carries."""
+    if isinstance(kind, Lst):
+        return Lst(_asked(kind.elem))
+    return "int" if kind is None or isinstance(kind, Dec) else kind
+
+
 def _lean_type_kind(ty: Any) -> LeanKind:
     return _type_kinds(ty)[0]
 
@@ -5658,11 +5667,15 @@ class _Writer:
                 if r.nanoseconds:
                     d.type_name("timeNs")  # an engine without the type can't hold the table
                 keep = self.keep(r)
-                items = [
-                    f"{d.quote(col)} AS {self.c(i)}"
-                    for i, col in enumerate(columns)
-                    if keep is None or i in keep
-                ]
+                read = [i for i in range(n) if keep is None or i in keep]
+                for i in read:
+                    try:
+                        d.type_name(_asked(r.kinds[i]))
+                    except Unsupported as e:
+                        where = f"column {columns[i]} of table {'.'.join(name)}"
+                        why = f"{where}: {e.why}"
+                        raise Unsupported(f"{where}: {e}", hint=e.hint, why=why) from e
+                items = [f"{d.quote(columns[i])} AS {self.c(i)}" for i in read]
                 if ordered:
                     ordinal = d.row_ordinal()
                     if any(c.lower() == ordinal.lower() for c in columns):
