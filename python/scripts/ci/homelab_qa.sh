@@ -4,12 +4,12 @@
 # Usage, from a checkout on the laptop (the script runs on homelab and clones
 # the branch there, so push it first):
 #
-#   ssh homelab 'bash -s -- [--wait] [--slots 1|2|3 | --exclusive] <branch> [poe task ...]' < python/scripts/ci/homelab_qa.sh
+#   ssh homelab 'bash -s -- [--wait] [--slots 0.5|1|2|3 | --exclusive] <branch> [poe task ...]' < python/scripts/ci/homelab_qa.sh
 #
 # Slots (CLAUDE.md, "homelab"): homelab has three slots of about 4 GB, a flock
 # on each, held for the life of the run. A full `poe qa` takes two
 # (`--slots 2`, the default: the Lean build peaks at 4.2-4.8 GB); `--slots 1`
-# suits a light task, `--slots 3` a regen and `--exclusive` a benchmark. If
+# suits a light task (`--slots 0.5` a script that stays under 2 GB), `--slots 3` a regen and `--exclusive` a benchmark. If
 # the slots aren't free the script exits 75 and says who holds them; with
 # `--wait` it queues until they are (at most HOMELAB_QA_WAIT_MAX seconds, 3
 # hours by default). A run that needs several slots goes before smaller runs
@@ -76,7 +76,7 @@ while :; do
   esac
   shift
 done
-branch=${1:?usage: homelab_qa.sh [--wait] [--slots 1|2|3 | --exclusive] <branch> [poe task ...]}
+branch=${1:?usage: homelab_qa.sh [--wait] [--slots 0.5|1|2|3 | --exclusive] <branch> [poe task ...]}
 shift
 tasks=("${@:-qa}")
 
@@ -98,17 +98,24 @@ $wait || wait_max=0
 #
 # A run takes an exclusive flock on its slots and keeps the descriptors for its
 # whole life (children inherit them); the kernel releases them when the run
-# exits, crashes or is killed. Light runs take 1 slot, a Lean build 2, a
-# regen 3, a benchmark all. Runs queue at a gate lock: while one waits at the gate for its
-# slots, later runs wait behind it, so a run that needs several slots is not
-# starved by single-slot runs arriving after it. Slots are taken in a fixed
-# order (slot-0, slot-1, slot-2). Holders and waiters write an info file so that
+# exits, crashes or is killed. A light run takes half a slot (0.5) or 1, a Lean
+# build 2, a regen 3, a benchmark all. Half a slot is a shared flock on the slot
+# and an exclusive one on one of its halves (slot-0a, slot-0b), so a run that
+# takes whole slots, also one of an older copy of this code, never meets it.
+#
+# Runs start in order: urgent ones (HOMELAB_URGENT=1) first, then by arrival.
+# Only the first in line looks for slots, so a run that needs several isn't
+# starved by smaller ones that arrive after it. A waiter counts while its
+# process holds the gate file open on descriptor 19. The gate's lock is for
+# older copies, which queue there: the first in line takes it too, except an
+# urgent run, which goes past it. Holders and waiters write an info file so that
 # `capacity homelab` can list them.
 slots_dir=${HOMELAB_SLOT_DIR:-$HOME/.substrait-lean/slots}
 slot_count=3
 slots_min_available_kb=$(( ${HOMELAB_MIN_AVAILABLE_GB:-6} * 1024 * 1024 ))
 slots_max_load=${HOMELAB_MAX_LOAD:-8}
 slots_taken=()
+slots_urgent=${HOMELAB_URGENT:-0}
 
 # `slots_backstop`: why the box can't take a run even with a slot (less than
 # 6 GB available, a 1-minute load above 8: the user's own services share it);
@@ -124,8 +131,8 @@ slots_backstop() {
 
 # `slots_info <run id> <slots> <branch> <session> <command>`: the info file text.
 slots_info() {
-  printf 'id=%s\npid=%s\nbranch=%s\nsession=%s\nstart=%s\nslots=%s\ncmd=%s\n' \
-    "$1" "$$" "$3" "$4" "$(date +%s)" "$2" "$(printf '%s' "$5" | tr '\n' ' ' | cut -c1-200)"
+  printf 'id=%s\npid=%s\nbranch=%s\nsession=%s\nstart=%s\norder=%s\nurgent=%s\nslots=%s\ncmd=%s\n' \
+    "$1" "$$" "$3" "$4" "$(date +%s)" "$slots_order" "$slots_urgent" "$2" "$(printf '%s' "$5" | tr '\n' ' ' | cut -c1-200)"
 }
 
 # `slots_holders`: who holds the slots now, one line each, for messages.
@@ -146,47 +153,114 @@ slots_release() {
   for i in ${slots_taken[@]+"${slots_taken[@]}"}; do rm -f "$slots_dir/slot-$i.holder"; done
 }
 
+# `slots_first <run id>`: whether no live waiter goes before this one. It drops
+# the info files of waiters that are gone. Builtins only: it runs several times a second.
+slots_first() {
+  local f k v pid start order urgent now=$EPOCHSECONDS
+  for f in "$slots_dir"/waiters/*; do
+    [ "${f##*/}" = "$1" ] && continue
+    pid=0 start=0 order= urgent=0
+    while IFS='=' read -r k v; do
+      case $k in pid) pid=$v ;; start) start=$v ;; order) order=$v ;; urgent) urgent=$v ;; esac
+    done 2>/dev/null < "$f" || continue
+    if ! [ "/proc/$pid/fd/19" -ef "$slots_dir/gate" ]; then
+      [ "$start" -gt 0 ] && [ $((now - start)) -gt 60 ] && rm -f "$f"
+      continue
+    fi
+    [ "$urgent" -lt "$slots_urgent" ] && continue
+    [ "$urgent" -gt "$slots_urgent" ] && return 1
+    [ "${order:-${start}000000}" -lt "$slots_order" ] && return 1
+  done
+  return 0
+}
+
+# `slots_drop`: give back every slot taken.
+slots_drop() {
+  local i
+  for i in 0 1 2 3 4 5 6 7 8; do eval "exec $((20 + i))>&-"; done
+  slots_taken=()
+}
+
+# `slots_take_half`: half a slot, beside another half where there is one.
+slots_take_half() {
+  local pass i h fd half
+  for pass in shared any; do
+    for ((i = 0; i < slot_count; i++)); do
+      fd=$((20 + i))
+      eval "exec $fd>\"$slots_dir/slot-$i\""
+      if flock -n "$fd"; then   # wholly free
+        if [ $pass = shared ]; then eval "exec $fd>&-"; continue; fi
+      fi
+      if flock -n -s "$fd"; then
+        for h in 0 1; do
+          half=$((23 + 2 * i + h))
+          eval "exec $half>\"$slots_dir/slot-$i${slots_half_names:h:1}\""
+          if flock -n "$half"; then slots_taken=("$i${slots_half_names:h:1}"); return 0; fi
+          eval "exec $half>&-"
+        done
+      fi
+      eval "exec $fd>&-"
+    done
+  done
+  return 1
+}
+slots_half_names=ab
+
+# `slots_take <slots>`: take what is free, up to <slots>; whether that is all of it.
+slots_take() {
+  local i fd
+  if [ "$1" = 0.5 ]; then slots_take_half; return; fi
+  for ((i = 0; i < slot_count && ${#slots_taken[@]} < $1; i++)); do
+    fd=$((20 + i))
+    case " ${slots_taken[*]-} " in *" $i "*) continue ;; esac
+    eval "exec $fd>\"$slots_dir/slot-$i\""
+    if flock -n "$fd"; then slots_taken+=("$i"); else eval "exec $fd>&-"; fi
+  done
+  [ "${#slots_taken[@]}" -ge "$1" ]
+}
+
 # `slots_acquire <id> <slots> <wait seconds> <branch> <session> <command>`:
 # take <slots> slots (0 wait seconds: a few seconds of grace, then exit
 # status 75). Then the backstop (slots_backstop), inside the lock.
 slots_acquire() {
-  local n=$2 wait_max=$3 deadline backstop_deadline i fd got=0 avail last=0 now
+  local n=$2 wait_max=$3 deadline backstop_deadline i avail last=0 now
   slots_id=$1
-  [ "$n" -ge 1 ] && [ "$n" -le "$slot_count" ] || { echo "slots: --slots must be 1..$slot_count" >&2; return 2; }
+  case $n in
+    0.5|[1-9]) [ "${n%.5}" -le "$slot_count" ] ;;
+    *) false ;;
+  esac || { echo "slots: --slots must be 0.5 or 1..$slot_count" >&2; return 2; }
+  case $slots_urgent in 0|1) ;; *) echo "slots: HOMELAB_URGENT must be 0 or 1" >&2; return 2 ;; esac
   mkdir -p "$slots_dir/waiters"
+  slots_order=$(date +%s%6N)
+  exec 19>"$slots_dir/gate"
   slots_info "$1" "$n" "$4" "$5" "$6" > "$slots_dir/waiters/$1"
   now=$(date +%s)
-  # One deadline for the whole acquisition: the gate, the slots and the backstop
+  # One deadline for the whole acquisition: the queue, the slots and the backstop
   # share the wait, so a run waits at most `wait_max` (3 s of grace when 0) in all.
   deadline=$((now + (wait_max > 0 ? wait_max : 3)))
   backstop_deadline=$((now + wait_max))
-  # The gate: one waiter at a time looks for slots, in arrival order.
-  exec 19>"$slots_dir/gate"
-  while ! flock -w 5 19; do
-    now=$(date +%s)
-    [ "$now" -lt "$deadline" ] || { echo "slots: busy: runs are queued for the slots" >&2; exec 19>&-; rm -f "$slots_dir/waiters/$1"; return 75; }
-  done
   while :; do
-    for ((i = 0; i < slot_count && got < n; i++)); do
-      fd=$((20 + i))
-      case " ${slots_taken[*]-} " in *" $i "*) continue ;; esac
-      eval "exec $fd>\"$slots_dir/slot-$i\""
-      if flock -n "$fd"; then slots_taken+=("$i"); got=$((got + 1)); else eval "exec $fd>&-"; fi
-    done
-    [ "$got" -ge "$n" ] && break
+    if ! slots_first "$1"; then
+      slots_drop; flock -u 19
+    elif [ "$slots_urgent" = 1 ]; then
+      # All or nothing: an older copy at the gate keeps what it has taken.
+      slots_take "$n" && break
+      slots_drop
+    elif flock -n 19; then
+      slots_take "$n" && break
+    fi
     now=$(date +%s)
     if [ "$now" -ge "$deadline" ]; then
       echo "slots: busy: need $n of $slot_count slots, held by:" >&2
-      { slots_holders | grep . || echo "(no live holder file: a leftover process of a finished run may hold a slot)"; } | sed 's/^/slots:   /' >&2
-      for i in "${slots_taken[@]}"; do eval "exec $((20 + i))>&-"; done
-      slots_taken=(); exec 19>&-; rm -f "$slots_dir/waiters/$1"; return 75
+      { slots_holders | grep . || echo "(no live holder file: another run is first in line, or a leftover process of a finished run holds a slot)"; } | sed 's/^/slots:   /' >&2
+      slots_drop; exec 19>&-; rm -f "$slots_dir/waiters/$1"; return 75
     fi
     if [ $((now - last)) -ge 600 ]; then
       last=$now
-      echo "slots: waiting for $((n - got)) more of $n slot(s); held by:" >&2
+      echo "slots: waiting for $n slot(s); held by:" >&2
       slots_holders | sed 's/^/slots:   /' >&2
     fi
-    sleep 1
+    sleep 0.2   # short: runs that arrive together get their slots one after another
   done
   for i in "${slots_taken[@]}"; do
     slots_info "$1" "$n" "$4" "$5" "$6" > "$slots_dir/slot-$i.holder.tmp" \

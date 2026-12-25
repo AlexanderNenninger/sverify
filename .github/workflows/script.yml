@@ -1,0 +1,283 @@
+name: Script
+
+# Runs a script you give it on GitHub runners, when homelab's slots are taken:
+# a random search split into shards by seed, a replay, a comparison of two
+# checkers. Started by hand, by someone with write access:
+#
+#   gh-run --ref my-branch --checker --shards 8 -- 'python scripts/search.py'   (the driver)
+#   gh workflow run script.yml -f ref=my-branch -f checker=ref -f shards=8 \
+#     -f script='python scripts/search.py'                                      (without it)
+#
+# - ref: the branch, tag or commit to check out.
+# - script: the text of the script, at most 64 KB.
+# - language: `bash` (run with -eo pipefail) or `python`.
+# - checker: `none`, `ref` (substrait-check built from `ref`) or `both` (also
+#   one built from `other_ref`, for a comparison). The checker comes from CI's
+#   cache, or `lake build` on a miss, which saves no cache. Any checker also
+#   brings `uv sync --locked`, so python has sverify; without one the script
+#   gets the runner's bash and python3 alone.
+# - shards: 1 to 10 jobs that run the same script. Each gets SHARD (0-based)
+#   and SHARDS, so a random search splits by seed.
+# - timeout: minutes each shard may run (at most 300).
+#
+# The script sees SHARD, SHARDS, RESULTS, REF, SHA and, with a checker,
+# CHECKER (and CHECKER_OTHER for `both`; SVERIFY_CHECKER is CHECKER). What it
+# writes below $RESULTS comes back as the artifact `results-shard-N`, kept for
+# three days, and the tail of its output goes to the job summary.
+#
+# The runs are public: this repository is, so the script, its log and its
+# artifacts are readable by anyone. Put nothing in them about Snowflake's or
+# Fabric's behaviour, no private notes, paths or personal details. Timings
+# here vary with the runner: take them on homelab.
+#
+# Safe by construction: the token reads contents and, in the plan job, the
+# list of runs; there are no secrets and no environment, the checkout keeps no
+# credentials, and the script reaches the shell through a file written from an
+# environment variable, never through `${{ }}` inside a `run:`. Nothing is
+# saved to a cache. Only someone with write access can start a workflow run,
+# which keeps the script as safe as the branches it runs on.
+#
+# CI keeps its room: GitHub runs 40 jobs at once and a full CI run is about
+# 25. The plan job refuses a run when another Script run is active already, or
+# when the active runs' shards would pass 12 together (at most two runs, a
+# run of 10 shards leaves two for the other). Start the next one when it
+# ends. The rule reads each run's name, and a run counts against those that
+# started before it.
+run-name: script on ${{ inputs.ref }} (${{ inputs.shards }} shards)
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or commit to check out
+        required: true
+        type: string
+      script:
+        description: "The script's text (at most 64 KB). No private evidence: the run is public"
+        required: true
+        type: string
+      language:
+        description: How to run the script
+        required: false
+        type: choice
+        options: [bash, python]
+        default: bash
+      checker:
+        description: substrait-check, built from ref (and, for both, from other_ref)
+        required: false
+        type: choice
+        options: [none, ref, both]
+        default: none
+      other_ref:
+        description: The second checker's ref, for checker=both
+        required: false
+        type: string
+        default: ""
+      shards:
+        description: Jobs that run the script, 1 to 10 (each gets SHARD and SHARDS)
+        required: false
+        type: number
+        default: 1
+      timeout:
+        description: Minutes each shard may run, at most 300
+        required: false
+        type: number
+        default: 60
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read # to count the other Script runs
+    outputs:
+      shards: ${{ steps.plan.outputs.shards }}
+      checkers: ${{ steps.plan.outputs.checkers }}
+    steps:
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ inputs.ref }}
+          OTHER_REF: ${{ inputs.other_ref }}
+          LANGUAGE: ${{ inputs.language }}
+          CHECKER: ${{ inputs.checker }}
+          SHARDS: ${{ inputs.shards }}
+          TIMEOUT: ${{ inputs.timeout }}
+          SCRIPT: ${{ inputs.script }}
+        run: |
+          die() { echo "::error title=script::$*"; exit 1; }
+          ref_ok='^[A-Za-z0-9_./~^-]+$'
+          [[ "$REF" =~ $ref_ok ]] || die "ref may hold only letters, digits and _ . / ~ ^ -"
+          case "$LANGUAGE" in bash|python) ;; *) die "language is bash or python" ;; esac
+          case "$CHECKER" in none|ref|both) ;; *) die "checker is none, ref or both" ;; esac
+          [[ "$SHARDS" =~ ^[0-9]+$ ]] && [ "$SHARDS" -ge 1 ] && [ "$SHARDS" -le 10 ] || die "shards is 1 to 10"
+          [[ "$TIMEOUT" =~ ^[0-9]+$ ]] && [ "$TIMEOUT" -ge 1 ] && [ "$TIMEOUT" -le 300 ] || die "timeout is 1 to 300 minutes"
+          [ "${#SCRIPT}" -gt 0 ] && [ "${#SCRIPT}" -le 65000 ] || die "the script is empty or longer than 65000 characters"
+          if [ "$CHECKER" = both ]; then
+            [[ "$OTHER_REF" =~ $ref_ok ]] || die "checker=both needs other_ref"
+          fi
+
+          # Room for CI: the runs that started before this one and are still
+          # going (queued or running) count with their shards.
+          active=0 taken=0
+          for status in queued in_progress; do
+            runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/script.yml/runs?status=$status&per_page=50" \
+              --jq '.workflow_runs[] | "\(.run_number) \(.display_title)"') || die "cannot list the Script runs"
+            while read -r number title; do
+              [ -n "$number" ] && [ "$number" -lt "$GITHUB_RUN_NUMBER" ] || continue
+              active=$((active + 1))
+              n=$(sed -n 's/.*(\([0-9][0-9]*\) shards)$/\1/p' <<< "$title")
+              taken=$((taken + ${n:-10}))
+            done <<< "$runs"
+          done
+          echo "Other Script runs active: $active, with $taken shards."
+          [ "$active" -lt 2 ] || die "two other Script runs are active: start this one when one ends"
+          [ $((taken + SHARDS)) -le 12 ] || die "$taken shards run already and 12 is the most: use at most $((12 - taken)) shards, or wait"
+
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os
+          print("shards=" + json.dumps(list(range(int(os.environ["SHARDS"])))))
+          checkers = []
+          if os.environ["CHECKER"] != "none":
+              checkers.append({"name": "ref", "ref": os.environ["REF"]})
+          if os.environ["CHECKER"] == "both":
+              checkers.append({"name": "other", "ref": os.environ["OTHER_REF"]})
+          print("checkers=" + json.dumps(checkers))
+          PY
+
+  # substrait-check from CI's cache, or built. No cache is saved here: this
+  # build is the cache's key alone, and a run that anyone with write access
+  # starts doesn't write what CI reads.
+  checker:
+    needs: plan
+    if: needs.plan.outputs.checkers != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.checkers) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ matrix.ref }}
+          persist-credentials: false
+      # The key of ./.github/actions/build-checker.
+      - id: key
+        env:
+          KEY: substrait-check-${{ runner.os }}-${{ runner.arch }}
+        run: |
+          hash=$(python3 python/scripts/ci/changes.py --lean-hash .github/actions/build-checker/action.yml)
+          echo "key=$KEY-$hash" >> "$GITHUB_OUTPUT"
+      - id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: checker-bin
+          key: ${{ steps.key.outputs.key }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: ./.github/actions/setup-lean
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          lake build substrait-check
+          mkdir -p checker-bin
+          cp .lake/build/bin/substrait-check checker-bin/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: checker-${{ matrix.name }}
+          path: checker-bin/substrait-check
+          retention-days: 3
+          if-no-files-found: error
+
+  run:
+    needs: [plan, checker]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.checker.result) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ inputs.timeout }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
+    env:
+      REF: ${{ inputs.ref }}
+      LANGUAGE: ${{ inputs.language }}
+      WITH_CHECKER: ${{ inputs.checker != 'none' }}
+      BOTH: ${{ inputs.checker == 'both' }}
+      SHARD: ${{ matrix.shard }}
+      SHARDS: ${{ inputs.shards }}
+      SCRIPT: ${{ inputs.script }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - if: env.WITH_CHECKER == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: checker-ref
+          path: ${{ runner.temp }}/checker-ref
+      - if: env.BOTH == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: checker-other
+          path: ${{ runner.temp }}/checker-other
+      # The ref's own checker is the one sverify uses, linked where
+      # ./.github/actions/checker links the run's artifact.
+      - if: env.WITH_CHECKER == 'true'
+        run: |
+          chmod +x "$RUNNER_TEMP"/checker-*/substrait-check
+          mkdir -p .lake/build/bin
+          cp "$RUNNER_TEMP/checker-ref/substrait-check" .lake/build/bin/
+          bin="$PWD/.lake/build/bin/substrait-check"
+          {
+            echo "CHECKER=$bin"
+            echo "SVERIFY_CHECKER=$bin"
+            echo "SVERIFY_PREBUILT_CHECKER=$bin"
+          } >> "$GITHUB_ENV"
+          if [ "$BOTH" = true ]; then echo "CHECKER_OTHER=$RUNNER_TEMP/checker-other/substrait-check" >> "$GITHUB_ENV"; fi
+      - if: env.WITH_CHECKER == 'true'
+        uses: ./.github/actions/setup-uv
+      - if: env.WITH_CHECKER == 'true'
+        run: uv sync --locked --project python
+
+      - name: Run the script
+        run: |
+          export RESULTS="$RUNNER_TEMP/results"
+          mkdir -p "$RESULTS"
+          echo "RESULTS=$RESULTS" >> "$GITHUB_ENV"
+          echo "SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+          export SHA=$(git rev-parse HEAD)
+          # The script's text goes from the environment to a file, never into this command.
+          if [ "$LANGUAGE" = python ]; then
+            file="$RUNNER_TEMP/script.py"
+            printf '%s\n' "$SCRIPT" > "$file"
+            if [ "$WITH_CHECKER" = true ]; then run=(uv run --no-sync --project python python "$file"); else run=(python3 "$file"); fi
+          else
+            file="$RUNNER_TEMP/script.sh"
+            printf '%s\n' "$SCRIPT" > "$file"
+            run=(bash -eo pipefail "$file")
+          fi
+          echo "shard $SHARD of $SHARDS on $SHA"
+          start=$SECONDS
+          status=0
+          "${run[@]}" 2>&1 | tee "$RESULTS/output.log" || status=${PIPESTATUS[0]}
+          echo "shard $SHARD took $((SECONDS - start)) s, exit $status (a runner's timing varies)" | tee -a "$RESULTS/output.log"
+          exit "$status"
+      - if: ${{ !cancelled() }}
+        name: Summary
+        run: |
+          {
+            echo "### Shard $SHARD of $SHARDS on \`$REF\` (\`${SHA:-?}\`)"
+            echo '```'
+            tail -n 60 "$RESULTS/output.log" 2>/dev/null || echo "no output"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: results-shard-${{ matrix.shard }}
+          path: ${{ runner.temp }}/results
+          retention-days: 3
+          if-no-files-found: ignore
