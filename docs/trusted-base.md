@@ -698,8 +698,13 @@ Sverify's words claim no more than these theorems give
 
   DuckDB and Spark also put one side's column in place of the other's in a
   condition and evaluate it on the other input, which neither model covers. On
-  DuckDB that no such copy raises rests on the form sverify writes a join's
-  condition in ([DD-28](upstream/bugs/DD-28.json)).
+  DuckDB that no such copy raises rests on the form sverify writes the
+  conditions of joins and filters in ([DD-28](upstream/bugs/DD-28.json)). Where
+  a join's only key can raise, it also rests on where DuckDB evaluates a
+  comparison that it derives over a third table's key: above the `SELECT` that
+  sverify writes around each join. That is probed at the version the fact names,
+  and not explained by DuckDB's source
+  ([#5525](https://github.com/AlexanderNenninger/sverify/issues/5525)).
 
   The facts record what each engine does
   ([duckdb-exec-filter-pushdown](../engines/duckdb/facts/duckdb-exec-filter-pushdown.json),

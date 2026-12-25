@@ -795,6 +795,38 @@ def argBits (cols : List Nat) (j : Json) (e : Expr) : Nat :=
 (`parsePlan`'s `written`): at no function's anchor, it reaches every expression. -/
 def writtenMark : Nat × String := (0, "$written")
 
+/-- The entry of the function list that says the plan names the type `FLOAT` (`namesFloat`),
+as `writtenMark` is one. -/
+def floatMark : Nat × String := (0, "$float")
+
+/-- Whether a plan names `FLOAT`: a type or a literal under the key `fp32`, or a function whose
+name says it. Only from there can a value be a single. -/
+partial def namesFloat : Json → Bool
+  | .obj kvs => kvs.toList.any fun (k, v) => k == "fp32" || namesFloat v
+  | .arr vs => vs.any namesFloat
+  | .str s => (s.splitOn "fp32").length > 1
+  | _ => false
+
+-- Wherever a type can stand: a column, a list's or a struct's element, a literal, a cast's
+-- target, a call's output type, a function's signature.
+#guard
+  let o (k : String) (v : Json) := Json.mkObj [(k, v)]
+  let ty := o "fp32" (Json.mkObj [])
+  let types := o "types" (Json.arr #[o "fp64" (Json.mkObj []), ty])
+  [o "baseSchema" (o "struct" types), o "list" (o "type" ty), o "struct" types,
+    o "map" (o "value" ty), o "literal" (o "fp32" (Json.num 1)), o "literal" (o "null" ty),
+    o "literal" (o "emptyList" (o "type" ty)), o "cast" (o "type" ty),
+    o "scalarFunction" (o "outputType" ty),
+    o "extensionFunction" (o "name" (.str "greatest:fp32_fp32"))].all namesFloat &&
+  !namesFloat (o "struct" (o "types" (Json.arr #[o "fp64" (Json.mkObj [])])))
+
+/-- Whether a double may be a `FLOAT`'s, so that a cast of it to `DOUBLE` is kept. `argBits`
+says 64 where it doesn't track the width too (`greatest(f, g)`, a column of `any_value(f)`,
+#5572). So in a plan that names `FLOAT` only an argument that states its type is none. -/
+def maybeFloat (fns : List (Nat × String)) (bits : List Nat) (j : Json) (e : Expr) : Bool :=
+  argBits bits j e == 32 ||
+    fns.contains floatMark && (field? j "literal").isNone && (field? j "cast").isNone
+
 /-- The operands of a call as sverify's writer writes 64-bit arithmetic: `+`, `-`, `*` or a
 negation without an output type. The writer states a narrower check as a cast around the call
 (`Write.checkedNarrow`), so without one the arithmetic is 64-bit over columns of any width
@@ -2489,8 +2521,6 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
     if k matches .struct _ then
       throw "casts of structs are not supported: sverify cannot build a struct value yet; cast its fields"
     if target == .float && k == .int then return .un .itof e
-    -- Fails on NaN, ±∞ and out-of-range values (`analysis/Sverify/Analysis/Safety.lean`).
-    if target == .int && k == .float then return .un (if orNull then .ftoiOrNull else .ftoi) e
     if target == .str && k == .int then return .un .itos e
     -- DuckDB and Spark trim the fraction's trailing zeros and Polars prints six digits
     -- (D72, ruling 244); a format that states the text is the same on every engine.
@@ -2504,7 +2534,7 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
     -- `YYYY-MM-DD`, the date's text in every tier-1 engine inside the calendar of D32 (#346).
     if target == .str && k == .date then return .un (.strftime "%Y-%m-%d") (.un .dateTime e)
     -- `FLOAT` to `DOUBLE`: exact, but kept, so that the written plan widens too.
-    if target == .float && k == .float && argBits bits input e == 32 then return .un .widen e
+    if target == .float && k == .float && maybeFloat fns bits input e then return .un .widen e
     if target == .date && k == .time then return .un .toDate e
     if target == .tod && k == .time then return .un .timeOfDay e
     -- Microseconds since 1970-01-01 (arrow's cast of an integer).
@@ -2512,12 +2542,14 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
     -- A DATE's midnight (#807), and a timestamp's microseconds (#809).
     if target == .time && k == .date then return .un .dateTime e
     if target == .int && k == .time && intBits (← field c "type") == 64 then return .un .epochUs e
-    -- Fails where the value does not fit (`analysis/Sverify/Analysis/Safety.lean`).
-    if target == .int && k == .int then
+    -- Fails where the value does not fit, and a double also on NaN and ±∞
+    -- (`analysis/Sverify/Analysis/Safety.lean`). A double goes to 64 bits first (#5501).
+    if target == .int && (k == .int || k == .float) then
       let bits' := intBits (← field c "type")
       -- Arithmetic already checked at a width that fits (the writer's
       -- `checkedNarrow`): the cast changes nothing.
-      let e := if bits' < 64 && !orNull then checkedOperands fns bits bits' input e else e
+      let e := if k == .float then .un (if orNull then .ftoiOrNull else .ftoi) e
+        else if bits' < 64 && !orNull then checkedOperands fns bits bits' input e else e
       if let .un (.wrap n) _ := e then
         if n ≤ bits' then return e
       return if bits' < 64 then .un (if orNull then .narrowOrNull bits' else .narrow bits') e else e
@@ -4034,7 +4066,8 @@ def parsePlan (s : String) (written : Bool := false) : J Plan := do
     | throw "plan has no root relation"
   -- The eager connectives the cap writes below `liftLevels`, at fresh anchors.
   let fresh := fns.foldl (fun m (a, _) => max m (a + 1)) 0
-  let fns := fns ++ [(fresh, "and"), (fresh + 1, "or")] ++ if written then [writtenMark] else []
+  let fns := fns ++ [(fresh, "and"), (fresh + 1, "or")] ++
+    (if written then [writtenMark] else []) ++ if namesFloat j then [floatMark] else []
   let input := capPlan fns fresh (fresh + 1) (← field root "input")
   let (rel, tables) ← (parseRel fns input).run []
   let rel := rel.settleDivs tables

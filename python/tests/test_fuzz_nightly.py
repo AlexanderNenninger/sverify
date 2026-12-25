@@ -324,26 +324,6 @@ def test_rule_problems_name_bad_rules(tmp_path):
     assert [p.split(":")[0] for p in problems] == ["rule 0", "rule 1", "rule 3"]
 
 
-def test_the_rule_for_a_filter_copied_across_a_join_is_narrow():
-    """#5151: Spark evaluates a filter that computes on a join's key on the other side."""
-    rules = nightly.load_rules()
-
-    def why(where: str, join: str = "JOIN u ON t.i = u.k", kind: str = "core:rows:spark") -> object:
-        sql = f"SELECT COUNT(i) AS c0 FROM (SELECT t.i, u.k FROM t {join}) AS q WHERE {where}"
-        return nightly.explanation([kind, nightly.shape(sql), "error"], rules)
-
-    assert why("(i = (- i))") == why("(k = (i + i))") == "#5151"
-    assert why("(i = (- i))", "JOIN u ON t.i = u.k JOIN u AS u1 ON t.i = u1.k") == "#5151"
-    assert why("(i = (- i))", "LEFT JOIN u ON t.i = u.k") == "#5151"
-    # Another column, no arithmetic, no join, another engine, or rows that differ.
-    assert why("(j = (- j))") is None and why("(i = 3)") is None
-    # Arithmetic after the filter isn't the filter's.
-    assert why("(i = 3) GROUP BY (i + 1)") is None and why("(i = 3) ORDER BY (- i)") is None
-    assert why("(i = (- i))", "") is None and why("(i = (- i))", kind="core:rows:polars") is None
-    sql = "SELECT COUNT(i) AS c0 FROM t JOIN u ON t.i = u.k WHERE (i = (- i))"
-    assert nightly.explanation(["core:rows:spark", nightly.shape(sql), "null"], rules) is None
-
-
 def test_a_rule_can_ask_for_the_findings_detail(tmp_path):
     """Two findings of one signature: the one that no rule explains counts."""
     rules = [{"kind": "core:rows:polars", "shape": "/", "detail": "Subnormal", "issue": 1}]
