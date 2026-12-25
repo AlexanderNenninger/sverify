@@ -2391,7 +2391,7 @@ knows more, the columns' types and what the preconditions rule out, and its
 `"depends"` leaves out the options the plan cannot meet:
 
 * the keys' NaN and zeros (`rel.keys`), where no grouping or `DISTINCT` key
-  may hold a double and no join compares such values;
+  may hold a double, and no join or measure compares such values;
 * `empty_group_aggregates`, where every `SUM` and `AVG` is grouped, without a
   filter, over an argument that cannot be NULL (a group then has a value);
 * a comparison's NaN and zeros options (`cmp`), where no comparison has a
@@ -2431,20 +2431,15 @@ def elemKind : Kind → Kind
   | .list k => k
   | _ => .other
 
-/-- Does a call compare its arguments' values: one of the group `cmp`, other than those that read
-no value (`Ctor.valueBlind`, such as `IS NULL`)? -/
-def compares (c : Functions.Ctor) : Bool :=
-  !c.valueBlind && (Functions.rowOf c).any (·.group == "cmp")
-
 /-- Does an expression compare values that may hold a double (`Kind.mayDouble`), on their own or
 within a list or a struct (`cmp`)? It follows a lambda's body too, whose column 0 is the
 element. -/
 def cmpDouble (cols : List Kind) : Expr → Bool
   | .lit _ | .field _ => false
   | .un f a => cmpDouble cols a ||
-      compares (.un f) && (a.kind cols).mayDouble
+      f.compared != .no && (a.kind cols).mayDouble
   | .bin f a b => cmpDouble cols a || cmpDouble cols b ||
-      compares (.bin f) && ((a.kind cols).mayDouble || (b.kind cols).mayDouble)
+      f.compared != .no && ((a.kind cols).mayDouble || (b.kind cols).mayDouble)
   | .ifThen c t e => cmpDouble cols c || cmpDouble cols t || cmpDouble cols e
   | .hof _ l b => cmpDouble cols l || cmpDouble (elemKind (l.kind cols) :: cols) b
 
@@ -2541,25 +2536,29 @@ where
     | .hof _ _ b => b.ctors.any reads
     | _ => false
 
-/-- Does a grouping, `DISTINCT` or join compare keys that may hold a double (`Kind.mayDouble`)? -/
+/-- Does a grouping, `DISTINCT`, join, window or measure compare values as keys that may hold a
+double (`Kind.mayDouble`)? -/
 def doubleKeys (schemas : Write.Schemas) (cat : Catalog) : Rel → Bool
   | .read _ | .values _ _ => false
   | .filter r _ | .project r _ | .emit r _ | .fetch r _ _ | .orderBy r _
   | .unnest r _ => doubleKeys schemas cat r
-  | .window r part _ _ => part.any (fun i => ((kinds r).getD i .other).mayDouble) ||
-    doubleKeys schemas cat r
+  | .window r part _ fns => part.any (fun i => ((kinds r).getD i .other).mayDouble) ||
+    fns.any (fun | .agg m _ _ => onDouble r m | _ => false) || doubleKeys schemas cat r
   | .distinct r => (kinds r).any Kind.mayDouble || doubleKeys schemas cat r
   | .cross a b | .unionAll a b => doubleKeys schemas cat a || doubleKeys schemas cat b
   | .join a b _ on | .semi a b _ on =>
     cmpDouble (kinds a ++ kinds b) on || doubleKeys schemas cat a ||
       doubleKeys schemas cat b
-  | .aggregate r gs _ =>
-    gs.any (fun g => (g.kind (kinds r)).mayDouble) || doubleKeys schemas cat r
-where kinds (r : Rel) : List Kind := (Write.relKinds schemas cat r).map Write.WKind.toKind
+  | .aggregate r gs ms => gs.any (fun g => (g.kind (kinds r)).mayDouble) ||
+    ms.any (onDouble r) || doubleKeys schemas cat r
+where
+  onDouble (r : Rel) (m : Measure) : Bool :=
+    m.comparesKeys && (m.arg.kind (kinds r)).mayDouble
+  kinds (r : Rel) : List Kind := (Write.relKinds schemas cat r).map Write.WKind.toKind
 
 section keyPlaces
 /-- A number for each relation, so that a new one doesn't compile without a line here, and
-`keyPlans` then lacks a plan for it. -/
+`relPlans` then lacks a plan for it. -/
 private def relPlace : Rel → Nat
   | .read _ => 0 | .values _ _ => 1 | .filter _ _ => 2 | .project _ _ => 3 | .emit _ _ => 4
   | .cross _ _ => 5 | .join _ _ _ _ => 6 | .fetch _ _ _ => 7 | .unionAll _ _ => 8
@@ -2567,17 +2566,25 @@ private def relPlace : Rel → Nat
   | .aggregate _ _ _ => 13 | .unnest _ _ => 14
 
 /-- A plan for each relation, over tables of one column. -/
-private def keyPlans : List Rel :=
+private def relPlans : List Rel :=
   let t : Rel := .read "t"
   let same : Expr := .bin .eq (.field 0) (.field 1)
-  let count : Measure := { fn := .count, arg := .field 0 }
   [t, .values 1 [], .filter t (.lit (.bool true)), .project t [.field 0], .emit t [0], .cross t t,
     .join t t .inner same, .fetch t 0 none, .unionAll t t, .window t [0] [] [.rowNumber],
-    .semi t t false same, .orderBy t [{ col := 0 }], .distinct t, .aggregate t [.field 0] [count],
-    .unnest t 0]
+    .semi t t false same, .orderBy t [{ col := 0 }], .distinct t,
+    .aggregate t [.field 0] [{ fn := .count, arg := .field 0 }], .unnest t 0]
 
--- **Every relation that compares rows as keys counts where the key may hold a double, and only
--- there** (#5621), at the top of the plan and below another relation.
+/-- A measure of each kind, grouped by nothing and over a window. -/
+private def measurePlans : List (Bool × Rel) :=
+  let x : Expr := .field 0
+  [({ fn := .count, arg := x } : Measure), { fn := .count, arg := x, distinct := true },
+    { fn := .fsum, arg := x, distinct := true }, { fn := .mode, arg := x }].flatMap
+    fun m => [(m.comparesKeys, .aggregate (.read "t") [] [m]),
+      (m.comparesKeys, .window (.read "t") [] [] [.agg m [] .all])]
+
+-- **Every relation and measure that compares values as keys reads `rel.keys`, and the report
+-- counts it where they may hold a double, and only there** (#5621), at the top of the plan and
+-- below another relation.
 #guard letI := Boxes.Ambient.none
   let ty (tag : String) : Json := .mkObj [(tag, .mkObj [])]
   let list (t : Json) : Json := .mkObj [("list", .mkObj [("type", t)])]
@@ -2588,10 +2595,11 @@ private def keyPlans : List Rel :=
   let keyed (t : Json) (r : Rel) : Bool :=
     doubleKeys ⟨fun _ _ => .mkObj [("struct", .mkObj [("types", .arr #[t])])], false⟩
       (fun _ => ⟨1, []⟩) r
-  let reads (r : Rel) : Bool := r.reads.any (·.1 == "rel.keys")
-  keyPlans.map relPlace == List.range 15 && (keyPlans.filter reads).length == 5 &&
-    (keyPlans ++ keyPlans.map (.filter · (.lit (.bool true)))).all fun r =>
-      doubles.all (keyed · r == reads r) && others.all (!keyed · r)
+  let plans := relPlans.map (fun r => (r.compared == .keys, r)) ++ measurePlans
+  relPlans.map relPlace == List.range 15 && (plans.filter (·.1)).length == 11 &&
+    (plans ++ plans.map fun (k, r) => (k, .filter r (.lit (.bool true)))).all fun (k, r) =>
+      r.reads.any (·.1 == "rel.keys") == k && doubles.all (keyed · r == k) &&
+        others.all (!keyed · r)
 end keyPlaces
 
 /-- Each expression of a plan with its input columns' kinds and description. -/

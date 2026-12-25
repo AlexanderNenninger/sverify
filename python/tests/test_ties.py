@@ -10,6 +10,8 @@ accepts an engine's rows when they are one of them."""
 from __future__ import annotations
 
 import json
+import math
+import struct
 from typing import Any
 
 import ibis
@@ -26,6 +28,7 @@ from sverify.observation import PLAN_BOUND
 from sverify.routes import RouteError
 
 T = ibis.table({"k": "int64", "x": "int64", "s": "string", "o": "int64"}, name="t")
+_ON_ENGINES = ["duckdb", "polars", pytest.param("spark", marks=pytest.mark.backend("spark"))]
 #: Two rows of group 1 tie at o = 2, the largest.
 ROWS = [(1, 10, "a", 1), (1, 20, "b", 2), (1, 30, "c", 2), (2, 40, "d", 5)]
 
@@ -687,6 +690,92 @@ def test_the_tie_down_is_the_checkers() -> None:
 
 
 # -- What a plan depends on inside a list's lambda (#5604) --------------------
+
+
+def _comparing(t: ibis.Table, u: ibis.Table) -> dict[str, ibis.Table]:
+    """A plan for each place that compares the values of a column `x`."""
+    over_x = ibis.window(group_by=t.x)
+    return {
+        "=": t.select("k", v=t.x == t.y),
+        "not distinct": t.select("k", v=t.x.identical_to(t.y)),
+        "filter": t.filter(t.x == t.y).select("k"),
+        "case": t.select("k", v=ibis.cases((t.x == t.y, 1), else_=0)),
+        "measure's filter": t.group_by("k").aggregate(n=t.count(where=t.x == t.y)),
+        "distinct": t.select("x").distinct(),
+        "group": t.group_by("x").aggregate(n=t.count()),
+        "count distinct": t.aggregate(n=t.x.nunique()),
+        "window": t.select("k", n=t.k.count().over(over_x)),
+        "join": t.join(u, t.x == u.x).select(t.k),
+        "left join": t.left_join(u, t.x == u.x).select(t.k),
+        "semi join": t.semi_join(u, t.x == u.x).select("k"),
+        "anti join": t.anti_join(u, t.x == u.x).select("k"),
+        "union": t.select("x").union(u.select("x"), distinct=True),
+        "intersect": t.select("x").intersect(u.select("x")),
+        "difference": t.select("x").difference(u.select("x")),
+    }
+
+
+@pytest.mark.parametrize("nested", ["array<{}>", "array<array<{}>>", "struct<i: int64, f: {}>"])
+def test_values_within_a_value_are_compared_too(nested: str) -> None:
+    """A list or a struct of doubles depends on what a double does, wherever it is compared, and
+    one of integers on neither NaN nor the zeros (#5621)."""
+
+    def options(ty: str) -> dict[str, set[tuple[str, str]]]:
+        schema = {"k": "int64", "x": ty, "y": ty}
+        plans = _comparing(ibis.table(schema, name="t"), ibis.table(schema, name="u"))
+        return {
+            place: {
+                (d["group"], d["option"])
+                for d in sv.verify(plan, on_inferred="ignore")._depends or ()
+                if d["group"] in ("cmp", "rel.keys")
+            }
+            for place, plan in plans.items()
+        }
+
+    plain = options("float64")
+    assert [place for place, read in plain.items() if not read] == []
+    assert options(nested.format("float64")) == plain
+    assert not any(options(nested.format("int64")).values())
+
+
+#: Both zeros and two NaNs of different bits, then groups with one of the two pairs.
+_ZEROS_AND_NANS = [
+    *((1, x) for x in (0.0, -0.0, math.nan, -math.nan, 1.0, None)),
+    *((2, x) for x in (0.0, -0.0, 1.0)),
+    *((3, x) for x in (math.nan, -math.nan, 1.0)),
+]
+
+
+@pytest.mark.parametrize("engine", _ON_ENGINES)
+def test_a_measure_compares_values_as_a_grouping_key_does(engine: str) -> None:
+    """The two zeros are one value and so are all NaNs, for `DISTINCT` in a measure and for `MODE`,
+    alone and over a window. `Measure.reads` rests on it (ruling 550)."""
+    t = ibis.table({"k": "int64", "x": "float64"}, name="t")
+    con = connect()
+    x = pa.array([x for _, x in _ZEROS_AND_NANS], pa.float64(), from_pandas=False)
+    bits = [
+        struct.pack("<d", v.as_py()) for v in x if v.as_py() is not None and v.as_py() != v.as_py()
+    ]
+    assert len(set(bits)) == 2
+    con.put("t", pa.table({"k": [k for k, _ in _ZEROS_AND_NANS], "x": x}))
+
+    def by_key(expr: Any) -> dict[int, Any]:
+        rows = sv.verify(expr, on_inferred="ignore").run(con, engine).to_pydict()
+        return dict(zip(rows["k"], rows["v"], strict=True))
+
+    assert by_key(t.group_by("k").aggregate(v=t.x.nunique())) == {1: 3, 2: 2, 3: 2}
+    one = ibis.table({"k": "int64", "x": "float64"}, name="t")
+    summed = sv.sql(
+        "SELECT k, sum(DISTINCT x) AS v FROM t WHERE k = 2 GROUP BY k", tables={"t": one}
+    )
+    assert by_key(summed) == {2: 1.0}
+    tied = t.filter(t.k > 1)
+    for modes in (
+        tied.group_by("k").aggregate(v=tied.x.mode()),
+        tied.select("k", v=tied.x.mode().over(ibis.window(group_by=tied.k))),
+    ):
+        got = by_key(modes)
+        assert got[2] == 0.0 and math.isnan(got[3])
 
 
 def test_a_lambda_depends_on_what_its_body_reads() -> None:
