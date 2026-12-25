@@ -1,5 +1,5 @@
 import Lake
-open Lake DSL
+open Lake DSL System
 
 /-- `lake -R -Kcheck_generated=true build` checks the proofs of the generated
 lowering and lift entries; a plain `lake build` takes them as proved, which
@@ -26,8 +26,29 @@ require «sverify-spark» from "engines/spark" with
 require «sverify-duckdb» from "engines/duckdb" with
   NameMap.empty.insert `check_generated (if checkGenerated then "true" else "false")
 
+/-- The files whose hashes `model_sources%` and `checker_sources%` read while they compile: the
+sources and the lakefile of this package and of each package in its folder, the toolchain and the
+manifest. Lake doesn't see that a module reads a file, so what reads these `needs` this target and
+is built again when one of them changes (#5592). -/
+target leanSources pkg : Array FilePath := do
+  let inner := (← getWorkspace).packages.filter fun p =>
+    p.dir.toString.startsWith s!"{pkg.dir}{FilePath.pathSeparator}"
+  let isLean (p : FilePath) : Bool := p.extension == some "lean"
+  let mut jobs : Array (Job (Array FilePath)) := #[]
+  for dir in inner.map (·.dir / "Sverify") |>.push (pkg.dir / "SubstraitLean") do
+    jobs := jobs.push (← inputDir dir false isLean)
+  let root := (← pkg.dir.readDir).map (·.path) |>.filter isLean |>.qsort (·.toString < ·.toString)
+  for file in inner.map (·.configFile) ++ root ++
+      #[pkg.dir / "lean-toolchain", pkg.dir / "lake-manifest.json"] do
+    jobs := jobs.push ((← inputBinFile file).map (#[·]))
+  return (Job.collectArray jobs).map (·.flatten)
+
 @[default_target]
 lean_lib SubstraitLean
+
+/-- The hash of the model's sources, built again whenever a source changes. -/
+lean_lib SubstraitModel where
+  needs := #[leanSources]
 
 /- Across packages a library claims every module under its root's prefix,
 which is why each package has a root of its own (`Sverify.Core`,
@@ -51,3 +72,4 @@ lean_lib SubstraitCheckExamples where
 @[default_target]
 lean_exe «substrait-check» where
   root := `Main
+  needs := #[leanSources]

@@ -101,7 +101,8 @@ AREAS: dict[str, str] = {
     "lean": LEAN,
     # The build budget and the checker's speed, which `lean` and `checker` run.
     "lean-checks": (
-        r"^(python/scripts/lean/(lean_timings\.py|lean-budget\.json|checker_speed\.py)$"
+        r"^(python/scripts/lean/(lean_timings\.py|lean-budget\.json|checker_speed\.py"
+        r"|check_source_hashes\.sh)$"
         r"|tests/checker-speed/)"
     ),
     # How `lean` sets Lean up: the action and the packages it reads.

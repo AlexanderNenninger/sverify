@@ -31,6 +31,7 @@ from sverify.incremental import (
     VersionedSource,
     first_line,
     plan_digest,
+    remarked,
 )
 from sverify.io._common import (
     ConcurrentWriteError,
@@ -1038,7 +1039,8 @@ def _cause(
     if done.plan != contract.plan:
         return "the table holds another plan's rows"
     if done.conditions != contract.conditions:
-        return "the table holds rows kept by other conditions"
+        changed = remarked(done.conditions or {}, contract.conditions or {})
+        return changed or "the table holds rows kept by other conditions"
     if rolled:
         return (
             f"source {', '.join(sorted(rolled))} no longer holds the version the table's rows read"

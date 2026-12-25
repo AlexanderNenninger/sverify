@@ -24,7 +24,16 @@ from ibis.expr.schema import Schema
 
 from sverify import _decorrelation
 from sverify._plan_read import function_names
-from sverify.ibis_substrait._base import Exprs, _sort_key, register, register_rels, rel, same_type
+from sverify.ibis_substrait._base import (
+    Exprs,
+    _field_exact,
+    _sort_key,
+    at_types,
+    register,
+    register_rels,
+    rel,
+    same_type,
+)
 from sverify.ibis_substrait.aggregates import keep_nulls, measure, split_multi_quantiles
 from sverify.ibis_substrait.temporal import _const_interval
 from sverify.ibis_substrait.windows import (
@@ -76,7 +85,9 @@ def _in_subquery(x: Exprs, op: Any) -> Json:
         raise ProducerUnsupported(
             f"IN of {op.needle.dtype} in a subquery of {column}", construct="IN"
         )
-    return {"subquery": {"inPredicate": {"needles": [x(op.needle)], "haystack": rel(op.rel)}}}
+    needle = x(op.needle, column if column.is_floating() else None)
+    haystack = at_types(rel(op.rel), op.rel, op.rel.schema)
+    return {"subquery": {"inPredicate": {"needles": [needle], "haystack": haystack}}}
 
 
 #: Ibis's reductions that a correlated scalar subquery may compute, as the
@@ -266,6 +277,7 @@ def _filter(op: Any) -> Json:
         return rel(plain)
     if any(_window_functions([p]) for p in op.predicates):
         return _qualify(op)
+    input = rel(op.parent)  # before the conditions, as in `_set_op`
     x = Exprs({op.parent: 0})
     n = len(op.parent.schema)
     conds: list[Json] = []
@@ -279,7 +291,6 @@ def _filter(op: Any) -> Json:
         y = Exprs({op.parent: 0, inner: n})
         on = chain("and", [y(q) for q in preds] or [literal(True, dt.boolean)])
         joins.append((inner, on, "JOIN_TYPE_LEFT_ANTI" if anti else "JOIN_TYPE_LEFT_SEMI"))
-    input = rel(op.parent)
     for inner, on, kind in joins:
         input = {"join": {"left": input, "right": rel(inner), "expression": on, "type": kind}}
     if not conds:
@@ -647,6 +658,8 @@ def _asof(left: Json, offsets: dict[Any, int], n: int, right: Json, m: int, link
 
 
 def _set_op(op: Any) -> Json:
+    whole = op
+    leaves = [op.left, op.right]
     if isinstance(op, ops.Union) and not op.distinct:
         # A left-deep chain `((a ∪ b) ∪ c) ∪ d`, as `a.union(b).union(c)` builds
         # it, is one SetRel of its leaves: the checker folds a SetRel's inputs
@@ -657,10 +670,14 @@ def _set_op(op: Any) -> Json:
             rights.append(op.right)
             op = op.left
         leaves = [op.left, op.right, *reversed(rights)]
-        return {"set": {"inputs": [rel(x) for x in leaves], "op": "SET_OP_UNION_ALL"}}
-    left, right = rel(op.left), rel(op.right)
+    # The inputs before the types: `exact` then knows the columns they compute.
+    plans = [rel(x) for x in leaves]
+    types = {n: _field_exact(whole, n) for n, t in whole.schema.items() if t.is_floating()}
+    inputs = [at_types(p, x, types) for p, x in zip(plans, leaves, strict=True)]
     if isinstance(op, ops.Union):
-        return {"set": {"inputs": [left, right], "op": "SET_OP_UNION_DISTINCT"}}
+        kind = "DISTINCT" if op.distinct else "ALL"
+        return {"set": {"inputs": inputs, "op": f"SET_OP_UNION_{kind}"}}
+    left, right = inputs
     # INTERSECT and EXCEPT are a semi or anti join on all columns, NULLs
     # equal: DISTINCT of it, or with ALL the k-th
     # copy of a row matching the k-th copy on the right, which keeps

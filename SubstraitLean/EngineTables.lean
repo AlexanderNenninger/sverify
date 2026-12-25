@@ -105,6 +105,12 @@ engine's rows are written once here; the registry (`builtinEntries`,
 `builtinEntries_rows` proves the tables are its own. -/
 def builtinEngines : List EngineProfile := [duckdbRows, polarsRows, sparkRows]
 
+-- A function that only a window's aggregate calls counts among those an engine lacks (#5597).
+#guard
+  let r : Rel := .window (.read "t") [] [] [.agg { fn := .min, arg := .un .md5 (.field 0) } [] .all]
+  r.functions == ["min", "md5"] && (polarsRows.missingIn r.functions).map (·.1) == ["md5"] &&
+    (duckdbRows.missingIn r.functions).isEmpty
+
 /-- Does the option `o` choose only which member of its class a result is: does any behaviour of
 it give the reference's value up to canonical codes? As the tables have it: what the reference
 leaves open there (`Profile.reference.tools`), or how Substrait's own looseness relates to the
