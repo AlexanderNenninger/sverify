@@ -337,7 +337,8 @@ def _at_float(op: Any, to: Any) -> Json | None:
             raise ProducerUnsupported(
                 "a value from a float32 constant, which Ibis types float32 and DuckDB computes "
                 "as a DECIMAL or a DOUBLE, is not supported here",
-                "write the constant as a Python float",
+                'write the constant as a Python float, or as `ibis.literal(0.1).cast("float32")` '
+                "for one that is a float32 on every engine",
                 construct="CAST",
                 issue=417,
             )

@@ -293,14 +293,22 @@ FLOAT32_CONSTANT = {
     "a cast": lambda t: K.cast("float64"),
     "greatest": lambda t: ibis.greatest(t.d, t.c),
     "fill_null": lambda t: t.d.nullif(0.5).fill_null(t.c),
+    "an integer": lambda t: t.n > t.c,
+    "an integer, isin": lambda t: t.n.isin([t.c, L(2.0, "float32")]),
+    "an integer, between": lambda t: t.n.between(t.c, L(2.5, "float32")),
+    "a float32": lambda t: t.f == K,
+    "a float32, isin": lambda t: t.f.isin([K, L(0.5, "float32")]),
+    "a float32, between": lambda t: t.f.between(K, 1.0),
+    "a float32, fill_null": lambda t: t.f.fill_null(K),
 }
 
 
 @pytest.mark.parametrize("name", list(FLOAT32_CONSTANT))
-def test_a_float32_constant_beside_a_double_is_the_decimal(name):
+def test_a_float32_constant_is_the_decimal_ibis_writes(name):
     """It was rounded to a float32 first, 0.10000000149011612."""
     single = pa.scalar(0.1, pa.float32()).as_py()
     data = pa.table({"k": [1, 2, 3], "n": [1, 2, 3], "d": [0.1, single, 0.5]})
+    data = data.append_column("f", pa.array([0.1, 0.5, None], pa.float32()))
     ours, ibis_rows = both(
         data, lambda t: t.mutate(c=K).select("k", q=lambda s: FLOAT32_CONSTANT[name](s))
     )
@@ -326,3 +334,45 @@ def test_a_value_without_a_table_is_a_double():
     """`con.execute(ibis.coalesce(...))` of constants, as Ibis's own test has it."""
     value = ibis.coalesce(ibis.null(), ibis.null(), 3.14).name("x").as_table()
     assert "decimal" not in to_substrait_json(value)
+
+
+FLOAT32_SPELLING = {
+    "max": lambda t: t.aggregate(k=1, q=t.c.max()),
+    "union": lambda t: ibis.union(t.select("k", q="c"), t.select("k", q=t.c)),
+    "a float32 beside its column": lambda t: t.select("k", q=t.f == t.c),
+    "left join": lambda t: (
+        t.select("k")
+        .left_join(t.select(j=t.k + 1, q=t.c), lambda a, b: a.k == b.j)
+        .select("k", "q")
+    ),
+}
+
+
+@pytest.mark.parametrize("name", list(FLOAT32_SPELLING))
+def test_a_cast_constant_is_a_float32_where_the_bare_one_is_refused(name):
+    f = pa.array([0.1, 0.5, None], pa.float32())
+    data = pa.table({"k": pa.array([1, 2, 3], pa.int64()), "f": f})
+
+    def build(constant):
+        return lambda t: FLOAT32_SPELLING[name](t.mutate(c=constant))
+
+    with pytest.raises(Unsupported, match="float32"):
+        both(data, build(K))
+    ours, ibis_rows = both(data, build(L(0.1).cast("float32")))
+    assert ours == ibis_rows
+
+
+def test_d74_row_21_the_last_digit_of_the_result():
+    data = pa.table({"n": pa.array([4], pa.int64())})
+    t = ibis.memtable(data)
+    assert ibis.duckdb.connect().to_pyarrow(t.n + 0.1).to_pylist() == [4.1000000000000005]
+    ours, _ = both(data, lambda t: t.select(q=t.n + 0.1))
+    assert ours == [[4.1]]
+
+
+def test_d74_row_22_the_mean():
+    data = pa.table({"n": pa.array([0, 1, 2], pa.int64())})
+    assert both(data, lambda t: t.aggregate(q=(t.n * 0.1).mean())) == (
+        [[0.1]],
+        [[0.09999999999999999]],
+    )

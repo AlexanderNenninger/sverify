@@ -15,4 +15,10 @@ double before, so rows can change: `t.filter(t.n * 0.1 == 0.3)` keeps the row wi
   The product of two such numbers, `t.n * 0.1 * t.n`, asks for a bound on `n`. The same cast
   helps, and in the modulo the cast of the whole divisor: `(t.n + 200).cast("float64")`.
 - A float32 constant, `ibis.literal(0.1, "float32")`, stands for 0.1 beside a double and no
-  longer for 0.10000000149011612. Write a Python float where a refusal names it.
+  longer for 0.10000000149011612. Refused now are its `min` and `max`, its column after a
+  join, in a `union` with another such constant or compared with a float32 column, and
+  `ibis.greatest(t.f, ibis.literal(1e-05, "float32"))` used in a later step. Write
+  `ibis.literal(0.1).cast("float32")` for a constant that is a float32 on every engine.
+- Exact numbers take longer. For 5 million rows, `t.mutate(x=t.n * 0.1)` took 0.15 s on
+  DuckDB and 0.07 s on Polars, where the doubles took 0.03 s and 0.01 s; the sum took 0.05 s
+  and 0.57 s in place of 0.02 s and 0.01 s. The cast of the column gives the old speed.
