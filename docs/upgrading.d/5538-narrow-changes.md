@@ -48,10 +48,14 @@ table holds, and the refresh stops with a `SinkKept` error before it writes:
   isn't in the new result. A corrected row looks the same as a lost one, so this
   stops also where the source still has every row.
 
-Such a node stops at every refresh, also where its table is right. To go on refreshing it,
-write it to a new sink. If the old table can't be wrong by the lists above, its rows are
-right, and you can keep it as the record of rows that the source has dropped. Or stay on
-0.12.1. If the old table could be wrong, keep it until you have compared the two.
+Such a node stops at every refresh, also where its table is right, and nothing is written.
+0.12.2 has no way to refresh the same table again; 0.13 is planned to add one. Until then you can:
+
+- Stay on 0.12.1. The node refreshes as before, and what 0.12.1 computes wrongly stays wrong.
+- Write the node to a new sink. The new table holds only what the source still has. If the
+  source has lost rows, the old table is the only record of them: keep it, and read those
+  rows from there. They are right if the old table can't be wrong by the lists above.
+  If it could be wrong, compare the two tables where both have a row.
 
 A table that 0.12.1 wrote from the start has the right rows for the `float32` queries (#5538).
 It may hold wrong rows, as one that 0.12.0 wrote may, for the integer queries (#5543) if
