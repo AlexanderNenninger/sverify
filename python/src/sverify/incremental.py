@@ -2297,12 +2297,13 @@ class IncrementalView:
         stored = rows_of(positive(negated(rows)))
         n = max(stored.num_rows, rows_of(positive(rows)).num_rows)
         names = ", ".join(self._forgetful())
+        put = put_back(self.pipeline.sources.values())
         raise _retention.SinkKept(
             f"{self.name}: the new rows change {n} row(s) stored at {self._lost_from} that the "
             "view doesn't give on what its sources returned when this run started (`rows` of "
-            f"this error has some). Nothing was written. Either {names} no longer returns rows "
-            "that the stored ones came from, and the sink has the only copy; or rows below the "
-            "cursor, or the sink, were changed. Have the source return every row of a group, "
+            f"this error has some). Nothing was written.{put} Either {names} no longer returns "
+            "rows that the stored ones came from, and the sink has the only copy; or rows below "
+            "the cursor, or the sink, were changed. Have the source return every row of a group, "
             "partition or key that can still change, or declare `arrives_within` on it where "
             "only recent time buckets change. A total over all time needs all its rows. Write "
             "the node to a new sink to compute it from what is left, and keep this one as the "
@@ -2356,7 +2357,7 @@ class IncrementalView:
             f"{self.name}: the rows stored at {at} differ from the view recomputed on the "
             f"tables as they are now; nothing was written. Either {'; or '.join(causes)}. "
             "To read the sources again, start the node on a new sink and keep this one "
-            "as the record."
+            f"as the record.{put_back(self.pipeline.sources[t] for t in self.tables)}"
         )
 
     def _check(self, table: ir.Table, conds: Sequence[Condition], what: str) -> list[Discharged]:
@@ -3591,6 +3592,19 @@ class _RowCheck:
 def _label_at(request: dict, name: str, i: int) -> str:
     """The label of `request`'s `requires` plan `i`, on the table it reads as `name`."""
     return request["labels"]["requires"][i].removeprefix(f"{name}: ")
+
+
+def gone_now(sources: Iterable[object]) -> list[str]:
+    """What the sources no longer have of what they read, for those that can
+    tell (`Source._gone`)."""
+    asked = (getattr(src, "_gone_now", None) for src in sources)
+    return [text for ask in asked if ask is not None and (text := ask())]
+
+
+def put_back(sources: Iterable[object]) -> str:
+    """What a message adds where files that a source read were removed."""
+    gone = "; ".join(gone_now(sources))
+    return f" {gone[0].upper()}{gone[1:]}: put them back, and run the job again." if gone else ""
 
 
 def forgets(source: object) -> bool:
@@ -5191,7 +5205,7 @@ def _audit_source(t: str, src: object, difference: pa.Table, start: int, end: in
         raise AuditError(
             f"{at}: the batches of source {t!r} do not match its table read again in "
             f"full{broke}; nothing was applied. Fix the source's batches, or the "
-            f"assumption it states."
+            f"assumption it states.{put_back([src])}"
         )
     if start == end:
         raise AuditError(

@@ -1,0 +1,12 @@
+{
+  "id": "F548",
+  "date": "2026-12-25",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "`from_files` restores the recorded files that are left, as `from_query` restores what its source still returns: a node goes on from its stored rows after a file it read is removed, and the rules for purged sources (F533, F535, F538) decide where it stops. Messages name the files.",
+  "issues": [
+    5612
+  ],
+  "source": "fable-ruling-548-5612-from-files-restores-the-recorded-files-that-are-left.md"
+}

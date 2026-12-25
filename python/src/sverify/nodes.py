@@ -85,6 +85,7 @@ from sverify.incremental import (
     _checked_text,
     forgets,
     joined_report,
+    put_back,
     unseen_changes,
 )
 from sverify.io._credentials import CredentialUse
@@ -754,6 +755,10 @@ class Node:
                 if self._again:
                     out.started += "; started over, as another job wrote a sink of its source"
                     self._again = False
+                if out.started.startswith("resumed"):
+                    for src in self._stage.pipe.sources.values():
+                        if gone := getattr(getattr(src, "_state", None), "gone", ""):
+                            out.started += f"; {gone}, and what was computed from them stays"
                 out.record_changes = {
                     f: list(v) for f, v in self._stage.view.record_changes.items()
                 }
@@ -1014,6 +1019,8 @@ class _AtRecord(NamedTuple):
     the change may add others."""
     changed: bool
     """Whether sverify changed what the node computes since."""
+    put_back: str
+    """What the message adds where files that a source read are gone."""
     lacks: str
     """The rows of the sources there that the job's read lacks. The view agrees
     with them, and computed from the job's read it would lose them (#5605)."""
@@ -1047,7 +1054,8 @@ def _differing_at_record(
                 at_record, read = (getattr(leaf, "source", None) for leaf in (a, b))
                 if isinstance(at_record, Source) and isinstance(read, Source):
                     lacks.append(at_record._lacked_by(read))
-            return _AtRecord(rows, changed, "; ".join(filter(None, lacks)))
+            put = put_back(stage.pipe.sources.values()) if rows.num_rows else ""
+            return _AtRecord(rows, changed, put, "; ".join(filter(None, lacks)))
     except _VersionGone:
         return None
 
@@ -1145,7 +1153,7 @@ def _refuse_forgotten(
         return False
     if (found := _differing_at_record(node, leaves, engine, sink, stored, target)) is None:
         return False
-    rows, changed, lacks = found
+    rows, changed, put, lacks = found
     if not rows.num_rows and lacks:
         raise SinkKept(
             f"{view.name}: the job can't resume from the sink {stored.location} "
@@ -1162,9 +1170,9 @@ def _refuse_forgotten(
     raise SinkKept(
         f"{view.name}: the sink {stored.location} holds {n} row(s) that the view doesn't give "
         "on its sources up to the recorded cursor (`rows` of this error has some), and the job "
-        f"can't resume from it ({why.removeprefix('computed: ')}). Nothing was written. Either "
-        f"{', '.join(names)} no longer returns rows that they came from, and the sink has the "
-        "only copy; or rows below the cursor, or the sink, were changed"
+        f"can't resume from it ({why.removeprefix('computed: ')}). Nothing was written.{put} "
+        f"Either {', '.join(names)} no longer returns rows that they came from, and the sink has "
+        "the only copy; or rows below the cursor, or the sink, were changed"
         + (
             f"; or a fix since sverify {stored.sverify} corrects them, which the upgrading page "
             "lists. "

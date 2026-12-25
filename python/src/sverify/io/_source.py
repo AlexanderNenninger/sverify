@@ -140,6 +140,8 @@ class _State:
     the nodes of a job must record one cursor for one version."""
     fresh: bool = True
     """Nothing but the schema was handed out yet: no version was read."""
+    gone: str = ""
+    """What the source no longer had of the restored table (`_gone`)."""
     digest: tuple[int, str] | None = None
     """The version and `content_digest` of its table, once computed."""
     committed: weakref.WeakKeyDictionary[object, tuple[int, int]] = field(
@@ -829,8 +831,24 @@ class Source(Pipeable, ABC):
         rows = self._fit(table, plain_schema(schema))
         log: ChangeLog[_Entry] = ChangeLog(KEEP, floor=version)
         return _State(
-            version, rows, value, log, oldest=version, restored=True, start=value, named=value
+            version,
+            rows,
+            value,
+            log,
+            oldest=version,
+            restored=True,
+            start=value,
+            named=value,
+            gone=self._gone(value),
         )
+
+    def _gone(self, cursor: Any) -> str:
+        """What the source no longer has of its rows as of `cursor`, in words,
+        for a source that can tell; "" where nothing is known (ruling 548, R3)."""
+        return ""
+
+    def _gone_now(self) -> str:
+        return "" if self._state is None else self._gone(self._state.cursor)
 
     def _reread(self, version: int) -> pa.Table:
         """For an audit: the whole table at `version`, read again."""
@@ -1041,6 +1059,10 @@ def from_frame(
     return out
 
 
+FILES_SHOWN = 3
+"""How many removed files a message names."""
+
+
 class _Files(Source):
     _adds_only = True  # files are only added
 
@@ -1076,6 +1098,8 @@ class _Files(Source):
         import pyarrow.dataset as ds
 
         schema = self._declared if self._state is None else self._state.table.schema
+        if not paths and schema is not None:
+            return schema.empty_table()
         return ds.dataset(paths, format=self.format, filesystem=fs, schema=schema).to_table()
 
     def read(self, since: Any) -> Batch | None:
@@ -1087,16 +1111,31 @@ class _Files(Source):
         return Batch(table=self._scan(fs, new), cursor=sorted(seen | set(new)))
 
     def reread(self, cursor: Any) -> Any:
-        fs, _ = self._files()
-        return self._scan(fs, list(cursor or []))
+        """The rows of the files in `cursor` that are left. A removed file isn't
+        told from one that `refresh(audit=True)` should find changed (`_gone`)."""
+        fs, paths = self._files()
+        return self._scan(fs, sorted(set(cursor or []) & set(paths)))
 
     def restore(self, cursor: Any) -> Any:
+        """As `reread`: a node goes on from its stored rows after files it was
+        computed from are gone, as over a purged query (ruling 548)."""
         if not cursor:
             return None
         fs, paths = self._files()
-        if not set(cursor) <= set(paths):
-            return None  # a file read before is gone
-        return self._scan(fs, list(cursor))
+        left = sorted(set(cursor) & set(paths))
+        if left or self._declared is not None:
+            return self._scan(fs, left)
+        # None is left to take the schema from: a new one has it, if there is one.
+        return self._scan(fs, paths[:1]).slice(0, 0) if paths else None
+
+    def _gone(self, cursor: Any) -> str:
+        there = set(self._files()[1])
+        gone = [os.path.basename(p) for p in cursor or [] if p not in there]
+        if not gone:
+            return ""
+        shown = ", ".join(gone[:FILES_SHOWN]) + (", …" if len(gone) > FILES_SHOWN else "")
+        read = f"{len(cursor)} files that {self.name} had read"
+        return f"{len(gone)} of the {read} are gone ({shown})"
 
 
 def from_files(
@@ -1112,9 +1151,17 @@ def from_files(
     reads the files that are new since the last, and appends their rows.
     The cursor is the list of files read.
 
-    This assumes files are only added: a file changed or removed after it
-    was read is not noticed, except by `refresh(audit=True)`, which reads
+    This assumes files are only added, and never changed: a file changed after
+    it was read is not noticed, except by `refresh(audit=True)`, which reads
     the files read so far again and compares.
+
+    A file may be removed or archived once it was read. The nodes keep what
+    was computed from it, also after a restart, whose report counts such files.
+    Without them a node can go on, but it can't be built again, so these raise
+    an error and write nothing: new rows for a group that has rows of a removed
+    file, a restart that has to compute the node again from its record's files,
+    and `refresh(audit=True)`. Put the files back to go on. A file that comes
+    back isn't read twice.
 
     Args:
         path: The directory, as a path or a URI such as `s3://bucket/drop`.

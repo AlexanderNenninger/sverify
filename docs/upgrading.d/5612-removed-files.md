@@ -1,0 +1,3 @@
+If a file that `from_files` had read was removed, such as moved to an archive, a restart computed each stored node again from the files that were left, and the table lost the rows of that file. The node now goes on from its stored rows. If you removed a file to have its rows leave the table, write the node to a new sink instead, or move the old table away and refresh again.
+
+Without the file, sverify can't build a node again: new rows for a group that has rows of the file raise `SinkKept`, and `refresh(audit=True)` raises `AuditError`. Both name the files. Put them back to go on ([Files that were read and removed](how-to-custom-io.md#files-that-were-read-and-removed)).

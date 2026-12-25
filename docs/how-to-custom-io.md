@@ -254,6 +254,18 @@ The comparison doesn't see each purge:
 
 That last threshold can also be too narrow, so that a refresh stops though no row is missing: where positive and negative doubles nearly cancel in a large group, where the doubles added up are computed from larger ones, and where several rows of the node have the same values in all other columns. The message then shows the two values, or the rows. `refresh(audit=True)` compares in the same way.
 
+### Files that were read and removed
+
+You can remove or archive a file that `from_files` has read. The nodes keep what was computed from it, also after a restart, and the refresh report counts such files. A file that comes back under its name isn't read twice.
+
+Sverify can go on without the file, but it can't build a node again:
+
+- New rows for a group that has rows of a removed file raise `SinkKept`, with [the limits above](#sources-whose-old-rows-are-purged).
+- A restart that has to compare or compute a node at its own record raises `SinkKept` if stored rows came from a removed file.
+- `refresh(audit=True)` reads the files again, so it raises `AuditError` once one of them is gone.
+
+Each writes nothing and names the files. Put them back and run the job again. To have the rows of a removed file leave the table, write the node to a new sink, or move the old table away.
+
 ## Passing credentials
 
 Name the secrets a source or sink uses, and read their values where you open the connection. Reports, contracts and logs then show the names only. The helpers, `Source` and `Sink` take `credentials=`. Read the value inside the function with `Secret(name).value()`:

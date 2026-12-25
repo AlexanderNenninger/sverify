@@ -624,7 +624,7 @@ def test_from_query_audits_a_source_with_no_rows(tmp_path):
     assert node.refresh(audit=True).writes[0].mode == "skipped"
 
 
-def test_from_files_resumes_unless_a_file_it_read_is_gone(tmp_path):
+def test_from_files_resumes_after_a_file_it_read_is_gone(tmp_path):
     drop = tmp_path / "drop"
     drop.mkdir()
     pq.write_table(pa.table({"id": [1], "ts": [1], "amount": [30]}), drop / "a.parquet")
@@ -639,7 +639,7 @@ def test_from_files_resumes_unless_a_file_it_read_is_gone(tmp_path):
     assert (w.mode, w.inserts, w.contract.sources) == ("merge", 1, {"payments": 2})
     (drop / "a.parquet").unlink()
     w = job().refresh().writes[0]
-    assert (w.mode, w.inserts, w.contract.sources) == ("overwrite", 1, {"payments": 3})
+    assert (w.mode, w.inserts, w.contract.sources) == ("skipped", 0, {"payments": 2})
 
 
 @pytest.mark.parametrize(
