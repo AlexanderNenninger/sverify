@@ -1245,10 +1245,14 @@ def _read_apart(sink: Sink, leaves: Sequence[Node], stored: Stored | Contract) -
         source, name = leaf.source if isinstance(leaf, _Source) else None, leaf.name
         otherwise = getattr(source, "_read_otherwise", None)
         # A source the state was not stored from has no read of it to compare.
-        if otherwise is not None and name in stored.sources and otherwise(
-            stored.sources[name],
-            committed.cursors.get(name, UNRECORDED),
-            committed.digests.get(name),
+        if (
+            otherwise is not None
+            and name in stored.sources
+            and otherwise(
+                stored.sources[name],
+                committed.cursors.get(name, UNRECORDED),
+                committed.digests.get(name),
+            )
         ):
             return name
     return None
