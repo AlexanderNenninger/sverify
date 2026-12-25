@@ -1173,14 +1173,16 @@ class _TableSource(Pipeable, ABC):
             del self._ids[min(self._ids)]
         self._ids[version] = table_id
 
-    def _table_id(self, version: int | None = None) -> str | None:
+    def _table_id(self, version: int | None = None, *, live: bool = False) -> str | None:
         """The id of the table read at `version` (default: the latest), for
         a sink to record with the version (`Contract.table_ids`); None if
         there is no table at `version`. With the caller's `where`, the id
         names it: the rows of another `where` are another source's (#3752).
         A view's implied predicate (#81) is left out: the plan, which the
-        sink records too, determines it."""
-        if version is not None and version in self._ids:
+        sink records too, determines it. `live` reads the table now, not the id
+        remembered when this process read the version: the table behind a source
+        object may have been dropped and created again since (G2, #5697)."""
+        if version is not None and version in self._ids and not live:
             table_id: str | None = self._ids[version]
         else:
             try:
