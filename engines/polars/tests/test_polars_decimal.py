@@ -311,14 +311,14 @@ def test_the_double_to_decimal_rendering_ends_at_the_double_nearest_the_power():
             run_plan(con, _double_cast_plan(con, [end], f"DECIMAL({p}, 0)"), "polars")
 
 
-@pytest.mark.parametrize("engine", ["in-memory", "streaming"])
-def test_polars_own_double_cast_ends_elsewhere(engine):
+@pytest.mark.parametrize("executor", ["in-memory", "streaming"])
+def test_polars_own_double_cast_ends_elsewhere(executor):
     """polars-decimal-casts: Polars's own cast gives a value at 1e28 to `Decimal(38, 10)` and
     raises at 1e38 to `Decimal(38, 0)`; the reference raises at both (ruling 546)."""
 
     def cast(x: float, scale: int) -> D:
         frame = pl.LazyFrame({"x": [x]}).select(pl.col("x").cast(pl.Decimal(38, scale)))
-        return frame.collect(engine=engine).item()
+        return frame.collect(engine=executor).item()
 
     assert cast(1e28, 10) == D("9999999999999999774880982345.6034029568")
     with pytest.raises(pl.exceptions.InvalidOperationError):

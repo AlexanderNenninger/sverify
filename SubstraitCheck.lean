@@ -39,8 +39,9 @@ lowering table's families (`polars_families`), which the writers fill in, in pla
 (#5013). 14: the lift table's portable readings are named after their engine
 (`duckdb-portable`, `spark-portable`), and `--options` says whose own verdict stands for its run
 (`own_verdict`, #5014). 15: an own verdict's `assumed_moved` (#5272, ruling 521 Z), and a double's
-cast to a narrow integer checks the type's range (#5501). -/
-def protocol : Nat := 15
+cast to a narrow integer checks the type's range (#5501). 16: a double's cast to a decimal ends below `10ᵖ` as a number
+and as a double, and is printed with its precision (#5502). -/
+def protocol : Nat := 16
 
 open Lean Elab in
 /-- The git blob id of each source a checker is built from, one `<blob> <path>`
