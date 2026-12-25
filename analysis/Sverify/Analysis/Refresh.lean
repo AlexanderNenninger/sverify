@@ -18,6 +18,8 @@ What it models of `python/src/sverify`:
   the sink's record on a process's first refresh, when no other commit
   followed it and the plan is the same. A commit that changes no rows doesn't
   count; `_changed_since` in `io/delta.py` tells by its actions, ruling 541).
+  The source must also still hold the changes since the record, or give the
+  table at the record's cursor; a process starts over where it does neither.
 * `next`: `Sink._commit`'s decision: skip, replace, or write the change on
   the record this process wrote, skipped to or resumed from (`_synced`, #963),
   never on rows another application changed (`_foreign`, #966).
