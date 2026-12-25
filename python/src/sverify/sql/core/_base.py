@@ -2805,29 +2805,151 @@ def _across(e: Expr, nl: int) -> Literal["eq", "lt"] | None:
     return None
 
 
-def _stay(on: Expr, nl: int) -> set[int]:
+type _ColumnId = tuple[int, int]
+"""A column of a plan: the `id` of the node that makes it, and its place there."""
+
+
+@dataclass(frozen=True)
+class _Source:
+    """What a column of a relation was computed from, in the SELECTs that an engine merges with
+    a condition on it: a condition on `s`, where `s` is `w * w`, is one on `w * w`."""
+
+    refs: frozenset[_ColumnId]
+    """The columns it reads."""
+    two: bool = False
+    """Whether an expression of two columns went into it, which may equate them."""
+    raises: bool = False
+    """Whether an expression that can raise went into it."""
+
+
+def _source(e: Expr, cols: list[_Source]) -> _Source:
+    """The source of the value of `e` over the columns `cols`."""
+    read = [cols[i] for i in expr_refs(e) if i < len(cols)]  # `check_refs` refuses the rest
+    return _Source(
+        frozenset().union(*(c.refs for c in read)),
+        len(read) > 1 or any(c.two for c in read),
+        not _never_raises(e) or any(c.raises for c in read),
+    )
+
+
+def _sources(r: Rel, memo: dict[int, list[_Source]]) -> list[_Source]:
+    """The source of each column of `r`. An aggregate's measure, a window function's value and a
+    list's element are columns of their own: no condition on one goes below its node."""
+    if id(r) in memo:
+        return memo[id(r)]
+    ins = [_sources(x, memo) for x in inputs(r)]
+    own = [_Source(frozenset({(id(r), i)})) for i in range(arity(r))]
+    match r:
+        case Read() | Values():
+            out = own
+        case Project(exprs=es):
+            out = [*ins[0], *(_source(e, ins[0]) for e in es)]
+        case Emit(mapping=m):
+            out = [ins[0][i] if i < len(ins[0]) else own[j] for j, i in enumerate(m)]
+        case Cross() | Join():
+            out = [*ins[0], *ins[1]]
+        case Aggregate(groups=gs):
+            out = [*(_source(g, ins[0]) for g in gs), *own[len(gs) :]]
+        case Window():
+            out = [*ins[0], *own[len(ins[0]) :]]
+        case Unnest(col=c):
+            out = [*ins[0][:c], own[c], *ins[0][c + 1 :]]
+        case UnionAll():
+            out = [
+                _Source(
+                    frozenset().union(*(c.refs for c in arms)),
+                    any(c.two for c in arms),
+                    any(c.raises for c in arms),
+                )
+                for arms in zip(*ins, strict=True)
+            ]
+        case _:
+            out = ins[0]
+    memo[id(r)] = out
+    return out
+
+
+def _stay(on: Expr, nl: int, cols: list[_Source]) -> set[int]:
     """The conjuncts (by `id`) of a join's condition that are written as they stand; any
-    other goes through `Dialect.join_term`.
+    other goes through `Dialect.join_term`. `cols` are the sources of both sides' columns.
 
     The invariant for an engine that puts one side's column in place of the other's in a
     comparison and evaluates it there (DuckDB): an expression that can raise stands in no
-    comparison the engine may combine with another (ruling 537). So the plain terms stay
-    (`_is_plain`), and the keys that raise on no value (`_never_raises`). Two exceptions
+    comparison the engine may combine with another (ruling 537), neither itself nor as a
+    column computed below. So the plain terms stay (`_is_plain`), and the keys that raise on
+    no value (`_never_raises`). Two exceptions
     keep joins fast, and rest on what the engine's fact (duckdb-exec-filter-pushdown) says it
     copies:
 
     - an order between the sides (`u.v >= t.i - 10`), by which it joins ranges;
     - the first key that can raise, where no other key stays, so that the join is hashed.
       No other term that stays then reads a column of that key: over an equality of such a
-      column (`u.w = u.x`) the engine would copy the key's expression too."""
+      column (`u.w = u.x`) the engine would copy the key's expression too. Over another
+      join's key on that column it doesn't: by probes, not by a known rule (#5525)."""
     terms = _conjuncts(on)
+    of = {id(c): _source(c, cols) for c in terms}
     keys = [c for c in terms if _across(c, nl) == "eq"]
-    stay = [c for c in terms if _is_plain(c) or _across(c, nl) == "lt"]
-    stay += [k for k in keys if not _is_plain(k) and _never_raises(k)]
-    if keys and not any(_never_raises(k) for k in keys):
+    stay = [c for c in terms if _is_plain(c) and not of[id(c)].raises or _across(c, nl) == "lt"]
+    stay += [k for k in keys if not _is_plain(k) and not of[id(k)].raises]
+    if keys and all(of[id(k)].raises for k in keys):
         key = keys[0]
-        stay = [key, *(c for c in stay if not expr_refs(c) & expr_refs(key))]
+        stay = [key, *(c for c in stay if not of[id(c)].refs & of[id(key)].refs)]
     return {id(c) for c in stay}
+
+
+def _stay_in_filter(
+    cond: Expr, nl: int, cols: list[_Source], equated: set[_ColumnId], keyed_by_risk: bool
+) -> set[int]:
+    """`_stay` of a filter, whose terms an engine combines with those of the joins around it.
+    Over a cross join, whose left side has `nl` columns, a filter is a join's condition (#5519);
+    over anything else `nl` is 0 and no term is a key. A term stays where the plan equates
+    none of its columns (`_equated`), so that the engine compares `x + 1 > 5` with a file's
+    statistics. Of the others any term that raises on no value stays,
+    but one: where a join of the plan has a key that can raise (`_keyed_by_risk`), an equality
+    of two columns would carry that key's expression to the other column (#5469)."""
+    terms = _conjuncts(cond)
+    of = {id(c): _source(c, cols) for c in terms}
+    stay = _stay(cond, nl, cols)
+    if not any(_across(c, nl) == "eq" and of[id(c)].raises for c in terms if id(c) in stay):
+        stay |= {i for i, c in of.items() if not c.raises}
+    if keyed_by_risk:
+        stay -= {id(c) for c in terms if _links(c, cols) and not _across(c, nl)}
+    return stay | {i for i, c in of.items() if not c.refs & equated}
+
+
+def _equated(r: Rel, memo: dict[int, list[_Source]]) -> set[_ColumnId]:
+    """The columns that a condition in `r` may equate with another. Only on those can an engine
+    evaluate a condition that wasn't written for them. Each column of a term over two counts,
+    also of one that reads a column computed from two."""
+    found = set().union(*(_equated(x, memo) for x in inputs(r)))
+    match r:
+        case Join(on=on) | Semi(on=on) | Filter(cond=on):
+            cols = [c for x in inputs(r) for c in _sources(x, memo)]
+            found.update(*(t.refs for c in _conjuncts(on) if (t := _source(c, cols)).two))
+    return found
+
+
+def _links(e: Expr, cols: list[_Source]) -> bool:
+    """Does `e` equate two columns, or read a column that may?"""
+    refs = expr_refs(e)
+    return (isinstance(e, Bin) and e.op == "eq" and len(refs) > 1) or any(cols[i].two for i in refs)
+
+
+def _keyed_by_risk(r: Rel, memo: dict[int, list[_Source]]) -> bool:
+    """Does a join in `r`, or a filter over a cross join, keep a key that can raise (`_stay`)?"""
+    match r:
+        case (Join(left=left, right=right, on=on) | Semi(left=left, right=right, on=on)) | Filter(
+            input=Cross(left=left, right=right), cond=on
+        ):
+            nl, cols = arity(left), [*_sources(left, memo), *_sources(right, memo)]
+            stay = _stay(on, nl, cols)
+            if any(
+                _across(c, nl) == "eq" and _source(c, cols).raises
+                for c in _conjuncts(on)
+                if id(c) in stay
+            ):
+                return True
+    return any(_keyed_by_risk(x, memo) for x in inputs(r))
 
 
 def _asof_other(c: Expr, nl: int) -> bool:
@@ -5299,6 +5421,12 @@ class _Writer:
     need: dict[int, frozenset[int]] = field(default_factory=dict)
     """The columns of each node (`id`) something above it reads
     (`needed_columns`); a node not in it writes all of its columns."""
+    equated: set[_ColumnId] = field(default_factory=set)
+    """The columns that a condition of the plan may equate with another (`_equated`)."""
+    keyed_by_risk: bool = False
+    """Whether a join of the plan has a key that can raise (`_keyed_by_risk`)."""
+    sources: dict[int, list[_Source]] = field(default_factory=dict)
+    """What each node's columns were computed from (`_sources`), by `id`."""
     seq: bool = True
     """Write Lean's row order (`rows="sequence"`): every relation carries its
     ordinal and ties break by it. Off, only the rows an `OrderBy` orders carry
@@ -5564,8 +5692,11 @@ class _Writer:
                 a = self.alias()
                 ks = kinds(i)
                 self.check_refs(cond, len(ks))
+                nl = arity(i.left) if isinstance(i, Cross) else 0
+                cols = _sources(i, self.sources)
+                stay = _stay_in_filter(cond, nl, cols, self.equated, self.keyed_by_risk)
                 with self.slot(r, 0):
-                    where = d.where(self.expr(cond, lambda j: self.ref(a, self.c(j)), ks, "bool"))
+                    where = self.terms(cond, lambda j: self.ref(a, self.c(j)), ks, stay)
                 return self.select(
                     self.passthrough(a, n, ordered, keep=self.keep(r)),
                     d.subquery(self.rel(i, ordered), a),
@@ -5662,7 +5793,7 @@ class _Writer:
                     return self.ref(la, self.c(j)) if j < nl else self.ref(ra, self.c(j - nl))
 
                 with self.slot(r, 0):
-                    on = self.join_condition(r.on, side, ks, nl)
+                    on = self.join_condition(r, side, ks)
                 join = "INNER JOIN" if r.type == "inner" else "LEFT JOIN"
                 return self.select(items, f"{lsub} {join} {rsub} ON {on}")
             case Fetch(input=OrderBy(input=src, keys=sort), offset=off, count=cnt) if sort:
@@ -5743,7 +5874,7 @@ class _Writer:
                     return self.ref(la, self.c(j)) if j < nl else self.ref(ra, self.c(j - nl))
 
                 with self.slot(r, 0):
-                    cond = self.join_condition(on, side, kinds(left) + kinds(right), nl)
+                    cond = self.join_condition(r, side, kinds(left) + kinds(right))
                 rsub = d.subquery(self.rel(right, False), ra)
                 exists = f"{'NOT ' if anti else ''}EXISTS (SELECT 1 FROM {rsub} WHERE {cond})"
                 return self.select(
@@ -6701,11 +6832,18 @@ class _Writer:
         return d.int_lit(v)
 
     def join_condition(
-        self, on: Expr, col: Callable[[int], str], ks: list[Kind | None], nl: int
+        self, r: Join | Semi, col: Callable[[int], str], ks: list[Kind | None]
     ) -> str:
-        """The condition `on` of a join or an `EXISTS` whose left side has `nl` columns:
-        the terms of `_stay` as they stand, and any other as the dialect's `join_term`."""
-        stay = _stay(on, nl)
+        """The condition of the join or `EXISTS` `r`: `terms` with those of `_stay`."""
+        cols = [*_sources(r.left, self.sources), *_sources(r.right, self.sources)]
+        return self.terms(r.on, col, ks, _stay(r.on, arity(r.left), cols))
+
+    def terms(
+        self, on: Expr, col: Callable[[int], str], ks: list[Kind | None], stay: set[int]
+    ) -> str:
+        """The condition `on` of a filter, a join or an `EXISTS`, each of which keeps a row
+        only when it is TRUE: the conjuncts of `stay` as they stand, and any other as the
+        dialect's `join_term`."""
 
         def write(e: Expr) -> str:
             if isinstance(e, Bin) and e.op == "and":
@@ -7696,6 +7834,8 @@ def _write(
     for k in kinds(p.root):
         dialect.result_kind(k)
     w = _Writer(dialect, deterministic, seq=rows == "sequence")
+    w.equated = _equated(p.root, w.sources)
+    w.keyed_by_risk = _keyed_by_risk(p.root, w.sources)
     w.native = p.native
     if PRUNE_COLUMNS:
         w.need = needed_columns(p.root, p.native)
