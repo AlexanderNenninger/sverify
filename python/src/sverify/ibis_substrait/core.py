@@ -346,7 +346,9 @@ def _is_nan(x: Exprs, op: Any) -> Json:
 def _rounded_decimal(x: Exprs, op: Any, name: str) -> Json:
     """`floor`, `ceil` or `round` of a decimal that Ibis types a float64
     (`(i * 0.15).round(1)`), exactly as DuckDB: a cast to fewer decimal places
-    rounds half away from zero, and one to an integer truncates."""
+    rounds half away from zero, and one to an integer truncates
+    (duckdb-decimal-round). Of a decimal column it is refused still (#27): its
+    result would be a decimal, of a type Ibis leaves open."""
     a, (p, s) = x(op.arg), _digits(exact(op.arg), op.arg)
     if name == "round":
         digits = 0 if op.digits is None else getattr(op.digits, "value", None)

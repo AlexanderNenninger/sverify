@@ -23,6 +23,7 @@ import ibis.expr.rules as rlz
 import ibis.expr.types as ir
 
 from sverify import _decimals, _functions
+from sverify._unsupported import DECIMAL_MOD_38
 from sverify.ibis_substrait._constructs import class_construct, op_construct, op_label
 from sverify.plan_json import (
     INSTANT_NOTE,
@@ -72,8 +73,12 @@ class Exprs:
         the scale: a decimal or integer is brought to it exactly (#27)."""
         if to is not None and to.is_decimal() and not op.dtype.is_null():
             return self.rescaled(op, to)
-        if to is not None and to.is_floating() and (e := _at_float(op, to)) is not None:
-            return e
+        if to is not None and to.is_floating():
+            t = exact(op)
+            if t.is_decimal() or to.is_float32() and op.dtype.is_float32() and t.is_float64():
+                op = _branches_at(op, to)
+            if (e := _at_float(op, to)) is not None:
+                return e
         e = self.translate(op)
         if to is not None and not op.dtype.is_null() and not same_type(exact(op), to):
             return cast_json(e, to)
@@ -274,12 +279,13 @@ def cast_text(op: Any) -> str | None:
     of a `greatest` (#5572)."""
     match op:
         case ops.Field():
-            name, declared = op.name, op.dtype
+            name = op.name
+            declared: Any = op.dtype
             # `_.count` is the table's method, and `_.class` no Python.
             plain = name.isidentifier() and not iskeyword(name) and not hasattr(ir.Table, name)
             ref = f"_.{name}" if plain else f"_[{name!r}]"
             if not exact(op).is_float32():
-                return ref
+                return None if declared.is_float32() else ref  # a float32 constant's column
             own = same_type(declared, dt.float32) and _is_stored(op.rel, op.name)
             return f'{ref}.cast("float64")' if own else None
         case ops.Literal(value=bool() | int() | float() | str()):
@@ -312,6 +318,8 @@ def _at_float(op: Any, to: Any) -> Json | None:
     """`op` at the floating type `to`, where that is not a plain cast: a
     constant from the text Ibis writes for it, and the refusal of a column
     that would be rounded to a float32. None for the rest."""
+    if to.is_float32() and (constant := _single_constant(op)) is not None:
+        op = constant
     if isinstance(op, ops.Literal):
         if to.is_float32() and _float_const(op):
             # The checker folds the cast, rounding once as DuckDB does, or
@@ -323,6 +331,16 @@ def _at_float(op: Any, to: Any) -> Json | None:
             return literal(op.value, to)
         return None
     if to.is_float32() and not op.dtype.is_null() and not exact(op).is_float32():
+        if op.dtype.is_float32():
+            if isinstance(op, ops.Binary):
+                return None  # arithmetic has a refusal of its own (`_refuse_single`)
+            raise ProducerUnsupported(
+                "a value from a float32 constant, which Ibis types float32 and DuckDB computes "
+                "as a DECIMAL or a DOUBLE, is not supported here",
+                "write the constant as a Python float",
+                construct="CAST",
+                issue=417,
+            )
         # A float64 to Ibis that comes here is computed from constants its SQL
         # writes as decimals.
         t = exact(op)
@@ -434,6 +452,47 @@ def _branches(op: Any) -> list[Any]:
     return []
 
 
+def _branches_at(op: Any, to: Any) -> Any:
+    """`op` with each of its branches cast to the floating `to`: the same value,
+    as rounding keeps the order, and the plan of `ifelse(c, 0.5, 0.25)` keeps
+    its constants."""
+    if isinstance(op, ops.NullIf) or not (branches := _branches(op)):
+        return op  # `NULLIF` compares its operands as they are
+
+    def cast(a: Any) -> Any:
+        if isinstance(a, tuple):
+            return tuple(map(cast, a))
+        return ops.Cast(a, to) if a in branches and not a.dtype.is_null() else a
+
+    kept = ("bool_expr", "base", "cases")
+    return op.copy(
+        **{n: cast(a) for n, a in zip(op.argnames, op.args, strict=True) if n not in kept}
+    )
+
+
+#: The relations each of whose rows has its input's values, with no NULL of its
+#: own as an outer join's.
+_KEEPS_VALUES = (ops.Filter, ops.Sort, ops.Limit, ops.Distinct, ops.DropColumns)
+
+
+def _single_constant(op: Any) -> Any:
+    """The float32 constant that every row of the column `op` holds, or None."""
+    while op.dtype.is_float32():
+        if isinstance(op, ops.Literal):
+            return op
+        if isinstance(op, ops.Alias):
+            op = op.arg
+        elif not isinstance(op, ops.Field):
+            return None
+        elif isinstance(op.rel, ops.Project | ops.Aggregate):
+            op = _definition(op.rel, op.name)
+        elif isinstance(op.rel, _KEEPS_VALUES):
+            op = ops.Field(op.rel.parent, op.name)
+        else:
+            return None
+    return None
+
+
 @_remembered
 def exact(op: Any) -> Any:
     """The type of `op`'s value in the plan: Ibis's, except for decimals, and
@@ -500,6 +559,8 @@ def _computed(op: Any) -> Any:
         digits = _decimals.mod_digits(a, b)
     else:
         digits = (_decimals.mul if isinstance(op, ops.Multiply) else _decimals.add)(a, b)
+    if digits is None and op.dtype.is_decimal():
+        raise ProducerUnsupported(DECIMAL_MOD_38, construct=op_construct(op))
     if digits is None or digits[1] > _decimals.MAX_DIGITS:
         raise ProducerUnsupported(
             f"{op_label(type(op).__name__)} here needs a decimal of more than "
