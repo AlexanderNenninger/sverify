@@ -12,23 +12,39 @@ import textwrap
 import pytest
 
 pytest.importorskip("deltalake")
+pytest.importorskip("pyiceberg")
 
 SCRIPT = textwrap.dedent(
     """
     import datetime as d, json, sys, tempfile, warnings
     import deltalake, pyarrow as pa
-    from sverify.io import DeltaSource
+    from pyiceberg.catalog.sql import SqlCatalog
+    from sverify.io import DeltaSource, IcebergSource
     U = d.timezone.utc
     t = pa.table({"id": [1, 2], "ts": pa.array([d.datetime(2026, 1, 1, tzinfo=U)] * 2,
                                                 pa.timestamp("us", "UTC"))})
     p = tempfile.mkdtemp()
-    deltalake.write_deltalake(p, t)
+    deltalake.write_deltalake(p, t, configuration={"delta.enableChangeDataFeed": "true"})
+    deltalake.write_deltalake(p, t, mode="append")
+    root = tempfile.mkdtemp()
+    cat = SqlCatalog("c", uri=f"sqlite:///{root}/c.db", warehouse=f"file://{root}")
+    cat.create_namespace("db")
+    table = cat.create_table("db.t", schema=t.schema)
+    table.append(t)
+    table.append(t)
+    reads = {
+        "snapshot": lambda n, w: DeltaSource(p, name=n, where=w).snapshot(),
+        "feed": lambda n, w: DeltaSource(p, name=n, where=w).changes(0),
+        "iceberg": lambda n, w: IcebergSource(cat, "db.t", name=n, where=w).snapshot(),
+        "iceberg feed": lambda n, w: IcebergSource(cat, "db.t", name=n, where=w).changes(0),
+    }
     out = {}
     for label, where in json.loads(sys.argv[1]).items():
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter("always")
-            DeltaSource(p, name=label, where=where).snapshot()
-        out[label] = [str(w.message) for w in caught if "#5677" in str(w.message)]
+        for kind, read in reads.items():
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always")
+                read(f"{label} {kind}", where)
+            out[f"{label} {kind}"] = [str(w.message) for w in caught if "#5677" in str(w.message)]
     print(json.dumps(out))
     """
 )
@@ -55,11 +71,12 @@ def run(zone: str) -> dict[str, list[str]]:
 @pytest.mark.parametrize("zone", ["America/New_York", "Europe/Berlin"])
 def test_a_naive_bound_is_warned_of_off_utc(zone: str) -> None:
     got = run(zone)
-    assert len(got["naive"]) == 1 and zone in got["naive"][0]
-    assert "naive" in got["naive"][0] or "source 'naive'" in got["naive"][0]
-    assert "such a filter is fine" in got["naive"][0]
-    assert "does not repair rows" in got["naive"][0]
-    assert got["offset"] == got["other"] == got["none"] == []
+    for kind in ("snapshot", "feed", "iceberg", "iceberg feed"):
+        (text,) = got[f"naive {kind}"]
+        assert zone in text and f"source 'naive {kind}'" in text
+        assert "such a filter is fine" in text and "does not repair rows" in text
+    quiet = [k for k in got if not k.startswith("naive")]
+    assert quiet and all(not got[k] for k in quiet)
 
 
 def test_a_utc_host_is_not_warned() -> None:
