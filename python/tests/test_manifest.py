@@ -171,9 +171,8 @@ TRUSTED = {"propext", "Classical.choice", "Quot.sound", "Substrait.FloatCode.exp
 def test_the_header_lists_the_axioms_of_every_theorem_it_names(engine: str) -> None:
     header = printed(engine)["header"]
     axioms = set(header["axioms"])
-    assert {"propext", "Classical.choice", "Quot.sound"} <= axioms
     # `sorryAx` stands for the generated proofs a plain build leaves unchecked.
-    assert axioms - {"sorryAx"} <= TRUSTED
+    assert axioms - {"sorryAx"} == TRUSTED
     assert ("sorryAx" in axioms) != header["generated_proofs"]
 
 
