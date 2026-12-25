@@ -91,7 +91,6 @@ from sverify.sql.core import (
     Kind,
     Lst,
     Unsupported,
-    _timestamp_text,
     raised_issue,
     render,
 )
@@ -610,7 +609,7 @@ class SparkDialect(Dialect):
         return "'" + "".join(f"\\u{ord(c):04x}" if ord(c) < 32 else c for c in s) + "'"
 
     def timestamp_lit(self, micros: int) -> str:
-        return f"TIMESTAMP_NTZ '{_timestamp_text(micros)}'"
+        return f"TIMESTAMP_NTZ {super().timestamp_lit(micros).removeprefix('TIMESTAMP ')}"
 
     # Integers: ANSI mode raises on BIGINT overflow.
 
