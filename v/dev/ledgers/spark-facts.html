@@ -6,7 +6,7 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
-<meta name="description" content="142 facts: what the engine does, with provenance">
+<meta name="description" content="146 facts: what the engine does, with provenance">
 
 <title>Spark facts – sverify (dev)</title>
 <style>
@@ -95,13 +95,13 @@ ul.task-list li input[type="checkbox"] {
 <link rel="stylesheet" href="../brand.css">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Spark facts – sverify (dev)">
-  <meta property="og:description" content="142 facts: what the engine does, with provenance">
+  <meta property="og:description" content="146 facts: what the engine does, with provenance">
   <meta property="og:url" content="https://alexandernenninger.github.io/sverify/ledgers/spark-facts.html">
   <meta property="og:site_name" content="sverify">
   <meta property="og:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Spark facts – sverify (dev)">
-  <meta name="twitter:description" content="142 facts: what the engine does, with provenance">
+  <meta name="twitter:description" content="146 facts: what the engine does, with provenance">
   <meta name="twitter:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
 </head>
 
@@ -220,7 +220,7 @@ ul.task-list li input[type="checkbox"] {
 
 <div>
   <div class="description">
-    142 facts: what the engine does, with provenance
+    146 facts: what the engine does, with provenance
   </div>
 </div>
 
@@ -889,9 +889,9 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 </script>
 <nav class="lg-tabs" aria-label="Ledgers"><a href="index.html">All entries</a><a href="upstream-bugs.html">Upstream bugs</a><a href="spec-gaps.html">Spec gaps</a><a href="duckdb-facts.html">DuckDB facts</a><a href="polars-facts.html">Polars facts</a><a href="spark-facts.html" aria-current="page">Spark facts</a><a href="other-facts.html">Other engines</a><a href="coverage.html">Coverage</a><a href="realizability.html">Realizability</a></nav>
 <p>Each fact records what the engine does at a pinned version, what the portable semantics does, and the checks behind it, from <a href="https://github.com/AlexanderNenninger/sverify/tree/main/engines"><code>engines/&lt;engine&gt;/facts/</code></a> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/fact.schema.json">the format</a>). Evidence runs from <code>docs</code> to <a href="../reference/io.Sink.html#sverify.io.Sink.source" class="gdls-link gdls-code">source</a>, <code>engine_test</code>, <code>probe</code>, <code>fuzz</code> and <code>proof</code>. The tables list each area’s facts; each id leads to its fact.</p>
-<div class="lg lg-headline"><div class="lg-bar" role="img" aria-label="142 facts: 100 settled, 24 handled by sverify, 18 open"><span class="lg-g-settled" style="width: 70.42%"></span><span class="lg-g-handled" style="width: 16.90%"></span><span class="lg-g-open" style="width: 12.68%"></span></div><ul class="lg-legend"><li><span class="lg-dot lg-dot-settled"></span> <b>100</b> settled</li><li><span class="lg-dot lg-dot-handled"></span> <b>24</b> handled by sverify</li><li><span class="lg-dot lg-dot-open"></span> <b>18</b> open</li></ul></div>
+<div class="lg lg-headline"><div class="lg-bar" role="img" aria-label="146 facts: 104 settled, 24 handled by sverify, 18 open"><span class="lg-g-settled" style="width: 71.23%"></span><span class="lg-g-handled" style="width: 16.44%"></span><span class="lg-g-open" style="width: 12.33%"></span></div><ul class="lg-legend"><li><span class="lg-dot lg-dot-settled"></span> <b>104</b> settled</li><li><span class="lg-dot lg-dot-handled"></span> <b>24</b> handled by sverify</li><li><span class="lg-dot lg-dot-open"></span> <b>18</b> open</li></ul></div>
 <div class="lg" data-lg-facts="">
-<nav class="lg-chips" aria-label="Areas"><span class="lg-label">Area</span><a class="lg-pill" href="#overview-integers">integers <span class="lg-n">7</span></a><a class="lg-pill" href="#overview-decimals">decimals <span class="lg-n">6</span></a><a class="lg-pill" href="#overview-doubles">doubles <span class="lg-n">25</span></a><a class="lg-pill" href="#overview-strings">strings <span class="lg-n">12</span></a><a class="lg-pill" href="#overview-temporal">temporal <span class="lg-n">11</span></a><a class="lg-pill" href="#overview-casts">casts <span class="lg-n">9</span></a><a class="lg-pill" href="#overview-nulls">nulls <span class="lg-n">5</span></a><a class="lg-pill" href="#overview-nested">nested <span class="lg-n">6</span></a><a class="lg-pill" href="#overview-aggregates">aggregates <span class="lg-n">23</span></a><a class="lg-pill" href="#overview-windows">windows <span class="lg-n">8</span></a><a class="lg-pill" href="#overview-relations">relations <span class="lg-n">8</span></a><a class="lg-pill" href="#overview-errors">errors <span class="lg-n">1</span></a><a class="lg-pill" href="#overview-execution">execution <span class="lg-n">14</span></a><a class="lg-pill" href="#overview-frontend">frontend <span class="lg-n">3</span></a><a class="lg-pill" href="#overview-io">io <span class="lg-n">4</span></a></nav>
+<nav class="lg-chips" aria-label="Areas"><span class="lg-label">Area</span><a class="lg-pill" href="#overview-integers">integers <span class="lg-n">7</span></a><a class="lg-pill" href="#overview-decimals">decimals <span class="lg-n">6</span></a><a class="lg-pill" href="#overview-doubles">doubles <span class="lg-n">25</span></a><a class="lg-pill" href="#overview-strings">strings <span class="lg-n">12</span></a><a class="lg-pill" href="#overview-temporal">temporal <span class="lg-n">12</span></a><a class="lg-pill" href="#overview-casts">casts <span class="lg-n">9</span></a><a class="lg-pill" href="#overview-nulls">nulls <span class="lg-n">5</span></a><a class="lg-pill" href="#overview-nested">nested <span class="lg-n">6</span></a><a class="lg-pill" href="#overview-aggregates">aggregates <span class="lg-n">23</span></a><a class="lg-pill" href="#overview-windows">windows <span class="lg-n">8</span></a><a class="lg-pill" href="#overview-relations">relations <span class="lg-n">11</span></a><a class="lg-pill" href="#overview-errors">errors <span class="lg-n">1</span></a><a class="lg-pill" href="#overview-execution">execution <span class="lg-n">14</span></a><a class="lg-pill" href="#overview-frontend">frontend <span class="lg-n">3</span></a><a class="lg-pill" href="#overview-io">io <span class="lg-n">4</span></a></nav>
 <div class="lg-split"><div>
 <section class="lg-area" data-first="6" aria-labelledby="overview-integers"><h2 id="overview-integers" class="anchored">integers <span class="lg-sub">· 7 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#spark-floor-remainder">spark-floor-remainder</a></th><td>(x % k + k) % k is the floor remainder of BIGINTs</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
@@ -951,10 +951,11 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <tr><th scope="row"><a class="lg-id" href="#spark-substring">spark-substring</a></th><td>substring: 1-based characters; a start of 0 is 1; negative counts from the end</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-fuzz">fuzz</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-substring-range">spark-substring-range</a></th><td>substring positions and lengths are INT: wider ones raise (ANSI) or wrap</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-fuzz">fuzz</span></td></tr>
 </tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 12 facts in strings</button></p></section>
-<section class="lg-area" data-first="6" aria-labelledby="overview-temporal"><h2 id="overview-temporal" class="anchored">temporal <span class="lg-sub">· 11 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
+<section class="lg-area" data-first="6" aria-labelledby="overview-temporal"><h2 id="overview-temporal" class="anchored">temporal <span class="lg-sub">· 12 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#spark-calendar-range">spark-calendar-range</a></th><td>Calendar parts and truncations agree with the reference from 0001 to 9999</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-current-timestamp-per-query">spark-current-timestamp-per-query</a></th><td>current_timestamp() and current_date() give one value per query: the optimizer's start</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-date-range">spark-date-range</a></th><td>Dates and timestamps compute past 9999; date_add wraps at 2³¹ days (SP-2)</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-fuzz">fuzz</span></td></tr>
+<tr><th scope="row"><a class="lg-id" href="#spark-temporal-literals">spark-temporal-literals</a></th><td>Text beside a DATE or a TIMESTAMP_NTZ is one of its type; what a plain TIMESTAMP is, a setting says</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-temporal-micros">spark-temporal-micros</a></th><td>Dates and timestamps as days and microseconds, as sverify_spark.dialect writes them</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-temporal-order">spark-temporal-order</a></th><td>A DATE compares by its day, a TIMESTAMP_NTZ by its microseconds, a TIMESTAMP by its instant</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-temporal-renderings">spark-temporal-renderings</a></th><td>date_part, date_trunc and add_months on a timestamp: the compositions sverify writes give the reference's values</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
@@ -963,7 +964,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <tr><th scope="row"><a class="lg-id" href="#spark-timestamp-precision">spark-timestamp-precision</a></th><td>Timestamps are microseconds; extra digits are dropped</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-timestamp-session-zone">spark-timestamp-session-zone</a></th><td>TIMESTAMP (LTZ) + INTERVAL follows the session time zone</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-week-parts">spark-week-parts</a></th><td>ISO weeks; dayofweek from Sunday; date_trunc('week') to Monday; floors before 1970</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
-</tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 11 facts in temporal</button></p></section>
+</tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 12 facts in temporal</button></p></section>
 <section class="lg-area" data-first="6" aria-labelledby="overview-casts"><h2 id="overview-casts" class="anchored">casts <span class="lg-sub">· 9 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#spark-bigint-to-double">spark-bigint-to-double</a></th><td>CAST(BIGINT AS DOUBLE) rounds to nearest, ties to even</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-cast-decimal">spark-cast-decimal</a></th><td>CAST to a decimal of a decimal or an integer, at the same or a wider scale: the value, or out of range</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
@@ -1025,23 +1026,26 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <tr><th scope="row"><a class="lg-id" href="#spark-window-unread-argument">spark-window-unread-argument</a></th><td>A window function's argument is evaluated on rows no frame reads</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-window-values">spark-window-values</a></th><td>Window frames: RANGE … CURRENT ROW with an order, the whole partition without</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 </tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 8 facts in windows</button></p></section>
-<section class="lg-area" data-first="6" aria-labelledby="overview-relations"><h2 id="overview-relations" class="anchored">relations <span class="lg-sub">· 8 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
+<section class="lg-area" data-first="6" aria-labelledby="overview-relations"><h2 id="overview-relations" class="anchored">relations <span class="lg-sub">· 11 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#spark-asof-join">spark-asof-join</a></th><td>[LEFT] ASOF JOIN ...</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-asof-union-window">spark-asof-union-window</a></th><td>A union of both sides and one window gives the rows of sverify.asof_join</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-clustered">spark-clustered</a></th><td>DISTRIBUTE BY, SORT BY, CLUSTER BY: equal keys in one partition, sorted within it</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-derived-table">spark-derived-table</a></th><td>A derived table, FROM (SELECT …) s, is its query's rows under its alias</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
+<tr><th scope="row"><a class="lg-id" href="#spark-in-subquery">spark-in-subquery</a></th><td>x IN (SELECT …) as a value is FALSE where SQL's is NULL; in WHERE, under AND and OR, it keeps SQL's rows</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-null-order">spark-null-order</a></th><td>NULLs first ascending, last descending</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
+<tr><th scope="row"><a class="lg-id" href="#spark-scalar-subquery">spark-scalar-subquery</a></th><td>A scalar subquery is its one row's value, NULL of no row, and raises for several</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-set-operations">spark-set-operations</a></th><td>UNION, INTERSECT, EXCEPT, with and without ALL: NULLs equal</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-sort-stability">spark-sort-stability</a></th><td>Sorts are not stable across partitions; ties come in partition order</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-using-key-type">spark-using-key-type</a></th><td>The key of a USING or NATURAL join: the left column for inner and LEFT joins, the right column for a RIGHT join</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
-</tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 8 facts in relations</button></p></section>
+<tr><th scope="row"><a class="lg-id" href="#spark-void-equality">spark-void-equality</a></th><td>EXCEPT, INTERSECT and a join on &lt;=&gt; match no two NULLs of columns without a type</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
+</tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 11 facts in relations</button></p></section>
 <section class="lg-area" data-first="6" aria-labelledby="overview-errors"><h2 id="overview-errors" class="anchored">errors <span class="lg-sub">· 1 fact</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#spark-raise-set">spark-raise-set</a></th><td>Where Spark raises beyond the reference, and where it errors without an error class</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span></td><td><span class="lg-ev lg-ev-fuzz">fuzz</span></td></tr>
 </tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 1 fact in errors</button></p></section>
 <section class="lg-area" data-first="6" aria-labelledby="overview-execution"><h2 id="overview-execution" class="anchored">execution <span class="lg-sub">· 14 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#spark-asof-join-scan">spark-asof-join-scan</a></th><td>ASOF JOIN scans a key group from its start for each left row</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-exec-cte-inlined">spark-exec-cte-inlined</a></th><td>A deterministic CTE read twice is inlined and computed per reference</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
-<tr><th scope="row"><a class="lg-id" href="#spark-exec-evaluation-order">spark-exec-evaluation-order</a></th><td>CASE, IF, COALESCE are lazy; AND, OR short-circuit left to right; filters can move below projections</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
+<tr><th scope="row"><a class="lg-id" href="#spark-exec-evaluation-order">spark-exec-evaluation-order</a></th><td>CASE, IF, COALESCE are lazy; AND, OR short-circuit left to right; filters can move below projections, and be copied to a join's other side</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-exec-parallel">spark-exec-parallel</a></th><td>Results that change with partitioning and timing</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span></td><td><span class="lg-ev lg-ev-fuzz">fuzz</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-exec-parser-cache">spark-exec-parser-cache</a></th><td>The SQL parser's DFA cache is unbounded unless Spark manages it</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-exec-parser-depth">spark-exec-parser-depth</a></th><td>Parser: a deeply nested statement is refused as too complex</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
@@ -4158,6 +4162,57 @@ Provenance
 <p>Spark 4.3.0, Java 21.0.12.1, Linux amd64, local[2], session time zone UTC. - in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/probes/fuzz.json"><code>engines/spark/probes/fuzz.json</code></a> date_range[0], date_range[1] - 2026-12-13, probe, by Claude session for the D32 engine check (ruling 448), on homelab: spark 4.3.0 (pyspark 4.3.0), Linux x86_64, run 1214-083200-83155a at commit 1011f6bc5: Not covered: a timestamp with a time zone, an interval from a column, Spark with ANSI off, and a timestamp that is itself outside 0001 … 9999 before it is moved. - in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/scripts/probes/timestamp_past_range.py"><code>python/scripts/probes/timestamp_past_range.py</code></a> each of 115 cases: a timestamp inside 0001 … 9999 plus or minus an interval literal or a count column, in the SQL or the expression sverify writes, and the date of the result; both read back through Arrow as counts and compared with the sum of the microseconds and its floor division by 86,400,000,000 - <code>timestamp_past_range.py, spark folded: timestamp 253402300799999999 plus the interval literal 1 (model: sum 253402300800000000, day 2932897)</code> gives <code>sum 253402300800000000; day 2932897</code> - <code>timestamp_past_range.py, spark folded: timestamp 253402300799999999 plus the count column 86400000000 (model: sum 253402387199999999, day 2932897)</code> gives <code>sum 253402387199999999; day 2932897</code> - <code>timestamp_past_range.py, spark folded: timestamp -62135596800000000 minus the interval literal 1 (model: sum -62135596800000001, day -719163)</code> gives <code>sum -62135596800000001; day -719163</code> - <code>timestamp_past_range.py, spark folded: timestamp -62135596800000000 minus the count column 86400000000 (model: sum -62135683200000000, day -719163)</code> gives <code>sum -62135683200000000; day -719163</code> - <code>timestamp_past_range.py, spark folded: timestamp 253402300799999999 plus the interval literal 86354166896789013 (model: sum 339756467696789012, day 3932366)</code> gives <code>sum 339756467696789012; day 3932366</code> - <code>timestamp_past_range.py, spark folded: timestamp 253402300799999999 plus the count column 7956896112000000001 (model: sum 8210298412800000000, day 95026602)</code> gives <code>sum 8210298412800000000; day 95026602</code> - <code>timestamp_past_range.py, spark folded: timestamp -62135596800000000 plus the interval literal -8272497254400000001 (model: sum -8334632851200000001, day -96465659)</code> gives <code>sum -8334632851200000001; day -96465659</code> - <code>timestamp_past_range.py, spark folded: timestamp -62135596800000000 plus the count column -9161236425600000001 (model: sum -9223372022400000001, day -106751992)</code> gives <code>sum -9223372022400000001; day -106751992</code> - <code>timestamp_past_range.py, spark folded: timestamp 253402300799999999 plus the interval literal 8969969736054775807 (model: sum 9223372036854775806, day 106751991)</code> gives <code>sum 9223372036854775806; day 106751991</code> - <code>timestamp_past_range.py, spark folded: timestamp 253402300799999999 plus the count column 8969969736054775808 (model: sum 9223372036854775807, day 106751991)</code> gives <code>sum 9223372036854775807; day 106751991</code> - <code>timestamp_past_range.py, spark folded: timestamp -62135596800000000 plus the interval literal -9161236440054775806 (model: sum -9223372036854775806, day -106751992)</code> gives <code>sum -9223372036854775806; day -106751992</code> - <code>timestamp_past_range.py, spark folded: timestamp -62135596800000000 plus the count column -9161236440054775807 (model: sum -9223372036854775807, day -106751992)</code> gives <code>sum -9223372036854775807; day -106751992</code> - <code>timestamp_past_range.py, spark folded: timestamp -62135596800000000 plus the interval literal -9161236440054775808 (model: sum -9223372036854775808, day -106751992)</code> gives <code>sum -9223372036854775808; day -106751992</code> - <code>timestamp_past_range.py, spark folded: timestamp 253402300799999999 plus the interval literal 8969969736054775809 (model: sum raise, day raise)</code> gives <code>sum raise: ArithmeticException: long overflow; day raise: ArithmeticException: long overflow</code> - <code>timestamp_past_range.py, spark folded: timestamp 253402300799999999 plus the count column 8969969736054775809 (model: sum raise, day raise)</code> gives <code>sum raise: ArithmeticException DATETIME_OVERFLOW: [DATETIME_OVERFLOW] Datetime operation overflow: add 8969969736054775809L MICROSECOND to TIMESTAMP '9999-12-31; day raise: ArithmeticException DATETIME_OVERFLOW: [DATETIME_OVERFLOW] Datetime operation overflow: add 8969969736054775809L MICROSECOND to TIMESTAMP '9999-12-31</code> - <code>timestamp_past_range.py, spark folded: timestamp -62135596800000000 minus the count column 9161236440054775809 (model: sum raise, day raise)</code> gives <code>sum raise: ArithmeticException DATETIME_OVERFLOW: [DATETIME_OVERFLOW] Datetime operation overflow: add -9161236440054775809L MICROSECOND to TIMESTAMP '0001-01-0; day raise: ArithmeticException DATETIME_OVERFLOW: [DATETIME_OVERFLOW] Datetime operation overflow: add -9161236440054775809L MICROSECOND to TIMESTAMP '0001-01-0</code> - <code>timestamp_past_range.py, spark folded: timestamp 253402300799999999 plus the count column -9223372036854775808 (model: sum -8969969736054775809, day -103819095)</code> gives <code>sum -8969969736054775809; day -103819095</code> - <code>timestamp_past_range.py, spark folded: timestamp -1 minus the count column -9223372036854775808 (model: sum 9223372036854775807, day 106751991)</code> gives <code>sum raise: ArithmeticException ARITHMETIC_OVERFLOW: [ARITHMETIC_OVERFLOW] overflow. If necessary set "spark.sql.ansi.enabled" to "false" to bypass this error. SQL; day raise: ArithmeticException ARITHMETIC_OVERFLOW: [ARITHMETIC_OVERFLOW] overflow. If necessary set "spark.sql.ansi.enabled" to "false" to bypass this error. SQL</code> - <code>timestamp_past_range.py, spark folded: timestamp 0 minus the count column -9223372036854775808 (model: sum raise, day raise)</code> gives <code>sum raise: ArithmeticException ARITHMETIC_OVERFLOW: [ARITHMETIC_OVERFLOW] overflow. If necessary set "spark.sql.ansi.enabled" to "false" to bypass this error. SQL; day raise: ArithmeticException ARITHMETIC_OVERFLOW: [ARITHMETIC_OVERFLOW] overflow. If necessary set "spark.sql.ansi.enabled" to "false" to bypass this error. SQL</code> - <code>timestamp_past_range.py, spark folded: cases that differ from the model</code> gives <code>1969-12-31 23:59:59.999999 minus the count -2^63 (2^63 - 1) (col-)</code> - <code>timestamp_past_range.py, spark folded: summary</code> gives <code>115 cases. Where the model has a value (94): the sum as the model's on 93, the day on 93. Where the model raises (21): raised on 21</code> - <code>timestamp_past_range.py, spark codegen: timestamp 253402300799999999 plus the interval literal 1 (model: sum 253402300800000000, day 2932897)</code> gives <code>sum 253402300800000000; day 2932897</code> - <code>timestamp_past_range.py, spark codegen: timestamp 253402300799999999 plus the count column 86400000000 (model: sum 253402387199999999, day 2932897)</code> gives <code>sum 253402387199999999; day 2932897</code> - <code>timestamp_past_range.py, spark codegen: timestamp -62135596800000000 minus the interval literal 1 (model: sum -62135596800000001, day -719163)</code> gives <code>sum -62135596800000001; day -719163</code> - <code>timestamp_past_range.py, spark codegen: timestamp -62135596800000000 minus the count column 86400000000 (model: sum -62135683200000000, day -719163)</code> gives <code>sum -62135683200000000; day -719163</code> - <code>timestamp_past_range.py, spark codegen: timestamp 253402300799999999 plus the interval literal 86354166896789013 (model: sum 339756467696789012, day 3932366)</code> gives <code>sum 339756467696789012; day 3932366</code> - <code>timestamp_past_range.py, spark codegen: timestamp 253402300799999999 plus the count column 7956896112000000001 (model: sum 8210298412800000000, day 95026602)</code> gives <code>sum 8210298412800000000; day 95026602</code> - <code>timestamp_past_range.py, spark codegen: timestamp -62135596800000000 plus the interval literal -8272497254400000001 (model: sum -8334632851200000001, day -96465659)</code> gives <code>sum -8334632851200000001; day -96465659</code> - <code>timestamp_past_range.py, spark codegen: timestamp -62135596800000000 plus the count column -9161236425600000001 (model: sum -9223372022400000001, day -106751992)</code> gives <code>sum -9223372022400000001; day -106751992</code> - <code>timestamp_past_range.py, spark codegen: timestamp 253402300799999999 plus the interval literal 8969969736054775807 (model: sum 9223372036854775806, day 106751991)</code> gives <code>sum 9223372036854775806; day 106751991</code> - <code>timestamp_past_range.py, spark codegen: timestamp 253402300799999999 plus the count column 8969969736054775808 (model: sum 9223372036854775807, day 106751991)</code> gives <code>sum 9223372036854775807; day 106751991</code> - <code>timestamp_past_range.py, spark codegen: timestamp -62135596800000000 plus the interval literal -9161236440054775806 (model: sum -9223372036854775806, day -106751992)</code> gives <code>sum -9223372036854775806; day -106751992</code> - <code>timestamp_past_range.py, spark codegen: timestamp -62135596800000000 plus the count column -9161236440054775807 (model: sum -9223372036854775807, day -106751992)</code> gives <code>sum -9223372036854775807; day -106751992</code> - <code>timestamp_past_range.py, spark codegen: timestamp -62135596800000000 plus the interval literal -9161236440054775808 (model: sum -9223372036854775808, day -106751992)</code> gives <code>sum -9223372036854775808; day -106751992</code> - <code>timestamp_past_range.py, spark codegen: timestamp 253402300799999999 plus the interval literal 8969969736054775809 (model: sum raise, day raise)</code> gives <code>sum raise: Py4JJavaError: An error occurred while calling o6175.getResult. : org.apache.spark.SparkException: Exception thrown in awaitR; day raise: Py4JJavaError: An error occurred while calling o6195.getResult. : org.apache.spark.SparkException: Exception thrown in awaitR</code> - <code>timestamp_past_range.py, spark codegen: timestamp 253402300799999999 plus the count column 8969969736054775809 (model: sum raise, day raise)</code> gives <code>sum raise: ArithmeticException DATETIME_OVERFLOW: [DATETIME_OVERFLOW] Datetime operation overflow: add 8969969736054775809L MICROSECOND to TIMESTAMP '9999-12-31; day raise: ArithmeticException DATETIME_OVERFLOW: [DATETIME_OVERFLOW] Datetime operation overflow: add 8969969736054775809L MICROSECOND to TIMESTAMP '9999-12-31</code> - <code>timestamp_past_range.py, spark codegen: timestamp -62135596800000000 minus the count column 9161236440054775809 (model: sum raise, day raise)</code> gives <code>sum raise: ArithmeticException DATETIME_OVERFLOW: [DATETIME_OVERFLOW] Datetime operation overflow: add -9161236440054775809L MICROSECOND to TIMESTAMP '0001-01-0; day raise: ArithmeticException DATETIME_OVERFLOW: [DATETIME_OVERFLOW] Datetime operation overflow: add -9161236440054775809L MICROSECOND to TIMESTAMP '0001-01-0</code> - <code>timestamp_past_range.py, spark codegen: timestamp 253402300799999999 plus the count column -9223372036854775808 (model: sum -8969969736054775809, day -103819095)</code> gives <code>sum -8969969736054775809; day -103819095</code> - <code>timestamp_past_range.py, spark codegen: timestamp -1 minus the count column -9223372036854775808 (model: sum 9223372036854775807, day 106751991)</code> gives <code>sum raise: ArithmeticException ARITHMETIC_OVERFLOW: [ARITHMETIC_OVERFLOW] overflow. If necessary set "spark.sql.ansi.enabled" to "false" to bypass this error. SQL; day raise: ArithmeticException ARITHMETIC_OVERFLOW: [ARITHMETIC_OVERFLOW] overflow. If necessary set "spark.sql.ansi.enabled" to "false" to bypass this error. SQL</code> - <code>timestamp_past_range.py, spark codegen: timestamp 0 minus the count column -9223372036854775808 (model: sum raise, day raise)</code> gives <code>sum raise: ArithmeticException ARITHMETIC_OVERFLOW: [ARITHMETIC_OVERFLOW] overflow. If necessary set "spark.sql.ansi.enabled" to "false" to bypass this error. SQL; day raise: ArithmeticException ARITHMETIC_OVERFLOW: [ARITHMETIC_OVERFLOW] overflow. If necessary set "spark.sql.ansi.enabled" to "false" to bypass this error. SQL</code> - <code>timestamp_past_range.py, spark codegen: cases that differ from the model</code> gives <code>1969-12-31 23:59:59.999999 minus the count -2^63 (2^63 - 1) (col-)</code> - <code>timestamp_past_range.py, spark codegen: summary</code> gives <code>115 cases. Where the model has a value (94): the sum as the model's on 93, the day on 93. Where the model raises (21): raised on 21</code> - <code>timestamp_past_range.py plan: one verified plan (ts ± 1 microsecond, 1 day and 1,000,000 days, and the date of each, over 8 rows with both ends of the range and a NULL), run through sverify</code> gives <code>verified: 0 errors, 0 other issues; reference evaluator: 8 rows; as the model's: True; duckdb: rows as the reference's and the model's: True; polars: rows as the reference's and the model's: True; spark: rows as the reference's and the model's: True</code></p>
 </details>
 </section>
+<section id="spark-temporal-literals" class="level2">
+<h2 class="anchored" data-anchor-id="spark-temporal-literals">spark-temporal-literals: Text beside a DATE or a TIMESTAMP_NTZ is one of its type; what a plain TIMESTAMP is, a setting says</h2>
+<div class="lg-meta">
+<p><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">Spark 4.3.0</span> <span class="lg-tag">temporal</span></p>
+</div>
+<p>Verdict: A date or a timestamp written in full means the same in a literal, a CAST and beside a column; many shorter spellings parse too, and beside a DATE a time of day is cut off</p>
+<p>A string constant beside a DATE (<code>=</code>, <code>&lt;=&gt;</code>, <code>&lt;</code>, <code>IN</code>, <code>BETWEEN</code>, CASE, COALESCE, UNION) is cast to a DATE, and beside a TIMESTAMP_NTZ to a TIMESTAMP_NTZ, as <code>CAST</code> and the typed literal read it: <code>2024-02-29</code>, and <code>2024-02-29 10:30[:00[.ffffff]]</code> with a space or a <code>T</code>. Spaces around it are trimmed, and digits past the microsecond are cut.</p>
+<p><code>x BETWEEN lo AND hi</code> compares pair by pair, each at its own type. So <code>'2024-02-29 10:30:00' BETWEEN n AND d</code> compares the whole text with the TIMESTAMP_NTZ and only its day with the DATE, and beside a string bound the text is compared as text. <code>IN</code> brings all its operands to one type.</p>
+<p>Spark also reads <code>2024-2-29</code>, <code>2024-02</code>, <code>2024</code>, <code>+2024-02-29</code>, years before 1 and past 9999, <a href="../reference/io.Contract.html#sverify.io.Contract.epoch" class="gdls-link gdls-code">epoch</a>, <code>today</code> and <code>now</code>. As a DATE, text with a time of day loses it: <code>d = '2024-02-29 10:30:00'</code> is true for 2024-02-29. As a TIMESTAMP_NTZ, text with an offset loses the offset.</p>
+<p><code>TIMESTAMP '…'</code> with an offset is that instant under both values of <code>spark.sql.timestampType</code>. Without an offset it is an instant of the session’s zone under TIMESTAMP_LTZ, Spark’s default, and a TIMESTAMP_NTZ under TIMESTAMP_NTZ, sverify’s session.</p>
+<p><code>CAST(… AS TIMESTAMP)</code> follows the setting too: under TIMESTAMP_NTZ it drops the offset, so <code>CAST('2024-02-29 10:30:00+02:00' AS TIMESTAMP)</code> is 10:30 there and the instant 08:30 UTC under the default. <code>CAST(… AS TIMESTAMP_LTZ)</code> is the instant under both.</p>
+<p>An offset is rejected after a time without seconds (<code>10:30+02:00</code>), past 18:00 and with 60 minutes. A no-break space before the text is not trimmed; tabs and newlines are.</p>
+<p>A DATE beside a TIMESTAMP_NTZ is its midnight, in a comparison, a COALESCE and a UNION. <code>CAST(d AS TIMESTAMP_NTZ)</code> is midnight, <code>CAST(n AS DATE)</code> the day.</p>
+<p>Text that is no date raises CAST_INVALID_INPUT, and INVALID_TYPED_LITERAL in a typed literal: <code>2024-02-30</code>, <code>20240229</code> and the empty text.</p>
+<div class="lg-fields">
+<dl>
+<dt>Reference</dt>
+<dd>
+The same for text written in full. The lift refuses the other spellings, a time of day beside a DATE, a TIMESTAMP’s text without an offset, a cast to a plain TIMESTAMP, and a string column as a date.
+</dd>
+<dt>Constructs</dt>
+<dd>
+<code>DATE '…'</code>, <code>TIMESTAMP_NTZ '…'</code>, <code>TIMESTAMP '…'</code>, <code>CAST</code>, <code>=</code>, <code>&lt;=&gt;</code>, <code>&lt;</code>, <code>IN</code>, <code>BETWEEN</code>, <code>CASE</code>, <code>COALESCE</code>, <code>UNION</code>
+</dd>
+<dt>Settings</dt>
+<dd>
+<code>{"spark.sql.ansi.enabled": "true", "spark.sql.session.timeZone": "Europe/Berlin", "spark.sql.timestampType": ["TIMESTAMP_LTZ", "TIMESTAMP_NTZ"]}</code>
+</dd>
+<dt>See</dt>
+<dd>
+issues <a href="https://github.com/AlexanderNenninger/sverify/issues/3499">#3499</a>
+</dd>
+</dl>
+</div>
+<details class="lg-prov">
+<summary>
+Provenance
+</summary>
+<ul>
+<li>2026-12-24, probe, by Claude session for #3499 (pyspark 4.3.0, Python 3.12, macOS arm64, local[2], ANSI on)
+<ul>
+<li>in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/probes/temporal_literals.py"><code>engines/spark/probes/temporal_literals.py</code></a> python engines/spark/probes/temporal_literals.py; 19 spellings of a date and 18 of a timestamp, each as a literal, in a CAST and beside a column read from Parquet, then the comparisons, choices and casts of two types; ten offsets and the casts to a plain TIMESTAMP under both settings</li>
+<li><code>SELECT '2024-02-29 10:30:00' BETWEEN n AND d, for n = 2024-02-29 00:00:00 and d = 2024-02-29; '2024-02-29' BETWEEN ' 2024-03-01' AND d</code> gives <code>true; true</code></li>
+<li><code>SELECT id FROM t WHERE d = '2024-02-29 10:30:00'</code> gives <code>the row of 2024-02-29</code></li>
+<li><code>SELECT CAST('2024-02-29 10:30:00+02:00' AS TIMESTAMP) AS r, under spark.sql.timestampType = TIMESTAMP_NTZ</code> gives <code>2024-02-29 10:30:00, a timestamp_ntz</code></li>
+<li><code>SELECT TIMESTAMP '2024-02-29 10:30:00Z' AS r, with the session's zone Europe/Berlin</code> gives <code>2024-02-29 11:30:00, the instant 10:30 UTC</code></li>
+<li>in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/tests/test_sql_lift_spark.py"><code>engines/spark/tests/test_sql_lift_spark.py</code></a> test_temporal_constants_are_sparks: the forms the lift reads, compared with Spark’s rows</li>
+</ul></li>
+</ul>
+</details>
+</section>
 <section id="spark-temporal-micros" class="level2">
 <h2 class="anchored" data-anchor-id="spark-temporal-micros">spark-temporal-micros: Dates and timestamps as days and microseconds, as <code>sverify_spark.dialect</code> writes them</h2>
 <div class="lg-meta">
@@ -4211,7 +4266,7 @@ Provenance
 <dl>
 <dt>Reference</dt>
 <dd>
-The same. The lift reads columns of these types, compared with one of the same type only: a DATE beside a TIMESTAMP, or a string beside either, is converted in Spark and waits for #3499. The checker takes a timestamp with a time zone in no CASE and in no window function but MIN, MAX and COUNT.
+The same. What Spark converts beside one, a string constant or a DATE beside a TIMESTAMP_NTZ, is in spark-temporal-literals. The checker takes a timestamp with a time zone in no CASE and in no window function but MIN, MAX and COUNT.
 </dd>
 <dt>Constructs</dt>
 <dd>
@@ -4898,7 +4953,7 @@ Provenance
 <dl>
 <dt>Reference</dt>
 <dd>
-<code>UnFn.narrow 64 (UnFn.dtrunc x)</code>: the truncated value where it fits 64 bits, else the run-time check (<code>badCast</code>). Spark gives the value natively; past 64 bits its own error ends the run where the reference’s check fires, which <a href="../reference/engines.EnginePlugin.html#sverify.engines.EnginePlugin.fired_check" class="gdls-link gdls-code">fired_check</a> does not recognise. The writer gives <code>dtrunc</code> as the 38-digit truncation above (<code>SparkDialect.decimal_to_wide</code>), tests the range on it, and then casts, which cannot fail (ruling 284’s X2, ruling 485).
+<code>UnFn.narrow 64 (UnFn.dtrunc x)</code>: the truncated value where it fits 64 bits, else the run-time check (<code>badCast</code>). Spark gives the value natively; past 64 bits its own error ends the run where the reference’s check fires, which <a href="../reference/engines.Runner.html#sverify.engines.Runner.fired_check" class="gdls-link gdls-code">fired_check</a> does not recognise. The writer gives <code>dtrunc</code> as the 38-digit truncation above (<code>SparkDialect.decimal_to_wide</code>), tests the range on it, and then casts, which cannot fail (ruling 284’s X2, ruling 485).
 </dd>
 <dt>Constructs</dt>
 <dd>
@@ -6115,7 +6170,7 @@ Provenance
 <p><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">Spark 4.3.0</span> <span class="lg-tag">aggregates</span></p>
 </div>
 <p>Verdict: The rendering gives the reference’s first and last non-NULL value, and NULL for a group of only NULLs and for no rows, on every case probed</p>
-<p>What <code>SparkDialect.pick</code> writes for <code>AggFn.pick</code>: without a sort, <code>first(v) FILTER (WHERE keep)</code> (and <code>last</code>); with one, the end of <code>collect_list(…) FILTER (WHERE keep)</code> sorted by the keys (<code>try_element_at</code> of <code>array_sort</code>). <code>keep</code> is the measure’s filter in the checker’s plan, which skips the NULLs (<code>AggShimKind.nulls</code>). Spark’s <code>first</code> and <code>last</code> keep a NULL (spark-first-last), so the writer writes the filter as the aggregate’s <code>FILTER</code>, not as a NULL mask (ruling 347).</p>
+<p>What <code>SparkDialect.pick</code> writes for <code>AggFn.pick</code>: without a sort, <code>first(v) FILTER (WHERE keep)</code> (and <code>last</code>); with one, the end of <code>collect_list(…) FILTER (WHERE keep)</code> sorted by the keys (<code>try_element_at</code> of <code>array_sort</code>). <a href="../reference/engines.Store.html#sverify.engines.Store.keep" class="gdls-link gdls-code">keep</a> is the measure’s filter in the checker’s plan, which skips the NULLs (<code>AggShimKind.nulls</code>). Spark’s <code>first</code> and <code>last</code> keep a NULL (spark-first-last), so the writer writes the filter as the aggregate’s <code>FILTER</code>, not as a NULL mask (ruling 347).</p>
 <div class="lg-fields">
 <dl>
 <dt>Reference</dt>
@@ -7129,6 +7184,7 @@ Provenance
 <p>The six ranking functions, <code>lag</code> and <code>lead</code> need an ORDER BY in their window (WINDOW_FUNCTION_FRAME_NOT_ORDERED). The ranking functions take no explicit frame (_LEGACY_ERROR_TEMP_1036), nor do <code>lag</code> and <code>lead</code> (_LEGACY_ERROR_TEMP_1035).</p>
 <p><code>ROWS BETWEEN 1 FOLLOWING AND 1 PRECEDING</code> is rejected (DATATYPE_MISMATCH.SPECIFIED_WINDOW_FRAME_WRONG_COMPARISON); <code>ROWS BETWEEN CURRENT ROW AND 1 PRECEDING</code> and a negative literal bound are not, and hold no row (spark-window-values). A RANGE frame with an offset over two order keys raises DATATYPE_MISMATCH.RANGE_FRAME_MULTI_ORDER, and over a STRING key DATATYPE_MISMATCH.SPECIFIED_WINDOW_FRAME_UNACCEPTED_TYPE; RANGE with UNBOUNDED or CURRENT ROW bounds takes several keys.</p>
 <p>In a GROUP BY query whose SELECT has a window function, an aggregate call in ORDER BY is rejected, whether or not the SELECT holds it and inside an expression too (<code>ORDER BY sum(x)</code>, <code>ORDER BY sum(x) + 1</code>, <code>ORDER BY count(*)</code>): UNRESOLVED_COLUMN.WITH_SUGGESTION or UNSUPPORTED_EXPR_FOR_OPERATOR. ORDER BY the aggregate’s alias or a grouping key is taken, and without a window function <code>ORDER BY sum(x)</code> is too.</p>
+<p>A window function in the ORDER BY of a query is rejected (UNSUPPORTED_EXPR_FOR_OPERATOR), with a GROUP BY and without, also where the SELECT has the same call; ORDER BY its alias is taken. A scalar subquery’s aggregate is no aggregate of the query: <code>ORDER BY (SELECT count(*) FROM u)</code> is taken beside a window function.</p>
 <div class="lg-fields">
 <dl>
 <dt>Reference</dt>
@@ -7168,6 +7224,11 @@ Provenance
 <ul>
 <li><a href="https://github.com/apache/spark/blob/v4.3.0/sql/core/src/test/resources/sql-tests/results/window.sql.out#L603" class="uri">https://github.com/apache/spark/blob/v4.3.0/sql/core/src/test/resources/sql-tests/results/window.sql.out#L603</a> <code>lead(t) OVER ()</code> raises WINDOW_FUNCTION_FRAME_NOT_ORDERED</li>
 <li><a href="https://github.com/apache/spark/blob/v4.3.0/sql/core/src/test/resources/sql-tests/results/window-with-aggregates.sql.out#L178" class="uri">https://github.com/apache/spark/blob/v4.3.0/sql/core/src/test/resources/sql-tests/results/window-with-aggregates.sql.out#L178</a> GROUP BY with a window and ORDER BY SUM(col1), AVG(col2): UNSUPPORTED_EXPR_FOR_OPERATOR (also lines 238, 299 and 358; UNRESOLVED_COLUMN at 89 and 269)</li>
+</ul></li>
+<li>2026-12-24, probe, by Claude session for #5437 (pyspark 4.3.0, Python 3.12, macOS arm64, local[1], ANSI on)
+<ul>
+<li><code>SELECT a FROM t ORDER BY row_number() OVER (ORDER BY a), a; the same with rank, lag, count, max and first_value IGNORE NULLS, over 14 SELECT and GROUP BY forms</code> gives <code>UNSUPPORTED_EXPR_FOR_OPERATOR for each</code></li>
+<li><code>SELECT a, row_number() OVER (ORDER BY a) AS r FROM t GROUP BY a ORDER BY (SELECT count(*) FROM u), a</code> gives <code>the rows</code></li>
 </ul></li>
 </ul>
 </details>
@@ -7637,6 +7698,53 @@ Provenance
 </ul>
 </details>
 </section>
+<section id="spark-in-subquery" class="level2">
+<h2 class="anchored" data-anchor-id="spark-in-subquery">spark-in-subquery: <code>x IN (SELECT …)</code> as a value is FALSE where SQL’s is NULL; in WHERE, under AND and OR, it keeps SQL’s rows</h2>
+<div class="lg-meta">
+<p><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">Spark 4.3.0</span> <span class="lg-tag">relations</span></p>
+</div>
+<p>Verdict: In WHERE, under AND and OR, <code>[NOT] IN</code> and <code>[NOT] EXISTS</code> keep SQL’s rows; as a value, <code>IN</code> and <code>NOT IN</code> give FALSE for NULL</p>
+<p>As a conjunct of WHERE, <code>x IN (SELECT k …)</code> keeps the rows whose <code>x</code> equals some <code>k</code>, and <code>x NOT IN (SELECT k …)</code> those that differ from every <code>k</code>: no row where the subquery gives a NULL, none for a NULL <code>x</code>, and every row, a NULL <code>x</code> too, where the subquery gives no row. <code>EXISTS</code> and <code>NOT EXISTS</code> keep the rows with and without a match, correlated or not.</p>
+<p>With doubled parentheses, <code>x IN ((SELECT …))</code> is an IN over a list of one scalar subquery: it raises where the query gives several rows, and is NULL where it gives none, so <code>NOT IN</code> keeps no row there.</p>
+<p>As a value, Spark gives FALSE where SQL gives NULL: <code>3 IN (1, 1, 2, NULL)</code>, <code>NULL IN (1, 2)</code>, and <code>NOT IN</code> of both. An IN over a list gives NULL. Spark’s own reference (sql-ref-null-semantics) says UNKNOWN: SPARK-60026, SPARK-58442 and SPARK-59862, open.</p>
+<p><code>EXISTS</code> or <code>IN</code> beside a global aggregate over no rows is NULL or FALSE whatever the subquery gives (SPARK-58429, open; read there, not run).</p>
+<div class="lg-fields">
+<dl>
+<dt>Reference</dt>
+<dd>
+SQL’s three values. The lift reads <code>[NOT] IN</code> and <code>[NOT] EXISTS</code> of a subquery in WHERE under AND and OR, where FALSE in place of NULL changes no row kept, and refuses them elsewhere; <code>IN ((SELECT …))</code> is refused.
+</dd>
+<dt>Constructs</dt>
+<dd>
+<code>IN</code>, <code>NOT IN</code>, <code>EXISTS</code>, <code>NOT EXISTS</code>, <code>SUBQUERY</code>
+</dd>
+<dt>Settings</dt>
+<dd>
+<code>{"spark.sql.ansi.enabled": "true"}</code>
+</dd>
+<dt>See</dt>
+<dd>
+upstream ledger <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/upstream-bugs.md#SP-12">SP-12</a>; issues <a href="https://github.com/AlexanderNenninger/sverify/issues/3499">#3499</a>
+</dd>
+</dl>
+</div>
+<details class="lg-prov">
+<summary>
+Provenance
+</summary>
+<ul>
+<li>2026-12-23, probe, by Claude session for #3499 (pyspark 4.3.0, Python 3.12, macOS arm64, local[2], ANSI on)
+<ul>
+<li>in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/probes/subquery_expressions.py"><code>engines/spark/probes/subquery_expressions.py</code></a> python engines/spark/probes/subquery_expressions.py; t(a, b) holds (1, 10), (2, 20), (3, NULL), (NULL, 40), u.k holds 1, 1, 2, NULL and w.k 1, 2, each read from Parquet</li>
+<li><code>SELECT a, a IN (SELECT k FROM u) AS r FROM t</code> gives <code>(1, true), (2, true), (3, false), (NULL, false)</code></li>
+<li><code>SELECT a, a NOT IN (SELECT k FROM w) AS r FROM t</code> gives <code>(1, false), (2, false), (3, true), (NULL, false)</code></li>
+<li><code>SELECT a FROM t WHERE a NOT IN (SELECT k FROM u); … NOT IN (SELECT k FROM w); … NOT IN (SELECT k FROM u WHERE k &gt; 9)</code> gives <code>no row; 3; 1, 2, 3, NULL</code></li>
+<li><code>SELECT a FROM t WHERE NOT EXISTS (SELECT 1 FROM u WHERE u.k = t.a)</code> gives <code>3, NULL</code></li>
+<li><code>SELECT a FROM t WHERE a NOT IN ((SELECT a FROM u WHERE a &gt; 100)); … IN ((SELECT a FROM u)), with t.a holding 1, 2, 2, 5, NULL and u.a 1, 2, 9, NULL</code> gives <code>no row; raises (SCALAR_SUBQUERY_TOO_MANY_ROWS)</code></li>
+</ul></li>
+</ul>
+</details>
+</section>
 <section id="spark-null-order" class="level2">
 <h2 class="anchored" data-anchor-id="spark-null-order">spark-null-order: NULLs first ascending, last descending</h2>
 <div class="lg-meta">
@@ -7697,6 +7805,50 @@ Provenance
 <ul>
 <li>in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tools/sverify_dev/probe_statistics.py"><code>python/tools/sverify_dev/probe_statistics.py</code></a></li>
 <li><code>SELECT i, k, lag(k) OVER (ORDER BY k, i) AS lag_asc, row_number() OVER (ORDER BY k, i) AS rn_asc, lag(k) OVER (ORDER BY k DESC, i) AS lag_desc, row_number() OVER (ORDER BY k DESC, i) AS rn_desc FROM (VALUES (CAST(1.0 AS DOUBLE), CAST(0.0 AS DOUBLE)), (CAST(NULL AS DOUBLE), CAST(1.0 AS DOUBLE)), (CAST(2.0 AS DOUBLE), CAST(2.0 AS DOUBLE))) AS t(k, i) ORDER BY i</code> gives <code>ascending: row_number of k = NULL 1, lag over it NULL, lag over k = 1 NULL; descending: row_number of k = NULL 3, lag over it 1.0</code></li>
+</ul></li>
+</ul>
+</details>
+</section>
+<section id="spark-scalar-subquery" class="level2">
+<h2 class="anchored" data-anchor-id="spark-scalar-subquery">spark-scalar-subquery: A scalar subquery is its one row’s value, NULL of no row, and raises for several</h2>
+<div class="lg-meta">
+<p><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">Spark 4.3.0</span> <span class="lg-tag">relations</span></p>
+</div>
+<p>Verdict: As SQL’s; a correlated <code>count</code> of no matching row is 0, other aggregates NULL</p>
+<p><code>(SELECT …)</code> as a value is the one row’s column, NULL where the query gives no row. More than one row raises, also where no outer row reads the value (SCALAR_SUBQUERY_TOO_MANY_ROWS for a correlated one); more than one column is rejected at analysis.</p>
+<p>A correlated aggregate reads the rows its keys match: over none, <code>count</code> is 0 and <code>count(*) + 1</code> is 1, and <code>max</code> is NULL; with a GROUP BY of its own there is no group and the value is NULL. A NULL key matches nothing.</p>
+<div class="lg-fields">
+<dl>
+<dt>Reference</dt>
+<dd>
+The same. The lift needs a proof that the query gives at most one row (an aggregate without groups, LIMIT 1), and reads a correlated one as a left join with its aggregates by key.
+</dd>
+<dt>Constructs</dt>
+<dd>
+<code>SUBQUERY</code>
+</dd>
+<dt>Settings</dt>
+<dd>
+<code>{"spark.sql.ansi.enabled": "true"}</code>
+</dd>
+<dt>See</dt>
+<dd>
+issues <a href="https://github.com/AlexanderNenninger/sverify/issues/3499">#3499</a>
+</dd>
+</dl>
+</div>
+<details class="lg-prov">
+<summary>
+Provenance
+</summary>
+<ul>
+<li>2026-12-23, probe, by Claude session for #3499 (pyspark 4.3.0, Python 3.12, macOS arm64, local[2], ANSI on)
+<ul>
+<li>in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/probes/subquery_expressions.py"><code>engines/spark/probes/subquery_expressions.py</code></a> python engines/spark/probes/subquery_expressions.py; t(a, b) holds (1, 10), (2, 20), (3, NULL), (NULL, 40), u.k holds 1, 1, 2, NULL and w.k 1, 2, each read from Parquet</li>
+<li><code>SELECT a, (SELECT k FROM u WHERE k &gt; 9) AS m FROM t</code> gives <code>NULL on every row</code></li>
+<li><code>SELECT a, (SELECT k FROM w) AS m FROM t WHERE a &gt; 9</code> gives <code>raises, though no outer row is left</code></li>
+<li><code>SELECT a, (SELECT count(*) + 1 FROM u WHERE u.k = t.a) AS n FROM t</code> gives <code>(1, 3), (2, 2), (3, 1), (NULL, 1)</code></li>
+<li><code>SELECT a, (SELECT count(v) FROM u WHERE u.k = t.a GROUP BY u.k) AS n FROM t</code> gives <code>(1, 2), (2, 1), (3, NULL), (NULL, NULL)</code></li>
 </ul></li>
 </ul>
 </details>
@@ -7838,6 +7990,51 @@ Provenance
 <li>2026-12-22, probe, by session claude/sql-lift-refusals-4351 (store lane): Spark 4.3.0 (PySpark, a classic local session), macOS arm64.</li>
 </ul>
 <p>Chains of up to three joins in four table orders, 336 in all, follow the rule; the table order of the evidence is one of them. - <code>SELECT k FROM b {} JOIN a USING (k)  -- a.k DECIMAL(10,2), b.k DECIMAL(12,4), c.k DECIMAL(9,3), d.k DECIMAL(15,1)</code> gives <code>INNER: DECIMAL(12,4); LEFT: DECIMAL(12,4); RIGHT: DECIMAL(10,2); FULL: DECIMAL(12,4)</code> - <code>SELECT k FROM b {} JOIN a USING (k) {} JOIN c USING (k)  -- a.k DECIMAL(10,2), b.k DECIMAL(12,4), c.k DECIMAL(9,3), d.k DECIMAL(15,1)</code> gives <code>INNER INNER: DECIMAL(12,4); INNER LEFT: DECIMAL(12,4); INNER RIGHT: DECIMAL(9,3); INNER FULL: DECIMAL(12,4); LEFT INNER: DECIMAL(12,4); LEFT LEFT: DECIMAL(12,4); LEFT RIGHT: DECIMAL(9,3); LEFT FULL: DECIMAL(12,4); RIGHT INNER: DECIMAL(10,2); RIGHT LEFT: DECIMAL(10,2); RIGHT RIGHT: DECIMAL(9,3); RIGHT FULL: DECIMAL(11,3); FULL INNER: DECIMAL(12,4); FULL LEFT: DECIMAL(12,4); FULL RIGHT: DECIMAL(9,3); FULL FULL: DECIMAL(12,4)</code> - <code>SELECT k FROM b {} JOIN a USING (k) {} JOIN c USING (k) {} JOIN d USING (k)  -- a.k DECIMAL(10,2), b.k DECIMAL(12,4), c.k DECIMAL(9,3), d.k DECIMAL(15,1)</code> gives <code>INNER INNER INNER: DECIMAL(12,4); INNER INNER LEFT: DECIMAL(12,4); INNER INNER RIGHT: DECIMAL(15,1); INNER INNER FULL: DECIMAL(18,4); INNER LEFT INNER: DECIMAL(12,4); INNER LEFT LEFT: DECIMAL(12,4); INNER LEFT RIGHT: DECIMAL(15,1); INNER LEFT FULL: DECIMAL(18,4); INNER RIGHT INNER: DECIMAL(9,3); INNER RIGHT LEFT: DECIMAL(9,3); INNER RIGHT RIGHT: DECIMAL(15,1); INNER RIGHT FULL: DECIMAL(17,3); INNER FULL INNER: DECIMAL(12,4); INNER FULL LEFT: DECIMAL(12,4); INNER FULL RIGHT: DECIMAL(15,1); INNER FULL FULL: DECIMAL(18,4); LEFT INNER INNER: DECIMAL(12,4); LEFT INNER LEFT: DECIMAL(12,4); LEFT INNER RIGHT: DECIMAL(15,1); LEFT INNER FULL: DECIMAL(18,4); LEFT LEFT INNER: DECIMAL(12,4); LEFT LEFT LEFT: DECIMAL(12,4); LEFT LEFT RIGHT: DECIMAL(15,1); LEFT LEFT FULL: DECIMAL(18,4); LEFT RIGHT INNER: DECIMAL(9,3); LEFT RIGHT LEFT: DECIMAL(9,3); LEFT RIGHT RIGHT: DECIMAL(15,1); LEFT RIGHT FULL: DECIMAL(17,3); LEFT FULL INNER: DECIMAL(12,4); LEFT FULL LEFT: DECIMAL(12,4); LEFT FULL RIGHT: DECIMAL(15,1); LEFT FULL FULL: DECIMAL(18,4); RIGHT INNER INNER: DECIMAL(10,2); RIGHT INNER LEFT: DECIMAL(10,2); RIGHT INNER RIGHT: DECIMAL(15,1); RIGHT INNER FULL: DECIMAL(16,2); RIGHT LEFT INNER: DECIMAL(10,2); RIGHT LEFT LEFT: DECIMAL(10,2); RIGHT LEFT RIGHT: DECIMAL(15,1); RIGHT LEFT FULL: DECIMAL(16,2); RIGHT RIGHT INNER: DECIMAL(9,3); RIGHT RIGHT LEFT: DECIMAL(9,3); RIGHT RIGHT RIGHT: DECIMAL(15,1); RIGHT RIGHT FULL: DECIMAL(17,3); RIGHT FULL INNER: DECIMAL(11,3); RIGHT FULL LEFT: DECIMAL(11,3); RIGHT FULL RIGHT: DECIMAL(15,1); RIGHT FULL FULL: DECIMAL(17,3); FULL INNER INNER: DECIMAL(12,4); FULL INNER LEFT: DECIMAL(12,4); FULL INNER RIGHT: DECIMAL(15,1); FULL INNER FULL: DECIMAL(18,4); FULL LEFT INNER: DECIMAL(12,4); FULL LEFT LEFT: DECIMAL(12,4); FULL LEFT RIGHT: DECIMAL(15,1); FULL LEFT FULL: DECIMAL(18,4); FULL RIGHT INNER: DECIMAL(9,3); FULL RIGHT LEFT: DECIMAL(9,3); FULL RIGHT RIGHT: DECIMAL(15,1); FULL RIGHT FULL: DECIMAL(17,3); FULL FULL INNER: DECIMAL(12,4); FULL FULL LEFT: DECIMAL(12,4); FULL FULL RIGHT: DECIMAL(15,1); FULL FULL FULL: DECIMAL(18,4)</code> - <code>SELECT k FROM b NATURAL RIGHT JOIN a</code> gives <code>DECIMAL(10,2)</code></p>
+</details>
+</section>
+<section id="spark-void-equality" class="level2">
+<h2 class="anchored" data-anchor-id="spark-void-equality">spark-void-equality: EXCEPT, INTERSECT and a join on <code>&lt;=&gt;</code> match no two NULLs of columns without a type</h2>
+<div class="lg-meta">
+<p><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">Spark 4.3.0</span> <span class="lg-tag">relations</span></p>
+</div>
+<p>Verdict: Over two columns of the type void, EXCEPT keeps rows it should drop, INTERSECT drops rows it should keep, and <code>&lt;=&gt;</code> in a join matches nothing, where the optimizer has not folded the NULL away</p>
+<p><code>NULL AS n</code> has the type void. With such a column on both sides, <code>SELECT a, NULL AS n FROM t EXCEPT SELECT a, NULL AS n FROM t</code> gives every distinct row and the same INTERSECT none; <code>x.n &lt;=&gt; y.n</code> as a join’s condition or in a correlated EXISTS matches nothing.</p>
+<p>The same holds where the optimizer writes <code>&lt;=&gt;</code> for another condition: <code>NOT (x.n IS DISTINCT FROM y.n)</code>, <code>x.n = y.n OR (x.n IS NULL AND y.n IS NULL)</code> in either order, also beside another key or as a WHERE over <code>x, y</code>, and with <code>NOT (x.n &lt;&gt; y.n)</code> in place of the <code>=</code>. <code>x.n IN (y.n) OR (x.n IS NULL AND y.n IS NULL)</code> gives SQL’s rows.</p>
+<p>Spark’s plan hashes <code>coalesce(n, null)</code> for a void key, which is NULL, and a NULL key matches nothing. The join’s strategy does not matter. Over VALUES and DataFrames made from Arrow it always happens. Over a file the optimizer folds the NULL and the rows are right, but not for a void column behind a LEFT JOIN.</p>
+<p><code>CASE WHEN … THEN NULL END</code> and <code>coalesce(NULL, NULL)</code> are void too. A type on one side, <code>CAST(NULL AS INT)</code> or a column, gives SQL’s rows. So do EXCEPT ALL, INTERSECT ALL, UNION, DISTINCT, GROUP BY, PARTITION BY, IN, <code>=</code> alone, and <code>&lt;=&gt;</code> as a value.</p>
+<div class="lg-fields">
+<dl>
+<dt>Reference</dt>
+<dd>
+NULLs match in a set operation and in <code>&lt;=&gt;</code>. sverify’s own SQL gives every NULL a type and writes EXCEPT and INTERSECT as EXISTS, so its runs are right. The Spark lift refuses EXCEPT, INTERSECT, <code>&lt;=&gt;</code>, IS DISTINCT FROM, <code>=</code> and <code>&lt;&gt;</code> over two columns without a type.
+</dd>
+<dt>Constructs</dt>
+<dd>
+<code>EXCEPT</code>, <code>INTERSECT</code>, <code>&lt;=&gt;</code>, <code>JOIN ON &lt;=&gt;</code>, <code>IS DISTINCT FROM</code>, <code>=</code>, <code>&lt;&gt;</code>, <code>EXISTS</code>
+</dd>
+<dt>Settings</dt>
+<dd>
+<code>{"spark.sql.ansi.enabled": "true"}</code>
+</dd>
+<dt>See</dt>
+<dd>
+upstream ledger <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/upstream-bugs.md#SP-13">SP-13</a>; issues <a href="https://github.com/AlexanderNenninger/sverify/issues/5471">#5471</a>
+</dd>
+</dl>
+</div>
+<details class="lg-prov">
+<summary>
+Provenance
+</summary>
+<ul>
+<li>2026-12-24, probe, by Claude session for #5471 (pyspark 4.3.0, Python 3.12, macOS arm64, local[2], ANSI on)
+<ul>
+<li>in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/probes/void_equality.py"><code>engines/spark/probes/void_equality.py</code></a> python engines/spark/probes/void_equality.py; t(a, b) holds (1, NULL), (2, 3), (NULL, NULL), from VALUES and from Parquet</li>
+<li><code>SELECT a, NULL AS n FROM t EXCEPT SELECT a, NULL AS n FROM t, over VALUES</code> gives <code>(1, NULL), (2, NULL), (NULL, NULL)</code></li>
+<li><code>SELECT x.a, y.n FROM t x LEFT JOIN (SELECT a, NULL AS n FROM t) y ON x.a = y.a EXCEPT the same query, over Parquet</code> gives <code>(1, NULL), (2, NULL), (NULL, NULL)</code></li>
+<li><code>SELECT count(*) AS c FROM (SELECT a, NULL AS n FROM t) x JOIN (SELECT a, NULL AS n FROM t) y ON x.n = y.n OR (x.n IS NULL AND y.n IS NULL), over VALUES</code> gives <code>0; over Parquet 9</code></li>
+</ul></li>
+</ul>
 </details>
 </section>
 </section>
@@ -8027,19 +8224,22 @@ Provenance
 </details>
 </section>
 <section id="spark-exec-evaluation-order" class="level2">
-<h2 class="anchored" data-anchor-id="spark-exec-evaluation-order">spark-exec-evaluation-order: <code>CASE</code>, <code>IF</code>, <code>COALESCE</code> are lazy; <code>AND</code>, <code>OR</code> short-circuit left to right; filters can move below projections</h2>
+<h2 class="anchored" data-anchor-id="spark-exec-evaluation-order">spark-exec-evaluation-order: <code>CASE</code>, <code>IF</code>, <code>COALESCE</code> are lazy; <code>AND</code>, <code>OR</code> short-circuit left to right; filters can move below projections, and be copied to a join’s other side</h2>
 <div class="lg-meta">
 <p><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">Spark 4.3.0</span> <span class="lg-tag">execution</span></p>
 </div>
-<p>Verdict: a guarded branch never raises; <code>b &lt;&gt; 0 AND a div b &gt; 1</code> is safe, the reverse raises; pushdown only removes raises</p>
+<p>Verdict: a guarded branch never raises; <code>b &lt;&gt; 0 AND a div b &gt; 1</code> is safe, the reverse raises; pushdown below a projection only removes raises; a filter on a join key is copied to the other side, where it can raise, unless the session excludes the rule (sverify’s does)</p>
 <p><code>CASE WHEN b &lt;&gt; 0 THEN a div b END</code>, <code>if(b = 0, NULL, a div b)</code> and <code>CASE WHEN c RLIKE '^[0-9]+$' THEN CAST(c AS INT) END</code> evaluate the guarded expression only on the rows that reach it, under ANSI too, also when the same subexpression appears twice in a branch or in two <code>CASE</code>s (common subexpression elimination keeps conditional ones lazy). <code>COALESCE</code> stops at the first non-NULL argument, for integer, double and string arguments and along a chain of three: <code>coalesce(c, CAST(CAST(c AS INT) AS STRING))</code> runs under ANSI on a row where <code>c</code> is <code>'x'</code>, and <code>coalesce(if(b = 0, NULL, a), a div b)</code> raises <code>DIVIDE_BY_ZERO</code> once a row reaches the division.</p>
 <p><code>AND</code> and <code>OR</code> evaluate left to right and short-circuit: <code>WHERE b &lt;&gt; 0 AND a div b &gt; 1</code> runs, <code>WHERE a div b &gt; 1 AND b &lt;&gt; 0</code> raises <code>DIVIDE_BY_ZERO</code> under ANSI. Stacked filters stay in order when the optimizer combines them (<code>CombineFilters</code> puts the lower condition first): a filter on <code>CAST(c AS INT)</code> above one on <code>c RLIKE …</code> runs, and so does a join filter above a guard.</p>
 <p>The optimizer pushes a filter below a projection, so <code>SELECT * FROM (SELECT a div b AS q, b …) WHERE b &lt;&gt; 0</code> raises on the folded path (the projection runs first on the driver) and runs on the codegen path (the filter moved below the division). That removes raises and adds none.</p>
+<p>By default Spark copies a filter over a join’s equality. From <code>t.i = u.k</code> and <code>t.i + t.i &gt; 1</code> the rule <code>InferFiltersFromConstraints</code> makes <code>u.k + u.k &gt; 1</code> and evaluates it on <code>u</code>’s rows, also on those the join drops, where it can overflow under ANSI. In the probe that holds for 22 of 43 queries, and exactly those raise: inner, left, semi and anti joins with the filter above or in the condition, right and full joins with the filter above, a filter on a grouping key above such a join, a filter above an <code>IN</code> that is joined again. It does not for <code>&lt;=&gt;</code>, nor for the filter in the condition of a right or full join; an <code>IN</code>, <code>NOT IN</code> or <code>EXISTS</code> below a filter is not copied over in Spark’s own text, but is in the SQL sverify writes for a <code>NOT IN</code> (#5151). The right rows are never lost: it adds raises only.</p>
+<p>With <code>InferFiltersFromConstraints</code> in <code>spark.sql.optimizer.excludedRules</code> nothing is copied and nothing raises in any of the 43, and with <code>spark.sql.constraintPropagation.enabled</code> off neither. sverify’s session excludes the rule (<code>sverify_spark.dialect.SPARK_CONF</code>), and a caller’s session is refused unless its list holds it. The exclusion also drops the <code>IS NOT NULL</code> filters that Spark adds on join keys.</p>
+<p>The other optimizer rules that make a predicate, read at v4.3.0: <code>InferFiltersFromGenerate</code> adds <code>size(x) &gt; 0</code> and <code>x IS NOT NULL</code> over a column, which can’t raise; <code>PushExtraPredicateThroughJoin</code> takes a side’s own parts out of a join condition; <code>InjectRuntimeFilter</code> and <code>PartitionPruning</code> compare a side’s own key with values of the other side; <code>InferWindowGroupLimit</code> limits a rank by the query’s own window. Each evaluates the query’s own expressions on its own input.</p>
 <div class="lg-fields">
 <dl>
 <dt>Reference</dt>
 <dd>
-The reference evaluates an expression only on the rows its operator sees: a <code>CASE</code> branch on the rows that reach it, a filter’s condition on the rows below it. Its issue analysis trusts that <code>CASE</code> is lazy and <code>AND</code>/<code>OR</code> are not (ST-12). Spark keeps each guard the reference’s analysis relies on; its <code>AND</code> is lazier than the model assumes.
+The reference evaluates an expression only on the rows its operator sees: a <code>CASE</code> branch on the rows that reach it, a filter’s condition on the rows below it. Its issue analysis trusts that <code>CASE</code> is lazy and <code>AND</code>/<code>OR</code> are not (ST-12). Spark keeps each guard the reference’s analysis relies on; its <code>AND</code> is lazier than the model assumes. It evaluates a filter on its own input only, so the copy to a join’s other side is outside it; the pinned setting removes the copy.
 </dd>
 <dt>Options</dt>
 <dd>
@@ -8051,7 +8251,7 @@ The reference evaluates an expression only on the rows its operator sees: a <cod
 </dd>
 <dt>Settings</dt>
 <dd>
-<code>{"spark.sql.ansi.enabled": [true, false]}</code>
+<code>{"spark.sql.ansi.enabled": [true, false], "spark.sql.optimizer.excludedRules": ["", "org.apache.spark.sql.catalyst.optimizer.InferFiltersFromConstraints"]}</code>
 </dd>
 </dl>
 </div>
@@ -8090,6 +8290,13 @@ Provenance
 <li>probe <code>coalesce-guard-string</code> in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/probes/probes.json"><code>engines/spark/probes/probes.json</code></a></li>
 <li>probe <code>coalesce-guard-chain</code> in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/probes/probes.json"><code>engines/spark/probes/probes.json</code></a></li>
 <li>probe <code>coalesce-reaches</code> in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/probes/probes.json"><code>engines/spark/probes/probes.json</code></a></li>
+</ul></li>
+<li>2026-12-24, probe, by session for #5151, pyspark 4.3.0 local[2], macOS arm64: 43 queries, each with the defaults, with constraint propagation off and with the rule excluded. The other rules were read, not probed.
+<ul>
+<li>in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/probes/inferred_filters.py"><code>engines/spark/probes/inferred_filters.py</code></a></li>
+<li><a href="https://github.com/apache/spark/blob/v4.3.0/sql/catalyst/src/main/scala/org/apache/spark/sql/catalyst/optimizer/Optimizer.scala#L2178-L2224" class="uri">https://github.com/apache/spark/blob/v4.3.0/sql/catalyst/src/main/scala/org/apache/spark/sql/catalyst/optimizer/Optimizer.scala#L2178-L2224</a> <code>InferFiltersFromConstraints</code>: which side of which join gets an inferred filter</li>
+<li><a href="https://github.com/apache/spark/blob/v4.3.0/sql/catalyst/src/main/scala/org/apache/spark/sql/catalyst/optimizer/Optimizer.scala#L2131-L2168" class="uri">https://github.com/apache/spark/blob/v4.3.0/sql/catalyst/src/main/scala/org/apache/spark/sql/catalyst/optimizer/Optimizer.scala#L2131-L2168</a> <code>InferFiltersFromGenerate</code>: only over a column, since the input may fail under ANSI</li>
+<li>test <code>engines/spark/tests/test_spark_profile.py::test_a_filter_stays_on_its_own_side_of_a_join</code></li>
 </ul></li>
 </ul>
 </details>
@@ -8307,6 +8514,7 @@ Provenance
 <p><code>spark.sql.variable.substitute</code> (true by default) replaces <code>${name}</code> in the SQL text with the setting <a href="../reference/io.Secret.html#sverify.io.Secret.name" class="gdls-link gdls-code">name</a> before parsing, inside string literals too: <code>SELECT '${spark.sql.session.timeZone}'</code> gives <code>UTC</code>. sverify’s session turns it off.</p>
 <p><code>spark.sql.timeType.enabled</code> changes the outcome of no probe but the one that reads <code>TIME</code> (F287 T1). Of the 291 probes that do not set it themselves, run on homelab with it off and on alternately, six runs in one job (off, on, off, on, off, on), each gives the same outcome per probe whatever the setting: it raises with the same error class and SQLSTATE, or gives the same rows up to open ties. <code>time-type</code> changes as the setting means: <code>UNSUPPORTED_TIME_TYPE</code> off, <code>DATETIME_OVERFLOW</code> for <code>TIME'12:00:00' + INTERVAL 13 HOUR</code> on. Five probes vary from run to run under either setting: the ANSI casts <code>cast-double-to-int</code>, <code>cast-int-narrow</code>, <code>cast-string-to-int</code> and <code>cast-string-to-double</code> in which row their error names, and <code>sort-ties</code> in the order of its ties.</p>
 <p><code>spark.sql.parquet.fieldId.read.enabled</code> changes only Parquet reads whose schema names field ids (spark-parquet-field-ids); sverify’s session turns it on (#3684). Of the 299 probes, run on homelab with it off, on, off, on in one job, each gives the same outcome per probe whatever the setting: the same error classes and SQLSTATEs, or the same rows up to open ties. The five that vary, vary from run to run under either setting, as in F287 T1a: <code>cast-double-to-int</code>, <code>cast-int-narrow</code>, <code>cast-string-to-int</code> and <code>cast-string-to-double</code> in which rows their errors name, and <code>sort-ties</code> in the order of its ties.</p>
+<p><code>spark.sql.optimizer.excludedRules</code> lists optimizer rules the session leaves out. With <code>InferFiltersFromConstraints</code> in it Spark copies no filter to a join’s other side (spark-exec-evaluation-order, #5151), so a query raises less often; its rows are the same. sverify’s session sets it, and asks a caller’s session for the rule in its list, beside any others.</p>
 <div class="lg-fields">
 <dl>
 <dt>Reference</dt>
@@ -8319,7 +8527,7 @@ The reference has no settings. A profile’s facts hold under the settings they 
 </dd>
 <dt>Constructs</dt>
 <dd>
-<code>spark.sql.ansi.enabled</code>, <code>spark.sql.timestampType</code>, <code>spark.sql.session.timeZone</code>, <code>spark.sql.legacy.statisticalAggregate</code>, <code>spark.sql.decimalOperations.allowPrecisionLoss</code>, <code>spark.sql.timeType.enabled</code>, <code>spark.sql.legacy.sizeOfNull</code>, <code>spark.sql.shuffle.partitions</code>, <code>spark.sql.caseSensitive</code>, <code>spark.sql.parquet.fieldId.read.enabled</code>
+<code>spark.sql.ansi.enabled</code>, <code>spark.sql.timestampType</code>, <code>spark.sql.session.timeZone</code>, <code>spark.sql.legacy.statisticalAggregate</code>, <code>spark.sql.decimalOperations.allowPrecisionLoss</code>, <code>spark.sql.timeType.enabled</code>, <code>spark.sql.legacy.sizeOfNull</code>, <code>spark.sql.shuffle.partitions</code>, <code>spark.sql.caseSensitive</code>, <code>spark.sql.parquet.fieldId.read.enabled</code>, <code>spark.sql.optimizer.excludedRules</code>
 </dd>
 <dt>Settings</dt>
 <dd>

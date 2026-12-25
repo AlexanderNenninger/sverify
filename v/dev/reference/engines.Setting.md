@@ -18,7 +18,7 @@ engines.Setting(
 ```
 
 
-routed run, sverify reads the setting in the run's session (`Runtime.read_settings`) and refuses or warns where its value is not one of [expected](engines.Setting.md#sverify.engines.Setting.expected): it refuses where [action](engines.Setting.md#sverify.engines.Setting.action) is `"refuse"`, and warns where it is `"warn"` or the plan relies on none of [options](io.Storage.md#sverify.io.Storage.options). State one for each setting that changes a value the profile's facts state. [affects](engines.Setting.md#sverify.engines.Setting.affects) and [options](io.Storage.md#sverify.io.Storage.options) are keyword-only.
+routed run, sverify reads the setting in the run's session ([Runner.read_settings](engines.Runner.md#sverify.engines.Runner.read_settings)) and refuses or warns where its value is not one of [expected](engines.Setting.md#sverify.engines.Setting.expected): it refuses where [action](engines.Setting.md#sverify.engines.Setting.action) is `"refuse"`, and warns where it is `"warn"` or the plan relies on none of [options](io.Storage.md#sverify.io.Storage.options). State one for each setting that changes a value the profile's facts state. [affects](engines.Setting.md#sverify.engines.Setting.affects) and [options](io.Storage.md#sverify.io.Storage.options) are keyword-only.
 
 
 ## Parameter Attributes

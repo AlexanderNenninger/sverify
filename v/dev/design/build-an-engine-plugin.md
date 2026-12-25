@@ -32,7 +32,7 @@ sverify-toysql/
 ├── src/sverify_toysql/
 │   ├── __init__.py    # the plugin
 │   ├── dialect.py     # the SQL front-end
-│   └── runtime.py     # the runtime
+│   └── runner.py      # the runner
 └── tests/test_toysql.py
 ```
 
@@ -46,7 +46,7 @@ version = "0.1.0"
 description = "Toy SQL as an engine of sverify, run on DuckDB: an example"
 requires-python = ">=3.12"
 # The minor release `BUILT_FOR` names (`PLUGIN_API`): a plugin pins it.
-dependencies = ["sverify[duckdb]>=0.12.0.dev0,<0.13"]
+dependencies = ["sverify[duckdb]>=0.13.0.dev0,<0.14"]
 
 [project.entry-points."sverify.engines"]
 toysql = "sverify_toysql:PLUGIN"
@@ -228,21 +228,21 @@ except UnsupportedError as e:
 
 # Running plans on the engine
 
-A runtime runs plans on the engine and keeps an incremental pipeline's state there. Toy SQL's is DuckDB's runtime with three class attributes of its own: the engine's version, the runner and the secrets the runner takes.
+A runner runs plans on the engine, and a store keeps an incremental pipeline's state there. An engine that keeps no state names no store, and sverify refuses a refresh on it. Toy SQL takes DuckDB's store, and DuckDB's runner with three fields of its own: the function that runs a plan, the engine's version and the secrets the function takes.
 
-A runtime takes no secret as a value. It lists each in [credentials](../reference/Node.credentials.md#sverify.Node.credentials), by the name the configuration looks it up by. Each run passes the runner a [Secret](../reference/io.Secret.md#sverify.io.Secret), which the runner reads when it connects ([credentials](../examples/how-to-credentials.md)). A name the configuration does not list is an environment variable, so `toysql-token` reads `TOYSQL_TOKEN`.
+A runner takes no secret as a value. It lists each in [credentials](../reference/Node.credentials.md#sverify.Node.credentials), by the name the configuration looks it up by. Each run passes [run](../reference/Report.run.md#sverify.Report.run) a [Secret](../reference/io.Secret.md#sverify.io.Secret), which it reads when it connects ([credentials](../examples/how-to-credentials.md)). A name the configuration does not list is an environment variable, so `toysql-token` reads `TOYSQL_TOKEN`.
 
-Write `src/sverify_toysql/runtime.py`:
+Write `src/sverify_toysql/runner.py`:
 
 ``` python
-# src/sverify_toysql/runtime.py
-"""Toy SQL's runtime: DuckDB's, at Toy SQL's version, behind a token."""
+# src/sverify_toysql/runner.py
+"""Toy SQL's runner: DuckDB's, at Toy SQL's version, behind a token."""
 
 from collections.abc import Mapping
-from types import MappingProxyType
+from dataclasses import replace
 from typing import Any
 
-from sverify_duckdb import DuckDBRuntime
+from sverify_duckdb import PLUGIN as DUCKDB
 
 #: The engine's version, the one its Lean table states (`ToyEngine.lean`).
 VERSION = "0.1.0"
@@ -258,31 +258,34 @@ def run_toysql(
     configured, and runs the plan as DuckDB's runner does.
     """
     credentials["token"].value()
-    assert DuckDBRuntime.run is not None
-    return DuckDBRuntime.run(con, plan_json, session, **run)
+    return DUCKDB.runner.run(con, plan_json, session, **run)
 
 
-class ToysqlRuntime(DuckDBRuntime):
-    """DuckDB's runtime, at Toy SQL's version, behind a token."""
-
-    version = staticmethod(lambda: VERSION)
-    run = staticmethod(run_toysql)
-    #: The secret `run_toysql` takes, by the name the configuration looks it
-    #: up by: `toysql-token`, by default the variable `TOYSQL_TOKEN`.
-    credentials = MappingProxyType({"token": "toysql-token"})
+#: DuckDB's runner, at Toy SQL's version, behind a token.
+RUNNER = replace(
+    DUCKDB.runner,
+    run=run_toysql,
+    version=lambda: VERSION,
+    # The secret `run_toysql` takes, by the name the configuration looks it
+    # up by: `toysql-token`, by default the variable `TOYSQL_TOKEN`.
+    credentials={"token": "toysql-token"},
+)
 ```
 
-An engine of your own subclasses [sverify.engines.Runtime](../reference/engines.Runtime.md#sverify.engines.Runtime) and implements its state operations; [`Runtime`](../reference/) lists each attribute and method with its default. Where only a connection tells the engine's version, as with a warehouse, set [run_version](../reference/engines.Runtime.md#sverify.engines.Runtime.run_version) to read it there: sverify refuses a verified run on an engine whose version it cannot read, since it checks the version against the profile's before the run. In `__init__.py`, import the runtime and replace `PLUGIN` with one that names it:
+An engine of your own builds a [`Runner`](../reference/), whose only required field is [run](../reference/Report.run.md#sverify.Report.run). To keep state, it subclasses [sverify.engines.Store](../reference/engines.Store.md#sverify.engines.Store) and implements [merge](../reference/engines.Store.md#sverify.engines.Store.merge); `sverify_duckdb.WeightedSQL` implements the operations that group rows, in DuckDB's SQL: `class MyStore(WeightedSQL, Store)`. The API reference lists each field and method with its default. Where only a connection tells the engine's version, as with a warehouse, set [run_version](../reference/engines.Runner.md#sverify.engines.Runner.run_version) to read it there: sverify refuses a verified run on an engine whose version it cannot read, since it checks the version against the profile's before the run. In `__init__.py`, import the runner and DuckDB's plugin, and replace `PLUGIN` with one that names the runner and the store:
 
 ``` python
 # src/sverify_toysql/__init__.py
-from sverify_toysql.runtime import VERSION, ToysqlRuntime
+from sverify_duckdb import PLUGIN as DUCKDB
+
+from sverify_toysql.runner import RUNNER, VERSION
 
 PLUGIN = EnginePlugin(
     engine="toysql",
     title="Toy SQL",
     sql=SQLFrontEnd("toysql", lift_toysql, assumes="Toy SQL 0.1.0"),
-    runtime=ToysqlRuntime,
+    runner=RUNNER,
+    store=DUCKDB.store,
     built_for=BUILT_FOR,
 )
 ```
@@ -348,8 +351,6 @@ Toy SQL's profile is DuckDB's under another name, with the checker you built. In
 from dataclasses import replace
 from pathlib import Path
 
-from sverify_duckdb import PLUGIN as DUCKDB
-
 #: The checker over the built-in engines and `toysql`, beside this module:
 #: the Outside engine workflow copies it here.
 CHECKER = Path(__file__).with_name("toysql-check")
@@ -358,7 +359,8 @@ PLUGIN = EnginePlugin(
     engine="toysql",
     title="Toy SQL",
     sql=SQLFrontEnd("toysql", lift_toysql, assumes="Toy SQL 0.1.0"),
-    runtime=ToysqlRuntime,
+    runner=RUNNER,
+    store=DUCKDB.store,
     built_for=BUILT_FOR,
     profile=replace(
         DUCKDB.profile,
@@ -447,6 +449,19 @@ tests/test_toysql.py .....s.sss                                          [100%]
 ========================= 6 passed, 4 skipped in 2.55s =========================
 ```
 
+Toy SQL takes DuckDB's store. If your plugin brings a store of its own, test it with [`sverify.testing.assert_store`](../reference/):
+
+``` python
+from sverify import engines
+from sverify.testing import assert_store
+
+store = engines.plugins()["toysql"].store
+assert store is not None
+assert_store(store)
+```
+
+It runs the operations that group, match and read rows on small tables with NaN, -0.0, NULL and nested values, and its error lists each operation that differs from sverify's model. It doesn't run [merge](../reference/engines.Store.md#sverify.engines.Store.merge): refresh a node on the engine to test that.
+
 
 # Fixing common errors
 
@@ -463,6 +478,6 @@ tests/test_toysql.py .....s.sss                                          [100%]
 You have an engine package that reads its own SQL, verifies it under the portable semantics and its own profile, and runs it behind a token. From here:
 
 - [a profile's Lean side](engine-profiles.md#a-profiles-lean-side) explains the Lean package a profile of your engine's own needs;
-- the [API reference](../reference/)'s Plugin API section states every field of [EnginePlugin](../reference/engines.EnginePlugin.md#sverify.engines.EnginePlugin), [Profile](../reference/engines.Profile.md#sverify.engines.Profile), [Runtime](../reference/engines.Runtime.md#sverify.engines.Runtime), [Setting](../reference/engines.Setting.md#sverify.engines.Setting) and [SQLFrontEnd](../reference/engines.SQLFrontEnd.md#sverify.engines.SQLFrontEnd);
+- the [API reference](../reference/)'s Plugin API section states every field of [EnginePlugin](../reference/engines.EnginePlugin.md#sverify.engines.EnginePlugin), [Profile](../reference/engines.Profile.md#sverify.engines.Profile), [Runner](../reference/engines.Runner.md#sverify.engines.Runner), [Store](../reference/engines.Store.md#sverify.engines.Store), [Setting](../reference/engines.Setting.md#sverify.engines.Setting) and [SQLFrontEnd](../reference/engines.SQLFrontEnd.md#sverify.engines.SQLFrontEnd);
 - a [dialect](../reference/types.Reading.md#sverify.types.Reading.dialect) field writes verified plans as your dialect's SQL, with a subclass of [sverify.engines.Dialect](../reference/engines.Dialect.md#sverify.engines.Dialect) such as [DuckDB's writer](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/src/sverify_duckdb/dialect.py);
 - `sverify check query.sql --dialect toysql` checks a `.sql` file in your dialect ([the command line](../examples/how-to-command-line.md)).

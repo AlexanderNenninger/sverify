@@ -295,6 +295,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <ul class="collapse">
   <li><a href="#PLUGIN" id="toc-PLUGIN" class="nav-link" data-scroll-target="#PLUGIN"><code>PLUGIN</code></a></li>
   <li><a href="#SETTINGS" id="toc-SETTINGS" class="nav-link" data-scroll-target="#SETTINGS"><code>SETTINGS</code></a></li>
+  <li><a href="#WeightedSQL" id="toc-WeightedSQL" class="nav-link" data-scroll-target="#WeightedSQL"><code>WeightedSQL</code></a></li>
   </ul></li>
   <li><a href="#sverify_duckdb.dialect" id="toc-sverify_duckdb.dialect" class="nav-link" data-scroll-target="#sverify_duckdb.dialect"><code>sverify_duckdb.dialect</code></a>
   <ul class="collapse">
@@ -358,6 +359,11 @@ main section.level2 {
 <div class="sourceCode" id="cb2"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>SETTINGS: <span class="bu">tuple</span>[Setting, ...]</span></code></pre></div>
 <p>The settings DuckDB’s profile assumes.</p>
 </section>
+<section id="WeightedSQL" class="level2">
+<h2 class="anchored" data-anchor-id="WeightedSQL"><code>WeightedSQL</code></h2>
+<div class="sourceCode" id="cb3"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> WeightedSQL</span></code></pre></div>
+<p>The nine operations of a <a href="../reference/engines.Store.html#sverify.engines.Store" class="gdls-link gdls-code">sverify.engines.Store</a> that group rows or match whole rows, over Arrow tables, in DuckDB’s SQL in this process, and <a href="../reference/engines.Store.html#sverify.engines.Store.row_count" class="gdls-link gdls-code">row_count</a> for a table DuckDB holds or reads itself. DuckDB’s store takes them, and Polars’s and Spark’s until they implement them natively (C-3). A store of another engine takes them too, and then needs <code>sverify-duckdb[run]</code>: name it before the base class, <code>class MyStore(WeightedSQL, Store[MyHandle])</code>.</p>
+</section>
 </section>
 <section id="sverify_duckdb.dialect" class="level1">
 <h1><code>sverify_duckdb.dialect</code></h1>
@@ -368,7 +374,7 @@ main section.level2 {
 <p>Times: <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.date_part" class="gdls-link gdls-code">date_part</a>’s parts mean what they do in <code>Time.lean</code> (<code>millisecond</code> and <code>microsecond</code> within the minute, <code>week</code> ISO, <code>dow</code> from Sunday) on the proleptic calendar with a year 0. DuckDB’s timestamps reach beyond the portable profile’s (0001-01-01 to 9999-12-31, D32), so the writer raises outside them before <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.date_part" class="gdls-link gdls-code">date_part</a>, truncation or date arithmetic. Adding months clamps to the end of the month, as <code>Time.addMonths</code> does. The timestamp 2⁶³ - 1 µs is DuckDB’s <code>infinity</code> (and its range starts in 290309 BC), which <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.date_trunc" class="gdls-link gdls-code">date_trunc</a> leaves as it is.</p>
 <section id="DUCKDB" class="level2">
 <h2 class="anchored" data-anchor-id="DUCKDB"><code>DUCKDB</code></h2>
-<div class="sourceCode" id="cb3"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>DUCKDB: Dialect</span></code></pre></div>
+<div class="sourceCode" id="cb4"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>DUCKDB: Dialect</span></code></pre></div>
 <p>The DuckDB dialect <a href="../reference/Node.to_sql.html#sverify.Node.to_sql" class="gdls-link gdls-code">Node.to_sql</a> and <a href="../reference/Report.to_sql.html#sverify.Report.to_sql" class="gdls-link gdls-code">Report.to_sql</a> write.</p>
 
 

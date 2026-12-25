@@ -14,12 +14,12 @@ engines.EnginePlugin(
     profile=None,
     dialect=None,
     sql=None,
-    runtime=None,
+    runner=None,
+    store=None,
     functions=frozenset(),
     window_functions=frozenset(),
     refuses=dict(),
     guards=(),
-    fired_check=None,
     built_for=None
 )
 ```
@@ -48,8 +48,11 @@ Makes the [sverify.engines.Dialect](engines.Dialect.md#sverify.engines.Dialect) 
 `sql: SQLFrontEnd | None = None`  
 The SQL the engine's package reads (`sverify.sql`, `sverify check query.sql`). The semantics of the dialect is the engine's own ([engine](io.Stored.md#sverify.io.Stored.engine)), accepted only where this plugin brings a profile; the front-end offers or refuses any other. None: no SQL front-end.
 
-`runtime: type[Runtime] | None = None`  
-Runs plans on the engine and keeps pipeline state there. None: the engine runs no plan, and a view refreshed on it is an error.
+`runner: Runner | None = None`  
+Runs plans on the engine. None: the engine runs no plan.
+
+`store: type[Store] | None = None`  
+Keeps an incremental pipeline's state on the engine. None: the engine keeps none, and a node refreshed on it is an error. A plugin with a store names a runner too. [sverify.testing.assert_store](testing.assert_store.md#sverify.testing.assert_store) tests a store.
 
 `functions: frozenset[str] = frozenset()`  
 The functions it runs that not every engine runs, by plan name (`sverify._support`): a function some engine lists here runs only on the engines that list them; any other runs everywhere.
@@ -58,13 +61,10 @@ The functions it runs that not every engine runs, by plan name (`sverify._suppor
 The same over a window, where fewer engines run a function than as an aggregate.
 
 `refuses: Mapping[str, tuple[str, str]] = dict()`  
-The functions it refuses with a reason of their own: by plan name, the reason and what tracks it (an issue or an upstream bug).
+The functions it refuses with a reason of their own: by plan name, the reason and what tracks it (an issue or an upstream bug), `""` where the engine refuses the function for good.
 
 `guards: tuple[str, …] = ()`  
-The guards that raise (`sverify_raise`) it runs or writes, by the start of their message, beside the ones it runs as functions.
-
-`fired_check: Callable[[BaseException], str | None] | None = None`  
-Whether an error is one of the engine's run-time checks firing (ruling 258, `sverify._fired.fired_check`): the guard's message as the guard wrote it, without the value it fired on, or None. It is given one exception; the core follows `__cause__` and skips sverify's own errors. It recognises only its own engine's errors, by their type or by a pattern anchored at the start of their text, never by a search: another error may quote the SQL or the data that holds a guard's literal. None: no run-time check of this engine holds a node (ruling 408).
+Unlike [Dialect.guards](sql.Dialect.md#sverify.sql.Dialect.guards), which says whether a writer writes the run-time checks at all: the guards that raise (`sverify_raise`) it runs or writes, by the start of their message, beside the ones it runs as functions.
 
 `built_for: int | None = None`  
 The plugin interface revision the plugin is built for: [PLUGIN_API](engines.PLUGIN_API.md#sverify.engines.PLUGIN_API) of the sverify it was written against, as a number in its source. sverify loads it where `PLUGIN_API_OLDEST <= built_for <= PLUGIN_API`, and skips it otherwise, or where it is missing, with a warning that names the plugin, its revision and the range.

@@ -3091,7 +3091,7 @@ Run a plan in Lean's written form on `engine` (default: the
 connection's), over the tables of `con`. `"spark"` runs it
 on the local Spark session (`sverify_spark.engine.session`), and a Spark
 session as `engine` runs it there. Any other engine an installed package
-registers (`sverify.engines`, `Runtime.run`) runs by its name,
+registers (`sverify.engines`, `Runner.run`) runs by its name,
 or on a session of it, through that package's runner.
 
 DuckDB runs the SQL `sverify.engines.plan.to_sql` writes for the plan, Polars
@@ -3123,7 +3123,7 @@ Args:
         Default: False; `Report.run` and a stored node's refresh pass
         the report's fact.
     credentials: For an engine whose runner takes secrets
-        (`Runtime.credentials`): a secret's name or reference
+        (`Runner.credentials`): a secret's name or reference
         (`sverify.io.Secret`) by keyword, in place of the plugin's
         default name. The runner gets each as a `Secret`, never a
         value. Default: the plugin's names, which `Report.run` and a
@@ -3712,6 +3712,34 @@ Examples:
     assert_engines_agree(orders.pipe(doubled), {"orders": [(1, 30), (2, 7)]})
     ```
 
+assert_store(store: 'type[Store[Any]]') -> 'None'
+
+Assert that a plugin's store groups, matches and reads rows as sverify's
+model does.
+
+An incremental pipeline trusts its engine's store to compare rows as the
+model does: NaN equals NaN, -0.0 equals 0.0, NULLs are equal, and lists and
+structs compare by element. This runs the store's operations on small tables
+of such rows: the nine a store must implement beside `merge`, `with_keys`,
+`without_keys`, and `read` where the store has one, on Parquet files with
+deleted rows, renamed columns and partition values. It doesn't run `merge`,
+which a refresh on the engine tests.
+
+Args:
+    store: The class a plugin names (`sverify.engines.EnginePlugin.store`).
+
+Raises:
+    AssertionError: An operation fails or gives other rows. The message
+        lists every such operation, with the rows it gave.
+
+Examples:
+    ```python
+    from sverify_duckdb import PLUGIN
+    from sverify.testing import assert_store
+
+    assert_store(PLUGIN.store)
+    ```
+
 cases(node: 'Node', *, max_rows: 'int' = 5) -> 'SearchStrategy[dict[str, pa.Table]]'
 
 A Hypothesis strategy of input tables that meet a node's preconditions.
@@ -4248,11 +4276,11 @@ writable): the refresh goes on, and the warning says why.
 
 ## Plugin API
 
-Engines from outside (`sverify.engines`): a package registers an `EnginePlugin` under the entry-point group `sverify.engines`, and sverify finds its profile, runtime and dialect there. Outside the 1.x promise; a plugin states the `PLUGIN_API` it is built for.
+Engines from outside (`sverify.engines`): a package registers an `EnginePlugin` under the entry-point group `sverify.engines`, and sverify finds its profile, runner, store and dialect there. Outside the 1.x promise; a plugin states the `PLUGIN_API` it is built for.
 
 
 
-EnginePlugin(*, engine: 'str', title: 'str' = '', profile: 'Profile | None' = None, dialect: 'Callable[[], Any] | None' = None, sql: 'SQLFrontEnd | None' = None, runtime: 'type[Runtime] | None' = None, functions: 'frozenset[str]' = frozenset(), window_functions: 'frozenset[str]' = frozenset(), refuses: 'Mapping[str, tuple[str, str]]' = <factory>, guards: 'tuple[str, ...]' = (), fired_check: 'Callable[[BaseException], str | None] | None' = None, built_for: 'int | None' = None) -> None
+EnginePlugin(*, engine: 'str', title: 'str' = '', profile: 'Profile | None' = None, dialect: 'Callable[[], Any] | None' = None, sql: 'SQLFrontEnd | None' = None, runner: 'Runner | None' = None, store: 'type[Store] | None' = None, functions: 'frozenset[str]' = frozenset(), window_functions: 'frozenset[str]' = frozenset(), refuses: 'Mapping[str, tuple[str, str]]' = <factory>, guards: 'tuple[str, ...]' = (), built_for: 'int | None' = None) -> None
 
 An engine, as sverify needs it: the parts it brings, each optional
 (`sverify.engines`). This is the plugin interface; sverify's own engines
@@ -4269,7 +4297,7 @@ reads its plugins, and any use of the engine's name raises
 `PluginConflictError`. The portable semantics and the other engines keep
 working.
 
-Profile(checker: 'str | Path | None' = None, versions: 'tuple[str, ...]' = (), settings: 'tuple[Setting, ...]' = (), translation: 'str' = '', guard_free_theorem: 'str' = '', floor_division: 'bool' = False, context_fact: 'str' = '', context_refused: 'str' = '', refuse: 'Callable[[Any], None] | None' = None) -> None
+Profile(checker: 'str | Path | None' = None, versions: 'tuple[str, ...]' = (), settings: 'tuple[Setting, ...]' = (), translation: 'str' = '', guard_free_theorem: 'str' = '', floor_division: 'bool' = False, context_fact: 'str' = '', context_refused: 'str' = '', refuse_plan: 'Callable[[Any], None] | None' = None) -> None
 
 How the checker's profile of an engine is reached (Lean's
 `Profile.duckdb`, `Profile.polars`, …): one concept with Lean's `Profile`,
@@ -4277,101 +4305,36 @@ here with the versions and settings it assumes, its translation from the
 portable semantics and the facts the Python side reads. The portable semantics is no
 plugin's.
 
-Runtime()
+Runner(*, run: 'Callable[..., Any]', local: 'bool' = False, modules: 'tuple[str, ...]' = (), credentials: 'Mapping[str, str]' = mappingproxy({}), issue_free: 'bool' = False, run_tables: 'Callable[..., Any] | None' = None, fallbacks: 'Callable[[Mapping[str, Any], Mapping[str, Any]], Sequence[str]] | None' = None, read_route: 'Callable[[Any, str, Any], tuple[str, str]] | None' = None, session: 'Callable[[Any], bool] | None' = None, version: 'Callable[[], str | None] | None' = None, run_version: 'Callable[[Any], str | None] | None' = None, read_settings: 'Callable[[Sequence[str], Any], Mapping[str, Any]] | None' = None, restore: 'Callable[[Setting], str] | None' = None, refuse_plan: 'Callable[[dict, Mapping[str, Any]], None] | None' = None, refuse_declared_types: 'Callable[[Any, Any], None] | None' = None, fired_check: 'Callable[[BaseException], str | None] | None' = None) -> None
 
-Runs plans on an engine and keeps an incremental pipeline's state there
-(#1189): the part of a plugin that holds data. The plugin names the class;
+Runs plans on an engine (`EnginePlugin.runner`). Only `run` is required;
+each hook left out is None, which means the engine does not have it.
+
+Store()
+
+Keeps an incremental pipeline's state on an engine (#1189): the part of
+a plugin that holds data (`EnginePlugin.store`). The plugin names the class;
 sverify makes an instance where a pipeline needs the engine's state
-(`sverify._store.store_for`) and reads the rest from the class.
+(`sverify._store.store_for`), and a process shares one for the work that
+belongs to no engine.
 
-The class says what the engine runs, each None where it does not:
-
-- `run(con, plan_json, session, *, keep, finite, tie_free, **extra)` runs
-  a plan in Lean's written form over a `Connection`'s tables, with
-  `session` the object `session` recognised (None: the engine's own);
-  `sverify.engines.run` runs plans with it. Beside the three keywords it
-  always takes, the core passes these, each only where it applies, so a
-  runner declares the ones its engine meets (#4279):
-  - `rows`, `"sequence"` or `"multiset"`: to a runner whose rows are
-    Lean's order (`Dialect.rows` is `"sequence"`, and every runtime
-    without a dialect), where the caller says whether the result needs
-    the ordinal (`Report.run`, an incremental view);
-  - `unchecked`, the plan's marks (`Rel.marks`): on a checked run, to an
-    engine whose checker names a `"marks_theorem"` (ruling 223);
-  - `issue_free` and `credentials`: where the class attributes of those
-    names say.
-- `run_tables(plan_json, tables, *, guard_free=False, finite=True, rows=…)`
-  runs one over Arrow tables by name. `guard_free=True` leaves out the
-  per-row checks a `guard_free` contract report discharged, keeping the
-  assumed issues' checks (`Profile.guard_free_theorem`). `finite` is a
-  `Finite`: True checks every overflow to ±∞, False none, and
-  "aggregates" only a `SUM`'s or `AVG`'s. `rows` as `run`'s, passed on a
-  guard-free run where the caller gives it. For
-  `sverify.partition.run_sharded` and guard-free runs.
-- `fallbacks(plan, tables)`: the nodes of a plan (Lean's written form,
-  parsed) the engine runs outside its chosen executor over these tables
-  (Polars's in-memory nodes of a streaming plan). Each table comes as
-  the engine reads it: the connection's `Native` table where
-  `read_route` says `"native"`, else Arrow. A route records them;
-  `streaming="require"` refuses a plan with any.
-- `read_route(con, name, session)`: how `run` reads table `name` of the
-  `Connection` on `session` (None: the engine's own), as a
-  `sverify.routes.ReadRoute` and why: `("native", "Parquet files")`,
-  `("arrow", "a filter the scan doesn't apply")`, `("refused", …)`.
-  `run` reads each table so, and `Report.run` records it
-  (`Route.read_routes`).
-- `session(obj)`: whether `obj` is a session of the engine passed as
-  `engine=` in place of its name (a Spark session).
-- `version()`: the engine version this process runs, where it can tell.
-- `run_version(session)`: the engine version on the connection a run
-  uses, `session` or with None this package's own, for an engine whose
-  version only a connection tells. A verified run or refresh checks it
-  against the profile before anything runs (D70, #4276).
-- `read_settings(names, session)`: the values of the named settings in
-  `session` (None: the session the next run uses); empty where it cannot
-  tell yet. None: they are read where the engine runs.
-- `restore(setting)`: how the user puts a setting back.
-- `refuse_plan(plan, tables)`: for an engine without a `Dialect`, raise
-  `ValueError` for a plan (Substrait JSON, parsed) its runner cannot run,
-  without running it, as `Dialect.refuse_plan` does for a SQL writer
-  (#4359). `tables` holds an empty Arrow table of the declared types for
-  each table the plan reads. A plan the runner cannot read is not refused here.
-  Only the route asks it, so it must refuse only what the runner's own
-  translation refuses at the run: a path without a route
-  (`sverify.engines.run`, a sharded run) then loses no refusal. A refusal
-  the runner does not raise has no place here.
-- `refuse_declared_types(backend, table_op)` refuses an Ibis base table
-  of the engine's backend by the types the engine declares for its
-  columns, which Ibis may type as another kind (DuckDB's ENUM is `string`
-  to Ibis), raising `ValueError` with the exit. Called once for each base
-  table of an expression that `to_substrait` compiles.
-
-`local`: a `Connection` takes the engine as the one it runs plans on, so
-it needs `run`.
-`modules`: the modules a run needs (`sverify.testing.installed_engines`).
-`credentials`: the secrets `run` takes, by keyword, each with the name
-the caller's configuration looks it up by (`sverify.io.Secret`, #775). A
-run passes each as a `Secret` (the caller's own reference where
-`sverify.engines.run(credentials=)` gives one), so the runner reads the
-value through the configured resolver when it connects and no value
-passes through sverify.
-
-An instance is the engine's state store. `S` is the engine's own handle
-on a weighted table (`Resident` for a table DuckDB holds,
-`sverify._parts.PartsState` for Polars and Spark), opaque to sverify. The
-invariant: state stays a handle. The operations take and give back
-handles, so the state stays where the engine keeps it; only answers cross
-into concrete data (a count, whether a weight is negative, how many
-buckets were retired, a bounded set of violating keys), and the rows a
+`S` is the engine's own handle on a weighted table (`Resident` for a table
+DuckDB holds, `sverify.engines.parts.PartsState` for Polars and Spark),
+opaque to sverify. The invariant: state stays a handle. The operations take
+and give back handles, so the state stays where the engine keeps it; only
+answers cross into concrete data (a count, whether a weight is negative, how
+many buckets were retired, a bounded set of violating keys), and the rows a
 sink writes at the end.
 
-`keep`: whether merges leave their result where the engine holds it.
+A store implements `merge` and the nine operations that group rows or match
+whole rows. `sverify_duckdb.WeightedSQL` has the nine for Arrow tables, in
+DuckDB's SQL: a store names it before its base class.
 
 Setting(name: 'str', expected: 'tuple[Any, ...]', action: "Literal['refuse', 'warn']", *, affects: 'str' = '', options: 'tuple[str, ...]' = ()) -> None
 
 An engine setting a profile assumes (`Profile.settings`). Before a
 routed run, sverify reads the setting in the run's session
-(`Runtime.read_settings`) and refuses or warns where its value is not one
+(`Runner.read_settings`) and refuses or warns where its value is not one
 of `expected`: it refuses where `action` is `"refuse"`, and warns where
 it is `"warn"` or the plan relies on none of `options`. State one for
 each setting that changes a value the profile's facts state. `affects`
@@ -4412,7 +4375,7 @@ plugins() -> 'dict[str, EnginePlugin]'
 The installed engines, by name, sverify's own among them. An entry
 point that loads no `EnginePlugin` warns and is skipped, and so does a
 record whose engine name is not lower case or not the entry point's, or
-whose local runtime has no `run`. The first use of an engine checks the
+whose store leaves an operation out. The first use of an engine checks the
 names its record states, and one sverify does not know raises
 `sverify.errors.PluginConflictError` wherever the engine is used
 (#5002). A use by name checks (`plugins()[e]`, `.get`);
@@ -4493,7 +4456,7 @@ probed_footer_type(t: 'pa.DataType') -> 'bool'
 The types the Parquet writer facts probe for footer bounds
 (`python/scripts/probes/parquet_writer_bounds.py`): integers, doubles,
 strings, booleans, dates, microsecond timestamps and decimals. A
-runtime's `footer_bounds` takes at most these.
+store's `footer_bounds` takes at most these.
 
 PartsStore()
 
@@ -4504,7 +4467,7 @@ names its `Backend` in `default_backend`.
 
 PartsRows()
 
-`Runtime`'s operations that match whole rows or keys, where the
+`Store`'s operations that match whole rows or keys, where the
 table is a state's parts: the engine filters the parts to the rows the
 small side names, and only those come back to the process, for the
 store's own operations on Arrow tables to finish (#3747). The parts are

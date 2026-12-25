@@ -15,7 +15,7 @@ main section.level2 {
 }
 </style>
 
-[The pipelines template](https://github.com/AlexanderNenninger/sverify/blob/main/docs/templates/pipelines/README.md) holds two composite actions in its `.github/actions/` folder, `setup` and `store`. Its workflows call them as `./.github/actions/setup` and `./.github/actions/store`. They are part of the template and are not published on their own: use the template, or copy the folders into your repository.
+[The pipelines template](https://github.com/AlexanderNenninger/sverify/blob/main/docs/templates/pipelines/README.md) holds two composite actions in its `.github/actions/` folder, `setup` and [store](../reference/engines.EnginePlugin.md#sverify.engines.EnginePlugin.store). Its workflows call them as `./.github/actions/setup` and `./.github/actions/store`. They are part of the template and are not published on their own: use the template, or copy the folders into your repository.
 
 
 # setup
@@ -27,7 +27,7 @@ The [check action](action-check.md) runs after it in the template's `check` work
 
 # store
 
-`store` opens the stage's tables for a workflow that reads or writes them. It does three things:
+[store](../reference/engines.EnginePlugin.md#sverify.engines.EnginePlugin.store) opens the stage's tables for a workflow that reads or writes them. It does three things:
 
 1.  Checks out the `data` branch into `_data/`, creating the branch on first use. The branch holds the catalog sites, and with `store: repository` the tables too.
 2.  For `s3`, `gcs` and `azure`, logs in through OIDC, so the job holds short-lived credentials and no long-lived key. `minio` logs in through Tailscale and OpenBao, and `r2` uses a stored key.
@@ -39,7 +39,7 @@ The [check action](action-check.md) runs after it in the template's `check` work
 | Input | Required | Default | Description |
 |----|----|----|----|
 | [stage](../reference/errors.MemoryLimitError.md#sverify.errors.MemoryLimitError.stage) | yes |  | `production` or `staging/pr-<n>` |
-| `store` |  | `repository` | `repository`, `s3`, `r2`, `gcs`, `azure` or `minio` (vars.SVERIFY_STORE) |
+| [store](../reference/engines.EnginePlugin.md#sverify.engines.EnginePlugin.store) |  | `repository` | `repository`, `s3`, `r2`, `gcs`, `azure` or `minio` (vars.SVERIFY_STORE) |
 | `bucket` |  | empty | For enterprise: the lake's root, such as s3://my-lake/pipelines (vars.SVERIFY_BUCKET) |
 
 
@@ -54,7 +54,7 @@ The [check action](action-check.md) runs after it in the template's `check` work
 
 The login steps read their settings from the job's environment, which the template's `lake.yml` fills from the repository's variables and secrets.
 
-| `store` | Login | Environment it reads |
+| [store](../reference/engines.EnginePlugin.md#sverify.engines.EnginePlugin.store) | Login | Environment it reads |
 |----|----|----|
 | `repository` | none: the tables sit on the `data` branch in `_data/` | none |
 | `s3` | `aws-actions/configure-aws-credentials` | `SVERIFY_AWS_ROLE`, `AWS_REGION` |

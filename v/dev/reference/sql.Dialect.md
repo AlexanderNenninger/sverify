@@ -41,7 +41,6 @@ The engine's name, used in [Unsupported](sql.Unsupported.md#sverify.sql.Unsuppor
 | [nan_orders](#nan_orders) | The engine compares and sorts doubles as `Value.le` does: NaN equal to |
 | [native_asof](#native_asof) | The dialect writes an as-of join as one sorted pass of its engine |
 | [not_yet](#not_yet) | What this dialect's refusals of what its writer does not write yet |
-| [refusals](#refusals) | The functions of the table the engine does not write, by name, with |
 | [rows](#rows) | What it writes for the rows ([to_sql](sql.to_sql.md#sverify.sql.to_sql)'s [rows](io.Fact.md#sverify.io.Fact.rows)), and what a runner |
 | [smallest_modes](#smallest_modes) | The engine has a `MODE` that keeps the smallest of the tied values |
 | [spellings](#spellings) | The engine's own SQL of a function of the table (`sverify._functions`), |
@@ -155,21 +154,6 @@ name: the open coverage issues, or the dialect's own.
 ------------------------------------------------------------------------
 
 
-#### refusals
-
-
-The functions of the table the engine does not write, by name, with
-
-
-`refusals: Mapping[str, str] = {}`
-
-
-the reason its refusal gives ([Dialect.fn](sql.Dialect.md#sverify.sql.Dialect.fn)).
-
-
-------------------------------------------------------------------------
-
-
 #### rows
 
 
@@ -232,7 +216,7 @@ stages (`SqlWriter.aggregate`), where it is measured to pay on the engine and ev
 | Name | Description |
 |----|----|
 | [add_months()](#add_months) | `Time.addMonths`: the same day `months` months later, clamped to |
-| [agg_filter()](#agg_filter) | `FILTER (WHERE keep)` of an aggregate, nothing without `keep`. |
+| [agg_filter()](#agg_filter) | `FILTER (WHERE keep)` of an aggregate, nothing without [keep](engines.Store.md#sverify.engines.Store.keep). |
 | [as_time()](#as_time) | `UnFn.asTime`: the timestamp `us` microseconds after 1970-01-01. |
 | [asof_join()](#asof_join) | The as-of join of `left` and `right` as a FROM clause (DuckDB's |
 | [bare_limit()](#bare_limit) | A `LIMIT` with no `ORDER BY` and no `OFFSET`. |
@@ -306,6 +290,7 @@ stages (`SqlWriter.aggregate`), where it is measured to pay on the engine and ev
 | [is_inf()](#is_inf) | TRUE for `±∞`, NULL for NULL. |
 | [is_nan()](#is_nan) | TRUE for NaN, NULL for NULL. |
 | [is_true()](#is_true) | TRUE when `a` is TRUE, FALSE when it is FALSE or NULL. |
+| [join_term()](#join_term) | The conjunct `a` of a join's condition, or of an `EXISTS`'s, that is more than |
 | [keeps_nulls()](#keeps_nulls) | Does the engine's own [fn](sql.Dialect.md#sverify.sql.Dialect.fn) keep a NULL value (`sverify._checker.keeps_nulls`)? |
 | [least()](#least) | `LEAST(a, b)`, skipping NULLs. |
 | [like()](#like) | `s LIKE pattern` with `\` as the escape character; the pattern has |
@@ -366,7 +351,7 @@ stages (`SqlWriter.aggregate`), where it is measured to pay on the engine and ev
 | [unnest_from()](#unnest_from) | [source](io.Sink.md#sverify.io.Sink.source) joined with the elements of its list column `lst`, as |
 | [values()](#values) | A FROM item with these rows (at least one) and column names. |
 | [var_nan()](#var_nan) | A variance's `body` (over the window `over`, or the group with |
-| [where()](#where) | The condition `a` in a `WHERE`, which keeps a row only when it is |
+| [where()](#where) | The condition `a` of a filter, which keeps a row only when it is TRUE: |
 | [window_float_sum()](#window_float_sum) | `floatSumCR` of the frame's doubles (D25): the engine's own `SUM`, |
 | [window_int_sum()](#window_int_sum) | `SUM` of BIGINTs over a frame; must raise where it leaves 64 bits. |
 | [window_pick()](#window_pick) | `AggFn.pick` over the frame `w` (#811): the frame's first or last value of |
@@ -398,7 +383,7 @@ the end of that month ([kind](types.Issue.md#sverify.types.Issue.kind) is `date`
 #### agg_filter()
 
 
-`FILTER (WHERE keep)` of an aggregate, nothing without `keep`.
+`FILTER (WHERE keep)` of an aggregate, nothing without [keep](engines.Store.md#sverify.engines.Store.keep).
 
 
 Usage
@@ -601,7 +586,7 @@ collect(v, order, keep=None)
 ```
 
 
-order `order`. `keep` as for [pick](sql.Dialect.md#sverify.sql.Dialect.pick): the filter's column where the engine keeps NULLs, so the plan's filter skips them; the checker's plan writes NULL for no values (`AggShimKind.collect`, ruling 330).
+order `order`. [keep](engines.Store.md#sverify.engines.Store.keep) as for [pick](sql.Dialect.md#sverify.sql.Dialect.pick): the filter's column where the engine keeps NULLs, so the plan's filter skips them; the checker's plan writes NULL for no values (`AggShimKind.collect`, ruling 330).
 
 
 ------------------------------------------------------------------------
@@ -1406,7 +1391,7 @@ fn(name, *args)
 ```
 
 
-([spellings](sql.Dialect.md#sverify.sql.Dialect.spellings)) or else as the function table does (`sverify._functions`).
+([spellings](sql.Dialect.md#sverify.sql.Dialect.spellings)) or else as the function table does (`sverify._functions`). Refused where its engine's plugin refuses it ([EnginePlugin.refuses](engines.EnginePlugin.md#sverify.engines.EnginePlugin.refuses)), also where the plan calls it by another name (a logarithm to a base is written with `ln`).
 
 
 ------------------------------------------------------------------------
@@ -1681,6 +1666,25 @@ Usage
 ``` python
 is_true(a)
 ```
+
+
+------------------------------------------------------------------------
+
+
+#### join_term()
+
+
+The conjunct `a` of a join's condition, or of an `EXISTS`'s, that is more than
+
+
+Usage
+
+``` python
+join_term(a)
+```
+
+
+a comparison of columns: as it stands, or in a form that the engine evaluates only there (DuckDB). Both keep a pair of rows only when `a` is TRUE.
 
 
 ------------------------------------------------------------------------
@@ -2096,7 +2100,7 @@ pick(fn, v, order, keep=None)
 ```
 
 
-order `order`; NULL without values. Where the engine skips NULLs (`sverify._checker.keeps_nulls`), the measure's filter reaches `v` as a NULL mask; where it keeps them, `keep` is the filter's column, written as the aggregate's `FILTER`, and the plan's filter skips the NULLs (`AggShimKind.nulls`, ruling 347).
+order `order`; NULL without values. Where the engine skips NULLs (`sverify._checker.keeps_nulls`), the measure's filter reaches `v` as a NULL mask; where it keeps them, [keep](engines.Store.md#sverify.engines.Store.keep) is the filter's column, written as the aggregate's `FILTER`, and the plan's filter skips the NULLs (`AggShimKind.nulls`, ruling 347).
 
 
 ------------------------------------------------------------------------
@@ -2768,7 +2772,7 @@ var_nan(v, over, body)
 #### where()
 
 
-The condition `a` in a `WHERE`, which keeps a row only when it is
+The condition `a` of a filter, which keeps a row only when it is TRUE:
 
 
 Usage
@@ -2778,7 +2782,7 @@ where(a)
 ```
 
 
-TRUE: `is_true(a)`, or `a` itself where [is_true](sql.Dialect.md#sverify.sql.Dialect.is_true) would hide a correlation from the engine (Snowflake's `EXISTS`).
+`is_true(a)`, or `a` itself (Snowflake), which says the same in a `WHERE`.
 
 
 ------------------------------------------------------------------------

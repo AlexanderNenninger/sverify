@@ -306,6 +306,8 @@ an earlier process, so a restarted job resumes from its sinks. Override it for a
 
 The restored table is trusted to be the table the stored nodes were computed from. `refresh(audit=True)` reads the whole table again on later batches, and compares the rows a restarted job's sink stored with the recomputation ([AuditError](errors.AuditError.md#sverify.errors.AuditError)).
 
+It may be called between two reads, too, on a shallow copy of the source, which shares its consumer or connection: a node's stored rows are compared with the table at its own cursor before the node is computed again. So [read](odcs.read.md#sverify.odcs.read) must start at the cursor it is given, and not where a consumer stands after its last call.
+
 
 ##### Parameters
 

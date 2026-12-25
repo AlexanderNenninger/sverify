@@ -1296,6 +1296,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/testing.assert_store.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">testing.assert_store</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/testing.cases.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">testing.cases</span></a>
   </div>
@@ -1514,8 +1520,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/engines.Runtime.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">engines.Runtime</span></a>
+  <a href="../reference/engines.Runner.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.Runner</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.Store.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.Store</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1931,7 +1943,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/io/delta.py#L377-L746" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/io/delta.py#L488-L872" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.CLASS">
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="sig-class">io</span><span class="op">.</span><span class="sig-name">DeltaSource</span>(</span>
@@ -2113,7 +2125,7 @@ The table as delta-rs opens it.
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/io/delta.py#L675-L746" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/io/delta.py#L801-L872" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb3"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>changes(since, until<span class="op">=</span><span class="va">None</span>)</span></code></pre></div>
@@ -2156,7 +2168,7 @@ reason.
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/io/delta.py#L624-L634" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/io/delta.py#L735-L745" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb4"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>contract(version<span class="op">=</span><span class="va">None</span>)</span></code></pre></div>
@@ -2193,7 +2205,7 @@ if no commit has one.
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/io/delta.py#L602-L606" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/io/delta.py#L713-L717" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb5"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>latest()</span></code></pre></div>
@@ -2207,7 +2219,7 @@ if no commit has one.
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/io/delta.py#L595-L600" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/io/delta.py#L706-L711" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb6"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>schema()</span></code></pre></div>
@@ -2224,7 +2236,7 @@ if no commit has one.
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/io/delta.py#L608-L622" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/io/delta.py#L719-L733" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb7"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a>snapshot(version<span class="op">=</span><span class="va">None</span>)</span></code></pre></div>
@@ -2264,13 +2276,13 @@ facts.
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/io/delta.py#L639-L658" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/io/delta.py#L750-L769" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb8"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a>stored()</span></code></pre></div>
 </div>
 <div class="doc-text">
-<p>last commit is the sink’s, or the commits after the sink’s last one change no rows (<code>OPTIMIZE</code>, <code>VACUUM</code>, table properties and constraints, by another writer or <a href="io.DeltaSink.html#sverify.io.DeltaSink.maintain" class="gdls-link gdls-code">DeltaSink.maintain</a>). A restarted job’s first refresh resumes the sink’s node from it, when it was stored by the same plan from the same sources.</p>
+<p>last commit is the sink’s, or the commits after the sink’s last one change no rows (<code>OPTIMIZE</code>, <code>VACUUM</code>, a property, a constraint, a table feature, a comment or a description, by another writer or <a href="io.DeltaSink.html#sverify.io.DeltaSink.maintain" class="gdls-link gdls-code">DeltaSink.maintain</a>). A restarted job’s first refresh resumes the sink’s node from it, when it was stored by the same plan from the same sources.</p>
 </div>
 <section id="returns-3" class="level4 doc-returns">
 <h5 class="doc-returns anchored" data-anchor-id="returns-3">Returns</h5>
@@ -2293,7 +2305,7 @@ the sink’s last commit.
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/io/delta.py#L581-L593" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/io/delta.py#L692-L704" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb9"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a>table(version<span class="op">=</span><span class="va">None</span>)</span></code></pre></div>

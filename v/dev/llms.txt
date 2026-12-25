@@ -214,6 +214,7 @@
 
 - [testing.assert_contract](https://alexandernenninger.github.io/sverify/reference/testing.assert_contract.html)
 - [testing.assert_engines_agree](https://alexandernenninger.github.io/sverify/reference/testing.assert_engines_agree.html)
+- [testing.assert_store](https://alexandernenninger.github.io/sverify/reference/testing.assert_store.html)
 - [testing.cases](https://alexandernenninger.github.io/sverify/reference/testing.cases.html)
 - [testing.source](https://alexandernenninger.github.io/sverify/reference/testing.source.html)
 - [testing.installed_engines](https://alexandernenninger.github.io/sverify/reference/testing.installed_engines.html)
@@ -260,12 +261,13 @@
 - [openlineage.LineageWarning](https://alexandernenninger.github.io/sverify/reference/openlineage.LineageWarning.html)
 
 #### Plugin API
-> Engines from outside (`sverify.engines`): a package registers an `EnginePlugin` under the entry-point group `sverify.engines`, and sverify finds its profile, runtime and dialect there. Outside the 1.x promise; a plugin states the `PLUGIN_API` it is built for.
+> Engines from outside (`sverify.engines`): a package registers an `EnginePlugin` under the entry-point group `sverify.engines`, and sverify finds its profile, runner, store and dialect there. Outside the 1.x promise; a plugin states the `PLUGIN_API` it is built for.
 
 
 - [engines.EnginePlugin](https://alexandernenninger.github.io/sverify/reference/engines.EnginePlugin.html)
 - [engines.Profile](https://alexandernenninger.github.io/sverify/reference/engines.Profile.html)
-- [engines.Runtime](https://alexandernenninger.github.io/sverify/reference/engines.Runtime.html)
+- [engines.Runner](https://alexandernenninger.github.io/sverify/reference/engines.Runner.html)
+- [engines.Store](https://alexandernenninger.github.io/sverify/reference/engines.Store.html)
 - [engines.Setting](https://alexandernenninger.github.io/sverify/reference/engines.Setting.html)
 - [engines.SQLFrontEnd](https://alexandernenninger.github.io/sverify/reference/engines.SQLFrontEnd.html)
 - [engines.Lifted](https://alexandernenninger.github.io/sverify/reference/engines.Lifted.html)

@@ -1296,6 +1296,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/testing.assert_store.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">testing.assert_store</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/testing.cases.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">testing.cases</span></a>
   </div>
@@ -1514,8 +1520,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/engines.Runtime.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">engines.Runtime</span></a>
+  <a href="../reference/engines.Runner.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.Runner</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.Store.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.Store</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1919,7 +1931,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/_plugins.py#L74-L100" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/_plugins.py#L75-L101" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.CLASS">
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="sig-class">engines</span><span class="op">.</span><span class="sig-name">Setting</span>(
@@ -1932,7 +1944,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 )</span></code></pre></div>
 </div>
 <div class="doc-text">
-<p>routed run, sverify reads the setting in the run’s session (<code>Runtime.read_settings</code>) and refuses or warns where its value is not one of <a href="engines.Setting.html#sverify.engines.Setting.expected" class="gdls-link gdls-code">expected</a>: it refuses where <a href="engines.Setting.html#sverify.engines.Setting.action" class="gdls-link gdls-code">action</a> is <code>"refuse"</code>, and warns where it is <code>"warn"</code> or the plan relies on none of <a href="io.Storage.html#sverify.io.Storage.options" class="gdls-link gdls-code">options</a>. State one for each setting that changes a value the profile’s facts state. <a href="engines.Setting.html#sverify.engines.Setting.affects" class="gdls-link gdls-code">affects</a> and <a href="io.Storage.html#sverify.io.Storage.options" class="gdls-link gdls-code">options</a> are keyword-only.</p>
+<p>routed run, sverify reads the setting in the run’s session (<a href="engines.Runner.html#sverify.engines.Runner.read_settings" class="gdls-link gdls-code">Runner.read_settings</a>) and refuses or warns where its value is not one of <a href="engines.Setting.html#sverify.engines.Setting.expected" class="gdls-link gdls-code">expected</a>: it refuses where <a href="engines.Setting.html#sverify.engines.Setting.action" class="gdls-link gdls-code">action</a> is <code>"refuse"</code>, and warns where it is <code>"warn"</code> or the plan relies on none of <a href="io.Storage.html#sverify.io.Storage.options" class="gdls-link gdls-code">options</a>. State one for each setting that changes a value the profile’s facts state. <a href="engines.Setting.html#sverify.engines.Setting.affects" class="gdls-link gdls-code">affects</a> and <a href="io.Storage.html#sverify.io.Storage.options" class="gdls-link gdls-code">options</a> are keyword-only.</p>
 </div>
 <section id="parameter-attributes" class="level2 doc-parameter-attributes">
 <h2 class="doc-parameter-attributes">Parameter Attributes</h2>

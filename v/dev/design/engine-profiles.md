@@ -83,7 +83,7 @@ So a shimmed plan is an ordinary plan, written and run like any other.
 
 `generate_lowering` (`engines/Sverify/Engines/LoweringSearch.lean`) is a metaprogram that `poe regen-lowering` runs. It works per construct: each constructor of `UnFn` and `BinFn`, with the signature and options as its parameters. For each construct it first tries to prove the engine's function equal to the portable profile's. Where that fails, it searches for a guarded template, `CASE WHEN g THEN error() ELSE f(x, y) END`, or a constant in place of [error()](../reference/types.Issue.md#sverify.types.Issue.error). The guard `g` is built from NULL tests and comparisons with constants.
 
-The search tests each candidate on sample arguments under both profiles. A tactic proves the first candidate that passes for all arguments, and the search adds it as a declaration, so the kernel checks it. A construct with no entry shows as [missing](../reference/engines.Runtime.md#sverify.engines.Runtime.missing) in the coverage report (`substrait-check --lowering-coverage`), recorded in the golden test `tests/lowering/duckdb.expected`.
+The search tests each candidate on sample arguments under both profiles. A tactic proves the first candidate that passes for all arguments, and the search adds it as a declaration, so the kernel checks it. A construct with no entry shows as [missing](../reference/engines.Store.md#sverify.engines.Store.missing) in the coverage report (`substrait-check --lowering-coverage`), recorded in the golden test `tests/lowering/duckdb.expected`.
 
 `overflow` = `SATURATE` is `UnFn.fit`, which DuckDB has no function for. It gets a `CASE` clamping to the width's bounds, which the search finds among `CASE` chains over constants the portable semantics gives. Two kinds of construct are beyond the search and have hand-written schemas (`LoweringSearch.duckdbSchemas`):
 
@@ -200,7 +200,7 @@ So 15 of Polars's differences cost a proved plan nothing, the written arguments 
   - `tie_order`: `List.mergeSort`, which any stable sort of a total preorder is;
 - the guards `int_overflows`, `div_overflows`, `zero_divisor`, `sum_leaves_i64`, `sum_makes_nan`, `makes_infinite` and `agg_makes_infinite`. On the values the portable semantics computes, each flags exactly the rows or groups where the portable profile's issue is, so a guard refuses exactly the batches the precondition rules out. Polars sums a double `SUM` in its own order (`sum_order`), so on Polars `agg_makes_infinite` flags the groups whose own sum overflows. These differ from the portable profile's only at the edge, where one order's rounding overflows and another's does not.
 
-`engines/polars/Sverify/Polars/Engine.lean` proves the error side. `Polars.impl` is Polars's functions: `Profile.polars`'s values, and Polars's own where the profile raises (a wrapped integer, `NULL` for a zero divisor, NaN). A plan that [verify](../reference/verify.md#sverify.verify) proves free of issues, up to the assumed ones whose guards stay, runs on Polars as `Rel.eval` once lowered by Polars's table (`Rel.polars_sound`), when its expressions lower to exact entries: a product of decimals only where it is proved to fit (`Polars.dmulSafe`).
+`engines/polars/Sverify/Polars/Engine.lean` proves the error side. `Polars.impl` is Polars's functions: `Profile.polars`'s values, and Polars's own where the profile raises (a wrapped integer, `NULL` for a zero divisor, NaN). A plan that [verify](../reference/verify.md#sverify.verify) proves free of issues, up to the assumed ones whose guards stay, runs on Polars as `Rel.eval` once lowered by Polars's table (`Rel.polars_sound`), when its expressions lower to exact entries: a product of decimals only where it is proved to fit (`Decimal128.productSafe`).
 
 Integer `//` and `%`, `round` and `ceil` have no shims of their own. The translation writes them from the generated lowering table (`sverify_polars/lowering.py`), and `Lowering.polars_exact` proves that table's templates exact under `Profile.polars` (#271). The Polars rows of `--options` name these theorems as their evidence. The `clustered` row and the rows these theorems do not cover stay tested.
 
@@ -309,7 +309,7 @@ Spark's own cast from a double to a decimal reads the double's shortest text: `C
 
 A run on Spark reads the session's settings (`sverify._engine_settings`). Two groups of settings refuse runs:
 
-- ANSI mode, `timestampType`, the session time zone, `caseSensitive`, `escapedStringLiterals` and `variable.substitute` refuse every run when they differ from `SPARK_CONF`.
+- ANSI mode, `timestampType`, the session time zone, `caseSensitive`, `escapedStringLiterals` and `variable.substitute` refuse every run when they differ from `SPARK_CONF`, and so does `optimizer.excludedRules` unless its list holds `InferFiltersFromConstraints` (spark-exec-evaluation-order).
 - `legacy.statisticalAggregate`, `decimalOperations.allowPrecisionLoss` and `legacy.percentileDiscCalculation` refuse the plans whose options they change.
 
 A plan with a time of day (TIME) needs `spark.sql.timeType.enabled`, which `SPARK_CONF` sets and Spark 4.3 leaves off. On a session without it, the run is refused before it starts, with the line that turns it on (`spark.conf.set("spark.sql.timeType.enabled", "true")`, spark-time-type). A plan without a time of day never reads it.
@@ -325,7 +325,8 @@ A plugin brings the parts its engine has, and each part has its place in the des
 
 - a [Profile](../reference/engines.Profile.md#sverify.engines.Profile) is an engine profile, a sibling of the others: what the engine computes, proved in a Lean package of the plugin's own;
 - a [SQLFrontEnd](../reference/engines.SQLFrontEnd.md#sverify.engines.SQLFrontEnd) reads the engine's SQL into a plan, so it belongs to the [trusted base](trusted-base.md);
-- a [Runtime](../reference/engines.Runtime.md#sverify.engines.Runtime) runs plans on the engine and keeps an incremental pipeline's state there;
+- a [Runner](../reference/engines.Runner.md#sverify.engines.Runner) runs plans on the engine;
+- a [Store](../reference/engines.Store.md#sverify.engines.Store) keeps an incremental pipeline's state there;
 - a dialect writes verified plans as the engine's SQL.
 
 An installed plugin works as sverify's own engines do (`tests/test_profile_plugins.py`, `tests/test_engines_table.py`):
@@ -333,9 +334,9 @@ An installed plugin works as sverify's own engines do (`tests/test_profile_plugi
 - its checker is the one sverify runs, though `$SVERIFY_CHECKER` still comes first;
 - `verify(semantics=<engine>)` checks under its profile;
 - `sverify.routes.choose` routes plans to the engine with their class;
-- a runtime and a dialect give the engine [connect](../reference/connect.md#sverify.connect), [run](../reference/Report.run.md#sverify.Report.run) and [to_sql](../reference/sql.to_sql.md#sverify.sql.to_sql).
+- a runner and a dialect give the engine [connect](../reference/connect.md#sverify.connect), [run](../reference/Report.run.md#sverify.Report.run) and [to_sql](../reference/sql.to_sql.md#sverify.sql.to_sql), and a store gives it incremental refreshes.
 
-A plugin without a profile claims nothing about its engine's values, so its plans are verified under the portable semantics. The [API reference](../reference/)'s Plugin API section states each field, and [Build an engine plugin](build-an-engine-plugin.md) builds a plugin with a front-end, a runtime and a profile.
+A plugin without a profile claims nothing about its engine's values, so its plans are verified under the portable semantics. The [API reference](../reference/)'s Plugin API section states each field, and [Build an engine plugin](build-an-engine-plugin.md) builds a plugin with a front-end, a runner and a profile.
 
 
 ## A profile's Lean side
@@ -345,7 +346,11 @@ The checker takes its engines as a list of `EngineEntry`s (`engines/Sverify/Engi
 - The proof: [engine](../reference/io.Stored.md#sverify.io.Stored.engine), the `Engine`; [side](../reference/errors.ConditionFailure.md#sverify.errors.ConditionFailure.side), the side condition its run is sound under; and `sound`, the proof of `Engine.Sound` for them, as a term. Each holds for every black-box catalogue (`Boxes.Ambient`).
 - The names the checker reports: `soundName`, the theorem `sound` is, and `sideName`, the named predicate [side](../reference/errors.ConditionFailure.md#sverify.errors.ConditionFailure.side) is (`--realizability`'s `"theorem"` and `"side"`). `engine_entry%` writes both from the theorem it is given, so they can't disagree with the proof.
 - The honesty check: `unmodelled` lists the relational options at which the engine's table says more than the model reads, each pending a fact or a shim. Its proof `modelled`, by `decide +kernel`, holds only where the list is the table's own: it fails on an option the table adds and on one a fact or shim settles, so the list is kept current and only shrinks.
-- The reported tables, which `EngineEntry.rows` derives once, read at `Boxes.Ambient.none`: [shims](../reference/types.Route.md#sverify.types.Route.shims), each shim with its cost; `executes`, where the engine runs (`"streaming"`, `"batch"`); `alsoProbed`, later versions the profile holds at; [missing](../reference/engines.Runtime.md#sverify.engines.Runtime.missing), functions the engine has no expression for; and `reruns`, what two runs give at options without an observation row. Where neither a row nor `reruns` says, the checker refuses a rerun with `rerun_unknown`. `sameLibm`, `exactRuns` and `elemUlps` (whether the engine's doubles call the reference's `libm`, whether a theorem covers its run of a plan on its exact route end to end, and its elementary functions' bounds in ulps) have no default on purpose: `engine_entry%` writes `false` and none, so an entry that states nothing claims no bound.
+- The reported tables, which `EngineEntry.rows` derives once, read at `Boxes.Ambient.none`: [shims](../reference/types.Route.md#sverify.types.Route.shims), each shim with its cost; `executes`, where the engine runs (`"streaming"`, `"batch"`); `alsoProbed`, later versions the profile holds at; [missing](../reference/engines.Store.md#sverify.engines.Store.missing), functions the engine has no expression for; and `reruns`, what two runs give at options without an observation row. Where neither a row nor `reruns` says, the checker refuses a rerun with `rerun_unknown`. `ownVerdict` (whether a verdict under the engine's own semantics stands for its own run; `false` unless your package runs the SQL as written), `sameLibm`, `exactRuns` and `elemUlps` (whether the engine's doubles call the reference's `libm`, the theorem that covers its run of a plan on its exact route end to end, and its elementary functions' bounds in ulps) have no default on purpose: `engine_entry%` writes `false` and none, so an entry that states nothing claims no bound.
+
+An entry's [lowered](../reference/sql.Dialect.md#sverify.sql.Dialect.lowered) (`LoweredEntry`) holds how the engine's plans are lowered: the lowering, its entries flagged Lean-exact, the theorems by which the translation leaves out checks, and the kind of exactness decision it selects, if any (`ExactKind`). The checker's per-plan answers read it. Without it each is the cautious one: no plan is lowered exactly, none takes the exact route, and every check is written.
+
+The checker takes [lowered](../reference/sql.Dialect.md#sverify.sql.Dialect.lowered) as written: nothing ties the lowering or the two theorems to the engine's `Engine`. An engine that selects a kind must lower the plan the kind rewrites, which nothing checks. `#check_engine_profiles` refuses a name that is no theorem's, and a decision whose theorem doesn't state the kind's claim.
 
 `engine_entry% thm` builds an entry from the theorem `thm` alone, reading the engine and the side condition off its type. It refuses a theorem that does not state `Engine.Sound`, and a side condition that is no named predicate. Every engine is sound under the side condition `False`, so the checker prints the side an entry states. `#check_engine_profiles` also fails on an entry whose theorem rests on a `sorry` other than a generated proof the build left unchecked, or on an axiom outside sverify's [trusted base](trusted-base.md): Lean's three standard axioms and `FloatCode.exp_fin`. Where it lets a generated `sorry` through, `--build` reports the build unchecked.
 
@@ -410,7 +415,7 @@ The Python part is the package [`templates/engine/toysql/`](https://github.com/A
 
 - its front-end reads Toy SQL under `semantics="toysql"` or `"portable"`;
 - its [Profile](../reference/engines.Profile.md#sverify.engines.Profile) names the checker of the outside package, which holds the entries of `dummy` and `toysql`;
-- its runtime is DuckDB's, behind a token.
+- its runner is DuckDB's, behind a token, and its store is DuckDB's.
 
 Its tests verify a Toy SQL query under `semantics="toysql"`, run it on the engine, and read `toysql`'s theorem and side condition from `substrait-check --realizability`.
 
@@ -513,7 +518,8 @@ Time columns must be `TIMESTAMP_NTZ`, and string columns must have no collation.
 - NTZ timestamps;
 - case-sensitive names;
 - backslash escapes in string literals;
-- for a time of day, `spark.sql.timeType.enabled`.
+- for a time of day, `spark.sql.timeType.enabled`;
+- `InferFiltersFromConstraints` in `spark.sql.optimizer.excludedRules`, without which a proved join can overflow on a row it drops.
 
 The SQL matches Lean where Spark differs:
 

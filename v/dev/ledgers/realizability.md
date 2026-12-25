@@ -334,7 +334,7 @@ For each engine and each option of the catalogue, how a plan verified under the 
 
 "Stated … not native" lists the behaviours a plan may state for a Substrait option, other than the default, that the engine does not give as it is.
 
-Evidence is the Lean theorem a row rests on, or the facts and tests that record what the engine does. A row's level is `proof` where a Lean lemma about the engine covers it (its trusted model rests on the facts it cites), else the strongest check among its facts (`docs` \< [source](../reference/io.Sink.md#sverify.io.Sink.source) \< `engine_test` \< `probe` \< `fuzz`), and [missing](../reference/engines.Runtime.md#sverify.engines.Runtime.missing) where no fact records the engine's behaviour; `Choice.le_sound` relates the tables only. The shim count per engine is D9's measure of few shims.
+Evidence is the Lean theorem a row rests on, or the facts and tests that record what the engine does. A row's level is `proof` where a Lean lemma about the engine covers it (its trusted model rests on the facts it cites), else the strongest check among its facts (`docs` \< [source](../reference/io.Sink.md#sverify.io.Sink.source) \< `engine_test` \< `probe` \< `fuzz`), and [missing](../reference/engines.Store.md#sverify.engines.Store.missing) where no fact records the engine's behaviour; `Choice.le_sound` relates the tables only. The shim count per engine is D9's measure of few shims.
 
 
 # Summary

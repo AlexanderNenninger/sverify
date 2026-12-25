@@ -301,7 +301,7 @@ main section.level2 {
   margin-top: 2.25rem; padding-top: 0.75rem;
 }
 </style>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/templates/pipelines/README.md">The pipelines template</a> holds two composite actions in its <code>.github/actions/</code> folder, <code>setup</code> and <code>store</code>. Its workflows call them as <code>./.github/actions/setup</code> and <code>./.github/actions/store</code>. They are part of the template and are not published on their own: use the template, or copy the folders into your repository.</p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/templates/pipelines/README.md">The pipelines template</a> holds two composite actions in its <code>.github/actions/</code> folder, <code>setup</code> and <a href="../reference/engines.EnginePlugin.html#sverify.engines.EnginePlugin.store" class="gdls-link gdls-code">store</a>. Its workflows call them as <code>./.github/actions/setup</code> and <code>./.github/actions/store</code>. They are part of the template and are not published on their own: use the template, or copy the folders into your repository.</p>
 <section id="setup" class="level1">
 <h1>setup</h1>
 <p><code>setup</code> takes no inputs. It installs Python 3.12 with pip’s cache keyed on <code>requirements.txt</code>, then runs <code>pip install -r requirements.txt</code>. The requirements name <code>sverify[delta,duckdb]&gt;=0.10.0</code>.</p>
@@ -309,7 +309,7 @@ main section.level2 {
 </section>
 <section id="store" class="level1">
 <h1>store</h1>
-<p><code>store</code> opens the stage’s tables for a workflow that reads or writes them. It does three things:</p>
+<p><a href="../reference/engines.EnginePlugin.html#sverify.engines.EnginePlugin.store" class="gdls-link gdls-code">store</a> opens the stage’s tables for a workflow that reads or writes them. It does three things:</p>
 <ol type="1">
 <li>Checks out the <code>data</code> branch into <code>_data/</code>, creating the branch on first use. The branch holds the catalog sites, and with <code>store: repository</code> the tables too.</li>
 <li>For <code>s3</code>, <code>gcs</code> and <code>azure</code>, logs in through OIDC, so the job holds short-lived credentials and no long-lived key. <code>minio</code> logs in through Tailscale and OpenBao, and <code>r2</code> uses a stored key.</li>
@@ -334,7 +334,7 @@ main section.level2 {
 <td><code>production</code> or <code>staging/pr-&lt;n&gt;</code></td>
 </tr>
 <tr class="even">
-<td><code>store</code></td>
+<td><a href="../reference/engines.EnginePlugin.html#sverify.engines.EnginePlugin.store" class="gdls-link gdls-code">store</a></td>
 <td></td>
 <td><code>repository</code></td>
 <td><code>repository</code>, <code>s3</code>, <code>r2</code>, <code>gcs</code>, <code>azure</code> or <code>minio</code> (vars.SVERIFY_STORE)</td>
@@ -371,7 +371,7 @@ main section.level2 {
 <table class="caption-top table">
 <thead>
 <tr class="header">
-<th><code>store</code></th>
+<th><a href="../reference/engines.EnginePlugin.html#sverify.engines.EnginePlugin.store" class="gdls-link gdls-code">store</a></th>
 <th>Login</th>
 <th>Environment it reads</th>
 </tr>

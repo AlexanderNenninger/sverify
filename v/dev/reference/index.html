@@ -1249,6 +1249,12 @@ ul.task-list li input[type="checkbox"] {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/testing.assert_store.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">testing.assert_store</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/testing.cases.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">testing.cases</span></a>
   </div>
@@ -1467,8 +1473,14 @@ ul.task-list li input[type="checkbox"] {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/engines.Runtime.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">engines.Runtime</span></a>
+  <a href="../reference/engines.Runner.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.Runner</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.Store.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.Store</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -2586,6 +2598,10 @@ ul.task-list li input[type="checkbox"] {
 <dd>
 <p>Assert that every engine gives the same rows for a node on <code>data</code>.</p>
 </dd>
+<dt><a href="../reference/testing.assert_store.html#sverify.testing.assert_store" class="doc-function doc-label doc-label-function">testing.assert_store()</a></dt>
+<dd>
+<p>Assert that a plugin’s store groups, matches and reads rows as sverify’s</p>
+</dd>
 <dt><a href="../reference/testing.cases.html#sverify.testing.cases" class="doc-function doc-label doc-label-function">testing.cases()</a></dt>
 <dd>
 <p>A Hypothesis strategy of input tables that meet a node’s preconditions.</p>
@@ -2731,7 +2747,7 @@ ul.task-list li input[type="checkbox"] {
 <section id="plugin-api" class="level2 doc-group">
 <h2 class="doc-group">Plugin API</h2>
 <div class="doc-description">
-<p>Engines from outside (<code>sverify.engines</code>): a package registers an <code>EnginePlugin</code> under the entry-point group <code>sverify.engines</code>, and sverify finds its profile, runtime and dialect there. Outside the 1.x promise; a plugin states the <code>PLUGIN_API</code> it is built for.</p>
+<p>Engines from outside (<code>sverify.engines</code>): a package registers an <code>EnginePlugin</code> under the entry-point group <code>sverify.engines</code>, and sverify finds its profile, runner, store and dialect there. Outside the 1.x promise; a plugin states the <code>PLUGIN_API</code> it is built for.</p>
 </div>
 <dl>
 <dt><a href="../reference/engines.EnginePlugin.html#sverify.engines.EnginePlugin" class="doc-class doc-label doc-label-dataclass">engines.EnginePlugin</a></dt>
@@ -2742,9 +2758,13 @@ ul.task-list li input[type="checkbox"] {
 <dd>
 <p>How the checker’s profile of an engine is reached (Lean’s</p>
 </dd>
-<dt><a href="../reference/engines.Runtime.html#sverify.engines.Runtime" class="doc-class doc-label doc-label-abc">engines.Runtime</a></dt>
+<dt><a href="../reference/engines.Runner.html#sverify.engines.Runner" class="doc-class doc-label doc-label-dataclass">engines.Runner</a></dt>
 <dd>
-<p>Runs plans on an engine and keeps an incremental pipeline’s state there</p>
+<p>Runs plans on an engine (<code>EnginePlugin.runner</code>). Only <code>run</code> is required;</p>
+</dd>
+<dt><a href="../reference/engines.Store.html#sverify.engines.Store" class="doc-class doc-label doc-label-abc">engines.Store</a></dt>
+<dd>
+<p>Keeps an incremental pipeline’s state on an engine (#1189): the part of</p>
 </dd>
 <dt><a href="../reference/engines.Setting.html#sverify.engines.Setting" class="doc-class doc-label doc-label-dataclass">engines.Setting</a></dt>
 <dd>
@@ -2792,7 +2812,7 @@ ul.task-list li input[type="checkbox"] {
 </dd>
 <dt><a href="../reference/engines.parts.PartsRows.html#sverify.engines.parts.PartsRows" class="doc-class doc-label doc-label-class">engines.parts.PartsRows</a></dt>
 <dd>
-<p><code>Runtime</code>’s operations that match whole rows or keys, where the</p>
+<p><code>Store</code>’s operations that match whole rows or keys, where the</p>
 </dd>
 <dt><a href="../reference/engines.parts.Backend.html#sverify.engines.parts.Backend" class="doc-class doc-label doc-label-abc">engines.parts.Backend</a></dt>
 <dd>

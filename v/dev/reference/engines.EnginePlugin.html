@@ -1296,6 +1296,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/testing.assert_store.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">testing.assert_store</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/testing.cases.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">testing.cases</span></a>
   </div>
@@ -1514,8 +1520,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/engines.Runtime.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">engines.Runtime</span></a>
+  <a href="../reference/engines.Runner.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.Runner</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.Store.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.Store</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1919,7 +1931,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/_plugins.py#L624-L697" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/_plugins.py#L631-L700" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.CLASS">
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="sig-class">engines</span><span class="op">.</span><span class="sig-name">EnginePlugin</span>(</span>
@@ -1929,12 +1941,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>    <span class="va">profile</span><span class="op">=</span><span class="cn-none">None</span>,</span>
 <span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>    <span class="va">dialect</span><span class="op">=</span><span class="cn-none">None</span>,</span>
 <span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>    <span class="va">sql</span><span class="op">=</span><span class="cn-none">None</span>,</span>
-<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>    <span class="va">runtime</span><span class="op">=</span><span class="cn-none">None</span>,</span>
-<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>    <span class="va">functions</span><span class="op">=</span><span class="bu">frozenset</span>(),</span>
-<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>    <span class="va">window_functions</span><span class="op">=</span><span class="bu">frozenset</span>(),</span>
-<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>    <span class="va">refuses</span><span class="op">=</span><span class="bu">dict</span>(),</span>
-<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a>    <span class="va">guards</span><span class="op">=</span>(),</span>
-<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>    <span class="va">fired_check</span><span class="op">=</span><span class="cn-none">None</span>,</span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>    <span class="va">runner</span><span class="op">=</span><span class="cn-none">None</span>,</span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>    <span class="va">store</span><span class="op">=</span><span class="cn-none">None</span>,</span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>    <span class="va">functions</span><span class="op">=</span><span class="bu">frozenset</span>(),</span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>    <span class="va">window_functions</span><span class="op">=</span><span class="bu">frozenset</span>(),</span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a>    <span class="va">refuses</span><span class="op">=</span><span class="bu">dict</span>(),</span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>    <span class="va">guards</span><span class="op">=</span>(),</span>
 <span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>    <span class="va">built_for</span><span class="op">=</span><span class="cn-none">None</span></span>
 <span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div>
 </div>
@@ -1966,9 +1978,13 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <dd>
 <p>The SQL the engine’s package reads (<code>sverify.sql</code>, <code>sverify check query.sql</code>). The semantics of the dialect is the engine’s own (<a href="io.Stored.html#sverify.io.Stored.engine" class="gdls-link gdls-code">engine</a>), accepted only where this plugin brings a profile; the front-end offers or refuses any other. None: no SQL front-end.</p>
 </dd>
-<dt><code><span class="doc-parameter-name">runtime</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">type[Runtime] | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
+<dt><code><span class="doc-parameter-name">runner</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">Runner | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
-<p>Runs plans on the engine and keeps pipeline state there. None: the engine runs no plan, and a view refreshed on it is an error.</p>
+<p>Runs plans on the engine. None: the engine runs no plan.</p>
+</dd>
+<dt><code><span class="doc-parameter-name">store</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">type[Store] | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
+<dd>
+<p>Keeps an incremental pipeline’s state on the engine. None: the engine keeps none, and a node refreshed on it is an error. A plugin with a store names a runner too. <a href="testing.assert_store.html#sverify.testing.assert_store" class="gdls-link gdls-code">sverify.testing.assert_store</a> tests a store.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">functions</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">frozenset[str]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">frozenset()</span></code></dt>
 <dd>
@@ -1980,15 +1996,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">refuses</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">Mapping[str, tuple[str, str]]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">dict()</span></code></dt>
 <dd>
-<p>The functions it refuses with a reason of their own: by plan name, the reason and what tracks it (an issue or an upstream bug).</p>
+<p>The functions it refuses with a reason of their own: by plan name, the reason and what tracks it (an issue or an upstream bug), <code>""</code> where the engine refuses the function for good.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">guards</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">tuple[str, …]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">()</span></code></dt>
 <dd>
-<p>The guards that raise (<code>sverify_raise</code>) it runs or writes, by the start of their message, beside the ones it runs as functions.</p>
-</dd>
-<dt><code><span class="doc-parameter-name">fired_check</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">Callable[[BaseException], str | None] | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
-<dd>
-<p>Whether an error is one of the engine’s run-time checks firing (ruling 258, <code>sverify._fired.fired_check</code>): the guard’s message as the guard wrote it, without the value it fired on, or None. It is given one exception; the core follows <code>__cause__</code> and skips sverify’s own errors. It recognises only its own engine’s errors, by their type or by a pattern anchored at the start of their text, never by a search: another error may quote the SQL or the data that holds a guard’s literal. None: no run-time check of this engine holds a node (ruling 408).</p>
+<p>Unlike <a href="sql.Dialect.html#sverify.sql.Dialect.guards" class="gdls-link gdls-code">Dialect.guards</a>, which says whether a writer writes the run-time checks at all: the guards that raise (<code>sverify_raise</code>) it runs or writes, by the start of their message, beside the ones it runs as functions.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">built_for</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">int | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>

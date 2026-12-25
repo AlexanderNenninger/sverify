@@ -338,4 +338,4 @@ write_files(frame, schema, directory)
 ```
 
 
-files in `directory`, which the backend creates, never clearing one that exists: a sink's files ([Runtime.write_files](engines.Runtime.md#sverify.engines.Runtime.write_files)). Returns the files. Default: None, where the engine writes none.
+files in `directory`, which the backend creates, never clearing one that exists: a sink's files ([Store.write_files](engines.Store.md#sverify.engines.Store.write_files)). Returns the files. Default: None, where the engine writes none.

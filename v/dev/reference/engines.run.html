@@ -1296,6 +1296,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/testing.assert_store.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">testing.assert_store</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/testing.cases.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">testing.cases</span></a>
   </div>
@@ -1514,8 +1520,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/engines.Runtime.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">engines.Runtime</span></a>
+  <a href="../reference/engines.Runner.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.Runner</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.Store.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.Store</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1930,7 +1942,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div>
 </div>
 <div class="doc-text">
-<p>connection’s), over the tables of <code>con</code>. <code>"spark"</code> runs it on the local Spark session (<code>sverify_spark.engine.session</code>), and a Spark session as <a href="io.Stored.html#sverify.io.Stored.engine" class="gdls-link gdls-code">engine</a> runs it there. Any other engine an installed package registers (<code>sverify.engines</code>, <code>Runtime.run</code>) runs by its name, or on a session of it, through that package’s runner.</p>
+<p>connection’s), over the tables of <code>con</code>. <code>"spark"</code> runs it on the local Spark session (<code>sverify_spark.engine.session</code>), and a Spark session as <a href="io.Stored.html#sverify.io.Stored.engine" class="gdls-link gdls-code">engine</a> runs it there. Any other engine an installed package registers (<code>sverify.engines</code>, <a href="engines.Runner.html#sverify.engines.Runner.run" class="gdls-link gdls-code">Runner.run</a>) runs by its name, or on a session of it, through that package’s runner.</p>
 <p>DuckDB runs the SQL <a href="engines.plan.to_sql.html#sverify.engines.plan.to_sql" class="gdls-link gdls-code">sverify.engines.plan.to_sql</a> writes for the plan, Polars a translation to a lazy frame, Spark the Spark SQL <a href="engines.plan.to_sql.html#sverify.engines.plan.to_sql" class="gdls-link gdls-code">sverify.engines.plan.to_sql</a> writes in Spark’s dialect (<code>sverify_spark.dialect.SPARK</code>); each is written to give the result <code>Rel.eval</code> gives. The lowering of the plan’s expressions is proved against a model of the engine’s functions; the writers are tested against the engines (<code>docs/trusted-base.md</code>, “What a proved engine run covers”). A plugin engine runs what its package’s runner writes. This is <a href="engines.run.html#sverify.engines.run" class="gdls-link gdls-code">sverify.engines.run</a>.</p>
 </div>
 <section id="parameters" class="level2 doc-parameters">
@@ -1959,7 +1971,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">credentials</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">Mapping[str, Any] | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
-For an engine whose runner takes secrets (<code>Runtime.credentials</code>): a secret’s name or reference (<a href="io.Secret.html#sverify.io.Secret" class="gdls-link gdls-code">sverify.io.Secret</a>) by keyword, in place of the plugin’s default name. The runner gets each as a <a href="io.Secret.html#sverify.io.Secret" class="gdls-link gdls-code">Secret</a>, never a value. Default: the plugin’s names, which <a href="Report.run.html#sverify.Report.run" class="gdls-link gdls-code">Report.run</a> and a refresh always use.
+For an engine whose runner takes secrets (<a href="engines.Runner.html#sverify.engines.Runner.credentials" class="gdls-link gdls-code">Runner.credentials</a>): a secret’s name or reference (<a href="io.Secret.html#sverify.io.Secret" class="gdls-link gdls-code">sverify.io.Secret</a>) by keyword, in place of the plugin’s default name. The runner gets each as a <a href="io.Secret.html#sverify.io.Secret" class="gdls-link gdls-code">Secret</a>, never a value. Default: the plugin’s names, which <a href="Report.run.html#sverify.Report.run" class="gdls-link gdls-code">Report.run</a> and a refresh always use.
 </dd>
 </dl>
 </div>

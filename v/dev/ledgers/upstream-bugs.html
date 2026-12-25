@@ -6,7 +6,7 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
-<meta name="description" content="145 bugs found upstream, with how sverify handles each">
+<meta name="description" content="149 bugs found upstream, with how sverify handles each">
 
 <title>Upstream bugs – sverify (dev)</title>
 <style>
@@ -131,13 +131,13 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <link rel="alternate" type="text/markdown" href="upstream-bugs.md">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Upstream bugs – sverify (dev)">
-  <meta property="og:description" content="145 bugs found upstream, with how sverify handles each">
+  <meta property="og:description" content="149 bugs found upstream, with how sverify handles each">
   <meta property="og:url" content="https://alexandernenninger.github.io/sverify/ledgers/upstream-bugs.html">
   <meta property="og:site_name" content="sverify">
   <meta property="og:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Upstream bugs – sverify (dev)">
-  <meta name="twitter:description" content="145 bugs found upstream, with how sverify handles each">
+  <meta name="twitter:description" content="149 bugs found upstream, with how sverify handles each">
   <meta name="twitter:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
 </head>
 
@@ -378,6 +378,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#DD-25" id="toc-DD-25" class="nav-link" data-scroll-target="#DD-25">DD-25: On 2.0.0, <code>CAST(x AS DOUBLE)</code> of a <code>DECIMAL</code> of 19 digits or more can differ from the nearest double: the …</a></li>
   <li><a href="#DD-26" id="toc-DD-26" class="nav-link" data-scroll-target="#DD-26">DD-26: <code>FilterPushdown::PushdownSetOperation</code> (<code>src/optimizer/pushdown/pushdown_set_operation.cpp</code>) copies a …</a></li>
   <li><a href="#DD-27" id="toc-DD-27" class="nav-link" data-scroll-target="#DD-27">DD-27: A <code>LIMIT n</code> without an <code>ORDER BY</code> or <code>OFFSET</code> over a <code>LEFT</code>, <code>RIGHT</code>, <code>FULL</code>, lateral or <code>ASOF LEFT</code> join …</a></li>
+  <li><a href="#DD-28" id="toc-DD-28" class="nav-link" data-scroll-target="#DD-28">DD-28: From <code>t.i = u.k AND t.i + t.i = 2</code> the optimizer makes <code>u.k + u.k = 2</code> and evaluates it in <code>u</code>’s scan</a></li>
   </ul></li>
   <li><a href="#great-docs" id="toc-great-docs" class="nav-link" data-scroll-target="#great-docs">Great Docs</a>
   <ul class="collapse">
@@ -479,6 +480,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#SP-9" id="toc-SP-9" class="nav-link" data-scroll-target="#SP-9">SP-9: With <code>spark.sql.icu.caseMappings.enabled</code> (the default) <code>upper</code> and <code>lower</code> of a non-ASCII <code>UTF8_BINARY</code> …</a></li>
   <li><a href="#SP-10" id="toc-SP-10" class="nav-link" data-scroll-target="#SP-10">SP-10: Under ANSI, <code>DoubleExactNumeric.toLong</code> checks <code>Math.floor(x) &lt;= Long.MaxValue</code> before <code>x.toLong</code></a></li>
   <li><a href="#SP-11" id="toc-SP-11" class="nav-link" data-scroll-target="#SP-11">SP-11: Spark brings two decimals of different scale to the common type <code>DECIMAL(i + s, s)</code> before a comparison</a></li>
+  <li><a href="#SP-12" id="toc-SP-12" class="nav-link" data-scroll-target="#SP-12">SP-12: As a value, such as a column of the output, <code>x IN (SELECT k FROM u)</code> is FALSE where it should be NULL: for …</a></li>
+  <li><a href="#SP-13" id="toc-SP-13" class="nav-link" data-scroll-target="#SP-13">SP-13: With a column of the type void on both sides, such as <code>NULL AS n</code>, EXCEPT returns rows that the right side …</a></li>
   </ul></li>
   <li><a href="#substrait" id="toc-substrait" class="nav-link" data-scroll-target="#substrait">Substrait</a>
   <ul class="collapse">
@@ -495,6 +498,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#DL-4" id="toc-DL-4" class="nav-link" data-scroll-target="#DL-4">DL-4: <code>load_cdf</code> checks only the commit at which the range starts</a></li>
   <li><a href="#DL-5" id="toc-DL-5" class="nav-link" data-scroll-target="#DL-5">DL-5: <code>DeltaTable.is_deltatable</code> never returns for a <code>uc://catalog.schema.table</code> URI with a reachable Unity …</a></li>
   <li><a href="#DL-6" id="toc-DL-6" class="nav-link" data-scroll-target="#DL-6">DL-6: <code>DeltaTable.alter.add_constraint</code> stores a decimal literal in a CHECK constraint as its unscaled integer: …</a></li>
+  <li><a href="#DL-7" id="toc-DL-7" class="nav-link" data-scroll-target="#DL-7">DL-7: Where <code>DeltaTable.get_add_actions</code> lists a file with a deletion vector before one without, …</a></li>
   </ul></li>
   </ul>
 </nav>
@@ -509,7 +513,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 <div>
   <div class="description">
-    145 bugs found upstream, with how sverify handles each
+    149 bugs found upstream, with how sverify handles each
   </div>
 </div>
 
@@ -2401,6 +2405,31 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <li>Checked 2026-12-23 against duckdb 2.0.1: Also 2.0.0 (reproduces), 1.4.4 and 2.1.0.dev2612211253 (2 rows).</li>
 </ul>
 </section>
+<section id="DD-28" class="level2">
+<h2 class="anchored" data-anchor-id="DD-28">DD-28: From <code>t.i = u.k AND t.i + t.i = 2</code> the optimizer makes <code>u.k + u.k = 2</code> and evaluates it in <code>u</code>’s scan</h2>
+<div class="lg-meta">
+<p><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>confirmed</span> <span class="lg-tag">DuckDB 2.0.1</span> <span class="lg-tag">bug</span></p>
+</div>
+<p>From <code>t.i = u.k AND t.i + t.i = 2</code> the optimizer makes <code>u.k + u.k = 2</code> and evaluates it in <code>u</code>’s scan. It raises there on a row that no row of <code>t</code> meets: an overflow, a division by zero, a failed cast. An inner and a left join do it, and a correlated <code>EXISTS</code> and <code>NOT EXISTS</code>, for a comparison of the expression with a constant, also where the constant comes through a second equality (<code>u.v = t.i + t.i AND u.v = 2</code>). Unlike DD-24, neither input has to be empty.</p>
+<p>Reproduction:</p>
+<ul>
+<li><div class="sourceCode" id="cb16"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="kw">CREATE</span> <span class="kw">TABLE</span> t <span class="kw">AS</span> <span class="kw">SELECT</span> unnest([<span class="dv">1</span>, <span class="dv">2</span>]):<span class="ch">:BIGINT</span> <span class="kw">AS</span> i;</span>
+<span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a><span class="kw">CREATE</span> <span class="kw">TABLE</span> u <span class="kw">AS</span> <span class="kw">SELECT</span> unnest([<span class="dv">1</span>, <span class="dv">9223372036854775807</span>]):<span class="ch">:BIGINT</span> <span class="kw">AS</span> k;</span>
+<span id="cb16-3"><a href="#cb16-3" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> t.i <span class="kw">FROM</span> t <span class="kw">JOIN</span> u <span class="kw">ON</span> t.i <span class="op">=</span> u.k <span class="kw">AND</span> t.i <span class="op">+</span> t.i <span class="op">=</span> <span class="dv">2</span>;</span>
+<span id="cb16-4"><a href="#cb16-4" aria-hidden="true" tabindex="-1"></a><span class="co">-- Overflow in addition of INT64 (9223372036854775807 + 9223372036854775807)!</span></span>
+<span id="cb16-5"><a href="#cb16-5" aria-hidden="true" tabindex="-1"></a><span class="co">-- with SET disabled_optimizers = 'filter_pullup' (or 'filter_pushdown'): 1</span></span></code></pre></div></li>
+</ul>
+<p>How sverify handles it:</p>
+<ul>
+<li>On DuckDB sverify writes a term of a join’s condition, or of an <code>EXISTS</code>’s, that can raise as <code>CASE WHEN c THEN TRUE ELSE FALSE END</code>, which DuckDB doesn’t copy (<code>DuckDBDialect.join_term</code>). One key at least and the orders between the sides stay as they are, so the join is still hashed. The user’s own SQL, run on DuckDB directly, can raise although <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> proves the query.</li>
+</ul>
+<p>Status: Reproduces on 2.0.1. Not run on a nightly or on main. Two searches of DuckDB’s issues found no duplicate.</p>
+<p>See: facts <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/duckdb-facts.md#duckdb-exec-filter-pushdown">duckdb-exec-filter-pushdown</a>; issues <a href="https://github.com/AlexanderNenninger/sverify/issues/5464">#5464</a>; files <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/src/sverify_duckdb/dialect.py"><code>engines/duckdb/src/sverify_duckdb/dialect.py</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-exec-filter-pushdown.json"><code>engines/duckdb/facts/duckdb-exec-filter-pushdown.json</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_correlated_exists.py"><code>python/tests/test_correlated_exists.py</code></a>.</p>
+<p>Found by a probe for #5151.</p>
+<ul>
+<li>Checked 2026-12-24 against duckdb 2.0.1: the repro above, with each of the two optimizers disabled too.</li>
+</ul>
+</section>
 </section>
 <section id="great-docs" class="level1">
 <h1>Great Docs</h1>
@@ -2413,13 +2442,13 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <p>The version selector reads <code>&lt;meta name="gd-version-map"&gt;</code>, which the build writes into each page before rendering, with an empty <code>pages</code> map. <code>buildVersionUrl</code> then opens the other version’s home page even where that version has the page the reader is on.</p>
 <p>Reproduction:</p>
 <ul>
-<li><div class="sourceCode" id="cb16"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="co"># great-docs.yml of a project tagged v0.1.0, whose README changed since</span></span>
-<span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a><span class="fu">versions</span><span class="kw">:</span></span>
-<span id="cb16-3"><a href="#cb16-3" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="kw">-</span><span class="at"> </span><span class="kw">{</span><span class="fu">tag</span><span class="kw">:</span><span class="at"> </span><span class="st">"0.2"</span><span class="kw">,</span><span class="at"> </span><span class="fu">label</span><span class="kw">:</span><span class="at"> </span><span class="st">"0.2.0"</span><span class="kw">,</span><span class="at"> </span><span class="fu">latest</span><span class="kw">:</span><span class="at"> </span><span class="ch">true</span><span class="kw">}</span></span>
-<span id="cb16-4"><a href="#cb16-4" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="kw">-</span><span class="at"> </span><span class="kw">{</span><span class="fu">tag</span><span class="kw">:</span><span class="at"> </span><span class="st">"0.1"</span><span class="kw">,</span><span class="at"> </span><span class="fu">label</span><span class="kw">:</span><span class="at"> </span><span class="st">"0.1.0"</span><span class="kw">,</span><span class="at"> </span><span class="fu">git_ref</span><span class="kw">:</span><span class="at"> v0.1.0</span><span class="kw">}</span></span></code></pre></div>
-<div class="sourceCode" id="cb17"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a><span class="ex">great-docs</span> build</span>
-<span id="cb17-2"><a href="#cb17-2" aria-hidden="true" tabindex="-1"></a><span class="fu">grep</span> <span class="at">-c</span> <span class="st">'today'</span> great-docs/_site/v/0.1/index.html  <span class="co"># the README of HEAD, not of v0.1.0</span></span>
-<span id="cb17-3"><a href="#cb17-3" aria-hidden="true" tabindex="-1"></a><span class="fu">grep</span> <span class="at">-o</span> <span class="st">'gd-version-map" content="[^"]*'</span> great-docs/_site/index.html <span class="kw">|</span> <span class="fu">grep</span> <span class="at">-o</span> <span class="st">'pages&amp;quot;:{}'</span></span></code></pre></div></li>
+<li><div class="sourceCode" id="cb17"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a><span class="co"># great-docs.yml of a project tagged v0.1.0, whose README changed since</span></span>
+<span id="cb17-2"><a href="#cb17-2" aria-hidden="true" tabindex="-1"></a><span class="fu">versions</span><span class="kw">:</span></span>
+<span id="cb17-3"><a href="#cb17-3" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="kw">-</span><span class="at"> </span><span class="kw">{</span><span class="fu">tag</span><span class="kw">:</span><span class="at"> </span><span class="st">"0.2"</span><span class="kw">,</span><span class="at"> </span><span class="fu">label</span><span class="kw">:</span><span class="at"> </span><span class="st">"0.2.0"</span><span class="kw">,</span><span class="at"> </span><span class="fu">latest</span><span class="kw">:</span><span class="at"> </span><span class="ch">true</span><span class="kw">}</span></span>
+<span id="cb17-4"><a href="#cb17-4" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="kw">-</span><span class="at"> </span><span class="kw">{</span><span class="fu">tag</span><span class="kw">:</span><span class="at"> </span><span class="st">"0.1"</span><span class="kw">,</span><span class="at"> </span><span class="fu">label</span><span class="kw">:</span><span class="at"> </span><span class="st">"0.1.0"</span><span class="kw">,</span><span class="at"> </span><span class="fu">git_ref</span><span class="kw">:</span><span class="at"> v0.1.0</span><span class="kw">}</span></span></code></pre></div>
+<div class="sourceCode" id="cb18"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a><span class="ex">great-docs</span> build</span>
+<span id="cb18-2"><a href="#cb18-2" aria-hidden="true" tabindex="-1"></a><span class="fu">grep</span> <span class="at">-c</span> <span class="st">'today'</span> great-docs/_site/v/0.1/index.html  <span class="co"># the README of HEAD, not of v0.1.0</span></span>
+<span id="cb18-3"><a href="#cb18-3" aria-hidden="true" tabindex="-1"></a><span class="fu">grep</span> <span class="at">-o</span> <span class="st">'gd-version-map" content="[^"]*'</span> great-docs/_site/index.html <span class="kw">|</span> <span class="fu">grep</span> <span class="at">-o</span> <span class="st">'pages&amp;quot;:{}'</span></span></code></pre></div></li>
 </ul>
 <p>How sverify handles it:</p>
 <ul>
@@ -2538,13 +2567,13 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <p>Ibis’s DuckDB compiler writes integer floor division <code>a // b</code> as <code>CAST(FLOOR(a / b) AS BIGINT)</code>: DuckDB’s <code>/</code> divides as doubles, so the result is rounded wherever an operand is at or past 2^53 in magnitude. <code>(10^18 + 1) // 3</code> gives 333333333333333312, where the floor is 333333333333333333, and with a small dividend <code>2^53 // (2^53 + 1)</code> gives 1, where the floor is 0 (the divisor rounds to 2^53). Below 2^53 on both sides the double quotient never rounds across an integer, and the results agree.</p>
 <p>Reproduction:</p>
 <ul>
-<li><div class="sourceCode" id="cb18"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> duckdb, ibis, pyarrow <span class="im">as</span> pa</span>
-<span id="cb18-2"><a href="#cb18-2" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> ibis.table({<span class="st">'a'</span>: <span class="st">'int64'</span>, <span class="st">'b'</span>: <span class="st">'int64'</span>}, name<span class="op">=</span><span class="st">'t'</span>)</span>
-<span id="cb18-3"><a href="#cb18-3" aria-hidden="true" tabindex="-1"></a>con <span class="op">=</span> duckdb.<span class="ex">connect</span>()</span>
-<span id="cb18-4"><a href="#cb18-4" aria-hidden="true" tabindex="-1"></a>con.register(<span class="st">'t'</span>, pa.table({<span class="st">'a'</span>: [<span class="dv">10</span><span class="op">**</span><span class="dv">18</span> <span class="op">+</span> <span class="dv">1</span>, <span class="dv">2</span><span class="op">**</span><span class="dv">53</span>], <span class="st">'b'</span>: [<span class="dv">3</span>, <span class="dv">2</span><span class="op">**</span><span class="dv">53</span> <span class="op">+</span> <span class="dv">1</span>]}))</span>
-<span id="cb18-5"><a href="#cb18-5" aria-hidden="true" tabindex="-1"></a>ibis.duckdb.from_connection(con).to_pyarrow(t.select(r<span class="op">=</span>t.a <span class="op">//</span> t.b)).to_pylist()</span>
-<span id="cb18-6"><a href="#cb18-6" aria-hidden="true" tabindex="-1"></a><span class="co"># [{'r': 333333333333333312}, {'r': 1}]: the floors are 333333333333333333 and 0</span></span>
-<span id="cb18-7"><a href="#cb18-7" aria-hidden="true" tabindex="-1"></a>ibis.to_sql(t.select(r<span class="op">=</span>t.a <span class="op">//</span> t.b), dialect<span class="op">=</span><span class="st">'duckdb'</span>)   <span class="co"># CAST(FLOOR(a / b) AS BIGINT)</span></span></code></pre></div></li>
+<li><div class="sourceCode" id="cb19"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb19-1"><a href="#cb19-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> duckdb, ibis, pyarrow <span class="im">as</span> pa</span>
+<span id="cb19-2"><a href="#cb19-2" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> ibis.table({<span class="st">'a'</span>: <span class="st">'int64'</span>, <span class="st">'b'</span>: <span class="st">'int64'</span>}, name<span class="op">=</span><span class="st">'t'</span>)</span>
+<span id="cb19-3"><a href="#cb19-3" aria-hidden="true" tabindex="-1"></a>con <span class="op">=</span> duckdb.<span class="ex">connect</span>()</span>
+<span id="cb19-4"><a href="#cb19-4" aria-hidden="true" tabindex="-1"></a>con.register(<span class="st">'t'</span>, pa.table({<span class="st">'a'</span>: [<span class="dv">10</span><span class="op">**</span><span class="dv">18</span> <span class="op">+</span> <span class="dv">1</span>, <span class="dv">2</span><span class="op">**</span><span class="dv">53</span>], <span class="st">'b'</span>: [<span class="dv">3</span>, <span class="dv">2</span><span class="op">**</span><span class="dv">53</span> <span class="op">+</span> <span class="dv">1</span>]}))</span>
+<span id="cb19-5"><a href="#cb19-5" aria-hidden="true" tabindex="-1"></a>ibis.duckdb.from_connection(con).to_pyarrow(t.select(r<span class="op">=</span>t.a <span class="op">//</span> t.b)).to_pylist()</span>
+<span id="cb19-6"><a href="#cb19-6" aria-hidden="true" tabindex="-1"></a><span class="co"># [{'r': 333333333333333312}, {'r': 1}]: the floors are 333333333333333333 and 0</span></span>
+<span id="cb19-7"><a href="#cb19-7" aria-hidden="true" tabindex="-1"></a>ibis.to_sql(t.select(r<span class="op">=</span>t.a <span class="op">//</span> t.b), dialect<span class="op">=</span><span class="st">'duckdb'</span>)   <span class="co"># CAST(FLOOR(a / b) AS BIGINT)</span></span></code></pre></div></li>
 </ul>
 <p>How sverify handles it:</p>
 <ul>
@@ -2565,21 +2594,21 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <p>Ibis types a decimal <code>+</code>, <code>-</code> and <code>*</code> as its operands’ highest-precedence type (<code>ibis.expr.rules.highest_precedence_dtype</code>): <code>d * d</code>, <code>d + d</code> and <code>1 - d</code> of a <code>decimal(15,2)</code> are <code>decimal(15,2)</code>. The DuckDB backend writes a plain <code>*</code>, <code>+</code> or <code>-</code>, DuckDB computes the result at its own wider type (<code>DECIMAL(18,4)</code> for the product, <code>DECIMAL(16,2)</code> for the sum), and <code>to_pyarrow</code> casts it to Ibis’s type, which raises <code>ArrowInvalid</code> wherever the exact result needs more decimal places (<code>Rescaling Decimal value would cause data loss</code>: <code>12.34 * 12.34</code> is 152.2756) or more digits (<code>Decimal value does not fit in precision 15</code>: <code>d + d</code> at 9999999999999.99). Where the result fits Ibis’s type the value is exact (<code>2.00 * 3.00</code> is 6.00). Two decimal operands of different types do not build: <code>decimal(10,4) * decimal(15,2)</code> raises <code>IbisTypeError: Cannot compute precedence</code>.</p>
 <p>Reproduction:</p>
 <ul>
-<li><div class="sourceCode" id="cb19"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb19-1"><a href="#cb19-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> duckdb, ibis, pyarrow <span class="im">as</span> pa</span>
-<span id="cb19-2"><a href="#cb19-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> decimal <span class="im">import</span> Decimal <span class="im">as</span> D</span>
-<span id="cb19-3"><a href="#cb19-3" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> ibis.table({<span class="st">'d'</span>: <span class="st">'decimal(15,2)'</span>}, name<span class="op">=</span><span class="st">'t'</span>)</span>
-<span id="cb19-4"><a href="#cb19-4" aria-hidden="true" tabindex="-1"></a>(t.d <span class="op">*</span> t.d).<span class="bu">type</span>(), (t.d <span class="op">+</span> t.d).<span class="bu">type</span>()   <span class="co"># decimal(15, 2), decimal(15, 2)</span></span>
-<span id="cb19-5"><a href="#cb19-5" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> v <span class="kw">in</span> [<span class="st">'2.00'</span>, <span class="st">'12.34'</span>, <span class="st">'9999999999999.99'</span>]:</span>
-<span id="cb19-6"><a href="#cb19-6" aria-hidden="true" tabindex="-1"></a>    con <span class="op">=</span> duckdb.<span class="ex">connect</span>()</span>
-<span id="cb19-7"><a href="#cb19-7" aria-hidden="true" tabindex="-1"></a>    con.register(<span class="st">'t'</span>, pa.table({<span class="st">'d'</span>: pa.array([D(v)], pa.decimal128(<span class="dv">15</span>, <span class="dv">2</span>))}))</span>
-<span id="cb19-8"><a href="#cb19-8" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> e <span class="kw">in</span> (t.d <span class="op">*</span> t.d, t.d <span class="op">+</span> t.d):</span>
-<span id="cb19-9"><a href="#cb19-9" aria-hidden="true" tabindex="-1"></a>        <span class="cf">try</span>:</span>
-<span id="cb19-10"><a href="#cb19-10" aria-hidden="true" tabindex="-1"></a>            <span class="bu">print</span>(v, ibis.duckdb.from_connection(con).to_pyarrow(t.select(r<span class="op">=</span>e)).to_pylist())</span>
-<span id="cb19-11"><a href="#cb19-11" aria-hidden="true" tabindex="-1"></a>        <span class="cf">except</span> <span class="pp">Exception</span> <span class="im">as</span> err:</span>
-<span id="cb19-12"><a href="#cb19-12" aria-hidden="true" tabindex="-1"></a>            <span class="bu">print</span>(v, <span class="bu">type</span>(err).<span class="va">__name__</span>, err)</span>
-<span id="cb19-13"><a href="#cb19-13" aria-hidden="true" tabindex="-1"></a><span class="co"># 2.00: [{'r': Decimal('4.00')}], [{'r': Decimal('4.00')}]</span></span>
-<span id="cb19-14"><a href="#cb19-14" aria-hidden="true" tabindex="-1"></a><span class="co"># 12.34: ArrowInvalid: Rescaling Decimal value would cause data loss; [{'r': Decimal('24.68')}]</span></span>
-<span id="cb19-15"><a href="#cb19-15" aria-hidden="true" tabindex="-1"></a><span class="co"># 9999999999999.99: OutOfRangeException (DuckDB's 18-digit product); ArrowInvalid: Decimal value does not fit in precision 15</span></span></code></pre></div></li>
+<li><div class="sourceCode" id="cb20"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb20-1"><a href="#cb20-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> duckdb, ibis, pyarrow <span class="im">as</span> pa</span>
+<span id="cb20-2"><a href="#cb20-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> decimal <span class="im">import</span> Decimal <span class="im">as</span> D</span>
+<span id="cb20-3"><a href="#cb20-3" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> ibis.table({<span class="st">'d'</span>: <span class="st">'decimal(15,2)'</span>}, name<span class="op">=</span><span class="st">'t'</span>)</span>
+<span id="cb20-4"><a href="#cb20-4" aria-hidden="true" tabindex="-1"></a>(t.d <span class="op">*</span> t.d).<span class="bu">type</span>(), (t.d <span class="op">+</span> t.d).<span class="bu">type</span>()   <span class="co"># decimal(15, 2), decimal(15, 2)</span></span>
+<span id="cb20-5"><a href="#cb20-5" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> v <span class="kw">in</span> [<span class="st">'2.00'</span>, <span class="st">'12.34'</span>, <span class="st">'9999999999999.99'</span>]:</span>
+<span id="cb20-6"><a href="#cb20-6" aria-hidden="true" tabindex="-1"></a>    con <span class="op">=</span> duckdb.<span class="ex">connect</span>()</span>
+<span id="cb20-7"><a href="#cb20-7" aria-hidden="true" tabindex="-1"></a>    con.register(<span class="st">'t'</span>, pa.table({<span class="st">'d'</span>: pa.array([D(v)], pa.decimal128(<span class="dv">15</span>, <span class="dv">2</span>))}))</span>
+<span id="cb20-8"><a href="#cb20-8" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> e <span class="kw">in</span> (t.d <span class="op">*</span> t.d, t.d <span class="op">+</span> t.d):</span>
+<span id="cb20-9"><a href="#cb20-9" aria-hidden="true" tabindex="-1"></a>        <span class="cf">try</span>:</span>
+<span id="cb20-10"><a href="#cb20-10" aria-hidden="true" tabindex="-1"></a>            <span class="bu">print</span>(v, ibis.duckdb.from_connection(con).to_pyarrow(t.select(r<span class="op">=</span>e)).to_pylist())</span>
+<span id="cb20-11"><a href="#cb20-11" aria-hidden="true" tabindex="-1"></a>        <span class="cf">except</span> <span class="pp">Exception</span> <span class="im">as</span> err:</span>
+<span id="cb20-12"><a href="#cb20-12" aria-hidden="true" tabindex="-1"></a>            <span class="bu">print</span>(v, <span class="bu">type</span>(err).<span class="va">__name__</span>, err)</span>
+<span id="cb20-13"><a href="#cb20-13" aria-hidden="true" tabindex="-1"></a><span class="co"># 2.00: [{'r': Decimal('4.00')}], [{'r': Decimal('4.00')}]</span></span>
+<span id="cb20-14"><a href="#cb20-14" aria-hidden="true" tabindex="-1"></a><span class="co"># 12.34: ArrowInvalid: Rescaling Decimal value would cause data loss; [{'r': Decimal('24.68')}]</span></span>
+<span id="cb20-15"><a href="#cb20-15" aria-hidden="true" tabindex="-1"></a><span class="co"># 9999999999999.99: OutOfRangeException (DuckDB's 18-digit product); ArrowInvalid: Decimal value does not fit in precision 15</span></span></code></pre></div></li>
 </ul>
 <p>How sverify handles it:</p>
 <ul>
@@ -2600,10 +2629,10 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <p>Ibis’s Polars backend compiles <code>nunique</code> to Polars’s <code>n_unique</code>, which counts NULL as a value; the SQL backends skip it.</p>
 <p>Reproduction:</p>
 <ul>
-<li><div class="sourceCode" id="cb20"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb20-1"><a href="#cb20-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> ibis</span>
-<span id="cb20-2"><a href="#cb20-2" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> ibis.memtable({<span class="st">'k'</span>: [<span class="dv">1</span>, <span class="va">None</span>, <span class="dv">1</span>]})</span>
-<span id="cb20-3"><a href="#cb20-3" aria-hidden="true" tabindex="-1"></a>ibis.duckdb.<span class="ex">connect</span>().execute(t.k.nunique())   <span class="co"># 1</span></span>
-<span id="cb20-4"><a href="#cb20-4" aria-hidden="true" tabindex="-1"></a>ibis.polars.<span class="ex">connect</span>().execute(t.k.nunique())   <span class="co"># 2</span></span></code></pre></div></li>
+<li><div class="sourceCode" id="cb21"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb21-1"><a href="#cb21-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> ibis</span>
+<span id="cb21-2"><a href="#cb21-2" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> ibis.memtable({<span class="st">'k'</span>: [<span class="dv">1</span>, <span class="va">None</span>, <span class="dv">1</span>]})</span>
+<span id="cb21-3"><a href="#cb21-3" aria-hidden="true" tabindex="-1"></a>ibis.duckdb.<span class="ex">connect</span>().execute(t.k.nunique())   <span class="co"># 1</span></span>
+<span id="cb21-4"><a href="#cb21-4" aria-hidden="true" tabindex="-1"></a>ibis.polars.<span class="ex">connect</span>().execute(t.k.nunique())   <span class="co"># 2</span></span></code></pre></div></li>
 </ul>
 <p>How sverify handles it:</p>
 <ul>
@@ -2625,11 +2654,11 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <p>Ibis’s Polars backend compiles <code>length</code> to <code>str.len_bytes()</code>, so it counts bytes on non-ASCII text, where DuckDB counts characters. <code>find</code> gave a byte offset too, up to Polars 2.1.0.</p>
 <p>Reproduction:</p>
 <ul>
-<li><div class="sourceCode" id="cb21"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb21-1"><a href="#cb21-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> ibis</span>
-<span id="cb21-2"><a href="#cb21-2" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> ibis.memtable({<span class="st">'s'</span>: [<span class="st">'héllo'</span>]})</span>
-<span id="cb21-3"><a href="#cb21-3" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> be <span class="kw">in</span> [<span class="st">'duckdb'</span>, <span class="st">'polars'</span>]:</span>
-<span id="cb21-4"><a href="#cb21-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(be, ibis.<span class="ex">connect</span>(<span class="ss">f'</span><span class="sc">{</span>be<span class="sc">}</span><span class="ss">://'</span>).execute(t.select(n<span class="op">=</span>t.s.length(), f<span class="op">=</span>t.s.find(<span class="st">'l'</span>))).values.tolist())</span>
-<span id="cb21-5"><a href="#cb21-5" aria-hidden="true" tabindex="-1"></a><span class="co"># duckdb [[5, 2]]   polars [[6, 2]] (Polars 2.1.0: [[6, 3]])</span></span></code></pre></div></li>
+<li><div class="sourceCode" id="cb22"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb22-1"><a href="#cb22-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> ibis</span>
+<span id="cb22-2"><a href="#cb22-2" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> ibis.memtable({<span class="st">'s'</span>: [<span class="st">'héllo'</span>]})</span>
+<span id="cb22-3"><a href="#cb22-3" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> be <span class="kw">in</span> [<span class="st">'duckdb'</span>, <span class="st">'polars'</span>]:</span>
+<span id="cb22-4"><a href="#cb22-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(be, ibis.<span class="ex">connect</span>(<span class="ss">f'</span><span class="sc">{</span>be<span class="sc">}</span><span class="ss">://'</span>).execute(t.select(n<span class="op">=</span>t.s.length(), f<span class="op">=</span>t.s.find(<span class="st">'l'</span>))).values.tolist())</span>
+<span id="cb22-5"><a href="#cb22-5" aria-hidden="true" tabindex="-1"></a><span class="co"># duckdb [[5, 2]]   polars [[6, 2]] (Polars 2.1.0: [[6, 3]])</span></span></code></pre></div></li>
 </ul>
 <p>How sverify handles it:</p>
 <ul>
@@ -2651,10 +2680,10 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <p>Ibis’s Polars backend gives -1 for <code>find</code> of a NULL string (<code>visit_StringFind</code> wraps it in <code>when(is_null).then(-1)</code>); the SQL backends give NULL.</p>
 <p>Reproduction:</p>
 <ul>
-<li><div class="sourceCode" id="cb22"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb22-1"><a href="#cb22-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> ibis</span>
-<span id="cb22-2"><a href="#cb22-2" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> ibis.memtable({<span class="st">'s'</span>: [<span class="va">None</span>]}, schema<span class="op">=</span>{<span class="st">'s'</span>: <span class="st">'string'</span>})</span>
-<span id="cb22-3"><a href="#cb22-3" aria-hidden="true" tabindex="-1"></a>ibis.duckdb.<span class="ex">connect</span>().execute(t.s.find(<span class="st">'l'</span>))   <span class="co"># [NaN]</span></span>
-<span id="cb22-4"><a href="#cb22-4" aria-hidden="true" tabindex="-1"></a>ibis.polars.<span class="ex">connect</span>().execute(t.s.find(<span class="st">'l'</span>))   <span class="co"># [-1]</span></span></code></pre></div></li>
+<li><div class="sourceCode" id="cb23"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb23-1"><a href="#cb23-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> ibis</span>
+<span id="cb23-2"><a href="#cb23-2" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> ibis.memtable({<span class="st">'s'</span>: [<span class="va">None</span>]}, schema<span class="op">=</span>{<span class="st">'s'</span>: <span class="st">'string'</span>})</span>
+<span id="cb23-3"><a href="#cb23-3" aria-hidden="true" tabindex="-1"></a>ibis.duckdb.<span class="ex">connect</span>().execute(t.s.find(<span class="st">'l'</span>))   <span class="co"># [NaN]</span></span>
+<span id="cb23-4"><a href="#cb23-4" aria-hidden="true" tabindex="-1"></a>ibis.polars.<span class="ex">connect</span>().execute(t.s.find(<span class="st">'l'</span>))   <span class="co"># [-1]</span></span></code></pre></div></li>
 </ul>
 <p>How sverify handles it:</p>
 <ul>
@@ -2676,10 +2705,10 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <p><code>StringValue.replace</code> replaces every occurrence on the SQL backends; Ibis’s Polars backend replaces only the first.</p>
 <p>Reproduction:</p>
 <ul>
-<li><div class="sourceCode" id="cb23"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb23-1"><a href="#cb23-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> ibis</span>
-<span id="cb23-2"><a href="#cb23-2" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> ibis.memtable({<span class="st">'s'</span>: [<span class="st">'aXbXc'</span>]})</span>
-<span id="cb23-3"><a href="#cb23-3" aria-hidden="true" tabindex="-1"></a>ibis.duckdb.<span class="ex">connect</span>().execute(t.s.replace(<span class="st">'X'</span>, <span class="st">'-'</span>))   <span class="co"># ['a-b-c']</span></span>
-<span id="cb23-4"><a href="#cb23-4" aria-hidden="true" tabindex="-1"></a>ibis.polars.<span class="ex">connect</span>().execute(t.s.replace(<span class="st">'X'</span>, <span class="st">'-'</span>))   <span class="co"># ['a-bXc']</span></span></code></pre></div></li>
+<li><div class="sourceCode" id="cb24"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> ibis</span>
+<span id="cb24-2"><a href="#cb24-2" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> ibis.memtable({<span class="st">'s'</span>: [<span class="st">'aXbXc'</span>]})</span>
+<span id="cb24-3"><a href="#cb24-3" aria-hidden="true" tabindex="-1"></a>ibis.duckdb.<span class="ex">connect</span>().execute(t.s.replace(<span class="st">'X'</span>, <span class="st">'-'</span>))   <span class="co"># ['a-b-c']</span></span>
+<span id="cb24-4"><a href="#cb24-4" aria-hidden="true" tabindex="-1"></a>ibis.polars.<span class="ex">connect</span>().execute(t.s.replace(<span class="st">'X'</span>, <span class="st">'-'</span>))   <span class="co"># ['a-bXc']</span></span></code></pre></div></li>
 </ul>
 <p>How sverify handles it:</p>
 <ul>
@@ -2701,10 +2730,10 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <p><code>difference(distinct=False)</code> is <code>EXCEPT ALL</code>: <code>{1, 1, 2}</code> minus <code>{1}</code> is <code>{1, 2}</code>, as DuckDB gives. Ibis’s Polars backend gives <code>{2}</code>.</p>
 <p>Reproduction:</p>
 <ul>
-<li><div class="sourceCode" id="cb24"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> ibis</span>
-<span id="cb24-2"><a href="#cb24-2" aria-hidden="true" tabindex="-1"></a>a <span class="op">=</span> ibis.memtable({<span class="st">'x'</span>: [<span class="dv">1</span>, <span class="dv">1</span>, <span class="dv">2</span>]})<span class="op">;</span> b <span class="op">=</span> ibis.memtable({<span class="st">'x'</span>: [<span class="dv">1</span>]})</span>
-<span id="cb24-3"><a href="#cb24-3" aria-hidden="true" tabindex="-1"></a>ibis.duckdb.<span class="ex">connect</span>().execute(a.difference(b, distinct<span class="op">=</span><span class="va">False</span>)).x.tolist()   <span class="co"># [1, 2]</span></span>
-<span id="cb24-4"><a href="#cb24-4" aria-hidden="true" tabindex="-1"></a>ibis.polars.<span class="ex">connect</span>().execute(a.difference(b, distinct<span class="op">=</span><span class="va">False</span>)).x.tolist()   <span class="co"># [2]</span></span></code></pre></div></li>
+<li><div class="sourceCode" id="cb25"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb25-1"><a href="#cb25-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> ibis</span>
+<span id="cb25-2"><a href="#cb25-2" aria-hidden="true" tabindex="-1"></a>a <span class="op">=</span> ibis.memtable({<span class="st">'x'</span>: [<span class="dv">1</span>, <span class="dv">1</span>, <span class="dv">2</span>]})<span class="op">;</span> b <span class="op">=</span> ibis.memtable({<span class="st">'x'</span>: [<span class="dv">1</span>]})</span>
+<span id="cb25-3"><a href="#cb25-3" aria-hidden="true" tabindex="-1"></a>ibis.duckdb.<span class="ex">connect</span>().execute(a.difference(b, distinct<span class="op">=</span><span class="va">False</span>)).x.tolist()   <span class="co"># [1, 2]</span></span>
+<span id="cb25-4"><a href="#cb25-4" aria-hidden="true" tabindex="-1"></a>ibis.polars.<span class="ex">connect</span>().execute(a.difference(b, distinct<span class="op">=</span><span class="va">False</span>)).x.tolist()   <span class="co"># [2]</span></span></code></pre></div></li>
 </ul>
 <p>How sverify handles it:</p>
 <ul>
@@ -2726,10 +2755,10 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <p><code>DuckDBType.from_string("DECIMAL(10)")</code> gives <code>decimal(10, 3)</code>: Ibis fills in its default scale. DuckDB’s <code>DECIMAL(p)</code> has scale 0 (<code>typeof(1::DECIMAL(10))</code> is <code>DECIMAL(10,0)</code>). A table’s schema read from DuckDB is right; the type string is not.</p>
 <p>Reproduction:</p>
 <ul>
-<li><div class="sourceCode" id="cb25"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb25-1"><a href="#cb25-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> duckdb</span>
-<span id="cb25-2"><a href="#cb25-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> ibis.backends.sql.datatypes <span class="im">import</span> DuckDBType</span>
-<span id="cb25-3"><a href="#cb25-3" aria-hidden="true" tabindex="-1"></a>DuckDBType.from_string(<span class="st">'DECIMAL(10)'</span>)                    <span class="co"># decimal(10, 3)</span></span>
-<span id="cb25-4"><a href="#cb25-4" aria-hidden="true" tabindex="-1"></a>duckdb.sql(<span class="st">'SELECT typeof(1::DECIMAL(10))'</span>).fetchall()   <span class="co"># [('DECIMAL(10,0)',)]</span></span></code></pre></div></li>
+<li><div class="sourceCode" id="cb26"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> duckdb</span>
+<span id="cb26-2"><a href="#cb26-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> ibis.backends.sql.datatypes <span class="im">import</span> DuckDBType</span>
+<span id="cb26-3"><a href="#cb26-3" aria-hidden="true" tabindex="-1"></a>DuckDBType.from_string(<span class="st">'DECIMAL(10)'</span>)                    <span class="co"># decimal(10, 3)</span></span>
+<span id="cb26-4"><a href="#cb26-4" aria-hidden="true" tabindex="-1"></a>duckdb.sql(<span class="st">'SELECT typeof(1::DECIMAL(10))'</span>).fetchall()   <span class="co"># [('DECIMAL(10,0)',)]</span></span></code></pre></div></li>
 </ul>
 <p>How sverify handles it:</p>
 <ul>
@@ -2751,11 +2780,11 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <p>As a window function, <code>first(include_null=False)</code> and <code>last(include_null=False)</code> compile to a plain <code>FIRST_VALUE</code>/<code>LAST_VALUE</code> on DuckDB, so a NULL first value stays NULL.</p>
 <p>Reproduction:</p>
 <ul>
-<li><div class="sourceCode" id="cb26"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> ibis</span>
-<span id="cb26-2"><a href="#cb26-2" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> ibis.memtable({<span class="st">'g'</span>: [<span class="dv">1</span>, <span class="dv">1</span>, <span class="dv">1</span>], <span class="st">'o'</span>: [<span class="dv">1</span>, <span class="dv">2</span>, <span class="dv">3</span>], <span class="st">'x'</span>: [<span class="va">None</span>, <span class="dv">5</span>, <span class="dv">6</span>]})</span>
-<span id="cb26-3"><a href="#cb26-3" aria-hidden="true" tabindex="-1"></a>w <span class="op">=</span> ibis.window(group_by<span class="op">=</span><span class="st">'g'</span>, order_by<span class="op">=</span><span class="st">'o'</span>)</span>
-<span id="cb26-4"><a href="#cb26-4" aria-hidden="true" tabindex="-1"></a>ibis.duckdb.<span class="ex">connect</span>().execute(t.select(f<span class="op">=</span>t.x.first(include_null<span class="op">=</span><span class="va">False</span>).over(w))).f.tolist()</span>
-<span id="cb26-5"><a href="#cb26-5" aria-hidden="true" tabindex="-1"></a><span class="co"># [nan, nan, nan]: 5 expected; the SQL is FIRST_VALUE(x) without IGNORE NULLS</span></span></code></pre></div></li>
+<li><div class="sourceCode" id="cb27"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb27-1"><a href="#cb27-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> ibis</span>
+<span id="cb27-2"><a href="#cb27-2" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> ibis.memtable({<span class="st">'g'</span>: [<span class="dv">1</span>, <span class="dv">1</span>, <span class="dv">1</span>], <span class="st">'o'</span>: [<span class="dv">1</span>, <span class="dv">2</span>, <span class="dv">3</span>], <span class="st">'x'</span>: [<span class="va">None</span>, <span class="dv">5</span>, <span class="dv">6</span>]})</span>
+<span id="cb27-3"><a href="#cb27-3" aria-hidden="true" tabindex="-1"></a>w <span class="op">=</span> ibis.window(group_by<span class="op">=</span><span class="st">'g'</span>, order_by<span class="op">=</span><span class="st">'o'</span>)</span>
+<span id="cb27-4"><a href="#cb27-4" aria-hidden="true" tabindex="-1"></a>ibis.duckdb.<span class="ex">connect</span>().execute(t.select(f<span class="op">=</span>t.x.first(include_null<span class="op">=</span><span class="va">False</span>).over(w))).f.tolist()</span>
+<span id="cb27-5"><a href="#cb27-5" aria-hidden="true" tabindex="-1"></a><span class="co"># [nan, nan, nan]: 5 expected; the SQL is FIRST_VALUE(x) without IGNORE NULLS</span></span></code></pre></div></li>
 </ul>
 <p>How sverify handles it:</p>
 <ul>
@@ -2777,10 +2806,10 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <p><code>ibis.to_sql</code> or <code>execute</code> of an expression with an <code>ibis.param</code> given no value raises <code>KeyError: &lt;ScalarParameter object …&gt;</code>, with no message naming the parameter.</p>
 <p>Reproduction:</p>
 <ul>
-<li><div class="sourceCode" id="cb27"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb27-1"><a href="#cb27-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> ibis</span>
-<span id="cb27-2"><a href="#cb27-2" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> ibis.memtable({<span class="st">'o'</span>: [<span class="dv">1</span>, <span class="dv">2</span>]})</span>
-<span id="cb27-3"><a href="#cb27-3" aria-hidden="true" tabindex="-1"></a>ibis.to_sql(t.<span class="bu">filter</span>(t.o <span class="op">&gt;</span> ibis.param(<span class="st">'int64'</span>)), dialect<span class="op">=</span><span class="st">'duckdb'</span>)</span>
-<span id="cb27-4"><a href="#cb27-4" aria-hidden="true" tabindex="-1"></a><span class="co"># KeyError: &lt;ibis.expr.operations.generic.ScalarParameter object at 0x…&gt;</span></span></code></pre></div></li>
+<li><div class="sourceCode" id="cb28"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb28-1"><a href="#cb28-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> ibis</span>
+<span id="cb28-2"><a href="#cb28-2" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> ibis.memtable({<span class="st">'o'</span>: [<span class="dv">1</span>, <span class="dv">2</span>]})</span>
+<span id="cb28-3"><a href="#cb28-3" aria-hidden="true" tabindex="-1"></a>ibis.to_sql(t.<span class="bu">filter</span>(t.o <span class="op">&gt;</span> ibis.param(<span class="st">'int64'</span>)), dialect<span class="op">=</span><span class="st">'duckdb'</span>)</span>
+<span id="cb28-4"><a href="#cb28-4" aria-hidden="true" tabindex="-1"></a><span class="co"># KeyError: &lt;ibis.expr.operations.generic.ScalarParameter object at 0x…&gt;</span></span></code></pre></div></li>
 </ul>
 <p>How sverify handles it:</p>
 <ul>
@@ -2802,10 +2831,10 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <p>Ibis types <code>d1 - d2</code> of two dates as <code>interval('D')</code> and compiles it to DuckDB’s <code>-</code>, which gives a BIGINT of days. A comparison with an interval then fails to bind.</p>
 <p>Reproduction:</p>
 <ul>
-<li><div class="sourceCode" id="cb28"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb28-1"><a href="#cb28-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> datetime, ibis</span>
-<span id="cb28-2"><a href="#cb28-2" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> ibis.memtable({<span class="st">'d'</span>: [datetime.date(<span class="dv">2024</span>, <span class="dv">1</span>, <span class="dv">10</span>)]})</span>
-<span id="cb28-3"><a href="#cb28-3" aria-hidden="true" tabindex="-1"></a>ibis.duckdb.<span class="ex">connect</span>().execute(t.<span class="bu">filter</span>(t.d <span class="op">-</span> ibis.date(<span class="dv">2024</span>, <span class="dv">1</span>, <span class="dv">1</span>) <span class="op">&gt;</span> ibis.interval(days<span class="op">=</span><span class="dv">3</span>)))</span>
-<span id="cb28-4"><a href="#cb28-4" aria-hidden="true" tabindex="-1"></a><span class="co"># BinderException: Cannot compare values of type BIGINT and type INTERVAL</span></span></code></pre></div></li>
+<li><div class="sourceCode" id="cb29"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb29-1"><a href="#cb29-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> datetime, ibis</span>
+<span id="cb29-2"><a href="#cb29-2" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> ibis.memtable({<span class="st">'d'</span>: [datetime.date(<span class="dv">2024</span>, <span class="dv">1</span>, <span class="dv">10</span>)]})</span>
+<span id="cb29-3"><a href="#cb29-3" aria-hidden="true" tabindex="-1"></a>ibis.duckdb.<span class="ex">connect</span>().execute(t.<span class="bu">filter</span>(t.d <span class="op">-</span> ibis.date(<span class="dv">2024</span>, <span class="dv">1</span>, <span class="dv">1</span>) <span class="op">&gt;</span> ibis.interval(days<span class="op">=</span><span class="dv">3</span>)))</span>
+<span id="cb29-4"><a href="#cb29-4" aria-hidden="true" tabindex="-1"></a><span class="co"># BinderException: Cannot compare values of type BIGINT and type INTERVAL</span></span></code></pre></div></li>
 </ul>
 <p>How sverify handles it:</p>
 <ul>
@@ -2827,12 +2856,12 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <p>The Polars compiler translates <code>ops.TimestampNow</code> to <code>pl.lit(datetime.datetime.now())</code> and <code>ops.DateNow</code> to <code>pl.lit(datetime.date.today())</code>, one Python call per occurrence while it compiles. Two reads of <code>ibis.now()</code> in one query are two values, about 100 µs apart, where Ibis’s SQL backends write <code>CURRENT_TIMESTAMP</code>, one value per statement, and Polars’s own SQL takes one time per statement.</p>
 <p>Reproduction:</p>
 <ul>
-<li><div class="sourceCode" id="cb29"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb29-1"><a href="#cb29-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> ibis, polars <span class="im">as</span> pl</span>
-<span id="cb29-2"><a href="#cb29-2" aria-hidden="true" tabindex="-1"></a>con <span class="op">=</span> ibis.polars.<span class="ex">connect</span>()</span>
-<span id="cb29-3"><a href="#cb29-3" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> con.create_table(<span class="st">'t'</span>, pl.DataFrame({<span class="st">'x'</span>: [<span class="dv">1</span>]}))</span>
-<span id="cb29-4"><a href="#cb29-4" aria-hidden="true" tabindex="-1"></a>r <span class="op">=</span> con.to_polars(t.mutate(a<span class="op">=</span>ibis.now(), b<span class="op">=</span>ibis.now()))</span>
-<span id="cb29-5"><a href="#cb29-5" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(r[<span class="st">'a'</span>][<span class="dv">0</span>] <span class="op">==</span> r[<span class="st">'b'</span>][<span class="dv">0</span>])</span>
-<span id="cb29-6"><a href="#cb29-6" aria-hidden="true" tabindex="-1"></a><span class="co"># False: a and b differ by about 100 µs</span></span></code></pre></div></li>
+<li><div class="sourceCode" id="cb30"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb30-1"><a href="#cb30-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> ibis, polars <span class="im">as</span> pl</span>
+<span id="cb30-2"><a href="#cb30-2" aria-hidden="true" tabindex="-1"></a>con <span class="op">=</span> ibis.polars.<span class="ex">connect</span>()</span>
+<span id="cb30-3"><a href="#cb30-3" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> con.create_table(<span class="st">'t'</span>, pl.DataFrame({<span class="st">'x'</span>: [<span class="dv">1</span>]}))</span>
+<span id="cb30-4"><a href="#cb30-4" aria-hidden="true" tabindex="-1"></a>r <span class="op">=</span> con.to_polars(t.mutate(a<span class="op">=</span>ibis.now(), b<span class="op">=</span>ibis.now()))</span>
+<span id="cb30-5"><a href="#cb30-5" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(r[<span class="st">'a'</span>][<span class="dv">0</span>] <span class="op">==</span> r[<span class="st">'b'</span>][<span class="dv">0</span>])</span>
+<span id="cb30-6"><a href="#cb30-6" aria-hidden="true" tabindex="-1"></a><span class="co"># False: a and b differ by about 100 µs</span></span></code></pre></div></li>
 </ul>
 <p>How sverify handles it:</p>
 <ul>
@@ -2853,12 +2882,12 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <p>Ibis’s DuckDB compiler (<code>visit_NonNullLiteral</code>) builds <code>sge.Interval</code> with <code>unit</code> a Python string, where SQLGlot types it <code>Expr | None</code> and Ibis’s base compiler passes <code>sge.Var</code>. Pure SQLGlot writes it anyway; its compiled build (<code>sqlglot[c]</code>) checks the type in <code>TimeUnit.unit</code> and raises <code>TypeError: sqlglot.expressions.core.Expr or None object expected; got str</code>, so every interval literal fails on DuckDB. The ClickHouse compiler (<code>visit_NonNullLiteral</code>) and the PySpark one (<code>visit_TimestampRange</code>) pass the same string, but each fails earlier under the compiled build for other reasons (ClickHouse: “interpreted classes cannot inherit from compiled”; PySpark’s <code>_build_sequence</code>: a <code>Bracket</code> where a <code>Func</code> is expected).</p>
 <p>Reproduction:</p>
 <ul>
-<li><div class="sourceCode" id="cb30"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb30-1"><a href="#cb30-1" aria-hidden="true" tabindex="-1"></a><span class="co"># uv run --no-project --with 'ibis-framework[duckdb]==12.0.0' --with 'sqlglot[c]==30.35.0' python</span></span>
-<span id="cb30-2"><a href="#cb30-2" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> ibis</span>
-<span id="cb30-3"><a href="#cb30-3" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> ibis.table({<span class="st">'d'</span>: <span class="st">'date'</span>}, name<span class="op">=</span><span class="st">'t'</span>)</span>
-<span id="cb30-4"><a href="#cb30-4" aria-hidden="true" tabindex="-1"></a>ibis.to_sql(t.select(e<span class="op">=</span>t.d <span class="op">+</span> ibis.interval(days<span class="op">=</span><span class="dv">1</span>)), dialect<span class="op">=</span><span class="st">'duckdb'</span>)</span>
-<span id="cb30-5"><a href="#cb30-5" aria-hidden="true" tabindex="-1"></a><span class="co"># TypeError: sqlglot.expressions.core.Expr or None object expected; got str</span></span>
-<span id="cb30-6"><a href="#cb30-6" aria-hidden="true" tabindex="-1"></a><span class="co"># dialect='postgres' writes it</span></span></code></pre></div></li>
+<li><div class="sourceCode" id="cb31"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb31-1"><a href="#cb31-1" aria-hidden="true" tabindex="-1"></a><span class="co"># uv run --no-project --with 'ibis-framework[duckdb]==12.0.0' --with 'sqlglot[c]==30.35.0' python</span></span>
+<span id="cb31-2"><a href="#cb31-2" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> ibis</span>
+<span id="cb31-3"><a href="#cb31-3" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> ibis.table({<span class="st">'d'</span>: <span class="st">'date'</span>}, name<span class="op">=</span><span class="st">'t'</span>)</span>
+<span id="cb31-4"><a href="#cb31-4" aria-hidden="true" tabindex="-1"></a>ibis.to_sql(t.select(e<span class="op">=</span>t.d <span class="op">+</span> ibis.interval(days<span class="op">=</span><span class="dv">1</span>)), dialect<span class="op">=</span><span class="st">'duckdb'</span>)</span>
+<span id="cb31-5"><a href="#cb31-5" aria-hidden="true" tabindex="-1"></a><span class="co"># TypeError: sqlglot.expressions.core.Expr or None object expected; got str</span></span>
+<span id="cb31-6"><a href="#cb31-6" aria-hidden="true" tabindex="-1"></a><span class="co"># dialect='postgres' writes it</span></span></code></pre></div></li>
 </ul>
 <p>How sverify handles it:</p>
 <ul>
@@ -2879,11 +2908,11 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <p>Ibis infers a wider result type for integer arithmetic than its operands (<code>int8 + 1</code> is <code>int16</code>, <code>int32 + 1</code> is <code>int64</code>), but its DuckDB SQL writes the plain operator, and DuckDB gives an integer literal the operand’s type where it fits (duckdb-coerce-int-literal-width). The sum is computed at the operand’s width and raises past it, a value Ibis’s own result type holds.</p>
 <p>Reproduction:</p>
 <ul>
-<li><div class="sourceCode" id="cb31"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb31-1"><a href="#cb31-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> ibis, pyarrow <span class="im">as</span> pa</span>
-<span id="cb31-2"><a href="#cb31-2" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> ibis.memtable(pa.table({<span class="st">'a'</span>: pa.array([<span class="dv">127</span>], pa.int8())}))</span>
-<span id="cb31-3"><a href="#cb31-3" aria-hidden="true" tabindex="-1"></a>(t.a <span class="op">+</span> <span class="dv">1</span>).<span class="bu">type</span>()  <span class="co"># int16</span></span>
-<span id="cb31-4"><a href="#cb31-4" aria-hidden="true" tabindex="-1"></a>ibis.duckdb.<span class="ex">connect</span>().execute(t.select(x<span class="op">=</span>t.a <span class="op">+</span> <span class="dv">1</span>))</span>
-<span id="cb31-5"><a href="#cb31-5" aria-hidden="true" tabindex="-1"></a><span class="co"># OutOfRangeException: Overflow in addition of INT8 (127 + 1)!</span></span></code></pre></div></li>
+<li><div class="sourceCode" id="cb32"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb32-1"><a href="#cb32-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> ibis, pyarrow <span class="im">as</span> pa</span>
+<span id="cb32-2"><a href="#cb32-2" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> ibis.memtable(pa.table({<span class="st">'a'</span>: pa.array([<span class="dv">127</span>], pa.int8())}))</span>
+<span id="cb32-3"><a href="#cb32-3" aria-hidden="true" tabindex="-1"></a>(t.a <span class="op">+</span> <span class="dv">1</span>).<span class="bu">type</span>()  <span class="co"># int16</span></span>
+<span id="cb32-4"><a href="#cb32-4" aria-hidden="true" tabindex="-1"></a>ibis.duckdb.<span class="ex">connect</span>().execute(t.select(x<span class="op">=</span>t.a <span class="op">+</span> <span class="dv">1</span>))</span>
+<span id="cb32-5"><a href="#cb32-5" aria-hidden="true" tabindex="-1"></a><span class="co"># OutOfRangeException: Overflow in addition of INT8 (127 + 1)!</span></span></code></pre></div></li>
 </ul>
 <p>How sverify handles it:</p>
 <ul>
@@ -2904,10 +2933,10 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <p>Ibis declares <code>ts.epoch_seconds()</code> as <code>int32</code>, and <code>execute</code> converts a result to it, truncating toward zero. Its DuckDB SQL, <code>EPOCH(CAST(ts AS TIMESTAMP))</code>, is a double, so inside an expression the fraction of the second stays: a filter on <code>epoch_seconds() == 0</code> drops a timestamp half a second past the epoch.</p>
 <p>Reproduction:</p>
 <ul>
-<li><div class="sourceCode" id="cb32"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb32-1"><a href="#cb32-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> datetime <span class="im">as</span> dt, ibis</span>
-<span id="cb32-2"><a href="#cb32-2" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> ibis.memtable({<span class="st">'ts'</span>: [dt.datetime(<span class="dv">1970</span>, <span class="dv">1</span>, <span class="dv">1</span>, <span class="dv">0</span>, <span class="dv">0</span>, <span class="dv">0</span>, <span class="dv">500000</span>)]})</span>
-<span id="cb32-3"><a href="#cb32-3" aria-hidden="true" tabindex="-1"></a>ibis.duckdb.<span class="ex">connect</span>().execute(t.select(x<span class="op">=</span>t.ts.epoch_seconds()))  <span class="co"># 0</span></span>
-<span id="cb32-4"><a href="#cb32-4" aria-hidden="true" tabindex="-1"></a>ibis.duckdb.<span class="ex">connect</span>().execute(t.<span class="bu">filter</span>(t.ts.epoch_seconds() <span class="op">==</span> <span class="dv">0</span>))  <span class="co"># no rows</span></span></code></pre></div></li>
+<li><div class="sourceCode" id="cb33"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb33-1"><a href="#cb33-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> datetime <span class="im">as</span> dt, ibis</span>
+<span id="cb33-2"><a href="#cb33-2" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> ibis.memtable({<span class="st">'ts'</span>: [dt.datetime(<span class="dv">1970</span>, <span class="dv">1</span>, <span class="dv">1</span>, <span class="dv">0</span>, <span class="dv">0</span>, <span class="dv">0</span>, <span class="dv">500000</span>)]})</span>
+<span id="cb33-3"><a href="#cb33-3" aria-hidden="true" tabindex="-1"></a>ibis.duckdb.<span class="ex">connect</span>().execute(t.select(x<span class="op">=</span>t.ts.epoch_seconds()))  <span class="co"># 0</span></span>
+<span id="cb33-4"><a href="#cb33-4" aria-hidden="true" tabindex="-1"></a>ibis.duckdb.<span class="ex">connect</span>().execute(t.<span class="bu">filter</span>(t.ts.epoch_seconds() <span class="op">==</span> <span class="dv">0</span>))  <span class="co"># no rows</span></span></code></pre></div></li>
 </ul>
 <p>How sverify handles it:</p>
 <ul>
@@ -2928,11 +2957,11 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <p>Ibis declares <code>d.mean()</code> of a <code>decimal(10, 2)</code> as <code>decimal(10, 2)</code>. Its DuckDB SQL is <code>AVG(d)</code>, a double: inside an expression the comparison is of the double (<code>AVG(d) &gt; 0.333333</code> is true for 0, 0, 1), and at the result <code>execute</code> rounds it to the declared scale (<code>0.33</code>).</p>
 <p>Reproduction:</p>
 <ul>
-<li><div class="sourceCode" id="cb33"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb33-1"><a href="#cb33-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> decimal, ibis, pyarrow <span class="im">as</span> pa</span>
-<span id="cb33-2"><a href="#cb33-2" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> ibis.memtable(pa.table({<span class="st">'d'</span>: pa.array([decimal.Decimal(v) <span class="cf">for</span> v <span class="kw">in</span> <span class="st">'001'</span>], pa.decimal128(<span class="dv">10</span>, <span class="dv">2</span>))}))</span>
-<span id="cb33-3"><a href="#cb33-3" aria-hidden="true" tabindex="-1"></a>t.d.mean().<span class="bu">type</span>()  <span class="co"># Decimal(precision=10, scale=2)</span></span>
-<span id="cb33-4"><a href="#cb33-4" aria-hidden="true" tabindex="-1"></a>ibis.duckdb.<span class="ex">connect</span>().execute(t.aggregate(x<span class="op">=</span>t.d.mean() <span class="op">&gt;</span> <span class="fl">0.333333</span>))  <span class="co"># True</span></span>
-<span id="cb33-5"><a href="#cb33-5" aria-hidden="true" tabindex="-1"></a>ibis.duckdb.<span class="ex">connect</span>().execute(t.aggregate(m<span class="op">=</span>t.d.mean()))  <span class="co"># 0.33</span></span></code></pre></div></li>
+<li><div class="sourceCode" id="cb34"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb34-1"><a href="#cb34-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> decimal, ibis, pyarrow <span class="im">as</span> pa</span>
+<span id="cb34-2"><a href="#cb34-2" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> ibis.memtable(pa.table({<span class="st">'d'</span>: pa.array([decimal.Decimal(v) <span class="cf">for</span> v <span class="kw">in</span> <span class="st">'001'</span>], pa.decimal128(<span class="dv">10</span>, <span class="dv">2</span>))}))</span>
+<span id="cb34-3"><a href="#cb34-3" aria-hidden="true" tabindex="-1"></a>t.d.mean().<span class="bu">type</span>()  <span class="co"># Decimal(precision=10, scale=2)</span></span>
+<span id="cb34-4"><a href="#cb34-4" aria-hidden="true" tabindex="-1"></a>ibis.duckdb.<span class="ex">connect</span>().execute(t.aggregate(x<span class="op">=</span>t.d.mean() <span class="op">&gt;</span> <span class="fl">0.333333</span>))  <span class="co"># True</span></span>
+<span id="cb34-5"><a href="#cb34-5" aria-hidden="true" tabindex="-1"></a>ibis.duckdb.<span class="ex">connect</span>().execute(t.aggregate(m<span class="op">=</span>t.d.mean()))  <span class="co"># 0.33</span></span></code></pre></div></li>
 </ul>
 <p>How sverify handles it:</p>
 <ul>
@@ -2953,11 +2982,11 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <p>Ibis types <code>d * f</code>, of a <code>decimal(10, 2)</code> <code>d</code> and a <code>float64</code> <code>f</code>, as <code>decimal(10, 2)</code>, the operands’ highest-precedence type. Its DuckDB SQL, <code>d * f</code>, is a DOUBLE, and <code>execute</code> rounds that double to the declared decimal at the result: <code>0.75 * 0.5</code> returns <code>0.38</code>. Inside an expression the double stays, so a filter and the result read different values.</p>
 <p>Reproduction:</p>
 <ul>
-<li><div class="sourceCode" id="cb34"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb34-1"><a href="#cb34-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> decimal, ibis, pyarrow <span class="im">as</span> pa</span>
-<span id="cb34-2"><a href="#cb34-2" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> ibis.memtable(pa.table({<span class="st">'d'</span>: pa.array([decimal.Decimal(<span class="st">'0.75'</span>)], pa.decimal128(<span class="dv">10</span>, <span class="dv">2</span>)), <span class="st">'f'</span>: [<span class="fl">0.5</span>]}))</span>
-<span id="cb34-3"><a href="#cb34-3" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>((t.d <span class="op">*</span> t.f).<span class="bu">type</span>())  <span class="co"># decimal(10, 2)</span></span>
-<span id="cb34-4"><a href="#cb34-4" aria-hidden="true" tabindex="-1"></a>ibis.duckdb.<span class="ex">connect</span>().execute(t.select(x<span class="op">=</span>t.d <span class="op">*</span> t.f))  <span class="co"># 0.38</span></span>
-<span id="cb34-5"><a href="#cb34-5" aria-hidden="true" tabindex="-1"></a>ibis.duckdb.<span class="ex">connect</span>().execute(t.<span class="bu">filter</span>(t.d <span class="op">*</span> t.f <span class="op">&gt;</span> <span class="fl">0.376</span>))  <span class="co"># no rows</span></span></code></pre></div></li>
+<li><div class="sourceCode" id="cb35"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb35-1"><a href="#cb35-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> decimal, ibis, pyarrow <span class="im">as</span> pa</span>
+<span id="cb35-2"><a href="#cb35-2" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> ibis.memtable(pa.table({<span class="st">'d'</span>: pa.array([decimal.Decimal(<span class="st">'0.75'</span>)], pa.decimal128(<span class="dv">10</span>, <span class="dv">2</span>)), <span class="st">'f'</span>: [<span class="fl">0.5</span>]}))</span>
+<span id="cb35-3"><a href="#cb35-3" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>((t.d <span class="op">*</span> t.f).<span class="bu">type</span>())  <span class="co"># decimal(10, 2)</span></span>
+<span id="cb35-4"><a href="#cb35-4" aria-hidden="true" tabindex="-1"></a>ibis.duckdb.<span class="ex">connect</span>().execute(t.select(x<span class="op">=</span>t.d <span class="op">*</span> t.f))  <span class="co"># 0.38</span></span>
+<span id="cb35-5"><a href="#cb35-5" aria-hidden="true" tabindex="-1"></a>ibis.duckdb.<span class="ex">connect</span>().execute(t.<span class="bu">filter</span>(t.d <span class="op">*</span> t.f <span class="op">&gt;</span> <span class="fl">0.376</span>))  <span class="co"># no rows</span></span></code></pre></div></li>
 </ul>
 <p>How sverify handles it:</p>
 <ul>
@@ -2978,9 +3007,9 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <p><code>n.cast("interval('s')")</code> of an <code>int64</code> column compiles to <code>TO_SECONDS(CAST(n AS INTEGER))</code>, so a count past 32 bits raises DuckDB’s conversion error, though the interval itself fits.</p>
 <p>Reproduction:</p>
 <ul>
-<li><div class="sourceCode" id="cb35"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb35-1"><a href="#cb35-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> datetime <span class="im">as</span> dt, ibis, pyarrow <span class="im">as</span> pa</span>
-<span id="cb35-2"><a href="#cb35-2" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> ibis.memtable(pa.table({<span class="st">'n'</span>: pa.array([<span class="dv">3_000_000_000</span>], pa.int64()), <span class="st">'ts'</span>: pa.array([dt.datetime(<span class="dv">2000</span>, <span class="dv">1</span>, <span class="dv">1</span>)], pa.timestamp(<span class="st">'us'</span>))}))</span>
-<span id="cb35-3"><a href="#cb35-3" aria-hidden="true" tabindex="-1"></a>ibis.duckdb.<span class="ex">connect</span>().execute(t.select(x<span class="op">=</span>t.ts <span class="op">+</span> t.n.cast(<span class="st">"interval('s')"</span>)))  <span class="co"># ConversionException: out of range for INT32</span></span></code></pre></div></li>
+<li><div class="sourceCode" id="cb36"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb36-1"><a href="#cb36-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> datetime <span class="im">as</span> dt, ibis, pyarrow <span class="im">as</span> pa</span>
+<span id="cb36-2"><a href="#cb36-2" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> ibis.memtable(pa.table({<span class="st">'n'</span>: pa.array([<span class="dv">3_000_000_000</span>], pa.int64()), <span class="st">'ts'</span>: pa.array([dt.datetime(<span class="dv">2000</span>, <span class="dv">1</span>, <span class="dv">1</span>)], pa.timestamp(<span class="st">'us'</span>))}))</span>
+<span id="cb36-3"><a href="#cb36-3" aria-hidden="true" tabindex="-1"></a>ibis.duckdb.<span class="ex">connect</span>().execute(t.select(x<span class="op">=</span>t.ts <span class="op">+</span> t.n.cast(<span class="st">"interval('s')"</span>)))  <span class="co"># ConversionException: out of range for INT32</span></span></code></pre></div></li>
 </ul>
 <p>How sverify handles it:</p>
 <ul>
@@ -3001,9 +3030,9 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <p><code>e.as_timestamp("us")</code> of an integer of microseconds raises <code>'us' unit is not supported!</code> at compile time on the DuckDB backend, which has <code>make_timestamp(us)</code>; the Polars backend gives the instant.</p>
 <p>Reproduction:</p>
 <ul>
-<li><div class="sourceCode" id="cb36"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb36-1"><a href="#cb36-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> ibis, pyarrow <span class="im">as</span> pa</span>
-<span id="cb36-2"><a href="#cb36-2" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> ibis.memtable(pa.table({<span class="st">'e'</span>: pa.array([<span class="dv">1_700_000_000_123_456</span>], pa.int64())}))</span>
-<span id="cb36-3"><a href="#cb36-3" aria-hidden="true" tabindex="-1"></a>ibis.duckdb.<span class="ex">connect</span>().execute(t.select(x<span class="op">=</span>t.e.as_timestamp(<span class="st">'us'</span>)))  <span class="co"># UnsupportedOperationError</span></span></code></pre></div></li>
+<li><div class="sourceCode" id="cb37"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb37-1"><a href="#cb37-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> ibis, pyarrow <span class="im">as</span> pa</span>
+<span id="cb37-2"><a href="#cb37-2" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> ibis.memtable(pa.table({<span class="st">'e'</span>: pa.array([<span class="dv">1_700_000_000_123_456</span>], pa.int64())}))</span>
+<span id="cb37-3"><a href="#cb37-3" aria-hidden="true" tabindex="-1"></a>ibis.duckdb.<span class="ex">connect</span>().execute(t.select(x<span class="op">=</span>t.e.as_timestamp(<span class="st">'us'</span>)))  <span class="co"># UnsupportedOperationError</span></span></code></pre></div></li>
 </ul>
 <p>How sverify handles it:</p>
 <ul>
@@ -3024,11 +3053,11 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <p><code>x.last(include_null=False).over(w)</code> and <code>x.first(include_null=False).over(w)</code> give NULL where the frame’s last (first) value is NULL, as with <code>include_null=True</code>. The SQL rewrite <code>first_to_firstvalue</code> (<code>ibis/backends/sql/rewrites.py</code>) turns the window’s <code>First</code> or <code>Last</code> into <code>FirstValue(arg)</code> or <code>LastValue(arg)</code> and drops <code>include_null</code>, so the SQL has no <code>IGNORE NULLS</code>. Outside a window, the DuckDB compiler (<code>visit_First</code>, <code>visit_Last</code>) filters the NULLs out.</p>
 <p>Reproduction:</p>
 <ul>
-<li><div class="sourceCode" id="cb37"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb37-1"><a href="#cb37-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> ibis, pyarrow <span class="im">as</span> pa</span>
-<span id="cb37-2"><a href="#cb37-2" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> ibis.memtable(pa.table({<span class="st">'i'</span>: [<span class="dv">1</span>, <span class="dv">2</span>, <span class="dv">3</span>], <span class="st">'x'</span>: pa.array([<span class="dv">10</span>, <span class="va">None</span>, <span class="va">None</span>], pa.int64())}))</span>
-<span id="cb37-3"><a href="#cb37-3" aria-hidden="true" tabindex="-1"></a>expr <span class="op">=</span> t.select(t.i, v<span class="op">=</span>t.x.last(include_null<span class="op">=</span><span class="va">False</span>).over(ibis.cumulative_window(order_by<span class="op">=</span>t.i)))</span>
-<span id="cb37-4"><a href="#cb37-4" aria-hidden="true" tabindex="-1"></a>ibis.duckdb.<span class="ex">connect</span>().execute(expr.order_by(<span class="st">'i'</span>))[<span class="st">'v'</span>].tolist()  <span class="co"># [10.0, nan, nan]; expected [10, 10, 10]</span></span>
-<span id="cb37-5"><a href="#cb37-5" aria-hidden="true" tabindex="-1"></a>ibis.to_sql(expr, dialect<span class="op">=</span><span class="st">'duckdb'</span>)  <span class="co"># LAST_VALUE("t0"."x") OVER (...), no IGNORE NULLS</span></span></code></pre></div></li>
+<li><div class="sourceCode" id="cb38"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb38-1"><a href="#cb38-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> ibis, pyarrow <span class="im">as</span> pa</span>
+<span id="cb38-2"><a href="#cb38-2" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> ibis.memtable(pa.table({<span class="st">'i'</span>: [<span class="dv">1</span>, <span class="dv">2</span>, <span class="dv">3</span>], <span class="st">'x'</span>: pa.array([<span class="dv">10</span>, <span class="va">None</span>, <span class="va">None</span>], pa.int64())}))</span>
+<span id="cb38-3"><a href="#cb38-3" aria-hidden="true" tabindex="-1"></a>expr <span class="op">=</span> t.select(t.i, v<span class="op">=</span>t.x.last(include_null<span class="op">=</span><span class="va">False</span>).over(ibis.cumulative_window(order_by<span class="op">=</span>t.i)))</span>
+<span id="cb38-4"><a href="#cb38-4" aria-hidden="true" tabindex="-1"></a>ibis.duckdb.<span class="ex">connect</span>().execute(expr.order_by(<span class="st">'i'</span>))[<span class="st">'v'</span>].tolist()  <span class="co"># [10.0, nan, nan]; expected [10, 10, 10]</span></span>
+<span id="cb38-5"><a href="#cb38-5" aria-hidden="true" tabindex="-1"></a>ibis.to_sql(expr, dialect<span class="op">=</span><span class="st">'duckdb'</span>)  <span class="co"># LAST_VALUE("t0"."x") OVER (...), no IGNORE NULLS</span></span></code></pre></div></li>
 </ul>
 <p>How sverify handles it:</p>
 <ul>
@@ -3049,11 +3078,11 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <p>A Python <code>Decimal</code> literal has the type <code>decimal</code> without a precision, and the SQL backends write it at the dialect’s default: <code>t.h &gt;= Decimal('1.1234')</code> is <code>CAST(1.1234 AS DECIMAL(18, 3))</code> on DuckDB and Trino, <code>DECIMAL(10, 0)</code> on MySQL and <code>DECIMAL(38, 9)</code> on Snowflake, which round the number, so the comparison is another one. A literal with its type (<code>ibis.literal(v, type='decimal(5,4)')</code>) is written exactly, but a comparison with a column of fewer decimal places then raises <code>IbisTypeError</code>.</p>
 <p>Reproduction:</p>
 <ul>
-<li><div class="sourceCode" id="cb38"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb38-1"><a href="#cb38-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> ibis, pyarrow <span class="im">as</span> pa</span>
-<span id="cb38-2"><a href="#cb38-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> decimal <span class="im">import</span> Decimal <span class="im">as</span> D</span>
-<span id="cb38-3"><a href="#cb38-3" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> ibis.memtable(pa.table({<span class="st">'h'</span>: pa.array([D(<span class="st">'1.1231'</span>)], pa.decimal128(<span class="dv">12</span>, <span class="dv">4</span>))}))</span>
-<span id="cb38-4"><a href="#cb38-4" aria-hidden="true" tabindex="-1"></a>t.<span class="bu">filter</span>(t.h <span class="op">&gt;=</span> D(<span class="st">'1.1234'</span>)).count().execute()   <span class="co"># 1; 1.1231 is less</span></span>
-<span id="cb38-5"><a href="#cb38-5" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(ibis.to_sql(t.<span class="bu">filter</span>(t.h <span class="op">&gt;=</span> D(<span class="st">'1.1234'</span>))))  <span class="co"># ... &gt;= CAST(1.1234 AS DECIMAL(18, 3))</span></span></code></pre></div></li>
+<li><div class="sourceCode" id="cb39"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb39-1"><a href="#cb39-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> ibis, pyarrow <span class="im">as</span> pa</span>
+<span id="cb39-2"><a href="#cb39-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> decimal <span class="im">import</span> Decimal <span class="im">as</span> D</span>
+<span id="cb39-3"><a href="#cb39-3" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> ibis.memtable(pa.table({<span class="st">'h'</span>: pa.array([D(<span class="st">'1.1231'</span>)], pa.decimal128(<span class="dv">12</span>, <span class="dv">4</span>))}))</span>
+<span id="cb39-4"><a href="#cb39-4" aria-hidden="true" tabindex="-1"></a>t.<span class="bu">filter</span>(t.h <span class="op">&gt;=</span> D(<span class="st">'1.1234'</span>)).count().execute()   <span class="co"># 1; 1.1231 is less</span></span>
+<span id="cb39-5"><a href="#cb39-5" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(ibis.to_sql(t.<span class="bu">filter</span>(t.h <span class="op">&gt;=</span> D(<span class="st">'1.1234'</span>))))  <span class="co"># ... &gt;= CAST(1.1234 AS DECIMAL(18, 3))</span></span></code></pre></div></li>
 </ul>
 <p>How sverify handles it:</p>
 <ul>
@@ -3074,12 +3103,12 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <p>The Polars backend runs <a href="../reference/asof_join.html#sverify.asof_join" class="gdls-link gdls-code">asof_join</a> with <code>&gt;</code> as <code>&gt;=</code> and with <code>&lt;</code> as <code>&lt;=</code>: it calls Polars’s <code>join_asof</code> with only a direction, and exact matches stay allowed (<code>allow_exact_matches</code>).</p>
 <p>Reproduction:</p>
 <ul>
-<li><div class="sourceCode" id="cb39"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb39-1"><a href="#cb39-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> ibis</span>
-<span id="cb39-2"><a href="#cb39-2" aria-hidden="true" tabindex="-1"></a>l <span class="op">=</span> ibis.memtable({<span class="st">'t'</span>: [<span class="dv">5</span>]})</span>
-<span id="cb39-3"><a href="#cb39-3" aria-hidden="true" tabindex="-1"></a>r <span class="op">=</span> ibis.memtable({<span class="st">'t'</span>: [<span class="dv">4</span>, <span class="dv">5</span>], <span class="st">'y'</span>: [<span class="dv">40</span>, <span class="dv">50</span>]})</span>
-<span id="cb39-4"><a href="#cb39-4" aria-hidden="true" tabindex="-1"></a>e <span class="op">=</span> l.asof_join(r, l.t <span class="op">&gt;</span> r.t)</span>
-<span id="cb39-5"><a href="#cb39-5" aria-hidden="true" tabindex="-1"></a>ibis.duckdb.<span class="ex">connect</span>().to_pyarrow(e).to_pylist()  <span class="co"># [{'t': 5, 't_right': 4, 'y': 40}]</span></span>
-<span id="cb39-6"><a href="#cb39-6" aria-hidden="true" tabindex="-1"></a>ibis.polars.<span class="ex">connect</span>().to_pyarrow(e).to_pylist()  <span class="co"># [{'t': 5, 't_right': 5, 'y': 50}]: 40 expected</span></span></code></pre></div></li>
+<li><div class="sourceCode" id="cb40"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb40-1"><a href="#cb40-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> ibis</span>
+<span id="cb40-2"><a href="#cb40-2" aria-hidden="true" tabindex="-1"></a>l <span class="op">=</span> ibis.memtable({<span class="st">'t'</span>: [<span class="dv">5</span>]})</span>
+<span id="cb40-3"><a href="#cb40-3" aria-hidden="true" tabindex="-1"></a>r <span class="op">=</span> ibis.memtable({<span class="st">'t'</span>: [<span class="dv">4</span>, <span class="dv">5</span>], <span class="st">'y'</span>: [<span class="dv">40</span>, <span class="dv">50</span>]})</span>
+<span id="cb40-4"><a href="#cb40-4" aria-hidden="true" tabindex="-1"></a>e <span class="op">=</span> l.asof_join(r, l.t <span class="op">&gt;</span> r.t)</span>
+<span id="cb40-5"><a href="#cb40-5" aria-hidden="true" tabindex="-1"></a>ibis.duckdb.<span class="ex">connect</span>().to_pyarrow(e).to_pylist()  <span class="co"># [{'t': 5, 't_right': 4, 'y': 40}]</span></span>
+<span id="cb40-6"><a href="#cb40-6" aria-hidden="true" tabindex="-1"></a>ibis.polars.<span class="ex">connect</span>().to_pyarrow(e).to_pylist()  <span class="co"># [{'t': 5, 't_right': 5, 'y': 50}]: 40 expected</span></span></code></pre></div></li>
 </ul>
 <p>How sverify handles it:</p>
 <ul>
@@ -3449,11 +3478,11 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <p>With a literal operand, <code>x + 0.0</code> and <code>x - 0.0</code> return <code>x</code>, and <code>0.0 - x</code> returns <code>-x</code>. IEEE 754 gives <code>+0.0</code> for <code>-0.0 + 0.0</code> and for <code>0.0 - 0.0</code>; Polars gives <code>-0.0</code>. A one-row morsel on the streaming engine takes the IEEE path, so the sign depends on the engine and the frame’s size.</p>
 <p>Reproduction:</p>
 <ul>
-<li><div class="sourceCode" id="cb40"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb40-1"><a href="#cb40-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> math, polars <span class="im">as</span> pl</span>
-<span id="cb40-2"><a href="#cb40-2" aria-hidden="true" tabindex="-1"></a>df <span class="op">=</span> pl.DataFrame({<span class="st">'x'</span>: [<span class="op">-</span><span class="fl">0.0</span>, <span class="fl">0.0</span>]})</span>
-<span id="cb40-3"><a href="#cb40-3" aria-hidden="true" tabindex="-1"></a>out <span class="op">=</span> df.lazy().select(a<span class="op">=</span>pl.col(<span class="st">'x'</span>) <span class="op">+</span> <span class="fl">0.0</span>, s<span class="op">=</span>pl.lit(<span class="fl">0.0</span>) <span class="op">-</span> pl.col(<span class="st">'x'</span>)).collect()</span>
-<span id="cb40-4"><a href="#cb40-4" aria-hidden="true" tabindex="-1"></a>[[math.copysign(<span class="dv">1</span>, v) <span class="cf">for</span> v <span class="kw">in</span> out[c]] <span class="cf">for</span> c <span class="kw">in</span> out.columns]</span>
-<span id="cb40-5"><a href="#cb40-5" aria-hidden="true" tabindex="-1"></a><span class="co"># [[-1.0, 1.0], [1.0, -1.0]]: IEEE gives +0.0 in both columns</span></span></code></pre></div></li>
+<li><div class="sourceCode" id="cb41"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb41-1"><a href="#cb41-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> math, polars <span class="im">as</span> pl</span>
+<span id="cb41-2"><a href="#cb41-2" aria-hidden="true" tabindex="-1"></a>df <span class="op">=</span> pl.DataFrame({<span class="st">'x'</span>: [<span class="op">-</span><span class="fl">0.0</span>, <span class="fl">0.0</span>]})</span>
+<span id="cb41-3"><a href="#cb41-3" aria-hidden="true" tabindex="-1"></a>out <span class="op">=</span> df.lazy().select(a<span class="op">=</span>pl.col(<span class="st">'x'</span>) <span class="op">+</span> <span class="fl">0.0</span>, s<span class="op">=</span>pl.lit(<span class="fl">0.0</span>) <span class="op">-</span> pl.col(<span class="st">'x'</span>)).collect()</span>
+<span id="cb41-4"><a href="#cb41-4" aria-hidden="true" tabindex="-1"></a>[[math.copysign(<span class="dv">1</span>, v) <span class="cf">for</span> v <span class="kw">in</span> out[c]] <span class="cf">for</span> c <span class="kw">in</span> out.columns]</span>
+<span id="cb41-5"><a href="#cb41-5" aria-hidden="true" tabindex="-1"></a><span class="co"># [[-1.0, 1.0], [1.0, -1.0]]: IEEE gives +0.0 in both columns</span></span></code></pre></div></li>
 </ul>
 <p>How sverify handles it:</p>
 <ul>
@@ -3475,11 +3504,11 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <p>The JSON plan format writes a NaN or infinite float literal as <code>{"Float": null}</code>, so <code>LazyFrame.serialize(format="json")</code> and <code>Expr.meta.serialize(format="json")</code> lose the value and deserializing the output fails. The binary format round-trips.</p>
 <p>Reproduction:</p>
 <ul>
-<li><div class="sourceCode" id="cb41"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb41-1"><a href="#cb41-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> io, polars <span class="im">as</span> pl</span>
-<span id="cb41-2"><a href="#cb41-2" aria-hidden="true" tabindex="-1"></a>lf <span class="op">=</span> pl.LazyFrame({<span class="st">'x'</span>: [<span class="fl">1.0</span>]}).select(y<span class="op">=</span>pl.col(<span class="st">'x'</span>) <span class="op">+</span> pl.lit(<span class="bu">float</span>(<span class="st">'nan'</span>)))</span>
-<span id="cb41-3"><a href="#cb41-3" aria-hidden="true" tabindex="-1"></a>s <span class="op">=</span> lf.serialize(<span class="bu">format</span><span class="op">=</span><span class="st">'json'</span>)          <span class="co"># … {"Float":null} …</span></span>
-<span id="cb41-4"><a href="#cb41-4" aria-hidden="true" tabindex="-1"></a>pl.LazyFrame.deserialize(io.StringIO(s), <span class="bu">format</span><span class="op">=</span><span class="st">'json'</span>)</span>
-<span id="cb41-5"><a href="#cb41-5" aria-hidden="true" tabindex="-1"></a><span class="co"># ComputeError: invalid type: null, expected f64</span></span></code></pre></div></li>
+<li><div class="sourceCode" id="cb42"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb42-1"><a href="#cb42-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> io, polars <span class="im">as</span> pl</span>
+<span id="cb42-2"><a href="#cb42-2" aria-hidden="true" tabindex="-1"></a>lf <span class="op">=</span> pl.LazyFrame({<span class="st">'x'</span>: [<span class="fl">1.0</span>]}).select(y<span class="op">=</span>pl.col(<span class="st">'x'</span>) <span class="op">+</span> pl.lit(<span class="bu">float</span>(<span class="st">'nan'</span>)))</span>
+<span id="cb42-3"><a href="#cb42-3" aria-hidden="true" tabindex="-1"></a>s <span class="op">=</span> lf.serialize(<span class="bu">format</span><span class="op">=</span><span class="st">'json'</span>)          <span class="co"># … {"Float":null} …</span></span>
+<span id="cb42-4"><a href="#cb42-4" aria-hidden="true" tabindex="-1"></a>pl.LazyFrame.deserialize(io.StringIO(s), <span class="bu">format</span><span class="op">=</span><span class="st">'json'</span>)</span>
+<span id="cb42-5"><a href="#cb42-5" aria-hidden="true" tabindex="-1"></a><span class="co"># ComputeError: invalid type: null, expected f64</span></span></code></pre></div></li>
 </ul>
 <p>How sverify handles it:</p>
 <ul>
@@ -3501,10 +3530,10 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <p>A literal exponent of 0.5 is computed as <code>sqrt</code>. IEEE <code>pow</code> gives <code>+inf</code> for <code>(-inf) ** 0.5</code> and <code>+0.0</code> for <code>(-0.0) ** 0.5</code>; <code>sqrt</code> gives NaN and <code>-0.0</code>. In memory a column exponent of 0.5 gives the IEEE values, so the result depends on whether the exponent is a literal; the streaming engine gives the <code>sqrt</code> values for both.</p>
 <p>Reproduction:</p>
 <ul>
-<li><div class="sourceCode" id="cb42"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb42-1"><a href="#cb42-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> polars <span class="im">as</span> pl</span>
-<span id="cb42-2"><a href="#cb42-2" aria-hidden="true" tabindex="-1"></a>df <span class="op">=</span> pl.DataFrame({<span class="st">'x'</span>: [<span class="bu">float</span>(<span class="st">'-inf'</span>), <span class="op">-</span><span class="fl">0.0</span>], <span class="st">'e'</span>: [<span class="fl">0.5</span>, <span class="fl">0.5</span>]})</span>
-<span id="cb42-3"><a href="#cb42-3" aria-hidden="true" tabindex="-1"></a>df.select(lit<span class="op">=</span>pl.col(<span class="st">'x'</span>) <span class="op">**</span> <span class="fl">0.5</span>, col<span class="op">=</span>pl.col(<span class="st">'x'</span>) <span class="op">**</span> pl.col(<span class="st">'e'</span>))</span>
-<span id="cb42-4"><a href="#cb42-4" aria-hidden="true" tabindex="-1"></a><span class="co"># lit: [nan, -0.0]   col: [inf, 0.0]   (Python: math.pow(-inf, 0.5) = inf)</span></span></code></pre></div></li>
+<li><div class="sourceCode" id="cb43"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb43-1"><a href="#cb43-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> polars <span class="im">as</span> pl</span>
+<span id="cb43-2"><a href="#cb43-2" aria-hidden="true" tabindex="-1"></a>df <span class="op">=</span> pl.DataFrame({<span class="st">'x'</span>: [<span class="bu">float</span>(<span class="st">'-inf'</span>), <span class="op">-</span><span class="fl">0.0</span>], <span class="st">'e'</span>: [<span class="fl">0.5</span>, <span class="fl">0.5</span>]})</span>
+<span id="cb43-3"><a href="#cb43-3" aria-hidden="true" tabindex="-1"></a>df.select(lit<span class="op">=</span>pl.col(<span class="st">'x'</span>) <span class="op">**</span> <span class="fl">0.5</span>, col<span class="op">=</span>pl.col(<span class="st">'x'</span>) <span class="op">**</span> pl.col(<span class="st">'e'</span>))</span>
+<span id="cb43-4"><a href="#cb43-4" aria-hidden="true" tabindex="-1"></a><span class="co"># lit: [nan, -0.0]   col: [inf, 0.0]   (Python: math.pow(-inf, 0.5) = inf)</span></span></code></pre></div></li>
 </ul>
 <p>How sverify handles it:</p>
 <ul>
@@ -3526,11 +3555,11 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <p>A comparison of <code>Datetime("ms")</code> with <code>Datetime("us")</code> casts both sides to the coarser unit, so 1.5 s equals 1.5005 s. DuckDB compares in the finer unit: <code>=</code> false, <code>&lt;</code> true.</p>
 <p>Reproduction:</p>
 <ul>
-<li><div class="sourceCode" id="cb43"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb43-1"><a href="#cb43-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> polars <span class="im">as</span> pl</span>
-<span id="cb43-2"><a href="#cb43-2" aria-hidden="true" tabindex="-1"></a>df <span class="op">=</span> pl.DataFrame({<span class="st">'ms'</span>: [<span class="dv">1500</span>], <span class="st">'us'</span>: [<span class="dv">1_500_500</span>]}).select(</span>
-<span id="cb43-3"><a href="#cb43-3" aria-hidden="true" tabindex="-1"></a>    ms<span class="op">=</span>pl.col(<span class="st">'ms'</span>).cast(pl.Datetime(<span class="st">'ms'</span>)), us<span class="op">=</span>pl.col(<span class="st">'us'</span>).cast(pl.Datetime(<span class="st">'us'</span>)))</span>
-<span id="cb43-4"><a href="#cb43-4" aria-hidden="true" tabindex="-1"></a>df.select(eq<span class="op">=</span>pl.col(<span class="st">'ms'</span>) <span class="op">==</span> pl.col(<span class="st">'us'</span>), lt<span class="op">=</span>pl.col(<span class="st">'ms'</span>) <span class="op">&lt;</span> pl.col(<span class="st">'us'</span>))</span>
-<span id="cb43-5"><a href="#cb43-5" aria-hidden="true" tabindex="-1"></a><span class="co"># eq True, lt False</span></span></code></pre></div></li>
+<li><div class="sourceCode" id="cb44"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb44-1"><a href="#cb44-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> polars <span class="im">as</span> pl</span>
+<span id="cb44-2"><a href="#cb44-2" aria-hidden="true" tabindex="-1"></a>df <span class="op">=</span> pl.DataFrame({<span class="st">'ms'</span>: [<span class="dv">1500</span>], <span class="st">'us'</span>: [<span class="dv">1_500_500</span>]}).select(</span>
+<span id="cb44-3"><a href="#cb44-3" aria-hidden="true" tabindex="-1"></a>    ms<span class="op">=</span>pl.col(<span class="st">'ms'</span>).cast(pl.Datetime(<span class="st">'ms'</span>)), us<span class="op">=</span>pl.col(<span class="st">'us'</span>).cast(pl.Datetime(<span class="st">'us'</span>)))</span>
+<span id="cb44-4"><a href="#cb44-4" aria-hidden="true" tabindex="-1"></a>df.select(eq<span class="op">=</span>pl.col(<span class="st">'ms'</span>) <span class="op">==</span> pl.col(<span class="st">'us'</span>), lt<span class="op">=</span>pl.col(<span class="st">'ms'</span>) <span class="op">&lt;</span> pl.col(<span class="st">'us'</span>))</span>
+<span id="cb44-5"><a href="#cb44-5" aria-hidden="true" tabindex="-1"></a><span class="co"># eq True, lt False</span></span></code></pre></div></li>
 </ul>
 <p>How sverify handles it:</p>
 <ul>
@@ -3552,11 +3581,11 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <p>Reading an Arrow <code>timestamp[s]</code> holding 2^62 gives a <code>Datetime("ms")</code>, and a cast of it to <code>Datetime("us")</code> gives the physical value 0: the count is multiplied by 1000 with no check and wraps. Casting a <code>Datetime("ms")</code> of 2^62 to <code>Datetime("us")</code> in an expression panics instead (<code>PanicException: invalid or out-of-range datetime</code>). DuckDB raises a Conversion Error.</p>
 <p>Reproduction:</p>
 <ul>
-<li><div class="sourceCode" id="cb44"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb44-1"><a href="#cb44-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> polars <span class="im">as</span> pl, pyarrow <span class="im">as</span> pa</span>
-<span id="cb44-2"><a href="#cb44-2" aria-hidden="true" tabindex="-1"></a>df <span class="op">=</span> pl.from_arrow(pa.table({<span class="st">'v'</span>: pa.array([<span class="dv">2</span><span class="op">**</span><span class="dv">62</span>], pa.timestamp(<span class="st">'s'</span>))}))  <span class="co"># Datetime('ms')</span></span>
-<span id="cb44-3"><a href="#cb44-3" aria-hidden="true" tabindex="-1"></a>df.select(pl.col(<span class="st">'v'</span>).cast(pl.Datetime(<span class="st">'us'</span>)).to_physical()).item()   <span class="co"># 0</span></span>
-<span id="cb44-4"><a href="#cb44-4" aria-hidden="true" tabindex="-1"></a>pl.DataFrame({<span class="st">'v'</span>: [<span class="dv">2</span><span class="op">**</span><span class="dv">62</span>]}).select(pl.col(<span class="st">'v'</span>).cast(pl.Datetime(<span class="st">'ms'</span>)).cast(pl.Datetime(<span class="st">'us'</span>)))</span>
-<span id="cb44-5"><a href="#cb44-5" aria-hidden="true" tabindex="-1"></a><span class="co"># PanicException: invalid or out-of-range datetime</span></span></code></pre></div></li>
+<li><div class="sourceCode" id="cb45"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb45-1"><a href="#cb45-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> polars <span class="im">as</span> pl, pyarrow <span class="im">as</span> pa</span>
+<span id="cb45-2"><a href="#cb45-2" aria-hidden="true" tabindex="-1"></a>df <span class="op">=</span> pl.from_arrow(pa.table({<span class="st">'v'</span>: pa.array([<span class="dv">2</span><span class="op">**</span><span class="dv">62</span>], pa.timestamp(<span class="st">'s'</span>))}))  <span class="co"># Datetime('ms')</span></span>
+<span id="cb45-3"><a href="#cb45-3" aria-hidden="true" tabindex="-1"></a>df.select(pl.col(<span class="st">'v'</span>).cast(pl.Datetime(<span class="st">'us'</span>)).to_physical()).item()   <span class="co"># 0</span></span>
+<span id="cb45-4"><a href="#cb45-4" aria-hidden="true" tabindex="-1"></a>pl.DataFrame({<span class="st">'v'</span>: [<span class="dv">2</span><span class="op">**</span><span class="dv">62</span>]}).select(pl.col(<span class="st">'v'</span>).cast(pl.Datetime(<span class="st">'ms'</span>)).cast(pl.Datetime(<span class="st">'us'</span>)))</span>
+<span id="cb45-5"><a href="#cb45-5" aria-hidden="true" tabindex="-1"></a><span class="co"># PanicException: invalid or out-of-range datetime</span></span></code></pre></div></li>
 </ul>
 <p>How sverify handles it:</p>
 <ul>
@@ -3578,10 +3607,10 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <p><code>LazyFrame.show_graph(engine="streaming", plan_stage="physical", raw_output=True)</code> raises a <code>PanicException</code> (“Formatting argument out of range”) when an expression’s text is longer than 65,535 characters (polars-stream’s <code>fmt.rs</code>).</p>
 <p>Reproduction:</p>
 <ul>
-<li><div class="sourceCode" id="cb45"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb45-1"><a href="#cb45-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> polars <span class="im">as</span> pl</span>
-<span id="cb45-2"><a href="#cb45-2" aria-hidden="true" tabindex="-1"></a>lf <span class="op">=</span> pl.LazyFrame({<span class="st">'x'</span>: [<span class="dv">1</span>]}).select(y<span class="op">=</span>pl.lit(<span class="st">'a'</span> <span class="op">*</span> <span class="dv">70000</span>) <span class="op">+</span> pl.col(<span class="st">'x'</span>).cast(pl.String))</span>
-<span id="cb45-3"><a href="#cb45-3" aria-hidden="true" tabindex="-1"></a>lf.show_graph(engine<span class="op">=</span><span class="st">'streaming'</span>, plan_stage<span class="op">=</span><span class="st">'physical'</span>, raw_output<span class="op">=</span><span class="va">True</span>)</span>
-<span id="cb45-4"><a href="#cb45-4" aria-hidden="true" tabindex="-1"></a><span class="co"># PanicException: Formatting argument out of range</span></span></code></pre></div></li>
+<li><div class="sourceCode" id="cb46"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb46-1"><a href="#cb46-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> polars <span class="im">as</span> pl</span>
+<span id="cb46-2"><a href="#cb46-2" aria-hidden="true" tabindex="-1"></a>lf <span class="op">=</span> pl.LazyFrame({<span class="st">'x'</span>: [<span class="dv">1</span>]}).select(y<span class="op">=</span>pl.lit(<span class="st">'a'</span> <span class="op">*</span> <span class="dv">70000</span>) <span class="op">+</span> pl.col(<span class="st">'x'</span>).cast(pl.String))</span>
+<span id="cb46-3"><a href="#cb46-3" aria-hidden="true" tabindex="-1"></a>lf.show_graph(engine<span class="op">=</span><span class="st">'streaming'</span>, plan_stage<span class="op">=</span><span class="st">'physical'</span>, raw_output<span class="op">=</span><span class="va">True</span>)</span>
+<span id="cb46-4"><a href="#cb46-4" aria-hidden="true" tabindex="-1"></a><span class="co"># PanicException: Formatting argument out of range</span></span></code></pre></div></li>
 </ul>
 <p>How sverify handles it:</p>
 <ul>
@@ -3602,12 +3631,12 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <p>An expression’s struct cast pairs fields by name: <code>{a, b}</code> cast to <code>Struct(b: Int64, a: Int64)</code> works. When the reordered target also narrows a field, the cast raises <code>structs field name mismatch: a vs b</code>, though every value fits; the same narrowing in the source’s order works.</p>
 <p>Reproduction:</p>
 <ul>
-<li><div class="sourceCode" id="cb46"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb46-1"><a href="#cb46-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> polars <span class="im">as</span> pl</span>
-<span id="cb46-2"><a href="#cb46-2" aria-hidden="true" tabindex="-1"></a>s <span class="op">=</span> pl.DataFrame({<span class="st">'s'</span>: [{<span class="st">'a'</span>: <span class="dv">1</span>, <span class="st">'b'</span>: <span class="dv">2</span>}]})</span>
-<span id="cb46-3"><a href="#cb46-3" aria-hidden="true" tabindex="-1"></a>s.select(pl.col(<span class="st">'s'</span>).cast(pl.Struct({<span class="st">'b'</span>: pl.Int64, <span class="st">'a'</span>: pl.Int64})))   <span class="co"># ok</span></span>
-<span id="cb46-4"><a href="#cb46-4" aria-hidden="true" tabindex="-1"></a>s.select(pl.col(<span class="st">'s'</span>).cast(pl.Struct({<span class="st">'a'</span>: pl.Int32, <span class="st">'b'</span>: pl.Int32})))   <span class="co"># ok</span></span>
-<span id="cb46-5"><a href="#cb46-5" aria-hidden="true" tabindex="-1"></a>s.select(pl.col(<span class="st">'s'</span>).cast(pl.Struct({<span class="st">'b'</span>: pl.Int32, <span class="st">'a'</span>: pl.Int32})))</span>
-<span id="cb46-6"><a href="#cb46-6" aria-hidden="true" tabindex="-1"></a><span class="co"># InvalidOperationError: … structs field name mismatch: a vs b</span></span></code></pre></div></li>
+<li><div class="sourceCode" id="cb47"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb47-1"><a href="#cb47-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> polars <span class="im">as</span> pl</span>
+<span id="cb47-2"><a href="#cb47-2" aria-hidden="true" tabindex="-1"></a>s <span class="op">=</span> pl.DataFrame({<span class="st">'s'</span>: [{<span class="st">'a'</span>: <span class="dv">1</span>, <span class="st">'b'</span>: <span class="dv">2</span>}]})</span>
+<span id="cb47-3"><a href="#cb47-3" aria-hidden="true" tabindex="-1"></a>s.select(pl.col(<span class="st">'s'</span>).cast(pl.Struct({<span class="st">'b'</span>: pl.Int64, <span class="st">'a'</span>: pl.Int64})))   <span class="co"># ok</span></span>
+<span id="cb47-4"><a href="#cb47-4" aria-hidden="true" tabindex="-1"></a>s.select(pl.col(<span class="st">'s'</span>).cast(pl.Struct({<span class="st">'a'</span>: pl.Int32, <span class="st">'b'</span>: pl.Int32})))   <span class="co"># ok</span></span>
+<span id="cb47-5"><a href="#cb47-5" aria-hidden="true" tabindex="-1"></a>s.select(pl.col(<span class="st">'s'</span>).cast(pl.Struct({<span class="st">'b'</span>: pl.Int32, <span class="st">'a'</span>: pl.Int32})))</span>
+<span id="cb47-6"><a href="#cb47-6" aria-hidden="true" tabindex="-1"></a><span class="co"># InvalidOperationError: … structs field name mismatch: a vs b</span></span></code></pre></div></li>
 </ul>
 <p>How sverify handles it:</p>
 <ul>
@@ -3629,10 +3658,10 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <p><code>var(ddof=0)</code> of two equal values near the top of the double range is NaN, ungrouped and grouped, where the variance is exactly 0; an intermediate overflows. DuckDB’s <code>var_pop</code> of the same values is 0.0.</p>
 <p>Reproduction:</p>
 <ul>
-<li><div class="sourceCode" id="cb47"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb47-1"><a href="#cb47-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> polars <span class="im">as</span> pl</span>
-<span id="cb47-2"><a href="#cb47-2" aria-hidden="true" tabindex="-1"></a>v <span class="op">=</span> pl.DataFrame({<span class="st">'x'</span>: [<span class="fl">1e308</span>, <span class="fl">1e308</span>]})</span>
-<span id="cb47-3"><a href="#cb47-3" aria-hidden="true" tabindex="-1"></a>v.select(pl.col(<span class="st">'x'</span>).var(ddof<span class="op">=</span><span class="dv">0</span>)).item()                                   <span class="co"># nan</span></span>
-<span id="cb47-4"><a href="#cb47-4" aria-hidden="true" tabindex="-1"></a>v.with_columns(g<span class="op">=</span>pl.lit(<span class="dv">1</span>)).group_by(<span class="st">'g'</span>).agg(pl.col(<span class="st">'x'</span>).var(ddof<span class="op">=</span><span class="dv">0</span>))   <span class="co"># nan</span></span></code></pre></div></li>
+<li><div class="sourceCode" id="cb48"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb48-1"><a href="#cb48-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> polars <span class="im">as</span> pl</span>
+<span id="cb48-2"><a href="#cb48-2" aria-hidden="true" tabindex="-1"></a>v <span class="op">=</span> pl.DataFrame({<span class="st">'x'</span>: [<span class="fl">1e308</span>, <span class="fl">1e308</span>]})</span>
+<span id="cb48-3"><a href="#cb48-3" aria-hidden="true" tabindex="-1"></a>v.select(pl.col(<span class="st">'x'</span>).var(ddof<span class="op">=</span><span class="dv">0</span>)).item()                                   <span class="co"># nan</span></span>
+<span id="cb48-4"><a href="#cb48-4" aria-hidden="true" tabindex="-1"></a>v.with_columns(g<span class="op">=</span>pl.lit(<span class="dv">1</span>)).group_by(<span class="st">'g'</span>).agg(pl.col(<span class="st">'x'</span>).var(ddof<span class="op">=</span><span class="dv">0</span>))   <span class="co"># nan</span></span></code></pre></div></li>
 </ul>
 <p>How sverify handles it:</p>
 <ul>
@@ -3654,12 +3683,12 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <p><code>corr(y, x)</code> where every <code>x</code> is 0.1 gives NaN, or a small correlation of either sign, and <code>corr(x, x)</code> gives NaN or 1.0. Which one depends on <code>POLARS_MAX_THREADS</code> and <code>POLARS_IDEAL_MORSEL_SIZE</code>, in memory and on the streaming engine. DuckDB’s <code>corr</code> of the same data is NaN.</p>
 <p>Reproduction:</p>
 <ul>
-<li><div class="sourceCode" id="cb48"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb48-1"><a href="#cb48-1" aria-hidden="true" tabindex="-1"></a><span class="co"># POLARS_MAX_THREADS=3 POLARS_IDEAL_MORSEL_SIZE=1000 python …</span></span>
-<span id="cb48-2"><a href="#cb48-2" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> random, polars <span class="im">as</span> pl</span>
-<span id="cb48-3"><a href="#cb48-3" aria-hidden="true" tabindex="-1"></a>random.seed(<span class="dv">1</span>)<span class="op">;</span> n <span class="op">=</span> <span class="dv">100_000</span></span>
-<span id="cb48-4"><a href="#cb48-4" aria-hidden="true" tabindex="-1"></a>c <span class="op">=</span> pl.LazyFrame({<span class="st">'x'</span>: [<span class="fl">0.1</span>] <span class="op">*</span> n, <span class="st">'y'</span>: [random.random() <span class="cf">for</span> _ <span class="kw">in</span> <span class="bu">range</span>(n)]})</span>
-<span id="cb48-5"><a href="#cb48-5" aria-hidden="true" tabindex="-1"></a>c.select(pl.corr(<span class="st">'y'</span>, <span class="st">'x'</span>)).collect().item()   <span class="co"># -0.00329 (NaN with 1 or 10 threads)</span></span>
-<span id="cb48-6"><a href="#cb48-6" aria-hidden="true" tabindex="-1"></a>c.select(pl.corr(<span class="st">'x'</span>, <span class="st">'x'</span>)).collect(engine<span class="op">=</span><span class="st">'streaming'</span>).item()   <span class="co"># 1.0</span></span></code></pre></div></li>
+<li><div class="sourceCode" id="cb49"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb49-1"><a href="#cb49-1" aria-hidden="true" tabindex="-1"></a><span class="co"># POLARS_MAX_THREADS=3 POLARS_IDEAL_MORSEL_SIZE=1000 python …</span></span>
+<span id="cb49-2"><a href="#cb49-2" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> random, polars <span class="im">as</span> pl</span>
+<span id="cb49-3"><a href="#cb49-3" aria-hidden="true" tabindex="-1"></a>random.seed(<span class="dv">1</span>)<span class="op">;</span> n <span class="op">=</span> <span class="dv">100_000</span></span>
+<span id="cb49-4"><a href="#cb49-4" aria-hidden="true" tabindex="-1"></a>c <span class="op">=</span> pl.LazyFrame({<span class="st">'x'</span>: [<span class="fl">0.1</span>] <span class="op">*</span> n, <span class="st">'y'</span>: [random.random() <span class="cf">for</span> _ <span class="kw">in</span> <span class="bu">range</span>(n)]})</span>
+<span id="cb49-5"><a href="#cb49-5" aria-hidden="true" tabindex="-1"></a>c.select(pl.corr(<span class="st">'y'</span>, <span class="st">'x'</span>)).collect().item()   <span class="co"># -0.00329 (NaN with 1 or 10 threads)</span></span>
+<span id="cb49-6"><a href="#cb49-6" aria-hidden="true" tabindex="-1"></a>c.select(pl.corr(<span class="st">'x'</span>, <span class="st">'x'</span>)).collect(engine<span class="op">=</span><span class="st">'streaming'</span>).item()   <span class="co"># 1.0</span></span></code></pre></div></li>
 </ul>
 <p>How sverify handles it:</p>
 <ul>
@@ -3682,13 +3711,13 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <p>Where <code>x</code> is a value the streaming engine holds as a scalar in each morsel but <code>is_scalar_ae</code> does not see as one, such as a <code>when/then/otherwise</code> over a column <code>with_columns</code> set to a literal, the repeat’s length differs from the morsel’s. With 2 or 4 threads the streaming engine then raises <code>ShapeError: zip node received non-equal length inputs</code> in a filter; the in-memory engine gives the right rows.</p>
 <p>Reproduction:</p>
 <ul>
-<li><div class="sourceCode" id="cb49"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb49-1"><a href="#cb49-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> polars <span class="im">as</span> pl  <span class="co"># run with POLARS_MAX_THREADS=2</span></span>
-<span id="cb49-2"><a href="#cb49-2" aria-hidden="true" tabindex="-1"></a>lf <span class="op">=</span> pl.LazyFrame({<span class="st">'k'</span>: [<span class="dv">1</span>, <span class="dv">2</span>, <span class="dv">3</span>, <span class="dv">4</span>, <span class="dv">5</span>]}).with_columns(i<span class="op">=</span>pl.lit(<span class="va">None</span>, pl.Int64))</span>
-<span id="cb49-3"><a href="#cb49-3" aria-hidden="true" tabindex="-1"></a>x <span class="op">=</span> pl.when(pl.lit(<span class="va">None</span>).cast(pl.Int64) <span class="op">==</span> pl.col(<span class="st">'i'</span>)).then(<span class="va">None</span>).otherwise(<span class="va">None</span>)</span>
-<span id="cb49-4"><a href="#cb49-4" aria-hidden="true" tabindex="-1"></a>q <span class="op">=</span> lf.<span class="bu">filter</span>(x <span class="op">==</span> pl.lit(<span class="va">None</span>))</span>
-<span id="cb49-5"><a href="#cb49-5" aria-hidden="true" tabindex="-1"></a>q.explain(optimized<span class="op">=</span><span class="va">False</span>)   <span class="co"># FILTER null.repeat([when(...).len()])</span></span>
-<span id="cb49-6"><a href="#cb49-6" aria-hidden="true" tabindex="-1"></a>q.collect(engine<span class="op">=</span><span class="st">'in-memory'</span>)  <span class="co"># 0 rows</span></span>
-<span id="cb49-7"><a href="#cb49-7" aria-hidden="true" tabindex="-1"></a>q.collect(engine<span class="op">=</span><span class="st">'streaming'</span>)  <span class="co"># ShapeError: zip node received non-equal length inputs</span></span></code></pre></div></li>
+<li><div class="sourceCode" id="cb50"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb50-1"><a href="#cb50-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> polars <span class="im">as</span> pl  <span class="co"># run with POLARS_MAX_THREADS=2</span></span>
+<span id="cb50-2"><a href="#cb50-2" aria-hidden="true" tabindex="-1"></a>lf <span class="op">=</span> pl.LazyFrame({<span class="st">'k'</span>: [<span class="dv">1</span>, <span class="dv">2</span>, <span class="dv">3</span>, <span class="dv">4</span>, <span class="dv">5</span>]}).with_columns(i<span class="op">=</span>pl.lit(<span class="va">None</span>, pl.Int64))</span>
+<span id="cb50-3"><a href="#cb50-3" aria-hidden="true" tabindex="-1"></a>x <span class="op">=</span> pl.when(pl.lit(<span class="va">None</span>).cast(pl.Int64) <span class="op">==</span> pl.col(<span class="st">'i'</span>)).then(<span class="va">None</span>).otherwise(<span class="va">None</span>)</span>
+<span id="cb50-4"><a href="#cb50-4" aria-hidden="true" tabindex="-1"></a>q <span class="op">=</span> lf.<span class="bu">filter</span>(x <span class="op">==</span> pl.lit(<span class="va">None</span>))</span>
+<span id="cb50-5"><a href="#cb50-5" aria-hidden="true" tabindex="-1"></a>q.explain(optimized<span class="op">=</span><span class="va">False</span>)   <span class="co"># FILTER null.repeat([when(...).len()])</span></span>
+<span id="cb50-6"><a href="#cb50-6" aria-hidden="true" tabindex="-1"></a>q.collect(engine<span class="op">=</span><span class="st">'in-memory'</span>)  <span class="co"># 0 rows</span></span>
+<span id="cb50-7"><a href="#cb50-7" aria-hidden="true" tabindex="-1"></a>q.collect(engine<span class="op">=</span><span class="st">'streaming'</span>)  <span class="co"># ShapeError: zip node received non-equal length inputs</span></span></code></pre></div></li>
 </ul>
 <p>How sverify handles it:</p>
 <ul>
@@ -3713,14 +3742,14 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <p><code>data_file_statistics_from_parquet_metadata</code> returns an empty <code>nan_value_counts</code> for every data file the pyarrow writer writes, although its docstring lists the field. The Iceberg spec’s bounds leave NaN out, so a reader can trust a float or double column’s upper bound only where the NaN count is known to be 0: with the map empty, no file written by pyiceberg gives a usable maximum, and a reader that takes the bound as is (or prunes on it) misses the NaN rows.</p>
 <p>Reproduction:</p>
 <ul>
-<li><div class="sourceCode" id="cb50"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb50-1"><a href="#cb50-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> pyarrow <span class="im">as</span> pa</span>
-<span id="cb50-2"><a href="#cb50-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> pyiceberg.catalog.sql <span class="im">import</span> SqlCatalog</span>
-<span id="cb50-3"><a href="#cb50-3" aria-hidden="true" tabindex="-1"></a>cat <span class="op">=</span> SqlCatalog(<span class="st">'c'</span>, uri<span class="op">=</span><span class="st">'sqlite:///:memory:'</span>, warehouse<span class="op">=</span><span class="st">'file:///tmp/wh'</span>)</span>
-<span id="cb50-4"><a href="#cb50-4" aria-hidden="true" tabindex="-1"></a>cat.create_namespace(<span class="st">'db'</span>)</span>
-<span id="cb50-5"><a href="#cb50-5" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> cat.create_table(<span class="st">'db.p'</span>, schema<span class="op">=</span>pa.schema([pa.field(<span class="st">'price'</span>, pa.float64())]))</span>
-<span id="cb50-6"><a href="#cb50-6" aria-hidden="true" tabindex="-1"></a>t.append(pa.table({<span class="st">'price'</span>: [<span class="fl">0.5</span>, <span class="bu">float</span>(<span class="st">'nan'</span>), <span class="fl">2.5</span>, <span class="va">None</span>]}))</span>
-<span id="cb50-7"><a href="#cb50-7" aria-hidden="true" tabindex="-1"></a>[<span class="bu">dict</span>(task.<span class="bu">file</span>.nan_value_counts) <span class="cf">for</span> task <span class="kw">in</span> t.scan().plan_files()]</span>
-<span id="cb50-8"><a href="#cb50-8" aria-hidden="true" tabindex="-1"></a><span class="co"># [{}]; null_value_counts {1: 1}, upper bound 2.5</span></span></code></pre></div></li>
+<li><div class="sourceCode" id="cb51"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb51-1"><a href="#cb51-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> pyarrow <span class="im">as</span> pa</span>
+<span id="cb51-2"><a href="#cb51-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> pyiceberg.catalog.sql <span class="im">import</span> SqlCatalog</span>
+<span id="cb51-3"><a href="#cb51-3" aria-hidden="true" tabindex="-1"></a>cat <span class="op">=</span> SqlCatalog(<span class="st">'c'</span>, uri<span class="op">=</span><span class="st">'sqlite:///:memory:'</span>, warehouse<span class="op">=</span><span class="st">'file:///tmp/wh'</span>)</span>
+<span id="cb51-4"><a href="#cb51-4" aria-hidden="true" tabindex="-1"></a>cat.create_namespace(<span class="st">'db'</span>)</span>
+<span id="cb51-5"><a href="#cb51-5" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> cat.create_table(<span class="st">'db.p'</span>, schema<span class="op">=</span>pa.schema([pa.field(<span class="st">'price'</span>, pa.float64())]))</span>
+<span id="cb51-6"><a href="#cb51-6" aria-hidden="true" tabindex="-1"></a>t.append(pa.table({<span class="st">'price'</span>: [<span class="fl">0.5</span>, <span class="bu">float</span>(<span class="st">'nan'</span>), <span class="fl">2.5</span>, <span class="va">None</span>]}))</span>
+<span id="cb51-7"><a href="#cb51-7" aria-hidden="true" tabindex="-1"></a>[<span class="bu">dict</span>(task.<span class="bu">file</span>.nan_value_counts) <span class="cf">for</span> task <span class="kw">in</span> t.scan().plan_files()]</span>
+<span id="cb51-8"><a href="#cb51-8" aria-hidden="true" tabindex="-1"></a><span class="co"># [{}]; null_value_counts {1: 1}, upper bound 2.5</span></span></code></pre></div></li>
 </ul>
 <p>How sverify handles it:</p>
 <ul>
@@ -3927,8 +3956,8 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <p>In the DuckDB dialect, an interval string of one unit followed by <code>ago</code> loses the <code>ago</code>: <code>INTERVAL '1 day ago'</code> reads as <code>INTERVAL '1' DAY</code>, a positive interval, where DuckDB negates it. A string of several units keeps its text (<code>INTERVAL '2 days 3 hours ago'</code>).</p>
 <p>Reproduction:</p>
 <ul>
-<li><div class="sourceCode" id="cb51"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb51-1"><a href="#cb51-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> sqlglot</span>
-<span id="cb51-2"><a href="#cb51-2" aria-hidden="true" tabindex="-1"></a>sqlglot.parse_one(<span class="st">"SELECT INTERVAL '1 day ago'"</span>, read<span class="op">=</span><span class="st">"duckdb"</span>).sql(<span class="st">"duckdb"</span>)</span></code></pre></div></li>
+<li><div class="sourceCode" id="cb52"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb52-1"><a href="#cb52-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> sqlglot</span>
+<span id="cb52-2"><a href="#cb52-2" aria-hidden="true" tabindex="-1"></a>sqlglot.parse_one(<span class="st">"SELECT INTERVAL '1 day ago'"</span>, read<span class="op">=</span><span class="st">"duckdb"</span>).sql(<span class="st">"duckdb"</span>)</span></code></pre></div></li>
 <li>observed: <code>SELECT INTERVAL '1' DAY</code>; DuckDB 2.0.0 gives <code>SELECT INTERVAL '1 day ago'</code> as <code>-1 day</code>.</li>
 </ul>
 <p>How sverify handles it:</p>
@@ -3976,8 +4005,8 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <p>In the DuckDB dialect, the operator <code>~</code> reads as <code>RegexpFullMatch</code>, which writes <code>REGEXP_FULL_MATCH(s, p)</code>. DuckDB 2.0’s <code>~</code> matches anywhere in the string, as <code>regexp_matches</code> does (its setting <code>regex_match_operator_semantics</code> chooses), so <code>'abc' ~ 'b'</code> is true in DuckDB and false as SQLGlot reads it. <code>!~</code> likewise.</p>
 <p>Reproduction:</p>
 <ul>
-<li><div class="sourceCode" id="cb52"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb52-1"><a href="#cb52-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> sqlglot</span>
-<span id="cb52-2"><a href="#cb52-2" aria-hidden="true" tabindex="-1"></a>sqlglot.transpile(<span class="st">"SELECT 'abc' ~ 'b'"</span>, read<span class="op">=</span><span class="st">"duckdb"</span>, write<span class="op">=</span><span class="st">"duckdb"</span>)</span></code></pre></div></li>
+<li><div class="sourceCode" id="cb53"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb53-1"><a href="#cb53-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> sqlglot</span>
+<span id="cb53-2"><a href="#cb53-2" aria-hidden="true" tabindex="-1"></a>sqlglot.transpile(<span class="st">"SELECT 'abc' ~ 'b'"</span>, read<span class="op">=</span><span class="st">"duckdb"</span>, write<span class="op">=</span><span class="st">"duckdb"</span>)</span></code></pre></div></li>
 <li>observed: <code>["SELECT REGEXP_FULL_MATCH('abc', 'b')"]</code>; DuckDB 2.0.0 gives <code>SELECT 'abc' ~ 'b'</code> as <code>true</code> and <code>SELECT regexp_full_match('abc', 'b')</code> as <code>false</code>.</li>
 </ul>
 <p>How sverify handles it:</p>
@@ -4001,9 +4030,9 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <p>SQLGlot parses a chain of set operations left to right at one level of precedence: <code>a UNION ALL b INTERSECT ALL c</code> reads as <code>(a UNION ALL b) INTERSECT ALL c</code>. SQL, DuckDB and Spark bind INTERSECT tighter than UNION and EXCEPT, <code>a UNION ALL (b INTERSECT ALL c)</code>, so the tree means other rows than the engines give. The DuckDB and Spark dialects both read it so.</p>
 <p>Reproduction:</p>
 <ul>
-<li><div class="sourceCode" id="cb53"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb53-1"><a href="#cb53-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> sqlglot</span>
-<span id="cb53-2"><a href="#cb53-2" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> sqlglot.parse_one(<span class="st">"SELECT x FROM a EXCEPT SELECT x FROM b UNION ALL SELECT x FROM a INTERSECT ALL SELECT x FROM b"</span>, read<span class="op">=</span><span class="st">"duckdb"</span>)</span>
-<span id="cb53-3"><a href="#cb53-3" aria-hidden="true" tabindex="-1"></a><span class="bu">type</span>(t).<span class="va">__name__</span>, <span class="bu">type</span>(t.this).<span class="va">__name__</span>  <span class="co"># ('Intersect', 'Union')</span></span></code></pre></div></li>
+<li><div class="sourceCode" id="cb54"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb54-1"><a href="#cb54-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> sqlglot</span>
+<span id="cb54-2"><a href="#cb54-2" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> sqlglot.parse_one(<span class="st">"SELECT x FROM a EXCEPT SELECT x FROM b UNION ALL SELECT x FROM a INTERSECT ALL SELECT x FROM b"</span>, read<span class="op">=</span><span class="st">"duckdb"</span>)</span>
+<span id="cb54-3"><a href="#cb54-3" aria-hidden="true" tabindex="-1"></a><span class="bu">type</span>(t).<span class="va">__name__</span>, <span class="bu">type</span>(t.this).<span class="va">__name__</span>  <span class="co"># ('Intersect', 'Union')</span></span></code></pre></div></li>
 <li>observed: the root is the INTERSECT. With a = {1, 1, 2, 3} and b = {1, 2, 2}, DuckDB 2.0.0 gives {1, 2, 3} (INTERSECT first) and the left-to-right reading gives {1, 2}.</li>
 </ul>
 <p>How sverify handles it:</p>
@@ -4026,8 +4055,8 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <p>SQLGlot’s parser drops a unary plus: <code>SELECT + '1'</code> parses to the bare string literal <code>'1'</code>. Spark reads a unary plus over a string as a cast to DOUBLE (<code>+ '1'</code> is 1.0), so the tree means another value than Spark gives.</p>
 <p>Reproduction:</p>
 <ul>
-<li><div class="sourceCode" id="cb54"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb54-1"><a href="#cb54-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> sqlglot</span>
-<span id="cb54-2"><a href="#cb54-2" aria-hidden="true" tabindex="-1"></a>sqlglot.parse_one(<span class="st">"SELECT + '1' FROM t"</span>, read<span class="op">=</span><span class="st">"spark"</span>).sql(<span class="st">"spark"</span>)  <span class="co"># "SELECT '1' FROM t"</span></span></code></pre></div></li>
+<li><div class="sourceCode" id="cb55"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb55-1"><a href="#cb55-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> sqlglot</span>
+<span id="cb55-2"><a href="#cb55-2" aria-hidden="true" tabindex="-1"></a>sqlglot.parse_one(<span class="st">"SELECT + '1' FROM t"</span>, read<span class="op">=</span><span class="st">"spark"</span>).sql(<span class="st">"spark"</span>)  <span class="co"># "SELECT '1' FROM t"</span></span></code></pre></div></li>
 <li>observed: the plus is gone. Spark 4.3.0 gives 1.0 of type DOUBLE (<code>typeCoercion/native/promoteStrings.sql.out</code> L3838).</li>
 </ul>
 <p>How sverify handles it:</p>
@@ -4050,10 +4079,10 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <p>SQLGlot’s <code>qualify</code> raises a ValueError on a semi or anti join with USING whose key the query names unqualified: <code>SELECT k FROM a LEFT SEMI JOIN b USING (k)</code> fails building <code>coalesce()</code> of no arguments, since a semi join leaves no right-side column to coalesce with.</p>
 <p>Reproduction:</p>
 <ul>
-<li><div class="sourceCode" id="cb55"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb55-1"><a href="#cb55-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> sqlglot</span>
-<span id="cb55-2"><a href="#cb55-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sqlglot.optimizer.qualify <span class="im">import</span> qualify</span>
-<span id="cb55-3"><a href="#cb55-3" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> sqlglot.parse_one(<span class="st">"SELECT k FROM a LEFT SEMI JOIN b USING (k)"</span>, read<span class="op">=</span><span class="st">"spark"</span>)</span>
-<span id="cb55-4"><a href="#cb55-4" aria-hidden="true" tabindex="-1"></a>qualify(t, schema<span class="op">=</span>{<span class="st">"a"</span>: {<span class="st">"k"</span>: <span class="st">"string"</span>}, <span class="st">"b"</span>: {<span class="st">"k"</span>: <span class="st">"string"</span>}}, dialect<span class="op">=</span><span class="st">"spark"</span>)</span></code></pre></div></li>
+<li><div class="sourceCode" id="cb56"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb56-1"><a href="#cb56-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> sqlglot</span>
+<span id="cb56-2"><a href="#cb56-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sqlglot.optimizer.qualify <span class="im">import</span> qualify</span>
+<span id="cb56-3"><a href="#cb56-3" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> sqlglot.parse_one(<span class="st">"SELECT k FROM a LEFT SEMI JOIN b USING (k)"</span>, read<span class="op">=</span><span class="st">"spark"</span>)</span>
+<span id="cb56-4"><a href="#cb56-4" aria-hidden="true" tabindex="-1"></a>qualify(t, schema<span class="op">=</span>{<span class="st">"a"</span>: {<span class="st">"k"</span>: <span class="st">"string"</span>}, <span class="st">"b"</span>: {<span class="st">"k"</span>: <span class="st">"string"</span>}}, dialect<span class="op">=</span><span class="st">"spark"</span>)</span></code></pre></div></li>
 <li>observed: ValueError: Required keyword: ‘this’ missing for Coalesce. Spark 4.3.0 runs the query (<code>using-join.sql.out</code> L135).</li>
 </ul>
 <p>How sverify handles it:</p>
@@ -4076,9 +4105,9 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <p>SQLGlot binds the IS predicates (<code>IS [NOT] NULL</code>, <code>IS [NOT] TRUE</code>/<code>FALSE</code>, <code>ISNULL</code>, <code>NOTNULL</code>, <code>IS [NOT] DISTINCT FROM</code>) tighter than a comparison: <code>a = b IS NULL</code> reads as <code>a = (b IS NULL)</code>, and <code>a IS DISTINCT FROM b = c</code> as <code>(a IS DISTINCT FROM b) = c</code>. DuckDB binds them looser, as SQL and Postgres do: <code>(a = b) IS NULL</code> and <code>a IS DISTINCT FROM (b = c)</code>. Spark binds all of its predicates looser than a comparison, <code>IN</code>, <code>BETWEEN</code>, <code>LIKE</code>, <code>ILIKE</code> and <code>RLIKE</code> among them: <code>a = b IN (x)</code> is <code>(a = b) IN (x)</code> to Spark and <code>a = (b IN (x))</code> to SQLGlot. The DuckDB and Spark dialects both read them so, and SQLGlot writes the tree back without the parentheses that would keep its own reading.</p>
 <p>Reproduction:</p>
 <ul>
-<li><div class="sourceCode" id="cb56"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb56-1"><a href="#cb56-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> sqlglot</span>
-<span id="cb56-2"><a href="#cb56-2" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> sqlglot.parse_one(<span class="st">"SELECT c = c IS NULL"</span>, read<span class="op">=</span><span class="st">"duckdb"</span>).expressions[<span class="dv">0</span>]</span>
-<span id="cb56-3"><a href="#cb56-3" aria-hidden="true" tabindex="-1"></a><span class="bu">type</span>(t).<span class="va">__name__</span>, <span class="bu">type</span>(t.expression).<span class="va">__name__</span>  <span class="co"># ('EQ', 'Is')</span></span></code></pre></div></li>
+<li><div class="sourceCode" id="cb57"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb57-1"><a href="#cb57-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> sqlglot</span>
+<span id="cb57-2"><a href="#cb57-2" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> sqlglot.parse_one(<span class="st">"SELECT c = c IS NULL"</span>, read<span class="op">=</span><span class="st">"duckdb"</span>).expressions[<span class="dv">0</span>]</span>
+<span id="cb57-3"><a href="#cb57-3" aria-hidden="true" tabindex="-1"></a><span class="bu">type</span>(t).<span class="va">__name__</span>, <span class="bu">type</span>(t.expression).<span class="va">__name__</span>  <span class="co"># ('EQ', 'Is')</span></span></code></pre></div></li>
 <li>observed: <code>SELECT NULL = false IS NULL</code> is TRUE on DuckDB 2.0.0 (<code>(NULL = false) IS NULL</code>) and NULL in SQLGlot’s reading. <code>SELECT 1 IS DISTINCT FROM 2 = false</code> is TRUE on DuckDB (<code>1 IS DISTINCT FROM (2 = false)</code>) and FALSE in SQLGlot’s. On Spark 4.3, <code>SELECT 1 = 2 IN (false)</code> is TRUE (<code>(1 = 2) IN (false)</code>), and SQLGlot’s reading <code>1 = (2 IN (false))</code> does not type-check.</li>
 </ul>
 <p>How sverify handles it:</p>
@@ -4103,11 +4132,11 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <p>SQLGlot’s <code>qualify</code> expands stars after a join with USING or NATURAL to fewer columns than the engines give. <code>SELECT a.*, b.* FROM a NATURAL JOIN b</code> leaves the key out of <code>b.*</code>, and <code>SELECT * FROM a NATURAL JOIN b JOIN c ON a.k = c.k</code> (or <code>JOIN b USING (k)</code> before the ON join) drops <code>c.k</code>. DuckDB and Spark keep both columns.</p>
 <p>Reproduction:</p>
 <ul>
-<li><div class="sourceCode" id="cb57"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb57-1"><a href="#cb57-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> sqlglot</span>
-<span id="cb57-2"><a href="#cb57-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sqlglot.optimizer.qualify <span class="im">import</span> qualify</span>
-<span id="cb57-3"><a href="#cb57-3" aria-hidden="true" tabindex="-1"></a>schema <span class="op">=</span> {t: {<span class="st">"k"</span>: <span class="st">"string"</span>, <span class="ss">f"v</span><span class="sc">{</span>i<span class="sc">}</span><span class="ss">"</span>: <span class="st">"int"</span>} <span class="cf">for</span> i, t <span class="kw">in</span> <span class="bu">enumerate</span>([<span class="st">"a"</span>, <span class="st">"b"</span>, <span class="st">"c"</span>], <span class="dv">1</span>)}</span>
-<span id="cb57-4"><a href="#cb57-4" aria-hidden="true" tabindex="-1"></a>q <span class="op">=</span> <span class="st">"SELECT * FROM a NATURAL JOIN b JOIN c ON a.k = c.k"</span></span>
-<span id="cb57-5"><a href="#cb57-5" aria-hidden="true" tabindex="-1"></a>qualify(sqlglot.parse_one(q, read<span class="op">=</span><span class="st">"duckdb"</span>), schema<span class="op">=</span>schema).sql()  <span class="co"># four columns: k, v1, v2, v3</span></span></code></pre></div></li>
+<li><div class="sourceCode" id="cb58"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb58-1"><a href="#cb58-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> sqlglot</span>
+<span id="cb58-2"><a href="#cb58-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sqlglot.optimizer.qualify <span class="im">import</span> qualify</span>
+<span id="cb58-3"><a href="#cb58-3" aria-hidden="true" tabindex="-1"></a>schema <span class="op">=</span> {t: {<span class="st">"k"</span>: <span class="st">"string"</span>, <span class="ss">f"v</span><span class="sc">{</span>i<span class="sc">}</span><span class="ss">"</span>: <span class="st">"int"</span>} <span class="cf">for</span> i, t <span class="kw">in</span> <span class="bu">enumerate</span>([<span class="st">"a"</span>, <span class="st">"b"</span>, <span class="st">"c"</span>], <span class="dv">1</span>)}</span>
+<span id="cb58-4"><a href="#cb58-4" aria-hidden="true" tabindex="-1"></a>q <span class="op">=</span> <span class="st">"SELECT * FROM a NATURAL JOIN b JOIN c ON a.k = c.k"</span></span>
+<span id="cb58-5"><a href="#cb58-5" aria-hidden="true" tabindex="-1"></a>qualify(sqlglot.parse_one(q, read<span class="op">=</span><span class="st">"duckdb"</span>), schema<span class="op">=</span>schema).sql()  <span class="co"># four columns: k, v1, v2, v3</span></span></code></pre></div></li>
 <li>observed: four columns. DuckDB 2.0.0 and Spark 4.3.0 give five, k, v1, v2, k, v3 (<code>natural-join.sql.out</code> L305). <code>a.*, b.*</code> over the NATURAL JOIN: three, where both engines give four (L157).</li>
 </ul>
 <p>How sverify handles it:</p>
@@ -4131,9 +4160,9 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <p>The DuckDB dialect reads <code>l[i]</code> with a 1-based offset and subtracts 1 from every constant index, negative ones too. DuckDB’s <code>l[-1]</code> is the last element; transpiled to Spark it is <code>l[-2]</code>.</p>
 <p>Reproduction:</p>
 <ul>
-<li><div class="sourceCode" id="cb58"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb58-1"><a href="#cb58-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> sqlglot</span>
-<span id="cb58-2"><a href="#cb58-2" aria-hidden="true" tabindex="-1"></a>sqlglot.transpile(<span class="st">'SELECT l[-1], l[1] FROM t'</span>, read<span class="op">=</span><span class="st">'duckdb'</span>, write<span class="op">=</span><span class="st">'spark'</span>)</span>
-<span id="cb58-3"><a href="#cb58-3" aria-hidden="true" tabindex="-1"></a><span class="co"># ['SELECT l[-2], l[0] FROM t']</span></span></code></pre></div></li>
+<li><div class="sourceCode" id="cb59"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb59-1"><a href="#cb59-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> sqlglot</span>
+<span id="cb59-2"><a href="#cb59-2" aria-hidden="true" tabindex="-1"></a>sqlglot.transpile(<span class="st">'SELECT l[-1], l[1] FROM t'</span>, read<span class="op">=</span><span class="st">'duckdb'</span>, write<span class="op">=</span><span class="st">'spark'</span>)</span>
+<span id="cb59-3"><a href="#cb59-3" aria-hidden="true" tabindex="-1"></a><span class="co"># ['SELECT l[-2], l[0] FROM t']</span></span></code></pre></div></li>
 </ul>
 <p>How sverify handles it:</p>
 <ul>
@@ -4156,9 +4185,9 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <p>The Spark dialect parses <code>parse_json(s)</code> to <code>ParseJSON</code> and writes it as its argument, so <code>SELECT parse_json('{}')</code> becomes <code>SELECT '{}'</code>, a string where Spark 4 gives a VARIANT. Databricks keeps <code>PARSE_JSON</code>, and <code>try_parse_json</code> survives.</p>
 <p>Reproduction:</p>
 <ul>
-<li><div class="sourceCode" id="cb59"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb59-1"><a href="#cb59-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> sqlglot</span>
-<span id="cb59-2"><a href="#cb59-2" aria-hidden="true" tabindex="-1"></a>sqlglot.transpile(<span class="st">"SELECT parse_json('</span><span class="sc">{}</span><span class="st">') AS j"</span>, read<span class="op">=</span><span class="st">'spark'</span>, write<span class="op">=</span><span class="st">'spark'</span>)</span>
-<span id="cb59-3"><a href="#cb59-3" aria-hidden="true" tabindex="-1"></a><span class="co"># ["SELECT '{}' AS j"]</span></span></code></pre></div></li>
+<li><div class="sourceCode" id="cb60"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb60-1"><a href="#cb60-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> sqlglot</span>
+<span id="cb60-2"><a href="#cb60-2" aria-hidden="true" tabindex="-1"></a>sqlglot.transpile(<span class="st">"SELECT parse_json('</span><span class="sc">{}</span><span class="st">') AS j"</span>, read<span class="op">=</span><span class="st">'spark'</span>, write<span class="op">=</span><span class="st">'spark'</span>)</span>
+<span id="cb60-3"><a href="#cb60-3" aria-hidden="true" tabindex="-1"></a><span class="co"># ["SELECT '{}' AS j"]</span></span></code></pre></div></li>
 </ul>
 <p>How sverify handles it:</p>
 <ul>
@@ -4180,9 +4209,9 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <p>Spark gives <code>=</code>, <code>==</code>, <code>&lt;&gt;</code>, <code>!=</code>, <code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code> and <code>&gt;=</code> one precedence level, evaluated left to right (sql-ref-operators.md). SQLGlot’s Spark dialect keeps the base parser’s two levels, equality below comparison, so <code>a = b &lt; c</code> parses as <code>a = (b &lt; c)</code> and <code>a &lt;&gt; b &lt; c</code> as <code>a &lt;&gt; (b &lt; c)</code>, while <code>a &lt; b = c</code> is <code>(a &lt; b) = c</code>. Spark returns false for <code>false = true &lt; false</code>; the tree SQLGlot builds evaluates to true, and it writes the expression back without parentheses, so a transpile to a dialect that follows the tree changes the result.</p>
 <p>Reproduction:</p>
 <ul>
-<li><div class="sourceCode" id="cb60"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb60-1"><a href="#cb60-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> sqlglot</span>
-<span id="cb60-2"><a href="#cb60-2" aria-hidden="true" tabindex="-1"></a>sqlglot.parse_one(<span class="st">'SELECT false = true &lt; false'</span>, read<span class="op">=</span><span class="st">'spark'</span>).expressions[<span class="dv">0</span>]</span>
-<span id="cb60-3"><a href="#cb60-3" aria-hidden="true" tabindex="-1"></a><span class="co"># EQ(this=Boolean(False), expression=LT(Boolean(True), Boolean(False)))</span></span></code></pre></div>
+<li><div class="sourceCode" id="cb61"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb61-1"><a href="#cb61-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> sqlglot</span>
+<span id="cb61-2"><a href="#cb61-2" aria-hidden="true" tabindex="-1"></a>sqlglot.parse_one(<span class="st">'SELECT false = true &lt; false'</span>, read<span class="op">=</span><span class="st">'spark'</span>).expressions[<span class="dv">0</span>]</span>
+<span id="cb61-3"><a href="#cb61-3" aria-hidden="true" tabindex="-1"></a><span class="co"># EQ(this=Boolean(False), expression=LT(Boolean(True), Boolean(False)))</span></span></code></pre></div>
 Spark 4.3.0: <code>SELECT false = true &lt; false, (false = true) &lt; false, false = (true &lt; false)</code> gives <code>false, false, true</code>.</li>
 </ul>
 <p>How sverify handles it:</p>
@@ -4206,11 +4235,11 @@ Spark 4.3.0: <code>SELECT false = true &lt; false, (false = true) &lt; false, fa
 <p>Each step of a pipe query reads the rows of the step before. SQLGlot adds <code>WHERE</code>, <code>ORDER BY</code> and <code>LIMIT</code> steps to the SELECT it has so far, so a filter or an order after a limit runs before it, and a filter after a GROUP BY query becomes its WHERE. <code>|&gt; AGGREGATE … GROUP BY 1</code> puts the ordinal into the SELECT list, where it is the constant 1.</p>
 <p>Reproduction:</p>
 <ul>
-<li><div class="sourceCode" id="cb61"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb61-1"><a href="#cb61-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> sqlglot</span>
-<span id="cb61-2"><a href="#cb61-2" aria-hidden="true" tabindex="-1"></a>sqlglot.parse_one(<span class="st">'FROM t |&gt; LIMIT 1 |&gt; WHERE x &gt; 1'</span>, read<span class="op">=</span><span class="st">'spark'</span>).sql(<span class="st">'spark'</span>)</span>
-<span id="cb61-3"><a href="#cb61-3" aria-hidden="true" tabindex="-1"></a><span class="co"># SELECT * FROM t WHERE x &gt; 1 LIMIT 1</span></span>
-<span id="cb61-4"><a href="#cb61-4" aria-hidden="true" tabindex="-1"></a>sqlglot.parse_one(<span class="st">'FROM t |&gt; AGGREGATE max(y) AS s GROUP BY 1'</span>, read<span class="op">=</span><span class="st">'spark'</span>).sql(<span class="st">'spark'</span>)</span>
-<span id="cb61-5"><a href="#cb61-5" aria-hidden="true" tabindex="-1"></a><span class="co"># WITH __tmp1 AS (SELECT 1, MAX(y) AS s FROM t GROUP BY 1) SELECT * FROM __tmp1</span></span></code></pre></div>
+<li><div class="sourceCode" id="cb62"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb62-1"><a href="#cb62-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> sqlglot</span>
+<span id="cb62-2"><a href="#cb62-2" aria-hidden="true" tabindex="-1"></a>sqlglot.parse_one(<span class="st">'FROM t |&gt; LIMIT 1 |&gt; WHERE x &gt; 1'</span>, read<span class="op">=</span><span class="st">'spark'</span>).sql(<span class="st">'spark'</span>)</span>
+<span id="cb62-3"><a href="#cb62-3" aria-hidden="true" tabindex="-1"></a><span class="co"># SELECT * FROM t WHERE x &gt; 1 LIMIT 1</span></span>
+<span id="cb62-4"><a href="#cb62-4" aria-hidden="true" tabindex="-1"></a>sqlglot.parse_one(<span class="st">'FROM t |&gt; AGGREGATE max(y) AS s GROUP BY 1'</span>, read<span class="op">=</span><span class="st">'spark'</span>).sql(<span class="st">'spark'</span>)</span>
+<span id="cb62-5"><a href="#cb62-5" aria-hidden="true" tabindex="-1"></a><span class="co"># WITH __tmp1 AS (SELECT 1, MAX(y) AS s FROM t GROUP BY 1) SELECT * FROM __tmp1</span></span></code></pre></div>
 Spark’s golden file pipe-operators.sql.out (v4.3.0, line 2880) gives <code>x = 3, y = 4</code> for <code>select 3 as x, 4 as y |&gt; aggregate group by 1, 2</code>.</li>
 </ul>
 <p>How sverify handles it:</p>
@@ -4437,10 +4466,10 @@ Spark’s golden file pipe-operators.sql.out (v4.3.0, line 2880) gives <code>x =
 <p>Under ANSI, <code>DoubleExactNumeric.toLong</code> checks <code>Math.floor(x) &lt;= Long.MaxValue</code> before <code>x.toLong</code>. <code>Long.MaxValue</code> widens to the double 2^63, so 2^63 itself passes and the JVM’s <code>toLong</code> saturates it to <code>Long.MaxValue</code>. <code>CAST(9.223372036854775807E18D AS BIGINT)</code> (the literal is the double 2^63) gives 9223372036854775807 and <code>try_cast</code> gives the same, where every value outside the range raises <code>CAST_OVERFLOW</code> (or NULL for <code>try_cast</code>). The next double, 9.223372036854777E18, raises. -2^63 is in range and casts to <code>MIN</code> correctly.</p>
 <p>Reproduction:</p>
 <ul>
-<li><div class="sourceCode" id="cb62"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb62-1"><a href="#cb62-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SET</span> spark.sql.ansi.enabled <span class="op">=</span> <span class="kw">true</span>;</span>
-<span id="cb62-2"><a href="#cb62-2" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> <span class="fu">CAST</span>(<span class="fl">9.223372036854775807E18</span>D <span class="kw">AS</span> BIGINT);      <span class="co">-- 9223372036854775807, expected CAST_OVERFLOW</span></span>
-<span id="cb62-3"><a href="#cb62-3" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> try_cast(<span class="fl">9.223372036854775807E18</span>D <span class="kw">AS</span> BIGINT);  <span class="co">-- 9223372036854775807, expected NULL</span></span>
-<span id="cb62-4"><a href="#cb62-4" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> <span class="fu">CAST</span>(<span class="fl">9.223372036854777E18</span>D <span class="kw">AS</span> BIGINT);         <span class="co">-- CAST_OVERFLOW</span></span></code></pre></div></li>
+<li><div class="sourceCode" id="cb63"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb63-1"><a href="#cb63-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SET</span> spark.sql.ansi.enabled <span class="op">=</span> <span class="kw">true</span>;</span>
+<span id="cb63-2"><a href="#cb63-2" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> <span class="fu">CAST</span>(<span class="fl">9.223372036854775807E18</span>D <span class="kw">AS</span> BIGINT);      <span class="co">-- 9223372036854775807, expected CAST_OVERFLOW</span></span>
+<span id="cb63-3"><a href="#cb63-3" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> try_cast(<span class="fl">9.223372036854775807E18</span>D <span class="kw">AS</span> BIGINT);  <span class="co">-- 9223372036854775807, expected NULL</span></span>
+<span id="cb63-4"><a href="#cb63-4" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> <span class="fu">CAST</span>(<span class="fl">9.223372036854777E18</span>D <span class="kw">AS</span> BIGINT);         <span class="co">-- CAST_OVERFLOW</span></span></code></pre></div></li>
 </ul>
 <p>How sverify handles it:</p>
 <ul>
@@ -4462,10 +4491,10 @@ Spark’s golden file pipe-operators.sql.out (v4.3.0, line 2880) gives <code>x =
 <p>Spark brings two decimals of different scale to the common type <code>DECIMAL(i + s, s)</code> before a comparison. Where <code>i + s</code> passes 38 it cuts the scale (<code>allowPrecisionLoss</code>), and the cast rounds the operand of the higher scale half up, so <code>=</code>, <code>&lt;</code>, <code>&gt;</code>, <code>IN</code>, a join key, <code>GREATEST</code> and <code>LEAST</code> compare rounded values and give wrong answers without an error. <code>CAST(2 AS DECIMAL(38,0)) = CAST(1.5 AS DECIMAL(38,10))</code> is true and <code>&gt;</code> false; <code>GREATEST(CAST(1.50 AS DECIMAL(38,2)), CAST(1.5000000001 AS DECIMAL(38,10)))</code> is <code>1.50</code>. Where the common type fits 38 digits the comparison is exact.</p>
 <p>Reproduction:</p>
 <ul>
-<li><div class="sourceCode" id="cb63"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb63-1"><a href="#cb63-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> <span class="fu">CAST</span>(<span class="dv">2</span> <span class="kw">AS</span> <span class="dt">DECIMAL</span>(<span class="dv">38</span>,<span class="dv">0</span>)) <span class="op">=</span> <span class="fu">CAST</span>(<span class="fl">1.5</span> <span class="kw">AS</span> <span class="dt">DECIMAL</span>(<span class="dv">38</span>,<span class="dv">10</span>)),   <span class="co">-- true</span></span>
-<span id="cb63-2"><a href="#cb63-2" aria-hidden="true" tabindex="-1"></a>       <span class="fu">CAST</span>(<span class="dv">2</span> <span class="kw">AS</span> <span class="dt">DECIMAL</span>(<span class="dv">38</span>,<span class="dv">0</span>)) <span class="op">&gt;</span> <span class="fu">CAST</span>(<span class="fl">1.5</span> <span class="kw">AS</span> <span class="dt">DECIMAL</span>(<span class="dv">38</span>,<span class="dv">10</span>)),   <span class="co">-- false</span></span>
-<span id="cb63-3"><a href="#cb63-3" aria-hidden="true" tabindex="-1"></a>       <span class="fu">CAST</span>(<span class="fl">1.50</span> <span class="kw">AS</span> <span class="dt">DECIMAL</span>(<span class="dv">38</span>,<span class="dv">2</span>)) <span class="kw">IN</span> (<span class="fu">CAST</span>(<span class="fl">1.5000000001</span> <span class="kw">AS</span> <span class="dt">DECIMAL</span>(<span class="dv">38</span>,<span class="dv">10</span>))),  <span class="co">-- true</span></span>
-<span id="cb63-4"><a href="#cb63-4" aria-hidden="true" tabindex="-1"></a>       <span class="fu">GREATEST</span>(<span class="fu">CAST</span>(<span class="fl">1.50</span> <span class="kw">AS</span> <span class="dt">DECIMAL</span>(<span class="dv">38</span>,<span class="dv">2</span>)), <span class="fu">CAST</span>(<span class="fl">1.5000000001</span> <span class="kw">AS</span> <span class="dt">DECIMAL</span>(<span class="dv">38</span>,<span class="dv">10</span>)));  <span class="co">-- 1.50</span></span></code></pre></div></li>
+<li><div class="sourceCode" id="cb64"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb64-1"><a href="#cb64-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> <span class="fu">CAST</span>(<span class="dv">2</span> <span class="kw">AS</span> <span class="dt">DECIMAL</span>(<span class="dv">38</span>,<span class="dv">0</span>)) <span class="op">=</span> <span class="fu">CAST</span>(<span class="fl">1.5</span> <span class="kw">AS</span> <span class="dt">DECIMAL</span>(<span class="dv">38</span>,<span class="dv">10</span>)),   <span class="co">-- true</span></span>
+<span id="cb64-2"><a href="#cb64-2" aria-hidden="true" tabindex="-1"></a>       <span class="fu">CAST</span>(<span class="dv">2</span> <span class="kw">AS</span> <span class="dt">DECIMAL</span>(<span class="dv">38</span>,<span class="dv">0</span>)) <span class="op">&gt;</span> <span class="fu">CAST</span>(<span class="fl">1.5</span> <span class="kw">AS</span> <span class="dt">DECIMAL</span>(<span class="dv">38</span>,<span class="dv">10</span>)),   <span class="co">-- false</span></span>
+<span id="cb64-3"><a href="#cb64-3" aria-hidden="true" tabindex="-1"></a>       <span class="fu">CAST</span>(<span class="fl">1.50</span> <span class="kw">AS</span> <span class="dt">DECIMAL</span>(<span class="dv">38</span>,<span class="dv">2</span>)) <span class="kw">IN</span> (<span class="fu">CAST</span>(<span class="fl">1.5000000001</span> <span class="kw">AS</span> <span class="dt">DECIMAL</span>(<span class="dv">38</span>,<span class="dv">10</span>))),  <span class="co">-- true</span></span>
+<span id="cb64-4"><a href="#cb64-4" aria-hidden="true" tabindex="-1"></a>       <span class="fu">GREATEST</span>(<span class="fu">CAST</span>(<span class="fl">1.50</span> <span class="kw">AS</span> <span class="dt">DECIMAL</span>(<span class="dv">38</span>,<span class="dv">2</span>)), <span class="fu">CAST</span>(<span class="fl">1.5000000001</span> <span class="kw">AS</span> <span class="dt">DECIMAL</span>(<span class="dv">38</span>,<span class="dv">10</span>)));  <span class="co">-- 1.50</span></span></code></pre></div></li>
 </ul>
 <p>How sverify handles it:</p>
 <ul>
@@ -4477,6 +4506,50 @@ Spark’s golden file pipe-operators.sql.out (v4.3.0, line 2880) gives <code>x =
 <ul>
 <li>Checked 2026-11-29 against pyspark 4.3.0, openjdk 21: the repro above on homelab, ANSI on and off, and a join ON a = b on the same pair (one match)</li>
 <li>Checked 2026-11-30 against pyspark 4.3.0, openjdk 21.0.13, spark master 3ea97c9ac3: Reproduces on 4.3.0, both ANSI modes (<code>=</code> true, <code>IN</code> true, <code>GREATEST</code> 1.50). No change to decimal coercion on master; no duplicate in JIRA, PRs or GitHub issues.</li>
+</ul>
+</section>
+<section id="SP-12" class="level2">
+<h2 class="anchored" data-anchor-id="SP-12">SP-12: As a value, such as a column of the output, <code>x IN (SELECT k FROM u)</code> is FALSE where it should be NULL: for …</h2>
+<div class="lg-meta">
+<p><span class="lg-chip lg-closed"><span class="lg-dot lg-dot-closed"></span>duplicate</span> <span class="lg-tag">Spark 4.3.0</span> <span class="lg-tag">bug</span></p>
+</div>
+<p>As a value, such as a column of the output, <code>x IN (SELECT k FROM u)</code> is FALSE where it should be NULL: for an <code>x</code> that matches no <code>k</code> beside a NULL <code>k</code>, and for a NULL <code>x</code> over any row. <code>NOT IN</code> is FALSE there too. An IN over a list gives NULL, and Spark’s sql-ref-null-semantics says UNKNOWN.</p>
+<p>As a conjunct of WHERE the rows are SQL’s.</p>
+<p>Reproduction:</p>
+<ul>
+<li><code>SELECT a, a IN (SELECT k FROM u) AS r FROM t</code>, with <code>t.a</code> holding 1, 2, 3, NULL and <code>u.k</code> 1, 1, 2, NULL (pyspark 4.3.0, ANSI on): 3 and NULL give <code>false</code>; SQL gives NULL for both.</li>
+</ul>
+<p>How sverify handles it:</p>
+<ul>
+<li>The Spark SQL lift reads <code>[NOT] IN</code> of a subquery in WHERE only, under AND and OR, where FALSE in place of NULL changes no row that is kept. It refuses it elsewhere (<code>_check_subqueries</code>).</li>
+</ul>
+<p>Status: Covered by SPARK-60026, SPARK-58442 and SPARK-59862, all open when read on 2026-12-23. Nothing to report.</p>
+<p>See: facts <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/spark-facts.md#spark-in-subquery">spark-in-subquery</a>; issues <a href="https://github.com/AlexanderNenninger/sverify/issues/3499">#3499</a>; upstream <a href="https://issues.apache.org/jira/browse/SPARK-60026" class="uri">https://issues.apache.org/jira/browse/SPARK-60026</a>, <a href="https://issues.apache.org/jira/browse/SPARK-58442" class="uri">https://issues.apache.org/jira/browse/SPARK-58442</a>, <a href="https://issues.apache.org/jira/browse/SPARK-59862" class="uri">https://issues.apache.org/jira/browse/SPARK-59862</a>; files <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/src/sverify_spark/sql.py"><code>engines/spark/src/sverify_spark/sql.py</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/probes/subquery_expressions.py"><code>engines/spark/probes/subquery_expressions.py</code></a>.</p>
+<p>Found by #3499: the probe of subqueries in expressions.</p>
+<ul>
+<li>Checked 2026-12-23 against pyspark 4.3.0: repro run on the pinned release; Spark’s master not checked</li>
+</ul>
+</section>
+<section id="SP-13" class="level2">
+<h2 class="anchored" data-anchor-id="SP-13">SP-13: With a column of the type void on both sides, such as <code>NULL AS n</code>, EXCEPT returns rows that the right side …</h2>
+<div class="lg-meta">
+<p><span class="lg-chip lg-closed"><span class="lg-dot lg-dot-closed"></span>unverified</span> <span class="lg-tag">Spark 4.3.0</span> <span class="lg-tag">bug</span></p>
+</div>
+<p>With a column of the type void on both sides, such as <code>NULL AS n</code>, EXCEPT returns rows that the right side holds, and INTERSECT drops rows that both hold. A join on <code>x.n &lt;=&gt; y.n</code> matches nothing, nor does one on <code>NOT (x.n IS DISTINCT FROM y.n)</code> or on <code>x.n = y.n OR (x.n IS NULL AND y.n IS NULL)</code>, which the optimizer turns into <code>&lt;=&gt;</code>.</p>
+<p>The physical plan’s keys for a null-safe equality are <code>coalesce(n, &lt;default&gt;)</code> and <code>isnull(n)</code>. The default of a void column is NULL, so the first key is NULL, and a hash or a sort-merge join matches no NULL key.</p>
+<p>Reproduction:</p>
+<ul>
+<li><code>SELECT * FROM (SELECT a, NULL AS n FROM VALUES (1), (2) AS t(a)) EXCEPT SELECT * FROM (SELECT a, NULL AS n FROM VALUES (1), (2) AS t(a))</code> returns (1, NULL) and (2, NULL); no row is right. With <code>CAST(NULL AS INT) AS n</code> it returns none.</li>
+</ul>
+<p>How sverify handles it:</p>
+<ul>
+<li>sverify’s Spark SQL gives every NULL a type, so its runs are right. The Spark SQL lift refuses EXCEPT, INTERSECT, <code>&lt;=&gt;</code>, IS DISTINCT FROM, <code>=</code> and <code>&lt;&gt;</code> over two columns without a type (<a href="../reference/sql.Dialect.html#sverify.sql.Dialect.values" class="gdls-link gdls-code">values</a>, <code>_compared</code>).</li>
+</ul>
+<p>Status: Reproduces on 4.3.0. Not yet searched for in Spark’s tracker, nor tried on its master.</p>
+<p>See: facts <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/spark-facts.md#spark-void-equality">spark-void-equality</a>; issues <a href="https://github.com/AlexanderNenninger/sverify/issues/5471">#5471</a>; files <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/src/sverify_spark/sql.py"><code>engines/spark/src/sverify_spark/sql.py</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/probes/void_equality.py"><code>engines/spark/probes/void_equality.py</code></a>.</p>
+<p>Found by #5471: reviewer A’s comparison of set operations with Spark.</p>
+<ul>
+<li>Checked 2026-12-24 against pyspark 4.3.0: repro run on the pinned release</li>
 </ul>
 </section>
 </section>
@@ -4584,7 +4657,7 @@ Spark’s golden file pipe-operators.sql.out (v4.3.0, line 2880) gives <code>x =
 <div class="lg-meta">
 <p><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>fixed upstream</span> <span class="lg-tag">delta-rs 1.6.6</span> <span class="lg-tag">bug</span> <span class="lg-tag">fixed in 1.7.0</span></p>
 </div>
-<p><code>DeltaTable.history()</code> and <code>DeltaTable.alter.set_table_properties()</code> keep the GIL during object store requests. A server in the same Python process, such as moto’s <code>ThreadedMotoServer</code>, never answers, and the call hangs. <code>optimize.compact</code>, <code>vacuum</code>, <code>create_checkpoint</code>, <a href="../reference/engines.Runtime.html#sverify.engines.Runtime.merge" class="gdls-link gdls-code">merge</a> and <code>write_deltalake</code> release it and finish.</p>
+<p><code>DeltaTable.history()</code> and <code>DeltaTable.alter.set_table_properties()</code> keep the GIL during object store requests. A server in the same Python process, such as moto’s <code>ThreadedMotoServer</code>, never answers, and the call hangs. <code>optimize.compact</code>, <code>vacuum</code>, <code>create_checkpoint</code>, <a href="../reference/engines.Store.html#sverify.engines.Store.merge" class="gdls-link gdls-code">merge</a> and <code>write_deltalake</code> release it and finish.</p>
 <p>Reproduction:</p>
 <ul>
 <li>Start <code>moto.server.ThreadedMotoServer(port=5066)</code>, write a table to <code>s3://lake/t</code> with <code>AWS_ENDPOINT_URL=http://127.0.0.1:5066</code>, then call <code>DeltaTable(uri, storage_options=...).history()</code>: it never returns.</li>
@@ -4614,10 +4687,10 @@ Spark’s golden file pipe-operators.sql.out (v4.3.0, line 2880) gives <code>x =
 </ul>
 <p>How sverify handles it:</p>
 <ul>
-<li><code>DeltaSource.contract(version)</code> reads the latest table’s history and keeps the commits up to <a href="../reference/types.Reading.html#sverify.types.Reading.version" class="gdls-link gdls-code">version</a> (<code>_last_contract</code>), where it loaded the table at <a href="../reference/types.Reading.html#sverify.types.Reading.version" class="gdls-link gdls-code">version</a> before and so returned the latest contract.</li>
+<li>sverify reads the log’s entries itself (<code>_history</code>), for a sink’s record and for <code>DeltaSource.contract(version)</code>. <code>history()</code> also leaves out a commit without a <code>commitInfo</code> and misnumbers the ones around it, and a record under such a commit wasn’t found.</li>
 </ul>
 <p>Status: Covered by <a href="https://github.com/delta-io/delta-rs/issues/5167">delta-io/delta-rs#5167</a> (open, filed 2026-11-30): <code>history()</code> labels entries with the wrong version when the log has commits newer than the loaded table. Reproduces on deltalake 1.7.0.</p>
-<p>See: upstream <a href="https://github.com/delta-io/delta-rs/issues/5167" class="uri">https://github.com/delta-io/delta-rs/issues/5167</a>; files <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/io/delta.py"><code>python/src/sverify/io/delta.py</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_api_1_0_io.py"><code>python/tests/test_api_1_0_io.py</code></a>.</p>
+<p>See: issues <a href="https://github.com/AlexanderNenninger/sverify/issues/5516">#5516</a>; upstream <a href="https://github.com/delta-io/delta-rs/issues/5167" class="uri">https://github.com/delta-io/delta-rs/issues/5167</a>; files <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/io/delta.py"><code>python/src/sverify/io/delta.py</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_foreign_commits.py"><code>python/tests/test_foreign_commits.py</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_api_1_0_io.py"><code>python/tests/test_api_1_0_io.py</code></a>.</p>
 <p>Found by the API review’s sweep (E2), tests/test_api_1_0_io.py.</p>
 <ul>
 <li>Checked 2026-11-05 against deltalake 1.6.6: latest release</li>
@@ -4633,15 +4706,15 @@ Spark’s golden file pipe-operators.sql.out (v4.3.0, line 2880) gives <code>x =
 <p>With <code>delta.columnMapping.mode</code> set to <a href="../reference/io.Secret.html#sverify.io.Secret.name" class="gdls-link gdls-code">name</a> or <code>id</code>, the files hold columns under their physical names (<code>col-&lt;uuid&gt;</code>). delta-rs’s PyArrow readers (<code>to_pyarrow_table</code>, <code>to_pyarrow_dataset</code>) look the files’ columns up by logical name, find none, and return NULL for every non-partition column without an error. <code>QueryBuilder().register(...).execute(...)</code> reads the same table correctly.</p>
 <p>Reproduction:</p>
 <ul>
-<li><div class="sourceCode" id="cb64"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb64-1"><a href="#cb64-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> pyarrow <span class="im">as</span> pa, tempfile</span>
-<span id="cb64-2"><a href="#cb64-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> deltalake <span class="im">import</span> DeltaTable, QueryBuilder, write_deltalake</span>
-<span id="cb64-3"><a href="#cb64-3" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb64-4"><a href="#cb64-4" aria-hidden="true" tabindex="-1"></a>d <span class="op">=</span> tempfile.mkdtemp()</span>
-<span id="cb64-5"><a href="#cb64-5" aria-hidden="true" tabindex="-1"></a>write_deltalake(d, pa.table({<span class="st">"id"</span>: [<span class="dv">1</span>, <span class="dv">2</span>, <span class="dv">3</span>]}), configuration<span class="op">=</span>{<span class="st">"delta.columnMapping.mode"</span>: <span class="st">"name"</span>})</span>
-<span id="cb64-6"><a href="#cb64-6" aria-hidden="true" tabindex="-1"></a>dt <span class="op">=</span> DeltaTable(d)</span>
-<span id="cb64-7"><a href="#cb64-7" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(dt.to_pyarrow_table()[<span class="st">"id"</span>].to_pylist())    <span class="co"># [None, None, None]</span></span>
-<span id="cb64-8"><a href="#cb64-8" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(dt.to_pyarrow_dataset().to_table()[<span class="st">"id"</span>].to_pylist())  <span class="co"># [None, None, None]</span></span>
-<span id="cb64-9"><a href="#cb64-9" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(pa.table(QueryBuilder().register(<span class="st">"t"</span>, dt).execute(<span class="st">"select id from t"</span>).read_all())[<span class="st">"id"</span>].to_pylist())  <span class="co"># [1, 2, 3]</span></span></code></pre></div></li>
+<li><div class="sourceCode" id="cb65"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb65-1"><a href="#cb65-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> pyarrow <span class="im">as</span> pa, tempfile</span>
+<span id="cb65-2"><a href="#cb65-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> deltalake <span class="im">import</span> DeltaTable, QueryBuilder, write_deltalake</span>
+<span id="cb65-3"><a href="#cb65-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb65-4"><a href="#cb65-4" aria-hidden="true" tabindex="-1"></a>d <span class="op">=</span> tempfile.mkdtemp()</span>
+<span id="cb65-5"><a href="#cb65-5" aria-hidden="true" tabindex="-1"></a>write_deltalake(d, pa.table({<span class="st">"id"</span>: [<span class="dv">1</span>, <span class="dv">2</span>, <span class="dv">3</span>]}), configuration<span class="op">=</span>{<span class="st">"delta.columnMapping.mode"</span>: <span class="st">"name"</span>})</span>
+<span id="cb65-6"><a href="#cb65-6" aria-hidden="true" tabindex="-1"></a>dt <span class="op">=</span> DeltaTable(d)</span>
+<span id="cb65-7"><a href="#cb65-7" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(dt.to_pyarrow_table()[<span class="st">"id"</span>].to_pylist())    <span class="co"># [None, None, None]</span></span>
+<span id="cb65-8"><a href="#cb65-8" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(dt.to_pyarrow_dataset().to_table()[<span class="st">"id"</span>].to_pylist())  <span class="co"># [None, None, None]</span></span>
+<span id="cb65-9"><a href="#cb65-9" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(pa.table(QueryBuilder().register(<span class="st">"t"</span>, dt).execute(<span class="st">"select id from t"</span>).read_all())[<span class="st">"id"</span>].to_pylist())  <span class="co"># [1, 2, 3]</span></span></code></pre></div></li>
 </ul>
 <p>How sverify handles it:</p>
 <ul>
@@ -4663,17 +4736,17 @@ Spark’s golden file pipe-operators.sql.out (v4.3.0, line 2880) gives <code>x =
 <p><code>load_cdf</code> checks only the commit at which the range starts. A range that starts after the commit that turned the feed off reads the following commits, written without CDF, from their add and remove actions: an append becomes inserts, and a delete becomes a delete of every row of the rewritten file plus inserts of the rows kept. Delta’s protocol has a reader refuse a range with a version where CDF is off, as <code>load_cdf</code> does when the range starts at that commit.</p>
 <p>Reproduction:</p>
 <ul>
-<li><div class="sourceCode" id="cb65"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb65-1"><a href="#cb65-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> deltalake <span class="im">import</span> DeltaTable, write_deltalake</span>
-<span id="cb65-2"><a href="#cb65-2" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> pyarrow <span class="im">as</span> pa</span>
-<span id="cb65-3"><a href="#cb65-3" aria-hidden="true" tabindex="-1"></a>on <span class="op">=</span> {<span class="st">'delta.enableChangeDataFeed'</span>: <span class="st">'true'</span>}</span>
-<span id="cb65-4"><a href="#cb65-4" aria-hidden="true" tabindex="-1"></a>write_deltalake(d, pa.table({<span class="st">'id'</span>: [<span class="dv">1</span>, <span class="dv">2</span>]}), configuration<span class="op">=</span>on)                    <span class="co"># v0</span></span>
-<span id="cb65-5"><a href="#cb65-5" aria-hidden="true" tabindex="-1"></a>DeltaTable(d).alter.set_table_properties({<span class="st">'delta.enableChangeDataFeed'</span>: <span class="st">'false'</span>})  <span class="co"># v1</span></span>
-<span id="cb65-6"><a href="#cb65-6" aria-hidden="true" tabindex="-1"></a>write_deltalake(d, pa.table({<span class="st">'id'</span>: [<span class="dv">3</span>]}), mode<span class="op">=</span><span class="st">'append'</span>)                          <span class="co"># v2</span></span>
-<span id="cb65-7"><a href="#cb65-7" aria-hidden="true" tabindex="-1"></a>DeltaTable(d).delete(<span class="st">'id = 1'</span>)                                                     <span class="co"># v3</span></span>
-<span id="cb65-8"><a href="#cb65-8" aria-hidden="true" tabindex="-1"></a>DeltaTable(d).alter.set_table_properties(on)                                       <span class="co"># v4</span></span>
-<span id="cb65-9"><a href="#cb65-9" aria-hidden="true" tabindex="-1"></a>DeltaTable(d).load_cdf(starting_version<span class="op">=</span><span class="dv">1</span>)   <span class="co"># DeltaError: Change Data not enabled for version: 1</span></span>
-<span id="cb65-10"><a href="#cb65-10" aria-hidden="true" tabindex="-1"></a>DeltaTable(d).load_cdf(starting_version<span class="op">=</span><span class="dv">2</span>).read_all()</span>
-<span id="cb65-11"><a href="#cb65-11" aria-hidden="true" tabindex="-1"></a><span class="co"># v2 insert 3; v3 delete 1, delete 2, insert 2: no error</span></span></code></pre></div></li>
+<li><div class="sourceCode" id="cb66"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb66-1"><a href="#cb66-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> deltalake <span class="im">import</span> DeltaTable, write_deltalake</span>
+<span id="cb66-2"><a href="#cb66-2" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> pyarrow <span class="im">as</span> pa</span>
+<span id="cb66-3"><a href="#cb66-3" aria-hidden="true" tabindex="-1"></a>on <span class="op">=</span> {<span class="st">'delta.enableChangeDataFeed'</span>: <span class="st">'true'</span>}</span>
+<span id="cb66-4"><a href="#cb66-4" aria-hidden="true" tabindex="-1"></a>write_deltalake(d, pa.table({<span class="st">'id'</span>: [<span class="dv">1</span>, <span class="dv">2</span>]}), configuration<span class="op">=</span>on)                    <span class="co"># v0</span></span>
+<span id="cb66-5"><a href="#cb66-5" aria-hidden="true" tabindex="-1"></a>DeltaTable(d).alter.set_table_properties({<span class="st">'delta.enableChangeDataFeed'</span>: <span class="st">'false'</span>})  <span class="co"># v1</span></span>
+<span id="cb66-6"><a href="#cb66-6" aria-hidden="true" tabindex="-1"></a>write_deltalake(d, pa.table({<span class="st">'id'</span>: [<span class="dv">3</span>]}), mode<span class="op">=</span><span class="st">'append'</span>)                          <span class="co"># v2</span></span>
+<span id="cb66-7"><a href="#cb66-7" aria-hidden="true" tabindex="-1"></a>DeltaTable(d).delete(<span class="st">'id = 1'</span>)                                                     <span class="co"># v3</span></span>
+<span id="cb66-8"><a href="#cb66-8" aria-hidden="true" tabindex="-1"></a>DeltaTable(d).alter.set_table_properties(on)                                       <span class="co"># v4</span></span>
+<span id="cb66-9"><a href="#cb66-9" aria-hidden="true" tabindex="-1"></a>DeltaTable(d).load_cdf(starting_version<span class="op">=</span><span class="dv">1</span>)   <span class="co"># DeltaError: Change Data not enabled for version: 1</span></span>
+<span id="cb66-10"><a href="#cb66-10" aria-hidden="true" tabindex="-1"></a>DeltaTable(d).load_cdf(starting_version<span class="op">=</span><span class="dv">2</span>).read_all()</span>
+<span id="cb66-11"><a href="#cb66-11" aria-hidden="true" tabindex="-1"></a><span class="co"># v2 insert 3; v3 delete 1, delete 2, insert 2: no error</span></span></code></pre></div></li>
 </ul>
 <p>How sverify handles it:</p>
 <ul>
@@ -4727,6 +4800,28 @@ Spark’s golden file pipe-operators.sql.out (v4.3.0, line 2880) gives <code>x =
 <p>Found by fixing #3122, from the table-constraints corpus (#3118).</p>
 <ul>
 <li>Checked 2026-12-09 against deltalake 1.6.6: decimal(12, 2) and decimal(18, 3) columns, literals 1.50, 1.5, 1.50e0 and CAST: all stored unscaled; double columns correct</li>
+</ul>
+</section>
+<section id="DL-7" class="level2">
+<h2 class="anchored" data-anchor-id="DL-7">DL-7: Where <code>DeltaTable.get_add_actions</code> lists a file with a deletion vector before one without, …</h2>
+<div class="lg-meta">
+<p><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>confirmed</span> <span class="lg-tag">delta-rs 1.7.0</span> <span class="lg-tag">bug</span></p>
+</div>
+<p>Where <code>DeltaTable.get_add_actions</code> lists a file with a deletion vector before one without, <code>get_add_actions(flatten=True)</code> raises <code>TypeError: Invalid argument error: Column 'deletion_vector.storageType' is declared as non-nullable but contains null values</code>. The latest commit’s files come first, so that is the state after a DELETE by Spark on one of several files. Where the file without a vector is listed first, the call works. <code>get_add_actions()</code> without <code>flatten</code> lists both tables, and so does 1.6.6 in both ways.</p>
+<p>Reproduction:</p>
+<ul>
+<li>Take a table whose one file got a deletion vector at v2, written by Spark 4.0.1 with Delta 4.0.0 (sverify’s <code>python/tests/data/delta_deletion_vectors</code>, copied to <code>p</code>), and append a second file with <code>write_deltalake(p, pa.table({'id': [5], 'customer': ['eve'], 'amount': [7]}).cast(pa.schema(DeltaTable(p).schema().to_arrow())), mode='append')</code>. <code>DeltaTable(p).get_add_actions(flatten=True)</code> works. Then swap the log entries of v2 and v3, so that the DELETE comes last, and the same call raises.</li>
+</ul>
+<p>How sverify handles it:</p>
+<ul>
+<li>sverify lists the files unflattened, leaves out the vectors, which it reads from <code>deletion_vectors()</code>, and flattens the rest itself (<code>_add_actions</code> in <code>io/delta.py</code>).</li>
+</ul>
+<p>Status: Reproduced on deltalake 1.7.0; right on 1.6.6. A search of delta-io/delta-rs’s issues for the message on 2026-12-24 found nothing; the full duplicate search is left to the upstream-report pass.</p>
+<p>See: issues <a href="https://github.com/AlexanderNenninger/sverify/issues/5528">#5528</a>; files <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/io/delta.py"><code>python/src/sverify/io/delta.py</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_io_delta.py"><code>python/tests/test_io_delta.py</code></a>.</p>
+<p>Found by reviewer B on #5527.</p>
+<ul>
+<li>Checked 2026-12-24 against deltalake 1.7.0: raises</li>
+<li>Checked 2026-12-24 against deltalake 1.6.6: lists the table both ways</li>
 </ul>
 
 

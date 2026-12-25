@@ -1296,6 +1296,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/testing.assert_store.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">testing.assert_store</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/testing.cases.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">testing.cases</span></a>
   </div>
@@ -1514,8 +1520,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/engines.Runtime.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">engines.Runtime</span></a>
+  <a href="../reference/engines.Runner.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.Runner</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.Store.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.Store</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1913,13 +1925,13 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/_plugins.py#L951-L1028" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/_plugins.py#L956-L1033" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="sig-class">engines</span><span class="op">.</span><span class="sig-name">plugins</span>()</span></code></pre></div>
 </div>
 <div class="doc-text">
-<p>point that loads no <a href="engines.EnginePlugin.html#sverify.engines.EnginePlugin" class="gdls-link gdls-code">EnginePlugin</a> warns and is skipped, and so does a record whose engine name is not lower case or not the entry point’s, or whose local runtime has no <a href="Report.run.html#sverify.Report.run" class="gdls-link gdls-code">run</a>. The first use of an engine checks the names its record states, and one sverify does not know raises <a href="errors.PluginConflictError.html#sverify.errors.PluginConflictError" class="gdls-link gdls-code">sverify.errors.PluginConflictError</a> wherever the engine is used (#5002). A use by name checks (<code>plugins()[e]</code>, <code>.get</code>); iterating the mapping does not, so a lookup by name comes before a record is trusted. The mapping is read-only. An installed package’s record replaces a built-in one of the same engine. An engine two installed records claim, or whose record does not load, warns here and raises <a href="errors.PluginConflictError.html#sverify.errors.PluginConflictError" class="gdls-link gdls-code">sverify.errors.PluginConflictError</a> wherever its name is used: neither record is registered (ruling 403, amendment B). So does a SQL dialect two engines read, wherever it is read.</p>
+<p>point that loads no <a href="engines.EnginePlugin.html#sverify.engines.EnginePlugin" class="gdls-link gdls-code">EnginePlugin</a> warns and is skipped, and so does a record whose engine name is not lower case or not the entry point’s, or whose store leaves an operation out. The first use of an engine checks the names its record states, and one sverify does not know raises <a href="errors.PluginConflictError.html#sverify.errors.PluginConflictError" class="gdls-link gdls-code">sverify.errors.PluginConflictError</a> wherever the engine is used (#5002). A use by name checks (<code>plugins()[e]</code>, <code>.get</code>); iterating the mapping does not, so a lookup by name comes before a record is trusted. The mapping is read-only. An installed package’s record replaces a built-in one of the same engine. An engine two installed records claim, or whose record does not load, warns here and raises <a href="errors.PluginConflictError.html#sverify.errors.PluginConflictError" class="gdls-link gdls-code">sverify.errors.PluginConflictError</a> wherever its name is used: neither record is registered (ruling 403, amendment B). So does a SQL dialect two engines read, wherever it is read.</p>
 </div>
 
 

@@ -646,7 +646,14 @@ main section.level2 {
 <li><code>compact_every=n</code> compacts the table after every <code>n</code> writes;</li>
 <li><code>vacuum_retention</code> then removes the files older versions needed.</li>
 </ul>
-<p><code>sink.maintain(vacuum_retention=...)</code> does the same by hand. These commits carry the contract. A restarted job resumes past them, as it does past another writer’s <code>OPTIMIZE</code>, <code>VACUUM</code>, property or constraint change. A commit that changes rows, by anyone else, makes the job compute the node again. If the sink holds <a href="../examples/how-to-time-buckets.html">final time buckets</a>, a restarted job stops instead and writes nothing, since the source may no longer have their rows. Write the node to a new sink then, and keep the old table for its final buckets. Keep the log retention longer than the gap between two writes, since the contract is read from the log.</p>
+<p><code>sink.maintain(vacuum_retention=...)</code> does the same by hand. These commits carry the contract. A restarted job resumes past them, as it does past another writer’s commit that changes no rows: an <code>OPTIMIZE</code>, a <code>VACUUM</code>, a property, a constraint, a table feature, a description or a comment. Sverify reads that from what the commit did, not from its name, and takes the word of a writer that marks its commit as no change of data (<code>dataChange = false</code>). A commit that changes rows or columns, by anyone else, makes the job compute the node again.</p>
+<p>A restarted job stops instead and writes nothing in two cases, since the table may have the only copy of its rows:</p>
+<ul>
+<li>the sink holds <a href="../examples/how-to-time-buckets.html">final time buckets</a>;</li>
+<li>a source such as <a href="../reference/io.from_query.html#sverify.io.from_query" class="gdls-link gdls-code">from_query</a> no longer returns every row that sverify had stored.</li>
+</ul>
+<p>Write the node to a new sink then, and keep the old table for its rows.</p>
+<p>Keep the log retention longer than the gap between two writes, since the contract is read from the log.</p>
 </section>
 <section id="what-a-refresh-trusts-and-proves" class="level1">
 <h1>What a refresh trusts and proves</h1>

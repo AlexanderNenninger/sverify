@@ -1794,6 +1794,37 @@ Found by a search with randomly composed SQL on the 0.12.0 release (#5341).
 - Checked 2026-12-23 against duckdb 2.0.1: Also 2.0.0 (reproduces), 1.4.4 and 2.1.0.dev2612211253 (2 rows).
 
 
+## DD-28: From `t.i = u.k AND t.i + t.i = 2` the optimizer makes `u.k + u.k = 2` and evaluates it in `u`'s scan
+
+
+<span class="lg-dot lg-dot-open">confirmed</span> DuckDB 2.0.1 bug
+
+
+From `t.i = u.k AND t.i + t.i = 2` the optimizer makes `u.k + u.k = 2` and evaluates it in `u`'s scan. It raises there on a row that no row of `t` meets: an overflow, a division by zero, a failed cast. An inner and a left join do it, and a correlated `EXISTS` and `NOT EXISTS`, for a comparison of the expression with a constant, also where the constant comes through a second equality (`u.v = t.i + t.i AND u.v = 2`). Unlike DD-24, neither input has to be empty.
+
+Reproduction:
+
+- ``` sql
+  CREATE TABLE t AS SELECT unnest([1, 2])::BIGINT AS i;
+  CREATE TABLE u AS SELECT unnest([1, 9223372036854775807])::BIGINT AS k;
+  SELECT t.i FROM t JOIN u ON t.i = u.k AND t.i + t.i = 2;
+  -- Overflow in addition of INT64 (9223372036854775807 + 9223372036854775807)!
+  -- with SET disabled_optimizers = 'filter_pullup' (or 'filter_pushdown'): 1
+  ```
+
+How sverify handles it:
+
+- On DuckDB sverify writes a term of a join's condition, or of an `EXISTS`'s, that can raise as `CASE WHEN c THEN TRUE ELSE FALSE END`, which DuckDB doesn't copy (`DuckDBDialect.join_term`). One key at least and the orders between the sides stay as they are, so the join is still hashed. The user's own SQL, run on DuckDB directly, can raise although [verify](../reference/verify.md#sverify.verify) proves the query.
+
+Status: Reproduces on 2.0.1. Not run on a nightly or on main. Two searches of DuckDB's issues found no duplicate.
+
+See: facts [duckdb-exec-filter-pushdown](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/duckdb-facts.md#duckdb-exec-filter-pushdown); issues [\#5464](https://github.com/AlexanderNenninger/sverify/issues/5464); files [`engines/duckdb/src/sverify_duckdb/dialect.py`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/src/sverify_duckdb/dialect.py), [`engines/duckdb/facts/duckdb-exec-filter-pushdown.json`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-exec-filter-pushdown.json), [`python/tests/test_correlated_exists.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_correlated_exists.py).
+
+Found by a probe for \#5151.
+
+- Checked 2026-12-24 against duckdb 2.0.1: the repro above, with each of the two optimizers disabled too.
+
+
 # Great Docs
 
 
@@ -4321,6 +4352,60 @@ Found by the upstream-bug sweep of 2026-11-29: the description of engines/spark/
 - Checked 2026-11-30 against pyspark 4.3.0, openjdk 21.0.13, spark master 3ea97c9ac3: Reproduces on 4.3.0, both ANSI modes (`=` true, `IN` true, `GREATEST` 1.50). No change to decimal coercion on master; no duplicate in JIRA, PRs or GitHub issues.
 
 
+## SP-12: As a value, such as a column of the output, `x IN (SELECT k FROM u)` is FALSE where it should be NULL: for …
+
+
+<span class="lg-dot lg-dot-closed">duplicate</span> Spark 4.3.0 bug
+
+
+As a value, such as a column of the output, `x IN (SELECT k FROM u)` is FALSE where it should be NULL: for an `x` that matches no `k` beside a NULL `k`, and for a NULL `x` over any row. `NOT IN` is FALSE there too. An IN over a list gives NULL, and Spark's sql-ref-null-semantics says UNKNOWN.
+
+As a conjunct of WHERE the rows are SQL's.
+
+Reproduction:
+
+- `SELECT a, a IN (SELECT k FROM u) AS r FROM t`, with `t.a` holding 1, 2, 3, NULL and `u.k` 1, 1, 2, NULL (pyspark 4.3.0, ANSI on): 3 and NULL give `false`; SQL gives NULL for both.
+
+How sverify handles it:
+
+- The Spark SQL lift reads `[NOT] IN` of a subquery in WHERE only, under AND and OR, where FALSE in place of NULL changes no row that is kept. It refuses it elsewhere (`_check_subqueries`).
+
+Status: Covered by SPARK-60026, SPARK-58442 and SPARK-59862, all open when read on 2026-12-23. Nothing to report.
+
+See: facts [spark-in-subquery](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/spark-facts.md#spark-in-subquery); issues [\#3499](https://github.com/AlexanderNenninger/sverify/issues/3499); upstream <https://issues.apache.org/jira/browse/SPARK-60026>, <https://issues.apache.org/jira/browse/SPARK-58442>, <https://issues.apache.org/jira/browse/SPARK-59862>; files [`engines/spark/src/sverify_spark/sql.py`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/src/sverify_spark/sql.py), [`engines/spark/probes/subquery_expressions.py`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/probes/subquery_expressions.py).
+
+Found by \#3499: the probe of subqueries in expressions.
+
+- Checked 2026-12-23 against pyspark 4.3.0: repro run on the pinned release; Spark's master not checked
+
+
+## SP-13: With a column of the type void on both sides, such as `NULL AS n`, EXCEPT returns rows that the right side …
+
+
+<span class="lg-dot lg-dot-closed">unverified</span> Spark 4.3.0 bug
+
+
+With a column of the type void on both sides, such as `NULL AS n`, EXCEPT returns rows that the right side holds, and INTERSECT drops rows that both hold. A join on `x.n <=> y.n` matches nothing, nor does one on `NOT (x.n IS DISTINCT FROM y.n)` or on `x.n = y.n OR (x.n IS NULL AND y.n IS NULL)`, which the optimizer turns into `<=>`.
+
+The physical plan's keys for a null-safe equality are `coalesce(n, <default>)` and `isnull(n)`. The default of a void column is NULL, so the first key is NULL, and a hash or a sort-merge join matches no NULL key.
+
+Reproduction:
+
+- `SELECT * FROM (SELECT a, NULL AS n FROM VALUES (1), (2) AS t(a)) EXCEPT SELECT * FROM (SELECT a, NULL AS n FROM VALUES (1), (2) AS t(a))` returns (1, NULL) and (2, NULL); no row is right. With `CAST(NULL AS INT) AS n` it returns none.
+
+How sverify handles it:
+
+- sverify's Spark SQL gives every NULL a type, so its runs are right. The Spark SQL lift refuses EXCEPT, INTERSECT, `<=>`, IS DISTINCT FROM, `=` and `<>` over two columns without a type ([values](../reference/sql.Dialect.md#sverify.sql.Dialect.values), `_compared`).
+
+Status: Reproduces on 4.3.0. Not yet searched for in Spark's tracker, nor tried on its master.
+
+See: facts [spark-void-equality](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/spark-facts.md#spark-void-equality); issues [\#5471](https://github.com/AlexanderNenninger/sverify/issues/5471); files [`engines/spark/src/sverify_spark/sql.py`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/src/sverify_spark/sql.py), [`engines/spark/probes/void_equality.py`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/probes/void_equality.py).
+
+Found by \#5471: reviewer A's comparison of set operations with Spark.
+
+- Checked 2026-12-24 against pyspark 4.3.0: repro run on the pinned release
+
+
 # Substrait
 
 
@@ -4443,7 +4528,7 @@ Found by sverify_dev.substrait_validator, the validation of every plan to_substr
 <span class="lg-dot lg-dot-settled">fixed upstream</span> delta-rs 1.6.6 bug fixed in 1.7.0
 
 
-`DeltaTable.history()` and `DeltaTable.alter.set_table_properties()` keep the GIL during object store requests. A server in the same Python process, such as moto's `ThreadedMotoServer`, never answers, and the call hangs. `optimize.compact`, `vacuum`, `create_checkpoint`, [merge](../reference/engines.Runtime.md#sverify.engines.Runtime.merge) and `write_deltalake` release it and finish.
+`DeltaTable.history()` and `DeltaTable.alter.set_table_properties()` keep the GIL during object store requests. A server in the same Python process, such as moto's `ThreadedMotoServer`, never answers, and the call hangs. `optimize.compact`, `vacuum`, `create_checkpoint`, [merge](../reference/engines.Store.md#sverify.engines.Store.merge) and `write_deltalake` release it and finish.
 
 Reproduction:
 
@@ -4478,11 +4563,11 @@ Reproduction:
 
 How sverify handles it:
 
-- `DeltaSource.contract(version)` reads the latest table's history and keeps the commits up to [version](../reference/types.Reading.md#sverify.types.Reading.version) (`_last_contract`), where it loaded the table at [version](../reference/types.Reading.md#sverify.types.Reading.version) before and so returned the latest contract.
+- sverify reads the log's entries itself (`_history`), for a sink's record and for `DeltaSource.contract(version)`. `history()` also leaves out a commit without a `commitInfo` and misnumbers the ones around it, and a record under such a commit wasn't found.
 
 Status: Covered by [delta-io/delta-rs#5167](https://github.com/delta-io/delta-rs/issues/5167) (open, filed 2026-11-30): `history()` labels entries with the wrong version when the log has commits newer than the loaded table. Reproduces on deltalake 1.7.0.
 
-See: upstream <https://github.com/delta-io/delta-rs/issues/5167>; files [`python/src/sverify/io/delta.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/io/delta.py), [`python/tests/test_api_1_0_io.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_api_1_0_io.py).
+See: issues [\#5516](https://github.com/AlexanderNenninger/sverify/issues/5516); upstream <https://github.com/delta-io/delta-rs/issues/5167>; files [`python/src/sverify/io/delta.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/io/delta.py), [`python/tests/test_foreign_commits.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_foreign_commits.py), [`python/tests/test_api_1_0_io.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_api_1_0_io.py).
 
 Found by the API review's sweep (E2), tests/test_api_1_0_io.py.
 
@@ -4613,3 +4698,29 @@ See: issues [\#3122](https://github.com/AlexanderNenninger/sverify/issues/3122);
 Found by fixing \#3122, from the table-constraints corpus (#3118).
 
 - Checked 2026-12-09 against deltalake 1.6.6: decimal(12, 2) and decimal(18, 3) columns, literals 1.50, 1.5, 1.50e0 and CAST: all stored unscaled; double columns correct
+
+
+## DL-7: Where `DeltaTable.get_add_actions` lists a file with a deletion vector before one without, …
+
+
+<span class="lg-dot lg-dot-open">confirmed</span> delta-rs 1.7.0 bug
+
+
+Where `DeltaTable.get_add_actions` lists a file with a deletion vector before one without, `get_add_actions(flatten=True)` raises `TypeError: Invalid argument error: Column 'deletion_vector.storageType' is declared as non-nullable but contains null values`. The latest commit's files come first, so that is the state after a DELETE by Spark on one of several files. Where the file without a vector is listed first, the call works. `get_add_actions()` without `flatten` lists both tables, and so does 1.6.6 in both ways.
+
+Reproduction:
+
+- Take a table whose one file got a deletion vector at v2, written by Spark 4.0.1 with Delta 4.0.0 (sverify's `python/tests/data/delta_deletion_vectors`, copied to `p`), and append a second file with `write_deltalake(p, pa.table({'id': [5], 'customer': ['eve'], 'amount': [7]}).cast(pa.schema(DeltaTable(p).schema().to_arrow())), mode='append')`. `DeltaTable(p).get_add_actions(flatten=True)` works. Then swap the log entries of v2 and v3, so that the DELETE comes last, and the same call raises.
+
+How sverify handles it:
+
+- sverify lists the files unflattened, leaves out the vectors, which it reads from `deletion_vectors()`, and flattens the rest itself (`_add_actions` in `io/delta.py`).
+
+Status: Reproduced on deltalake 1.7.0; right on 1.6.6. A search of delta-io/delta-rs's issues for the message on 2026-12-24 found nothing; the full duplicate search is left to the upstream-report pass.
+
+See: issues [\#5528](https://github.com/AlexanderNenninger/sverify/issues/5528); files [`python/src/sverify/io/delta.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/io/delta.py), [`python/tests/test_io_delta.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_io_delta.py).
+
+Found by reviewer B on \#5527.
+
+- Checked 2026-12-24 against deltalake 1.7.0: raises
+- Checked 2026-12-24 against deltalake 1.6.6: lists the table both ways

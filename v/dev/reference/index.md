@@ -536,6 +536,9 @@ Assert that a node's contract is proved, and that it holds on `data`.
 [testing.assert_engines_agree()](testing.assert_engines_agree.md#sverify.testing.assert_engines_agree)  
 Assert that every engine gives the same rows for a node on `data`.
 
+[testing.assert_store()](testing.assert_store.md#sverify.testing.assert_store)  
+Assert that a plugin's store groups, matches and reads rows as sverify's
+
 [testing.cases()](testing.cases.md#sverify.testing.cases)  
 A Hypothesis strategy of input tables that meet a node's preconditions.
 
@@ -648,7 +651,7 @@ An event could not be sent (the server is down, the file is not
 ## Plugin API
 
 
-Engines from outside (`sverify.engines`): a package registers an `EnginePlugin` under the entry-point group `sverify.engines`, and sverify finds its profile, runtime and dialect there. Outside the 1.x promise; a plugin states the `PLUGIN_API` it is built for.
+Engines from outside (`sverify.engines`): a package registers an `EnginePlugin` under the entry-point group `sverify.engines`, and sverify finds its profile, runner, store and dialect there. Outside the 1.x promise; a plugin states the `PLUGIN_API` it is built for.
 
 
 [engines.EnginePlugin](engines.EnginePlugin.md#sverify.engines.EnginePlugin)  
@@ -657,8 +660,11 @@ An engine, as sverify needs it: the parts it brings, each optional
 [engines.Profile](engines.Profile.md#sverify.engines.Profile)  
 How the checker's profile of an engine is reached (Lean's
 
-[engines.Runtime](engines.Runtime.md#sverify.engines.Runtime)  
-Runs plans on an engine and keeps an incremental pipeline's state there
+[engines.Runner](engines.Runner.md#sverify.engines.Runner)  
+Runs plans on an engine (`EnginePlugin.runner`). Only `run` is required;
+
+[engines.Store](engines.Store.md#sverify.engines.Store)  
+Keeps an incremental pipeline's state on an engine (#1189): the part of
 
 [engines.Setting](engines.Setting.md#sverify.engines.Setting)  
 An engine setting a profile assumes (`Profile.settings`). Before a
@@ -692,7 +698,7 @@ The types the Parquet writer facts probe for footer bounds
 A view's state as parts of Parquet files that the engine writes
 
 [engines.parts.PartsRows](engines.parts.PartsRows.md#sverify.engines.parts.PartsRows)  
-`Runtime`'s operations that match whole rows or keys, where the
+`Store`'s operations that match whole rows or keys, where the
 
 [engines.parts.Backend](engines.parts.Backend.md#sverify.engines.parts.Backend)  
 What an engine supplies. A frame is the engine's lazy table; the

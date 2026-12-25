@@ -2105,6 +2105,18 @@ main section.level2 {
 <td>a double inside an expression, <code>0.33</code> at the result</td>
 </tr>
 <tr class="odd">
+<td><code>f == 0.1</code> with a float32 <code>f</code></td>
+<td>compared as a float32: true for the float32 0.1. With an exponent (<code>1e-05</code>) the constant is a double</td>
+<td>same</td>
+<td>compared as a double: false. <code>f.cast("float64") == 0.1</code> and <code>f == ibis.literal(0.1).cast("float32")</code> mean the same on both, and on Spark</td>
+</tr>
+<tr class="even">
+<td><code>f / 0.1</code>, <code>f + 0.1</code>, <code>f.fill_null(0.1)</code> with a float32 <code>f</code></td>
+<td>computed in double, and compared so: <code>f / 0.1 &gt;= 7</code> is false for the float32 0.7 (<a href="https://github.com/AlexanderNenninger/sverify/issues/5507">#5507</a>)</td>
+<td>computed as a float32: true</td>
+<td>same</td>
+</tr>
+<tr class="odd">
 <td><code>x.round(2)</code> of a double</td>
 <td>the double product rounded half away from zero: <code>2.675</code> is <code>2.68</code></td>
 <td>the exact product decides: <code>2.67</code>; <code>semantics="duckdb"</code> refuses these digits</td>

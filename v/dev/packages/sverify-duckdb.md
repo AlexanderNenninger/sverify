@@ -41,6 +41,15 @@ SETTINGS: tuple[Setting, ...]
 The settings DuckDB's profile assumes.
 
 
+## `WeightedSQL`
+
+``` python
+class WeightedSQL
+```
+
+The nine operations of a [sverify.engines.Store](../reference/engines.Store.md#sverify.engines.Store) that group rows or match whole rows, over Arrow tables, in DuckDB's SQL in this process, and [row_count](../reference/engines.Store.md#sverify.engines.Store.row_count) for a table DuckDB holds or reads itself. DuckDB's store takes them, and Polars's and Spark's until they implement them natively (C-3). A store of another engine takes them too, and then needs `sverify-duckdb[run]`: name it before the base class, `class MyStore(WeightedSQL, Store[MyHandle])`.
+
+
 # `sverify_duckdb.dialect`
 
 The DuckDB dialect.

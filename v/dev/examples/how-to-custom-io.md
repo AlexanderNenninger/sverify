@@ -257,6 +257,12 @@ A left or outer join, a top-N and an `EXCEPT` are computed again as a whole. The
 
 The first refresh after a restart that brings new rows compares the stored rows with what the view gives on the restored table. If the new rows would replace a stored row that the view no longer gives, the refresh raises `SinkKept` and writes nothing; its [rows](../reference/io.Fact.md#sverify.io.Fact.rows) has some of them. Have the source return every row of a group that can still change, or declare [`arrives_within`](how-to-time-buckets.md) on it if only recent time buckets change. A total over all time needs all its rows, so its only other way on is a new sink, computed from what is left.
 
+A node can also be computed again as a whole after a restart, with no change of yours. That happens if the nodes of one job are refreshed one by one: the source goes back to what the first of them had read, and the record of another node may be of a later read. Then all its stored rows are compared with what the view gives on the source up to the recorded cursor. If a purged row is missing, the refresh raises `SinkKept` too. Give that node a source object of its own, and it resumes from its own record. Refreshing the nodes together, with `sv.group`, avoids it.
+
+The same comparison runs where another tool changed the rows of the sink's table after sverify's last commit. The new sink is the way on there, since a source object of its own doesn't bring the old record back.
+
+If that comparison can't be made, the node is computed again, and the report and a warning say how many stored rows the result lacks. That is so where [restore](../reference/io.Source.md#sverify.io.Source.restore) no longer has the recorded cursor, or where the node also reads a table in memory that has changed. After another tool's change, the refresh raises `SinkKept` instead if a row of the table isn't in the result.
+
 The comparison doesn't see each purge:
 
 - An average, a median or a statistical aggregate can stay the same without some of its rows: 2, 4 and 6 average 4, and so does 4 alone. The next average is then wrong.
