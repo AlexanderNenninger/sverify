@@ -16,12 +16,13 @@ engine computed them right:
   ([#5543](https://github.com/AlexanderNenninger/sverify/issues/5543)). `DISTINCT`,
   `UNION`, `INTERSECT`, `EXCEPT` and `NOT IN` count as aggregates.
 - A query with a `CASE`, `if`, `nullif`, `greatest` or `least` of a `NULL` and another value,
-  if sverify can't see from the plan that both have one type
-  ([#5504](https://github.com/AlexanderNenninger/sverify/issues/5504)). It sees that for a
-  constant, a cast and a column of the table itself, and for a `CASE` of texts, booleans, dates
-  or timestamps whose `NULL` it typed as such. So `nullif(sum(b), 0)` is touched, and
-  `nullif(trim(s), '')` isn't. An `IN (SELECT …)` in the select list counts too. On DuckDB and Spark such a node could store the text `'007'` as
-  the number 7, and on DuckDB `TRUE` as 1; the column has its own type after the refresh.
+  if sverify can't tell from the plan that both have one type
+  ([#5504](https://github.com/AlexanderNenninger/sverify/issues/5504)). It can for most queries:
+  `sum(a) / nullif(sum(b), 0)`, `nullif(trim(s), '')`, `CASE WHEN c THEN a / b END` and
+  `x IN (SELECT …)` aren't touched. Division by a sum of decimals over a window,
+  `a / nullif(sum(d) OVER (…), 0)`, is. On DuckDB and Spark such a node could store the text
+  `'007'` as the number 7, and on DuckDB `TRUE` as 1; the column has its own type after the
+  refresh.
 
 One cast of a `float32` is still wrong on DuckDB: where the cast stands on
 `greatest`, `least`, `any_value` or `arg_max` of `float32` columns, as in

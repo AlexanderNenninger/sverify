@@ -192,10 +192,16 @@ NARROW = {
     "AS k FROM t": {"#5504"},
     "SELECT CASE WHEN i = 1 THEN NULL ELSE '007' END AS v FROM t": set(),
     "SELECT CASE WHEN i = 1 THEN NULL ELSE 7 END AS v, (SELECT max(i) FROM u) AS k FROM t": set(),
-    # Broad: a later NULL, also the one that an IN subquery is written with.
+    # A later NULL, also the one that an IN subquery is written with, had the first text's type.
     "SELECT CASE WHEN i = 1 THEN 'x' WHEN i = 2 THEN NULL END AS v, (SELECT max(i) FROM u) AS k "
-    "FROM t": {"#5504"},
-    "SELECT i IN (SELECT i FROM u) AS k FROM t": {"#5504"},
+    "FROM t": set(),
+    "SELECT i IN (SELECT i FROM u) AS k FROM t": set(),
+    # The types of sums and of computed columns are worked out.
+    "SELECT sum(x) / nullif(sum(i), 0) AS v FROM u": set(),
+    "SELECT sum(i) / nullif(sum(i::DECIMAL(9, 2)), 0) AS v FROM u": set(),
+    "SELECT v / nullif(v, 0) AS w FROM (SELECT s, max(i * 2) AS v FROM u GROUP BY s) q": set(),
+    # Right, but the fix changed its text: the writer gives this sum the type of what it adds.
+    "SELECT x / nullif(sum(i::DECIMAL(9, 2)) OVER (PARTITION BY s), 0) AS v FROM u": {"#5504"},
     "SELECT s FROM t WHERE i IN (SELECT i FROM u)": set(),
     "SELECT nullif(trim(s), '') AS v FROM t": set(),
     "SELECT nullif(i, 0) AS v FROM t": set(),
