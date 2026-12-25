@@ -411,7 +411,7 @@ def _emit(args: argparse.Namespace, code: int, result: dict, text: Callable[[], 
 # Commands.
 
 
-def _load(path: Path, budget: Budget, d: Discovery, args: argparse.Namespace) -> Discovery:
+def _load(path: Path, budget: Budget, d: Discovery, args: argparse.Namespace) -> None:
     try:
         with budget.armed():
             if path.suffix == ".sql":
@@ -421,7 +421,6 @@ def _load(path: Path, budget: Budget, d: Discovery, args: argparse.Namespace) ->
                 load(path, d, quiet=args.format != "text")
     except BudgetExceeded as e:
         d.error = e
-    return d
 
 
 def _only_for_sql(args: argparse.Namespace, this: str = "a Python file") -> None:

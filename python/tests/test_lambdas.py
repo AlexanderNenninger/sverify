@@ -90,7 +90,7 @@ def test_in_a_filter(con):
     assert both(con, t.filter(t.l.contains(1)).select(t.id)) == [(0,), (3,)]
 
 
-def test_an_error_in_the_body_is_an_error_of_the_row(con):
+def test_an_error_in_the_body_is_an_error_of_the_row():
     c = connect()
     put_table(c, "b", pa.table({"l": pa.array([[1, 2], [2**62, 1]], pa.list_(pa.int64()))}))
     b = c.table("b")

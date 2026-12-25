@@ -549,14 +549,14 @@ def test_a_check_without_the_checkers_answer_is_not_standalone(monkeypatch):
     assert r._assumed_choices() == ["a LIMIT"]
 
 
-def _over_a_quantile(**kw) -> sv.Report:
+def _over_a_quantile() -> sv.Report:
     """`QUANTILE_CONT(v)` by `g` beside `MAX(x)`, an unused `MAX(x) * 2.0`, and the
     quantile returned: ties of `-0.0` and `0.0` interpolate to either sign, so
     the report is not determined, and the walk names no choice (ruling 482,
     amendment S)."""
     t = ibis.table({"g": "int64", "v": "float64", "x": "float64"}, name="t")
     agg = t.group_by("g").aggregate(q=t.v.quantile(0.5), m=t.x.max())
-    return sv.verify(agg.select(z=agg.m * 2.0, g=agg.g, q=agg.q).select("g", "q"), **kw)
+    return sv.verify(agg.select(z=agg.m * 2.0, g=agg.g, q=agg.q).select("g", "q"))
 
 
 def test_a_check_over_an_open_measure_is_refused_where_the_runner_leaves_rows_open(

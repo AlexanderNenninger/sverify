@@ -56,7 +56,7 @@ def _call(args, **more):
     return {"functionReference": 1, "arguments": [{"value": a} for a in args], **more}
 
 
-def _scalar(name, args):
+def _scalar(args):
     yield _project(_read(), 3, _cast({"scalarFunction": _call(args)}))
 
 
@@ -67,7 +67,7 @@ def _predicate(name, args):
     return _written(_plan(keep, [*COLUMNS], name)) is not None
 
 
-def _measure(name, args):
+def _measure(args):
     by = [{"expr": _field(2), "direction": "SORT_DIRECTION_ASC_NULLS_LAST"}]
     # `mode` takes its own argument's order alone.
     own = [{"expr": args[0], "direction": "SORT_DIRECTION_ASC_NULLS_LAST"}] if args else []
@@ -77,7 +77,7 @@ def _measure(name, args):
         yield _project({"aggregate": agg}, 1, _cast(_field(0)))
 
 
-def _window(name, args):
+def _window(args):
     by = [{"expr": _field(2), "direction": "SORT_DIRECTION_ASC_NULLS_LAST"}]
     for bounds in (
         {},
@@ -126,7 +126,7 @@ def _plans(area, name):
         for args in itertools.product(ARGUMENTS, repeat=n):
             if any(a in FLOATS for a in args):
                 for shape in SHAPES.get(area, (_scalar,)):
-                    for rel in shape(name, args):
+                    for rel in shape(args):
                         yield args, shape, _plan(rel, ["v"], name)
 
 

@@ -45,9 +45,9 @@ def _sql(report: sv.Report) -> str:
     return to_sql(plan, DUCKDB, unchecked=report._marks_of(plan))
 
 
-def _con(xs: list[float], ks: list[int] | None = None):
+def _con(xs: list[float]):
     con = sv.connect()
-    ks = ks or [i % 3 for i in range(len(xs))]
+    ks = [i % 3 for i in range(len(xs))]
     con.put("t", pa.table({"k": pa.array(ks, pa.int64()), "x": pa.array(xs, pa.float64())}))
     return con
 
