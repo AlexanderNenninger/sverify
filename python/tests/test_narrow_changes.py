@@ -109,6 +109,25 @@ def test_a_text_stored_as_a_number_is_text_again(
     assert [r["c"] for r in stored(root, "text")][-3:] == ["007"] * 3
 
 
+@pytest.mark.parametrize("release", ["0.12.0", "0.12.1"])
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_stored_column_of_nulls(nodes: Any, tmp_path: Path, engine: str, release: str) -> None:
+    """A text beside one was stored as a number (#5630). A sink holds every integer as a BIGINT,
+    so a `NULL::BIGINT` column, which reads as one now, keeps its stored type."""
+    pytest.importorskip({"spark": "pyspark"}.get(engine, engine))
+    root = tmp_path / "t"
+    shutil.copytree(DATA / f"tables-{release}", root)
+    kept = {"filled": ("c", [7] * 10, ["007"] * 10), "width": ("b", [None] * 10, [None] * 10)}
+    for name, (column, before, after) in kept.items():
+        assert [r[column] for r in stored(root, name)] == before
+        started, _ = refresh(nodes, root, name, engine)
+        assert f"how sverify reads it since {release}" in started
+        assert [r[column] for r in stored(root, name)] == after
+        assert refresh(nodes, root, name, engine)[0].startswith("resumed")
+    schema = DeltaTable(str(root / "width")).to_pyarrow_table().schema
+    assert schema.field("b").type == pa.int64()
+
+
 @pytest.mark.parametrize("engine", PROFILED)
 @pytest.mark.parametrize("held", [range(10), range(4, 10)], ids=["whole", "purged"])
 def test_a_touched_node_over_a_query_stops(

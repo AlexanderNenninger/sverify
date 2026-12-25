@@ -115,7 +115,7 @@ variable [Boxes.Ambient]
 
 theorem Expr.eval_nullForm {I : Impl} {ns : List Bool} {row : Row} (h : NullOn ns row) :
     ∀ {e : Expr}, e.nullForm ns = true → e.eval row I = .null
-  | .lit v, he => by simpa [nullForm] using he
+  | .lit v, he => by simpa [nullForm, eval] using he
   | .field i, he => h i he
   | .ifThen c t e, he => by
     simp only [nullForm, Bool.and_eq_true] at he
@@ -470,7 +470,12 @@ theorem Rel.raises_fillNulls {p : Profile} (hcat : cat.WF) :
   | .project r es, hwf => by
     simp only [fillNulls, Raises, raises_fillNulls hcat hwf.1, evalI_fillNulls hcat hwf.1]
     refine or_congr_right (exists_congr fun row => and_congr_right fun hr => ?_)
-    simp only [List.mem_map, exists_exists_and_eq_and, raisesOn_fill hcat hwf.1 hr]
+    constructor
+    · rintro ⟨_, h, hre⟩
+      obtain ⟨e, he, rfl⟩ := List.mem_map.mp h
+      exact ⟨e, he, (raisesOn_fill hcat hwf.1 hr e).mp hre⟩
+    · rintro ⟨e, he, hre⟩
+      exact ⟨_, List.mem_map_of_mem he, (raisesOn_fill hcat hwf.1 hr e).mpr hre⟩
   | .emit r _, hwf | .orderBy r _, hwf | .unnest r _, hwf | .window r _ _ _, hwf => by
     simp only [fillNulls, Raises, raises_fillNulls hcat hwf.1]
   | .distinct r, hwf | .fetch r _ _, hwf => by
