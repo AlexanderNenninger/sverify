@@ -354,6 +354,31 @@ def test_an_error_about_the_new_data_has_no_advice(
     assert job.refresh().endswith(CAUGHT)
 
 
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("node", [keep, groups, lambda e: e.aggregate(n=e.count())])
+def test_a_row_that_was_away_for_the_jobs_read(tmp_path: Path, engine: str, node: Any) -> None:
+    """The source has the row again when the node's record is compared, so the two
+    agree, and the job's read hasn't: computed from it, the node lost the row (#5605)."""
+    job = Job(tmp_path, node, *range(1, 11), engine=engine)
+    job.apart(11)
+    before = job.rows()
+    job.start()
+    job.feed.drop(3)
+    job.feed.add(12)
+    job.refresh("ahead")
+    job.feed.add(3)
+    with pytest.raises(SinkKept, match=r"has 1 row\(s\) that its latest read lacks") as e:
+        job.refresh()
+    assert "Run the job again" in str(e.value)
+    assert job.rows() == before
+    job.start()
+    job.refresh("ahead")
+    job.refresh()
+    alone = tmp_path / "alone"
+    query(job.feed).pipe(node).write(DeltaSink(str(alone))).refresh(engine=engine)
+    assert job.rows() == held(alone)
+
+
 def test_nothing_new_writes_nothing(tmp_path: Path) -> None:
     job = Job(tmp_path, keep, *range(1, 11))
     job.apart(11)
