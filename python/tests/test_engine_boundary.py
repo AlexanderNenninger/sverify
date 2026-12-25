@@ -171,7 +171,6 @@ NAMED = {
     ("io/_source.py", "polars"): "the library that made a data frame",
     ("openlineage.py", "snowflake"): "a warehouse of OpenLineage's naming conventions",
     ("partition.py", "polars"): "the engine `run_sharded` runs the shards on",
-    ("routes.py", "polars"): "the theorems of its exact run, until the checker prints them",
     ("sql_lift/_base.py", "duckdb"): "the semantics a direct call of `lift` reads",
     ("sql_lift/surface.py", "duckdb"): "DuckDB's semantics, which the toolkit hands to surfaces",
     ("testing.py", "duckdb"): "the oracle the tests compare with",
