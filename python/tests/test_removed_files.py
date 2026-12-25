@@ -498,7 +498,7 @@ NEEDS: dict[str, tuple[Any, str, str | None]] = {
     "join above a window": (RANKED.semi_join(D, "g"), "e", HIDDEN),
     "left join above a window": (RANKED.left_join(D, "g"), "e", None),
     "left join, window on the other side": (D.left_join(RANKED, "g"), "e", HIDDEN),
-    "outer join above a window": (RANKED.outer_join(D, "g"), "e", None),
+    "outer join, own side": (E.outer_join(D, "g"), "e", None),
     "anti join of a window": (D.anti_join(RANKED, "g"), "e", HIDDEN),
     "limit above a window": (RANKED.order_by("i").limit(3), "e", HIDDEN),
     "window above a filter": (
@@ -666,20 +666,20 @@ def test_a_semi_join_without_its_key_stops_where_rows_differ(two: Two) -> None:
     assert two.held(has_event) == [(1,)]
 
 
-def over_mean(e: Any, d: Any) -> Any:
-    return e.filter(e.i > d.j.mean().as_scalar()).select("i")
+def over_all(e: Any, d: Any) -> Any:
+    return e.filter(e.i > d.j.max().as_scalar()).select("i")
 
 
-def test_a_comparison_with_an_average_stops_where_its_table_lost_a_file(two: Two) -> None:
-    """The average is 6 with both files, and 2 with the one that is left."""
+def test_a_comparison_with_a_maximum_stops_where_its_table_lost_a_file(two: Two) -> None:
+    """The maximum is 10 with both files, and 2 with the one that is left."""
     two.group(2, 0)
     lost = two.group(10, 0)
-    two.pair(over_mean).refresh(engine=two.engine)
-    assert two.held(over_mean) == []
+    two.pair(over_all).refresh(engine=two.engine)
+    assert two.held(over_all) == []
     lost.unlink()
-    two.put("c", {5: 0, 7: 0})
-    stops_until_back(two, over_mean, lambda: two.group(10, 0), "10.parquet")
-    assert two.held(over_mean) == [(7,)]
+    two.put("c", {7: 0, 12: 0})
+    stops_until_back(two, over_all, lambda: two.group(10, 0), "10.parquet")
+    assert two.held(over_all) == [(12,)]
 
 
 def test_a_running_job_holds_the_rows_it_read(two: Two) -> None:
