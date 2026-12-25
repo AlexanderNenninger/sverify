@@ -1196,9 +1196,28 @@ def _column_type(col: str, t: Any, dialect: str | None = None) -> Any:
     return dtype
 
 
+@functools.cache
+def _declared_types(types: Any) -> Any:
+    """Ibis's type mapper `types`, corrected where it reads a type's name as
+    another type: `DECIMAL(5)` has scale 0 (IB-12)."""
+
+    class Declared(types):
+        @classmethod
+        def _from_sqlglot_DECIMAL(
+            cls, precision: Any = None, scale: Any = None, nullable: bool | None = None
+        ) -> Any:
+            if precision is not None and scale is None:
+                scale = precision.copy()
+                scale.set("this", type(scale.this).number(0))
+            return super()._from_sqlglot_DECIMAL(precision, scale, nullable=nullable)
+
+    return Declared
+
+
 def dialect_type(t: str, types: Any) -> dt.DataType | None:
     """The type name `t`, with an optional `NOT NULL` suffix, as the type
     mapper `types` reads it, or None where it names no type."""
+    types = _declared_types(types)
     m = re.fullmatch(r"(.*?)\s+NOT\s+NULL", t.strip(), re.IGNORECASE)
     try:
         dtype = types.from_string(m[1] if m else t.strip(), nullable=not m)

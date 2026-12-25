@@ -1026,8 +1026,10 @@ def _warehouse_type(t: str, mapper: str) -> Any:
     import ibis.backends.sql.datatypes as types
     import ibis.expr.datatypes as dt
 
+    from sverify.profiles import _declared_types
+
     try:
-        got = getattr(types, mapper).from_string(t)
+        got = _declared_types(getattr(types, mapper)).from_string(t)
     except Exception:  # noqa: BLE001 - SQLGlot and Ibis raise several kinds
         return dt.unknown
     if mapper == "SnowflakeType" and got.is_integer():
@@ -1098,10 +1100,12 @@ def _scalar(t: str) -> Any:
     import ibis.expr.datatypes as dt
     from ibis.backends.sql.datatypes import DuckDBType
 
+    from sverify.profiles import _declared_types
+
     if t.lower() in _SPARK_TYPES:
         return dt.dtype(_SPARK_TYPES[t.lower()])
     try:
-        return DuckDBType.from_string(t)
+        return _declared_types(DuckDBType).from_string(t)
     except Exception:  # noqa: BLE001
         pass
     try:
