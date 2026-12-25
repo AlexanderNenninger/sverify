@@ -1097,6 +1097,12 @@ def test_a_refused_writer_registration_adds_nothing() -> None:
         ({"functions": frozenset({"sum", "summ"})}, "lists functions 'summ'"),
         ({"window_functions": frozenset({"std_dv"})}, "lists window_functions 'std_dv'"),
         ({"refuses": {"md55": ("no md5", "hash it first")}}, "lists refuses 'md55'"),
+        ({"refuses": {("nth_valeu", "RANGE"): ("", "")}}, "lists refuses 'nth_valeu'"),
+        (
+            {"refuses": {("nth_value", "RANGE offsets"): ("", "")}},
+            r"lists refuses \('nth_value', 'RANGE offsets'\), whose frame is none of 'ROWS'",
+        ),
+        ({"refuses": {("lag", "ROWS"): ("", "")}}, r"lists refuses .*, but lag reads no frame"),
         (
             {"guards": ("Overflow in a RANGE frmae",)},
             "lists the guards 'Overflow in a RANGE frmae'",
@@ -1111,7 +1117,10 @@ def test_a_refused_writer_registration_adds_nothing() -> None:
             "has the setting 'm', whose options 'nul_order'",
         ),
     ],
-    ids=["functions", "window_functions", "refuses", "guards", "sql", "settings"],
+    ids=[
+        *("functions", "window_functions", "refuses", "refuses-pair", "frame", "frameless"),
+        *("guards", "sql", "settings"),
+    ],
 )
 def test_a_misspelt_name_is_refused_at_first_use(
     install_plugins: Callable[..., None], fields: dict[str, Any], message: str
