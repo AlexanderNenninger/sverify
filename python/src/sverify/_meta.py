@@ -39,6 +39,8 @@ PROTOCOL = 17
 #: `Dialect.refusals` moved into `EnginePlugin.refuses`, and
 #: `Profile.refuse` is `refuse_plan` (#5005). `Runtime` is split into `Runner`
 #: and `Store`, and `fired_check` is the runner's (#5006).
+#: `Profile.version_range` is additive: a profile without it covers the minor
+#: releases that hold a probed version, as before (#2051).
 PLUGIN_API = 20
 
 #: The oldest revision a plugin may be built for. It goes up only where

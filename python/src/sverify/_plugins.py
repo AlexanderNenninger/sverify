@@ -271,9 +271,11 @@ class Profile:
     def __post_init__(self) -> None:
         if self.version_range is None:
             return
-        low, end = self.version_range
-        lo, hi = release(low), release(end)
         stated = f"Profile.version_range {self.version_range!r}"
+        bounds = tuple(self.version_range)
+        if len(bounds) != 2 or not all(isinstance(b, str) for b in bounds):
+            raise ValueError(f"{stated}: give two versions as text, as in ('1.2.0', '2.0')")
+        lo, hi = map(release, bounds)
         if self.manifest is not None:
             raise ValueError(f"{stated}: a profile with a manifest states its versions there")
         if not self.versions:

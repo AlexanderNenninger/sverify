@@ -123,9 +123,7 @@ def test_a_stated_range_covers_the_versions_in_it(
         with pytest.warns(routes.EngineVersionWarning, match=f"svc {v} .* what 1.4.1 does"):
             assert routes.check_version("svc", v)
     for v in ("1.1.9", "2.0.0", "nightly"):
-        with pytest.raises(
-            EngineVersionError, match=r"install a version of svc in >=1\.2\.0,<2\.0"
-        ):
+        with pytest.raises(EngineVersionError, match=r"needs a version of svc in >=1\.2\.0,<2\.0"):
             routes.check_version("svc", v)
 
 
@@ -138,11 +136,14 @@ def test_a_stated_range_covers_the_versions_in_it(
         ({"versions": ("1.1.9",)}, "leaves out the probed versions 1.1.9"),
         ({"versions": ("1.2.0",), "version_range": ("2.0", "1.2")}, "must be below"),
         ({"versions": ("1.2.0",), "version_range": ("1.2.0", "2")}, "a major and a minor"),
+        ({"versions": ("1.2.0",), "version_range": ("1.2.0",)}, "two versions as text"),
+        ({"versions": ("1.2.0",), "version_range": (1.2, 2.0)}, "two versions as text"),
     ],
 )
-def test_a_range_that_does_not_fit_is_refused(fields: dict, why: str) -> None:
+def test_a_range_that_does_not_fit_is_refused(fields: dict[str, Any], why: str) -> None:
+    stated: dict[str, Any] = {"version_range": ("1.2.0", "2.0"), **fields}
     with pytest.raises(ValueError, match=why):
-        Profile(**{"version_range": ("1.2.0", "2.0"), **fields})
+        Profile(**stated)
 
 
 @pytest.mark.parametrize("engine", ["duckdb", "polars", "spark"])

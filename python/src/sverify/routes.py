@@ -511,9 +511,11 @@ def check_version(engine: str, version: str | None = None) -> str | None:
     stated = prof.version_range
     ranges = [stated] if stated else _version_ranges(prof.versions) or [(prof.versions[0], "")]
     if not _in_range(version, prof.versions, stated):
+        # Nobody installs the version of a service, whose profile states its range.
+        fix = f"needs a version of {engine}" if stated else f"install a version of {engine}"
         raise EngineVersionError(
             f'{engine} {version} is outside the range of semantics="{engine}", '
-            f"whose facts were probed at {probed}: install a version of {engine} in "
+            f"whose facts were probed at {probed}: {fix} in "
             f"{' or '.join(f'>={floor},<{ceiling}' for floor, ceiling in ranges)}, "
             f"or run(..., unverified=True) to run it anyway; running {version} verified "
             f"needs its facts probed again (engines/{engine}/facts/)"
