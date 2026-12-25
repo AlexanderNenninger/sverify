@@ -1,0 +1,3 @@
+### A restart over a source object notices a Delta or Iceberg table that was dropped and created again
+
+A node restarted over the same `DeltaSource` or `IcebergSource` object that read the old table now computes again from the new one. Before, the object's cache of table ids answered, so the node kept the rows of the old table, and its sink kept them after a restart. A refresh repairs a table whose record still names the old table. A node that refreshed after the recreation in the same process recorded the new table's id beside the old rows, so nothing tells them apart: write the node to a new sink, and keep the old table until you've compared them ([#5697](https://github.com/AlexanderNenninger/sverify/issues/5697)).
