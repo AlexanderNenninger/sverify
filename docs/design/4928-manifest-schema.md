@@ -208,11 +208,11 @@ refuses at load a manifest whose seal does not match.
 
 ## Load
 
-1. Python reads `header` only: `schema`, `engine`, the seal. A mismatch is
-   refused before the checker starts, naming both versions.
+1. Python refuses a file it cannot read, and one whose engine, as the
+   checker's answer names it, is not the record's. It parses no header.
 2. The checker reads every installed manifest when its `--serve` process
-   starts, at first use. For each: decode, recompute the seal, compare
-   `model`, run `rowsWf`, `leCore`, `consistent`, `evidenced`, `tracked`,
+   starts, at first use. For each: decode, compare `schema`, recompute the
+   seal, compare `model`, run `rowsWf`, `leCore`, `consistent`, `evidenced`, `tracked`,
    `elemBounded`, recompute `unmodelled`, check every theorem name.
 3. A manifest that fails is refused whole, by name, with the check that
    failed. The other engines keep working, as an entry point that fails to

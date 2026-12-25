@@ -5,6 +5,7 @@ checker sees."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import subprocess
@@ -206,14 +207,80 @@ def test_an_engine_without_a_manifest_is_refused_naming_the_others() -> None:
     assert run("--manifest").returncode == 2
 
 
+def served(*requests: tuple[str, str]) -> list[tuple[int, str, str]]:
+    """The answers of one `--serve` process to `(flag, input)` requests, in order."""
+    frames = b"".join(
+        b"%s %d\n" % (flag.encode(), len(text.encode())) + text.encode() for flag, text in requests
+    )
+    done = subprocess.run(
+        [str(checker_path()), "--serve"], input=frames, capture_output=True, timeout=60, check=True
+    )
+    rest, answers = done.stdout, []
+    while rest:
+        status, _, rest = rest.partition(b"\n")
+        code, out, err = (int(n) for n in status.split())
+        answers.append((code, rest[:out].decode(), rest[out : out + err].decode()))
+        rest = rest[out + err :]
+    return answers
+
+
 def test_a_running_checker_reads_a_manifest() -> None:
     """`--check-manifest` is a mode, so `--serve` answers it without a new process."""
-    text = run("--manifest", "duckdb").stdout.encode()
-    request = b"--check-manifest %d\n" % len(text) + text
-    done = subprocess.run(
-        [str(checker_path()), "--serve"], input=request, capture_output=True, timeout=60, check=True
+    [(code, out, err)] = served(("--check-manifest", run("--manifest", "duckdb").stdout))
+    assert (code, err) == (0, "")
+    assert json.loads(out)["engine"] == "duckdb"
+
+
+def from_outside(engine: str, name: str) -> str:
+    """The built-in `engine`'s manifest as one for `name`, sealed again. It selects no decision,
+    which a loaded engine can't yet (#5482)."""
+    manifest = printed(engine)
+    manifest["header"]["engine"] = name
+    manifest["lowering"]["decisions"] = []
+    del manifest["header"]["seal"]
+    text = json.dumps(manifest, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    manifest["header"]["seal"] = hashlib.sha256(text.encode()).hexdigest()
+    return json.dumps(manifest)
+
+
+def test_a_running_checker_loads_engines_from_their_manifests() -> None:
+    """Each text is answered for alone, and the tables then hold the loaded engines beside
+    sverify's own (#5012)."""
+    good, twice = from_outside("polars", "mydb"), from_outside("spark", "twice")
+    texts = [good, "{", run("--manifest", "duckdb").stdout, twice, twice]
+    load, options, lowering, again = served(
+        ("--load-manifests", json.dumps(texts)),
+        ("--options", ""),
+        ("--lowering-table", ""),
+        ("--load-manifests", json.dumps([good])),
     )
-    status, _, rest = done.stdout.partition(b"\n")
-    code, out, err = (int(n) for n in status.split())
-    assert (code, err) == (0, 0)
-    assert json.loads(rest[:out])["engine"] == "duckdb"
+    assert load[0] == 0, load[2]
+    mine, broken, own, *both = json.loads(load[1])["manifests"]
+    assert mine["seal"] == json.loads(good)["header"]["seal"]
+    assert broken["engine"] is None and "not JSON" in broken["refused"]
+    assert own["engine"] == "duckdb" and "sverify's own" in own["refused"]
+    assert all("2 manifests are for it" in b["refused"] for b in both)
+    choices = json.loads(options[1])["choices"]
+    assert set(choices) == {*ENGINES, "mydb"}
+    evidence = {e: {row.get("evidence") for row in choices[e]} for e in ("polars", "mydb")}
+    # The format is a preview: a proof from outside counts as a test.
+    assert "proved" in evidence["polars"] and "proved" not in evidence["mydb"]
+    templates = json.loads(lowering[1])
+    assert templates["mydb"] == templates["polars"] and "twice" not in templates
+    assert again[0] == 1 and "comes once" in again[2]
+
+
+def test_a_request_for_a_refused_engine_names_the_reason() -> None:
+    edited = json.loads(from_outside("polars", "mydb"))
+    edited["header"]["generated_proofs"] = not edited["header"]["generated_proofs"]
+    _, asked = served(
+        ("--load-manifests", json.dumps([json.dumps(edited)])),
+        ("--transfer", json.dumps({"from": "reference", "to": "mydb", "depends": []})),
+    )
+    assert asked[0] == 1 and asked[2].startswith("error: mydb: header.seal: ")
+
+
+def test_the_tables_of_a_process_that_loaded_nothing_are_the_commands() -> None:
+    flags = ["--options", "--realizability", "--lowering-table", "--lift-table"]
+    for flag, (code, out, _) in zip(flags, served(*((f, "") for f in flags)), strict=True):
+        assert code == 0 and json.loads(out) == json.loads(run(flag).stdout), flag
