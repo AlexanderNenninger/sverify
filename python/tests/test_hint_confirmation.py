@@ -127,5 +127,5 @@ def test_a_late_proof_leaves_the_process_environment_alone(requests, monkeypatch
 
 def test_an_issue_made_with_replace_pickles():
     issue = sv.verify(_query()).issues[0]
-    made = dataclasses.replace(issue, hint="a hint")
+    made = dataclasses.replace(issue, hint="a hint", suggested_requires={}, needs=[])
     assert pickle.loads(pickle.dumps(made)).hint == "a hint"
