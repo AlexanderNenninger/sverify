@@ -26,6 +26,7 @@ from sverify import _decorrelation
 from sverify._plan_read import function_names
 from sverify.ibis_substrait._base import (
     Exprs,
+    _common_exact,
     _field_exact,
     _sort_key,
     at_types,
@@ -85,8 +86,11 @@ def _in_subquery(x: Exprs, op: Any) -> Json:
         raise ProducerUnsupported(
             f"IN of {op.needle.dtype} in a subquery of {column}", construct="IN"
         )
-    needle = x(op.needle, column if column.is_floating() else None)
-    haystack = at_types(rel(op.rel), op.rel, op.rel.schema)
+    (name,) = op.rel.schema.names
+    haystack = rel(op.rel)
+    t = _common_exact([op.needle, ops.Field(op.rel, name)]) if column.is_floating() else None
+    needle = x(op.needle, t)
+    haystack = at_types(haystack, op.rel, {} if t is None else {name: t})
     return {"subquery": {"inPredicate": {"needles": [needle], "haystack": haystack}}}
 
 

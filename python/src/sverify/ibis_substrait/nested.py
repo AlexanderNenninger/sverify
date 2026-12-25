@@ -17,8 +17,8 @@ from sverify.ibis_substrait._base import (
     Exprs,
     _common,
     _unary,
-    _written,
-    refuse_nested_single,
+    exact,
+    refuse_nested,
     register,
     register_rels,
     rel,
@@ -92,7 +92,8 @@ def _higher_order(name: str) -> Callable[[Exprs, Any], Json]:
                 "lambdas that take the element's index are not supported yet (#327)",
                 construct="LAMBDA",
             )
-        body = _Body(op.param)(op.body)
+        refuse_nested(op, op.body)
+        body = _Body(op.param)(op.body, op.body.dtype if op.body.dtype.is_floating() else None)
         return call(name, [x(op.arg), lambda_json(op.arg.dtype.value_type, body)])
 
     return rule
@@ -118,7 +119,7 @@ def _array_contains(x: Exprs, op: Any) -> Json:
         )
     elem = op.arg.dtype.value_type
     # DuckDB compares the elements of a FLOAT[] with `0.1` at FLOAT (#5483).
-    t = float_common([elem, _written(op.other)]) or _common(elem, op.other.dtype)
+    t = float_common([elem, exact(op.other)]) or _common(elem, op.other.dtype)
     param = PARAM if same_type(elem, t) or elem.is_null() else cast_json(PARAM, t)
     body = call("is_not_distinct_from", [param, x(op.other, t)])
     return call("any_match", [x(op.arg), lambda_json(elem, body)])
@@ -241,7 +242,7 @@ def _array_position(x: Exprs, op: Any) -> Json:
 def _array(x: Exprs, op: Any) -> Json:
     """`[a, b]` as `list_prepend(a, list_prepend(b, []))`, the elements of a
     list that are not constants (#1910)."""
-    refuse_nested_single(op, *op.exprs)
+    refuse_nested(op, *op.exprs)
     out = literal([], op.dtype)
     for e in reversed(op.exprs):
         out = call("list_prepend", [x(e, op.dtype.value_type), out])

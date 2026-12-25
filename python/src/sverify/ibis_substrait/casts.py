@@ -183,6 +183,8 @@ def _typeof(x: Exprs, op: Any) -> Json:
             construct="function typeof",
         )
     t = cast("dt.DataType", column.dtype)
+    if t.is_floating():
+        t = exact(column)
     # A second or millisecond column is read as microseconds (D61): its type
     # in the run is TIMESTAMP, which the declared type's name does not say.
     name = None if isinstance(t, dt.Timestamp) and t.scale in (0, 3) else duckdb_type_name(t)
