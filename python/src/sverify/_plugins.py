@@ -705,8 +705,9 @@ class EnginePlugin:
     A pair of the name and a window frame, as `("nth_value", "RANGE offset")`,
     refuses the function over that frame alone: `"ROWS"` or `"RANGE"` stands for
     every frame of the unit, and with ` offset` for one with a bound of n
-    `PRECEDING` or `FOLLOWING`. The ranking functions, `lag` and `lead` read no
-    frame, so a pair with one is an error."""
+    `PRECEDING` or `FOLLOWING`. A window without a frame counts as `"RANGE"`, also
+    `sum(x) OVER (PARTITION BY g)` over the whole partition. The ranking functions,
+    `lag` and `lead` read no frame, so a pair with one is an error."""
     guards: tuple[str, ...] = ()
     """Unlike `Dialect.guards`, which says whether a writer writes the run-time
     checks at all: the guards that raise (`sverify_raise`) it runs or writes, by the start
