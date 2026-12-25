@@ -24,11 +24,16 @@ engine computed them right:
   `'007'` as the number 7, and on DuckDB `TRUE` as 1; the column has its own type after the
   refresh.
 
-One cast of a `float32` is still wrong on DuckDB: where the cast stands on
-`greatest`, `least`, `any_value` or `arg_max` of `float32` columns, as in
-`greatest(f, g)::DOUBLE * least(f, g)::DOUBLE`, the engine computes in single precision
-([#5572](https://github.com/AlexanderNenninger/sverify/issues/5572)). Cast the columns
-themselves instead, `greatest(f::DOUBLE, g::DOUBLE)`.
+A query that casts a computed `float32` to `float64` is computed again too, and `started`
+says `the plan changed`: the cast stands on `greatest`, `least`, `any_value`, `first`,
+`arg_max` or `quantile_disc` of a `float32`, or on a subquery's column that holds one, as in
+`greatest(f, g)::DOUBLE * least(f, g)::DOUBLE`
+([#5572](https://github.com/AlexanderNenninger/sverify/issues/5572)). A right table among
+them is computed again as well. A table that Polars or Spark wrote was right. One that DuckDB
+wrote can be wrong only where the query does arithmetic (`+`, `-`, `*`, `/`) between two
+values that are `float32` before the cast: the engine computed it in single precision, about
+7 digits. The value alone, a comparison, and arithmetic with a constant, an integer or a
+`float64` column were right.
 
 A condition that sets rows aside (`on_violation="quarantine"`) is touched in the
 same cases, and its node is computed again too.
@@ -41,11 +46,12 @@ table holds, and the refresh stops with a `SinkKept` error before it writes:
   isn't in the new result. A corrected row looks the same as a lost one, so this
   stops also where the source still has every row.
 
-Write such a node to a new sink, and keep the old table until you have compared the
-two.
+If the table can't be wrong by the lists above, keep it as it is. If it could be, write the
+node to a new sink, and keep the old table until you have compared the two.
 
 A table that 0.12.1 wrote from the start has the right rows for the `float32` queries (#5538).
 It may hold wrong rows, as one that 0.12.0 wrote may, for the integer queries (#5543) if
-Polars wrote it, and for those with a `NULL` (#5504) if DuckDB or Spark did. Its record looks
+Polars wrote it, for those with a `NULL` (#5504) if DuckDB or Spark did, and for a computed
+`float32` (#5572) if DuckDB did. Its record looks
 like that of a table that 0.12.0 began, so it is treated the same in each case: its node is
 computed again once, or stops in the two cases above and needs a new sink.
