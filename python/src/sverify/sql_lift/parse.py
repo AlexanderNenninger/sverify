@@ -17,6 +17,7 @@ from sqlglot.errors import ErrorLevel
 from sqlglot.optimizer.qualify import qualify
 
 from sverify import _decorrelation
+from sverify._enums import plain
 from sverify._unsupported import CLOCKS
 from sverify._user_text import did_you_mean
 from sverify.plan_json import (
@@ -58,7 +59,7 @@ if TYPE_CHECKING:
 def _sql_type(s: Surface, dtype: Any) -> str:
     """The SQL type SQLGlot resolves an Ibis type's columns with in the
     dialect of `s`, once per type (it was a tenth of each lift's time)."""
-    return s.types.from_ibis(dtype).sql(s.read)
+    return s.types.from_ibis(plain(dtype)).sql(s.read)
 
 
 def _tokens(query: str) -> list[Any] | None:
