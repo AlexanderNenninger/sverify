@@ -455,6 +455,9 @@ NEEDS: dict[str, tuple[Any, str, str | None]] = {
     ),
     "join above a window": (RANKED.semi_join(D, "g"), "e", HIDDEN),
     "left join above a window": (RANKED.left_join(D, "g"), "e", None),
+    "left join, window on the other side": (D.left_join(RANKED, "g"), "e", HIDDEN),
+    "outer join above a window": (RANKED.outer_join(D, "g"), "e", None),
+    "anti join of a window": (D.anti_join(RANKED, "g"), "e", HIDDEN),
     "limit above a window": (RANKED.order_by("i").limit(3), "e", HIDDEN),
     "window above a filter": (
         E.filter(E.v > 0).mutate(r=ibis.row_number().over(group_by="g", order_by="v")),
