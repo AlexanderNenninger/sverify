@@ -310,6 +310,23 @@ def test_a_directory_that_moved_stops(tmp_path: Path, form: str) -> None:
     assert len(drop.held(rows)) == 6
 
 
+@pytest.mark.parametrize("old, new", [("drop", "drop2"), ("drop2", "drop")])
+def test_a_directory_whose_name_begins_as_the_other_is_another(
+    tmp_path: Path, old: str, new: str
+) -> None:
+    for name in (old, new):
+        (tmp_path / name).mkdir()
+        pq.write_table(pa.table({"i": [1]}), tmp_path / name / "a.parquet")
+
+    def run(name: str) -> None:
+        source = from_files(str(tmp_path / name), name="events")
+        source.pipe(top).write(DeltaSink(str(tmp_path / "top"))).refresh(engine="duckdb")
+
+    run(old)
+    with pytest.raises(SinkKept, match=f"reads the directory .*/{new}, .* files in .*/{old}\\."):
+        run(new)
+
+
 def test_other_sources_say_nothing_of_it(tmp_path: Path) -> None:
     from sverify.io import from_query
 
