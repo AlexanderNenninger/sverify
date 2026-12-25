@@ -29,7 +29,6 @@ from sverify.incremental import (
     SourceBatch,
     Stored,
     VersionedSource,
-    _sums_doubles,
     first_line,
     plan_digest,
 )
@@ -529,7 +528,7 @@ class Sink:
         view = self._view
         if view is None:
             raise ValueError(f"no node is stored in {self.location}: node.write(sink) attaches one")
-        if self.keeps_retired and _reruns_vary(view) and not self._reads_back():
+        if self.keeps_retired and view.reruns_vary and not self._reads_back():
             warnings.warn(
                 f"{view.name}: two computations of the node may differ in the last digits of a "
                 f"double, and the sink {self.location} keeps retired rows but can't be read back, "
@@ -1018,16 +1017,6 @@ def kept_schema(stored: pa.Schema, new: pa.Schema) -> pa.Schema:
             for f in new
         ]
     )
-
-
-def _reruns_vary(view: IncrementalView) -> bool:
-    """Whether two computations of `view`'s rows on one engine may differ: it
-    leaves a choice open, or the engine adds doubles up in an order of its
-    own, where the view's state doesn't finish them exactly."""
-    if not view.deterministic or isinstance(view.query, str):
-        return True
-    exact = view.linear is not None and view.linear.exact
-    return not exact and _sums_doubles(view.query)
 
 
 def _state_key(record: Contract | Stored) -> tuple:
