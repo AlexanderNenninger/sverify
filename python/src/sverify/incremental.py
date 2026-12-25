@@ -4169,7 +4169,11 @@ class Pipeline:
 
     def _digest(self, t: str) -> None:
         """Pin source `t`'s content digest to the version just taken."""
-        if (digest := getattr(self.sources[t], "digest", None)) is not None:
+        self._pin_digest(t, getattr(self.sources[t], "digest", None))
+
+    def _pin_digest(self, t: str, digest: str | None) -> None:
+        """Keep `digest` for `t`, or none: an old digest is not the new read's."""
+        if digest is not None:
             self.digested[t] = digest
         else:
             self.digested.pop(t, None)
@@ -5299,7 +5303,8 @@ class Pipeline:
                     # to the ones `_prepare` read.
                     store.apply(undo)
                     raise
-            self.digested.update({t: d for t, d in digests.items() if d is not None})
+            for t, d in digests.items():
+                self._pin_digest(t, d)
         except BaseException:
             for t, table in tables.items():
                 put_table(self.con, t, table)
