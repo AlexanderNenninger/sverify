@@ -2489,8 +2489,6 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
     if k matches .struct _ then
       throw "casts of structs are not supported: sverify cannot build a struct value yet; cast its fields"
     if target == .float && k == .int then return .un .itof e
-    -- Fails on NaN, ±∞ and out-of-range values (`analysis/Sverify/Analysis/Safety.lean`).
-    if target == .int && k == .float then return .un (if orNull then .ftoiOrNull else .ftoi) e
     if target == .str && k == .int then return .un .itos e
     -- DuckDB and Spark trim the fraction's trailing zeros and Polars prints six digits
     -- (D72, ruling 244); a format that states the text is the same on every engine.
@@ -2512,12 +2510,14 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
     -- A DATE's midnight (#807), and a timestamp's microseconds (#809).
     if target == .time && k == .date then return .un .dateTime e
     if target == .int && k == .time && intBits (← field c "type") == 64 then return .un .epochUs e
-    -- Fails where the value does not fit (`analysis/Sverify/Analysis/Safety.lean`).
-    if target == .int && k == .int then
+    -- Fails where the value does not fit, and a double also on NaN and ±∞
+    -- (`analysis/Sverify/Analysis/Safety.lean`). A double goes to 64 bits first (#5501).
+    if target == .int && (k == .int || k == .float) then
       let bits' := intBits (← field c "type")
       -- Arithmetic already checked at a width that fits (the writer's
       -- `checkedNarrow`): the cast changes nothing.
-      let e := if bits' < 64 && !orNull then checkedOperands fns bits bits' input e else e
+      let e := if k == .float then .un (if orNull then .ftoiOrNull else .ftoi) e
+        else if bits' < 64 && !orNull then checkedOperands fns bits bits' input e else e
       if let .un (.wrap n) _ := e then
         if n ≤ bits' then return e
       return if bits' < 64 then .un (if orNull then .narrowOrNull bits' else .narrow bits') e else e

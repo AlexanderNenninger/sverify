@@ -19,7 +19,7 @@ from sverify.plan_json import (
 )
 from sverify.plan_json import same_type as _same
 from sverify.sql_lift._base import _Lift
-from sverify.sql_lift.surface import _sql
+from sverify.sql_lift.surface import _sql, _zone_exit
 from sverify.sql_lift.temporal import _temporal
 from sverify.sql_lift.toolkit import Column, E, Sub, _fits, _generated, _numeric, fn, register
 
@@ -178,9 +178,11 @@ def _cast(lf: _Lift, node: sge.Cast, sub: Sub, scope: list[Column]) -> E:
     to_tz = t.is_timestamp() and t.timezone is not None
     if (in_tz and not to_tz) or (to_tz and not in_tz and not (a.type.is_string() and a.constant)):
         raise SqlUnsupported(
-            f"{_sql(node)} follows the session time zone in DuckDB; write "
-            "x AT TIME ZONE 'UTC' to convert between a timestamp and a timestamp with a "
-            "time zone at UTC (#1725)",
+            f"{_sql(node)} follows the session time zone in {lf.surface.title}; "
+            + _zone_exit(
+                "write x AT TIME ZONE 'UTC' to convert between a timestamp and a "
+                "timestamp with a time zone at UTC"
+            ),
             issue=1725,
             construct="CAST",
         )
@@ -250,8 +252,8 @@ def _cast(lf: _Lift, node: sge.Cast, sub: Sub, scope: list[Column]) -> E:
         # DuckDB's cast rounds half to even (R9, D55); the generated table has the cast of a
         # DOUBLE to BIGINT. Narrower targets wait for their probe (#322).
         hint = (
-            "write CAST(x AS BIGINT), or CAST(round(x) AS the type), CAST(floor(x) AS the type) "
-            "or CAST(ceil(x) AS the type)"
+            f"write CAST(x AS BIGINT), or CAST(round(x) AS {_sql(node.args['to'])}) (or floor, "
+            "ceil), with a bound on x in `requires` that fits the type"
         )
         if a.type.is_float32():
             # `round` of a REAL lifts once it is a DOUBLE, which holds it exactly (#2152).
