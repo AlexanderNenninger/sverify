@@ -358,16 +358,42 @@ def test_a_cast_that_ibis_drops_leaves_a_product_touched_by_5678(to: str, touche
         assert ("#5678" in incremental.changes_of(incremental.written_plan(plan))) == touched
 
 
+def test_a_remainder_is_touched_by_5678_over_a_product_only() -> None:
+    """Ibis gives a remainder the larger scale of its two sides, too few only over a product."""
+    t = ibis.table(DECIMALS, name="t")
+    for value, touched in (((t.p * t.r) % 5, True), (t.p % t.r.cast("decimal(9,4)"), False)):
+        plan = sv.verify(t.group_by("k").agg(v=value.sum()), counterexamples=0).internal_plan
+        assert plan is not None
+        assert ("#5678" in incremental.changes_of(incremental.written_plan(plan))) == touched
+
+
 def test_only_a_refresh_gives_a_remainder_the_models_type() -> None:
     """In a query's own plan the type would change the text, and with it the digest."""
-    from sverify.ibis_substrait._base import exact, remainders_kept
+    from sverify import _linear
+    from sverify.engine import plan_json_over
+    from sverify.ibis_substrait import _base
 
     t = ibis.table(DECIMALS, name="t")
-    value = ((t.p * t.r) % 5).op()
-    assert exact(value) == ibis.dtype("decimal(9,2)")
-    with remainders_kept():
-        assert exact(value) == ibis.dtype("decimal(5,4)")
-        assert exact((t.p % t.r).op()) == ibis.dtype("decimal(9,2)")  # it holds the values
+    value = (t.p * t.r) % 5
+    either: Any = ibis.ifelse(t.n > 1, value, None)
+    query = t.group_by("k").agg(v=either.sum())
+    ours, model = ibis.dtype("decimal(9,2)"), ibis.dtype("decimal(5,4)")
+    before = plan_json_over({}, query)
+    memo = _base._EXACT.set({})  # as while a query's plan is written
+    try:
+        assert _base.exact(value.op()) == ours
+        with _base.remainders_kept():
+            assert _base.exact(value.op()) == model
+            # The larger of two plain scales holds the values, so the type stays.
+            assert _base.exact((t.p % t.r).op()) == ours
+            assert isinstance(_linear.plan("v", query), _linear.Linear)
+        assert _base.exact(value.op()) == ours
+        with pytest.raises(RuntimeError), _base.remainders_kept():
+            raise RuntimeError
+        assert _base.exact(value.op()) == ours
+    finally:
+        _base._EXACT.reset(memo)
+    assert plan_json_over({}, query) == before
 
 
 @pytest.mark.parametrize("how", ["semi_join", "anti_join", "inner_join"])

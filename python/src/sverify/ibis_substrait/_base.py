@@ -304,7 +304,9 @@ def remainders_kept() -> Iterator[None]:
     """Inside, `exact` gives a remainder of decimals the model's type where Ibis's has too few
     places: a refresh that kept `(a * b) % 5` at Ibis's type rounded it (#5678). A query's own
     plan is written outside: the type would change its text (the type of a `NULL` or a
-    constant beside a remainder), and with it a stored node's digest."""
+    constant beside a remainder), and with it a stored node's digest. No type memoised outside
+    is read inside, or the other way round: `exact` starts without a memo here, and gets the
+    old one back after, also where a planner raises. Another thread sees neither."""
     ours, memo = _REMAINDERS.set(True), _EXACT.set(None)
     try:
         yield
