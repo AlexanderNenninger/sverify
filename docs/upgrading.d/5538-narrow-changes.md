@@ -9,6 +9,12 @@ engine computed them right:
 - A query that reads a `float32` anywhere and casts a column or an expression to
   `float64` ([#5538](https://github.com/AlexanderNenninger/sverify/issues/5538)).
 
+One case of the first kind is still wrong on DuckDB: where the cast stands on
+`greatest`, `least`, `any_value` or `arg_max` of `float32` columns, as in
+`greatest(f, g)::DOUBLE * least(f, g)::DOUBLE`, the engine computes in single precision
+([#5572](https://github.com/AlexanderNenninger/sverify/issues/5572)). Cast the columns
+themselves instead, `greatest(f::DOUBLE, g::DOUBLE)`.
+
 A condition that sets rows aside (`on_violation="quarantine"`) is touched in the
 same cases, and its node is computed again too.
 
