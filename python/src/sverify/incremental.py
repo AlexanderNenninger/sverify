@@ -2000,8 +2000,11 @@ class IncrementalView:
         try:
             self.deltas = delta_plans(json.dumps(plan))
         except NotIncrementalError as e:
+            from sverify.ibis_substrait._base import remainders_kept
+
             try:
-                linear = _linear.plan(self.name, query)
+                with remainders_kept():
+                    linear = _linear.plan(self.name, query)
             except (UnsupportedError, NotIncrementalError) as refused:  # the other strategies
                 linear = f"the state per group could not be planned ({first_line(refused)})"
             if isinstance(linear, _linear.Linear):
@@ -2009,7 +2012,8 @@ class IncrementalView:
                 self.plan = written_plan(json.dumps(plan))
                 return
             try:
-                semi = _semi.plan(self.name, query)
+                with remainders_kept():
+                    semi = _semi.plan(self.name, query)
             except (UnsupportedError, NotIncrementalError) as refused:  # the other strategies
                 semi = f"the count per key could not be planned ({first_line(refused)})"
             if isinstance(semi, _semi.Semi):
@@ -2025,7 +2029,11 @@ class IncrementalView:
             # for other views the checker's refusal does.
             plain = linear in (_linear.SQL, _linear.NOT_AGGREGATE)
             self.deltas, self.fallback = [], str(e) if plain else str(linear)
-            found = _touched.plan(self.name, query)
+            try:
+                with remainders_kept():
+                    found = _touched.plan(self.name, query)
+            except UnsupportedError as refused:  # the whole view
+                found = first_line(refused)
             if isinstance(found, _touched.Touched):
                 self.touched = found
             elif found not in (_touched.NOT_AGGREGATE, _touched.SQL):

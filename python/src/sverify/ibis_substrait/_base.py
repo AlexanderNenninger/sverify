@@ -10,7 +10,8 @@ from __future__ import annotations
 
 import json
 import math
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
+from contextlib import contextmanager
 from contextvars import ContextVar
 from decimal import Decimal, localcontext
 from typing import Any
@@ -259,6 +260,22 @@ def _compared_as_decimals(*args: Any) -> bool:
     )
 
 
+def _rounds_first(args: list[Any]) -> bool:
+    """Whether the plan of a query gives `args`, the values of one `CASE`, the type of a first one
+    with fewer decimal places than a later one has (#5715): a remainder has more than `exact`
+    says outside `remainders_kept`, which gives the type that the plan casts the others to. A
+    refresh that kept every place would differ from the plan."""
+    has = [_digits(exact(a), a)[1] for a in args]
+    ours, memo = _REMAINDERS.set(False), _EXACT.set({})
+    try:
+        to = _decimal(*_decimals.common(_digits(exact(a), a) for a in args))
+        cast = isinstance(args[0], ops.Literal) or not same_type(exact(args[0]), to)
+    finally:
+        _EXACT.reset(memo)
+        _REMAINDERS.reset(ours)
+    return (to.scale if cast else has[0]) < max(has)
+
+
 def _common_exact(args: Iterable[Any], t: Any, compared: bool = False) -> Any:
     """The type `args` are brought to as one value (`CASE`, `COALESCE`, or
     with `compared`, `IN`): the largest scale and the most integer digits,
@@ -266,6 +283,11 @@ def _common_exact(args: Iterable[Any], t: Any, compared: bool = False) -> Any:
     args = [a for a in args if not a.dtype.is_null()]
     if not (_compared_as_decimals if compared else _decimal_args)(*args):
         return dt.float64 if any(exact(a).is_floating() for a in args) else t
+    if _REMAINDERS.get() and not compared and _rounds_first(args):
+        raise Unsupported(
+            "a value with fewer decimal places before a remainder in one CASE or UNION is "
+            "computed again, as its plan rounds (#5715)"
+        )
     return _decimal(*_decimals.common(_digits(exact(a), a) for a in args))
 
 
@@ -300,6 +322,26 @@ def exact(op: Any) -> Any:
     if op not in memo:
         memo[op] = _exact(op)
     return memo[op]
+
+
+#: Whether `exact` gives a decimal remainder the places it has (`remainders_kept`).
+_REMAINDERS: ContextVar[bool] = ContextVar("_REMAINDERS", default=False)
+
+
+@contextmanager
+def remainders_kept() -> Iterator[None]:
+    """Inside, `exact` gives a remainder of decimals the model's type where Ibis's has too few
+    places: a refresh that kept `(a * b) % 5` at Ibis's type rounded it (#5678). A query's own
+    plan is written outside: the type would change its text (the type of a `NULL` or a
+    constant beside a remainder), and with it a stored node's digest. No type memoised outside
+    is read inside, or the other way round: `exact` starts without a memo here, and gets the
+    old one back after, also where a planner raises. Another thread sees neither."""
+    ours, memo = _REMAINDERS.set(True), _EXACT.set({})
+    try:
+        yield
+    finally:
+        _EXACT.reset(memo)
+        _REMAINDERS.reset(ours)
 
 
 def _branches(op: Any) -> list[Any]:
@@ -368,11 +410,10 @@ def _exact(op: Any) -> Any:
             a, b = _digits(exact(op.left), op.left), _digits(exact(op.right), op.right)
             rule = _decimals.mul if isinstance(op, ops.Multiply) else _decimals.add
             return _decimal(*rule(a, b))
-        case ops.Modulus() if _decimal_args(op.left, op.right):
-            # Ibis's type where it holds the remainder, so that a plan's text stays. It gives
-            # one by a `Decimal` constant no digits at all.
+        case ops.Modulus() if _REMAINDERS.get() and _decimal_args(op.left, op.right):
             a, b = _digits(exact(op.left), op.left), _digits(exact(op.right), op.right)
-            if (digits := _decimals.mod_digits(a, b)) is None:
+            digits = _decimals.mod_digits(a, b)
+            if digits is None:
                 return t
             of = _decimal(*digits)
             return t if t.scale is not None and holds(t, of) else of

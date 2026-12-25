@@ -431,6 +431,35 @@ def test_the_remainders_that_5678_touches(name: str, how: str) -> None:
     assert _touched_by_5678(t.group_by("k").agg(v=getattr(value(t), how)())) == touched
 
 
+def test_only_a_refresh_gives_a_remainder_the_models_type() -> None:
+    """In a query's own plan the type would change the text, and with it the digest."""
+    from sverify import _linear
+    from sverify.engine import plan_json_over
+    from sverify.ibis_substrait import _base
+
+    t = ibis.table(DECIMALS, name="t")
+    value = (t.p * t.r) % 5
+    either: Any = ibis.ifelse(t.n > 1, value, None)
+    query = t.group_by("k").agg(v=either.sum())
+    ours, model = ibis.dtype("decimal(9,2)"), ibis.dtype("decimal(5,4)")
+    before = plan_json_over({}, query)
+    memo = _base._EXACT.set({})  # as while a query's plan is written
+    try:
+        assert _base.exact(value.op()) == ours
+        with _base.remainders_kept():
+            assert _base.exact(value.op()) == model
+            # The larger of two plain scales holds the values, so the type stays.
+            assert _base.exact((t.p % t.r).op()) == ours
+            assert isinstance(_linear.plan("v", query), _linear.Linear)
+        assert _base.exact(value.op()) == ours
+        with pytest.raises(RuntimeError), _base.remainders_kept():
+            raise RuntimeError
+        assert _base.exact(value.op()) == ours
+    finally:
+        _base._EXACT.reset(memo)
+    assert plan_json_over({}, query) == before
+
+
 @pytest.mark.parametrize("how", ["semi_join", "anti_join", "inner_join"])
 def test_the_change_of_5678_is_seen_below_a_semi_join(how: str) -> None:
     t = ibis.table(DECIMALS, name="t")

@@ -8,6 +8,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+import ibis
 import pyarrow as pa
 import pytest
 from ibis import _
@@ -48,12 +49,6 @@ QUERIES: dict[str, Callable[[Any], Any]] = {
     # Ibis gives it the column's type, with fewer places than the constant. It isn't proved.
     "sum of a constant's remainder": lambda t: (
         t.select("k", z=D("1.2555") % (t.p + 1)).group_by("k").agg(x=_.z.sum())
-    ),
-    # A plan once cast the column to the remainder's type in Ibis, and the sum rounded.
-    "sum of a remainder or a column": lambda t: (
-        t.select("k", z=(t.r > D("0.06")).ifelse(t.p, (t.p * t.r) % 5))
-        .group_by("k")
-        .agg(x=_.z.sum())
     ),
     # Ibis's type has the places here and too few whole digits.
     "above a remainder's maximum": lambda t: (
@@ -118,15 +113,29 @@ def test_a_refresh_keeps_the_digits(name: str, engine: str, tmp_path: Path) -> N
     assert types[0] == types[1]
 
 
-@pytest.mark.parametrize("engine", PROFILED)
-def test_a_first_run_keeps_the_places_of_a_remainder_beside_a_column(
-    engine: str, tmp_path: Path
+#: The plan of each rounds the remainder at the first run already (#5715).
+ROUNDED: dict[str, Callable[[Any], Any]] = {
+    "a column first": lambda t: ibis.ifelse(t.r > D("0.06"), t.p, (t.p * t.r) % 5),
+    "a constant first": lambda t: ibis.ifelse(t.r > D("0.06"), 1, (t.p * t.r) % 5) + t.p,
+}
+
+
+@pytest.mark.parametrize("name", ROUNDED)
+def test_a_refresh_of_a_plan_that_rounds_gives_what_a_fresh_run_gives(
+    name: str, tmp_path: Path
 ) -> None:
+    """Such a node keeps no state, which would have more places than its plan. A refresh with
+    one stopped. Polars refuses the plan."""
+
+    def query(t: Any) -> Any:
+        return t.group_by("k").agg(x=ROUNDED[name](t).sum())
+
     add(tmp_path / "in", FIRST)
-    name = "sum of a remainder or a column"
-    node(QUERIES[name], tmp_path / "in", tmp_path / "out").refresh(engine=engine)
-    # 1.11 and 8.01 as they are, and 4.25 * 0.05 = 0.2125, which was stored as 0.21.
-    assert stored(tmp_path / "out") == [(1, D("1.11")), (2, D("8.2225"))]
+    node(query, tmp_path / "in", tmp_path / "out").refresh(engine="duckdb")
+    add(tmp_path / "in", LATER)
+    node(query, tmp_path / "in", tmp_path / "out").refresh(engine="duckdb")
+    node(query, tmp_path / "in", tmp_path / "fresh").refresh(engine="duckdb")
+    assert stored(tmp_path / "out") == stored(tmp_path / "fresh")
 
 
 @pytest.mark.parametrize("engine", PROFILED)

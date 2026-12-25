@@ -18,12 +18,7 @@ places than the column, `Decimal("0.001") % price`, were rounded in the same pla
 average. The second isn't proved by itself, so only a node with `on_unproved="warn"` could store
 it.
 
-On DuckDB the first run could be wrong too, where a condition chooses between a column and such
-a remainder: `ibis.ifelse(late, price, (price * rate) % 5).sum()` lost decimal places. The plan
-of such a query changes, so its nodes are computed again. Polars refused some of these queries
-and runs them now.
-
-Otherwise projections, inner joins, totals without a group, averages and SQL nodes were right.
+Projections, inner joins, totals without a group, averages and SQL nodes were right.
 So was a product cast to as many decimal places as both factors have together,
 `(t.price * t.rate).cast("decimal(13,4)")`. A cast to fewer places may do nothing: Ibis drops
 one to the type it gives the product
@@ -39,3 +34,11 @@ instead; they refresh now
 
 A group's sum of 10^36 or more, of a column with fewer than two decimal places, no longer
 stops a refresh.
+
+Still wrong, also in a first run: a query that chooses between a value with fewer decimal places
+and such a remainder, in this order, on DuckDB
+([#5715](https://github.com/AlexanderNenninger/sverify/issues/5715)). Sums, averages, arithmetic,
+comparisons and filters over `ibis.ifelse(late, price, (price * rate) % 5)` round the remainder to
+the places of `price`, under a proved verdict. A constant or a whole number in the place of
+`price`, and a union of the two, do the same. Cast the remainder to as many decimal places as both
+factors have together, `((price * rate) % 5).cast("decimal(13,4)")`. Polars refuses these queries.
