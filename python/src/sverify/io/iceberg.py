@@ -107,6 +107,7 @@ from sverify.io._common import (
     filter_rows,
     last_record,
     q,
+    warn_where_zone,
 )
 from sverify.io._credentials import Access, CredentialUse, use
 from sverify.io._sink import SinkChange, _TableSink
@@ -645,7 +646,10 @@ class IcebergSource(_TableSource):
         return [e for e in files if e["data_file"]["file_path"] in keep]
 
     def _filter(self, rows: pa.Table) -> pa.Table:
-        return rows if self.where is None else filter_rows(rows, self.where)
+        if self.where is None:
+            return rows
+        warn_where_zone(self.name, self.where, rows.schema)
+        return filter_rows(rows, self.where)
 
     def _rows(self, t: Table, s: IcebergSnapshot | None) -> tuple[pa.Table, list[dict[str, Any]]]:
         """The source's rows at snapshot `s`, and the manifest entries of the

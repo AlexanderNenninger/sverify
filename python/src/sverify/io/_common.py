@@ -12,6 +12,7 @@ import json
 import math
 import re
 import urllib.parse
+import warnings
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -26,7 +27,7 @@ from sverify import profiles
 from sverify._cursor import _TAG, UNRECORDED, cursor_json, cursor_value  # noqa: F401  (re-exported)
 from sverify._pipe import Pipeable
 from sverify._state import arrow_of
-from sverify._unsupported import MemoryLimitError, SverifyError
+from sverify._unsupported import MemoryLimitError, SverifyError, SverifyWarning
 from sverify._weighted import through
 from sverify.conditions import TableCondition, Unique, resolve
 from sverify.contracts import Fact, _prove_from
@@ -426,6 +427,41 @@ def prune(
         if not facts or not all(_prove_from(table, facts, [not_true(where)])):
             keep.add(path)
     return keep
+
+
+_UTC = {"UTC", "Etc/UTC", "GMT", "Etc/GMT", "Z", "Zulu", "UCT", "Etc/UCT"}
+_OFFSET = re.compile(r"\d:\d\d(:\d\d(\.\d+)?)?\s*(Z|[+-]\d\d(:?\d\d)?)$")  # after a time
+_ZONE_WARNED: set[tuple[str, str]] = set()
+
+
+def warn_where_zone(name: str, where: str, schema: pa.Schema) -> None:
+    """Warn once per source and `where` that a filter on a zoned column without an offset is
+    read in the process's time zone, where it is not UTC (#5677; the fix reads it in UTC).
+    A filter whose literals all carry an offset reads no zone, and none is warned of."""
+    if (name, where) in _ZONE_WARNED:
+        return
+    zoned = {f.name for f in schema if pa.types.is_timestamp(f.type) and f.type.tz is not None}
+    try:
+        used = {c.name for c in sg.parse_one(where, read=SQL_DIALECT).find_all(sg.exp.Column)}
+    except sg.errors.ParseError:
+        used = zoned
+    literals = re.findall(r"'([^']*)'", where)
+    if not zoned & used or (literals and all(_OFFSET.search(x) for x in literals)):
+        return
+    row = duckdb.connect().execute("SELECT current_setting('TimeZone')").fetchone()
+    zone = str(row[0]) if row else "UTC"
+    if zone in _UTC:
+        return
+    _ZONE_WARNED.add((name, where))
+    warnings.warn(
+        f"source {name!r}: its `where` ({where}) is on a zoned timestamp column and this process's "
+        f"time zone is {zone}, not UTC: a bound without an offset is read in {zone}, and the rows "
+        "it keeps depend on the host (#5677). Write each bound with an offset, such as "
+        "TIMESTAMPTZ '2026-01-01 00:00:00+00': such a filter is fine. Changing the filter does "
+        "not repair rows that a sink stored before.",
+        SverifyWarning,
+        stacklevel=2,
+    )
 
 
 def filter_rows(table: pa.Table, where: str) -> pa.Table:
