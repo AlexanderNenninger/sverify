@@ -14,7 +14,10 @@ from typing import Any
 
 import pytest
 
-from _repo import ROOT, needs_repo
+import sverify as sv
+from _repo import needs_repo
+from sverify import contracts
+from sverify._checker import run_checker
 from sverify.engine import checker_path
 
 ENGINES = ["duckdb", "polars", "spark"]
@@ -272,32 +275,127 @@ def test_a_running_checker_loads_engines_from_their_manifests() -> None:
     assert again[0] == 1 and "comes once" in again[2]
 
 
-@needs_repo
-@pytest.mark.parametrize("option", ["sum_order", "window_sum_algo"])
-def test_a_loaded_engine_changes_nothing_said_of_sverifys_own(option: str) -> None:
-    """An engine whose double sums nothing bounds: the reports differ in its own entries alone
-    (F409). Without the scope, DuckDB loses its bound on a plain grouped SUM."""
-    requests = [
-        ("--contract", path.read_text(encoding="utf-8"))
-        for path in sorted((ROOT / "tests" / "contracts").glob("*.json"))
+def request(query: str, **verify: Any) -> dict[str, Any]:
+    """The `--contract` request `sv.verify` sends for `query`."""
+    sent: list[str] = []
+
+    def spy(flags: tuple[str, ...], stdin: str) -> tuple[int, str, str]:
+        if flags == ("--contract",):
+            sent.append(stdin)
+        return run_checker(flags, stdin)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(contracts, "run_checker", spy)
+        sv.verify(query, tables=DOUBLES, counterexamples=0, on_inferred="warn", **verify)
+    return json.loads(sent[0])
+
+
+#: A double `x` in [-1, 1] and an integer `n` in [0, 1e7], a million rows at most.
+DOUBLES = {"t": {"g": "int64", "x": "float64", "n": "int64"}}
+BOUNDED = {
+    "t": [
+        "x IS NULL OR x BETWEEN -1 AND 1",
+        "n IS NULL OR n BETWEEN 0 AND 10000000",
+        sv.max_rows(1_000_000),
     ]
+}
+#: What nothing bounds: an engine of these fails whatever the checker asks of all engines at once.
+UNBOUND = {"sum_order": "any", "window_sum_algo": "any", "stat_algo": "any"}
 
-    def without(value: Any) -> Any:
-        if isinstance(value, dict):
-            return {k: without(v) for k, v in value.items() if k != "mydb"}
-        return [without(v) for v in value] if isinstance(value, list) else value
 
-    text = from_outside("polars", "mydb", **{option: "any"})
-    load, *loaded = served(("--load-manifests", json.dumps([text])), *requests)
-    assert "seal" in json.loads(load[1])["manifests"][0], load[1]
-    entries = 0
-    for (code, out, _), (loaded_code, loaded_out, _) in zip(served(*requests), loaded, strict=True):
-        assert code == loaded_code
-        if out:
-            report = json.loads(loaded_out)
-            entries += "mydb" in report["engines"]
-            assert without(report) == json.loads(out)
-    assert entries
+def under(manifests: list[str], *requests: dict[str, Any]) -> list[tuple[int, dict[str, Any]]]:
+    """Each request's exit code and report, in a process that loaded `manifests`."""
+    asked = [("--contract", json.dumps(r)) for r in requests]
+    if manifests:
+        load, *answers = served(("--load-manifests", json.dumps(manifests)), *asked)
+        assert all("seal" in m for m in json.loads(load[1])["manifests"]), load[1]
+    else:
+        answers = served(*asked)
+    return [(code, json.loads(out)) for code, out, _ in answers]
+
+
+def without(value: Any, *engines: str) -> Any:
+    if isinstance(value, dict):
+        return {k: without(v, *engines) for k, v in value.items() if k not in engines}
+    return [without(v, *engines) for v in value] if isinstance(value, list) else value
+
+
+def test_a_loaded_engine_changes_nothing_said_of_the_others() -> None:
+    """The report without the loaded engines' entries is the same with none, one and two loaded,
+    and an engine's own entry the same with and without a second (F409, ruling 547)."""
+    frame = "OVER (PARTITION BY g ORDER BY n ROWS BETWEEN 2 PRECEDING AND CURRENT ROW)"
+    queries = [
+        "SELECT g, SUM(x) AS s FROM t GROUP BY g",
+        "SELECT g, AVG(x) AS s FROM t GROUP BY g",
+        "SELECT g, STDDEV_SAMP(x) AS s FROM t GROUP BY g",
+        f"SELECT g, SUM(x) {frame} AS s FROM t",
+        "SELECT g, SUM(x) AS s FROM t GROUP BY g HAVING SUM(x) > 0.5",
+        "SELECT g, n FROM t WHERE n > 3",
+    ]
+    asked = [request(q, requires=BOUNDED, ensures=["g IS NULL OR g IS NOT NULL"]) for q in queries]
+    loose = from_outside("polars", "mydb", **UNBOUND)
+    other = from_outside("spark", "other", **UNBOUND)
+    none, one, two = under([], *asked), under([loose], *asked), under([loose, other], *asked)
+    for query, (code, plain), (code1, with1), (code2, with2) in zip(
+        queries, none, one, two, strict=True
+    ):
+        assert code == code1 == code2, query
+        assert without(with1, "mydb") == plain, query
+        assert without(with2, "mydb", "other") == plain, query
+        assert without(with2, "other") == with1, query
+        assert "mydb" in with1["engines"] and "other" in with2["engines"]
+
+
+def test_a_loaded_engine_is_refused_what_the_report_says_and_it_does_not_meet() -> None:
+    """The report says that `s < 1e9` holds on every engine's doubles, and nothing bounds this
+    engine's sum. Under the engine's own profile, the report doesn't say it."""
+    ask = request(
+        "SELECT g, SUM(x) AS s FROM t GROUP BY g",
+        requires=BOUNDED,
+        ensures=["s IS NULL OR s < 1e9"],
+    )
+    loose, bounded = from_outside("polars", "loose", **UNBOUND), from_outside("polars", "tight")
+    [(_, report), (_, own)] = under([loose, bounded], ask, ask | {"profile": "loose"})
+    codes = {
+        e: [p["code"] for p in report["engines"][e]["problems"]]
+        for e in ("loose", "tight", "duckdb")
+    }
+    assert report["robust"][0]["robust"]
+    assert codes == {"loose": ["report_not_met"], "tight": [], "duckdb": []}
+    assert report["engines"]["loose"]["class"] == "refused"
+    assert not own["robust"][0]["robust"]
+    assert "report_not_met" not in [p["code"] for p in own["engines"]["loose"]["problems"]]
+    assert own["engines"]["duckdb"] == report["engines"]["duckdb"]
+
+
+def test_a_loaded_engine_is_refused_a_decision_on_a_mean_it_may_make_otherwise() -> None:
+    """DuckDB's mean of integers keeps a threshold that an engine dividing by the reciprocal may
+    miss (D52): a source issue of the loaded engine alone."""
+    bands = under([], request("SELECT g, AVG(n) AS m FROM t GROUP BY g", requires=BOUNDED,
+                              semantics="duckdb"))[0][1]["epsilon_by_engine"]  # fmt: skip
+    # The lifted mean is at most 1e13, the sum's bound over one row.
+    at = 1e13 + (bands["duckdb"]["m"]["abs"] + bands["polars"]["m"]["abs"]) / 2
+    ask = request(
+        f"SELECT g FROM t GROUP BY g HAVING AVG(n) < {at!r}", requires=BOUNDED, semantics="duckdb"
+    )
+    [(code, report), (own_code, own)] = under(
+        [from_outside("polars", "mydb")], ask, ask | {"profile": "mydb"}
+    )
+    assert code == 0, report["issues"]
+    [problem] = [p for p in report["engines"]["mydb"]["problems"] if p["code"] == "report_not_met"]
+    assert problem["exprs"] and not problem["conditions"]
+    assert own_code == 4 and any(i["kind"] == "source_threshold" for i in own["issues"])
+
+
+def test_a_loaded_engines_rows_rest_on_a_check_that_names_it() -> None:
+    """A threshold on a double sum is decided by a check before the run: an engine whose sums it
+    covers is named by it, and one whose sums it doesn't cover has no exact rows."""
+    ask = request("SELECT g, SUM(x) AS s FROM t GROUP BY g HAVING SUM(x) > 0.5", requires=BOUNDED)
+    covered, loose = from_outside("polars", "covered"), from_outside("polars", "loose", **UNBOUND)
+    [(_, report)] = under([covered, loose], ask)
+    [check] = report["margin_checks"]
+    assert set(check["engines"]) == {*ENGINES, "covered"}
+    assert report["rows_exact"] == dict.fromkeys((*ENGINES, "covered"), True) | {"loose": False}
 
 
 @pytest.mark.parametrize(

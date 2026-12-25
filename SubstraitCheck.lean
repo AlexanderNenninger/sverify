@@ -644,8 +644,9 @@ structure EnginePass where
   engines : List (String × Lean.Json)
   source : List Lean.Json
 
-def EnginePass.of (es : List EngineProfile) (P : Epsilon.Parsed) (report : ContractCheck.Report)
-    (loweredOf : String → Option LoweredEntry) : EnginePass :=
+/-- The pass over `es`: sverify's own engines and the loaded one `name`, if any. -/
+def EnginePass.of (es : List EngineProfile) (name : Option String) (P : Epsilon.Parsed)
+    (report : ContractCheck.Report) (loweredOf : String → Option LoweredEntry) : EnginePass :=
   -- Per double SUM or AVG output, the plan's #85 bound (`Epsilon.lean`).
   let epsilon := (Epsilon.epsilon es P).toOption.getD (Lean.Json.mkObj [])
   -- Per engine, whether filters, keys and sorts keep the same rows under ε.
@@ -660,7 +661,7 @@ def EnginePass.of (es : List EngineProfile) (P : Epsilon.Parsed) (report : Contr
     -- Per engine, the plan's class, evidence and what refuses it (#1166).
     engines := (Realize.enginesJson es P rowsExact report robust epsilon loweredOf).toOption.getD []
     -- A decision on a marked value (D52, ruling 104): an error issue.
-    source := (EngineRobust.sourceIssues es P).toOption.getD [] }
+    source := (EngineRobust.sourceIssues es P name).toOption.getD [] }
 
 /-- `a` with `b`'s entry for the engine `e`. -/
 def withEntry (e : String) (a b : Lean.Json) : Lean.Json :=
@@ -681,6 +682,14 @@ def withMargins (e : String) (a b : Lean.Json) : Lean.Json :=
     | none => c
   Lean.Json.arr (merged ++ new.map fun c =>
     c.setObjVal! "engines" (withEntry e (Lean.Json.mkObj []) (engines c))).toArray
+
+-- Two checks, one of which both lists have: `e` joins the first list's, and the other names `e` alone.
+#guard
+  let check (plan : Nat) (es : List String) : Lean.Json := Lean.Json.mkObj
+    [("plan", Lean.toJson plan), ("engines", Lean.Json.mkObj (es.map (·, Lean.Json.null)))]
+  withMargins "e" (Lean.Json.arr #[check 1 ["duckdb"], check 3 ["duckdb"]])
+      (Lean.Json.arr #[check 1 ["duckdb", "e"], check 2 ["duckdb", "e"], check 3 ["duckdb"]]) ==
+    Lean.Json.arr #[check 1 ["duckdb", "e"], check 3 ["duckdb"], check 2 ["e"]]
 
 /-- The entry `v` of an engine, refused for the problem `p`, also where it is met against the
 postcondition (`"realized"`). -/
@@ -704,6 +713,11 @@ def EnginePass.lost (wide p : EnginePass) : Option Lean.Json :=
   else some (Lean.Json.mkObj [("code", "report_not_met"), ("conditions", Lean.toJson posts),
     ("exprs", Lean.toJson (issues.filterMap fun j => (j.getObjValAs? String "expr").toOption))])
 
+/-- The engines an answer speaks for: sverify's own, and `name` where that is a loaded one. No other
+loaded engine is ever among them (F409, ruling 547). -/
+def speaksFor (own loaded : List EngineProfile) (name : Option String) : List EngineProfile :=
+  own ++ loaded.filter fun e => name == some e.name
+
 /-- The passes of a report: `wide`, what it says as a whole, and `entries`, each engine's own answers.
 sverify's own engines are judged without the loaded ones, so a manifest changes nothing said of them
 (F409). A loaded engine is judged with them and itself, and refused where the report says something
@@ -712,8 +726,9 @@ the loaded one its request names as `"profile"`. -/
 def enginePasses (own loaded : List EngineProfile) (P : Epsilon.Parsed)
     (report : ContractCheck.Report) (loweredOf : String → Option LoweredEntry) :
     EnginePass × EnginePass :=
-  let base := EnginePass.of own P report loweredOf
-  let passes := loaded.map fun e => (e.name, EnginePass.of (own ++ [e]) P report loweredOf)
+  let pass (name : Option String) := EnginePass.of (speaksFor own loaded name) name P report loweredOf
+  let base := pass none
+  let passes := loaded.map fun e => (e.name, pass (some e.name))
   let wide := ((P.R.input.getObjValAs? String "profile").toOption.bind passes.lookup).getD base
   let engines (p : EnginePass) : Lean.Json := (p.engines.lookup "engines").getD (Lean.Json.mkObj [])
   let entries := passes.foldl (init := base) fun a (e, p) =>
@@ -823,7 +838,7 @@ def contract (entries : List EngineEntry) (loaded : List EngineProfile) (input :
         (report.allProved && source.isEmpty) (fun e rep =>
           profileMeaning R K e.table e.name rep fun X =>
             if ContractCheck.liftedSemantics.contains e.name then
-              Epsilon.ownIssuesJson (own ++ loaded.filter (·.name == e.name)) e P X rep
+              Epsilon.ownIssuesJson (speaksFor own loaded (some e.name)) e P X rep
             else []) with
     | .error e => IO.eprintln s!"error: {e}"; return 1
     | .ok (out, proved) =>

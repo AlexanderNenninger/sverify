@@ -379,8 +379,7 @@ b0d0b1db5: `EngineProfile`, `EngineEntry`, `Digest.sha256`. Nothing run.
 - An engine's name is lower-case letters, digits and `_`, from a letter on. A name the served tables
   use for a key of their own (`on`, `polars_families`, any name ending in `_families`, `_renderings`
   or `_asks`) is refused.
-- A report's answers for sverify's own engines, and what it says as a whole, are computed without the
-  loaded engines. Each loaded engine is judged with sverify's and itself. Where the report says
+- A report's answers speak for sverify's engines, and for a loaded engine as well where the request's
+  profile is that engine. No loaded engine changes what is said of the others (ruling 547). Each loaded engine is judged with sverify's and itself. Where the report says
   something that doesn't hold on it (a postcondition on every engine's doubles, a decision on a marked
-  value), it is refused that plan, with the problem `report_not_met`. A request whose profile is a
-  loaded engine gets a report that speaks for that engine too.
+  value), it is refused that plan, with the problem `report_not_met`.
