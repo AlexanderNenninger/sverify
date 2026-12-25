@@ -187,6 +187,16 @@ def reportProfiles (es : List EngineProfile) : List (ProfileTable × ObsTable) :
     (Profile.substrait.table, Profile.substrait.obs) :: es.map fun e => (e.table, e.obs)
 
 open Lean (Json toJson) in
+/-- An option the plan meets, as `--dependencies` writes it beside each profile's entry. -/
+def readFields (p : Read) : List (String × Json) := [
+  ("group", toJson p.1), ("option", toJson p.2.1), ("preferences", toJson p.2.2),
+  ("tool", toJson ((Profile.reference.tools.find? (·.option == p.2.1)).map fun t =>
+    match t.tool with | .raise => "raise" | .choose => "choose" | .leaveOpen => "leave_open"))]
+
+/-- The keys of `readFields`, which no engine can have as its name. -/
+def readKeys : List String := (readFields ("", "", [])).map (·.1)
+
+open Lean (Json toJson) in
 /-- `substrait-check --dependencies`: the options the plan meets, each with
 every profile's choice and observation row; per pair of profiles whether a
 proof under the first holds under the second (`transferB`); and per engine
@@ -198,10 +208,7 @@ def Rel.dependenciesJson (es : List EngineProfile) (r : Rel) : Json :=
   let rowAt (obs : ObsTable) (p : Read) : Json :=
     match obs.row? p.1 p.2.1 with | some row => row.json | none => Json.null
   Json.mkObj [
-    ("options", Json.arr <| (reads.map fun p => Json.mkObj ([
-      ("group", toJson p.1), ("option", toJson p.2.1), ("preferences", toJson p.2.2),
-      ("tool", toJson ((Profile.reference.tools.find? (·.option == p.2.1)).map fun t =>
-        match t.tool with | .raise => "raise" | .choose => "choose" | .leaveOpen => "leave_open"))] ++
+    ("options", Json.arr <| (reads.map fun p => Json.mkObj (readFields p ++
       (reportProfiles es).map fun (t, obs) => (t.name, Json.mkObj [
         ("choice", choiceAt t p), ("allows", toJson (t.allows p.1 p.2.1 p.2.2)),
         ("row", rowAt obs p), ("version", toJson t.version)]))).toArray),

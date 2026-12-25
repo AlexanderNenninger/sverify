@@ -2092,6 +2092,8 @@ class IncrementalView:
         """The columns whose doubles an engine may give in other last digits when
         it computes them again: those for which the checker proves no bound of
         zero. Every floating one where no report says."""
+        from sverify.routes import engine_name, epsilon_on
+
         if not self.reruns_vary:
             return []
         floating = [f.name for f in self.schema if pa.types.is_floating(f.type)]
@@ -2101,7 +2103,7 @@ class IncrementalView:
                 report = self._joined_report()
             except UnsupportedError:
                 report = None
-        bounds = (report._epsilon if report is not None else None) or {}
+        bounds = {} if report is None else epsilon_on(report, engine_name(self.engine))
 
         def exact(c: str) -> bool:
             return bounds.get(c, {}).get("bounds", {}).get("abs", {}).get("value") == 0
