@@ -3552,8 +3552,8 @@ class _Abstraction:
     external: dict[str, list[Condition]]
     unproved_links: list[str]
     policies: Policies = field(default_factory=dict)
-    schema: ibis.Schema | None = None
-    """The input's schema for its placeholder, where `_link` proved it."""
+    output: Mapping[str, Any] | None = None
+    """The input's column types for its placeholder, where `_link` proved them."""
     replaced: tuple[Node, ...] = ()
     """The operations replaced by placeholder tables, also one that `body`
     doesn't seem to read: a step in SQL may."""
@@ -3568,12 +3568,28 @@ def _as_proved(schema: ibis.Schema, output: Mapping[str, Any]) -> ibis.Schema:
     )
 
 
-def _placeholder_schema(op: Node) -> ibis.Schema:
-    """The schema of the placeholder of a contracted result: its proof's
-    output types."""
-    schema = op.to_expr().schema()  # type: ignore[attr-defined]
+def step_table(name: str, seen: ibis.Schema, output: Mapping[str, Any]) -> ir.Table:
+    """The table `name` that stands for a step's result, whose columns an expression sees at
+    the types `seen`. It declares the types the step's plan gives (`output`, a
+    `Report.output`), so a proof over it assumes no more than the step's values keep: Ibis
+    types a product of decimals with too few places, and `p < 0.01` proved `p <= 0` of a
+    `p` of 0.0005 (#5685)."""
+    from sverify.ibis_substrait._base import AsIbis
+
+    seen = _as_proved(seen, output)
+    held = {c: output.get(c, t).copy(nullable=t.nullable) for c, t in seen.items()}
+    table = ibis.table(held, name=name)
+    moved = {c: AsIbis(table[c].op(), t).to_expr() for c, t in seen.items() if held[c] != t}  # type: ignore[abstract]
+    return table.mutate(**moved) if moved else table
+
+
+def _placeholder(op: Node, name: str, output: Mapping[str, Any] | None) -> Node:
+    """The placeholder `name` of the step `op`, by its proof's output types."""
     prov = _lookup(op)
-    return schema if prov is None else _as_proved(schema, prov.report.output)
+    schema = op.to_expr().schema()  # type: ignore[attr-defined]
+    if output is None and prov is None:
+        return ibis.table(schema, name=name).op()
+    return step_table(name, schema, prov.report.output if output is None else output).op()  # type: ignore[union-attr]
 
 
 def _merge_policies(into: Policies, extra: Policies) -> None:
@@ -3587,11 +3603,11 @@ def _abstract(
     expr: ir.Table,
     placeholders: Mapping[Node, tuple[str, list[Condition]]] | None = None,
     taken: set[str] | None = None,
-    schemas: Mapping[Node, ibis.Schema] | None = None,
+    outputs: Mapping[Node, Mapping[str, Any]] | None = None,
 ) -> _Abstraction:
     """Replace `placeholders` (op -> table name and its assumptions) and every
     other contracted result inside `expr` by placeholder tables, of the
-    `schemas` given or their proofs' output types."""
+    types of the `outputs` given or their own proofs'."""
     placeholders = dict(placeholders or {})
     given = set(placeholders)
     taken = set(leaf_tables(expr)) | {n for n, _ in placeholders.values()} | (taken or set())
@@ -3602,7 +3618,7 @@ def _abstract(
             taken.add(name)
             placeholders[op] = (name, list(prov.guarantees))
     mapping: dict[Node, Node] = {
-        op: ibis.table((schemas or {}).get(op) or _placeholder_schema(op), name=name).op()
+        op: _placeholder(op, name, (outputs or {}).get(op))
         for op, (name, _) in placeholders.items()
     }
     root = expr.op()
@@ -3989,7 +4005,10 @@ class ContractedTransform:
         )
         # A plain expression's placeholder is non-NULL where its plan is
         # proved so, never by Ibis's type alone (#4326).
-        typed = prov is None and any(not t.nullable for t in value.schema().values())
+        # Its types are its plan's too, wherever it computes one (#5685).
+        typed = prov is None and any(
+            not t.nullable or not _passes_through(inner.body, c) for c, t in value.schema().items()
+        )
         if not needed and not typed:
             return out
         # Proved under the producer's observation: what it ignores of its
@@ -4008,10 +4027,10 @@ class ContractedTransform:
         except _Unsupported:
             if needed:
                 raise
-            out.schema = _as_proved(value.schema(), {})
+            out.output = {}
             return out
         if prov is None:
-            out.schema = _as_proved(value.schema(), report.output)
+            out.output = report.output
         # `portable`, as the report's verdict: a proof that rests on what the
         # observation ignores is no guarantee (#4471).
         unproved = [c for c, e in _paired(needed, report) if not report._holds(e)]
@@ -4264,7 +4283,7 @@ class ContractedTransform:
         table_params: dict[str, str] = {}  # placeholder table -> the parameter
         # The bound base inputs to check on the data once the proof is in.
         on_data: list[tuple[ir.Table, str, list[Condition]]] = []
-        schemas: dict[Node, ibis.Schema] = {}
+        outputs: dict[Node, Mapping[str, Any]] = {}
         taken = set(leaf_tables(result))
         for param, value in self._table_inputs(inputs):
             op = value.op()
@@ -4283,8 +4302,8 @@ class ContractedTransform:
             _merge(external, link.external)
             _merge_policies(policies, link.policies)
             unproved_links += link.unproved_links
-            if link.schema is not None:
-                schemas[op] = link.schema
+            if link.output is not None:
+                outputs[op] = link.output
             if op in placeholders:  # the same input under two parameters
                 name, assumed = placeholders[op]
                 _merge({name: assumed}, {name: link.assumptions[param]})
@@ -4296,7 +4315,7 @@ class ContractedTransform:
                 table_params[name] = param
                 if prov is None:
                     plain[name] = (param, value)
-        abstraction = _abstract(result, placeholders, taken, schemas)
+        abstraction = _abstract(result, placeholders, taken, outputs)
         assumptions = {**abstraction.assumptions}
         _merge(assumptions, base)
         # A `references()` target the transform takes but does not read.

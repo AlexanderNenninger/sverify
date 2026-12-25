@@ -72,7 +72,7 @@ from sverify.conditions import (
     TableCondition,
     label,
 )
-from sverify.contracts import _lookup, _register, audited
+from sverify.contracts import _lookup, _register, audited, step_table
 from sverify.engine import connect, plain_schema, plan_json_over, written_plan
 from sverify.incremental import (
     BatchRefresh,
@@ -853,8 +853,12 @@ class _Stored(Node):
     def __init__(self, upstream: Node, sink: Sink, quarantine: Sink | Literal[False] | None = None):
         if getattr(sink, "_node", None) is not None:
             raise ValueError(f"sink {sink.name!r} already stores a node")
-        expr = ibis.table(upstream.schema, name=sink.name)
         prov = _lookup(upstream._expr.op())
+        expr = (
+            ibis.table(upstream.schema, name=sink.name)
+            if prov is None
+            else step_table(sink.name, upstream.schema, prov.report.output)
+        )
         if prov is not None:
             # Its sources' preconditions, and its runtime-checked
             # postconditions, are checked by its own stage, not by the
