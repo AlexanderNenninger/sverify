@@ -321,7 +321,7 @@ def _at_float(op: Any, to: Any) -> Json | None:
     if to.is_float32() and (constant := _single_constant(op)) is not None:
         op = constant
     if isinstance(op, ops.Literal):
-        if to.is_float32() and _float_const(op):
+        if to.is_float32() and _float_const(op) and op.value:  # -0.0 keeps its sign
             # The checker folds the cast, rounding once as DuckDB does, or
             # refuses where it cannot (ruling 186 P3, `castConst`).
             return cast_json(decimal_literal(repr(op.value), exact(op)), to)

@@ -14,6 +14,7 @@ the row with 3, and `t.n % 0.1` was 0.0999… in place of 0
 - `median` and `quantile` of such a number, a list of them, and a product with more than 38
   decimal places are refused. `t.n.cast("float64") * 0.1` computes in double, as before.
 - A float32 constant, `ibis.literal(0.1, "float32")`, is read as that decimal too: it was
-  rounded to a float32 first, so `t.d == ibis.literal(0.1, "float32")` of a double column `d`
-  missed 0.1. It is a float32 in the result; its `min` or `max`, and its column after a join
-  or beside another constant in a `union`, are refused.
+  rounded to a float32 first, so `t.d == ibis.literal(0.1, "float32")` of a double column
+  `d` missed 0.1. It is a float32 in the result; its `min` or `max`, a float32 column beside
+  one like `1e-05` used in a later step, and its column after a join or beside another
+  constant in a `union`, are refused.
