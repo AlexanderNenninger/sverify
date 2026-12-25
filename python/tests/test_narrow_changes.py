@@ -7,19 +7,24 @@ from __future__ import annotations
 import importlib.util
 import json
 import shutil
+import warnings
 from pathlib import Path
 from typing import Any
 
 import pyarrow as pa
 import pytest
 
+import sverify as sv
 from _engines import PROFILED
 from sverify import incremental
+from sverify._unsupported import SverifyWarning
 from sverify.incremental import marked, remarked
 from sverify.nodes import SinkKept
 
 pytest.importorskip("deltalake")
 from deltalake import DeltaTable  # noqa: E402
+
+from sverify.io import DeltaSink  # noqa: E402
 
 DATA = Path(__file__).parent / "data" / "narrow_changes"
 CHANGED = "sverify changed what this plan computes (#5538)"
@@ -97,6 +102,39 @@ def test_a_touched_node_over_a_query_stops(
         refresh(nodes, root, "query", engine, held=held)
     assert CHANGED in str(e.value) and "new sink" in str(e.value)
     assert stored(root, "query") == before
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("new", [(), (10, 11)], ids=["same", "behind"])
+@pytest.mark.parametrize("written", ["0.12.0", "0.12.1"])
+@pytest.mark.parametrize("first", [0, 4], ids=["whole", "purged"])
+def test_a_touched_node_after_another_of_its_job(
+    nodes: Any, tmp_path: Path, engine: str, new: tuple[int, ...], written: str, first: int
+) -> None:
+    """The job's source is at the other node's read, so the stored rows are compared
+    with the source at the node's own record. 0.12.1 stored the right rows, so
+    they stop nothing while the source has them, and neither do new ones."""
+    root = tmp_path / "t"
+    shutil.copytree(DATA / f"tables-{written}", root)
+    before = stored(root, "query")
+    source = nodes.query([*range(first, 10), *new])
+    source.pipe(sv.transform()(nodes.plain)).write(DeltaSink(str(root / "other"))).refresh(
+        engine=engine
+    )
+    if written == "0.12.0" or first:
+        with pytest.raises(SinkKept, match="new sink") as e:
+            refresh(nodes, root, "query", engine, source=source)
+        lost = [i for i in range(10) if i < first or (written == "0.12.0" and i % 2 == 0)]
+        assert e.value.rows is not None and e.value.rows.num_rows == len(lost)
+        assert "source object of its own" not in str(e.value)
+        assert stored(root, "query") == before
+        return
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", SverifyWarning)
+        started, _ = refresh(nodes, root, "query", engine, source=source)
+    assert started.startswith("computed")
+    assert [r["i"] for r in stored(root, "query")] == [*range(10), *new]
+    assert [r["s"] for r in stored(root, "query")] == [EVEN, ODD] * ((10 + len(new)) // 2)
 
 
 @pytest.mark.parametrize("engine", PROFILED)

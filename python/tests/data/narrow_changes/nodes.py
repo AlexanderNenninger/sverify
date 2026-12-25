@@ -60,14 +60,16 @@ def aside(t: Any) -> Any:
     return t.select("i")
 
 
-def node(name: str, root: Path, held: Any = range(10)) -> Any:
-    """`held` are the rows that the source of `query` returns."""
+def query(held: Any) -> Any:
+    return from_query(
+        lambda since: rows(i for i in held if since is None or i > since), cursor_on="i", name="t"
+    )
+
+
+def node(name: str, root: Path, held: Any = range(10), source: Any = None) -> Any:
+    """`held` are the rows that the source of `query` returns, unless it is given."""
     if name == "query":
-        source: Any = from_query(
-            lambda since: rows(i for i in held if since is None or i > since),
-            cursor_on="i",
-            name="t",
-        )
+        source = source or query(held)
     else:
         where = "f::DOUBLE + g::DOUBLE > 0.8" if name == "where" else None
         source = DeltaSource(
