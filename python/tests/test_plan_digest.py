@@ -259,6 +259,16 @@ def test_the_null_of_an_ibis_case_is_in_the_digest(form: str) -> None:
     assert set(narrow) - {"#5538"} == changes
 
 
+@pytest.mark.parametrize("inner", [{"null": {"i64": {}}}, {"i64": "1"}])
+def test_a_very_deep_case_counts_as_touched_by_5504(inner: dict[str, object]) -> None:
+    """The test reads a bounded depth, so its answer never depends on the call stack."""
+    e: object = {"literal": inner}
+    for _ in range(3000):
+        clause = {"if": {"literal": {"boolean": True}}, "then": e}
+        e = {"ifThen": {"ifs": [clause], "else": {"literal": {"null": {"i64": {}}}}}}
+    assert incremental.MEANING_TESTS["#5504"](e)
+
+
 @pytest.mark.parametrize("query", NARROW)
 def test_a_narrow_change_is_in_the_digest_of_the_plans_it_can_move(query: str) -> None:
     """Ruling 544: no other plan's digest holds it, so those sinks resume."""

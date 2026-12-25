@@ -770,12 +770,21 @@ def _branches(e: Any) -> list[Any] | None:
     return None
 
 
-def _only_nulls(e: Any) -> bool:
+_DEEP = 50  # levels of an expression that the test reads, so no answer depends on the call stack
+
+
+class _TooDeep(Exception):
+    pass
+
+
+def _only_nulls(e: Any, level: int = 0) -> bool:
     """Whether an expression gives nothing but `NULL`."""
+    if level > _DEEP:
+        raise _TooDeep
     if "cast" in e:
-        return _only_nulls(e["cast"]["input"])
+        return _only_nulls(e["cast"]["input"], level + 1)
     if (values := _branches(e)) is not None:
-        return all(map(_only_nulls, values))
+        return all(_only_nulls(v, level + 1) for v in values)
     return "null" in e.get("literal", {})
 
 
@@ -799,10 +808,12 @@ def _type_name(of: Any) -> Any:
     return next((k for k in ("fp64", *_STATED) if k in of), None)
 
 
-def _type_of(value: Any, columns: Sequence[Any]) -> Any:
+def _type_of(value: Any, columns: Sequence[Any], level: int = 0) -> Any:
     """The type that the SQL writer takes for an expression or measure over columns of the types
     `columns`; None where the test can't tell (for a window's sum of decimals the writer takes
     the type of what it adds)."""
+    if level > _DEEP:
+        return None
     match value:
         case {"literal": {"null": of}} | {"literal": of} | {"cast": {"type": of}}:
             return _type_name(of)
@@ -813,10 +824,11 @@ def _type_of(value: Any, columns: Sequence[Any]) -> Any:
             return _type_name(of)
         case {"scalarFunction": f} | {"windowFunction": f} | {"measure": f}:
             name = f["functionReference"]
-            types = [_type_of(a["value"], columns) for a in f.get("arguments", ())]
+            types = [_type_of(a["value"], columns, level + 1) for a in f.get("arguments", ())]
         case {"ifThen": _}:
             name = "ifThen"
-            types = [_type_of(v, columns) for v in _branches(value) or () if not _only_nulls(v)]
+            values = [v for v in _branches(value) or () if not _only_nulls(v)]
+            types = [_type_of(v, columns, level + 1) for v in values]
         case _:
             return None
     if name in _COUNTS:
@@ -869,6 +881,13 @@ _BOTH_SIDES = tuple(f"JOIN_TYPE_{side}" for side in ("INNER", "LEFT", "RIGHT", "
 def _null_types_its_value(plan: Any) -> bool:
     """Whether a value beside a `NULL` in a `CASE`, `greatest` or `least` may have had the type of
     the `NULL`."""
+    try:
+        return _some_types_differ(plan)
+    except _TooDeep:
+        return True
+
+
+def _some_types_differ(plan: Any) -> bool:
     known: dict[int, list[Any]] = {}
     todo: list[tuple[Any, Sequence[Any]]] = [(plan, ())]
     while todo:
