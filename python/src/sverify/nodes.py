@@ -42,7 +42,7 @@ import warnings
 import weakref
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 
 import ibis
 import ibis.expr.types as ir
@@ -1005,6 +1005,20 @@ def _reading_the_record(node: Node, own: Sequence[Node], stored: Stored) -> Iter
         raise
 
 
+class _AtRecord(NamedTuple):
+    """How a sink's stored rows compare with the view at the sink's own record."""
+
+    rows: pa.Table
+    """The rows by which they differ (`IncrementalView._difference`). Where sverify
+    changed what the node computes, only the stored ones that the view lacks, as
+    the change may add others."""
+    changed: bool
+    """Whether sverify changed what the node computes since."""
+    lacks: str
+    """The rows of the sources there that the job's read lacks. The view agrees
+    with them, and computed from the job's read it would lose them (#5605)."""
+
+
 def _differing_at_record(
     node: Node,
     leaves: Sequence[Node],
@@ -1012,21 +1026,28 @@ def _differing_at_record(
     sink: Sink,
     stored: Stored,
     target: Sink | None,
-) -> tuple[pa.Table, bool] | None:
-    """The rows by which the state that `sink` recorded differs from the view of
-    `node` on the record's state of each source (`IncrementalView._difference`),
-    and whether sverify changed what the node computes since: then only the
-    stored rows that the view lacks, as the change may add others. None where
-    they can't be compared (`_at_record`)."""
+) -> _AtRecord | None:
+    """The state that `sink` recorded, compared with the view of `node` on the
+    record's state of each source. None where it can't be (`_at_record`)."""
+    from sverify.io._source import Source
+
     try:
         if (at := _at_record(node, leaves, engine, sink, stored, target)) is None:
             return None
         stage, own = at
         with _reading_the_record(node, own, stored):
-            if not _changed_by_sverify(stage.view):
-                return stage.view._all_differing(), False  # maybe the first to read a file
-            missing = stage.view._missing(stored.table)
-            return None if missing is None else (negated(weighted(missing, 1)), True)
+            if changed := _changed_by_sverify(stage.view):
+                if (missing := stage.view._missing(stored.table)) is None:
+                    return None
+                rows = negated(weighted(missing, 1))
+            else:
+                rows = stage.view._all_differing()  # maybe the first to read a table's files
+            lacks = []
+            for a, b in zip(own, leaves, strict=True):
+                at_record, read = (getattr(leaf, "source", None) for leaf in (a, b))
+                if isinstance(at_record, Source) and isinstance(read, Source):
+                    lacks.append(at_record._lacked_by(read))
+            return _AtRecord(rows, changed, "; ".join(filter(None, lacks)))
     except _VersionGone:
         return None
 
@@ -1124,7 +1145,16 @@ def _refuse_forgotten(
         return False
     if (found := _differing_at_record(node, leaves, engine, sink, stored, target)) is None:
         return False
-    rows, changed = found
+    rows, changed, lacks = found
+    if not rows.num_rows and lacks:
+        raise SinkKept(
+            f"{view.name}: the job can't resume from the sink {stored.location} "
+            f"({why.removeprefix('computed: ')}), and {lacks}, so the node would lose what the "
+            "sink has of them. Nothing was written. Such a row was away when the job read the "
+            "source for another node, and is back. Run the job again: a restart reads the source "
+            "again. Give this node a source object of its own, and it reads by itself; refreshing "
+            "a job's nodes together keeps them at one read"
+        )
     if not rows.num_rows:
         return True
     lost = rows_of(positive(negated(rows)))
@@ -1181,8 +1211,8 @@ def _refuse_foreign(
     if recorded is not None:
         stored = replace(last, table=recorded)
         if (found := _differing_at_record(node, leaves, engine, sink, stored, target)) is not None:
-            rows, _ = found
-            if not rows.num_rows:
+            rows = found.rows
+            if not rows.num_rows and not found.lacks:
                 return
     missing = view._missing(held)
     missing = held if missing is None else missing  # its columns were changed
