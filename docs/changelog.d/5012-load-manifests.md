@@ -5,5 +5,5 @@ before any other request. It answers for each with the manifest's seal or why it
 reports on the loaded engines beside sverify's own from then on. `--options`, `--realizability`,
 `--lowering-table`, `--lift-table` and `--transfer` can be asked in `--serve` too. Loading manifests is a
 preview until their format is final: the answer says so (`preview`), and a proof stated in a manifest
-from outside counts as a test. The checker's protocol is 15
+from outside counts as a test. The checker's protocol is 16
 ([#5012](https://github.com/AlexanderNenninger/sverify/issues/5012)).
