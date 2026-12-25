@@ -164,3 +164,14 @@ def test_two_threads_with_two_settings_each_read_their_own(monkeypatch):
         t.join()
     assert seen == {"3000": {3000}, "5000": {5000}}
     assert os.environ["SVERIFY_CHECKER_MEMORY_MB"] == "4000"
+
+
+def test_a_copy_made_before_the_hints_were_read_has_the_same_hints():
+    report = sv.verify(_query())
+    clone = copy.copy(report)
+    issue = copy.copy(report.issues[0])  # settles first: the copy carries confirmed hints
+    assert str(clone) == str(report)
+    assert clone.to_json() == report.to_json()
+    assert clone.suggested_requires == report.suggested_requires
+    assert issue.hint == report.issues[0].hint
+    assert issue.suggested_requires == report.issues[0].suggested_requires
