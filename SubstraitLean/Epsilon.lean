@@ -1981,14 +1981,6 @@ def epsilonByEngine (es : List EngineProfile) (P : Parsed) : Except String Json 
         | none => (name, Json.mkObj [("abs", Json.null),
             ("proved", Json.mkObj [("abs", toJson false)])]))
 
-/-- May the value of `e` hold a double, over columns of the kinds `cols`: by its kind
-(`Kind.mayDouble`), which a literal and a raise don't need. A literal shows what it holds, and a
-raise gives no value; the kind of `NULL` and of a raise is unknown. -/
-def holdsDouble (cols : List Kind) : Expr → Bool
-  | .lit v => v.hasDouble
-  | .un (.raise _) _ => false
-  | e => (e.kind cols).mayDouble
-
 /-- Does a row decision of the plan read a double: a filter, sort key,
 `DISTINCT`, window key, join condition or grouping key on a double, a
 measure's own included (`Measure.decides`), or a projection that jumps in one

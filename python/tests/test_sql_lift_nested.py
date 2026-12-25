@@ -196,3 +196,36 @@ def test_list_contains_of_a_null_needle_is_null_at_every_list():
     got = [tuple(r.values()) for r in run_plan(con, written_plan(plan), "duckdb").to_pylist()]
     assert sorted(map(repr, got)) == sorted(map(repr, lean))
     assert all(c is None for *_, x, c in got if x is None)
+
+
+@pytest.mark.parametrize("name", ["list_contains", "list_position"])
+@pytest.mark.parametrize("double", ["l", "x", "both", "neither"])
+def test_a_plan_that_searches_a_list_for_a_double_is_refused(name: str, double: str) -> None:
+    """The front ends refuse the search, and the checker refuses it in a plan from elsewhere: which
+    zero or NaN it finds is an option that these functions don't name (#5626)."""
+    from sverify._lean_eval import inline_tables, lean_values
+
+    schema = {"l": "array<int64>", "x": "int64"}
+    sql = f"SELECT {name}(l, x) AS c, {name}(l, NULL) AS n FROM t"
+    plan = json.loads(lift(sql, {"t": ibis.schema(schema)}, "duckdb").plan)
+    rows = [([1, 2], 2)]
+    if double == "neither":
+        assert lean_values(json.dumps(inline_tables(plan, {"t": rows})))[0][0] in (True, 2)
+        return
+    [read] = _reads(plan)
+    fp64 = {"fp64": {"nullability": "NULLABILITY_NULLABLE"}}
+    types = read["baseSchema"]["struct"]["types"]
+    if double != "x":
+        types[0]["list"]["type"] = fp64
+    if double != "l":
+        types[1] = fp64
+    with pytest.raises(Exception, match=f"{name} of a list or a value that may hold a double"):
+        lean_values(json.dumps(plan))
+
+
+def _reads(node: object) -> list[dict]:
+    """The reads of a plan's JSON."""
+    if isinstance(node, dict):
+        found = [node["read"]] if "read" in node else []
+        return found + [r for v in node.values() for r in _reads(v)]
+    return [r for v in node for r in _reads(v)] if isinstance(node, list) else []
