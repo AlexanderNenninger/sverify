@@ -350,7 +350,7 @@ that build as the guard. Engine packages may import it, as
 | `Parse.lean` | Substrait protobuf-JSON to `Rel` (trusted) |
 | `SubstraitJson.lean` | Builders of Substrait's JSON: references, types, casts, literals, calls and measures by anchor, the functions templates call, and the options the parser accepts |
 | `Write.lean` | `Rel` back to Substrait JSON, delta plans for engines (trusted) |
-| `Bind.lean` | Binding nested call arguments to projected columns before a plan is written (#821) |
+| `Bind.lean` | Binding nested call arguments to projected columns before a plan is written (#821), those of an aggregate's measures included; a filtered measure's argument, and each part of it, moves under the filter (`Expr.mask`), since a projection would otherwise evaluate it on every row (#5315) |
 
 ### Engines-common: `engines/Sverify/Engines/`
 
@@ -541,6 +541,7 @@ build as the guard.
 | `Assumed.lean` | The assumed check beside the run (#4641, T7): `Rel.allowed_pair_perm` (two results of a plan without choices are permutations) `assumed_pass_reference` (a passing check, run as its own statement, gives `Rel.AssumedHold` under the reference, the premise of `contract_sound_profile_assumed`), `assumed_pass_standalone` (the same with the check plan's premises read from the report's `standalone`), and `#guard`s that the key is true on a scalar product and false below a `ROW_NUMBER` filter over ties |
 | `EngineBranch.lean` | Each plan's branch of D77 per engine (#2987, ruling 349 D3): the checker's decision `Engine.branchB` (the plan clause and only Lean-exact entries), the side it gives branch (i) (`Engine.loweredSide_of_branchB`), the report's `d77_branch` with the reasons a plan stays on (ii), the bridge from a run on branch (i) to a result Polars's approximate table allows (`Engine.polars_allowedP_of_runs`, ruling 419), and the decision's congruence from the request's catalog to the data's (`Engine.branchB_congr`) and the exact route's field (`Request.exactRoute`, #3811, ruling 478) |
 | `ProvedOn.lean` | From the checker's verdict to each engine's model (#1484, A6): `check_proved_on` and its DuckDB, Polars and Spark corollaries, the side conditions taken from the report |
+| `ManifestLoad.lean` | What a manifest must pass to be loaded (#5011): the model its theorems are about, the theorems it names, and the checks `#check_engine_profiles` runs (`EngineProfile.problem?`) |
 | `Manifests.lean` | The built-in engines' manifests, each checked to be itself again when it is printed and read back, and the hash of the model's sources (`modelSources`) |
 | `Version.lean` | sverify's version, for a manifest's header |
 | `Engine.lean` | The engines' `Engine` values together: the check that each one's certificate is non-empty, and DuckDB's side condition from an empty `Rel.mayIssues` |

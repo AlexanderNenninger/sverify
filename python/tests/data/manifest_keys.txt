@@ -186,5 +186,8 @@ table.choices.oneOf
 table.choices.oneOf.bs
 table.facts
 theorems
+theorems.cited
+theorems.guardFree
+theorems.marks
 theorems.side
 theorems.sound
