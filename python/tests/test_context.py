@@ -153,6 +153,36 @@ def test_a_run_binds_the_context_once_and_shows_it() -> None:
     assert not con.has("sverify_context")
 
 
+@pytest.mark.parametrize(
+    ("sql", "want"),
+    [
+        ("select count(case when ts < now() then 1 end) as n from orders", [(1,)]),
+        ("select count(id) filter (where ts < current_timestamp) as n from orders", [(1,)]),
+        ("select max(current_date) = max(today()) as n from orders", [(True,)]),
+        (
+            "select ts < now() as past, count(*) as n from orders group by ts < now()",
+            [(False, 1), (True, 1)],
+        ),
+    ],
+)
+def test_an_aggregate_reads_the_clock(sql: str, want: list) -> None:
+    """In its argument, its FILTER and a grouping key (#5549)."""
+    days = [dt.datetime.now(dt.UTC) + dt.timedelta(days=n) for n in (-9, 9)]
+    con = sv.connect()
+    con.put(
+        "orders",
+        pa.table(
+            {
+                "id": pa.array([1, 2], pa.int64()),
+                "ts": pa.array(days, pa.timestamp("us", tz="UTC")),
+                "amount": pa.array([5, 7], pa.int64()),
+            }
+        ),
+    )
+    out = _verify(sql, []).run(con)
+    assert sorted(tuple(r.values()) for r in out.to_pylist()) == want
+
+
 NOT_NULL = {"orders": {"id": "BIGINT NOT NULL", "amount": "BIGINT NOT NULL"}}
 
 
