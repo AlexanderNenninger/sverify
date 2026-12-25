@@ -1,0 +1,3 @@
+### SQL: an order of an `ENUM` column is refused
+
+`verify` of a SQL query, and `sverify check FILE.sql --schema`, read a column declared as an `ENUM` as text, and so did `verify` over an Ibis table whose DuckDB column is one. DuckDB orders an `ENUM` by the position of its values, so `max(status)`, `ORDER BY status` and a comparison of two `ENUM`s were proved under another order. They are refused, in window functions, `greatest` and `BETWEEN` too. What takes no order of the column stays, such as `status = 'open'` and `GROUP BY status`, and so does a comparison with text, `status < 'open'`, which DuckDB makes by the text ([#5377](https://github.com/AlexanderNenninger/sverify/issues/5377), [the fact](../engines/duckdb/facts/duckdb-enum-order.json)).

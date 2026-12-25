@@ -2,8 +2,10 @@
 (`sverify.sql_lift`): the eval and round-trip checks, and the refusals."""
 
 import datetime as dt_
+import itertools
 import json
 
+import duckdb
 import ibis
 import pyarrow as pa
 import pytest
@@ -462,3 +464,24 @@ def test_a_date_against_a_zoned_constant_is_refused(test):
         lift(query.format(zoned, zoned), schemas)
     plain = "TIMESTAMP '2024-01-01 00:00:00'"
     lift(query.format(plain, plain), schemas)
+
+
+def test_between_reads_the_mixes_of_text_and_dates_that_duckdb_binds() -> None:
+    """DuckDB types the operand with the lower bound first, so two texts are
+    VARCHAR, which it refuses beside a date or a time (#5461)."""
+    con = duckdb.connect()
+    con.execute("CREATE TABLE t (d DATE, ts TIMESTAMP, tm TIME)")
+    schema = {"t": ibis.schema({"d": "date", "ts": "timestamp(6)", "tm": "time"})}
+    refused = 0
+    for column, text in (("d", "'2024-02-29'"), ("ts", "'2024-02-29'"), ("tm", "'01:00:00'")):
+        for x, low, high in itertools.product((column, text, "NULL"), repeat=3):
+            query = f"SELECT {x} BETWEEN {low} AND {high} AS r FROM t"
+            try:
+                con.execute(f"EXPLAIN {query}")
+            except duckdb.BinderException:
+                refused += 1
+                with pytest.raises(Refused, match="mixes text with a .*, which DuckDB refuses"):
+                    lift(query, schema)
+            else:
+                lift(query, schema)
+    assert refused == 9
