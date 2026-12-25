@@ -96,6 +96,8 @@ structure EngineEntry where
   manifest (`LoweredEntry`). Without it each of them is the cautious one: no plan is lowered
   exactly, none takes branch (i) of D77 or the exact route, and every check is written. -/
   lowered : Option LoweredEntry := none
+  /-- The engine lowers every plan by `lowered`. -/
+  lowers : ∀ [Boxes.Ambient], engine.LowersAs lowered := by intro _; exact True.intro
 
 open Lean Elab Term Meta in
 /-- The entry whose proof is the constant `thm`, with `ps` its unmodelled list. -/
@@ -109,7 +111,7 @@ def elabEngineEntry (thm : Ident) (ps : TSyntax `term) : TermElabM Lean.Expr := 
   let some side := side? | throwError
     "engine_entry%: the side condition of {n} is no named predicate; state it as a definition"
   let stx ← `(EngineEntry.mk _ _ @$(mkCIdent n) $(quote n) $(quote side) $ps
-    (by decide +kernel) [] "" [] none none {} [] [] [] none none false [] [] none)
+    (by decide +kernel) [] "" [] none none {} [] [] [] none none false [] [] none trivial)
   elabTermEnsuringType stx (some (mkConst ``EngineEntry))
 
 /-- `engine_entry% thm`: the entry whose proof is `thm`, with `soundName` the
@@ -152,5 +154,14 @@ def EngineEntry.withRows (e : EngineEntry) (r : EngineProfile) : EngineEntry :=
            missing := r.missing, sameLibm := r.sameLibm, exactRuns := r.exactRuns, exactKeys := r.exactKeys,
            ownVerdict := r.ownVerdict,
            elemUlps := r.elemUlps, reruns := r.reruns }
+
+/-- **The entry of an engine that runs on `base`** (ruling 447): `e` lowered as `base` is, given that the
+two engines lower every plan alike (`fun _ => rfl` for an engine that is `base`'s under another name).
+The theorems by which `base`'s translation leaves out checks stay behind: they are about `base`. -/
+def EngineEntry.runsOn (e base : EngineEntry)
+    (h : ∀ [Boxes.Ambient] (r : Rel), e.engine.lower r = base.engine.lower r) : EngineEntry :=
+  { e with
+    lowered := base.lowered.map fun l => { l with guardFree := none, marks := none }
+    lowers := Engine.LowersAs.of_same h base.lowers }
 
 end Substrait

@@ -103,12 +103,9 @@ def builtinLifts : List (String × Manifest.Lift) := [
   ("duckdb", Lift.manifest ``liftReference_refines_duckdb),
   ("spark", SparkLift.manifest ``liftSparkReference_refines_spark)]
 
-/-- The manifests of `builtinEntries`, printed by the build `b`: of each entry that holds a
-lowering. They state no axioms (`with_axioms%`). -/
+/-- The manifests of `builtinEntries`, printed by the build `b`. They state no axioms (`with_axioms%`). -/
 def builtinManifests (b : Manifest.Build) : List Manifest :=
-  letI := Boxes.Ambient.none
-  builtinEntries.filterMap fun e => e.lowered.map fun l =>
-    Manifest.ofEntry b e (.of l e.missing) (builtinLifts.lookup e.name)
+  builtinEntries.map fun e => Manifest.ofEntry b e (builtinLifts.lookup e.name)
 
 private def noBuild : Manifest.Build := .unknown
 
@@ -138,8 +135,8 @@ private def withoutProofs (l : Manifest.Lift) : Manifest.Lift :=
     | .ok _ => !l.ownVerdict
     | .error e => l.ownVerdict && e.startsWith "lift.ownVerdict"
 
--- One manifest for each engine, found by its name: an entry without a lowering would have
--- none.
+-- One manifest for each engine, found by its name, each with its lowering.
+#guard (builtinManifests noBuild).all (·.lowering.isSome)
 #guard (builtinManifests noBuild).map (·.header.engine) == builtinEntries.map (·.name)
 #guard builtinEntries.map (·.name) == ["duckdb", "polars", "spark"]
 
@@ -176,11 +173,11 @@ private def withoutProofs (l : Manifest.Lift) : Manifest.Lift :=
     match Manifest.read m.print.compress fun _ => own with | .ok _ => "" | .error e => e
   (builtinManifests noBuild).all fun m =>
     let asks (fn option behaviour : String) : Manifest :=
-      { m with lowering := { m.lowering with asks := [{ fn, option, behaviour }] } }
+      { m with lowering := m.lowering.map ({ · with asks := [{ fn, option, behaviour }] }) }
     let functions (f : EngineFunctions → EngineFunctions) : Manifest :=
       { m with functions := f m.functions }
-    let silent : Manifest := { m with lowering := { m.lowering with
-      un := m.lowering.un.map fun (f, _) => (f, .refused "") } }
+    let silent : Manifest := { m with lowering := m.lowering.map fun l =>
+      { l with un := l.un.map fun (f, _) => (f, .refused "") } }
     let wrong (m' : Manifest) (key : String) : Bool := (whyNot m' [m, m']).startsWith key
     wrong (asks "noSuch" "rounding" "TIE_TO_EVEN") "lowering.asks[0]: noSuch: a function" &&
       wrong (asks "Substrait.UnFn.fround" "no_such" "TIE_TO_EVEN") "lowering.asks[0]: no_such: an option" &&
@@ -196,28 +193,28 @@ private def withoutProofs (l : Manifest.Lift) : Manifest.Lift :=
 
 -- Each function a lowering refuses has a reason, and a verdict that stands for the engine's own run is
 -- an engine of sverify's own.
-#guard (builtinManifests noBuild).all (·.lowering.unexplained?.isNone)
+#guard (builtinManifests noBuild).all (·.lowering.all (·.unexplained?.isNone))
 #guard (builtinManifests noBuild).all fun m =>
   match Manifest.read m.print.compress fun _ => [] with
-  | .ok _ => !m.lift.any (·.ownVerdict) && m.lowering.decisions.isEmpty
+  | .ok _ => !m.lift.any (·.ownVerdict) && m.decisions.isEmpty
   | .error e => if m.lift.any (·.ownVerdict) then e.startsWith "lift.ownVerdict: true"
       else e.startsWith "lowering.decisions"
 
 -- Polars selects a kind of exactness decision. A manifest that does is refused where it is no
 -- engine's of the checker, where it selects two kinds or one unknown, and where its product is exact.
-#guard (builtinManifests noBuild).map (·.lowering.decisions) ==
+#guard (builtinManifests noBuild).map (·.decisions) ==
   [[], [⟨"decimal_avg_divided_first", "Lowering.polars_productWithin"⟩], []]
 #guard
   let own := builtinManifests noBuild
   let why (m : Manifest) (own : List Manifest) : String :=
     match Manifest.read m.print.compress fun _ => own with | .ok _ => "" | .error e => e
   let has (s part : String) : Bool := (s.splitOn part).length > 1
-  own.all fun m => match m.lowering.decisions with
+  own.all fun m => match m.decisions with
     | [d] =>
       let asks (ds : List Manifest.Decision) : Manifest :=
-        { m with lowering := { m.lowering with decisions := ds } }
-      let exact : Manifest := { m with lowering := { m.lowering with
-        bin := m.lowering.bin.map fun (f, x) => (f, if f == .dmul then .native true false else x) } }
+        { m with lowering := m.lowering.map ({ · with decisions := ds }) }
+      let exact : Manifest := { m with lowering := m.lowering.map fun l =>
+        { l with bin := l.bin.map fun (f, x) => (f, if f == .dmul then .native true false else x) } }
       -- Another build's print of the same engine is read; another engine with its contents is not.
       why m own == "" && has (why m []) "issues/5482" &&
         why { m with header := { m.header with toolchain := some "x", generated_proofs := true } } own
@@ -233,13 +230,21 @@ private def withoutProofs (l : Manifest.Lift) : Manifest.Lift :=
   let small := { m with table := none, rows := none, profile := none, settings := none, lift := none, theorems := none }
   small.roundTrips && small.toRows.isNone && (small.print.getObjVal? "table").toOption.isNone
 
+-- An engine whose build has no proof of how it lowers states none, and one with neither a table nor a
+-- lowering is refused.
+#guard builtinEntries.all fun e =>
+  let m := Manifest.ofEntry noBuild { e with lowered := none, lowers := trivial }
+  m.lowering.isNone && m.roundTrips && m.toRows.isSome &&
+    match Manifest.read { m with table := none, rows := none, profile := none, settings := none, theorems := none }.print.compress with
+    | .ok _ => false
+    | .error e => e.startsWith "lowering: missing"
+
 -- A function the engine does not have is refused in the lowering too, and a file that says otherwise
 -- is refused.
 #guard (builtinManifests noBuild).map (fun m => (m.profile.map (·.missing.length)).getD 0) == [0, 5, 0]
 #guard (builtinManifests noBuild).all fun m => match m.profile with
-  | some p => (m.lowering.missing? p.missing).isNone &&
-      ["round", "substring"].all fun fn =>
-        (m.lowering.missing? ((fn, []) :: p.missing)) == some fn
+  | some p => m.lowering.any fun l => (l.missing? p.missing).isNone &&
+      ["round", "substring"].all fun fn => l.missing? ((fn, []) :: p.missing) == some fn
   | none => false
 
 end Substrait

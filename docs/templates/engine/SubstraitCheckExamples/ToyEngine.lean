@@ -47,9 +47,9 @@ theorem Engine.toy_sound : Engine.toy.Sound Engine.toy.NoRaiseSide :=
 
 end
 
-/-- toysql's registry entry, with DuckDB's rows (`duckdbRows`). -/
+/-- toysql's registry entry, with DuckDB's rows (`duckdbRows`), and lowered as DuckDB is. -/
 def toysql : EngineEntry :=
-  (engine_entry% Engine.toy_sound).withRows duckdbRows
+  ((engine_entry% Engine.toy_sound).withRows duckdbRows).runsOn duckdbEntry fun _ => rfl
 
 #check_engine_profiles [toysql]
 

@@ -198,7 +198,7 @@ private def withoutProof (m : Manifest) : Manifest :=
       (g, o, { r with evidence := tested r.evidence, rerunEvidence := tested r.rerunEvidence }))
     profile := m.profile.map fun p =>
       { p with exactRuns := none, exactKeys := none, reruns := p.reruns.map fun (g, o, s, e) => (g, o, s, tested e) }
-    lowering := { m.lowering with decisions := [] }, lift := none, theorems := none }
+    lowering := m.lowering.map ({ · with decisions := [] }), lift := none, theorems := none }
 
 /-- What `whyNot` finds in `m`'s claims alone, without printing, hashing and reading it. -/
 private def whyClaims (m : Manifest) : String := (m.claimProblem? (some aModel)).getD ""
@@ -270,7 +270,8 @@ private def evidenceOf (e : Evidence) (rows : ObsTable) : ObsTable :=
 
 /-- `m` for an engine from outside. -/
 private def asEngine (name : String) (m : Manifest) : Manifest :=
-  { m with header := { m.header with engine := name }, lowering := { m.lowering with decisions := [] }
+  { m with header := { m.header with engine := name }, 
+           lowering := m.lowering.map ({ · with decisions := [] })
            lift := m.lift.map ({ · with ownVerdict := false }) }
 
 -- An engine from outside is loaded beside one that is refused, and a second manifest for it refuses both.
@@ -309,7 +310,7 @@ private def asEngine (name : String) (m : Manifest) : Manifest :=
 -- `--lowering-table` prints a loaded engine's templates as it prints Polars's and Spark's.
 #guard letI := Boxes.Ambient.none
   let table (e : String) : Option Lean.Json :=
-    ((builtinManifests aBuild).find? (·.header.engine == e)).map (·.lowering.tableJson)
+    ((builtinManifests aBuild).find? (·.header.engine == e)).bind (·.lowering.map (·.tableJson))
   table "polars" == some Lowering.polarsTableJson && table "spark" == some Lowering.sparkTableJson
 
 -- A function of the lowering that is unknown is named with its place.

@@ -990,12 +990,14 @@ def loweringTableJson (loaded : List Manifest := []) : Lean.Json :=
     |>.setObjVal! "duckdb_renderings" (Rendering.json Lowering.duckdbRenderings)
     |>.setObjVal! "polars_renderings" (Rendering.json Lowering.polarsRenderings)
     |>.setObjVal! "spark_renderings" (Rendering.json Lowering.sparkRenderings)
-  loaded.foldl (fun j m =>
-    let e := m.header.engine
-    j.setObjVal! e m.lowering.tableJson
-      |>.setObjVal! s!"{e}_families" (Family.json m.lowering.families)
-      |>.setObjVal! s!"{e}_renderings" (Rendering.json m.lowering.renderings)
-      |>.setObjVal! s!"{e}_asks" (Lean.toJson m.lowering.asks)) own
+  loaded.foldl (fun j m => match m.lowering with
+    | none => j
+    | some l =>
+      let e := m.header.engine
+      j.setObjVal! e l.tableJson
+        |>.setObjVal! s!"{e}_families" (Family.json l.families)
+        |>.setObjVal! s!"{e}_renderings" (Rendering.json l.renderings)
+        |>.setObjVal! s!"{e}_asks" (Lean.toJson l.asks)) own
 
 /-- `--transfer`, on a dependency report. -/
 def transfer (es : List EngineProfile) (input : String) : IO UInt32 := do
@@ -1175,13 +1177,20 @@ def prints (flag : String) (group : Group) (help : String) (out : Unit → Strin
 -- An entry's names must be theorems, and its decision's must state the claim of the kind.
 /-- error: polars: lowered.guardFree: Substrait.Profile.polars is no theorem -/
 #guard_msgs in
-#check_engine_profiles [{ (engine_entry% Engine.polars_sound).withRows polarsRows with
-  lowered := some { polarsLowered with guardFree := some ``Profile.polars } }]
+#check_engine_profiles [{ polarsEntry with
+  lowered := some { polarsLowered with guardFree := some ``Profile.polars }
+  lowers := Engine.polars_lowers }]
 /-- error: polars: lowered.decision: Substrait.Rel.polars_sound_divided does not state its kind's claim -/
 #guard_msgs in
-#check_engine_profiles [{ (engine_entry% Engine.polars_sound).withRows polarsRows with
+#check_engine_profiles [{ polarsEntry with
   lowered := some { polarsLowered with
-    decision := some { Lowering.polarsChoice with claimName := ``Rel.polars_sound_divided } } }]
+    decision := some { Lowering.polarsChoice with claimName := ``Rel.polars_sound_divided } }
+  lowers := Engine.polars_lowers }]
+
+-- An entry lowers as its engine does: Polars's lowering without its kind is not Polars's.
+#guard_msgs (drop info) in
+#check_failure ({ polarsEntry with
+  lowered := some { polarsLowered with decision := none }, lowers := Engine.polars_lowers } : EngineEntry)
 
 -- `ContractCheck.liftedSemantics`, which `Request.underReference` reads, is what the engines state.
 #guard (builtinEntries.filter (·.ownVerdict)).map (·.name) == ContractCheck.liftedSemantics

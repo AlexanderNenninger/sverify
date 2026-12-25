@@ -210,13 +210,14 @@ structure Manifest.Theorems where
   cited : List String
   deriving ToJson, FromJson, BEq, Repr
 
-/-- One engine, as its manifest states it. The header, the lowering and the functions are always
-there. The `table`, `rows`, `profile` and `settings` are there together, or not at all for an engine
+/-- One engine, as its manifest states it. The header and the functions are always there. The `lowering`
+is there where the build has the proof that the engine lowers by it (`EngineEntry.lowers`), and in a
+manifest without a table. The `table`, `rows`, `profile` and `settings` are there together, or not at all for an engine
 without a profile. A manifest without proofs has no `theorems`. A section that is absent says so, and stands for no
 default. -/
 structure Manifest where
   header : Manifest.Header
-  lowering : Manifest.LoweringTable
+  lowering : Option Manifest.LoweringTable := none
   functions : EngineFunctions := {}
   table : Option Manifest.Table := none
   /-- The engine's observation rows as its entry states them. What reruns give is added where
@@ -339,6 +340,9 @@ def LoweringTable.missing? (l : LoweringTable) (missing : List (String × List S
     Family.unCalls.map Functions.Ctor.un ++ Family.binCalls.map Functions.Ctor.bin
   cs.findSome? fun c => (named c).filter fun _ => l.runs c
 
+/-- The kinds of exactness decision the lowering selects. -/
+def decisions (m : Manifest) : List Decision := (m.lowering.map (·.decisions)).getD []
+
 /-- The theorems the manifest names, each with its key: of its rows and reruns, of an exact run, of its
 lift and of its decision, and those `theorems` names beside its list. -/
 def cites (m : Manifest) : List (String × String) :=
@@ -356,7 +360,7 @@ def cites (m : Manifest) : List (String × String) :=
       (t.scalars ++ t.aggregates).filterMap fun r => r.proved.map (s!"lift.{k}.{r.construct}", ·)
   let theorems := m.theorems.toList.flatMap fun t => ("theorems.sound", t.sound) ::
     (t.guardFree.toList.map ("theorems.guardFree", ·) ++ t.marks.toList.map ("theorems.marks", ·))
-  rows ++ profile ++ lift ++ m.lowering.decisions.map (("lowering.decisions", ·.claim)) ++ theorems
+  rows ++ profile ++ lift ++ m.decisions.map (("lowering.decisions", ·.claim)) ++ theorems
 
 /-- What a build knows of itself. -/
 structure Build where
@@ -368,20 +372,22 @@ structure Build where
 /-- A build that says nothing of itself. -/
 def Build.unknown : Build := { model := none, toolchain := none, generatedProofs := false }
 
-/-- The manifest of the entry `e`, lowered by `l`, printed by the build `b`; `lift` is how its SQL is
-read, for an engine with a dialect. It states no axioms: `with_axioms%` adds them, in a file where
+/-- The manifest of the entry `e`, printed by the build `b`; `lift` is how its SQL is read, for an engine
+with a dialect. Its lowering is the entry's, which the entry proves to be the engine's
+(`EngineEntry.lowers`), and an entry without one gives a manifest without one. It states no axioms: `with_axioms%` adds them, in a file where
 every theorem it names is built. -/
-def ofEntry (b : Build) (e : EngineEntry) (l : LoweringTable) (lift : Option Lift := none) : Manifest :=
+def ofEntry (b : Build) (e : EngineEntry) (lift : Option Lift := none) : Manifest :=
+  letI := Boxes.Ambient.none
   let r := e.rows
   let named (n? : Option Lean.Name) : Option String := n?.map reportedName
   let m : Manifest := {
     header := { schema, engine := r.name, versions := r.table.version :: r.alsoProbed,
                 version_range := r.versionRange, model := b.model, toolchain := b.toolchain,
                 generated_proofs := b.generatedProofs, axioms := none, source := b.source }
-    lowering := l
+    lowering := e.lowered.map (.of · e.missing)
     functions := r.functions
     table := some { choices := r.table.choices, facts := r.table.facts }
-    rows := some (letI := Boxes.Ambient.none; e.engine.obs)
+    rows := some e.engine.obs
     profile := some { shims := r.shims, executes := r.executes, missing := r.missing,
                       sameLibm := if r.sameLibm.isEmpty then none else some r.sameLibm
                       context := r.context, exactRuns := named r.exactRuns,
@@ -469,12 +475,12 @@ knows, whose needs its own entries meet. Only the manifests the checker prints i
 select one: nobody would apply the kind's rewrite to the plan another engine runs (#5482). -/
 def decisionProblem? (m : Manifest) (own : Unit → List Manifest) : Option String :=
   letI := Boxes.Ambient.none
-  match m.lowering.decisions with
+  match m.decisions with
   | [] => none
   | [d] => match ExactKind.all.find? (·.name == d.kind) with
     | none => some s!"{d.kind}: a kind this sverify does not know"
     | some k =>
-      if !k.needs m.lowering.exact? then
+      if !m.lowering.any (k.needs ·.exact?) then
         some s!"{d.kind}: the lowering's entries are not what the kind needs"
       else if m.isOwn own then none
       else some "only sverify's own engines select a kind, until every engine runs the plan the checker rewrites (https://github.com/AlexanderNenninger/sverify/issues/5482)"
@@ -520,10 +526,15 @@ def sections (m : Manifest) (own : Unit → List Manifest) : Except String Unit 
   if let some (k, _) := sections.find? (!·.2) then
     if let some (k', _) := sections.find? (·.2) then
       throw s!"{k}: missing: a manifest with {k'} has it too"
-  if let some (_, i) := m.lowering.families.zipIdx.find? fun (F, _) => !F.wf then
-    throw s!"lowering.families[{i}]: two cases share a value, or a length or scale falls below 0"
-  if let some why := m.lowering.unexplained? <|> m.lowering.askProblem? <|> m.functions.problem? then
-    throw why
+  if m.lowering.isNone && m.table.isNone then
+    throw "lowering: missing: a manifest without a table states one"
+  if let some l := m.lowering then
+    if let some (_, i) := l.families.zipIdx.find? fun (F, _) => !F.wf then
+      throw s!"lowering.families[{i}]: two cases share a value, or a length or scale falls below 0"
+    if let some why := l.unexplained? <|> l.askProblem? then throw why
+    if let some fn := m.profile.bind fun p => l.missing? p.missing then
+      throw s!"profile.missing: {fn}, which the lowering runs"
+  if let some why := m.functions.problem? then throw why
   if let some l := m.lift then
     if m.table.isNone then throw "table: missing: a manifest with lift has it too"
     if let some c := l.own.unproved.head? then
@@ -534,8 +545,6 @@ def sections (m : Manifest) (own : Unit → List Manifest) : Except String Unit 
     if l.ownVerdict && !m.isOwn own then
       throw "lift.ownVerdict: true, and only an engine of sverify's own runs its SQL as written under a verdict of its own"
   if m.profile.any (·.sameLibm == some []) then throw "profile.sameLibm: names no fact"
-  if let some fn := m.profile.bind fun p => m.lowering.missing? p.missing then
-    throw s!"profile.missing: {fn}, which the lowering runs"
   if m.theorems.isSome && m.table.isNone then
     throw "table: missing: a manifest with theorems has it too"
   if let some why := m.decisionProblem? own then throw s!"lowering.decisions: {why}"
