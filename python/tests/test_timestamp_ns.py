@@ -11,6 +11,8 @@ import pytest
 
 import sverify as sv
 from _engines import DUCKDB_POLARS
+from sverify import routes
+from sverify.routes import RouteError
 
 NS = pa.timestamp("ns")
 # Two instants one nanosecond apart, one before 1970, and a NULL.
@@ -90,6 +92,19 @@ def test_spark_refuses_a_nanosecond_column():
     report = sv.verify(t.select("x"))
     with pytest.raises(Exception, match="spark-timestamp-precision"):
         report.run(con_with(ROWS), "spark")
+
+
+@pytest.mark.parametrize("where", [None, t.x.notnull()], ids=["all rows", "filtered"])
+def test_no_route_carries_nanoseconds_to_spark(where):
+    """Spark can't hold the column, so the route says so before a run does. The filtered `MAX`
+    raised `KeyError: 'timeNs'`, as the writer types the NULL of its mask (#5568)."""
+    pytest.importorskip("pyspark")
+    report = sv.verify(t.aggregate(m=t.x.max(where=where)))
+    route = routes.choose(report, "spark")
+    assert route.refused and "spark-timestamp-precision" in route.why
+    assert not routes.choose(report, "duckdb").refused
+    with pytest.raises(RouteError, match="nanosecond timestamps are not supported on Spark"):
+        report.to_sql("spark")
 
 
 @pytest.mark.parametrize("engine", DUCKDB_POLARS)
