@@ -43,9 +43,9 @@ cast to a narrow integer checks the type's range (#5501). 16: `--serve` loads en
 (`--load-manifests`) and answers the tables over them, and an engine whose table leaves out an
 option a plan reads is refused it (`option_unstated`, #5011, #5012). 17: a double's cast to a
 decimal ends below `10ᵖ` as a number and as a double, and is printed with its precision (#5502).
-18: a manifest of schema 1 is read, one of schema 0 refused, and `--options` gives each engine's
+19: a manifest of schema 1 is read, one of schema 0 refused, and `--options` gives each engine's
 functions, settings and clock (#5649). -/
-def protocol : Nat := 18
+def protocol : Nat := 19
 
 open Lean Elab in
 /-- The git blob id of each source a checker is built from, one `<blob> <path>`
