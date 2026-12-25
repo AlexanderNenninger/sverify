@@ -107,6 +107,7 @@ from sverify.io._common import (
     filter_rows,
     last_record,
     q,
+    warn_where_zone,
 )
 from sverify.io._credentials import Access, CredentialUse, use
 from sverify.io._sink import SinkChange, _TableSink
@@ -645,7 +646,10 @@ class IcebergSource(_TableSource):
         return [e for e in files if e["data_file"]["file_path"] in keep]
 
     def _filter(self, rows: pa.Table) -> pa.Table:
-        return rows if self.where is None else filter_rows(rows, self.where)
+        if self.where is None:
+            return rows
+        warn_where_zone(self.name, self.where, rows.schema)
+        return filter_rows(rows, self.where)
 
     def _rows(self, t: Table, s: IcebergSnapshot | None) -> tuple[pa.Table, list[dict[str, Any]]]:
         """The source's rows at snapshot `s`, and the manifest entries of the
@@ -698,6 +702,8 @@ class IcebergSource(_TableSource):
         is not Parquet or in another store, the FileIO reaches S3 in a way
         those options don't carry (`_S3_UNMAPPED`), or `_by_id` is False."""
         t = self.table()
+        if self.where is not None:
+            warn_where_zone(self.name, self.where, _arrow_schema(t))
         s = t.current_snapshot() if version is None else _at(t, version)
         if (version is not None and s is None and version != 0) or not _by_id(t):
             return None
