@@ -1,0 +1,15 @@
+{
+  "id": "F551",
+  "date": "2026-12-25",
+  "decided_by": "fable",
+  "scope": "reference-semantics",
+  "status": "in-force",
+  "summary": "A function that returns one of its argument's values has a FLOAT argument's width in the parser, so arithmetic on it is refused as on the column. An integer's width does not pass through these functions.",
+  "issues": [
+    5576,
+    5572,
+    5588
+  ],
+  "source": "fable-ruling-551-5576-a-function-that-returns-one-of-its-arguments-values-has-that-arguments-width.md",
+  "note": "Amendment A withdraws the integer part: through Ibis an int32 sum is int64 already (F465), and through SQL the call's declared type bounds the check. The functions stand in one list, `Rel.outBits` is unchanged, and a cast to DOUBLE is left out only on a known DOUBLE. The advisor ran nothing."
+}
