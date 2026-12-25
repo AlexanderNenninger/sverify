@@ -4,10 +4,10 @@
   "license": "MIT",
   "module": "operations__test_cast",
   "summary": {
-    "agree": 75,
+    "agree": 70,
     "disagree": 0,
     "unattributed": 0,
-    "refused": 197,
+    "refused": 202,
     "unproved": 10,
     "skipped": 683
   },
@@ -2251,11 +2251,13 @@
       "reason": "translator: inputs: ArrowInvalid"
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype11-Unknown]": {
-      "outcome": "agree",
+      "outcome": "refused",
+      "construct": "ProducerUnsupported: Multiply with a float32 constant, which Ibis types float32 and DuckDB computes as a DECIMAL or a DOUBLE, is not supported; write …",
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype11-col_dtype0]": {
-      "outcome": "agree",
+      "outcome": "refused",
+      "construct": "ProducerUnsupported: Multiply with a float32 constant, which Ibis types float32 and DuckDB computes as a DECIMAL or a DOUBLE, is not supported; write …",
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype11-col_dtype10]": {
@@ -2272,15 +2274,18 @@
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype11-col_dtype1]": {
-      "outcome": "agree",
+      "outcome": "refused",
+      "construct": "ProducerUnsupported: Multiply with a float32 constant, which Ibis types float32 and DuckDB computes as a DECIMAL or a DOUBLE, is not supported; write …",
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype11-col_dtype2]": {
-      "outcome": "agree",
+      "outcome": "refused",
+      "construct": "ProducerUnsupported: Multiply with a float32 constant, which Ibis types float32 and DuckDB computes as a DECIMAL or a DOUBLE, is not supported; write …",
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype11-col_dtype3]": {
-      "outcome": "agree",
+      "outcome": "refused",
+      "construct": "ProducerUnsupported: Multiply with a float32 constant, which Ibis types float32 and DuckDB computes as a DECIMAL or a DOUBLE, is not supported; write …",
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype11-col_dtype4]": {
