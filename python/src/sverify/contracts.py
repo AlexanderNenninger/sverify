@@ -1911,7 +1911,7 @@ def _prove_once(
             inputs,
             names,
             sql_model_schema(transform, schemas, semantics),
-            "duckdb",
+            SQL_DIALECT,
             semantics,
         ).to_expr()
 

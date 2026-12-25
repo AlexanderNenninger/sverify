@@ -677,10 +677,6 @@ def _where(group: str | None, option: str) -> str:
     return f"{group}'s {option}" if group else option
 
 
-#: Engines whose route is not there yet, with the issue that lifts the refusal.
-_PENDING = {"snowflake": 852}
-_ISSUES = "https://github.com/AlexanderNenninger/sverify/issues"
-
 _KINDS = ("abs", "rel", "ulps")
 
 
@@ -1957,6 +1953,4 @@ def choose(
             reason += f"; verify with semantics='portable' to run on {e}, or pass route=\"auto\""
         else:
             reason += '; route="auto" tries every route'
-    if not failures and e in _PENDING:
-        reason += f" (pending: #{_PENDING[e]}, {_ISSUES}/{_PENDING[e]})"
     return refuse(reason, failures)
