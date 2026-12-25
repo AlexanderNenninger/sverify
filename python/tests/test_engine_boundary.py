@@ -124,7 +124,11 @@ PRIVATE = {
     "sverify.black_box": {"BlackBox", "NAMES"},
     "sverify.plan_json": {"decimal_dtype"},
     "sverify.routes": {"_options_json"},
+    # The core doesn't use `asks`, `rendered` and `round_digits` itself. They stay because they
+    # read the checker's table: moved, two engines would need the core's reader of it.
     "sverify.sql.lowering": {"asks", "render_template", "rendered", "round_digits", "table"},
+    # The core doesn't use `generated_elementary` itself. It stays because it is built on
+    # the lift's private helpers: moved, Spark would read those.
     "sverify.sql_lift": {"_number", "_option", "_overflow", "generated_elementary", "modulus"},
     "sverify.sql_lift.surface": {"CONTEXT_WORDS", "_KNOWN", "context_column", "full_name"},
 }
