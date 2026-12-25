@@ -621,7 +621,8 @@ Sverify's words claim no more than these theorems give
   printers (`Pretty.lean`, `python/src/sverify/sql/`) and the Polars
   translator. A shimmed plan's `isNum`, written as `IS NOT NULL`, is
   included. The interpreters of the generated lowering tables are among
-  them. `sverify/sql/lowering.py` writes a DuckDB template as SQL.
+  them. `sverify/sql/lowering.py` writes a DuckDB or Spark template as SQL, and
+  each engine's `dialect.py` the calls that engine spells its own way.
   `sverify_polars/lowering.py` writes a Polars template as a `pl.Expr`
   (#271).
 

@@ -5,7 +5,8 @@ build generates a template and proves it gives the portable profile's outcome un
 the engine's profile (DuckDB's in `engines/duckdb/Sverify/DuckDB/Lowering.lean`,
 `Lowering.duckdb_exact`). `substrait-check --lowering-table` exports those
 templates by engine, and this module writes one as SQL: its fields are the
-arguments' SQL, its calls the engine's operators, its `CASE`s SQL's. A SQL
+arguments' SQL, its calls the operators SQL engines share or the engine's own
+(`render`'s `call`), its `CASE`s SQL's. A SQL
 dialect asks it first (`Dialect.lowered`, DuckDB's and Spark's), so the
 guards in the SQL are the proved ones rather than hand-written. Each table
 is for the settings its engine's profile assumes.
@@ -113,27 +114,19 @@ def floor_table() -> Mapping[str, Json]:
     return _export()["floor"]
 
 
-#: DuckDB's operators for the model's functions a template calls.
+#: The spellings SQL engines share for the model's functions a template calls. An
+#: engine writes its own through `render`'s `call`, which is asked first.
 _BINARY = {
     "eq": "=", "lt": "<", "and": "AND", "or": "OR",
     "fadd": "+", "fsub": "-", "fmul": "*", "fdiv": "/", "fdivIeee": "/", "fmod": "%", "imod": "%",
-    "bit:bitwise_and": "&", "bit:bitwise_or": "|",
-    "bit:bitwise_shift_left": "<<", "bit:bitwise_shift_right": ">>",
 }  # fmt: skip
 _CALLS = {
     "fpow": "POWER",
     "fatan2": "ATAN2",
-    "bit:bitwise_xor": "xor",
     "ffloor": "FLOOR",
-    "Substrait.UnFn.fround": "ROUND",
-    "Substrait.UnFn.froundEven": "ROUND_EVEN",
     "Substrait.UnFn.fceil": "CEIL",
     "Substrait.UnFn.length": "length",
 }
-
-
-def _hugeint(x: str) -> str:
-    return f"CAST({x} AS HUGEINT)"
 
 
 def _value(t: Json, consts: Sequence[float | int | None]) -> float | int | None:
@@ -215,8 +208,11 @@ def render(
     a true one ends the `CASE` (`reduce`).
 
     `engine` picks the table (`table`). `call` writes a call the engine
-    spells its own way (Spark's `FLOOR` gives a `BIGINT`), or None for the
-    operators below; `date_lit` writes a date by its days since 1970-01-01."""
+    spells its own way (Spark's `FLOOR` gives a `BIGINT`, DuckDB's `//`
+    truncates integers), or None for a spelling engines share (`_BINARY`,
+    `_CALLS`); a function that is neither is a `ValueError`. `int_lit` also
+    gets the integers beyond 64 bits the wrap-arounds compute with. `date_lit`
+    writes a date by its days since 1970-01-01."""
     tmpl = table(engine).get(fn)
     if tmpl is None:
         return None
@@ -272,9 +268,7 @@ def render_template(
         if "date" in t and date_lit is not None:
             return date_lit(int(t["date"]))
         if "int" in t:
-            i = int(t["int"])
-            # The wrap-arounds compute in 128 bits (`BinFn.dadd`, …).
-            return int_lit(i) if -(2**63) <= i < 2**63 else _hugeint(str(i))
+            return int_lit(int(t["int"]))
         if "if" in t:
             # A chain of `CASE`s in the `ELSE` is one `CASE`.
             whens = []
@@ -288,18 +282,14 @@ def render_template(
                 t = t["else"]
             last = go(t)
             return f"(CASE {' '.join(whens)} ELSE {last} END)" if whens else last
-        name = t["fn"]
-        if name == "Substrait.UnFn.dtrunc" and t["args"][0].get("renders") == "trunc":
-            # The entry marks its argument `x − x % 10ᵏ` as DuckDB's `trunc(x)`
-            # (`Lowering.dtruncJson`, duckdb-decimal-trunc, ruling 284 V4 as amended), cast
-            # to a HUGEINT unless `call` names the width.
-            xs = [f"trunc({go(t['args'][0]['args'][0])})"]
-            return (call(name, xs) if call is not None else None) or _hugeint(xs[0])
-        xs = [go(a) for a in t["args"]]
+        # A term an entry marks as a function of the engine's own, of the first argument:
+        # DuckDB's `trunc(x)` for `x − x % 10ᵏ` (`Lowering.dtruncJson`).
+        name, terms = (own, t["args"][:1]) if (own := t.get("renders")) else (t["fn"], t["args"])
+        xs = [go(a) for a in terms]
         if name == "raise":
             return raise_(t["message"], xs[0])
-        if call is not None and (own := call(name, xs)) is not None:
-            return own
+        if call is not None and (spelled := call(name, xs)) is not None:
+            return spelled
         if name == "isNum":
             return f"({xs[0]} IS NOT NULL)"
         if name == "isNull":
@@ -314,20 +304,8 @@ def render_template(
             if b.get("code") in ("1", "-1"):
                 return f"({xs[0]} {'<=' if b['code'] == '1' else '<'} {zero})"
             return f"({zero} {'<' if a['code'] == '1' else '<='} {xs[1]})"
-        if name in ("dadd", "dsub", "dmul"):
-            op = {"dadd": "+", "dsub": "-", "dmul": "*"}[name]
-            return f"({_hugeint(xs[0])} {op} {xs[1]})"
-        if name == "idiv":
-            # DuckDB's `//` truncates integers.
-            return f"({xs[0]} // {xs[1]})"
         if name.startswith("fmath:"):
             return f"{name.removeprefix('fmath:').upper()}({xs[0]})"
-        if name == "Substrait.BinFn.splitFirst":
-            # DuckDB's (duckdb-split-part), which the template calls only for a pattern
-            # that is not empty (ruling 290).
-            return f"split_part({xs[0]}, {xs[1]}, 1)"
-        if name == "Substrait.UnFn.froundTo":
-            return f"round({xs[0]}, {t['d']})"
         if name == "Substrait.UnFn.ftoi":
             return f"CAST({xs[0]} AS BIGINT)"
         if name == "Substrait.UnFn.ftoiOrNull":
@@ -335,9 +313,7 @@ def render_template(
         if name in _BINARY:
             return f"({xs[0]} {_BINARY[name]} {xs[1]})"
         if name in _CALLS:
-            # DuckDB's `round_even` takes its digits: zero (D55).
-            tail = ", 0" if name == "Substrait.UnFn.froundEven" else ""
-            return f"{_CALLS[name]}({', '.join(xs)}{tail})"
+            return f"{_CALLS[name]}({', '.join(xs)})"
         raise ValueError(f"lowering table: no SQL for {name}")
 
     return go(tmpl)
