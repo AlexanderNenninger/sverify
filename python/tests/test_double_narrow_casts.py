@@ -9,19 +9,20 @@ import pyarrow as pa
 import pytest
 
 import sverify as sv
-from sverify._lean_eval import inline_tables, lean_values
+from sverify._lean_eval import LeanRaised, inline_tables, lean_values
 from sverify.ibis_substrait import to_substrait_json
 
-T = ibis.table({"x": "!float64", "n": "!int64", "l": "array<float64>"}, name="t")
+T = ibis.table({"x": "!float64"}, name="t")
 X = pa.schema([pa.field("x", pa.float64(), False)])
+#: What DuckDB or sverify's guard in its SQL says past the type.
+STOPS = "can't be cast|out of range"
 RANGES = {"TINYINT": ("int8", 127), "SMALLINT": ("int16", 32767), "INTEGER": ("int32", 2**31 - 1)}
 
 
 def verify(query, *requires, semantics="portable") -> sv.Report:
-    tables = {"t": T} if isinstance(query, str) else None
     return sv.verify(
         query,
-        tables=tables,
+        tables={"t": T},
         requires={"t": list(requires)},
         semantics=semantics,
         counterexamples=0,
@@ -45,7 +46,7 @@ def test_sql_checks_the_range_of_the_type(fn, name, semantics):
     assert kinds(past) == ["cast out of range"], past
     con = sv.connect()
     con.put("t", pa.table({"x": [top + 1.0]}, schema=X))
-    with warnings.catch_warnings(), pytest.raises(Exception, match="can't be cast"):
+    with warnings.catch_warnings(), pytest.raises(Exception, match=STOPS):
         warnings.simplefilter("ignore")
         past.run(con, "duckdb", unverified=True)
 
@@ -53,7 +54,7 @@ def test_sql_checks_the_range_of_the_type(fn, name, semantics):
 @pytest.mark.parametrize(
     "query",
     [
-        "SELECT n FROM t WHERE CAST(floor(x) AS SMALLINT) > 3",
+        "SELECT x FROM t WHERE CAST(floor(x) AS SMALLINT) > 3",
         "SELECT count(CAST(round(x) AS SMALLINT)) AS c FROM t",
     ],
 )
@@ -64,22 +65,31 @@ def test_a_cast_that_is_no_output_is_checked_too(query):
 
 
 @pytest.mark.parametrize("to", ["int8", "int16", "int32"])
-def test_a_plan_with_one_cast_reads_as_ibis_through_int64(to):
-    """Ibis writes the one cast, as any producer does, and the checker reads it as the cast
-    through `int64` that Ibis wrote before."""
-    one = to_substrait_json(T.select(r=T.x.cast(to)))
-    assert json.dumps(json.loads(one)).count('"cast"') == 1
-    two = T.select(r=T.x.cast("int64").cast(to))
+def test_ibis_writes_one_cast_that_reads_as_the_two_through_int64(to):
+    """Ibis's plan had a cast to `int64` before the narrow one (#4345). The checker reads the
+    one cast as those two, so the plan it verifies and writes stays the same."""
+    one, two = T.select(r=T.x.cast(to)), T.select(r=T.x.cast("int64").cast(to))
+    assert to_substrait_json(one).count('"cast"') == 1
     requires = {"t": ["x BETWEEN -100 AND 100"]}
-    reports = [sv.verify(p, requires=requires, counterexamples=0) for p in (one, two)]
+    reports = [sv.verify(q, requires=requires, counterexamples=0) for q in (one, two)]
     assert [r.verdict for r in reports] == ["proved", "proved"]
     assert reports[0].internal_plan == reports[1].internal_plan
-    loose = sv.verify(one, requires={"t": ["x BETWEEN 0 AND 1e10"]}, counterexamples=0)
-    assert kinds(loose) == ["cast out of range"]
+
+
+@pytest.mark.parametrize("to", ["int8", "int16", "int32"])
+def test_a_plan_from_outside_raises_past_the_type(to):
+    """Any producer's Substrait plan with the one cast: the model gives the type's largest value
+    and raises one above it."""
+    top = ibis.dtype(to).bounds.upper
+    plan = json.loads(to_substrait_json(T.select(r=T.x.cast(to))))
+    assert lean_values(json.dumps(inline_tables(plan, {"t": [{"x": float(top)}]}))) == [(top,)]
+    with pytest.raises(LeanRaised):
+        lean_values(json.dumps(inline_tables(plan, {"t": [{"x": top + 1.0}]})))
 
 
 def test_a_lists_elements_are_checked():
-    report = sv.verify(T.select(r=T.l.cast("array<int16>")), counterexamples=0)
+    t = ibis.table({"l": "array<float64>"}, name="t")
+    report = sv.verify(t.select(r=t.l.cast("array<int16>")), counterexamples=0)
     assert set(kinds(report)) == {"cast out of range"}
     assert any("INT16" in e.expr for e in report.errors), report.errors
 
@@ -89,7 +99,7 @@ def test_try_cast_gives_null_past_the_type(to):
     top = ibis.dtype(to).bounds.upper
     values = [float(top), top + 1.0, float("nan"), float("inf"), -top - 1.0, -top - 2.0]
     plan = json.loads(to_substrait_json(T.select(r=T.x.try_cast(to))))
-    rows = {"t": [{"x": v, "n": 0, "l": None} for v in values]}
+    rows = {"t": [{"x": v} for v in values]}
     got = lean_values(json.dumps(inline_tables(plan, rows)))
     assert got == [(top,), (None,), (None,), (None,), (-top - 1,), (None,)]
 
@@ -99,7 +109,12 @@ def test_try_cast_gives_null_past_the_type(to):
 )
 def test_one_hint_for_a_value_that_may_leave_the_type(value):
     """Ruling 542, R6: the bound first, a wider type second, a change of the query last."""
-    report = verify(f"SELECT CAST({value} AS SMALLINT) AS r FROM t")
+    report = sv.verify(
+        f"SELECT CAST({value} AS SMALLINT) AS r FROM t",
+        tables={"t": ibis.schema({"x": "!float64", "n": "!int64"})},
+        on_inferred="off",
+        counterexamples=0,
+    )
     [issue] = [e for e in report.errors if e.kind == "cast out of range"]
     assert issue.hint is not None
     assert issue.hint.startswith("the value may leave SMALLINT (-32768 to 32767): state ")
@@ -143,7 +158,7 @@ def test_a_rounded_mean_that_may_leave_the_type_is_an_error_on_duckdb():
     assert kinds(report) == ["own_raise"], report.errors
     con = sv.connect()
     con.put("t", _sevens())
-    with warnings.catch_warnings(), pytest.raises(Exception, match="can't be cast"):
+    with warnings.catch_warnings(), pytest.raises(Exception, match=STOPS):
         warnings.simplefilter("ignore")
         report.run(con, "duckdb", unverified=True)
     kept = _verified("CAST(ceil(least(a, 0.7) * 46810) AS SMALLINT)")
