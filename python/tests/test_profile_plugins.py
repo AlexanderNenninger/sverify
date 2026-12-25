@@ -361,6 +361,7 @@ PINNED_PARTS = {
     "Lifted": ("plan", "schema", "differences", "context", "partial_sums"),
     "Profile": (
         "checker",
+        "manifest",
         "versions",
         "settings",
         "translation",
