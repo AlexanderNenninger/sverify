@@ -10,11 +10,14 @@
   ],
   "summary": "`DeltaTable.history()` on a table loaded at an older version (`load_as_version`) lists the latest commits, numbered as if the loaded version were the latest: after two commits, a table loaded at version 0 gives `[(0, 'WRITE'), (-1, 'WRITE')]`, where the commits are versions 1 and 0.",
   "repro": "`write_deltalake(d, pa.table({'a': [1]}))`, `write_deltalake(d, pa.table({'a': [2]}), mode='append')`, `dt = DeltaTable(d); dt.load_as_version(0)`, then `[(c['version'], c['operation']) for c in dt.history(8)]` gives `[(0, 'WRITE'), (-1, 'WRITE')]`.",
-  "handling": "`DeltaSource.contract(version)` reads the latest table's history and keeps the commits up to `version` (`_last_contract`), where it loaded the table at `version` before and so returned the latest contract.",
+  "handling": "sverify reads the log's entries itself (`_history`), for a sink's record and for `DeltaSource.contract(version)`. `history()` also leaves out a commit without a `commitInfo` and misnumbers the ones around it, and a record under such a commit wasn't found.",
   "found_by": "the API review's sweep (E2), tests/test_api_1_0_io.py",
-  "issues": [],
+  "issues": [
+    5516
+  ],
   "files": [
     "python/src/sverify/io/delta.py",
+    "python/tests/test_foreign_commits.py",
     "python/tests/test_api_1_0_io.py"
   ],
   "checked": [

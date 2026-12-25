@@ -720,28 +720,53 @@ _PLAIN_FUNCTIONS = frozenset(
         "or",
     }
 )  # fmt: skip
+#: More functions without an issue on any value (`tests/test_plain_operands.py`), which only a
+#: join's condition reads (`join_condition`): a filter keeps its guards, since without them the
+#: plan of a stored node would change (#5467).
+_KEY_FUNCTIONS = _PLAIN_FUNCTIONS | {
+    "btrim", "character_length", "coalesce", "ltrim", "nullif", "replace", "rtrim", "str_concat",
+}  # fmt: skip
+#: The types a `cast` reaches without an issue from every type it is written for: a text's cast
+#: to a number is a function of its own.
+_KEY_CASTS = frozenset({"fp64", "string"})
 
 
-def is_plain(e: Json) -> bool:
+def is_plain(e: Json, key: bool = False) -> bool:
     """Is `e` built from columns and literals by `=`, `<`, `IS NULL`, `NOT`, `AND`
     and `OR` (and their spellings), a literal's cast or `IN` over such? Such an
     expression raises on no row, apart from a constant's cast, which D21 gives to
     the whole plan in the eager and in the lifted reading alike. A chain called plain
     is written eager (D19); this table decides only which chains pay for the lift
-    (`Expr.plain` in `Guard.lean` is the narrower, proved one)."""
+    (`Expr.plain` in `Guard.lean` is the narrower, proved one). With `key`, also by
+    `_KEY_FUNCTIONS` and a cast to one of `_KEY_CASTS`."""
     if "literal" in e or "selection" in e:
         return True
     if (c := e.get("cast")) is not None:  # a constant's cast raises on every row or on none
-        return "literal" in c["input"]
+        return "literal" in c["input"] or (
+            key and not _KEY_CASTS.isdisjoint(c["type"]) and is_plain(c["input"], key)
+        )
     if (ol := e.get("singularOrList")) is not None:  # `x IN (…)` parses to `=` and `OR`
-        return is_plain(ol["value"]) and all(is_plain(o) for o in ol.get("options", []))
+        return is_plain(ol["value"], key) and all(is_plain(o, key) for o in ol.get("options", []))
     fn = e.get("scalarFunction")
     if fn is None:
         return False
     names = {a: n for n, a in _COMPILER.get().functions.items()}
-    if names.get(fn["functionReference"]) not in _PLAIN_FUNCTIONS:
+    if names.get(fn["functionReference"]) not in (_KEY_FUNCTIONS if key else _PLAIN_FUNCTIONS):
         return False
-    return all(is_plain(a["value"]) for a in fn["arguments"])
+    return all(is_plain(a["value"], key) for a in fn["arguments"])
+
+
+def join_condition(e: Json) -> Json:
+    """A join's condition without the guards that hide its keys: a chain of `sverify_and` whose
+    operands raise on no row (`is_plain` with `key`) becomes the eager `AND`, whose equalities
+    an engine hashes (#5467). It is checked as written, so a wrong entry could lose a proof,
+    not make one."""
+    fn = e.get("scalarFunction")
+    names = {a: n for n, a in _COMPILER.get().functions.items()}
+    if fn is None or names.get(fn["functionReference"]) != "sverify_and":
+        return e
+    operands = [a["value"] for a in fn["arguments"]]
+    return chain("and", operands) if all(is_plain(o, key=True) for o in operands) else e
 
 
 def logical(name: str, operands: list[Json], eager: bool = False) -> Json:
