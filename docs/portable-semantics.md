@@ -364,6 +364,14 @@ holds under that assumption (`Rel.noIssue_of_sumsFit`). With
 `on_inferred="off"`, the overflow is an error that makes the report
 unproved.
 
+The check of a sum also covers what can fail only where that sum leaves its
+type (`Rel.mayIssuesFit_sound`,
+[#5642](https://github.com/AlexanderNenninger/sverify/issues/5642)).
+`SUM(i) * 0.1` casts the sum to a decimal that holds every 64-bit integer, so
+the report lists the sum alone, and the verdict is `proved_with_checks`.
+`SUM(i) + 1` can leave 64 bits after a sum that fits, so it stays an error. A
+`COUNT` is below 2⁶³ by the size hypothesis: `COUNT(*) * 0.1` is `proved`.
+
 A row cap on the inputs (`sv.max_rows(n)`) or a bound on the rows per
 grouping key (`sv.rows_per(cols, at_most=n)`) discharges the assumption
 statically. With values in `[-m, m]` and at most `n` rows in a group,

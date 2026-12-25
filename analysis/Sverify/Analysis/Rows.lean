@@ -1007,13 +1007,13 @@ theorem Rel.sumWraps_under {cat : Catalog} {e : Expr} :
     ∀ {r : Rel} {u u' : Bool}, r.HasIssue cat u (.sumWraps, e) → r.HasIssue cat u' (.sumWraps, e)
   | .read _, _, _, h | .values _ _, _, _, h => h.elim
   | .filter _ _, _, _, h | .join _ _ _ _, _, _, h | .semi _ _ _ _, _, _, h => h
-  | .project r _, _, _, h => h.imp sumWraps_under
+  | .project _ _, _, _, h => h.imp sumWraps_under
       fun ⟨_, _, _, _, hp⟩ => absurd rfl (Expr.issues_ne_sumWraps hp)
   | .emit r _, _, _, h | .fetch r _ _, _, _, h | .orderBy r _, _, _, h | .distinct r, _, _, h
   | .unnest r _, _, _, h => sumWraps_under (r := r) h
-  | .window r _ _ _, _, _, h => h.imp sumWraps_under id
-  | .cross a b, _, _, h | .unionAll a b, _, _, h => h.imp sumWraps_under sumWraps_under
-  | .aggregate r _ _, _, _, h => h.imp sumWraps_under (Or.imp
+  | .window _ _ _ _, _, _, h => h.imp sumWraps_under id
+  | .cross _ _, _, _, h | .unionAll _ _, _, _, h => h.imp sumWraps_under sumWraps_under
+  | .aggregate _ _ _, _, _, h => h.imp sumWraps_under (Or.imp
       (fun ⟨_, _, _, _, hp⟩ => absurd rfl (Expr.issues_ne_sumWraps hp)) id)
 
 /-- The loose plan has the plan's `SUM`s. -/
@@ -1291,7 +1291,7 @@ def Rel.mayIssuesFit (cat : Catalog) (A : String → List AVal) (F : String → 
 #guard letI := Boxes.Ambient.none
   let sum : Measure := { fn := .sum, arg := .field 0 }
   let cat : Catalog := fun _ => ⟨1, []⟩
-  let env := [AVal.num true ⟨some minI64, some maxI64⟩ .int]
+  let env := [AVal.num true ⟨some FloatCode.minI64, some FloatCode.maxI64⟩ .int]
   let plans := [(Rel.aggregate (.read "t") [] [sum], 0),
     (Rel.window (.read "t") [] [] [.agg sum [] .all], 1)]
   plans.all fun (r, c) => [22, 10].all fun p =>

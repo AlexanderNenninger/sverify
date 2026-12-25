@@ -376,6 +376,12 @@ Sverify's words claim no more than these theorems give
   no integer or decimal `SUM` of an aggregate leaves its type
   (`Rel.assumedSites_of_sumWraps`,
   [#3811](https://github.com/AlexanderNenninger/sverify/issues/3811)).
+  - `proved_with_checks` also rests on the check of a `SUM` for the issues that
+    happen only where a `SUM` leaves its type (the answer's `rests_on`,
+    [#5642](https://github.com/AlexanderNenninger/sverify/issues/5642)). Where
+    no assumed issue happens on the data (`Rel.AssumedHold`), no such issue
+    happens (`check_unmarked_issues_sound`), so nothing more is trusted than
+    for the `SUM` itself.
   - A `SUM(DISTINCT x)` of anything but a decimal is the exception, and so is
     a `SUM` whose argument a window also sums (`Rel.sumCovered`). The check
     sums an integer as a decimal, and no theorem says `DISTINCT` keeps the
