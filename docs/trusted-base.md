@@ -118,7 +118,7 @@ What a test checks and no proof does.
 
 | What | The test |
 |---|---|
-| The writer loses nothing: every plan the checker writes parses back to the same `Rel` (`parse (write r) = r`) | The CLI's own round trip (`Write.roundtrips`), and the golden tests, `python/tests/test_golden.py` (`tests/fixtures/`) |
+| The writer loses nothing: a plan the checker writes parses back to the same `Rel` (`parse (write r) = r`). A rewritten plan or a run plan is used only where it does (`Write.writeReadBack`), and a plan with decimal arithmetic is refused where it doesn't. Other plans of `--write`, `--write-engine` and `--write-sorts` are written without that check ([#5546](https://github.com/AlexanderNenninger/sverify/issues/5546)) | The golden tests, `python/tests/test_golden.py` (`tests/fixtures/`), `python/tests/test_widened_arithmetic.py` and the `#guard`s of `frontend/Sverify/Frontend/Write.lean` |
 | The parser reads an option's values apart: for a call of each function that reads options (33 of 36), the values of each option the checker accepts are written as different plans, at most one of them as the plan without the option. It does not see an option with one accepted value (44 of 65 cases), or a value read as another that the written plan does not show | `python/tests/test_parse_options.py`: one plan per function, option and value, from the coverage cases' calls (about 370 plans, 5 s) |
 | The checker's answers to `--contract` requests | `tests/contracts/` (`python/tests/test_golden.py`) |
 | A manifest (`substrait-check --manifest`) reads back as the engine it was printed from. No verdict rests on one yet ([#4928](https://github.com/AlexanderNenninger/sverify/issues/4928)) | the `#guard`s of `SubstraitLean/Manifests.lean`, for each built-in engine, and `python/tests/test_manifest.py` |
@@ -496,15 +496,24 @@ Sverify's words claim no more than these theorems give
   tracks a translation validation. It would run the source on DuckDB and the
   plan through the checker's evaluator, or run `substrait-validator` on the
   input.
-- <a id="the-parser"></a>The parser is trusted for meaning. The CLI and the
-  golden tests check only its round trip with the writer,
-  `parse (write r) = r` (`Write.roundtrips`, a run-time check). Reading a
+- <a id="the-parser"></a>The parser is trusted for meaning. The
+  golden tests, and a run-time check for some plans, cover only its round trip
+  with the writer, `parse (write r) = r`
+  ([what a test checks](#what-a-test-checks-and-no-proof-does)). Reading a
   plan, the parser rewrites it:
   - a comparison is swapped to `<` (`tests/fixtures/filter_project.expected`);
   - `not_equal` becomes `NOT (=)` (`df_float_timestamp.expected`);
   - a boolean `CASE` evaluates its branches eagerly (`case_eager.expected`);
   - decimals of two scales meet at the larger one
     (`python/tests/test_decimal.py`'s comparisons across scales);
+  - an integer `add`, `subtract`, `multiply` or `negate` without an output type is as wide
+    as its arguments in a front end's plan, and 64-bit in the written form. That is the
+    form `--write` gives and an engine's runner takes, where a narrower check is the cast
+    around the call; `--write-engine` and `--write-sorts` read it. The plans the checker
+    returns (the precondition, margin and assumed checks, a rewritten plan) are in it, so an
+    engine runs them as they are. Every other command reads a front end's plan. `--shard`
+    does too, and returns the plans the shards run in the written form. A division is read
+    alike in both (`python/tests/test_widened_arithmetic.py`);
   - defaults such as `common.direct` are dropped.
 
   So `write (parse j)` matched `j` on none of the 22 fixtures the parser

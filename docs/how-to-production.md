@@ -156,8 +156,9 @@ lines.get_backend().raw_sql("SET GLOBAL integer_division = false")
 ## Sharding and optimizing plans
 
 `sverify.engines.run_sharded(plan, shards, broadcast=...)`
-runs a plan on each shard of its data and combines the results. A Lean
-theorem proves that the combined result equals the result on all the data.
+runs a plan, such as `report.internal_plan`, on each shard of its data and
+combines the results. A Lean theorem proves that the combined result equals
+the result on all the data.
 Each kind of plan combines its own way:
 
 - Filters, projections and joins with a broadcast table are concatenated.

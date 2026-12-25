@@ -34,6 +34,8 @@ on:
       - python/scripts/release/publish_notebooks.py
       - lean-toolchain
       - lakefile.lean
+      # What the build reads of its own sources differs in a wheel's (#5563).
+      - SubstraitLean/Manifests.lean
       - .github/workflows/wheels.yml
       - .github/actions/setup-lean/**
       - distribution/docker/**

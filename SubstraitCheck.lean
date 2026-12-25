@@ -406,27 +406,23 @@ def printWritten (plan : Plan) (root : Rel) : IO UInt32 := do
   IO.println (Write.writePlan (Write.planSchemas plan) plan.catalog root plan.names).compress
   return 0
 
-/-- `--write`: the plan in Lean's written form (the plan `Rel.eval` runs, as
-Substrait JSON). -/
-def write (plan : Plan) : IO UInt32 := do
-  -- Decimals (#27) are written back as Substrait's own calls and casts where
-  -- that parses back to the same plan.
-  if plan.root.decimalOps && !Write.roundtrips plan then
-    IO.eprintln "error: this decimal arithmetic cannot be written for the engines yet (#27)"
-    return 1
-  -- Arguments of nested calls become columns (`Parse.Plan.writtenRoot`), and
-  -- every sort key states its placement (`Rel.writeSorts`, ruling 289 O1).
-  printWritten plan plan.writtenRoot.writeSorts
+/-- `--write`: a front end's plan in the written form (`Plan.written`; the plan `Rel.eval`
+runs, as Substrait JSON). -/
+def write (plan : Plan) : IO UInt32 :=
+  match plan.written with
+  | .ok r => printWritten plan r
+  | .error e => do IO.eprintln s!"error: {e}"; return 1
 
 /-- `--write-sorts`: the plan with every sort key's NULL placement stated
 (`Rel.writeSorts`) and nothing else rewritten: no arguments bound to columns
 and no decimal gate (#27), so a plan a writer ran before is not refused
 (ruling 289 O1). `sverify.engine.stated_plan` asks it for a plan whose keys
-are not all stated. -/
+are not all stated. It reads the written form (`Parse.parsePlan`). -/
 def writeSortsMode (plan : Plan) : IO UInt32 :=
   printWritten plan plan.root.writeSorts
 
-/-- `--write-engine`: the plan an engine runs, for a request
+/-- `--write-engine`: the plan an engine runs, for a plan in the written form
+(`Parse.parsePlan`), in a request
 `{"engine": E, "plan": P}`: `P` with the aggregate shims of `E`'s table
 written (`Rel.aggShims`, `Rel.AllowedI.aggShims`) and every sort key's NULL
 placement stated (`Rel.writeSorts`). An engine whose table opens none of
@@ -437,7 +433,7 @@ def writeEngine (es : List EngineProfile) (input : String) : IO UInt32 := do
       let j ← Lean.Json.parse input
       let name ← j.getObjValAs? String "engine"
       let some e := engineNamed? es name | throw s!"no engine {name}"
-      let plan ← parsePlan (← j.getObjVal? "plan").compress
+      let plan ← parsePlan (← j.getObjVal? "plan").compress (written := true)
       return (plan, e) : Except String _) with
   | .error e => IO.eprintln s!"error: {e}"; return 1
   | .ok (plan, e) => printWritten plan (plan.root.aggShims e.table plan.catalog).writeSorts
@@ -764,9 +760,10 @@ def confirm (input : String) : IO UInt32 := do
   | .error e => IO.eprintln s!"error: {e}"; return 1
   | .ok out => IO.println out.compress; return 0
 
-/-- `mode` on the plan the input parses to. -/
-def onPlan (mode : Plan → IO UInt32) (input : String) : IO UInt32 :=
-  match parsePlan input with
+/-- `mode` on the plan the input parses to, a front end's or, with `written`, one in the
+written form (`Parse.parsePlan`). -/
+def onPlan (mode : Plan → IO UInt32) (written : Bool) (input : String) : IO UInt32 :=
+  match parsePlan input written with
   | .ok plan => mode plan
   | .error e => do IO.eprintln s!"error: {e}"; return 1
 
@@ -795,9 +792,9 @@ def Flag.usage (f : Flag α) : String :=
   if f.flag.isEmpty then f.arg else if f.arg.isEmpty then f.flag else s!"{f.flag} {f.arg}"
 
 /-- A mode that reads a plan. -/
-def planMode (flag : String) (group : Group) (help : String) (mode : Plan → IO UInt32) :
-    Flag (String → IO UInt32) :=
-  { flag, group, arg := "<plan.json>", help, run := onPlan mode }
+def planMode (flag : String) (group : Group) (help : String) (mode : Plan → IO UInt32)
+    (written : Bool := false) : Flag (String → IO UInt32) :=
+  { flag, group, arg := "<plan.json>", help, run := onPlan mode written }
 
 /-- What a checker's package knows for `--manifest`: the sources its claims were proved against
 (`modelAt`), and its engines' manifests as this build prints them. A package that adds an engine to
@@ -839,7 +836,7 @@ def modes (entries : List EngineEntry) (src : ManifestSource := {}) :
     evalChoices,
   planMode "--write" .check "the plan Rel.eval runs, as Substrait JSON" write,
   planMode "--write-sorts" .check "the plan with every sort key's NULL placement stated"
-    writeSortsMode,
+    writeSortsMode (written := true),
   { flag := "--write-engine", group := .check, arg := "<request.json>",
     help := "the plan an engine runs: its aggregate shims written, its sorts stated",
     run := writeEngine es },

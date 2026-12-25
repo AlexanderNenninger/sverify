@@ -888,8 +888,8 @@ class Report:
 
     _input_checks: list[dict] | None = field(default=None, repr=False)
     """The checker's plans of the row preconditions (D4, #4641): for each
-    table with one, `{"table", "plan", "indices"}`, the plan's columns each
-    checking the `requires` plan at its index (`table_check`)."""
+    table with one, `{"table", "plan", "indices"}`, the plan in the written form, its
+    columns each checking the `requires` plan at its index (`table_check`)."""
 
     _assumed_check: tuple[dict, list[tuple[str, str]]] | None = field(default=None, repr=False)
     """The check of the assumed issues (#2018, ruling 195): a plan of one row
@@ -1050,7 +1050,7 @@ class Report:
     join."""
     _margin_checks: list[dict[str, Any]] = field(default_factory=list, repr=False, compare=False)
     """The margin checks of the plan's threshold filters on double sums
-    (#929): per filter, a plan that counts the groups whose sum lies within
+    (#929): per filter, a plan in the written form that counts the groups whose sum lies within
     its bound's margin of the threshold (`Rel.marginCheck`). `run` runs each
     on the engine before the plan (`_check_margins`); `rows_exact` holds
     given them."""
@@ -2662,8 +2662,9 @@ class Report:
             if on is None:
                 # Not covered on this engine: its threshold rule refused the route.
                 continue
-            plan = (shared.check(chk) if shared is not None else None) or written_plan(
-                json.dumps(_renamed(chk["plan"], renamed))
+            _refuse_unwritten(chk)
+            plan = (shared.check(chk) if shared is not None else None) or json.dumps(
+                _renamed(chk["plan"], renamed)
             )
             loose = [
                 t for t in read_tables(json.loads(plan)) if con.has(t) and not _pinned(con.get(t))
@@ -4260,10 +4261,20 @@ def _columns_read(conds: Sequence[str], columns: Sequence[str]) -> list[str]:
     return [c for c in columns if c in found]
 
 
+def _refuse_unwritten(check: Mapping[str, Any]) -> None:
+    """Refuse a check plan of the checker's that has no written form (`"refused"`)."""
+    if why := check.get("refused"):
+        raise UnsupportedError(
+            f"a check that sverify runs on the data before the plan can't be written: {why}",
+            hint="compute the value in an upstream node, and let the condition read its column",
+        )
+
+
 def table_check(contract: Mapping[str, Any], table: str) -> tuple[dict, list[int]]:
     """The checker's plan for `table`'s row preconditions in the checked
-    request `contract` (D4, #4641), with the `requires` index of each of its
-    columns. The plan reads `table` and gives one row per data row; every
+    request `contract` (D4, #4641), in the written form (`written_plan`), so an engine
+    runs it as it is (#5559), with the `requires` index of each of its columns.
+    The plan reads `table` and gives one row per data row; every
     column TRUE on a row is the precondition at its index holding there (T8).
     The column order is the checker's, so the columns are read only through
     the indices (ruling 482, amendment L, N1 and N2).
@@ -4276,6 +4287,7 @@ def table_check(contract: Mapping[str, Any], table: str) -> tuple[dict, list[int
     Raises:
         PreconditionError: The checker gave no plan for `table`, or its
             indices do not name exactly `table`'s `requires` plans.
+        UnsupportedError: The checker can't write the plan for an engine.
     """
     from sverify.engine import read_tables
 
@@ -4289,6 +4301,7 @@ def table_check(contract: Mapping[str, Any], table: str) -> tuple[dict, list[int
     elif own - set(indices):
         why = f"leaves out {sorted(own - set(indices))}"
     else:
+        _refuse_unwritten(entries[0])
         return plan, indices
     raise PreconditionError(
         f"the check of {table}'s preconditions {why}: no answer, refused before the run",
@@ -4329,7 +4342,7 @@ def table_holds(
         Exception: The plan raised on the data, as the engine raised it.
     """
     plan, indices = table_check(contract, table)
-    result = run_plan(con, written_plan(json.dumps(plan)), engine)
+    result = run_plan(con, json.dumps(plan), engine)
     if result.num_columns != len(indices):
         raise PreconditionError(
             f"the check of {table}'s preconditions gave {result.num_columns} column(s), not "

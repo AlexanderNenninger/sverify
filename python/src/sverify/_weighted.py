@@ -18,7 +18,7 @@ are not written a second time here.
 from __future__ import annotations
 
 import weakref
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
 import pyarrow as pa
@@ -236,6 +236,72 @@ def instants_in_utc(table: pa.Table) -> pa.Table:
 
 def arrow_of(z: pa.Table | Native) -> pa.Table:
     return instants_in_utc(z if isinstance(z, pa.Table) else z.to_arrow())
+
+
+def _pairs(rows: pa.Table, rounded: Sequence[str]) -> tuple[Any, Any] | None:
+    """The rows of a weighted difference, grouped by their values in the columns
+    that aren't `rounded`: each row's group, and per group `alone` (one row on
+    each side, with as many copies) and each rounded column's `lo`, `hi`, number
+    of values `n` and of NaNs `nan`. None where a column can't be grouped by."""
+    ids: Any = pa.repeat(pa.scalar(0, pa.int64()), rows.num_rows)
+    for c in (c for c in rows.column_names if c not in {*rounded, WEIGHT}):
+        try:
+            values = canonical_key(rows.column(c).combine_chunks())
+            codes = values.dictionary_encode(null_encoding="encode").indices.cast(pa.int64())
+        except pa.ArrowNotImplementedError:
+            return None  # a list
+        ids = _call("add", _call("multiply", ids, len(codes) + 1), codes)
+        ids = ids.dictionary_encode().indices.cast(pa.int64())
+    columns, how = {"id": ids, "w": rows.column(WEIGHT)}, [("w", "sum"), ("w", "count")]
+    for i, c in enumerate(rounded):
+        columns[f"x{i}"] = rows.column(c).cast(pa.float64())
+        columns[f"nan{i}"] = _call("is_nan", columns[f"x{i}"]).cast(pa.int64())
+        how += [(f"x{i}", "min"), (f"x{i}", "max"), (f"x{i}", "count"), (f"nan{i}", "sum")]
+    groups: Any = pa.table(columns).group_by("id").aggregate(how)
+    alone = _call("and", _call("equal", groups["w_sum"], 0), _call("equal", groups["w_count"], 2))
+    return ids, groups.append_column("alone", alone)
+
+
+def beyond_rounding(rows: pa.Table, largest: Mapping[str, float]) -> pa.Table:
+    """Of the rows by which two computations of one table differ (`rows`,
+    weighted), those that the order in which an engine adds doubles doesn't
+    explain (#5564, ruling 545). `largest` has the columns it reaches, each with
+    the size of the largest double it is computed from. Two rows are one if they
+    are alone in having their other values, one on each side, and each rounded
+    pair is within 2^-30 of the greater, or 2^-40 of `largest`. That is a
+    threshold and no bound. A NULL, a NaN and an infinity are close to
+    themselves alone."""
+    if not largest or not rows.num_rows or (found := _pairs(rows, list(largest))) is None:
+        return rows
+    ids, groups = found
+    same: Any = groups["alone"]
+    for i, size_read in enumerate(largest.values()):
+        lo, hi = groups[f"x{i}_min"], groups[f"x{i}_max"]
+        n, nans = groups[f"x{i}_count"], _call("coalesce", groups[f"nan{i}_sum"], 0)
+        size = _call("max_element_wise", _call("abs", lo), _call("abs", hi))
+        within = _call("multiply", size, 2.0**-30)
+        within = _call("max_element_wise", within, pa.scalar(size_read * 2.0**-40))
+        near = _call("less_equal", _call("subtract", hi, lo), within)
+        near = _call("or", _call("equal", lo, hi), _call("and", _call("is_finite", size), near))
+        numbers = _call("and", _call("equal", n, 2), _call("equal", nans, 0))
+        close = _call("and", numbers, _call("coalesce", near, False))
+        neither = _call("or", _call("equal", n, 0), _call("equal", nans, 2))
+        same = _call("and", same, _call("or", close, neither))
+    alike = groups["id"].filter(same)
+    return rows.filter(_call("invert", _is_in(ids, alike.combine_chunks())))
+
+
+def one_pair(rows: pa.Table, rounded: Sequence[str]) -> tuple[str, float, float] | None:
+    """A rounded column, with the stored and the computed value of two rows that
+    agree in every other column, if all of `rows` are such pairs."""
+    if not rounded or not rows.num_rows or (found := _pairs(rows, rounded)) is None:
+        return None
+    ids, groups = found
+    if not _call("all", groups["alone"]).as_py():
+        return None  # a row was lost, or changed in an exact column
+    pair = rows.filter(_call("equal", ids, groups["id"][0]))
+    stored, now = (part(pair).to_pylist()[0] for part in (negative, positive))
+    return next(((c, stored[c], now[c]) for c in rounded if stored[c] != now[c]), None)
 
 
 def by_keys(
