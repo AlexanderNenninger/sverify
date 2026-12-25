@@ -110,7 +110,7 @@ def test_two_threads_confirm_once(requests):
     assert len(requests) - before == single
 
 
-def test_a_late_proof_leaves_the_process_environment_alone(requests):
+def test_a_late_proof_leaves_the_process_environment_alone(requests, monkeypatch):
     class Guarded(dict):
         def __setitem__(self, key, value):
             raise AssertionError(f"wrote {key}")
@@ -119,12 +119,9 @@ def test_a_late_proof_leaves_the_process_environment_alone(requests):
             raise AssertionError("removed a variable")
 
     report = sv.verify(_query())
-    real = os.environ
-    os.environ = Guarded(real)  # type: ignore[assignment]
-    try:
+    with monkeypatch.context() as m:
+        m.setattr(os, "environ", Guarded(os.environ))
         assert str(report)
-    finally:
-        os.environ = real
     assert len(requests) > 1
 
 
