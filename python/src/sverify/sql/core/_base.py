@@ -2109,14 +2109,19 @@ def _nulls_at(e: Expr, k: Kind) -> Expr:
     """`e`, which gives only NULLs, with each of them of kind `k`; its conditions stay."""
     if isinstance(e, If):
         return If(e.cond, _nulls_at(e.then, k), _nulls_at(e.orelse, k))
+    if isinstance(e, Bin):
+        return replace(e, left=_nulls_at(e.left, k), right=_nulls_at(e.right, k))
     return Lit(None, k)
 
 
 def _only_null(e: Expr) -> bool:
-    """A `NULL` constant, or a `CASE` of nothing else. Its kind says little: the checker writes a
-    `NULL` without a type as an integer, so beside another operand it has that one's (#5504)."""
+    """A `NULL` constant, or a `CASE`, `greatest` or `least` of nothing else. Its kind says little:
+    the checker writes a `NULL` without a type as an integer, so beside another operand it has that
+    one's (#5504)."""
     if isinstance(e, If):
         return _only_null(e.then) and _only_null(e.orelse)
+    if isinstance(e, Bin) and e.op in ("greatest", "least"):
+        return _only_null(e.left) and _only_null(e.right)
     return isinstance(e, Lit) and e.value is None
 
 

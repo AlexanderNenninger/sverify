@@ -845,6 +845,11 @@ def _type_of(value: Any, columns: Sequence[Any], level: int = 0) -> Any:
     the type of what it adds)."""
     if level > _DEEP:
         return None
+    if (values := _branches(value)) is not None:
+        types = [_type_of(v, columns, level + 1) for v in values if not _only_nulls(v)]
+        if "null" in types:  # a column of `NULL`s (`_column_type`), which may type this one too
+            return "null"
+        return types[0] if len(set(types)) == 1 else None
     match value:
         case {"literal": {"null": of}} | {"literal": of} | {"cast": {"type": of}}:
             return _type_name(of)
@@ -856,21 +861,17 @@ def _type_of(value: Any, columns: Sequence[Any], level: int = 0) -> Any:
         case {"scalarFunction": f} | {"windowFunction": f} | {"measure": f}:
             name = f["functionReference"]
             types = [_type_of(a["value"], columns, level + 1) for a in f.get("arguments", ())]
-        case {"ifThen": _}:
-            name = "ifThen"
-            values = [v for v in _branches(value) or () if not _only_nulls(v)]
-            types = [_type_of(v, columns, level + 1) for v in values]
         case _:
             return None
     if name in _COUNTS:
         return "i64"
-    if "null" in types:  # a column of `NULL`s (`_column_type`), which may type this one too
+    if "null" in types:
         return "null"
     if name in ("add", "subtract", "multiply", "divide", "negate") and "fp64" in types:
         return "fp64"
     if not types or None in types or len(set(types)) > 1:
         return None
-    if name in (*_PICKS, "ifThen", "greatest", "least"):
+    if name in _PICKS:
         return types[0]
     if name in ("add", "subtract", "multiply", "negate", "sum") and types[0] in ("i64", "fp64"):
         return types[0]

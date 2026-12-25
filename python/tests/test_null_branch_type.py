@@ -22,6 +22,10 @@ FORMS = {
     "boolean, no else": "CASE WHEN a = 1 THEN TRUE WHEN a = 2 THEN NULL END",
     "date, no else": "CASE WHEN a = 1 THEN DATE '2024-05-06' WHEN a = 2 THEN NULL END",
     "two nulls first": "CASE WHEN a = 1 THEN NULL WHEN a = 2 THEN NULL ELSE '007' END",
+    "a least of nulls": "CASE WHEN a = 1 THEN NULL WHEN a = 5 THEN least(NULL::VARCHAR, NULL) "
+    "ELSE '007' END",
+    "nulls after a greatest": "CASE WHEN a = 1 THEN greatest(NULL::VARCHAR, NULL) WHEN a = 5 "
+    "THEN NULL ELSE '007' END",
     "greatest": "greatest(NULL, '007')",
     "least": "least('007', NULL)",
     "concat": "concat('0', CASE WHEN a = 1 THEN '07' WHEN a = 2 THEN NULL END)",
