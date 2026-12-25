@@ -13,4 +13,4 @@ open scoped Substrait.DuckDB in
 def main (args : List String) : IO UInt32 :=
   if args == ["--sources"] then do IO.print sources; return 0
   else Substrait.Checker.checkerMain Substrait.builtinEntries args
-    { model := Substrait.modelAt Substrait.sverifyVersion, manifests := Substrait.builtinManifests }
+    { model := some (Substrait.modelAt Substrait.sverifyVersion), manifests := Substrait.builtinManifests }

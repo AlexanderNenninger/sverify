@@ -3,7 +3,8 @@
 The Wheels workflow runs it against the built wheel, in an environment with
 nothing else: no optional package may be installed, `import sverify` must
 not need one, a refresh names the extra that runs it (no engine is installed
-without `sverify[duckdb]`), and the `sverify` command checks a file. An extra
+without `sverify[duckdb]`), the checker reads back the manifest it prints (a wheel's
+is built outside a checkout, #5563), and the `sverify` command checks a file. An extra
 imported at the top of a module fails here before it breaks a plain install.
 
     python scripts/release/check_plain_wheel.py [--import-budget SECONDS]
@@ -109,6 +110,20 @@ def main() -> int:
         assert "sverify[duckdb]" in str(e), e
     else:
         raise AssertionError("a refresh with no engine installed did not refuse")
+
+    from sverify._checker import checker_path
+
+    with tempfile.TemporaryDirectory() as d:
+        manifest = Path(d) / "duckdb.json"
+        printed = subprocess.run(
+            [checker_path(), "--manifest", "duckdb"], capture_output=True, text=True
+        )
+        assert printed.returncode == 0, printed.stderr
+        manifest.write_text(printed.stdout, encoding="utf-8")
+        read = subprocess.run(
+            [checker_path(), "--check-manifest", str(manifest)], capture_output=True, text=True
+        )
+        assert read.returncode == 0, read.stderr
 
     # The command line on a file of the plain install: the `sverify` script of
     # this environment, asked to refuse what is not proved (`unproved` also
