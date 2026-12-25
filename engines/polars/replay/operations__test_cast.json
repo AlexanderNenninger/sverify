@@ -4,10 +4,10 @@
   "license": "MIT",
   "module": "operations__test_cast",
   "summary": {
-    "agree": 80,
+    "agree": 75,
     "disagree": 0,
     "unattributed": 0,
-    "refused": 192,
+    "refused": 197,
     "unproved": 10,
     "skipped": 683
   },
@@ -1998,7 +1998,8 @@
       "reason": "collects nothing"
     },
     "test_lit_cast_arithmetic_23677": {
-      "outcome": "agree",
+      "outcome": "refused",
+      "construct": "ProducerUnsupported: Divide of a float32, which DuckDB computes at FLOAT (fp32), is not supported; write …; sverify has no single-precision arithmetic yet (#417",
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-Unknown-Unknown]": {
@@ -2007,7 +2008,7 @@
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-Unknown-col_dtype0]": {
       "outcome": "refused",
-      "construct": "run: multiply of Int64 and Int8; run it with engine=… (see the open coverage issues, ",
+      "construct": "run: refused on polars: multiply of Int64 and Int8; run it with engine=… (see the open coverage issues, ",
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-Unknown-col_dtype10]": {
@@ -2016,7 +2017,7 @@
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-Unknown-col_dtype11]": {
       "outcome": "refused",
-      "construct": "UnsupportedError: substrait-check --contract refuses the plan: multiply of FLOAT (fp32) values is not modelled; cast them to DOUBLE first. Lean's model does not",
+      "construct": "ProducerUnsupported: Multiply of a float32, which DuckDB computes at FLOAT (fp32), is not supported; write …; sverify has no single-precision arithmetic yet (#4",
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-Unknown-col_dtype12]": {
@@ -2025,12 +2026,12 @@
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-Unknown-col_dtype1]": {
       "outcome": "refused",
-      "construct": "run: multiply of Int64 and Int16; run it with engine=… (see the open coverage issues, ",
+      "construct": "run: refused on polars: multiply of Int64 and Int16; run it with engine=… (see the open coverage issues, ",
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-Unknown-col_dtype2]": {
       "outcome": "refused",
-      "construct": "run: multiply of Int64 and Int32; run it with engine=… (see the open coverage issues, ",
+      "construct": "run: refused on polars: multiply of Int64 and Int32; run it with engine=… (see the open coverage issues, ",
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-Unknown-col_dtype3]": {
@@ -2071,7 +2072,7 @@
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype0-col_dtype0]": {
       "outcome": "refused",
-      "construct": "run: multiply of Int64 and Int8; run it with engine=… (see the open coverage issues, ",
+      "construct": "run: refused on polars: multiply of Int64 and Int8; run it with engine=… (see the open coverage issues, ",
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype0-col_dtype10]": {
@@ -2080,7 +2081,7 @@
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype0-col_dtype11]": {
       "outcome": "refused",
-      "construct": "UnsupportedError: substrait-check --contract refuses the plan: multiply of FLOAT (fp32) values is not modelled; cast them to DOUBLE first. Lean's model does not",
+      "construct": "ProducerUnsupported: Multiply of a float32, which DuckDB computes at FLOAT (fp32), is not supported; write …; sverify has no single-precision arithmetic yet (#4",
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype0-col_dtype12]": {
@@ -2089,12 +2090,12 @@
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype0-col_dtype1]": {
       "outcome": "refused",
-      "construct": "run: multiply of Int64 and Int16; run it with engine=… (see the open coverage issues, ",
+      "construct": "run: refused on polars: multiply of Int64 and Int16; run it with engine=… (see the open coverage issues, ",
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype0-col_dtype2]": {
       "outcome": "refused",
-      "construct": "run: multiply of Int64 and Int32; run it with engine=… (see the open coverage issues, ",
+      "construct": "run: refused on polars: multiply of Int64 and Int32; run it with engine=… (see the open coverage issues, ",
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype0-col_dtype3]": {
@@ -2135,7 +2136,7 @@
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype1-col_dtype0]": {
       "outcome": "refused",
-      "construct": "run: multiply of Int64 and Int16; run it with engine=… (see the open coverage issues, ",
+      "construct": "run: refused on polars: multiply of Int64 and Int16; run it with engine=… (see the open coverage issues, ",
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype1-col_dtype10]": {
@@ -2144,7 +2145,7 @@
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype1-col_dtype11]": {
       "outcome": "refused",
-      "construct": "UnsupportedError: substrait-check --contract refuses the plan: multiply of FLOAT (fp32) values is not modelled; cast them to DOUBLE first. Lean's model does not",
+      "construct": "ProducerUnsupported: Multiply of a float32, which DuckDB computes at FLOAT (fp32), is not supported; write …; sverify has no single-precision arithmetic yet (#4",
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype1-col_dtype12]": {
@@ -2153,12 +2154,12 @@
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype1-col_dtype1]": {
       "outcome": "refused",
-      "construct": "run: multiply of Int64 and Int16; run it with engine=… (see the open coverage issues, ",
+      "construct": "run: refused on polars: multiply of Int64 and Int16; run it with engine=… (see the open coverage issues, ",
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype1-col_dtype2]": {
       "outcome": "refused",
-      "construct": "run: multiply of Int64 and Int32; run it with engine=… (see the open coverage issues, ",
+      "construct": "run: refused on polars: multiply of Int64 and Int32; run it with engine=… (see the open coverage issues, ",
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype1-col_dtype3]": {
@@ -2250,13 +2251,11 @@
       "reason": "translator: inputs: ArrowInvalid"
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype11-Unknown]": {
-      "outcome": "refused",
-      "construct": "UnsupportedError: substrait-check --contract refuses the plan: casts to FLOAT (fp32) are not modelled; they round to N bits. Lean's model does not cover it yet:",
+      "outcome": "agree",
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype11-col_dtype0]": {
-      "outcome": "refused",
-      "construct": "UnsupportedError: substrait-check --contract refuses the plan: casts to FLOAT (fp32) are not modelled; they round to N bits. Lean's model does not cover it yet:",
+      "outcome": "agree",
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype11-col_dtype10]": {
@@ -2265,7 +2264,7 @@
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype11-col_dtype11]": {
       "outcome": "refused",
-      "construct": "UnsupportedError: substrait-check --contract refuses the plan: multiply of FLOAT (fp32) values is not modelled; cast them to DOUBLE first. Lean's model does not",
+      "construct": "ProducerUnsupported: Multiply of a float32, which DuckDB computes at FLOAT (fp32), is not supported; write …; sverify has no single-precision arithmetic yet (#4",
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype11-col_dtype12]": {
@@ -2273,18 +2272,15 @@
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype11-col_dtype1]": {
-      "outcome": "refused",
-      "construct": "UnsupportedError: substrait-check --contract refuses the plan: casts to FLOAT (fp32) are not modelled; they round to N bits. Lean's model does not cover it yet:",
+      "outcome": "agree",
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype11-col_dtype2]": {
-      "outcome": "refused",
-      "construct": "UnsupportedError: substrait-check --contract refuses the plan: casts to FLOAT (fp32) are not modelled; they round to N bits. Lean's model does not cover it yet:",
+      "outcome": "agree",
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype11-col_dtype3]": {
-      "outcome": "refused",
-      "construct": "UnsupportedError: substrait-check --contract refuses the plan: casts to FLOAT (fp32) are not modelled; they round to N bits. Lean's model does not cover it yet:",
+      "outcome": "agree",
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype11-col_dtype4]": {
@@ -2328,7 +2324,8 @@
       "reason": "translator: NotImplementedException: Not implemented Error: Unsupported Internal Arrow Type e"
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype12-col_dtype11]": {
-      "outcome": "agree",
+      "outcome": "refused",
+      "construct": "ProducerUnsupported: Multiply of a float32, which DuckDB computes at FLOAT (fp32), is not supported; write …; sverify has no single-precision arithmetic yet (#4",
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype12-col_dtype12]": {
@@ -2381,7 +2378,7 @@
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype2-col_dtype0]": {
       "outcome": "refused",
-      "construct": "run: multiply of Int64 and Int32; run it with engine=… (see the open coverage issues, ",
+      "construct": "run: refused on polars: multiply of Int64 and Int32; run it with engine=… (see the open coverage issues, ",
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype2-col_dtype10]": {
@@ -2390,7 +2387,7 @@
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype2-col_dtype11]": {
       "outcome": "refused",
-      "construct": "UnsupportedError: substrait-check --contract refuses the plan: multiply of FLOAT (fp32) values is not modelled; cast them to DOUBLE first. Lean's model does not",
+      "construct": "ProducerUnsupported: Multiply of a float32, which DuckDB computes at FLOAT (fp32), is not supported; write …; sverify has no single-precision arithmetic yet (#4",
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype2-col_dtype12]": {
@@ -2399,12 +2396,12 @@
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype2-col_dtype1]": {
       "outcome": "refused",
-      "construct": "run: multiply of Int64 and Int32; run it with engine=… (see the open coverage issues, ",
+      "construct": "run: refused on polars: multiply of Int64 and Int32; run it with engine=… (see the open coverage issues, ",
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype2-col_dtype2]": {
       "outcome": "refused",
-      "construct": "run: multiply of Int64 and Int32; run it with engine=… (see the open coverage issues, ",
+      "construct": "run: refused on polars: multiply of Int64 and Int32; run it with engine=… (see the open coverage issues, ",
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype2-col_dtype3]": {
@@ -2453,7 +2450,7 @@
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype3-col_dtype11]": {
       "outcome": "refused",
-      "construct": "UnsupportedError: substrait-check --contract refuses the plan: multiply of FLOAT (fp32) values is not modelled; cast them to DOUBLE first. Lean's model does not",
+      "construct": "ProducerUnsupported: Multiply of a float32, which DuckDB computes at FLOAT (fp32), is not supported; write …; sverify has no single-precision arithmetic yet (#4",
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype3-col_dtype12]": {
@@ -2572,7 +2569,7 @@
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype5-col_dtype11]": {
       "outcome": "refused",
-      "construct": "Unsupported: unsigned integers (uint8) are not supported yet (#350); cast the column to a signed integer before sverify reads the table",
+      "construct": "ProducerUnsupported: Multiply of a float32, which DuckDB computes at FLOAT (fp32), is not supported; write …; sverify has no single-precision arithmetic yet (#4",
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype5-col_dtype12]": {
@@ -2639,7 +2636,7 @@
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype6-col_dtype11]": {
       "outcome": "refused",
-      "construct": "Unsupported: unsigned integers (uint16) are not supported yet (#350); cast the column to a signed integer before sverify reads the table",
+      "construct": "ProducerUnsupported: Multiply of a float32, which DuckDB computes at FLOAT (fp32), is not supported; write …; sverify has no single-precision arithmetic yet (#4",
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype6-col_dtype12]": {
@@ -2706,7 +2703,7 @@
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype7-col_dtype11]": {
       "outcome": "refused",
-      "construct": "Unsupported: unsigned integers (uint32) are not supported yet (#350); cast the column to a signed integer before sverify reads the table",
+      "construct": "ProducerUnsupported: Multiply of a float32, which DuckDB computes at FLOAT (fp32), is not supported; write …; sverify has no single-precision arithmetic yet (#4",
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype7-col_dtype12]": {
@@ -2773,7 +2770,7 @@
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype8-col_dtype11]": {
       "outcome": "refused",
-      "construct": "Unsupported: unsigned integers (uint64) are not supported yet (#350); cast the column to a signed integer before sverify reads the table",
+      "construct": "ProducerUnsupported: Multiply of a float32, which DuckDB computes at FLOAT (fp32), is not supported; write …; sverify has no single-precision arithmetic yet (#4",
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype8-col_dtype12]": {
@@ -2893,7 +2890,8 @@
       "reason": "translator: NotImplementedException: Not implemented Error: Unsupported Internal Arrow Type e"
     },
     "test_lit_cast_arithmetic_matrix_schema[truediv-Unknown-col_dtype11]": {
-      "outcome": "agree",
+      "outcome": "refused",
+      "construct": "ProducerUnsupported: Divide of a float32, which DuckDB computes at FLOAT (fp32), is not supported; write …; sverify has no single-precision arithmetic yet (#417",
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[truediv-Unknown-col_dtype12]": {
@@ -2953,7 +2951,8 @@
       "reason": "translator: NotImplementedException: Not implemented Error: Unsupported Internal Arrow Type e"
     },
     "test_lit_cast_arithmetic_matrix_schema[truediv-lit_dtype0-col_dtype11]": {
-      "outcome": "agree",
+      "outcome": "refused",
+      "construct": "ProducerUnsupported: Divide of a float32, which DuckDB computes at FLOAT (fp32), is not supported; write …; sverify has no single-precision arithmetic yet (#417",
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[truediv-lit_dtype0-col_dtype12]": {
@@ -3013,7 +3012,8 @@
       "reason": "translator: NotImplementedException: Not implemented Error: Unsupported Internal Arrow Type e"
     },
     "test_lit_cast_arithmetic_matrix_schema[truediv-lit_dtype1-col_dtype11]": {
-      "outcome": "agree",
+      "outcome": "refused",
+      "construct": "ProducerUnsupported: Divide of a float32, which DuckDB computes at FLOAT (fp32), is not supported; write …; sverify has no single-precision arithmetic yet (#417",
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[truediv-lit_dtype1-col_dtype12]": {
@@ -3129,7 +3129,8 @@
       "reason": "translator: NotImplementedException: Not implemented Error: Unsupported Internal Arrow Type e"
     },
     "test_lit_cast_arithmetic_matrix_schema[truediv-lit_dtype11-col_dtype11]": {
-      "outcome": "agree",
+      "outcome": "refused",
+      "construct": "ProducerUnsupported: Divide of a float32, which DuckDB computes at FLOAT (fp32), is not supported; write …; sverify has no single-precision arithmetic yet (#417",
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[truediv-lit_dtype11-col_dtype12]": {
@@ -3189,7 +3190,8 @@
       "reason": "translator: NotImplementedException: Not implemented Error: Unsupported Internal Arrow Type e"
     },
     "test_lit_cast_arithmetic_matrix_schema[truediv-lit_dtype12-col_dtype11]": {
-      "outcome": "agree",
+      "outcome": "refused",
+      "construct": "ProducerUnsupported: Divide of a float32, which DuckDB computes at FLOAT (fp32), is not supported; write …; sverify has no single-precision arithmetic yet (#417",
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[truediv-lit_dtype12-col_dtype12]": {
@@ -3249,7 +3251,8 @@
       "reason": "translator: NotImplementedException: Not implemented Error: Unsupported Internal Arrow Type e"
     },
     "test_lit_cast_arithmetic_matrix_schema[truediv-lit_dtype2-col_dtype11]": {
-      "outcome": "agree",
+      "outcome": "refused",
+      "construct": "ProducerUnsupported: Divide of a float32, which DuckDB computes at FLOAT (fp32), is not supported; write …; sverify has no single-precision arithmetic yet (#417",
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[truediv-lit_dtype2-col_dtype12]": {
@@ -3309,7 +3312,8 @@
       "reason": "translator: NotImplementedException: Not implemented Error: Unsupported Internal Arrow Type e"
     },
     "test_lit_cast_arithmetic_matrix_schema[truediv-lit_dtype3-col_dtype11]": {
-      "outcome": "agree",
+      "outcome": "refused",
+      "construct": "ProducerUnsupported: Divide of a float32, which DuckDB computes at FLOAT (fp32), is not supported; write …; sverify has no single-precision arithmetic yet (#417",
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[truediv-lit_dtype3-col_dtype12]": {
@@ -3428,7 +3432,7 @@
     },
     "test_lit_cast_arithmetic_matrix_schema[truediv-lit_dtype5-col_dtype11]": {
       "outcome": "refused",
-      "construct": "Unsupported: unsigned integers (uint8) are not supported yet (#350); cast the column to a signed integer before sverify reads the table",
+      "construct": "ProducerUnsupported: Divide of a float32, which DuckDB computes at FLOAT (fp32), is not supported; write …; sverify has no single-precision arithmetic yet (#417",
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[truediv-lit_dtype5-col_dtype12]": {
@@ -3495,7 +3499,7 @@
     },
     "test_lit_cast_arithmetic_matrix_schema[truediv-lit_dtype6-col_dtype11]": {
       "outcome": "refused",
-      "construct": "Unsupported: unsigned integers (uint16) are not supported yet (#350); cast the column to a signed integer before sverify reads the table",
+      "construct": "ProducerUnsupported: Divide of a float32, which DuckDB computes at FLOAT (fp32), is not supported; write …; sverify has no single-precision arithmetic yet (#417",
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[truediv-lit_dtype6-col_dtype12]": {
@@ -3562,7 +3566,7 @@
     },
     "test_lit_cast_arithmetic_matrix_schema[truediv-lit_dtype7-col_dtype11]": {
       "outcome": "refused",
-      "construct": "Unsupported: unsigned integers (uint32) are not supported yet (#350); cast the column to a signed integer before sverify reads the table",
+      "construct": "ProducerUnsupported: Divide of a float32, which DuckDB computes at FLOAT (fp32), is not supported; write …; sverify has no single-precision arithmetic yet (#417",
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[truediv-lit_dtype7-col_dtype12]": {
@@ -3629,7 +3633,7 @@
     },
     "test_lit_cast_arithmetic_matrix_schema[truediv-lit_dtype8-col_dtype11]": {
       "outcome": "refused",
-      "construct": "Unsupported: unsigned integers (uint64) are not supported yet (#350); cast the column to a signed integer before sverify reads the table",
+      "construct": "ProducerUnsupported: Divide of a float32, which DuckDB computes at FLOAT (fp32), is not supported; write …; sverify has no single-precision arithmetic yet (#417",
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[truediv-lit_dtype8-col_dtype12]": {
@@ -3737,7 +3741,8 @@
       "reason": "translator: inputs: ArrowInvalid"
     },
     "test_lit_unknown_dtype_consistency_24431": {
-      "outcome": "agree",
+      "outcome": "refused",
+      "construct": "ProducerUnsupported: Divide of a float32, which DuckDB computes at FLOAT (fp32), is not supported; write …; sverify has no single-precision arithmetic yet (#417",
       "collects": 6
     },
     "test_nested_strict_casts_failing[values0-from_dtype0-to_dtype0-None]": {
