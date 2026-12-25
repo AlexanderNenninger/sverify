@@ -184,12 +184,19 @@ def Lowering.sparkStated (c : String) : Bool :=
 /-- The Spark table, exported: its entries that are not the native call. -/
 def Lowering.sparkTableJson : Lean.Json := LoweringExport.tableJson sparkOn
 
+/-- Why Spark's lowering has no entry for a function (`LoweredEntry.refusals`). -/
+def Lowering.sparkRefusals : List (Functions.Ctor × String) :=
+  [(.bin .fpow, "Java's power is within an ulp of C's, and not the same value (spark-ulp-libm)"),
+   (.bin .fatan2, "Spark's ATAN2 adds 0.0 to its arguments, so -0.0 is 0.0 (spark-zero-sign)"),
+   (.bin .splitFirst, "sverify's own function for strpos on Polars, which no plan for Spark calls")]
+
 /-! ## The entries with a parameter, as cases (#5013) -/
 
 /-- **Spark's functions with a parameter**: a double cast to a decimal, which the lowering refuses,
 and every other as Spark's own. -/
 def Lowering.sparkFamilies : List Family := Family.all [
-  { fn := "Substrait.UnFn.ftod", cases := [⟨.any, .refused none⟩] }]
+  { fn := "Substrait.UnFn.ftod", cases := [⟨.any, .refused
+    "Spark's cast rounds the double's shortest text, the model the product (spark-double-to-decimal)"⟩] }]
 
 #guard Lowering.sparkFamilies.all Family.wf
 

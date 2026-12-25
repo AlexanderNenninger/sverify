@@ -62,36 +62,55 @@ elab "model_sources%" : term => do
     throwError "the hash of sverify's model needs `git hash-object`, which failed: {out.stderr}"
   return mkStrLit (String.join ((sorted.zip blobs).toList.map fun ((m, _), b) => s!"{m} {b}\n"))
 
-open Lean Elab Term Meta in
-/-- `axioms_of% thm`: the names of the axioms the theorem `thm` rests on, sorted. `sorryAx` is among
-them where a build left the generated proofs unchecked. -/
-elab "axioms_of% " thm:ident : term => do
-  let n ← realizeGlobalConstNoOverloadWithInfo thm
-  let (axs, _) := axiomsAndSorries (← getEnv) [n] {} {} {}
-  mkListLit (Lean.mkConst ``String)
-    ((axs.toList.map (·.toString)).mergeSort.map mkStrLit)
+/-- The theorems each of `ms` names, by its engine. -/
+def Manifest.citesOf (ms : List Manifest) : List (String × List String) :=
+  ms.map fun m => (m.header.engine, (m.cites.map (·.2)).eraseDups)
 
-/-- What a manifest prints that a build reads off an engine's theorems: the axioms its soundness
-rests on, and how its SQL is read. By the engine's name. -/
-def builtinClaims : List (String × List String × Option Manifest.Lift) := [
-  ("duckdb", axioms_of% Engine.duckdb_sound, some (Lift.manifest ``liftReference_refines_duckdb)),
-  ("polars", axioms_of% Engine.polars_sound, none),
-  ("spark", axioms_of% Engine.spark_sound,
-    some (SparkLift.manifest ``liftSparkReference_refines_spark))]
+open Lean Elab Term Meta in
+unsafe def evalCitesUnsafe (e : Lean.Expr) : TermElabM (List (String × List String)) := do
+  let type ← inferType e
+  evalExpr (List (String × List String)) type e
+
+open Lean Elab Term Meta in
+@[implemented_by evalCitesUnsafe]
+opaque evalCites (e : Lean.Expr) : TermElabM (List (String × List String))
+
+open Lean Elab Term Meta in
+/-- `with_axioms% f`: the manifests `f` gives for a build, each with the axioms that the theorems it
+names rest on, sorted (`Manifest.Header.axioms`). It stands in a file that imports every one of
+those theorems, and fails on a name that is none. `sorryAx` is among the axioms where a build left the
+generated proofs unchecked. A theorem of `float-bounds` rests on `floatBoundsAxioms`. -/
+elab "with_axioms% " f:term : term => do
+  let f ← elabTermEnsuringType f
+    (← mkArrow (mkConst ``Manifest.Build) (mkApp (mkConst ``List [.zero]) (mkConst ``Manifest)))
+  synthesizeSyntheticMVarsNoPostponing
+  let f ← instantiateMVars f
+  let cited ← evalCites (mkApp (mkConst ``Manifest.citesOf) (.app f (mkConst ``Manifest.Build.unknown)))
+  let env ← getEnv
+  let axioms ← cited.mapM fun (engine, thms) => do
+    let (far, near) := thms.partition floatBoundsTheorems.contains
+    let names ← near.mapM fun thm => do
+      let some n := [`Substrait ++ thm.toName, thm.toName].find? fun n =>
+          (env.find? n).any (· matches .thmInfo _ | .defnInfo _)
+        | throwError "with_axioms%: {engine}: {thm}: no theorem that this file imports"
+      return n
+    let (axs, _) := axiomsAndSorries env names {} {} {}
+    return (engine, (axs.toList.map (·.toString) ++ if far.isEmpty then [] else floatBoundsAxioms).eraseDups.mergeSort)
+  mkAppM ``Manifest.addAxioms #[toExpr axioms, f]
+
+/-- How the SQL of an engine is read, by the engine's name, for those with a dialect. -/
+def builtinLifts : List (String × Manifest.Lift) := [
+  ("duckdb", Lift.manifest ``liftReference_refines_duckdb),
+  ("spark", SparkLift.manifest ``liftSparkReference_refines_spark)]
 
 /-- The manifests of `builtinEntries`, printed by the build `b`: of each entry that holds a
-lowering and has its claims in `builtinClaims`. -/
+lowering. They state no axioms (`with_axioms%`). -/
 def builtinManifests (b : Manifest.Build) : List Manifest :=
   letI := Boxes.Ambient.none
-  builtinEntries.filterMap fun e => do
-    let l ← e.lowered
-    let (axioms, lift) ← builtinClaims.lookup e.name
-    return Manifest.ofEntry b e (.of l.lowering l.families l.renderings e.missing l.decision)
-      axioms lift
+  builtinEntries.filterMap fun e => e.lowered.map fun l =>
+    Manifest.ofEntry b e (.of l e.missing) (builtinLifts.lookup e.name)
 
-/-- A build that knows nothing of itself. -/
-private def noBuild : Manifest.Build :=
-  { model := none, toolchain := none, generatedProofs := false }
+private def noBuild : Manifest.Build := .unknown
 
 /-- How the SQL of each engine in `ms` is read, by the engine's name. -/
 def Manifest.lifts (ms : List Manifest) : List (String × Manifest.Lift) :=
@@ -119,8 +138,8 @@ private def withoutProofs (l : Manifest.Lift) : Manifest.Lift :=
     | .ok _ => !l.ownVerdict
     | .error e => l.ownVerdict && e.startsWith "lift.ownVerdict"
 
--- One manifest for each engine, found by its name: an entry without a lowering or without claims in
--- `builtinClaims` would have none.
+-- One manifest for each engine, found by its name: an entry without a lowering would have
+-- none.
 #guard (builtinManifests noBuild).map (·.header.engine) == builtinEntries.map (·.name)
 #guard builtinEntries.map (·.name) == ["duckdb", "polars", "spark"]
 
@@ -130,6 +149,8 @@ private def withoutProofs (l : Manifest.Lift) : Manifest.Lift :=
   | some r => r.table == e.rows.table && r.obs == e.rows.obs && r.reruns == e.rows.reruns &&
       r.shims == e.rows.shims && r.executes == e.rows.executes && r.missing == e.rows.missing &&
       r.alsoProbed == e.rows.alsoProbed && r.sameLibm == e.rows.sameLibm &&
+      r.context == e.rows.context && r.functions == e.rows.functions && r.settings == e.rows.settings &&
+      r.versionRange == e.rows.versionRange &&
       r.exactRuns == e.rows.exactRuns && r.ownVerdict == e.rows.ownVerdict && r.elemUlps == e.rows.elemUlps
   | none => false
 
@@ -146,7 +167,41 @@ private def withoutProofs (l : Manifest.Lift) : Manifest.Lift :=
     starts (why (j.setObjVal! "header" (header.setObjVal! "engine" "other"))) "header.seal" &&
     starts (why (j.setObjVal! "profile" (profile.setObjVal! "more" "x"))) "profile.more" &&
     starts (why (j.setObjVal! "more" "x")) "more" &&
-    starts (why ({ m with rows := none }.print)) "rows: missing"
+    starts (why ({ m with rows := none }.print)) "rows: missing" &&
+    starts (why ({ m with settings := none }.print)) "settings: missing"
+
+-- What a manifest says of its functions, settings, versions and asks is refused where it doesn't fit.
+#guard
+  let whyNot (m : Manifest) (own : List Manifest) : String :=
+    match Manifest.read m.print.compress fun _ => own with | .ok _ => "" | .error e => e
+  (builtinManifests noBuild).all fun m =>
+    let asks (fn option behaviour : String) : Manifest :=
+      { m with lowering := { m.lowering with asks := [{ fn, option, behaviour }] } }
+    let functions (f : EngineFunctions → EngineFunctions) : Manifest :=
+      { m with functions := f m.functions }
+    let silent : Manifest := { m with lowering := { m.lowering with
+      un := m.lowering.un.map fun (f, _) => (f, .refused "") } }
+    let wrong (m' : Manifest) (key : String) : Bool := (whyNot m' [m, m']).startsWith key
+    wrong (asks "noSuch" "rounding" "TIE_TO_EVEN") "lowering.asks[0]: noSuch: a function" &&
+      wrong (asks "Substrait.UnFn.fround" "no_such" "TIE_TO_EVEN") "lowering.asks[0]: no_such: an option" &&
+      wrong (asks "Substrait.UnFn.fround" "overflow" "ERROR")
+        "lowering.asks[0]: Substrait.UnFn.fround does not read" &&
+      wrong (asks "Substrait.UnFn.fround" "rounding" "UP") "lowering.asks[0]: UP: a behaviour" &&
+      wrong silent "lowering.un[0]: " &&
+      wrong (functions ({ · with extra := ["md5", "md5"] })) "functions.extra: md5: stated twice" &&
+      wrong (functions ({ · with extra := ["md5"], refused := [("md5", "why")] }))
+        "functions.refused: md5: a function the engine runs" &&
+      wrong (functions ({ · with refused := [("md5", "")] })) "functions.refused: md5: no reason" &&
+      wrong { m with profile := m.profile.map ({ · with sameLibm := some [] }) } "profile.sameLibm"
+
+-- Each function a lowering refuses has a reason, and a verdict that stands for the engine's own run is
+-- an engine of sverify's own.
+#guard (builtinManifests noBuild).all (·.lowering.unexplained?.isNone)
+#guard (builtinManifests noBuild).all fun m =>
+  match Manifest.read m.print.compress fun _ => [] with
+  | .ok _ => !m.lift.any (·.ownVerdict) && m.lowering.decisions.isEmpty
+  | .error e => if m.lift.any (·.ownVerdict) then e.startsWith "lift.ownVerdict: true"
+      else e.startsWith "lowering.decisions"
 
 -- Polars selects a kind of exactness decision. A manifest that does is refused where it is no
 -- engine's of the checker, where it selects two kinds or one unknown, and where its product is exact.
@@ -175,7 +230,7 @@ private def withoutProofs (l : Manifest.Lift) : Manifest.Lift :=
 
 -- An engine without a profile has a header and a lowering, and gives no rows.
 #guard (builtinManifests noBuild).all fun m =>
-  let small := { m with table := none, rows := none, profile := none, lift := none, theorems := none }
+  let small := { m with table := none, rows := none, profile := none, settings := none, lift := none, theorems := none }
   small.roundTrips && small.toRows.isNone && (small.print.getObjVal? "table").toOption.isNone
 
 -- A function the engine does not have is refused in the lowering too, and a file that says otherwise

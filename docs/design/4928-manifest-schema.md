@@ -401,3 +401,30 @@ b0d0b1db5: `EngineProfile`, `EngineEntry`, `Digest.sha256`. Nothing run.
   lift the registry's rule: two records of one engine block its name
   (`PluginConflictError`), also where one is sverify's own.
 - Python warns at the first use of an engine whose answer has `"preview"`.
+
+## Amendment, 2026-12-25: schema 1 (#5649)
+
+- The schema is 1. The answer to `--load-manifests` has no `preview`. A file of schema 0 is refused with
+  both versions named, and is printed again.
+- `header.axioms` covers every theorem the manifest names, computed by the build (`with_axioms%`), or is
+  null where the build did not say. For a theorem of `float-bounds`, which the checker's build doesn't
+  see, it takes `floatBoundsAxioms`, and `float-bounds`'s own build checks that list.
+- The proofs of a manifest from outside count where its build checked the generated proofs and `axioms`
+  lies within `trustedAxioms`. Otherwise they count as tests, and its theorems grant nothing.
+- A name that is neither in `theorems.cited` nor one of sverify's refuses the file.
+- `functions` is there in every manifest: `extra` and `window` (names in a plan), `guards` (the start of a
+  message) and `refused` (name, reason). Sverify's Python checks the names.
+- `settings` goes with the profile: `name`, `expected`, `action`, `affects`, `options`.
+- `profile.context` is `{"perStatement": <fact>}`, `{"refused": <fact>}` or null. With null, a plan that
+  reads the clock is refused on the engine.
+- `profile.sameLibm` names the facts that say so, or is null.
+- `header.version_range` is null, or the lowest version the profile holds at and the first above it. It
+  holds every probed version.
+- `lowering.asks` lists what a rendering asks of an engine's function: function, option, behaviour. The
+  function is one the lowering runs, and reads the option.
+- Every refused entry of the lowering has a reason.
+- `lift.ownVerdict: true` is refused in a manifest that the checker doesn't print itself.
+- `--options` gives the functions, settings, clock and version range of every engine, a loaded one's too.
+- Left out: the words of a route's line (`translation`), `floor_division`, `refuse_plan`, which is code, and
+  `built_for`, which speaks of the Python package. A publisher's policy, signing (#5025) and a theorem that
+  the reader inverts the printer are left out too.

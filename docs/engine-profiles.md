@@ -324,8 +324,10 @@ reads such a file back, and says why where it refuses one. `Manifest`
 ([`Manifest.lean`](../engines/Sverify/Engines/Manifest.lean)) is the format: each section is a Lean
 structure, with one key per field.
 
-The header names the engine and its versions, the schema, the build, and the sverify whose sources the
-claims were proved against (`substrait-check --model` prints the checker's own). Its seal is the
+The header names the engine and its versions, the schema, the build, the axioms that the manifest's
+theorems rest on, and the sverify whose sources the claims were proved against (`substrait-check --model`
+prints the checker's own). `functions` and `settings` say which functions the engine runs that not every
+engine runs, and which session settings its facts hold under. Its seal is the
 SHA-256 of the contents. It finds a file that was edited, cut short or merged by hand, and it is no
 signature: whoever writes the file can compute it.
 
@@ -333,10 +335,10 @@ Sverify's own checker can load the manifest of an engine from outside, which its
 (`Profile.manifest`). It loads every installed manifest when it starts, whichever engine it is asked
 about, in about 60 ms each ([#5631](https://github.com/AlexanderNenninger/sverify/pull/5631)). Where it
 refuses the file, any use of the engine raises `PluginConflictError` with the reason, and the other
-engines keep working. This is a preview, to try the format with: the schema is 0, a manifest's proofs
-count as tests, sverify warns at the engine's first use, and the release that completes the format
-refuses it. Until then, a published package brings a checker of its own
-([#4928](https://github.com/AlexanderNenninger/sverify/issues/4928)).
+engines keep working. The checker does not run the proofs again. It counts them as tests where the build
+that printed the file left generated proofs unchecked, where an axiom they rest on is outside sverify's
+[trusted base](trusted-base.md), or where the header lists no axioms. That the build ran and that the
+file is what it printed is trusted.
 
 A report's answers speak for sverify's engines, and for a loaded engine as well where the request's
 profile is that engine. A loaded engine that doesn't meet what the report says is refused the plan.
@@ -816,11 +818,11 @@ groups:
   row. Where neither a row nor `reruns` says, the checker refuses a rerun
   with `rerun_unknown`. `ownVerdict` (whether a
   verdict under the engine's own semantics stands for its own run; `false`
-  unless your package runs the SQL as written), `sameLibm`, `exactRuns` and `elemUlps` (whether
-  the engine's doubles call the reference's `libm`, the theorem that covers
+  unless your package runs the SQL as written), `sameLibm`, `exactRuns` and `elemUlps` (the facts
+  that the engine's doubles call the reference's `libm`, the theorem that covers
   its run of a plan on its exact route end to end, and its elementary
-  functions' bounds in ulps) have no default on purpose: `engine_entry%` writes `false` and
-  none, so an entry that states nothing claims no bound.
+  functions' bounds in ulps) have no default on purpose: `engine_entry%` writes `false`, none and
+  empty lists, so an entry that states nothing claims no bound.
 
 An entry's `lowered` (`LoweredEntry`) holds how the engine's plans are lowered: the
 lowering, its entries flagged Lean-exact, the theorems by which the translation

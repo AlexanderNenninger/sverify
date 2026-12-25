@@ -42,8 +42,10 @@ lowering table's families (`polars_families`), which the writers fill in, in pla
 cast to a narrow integer checks the type's range (#5501). 16: `--serve` loads engines' manifests
 (`--load-manifests`) and answers the tables over them, and an engine whose table leaves out an
 option a plan reads is refused it (`option_unstated`, #5011, #5012). 17: a double's cast to a
-decimal ends below `10ᵖ` as a number and as a double, and is printed with its precision (#5502). -/
-def protocol : Nat := 17
+decimal ends below `10ᵖ` as a number and as a double, and is printed with its precision (#5502). 18: a manifest of schema 1 is
+read, one of schema 0 refused, and `--options` gives each engine's functions, settings and clock
+(#5649). -/
+def protocol : Nat := 18
 
 open Lean Elab in
 /-- The git blob id of each source a checker is built from, one `<blob> <path>`
@@ -974,7 +976,8 @@ def modes (entries : List EngineEntry) (src : ManifestSource := {}) :
 beside the built-in ones'. -/
 def loweringTableJson (loaded : List Manifest := []) : Lean.Json :=
   let own := ((Lowering.duckdbTableJson.setObjVal! "polars" Lowering.polarsTableJson).setObjVal! "spark"
-      Lowering.sparkTableJson).setObjVal! "polars_asks" Lowering.polarsAsksJson
+      Lowering.sparkTableJson)
+    |>.setObjVal! "polars_asks" (Lean.toJson (Polars.asks.map Manifest.Ask.of))
     |>.setObjVal! "duckdb_families" (Family.json Lowering.duckdbFamilies Lowering.dtruncMark)
     |>.setObjVal! "polars_families" (Family.json Lowering.polarsFamilies)
     |>.setObjVal! "spark_families" (Family.json Lowering.sparkFamilies)
@@ -985,7 +988,8 @@ def loweringTableJson (loaded : List Manifest := []) : Lean.Json :=
     let e := m.header.engine
     j.setObjVal! e m.lowering.tableJson
       |>.setObjVal! s!"{e}_families" (Family.json m.lowering.families)
-      |>.setObjVal! s!"{e}_renderings" (Rendering.json m.lowering.renderings)) own
+      |>.setObjVal! s!"{e}_renderings" (Rendering.json m.lowering.renderings)
+      |>.setObjVal! s!"{e}_asks" (Lean.toJson m.lowering.asks)) own
 
 /-- `--transfer`, on a dependency report. -/
 def transfer (es : List EngineProfile) (input : String) : IO UInt32 := do
@@ -999,7 +1003,9 @@ def served (entries : List EngineEntry) (src : ManifestSource) : List (String ×
   let es := entries.map (·.rows) ++ src.loaded.rows
   let table (j : Unit → Lean.Json) : String → IO UInt32 := fun _ => do
     IO.println (j ()).compress; return 0
-  [("--options", table fun _ => tablesJson es),
+  -- An engine without a profile has functions and no tables.
+  let bare := src.loaded.manifests.filter (·.toRows.isNone)
+  [("--options", table fun _ => tablesJson es (bare.map fun m => (m.header.engine, m.functions))),
    ("--realizability", table fun _ => src.loaded.manifests.foldl (fun j m => match m.toRows with
       | some e => j.setObjVal! e.name
           (e.realizabilityJson (m.theorems.map (·.sound)) (m.theorems.map (·.side)))

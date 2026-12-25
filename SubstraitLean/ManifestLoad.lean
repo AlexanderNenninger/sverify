@@ -24,8 +24,7 @@ namespace Substrait
 /-- The theorems the checker names itself, which a manifest may name without listing them: those its
 own engines' manifests name, and `float-bounds`'s. -/
 def shippedTheorems : List String :=
-  let build : Manifest.Build := { model := none, toolchain := none, generatedProofs := false }
-  ((builtinManifests build).flatMap fun m => m.cites.map (·.2)).eraseDups ++ floatBoundsTheorems
+  ((builtinManifests .unknown).flatMap fun m => m.cites.map (·.2)).eraseDups ++ floatBoundsTheorems
 
 namespace Manifest
 
@@ -69,18 +68,13 @@ def load (text : String) (model : Option Model) (own : Unit → List Manifest :=
   if let some why := m.claimProblem? model then throw why
   return m
 
-/-- Is the format still a preview? Its header then lists the axioms of the soundness theorem alone, so
-a proved row could rest on one it does not name, and no manifest from outside has a proof that counts.
-The version that completes the format is 1 (#4928). -/
-def isPreview : Bool := schema == 0
-
 /-- `m`, from outside, with its proofs counted as tests, and what its theorems grant withheld, where
-nothing says that they hold: in a preview of the format, where the build that printed it did not check
-the generated proofs, and where they rest on an axiom outside sverify's trusted base
+nothing says that they hold: where the build that printed it did not check the generated proofs or
+does not say which axioms they rest on, and where one of those is outside sverify's trusted base
 (`trustedAxioms`). -/
-def capped (m : Manifest) (preview : Bool := isPreview) : Manifest :=
-  if !preview && m.header.generated_proofs &&
-      m.header.axioms.all ((trustedAxioms.map toString).contains ·) then m
+def capped (m : Manifest) : Manifest :=
+  if m.header.generated_proofs &&
+      m.header.axioms.any (·.all ((trustedAxioms.map toString).contains ·)) then m
   else
     let tested : Evidence → Evidence
       | .proved _ ids => .tested ids none
@@ -171,8 +165,6 @@ def Loaded.Answer.json (a : Answer) : Json :=
   Json.mkObj [("engine", toJson a.engine), match a.result with
     | .ok (_, s) => ("seal", toJson s)
     | .error why => ("refused", toJson why)]
-  |> fun j => if a.result.toBool && Manifest.isPreview
-    then j.setObjVal! "preview" s!"schema {Manifest.schema}" else j
 
 /-! ## What is loaded, and what is refused
 
@@ -258,6 +250,12 @@ private def evidenceOf (e : Evidence) (rows : ObsTable) : ObsTable :=
       "profile.missing[0]: no_such: a function this sverify does not know",
     expect "an unknown theorem" (fun m => whyClaims <| edited m (evidenceOf (.proved "NoSuchTheorem" [])))
       "NoSuchTheorem: no theorem of the manifest's or of this sverify's",
+    expect "a setting of an unknown option" (fun m => whyClaims { m with settings := some
+        [{ name := "x", expected := [.flag true], affects := "", options := ["no_such"] }] })
+      "settings[0]: no_such: an option this sverify does not know",
+    expect "a range that leaves out a probed version" (fun m => whyClaims
+        { m with header := { m.header with version_range := some ("1", "1.5") } })
+      "header.version_range: ",
     expect "an untracked row" (fun m => whyClaims <| edited m (evidenceOf (.tested ["f"] none)))
       "names no issue tracking its proof",
     expect "a list of unmodelled options" (fun m => whyClaims { m with profile := m.profile.map fun p =>
@@ -267,7 +265,8 @@ private def evidenceOf (e : Evidence) (rows : ObsTable) : ObsTable :=
 
 /-- `m` for an engine from outside. -/
 private def asEngine (name : String) (m : Manifest) : Manifest :=
-  { m with header := { m.header with engine := name }, lowering := { m.lowering with decisions := [] } }
+  { m with header := { m.header with engine := name }, lowering := { m.lowering with decisions := [] }
+           lift := m.lift.map ({ · with ownVerdict := false }) }
 
 -- An engine from outside is loaded beside one that is refused, and a second manifest for it refuses both.
 -- None replaces an engine of sverify's own, which a request may name as before.
@@ -287,16 +286,20 @@ private def asEngine (name : String) (m : Manifest) : Manifest :=
       (fun n => (load [text n]).1 == [(some n, false)]) &&
     (load [text "my_db2"]).2.1 == ["my_db2"]
 
--- While the format is a preview, a manifest from outside has no proof that counts and grants nothing. In
--- the version after it, that holds of one whose build left proofs unchecked or added an axiom.
+-- The proofs of a manifest from outside count where its build checked the generated ones and states
+-- axioms of sverify's trusted base alone, and otherwise as tests that grant nothing.
 #guard (builtinManifests aBuild).all fun m =>
   let proved (m : Manifest) : Bool :=
     m.theorems.isSome || (m.lift.any (·.ownVerdict)) || (m.toRows.any fun e => e.exactRuns.isSome ||
       e.obs.any fun (_, _, r) => r.evidence.theorem?.isSome || r.rerunEvidence.theorem?.isSome)
-  let checked := { m with header := { m.header with generated_proofs := true, axioms := ["propext"] } }
-  let own := { checked with header := { checked.header with axioms := ["my.axiom"] } }
-  proved m && !proved m.capped && !proved (checked.capped true) && proved (checked.capped false) &&
-    !proved (own.capped false) && !proved ({ m with header := { m.header with generated_proofs := false } }.capped false)
+  let built (generated_proofs : Bool) (axioms : Option (List String)) : Bool :=
+    proved { m with header := { m.header with generated_proofs, axioms } }.capped
+  proved m && !proved m.capped && built true (some ["propext"]) && !built false (some ["propext"]) &&
+    !built true none && !built true (some ["propext", "my.axiom"]) && !built true (some ["sorryAx"])
+
+-- `float-bounds`'s axioms are within the trusted base, so an engine of sverify's own that cites one of
+-- its theorems is not capped for it.
+#guard floatBoundsAxioms.all ((trustedAxioms.map toString).contains ·)
 
 -- `--lowering-table` prints a loaded engine's templates as it prints Polars's and Spark's.
 #guard letI := Boxes.Ambient.none

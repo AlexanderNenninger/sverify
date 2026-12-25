@@ -33,6 +33,12 @@ structure LoweredEntry where
   families : List Family := []
   /-- The functions a writer hook renders, each with its facts and its test. -/
   renderings : List Rendering := []
+  /-- What the engine's rendering of a function asks for, by the option: a call with a mode argument
+  states a behaviour (`Polars.asks`). -/
+  asks : List (Functions.Ctor × String × Behaviour) := []
+  /-- Why the lowering has no entry for a function without a parameter. A manifest states a reason for
+  each it refuses. -/
+  refusals : List (Functions.Ctor × String) := []
   /-- The kind of exactness decision the engine selects, beside its exact entries (#5015), with the
   proof of what the kind claims of the engine. Without one a plan is lowered exactly by exact entries
   alone. -/

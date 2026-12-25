@@ -332,7 +332,10 @@ def EngineProfile.problem? (e : EngineProfile) : Option String :=
     fun _ => unless' e.refusalsRaise
       "table.choices: lacks a behaviour a call asks for, and doesn't say it raises",
     fun _ => unless' e.elemBounded
-      "profile.elemUlps: an elementary function with no bound: state sameLibm or its elemUlps"]
+      "profile.elemUlps: an elementary function with no bound: state sameLibm or its elemUlps",
+    fun _ => rangeProblem? e.versionRange (e.table.version :: e.alsoProbed),
+    fun _ => e.functions.problem?,
+    fun _ => settingsProblem? e.settings]
   checks.findSome? (· ())
 
 /-- This repository's tables refine the core (`Profile.duckdb_le_core`, …): each

@@ -554,25 +554,11 @@ def _answers(path: str, build: _Build, manifests: tuple[Handed, ...]) -> Mapping
 def _manifest_refused(engine: str, path: str | Path) -> str | None:
     """Why `engine` can't be used with its manifest at `path`, or None once the
     checker in use has answered with the manifest's seal. Asked in each process,
-    whatever answers of the checker the disk keeps: they are no word on the file.
-    Warns once per file where the format is a preview."""
+    whatever answers of the checker the disk keeps: they are no word on the file."""
     if reason := _manifests.unreadable(engine, path):
         return reason
     at = str(_checker_file())
-    answer = _answers(at, _build(at), _manifests.installed())[engine]
-    if answer.preview is not None:
-        _warn_preview(engine, answer.preview, answer.seal)
-    return answer.refused
-
-
-@functools.cache
-def _warn_preview(engine: str, preview: str, seal: str | None) -> None:
-    warnings.warn(
-        f"the manifest of the engine {engine!r} is a preview ({preview}): its proofs count as "
-        "tests, and a later release of sverify refuses it",
-        _plugins.EnginePluginWarning,
-        stacklevel=6,
-    )
+    return _answers(at, _build(at), _manifests.installed())[engine].refused
 
 
 _plugins._MANIFEST_REFUSED.append(_manifest_refused)

@@ -36,6 +36,8 @@ def polarsLowered : LoweredEntry where
   flags := Lowering.polarsFlags
   families := Lowering.polarsFamilies
   renderings := Lowering.polarsRenderings
+  asks := Polars.asks
+  refusals := Lowering.polarsRefusals
   decision := some Lowering.polarsChoice
   guardFree := some ``Rel.polars_sound_divided
 
@@ -54,7 +56,8 @@ def builtinEntries : List EngineEntry := [
   { (engine_entry% Engine.spark_sound).withRows sparkRows with
     lowered := some {
       profile := Profile.spark, lowering := Lowering.spark, flags := Lowering.sparkFlags
-      families := Lowering.sparkFamilies, renderings := Lowering.sparkRenderings } }]
+      families := Lowering.sparkFamilies, renderings := Lowering.sparkRenderings
+      refusals := Lowering.sparkRefusals } }]
 
 /-- The reports' tables (`builtinEngines`, `SubstraitLean/EngineTables.lean`)
 are the registry's: each engine's table and observation rows come from its

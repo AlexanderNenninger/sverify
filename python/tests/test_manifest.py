@@ -16,7 +16,7 @@ import pytest
 
 import sverify as sv
 from _repo import needs_repo
-from sverify import contracts
+from sverify import _plugins, contracts
 from sverify._checker import run_checker
 from sverify.engine import checker_path
 
@@ -92,9 +92,10 @@ def _edit(manifest: dict[str, Any], path: str, value: Any) -> dict[str, Any]:
 @pytest.mark.parametrize(
     ("path", "value", "why"),
     [
-        ("profile.sameLibm", False, "header.seal: "),
+        ("profile.sameLibm", None, "header.seal: "),
         ("header.generated_proofs", None, "header: "),
-        ("header.schema", 99, "header.schema: 99, and this sverify reads schema "),
+        ("header.schema", 99, "header.schema: 99, and this sverify reads schema 1: "),
+        ("header.schema", 0, "header.schema: 0, and this sverify reads schema 1: "),
         ("profile.surprise", 1, "profile.surprise: a key this sverify does not know"),
         ("surprise", {}, "surprise: a key this sverify does not know"),
     ],
@@ -160,6 +161,99 @@ def test_the_formats_keys_are_as_pinned() -> None:
     assert found <= pinned, sorted(found - pinned)
     fields = {k for k in pinned if k.count(".") <= 1}
     assert fields <= found, sorted(fields - found)
+
+
+#: What sverify trusts beside Lean's own three axioms (`docs/trusted-base.md`).
+TRUSTED = {"propext", "Classical.choice", "Quot.sound", "Substrait.FloatCode.exp_fin"}
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_the_header_lists_the_axioms_of_every_theorem_it_names(engine: str) -> None:
+    header = printed(engine)["header"]
+    axioms = set(header["axioms"])
+    assert {"propext", "Classical.choice", "Quot.sound"} <= axioms
+    # `sorryAx` stands for the generated proofs a plain build leaves unchecked.
+    assert axioms - {"sorryAx"} <= TRUSTED
+    assert ("sorryAx" in axioms) != header["generated_proofs"]
+
+
+def test_an_axiom_outside_the_trusted_base_makes_the_proofs_tests() -> None:
+    manifest = json.loads(from_outside("spark", "mydb"))
+    manifest["header"] |= {"generated_proofs": True}
+    evidence = {}
+    for name, axioms in {
+        "ours": ["propext"],
+        "theirs": ["propext", "Mine.axiom"],
+        "unsaid": None,
+    }.items():
+        manifest["header"] |= {"engine": name, "axioms": axioms}
+        load, options = served(
+            ("--load-manifests", json.dumps([sealed(manifest)])), ("--options", "")
+        )
+        assert "seal" in json.loads(load[1])["manifests"][0], load[1]
+        rows = json.loads(options[1])["choices"][name]
+        evidence[name] = "proved" in {row.get("evidence") for row in rows}
+    assert evidence == {"ours": True, "theirs": False, "unsaid": False}
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_pythons_record_states_what_the_manifest_does(engine: str) -> None:
+    """The functions, settings and clock of sverify's engines stand in Lean and in Python's record,
+    until Python reads them from the checker (#4928)."""
+    plugin = _plugins.plugins()[engine]
+    assert plugin.profile is not None
+    manifest = printed(engine)
+    functions, profile = manifest["functions"], plugin.profile
+    assert set(functions["extra"]) == set(plugin.functions)
+    assert set(functions["window"]) == set(plugin.window_functions)
+    assert set(functions["guards"]) == set(plugin.guards)
+    stated = [
+        (s["name"], tuple(s["expected"]), s["action"], s["affects"], tuple(s["options"]))
+        for s in manifest["settings"]
+    ]
+    assert stated == [
+        (s.name, s.expected, s.action, s.affects, s.options) for s in profile.settings
+    ]
+    context = (
+        {"perStatement": profile.context_fact}
+        if profile.context_fact
+        else {"refused": profile.context_refused}
+    )
+    assert manifest["profile"]["context"] == context
+    # A function of the model is refused by its entry in the lowering, any other by `functions`.
+    refused = {name for name, _ in functions["refused"] + manifest["profile"]["missing"]}
+    refused |= {
+        "atan2" for f, form in manifest["lowering"]["bin"] if f == "fatan2" and "refused" in form
+    }
+    assert set(plugin.refuses) <= refused
+
+
+@needs_repo
+def test_the_facts_a_manifest_names_are_the_engines() -> None:
+    root = Path(__file__).resolve().parents[2]
+    for engine in ENGINES:
+        profile = printed(engine)["profile"]
+        for fact in [*(profile["sameLibm"] or []), *profile["context"].values()]:
+            assert (root / "engines" / engine / "facts" / f"{fact}.json").exists(), fact
+
+
+def test_the_tables_hold_the_functions_and_settings() -> None:
+    tables = json.loads(run("--options").stdout)
+    for engine in ENGINES:
+        manifest = printed(engine)
+        assert tables["functions"][engine] == manifest["functions"]
+        assert tables["profiles"][engine]["settings"] == manifest["settings"]
+        assert tables["profiles"][engine]["context"] == manifest["profile"]["context"]
+
+
+def test_a_verdict_for_its_own_run_is_refused_from_outside() -> None:
+    manifest = json.loads(from_outside("duckdb", "mydb"))
+    manifest["lift"]["ownVerdict"] = True
+    [load] = served(("--load-manifests", json.dumps([sealed(manifest)])))
+    [answer] = json.loads(load[1])["manifests"]
+    assert answer["refused"].startswith(
+        "lift.ownVerdict: true, and only an engine of sverify's own"
+    )
 
 
 def test_an_engine_that_lacks_a_function_refuses_it_in_its_lowering() -> None:
@@ -236,16 +330,26 @@ def test_a_running_checker_reads_a_manifest() -> None:
 
 def from_outside(engine: str, name: str, **choices: str) -> str:
     """The built-in `engine`'s manifest as one for `name`, sealed again, with `choices` in its
-    table. It selects no decision, which a loaded engine can't yet (#5482)."""
+    table. It selects no decision, which a loaded engine can't yet (#5482), and claims no verdict
+    for its own run."""
     manifest = printed(engine)
     manifest["header"]["engine"] = name
     manifest["lowering"]["decisions"] = []
+    if "lift" in manifest:
+        manifest["lift"]["ownVerdict"] = False
     for _, choice in manifest["table"]["choices"]:
         choice[1] = choices.get(choice[0], choice[1])
-    del manifest["header"]["seal"]
-    text = json.dumps(manifest, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    manifest["header"]["seal"] = hashlib.sha256(text.encode()).hexdigest()
-    return json.dumps(manifest)
+    return sealed(manifest)
+
+
+def sealed(manifest: dict[str, Any]) -> str:
+    """The manifest's text, with the seal of its contents."""
+    header = {k: v for k, v in manifest["header"].items() if k != "seal"}
+    text = json.dumps(
+        manifest | {"header": header}, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    )
+    seal = hashlib.sha256(text.encode()).hexdigest()
+    return json.dumps(manifest | {"header": header | {"seal": seal}})
 
 
 def test_a_running_checker_loads_engines_from_their_manifests() -> None:
@@ -268,8 +372,11 @@ def test_a_running_checker_loads_engines_from_their_manifests() -> None:
     choices = json.loads(options[1])["choices"]
     assert {*ENGINES, "mydb"} <= set(choices) and "twice" not in choices
     evidence = {e: {row.get("evidence") for row in choices[e]} for e in ("polars", "mydb")}
-    # The format is a preview: a proof from outside counts as a test.
-    assert "proved" in evidence["polars"] and "proved" not in evidence["mydb"]
+    # A proof from outside counts where the build that printed the manifest checked its own.
+    checked_build = json.loads(good)["header"]["generated_proofs"]
+    assert ("proved" in evidence["mydb"]) == checked_build
+    if checked_build:
+        assert choices["mydb"] == choices["polars"]
     templates = json.loads(lowering[1])
     assert templates["mydb"] == templates["polars"] and "twice" not in templates
     assert again[0] == 1 and "comes once" in again[2]

@@ -222,7 +222,7 @@ def Profile.snowflake.rows : EngineProfile :=
     shims := [("int_range_check", .expression), ("int_sum_exact", .expression),
       ("int_div_mod", .expression), ("int_avg_mod", .expression), ("float_to_int", .expression),
       ("null_order", .argument), ("sort on the keys", .sort)],
-    sameLibm := false,
+    sameLibm := [],
     elemUlps := [("ln", 0.504 + 1.0), ("log10", 1.98 + 2.0), ("log2", 1.32 + 2.0),
       ("sin", 0.504 + 1.0), ("cos", 0.504 + 1.0), ("tan", 0.504 + 3.0), ("asin", 0.504 + 1.0),
       ("acos", 0.5 + 1.0), ("atan", 0.504 + 1.0)] }
