@@ -143,7 +143,8 @@ construct or lists it in `report.dialect_differences`
 ([the list](portable-semantics.md#duckdb-sql-under-the-portable-semantics)). A
 refusal names the spellings the lift reads. For example, DuckDB rounds
 `CAST(x AS INTEGER)` of a double half to even. The lift refuses it and names
-`CAST(round(x) AS INTEGER)` (halves away from zero), `floor` and `ceil`. In
+`CAST(round(x) AS INTEGER)` (halves away from zero), `floor` and `ceil`, with a
+bound on `x` in `requires` that fits the type. In
 the query above, `//` is integer division, and `/` would give a double.
 
 ## 3. The preconditions a plan needs, declared and checked before the run
