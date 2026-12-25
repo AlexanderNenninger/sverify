@@ -60,8 +60,14 @@ def dummy : EngineEntry :=
 lowering of its own prints it with `Manifest.ofLowered`. -/
 def dummyManifests (b : Manifest.Build) : List Manifest :=
   (builtinManifests b).filterMap fun m =>
-    if m.header.engine == "spark" then some (m.alias b dummy (axioms_of% Engine.dummy_sound))
-    else none
+    if m.header.engine == "spark" then m.alias b dummy (axioms_of% Engine.dummy_sound) else none
+
+private def build : Manifest.Build := { model := none, toolchain := none, generatedProofs := false }
+
+-- Only Spark's manifest gives an alias for `dummy`: DuckDB's table is not its table.
+#guard (dummyManifests build).map (·.header.engine) == ["dummy"]
+#guard ((builtinManifests build).filter (·.header.engine == "duckdb")).all
+  (·.alias build dummy [] |>.isNone)
 
 -- An entry whose theorem does not state its engine's soundness does not
 -- elaborate: here Spark's table within the core's. Nor does one whose side

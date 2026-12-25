@@ -57,8 +57,7 @@ def toysql : EngineEntry :=
 toysql's name, table and soundness theorem (`Manifest.alias`, ruling 447). -/
 def toysqlManifests (b : Manifest.Build) : List Manifest :=
   (builtinManifests b).filterMap fun m =>
-    if m.header.engine == "duckdb" then some (m.alias b toysql (axioms_of% Engine.toy_sound))
-    else none
+    if m.header.engine == "duckdb" then m.alias b toysql (axioms_of% Engine.toy_sound) else none
 
 #guard toysql.name == "toysql"
 
@@ -70,6 +69,9 @@ private def build : Manifest.Build := { model := none, toolchain := none, genera
   ((builtinManifests build).filter (·.header.engine == "duckdb")).map
     fun m => { m.lowering with decisions := [] }
 #guard (toysqlManifests build).all (·.roundTrips)
+-- An alias is of an engine whose table the entry's is: Spark's manifest gives none for toysql.
+#guard ((builtinManifests build).filter (·.header.engine == "spark")).all
+  (·.alias build toysql [] |>.isNone)
 
 -- An entry that holds its own lowering prints what `builtinManifests` prints for it.
 #guard (builtinEntries.filterMap fun e => do
