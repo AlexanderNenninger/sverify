@@ -466,6 +466,28 @@ def test_a_column_beside_a_list_keeps_its_bound():
     assert "CAST(element AS DECIMAL(5, 0))" in str(report)
 
 
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT CAST(i AS DECIMAL(10)) AS c, CAST(y AS DECIMAL(10)[]) AS r FROM t",
+        "SELECT CAST(y AS DECIMAL(10)[]) AS r, CAST(i AS DECIMAL(10)) AS c FROM t",
+        "SELECT CASE WHEN CAST(i AS DECIMAL(10)) > 5 THEN CAST(y AS DECIMAL(10)[]) END AS r FROM t",
+    ],
+)
+def test_a_cast_inside_and_outside_a_list_names_the_column_then_the_element(sql):
+    """The checker numbers `i` and the element alike. The column's bound comes first, and
+    once it is stated the report names the element."""
+    tables = {"t": {"i": "BIGINT", "y": "BIGINT[]"}}
+    first = sv.verify(sql, tables=tables)
+    assert first.verdict == "unproved" and first.needs
+    assert all("i" in str(n) for n in first.needs)
+    bounded = sv.verify(sql, tables=tables, requires={"t": [_.i >= 0, _.i < 1000]})
+    assert bounded.verdict == "unproved" and not bounded.needs
+    (issue,) = bounded.errors
+    assert "CAST(element AS DECIMAL(10, 0))" in str(bounded)
+    assert "it reads an element of a list" in str(issue.hint)
+
+
 def test_names_past_lambdas():
     from sverify._user_text import past_lambdas
 

@@ -2542,9 +2542,9 @@ def _issues(
     its cause (`_partial_sum`)."""
     from sverify._user_text import fold, past_lambdas
 
-    # A checker before #5664 doesn't count the lambdas.
     raw = [
-        {**i, "expr": past_lambdas(i["expr"], (i["bound"] or {}).get("lambdas", 0))} for i in raw
+        {**i, "expr": past_lambdas(i["expr"], i["bound"]["lambdas"] if i["bound"] else 0)}
+        for i in raw
     ]
     groups: dict[tuple[str, str], list[dict]] = {}
     for kind in dict.fromkeys(i["kind"] for i in raw):

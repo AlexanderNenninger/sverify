@@ -42,8 +42,9 @@ lowering table's families (`polars_families`), which the writers fill in, in pla
 cast to a narrow integer checks the type's range (#5501). 16: `--serve` loads engines' manifests
 (`--load-manifests`) and answers the tables over them, and an engine whose table leaves out an
 option a plan reads is refused it (`option_unstated`, #5011, #5012). 17: a double's cast to a
-decimal ends below `10ᵖ` as a number and as a double, and is printed with its precision (#5502). -/
-def protocol : Nat := 17
+decimal ends below `10ᵖ` as a number and as a double, and is printed with its precision (#5502). 20: a bound's `lambdas`, how many
+lists' elements an issue's expression reads (#5664). -/
+def protocol : Nat := 20
 
 open Lean Elab in
 /-- The git blob id of each source a checker is built from, one `<blob> <path>`

@@ -619,8 +619,11 @@ def Report.json (r : Report) : Json :=
         ("expr", Lean.toJson e.render),
         ("constant", Lean.toJson (r.constant.contains (i, e))),
         ("under_and_or", Lean.toJson (r.underAndOr.contains e)),
-        ("bound", match r.bounds.find? (fun (i', e', _) => i' == i && e' == e) with
-          | some (_, _, b) => b.json
+        -- A column's bound before an element's, which reads the same in a list (#5664).
+        ("bound",
+          let bs := r.bounds.filterMap fun (i', e', b) => if i' == i && e' == e then some b else none
+          match (bs.find? (·.lambdas == 0)).or bs.head? with
+          | some b => b.json
           | none => .null)]).toArray),
     ("inferred", Json.arr (r.inferred.map need ++ r.inferredNes.map needNe ++
       r.inferredNotNull.map needNotNull ++ r.inferredText.map needText).toArray),

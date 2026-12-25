@@ -656,26 +656,29 @@ def hasLambda : Expr → Bool
   | .ifThen c t e => hasLambda c || hasLambda t || hasLambda e
   | .hof _ _ _ => true
 
-/-- The smaller of two numbers, where there are two. -/
-def fewest : Option Nat → Option Nat → Option Nat
-  | some a, some b => some (min a b)
-  | some a, none => some a
-  | none, b => b
+/-- `e` with each lambda's body left out: its element unchanged. -/
+def withoutBodies : Expr → Expr
+  | .un f a => .un f (withoutBodies a)
+  | .bin f a b => .bin f (withoutBodies a) (withoutBodies b)
+  | .ifThen c t e => .ifThen (withoutBodies c) (withoutBodies t) (withoutBodies e)
+  | .hof k l _ => .hof k (withoutBodies l) (.field 0)
+  | e => e
 
-/-- How many lambdas enclose the call `x`, the fewest where it occurs more than once. -/
-def lambdasAround (x : Expr) : Expr → Option Nat
-  | .lit _ | .field _ => none
-  | .un f a => if Expr.un f a == x then some 0 else lambdasAround x a
-  | .bin f a b =>
-    if Expr.bin f a b == x then some 0 else fewest (lambdasAround x a) (lambdasAround x b)
-  | .ifThen c t e => fewest (lambdasAround x c) (fewest (lambdasAround x t) (lambdasAround x e))
-  | .hof _ l b => fewest (lambdasAround x l) ((lambdasAround x b).map (· + 1))
+/-- How many lambdas enclose the call `x`, for each place it stands in, below `d` lambdas. -/
+def lambdasAround (x : Expr) : Nat → Expr → List Nat
+  | _, .lit _ | _, .field _ => []
+  | d, .un f a => if Expr.un f a == x then [d] else lambdasAround x d a
+  | d, .bin f a b =>
+    if Expr.bin f a b == x then [d] else lambdasAround x d a ++ lambdasAround x d b
+  | d, .ifThen c t e => lambdasAround x d c ++ lambdasAround x d t ++ lambdasAround x d e
+  | d, .hof _ l b => lambdasAround x d l ++ lambdasAround x (d + 1) b
 
 #guard
   let cast (i : Nat) := Expr.un (.decimal 10 0) (.field i)
   let list := Expr.hof .transform (.field 1) (cast 0)
-  lambdasAround (cast 0) list == some 1 && lambdasAround (cast 1) list == none &&
-    lambdasAround (cast 0) (.bin .eq list (cast 0)) == some 0 && hasLambda list
+  lambdasAround (cast 0) 0 (.bin .eq list (cast 0)) == [1, 0] &&
+    lambdasAround (cast 1) 0 list == [] && hasLambda list &&
+    lambdasAround (cast 0) 0 (withoutBodies list) == []
 
 /-- Why no bound rules out an issue under `d` lambdas, whose first columns are elements and
 no table's (#5664): the inference's own reason where it names no column, such as a divisor
@@ -692,9 +695,13 @@ def onRows (cat : Catalog) (A : String → List AVal) (F : String → List Fact)
     (r : Rel) (e : Expr) : List (Issue × Expr × Bounds) :=
   let env := r.aeval cat A F T true
   let fs := r.facts cat F T
-  let lam := hasLambda e
+  -- An issue is a list's element's only where it doesn't arise outside the list too: that one
+  -- has a column to bound, and once the bound is stated the element's is left.
+  let lists := hasLambda e
+  let outside := if lists then (withoutBodies e).mayIssues env fs else []
   (e.mayIssues env fs).map fun ie =>
-    let d := if lam then (lambdasAround ie.2 e).getD 0 else 0
+    let d := if !lists || outside.contains (ie.1, withoutBodies ie.2) then 0 else
+      ((lambdasAround ie.2 0 e).filter (· ≠ 0)).min?.getD 0
     (ie.1, ie.2, if d ≠ 0 then underLambdas env d ie else
       if ie.1 == .nonAscii || ie.1 == .caseDiffers then textNeeds cat env r ie.2 else
       match atIssue env fs ie with
