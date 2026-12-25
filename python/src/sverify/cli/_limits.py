@@ -89,7 +89,6 @@ class Budget:
         self.seconds = seconds
         self.on_hard_stop = on_hard_stop
         self.start = time.monotonic()
-        self._deadline: float | None = None
         self._watchdog: threading.Timer | None = None
         self._timer: threading.Timer | None = None
         self._fired = False

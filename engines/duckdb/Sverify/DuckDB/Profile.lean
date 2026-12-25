@@ -187,10 +187,12 @@ theorem Rel.duckdb_marks_written (s : DuckDBSettings) (hieee : s.ieeeOps = true)
     (hcat : cat.WF) {A : String → List AVal} {F : String → List Fact}
     (hA : ∀ t, ∀ row ∈ (cat t).rows, EnvMem (A t) row)
     (hF : ∀ t, ∀ row ∈ (cat t).rows, FactsHold (F t) row) {T : WindowKeys} (hT : T.SoundAll cat)
-    {caps : String → Option Nat} {ok mask : Rel → Expr → Bool} {u : Bool} {r : Rel} (hr : r.WF cat)
-    (hsmall : (r.bindArgs cat mask).Small cat) (hs : (r.bindArgs cat mask).looseSub = true) :
-    (r.bindArgs cat mask).evalG (Profile.duckdbWritten s).impl cat
-      ((r.bindArgs cat mask).marks cat A F T caps u ok) = r.eval cat := by
+    {caps : String → Option Nat} {ok : Rel → Expr → Bool}
+    {kinds : Rel → List Kind} {mask : List Kind → Expr → Bool} {u : Bool} {r : Rel} (hr : r.WF cat)
+    (hsmall : (r.bindArgs cat kinds mask).Small cat)
+    (hs : (r.bindArgs cat kinds mask).looseSub = true) :
+    (r.bindArgs cat kinds mask).evalG (Profile.duckdbWritten s).impl cat
+      ((r.bindArgs cat kinds mask).marks cat A F T caps u ok) = r.eval cat := by
   rw [Rel.duckdb_marks s hieee hcat hA hF hT (Rel.WF_bindArgs hr) hsmall hs, Rel.eval_bindArgs hcat hr]
 
 /-- `Rel.duckdb_sound` on one hypothesis. -/

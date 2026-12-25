@@ -128,11 +128,11 @@ theorem rangeIssue_sound {lo hi x y : Int} {aa ar : AVal} {k : Issue} {kx ky : N
     simp [h1, h2] at hn
   · simp
 
-/-- Every double code `a` describes has a decimal at scale `s`: the casts of
+/-- Every double code `a` describes has a decimal of `p` digits at scale `s`: the casts of
 its bounds do (`FloatCode.toDecimal?_between`, #223). -/
-def AVal.decFits (s : Nat) (a : AVal) : Bool := a.int.all fun b =>
+def AVal.decFits (p s : Nat) (a : AVal) : Bool := a.int.all fun b =>
   match b.lo, b.hi with
-  | some l, some h => (FloatCode.toDecimal? l s).isSome && (FloatCode.toDecimal? h s).isSome
+  | some l, some h => (FloatCode.toDecimal? l p s).isSome && (FloatCode.toDecimal? h p s).isSome
   | _, _ => false
 
 /-- Every timestamp `aa` describes, and its truncation `ar`, is within the
@@ -213,7 +213,7 @@ def UnFn.mayIssue : UnFn → AVal → AVal → List Issue
   | .bucket _ _, aa, ar => rangeMay Time.tsMin Time.tsMax aa ar
   | .fmath f, aa, _ => if f.safe aa then [] else [.domain]
   | .decimal p _, aa, _ => if aa.within (1 - 10 ^ p) (10 ^ p - 1) then [] else [.overflow]
-  | .ftod s, aa, _ => if aa.decFits s then [] else [.badCast]
+  | .ftod p s, aa, _ => if aa.decFits p s then [] else [.badCast]
   | .raise _, _, _ => [.raised]
   | .bbox n, _, _ => if BlackBox.mayRaise Boxes.Ambient.boxes n then [.domain] else []
   | _, _, _ => []
@@ -1373,7 +1373,7 @@ theorem UnFn.mayIssue_sound (f : UnFn) {aa ar : AVal} {v : Value} {k : Issue}
     · rename_i hn hfits
       exact absurd (AVal.within_memNum hfits ha) hn
     · simp_all
-  case ftod.float s c =>
+  case ftod.float p s c =>
     simp only [UnFn.mayIssue]
     split at hk <;> simp only [Option.some.injEq, reduceCtorEq] at hk
     subst hk

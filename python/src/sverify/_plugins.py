@@ -215,6 +215,15 @@ class Profile:
     `$SVERIFY_CHECKER` takes precedence over it, and two installed profiles
     that name different checkers raise `PluginConflictError` until
     `$SVERIFY_CHECKER` names one built over both."""
+    manifest: str | Path | None = None
+    """The engine's manifest, the file its Lean build prints
+    (`docs/design/4928-manifest-schema.md`): sverify's own checker loads it when
+    it starts, so the package needs no checker of its own. A manifest the
+    checker refuses raises `PluginConflictError` wherever the engine is used. A
+    profile names a `manifest` or a `checker`, not both. The format is a
+    preview: a manifest's proofs count as tests, sverify warns at the engine's
+    first use, and the release that completes the format refuses it. A
+    published package names a `checker`."""
     versions: tuple[str, ...] = ()
     """The engine versions its facts were probed at. Empty for a profile the
     checker carries the versions of (sverify's own)."""
@@ -226,7 +235,9 @@ class Profile:
     route takes the portable profile's."""
     guard_free_theorem: str = ""
     """The theorem that covers `Runner.run_tables(..., guard_free=True)`, as
-    the checker names it (`"guard_free_theorem"`); empty: no guard-free run."""
+    the checker names it (`"guard_free_theorem"`); empty: no guard-free run. With a
+    `manifest`, the name in its `theorems.guardFree`: another one is refused at the
+    engine's first use."""
     floor_division: bool = False
     """The engine's integer `//` and `%` floor (the remainder takes the
     divisor's sign): under its profile, the Ibis producer writes them as the
@@ -701,7 +712,8 @@ class EnginePlugin:
 
 
 class EnginePluginWarning(SverifyWarning):
-    """An entry point of `sverify.engines` did not load."""
+    """An entry point of `sverify.engines` did not load, or an engine's
+    manifest is of a format that is still a preview."""
 
 
 #: The names no plugin registers: the portable semantics, and its name
@@ -742,6 +754,8 @@ def _invalid(plugin: EnginePlugin) -> str | None:
         return f"has a store that leaves out {left}; an engine that keeps no state names no store"
     if plugin.store is not None and plugin.runner is None:
         return "has a store and no runner, and only an engine that runs plans keeps state"
+    if plugin.profile is not None and None not in (plugin.profile.checker, plugin.profile.manifest):
+        return "names a checker and a manifest: a checker built over its profile reads no manifest"
     return None
 
 
@@ -841,6 +855,11 @@ def installed(*records: EnginePlugin) -> Iterator[None]:
 _ON_CHANGE: list[Callable[[], None]] = []
 
 
+#: Why an engine's manifest can't be used, or None: `sverify._checker` sets it,
+#: which asks the checker and imports this module.
+_MANIFEST_REFUSED: list[Callable[[str, str | Path], str | None]] = []
+
+
 def _changed() -> None:
     """Read the registry again, and what is derived from it."""
     plugins.cache_clear()
@@ -915,11 +934,27 @@ class _Registry(dict[str, EnginePlugin]):
             if reason := _unknown_name(dict.__getitem__(self, engine)):
                 self.blocked[engine] = f"the record of the engine {engine!r} {reason}"
         if engine not in self.blocked:
+            self._refuse_manifest(engine)
             return
         # A record that did not load because its engine is missing names the extra.
         if engine in self.failed and (missing := not_installed(engine)) is not None:
             raise type(missing)(f"{missing} ({self.blocked[engine]})")
         raise PluginConflictError(self.blocked[engine])
+
+    def _refuse_manifest(self, engine: str) -> None:
+        """At every use, and not only the first: an engine is usable once the
+        checker in use has taken its manifest, which a changed file or a first
+        try without a checker leaves open."""
+        plugin = super().get(engine)
+        if plugin is None or (path := _manifest(plugin)) is None:
+            return
+        for refused in _MANIFEST_REFUSED:
+            if reason := refused(engine, path):
+                package = self.packages.get(engine, "registered in code")
+                raise PluginConflictError(
+                    f"the manifest of the engine {engine!r} ({package}) is refused: {reason}; "
+                    "install a release of its package made for this sverify, or use another engine"
+                )
 
     def __getitem__(self, engine: str) -> EnginePlugin:
         self._refuse(engine)
@@ -1368,6 +1403,18 @@ def runtime(engine: Any) -> dict[str, str | None]:
         except PackageNotFoundError:
             continue
     return out
+
+
+def _manifest(plugin: EnginePlugin) -> str | Path | None:
+    return None if plugin.profile is None else plugin.profile.manifest
+
+
+def manifests() -> dict[str, str | Path]:
+    """The manifest files the installed profiles name, by engine and in the
+    order of the names. An engine whose name is blocked (two records claim it)
+    has none here."""
+    named = {e: _manifest(p) for e, p in sorted(plugins().items())}
+    return {e: path for e, path in named.items() if path is not None}
 
 
 def checker() -> tuple[Path, str] | None:

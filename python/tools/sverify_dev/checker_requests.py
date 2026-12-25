@@ -39,11 +39,13 @@ def record() -> list[dict[str, Any]]:
     current = {"id": ""}
     ask = _checker._Checker.ask
 
-    def recording(self: Any, flags: tuple[str, ...], stdin: str) -> tuple[int, str, str]:
+    def recording(
+        self: Any, flags: tuple[str, ...], stdin: str, manifests: tuple[Any, ...] = ()
+    ) -> tuple[int, str, str]:
         if (tuple(flags), stdin) not in seen:
             seen.add((tuple(flags), stdin))
             out.append({"id": current["id"], "flags": list(flags), "stdin": stdin})
-        return ask(self, flags, stdin)
+        return ask(self, flags, stdin, manifests)
 
     probe = cat.probe
 

@@ -501,9 +501,8 @@ stand beside a NULL, which the parser refuses, so no argument of the plan would 
 (#5493). -/
 def _root_.Substrait.Parse.Plan.boundRoot [Boxes.Ambient] (plan : Parse.Plan) (cat : Catalog) : Rel :=
   let ps := Write.planSchemas plan
-  plan.root.bindArgs cat fun r =>
-    let ks := (Write.relKinds ps cat r).map Write.WKind.toKind
-    fun e => !(e.kind ks).isStrictTime
+  plan.root.bindArgs cat (fun r => (Write.relKinds ps cat r).map Write.WKind.toKind)
+    fun kinds e => !(e.kind kinds).isStrictTime
 
 /-- **The root the checker writes for a plan** (`--write`): the plan with the
 arguments of nested calls bound as columns (`Rel.bindArgs`, #821), so the
