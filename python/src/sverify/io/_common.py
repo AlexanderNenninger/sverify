@@ -434,7 +434,7 @@ def filter_rows(table: pa.Table, where: str) -> pa.Table:
     rows = sql_store().filter_rows(table, where)
     if rows is None:
         raise SverifyError(
-            f"no installed engine runs the SQL condition {where!r}: pip install 'sverify[duckdb]'"
+            f"no installed engine runs the SQL condition {where!r}; install 'sverify[duckdb]'"
         )
     return rows
 
