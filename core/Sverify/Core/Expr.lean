@@ -213,9 +213,9 @@ inductive UnFn where
   | dround (k : Nat)
   /-- A decimal to an integer: divided by `10ᵏ`, truncating toward zero. -/
   | dtrunc (k : Nat)
-  /-- A double to a decimal of scale `s` (`FloatCode.toDecimal?`); `NULL` for
-  NaN and ±∞, where the cast fails (`Safety.lean`). -/
-  | ftod (s : Nat)
+  /-- A double to a decimal of `p` digits at scale `s` (`FloatCode.toDecimal?`); `NULL` for
+  NaN, ±∞ and a value past the `p` digits, where the cast fails (`Safety.lean`). -/
+  | ftod (p s : Nat)
   /-- A decimal of scale `s` to a double, correctly rounded (`FloatCode.ofDecimal`). -/
   | dtof (s : Nat)
   /-- Field `i` of a struct (Substrait's `StructField` reference segment). A
@@ -519,7 +519,7 @@ def UnFn.apply : UnFn → Value → Value
   | .dtrunc k, v => match v.unscaled? with
     | some i => .int (i.tdiv (10 ^ k))
     | none => .null
-  | .ftod s, .float c => match FloatCode.toDecimal? (FloatCode.canon c) s with
+  | .ftod p s, .float c => match FloatCode.toDecimal? (FloatCode.canon c) p s with
     | some m => .int m
     | none => .null
   | .dtof s, v => match v.unscaled? with

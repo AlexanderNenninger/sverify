@@ -583,7 +583,7 @@ def writeExpr (cols : List WKind) (ctx : WKind) : Expr → Json
       castTo (decType p s) (caseChain
         (call (BinFn.anchor .lt) [call (BinFn.anchor .dmod) [da, db], writeLit .int (.int 0)])
         (writeExpr cols (wkind cols t) t) (writeExpr cols (wkind cols e) e))
-  | .un (.decimal p s) (.un (.dround _) a) | .un (.decimal p s) (.un (.ftod _) a) =>
+  | .un (.decimal p s) (.un (.dround _) a) | .un (.decimal p s) (.un (.ftod _ _) a) =>
     castTo (decType p s) (writeExpr cols (wkind cols a) a)
   | .un (.decimal p s) a => castTo (decType p s) (writeExpr cols (wkind cols a) a)
   | .un (.narrow n) (.un (.dtrunc _) a) =>
@@ -933,7 +933,7 @@ def _root_.Substrait.Expr.decimalOps : Expr → Bool
   | .lit _ | .field _ => false
   | .un f a =>
     (match f with
-      | .decimal _ _ | .dkind _ _ | .dround _ | .dtrunc _ | .ftod _ | .dtof _ | .dtext
+      | .decimal _ _ | .dkind _ _ | .dround _ | .dtrunc _ | .ftod _ _ | .dtof _ | .dtext
       | .dtextFull | .dwiden => true
       | _ => false) ||
       a.decimalOps

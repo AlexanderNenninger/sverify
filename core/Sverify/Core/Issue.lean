@@ -203,9 +203,9 @@ def UnFn.issue : UnFn → Value → Option Issue
   | .decimal p _, v => match v.unscaled? with
     | some i => if fitsDigits p i then none else some .overflow
     | none => none
-  -- NaN and ±∞ have no decimal.
-  | .ftod s, .float c =>
-    if (FloatCode.toDecimal? (FloatCode.canon c) s).isSome then none else some .badCast
+  -- NaN, ±∞ and a value past the precision have no decimal.
+  | .ftod p s, .float c =>
+    if (FloatCode.toDecimal? (FloatCode.canon c) p s).isSome then none else some .badCast
   | .raise _, _ => some .raised
   | _, _ => none
 
