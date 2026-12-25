@@ -185,7 +185,9 @@ def unreadComparisons : List (Ctor × String × Nat) :=
 #guard ((Functions.all ++ Functions.casts).filterMap (·.ctor)).all fun c =>
   c.compared == .keys || c.compared.options.all fun o =>
     (ctorReads c).any (·.2.1 == o) != unreadComparisons.any fun u => u.1 == c && u.2.1 == o
--- The group `cmp` holds what compares, and the functions that read no value.
+-- **The group `cmp` holds what compares and the calls that read no value, exactly**: the report
+-- drops a call of the group where `Ctor.valueBlind` holds, which is where the theorems on such calls
+-- (`CallExtra.false_of_valueBlind`) do.
 #guard ((Functions.all ++ Functions.casts).filterMap (·.ctor)).all fun c =>
   (rowOf c).any (·.group == "cmp") == false || c.valueBlind == (c.compared == .no)
 -- Sorts, and the ranks over them, name no option for NaN yet (#5626).

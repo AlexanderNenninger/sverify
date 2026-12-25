@@ -2464,12 +2464,15 @@ def cmpDouble (cols : List Kind) : Expr → Bool
     !cmpDouble [.list .int] one && cmpDouble [.list (.list .float)] nested &&
     cmpDouble [.other] one && !cmpDouble [.list .float] (over (.field 0) (.field 0))
 
--- The same outside a lambda, over a list and a struct (#5621); `IS NULL` compares nothing.
+-- The same outside a lambda, over a list and a struct (#5621). `v IS NOT NULL` compares nothing, as
+-- no table gives a call that reads no value another value (`Impl.Within.un_valueBlind`).
 #guard letI := Boxes.Ambient.none
   let nested : List Kind := [.list .float, .list (.list .float), .struct [.int, .float]]
   let plain : List Kind := [.int, .str, .list .int, .struct [.int, .list .str]]
   let same : Expr := .bin .eq (.field 0) (.field 0)
-  nested.all (fun k => cmpDouble [k] same && !cmpDouble [k] (.un .isNull (.field 0))) &&
+  let notNull : Expr := .un .not (.un .isNull (.field 0))
+  (.float :: nested).all (fun k => cmpDouble [k] same && !cmpDouble [k] notNull &&
+      cmpDouble [k] (.bin .and notNull same)) &&
     plain.all (fun k => !cmpDouble [k] same) &&
     -- Beside a `NULL` or a guard's raise, whose kind is unknown, an integer is still no double.
     [Expr.lit .null, .un (.raise "") (.field 0)].all fun e =>

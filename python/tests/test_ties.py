@@ -804,13 +804,39 @@ def test_a_measure_compares_values_as_a_grouping_key_does(
 
     two = t.filter(t.k == 2)
     # Ungrouped: Polars runs a grouped `SUM(DISTINCT x)` in memory (#5627).
-    summed = sv.sql("SELECT sum(DISTINCT x) AS v FROM t WHERE k = 2", tables={"t": t}).mutate(k=2)
+    summed = sv.sql("SELECT sum(DISTINCT x) AS v FROM t WHERE k = 2", tables={"t": t}).mutate(
+        k=ibis.literal(2)
+    )
     assert by_key(t.group_by("k").aggregate(v=t.x.nunique())) == {1: 3, 2: 2, 3: 2}
-    assert by_key(two.aggregate(v=two.x.nunique()).mutate(k=2)) == {2: 2}
+    assert by_key(two.aggregate(v=two.x.nunique()).mutate(k=ibis.literal(2))) == {2: 2}
     assert by_key(summed) == {2: 1.0}
     tied = t.filter(t.k > 1)
     modes = by_key(tied.group_by("k").aggregate(v=tied.x.mode()))
     assert modes[2] == 0.0 and math.isnan(modes[3])
+
+
+@pytest.mark.parametrize("engine", _ON_ENGINES)
+def test_is_null_reads_no_value(request: pytest.FixtureRequest, engine: str) -> None:
+    """NaN and the zeros are values, so `IS NULL` depends on no option of theirs, where `=` does
+    (ruling 550, amendment A)."""
+    t = ibis.table({"k": "int64", "x": "float64"}, name="t")
+    target = request.getfixturevalue("spark") if engine == "spark" else engine
+    con = connect()
+    xs = [math.nan, -math.nan, -0.0, 0.0, None]
+    x = pa.array(xs, pa.float64(), from_pandas=False)
+    con.put("t", pa.table({"k": list(range(5)), "x": x}))
+
+    def compared(expr: ibis.Table) -> set[str]:
+        report = sv.verify(expr, on_inferred="ignore")
+        return {d["option"] for d in report._depends or () if d["group"] == "cmp"}
+
+    null = t.select("k", v=t.x.isnull())
+    rows = sv.verify(null).run(con, target).to_pydict()
+    assert dict(zip(rows["k"], rows["v"], strict=True)) == {i: i == 4 for i in range(5)}
+    kept = sv.verify(t.filter(t.x.notnull()).select("k")).run(con, target).to_pydict()
+    assert sorted(kept["k"]) == [0, 1, 2, 3]
+    assert compared(null) == compared(t.filter(t.x.notnull())) == set()
+    assert "nan_equality" in compared(t.filter(t.x == t.x))
 
 
 def test_a_lambda_depends_on_what_its_body_reads() -> None:
