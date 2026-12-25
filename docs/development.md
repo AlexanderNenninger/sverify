@@ -231,15 +231,23 @@ has the workflow.
 A sink records a digest of its node's plan and of `MEANING_CHANGES`
 (`python/src/sverify/incremental.py`). A change that makes an unchanged plan
 compute another result, a decision or the fix of a wrong lowering, adds an
-entry there, and every stored node is computed again at its next refresh.
+entry there, in the same pull request as the fix, and the stored nodes that it
+can move are computed again at their next refresh.
 
-A node that drops final time buckets is the exception: only its sink may hold
-them, so it can't be computed again. `MEANING_TESTS` says of an entry whether
-it can have moved such a node's rows, read off the plan. The test may err only
-towards yes. Count every function whose result the change can move, also one
-that the model or a writer computes through the changed one, and say why in
-one line. Leave the test out where that line can't be written: the entry then
-moves every plan, which is safe.
+`MEANING_TESTS` says of an entry whether it can move a plan, read off the plan.
+Such an entry is narrow: it goes into the digest of the plans it can move, and
+every other node resumes. An entry without a test has every node computed
+again. A node that can't be computed again, since it dropped final time buckets
+or its source no longer has the old rows, stops with a message instead, so keep
+the test as narrow as its reason allows.
+
+The test may err only towards yes. Count every function whose result the change
+can move, also one that the model or a writer computes through the changed one,
+and say why in one line. Leave the test out where that line can't be written:
+the entry then moves every plan, which is safe. A released test is never
+changed, and the entries stand in the same order on `main` and on a release
+branch: otherwise a stored node's digest is found by no later release. Correct
+a test with a new entry.
 
 ## Adding a function, a fact or an engine
 
