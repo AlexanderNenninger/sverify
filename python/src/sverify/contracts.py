@@ -115,6 +115,7 @@ from sverify.conditions import (
     freeze,
     is_identity,
     q,
+    range_conditions,
     resolve,
 )
 from sverify.conditions import Approx as _Approx
@@ -3411,6 +3412,11 @@ class CompositionError(_VerificationError):
         )
 
 
+#: The range a step hands on for an integer of 64 bits: half of the type's, so that twice the
+#: value and one more fit. It stands in for the ranges the checker proves, which it doesn't report.
+_NO_OVERFLOW = (-(2**62), 2**62 - 1)
+
+
 @dataclass(frozen=True)
 class Provenance:
     """How a contracted result was made, kept so that a later contracted
@@ -3463,41 +3469,39 @@ class Provenance:
     (`IncrementalView.assumed`, ruling 483 C4)."""
 
     @cached_property
-    def held(self) -> tuple[dict[str, Any], list[Condition]]:
-        """What the next step may take the columns of the result for: their types in the plan,
-        and what bounds the integers. The checker types an integer it computes as 64 bits, so an
-        integer that is proved to fit Ibis's narrower type has that one, and any other is proved
-        to be far from the bounds of 64 bits, if it is (#5685)."""
-        output = dict(self.report.output)
-        seen = self.body.schema()
-        fits = {
-            c: ibis._[c].isnull() | ibis._[c].between(*t.bounds)
-            for c, t in seen.items()
-            if t.is_integer()
-            and c in output
-            and output[c].is_integer()
-            and t.nbytes < output[c].nbytes
+    def ranges(self) -> dict[str, tuple[int, int]]:
+        """What the next step may assume of the integers, by column: the range of Ibis's type where
+        the plan's is wider, else `_NO_OVERFLOW`, or nothing. The checker proves each as it proves
+        an `ensures`. Without one, `year() + 1` in the next step might overflow: the checker types
+        an integer that it computes as 64 bits (#5685)."""
+        if not self.report._proved:
+            return {}
+        held = self.report.output
+        ints = {
+            c: (t, held[c])
+            for c, t in self.body.schema().items()
+            if t.is_integer() and c in held and held[c].is_integer()
         }
-        proved = self._proves(list(fits.values()))
-        output |= {
-            c: seen[c].copy(nullable=output[c].nullable)
-            for c, ok in zip(fits, proved, strict=True)
-            if ok
-        }
-        wide = [
-            ibis._[c].isnull() | ibis._[c].between(-9 * 10**18, 9 * 10**18)
-            for c, t in output.items()
-            if t.is_integer() and t.nbytes == 8
-        ]
-        return output, [c for c, ok in zip(wide, self._proves(wide), strict=True) if ok]
-
-    def _proves(self, conds: list[Condition]) -> list[bool]:
-        if not conds:
-            return []
-        report = self.transform._verify(
-            self.body, self.assumptions, conds, "held", counterexamples=0
+        out = self._proved_ranges(
+            {c: tuple(t.bounds) for c, (t, h) in ints.items() if t.nbytes < h.nbytes}
         )
-        return [report._holds(e) for _, e in _paired(conds, report)]
+        wide = {c: _NO_OVERFLOW for c, (_, h) in ints.items() if h.nbytes == 8 and c not in out}
+        return out | self._proved_ranges(wide)
+
+    def _proved_ranges(self, asked: dict[str, tuple[int, int]]) -> dict[str, tuple[int, int]]:
+        conds = range_conditions(asked)
+        if not conds:
+            return {}
+        report = self.transform._verify(
+            self.body, self.assumptions, conds, "ranges", counterexamples=0
+        )
+        kept = [report._holds(e) for _, e in _paired(conds, report)]
+        return {c: b for (c, b), ok in zip(asked.items(), kept, strict=True) if ok}
+
+    @property
+    def handed_on(self) -> list[Condition]:
+        """The conditions the next step may assume: `guarantees` and `ranges`."""
+        return [*self.guarantees, *range_conditions(self.ranges)]
 
 
 def _checked_links(prov: Provenance) -> list[str]:
@@ -3595,6 +3599,8 @@ class _Abstraction:
     replaced: tuple[Node, ...] = ()
     """The operations replaced by placeholder tables, also one that `body`
     doesn't seem to read: a step in SQL may."""
+    ranges: dict[str, dict[str, tuple[int, int]]] = field(default_factory=dict)
+    """`Provenance.ranges` of the contracted results, by placeholder."""
 
 
 def _as_proved(schema: ibis.Schema, output: Mapping[str, Any]) -> ibis.Schema:
@@ -3627,7 +3633,7 @@ def _placeholder(op: Node, name: str, output: Mapping[str, Any] | None) -> Node:
     schema = op.to_expr().schema()  # type: ignore[attr-defined]
     if output is None and prov is None:
         return ibis.table(schema, name=name).op()
-    return step_table(name, schema, prov.held[0] if output is None else output).op()  # type: ignore[union-attr]
+    return step_table(name, schema, prov.report.output if output is None else output).op()  # type: ignore[union-attr]
 
 
 def _merge_policies(into: Policies, extra: Policies) -> None:
@@ -3654,7 +3660,7 @@ def _abstract(
         if prov is not None and op not in placeholders and op is not expr.op():
             name = fresh(prov.transform.name, taken)
             taken.add(name)
-            placeholders[op] = (name, [*prov.guarantees, *prov.held[1]])
+            placeholders[op] = (name, prov.handed_on)
     mapping: dict[Node, Node] = {
         op: _placeholder(op, name, (outputs or {}).get(op))
         for op, (name, _) in placeholders.items()
@@ -3666,6 +3672,8 @@ def _abstract(
     for op, (name, conds) in placeholders.items():
         if name in used and conds:
             _merge(out.assumptions, {name: conds})
+        if name in used and (made := _lookup(op)) and made.ranges:
+            out.ranges[name] = made.ranges
         if name in used and op not in given and (prov := _lookup(op)):
             _merge(out.external, prov.external)
             _merge_policies(out.policies, prov.policies)
@@ -4010,7 +4018,7 @@ class ContractedTransform:
                 list(prov.unproved_links) + _checked_links(prov),
                 prov.policies,
             )
-            known = [*prov.guarantees, *prov.held[1]]
+            known = prov.handed_on
         else:
             # A plain Ibis expression guarantees nothing by itself, but its
             # obligations may still follow from its operations.
@@ -4399,6 +4407,7 @@ class ContractedTransform:
                 _context=report._context or _context_of(abstraction.body),
                 preconditions=found or report.preconditions,
                 _table_params={**{t: p for t, (p, _) in bound_inputs.items()}, **table_params},
+                _handed_on=abstraction.ranges,
             ),
             result,
         )

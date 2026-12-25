@@ -1,0 +1,20 @@
+### Some conditions over an earlier step need an `ensures`
+
+A pipeline of several transforms can stop with `VerificationError` where 0.12.1 proved it
+([#5685](https://github.com/AlexanderNenninger/sverify/issues/5685)). 0.12.1 took some bounds from
+Ibis's type of an earlier step's column, which can be too small for the values. If the bound is
+true, state it in the `ensures` of the step that computes the column:
+
+| The later step | 0.12.1 took for granted | State in the earlier step |
+| --- | --- | --- |
+| `ensures=[_.v <= 100_000]` over `v = quantity * rate`, an `int8` and a decimal | `v` has the digits of the decimal | `ensures=[_.v <= 100_000]` |
+| `v.sum()` or `v.mean()` over `v = x + d`, a double and a decimal | `v` is a decimal, so never infinite | `ensures=[_.v.between(0, 2e6)]` |
+
+The earlier step proves the bound from its own `requires`, such as `_.rate.between(0, 1)`.
+Comparisons with a column, sums of decimals and arithmetic on integers need no change.
+
+A table that an earlier release stored may hold a row that breaks a condition this release
+no longer proves, or a value that a checked run would have refused. The stored values are the
+ones the query gives, so a node resumes as before and isn't computed again for this. To test a
+condition on the table, count the rows that break it, for example
+`SELECT count(*) FROM low WHERE NOT (p <= 0)`.
