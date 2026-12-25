@@ -16,7 +16,7 @@ from sverify._plan_read import function_names
 from sverify.engine import run_plan, written_plan
 from sverify.engines import run, run_sharded
 from sverify.errors import PreconditionError
-from sverify.incremental import plan_digest
+from sverify.incremental import BEFORE_NARROW, MEANING_CHANGES, plan_digest, unseen_changes
 
 T = pa.table(
     {
@@ -251,20 +251,23 @@ def test_a_widened_division_is_not_checked_narrow():
         ("negated", "d8d8f3f787a3b0865db41133a746f7caf86304b376c20c0c02454c40037d9c17"),
     ],
 )
-def test_a_stored_view_keeps_its_digest(name, digest):
-    """The digests sverify 0.12.0 stored: the fix reads the written plan, it doesn't change it."""
+def test_a_stored_view_is_found_and_computed_again(name, digest):
+    """The digests sverify 0.12.0 stored: the fix reads the written plan, it doesn't change it,
+    so only the entry in `MEANING_CHANGES` has the node computed again."""
     report = sv.verify(QUERIES[name], tables={"t": T.schema})
     assert report.internal_plan is not None
-    assert plan_digest(written_plan(report.internal_plan)) == digest
+    plan = written_plan(report.internal_plan)
+    assert plan_digest(plan, MEANING_CHANGES[:BEFORE_NARROW]) == digest
+    assert unseen_changes(digest, plan, "portable") == ("#5543",)
 
 
-def test_a_stored_ibis_view_keeps_its_digest():
+def test_a_stored_ibis_view_is_found_and_computed_again():
     """`x + x` meets #5543 without a cast; the digest is again the one 0.12.0 stored."""
     t = ibis.table(T.schema, name="t")
     plan = sv.verify(t.aggregate(q=(t.a + t.a).max())).internal_plan
     assert plan is not None
     digest = "7df35fd659143625485229e57e705d3f5fd1e23b17da5dd3dd784a48976e58b6"
-    assert plan_digest(written_plan(plan)) == digest
+    assert unseen_changes(digest, written_plan(plan), "portable") == ("#5543",)
 
 
 WIDE_CONDITIONS = {
