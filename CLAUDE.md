@@ -191,6 +191,15 @@ through the `Regenerate` workflow (`gh workflow run regen.yml -f branch=…
 tasks), which commits the result to the branch. Pick whichever is free.
 Benchmarks, probes, long fuzzing and checker runs stay on homelab.
 
+When homelab's slots are taken, a script that needs no private evidence and
+no timing runs on GitHub's runners: `gh-run --ref BRANCH --checker --shards 8
+-- 'CMD'` starts the Script workflow (`.github/workflows/script.yml`), waits
+and downloads the results. Its scripts, logs and artifacts are public:
+nothing about Snowflake's or Fabric's behaviour, no private notes or paths.
+It runs at most 10 shards, and the workflow refuses a run while two others
+are active or past 12 shards together, to leave CI its jobs. Timings stay on
+homelab.
+
 The script clones the branch into `/tmp/substrait-lean-<uuid>`, reuses a
 warm Lean build, runs `poe qa` (or the poe tasks named after the branch)
 under memory caps, and deletes the directory at exit. Its header documents
@@ -207,6 +216,10 @@ Once it holds its slots it still needs 6 GB available and a 1-minute load of
 at most 8 (the user's services share the box), checked inside the lock.
 `--slots N` and `--exclusive` choose the weight (the script's full `poe qa`
 takes 2, a light task `--slots 1`); `homelab-run` has the same options. `capacity homelab` lists the holders and waiters.
+
+On homelab, a light run of at most 2 GB takes half a slot (`--slots 0.5`).
+`--urgent` goes before all waiting runs; only the coordinator says which run
+may use it.
 
 - **Three slots.** A `/tmp/substrait-lean-*` directory means a run is going.
   Long jobs that aren't QA (a replay, fuzzing) go through `homelab-run`
