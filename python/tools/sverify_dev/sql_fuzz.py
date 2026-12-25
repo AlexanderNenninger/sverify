@@ -52,7 +52,8 @@ if TYPE_CHECKING:
     from sverify_dev.fuzz import Counts
 
 Type = str
-"""`i`: an integer, `s`: text, `b`: a boolean, `r`: a double, `f`: a float32, `m`: a decimal."""
+"""`i`: an integer, `s`: text, `b`: a boolean, `r`: a double, `f`: a float32, `m`: a decimal,
+`n`: a narrow integer up to its type's limits, read as a BIGINT."""
 Col = tuple[str, str, Type]
 """A column in scope: the name of its relation (or none), its own, its type."""
 Out = tuple[str, Type]
@@ -62,13 +63,17 @@ TABLES: dict[str, list[Out]] = {
     "u": [("a", "i"), ("d", "i"), ("e", "s")],
     # The other widths, on a table of their own: the queries over the first two stay as many.
     "v": [("h", "i"), ("f", "f"), ("g", "f"), ("x", "r"), ("m", "m")],
+    # Sums and products that leave the columns' type, and not a BIGINT.
+    "w": [("tiny", "n"), ("small", "n"), ("big", "n"), ("most", "n")],
 }
 SCHEMAS = {
     "t": {"a": "int32", "b": "string", "c": "int64"},
     "u": {"a": "int32", "d": "int64", "e": "string"},
     "v": {"h": "int16", "f": "float32", "g": "float32", "x": "float64", "m": "decimal(8, 2)"},
+    "w": {"tiny": "int8", "small": "int16", "big": "int32", "most": "int32"},
 }
 ARROW = {
+    "int8": pa.int8(),
     "int16": pa.int16(),
     "int32": pa.int32(),
     "int64": pa.int64(),
@@ -99,18 +104,39 @@ DATA: list[dict[str, list[tuple]]] = [
             (None, None, 0.2, 0.2, None),
             (5, 1.0, None, 1.0, Decimal("0.30")),
         ],
+        "w": [
+            (127, 32767, 2_000_000_000, 2_000_000_000),
+            (-128, -32768, -(2**31), 2**31 - 1),
+            (100, 300, 70_000, -(2**31)),
+            (1, 2, 3, 4),
+            (None, 32767, None, 2_000_000_000),
+        ],
     },
-    {"t": [(1, "x", 1), (1, "y", 2), (None, None, 3)], "u": [], "v": []},
-    {"t": [(2, "y", 2)], "u": [(2, 3, "y")], "v": [(2, 0.1, 0.2, 0.3, Decimal("0.30"))]},
+    {"t": [(1, "x", 1), (1, "y", 2), (None, None, 3)], "u": [], "v": [], "w": []},
+    {
+        "t": [(2, "y", 2)],
+        "u": [(2, 3, "y")],
+        "v": [(2, 0.1, 0.2, 0.3, Decimal("0.30"))],
+        "w": [(127, 32767, 2_000_000_000, 2_000_000_000)],
+    },
 ]
 #: The doubles that comparisons use.
 REALS = ["0.1", "0.2", "0.3", "0.4", "0.5", "0.8", "1.0", "1.4"]
+
+
+def bounds(table: str, column: str) -> str:
+    """The values a column may hold, as `REQUIRES` states them: a narrow integer's type's."""
+    kind = dict(TABLES[table])[column]
+    if kind == "n":
+        most = 2 ** (int(SCHEMAS[table][column].removeprefix("int")) - 1)
+        return f"{-most} AND {most - 1}"
+    return f"0 AND {1 if kind == 'f' else 100}"
+
+
 #: Bounds under which the arithmetic drawn here mostly stays in its types, so that
 #: most queries are proved.
 REQUIRES = {
-    name: [
-        f"{c} IS NULL OR {c} BETWEEN 0 AND {1 if ty == 'f' else 100}" for c, ty in cols if ty != "s"
-    ]
+    name: [f"{c} IS NULL OR {c} BETWEEN {bounds(name, c)}" for c, ty in cols if ty != "s"]
     for name, cols in TABLES.items()
 }
 
@@ -178,11 +204,13 @@ class Grammar:
         return self.pick(
             {
                 "i": ["0", "1", "2", "3", "-1", "NULL"],
-                "s": ["'x'", "'y'", "''"],
+                # Texts that a cast to another type takes, in silence.
+                "s": ["'x'", "'y'", "''", "'007'", "'true'", "'2024-01-01'", "NULL"],
                 "b": ["TRUE", "FALSE", "NULL"],
                 "r": [f"{x}::DOUBLE" for x in REALS] + ["CAST(1 AS DOUBLE)", "NULL::DOUBLE"],
                 "f": ["0.5::FLOAT", "NULL::FLOAT"],
                 "m": ["0.30", "1.5", "NULL::DECIMAL(8, 2)"],
+                "n": ["1::SMALLINT", "NULL::INTEGER"],
             }[ty]
         )
 
@@ -195,6 +223,8 @@ class Grammar:
     def expr(self, scope: Sequence[Col], ty: Type, depth: int = 2, sub: bool = True) -> str:
         if depth <= 0 or self.p(0.3):
             found = self.column(scope, ty) if self.p(0.8) else None
+            if found is None and ty == "i":
+                found = self.widened(scope)
             return found or self.literal(ty)
         if self.p(0.12):
             return f"({self.expr(scope, ty, depth, sub)})"
@@ -208,8 +238,8 @@ class Grammar:
         forms = {"i": self.integer, "s": self.text, "b": self.condition, "r": self.real}
         if ty in forms:
             return forms[ty](e, scope, sub)
-        # A float32 or a decimal is a column, a literal or a cast.
-        own = {"f": "FLOAT", "m": "DECIMAL(8, 2)"}[ty]
+        # A float32, a decimal or a narrow integer is a column, a literal or a cast.
+        own = {"f": "FLOAT", "m": "DECIMAL(8, 2)", "n": "SMALLINT"}[ty]
         return (self.column(scope, ty) or self.literal(ty)) if self.p(0.7) else f"({e('r')})::{own}"
 
     def real(self, e: Callable[..., str], scope: Sequence[Col], sub: bool) -> str:
@@ -239,7 +269,17 @@ class Grammar:
             ]
         )()
 
+    def widened(self, scope: Sequence[Col]) -> str | None:
+        """Arithmetic on two narrow columns cast to BIGINT, which their own type can't hold."""
+        if (x := self.column(scope, "n")) is None:
+            return None
+        y = self.column(scope, "n")
+        cast = self.pick(["{}::BIGINT", "CAST({} AS BIGINT)"])
+        return f"({cast.format(x)} {self.pick('+-*')} {cast.format(y)})"
+
     def integer(self, e: Callable[..., str], scope: Sequence[Col], sub: bool) -> str:
+        if self.p(0.4) and (x := self.widened(scope)):
+            return x
         op = self.pick("+-*")
         forms = {
             "operator": lambda: f"{e()} {op} {e()}" if self.p(0.6) else f"({e()} {op} {e()})",
@@ -277,6 +317,8 @@ class Grammar:
                 lambda: f"upper({e()})",
                 lambda: f"CASE WHEN {e('b')} THEN {e()} ELSE {e()} END",
                 lambda: f"coalesce({e()}, {e()})",
+                lambda: f"if({e('b')}, {e()}, {e()})",
+                lambda: f"nullif({e()}, {e()})",
                 lambda: f"({e('i')})::VARCHAR",
                 lambda: f"substr({e()}, 1, 1)",
                 lambda: f"concat({e()}, {e()})",
