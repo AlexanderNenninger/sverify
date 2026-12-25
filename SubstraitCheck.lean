@@ -591,18 +591,9 @@ def lawsJson (ls : List BlackBox.Law) : Lean.Json :=
     | .atLeast k => Lean.Json.arr #["at_least", Lean.toJson k]
     | .atMost k => Lean.Json.arr #["at_most", Lean.toJson k]).toArray
 
-/-- The calls of a plan's window measures, which `Rel.ctors` and
-`Rel.aggFns` leave out. -/
-def _root_.Substrait.Rel.windowCtors : Rel → List Functions.Ctor
-  | .read _ | .values _ _ => []
-  | .filter r _ | .project r _ | .emit r _ | .fetch r _ _ | .orderBy r _ | .distinct r
-  | .unnest r _ | .aggregate r _ _ => r.windowCtors
-  | .cross a b | .unionAll a b | .join a b _ _ | .semi a b _ _ => a.windowCtors ++ b.windowCtors
-  | .window r _ _ fns => r.windowCtors ++ (WinFn.aggs fns).flatMap fun m => .agg m.fn :: m.ctors
-
 /-- The black boxes a plan calls, by name, once each. -/
 def _root_.Substrait.Rel.blackBoxNames (r : Rel) : List String :=
-  ((r.ctors ++ r.aggFns.map Functions.Ctor.agg ++ r.windowCtors).filterMap fun
+  (r.calls.filterMap fun
     | .un (.bbox n) | .bin (.bbox2 n) | .agg (.bbox n) => some n
     | _ => none).eraseDups
 

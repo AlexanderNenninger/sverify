@@ -27,13 +27,15 @@
     "Copied over an equality (source and probes at 2.0.1). From `t.i = u.k AND t.i + t.i = 2` DuckDB makes `u.k + u.k = 2` and evaluates it in `u`'s scan, on rows the join drops, where it can overflow, divide by zero or fail a cast. The rule (`filter_combiner.cpp`): each equality puts its two operands into one class, and a comparison with a constant belongs to its operand's class. Each member that is more than a column is compared with the class's constants by `=` or `<>`, and in that comparison each column is replaced by every member of the column's own class (`GenerateEquivalentFilters`), with a test for volatile expressions and none for `CanThrow`. So a copy also takes two steps: `t.i = u.k AND u.v = t.i + t.i AND u.v = 2`, and without an equality of columns `t.i = u.w + 1 AND u.v = t.i + t.i AND u.v = 2`. The constant may stand in a filter above the join.",
     "Which plain text is copied (probes at 2.0.1): a comparison in the condition of an inner or a left join, of a correlated `EXISTS` or `NOT EXISTS`, and in `WHERE`; not of a right or a full join, nor of `SEMI JOIN` as syntax. `c IS TRUE` beside the key is copied, and `(CASE …) = 1`. A `CASE WHEN c THEN TRUE ELSE FALSE END` and a `coalesce(c, FALSE)` are not, since they are no comparisons, nor is an order between the two sides (`u.v >= t.i - 10`), by which DuckDB joins ranges. `>` with a constant is copied too in the SQL sverify writes, which the source read here doesn't explain.",
     "The form sverify writes (`_stay` in `sverify.sql.core._base`, `DuckDBDialect.join_term`, DD-28, ruling 537): an expression that can raise stands in no comparison that DuckDB may combine with another. The comparisons of columns and constants stay as they are, and every other term is the `CASE`. Two exceptions are for speed. An order between the sides stays; in a `CASE` DuckDB would compare every pair of rows. And where no key is one of columns, the first key stays, and no other term beside it reads a column of it. `engines/duckdb/replay/join_conditions.py` searches the plans of random queries for an expression that the query doesn't have: with seeds 1 and 2 and 15,000 queries each on 2.0.1, 324 plans have one where every term is plain, 17 in sverify's form, and 105 where each key's expression is computed as a column of its input.",
-    "The gap left is a filter that equates two columns of one table. All 17 have it above a join whose only key has an expression: `ON t.i = u.w + 5`, above it `WHERE u.w = u.x`, and above that `WHERE t.i = 6`, gives `u.x + 5 = 6` in the plan. A search of 54,000 other queries (reviewer A, #5454) found it in two more places: the equality in a filter below the join, and, without a join, `f(i) = c` above a filter `i = j`. The first shape raises: written with the tables as they are, 86 of 135 runs with integers and texts of several sizes stop with the copy's overflow or cast, none with the two filters in the other order, and none in the two further places. In the SQL sverify writes, where each table has a `SELECT` of its own, the copy is in the plan too, and none of 54 queries of that shape raised through sverify, on this version, 0.11.0 and 0.12.0. That difference is probed, not explained by the source, so a proved plan can raise here where DuckDB's order of evaluation changes (#5469). A filter that sverify writes is `(c) IS TRUE` above the join's own `SELECT`. That its other terms are not copied is probed as well (above a projection, two filters, a grouping key, a left join, a union), not explained by the source.",
+    "A gap that sverify's SQL had until #5469 is a filter that equates two columns of one table. All 17 have it above a join whose only key has an expression: `ON t.i = u.w + 5`, above it `WHERE u.w = u.x`, and above that `WHERE t.i = 6`, gives `u.x + 5 = 6` in the plan. A search of 54,000 other queries (reviewer A, #5454) found it in two more places: the equality in a filter below the join, and, without a join, `f(i) = c` above a filter `i = j`. The first shape raises: written with the tables as they are, 86 of 135 runs with integers and texts of several sizes stop with the copy's overflow or cast, none with the two filters in the other order, and none in the two further places. In the SQL sverify writes, where each table has a `SELECT` of its own, the copy is in the plan too, and none of 54 queries of that shape raised through sverify, on this version, 0.11.0 and 0.12.0.",
+    "Since #5469 sverify writes a filter's terms as it writes a join's. A term that raises on no value stands alone, so DuckDB finds a join key in `FROM t, u WHERE …` (#5519), which it doesn't under `(a AND b) IS TRUE`. A term that can raise is in a CASE where the plan equates two columns anywhere, and so is an equality of two columns where a join has a key that can raise. In 15,500 random proved queries the plans hold no arithmetic on a column that the written SQL doesn't have; with the CASE left out, 195 of 2,500 do.",
+    "Over a third table (#5525): a join's key that can raise is carried along another join's key. From `u JOIN z ON u.w = z.n JOIN t ON t.i = u.w - 1 WHERE t.i = 2` DuckDB makes `z.n - 1 = 2` and evaluates it on `z` alone: in 203 to 211 of 1,500 random queries of this kind, on tables and on Arrow tables of several sizes, and 123 of 135 runs of five such queries raise. In the SQL sverify writes, none of 6,000 plans of the same queries has arithmetic in a part that doesn't hold `u`. The comparison stands above the join of `u` and `z`, on rows where `z.n` is `u.w`. Where `z.n` is a narrower integer than `u.w`, DuckDB carries `CAST(z.n AS BIGINT)`, so the narrow type can't overflow (TINYINT, SMALLINT and INTEGER, each at its smallest value). In that SQL each join has a `SELECT` of its own around it. Written by hand with one `SELECT` for each table and the joins in one `FROM`, the comparison is in `z`'s scan again, behind a range check from `u.w`'s statistics. None of 2,754 runs through sverify raised, on 0.11.0, 0.12.0 and 0.12.1's code. That the `SELECT` around a join holds the comparison back is probed, not explained by the source, so a new version of DuckDB may raise here.",
     "The probes `exec-copied-*` hold plain text that is copied and the `CASE` that is not, by their rows, and `test_what_duckdb_copies_over_a_key` holds both, the gap and the orders by DuckDB's plan. The engine canary runs both on a new release, so one that copies more or less shows. Of 100,000 random conditions in sverify's form none raised either, which is weaker evidence: DuckDB evaluates a condition that can't raise first.",
     "No upstream test pins a raising filter pushed below a join whose other input is empty; it may change between versions."
   ],
   "reference": "The reference evaluates an expression only on the rows its operator sees: a `CASE` branch on the rows that reach it, a filter's condition on the rows below it, a join condition on the pairs it forms. Its issue analysis (`Rel.HasIssue`, `analysis/Sverify/Analysis/Safety.lean`; docs/how-it-works.md) trusts the engine's evaluation order: `CASE` is lazy, `AND`/`OR` are not, and filter and join conditions may run before the filters below them. A plan `verify` reports error-free must run without error, so an engine that evaluates a raising expression on rows outside that model breaks the guarantee. sverify's DuckDB SQL writes a filter over a join as a `WHERE` over the join, which the optimizer is then free to push.",
   "status": "open",
-  "evidence": "probe",
+  "evidence": "fuzz",
   "provenance": [
     {
       "checked_at": "2026-11-04",
@@ -307,6 +309,34 @@
         }
       ],
       "notes": "Found while probing Spark's inferred filters (spark-exec-evaluation-order, #5151)."
+    },
+    {
+      "checked_at": "2026-12-24",
+      "method": "fuzz",
+      "checked_by": "session for #5469, DuckDB 2.0.1 (Python), macOS arm64",
+      "evidence": [
+        {
+          "test": "python/tests/test_correlated_exists.py::test_a_filter_carries_no_key_that_can_raise_to_another_column"
+        },
+        {
+          "test": "python/tests/test_correlated_exists.py::test_a_join_written_with_commas_is_hashed"
+        }
+      ],
+      "notes": "Random queries over three tables: commas, joins, `EXISTS`, `HAVING`, and filters above and below. sverify's SQL, each column of its plan traced to its table. Run on 0.12.0's code with #5454, #5518 and #5469."
+    },
+    {
+      "checked_at": "2026-12-24",
+      "method": "probe",
+      "checked_by": "session for #5469, DuckDB 2.0.1 (Python), macOS arm64",
+      "evidence": [
+        {
+          "test": "python/tests/test_correlated_exists.py::test_a_key_carried_to_a_third_table_does_not_raise"
+        },
+        {
+          "test": "python/tests/test_correlated_exists.py::test_a_key_of_two_widths_is_carried_in_the_wider_one"
+        }
+      ],
+      "notes": "The third table (#5525): sizes from 3 to 300,000 rows, both ends of BIGINT in its key, `-`, `+` and `*` in the join's key, also with `join_filter_pushdown` off. The plans: random queries of six forms, seed 5, before and after #5469."
     }
   ]
 }

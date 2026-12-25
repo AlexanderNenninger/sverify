@@ -123,19 +123,6 @@ def Rel.ctors : Rel → List Ctor
   | .join a b _ on | .semi a b _ on => a.ctors ++ b.ctors ++ on.ctors
   | .aggregate r gs ms => r.ctors ++ gs.flatMap Expr.ctors ++ ms.flatMap Measure.ctors
 
-/-- The aggregate functions of a plan's measures, grouped and windowed: calls
-`Rel.ctors` leaves out, since a measure's function is not an expression. -/
-def Rel.aggCtors : Rel → List Ctor
-  | .read _ | .values _ _ => []
-  | .filter r _ | .project r _ | .emit r _ | .fetch r _ _ | .orderBy r _ | .distinct r
-  | .unnest r _ => r.aggCtors
-  | .window r _ _ fns =>
-    r.aggCtors ++ (fns.filterMap fun f => match f with
-      | .agg m _ _ => some (Ctor.agg m.fn)
-      | _ => none)
-  | .cross a b | .unionAll a b | .join a b _ _ | .semi a b _ _ => a.aggCtors ++ b.aggCtors
-  | .aggregate r _ ms => r.aggCtors ++ ms.map fun m => Ctor.agg m.fn
-
 /-- **The options a plan meets**, by group. -/
 def Rel.reads : Rel → List Read
   | .read _ | .values _ _ => []
@@ -725,6 +712,18 @@ def Rel.aggFns : Rel → List AggFn
   | .distinct r | .unnest r _ => r.aggFns
   | .cross a b | .unionAll a b | .join a b _ _ | .semi a b _ _ => a.aggFns ++ b.aggFns
   | .aggregate r _ ms => r.aggFns ++ ms.map (·.fn)
+
+/-- The calls of a plan's window measures, which `Rel.ctors` and `Rel.aggFns` leave out. -/
+def Rel.windowCtors : Rel → List Ctor
+  | .read _ | .values _ _ => []
+  | .filter r _ | .project r _ | .emit r _ | .fetch r _ _ | .orderBy r _ | .distinct r
+  | .unnest r _ | .aggregate r _ _ => r.windowCtors
+  | .cross a b | .unionAll a b | .join a b _ _ | .semi a b _ _ => a.windowCtors ++ b.windowCtors
+  | .window r _ _ fns => r.windowCtors ++ (WinFn.aggs fns).flatMap fun m => .agg m.fn :: m.ctors
+
+/-- Every function a plan calls, those of grouped and window measures included: the calls whose
+options `Rel.reads` gives. -/
+def Rel.calls (r : Rel) : List Ctor := r.ctors ++ r.aggFns.map Ctor.agg ++ r.windowCtors
 
 /-- The Substrait names of the functions a plan calls. -/
 def Rel.functions (r : Rel) : List String :=
