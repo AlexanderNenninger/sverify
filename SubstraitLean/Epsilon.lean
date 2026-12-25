@@ -2596,9 +2596,10 @@ private def measurePlans : List (Bool × Rel) :=
   let keyed (t : Json) (r : Rel) : Bool :=
     doubleKeys ⟨fun _ _ => .mkObj [("struct", .mkObj [("types", .arr #[t])])], false⟩
       (fun _ => ⟨1, []⟩) r
-  let plans := relPlans.map (fun r => (r.compared == .keys, r)) ++ measurePlans
+  let plans : List (Bool × Rel) := relPlans.map (fun r => (r.compared == .keys, r)) ++ measurePlans
+  let below (p : Bool × Rel) : Bool × Rel := (p.1, .filter p.2 (.lit (.bool true)))
   relPlans.map relPlace == List.range 15 && (plans.filter (·.1)).length == 11 &&
-    (plans ++ plans.map fun (k, r) => (k, Rel.filter r (.lit (.bool true)))).all fun (k, r) =>
+    (plans ++ plans.map below).all fun (k, r) =>
       r.reads.any (·.1 == "rel.keys") == k && doubles.all (keyed · r == k) &&
         others.all (!keyed · r)
 end keyPlaces
