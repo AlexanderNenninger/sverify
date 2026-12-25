@@ -1156,7 +1156,8 @@ class Report:
     """The checker that made this report (`sverify._checker.checker_record`,
     #3705): the `sverify` version that verified the plan (#4961),
     `generated_proofs`, its binary's `sha256` and its `source`, and the host
-    it ran on, its `platform` and `libm` (#3794). A report read back keeps
+    it ran on, its `platform` and `libm` (#3794), and the package and seal of
+    each manifest it loaded an engine from (#5018). A report read back keeps
     it, so writing it again keeps the version that verified it. Empty in a
     report read back from one written before 1.0."""
 
@@ -3477,9 +3478,9 @@ class Report:
 
     def details(self) -> str:
         """The full text of the report: the preconditions and `needs`, each
-        postcondition with its status, the semantics, the evidence for each engine
-        and the routes, as an auditor reads it. `str(report)` is the contract in
-        plain words."""
+        postcondition with its status, the semantics, the evidence for each engine,
+        the manifests that engines from outside were loaded from, and the routes,
+        as an auditor reads it. `str(report)` is the contract in plain words."""
         lines = [self._summary]
         if self._proved and self._generated_proofs is False:
             lines[0] += UNCHECKED_CHECKER
@@ -3514,6 +3515,10 @@ class Report:
         lines += [f"  {_transfer_failure(f)}" for f in self._transfer or ()]
         lines += self._observes_lines()
         lines += self._evidence_lines()
+        lines += [
+            f"manifest of {e}: {m['package'] or 'registered in code'}, seal {m['seal']}"
+            for e, m in (self._checker.get("manifests") or {}).items()
+        ]
         for e, r in self.routes.items():
             lines.append(f"route on {e}: {r}")
             lines += [f"  reads {line}" for line in r.read_lines()]
