@@ -380,6 +380,15 @@ theorem Rel.issuesCapped_congr (h : ∀ t, (c t).arity = (cat t).arity) (A : Str
   unfold issuesCapped capped
   rw [capJoins_congr h, sumsPer_congr h, mayIssues_congr h, mayIssues_congr h]
 
+theorem Rel.cutSums_congr (h : ∀ t, (c t).arity = (cat t).arity) :
+    ∀ r : Rel, r.cutSums c = r.cutSums cat
+  | .read _ | .values _ _ => rfl
+  | .filter r _ | .project r _ | .emit r _ | .fetch r _ _ | .orderBy r _ | .distinct r
+  | .aggregate r _ _ | .unnest r _ => by simp only [cutSums, cutSums_congr h r]
+  | .window r _ _ _ => by simp only [cutSums, cutSums_congr h r, arity_congr h r]
+  | .cross a b | .join a b _ _ | .unionAll a b | .semi a b _ _ => by
+      simp only [cutSums, cutSums_congr h a, cutSums_congr h b]
+
 /-! ### The rewrites (#1484, A4)
 
 `Rel.optimize`, the rewriting the report writes as `optimized`, reads the
