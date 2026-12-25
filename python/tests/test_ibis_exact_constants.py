@@ -218,6 +218,46 @@ def test_a_product_past_38_digits_raises_as_on_duckdb():
         both(data, lambda t: t.select("k", q=t.n * 0.1 * t.n * 0.1 * t.n))
 
 
+#: A remainder of a decimal product that Ibis types as its first factor, `decimal(9, 3)` or
+#: `decimal(4, 0)`: too few places, or too few whole digits.
+REMAINDER = {
+    "a branch": lambda t: (t.k > 0).ifelse(t.a, (t.a * t.r) % 5),
+    "coalesce": lambda t: ibis.coalesce((t.a * t.r) % 5, t.a),
+    "greatest": lambda t: ibis.greatest(t.a, (t.a * t.r) % 5),
+    "whole digits": lambda t: (t.w * t.r) % 900,
+}
+
+
+@pytest.mark.parametrize("name", list(REMAINDER))
+def test_a_remainder_of_a_product_keeps_its_digits(name):
+    """Beside a column of fewer places too, as Ibis's own SQL does; a refresh once stored
+    3.887 for 3.88722 (#5672)."""
+    data = pa.table(
+        {
+            "k": pa.array([0, 1, 2, 3], pa.int64()),
+            "a": pa.array([Decimal("2.345"), Decimal("1.001"), None, Decimal("-7.777")]),
+            "r": pa.array([Decimal("1.23"), Decimal("9.99"), Decimal("1.00"), Decimal("2.50")]),
+            "w": pa.array([Decimal(100), Decimal(80), Decimal(7), Decimal(-90)]),
+        },
+        schema=pa.schema(
+            {
+                "k": pa.int64(),
+                "a": pa.decimal128(9, 3),
+                "r": pa.decimal128(4, 2),
+                "w": pa.decimal128(4, 0),
+            }.items()
+        ),
+    )
+    for build in (
+        lambda t: t.select("k", q=REMAINDER[name](t)),
+        lambda t: t.agg(q=REMAINDER[name](t).sum()),
+    ):
+        ours, ibis_rows = both(data, build, exact=True)
+        assert ours == ibis_rows
+    if name == "a branch":
+        assert ours == [[-3.89165]]
+
+
 def test_a_remainder_whose_digits_the_model_cannot_hold_is_refused():
     with pytest.raises(Unsupported, match="more than 38 digits"):
         to_substrait_json(T.select(x=(T.n * 0.1 * T.j) % 0.1234))
