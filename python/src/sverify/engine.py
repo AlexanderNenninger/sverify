@@ -875,8 +875,9 @@ def run_plan(
 ) -> pa.Table:
     """Run a plan in Lean's written form on `engine` (default: the
     connection's), over the tables of `con`. Any other plan is read as if it were in
-    that form, so narrow integer arithmetic without an output type isn't checked:
-    pass it through `written_plan` first. `"spark"` runs it
+    that form, so narrow integer arithmetic without an output type isn't checked.
+    A report's `internal_plan` is such a plan: use `Report.run`, or pass it through
+    `written_plan` first. `"spark"` runs it
     on the local Spark session (`sverify_spark.engine.session`), and a Spark
     session as `engine` runs it there. Any other engine an installed package
     registers (`sverify.engines`, `Runner.run`) runs by its name,
@@ -894,7 +895,7 @@ def run_plan(
 
     Args:
         con: The connection whose tables the plan reads.
-        plan: A plan in Lean's written form (a node's `plan`, or
+        plan: A plan in Lean's written form (a node's `internal_plan`, or
             `sverify.engines.plan.written_plan`'s output).
         engine: `"duckdb"`, `"polars"`, `"spark"`, a Spark session, or
             the name or a session of an engine a plugin package registers.

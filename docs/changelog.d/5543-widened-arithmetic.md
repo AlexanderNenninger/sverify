@@ -18,5 +18,11 @@ Division isn't covered: `max(a::BIGINT // b)` still goes wrong for `-2147483648 
 
 Ibis's `x + x` over such a sum is no longer refused as 32-bit arithmetic.
 
+One call loses a check: `sverify.engines.run` given a report's `internal_plan`, for Ibis
+arithmetic on narrow integers under an aggregate, such as `(-t.s).max()` over `int16`.
+It stopped past the column's width, and now returns the wider value, as it did already
+without an aggregate. Use `Report.run`, or a node's `internal_plan`, which keep the check
+([#5566](https://github.com/AlexanderNenninger/sverify/issues/5566)).
+
 Stored tables keep their digests, so nothing is computed again: the upgrading page says
 which tables that Polars wrote to check.

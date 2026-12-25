@@ -21,8 +21,12 @@ Running plans:
   rows in and read them back). `run_sharded` runs a plan
   shard by shard and combines the results (with `tolerance=True`, a
   `Sharded`: the result and its doubles' distance from Lean's values).
-  `run` and `run_sharded` take the plan as a value a node or report holds
-  (`node.internal_plan`); its content is outside the 1.x promise.
+  `run` takes a plan in the checker's written form, as a node holds it
+  (`node.internal_plan`); a report runs by `sv.Report.run`. `run_sharded`
+  takes a front end's plan, as a report holds it (`report.internal_plan`).
+  The two forms differ in the width of integer arithmetic
+  (`sverify.engines.plan.written_plan` gives the first from the second), and
+  their content is outside the 1.x promise.
   `con.get` gives a table as it is held: an Arrow table, or a `Native`
   table an engine reads where it is (a `Scan`: Parquet files at one version
   of a table, with Iceberg's `EqualityDelete`s), whose members are outside

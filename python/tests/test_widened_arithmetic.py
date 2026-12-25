@@ -14,7 +14,7 @@ import pytest
 import sverify as sv
 from sverify._plan_read import function_names
 from sverify.engine import run_plan, written_plan
-from sverify.engines import run_sharded
+from sverify.engines import run, run_sharded
 from sverify.errors import PreconditionError
 from sverify.incremental import plan_digest
 
@@ -329,3 +329,29 @@ def test_shards_run_widened_arithmetic():
         plan = sv.verify(query, tables={"t": T.schema}).internal_plan
         assert plan is not None
         assert rows(run_sharded(plan, shards)) == want
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+def test_run_reads_a_plan_as_written(engine):
+    """`engines.run` takes a node's plan; a report's is a front end's, and Ibis states no type on
+    narrow arithmetic, so its check is lost there (#5566)."""
+    pytest.importorskip(engine)
+    t = ibis.table(T.schema, name="t")
+    report = sv.verify(t.aggregate(q=(-t.s).max()))
+    assert report.internal_plan is not None
+    con = sv.connect(engine)
+    con.put("t", T)
+    with pytest.raises(Exception, match="out of range"):
+        run(con, written_plan(report.internal_plan), engine)
+    assert rows(run(con, report.internal_plan, engine)) == [(2**15,)]
+
+
+def test_run_sharded_takes_a_front_ends_plan():
+    """A plan in the written form stops there, it gives no wrong value (#5566)."""
+    pytest.importorskip("polars")
+    shards = [{"t": T.slice(0, 1)}, {"t": T.slice(1)}]
+    plan = sv.verify(f"SELECT max({WIDE}) AS q FROM t", tables={"t": T.schema}).internal_plan
+    assert plan is not None
+    assert rows(run_sharded(plan, shards)) == [(4_000_000_000,)]
+    with pytest.raises(Exception, match="out of range"):
+        run_sharded(written_plan(plan), shards)
