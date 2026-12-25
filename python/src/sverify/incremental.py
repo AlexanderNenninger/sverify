@@ -733,21 +733,36 @@ def _table_columns(rel: Any) -> Sequence[Any]:
     return ()
 
 
-def _may_read_narrow(node: Any, columns: Sequence[Any] = ()) -> bool:
+def _with_columns(
+    plan: Any, columns_of: Callable[[Any], Sequence[Any]]
+) -> Iterator[tuple[dict[str, Any], Sequence[Any]]]:
+    """Each object of a plan's canonical form, with the columns that `columns_of` gives for the
+    relation that its expressions read. It keeps a stack of its own: a plan nests as deep as the
+    query's longest chain of `OR`."""
+    todo: list[tuple[Any, Sequence[Any]]] = [(plan, ())]
+    while todo:
+        node, columns = todo.pop()
+        if isinstance(node, list):
+            todo += [(n, columns) for n in node]
+        if not isinstance(node, dict):
+            continue
+        yield node, columns
+        under = node.get("input")
+        if isinstance(under, dict) and not under.keys() & _VALUES:  # a relation, not a cast
+            todo.append((under, ()))
+            columns = columns_of(under)
+            node = {k: v for k, v in node.items() if k != "input"}
+        todo += [(v, () if k == "subquery" else columns) for k, v in node.items()]
+
+
+def _may_read_narrow(plan: Any) -> bool:
     """Whether a bare call of `_BARE` in a plan's canonical form may have a narrow operand."""
-    if isinstance(node, list):
-        return any(_may_read_narrow(n, columns) for n in node)
-    if not isinstance(node, dict):
-        return False
-    call = node.get("scalarFunction", {})
-    bare = call.get("functionReference") in _BARE and "outputType" not in call
-    if bare and not all(_shown_wide(a.get("value"), columns) for a in call["arguments"]):
-        return True
-    under = node.get("input")
-    if isinstance(under, dict) and not under.keys() & _VALUES:  # a relation, not a cast
-        own = {k: v for k, v in node.items() if k != "input"}
-        return _may_read_narrow(under) or _may_read_narrow(own, _table_columns(under))
-    return any(_may_read_narrow(v, () if k == "subquery" else columns) for k, v in node.items())
+    for node, columns in _with_columns(plan, _table_columns):
+        call = node.get("scalarFunction", {})
+        bare = call.get("functionReference") in _BARE and "outputType" not in call
+        if bare and not all(_shown_wide(a.get("value"), columns) for a in call["arguments"]):
+            return True
+    return False
 
 
 # The test of #5504, frozen once released (`MEANING_TESTS`). The fix changes how the SQL writer
@@ -892,7 +907,7 @@ def _columns_of(rel: Any, known: dict[int, list[Any]]) -> list[Any]:
             given = (*of["groupingExpressions"], *of.get("measures", ()))
             types = [_column_type(e, below[0]) for e in given]
         elif kind == "set" and all(below):
-            types = [ts[0] if len(set(ts)) == 1 else None for ts in zip(*below, strict=True)]
+            types = [ts[0] if len(set(ts)) == 1 else None for ts in zip(*below, strict=False)]
         elif kind == "join" and of.get("type") in ("JOIN_TYPE_LEFT_SEMI", "JOIN_TYPE_LEFT_ANTI"):
             types = below[0]
         elif all(below) and (kind == "cross" or of.get("type") in _BOTH_SIDES):
@@ -917,13 +932,7 @@ def _null_types_its_value(plan: Any) -> bool:
 
 def _some_types_differ(plan: Any) -> bool:
     known: dict[int, list[Any]] = {}
-    todo: list[tuple[Any, Sequence[Any]]] = [(plan, ())]
-    while todo:
-        node, columns = todo.pop()
-        if isinstance(node, list):
-            todo += [(n, columns) for n in node]
-        if not isinstance(node, dict):
-            continue
+    for node, columns in _with_columns(plan, lambda rel: _columns_of(rel, known)):
         if (values := _branches(node)) is not None:
             types = [_type_of(v, columns) for v in values]
             if types[0] in (None, "null") or len(set(types)) > 1:
@@ -935,12 +944,6 @@ def _some_types_differ(plan: Any) -> bool:
                     stated &= "null" not in types
                     if "ifThen" not in node or not v.keys() & {"literal", "cast"} or not stated:
                         return True
-        under = node.get("input")
-        if isinstance(under, dict) and not under.keys() & _VALUES:  # a relation, not a cast
-            todo.append((under, ()))
-            columns = _columns_of(under, known)
-            node = {k: v for k, v in node.items() if k != "input"}
-        todo += [(v, () if k == "subquery" else columns) for k, v in node.items()]
     return False
 
 

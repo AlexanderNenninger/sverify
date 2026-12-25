@@ -283,6 +283,26 @@ def test_a_very_deep_case_counts_as_touched_by_5504(inner: dict[str, object]) ->
     assert incremental.MEANING_TESTS["#5504"](e)
 
 
+@pytest.mark.parametrize("touched", [True, False])
+@pytest.mark.parametrize("chain", ["or", "union"])
+def test_a_long_chain_has_a_digest(chain: str, touched: bool) -> None:
+    """A stored node with a long `OR` or `UNION` refreshes: no test walks a plan by recursion."""
+    column = {"selection": {"directReference": {"structField": {}}, "rootReference": {}}}
+    call = {"functionReference": "add", "arguments": [{"value": column}] * 2}
+    table = {"baseSchema": {"struct": {"types": [{"i32" if touched else "i64": {}}]}}}
+    read = {"read": {**table, "namedTable": {}}}
+    e: Any = {"scalarFunction": call}
+    emit = {"emit": {"outputMapping": [1]}}
+    rel: Any = {"project": {"common": emit, "input": read, "expressions": [e]}}
+    for _ in range(5000):
+        e = {"scalarFunction": {"functionReference": "or", "arguments": [{"value": e}]}}
+        rel = {"set": {"inputs": [rel, read]}}
+    plan = {"project": {"input": read, "expressions": [e]}} if chain == "or" else rel
+    grouped = {"aggregate": {"input": plan, "groupings": [], "groupingExpressions": []}}
+    found = [k for k, test in incremental.MEANING_TESTS.items() if test(grouped)]
+    assert found == (["#5543"] if touched else [])
+
+
 @pytest.mark.parametrize("query", NARROW)
 def test_a_narrow_change_is_in_the_digest_of_the_plans_it_can_move(query: str) -> None:
     """Ruling 544: no other plan's digest holds it, so those sinks resume."""
