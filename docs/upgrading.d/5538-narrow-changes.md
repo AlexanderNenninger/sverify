@@ -25,9 +25,11 @@ engine computed them right:
   refresh.
 
 A query that casts a computed `float32` to `float64` is computed again too, and `started`
-says `the plan changed`: the cast stands on `greatest`, `least`, `any_value`, `first`,
-`arg_max` or `quantile_disc` of a `float32`, or on a subquery's column that holds one, as in
-`greatest(f, g)::DOUBLE * least(f, g)::DOUBLE`
+says `the plan changed`: the cast stands on a `float32` that a function gives, such as `greatest`,
+`least`, `any_value`, `first`, `last`, `arg_max`, `arg_min` (`max_by`, `min_by`) or
+`quantile_disc`, on an element of a `float32` list (`l[1]`, `unnest(l)`), or on a subquery's column
+that holds one of these. Examples are `greatest(f, g)::DOUBLE * least(f, g)::DOUBLE` and
+`l[1]::DOUBLE * l[2]::DOUBLE`
 ([#5572](https://github.com/AlexanderNenninger/sverify/issues/5572)). A right table among
 them is computed again as well. A table that Polars or Spark wrote was right. One that DuckDB
 wrote can be wrong only where the query does arithmetic (`+`, `-`, `*`, `/`) between two
@@ -46,8 +48,10 @@ table holds, and the refresh stops with a `SinkKept` error before it writes:
   isn't in the new result. A corrected row looks the same as a lost one, so this
   stops also where the source still has every row.
 
-If the table can't be wrong by the lists above, keep it as it is. If it could be, write the
-node to a new sink, and keep the old table until you have compared the two.
+Such a node stops at every refresh, also where its table is right. To go on refreshing it,
+write it to a new sink. If the old table can't be wrong by the lists above, its rows are
+right, and you can keep it as the record of rows that the source has dropped. Or stay on
+0.12.1. If the old table could be wrong, keep it until you have compared the two.
 
 A table that 0.12.1 wrote from the start has the right rows for the `float32` queries (#5538).
 It may hold wrong rows, as one that 0.12.0 wrote may, for the integer queries (#5543) if
