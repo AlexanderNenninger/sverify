@@ -55,7 +55,10 @@ def test_the_report_shows_the_products_places():
     assert kept.verdict == "proved" and kept.output["x"].scale == 2
 
 
-@pytest.mark.parametrize("engine", ["duckdb", "polars", "spark"])
+@pytest.mark.parametrize(
+    "engine",
+    ["duckdb", pytest.param("polars", marks=pytest.mark.polars_uninspectable), "spark"],
+)
 def test_a_cast_to_a_wider_type_keeps_the_rounding(engine):
     dropped, kept = t.select(x=fee.cast(CENTS)), t.select(x=rounded)
     exact = [D("1.3225"), D("1.3225"), D("1.3340"), D("-1.3225"), None]
