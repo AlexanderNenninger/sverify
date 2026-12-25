@@ -5512,6 +5512,8 @@ class _Writer:
                     raise WriterUnsupported(
                         f"table {'.'.join(name)} needs one name per column in its baseSchema"
                     )
+                if "timeNs" in r.kinds:
+                    d.type_name("timeNs")  # an engine without the type can't hold the table
                 keep = self.keep(r)
                 items = [
                     f"{d.quote(col)} AS {self.c(i)}"
