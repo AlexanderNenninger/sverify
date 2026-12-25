@@ -114,6 +114,7 @@ from sverify._weighted import (
     WEIGHT,
     ChangeLog,
     _call,
+    beyond_rounding,
     concat,
     deleted_count,
     expanded,
@@ -1969,7 +1970,39 @@ class IncrementalView:
         the buckets the view maintains: weight 1 for a row only `want` has, -1
         for one only `state` has."""
         given = weighted(self._kept(fitted(want, self.schema)), 1)
-        return arrow_of(self._merge(given, self.store.negated(self._kept(state))))
+        return self._differing_by_more(
+            arrow_of(self._merge(given, self.store.negated(self._kept(state))))
+        )
+
+    @property
+    def reruns_vary(self) -> bool:
+        """Whether two computations of the rows on one engine may differ: the
+        plan leaves a choice open, or the engine adds doubles up in an order of
+        its own, where the state doesn't finish them exactly."""
+        if not self.deterministic or isinstance(self.query, str):
+            return True
+        exact = self.linear is not None and self.linear.exact
+        return not exact and _sums_doubles(self.query)
+
+    def _differing_by_more(self, rows: pa.Table) -> pa.Table:
+        """Of the rows by which the stored ones differ from the view's, those
+        that the engine's order of adding doubles can't explain (#5564)."""
+        if not rows.num_rows or not self.reruns_vary:
+            return rows
+        rows = beyond_rounding(rows, 0.0)
+        return beyond_rounding(rows, self._largest()) if rows.num_rows else rows
+
+    def _largest(self) -> float:
+        """The size of the largest finite double in the view's inputs."""
+        sizes = [0.0]
+        for t in self.tables:
+            table = _as_arrow(self.con.get(t))
+            for f in table.schema:
+                if pa.types.is_floating(f.type):
+                    size: Any = _call("abs", table.column(f.name).cast(pa.float64()))
+                    size = _call("max", size.filter(_call("is_finite", size))).as_py()
+                    sizes.append(size or 0.0)
+        return max(sizes)
 
     def _missing(self, stored: pa.Table) -> pa.Table | None:
         """The rows of `stored`, each with its copies, that the view's state
@@ -1982,7 +2015,7 @@ class IncrementalView:
         except pa.ArrowException:
             return stored
         rest = self._merge(weighted(rows, 1), self.store.negated(self.state))
-        return expanded(positive(arrow_of(rest)))
+        return expanded(positive(self._differing_by_more(arrow_of(rest))))
 
     def _compare_resumed(self) -> str | None:
         """Raise `AuditError` unless the state resumed from a sink is the
@@ -2060,7 +2093,7 @@ class IncrementalView:
             )
         )
         stored = self.store.negated(self._kept(self.state))
-        return arrow_of(self._merge(self._kept(given), stored))
+        return self._differing_by_more(arrow_of(self._merge(self._kept(given), stored)))
 
     def _unlike(self) -> pa.Table | None:
         """The rows by which the stored state differs from the view on the

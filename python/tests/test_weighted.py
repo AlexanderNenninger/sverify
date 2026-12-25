@@ -10,6 +10,7 @@ import pytest
 
 from sverify._weighted import (
     WEIGHT,
+    beyond_rounding,
     expanded,
     negated,
     weighted,
@@ -109,6 +110,53 @@ def test_snapshot_diff_is_the_bag_difference():
     old = pa.table({"a": [1, 1, 2]})
     new = pa.table({"a": [1, 3, 3]})
     assert pairs(snapshot_diff(old, new)) == [((1,), -1), ((3,), 2), ((2,), -1)]
+
+
+U = 2.0**-52
+
+
+@pytest.mark.parametrize(
+    ("stored", "given", "largest", "same"),
+    [
+        (0.1, 0.1 * (1 + U), 0.0, True),
+        (0.1, 0.1 * (1 + 2.0**-31), 0.0, True),
+        (0.1, 0.1 * (1 + 2.0**-29), 0.0, False),
+        (1e-17, -3e-17, 0.0, False),  # a mean near zero, by cancellation
+        (1e-17, -3e-17, 1.0, True),
+        (1e-3, 2e-3, 1.0, False),
+        (0.0, -0.0, 0.0, True),
+        (math.nan, math.nan, 0.0, True),
+        (math.nan, 1.0, 1.0, False),
+        (math.inf, 1.0, 1.0, False),
+        (math.inf, -math.inf, 1.0, False),
+        (None, 0.0, 1.0, False),
+        (1.7e308, -1.7e308, 1.0, False),
+    ],
+)
+@pytest.mark.parametrize("key", ["x", None, [1]], ids=str)
+def test_what_rounding_explains(stored, given, largest, same, key):
+    kind = pa.list_(pa.int64()) if isinstance(key, list) else pa.string()
+    rows = pa.table(
+        {
+            "k": pa.array([key, key, None if key else "y"], kind),
+            "n": pa.array([1, 1, 5], pa.int64()),
+            "m": pa.array([stored, given, 7.0], pa.float64()),
+            "f": pa.array([0.5, 0.5, 0.5], pa.float32()),
+            WEIGHT: pa.array([-1, 1, 1], pa.int64()),
+        }
+    )
+    left = beyond_rounding(rows, largest)
+    gone = same and not isinstance(key, list)  # a list has no code, so nothing is taken out
+    assert left.num_rows == (1 if gone else 3)
+    assert left.column("n").to_pylist()[-1] == 5
+
+
+def test_a_row_too_many_is_not_rounding():
+    """Two rows under one key can't be told apart, nor another count."""
+    rows = {"k": [1, 1, 1, 2, 2, 3], "m": [0.1, 0.1 * (1 + U), 0.1, 0.2, 0.2, 0.3]}
+    weights = pa.array([-1, 1, 1, -1, 2, -1], pa.int64())
+    table = pa.table({**rows, WEIGHT: weights})
+    assert beyond_rounding(table, 1.0).num_rows == 6
 
 
 def test_apply_change_checks_deletes_first():

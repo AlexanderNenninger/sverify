@@ -238,6 +238,55 @@ def arrow_of(z: pa.Table | Native) -> pa.Table:
     return instants_in_utc(z if isinstance(z, pa.Table) else z.to_arrow())
 
 
+def beyond_rounding(rows: pa.Table, largest: float) -> pa.Table:
+    """Of the rows by which two computations of one table differ (`rows`,
+    weighted), those that rounding can't explain (#5564). Two rows are the same
+    if they are alone in having their values in the columns that aren't
+    floating, one on each side, and each pair of doubles is close: within 2^-30
+    of the greater, or 2^-40 of the `largest` double that was added up. Sums of n
+    doubles in two orders differ by at most 2n·2^-53 times the sum of their sizes.
+    A NULL, a NaN and an infinity are close to themselves alone."""
+    kinds = {f.name: f.type for f in rows.schema if f.name != WEIGHT}
+    floating = [c for c, t in kinds.items() if pa.types.is_floating(t)]
+    if not floating or not rows.num_rows:
+        return rows
+    ids: Any = pa.repeat(pa.scalar(0, pa.int64()), rows.num_rows)
+    for c in (c for c in kinds if c not in floating):
+        try:
+            values = canonical_key(rows.column(c).combine_chunks())
+            codes = values.dictionary_encode(null_encoding="encode").indices.cast(pa.int64())
+        except pa.ArrowNotImplementedError:
+            return rows  # a list has no codes
+        ids = _call("add", _call("multiply", ids, len(codes) + 1), codes)
+        ids = ids.dictionary_encode().indices.cast(pa.int64())
+    columns = {"id": ids, "w": rows.column(WEIGHT)}
+    for i, c in enumerate(floating):
+        columns[f"x{i}"] = rows.column(c).cast(pa.float64())
+        columns[f"nan{i}"] = _call("is_nan", columns[f"x{i}"]).cast(pa.int64())
+    how = [("w", "sum"), ("w", "count")]
+    for i in range(len(floating)):
+        how += [(f"x{i}", "min"), (f"x{i}", "max"), (f"x{i}", "count"), (f"nan{i}", "sum")]
+    pairs: Any = pa.table(columns).group_by("id").aggregate(how)
+    same: Any = _call("and", _call("equal", pairs["w_sum"], 0), _call("equal", pairs["w_count"], 2))
+    for i in range(len(floating)):
+        lo, hi = pairs[f"x{i}_min"], pairs[f"x{i}_max"]
+        n, nans = pairs[f"x{i}_count"], _call("coalesce", pairs[f"nan{i}_sum"], 0)
+        size = _call("max_element_wise", _call("abs", lo), _call("abs", hi))
+        bound = _call(
+            "max_element_wise",
+            _call("multiply", size, 2.0**-30),
+            pa.scalar(largest * 2.0**-40),
+        )
+        near = _call("less_equal", _call("subtract", hi, lo), bound)
+        near = _call("or", _call("equal", lo, hi), _call("and", _call("is_finite", size), near))
+        number = _call("and", _call("equal", n, 2), _call("equal", nans, 0))
+        close = _call("and", number, _call("coalesce", near, False))
+        nothing = _call("or", _call("equal", n, 0), _call("equal", nans, 2))
+        same = _call("and", same, _call("or", close, nothing))
+    alike = pairs["id"].filter(same)
+    return rows.filter(_call("invert", _is_in(ids, alike.combine_chunks())))
+
+
 def by_keys(
     state: pa.Table, columns: Sequence[str], keys: pa.Table, *, keep: bool = True
 ) -> pa.Table:
