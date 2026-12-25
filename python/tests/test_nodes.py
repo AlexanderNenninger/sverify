@@ -250,7 +250,7 @@ def test_preconditions_on_sources_are_checked_at_refresh(tmp_path):
     assert rows(node) == [(1, "ada", 5)]
 
 
-def test_a_static_source_feeds_its_changes(tmp_path):
+def test_a_static_source_feeds_its_changes():
     src = StaticSource(orders_table([(1, "ada", 5)]), version=1, name="orders")
     node = doubled(paid(src))
     node.refresh()
@@ -286,7 +286,7 @@ def test_a_refresh_summarizes_each_node_in_one_line(tmp_path):
     assert stored.refresh().summary() == "paid: orders v2 unchanged, already committed"
 
 
-def test_a_recompute_or_a_schema_change_leads_the_summary_line(tmp_path):
+def test_a_recompute_or_a_schema_change_leads_the_summary_line():
     src = StaticSource(orders_table([(1, "ada", 5)]), version=1, name="orders")
     node = big(src)
     node.refresh()

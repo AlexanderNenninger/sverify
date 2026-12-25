@@ -71,7 +71,7 @@ from sverify import _plan_read, _reply
 from sverify._checker import checker_build, lean_table
 from sverify._engines import translations
 from sverify._lean_tables import checker_engines
-from sverify._unsupported import SverifyError, SverifyWarning
+from sverify._unsupported import SverifyError, SverifyWarning, UnsupportedError
 from sverify.observation import Lenses, Within
 
 if TYPE_CHECKING:
@@ -635,6 +635,12 @@ def _transfer(checker: str, request: str) -> str | None:
     timeout does not stick."""
     import subprocess
 
+    from sverify import _manifests
+    from sverify._checker import run_checker
+
+    if _manifests.installed():  # the process that loaded them has their tables
+        code, out, _ = run_checker(("--transfer",), request)
+        return out if code == 0 else None
     try:
         return _answer(checker, checker_build(), request)
     except (OSError, subprocess.SubprocessError):
@@ -878,8 +884,22 @@ def verdict(report: Report, engine: str) -> Mapping[str, Any] | None:
 
 def epsilon_on(report: Report, engine: str) -> Mapping[str, Mapping[str, Any]]:
     """The bounds on the plan's doubles on `engine`: its own entry's, else the
-    report's (`Report._epsilon`), which speak for sverify's own engines."""
-    return (verdict(report, engine) or {}).get("epsilon") or report._epsilon or {}
+    report's (`Report._epsilon`), which speak for sverify's own engines.
+
+    Raises:
+        UnsupportedError: The engine is loaded from a manifest and the report
+            has no entry for it, so nothing bounds its doubles (ruling 547): the
+            plan was verified before the engine was installed.
+    """
+    from sverify import _plugins as plugged
+
+    own = (verdict(report, engine) or {}).get("epsilon")
+    if own is None and report._epsilon and engine in plugged.manifests():
+        raise UnsupportedError(
+            f"the report bounds no doubles on {engine}, which was not installed when the plan "
+            "was verified; run `sv.verify` on it again"
+        )
+    return own or report._epsilon or {}
 
 
 def realization(engine: str, verdict: Mapping[str, Any] | None, report: Report) -> Realized:

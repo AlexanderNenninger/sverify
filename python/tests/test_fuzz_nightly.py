@@ -462,7 +462,7 @@ def test_the_report_names_what_makes_the_night_incomplete(tmp_path):
     assert "incomplete: 1\n" in text and "- the fuzz jobs ended failure" in text
 
 
-def test_a_raise_of_another_kind_than_the_flagged_issue_is_a_finding(tmp_path):
+def test_a_raise_of_another_kind_than_the_flagged_issue_is_a_finding():
     other = {
         "cls": "disagree",
         "sql": "SELECT SUM(i), i // 1 FROM t",

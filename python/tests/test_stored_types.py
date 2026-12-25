@@ -54,8 +54,8 @@ def rows(path: Path) -> list[dict[str, Any]]:
 
 
 class Job:
-    def __init__(self, tmp: Path, engine: str, node: Any) -> None:
-        self.source, self.out, self.engine, self.node = tmp / "in", tmp / "out", engine, node
+    def __init__(self, tmp: Path, node: Any) -> None:
+        self.source, self.out, self.node = tmp / "in", tmp / "out", node
         self.add(1, 2)
 
     def add(self, *ids: int) -> None:
@@ -76,7 +76,7 @@ class Job:
 def test_a_column_of_typed_nulls_has_its_type_at_every_refresh(
     tmp_path: Path, engine: str, node: Any
 ) -> None:
-    job = Job(tmp_path, engine, sv.transform()(node))
+    job = Job(tmp_path, sv.transform()(node))
     running = job.start()
     running.refresh(engine=engine)
     first = types(job.out)
@@ -101,7 +101,7 @@ def test_a_table_stored_without_the_types_goes_on(
 ) -> None:
     """As 0.12.0 stored it. A stored column keeps its type, since the sink may
     hold rows that nothing gives again, until the node replaces it."""
-    job = Job(tmp_path, engine, sv.transform()(blank))
+    job = Job(tmp_path, sv.transform()(blank))
     with monkeypatch.context() as m:
         m.setattr(IncrementalView, "_stated", lambda self, schema, asks: schema)
         job.start().refresh(engine=engine)
@@ -140,7 +140,7 @@ def test_other_types_beside_a_date(tmp_path: Path, engine: str, ty: str, want: A
     def pair(t: Any) -> Any:
         return t.select("a", p=ibis.null(ty)).join(t.view().select("a", q=ibis.null("date")), "a")
 
-    job = Job(tmp_path, engine, pair)
+    job = Job(tmp_path, pair)
     for ids in ((), (3,)):
         if ids:
             job.add(*ids)
@@ -188,7 +188,7 @@ def test_a_time_is_stored_as_the_engine_gives_it(tmp_path: Path, engine: str) ->
         dates = t.view().select("a", q=ibis.null("date"))
         return t.select("a", p=ibis.null("time")).join(dates, "a")
 
-    job = Job(tmp_path, engine, pair)
+    job = Job(tmp_path, pair)
     job.start().refresh(engine=engine)
     assert types(job.out)["q"] == pa.date32()
 
@@ -196,7 +196,7 @@ def test_a_time_is_stored_as_the_engine_gives_it(tmp_path: Path, engine: str) ->
 @pytest.mark.parametrize("engine", PROFILED)
 def test_values_in_such_a_column_keep_its_type(tmp_path: Path, engine: str) -> None:
     """The user's next version of the node has values where the NULLs were."""
-    job = Job(tmp_path, engine, sv.transform()(blank))
+    job = Job(tmp_path, sv.transform()(blank))
     job.start().refresh(engine=engine)
     first = types(job.out)
 
@@ -244,7 +244,7 @@ def test_a_pair_stored_without_its_types_resumes(
     def pair(t: Any) -> Any:
         return t.select("a", p=ibis.null(left)).join(t.view().select("a", q=ibis.null(right)), "a")
 
-    job = Job(tmp_path, engine, pair)
+    job = Job(tmp_path, pair)
     with monkeypatch.context() as m:
         m.setattr(IncrementalView, "_stated", lambda self, schema, asks: schema)
         job.start().refresh(engine=engine)

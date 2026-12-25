@@ -258,7 +258,7 @@ def test_a_fact_needs_a_verdict():
     assert any("verdict" in p for p in facts.validate({path: fact}))
 
 
-def test_strict_lists_the_gaps(tmp_path):
+def test_strict_lists_the_gaps():
     docs = {p: f for p, f in facts.load().items() if f.get("engine") != "polars"}
     found = facts.gaps(docs, "polars")
     assert found and all(line.startswith("polars: ") for line in found)

@@ -241,7 +241,7 @@ def test_a_refresh_report_is_headed_by_transform_and_sink(tmp_path) -> None:
     assert out["daily"].heading == "daily_revenue → daily"
 
 
-def test_a_summary_says_changes_from(tmp_path) -> None:
+def test_a_summary_says_changes_from() -> None:
     src = StaticSource(pa.table({"k": [1], "amount": [3]}), name="payments")
 
     @sv.transform(requires={"payments": [_.amount >= 0, _.amount < 1_000]})
