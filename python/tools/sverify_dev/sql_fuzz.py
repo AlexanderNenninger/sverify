@@ -37,7 +37,7 @@ import re
 import time
 import warnings
 from collections import Counter
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from decimal import Decimal
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -169,6 +169,12 @@ REFUSALS = (
 class Grammar:
     """One random query. The methods return SQL text, those of relations and
     queries with the columns they give."""
+
+    tables: Mapping[str, list[Out]] = TABLES
+    windowed = "i"
+    """The types that a window function is drawn for."""
+    keyed = "is"
+    """The types of the keys of a `GROUP BY` or a `PARTITION BY`."""
 
     def __init__(self, rng: random.Random) -> None:
         self.rng = rng
@@ -409,7 +415,8 @@ class Grammar:
             return f"OVER {self.pick(named)}"
         part = ""
         if self.p(0.5):
-            keys = [self.expr(scope, self.pick("is"), 1, False) for _ in range(self.pick([1, 2]))]
+            count = self.pick([1, 2])
+            keys = [self.expr(scope, self.pick(self.keyed), 1, False) for _ in range(count)]
             part = f"PARTITION BY {', '.join(keys)} "
         frame = ""
         if self.p(0.25):
@@ -418,7 +425,7 @@ class Grammar:
             frame = f" {unit} {self.pick(FRAMES if unit == 'ROWS' else FRAMES[:2])}"
         return f"OVER ({part}ORDER BY {self.order(scope)}{frame})"
 
-    def window(self, scope: Sequence[Col], named: Sequence[str]) -> str:
+    def window(self, scope: Sequence[Col], named: Sequence[str], ty: Type = "i") -> str:
         x = self.expr(scope, "i", 1, False)
         call = self.draw(
             [
@@ -495,8 +502,8 @@ class Grammar:
             rel, name = self.name("r"), self.name("k")
             call = self.draw(["range(3)", "generate_series(1, 3)"], ["unnest([1, 2, 4])"])
             return f"{call} AS {rel}({name})", [(rel, name, "i")]
-        name = self.pick(sorted(TABLES))
-        cols = TABLES[name]
+        name = self.pick(sorted(self.tables))
+        cols = self.tables[name]
         if self.odd and self.p(0.2):
             return f"{name} TABLESAMPLE 100%", [(name, c, ty) for c, ty in cols]
         if self.p(0.5):
@@ -566,7 +573,7 @@ class Grammar:
 
     def grouped(self, scope: list[Col], types: Sequence[Type]) -> tuple[list[str], str]:
         """The items and the clauses of a grouped query."""
-        keys = {self.pick("is"): "" for _ in range(self.pick([0, 1, 2]))}
+        keys = {self.pick(self.keyed): "" for _ in range(self.pick([0, 1, 2]))}
         for ty in list(keys):
             key = self.expr(scope, ty, self.pick([0, 0, 1]), False)
             if any(re.search(rf"\b{c[1]}\b", key) for c in scope):
@@ -588,6 +595,10 @@ class Grammar:
             op = self.pick([">", "<=", "<>"])
             clause += f" HAVING {self.aggregate(scope, 'i')} {op} {self.rng.randint(0, 3)}"
         return items, clause
+
+    def more(self, ty: Type) -> str:
+        """What an item adds to an earlier one of its type."""
+        return " || 'k'" if ty == "s" else " + 1"
 
     def star(self, scope: list[Col]) -> tuple[str, list[Out]]:
         """A `*` with or without its modifiers."""
@@ -634,9 +645,9 @@ class Grammar:
             for i, ty in enumerate(types):
                 earlier = [c for c, t in outs[:i] if t == ty]
                 if earlier and self.p(0.12):
-                    items.append(earlier[0] + (" || 'k'" if ty == "s" else " + 1"))
-                elif ty == "i" and self.p(0.6 if named else 0.2):
-                    items.append(self.window(scope, named))
+                    items.append(earlier[0] + self.more(ty))
+                elif ty in self.windowed and self.p(0.6 if named else 0.2):
+                    items.append(self.window(scope, named, ty))
                 else:
                     items.append(self.expr(reads, ty))
             if self.p(0.1):
@@ -661,7 +672,7 @@ class Grammar:
         texts = []
         for _ in range(self.pick([1, 1, 2])):
             query, cols = self.query(depth - 1, ctes=ctes)
-            name = self.name("w") if self.p(0.9) else self.pick(sorted(TABLES))
+            name = self.name("w") if self.p(0.9) else self.pick(sorted(self.tables))
             head = name
             if cols and self.p(0.3):
                 new = [self.name("k") for _ in range(self.rng.randint(1, len(cols)))]
@@ -670,7 +681,7 @@ class Grammar:
             how = self.pick(["", "", "MATERIALIZED ", "NOT MATERIALIZED "])
             texts.append(f"{head} AS {how}({query})")
             # One that takes a table's name is written, and not read by it here.
-            if name not in TABLES:
+            if name not in self.tables:
                 ctes = [*ctes, (name, cols)]
         return f"WITH {', '.join(texts)} ", ctes
 
@@ -697,8 +708,8 @@ class Grammar:
             cols = [("col0", "i"), ("col1", "s")]
             text = "VALUES (1, 'x'), (2, 'y'), (3, NULL)" + (self.tail(cols) if self.odd else "")
         elif plain and kind < 0.34:
-            name = self.pick(sorted(TABLES))
-            cols = TABLES[name]
+            name = self.pick(sorted(self.tables))
+            cols = self.tables[name]
             text = f"{self.pick(['TABLE', 'FROM'])} {name}" + self.tail(cols)
         else:
             text, cols, below = self.select(depth, outer, known, want)
@@ -782,6 +793,11 @@ def kind_of(ty: pa.DataType) -> str:
         return "float"
     if pa.types.is_string(ty) or pa.types.is_large_string(ty):
         return "text"
+    # An engine's unit of a time (Polars counts nanoseconds) is no other type.
+    if pa.types.is_time(ty):
+        return "time"
+    if pa.types.is_timestamp(ty):
+        return "timestamp with a zone" if ty.tz else "timestamp"
     # DuckDB gives a bare NULL no type, and sverify an integer's.
     return "any" if pa.types.is_null(ty) else str(ty)
 
