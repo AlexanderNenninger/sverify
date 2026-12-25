@@ -72,6 +72,7 @@ from sverify.io._common import (
     last_record,
     public_uri,
     q,
+    warn_where_zone,
 )
 from sverify.io._credentials import Access, CredentialUse, store_uses
 from sverify.io._sink import SinkChange, _TableSink, breaking_rows
@@ -539,6 +540,7 @@ class DeltaSource(_TableSource):
             table = ds.FileSystemDataset(
                 frags, dataset.schema, dataset.format, dataset.filesystem
             ).to_table()
+        warn_where_zone(self.name, self.where, _arrow_schema(dt))
         rows = filter_rows(table.cast(_arrow_schema(dt)), self.where)
         return rows, {p: s for p, s in files.items() if p in keep}
 
@@ -559,6 +561,8 @@ class DeltaSource(_TableSource):
         if features - _NATIVE_FEATURES or (remote and "deletionVectors" in features):
             return None
         schema = _arrow_schema(dt)
+        if self.where is not None:
+            warn_where_zone(self.name, self.where, schema)
         mode = _mapping(dt)
         if mode != "none" and any(pa.types.is_nested(f.type) for f in schema):
             return None  # nested fields have physical names of their own
@@ -735,6 +739,7 @@ class DeltaSource(_TableSource):
                 schema,
             )
         if self.where is not None:
+            warn_where_zone(self.name, self.where, schema)
             cdf = filter_rows(cdf, self.where)
         kind = cdf.column("_change_type").cast(pa.string())
         rows = cdf.select(schema.names).cast(schema)
