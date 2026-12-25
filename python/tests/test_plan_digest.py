@@ -192,9 +192,13 @@ NARROW = {
     "AS k FROM t": {"#5504"},
     "SELECT CASE WHEN i = 1 THEN NULL ELSE '007' END AS v FROM t": set(),
     "SELECT CASE WHEN i = 1 THEN NULL ELSE 7 END AS v, (SELECT max(i) FROM u) AS k FROM t": set(),
+    # Broad: a later NULL, also the one that an IN subquery is written with.
     "SELECT CASE WHEN i = 1 THEN 'x' WHEN i = 2 THEN NULL END AS v, (SELECT max(i) FROM u) AS k "
-    "FROM t": set(),
-    "SELECT i IN (SELECT i FROM u) AS k FROM t": set(),
+    "FROM t": {"#5504"},
+    "SELECT i IN (SELECT i FROM u) AS k FROM t": {"#5504"},
+    "SELECT s FROM t WHERE i IN (SELECT i FROM u)": set(),
+    "SELECT nullif(trim(s), '') AS v FROM t": set(),
+    "SELECT nullif(i, 0) AS v FROM t": set(),
     "SELECT f AS v FROM t": set(),
     "SELECT i + 1 AS v FROM t": set(),
     "SELECT i::DOUBLE AS v FROM (SELECT i FROM u) q": set(),
@@ -214,6 +218,39 @@ NARROW = {
     "SELECT max(i + i) AS v FROM u": set(),
 }
 INTS = {"a": "int32", "b": "int32", "j": "int64", "x": "float64", "d": "date"}
+
+
+_T = ibis.table(FLOATS, name="t")
+_ONE = _T.i == 1
+_M = _T.i.cast("decimal(9,2)")
+#: Ibis needs no subquery for #5504, and gives its `NULL`s other forms and types.
+NARROW_IBIS = {
+    "untyped, text": (ibis.ifelse(_ONE, ibis.null(), "007"), {"#5504"}),
+    "untyped, boolean": (ibis.cases((_ONE, None), else_=True), {"#5504"}),
+    "float beside an integer": (_T.i.nullif(ibis.null("float64")), {"#5504"}),
+    "a CASE of decimals": (
+        ibis.ifelse(_ONE, ibis.ifelse(_T.i == 2, *[ibis.null("decimal(5,2)")] * 2), _T.i),
+        {"#5504"},
+    ),
+    # A later NULL types nothing by itself, but beside decimals of two widths it moved the cast.
+    "decimals of two widths": (
+        ibis.cases((_ONE, _M), (_T.i == 2, _M.cast("decimal(18,2)")), else_=None),
+        {"#5504"},
+    ),
+    "typed, constant": (ibis.ifelse(_ONE, ibis.null("string"), "007"), set()),
+    "typed, column": (ibis.ifelse(_ONE, ibis.null(), _T.s), set()),
+    "constant first": (ibis.ifelse(_ONE, "007", ibis.null()), set()),
+    "integers": (_T.i.nullif(7), set()),
+}
+
+
+@pytest.mark.parametrize("form", NARROW_IBIS)
+def test_the_null_of_an_ibis_case_is_in_the_digest(form: str) -> None:
+    value, changes = NARROW_IBIS[form]
+    plan = sv.verify(_T.select(v=value), counterexamples=0).internal_plan
+    assert plan is not None
+    narrow = incremental.changes_of(incremental.written_plan(plan))[incremental.BEFORE_NARROW :]
+    assert set(narrow) - {"#5538"} == changes
 
 
 @pytest.mark.parametrize("query", NARROW)

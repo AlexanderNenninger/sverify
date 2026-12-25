@@ -750,41 +750,82 @@ def _may_read_narrow(node: Any, columns: Sequence[Any] = ()) -> bool:
     return any(_may_read_narrow(v, () if k == "subquery" else columns) for k, v in node.items())
 
 
-def _untyped_null(e: Any) -> bool:
-    """Whether an expression is a `NULL` of unknown type, which the checker writes as a bare
-    `i64` (`writeLit` in `Write.lean`), or a `CASE`, `greatest` or `least` of nothing else."""
-    if (values := _branches(e)) is not None:
-        return all(map(_untyped_null, values))
-    return e.get("literal") == {"null": {"i64": {}}}
-
-
+# The test of #5504, frozen once released (`MEANING_TESTS`). The fix changes how the SQL writer
+# types a `CASE`, `greatest` or `least`, and each place it changes asks first whether a value is
+# only `NULL` (`_only_null` in `sql/core/_base.py`). So a plan without such a value, at any
+# position, keeps its text. With one, the test says no in two cases. Where the types of all values
+# are shown and agree, the `NULL` had the right type before. And a `NULL` in a `CASE` that is
+# written as a text, boolean, date or timestamp states the type of the whole `CASE`: only numbers
+# mix, and the checker writes a `NULL` whose type it doesn't know as a BIGINT.
 def _branches(e: Any) -> list[Any] | None:
     """The values that a `CASE`, `greatest` or `least` gives one of; None for another node."""
     if "ifThen" in e:
         clauses = e["ifThen"]
-        return [c["then"] for c in clauses["ifs"]] + [clauses[k] for k in ("else",) if k in clauses]
+        otherwise = clauses.get("else", {"literal": {"null": {}}})
+        return [*(c["then"] for c in clauses["ifs"]), otherwise]
     f = e.get("scalarFunction", {})
     if f.get("functionReference") in ("greatest", "least"):
         return [a["value"] for a in f["arguments"]]
     return None
 
 
+def _null_types(e: Any) -> list[Any] | None:
+    """The types of the `NULL`s of an expression that gives nothing else, also under a cast;
+    None for any other expression."""
+    if "cast" in e:
+        return None if _null_types(e["cast"]["input"]) is None else [e["cast"]["type"]]
+    if (values := _branches(e)) is not None:
+        types = [_null_types(v) for v in values]
+        return None if None in types else [t for of in types if of for t in of]
+    of = e.get("literal", {})
+    return [of["null"]] if "null" in of else None
+
+
+_STATED = ("string", "bool", "date", "precisionTimestamp", "precisionTimestampTz")
+
+
+def _shown_type(value: Any, columns: Sequence[Any]) -> Any:
+    """A value's type where the plan states it, over a relation whose first columns have the
+    types `columns`; None for any other value. An integer's width doesn't count: the writer
+    doesn't type it."""
+    of: Any = {}
+    match value:
+        case {"literal": {"null": of}} | {"literal": of} | {"cast": {"type": of}}:
+            pass
+        case {"selection": {"directReference": {"structField": field}, "rootReference": _}}:
+            at = field.get("field", 0)
+            of = columns[at] if "child" not in field and at < len(columns) else {}
+    if any(k in of for k in ("i8", "i16", "i32", "i64")):
+        return "i64"
+    if "decimal" in of:
+        return of["decimal"].get("precision"), of["decimal"].get("scale", 0)
+    if "boolean" in of:  # a literal
+        return "bool"
+    return next((k for k in ("fp64", *_STATED) if k in of), None)
+
+
 def _null_types_its_value(plan: Any) -> bool:
-    """Whether a `CASE` begins with an untyped `NULL`, or `greatest` or `least` has one, beside
-    a value that isn't plainly an integer."""
-
-    def integer(e: Any) -> bool:
-        ty = e.get("literal") or e.get("cast", {}).get("type", {})
-        return not ty.keys().isdisjoint(("i8", "i16", "i32", "i64"))
-
-    for n in objects(plan):
-        if (values := _branches(n)) is None:
+    """Whether a value beside a `NULL` in a `CASE`, `greatest` or `least` may have had the type of
+    the `NULL`."""
+    todo: list[tuple[Any, Sequence[Any]]] = [(plan, ())]
+    while todo:
+        node, columns = todo.pop()
+        if isinstance(node, list):
+            todo += [(n, columns) for n in node]
+        if not isinstance(node, dict):
             continue
-        typing = values[:1] if "ifThen" in n else values
-        if any(map(_untyped_null, typing)) and not all(
-            _untyped_null(v) or integer(v) for v in values
-        ):
-            return True
+        if (values := _branches(node)) is not None:
+            shown = {_shown_type(v, columns) for v in values}
+            nulls = [t for v in values for t in _null_types(v) or ()]
+            if "ifThen" in node:
+                nulls = [t for t in nulls if not any(k in t for k in _STATED)]
+            if nulls and (None in shown or len(shown) > 1):
+                return True
+        under = node.get("input")
+        if isinstance(under, dict) and not under.keys() & _VALUES:  # a relation, not a cast
+            todo.append((under, ()))
+            node, columns = {k: v for k, v in node.items() if k != "input"}, _table_columns(under)
+        todo += [(v, () if k == "subquery" else columns) for k, v in node.items()]
     return False
 
 
@@ -807,8 +848,7 @@ MEANING_TESTS: dict[str, Callable[[Any], bool]] = {
         and any(_reads_type(plan, k) for k in ("i8", "i16", "i32"))
         and _may_read_narrow(plan)
     ),
-    # The SQL gave a `CASE` its first branch's type, and an untyped `NULL` there BIGINT. A later
-    # `NULL` has the first branch's type in the plan already, and beside an integer BIGINT is right.
+    # See `_branches`: a value that had the type of a `NULL` beside it.
     "#5504": _null_types_its_value,
 }
 """For an entry of `MEANING_CHANGES`, whether it can move the result of a plan,

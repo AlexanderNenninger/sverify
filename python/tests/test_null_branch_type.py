@@ -1,7 +1,9 @@
 """A `NULL` in a `CASE` has the type of the other branch (#5504), also where the checker writes one
-without a type, beside a subquery: as a BIGINT there it turned `'007'` into 7."""
+without a type: as a BIGINT it turned `'007'` into 7, in SQL beside a subquery and in Ibis without
+one."""
 
 import duckdb
+import ibis
 import pyarrow as pa
 import pytest
 
@@ -50,3 +52,31 @@ def test_a_null_does_not_type_its_case(form, beside, engine):
     expected = own.execute(query).fetchall()
     got = [tuple(row.values()) for row in report.run(con, engine).to_pylist()]
     assert sorted(map(str, got)) == sorted(map(str, expected))
+
+
+T = ibis.table({"a": "int64", "b": "string"}, name="t")
+IBIS = {
+    "ifelse": (ibis.ifelse(T.a == 1, ibis.null(), "007"), [None, "007"]),
+    "ifelse, None": (ibis.ifelse(T.a == 1, None, "007"), [None, "007"]),
+    "cases": (ibis.cases((T.a == 1, ibis.null()), else_="007"), [None, "007"]),
+    "two nulls": (
+        ibis.ifelse(T.a == 1, None, ibis.ifelse(T.a == 3, None, "007")),
+        [None, "007"],
+    ),
+    "boolean": (ibis.ifelse(T.a == 1, None, True), [None, True]),
+    "typed": (ibis.ifelse(T.a == 1, ibis.null("string"), "007"), [None, "007"]),
+    "float null": ((T.a + 2**53).nullif(ibis.null("float64")), [2**53 + 1, 2**53 + 2]),
+}
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "spark"])
+@pytest.mark.parametrize("form", IBIS)
+def test_a_null_does_not_type_an_ibis_case(form, engine):
+    pytest.importorskip({"spark": "pyspark"}.get(engine, engine))
+    value, expected = IBIS[form]
+    report = sv.verify(T.select("a", c=value), requires={"t": [ibis._.a.between(0, 9)]})
+    assert report.verdict is sv.Verdict.PROVED
+    con = sv.connect()
+    con.put("t", TABLES["t"])
+    rows = sorted(report.run(con, engine).to_pylist(), key=lambda row: row["a"])
+    assert [repr(row["c"]) for row in rows] == [repr(v) for v in expected]
