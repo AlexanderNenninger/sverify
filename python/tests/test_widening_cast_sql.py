@@ -16,6 +16,7 @@ import pytest
 import sverify as sv
 from sverify._plan_read import objects
 from sverify.engine import written_plan
+from sverify.errors import UnverifiedRunWarning
 from sverify.sql import to_sql
 
 FLOATS = {"float32": pa.float32(), "float64": pa.float64()}
@@ -131,7 +132,7 @@ def test_a_cast_float_of_untracked_width_stays_cast(name):
     assert written_plan(written) == written
     con = sv.connect("duckdb")
     con.put("t", SINGLES)
-    with pytest.warns(sv.UnverifiedRunWarning):
+    with pytest.warns(UnverifiedRunWarning):
         got = report.run(con, "duckdb", unverified=True)
     raw = duckdb.connect()
     raw.register("t", SINGLES)
