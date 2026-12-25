@@ -330,17 +330,14 @@ def test_a_running_checker_reads_a_manifest() -> None:
 def test_the_author_is_told_where_no_rerun_is_stated(tmp_path: Path) -> None:
     """An option that chooses a member without a rerun is information: the answer stays."""
     manifest = json.loads(from_outside("spark", "mydb"))
-    for _, _, row in manifest["rows"]:
+    for _, (_, row) in manifest["rows"]:
         row["rerun"] = None
     manifest["profile"]["reruns"] = []
     done = checked(tmp_path, sealed(manifest))
     assert done.returncode == 0 and json.loads(done.stdout)["engine"] == "mydb", done.stderr
     notes = done.stderr.splitlines()
-    assert [n.split(" at ")[1].split(" ")[0] for n in notes] == [
-        "zero_sign",
-        "round_zero_sign",
-        "nan_kind",
-    ]
+    options = [n.split(" at ")[1].split(" ")[0] for n in notes]
+    assert options == ["zero_sign", "round_zero_sign"]  # no function reads `nan_kind`
     assert all(n.startswith("note: profile.reruns: ") and "refused on mydb" in n for n in notes)
 
 

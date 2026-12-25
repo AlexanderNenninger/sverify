@@ -1241,9 +1241,9 @@ def with_exact_run(report: Report, route: Route, plan: str, *, checked: bool) ->
     # nothing until the theory advisor rules (ruling 478 amendment G).
     if route.cls != "exact":
         return route
-    # DuckDB's theorem is about `Engine.duckdb {}`, its default settings: where the session
-    # differs from them, also in a setting the plan does not rely on, it names nothing (#5021).
-    if e == "duckdb" and _engine_settings.differences(e, dict(route.settings)):
+    # A theorem is about the engine under its profile's settings: where the session differs
+    # from them, also in a setting the plan does not rely on, it names nothing (#5021).
+    if _engine_settings.differences(e, dict(route.settings)):
         return route
     # Asked whenever the run is on such an engine, once per report (R5).
     if not exact_route(report, e) or not checked or report.internal_plan is None:
