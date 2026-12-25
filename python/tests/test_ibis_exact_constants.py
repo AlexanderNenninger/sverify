@@ -341,9 +341,7 @@ FLOAT32_SPELLING = {
     "union": lambda t: ibis.union(t.select("k", q="c"), t.select("k", q=t.c)),
     "a float32 beside its column": lambda t: t.select("k", q=t.f == t.c),
     "left join": lambda t: (
-        t.select("k")
-        .left_join(t.select(j=t.k + 1, q=t.c), lambda a, b: a.k == b.j)
-        .select("k", "q")
+        t.select("k").left_join(t.select(j=t.k + 1, q=t.c), [("k", "j")]).select("k", "q")
     ),
 }
 
@@ -372,7 +370,7 @@ def test_d74_row_21_the_last_digit_of_the_result():
 
 def test_d74_row_22_the_mean():
     data = pa.table({"n": pa.array([0, 1, 2], pa.int64())})
-    assert both(data, lambda t: t.aggregate(q=(t.n * 0.1).mean())) == (
-        [[0.1]],
-        [[0.09999999999999999]],
-    )
+    ours, ibis_rows = both(data, lambda t: t.aggregate(q=(t.n * 0.1).mean()))
+    assert ibis_rows == [[0.09999999999999999]]
+    # The plan's 0.1, with the doubles summed in DuckDB's order (D35).
+    assert ours == [[0.10000000000000002]]
