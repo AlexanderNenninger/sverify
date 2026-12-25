@@ -22,3 +22,6 @@ again, and a node that reads one gets the corrected rows with its next refresh
 On Polars, most of these nodes stopped at the second refresh with `the plan expects
 Decimal(precision=9, scale=2)` instead; they refresh now
 ([#5672](https://github.com/AlexanderNenninger/sverify/issues/5672)).
+
+A group's sum of 10^36 or more, of a column with fewer than two decimal places, no longer
+stops a refresh.
