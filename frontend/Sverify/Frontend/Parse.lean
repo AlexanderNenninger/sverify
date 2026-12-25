@@ -934,7 +934,8 @@ def castConst (ty : Json) (c : Const) : J Const := do
   | .dec p s =>
     let fromDouble (k : Int) : J Int := match FloatCode.toDecimal? k p s with
       | some m => pure m
-      | none => throw s!"cannot cast NaN, infinity or a double that does not fit to DECIMAL({p}, {s})"
+      | none => throw <| if FloatCode.infMag ≤ FloatCode.mag k then
+          "cannot cast NaN or infinity to a decimal" else s!"this double does not fit DECIMAL({p}, {s})"
     let m ← match c with
       | .int i => pure (i * 10 ^ s)
       | .dec m _ s₀ => pure (if s₀ ≤ s then m * 10 ^ (s - s₀) else roundDiv10 (s₀ - s) m)
