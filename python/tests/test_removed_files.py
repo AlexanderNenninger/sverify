@@ -10,6 +10,7 @@ from typing import Any
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
+from pyarrow.fs import LocalFileSystem
 
 from _engines import PROFILED
 from sverify.io import DeltaSink, from_files
@@ -50,7 +51,9 @@ class Drop:
 
     def put(self, name: str, ids: dict[int, int]) -> None:
         table = pa.table({"i": list(ids), "g": list(ids.values())}, schema=SCHEMA)
-        pq.write_table(table, self.tmp / "drop" / f"{name}.parquet")
+        path = self.tmp / "drop" / f"{name}.parquet"
+        path.parent.mkdir(exist_ok=True)
+        pq.write_table(table, path)
 
     def remove(self, *names: str) -> None:
         for name in names:
@@ -183,6 +186,128 @@ def test_a_node_at_another_read_stops_until_the_file_is_back(drop: Drop) -> None
     drop.put("a", {1: 0, 2: 0, 3: 0})
     drop.run(counts)
     assert drop.held(counts) == [(0, 4), (1, 4)]
+
+
+def moved(drop: Drop, how: str) -> None:
+    at = drop.tmp / "drop"
+    if how == "renamed":
+        (at / "a.parquet").rename(at / "z.parquet")
+    elif how == "to a sibling":
+        (at / "2027").mkdir()
+        (at / "2026" / "p.parquet").rename(at / "2027" / "p.parquet")
+    else:
+        both = pa.concat_tables([pq.read_table(at / f"{n}.parquet") for n in "ab"])
+        pq.write_table(both, at / "ab.parquet")
+        drop.remove("a", "b")
+
+
+MOVES = {"renamed": 1, "to a sibling": 1, "merged": 2}
+COUNTS_AS_BOTH = "renamed or moved inside the directory counts as both, and its rows are stored a"
+
+
+@pytest.mark.parametrize("running", [False, True])
+@pytest.mark.parametrize("how", MOVES)
+def test_a_file_moved_inside_the_directory_is_read_again(
+    drop: Drop, how: str, running: bool
+) -> None:
+    """The stated limit: it can't be told from a file that was removed and a new
+    one. The report says so, once."""
+    drop.put("2026/p", {10: 0, 11: 0, 12: 0})
+    (node,) = drop.job(rows)
+    node.refresh(engine=drop.engine)
+    moved(drop, how)
+    if not running:
+        (node,) = drop.job(rows)
+    said = str(node.refresh(engine=drop.engine).nodes[0].started)
+    assert f"{MOVES[how]} of the 3 files that events had read are gone (" in said
+    assert f"1 other file(s) are new. A file that was {COUNTS_AS_BOTH}" in said
+    assert ("2027/p.parquet has the name of " in said) == (how == "to a sibling")
+    assert len(drop.held(rows)) == 9 + 3 * MOVES[how]
+    drop.put("e", {9: 1})
+    assert COUNTS_AS_BOTH not in str(node.refresh(engine=drop.engine).nodes[0].started)
+
+
+@pytest.mark.parametrize("node", [rows, counts])
+@pytest.mark.parametrize("running", [False, True])
+def test_a_file_archived_in_a_subfolder_stops(drop: Drop, node: Any, running: bool) -> None:
+    (built,) = drop.job(node)
+    built.refresh(engine=drop.engine)
+    before, at = drop.held(node), drop.tmp / "drop"
+    (at / "archive").mkdir()
+    (at / "a.parquet").rename(at / "archive" / "a.parquet")
+    if not running:
+        (built,) = drop.job(node)
+    for _ in range(2):  # it stays stopped
+        with pytest.raises(SinkKept) as e:
+            built.refresh(engine=drop.engine)
+        assert f"has read {at}/a.parquet, which is gone, and {at}/archive/a.parquet is new" in str(
+            e.value
+        )
+        assert drop.held(node) == before
+    (at / "archive" / "a.parquet").rename(drop.tmp / "a.parquet")
+    drop.put("c", {7: 1})
+    built.refresh(engine=drop.engine)
+    assert len(drop.held(node)) == (2 if node is counts else 7)
+
+
+def test_a_new_file_of_the_same_name_in_a_sibling_folder_goes_on(drop: Drop) -> None:
+    drop.put("2026/p", {10: 0})
+    drop.run(rows)
+    drop.remove("2026/p")
+    drop.put("2027/p", {11: 0})
+    assert drop.run(rows).startswith("resumed")
+    assert len(drop.held(rows)) == 8
+
+
+def test_a_subfolder_that_an_earlier_run_read_goes_on(drop: Drop) -> None:
+    drop.put("archive/a", {1: 0, 2: 0, 3: 0})
+    drop.run(rows)
+    drop.remove("a")
+    drop.put("c", {7: 1})
+    assert drop.run(rows).startswith("resumed")
+    assert len(drop.held(rows)) == 10
+
+
+def test_an_audit_finds_a_file_moved_inside_the_directory(drop: Drop) -> None:
+    drop.run(rows)
+    moved(drop, "renamed")
+    drop.run(rows)
+    with pytest.raises(AuditError):
+        drop.run(rows, audit=True)
+
+
+FORMS: dict[str, Any] = {
+    "path": lambda at: {"path": str(at)},
+    "slash": lambda at: {"path": f"{at}/"},
+    "uri": lambda at: {"path": at.as_uri()},
+    "filesystem": lambda at: {"path": str(at), "filesystem": LocalFileSystem()},
+}
+
+
+@pytest.mark.parametrize("form", FORMS)
+def test_a_directory_that_moved_stops(tmp_path: Path, form: str) -> None:
+    drop = Drop(tmp_path, "duckdb")
+
+    def run(at: Path, form: str = form) -> str:
+        source = from_files(**FORMS[form](at), name="events")
+        node = source.pipe(rows).write(DeltaSink(str(tmp_path / "rows")))
+        return str(node.refresh(engine="duckdb").nodes[0].started)
+
+    old, new = tmp_path / "drop", tmp_path / "mount" / "drop"
+    run(old)
+    new.parent.mkdir()
+    old.rename(new)
+    with pytest.raises(SinkKept) as e:
+        run(new)
+    assert f"reads the directory {new}, and a sink was computed from the files in {old}. " in str(
+        e.value
+    )
+    assert "A relative path is read from the working directory" in str(e.value)
+    assert len(drop.held(rows)) == 6
+    new.rename(old)
+    for spelled in FORMS:  # one directory, however it is written
+        assert run(old, spelled).startswith("resumed")
+    assert len(drop.held(rows)) == 6
 
 
 def test_other_sources_say_nothing_of_it(tmp_path: Path) -> None:

@@ -743,6 +743,7 @@ class Node:
         out = StageRefresh(self.name, None, route=route, transform=_made_by(self))
         out.credentials = self._stage_credentials()
         first = self._stage is None
+        before = {} if self._stage is None else dict(self._stage.view.versions)
         try:
             if self._stage is None:
                 with audited(audit):
@@ -755,10 +756,6 @@ class Node:
                 if self._again:
                     out.started += "; started over, as another job wrote a sink of its source"
                     self._again = False
-                if out.started.startswith("resumed"):
-                    for src in self._stage.pipe.sources.values():
-                        if gone := getattr(getattr(src, "_state", None), "gone", ""):
-                            out.started += f"; {gone}, and what was computed from them stays"
                 out.record_changes = {
                     f: list(v) for f, v in self._stage.view.record_changes.items()
                 }
@@ -773,9 +770,14 @@ class Node:
                 self._stage.use(engine)
                 out.report = self._stage.refresh(versions, audit)
             view = self._stage.view
-            if view.differs is not None:
-                out.started = "; ".join(s for s in (out.started, view.differs) if s)
-                view.differs = None
+            lines = [out.started]
+            if not first or (out.started or "").startswith("resumed"):
+                for name, src in self._stage.pipe.sources.items():
+                    if (line := getattr(src, "_gone_line", None)) is not None:
+                        lines.append(line(before.get(name), versions[name]))
+            lines.append(view.differs)
+            out.started = "; ".join(s for s in lines if s) or None
+            view.differs = None
         except Held as h:
             out.held, out.held_error = _held_text(h, self._stage), h.error
             if self._stage is None:

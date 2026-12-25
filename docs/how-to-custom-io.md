@@ -256,9 +256,11 @@ That last threshold can also be too narrow, so that a refresh stops though no ro
 
 ### Files that were read and removed
 
-You can delete a file that `from_files` has read, or archive it outside the directory. Don't rename it, merge it with others or move it to a subfolder: sverify reads subfolders too, takes the file for a new one and stores its rows a second time.
+You can delete a file that `from_files` has read, or archive it outside the directory. Don't rename it, merge it with others or move it inside the directory: sverify takes the file for a new one and stores its rows a second time. Subfolders are read too, so a file that went to one, such as `archive/`, raises `SinkKept`.
 
-After a file is gone, the nodes keep what was computed from it, also after a restart, and the refresh report counts such files. A file that comes back under its name isn't read twice.
+After a file is gone, the nodes keep what was computed from it, also after a restart, and the refresh report counts such files. A file that comes back under its name isn't read twice. If other files are new at the same time, the report also says that they may be the same files, moved.
+
+If you move the whole directory, a restart raises `SinkKept`: every file would count as new. Give the source the old directory, or write to a new sink.
 
 Sverify can go on without the file, but it can't build a node again:
 
