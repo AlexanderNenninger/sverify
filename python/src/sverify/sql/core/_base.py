@@ -1624,6 +1624,9 @@ class Read:
     columns: tuple[str, ...]
     kinds: tuple[Kind | None, ...]
     lean_kinds: tuple[LeanKind, ...]
+    nanoseconds: bool = False
+    """Whether a column holds nanosecond timestamps, zoned or in a list or a map too,
+    which `kinds` names by another kind."""
 
 
 @dataclass(frozen=True)
@@ -2354,6 +2357,18 @@ def _type_kinds(ty: Any) -> tuple[LeanKind, Kind | None]:
 
 def _lean_type_kind(ty: Any) -> LeanKind:
     return _type_kinds(ty)[0]
+
+
+def _holds_nanoseconds(ty: Any) -> bool:
+    """Does a value of the Substrait type `ty` hold a timestamp finer than microseconds?"""
+    if isinstance(ty, list):
+        return any(map(_holds_nanoseconds, ty))
+    if not isinstance(ty, dict):
+        return False
+    match _plan_read.type_kind(ty):
+        case (("time" | "instant"), int(precision)) if precision > 6:
+            return True
+    return any(map(_holds_nanoseconds, ty.values()))
 
 
 def _schema_types(schema: Any) -> list:
@@ -3810,7 +3825,11 @@ class _Parser:
         base: Rel
         if key == "namedTable":
             base = Read(
-                tuple(_arr(v, "names")), tuple(_arr(schema, "names")), sql_kinds, tuple(lean)
+                tuple(_arr(v, "names")),
+                tuple(_arr(schema, "names")),
+                sql_kinds,
+                tuple(lean),
+                nanoseconds=_holds_nanoseconds(types),
             )
         else:
             if _field(v, "expressions") is not None:
@@ -5640,7 +5659,7 @@ class _Writer:
                     raise WriterUnsupported(
                         f"table {'.'.join(name)} needs one name per column in its baseSchema"
                     )
-                if "timeNs" in r.kinds:
+                if r.nanoseconds:
                     d.type_name("timeNs")  # an engine without the type can't hold the table
                 keep = self.keep(r)
                 items = [
