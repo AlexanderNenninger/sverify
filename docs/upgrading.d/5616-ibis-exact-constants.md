@@ -19,6 +19,10 @@ double before, so rows can change: `t.filter(t.n * 0.1 == 0.3)` keeps the row wi
   join, in a `union` with another such constant or compared with a float32 column, and
   `ibis.greatest(t.f, ibis.literal(1e-05, "float32"))` used in a later step. Write
   `ibis.literal(0.1).cast("float32")` for a constant that is a float32 on every engine.
+- Polars and Spark compute such a number after a shim, where they needed none: `t.x / (t.n + 0.5)`
+  is `shim` for both in the report, and was `observed` on Polars and `exact` on Spark.
+- A stored view that counts distinct values, or groups by such a number, is kept by touched
+  groups, and `distinct()` of one is recomputed and diffed. Its refreshes can read more rows.
 - Exact numbers take longer. For 5 million rows, `t.mutate(x=t.n * 0.1)` took 0.15 s on
   DuckDB and 0.07 s on Polars, where the doubles took 0.03 s and 0.01 s; the sum took 0.05 s
   and 0.57 s in place of 0.02 s and 0.01 s. The cast of the column gives the old speed.
