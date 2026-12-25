@@ -175,3 +175,26 @@ def test_a_copy_made_before_the_hints_were_read_has_the_same_hints():
     assert clone.suggested_requires == report.suggested_requires
     assert issue.hint == report.issues[0].hint
     assert issue.suggested_requires == report.issues[0].suggested_requires
+
+
+def test_the_watchdog_gets_the_cap_the_report_was_verified_under(monkeypatch):
+    monkeypatch.setenv("SVERIFY_CACHE", "off")
+    caps: list[int] = []
+    real = _checker._run_checker
+
+    def spy(path, build, flags, stdin):
+        out = real(path, build, flags, stdin)
+        if "--contract" in flags:
+            caps.append(_checker._CHECKER.cap)
+        return out
+
+    spy.cache_info = real.cache_info  # type: ignore[attr-defined]
+    spy.cache_clear = real.cache_clear  # type: ignore[attr-defined]
+    monkeypatch.setattr(_checker, "_run_checker", spy)
+    monkeypatch.setenv("SVERIFY_CHECKER_MEMORY_MB", "9000")
+    report = sv.verify(_query())
+    monkeypatch.setenv("SVERIFY_CHECKER_MEMORY_MB", "4096")
+    caps.clear()
+    str(report)
+    assert caps
+    assert set(caps) == {9000}

@@ -329,6 +329,7 @@ class _Checker:
         # sample then never outlives the request it was taken in.
         self.sample = threading.Lock()
         self.over: int | None = None
+        self.cap = 0  # the running request's memory cap in MB: the watchdog reads it here
         self.watchdog: threading.Thread | None = None
 
     def ask(self, flags: tuple[str, ...], stdin: str) -> tuple[int, str, str]:
@@ -343,7 +344,7 @@ class _Checker:
                 )
                 self.build = build
             assert self.proc.stdin is not None and self.proc.stdout is not None
-            cap = memory_cap_mb()
+            cap = self.cap = memory_cap_mb()
             if cap > 0 and _RSS is not None and self.watchdog is None:
                 self.watchdog = threading.Thread(target=self._watch, daemon=True)
                 self.watchdog.start()
@@ -387,7 +388,7 @@ class _Checker:
             self.busy.wait()
             time.sleep(0.1)
             with self.sample:
-                proc, cap = self.proc, memory_cap_mb() << 20
+                proc, cap = self.proc, self.cap << 20
                 if not self.busy.is_set() or proc is None or cap <= 0:
                     continue
                 rss = _RSS(proc.pid)
