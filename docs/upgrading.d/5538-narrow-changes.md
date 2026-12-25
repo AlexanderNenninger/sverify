@@ -31,6 +31,11 @@ engine computed them right:
   right. A node that reads such a table resumes, and gets the corrected rows once the table
   has them.
 
+To see whether a refresh rounded a table (#5678), look at the decimal places of the column:
+`sum(price * rate)` of two columns with two places has four, and a rounded sum ends in `00`,
+as 0.3900 does for 0.3885. One such value can be right; a column where most groups
+that a refresh changed end so isn't. To be sure, run the query on the source and compare.
+
 One cast of a `float32` is still wrong on DuckDB: where the cast stands on
 `greatest`, `least`, `any_value` or `arg_max` of `float32` columns, as in
 `greatest(f, g)::DOUBLE * least(f, g)::DOUBLE`, the engine computes in single precision
