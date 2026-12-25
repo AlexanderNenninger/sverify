@@ -174,7 +174,7 @@ def test_the_changes_of_meaning_keep_their_order() -> None:
     assert incremental.BEFORE_NARROW == 8
 
 
-FLOATS = {"f": "float32", "g": "float32", "x": "float64", "i": "int64", "s": "string"}
+FLOATS = {"f": "float32", "g": "float32", "x": "float64", "i": "int64", "s": "string", "d": "date"}
 #: Released answers: a yes that becomes a no gives a stored node a digest no release finds.
 NARROW = {
     "SELECT f::DOUBLE + g::DOUBLE AS v FROM t": {"#5538"},
@@ -188,6 +188,8 @@ NARROW = {
     },
     "SELECT coalesce(NULL, TRUE) AS v, i IN (SELECT i FROM u) AS k FROM t": {"#5504"},
     "SELECT least('007', NULL) AS v, (SELECT max(i) FROM u) AS k FROM t": {"#5504"},
+    "SELECT CASE WHEN i = 1 THEN least(NULL::DATE, NULL) ELSE d END AS v, (SELECT max(i) FROM u) "
+    "AS k FROM t": {"#5504"},
     "SELECT CASE WHEN i = 1 THEN NULL ELSE '007' END AS v FROM t": set(),
     "SELECT CASE WHEN i = 1 THEN NULL ELSE 7 END AS v, (SELECT max(i) FROM u) AS k FROM t": set(),
     "SELECT CASE WHEN i = 1 THEN 'x' WHEN i = 2 THEN NULL END AS v, (SELECT max(i) FROM u) AS k "

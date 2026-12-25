@@ -693,15 +693,21 @@ def _casts_to(plan: Any, kind: str) -> bool:
 
 def _untyped_null(e: Any) -> bool:
     """Whether an expression is a `NULL` of unknown type, which the checker writes as a bare
-    `i64` (`writeLit` in `Write.lean`), or a `CASE` of nothing else."""
-    if "ifThen" in e:
-        return all(map(_untyped_null, _branches(e)))
+    `i64` (`writeLit` in `Write.lean`), or a `CASE`, `greatest` or `least` of nothing else."""
+    if (values := _branches(e)) is not None:
+        return all(map(_untyped_null, values))
     return e.get("literal") == {"null": {"i64": {}}}
 
 
-def _branches(case: Any) -> list[Any]:
-    clauses = case["ifThen"]
-    return [c["then"] for c in clauses["ifs"]] + [clauses[k] for k in ("else",) if k in clauses]
+def _branches(e: Any) -> list[Any] | None:
+    """The values that a `CASE`, `greatest` or `least` gives one of; None for another node."""
+    if "ifThen" in e:
+        clauses = e["ifThen"]
+        return [c["then"] for c in clauses["ifs"]] + [clauses[k] for k in ("else",) if k in clauses]
+    f = e.get("scalarFunction", {})
+    if f.get("functionReference") in ("greatest", "least"):
+        return [a["value"] for a in f["arguments"]]
+    return None
 
 
 def _null_types_its_value(plan: Any) -> bool:
@@ -713,13 +719,9 @@ def _null_types_its_value(plan: Any) -> bool:
         return not ty.keys().isdisjoint(("i8", "i16", "i32", "i64"))
 
     for n in objects(plan):
-        if "ifThen" in n:
-            values = _branches(n)
-            typing = values[:1]
-        elif n.get("scalarFunction", {}).get("functionReference") in ("greatest", "least"):
-            typing = values = [a["value"] for a in n["scalarFunction"]["arguments"]]
-        else:
+        if (values := _branches(n)) is None:
             continue
+        typing = values[:1] if "ifThen" in n else values
         if any(map(_untyped_null, typing)) and not all(
             _untyped_null(v) or integer(v) for v in values
         ):
