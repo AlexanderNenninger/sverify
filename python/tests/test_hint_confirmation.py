@@ -19,10 +19,12 @@ import sverify as sv
 from sverify import _checker
 
 
-def _query():
-    """Sums of integer columns that may overflow: each one is an issue with a hint."""
-    t = ibis.table({c: "int64" for c in "abcdef"}, name="t")
-    return t.select(x=t.a + t.b, y=t.c + t.d, z=t.e * t.f)
+def _query(prefix: str = ""):
+    """Sums of integer columns that may overflow: each one is an issue with a hint. A
+    prefix on the column names gives a request the checker has not answered yet."""
+    t = ibis.table({prefix + c: "int64" for c in "abcdef"}, name="t")
+    a, b, c, d, e, f = (t[prefix + k] for k in "abcdef")
+    return t.select(x=a + b, y=c + d, z=e * f)
 
 
 @pytest.fixture
@@ -192,7 +194,7 @@ def test_the_watchdog_gets_the_cap_the_report_was_verified_under(monkeypatch):
     spy.cache_clear = real.cache_clear  # type: ignore[attr-defined]
     monkeypatch.setattr(_checker, "_run_checker", spy)
     monkeypatch.setenv("SVERIFY_CHECKER_MEMORY_MB", "9000")
-    report = sv.verify(_query())
+    report = sv.verify(_query("cap9000_"))  # the checker answers a repeated request from memory
     monkeypatch.setenv("SVERIFY_CHECKER_MEMORY_MB", "4096")
     caps.clear()
     str(report)
