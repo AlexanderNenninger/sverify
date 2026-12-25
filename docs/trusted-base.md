@@ -425,12 +425,18 @@ Sverify's words claim no more than these theorems give
     amendment R;
     [#4641](https://github.com/AlexanderNenninger/sverify/issues/4641)). Both
     exemptions speak of the portable semantics, also for a plan verified under
-    an engine's own (`semantics="duckdb"`). Where a filter, key or sort of such
-    a plan reads a double the engine's profile leaves open, such as a `LIMIT`
-    ordered by a sum of doubles, the check and the run may decide it
-    differently. An overflow in a value the run reads still raises; one in a
-    value nothing reads, on rows the check did not take, goes unseen
-    ([#5203](https://github.com/AlexanderNenninger/sverify/issues/5203)). The
+    an engine's own (`semantics="duckdb"`). Where a filter, key, sort or join of
+    such a plan reads a sum, mean or statistic of doubles that the engine's
+    profile leaves open, such as a `LIMIT` ordered by a sum, the check and the
+    run may decide it differently. A run is refused where a checked operation
+    reads rows chosen so (`assumed_moved`, `Epsilon.assumedMoved`;
+    [#5272](https://github.com/AlexanderNenninger/sverify/issues/5272)). That
+    flag is an analysis over `Rel.taint`, which has a theorem
+    (`Rel.taint_sim`); that a scalar function gives one value in both
+    statements is assumed. An operand that such a value moves, as in
+    `CASE WHEN AVG(x) > 1 THEN n END` below a `SUM`, isn't covered: an overflow
+    in a value the run reads still raises, and one in a value nothing reads
+    goes unseen. The
     checker judges the check's plan by its structure, so a check above an open
     measure or a double group key that no site reads still holds a choice.
     Where none of the choices above names it, the run on an engine whose rows
@@ -697,8 +703,13 @@ Sverify's words claim no more than these theorems give
 
   DuckDB and Spark also put one side's column in place of the other's in a
   condition and evaluate it on the other input, which neither model covers. On
-  DuckDB that no such copy raises rests on the form sverify writes a join's
-  condition in ([DD-28](upstream/bugs/DD-28.json)).
+  DuckDB that no such copy raises rests on the form sverify writes the
+  conditions of joins and filters in ([DD-28](upstream/bugs/DD-28.json)). Where
+  a join's only key can raise, it also rests on where DuckDB evaluates a
+  comparison that it derives over a third table's key: above the `SELECT` that
+  sverify writes around each join. That is probed at the version the fact names,
+  and not explained by DuckDB's source
+  ([#5525](https://github.com/AlexanderNenninger/sverify/issues/5525)).
 
   The facts record what each engine does
   ([duckdb-exec-filter-pushdown](../engines/duckdb/facts/duckdb-exec-filter-pushdown.json),

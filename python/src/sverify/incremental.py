@@ -268,9 +268,13 @@ def change_table(ch: Changes, schema: pa.Schema) -> pa.Table:
 def snapshot_diff(old: pa.Table, new: pa.Table, store: _plugins.Store | None = None) -> pa.Table:
     """The change turning `old` into `new` (bag difference), as a weighted
     table, grouped by `store`, the store of the engine the call runs on, or
-    else the default engine's (`default_store`)."""
+    else the default engine's (`default_store`). Where `new` starts with the
+    rows of `old`, as a table that only grows does, the rest is the change."""
     new = _in_order(new, old.column_names)
-    return default_store(store).consolidated(weighted(new, 1), weighted(old.cast(new.schema), -1))
+    old = old.cast(new.schema)
+    if new.slice(0, old.num_rows).equals(old):
+        return default_store(store).consolidated(weighted(new.slice(old.num_rows), 1))
+    return default_store(store).consolidated(weighted(new, 1), weighted(old, -1))
 
 
 def fitted(table: pa.Table, schema: pa.Schema) -> pa.Table:
@@ -1540,6 +1544,10 @@ class IncrementalView:
         self._lost_from: str | None = None
         """Where the stored rows are that a batch may only replace if the view
         still gives them (`_lost_at`)."""
+        self.by_row = False
+        """Each row that a batch adds or removes is compared too, not only the
+        groups, partitions and join keys it touches: the batch may bring back a
+        row that is stored (`nodes._caught_up`)."""
         self._differing: pa.Table | None = None
         """The rows by which they differ, once compared (`_unlike`)."""
         self._halves: dict[str, tuple[str, str]] = {}
@@ -2226,6 +2234,8 @@ class IncrementalView:
         if self._unlike() is None:
             return
         found = _joins.sides_of(self.query)
+        if isinstance(found, str) and self.by_row:
+            self._refuse_lost()
         if isinstance(found, str):
             self.differs = (
                 f"stored rows differ from what the sources return now, not refused: {found}"
@@ -4824,6 +4834,8 @@ class Pipeline:
             else:
                 v._refuse_lost_joined(deltas)
                 delta = v._delta(deltas)
+                if v.by_row and (unlike := v._unlike()) is not None:
+                    v._refuse_rows(v.store.matching(unlike, delta))
             v._refuse_final(delta)
             deltas[v.name] = delta
             # A checked key is checked on the whole new state.

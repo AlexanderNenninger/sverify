@@ -945,6 +945,7 @@ def open_members(engine: str, report: Report) -> str | None:
     if not found:
         return None
     options = [p for p in found if p["code"] != "class_picks"]
+    silent = [_where(p.get("group"), p["option"]) for p in found if p["code"] == "rerun_unknown"]
     places = [t for t in report._tie_places if t.kind in ("class", "zero")]
     at = [_where(p.get("group"), p["option"]) for p in options]
     if not at:
@@ -953,6 +954,11 @@ def open_members(engine: str, report: Report) -> str | None:
     # A key, a product, and a MIN or MAX beside a LIMIT stay open whatever stands above them.
     if all(p["tie_down"] for p in found):
         way += f", or fix the member in an outer query: {TIE_DOWN}, with c the column"
+    if silent:
+        way += (
+            f". Nothing says which one {engine} returns at {', '.join(silent)}: state it in the "
+            "engine's entry (`RerunTable`)"
+        )
     return (
         f"{engine} leaves open which zero or NaN it returns ({', '.join(at)}), and the "
         f"postcondition tells -0.0 from 0.0 ({seen_by(report)}); {way}"

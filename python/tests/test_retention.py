@@ -990,14 +990,12 @@ def test_a_node_with_final_buckets_resumes_after_another_of_its_source(tmp_path,
         started = [str(n.started) for n in job().refresh().nodes]
         assert all(s.startswith("resumed from") for s in started), started
     assert len(_sink_state(str(tmp_path / "rollup"))[0]) == 8
-    # Left out of a run, it lags behind the version that the source restores.
+    # Left out of a run, it lags behind the version that the source restores, and
+    # goes on from its own record (#5358).
     rows.append(("a", 480, 1))
     job().nodes[0].refresh()
-    kept = _sink_state(str(tmp_path / "rollup"))
-    with pytest.raises(ValueError, match="have their rows. Write the node to a new sink") as e:
-        job().refresh()
-    assert "bring back" not in str(e.value)
-    assert _sink_state(str(tmp_path / "rollup")) == kept
+    assert "caught up from its own record" in str(job().refresh().nodes[1].started)
+    assert len(_sink_state(str(tmp_path / "rollup"))[0]) == 9
 
 
 @pytest.mark.parametrize("engine", PROFILED)

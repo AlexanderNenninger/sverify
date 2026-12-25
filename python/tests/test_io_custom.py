@@ -527,8 +527,8 @@ def test_of_two_sinks_the_one_further_ahead_resumes(tmp_path):
     out = sv.group(a, b).refresh()
     assert out["b"].started is not None and out["b"].started.startswith("resumed from")
     w = out["a"].write
-    # a's state at v1 is gone: it is computed at v2 and overwrites its sink.
-    assert w is not None and (w.mode, w.contract.sources) == ("overwrite", {"payments": 2})
+    # The source is at b's read, so a catches up from its own record (#5358).
+    assert w is not None and (w.mode, w.contract.sources) == ("merge", {"payments": 2})
     assert out["b"].write is not None and out["b"].write.mode == "skipped"
 
 
