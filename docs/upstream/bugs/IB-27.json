@@ -6,8 +6,8 @@
   "status": "unverified",
   "status_note": "Reproduces on Ibis 12.0.0, the release uv.lock pins, with DuckDB 2.0.1 and Polars 2.2.0. Ibis main and its issues not checked yet: the maintainer does that before filing.",
   "title": "DuckDB backend: a Python float beside an integer or float32 column is typed float64, but not computed as a double",
-  "summary": "Ibis types `f + 0.1`, `f / 2` and `f.fill_null(0.1)` of a `float32` column `f` as `float64`, and compares `f == 0.1` at `float64`. Its DuckDB SQL writes the constant as a bare `0.1`, a DECIMAL, which DuckDB brings to a FLOAT beside the column. (A constant it writes with an exponent, such as `1e-05`, is a DOUBLE on DuckDB, so `f + 1e-05` is computed in double there.) So the sum of the float32 0.7 and 0.1 is 0.800000011920929 on DuckDB and 0.799999988079071 on Polars and PySpark, and `f == 0.7` holds on DuckDB only. `ibis.literal(0.1, 'float32')` loses its type the same way: PySpark reads the `0.1` it writes as a DECIMAL and compares at DOUBLE. Beside an integer column the same bare `0.1` makes DuckDB compute a DECIMAL: `i * 0.1 == 0.3` holds for 3 on DuckDB and not where it is computed in double, and `i % 0.1` is 0 there.",
-  "repro": "```python\nimport ibis, pyarrow as pa\nt = ibis.memtable(pa.table({'f': pa.array([0.7], pa.float32())}))\ne = t.select(x=t.f + 0.1)\nprint(e.x.type())  # float64\nibis.duckdb.connect().to_pyarrow(e).to_pylist()  # [{'x': 0.800000011920929}]\nibis.polars.connect().to_pyarrow(e).to_pylist()  # [{'x': 0.799999988079071}]\nlen(ibis.duckdb.connect().to_pyarrow(t.filter(t.f == 0.7)))  # 1\nlen(ibis.polars.connect().to_pyarrow(t.filter(t.f == 0.7)))  # 0\n```",
+  "summary": "Ibis types `f + 0.1`, `f / 2` and `f.fill_null(0.1)` of a `float32` column `f` as `float64`, and compares `f == 0.1` at `float64`. Its DuckDB SQL writes the constant as a bare `0.1`, a DECIMAL, which DuckDB brings to a FLOAT beside the column. (A constant it writes with an exponent, such as `1e-05`, is a DOUBLE on DuckDB, so `f + 1e-05` is computed in double there.) So the sum of the float32 0.7 and 0.1 is 0.800000011920929 on DuckDB and 0.799999988079071 on Polars and PySpark, and `f == 0.7` holds on DuckDB only. `ibis.literal(0.1, 'float32')` loses its type the same way: PySpark reads the `0.1` it writes as a DECIMAL and compares at DOUBLE. Beside an integer column the same bare `0.1` makes DuckDB compute a DECIMAL: `i * 0.1 == 0.3` holds for 3 on DuckDB and not where it is computed in double, as on Polars.",
+  "repro": "```python\nimport ibis, pyarrow as pa\nt = ibis.memtable(pa.table({'f': pa.array([0.7], pa.float32())}))\ne = t.select(x=t.f + 0.1)\nprint(e.x.type())  # float64\nibis.duckdb.connect().to_pyarrow(e).to_pylist()  # [{'x': 0.800000011920929}]\nibis.polars.connect().to_pyarrow(e).to_pylist()  # [{'x': 0.799999988079071}]\nlen(ibis.duckdb.connect().to_pyarrow(t.filter(t.f == 0.7)))  # 1\nlen(ibis.polars.connect().to_pyarrow(t.filter(t.f == 0.7)))  # 0\nn = ibis.memtable(pa.table({'i': pa.array([3], pa.int64())}))\nlen(ibis.duckdb.connect().to_pyarrow(n.filter(n.i * 0.1 == 0.3)))  # 1\nlen(ibis.polars.connect().to_pyarrow(n.filter(n.i * 0.1 == 0.3)))  # 0\n```",
   "handling": "The Ibis front end follows Ibis on DuckDB (rulings 539 and 540): a constant beside a float32 is rounded to a float32 in comparisons and in `coalesce`, `ifelse`, `greatest` and the like, and arithmetic on a float32 is refused, naming `.cast('float64')` on the column. Integers with such a constant are the DECIMAL DuckDB computes, given as a double at the plan's output (ruling 549). If Ibis writes the constant as a DOUBLE one day, the anchor moves with the pinned version: the comparisons go back to double, and the refusal can be lifted.",
   "found_by": "a random comparison of `bucket` with Ibis on DuckDB (#5449)",
   "issues": [
@@ -22,7 +22,8 @@
     "python/tests/test_ibis_exact_constants.py"
   ],
   "facts": [
-    "duckdb-coerce-real"
+    "duckdb-coerce-real",
+    "duckdb-coerce-int-decimal"
   ],
   "checked": [
     {
