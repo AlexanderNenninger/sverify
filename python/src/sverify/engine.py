@@ -36,7 +36,6 @@ from sverify._checker import (  # noqa: F401  (re-exported: `sverify.engine.chec
     _REBUILD,
     PROTOCOL,
     CheckerVersionError,
-    _checker_file,
     _options,
     _run_checker,
     checker_build,
@@ -339,7 +338,7 @@ class Connection:
             self._ibis_tables.drop(name)
 
 
-#: `Connection._ibis_tables` before the store is asked.
+#: `Connection._ibis_tables` before the store is asked, and a plan not in `_REFUSALS`.
 _UNASKED: Any = object()
 
 
@@ -437,14 +436,13 @@ def lift_sql_plan(
     query: str,
     schemas: Mapping[str, ibis.Schema],
     semantics: str = "portable",
-    dialect: str = SQL_DIALECT,
 ) -> Lifted:
-    """The lift of `query` (`sverify.engines.Lifted`) by the installed
-    front-end of `dialect`, DuckDB's by default, over the tables of `schemas`
+    """The lift of `query` (`sverify.engines.Lifted`) by DuckDB's installed
+    front-end, over the tables of `schemas`
     whose name the query reads, in the argument order of every lift
     (`SQLFrontEnd.lift`). A string of `verify` is DuckDB's; `sverify.sql`
     reads other dialects through their front-ends (`EnginePlugin.sql`)."""
-    return lift_sql(dialect, query, tables_read_of(query, schemas, dialect), semantics)
+    return lift_sql(SQL_DIALECT, query, tables_read_of(query, schemas, SQL_DIALECT), semantics)
 
 
 def tables_read_of[T](query: str, tables: Mapping[str, T], dialect: str) -> dict[str, T]:
@@ -795,7 +793,6 @@ def writer_refusal(plan_json: str, target: Any) -> str | None:
 #: plan the route checked, or of the same plan again, writes nothing more to
 #: ask. The reason, or None where it is written.
 _REFUSALS: dict[tuple[Any, str, str], str | None] = {}
-_UNASKED: Any = object()
 
 
 def _ask(key_fn: Any, name: str, plan_json: str, refuse: Callable[[dict], None]) -> str | None:
@@ -1126,9 +1123,7 @@ def run_guard_free(
     return run(plan_json, tables, guard_free=True, finite=finite, **extra)
 
 
-def _as_read(
-    con: Connection, names: Iterable[str], runner: Any, session: Any = None
-) -> dict[str, pa.Table | Native]:
+def _as_read(con: Connection, names: Iterable[str], runner: Any) -> dict[str, pa.Table | Native]:
     """Each table `names` names as the engine reads it (`Runner.read_route`):
     the connection's `Native` table where it reads that natively, an Arrow
     table otherwise. `con._arrow` alone would read a native one into Arrow,
@@ -1136,7 +1131,7 @@ def _as_read(
     read = runner.read_route if runner is not None else None
 
     def native(t: str) -> bool:
-        return read is not None and read(con, t, session)[0] == "native"
+        return read is not None and read(con, t, None)[0] == "native"
 
     return {t: con.get(t) if native(t) else con._arrow[t] for t in names}
 
@@ -1381,7 +1376,7 @@ def plain_schema(schema: pa.Schema) -> pa.Schema:
     """`schema` with large and view strings as plain `string`: the type the
     plans name (Substrait has one string type). Table formats such as Iceberg read
     strings as `large_string`."""
-    plain = (pa.types.is_large_string, getattr(pa.types, "is_string_view", lambda _: False))
+    plain = (pa.types.is_large_string, pa.types.is_string_view)
     fields = [f.with_type(pa.string()) if any(p(f.type) for p in plain) else f for f in schema]
     return pa.schema(fields, metadata=schema.metadata)
 

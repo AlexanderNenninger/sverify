@@ -23,7 +23,7 @@ import pyarrow as pa
 import sqlglot as sg
 
 from sverify import _plugins
-from sverify._cursor import _TAG, UNRECORDED, cursor_json, cursor_value  # noqa: F401  (re-exported)
+from sverify._cursor import UNRECORDED, cursor_json, cursor_value  # noqa: F401  (re-exported)
 from sverify._pipe import Pipeable
 from sverify._plugins import SQL_DIALECT
 from sverify._state import arrow_of

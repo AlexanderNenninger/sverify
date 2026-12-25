@@ -989,11 +989,11 @@ def ref_cont(vals: list, q: Fraction) -> float | None:
     return s[f] * (1 - w) + s[f + 1] * w
 
 
-def ref_disc(vals: list, q: Fraction, key=None) -> object:
+def ref_disc(vals: list, q: Fraction) -> object:
     """`QUANTILE_DISC`: the value at position `⌈n·q⌉`, at least the first."""
     if not vals:
         return None
-    s = sorted(vals, key=key)
+    s = sorted(vals)
     return s[max(math.ceil(len(s) * q), 1) - 1]
 
 

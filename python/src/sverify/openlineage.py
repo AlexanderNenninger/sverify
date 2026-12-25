@@ -227,11 +227,9 @@ def column_lineage(expr: Any, datasets: Mapping[str, tuple[str, str]]) -> dict[s
 # -- the sverify_contract facet --------------------------------------------------
 
 
-def contract_facet(
-    node: Node, entry: StageRefresh | None = None, *, plan: bool = True
-) -> dict[str, Any] | None:
-    """The `sverify_contract` facet of a node with a contract, after the
-    refresh `entry`; None for a node without one. With `plan`, it carries
+def contract_facet(node: Node, *, plan: bool = True) -> dict[str, Any] | None:
+    """The `sverify_contract` facet of a node with a contract, without a
+    refresh's fields; None for a node without one. With `plan`, it carries
     the verified plan exported to Substrait, so a downstream job can prove
     the contract again."""
     from sverify.conditions import MaxRows, Unique
@@ -282,7 +280,7 @@ def contract_facet(
         export = _export(report)
         if export is not None:
             facet["substrait"] = export
-    return facet if entry is None else _with_refresh(facet, entry)
+    return facet
 
 
 #: How each postcondition's status reads as a `test` facet's description.
@@ -503,7 +501,7 @@ class Lineage:
         if hit is not None and hit[0] is n and hit[1] is report:
             return hit[2]
         parts = {
-            "contract": contract_facet(n, None, plan=self.plan),
+            "contract": contract_facet(n, plan=self.plan),
             "columnLineage": column_lineage(n._query()._expr, datasets),
         }
         self._static[id(n)] = (n, report, parts)
