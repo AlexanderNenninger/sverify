@@ -460,9 +460,11 @@ def test_a_join_written_with_commas_is_hashed(where):
         ("SELECT i FROM (SELECT i, i + 1 AS n, i = j AS b FROM t) q WHERE b AND n > 5", True),
         ("SELECT i FROM (SELECT i, i + j AS n FROM t) q WHERE i + 1 > 5", False),
         ("SELECT i FROM (SELECT i, i + 1 AS n FROM t) q WHERE n > 5", False),
+        ("SELECT t.j FROM t JOIN u ON t.i = u.k WHERE t.j + 1 > 5", False),
+        ("SELECT t.j FROM t JOIN u ON t.i = u.k WHERE t.i + 1 > 5", True),
     ],
 )
-def test_a_term_that_can_raise_is_hidden_only_where_two_columns_are_equated(query, hidden):
+def test_a_term_that_can_raise_is_hidden_only_where_its_column_is_equated(query, hidden):
     """DuckDB compares `i + 1 > 5` with a file's statistics, and not a CASE. With `i = j` in the
     plan it would compute `j + 1` too."""
     report = sv.verify(query, tables=PAIR, requires=BOUNDED)

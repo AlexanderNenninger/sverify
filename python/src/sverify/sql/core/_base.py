@@ -2805,13 +2805,17 @@ def _across(e: Expr, nl: int) -> Literal["eq", "lt"] | None:
     return None
 
 
+type _ColumnId = tuple[int, int]
+"""A column of a plan: the `id` of the node that makes it, and its place there."""
+
+
 @dataclass(frozen=True)
 class _Source:
     """What a column of a relation was computed from, in the SELECTs that an engine merges with
     a condition on it: a condition on `s`, where `s` is `w * w`, is one on `w * w`."""
 
-    refs: frozenset[tuple[int, int]]
-    """The columns it reads, each as the `id` of the node that makes it and its place there."""
+    refs: frozenset[_ColumnId]
+    """The columns it reads."""
     two: bool = False
     """Whether an expression of two columns went into it, which may equate them."""
     raises: bool = False
@@ -2894,37 +2898,35 @@ def _stay(on: Expr, nl: int, cols: list[_Source]) -> set[int]:
 
 
 def _stay_in_filter(
-    cond: Expr, nl: int, cols: list[_Source], equates: bool, keyed_by_risk: bool
+    cond: Expr, nl: int, cols: list[_Source], equated: set[_ColumnId], keyed_by_risk: bool
 ) -> set[int]:
     """`_stay` of a filter, whose terms an engine combines with those of the joins around it.
     Over a cross join, whose left side has `nl` columns, a filter is a join's condition (#5519);
-    over anything else `nl` is 0 and no term is a key. Every term stays in a plan that equates
-    no columns (`_equates`), so that the engine compares `x + 1 > 5` with a file's statistics.
-    Otherwise any term that raises on no value stays,
+    over anything else `nl` is 0 and no term is a key. A term stays where the plan equates
+    none of its columns (`_equated`), so that the engine compares `x + 1 > 5` with a file's
+    statistics. Of the others any term that raises on no value stays,
     but one: where a join of the plan has a key that can raise (`_keyed_by_risk`), an equality
     of two columns would carry that key's expression to the other column (#5469)."""
     terms = _conjuncts(cond)
-    if not equates:
-        return {id(c) for c in terms}
     of = {id(c): _source(c, cols) for c in terms}
     stay = _stay(cond, nl, cols)
     if not any(_across(c, nl) == "eq" and of[id(c)].raises for c in terms if id(c) in stay):
         stay |= {i for i, c in of.items() if not c.raises}
     if keyed_by_risk:
         stay -= {id(c) for c in terms if _links(c, cols) and not _across(c, nl)}
-    return stay
+    return stay | {i for i, c in of.items() if not c.refs & equated}
 
 
-def _equates(r: Rel, memo: dict[int, list[_Source]]) -> bool:
-    """May a condition in `r` equate two columns? Only then can an engine evaluate another
-    condition on a column that it wasn't written for. Any term over two columns counts, also
-    one that reads a column computed from two."""
+def _equated(r: Rel, memo: dict[int, list[_Source]]) -> set[_ColumnId]:
+    """The columns that a condition in `r` may equate with another. Only on those can an engine
+    evaluate a condition that wasn't written for them. Each column of a term over two counts,
+    also of one that reads a column computed from two."""
+    found = set().union(*(_equated(x, memo) for x in inputs(r)))
     match r:
         case Join(on=on) | Semi(on=on) | Filter(cond=on):
             cols = [c for x in inputs(r) for c in _sources(x, memo)]
-            if any(_source(c, cols).two for c in _conjuncts(on)):
-                return True
-    return any(_equates(x, memo) for x in inputs(r))
+            found.update(*(t.refs for c in _conjuncts(on) if (t := _source(c, cols)).two))
+    return found
 
 
 def _links(e: Expr, cols: list[_Source]) -> bool:
@@ -5419,8 +5421,8 @@ class _Writer:
     need: dict[int, frozenset[int]] = field(default_factory=dict)
     """The columns of each node (`id`) something above it reads
     (`needed_columns`); a node not in it writes all of its columns."""
-    equates: bool = False
-    """Whether a condition of the plan may equate two columns (`_equates`)."""
+    equated: set[_ColumnId] = field(default_factory=set)
+    """The columns that a condition of the plan may equate with another (`_equated`)."""
     keyed_by_risk: bool = False
     """Whether a join of the plan has a key that can raise (`_keyed_by_risk`)."""
     sources: dict[int, list[_Source]] = field(default_factory=dict)
@@ -5690,7 +5692,7 @@ class _Writer:
                 self.check_refs(cond, len(ks))
                 nl = arity(i.left) if isinstance(i, Cross) else 0
                 cols = _sources(i, self.sources)
-                stay = _stay_in_filter(cond, nl, cols, self.equates, self.keyed_by_risk)
+                stay = _stay_in_filter(cond, nl, cols, self.equated, self.keyed_by_risk)
                 with self.slot(r, 0):
                     where = self.terms(cond, lambda j: self.ref(a, self.c(j)), ks, stay)
                 return self.select(
@@ -7830,8 +7832,8 @@ def _write(
     for k in kinds(p.root):
         dialect.result_kind(k)
     w = _Writer(dialect, deterministic, seq=rows == "sequence")
-    w.equates = _equates(p.root, w.sources)
-    w.keyed_by_risk = w.equates and _keyed_by_risk(p.root, w.sources)
+    w.equated = _equated(p.root, w.sources)
+    w.keyed_by_risk = _keyed_by_risk(p.root, w.sources)
     w.native = p.native
     if PRUNE_COLUMNS:
         w.need = needed_columns(p.root, p.native)
