@@ -250,11 +250,13 @@ private def evidenceOf (e : Evidence) (rows : ObsTable) : ObsTable :=
       "profile.missing[0]: no_such: a function this sverify does not know",
     expect "an unknown theorem" (fun m => whyClaims <| edited m (evidenceOf (.proved "NoSuchTheorem" [])))
       "NoSuchTheorem: no theorem of the manifest's or of this sverify's",
-    expect "a setting of an unknown option" (fun m => whyClaims { m with settings := some
-        [{ name := "x", expected := [.flag true], affects := "", options := ["no_such"] }] })
+    expect "a setting of an unknown option" (fun m =>
+        let unknown : EngineSetting :=
+          { name := "x", expected := [.flag true], affects := "", options := ["no_such"] }
+        whyClaims { m with settings := some [unknown] })
       "settings[0]: no_such: an option this sverify does not know",
-    expect "a theorem for the keys of a run that none covers" (fun m => whyClaims { m with profile :=
-        m.profile.map ({ · with exactRuns := none, exactKeys := some "ContractCheck.keys_polars_runs_exact" }) })
+    expect "a theorem for the keys of a run that none covers" (fun m => whyClaims { m with profile := m.profile.map fun p =>
+        { p with exactRuns := none, exactKeys := some "ContractCheck.keys_polars_runs_exact" } })
       "profile.exactKeys: ",
     expect "a range that leaves out a probed version" (fun m => whyClaims
         { m with header := { m.header with version_range := some ("1", "1.5") } })
