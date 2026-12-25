@@ -355,3 +355,60 @@ def test_run_sharded_takes_a_front_ends_plan():
     assert rows(run_sharded(plan, shards)) == [(4_000_000_000,)]
     with pytest.raises(Exception, match="out of range"):
         run_sharded(written_plan(plan), shards)
+
+
+def exported_calls(report):
+    """The functions the export of `report` declares, by compound name."""
+    plan = json.loads(report.to_substrait())
+    return {e["extensionFunction"]["name"] for e in plan["extensions"]}
+
+
+@pytest.mark.parametrize(
+    ("expression", "calls"),
+    [
+        ("a::BIGINT + b", {"add:i64_i64"}),
+        ("a::BIGINT - s", {"subtract:i64_i64"}),
+        ("s::BIGINT * i::BIGINT", {"multiply:i64_i64"}),
+        ("-(s::BIGINT)", {"negate:i64"}),
+        ("s::INTEGER + s::INTEGER", {"add:i64_i64"}),  # checked at 32 bits, over 16
+        ("a::BIGINT << 3", {"shift_left:i64_i32"}),
+        ("a + b", {"add:i32_i32"}),  # the column's own check
+        ("a + s", {"add:i32_i32"}),
+        ("-s", {"negate:i16"}),
+    ],
+)
+def test_an_export_states_the_width_of_arithmetic(expression, calls):
+    """The written plan leaves the type out of 64-bit arithmetic: read by its arguments, the
+    exported call was narrow, and stopped by its own `overflow: ERROR` (#5557)."""
+    data = T.slice(2)
+    query = f"SELECT {expression} AS q FROM t"
+    plan = sv.verify(query, tables={"t": T.schema}, on_inferred="ignore")
+    assert plan.verdict == "proved", plan
+    assert exported_calls(plan) >= calls
+    con = sv.connect()
+    con.put("t", data)
+    back = sv.Report.from_substrait(plan.to_substrait())
+    assert rows(back.run(con)) == rows(plan.run(con))
+
+
+@pytest.mark.parametrize("name", QUERIES)
+def test_an_export_read_back_gives_the_same_rows(name):
+    con = sv.connect()
+    con.put("t", T)
+    report = sv.verify(QUERIES[name], tables={"t": T.schema})
+    back = sv.Report.from_substrait(report.to_substrait())
+    assert back.verdict == report.verdict
+    assert rows(back.run(con)) == rows(report.run(con))
+
+
+@pytest.mark.parametrize("condition", WIDE_CONDITIONS)
+def test_an_exported_precondition_on_widened_arithmetic(condition):
+    t = ibis.table(T.schema, name="t")
+    report = sv.verify(t.select("g"), requires={"t": [WIDE_CONDITIONS[condition]]})
+    back = sv.Report.from_substrait(report.to_substrait())
+    con = sv.connect()
+    con.put("t", T.slice(0, 1))
+    assert rows(back.run(con)) == [(1,)]
+    con.put("t", T.slice(2))
+    with pytest.raises(PreconditionError, match=r"1 row\(s\) of t violate"):
+        back.run(con)
