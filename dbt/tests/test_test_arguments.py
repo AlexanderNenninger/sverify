@@ -288,7 +288,7 @@ def test_a_parent_read_through_an_ephemeral_model_is_an_input(make_project) -> N
     inputs = checker._inputs(d)
     for r in inputs:  # `_model` has made them tables before it reads their tests
         assert checker._ensure_relation(r) is None
-    requires, _ = checker._requires(d, inputs)
+    requires, _ = checker._requires(inputs)
     assert [c for cs in requires.values() for c in cs if not isinstance(c, str)] == [
         sv.references("r", to=("regions", "r"))
     ]
