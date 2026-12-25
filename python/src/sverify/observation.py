@@ -643,7 +643,9 @@ def equivalent(
             checker computes for the plan (the bound `report.lenses` prints), what
             `ensures` observes without `equivalent`, and the default of a
             sink's `reproducible`.
-        zeros: `"canon"` makes `-0.0` equal `0.0` and every NaN equal.
+        zeros: `"exact"` (the default here) tells `-0.0` from `0.0` where `floats` is exact
+            too, and no engine runs a plan whose zero or NaN it leaves open; `"canon"` makes
+            `-0.0` equal `0.0` and every NaN equal.
         timestamps: The finest precision observed: `"ms"` ignores
             microseconds and nanoseconds. Default `"ns"`, every digit.
         strings: `"nfc"` compares strings after Unicode normalisation,

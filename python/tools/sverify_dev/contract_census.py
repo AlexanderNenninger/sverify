@@ -175,6 +175,7 @@ REFUSED = [
         "of the portable profile's value: write it as sv.approx",
         "refused: exact bound, the engine adds in another order",
     ),
+    ("leaves open which zero or NaN", "refused: the engine's zero or NaN is open (#5394)"),
     ("not verified: ensures", "refused: postcondition not proved"),
     (
         "and the postcondition asks exact doubles",

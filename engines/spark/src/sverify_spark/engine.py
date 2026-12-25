@@ -34,7 +34,7 @@ import pyarrow as pa
 from sverify.engines import Finite
 from sverify.engines import UnsupportedError as Unsupported
 from sverify.sql.core import to_sql
-from sverify_spark.dialect import DUCKDB_ONLY, SPARK, SPARK_CONF, setting_of
+from sverify_spark.dialect import DUCKDB_ONLY, NANOS, SPARK, SPARK_CONF, setting_of
 
 try:
     import pyspark  # noqa: F401
@@ -118,13 +118,6 @@ def check_pinned(spark: Any) -> None:
             f"({'; '.join(off)}): stop the session this process started, or pass one "
             "configured with sverify_spark.dialect.SPARK_CONF"
         )
-
-
-#: Why Spark refuses a column of nanosecond timestamps (D61).
-NANOS = (
-    "nanosecond timestamps are not supported on Spark, which holds microseconds only "
-    "(spark-timestamp-precision); cast the column to microseconds, or run on DuckDB or Polars"
-)
 
 
 def spark_type(t: pa.DataType) -> str:

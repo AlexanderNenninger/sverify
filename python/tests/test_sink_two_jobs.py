@@ -230,6 +230,10 @@ def test_an_audit_after_the_skip_names_the_other_job(tmp_path, out, monkeypatch)
     _put(tmp_path, NEAR)
     late = _job(tmp_path, out, Backwards)
     _race(tmp_path, out, monkeypatch, late)
+    # 1 + 1e16 - 1e16 is 1 or 0 by the order, and both are what the view gives
+    # (ruling 545). Further apart than the threshold allows, the audit tells.
+    late.refresh(audit=True)
+    monkeypatch.setattr(IncrementalView, "_largest", lambda self, cs: dict.fromkeys(cs, 0.0))
     with pytest.raises(AuditError, match="rows that another job stored"):
         late.refresh(audit=True)
 
