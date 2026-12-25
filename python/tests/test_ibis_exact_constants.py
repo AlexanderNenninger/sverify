@@ -220,7 +220,7 @@ def test_a_product_past_38_digits_raises_as_on_duckdb():
 
 #: A remainder of a decimal product that Ibis types as its first factor, `decimal(9, 3)` or
 #: `decimal(4, 0)`: too few places, or too few whole digits.
-REMAINDER = {
+REMAINDER: dict[str, Any] = {
     "a branch": lambda t: (t.k > 0).ifelse(t.a, (t.a * t.r) % 5),
     "coalesce": lambda t: ibis.coalesce((t.a * t.r) % 5, t.a),
     "greatest": lambda t: ibis.greatest(t.a, (t.a * t.r) % 5),
