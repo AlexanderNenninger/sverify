@@ -38,8 +38,9 @@ option the target has no answer at (#5114, ruling 517); it rules out the checker
 lowering table's families (`polars_families`), which the writers fill in, in place of `--entry`
 (#5013). 14: the lift table's portable readings are named after their engine
 (`duckdb-portable`, `spark-portable`), and `--options` says whose own verdict stands for its run
-(`own_verdict`, #5014). -/
-def protocol : Nat := 14
+(`own_verdict`, #5014). 15: an own verdict's `assumed_moved` (#5272, ruling 521 Z), and a double's
+cast to a narrow integer checks the type's range (#5501). -/
+def protocol : Nat := 15
 
 open Lean Elab in
 /-- The git blob id of each source a checker is built from, one `<blob> <path>`
@@ -727,7 +728,7 @@ def contract (entries : List EngineEntry) (input : String) : IO UInt32 := do
         (report.allProved && source.isEmpty) (fun e rep =>
           profileMeaning R K e.table e.name rep fun X =>
             if ContractCheck.liftedSemantics.contains e.name then
-              Epsilon.ownIssuesJson es e P X rep
+              Epsilon.ownIssuesJson es e P X rep ++ Epsilon.assumedMovedJson R K e.table X
             else []) with
     | .error e => IO.eprintln s!"error: {e}"; return 1
     | .ok (out, proved) =>
