@@ -144,7 +144,7 @@ def test_what_rounding_explains(stored, given, largest, same, key):
             WEIGHT: pa.array([-1, 1, 1], pa.int64()),
         }
     )
-    left = beyond_rounding(rows, ["m"], largest)
+    left = beyond_rounding(rows, {"m": largest})
     assert left.num_rows == (1 if same else 3)
     assert left.column("k").to_pylist()[-1] == "y"
     if not same:
@@ -164,11 +164,11 @@ def test_what_is_exact_or_not_alone_is_not_rounding():
             WEIGHT: pa.array([-1, 1, -1, 1, 1, -1, 2], pa.int64()),
         }
     )
-    assert beyond_rounding(rows, ["m"], 1.0).num_rows == 7
+    assert beyond_rounding(rows, {"m": 1.0}).num_rows == 7
     assert one_pair(rows, ["m"]) is None
-    assert beyond_rounding(rows, [], 1.0).num_rows == 7
+    assert beyond_rounding(rows, {}).num_rows == 7
     lists = rows.slice(0, 2).append_column("l", pa.array([[1], [1]])).select(["l", "m", WEIGHT])
-    assert beyond_rounding(lists, ["m"], 1.0).num_rows == 2
+    assert beyond_rounding(lists, {"m": 1.0}).num_rows == 2
 
 
 def test_apply_change_checks_deletes_first():

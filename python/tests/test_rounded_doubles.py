@@ -36,8 +36,9 @@ def alone(t: Any) -> Any:
 
 
 class Job:
-    def __init__(self, tmp: Path, query: Any, engine: str) -> None:
+    def __init__(self, tmp: Path, query: Any, engine: str, big: float = 0.0) -> None:
         self.path, self.query, self.engine, self.held = tmp / "out", query, engine, range(1, 41)
+        self.big = big
         self.refresh()
 
     def refresh(self, **kw: Any) -> str:
@@ -48,6 +49,7 @@ class Job:
                     "k": pa.array(ks, pa.int64()),
                     "g": pa.array(["a" if k % 2 else None for k in ks], pa.string()),
                     "x": pa.array([(-1) ** k * k / 7 for k in ks], pa.float64()),
+                    "big": pa.array([self.big] * len(ks), pa.float64()),
                 }
             )
 
@@ -118,6 +120,28 @@ def test_a_changed_mean_still_stops_it(tmp_path: Path) -> None:
         job.refresh()
     with pytest.raises(AuditError, match="added the doubles of m in another order"):
         job.refresh(audit=True)
+
+
+def beside_big(t: Any) -> Any:
+    wanted = (t.big > 0) | (t.k > 0)
+    return t.group_by("g").aggregate(m=t.x.mean(where=wanted), hi=t.big.max())
+
+
+def in_sql(t: Any) -> Any:
+    m = "avg(x) FILTER (WHERE big > 0 OR k > 0) AS m"
+    query = f"SELECT g, {m}, max(big) AS hi FROM t GROUP BY g"
+    return sv.sql(query, tables={"t": t})
+
+
+@pytest.mark.parametrize("query", [beside_max, beside_big, in_sql], ids=lambda q: q.__name__)
+def test_a_large_double_of_another_column_hides_nothing(tmp_path: Path, query: Any) -> None:
+    """2^-40 of 1e300 is more than any mean of `x`."""
+    job = Job(tmp_path, query, "duckdb", big=1e300)
+    before = job.rows()
+    job.held = range(3, 42)
+    with pytest.raises(SinkKept):
+        job.refresh()
+    assert job.rows() == before
 
 
 def test_a_changed_max_stops_it(tmp_path: Path) -> None:

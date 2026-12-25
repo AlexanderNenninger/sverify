@@ -95,6 +95,7 @@ from sverify import (
     _touched,
 )
 from sverify._fired import fired_check
+from sverify._lineage import doubles_of
 from sverify._pipe import Pipeable
 from sverify._plan_read import function_names, objects
 from sverify._quarantine import Held, Policy, Quarantined, QuarantineReport
@@ -1990,8 +1991,8 @@ class IncrementalView:
         that the engine's order of adding doubles can't explain (ruling 545)."""
         if not rows.num_rows or not (rounded := self._rounded):
             return rows
-        rows = beyond_rounding(rows, rounded, 0.0)
-        return beyond_rounding(rows, rounded, self._largest()) if rows.num_rows else rows
+        rows = beyond_rounding(rows, dict.fromkeys(rounded, 0.0))
+        return beyond_rounding(rows, self._largest(rounded)) if rows.num_rows else rows
 
     @functools.cached_property
     def _rounded(self) -> list[str]:
@@ -2026,17 +2027,24 @@ class IncrementalView:
             "computed now."
         )
 
-    def _largest(self) -> float:
-        """The size of the largest finite double in the view's inputs."""
-        sizes = [0.0]
-        for t in self.tables:
-            table = _as_arrow(self.con.get(t))
-            for f in table.schema:
-                if pa.types.is_floating(f.type):
-                    size: Any = _call("abs", table.column(f.name).cast(pa.float64()))
-                    size = _call("max", size.filter(_call("is_finite", size))).as_py()
-                    sizes.append(size or 0.0)
-        return max(sizes)
+    def _largest(self, columns: Sequence[str]) -> dict[str, float]:
+        """For each of `columns`, the size of the largest finite double it is
+        computed from. A double that a column doesn't read says nothing about
+        how it was rounded, and would hide a lost row if it is large."""
+        tables = {t: _as_arrow(self.con.get(t)) for t in self.tables}
+        names = {t: table.schema.names for t, table in tables.items()}
+
+        @functools.cache
+        def largest(t: str, c: str) -> float:
+            if not pa.types.is_floating(tables[t].schema.field(c).type):
+                return 0.0
+            size: Any = _call("abs", tables[t].column(c).cast(pa.float64()))
+            return _call("max", size.filter(_call("is_finite", size))).as_py() or 0.0
+
+        return {
+            column: max((largest(*c) for c in doubles_of(self.query, column, names)), default=0.0)
+            for column in columns
+        }
 
     def _missing(self, stored: pa.Table) -> pa.Table | None:
         """The rows of `stored`, each with its copies, that the view's state
