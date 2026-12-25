@@ -59,6 +59,7 @@ from sverify.sql_lift.surface import (
     _keywords,
     _normalized,
     _shown,
+    _zone_exit,
     context_schema,
     reading,
 )
@@ -98,6 +99,7 @@ from sverify.sql_lift.toolkit import (
     _partial_sums,
     _resolved,
     _scales_exactly,
+    _subqueries_below,
     _with_shared,
     fn,
     null_as,
@@ -1112,6 +1114,12 @@ class _Lift:
                 self.keyed(g.type, group)
         measures = [self.measure(a, scope) for a in aggs]
         parts = [p for ms, _ in measures for p in ms]
+        rel, over = _subqueries_below(
+            rel, len(scope), [*(g.json for g in groups), *(m for m, _ in parts)]
+        )
+        n = len(groups)
+        groups = [dataclasses.replace(g, json=j) for g, j in zip(groups, over[:n], strict=True)]
+        parts = [(j, t) for j, (_, t) in zip(over[n:], parts, strict=True)]
         if not keys and not parts:
             # The model's aggregate without keys needs a measure (#4351, L55).
             raise SqlUnsupported(
@@ -1910,7 +1918,8 @@ class _Lift:
             # DuckDB brings the other side to a TIMESTAMPTZ in the session's zone (D53).
             raise SqlUnsupported(
                 f"{what} of a timestamp with a time zone and another type follows the session "
-                "time zone in DuckDB; convert with x AT TIME ZONE 'UTC' (#1725)",
+                f"time zone in {self.surface.title}; "
+                + _zone_exit("convert with x AT TIME ZONE 'UTC'"),
                 issue=1725,
                 construct="TIMESTAMP WITH TIME ZONE",
             )

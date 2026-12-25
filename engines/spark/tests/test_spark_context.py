@@ -9,6 +9,7 @@ import pytest
 
 import sverify as sv
 from sverify import _context, _plugins
+from sverify.errors import UnsupportedError
 from sverify.sql import dialect_of
 from sverify_spark.sql import spark_sql
 
@@ -54,6 +55,10 @@ def test_the_native_types_are_the_ones_the_spark_lift_reads() -> None:
         "SELECT id FROM t WHERE z BETWEEN '2000-01-01 00:00:00Z' AND now()",
         "SELECT count(*) AS n FROM (SELECT d, current_date() AS c FROM t) q WHERE d < c",
         "SELECT current_date() = current_date() AS r",
+        "SELECT id, count(CASE WHEN d < current_date() THEN 1 END) AS n FROM t GROUP BY id",
+        "SELECT count(CASE WHEN z < now() THEN 1 END) AS n FROM t",
+        "SELECT d < current_date() AS past, count(*) AS n FROM t WHERE d IS NOT NULL "
+        "GROUP BY d < current_date()",
     ],
 )
 def test_a_query_of_the_clock_runs_as_on_spark(spark, query: str, semantics: str) -> None:
@@ -77,3 +82,20 @@ def test_a_query_of_the_clock_runs_as_on_spark(spark, query: str, semantics: str
     con = sv.connect("duckdb")
     con.put("t", table)
     assert sorted(tuple(r.values()) for r in report.run(con, "spark").to_pylist()) == want
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "SELECT id FROM t WHERE n < now()",
+        "SELECT id FROM t WHERE d < now()",
+        "SELECT CAST(now() AS DATE) AS r",
+        "SELECT id FROM t WHERE n > '2024-01-01 00:00:00Z'",
+    ],
+)
+def test_a_conversion_in_the_session_s_zone_is_refused_in_spark_s_words(query: str) -> None:
+    """The message named DuckDB and its `AT TIME ZONE`, which Spark lacks (#5549)."""
+    types = {"t": {"id": "BIGINT", "d": "DATE", "n": "TIMESTAMP_NTZ"}}
+    with pytest.raises(UnsupportedError, match=r"current_date\(\)") as e:
+        sv.verify(query, tables=types, dialect="spark")
+    assert "DuckDB" not in str(e.value) and "AT TIME ZONE" not in str(e.value)
