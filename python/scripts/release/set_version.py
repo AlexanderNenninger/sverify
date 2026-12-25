@@ -131,7 +131,7 @@ def action_tags(root: Path = ROOT) -> dict[str, set[str]]:
     }
 
 
-def action_default(version: str, root: Path = ROOT) -> str:
+def action_default(version: str) -> str:
     """The action's `version` default for `version`: the release itself, and
     empty for a development version."""
     return version if _RELEASE.fullmatch(version) else ""

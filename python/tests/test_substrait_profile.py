@@ -125,7 +125,7 @@ def test_verify_fails_where_substrait_is_looser(con: Connection) -> None:
     assert 'not proved under semantics="substrait": int.arith\'s overflow' in report.details()
 
 
-def test_sql_is_refused(con: Connection) -> None:
+def test_sql_is_refused() -> None:
     """SQL is DuckDB's, so it is not checked under Substrait."""
     with pytest.raises(ValueError, match="checks Ibis transformations"):
         sv.verify(

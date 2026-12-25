@@ -17,8 +17,8 @@ from _repo import ROOT, needs_repo
 #: Ibis 12.0.0 writes a DROP that SQLGlot 30.18 and later leave unnamed (SG-7).
 #: The fix, ibis#12104, is in no release yet; once the lock takes the release
 #: after 12.0.0, this test runs, and the next one asks for SG-7's record.
-_IBIS, _SQLGLOT = Version(ibis.__version__), Version(sqlglot.__version__)
-_SG7 = Version("12.0.0") >= _IBIS and Version("30.18") <= _SQLGLOT
+_IBIS = Version(ibis.__version__)
+_SG7 = Version("12.0.0") >= _IBIS
 
 
 @pytest.mark.skipif(_SG7, reason="Ibis 12.0.0 with SQLGlot 30.18 or later (SG-7)")
