@@ -758,6 +758,7 @@ def _may_read_narrow(node: Any, columns: Sequence[Any] = ()) -> bool:
 # It leaves out two `NULL`s of a `CASE`. One written as a text, boolean, date or timestamp states
 # the type of the whole `CASE`, since only numbers mix. And one written as a bare BIGINT, where the
 # checker knew no type, was read with the first value's type if that is one of these (`IN`).
+# Neither holds beside a column of nothing but `NULL`s.
 def _branches(e: Any) -> list[Any] | None:
     """The values that a `CASE`, `greatest` or `least` gives one of; None for another node."""
     if "ifThen" in e:
@@ -789,6 +790,21 @@ def _only_nulls(e: Any, level: int = 0) -> bool:
 
 
 _STATED = ("string", "bool", "date", "precisionTimestamp", "precisionTimestampTz")
+
+
+def _folds_to_null(e: Any) -> bool:
+    """Whether an expression reads no column and holds a `NULL`: the writer computes such a one,
+    so `NULL + 1` is a `NULL` too."""
+    todo, null = [e], False
+    while todo:
+        node = todo.pop()
+        if isinstance(node, dict):
+            if "selection" in node or "subquery" in node:
+                return False
+            null |= "null" in node.get("literal", {})
+        if isinstance(node, dict | list):
+            todo += node.values() if isinstance(node, dict) else node
+    return null
 
 
 _INTEGERS = ("i8", "i16", "i32", "i64")
@@ -833,6 +849,8 @@ def _type_of(value: Any, columns: Sequence[Any], level: int = 0) -> Any:
             return None
     if name in _COUNTS:
         return "i64"
+    if "null" in types:  # a column of `NULL`s (`_column_type`), which may type this one too
+        return "null"
     if name in ("add", "subtract", "multiply", "divide", "negate") and "fp64" in types:
         return "fp64"
     if not types or None in types or len(set(types)) > 1:
@@ -846,13 +864,19 @@ def _type_of(value: Any, columns: Sequence[Any], level: int = 0) -> Any:
     return "fp64" if name == "avg" and types[0] in ("i64", "fp64") else None
 
 
+def _column_type(e: Any, columns: Sequence[Any]) -> Any:
+    """`_type_of` for a relation's column: `"null"` for one of nothing but `NULL`s, which the
+    writer and the checker may type differently."""
+    return "null" if _only_nulls(e) or _folds_to_null(e) else _type_of(e, columns)
+
+
 def _columns_of(rel: Any, known: dict[int, list[Any]]) -> list[Any]:
     """The types of a relation's columns, as `_type_of` gives them, `[]` where the test can't tell
     how many there are. `known` holds the relations below that it has seen."""
     todo = [rel]
     while todo:
         kind, of = next(iter(todo[-1].items()))
-        inputs = [of[k] for k in ("input", "left", "right") if k in of]
+        inputs = [of[k] for k in ("input", "left", "right") if k in of] + of.get("inputs", [])
         if missing := [r for r in inputs if id(r) not in known]:
             todo += missing
             continue
@@ -863,10 +887,14 @@ def _columns_of(rel: Any, known: dict[int, list[Any]]) -> list[Any]:
         elif kind in ("filter", "sort", "fetch"):
             types = below[0]
         elif kind == "project" and below[0]:
-            types = [*below[0], *(_type_of(e, below[0]) for e in of["expressions"])]
+            types = [*below[0], *(_column_type(e, below[0]) for e in of["expressions"])]
         elif kind == "aggregate" and len(of["groupings"]) <= 1:
             given = (*of["groupingExpressions"], *of.get("measures", ()))
-            types = [_type_of(e, below[0]) for e in given]
+            types = [_column_type(e, below[0]) for e in given]
+        elif kind == "set" and all(below):
+            types = [ts[0] if len(set(ts)) == 1 else None for ts in zip(*below, strict=True)]
+        elif kind == "join" and of.get("type") in ("JOIN_TYPE_LEFT_SEMI", "JOIN_TYPE_LEFT_ANTI"):
+            types = below[0]
         elif all(below) and (kind == "cross" or of.get("type") in _BOTH_SIDES):
             types = [t for side in below for t in side]
         if types and "emit" in (common := of.get("common", {})):
@@ -898,13 +926,14 @@ def _some_types_differ(plan: Any) -> bool:
             continue
         if (values := _branches(node)) is not None:
             types = [_type_of(v, columns) for v in values]
-            if None in types or len(set(types)) > 1:
+            if types[0] in (None, "null") or len(set(types)) > 1:
                 for v, of in zip(values, types, strict=True):
-                    if not _only_nulls(v):
+                    if not (_only_nulls(v) or _folds_to_null(v)):
                         continue
-                    by_first = of == "i64" and "cast" not in v and v is not values[0]
+                    by_first = of == "i64" and "literal" in v and v is not values[0]
                     stated = of in _STATED or (by_first and types[0] in _STATED)
-                    if "ifThen" not in node or _branches(v) is not None or not stated:
+                    stated &= "null" not in types
+                    if "ifThen" not in node or not v.keys() & {"literal", "cast"} or not stated:
                         return True
         under = node.get("input")
         if isinstance(under, dict) and not under.keys() & _VALUES:  # a relation, not a cast

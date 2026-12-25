@@ -2,6 +2,7 @@
 
 import json
 import re
+from typing import Any
 
 import ibis
 import pyarrow as pa
@@ -229,6 +230,7 @@ INTS = {"a": "int32", "b": "int32", "j": "int64", "x": "float64", "d": "date"}
 _T = ibis.table(FLOATS, name="t")
 _ONE = _T.i == 1
 _M = _T.i.cast("decimal(9,2)")
+_NULL: Any = ibis.null("decimal(5,2)")
 #: Ibis needs no subquery for #5504, and gives its `NULL`s other forms and types.
 NARROW_IBIS = {
     "untyped, text": (ibis.ifelse(_ONE, ibis.null(), "007"), {"#5504"}),
@@ -241,6 +243,11 @@ NARROW_IBIS = {
     # A later NULL types nothing by itself, but beside decimals of two widths it moved the cast.
     "decimals of two widths": (
         ibis.cases((_ONE, _M), (_T.i == 2, _M.cast("decimal(18,2)")), else_=None),
+        {"#5504"},
+    ),
+    # The writer computes an expression without a column, so this sum is a `NULL` as well.
+    "a sum of NULLs": (
+        ibis.ifelse(_ONE, _M.cast("decimal(18,2)"), _NULL + _NULL),
         {"#5504"},
     ),
     "typed, constant": (ibis.ifelse(_ONE, ibis.null("string"), "007"), set()),
@@ -257,6 +264,13 @@ def test_the_null_of_an_ibis_case_is_in_the_digest(form: str) -> None:
     assert plan is not None
     narrow = incremental.changes_of(incremental.written_plan(plan))[incremental.BEFORE_NARROW :]
     assert set(narrow) - {"#5538"} == changes
+
+
+def test_a_column_of_nulls_from_an_earlier_step_counts_as_touched_by_5504() -> None:
+    q = _T.mutate(n=ibis.null())
+    plan = sv.verify(q.select(v=ibis.ifelse(q.i == 1, q.n, ibis.null("date"))), counterexamples=0)
+    assert plan.internal_plan is not None
+    assert "#5504" in incremental.changes_of(incremental.written_plan(plan.internal_plan))
 
 
 @pytest.mark.parametrize("inner", [{"null": {"i64": {}}}, {"i64": "1"}])
