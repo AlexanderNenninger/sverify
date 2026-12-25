@@ -4227,7 +4227,10 @@ def _columns_read(conds: Sequence[str], columns: Sequence[str]) -> list[str]:
 def _refuse_unwritten(check: Mapping[str, Any]) -> None:
     """Refuse a check plan of the checker's that has no written form (`"refused"`)."""
     if why := check.get("refused"):
-        raise UnsupportedError(why)
+        raise UnsupportedError(
+            f"a check that sverify runs on the data before the plan can't be written: {why}",
+            hint="compute the value in an upstream node, and let the condition read its column",
+        )
 
 
 def table_check(contract: Mapping[str, Any], table: str) -> tuple[dict, list[int]]:
