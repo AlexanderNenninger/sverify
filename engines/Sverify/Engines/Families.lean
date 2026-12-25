@@ -161,7 +161,7 @@ def UnFn.family? : UnFn → Option (String × Option Int)
   | .bucket .. => some ("Substrait.UnFn.bucket", none)
   | .decimal .. => some ("Substrait.UnFn.decimal", none)
   | .dkind .. => some ("Substrait.UnFn.dkind", none)
-  | .ftod s => some ("Substrait.UnFn.ftod", some s)
+  | .ftod .. => some ("Substrait.UnFn.ftod", none)
   | .dtof s => some ("Substrait.UnFn.dtof", some s)
   | .structField i => some ("Substrait.UnFn.structField", some i)
   | .listElement i => some ("Substrait.UnFn.listElement", some i)
@@ -181,7 +181,7 @@ def BinFn.family? : BinFn → Option (String × Option Bool × Option Int)
 def Family.unCalls : List UnFn :=
   [.froundTo 0, .narrow 8, .narrowOrNull 8, .wrap 8, .replace "" "", .regexMatch "", .regexExtract "" 0,
    .regexReplace "" "" false, .addMonths 0 false, .strftime "", .bucket 1 0, .decimal 1 0, .dkind 1 0,
-   .dround 0, .dtrunc 0, .ftod 0, .dtof 0, .structField 0, .listElement 0, .raise "", .isNum .int,
+   .dround 0, .dtrunc 0, .ftod 1 0, .dtof 0, .structField 0, .listElement 0, .raise "", .isNum .int,
    .bbox "", .approx 0]
 
 @[inherit_doc Family.unCalls]
