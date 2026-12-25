@@ -12,7 +12,7 @@ from typing import Any, cast
 import ibis.expr.datatypes as dt
 import ibis.expr.operations as ops
 
-from sverify.ibis_substrait._base import Exprs, register, same_type
+from sverify.ibis_substrait._base import Exprs, exact, register, same_type
 from sverify.ibis_substrait.temporal import from_unix, wall_clock
 from sverify.plan_json import Json, Unsupported, call, cast_json, literal
 
@@ -115,7 +115,15 @@ def _cast_to(x: Exprs, op: Any, try_: bool) -> Json:
     if isinstance(to, dt.Timestamp) and to.scale in (0, 3):
         narrow = "second" if to.scale == 0 else "millisecond"
         to = to.copy(scale=6)
-    if same_type(op.arg.dtype, to):
+    if (
+        (to.is_float64() or isinstance(op.arg, ops.Literal) or exact(op.arg).is_float32())
+        and to.is_floating()
+        and op.arg.dtype.is_floating()
+        and not try_
+    ):
+        # A constant from the text Ibis writes, and no cast of a float32 to itself.
+        j = x(op.arg, to)
+    elif same_type(op.arg.dtype, to):
         j = x(op.arg)
     elif from_string := _from_varchar(x, op, try_, to):
         j = from_string
