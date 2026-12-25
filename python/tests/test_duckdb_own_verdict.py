@@ -350,6 +350,32 @@ def test_an_assumed_check_over_rows_a_rounded_value_chose_is_refused(sql, option
         assert verify(on_inferred="warn").run(con, "duckdb").num_rows > 0
 
 
+@pytest.mark.parametrize("measure", ["SUM({n})", "SUM({y})", "AVG({y})"])
+def test_an_overflow_in_a_value_the_run_reads_raises_without_the_check(measure, monkeypatch):
+    """The stated limit of the check (docs/trusted-base.md; ruling 521, amendment AA): a rounded
+    value may move an operand of the checked operation, which no flag asks. The run's own guard
+    still stops an overflow in what it reads, here with the check switched off."""
+    case = "CASE WHEN a > 1 THEN {} END"
+    q = measure.format(n=case.format("n"), y=case.format("y"))
+    schema = pa.schema([("x", pa.float64()), ("n", pa.int64()), ("y", pa.float64())])
+    report = sv.verify(
+        f"SELECT {q} AS q FROM t, (SELECT AVG(x) AS a FROM t) z",
+        tables={"t": schema},
+        requires={"t": ["x BETWEEN 0 AND 10", "n IS NOT NULL", "y IS NOT NULL"]},
+        semantics="duckdb",
+        counterexamples=0,
+    )
+    assert report.assumed and not report._assumed_moved
+    monkeypatch.setattr(sv.Report, "_check_assumed", lambda self, con, engine: None)
+    con = sv.connect()
+    con.put("t", pa.table({"x": [2.0, 2.0], "n": [1, 2], "y": [1.0, 2.0]}, schema=schema))
+    assert report.run(con, "duckdb").num_rows == 1
+    huge = {"x": [2.0, 2.0], "n": [2**62, 2**62], "y": [1e308, 1e308]}
+    con.put("t", pa.table(huge, schema=schema))
+    with pytest.raises(Exception, match="(?i)overflow|out of range|infinit"):
+        report.run(con, "duckdb")
+
+
 def test_a_raise_duckdbs_profile_adds_is_an_error():
     """Where DuckDB's profile allows a raise the reference's does not, with no
     basis, the report lists it as an error (ruling 378 R1): `MIN % -1` raises
