@@ -157,10 +157,13 @@ def EngineEntry.withRows (e : EngineEntry) (r : EngineProfile) : EngineEntry :=
 
 /-- **The entry of an engine that runs on `base`** (ruling 447): `e` lowered as `base` is, given that the
 two engines lower every plan alike (`fun _ => rfl` for an engine that is `base`'s under another name).
-The theorems by which `base`'s translation leaves out checks stay behind: they are about `base`. -/
+The theorems by which `base`'s translation leaves out checks stay behind, and so do those of its exact runs,
+which `withRows` may have copied: they are about `base`. -/
 def EngineEntry.runsOn (e base : EngineEntry)
     (h : ∀ [Boxes.Ambient] (r : Rel), e.engine.lower r = base.engine.lower r) : EngineEntry :=
   { e with
+    exactRuns := if e.exactRuns == base.exactRuns then none else e.exactRuns
+    exactKeys := if e.exactRuns == base.exactRuns then none else e.exactKeys
     lowered := base.lowered.map fun l => { l with guardFree := none, marks := none }
     lowers := Engine.LowersAs.of_same h base.lowers }
 
