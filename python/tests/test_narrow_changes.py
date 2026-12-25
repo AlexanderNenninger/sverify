@@ -86,9 +86,14 @@ def test_a_touched_node_is_computed_again_once(nodes: Any, root: Path, engine: s
     assert started.startswith("resumed") and write.mode == "skipped"
 
 
+@pytest.mark.parametrize("release", ["0.12.0", "0.12.1"])
 @pytest.mark.parametrize("engine", ["duckdb", "spark"])  # Polars refuses the query
-def test_a_text_stored_as_a_number_is_text_again(nodes: Any, root: Path, engine: str) -> None:
+def test_a_text_stored_as_a_number_is_text_again(
+    nodes: Any, tmp_path: Path, engine: str, release: str
+) -> None:
     pytest.importorskip({"spark": "pyspark"}.get(engine, engine))
+    root = tmp_path / "t"
+    shutil.copytree(DATA / f"tables-{release}", root)
     assert [r["c"] for r in stored(root, "text")] == [7, None] + [7] * 8
     started, _ = refresh(nodes, root, "text", engine)
     assert "sverify changed what this plan computes (#5504)" in started
@@ -140,7 +145,7 @@ def test_a_sink_that_already_had_the_fix(nodes: Any, tmp_path: Path, engine: str
     to the same rows, and it stops where they can't all be had again."""
     root = tmp_path / "t"
     shutil.copytree(DATA / "tables-0.12.1", root)
-    names = [n for n in nodes.NAMES if n != "text"]  # 0.12.1 stores that one wrong too
+    names = [n for n in nodes.NAMES if n != "text"]  # 0.12.1 stored that one wrong too
     before = {n: stored(root, n) for n in names}
     assert [r["s"] for r in before["sums"]] == [EVEN, ODD] * 5
     for name in ("plain", "where"):

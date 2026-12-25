@@ -1,10 +1,9 @@
 """Nodes that a narrow change of meaning touches, and others, over sinks that
-sverify 0.12.0 from PyPI wrote (ruling 544 R7). `python -I nodes.py 0.12.0` with
-that release and deltalake writes `tables-0.12.0/` beside this file, and the
-same with 0.12.1, which has #5538's fix without its entry (written before its
-release, by the release branch at a81148848); tests/test_narrow_changes.py
-goes on from them. On DuckDB, 0.12.0 added two float32 columns that a query casts
-to float64 in single precision (#5538): 0.1 + 0.7 came out above 0.8. On DuckDB and
+sverify 0.12.0 and 0.12.1 from PyPI wrote (ruling 544 R7). `python -I nodes.py 0.12.0`
+with that release and deltalake writes `tables-0.12.0/` beside this file, and the same
+with 0.12.1, which has #5538's fix without its entry; tests/test_narrow_changes.py
+goes on from them. On DuckDB, 0.12.0 added two float32 columns that a query casts to
+float64 in single precision (#5538): 0.1 + 0.7 came out above 0.8. On DuckDB and
 Spark, both releases stored the text '007' beside a NULL as the number 7 (#5504)."""
 
 import shutil
