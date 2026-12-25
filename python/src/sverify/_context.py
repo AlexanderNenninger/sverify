@@ -175,7 +175,7 @@ class Stated:
         tree = tree.transform(
             lambda n: sg.exp.column(n.name) if isinstance(n, sg.exp.Column) else n
         )
-        self.__name__ = tree.sql("duckdb")
+        self.__name__ = tree.sql(SQL_DIALECT)
 
     def __call__(self, table: ir.Table) -> ir.BooleanValue:
         mapping = {p: table[c].op() for p, c in self._columns.items()}
