@@ -62,6 +62,22 @@ def test_a_run_on_duckdb_on_the_exact_route_names_the_theorem(con) -> None:
     ), r
 
 
+def test_duckdb_names_no_theorem_where_a_setting_differs(con, monkeypatch) -> None:
+    """DuckDB's theorem is stated for its default settings: where the session's differ,
+    also in a setting the plan does not rely on, the route names none (#5021)."""
+    monkeypatch.setattr(routes, "exact_route", lambda report, e: True)
+    report = _plain(con)
+    plan = written_plan(report.internal_plan or "")
+    default = routes.Route("duckdb", "translated", "portable", "", cls="exact")
+    assert routes.with_exact_run(report, default, plan, checked=True).exact_run
+    from sverify import _engine_settings
+
+    setting = _engine_settings.settings_of("duckdb")[0]
+    other = (setting.name, "a value the profile was not probed under")
+    changed = routes.replace(default, settings=(other,))
+    assert not routes.with_exact_run(report, changed, plan, checked=True).exact_run
+
+
 def test_an_ieee_division_by_a_constant_is_off_polars_exact_route() -> None:
     """Polars divides by a constant through its reciprocal, so its table is not
     within the reference's at the division's rounding (#5114, ruling 517
