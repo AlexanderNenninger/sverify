@@ -325,7 +325,7 @@
       },
       "snowflake": {
         "outcome": "refused",
-        "reason": "MAX of doubles is not yet supported on snowflake: run it with engine='duckdb' (see the open coverage issues, https://github.com/AlexanderNenninger/sverify/issues?q=is%3Aopen+label%3Acoverage)"
+        "reason": "snowflake leaves open which zero or NaN it returns (agg.order's zero_sign), and the postcondition tells -0.0 from 0.0 (equivalent()); state sv.equivalent(zeros=\"canon\") in ensures, which reads them as one, or fix the member in an outer query: CASE WHEN c = 0.0 THEN 0.0 WHEN isnan(c) THEN CAST('NaN' AS DOUBLE) ELSE c END, with c the column. Nothing says which one snowflake returns at agg.order's zero_sign: state it in the engine's entry (`RerunTable`)"
       },
       "spark": {
         "outcome": "refused",
