@@ -7,6 +7,9 @@ so they run when the report's text, JSON or `suggested_requires` first does.
 """
 
 import copy
+import dataclasses
+import os
+import pickle
 import threading
 
 import ibis
@@ -105,3 +108,23 @@ def test_two_threads_confirm_once(requests):
     for t in threads:
         t.join()
     assert len(requests) - before == single
+
+
+def test_a_late_proof_leaves_the_process_environment_alone(requests, monkeypatch):
+    class Guarded(dict):
+        def __setitem__(self, key, value):
+            raise AssertionError(f"wrote {key}")
+
+        def pop(self, *args):
+            raise AssertionError("removed a variable")
+
+    report = sv.verify(_query())
+    monkeypatch.setattr(os, "environ", Guarded(os.environ))
+    assert str(report)
+    assert len(requests) > 1
+
+
+def test_an_issue_made_with_replace_pickles():
+    issue = sv.verify(_query()).issues[0]
+    made = dataclasses.replace(issue, hint="a hint")
+    assert pickle.loads(pickle.dumps(made)).hint == "a hint"

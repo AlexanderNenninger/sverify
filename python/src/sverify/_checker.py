@@ -24,7 +24,7 @@ from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
-from sverify import _lean_tables, _proof_cache, _stages
+from sverify import _lean_tables, _proof_cache, _proof_env, _stages
 from sverify._meta import PROTOCOL
 from sverify._unsupported import (
     COVERAGE_ISSUES,
@@ -234,7 +234,7 @@ def checker_build() -> _Build:
 def _checker_source() -> tuple[Path, str]:
     """The checker in use and where it comes from: `"env"`, the engine
     whose profile names it, or `"bundled"`."""
-    if env := os.environ.get("SVERIFY_CHECKER"):
+    if env := _proof_env.getenv("SVERIFY_CHECKER"):
         return Path(env), "env"
     from sverify import _plugins
 
@@ -263,7 +263,8 @@ class CheckerMemoryError(MemoryLimitError):
 def memory_cap_mb() -> int:
     """The checker's memory cap in MB: `$SVERIFY_CHECKER_MEMORY_MB`, else
     4096. 0 turns the cap off."""
-    return int(os.environ.get("SVERIFY_CHECKER_MEMORY_MB", "4096"))
+    cap = _proof_env.getenv("SVERIFY_CHECKER_MEMORY_MB")
+    return int("4096" if cap is None else cap)
 
 
 def _rss_linux(pid: int) -> int | None:

@@ -90,7 +90,7 @@ import ibis.expr.operations as ops
 import ibis.expr.types as ir
 from ibis.common.deferred import Deferred
 
-from sverify import _context, _engines, _hooks, _pipe, _reply, _stages
+from sverify import _context, _engines, _hooks, _pipe, _proof_env, _reply, _stages
 from sverify import observation as _observation
 from sverify._checker import INF_MAG, MAX_MAG, NAN_MAG, NEG_ZERO, decode_double  # noqa: F401
 from sverify._hooks import COLLECTING, Collected
@@ -1567,16 +1567,6 @@ def _null_preconditions(
     return again
 
 
-#: The variables a proof reads: the checker and the proof cache.
-_VERIFY_ENV = (
-    "SVERIFY_CHECKER",
-    "SVERIFY_CHECKER_MEMORY_MB",
-    "SVERIFY_CACHE",
-    "SVERIFY_CACHE_DIR",
-    "XDG_CACHE_HOME",
-)
-
-
 def _confirm_hints(report: Report, requires, once) -> Report:
     """`report` whose hints are confirmed by a proof (#688): each possible
     runtime error whose hint proposes preconditions is verified again with
@@ -1602,7 +1592,7 @@ def _confirm_hints(report: Report, requires, once) -> Report:
                 out.add(k)
         return out
 
-    pending = Confirmation(refuted, {k: os.environ.get(k) for k in _VERIFY_ENV})
+    pending = Confirmation(refuted, _proof_env.snapshot())
     issues, held = [], []
     for i in report.issues:
         if i.suggested_requires:

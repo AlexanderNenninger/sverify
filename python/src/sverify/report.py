@@ -10,16 +10,14 @@ layers are in `docs/layers.md`.
 
 from __future__ import annotations
 
-import contextlib
 import dataclasses
 import json
 import math
-import os
 import re
 import threading
 import uuid
 import warnings
-from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
@@ -36,7 +34,7 @@ import pyarrow as pa
 import pyarrow.compute as pc
 from ibis.common.deferred import Deferred
 
-from sverify import _context, _decimals, _duckdb, _engines, _hooks, _reply
+from sverify import _context, _decimals, _duckdb, _engines, _hooks, _proof_env, _reply
 from sverify import observation as _observation
 from sverify._checker import decode_double, run_checker
 from sverify._dialect import DialectDifference
@@ -562,8 +560,9 @@ class Confirmation:
     checker, a timeout): printing the report still works.
 
     `env` is what the proofs read of the environment (the checker, the proof
-    cache) as `verify` saw it; they run under it, whatever the caller has set
-    since. Two threads that read advice at once confirm once."""
+    cache) as `verify` saw it (`_proof_env`); they read it, whatever the caller has
+    set since, and `os.environ` stays as it is. Two threads that read advice at once
+    confirm once."""
 
     def __init__(
         self, refuted: Callable[[Sequence[Issue]], set[int]], env: Mapping[str, str | None]
@@ -582,7 +581,7 @@ class Confirmation:
             self._running = True
             try:
                 try:
-                    with _environment(self.env):
+                    with _proof_env.using(self.env):
                         refuted = self.refuted(self.issues)
                 except Exception:  # noqa: BLE001 - advice is not worth a failed print
                     refuted = set(range(len(self.issues)))
@@ -602,25 +601,6 @@ class Confirmation:
 
     def __getstate__(self) -> dict[str, Any]:
         raise TypeError("a Confirmation is settled before its issues are pickled")
-
-
-@contextlib.contextmanager
-def _environment(env: Mapping[str, str | None]) -> Iterator[None]:
-    """`os.environ` with `env`'s variables as they were (`None`: unset)."""
-    saved = {k: os.environ.get(k) for k in env}
-    try:
-        for k, v in env.items():
-            if v is None:
-                os.environ.pop(k, None)
-            else:
-                os.environ[k] = v
-        yield
-    finally:
-        for k, v in saved.items():
-            if v is None:
-                os.environ.pop(k, None)
-            else:
-                os.environ[k] = v
 
 
 @dataclass(frozen=True)
@@ -700,7 +680,7 @@ class Issue:
     def __getstate__(self) -> dict[str, Any]:
         if (pending := self._pending) is not None:
             pending.settle()
-        return dict(self.__dict__)
+        return {k: v for k, v in self.__dict__.items() if k != "_pending"}
 
     @property
     def what(self) -> str:
