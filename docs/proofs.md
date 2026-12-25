@@ -641,7 +641,9 @@ regenerate it. Don't edit them by hand.
 | `DuckDB/LiftCache.lean` | `.lake/build/bin/substrait-check --lift-cache > engines/duckdb/Sverify/DuckDB/LiftCache.lean` | after a regenerated lift |
 
 A build only checks the generated entries, and only when `check_generated`
-is on (`Generated.lean`); CI turns it on whenever a Lean input changes. Both
+is on (`Generated.lean`); CI turns it on whenever a Lean input changes. When a
+file the lowerings' generator reads changes, CI's `lowerings` job runs the
+search again and fails if the committed lowerings differ. Both
 regeneration tasks cap Lean at 8 GB (`-M 8192`), so they run on homelab
 (`homelab-run`), past the laptop's memory rule. The DuckDB lowering's search
 alone last measured 7.1 GB ([ba91ba9cd](https://github.com/AlexanderNenninger/sverify/commit/ba91ba9cd), 2026-11-10,

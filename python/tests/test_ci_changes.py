@@ -53,14 +53,14 @@ SINGLE = [
         ".github/actions/checker/action.yml",
         _SETUP_CHANGE,
     ),
-    (".github/actions/setup-lean/action.yml", "code floats polars proofs spark"),
+    (".github/actions/setup-lean/action.yml", "code floats lowerings polars proofs spark"),
     (
         ".github/actions/setup-uv/action.yml",
         _SETUP_CHANGE,
     ),
     (
         ".github/workflows/ci.yml",
-        " ".join(sorted([*_SETUP_CHANGE.split(), "floats", "proofs"])),
+        " ".join(sorted([*_SETUP_CHANGE.split(), "floats", "lowerings", "proofs"])),
     ),
     (".pre-commit-hooks.yaml", "action code polars spark"),
     (".python-version", "code noduckdb polars python spark"),
@@ -72,7 +72,7 @@ SINGLE = [
     ),
     (
         "analysis/Sverify/Analysis/Contracts.lean",
-        "code floats polars proofs spark",
+        "code floats lowerings polars proofs spark",
     ),
     (
         "analysis/lake-manifest.json",
@@ -156,10 +156,12 @@ SINGLE = [
     ),
     ("frontend/lakefile.toml", "code polars proofs spark"),
     ("lean-toolchain", "code floats polars proofs spark"),
+    ("engines/spark/Sverify/Spark/LoweringOn/Bits.lean", "code lowerings proofs spark"),
     ("python/scripts/lean/RegenLift.lean", "code polars spark"),
+    ("python/scripts/lean/RegenLoweringSpark.lean", "code lowerings polars spark"),
     ("python/scripts/lean/checker_speed.py", "code polars proofs spark"),
     ("python/scripts/lean/check_source_hashes.sh", "code polars proofs spark"),
-    ("python/scripts/lean/packages.py", "code polars proofs spark"),
+    ("python/scripts/lean/packages.py", "code lowerings polars proofs spark"),
     (
         "python/src/sverify/__init__.py",
         "code noduckdb polars spark",
@@ -321,6 +323,7 @@ def test_a_stacked_pull_request_runs_static_only(changes):
         "upstack": "true",
         "code": "false",
         "floats": "false",
+        "lowerings": "false",
     }
 
 
@@ -336,6 +339,20 @@ def test_main_runs_everything_unless_tested(changes):
 def test_float_bounds_reads_the_core_it_imports(changes):
     deps = changes.float_deps()
     assert deps and all(d.startswith(("core/", "analysis/")) for d in deps)
+
+
+def test_the_lowerings_job_reads_the_generator_and_every_engine_it_writes(changes):
+    """#5629: the generator changed and Spark's committed entries did not. A build
+    checks the entries it is given, so only the search shows such a difference."""
+    deps = changes.lowering_deps()
+    assert "engines/Sverify/Engines/LoweringSearch.lean" in deps
+    scripts = (ROOT / "python" / "scripts" / "lean").glob("RegenLowering*.lean")
+    written = {re.findall(r'^  writing "([^"]+)"', f.read_text(), re.M)[0] for f in scripts}
+    assert len(written) == 3
+    for folder in written:
+        assert changes.area_of(f"{folder}/Bits.lean", "lowerings"), folder
+        assert any(d.startswith(folder.rsplit("/", 1)[0] + "/") for d in deps), folder
+    assert not any("/LoweringOn/" in d for d in deps)
 
 
 def test_cli_prints_outputs(changes, capsys):
