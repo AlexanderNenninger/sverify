@@ -2,6 +2,7 @@ import SubstraitLean.ShardCheck
 import SubstraitLean.EngineTables
 import Sverify.Polars.Held
 import Sverify.Core.MarginCheck
+import Sverify.Core.NoDouble
 import Sverify.Analysis.AsofTolerance
 import Sverify.Analysis.FixedMembers
 import Sverify.Core.ExactBound
@@ -2597,7 +2598,7 @@ private def measurePlans : List (Bool × Rel) :=
       (fun _ => ⟨1, []⟩) r
   let plans := relPlans.map (fun r => (r.compared == .keys, r)) ++ measurePlans
   relPlans.map relPlace == List.range 15 && (plans.filter (·.1)).length == 11 &&
-    (plans ++ plans.map fun (k, r) => (k, .filter r (.lit (.bool true)))).all fun (k, r) =>
+    (plans ++ plans.map fun (k, r) => (k, Rel.filter r (.lit (.bool true)))).all fun (k, r) =>
       r.reads.any (·.1 == "rel.keys") == k && doubles.all (keyed · r == k) &&
         others.all (!keyed · r)
 end keyPlaces
