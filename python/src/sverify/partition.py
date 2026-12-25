@@ -434,7 +434,7 @@ def _key_columns(table: pa.Table, names: Sequence[str]) -> tuple[list[str], list
         elif _is_text(col.type):
             kinds.append("s")
             col = col.cast(pa.large_string())
-        elif _is_binary(col.type):
+        elif _is_binary(col.type) or pa.types.is_fixed_size_binary(col.type):
             kinds.append("b")
             col = col.cast(pa.large_binary())
         elif pa.types.is_decimal(col.type):
