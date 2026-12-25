@@ -30,6 +30,10 @@ sverify's API needs to change. A pipeline that ran on 0.12.0 may now stop with a
 for a query that the SQL lift used to read wrongly, and a few plans read
 differently. [The changelog](CHANGELOG.md) lists the cases.
 
+### Stored tables that 0.12.1 doesn't correct
+
+Two fixes of 0.12.1 change values, and neither recomputes the rows that a table already holds, since the plan's digest stays and a refresh resumes. For the `float32` case, those rows keep their old values until the node's next refresh that brings a change, which corrected them in our tests; to be sure, write the node to a new sink and compare. A query with two `float32` columns cast to `DOUBLE` and added, subtracted, multiplied or divided, run on DuckDB, could store other values than 0.12.1 computes ([#5538](https://github.com/AlexanderNenninger/sverify/issues/5538)). A query with arithmetic on narrow integer columns cast to `BIGINT`, or in Ibis without a cast, can store wrong values on Polars; 0.12.1 doesn't change that, and 0.12.2 will fix it ([#5543](https://github.com/AlexanderNenninger/sverify/issues/5543)). For the `float32` case, write the node to a new sink and keep the old table until you have compared the two: the source may no longer hold every row. For the integer case, a new sink written by the same query gets the same wrong values: write the way around into the query first (the first known issue of the changelog), or wait for 0.12.2, and then write the new sink.
+
 ### A Delta table that a refresh with 0.12.0 broke
 
 If a refresh with 0.12.0 stopped with a `DeltaError` that names `timestampNtz`, after the node's query gained a timestamp column, the table can't be opened ([#5503](https://github.com/AlexanderNenninger/sverify/issues/5503)). No data is lost, and 0.12.1 doesn't repair the table by itself: a refresh with it fails, and the error names these steps.
@@ -39,6 +43,8 @@ If a refresh with 0.12.0 stopped with a `DeltaError` that names `timestampNtz`, 
 3. Refresh the node. The refresh writes the new column with the table feature it needs.
 
 If you added the table feature by hand with `add_feature`, as the issue first advised, install 0.12.1 before the next refresh: 0.12.0 forgot the node's record after that and could lose stored rows over a source that has purged rows ([#5513](https://github.com/AlexanderNenninger/sverify/issues/5513)). 0.12.1 keeps the record.
+
+A table that a refresh with 0.12.0 broke through column mapping, with an error about the `delta.columnMapping.physicalName` annotation ([#5526](https://github.com/AlexanderNenninger/sverify/issues/5526)), is repaired by the same move of the last `_delta_log` file. Then the refresh stops again with a `DeltaError`, as 0.11.0 did, and the node needs a new table.
 
 Earlier versions of the table open with `DeltaTable(path, version=n)`. A table that 0.12.0 hasn't touched needs nothing: 0.12.1 writes it right. If you stay on 0.12.0, write a node that gains such a column to a new table.
 
@@ -91,7 +97,7 @@ read differently, in these cases:
   ignores the argument.
 - A cast to an `ENUM` written in the query: rank the text instead, as the
   known issue of [0.12.0](CHANGELOG.md#0120-2026-12-23) says.
-- A name in a star's `EXCLUDE`, `EXCEPT`, `REPLACE` or `RENAME` that is no
+- A name in a star's `EXCLUDE`, `EXCEPT` or `REPLACE` that is no
   column of the star: correct the name. `report.output` lists the columns a plan
   gives.
 

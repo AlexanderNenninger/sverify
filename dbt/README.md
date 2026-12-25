@@ -41,7 +41,7 @@ sverify-dbt check .
 ```
 
 Here is one model's block of the report on the sample project in
-[`examples/shop`](https://github.com/AlexanderNenninger/sverify/tree/v0.12.0/dbt/examples/shop):
+[`examples/shop`](https://github.com/AlexanderNenninger/sverify/tree/v0.12.1/dbt/examples/shop):
 
 ```text
 stg_orders (models/staging/stg_orders.sql)
@@ -90,9 +90,9 @@ this checkout (`../python`), with the checker its build hook links or
 builds.
 
 The tests compile the sample project and a few small ones with dbt's own
-runner. CI's `dbt` job ([ci.yml](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/.github/workflows/ci.yml)) runs them.
+runner. CI's `dbt` job ([ci.yml](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/.github/workflows/ci.yml)) runs them.
 It then checks `examples/shop` and runs `dbt build` without the proved
 tests. `python -m sverify_dbt.replay` re-records the replay of dbt's suites
-in [`replay/`](https://github.com/AlexanderNenninger/sverify/tree/v0.12.0/dbt/replay).
-[The notes on sverify's API](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/dbt/API-NOTES.md) list what building on sverify's
+in [`replay/`](https://github.com/AlexanderNenninger/sverify/tree/v0.12.1/dbt/replay).
+[The notes on sverify's API](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/dbt/API-NOTES.md) list what building on sverify's
 public API showed.

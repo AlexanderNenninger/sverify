@@ -6,14 +6,21 @@ report says `sverify changed what this plan computes`, with the issue. Every oth
 node resumes as before. These queries are touched, on every engine, also where the
 engine computed them right:
 
-- A query that reads a `float32` anywhere and casts a column or an expression to
-  `float64` ([#5538](https://github.com/AlexanderNenninger/sverify/issues/5538)).
+- A query that casts a column or an expression to `float64` and reads a table with a
+  `float32` column, also one that the query doesn't use
+  ([#5538](https://github.com/AlexanderNenninger/sverify/issues/5538)).
 - A query that has an aggregate or a window function and adds, subtracts, multiplies or
   negates integers, over a table with an integer column narrower than `BIGINT`. Arithmetic
   on the result of a subquery, a join or another calculation counts whatever its type, also
   if the query doesn't use the narrow column
   ([#5543](https://github.com/AlexanderNenninger/sverify/issues/5543)). `DISTINCT`,
   `UNION`, `INTERSECT` and `EXCEPT` count as aggregates.
+
+One cast of a `float32` is still wrong on DuckDB: where the cast stands on
+`greatest`, `least`, `any_value` or `arg_max` of `float32` columns, as in
+`greatest(f, g)::DOUBLE * least(f, g)::DOUBLE`, the engine computes in single precision
+([#5572](https://github.com/AlexanderNenninger/sverify/issues/5572)). Cast the columns
+themselves instead, `greatest(f::DOUBLE, g::DOUBLE)`.
 
 A condition that sets rows aside (`on_violation="quarantine"`) is touched in the
 same cases, and its node is computed again too.
