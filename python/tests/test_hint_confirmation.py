@@ -34,10 +34,10 @@ def requests(monkeypatch):
     seen: list[int] = []
     real = _checker._run_checker
 
-    def spy(path, build, flags, stdin):
+    def spy(path, build, flags, stdin, manifests):
         if "--contract" in flags:
             seen.append(len(stdin))
-        return real(path, build, flags, stdin)
+        return real(path, build, flags, stdin, manifests)
 
     spy.cache_info = real.cache_info  # type: ignore[attr-defined]
     spy.cache_clear = real.cache_clear  # type: ignore[attr-defined]
@@ -138,10 +138,10 @@ def test_two_threads_with_two_settings_each_read_their_own(monkeypatch):
     seen: dict[str, set[int]] = {}
     real = _checker._run_checker
 
-    def spy(path, build, flags, stdin):
+    def spy(path, build, flags, stdin, manifests):
         if "--contract" in flags:
             seen.setdefault(threading.current_thread().name, set()).add(_checker.memory_cap_mb())
-        return real(path, build, flags, stdin)
+        return real(path, build, flags, stdin, manifests)
 
     spy.cache_info = real.cache_info  # type: ignore[attr-defined]
     spy.cache_clear = real.cache_clear  # type: ignore[attr-defined]
@@ -184,8 +184,8 @@ def test_the_watchdog_gets_the_cap_the_report_was_verified_under(monkeypatch):
     caps: list[int] = []
     real = _checker._run_checker
 
-    def spy(path, build, flags, stdin):
-        out = real(path, build, flags, stdin)
+    def spy(path, build, flags, stdin, manifests):
+        out = real(path, build, flags, stdin, manifests)
         if "--contract" in flags:
             caps.append(_checker._CHECKER.cap)
         return out
