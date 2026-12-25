@@ -17,7 +17,8 @@ import pytest
 import sverify as sv
 from _engines import PROFILED
 from sverify import nodes as stages
-from sverify.errors import CheckFired, PreconditionError
+from sverify._unsupported import CheckFired
+from sverify.errors import PreconditionError
 from sverify.io import Batch, DeltaSink, Source, from_query
 from sverify.nodes import AuditError, SinkKept
 from test_own_source_forgot import held
@@ -332,10 +333,14 @@ def test_an_error_about_the_new_data_has_no_advice(
 
     if kind != "row":
         monkeypatch.setattr(stages._Stage, "refresh", fails)
-    with pytest.raises((PreconditionError, CheckFired, OSError)) as e:
-        job.refresh()
-    assert isinstance(e.value, PreconditionError) or kind != "row"
-    errors, error = [], e.value
+    error: BaseException | None = None
+    try:  # a check that fired holds the node, and the others are raised
+        error = job.nodes["node"].refresh().nodes[0].held_error
+    except (PreconditionError, OSError) as e:
+        error = e
+    want = {"row": PreconditionError, "check": CheckFired, "disk": OSError}[kind]
+    assert isinstance(error, want)
+    errors: list[BaseException] = []
     while error is not None:
         errors.append(error)
         error = error.__cause__ or error.__context__
