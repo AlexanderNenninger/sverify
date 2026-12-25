@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from typing import Any
 
 import ibis
 import pyarrow as pa
@@ -80,9 +81,11 @@ def test_a_call_with_nothing_changed_starts_no_checker_process(monkeypatch):
     asked: list[tuple[str, ...]] = []
     real = _checker._CHECKER.ask
 
-    def ask(flags: tuple[str, ...], stdin: str) -> tuple[int, str, str]:
+    def ask(
+        flags: tuple[str, ...], stdin: str, manifests: tuple[Any, ...] = ()
+    ) -> tuple[int, str, str]:
         asked.append(flags)
-        return real(flags, stdin)
+        return real(flags, stdin, manifests)
 
     monkeypatch.setattr(_checker._CHECKER, "ask", ask)
     keep(T)
