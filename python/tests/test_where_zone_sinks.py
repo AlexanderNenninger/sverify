@@ -89,34 +89,31 @@ def _refresh(node: Any) -> str:
     return str(node.refresh().nodes[0].started)
 
 
+def _append(source: str) -> None:
+    """Rows with the same timestamps as the first ones: 00:45 UTC on 1 January (kept in UTC,
+    dropped in New York) and 23:45 UTC on 31 December (dropped in both)."""
+    deltalake.write_deltalake(
+        source, _rows([(4, _t(2026, 1, 1, 0, 45)), (6, _t(2025, 12, 31, 23, 45))]), mode="append"
+    )
+
+
 def test_a_node_over_a_where_is_computed_again_once(
     source: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The transformation never selects `ts`: the plan still reads it, and the `where` is on it."""
+    """The transformation never selects `ts`: the plan still reads it, and the `where` is on it.
+    The first refresh reads the table natively, in UTC; the change feed that the next one reads
+    filtered in the host's zone and dropped row 4."""
     out = str(tmp_path / "out")
     with monkeypatch.context() as old:
-        old.setattr(_common, "filter_rows", _common.filter_rows)
         _host_in_new_york(old)
         _refresh(_node(source, out))
-        assert _ids(out) == [3]  # row 2 lies before midnight in New York
+        _append(source)
+        _refresh(_node(source, out))
+        assert _ids(out) == [2, 3]  # row 4 is missing
     started = _refresh(_node(source, out))
     assert "#5677" in started, started
-    assert _ids(out) == [2, 3]
+    assert _ids(out) == [2, 3, 4]
     assert _refresh(_node(source, out)).startswith("resumed")
-
-
-def _host_in_new_york(patch: pytest.MonkeyPatch) -> None:
-    import duckdb
-
-    def old(table: pa.Table, where: str) -> pa.Table:
-        con = duckdb.connect()
-        con.execute("SET TimeZone = 'America/New_York'")
-        con.register("t", table)
-        return con.sql(f"SELECT * FROM t WHERE {where}").fetch_arrow_table().cast(table.schema)
-
-    patch.setattr("sverify.io.delta.filter_rows", old)
-    patch.setattr(incremental, "MEANING_CHANGES", BEFORE)
-    incremental._changes_of.cache_clear()
 
 
 def test_a_node_without_a_where_resumes(
@@ -130,27 +127,47 @@ def test_a_node_without_a_where_resumes(
     assert _refresh(_node(source, out, where=None)).startswith("resumed")
 
 
-def test_the_refresh_after_a_stopped_one_recomputes_and_succeeds(
+def test_a_source_that_lost_rows_stops_the_recompute(
     source: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The Berlin host's run stopped at the deletion (`cannot delete … no such row`): the
-    next refresh, with the fix, starts again from the source."""
+    """The recompute would drop row 2, which the source no longer has: the stop names #5677 and
+    what the user can do (`test_the_ways_out_keep_what_the_source_still_holds`)."""
+    from sverify.nodes import SinkKept
+
     out = str(tmp_path / "out")
     with monkeypatch.context() as old:
         _host_in_new_york(old)
         _refresh(_node(source, out))
-        deltalake.write_deltalake(
-            source,
-            _rows([(4, _t(2026, 1, 1, 0, 45)), (6, _t(2025, 12, 31, 23, 45))]),
-            mode="append",
-        )
+        _append(source)
         _refresh(_node(source, out))
-        deltalake.DeltaTable(source).delete("id = 2 or id = 5")
-        with pytest.raises(Exception):  # noqa: B017, PT011 - the old run's own failure
-            _refresh(_node(source, out))
-    started = _refresh(_node(source, out))
-    assert "#5677" in started, started
+    deltalake.DeltaTable(source).delete("id = 2")
+    with pytest.raises(SinkKept, match="#5677") as e:
+        _refresh(_node(source, out))
+    assert "new sink" in str(e.value)
+    assert _ids(out) == [2, 3]
+
+
+def test_the_ways_out_keep_what_the_source_still_holds(
+    source: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Both ways the stop names compute the node from the source as it is now: row 2, which the
+    source lost, is not in either result."""
+    import shutil
+
+    out = str(tmp_path / "out")
+    with monkeypatch.context() as old:
+        _host_in_new_york(old)
+        _refresh(_node(source, out))
+        _append(source)
+        _refresh(_node(source, out))
+    deltalake.DeltaTable(source).delete("id = 2")
+    fresh = str(tmp_path / "fresh")
+    _refresh(_node(source, fresh))  # a new sink
+    assert _ids(fresh) == [3, 4]
+    shutil.move(out, str(tmp_path / "old"))  # the old table moved away, the same place
+    _refresh(_node(source, out))
     assert _ids(out) == [3, 4]
+    assert _ids(str(tmp_path / "old")) == [2, 3]  # the old rows stay as the record
 
 
 def test_a_node_that_reads_the_recomputed_sink_follows(
@@ -170,11 +187,13 @@ def test_a_node_that_reads_the_recomputed_sink_follows(
     with monkeypatch.context() as old:
         _host_in_new_york(old)
         _refresh(_node(source, first, select=("id", "ts")))
+        _append(source)
+        _refresh(_node(source, first, select=("id", "ts")))
         _refresh(later())
-        assert _ids(second) == [3]
+        assert _ids(second) == [2, 3]  # row 4 is missing in both
     _refresh(_node(source, first, select=("id", "ts")))
     _refresh(later())
-    assert _ids(first) == [2, 3] == _ids(second)
+    assert _ids(first) == [2, 3, 4] == _ids(second)
 
 
 def test_a_where_with_an_offset_is_still_found(
@@ -185,6 +204,8 @@ def test_a_where_with_an_offset_is_still_found(
     out = str(tmp_path / "out")
     with monkeypatch.context() as old:
         _host_in_new_york(old)
+        _refresh(_node(source, out))
+        _append(source)
         _refresh(_node(source, out))
     fixed = "ts >= TIMESTAMPTZ '2026-01-01 00:00:00+00'"
     started = _refresh(_node(source, out, where=fixed))
