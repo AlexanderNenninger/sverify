@@ -4,15 +4,21 @@ needs what the files held (#5612, ruling 548)."""
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
+import ibis
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
+from ibis import _
 from pyarrow.fs import LocalFileSystem
 
+import sverify as sv
 from _engines import PROFILED
+from sverify._needs import needs_of
+from sverify.engine import plan_json, written_plan
 from sverify.io import DeltaSink, from_files
 from sverify.nodes import AuditError, SinkKept
 from test_own_source_forgot import held
@@ -285,7 +291,7 @@ def test_a_file_archived_in_a_subfolder_stops(drop: Drop, node: Any, running: bo
     (at / "a.parquet").rename(at / "archive" / "a.parquet")
     if not running:
         (built,) = drop.job(node)
-    for _ in range(2):  # it stays stopped
+    for _again in range(2):  # it stays stopped
         with pytest.raises(SinkKept) as e:
             built.refresh(engine=drop.engine)
         assert f"has read {at}/a.parquet, which is gone, and {at}/archive/a.parquet is new" in str(
@@ -373,6 +379,242 @@ def test_a_directory_whose_name_begins_as_the_other_is_another(
     run(old)
     with pytest.raises(SinkKept, match=f"reads the directory .*/{new}, .* files in .*/{old}\\."):
         run(new)
+
+
+def table(name: str, **columns: str) -> Any:
+    return ibis.table(columns, name=name)
+
+
+CON: Any = None  # the plan needs no connection
+E = table("e", i="int64", g="int64", v="int64")
+D = table("d", j="int64", g="int64")
+BY = E.group_by("g")
+RANKED = E.mutate(r=ibis.row_number().over(group_by="g", order_by="v"))
+JOIN, HIDDEN, MEASURE = "a join needs", "a group that isn't stored", "measure"
+NEEDS: dict[str, tuple[Any, str, str | None]] = {
+    # The view, the table that a batch changes, and why it stops with a file of e gone.
+    "projection": (E.select("i"), "e", None),
+    "filter": (E.filter(E.v > 1), "e", None),
+    "distinct": (E.select("g").distinct(), "e", None),
+    "filter of a distinct": (E.select("g").distinct().filter(lambda t: t.g > 1), "e", None),
+    "carried": (BY.aggregate(n=E.count(), s=E.v.sum(), a=E.v.min(), b=E.v.max()), "e", None),
+    "distinct count": (BY.aggregate(n=E.v.nunique()), "e", None),
+    "filter by a key": (BY.aggregate(n=E.count()).filter(lambda t: t.g > 1), "e", None),
+    "window": (RANKED, "e", None),
+    "top": (E.order_by("v").limit(3), "e", None),
+    "union": (E.select("g").union(D.select("g")), "d", None),
+    "join, own side": (E.join(D, "g"), "e", None),
+    "join": (E.join(D, "g"), "d", JOIN),
+    "left join": (D.left_join(E, "g"), "d", JOIN),
+    "left join, other side": (E.left_join(D, "g"), "d", JOIN),
+    "outer join": (E.outer_join(D, "g"), "d", JOIN),
+    "semi join": (E.semi_join(D, "g"), "d", JOIN),
+    "anti join": (D.anti_join(E, "g"), "d", JOIN),
+    "in": (D.filter(D.g.isin(E.g)), "d", JOIN),
+    "difference": (D.select("g").difference(E.select("g")), "d", JOIN),
+    "self-join": (E.join(E.view(), "g"), "e", JOIN),
+    "aggregate of a join": (E.join(D, "g").group_by("j").aggregate(n=_.count()), "d", JOIN),
+    "having": (BY.aggregate(n=E.count()).filter(lambda t: t.n < 4), "e", HIDDEN),
+    "having, other table": (BY.aggregate(n=E.count()).filter(lambda t: t.n < 4), "d", None),
+    "rank": (RANKED.filter(lambda t: t.r == 0), "e", HIDDEN),
+    "scalar": (E.filter(E.v > E.v.mean().as_scalar()), "e", HIDDEN),
+    "largest group": (BY.aggregate(n=E.count()).aggregate(m=_.n.max()), "e", HIDDEN),
+    "join on a count": (
+        (c := BY.aggregate(n=E.count())).join(D, c.n == D.j).select("n"),
+        "e",
+        HIDDEN,
+    ),
+    "offset": (E.order_by("v").limit(3, offset=1), "e", HIDDEN),
+    "average": (BY.aggregate(a=E.v.mean()), "e", MEASURE),
+    "median": (BY.aggregate(a=E.v.median()), "e", MEASURE),
+    "ratio": (BY.aggregate(a=E.v.sum() / E.count()), "e", MEASURE),
+    "ratio beside its parts": (
+        BY.aggregate(s=E.v.sum(), n=E.count()).mutate(a=_.s / _.n),
+        "e",
+        None,
+    ),
+    "count without its key": (BY.aggregate(n=E.count()).select("n"), "e", MEASURE),
+}
+
+
+@pytest.mark.parametrize("case", NEEDS)
+def test_what_a_view_needs_of_a_removed_file(case: str) -> None:
+    view, changed, want = NEEDS[case]
+    needs = needs_of(written_plan(plan_json(CON, view)))
+    why = needs.refused({"e"}, {changed}, ())
+    if why is None and needs.measured({"e"}, {changed}):
+        why = MEASURE
+    assert why is None if want is None else want in str(why)
+    # Nothing is needed where no file is gone.
+    assert needs.refused((), {"d", "e"}, {"d", "e"}) is None
+    assert not needs.measured((), {"d", "e"})
+
+
+@pytest.mark.parametrize(
+    "view",
+    [
+        BY.aggregate(m=E.v.min()),
+        E.select("g").distinct(),
+        E.order_by("v").limit(3),
+        E.select("g").union(D.select("g"), distinct=True),
+    ],
+)
+def test_a_delete_may_bring_a_removed_row_back(view: Any) -> None:
+    needs = needs_of(written_plan(plan_json(CON, view)))
+    assert needs.refused({"e"}, {"e"}, ()) is None
+    assert needs.refused({"e"}, {"e"}, {"e"}) is not None
+
+
+def test_a_plan_that_cannot_be_read_needs_everything() -> None:
+    read = {"read": {"namedTable": {"names": ["e"]}}}
+    plan = {"relations": [{"root": {"input": {"expand": {"input": read}}}}]}
+    assert HIDDEN in str(needs_of(json.dumps(plan)).refused({"e"}, {"e"}, ()))
+
+
+def paired(e: Any, d: Any) -> Any:
+    return e.inner_join(d, "g").select("i", "j", "g")
+
+
+def outer_left(e: Any, d: Any) -> Any:
+    return e.left_join(d, "g").select("i", "j", "g")
+
+
+def has_event(e: Any, d: Any) -> Any:
+    return d.semi_join(e, "g").select("j")
+
+
+class Two(Drop):
+    """Beside the events, a directory of groups, each file with one row."""
+
+    def group(self, j: int, g: int) -> Path:
+        path = self.tmp / "groups" / f"{j}.parquet"
+        path.parent.mkdir(exist_ok=True)
+        schema = pa.schema([("j", pa.int64()), ("g", pa.int64())])
+        pq.write_table(pa.table({"j": [j], "g": [g]}, schema=schema), path)
+        return path
+
+    def pair(self, node: Any) -> Any:
+        events = from_files(str(self.tmp / "drop"), name="events", schema=self.schema)
+        groups = from_files(str(self.tmp / "groups"), name="groups")
+        step: Any = sv.transform(node)
+        return step(events, groups).write(DeltaSink(str(self.tmp / node.__name__)))
+
+
+@pytest.fixture(params=PROFILED)
+def two(tmp_path: Path, request: pytest.FixtureRequest) -> Two:
+    return Two(tmp_path, request.param)
+
+
+def stops_until_back(two: Two, node: Any, put_back: Any, missing: str) -> None:
+    before = two.held(node)
+    for _again in range(2):
+        with pytest.raises(SinkKept) as e:
+            two.pair(node).refresh(engine=two.engine)
+        assert missing in str(e.value) and BACK in str(e.value)
+        assert two.held(node) == before
+    put_back()
+    two.pair(node).refresh(engine=two.engine)
+
+
+def test_a_join_stops_where_the_partner_of_a_removed_row_arrives(two: Two) -> None:
+    """The events of group 0 had no partner, so no stored row shows them."""
+    two.group(1, 1)
+    two.pair(paired).refresh(engine=two.engine)
+    two.remove("a")
+    two.pair(paired).refresh(engine=two.engine)  # nothing new
+    two.put("c", {7: 1})
+    two.pair(paired).refresh(engine=two.engine)  # its own side reads the other whole
+    two.group(2, 0)
+    back = lambda: two.put("a", {1: 0, 2: 0, 3: 0})  # noqa: E731
+    stops_until_back(two, paired, back, "a.parquet")
+    partners = {i: j for i, j, _g in two.held(paired)}
+    assert partners == {1: 2, 2: 2, 3: 2, 4: 1, 5: 1, 6: 1, 7: 1}
+
+
+def test_a_left_join_stops_where_a_removed_partner_is_needed(two: Two) -> None:
+    """Group 5 has no event yet, so nothing stored shows it: a new event of it
+    would get a NULL."""
+    two.group(1, 1)
+    lost = two.group(2, 5)
+    two.pair(outer_left).refresh(engine=two.engine)
+    lost.unlink()
+    two.put("c", {7: 5})
+    stops_until_back(two, outer_left, lambda: two.group(2, 5), "2.parquet")
+    assert (7, 2, 5) in two.held(outer_left)
+
+
+def test_a_semi_join_without_its_key_stops_where_rows_differ(two: Two) -> None:
+    """Group 1's event was removed. A new one would store the group again."""
+    two.group(1, 0)
+    two.pair(has_event).refresh(engine=two.engine)
+    two.remove("a")
+    two.put("c", {7: 0})
+    back = lambda: two.put("a", {1: 0, 2: 0, 3: 0})  # noqa: E731
+    stops_until_back(two, has_event, back, "a.parquet")
+    assert two.held(has_event) == [(1,)]
+
+
+def test_a_running_job_holds_the_rows_it_read(two: Two) -> None:
+    two.group(1, 1)
+    running = two.pair(paired)
+    running.refresh(engine=two.engine)
+    two.remove("a")
+    two.group(2, 0)
+    running.refresh(engine=two.engine)
+    assert len(two.held(paired)) == 6
+
+
+def small(e: Any) -> Any:
+    return e.group_by("g").aggregate(n=e.count()).filter(lambda t: t.n < 3)
+
+
+def test_a_group_that_a_filter_hid_stops(drop: Drop) -> None:
+    """Both groups have three rows, so neither is stored."""
+    drop.run(small)
+    drop.remove("a")
+    drop.put("c", {7: 0})
+    with pytest.raises(SinkKept, match="a filter, a limit or another aggregate"):
+        drop.run(small)
+    assert drop.held(small) == []
+    drop.put("a", {1: 0, 2: 0, 3: 0})
+    drop.run(small)
+    assert drop.held(small) == []
+
+
+def average(e: Any) -> Any:
+    return e.group_by("g").aggregate(a=(e.g * 2).mean())
+
+
+def test_an_average_stops_where_its_group_is_touched(drop: Drop) -> None:
+    """A removed row leaves the average of a constant as it is, so comparing the
+    stored value says nothing of the number of rows. A new group goes on."""
+    drop.run(average)
+    drop.put("x", {10: 1})
+    drop.run(average)
+    drop.remove("x")
+    drop.put("c", {7: 2})
+    drop.run(average)
+    assert drop.held(average) == [(0, 0.0), (1, 2.0), (2, 4.0)]
+    drop.put("d", {8: 1})
+    with pytest.raises(SinkKept, match="an average, a median"):
+        drop.run(average)
+    drop.put("x", {10: 1})
+    drop.run(average)
+    assert drop.held(average) == [(0, 0.0), (1, 2.0), (2, 4.0)]
+
+
+def test_a_view_in_sql_stops_too(drop: Drop) -> None:
+    def job() -> Any:
+        source = from_files(str(drop.tmp / "drop"), name="events")
+        query = "SELECT g, count(*) AS n FROM events GROUP BY g HAVING count(*) < 3"
+        return source.pipe(sv.sql(query)).write(DeltaSink(str(drop.tmp / "small")))
+
+    job().refresh(engine=drop.engine)
+    drop.remove("a")
+    drop.put("c", {7: 0})
+    with pytest.raises(SinkKept, match="a filter, a limit or another aggregate"):
+        job().refresh(engine=drop.engine)
+    assert drop.held(small) == []
 
 
 def test_a_directory_that_is_gone_is_named(drop: Drop) -> None:

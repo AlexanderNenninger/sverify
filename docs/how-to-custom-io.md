@@ -264,12 +264,15 @@ If you move the whole directory, a restart raises `SinkKept`: every file would c
 
 Sverify can go on without the file, but it can't build a node again:
 
-- New rows for a group that has rows of a removed file raise `SinkKept`, with [the limits above](#sources-whose-old-rows-are-purged).
+- New rows for a group that has rows of a removed file raise `SinkKept`.
+- New rows that may belong to a removed file's rows raise it too, where the stored rows can't show it: rows of one side of a join while a file of the other side is gone, rows that reach a filter over groups or over a window, and rows for a stored group with an average or a median.
 - A restart that has to compare or compute a node at its own record raises `SinkKept` if stored rows came from a removed file.
 - If several nodes share the source and a file goes before each of them has read it, a restart raises `SinkKept` for a node that would miss it, or read it twice once it's back.
 - `refresh(audit=True)` reads the files again, so it raises `AuditError` once one of them is gone.
 
-Each writes nothing and names the files. Put them back and run the job again. To have the rows of a removed file leave the table, write the node to a new sink, or move the old table away.
+So a node can run over archived files if its stored rows carry all it needs of them: a projection, a filter, a total, a count, a minimum or maximum, or an average of groups that are finished. A join with a side that still grows, a filter over groups, and an average of groups that still change need the files they read. This is stricter than for [purged queries](#sources-whose-old-rows-are-purged), because a source of files knows which files are gone and a query source doesn't know which rows are.
+
+Each stop writes nothing and names the files. Put them back and run the job again. To have the rows of a removed file leave the table, write the node to a new sink, or move the old table away.
 
 ## Passing credentials
 

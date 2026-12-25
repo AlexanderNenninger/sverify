@@ -4,10 +4,10 @@
   "decided_by": "fable",
   "scope": "architecture",
   "status": "in-force",
-  "summary": "`from_files` restores the recorded files that are left, as `from_query` restores what its source still returns: a node goes on from its stored rows after a file it read is removed, and the rules for purged sources (F533, F535, F538) decide where it stops. Messages name the files.",
+  "summary": "`from_files` restores the recorded files that are left: a node goes on from its stored rows after a file it read is removed, and stops, naming the files, where the stored rows can't show whether it needs them (a join's other side, a filter over groups, an average of a touched group). `from_query`, which can't tell, keeps F533's limits.",
   "issues": [
     5612
   ],
   "source": "fable-ruling-548-5612-from-files-restores-the-recorded-files-that-are-left.md",
-  "note": "Amendments A and B: a source whose recorded files lie in another directory stops, and so does a read where a removed file's name is new in a subfolder of its folder. Any other move inside the directory counts as a removed and a new file, which the report says. The rule for a node that catches up is F538's."
+  "note": "Amendment C corrects the ruling's first form, which had F533's limits for files too. Amendments A and B: a source whose recorded files lie in another directory stops, and so does a read where a removed file's name is new in a subfolder of its folder. Any other move inside the directory counts as a removed and a new file, which the report says. The rule for a node that catches up is F538's."
 }

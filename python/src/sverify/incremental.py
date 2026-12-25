@@ -87,6 +87,7 @@ from sverify import (
     _exact_sum,
     _joins,
     _linear,
+    _needs,
     _plugins,
     _quarantine,
     _retention,
@@ -127,6 +128,7 @@ from sverify._weighted import (
     positive,
     rows_of,
     split,
+    total,
     weighted,
 )
 from sverify.conditions import (
@@ -2311,6 +2313,52 @@ class IncrementalView:
             stored.slice(0, ROWS_SHOWN),
         )
 
+    @functools.cached_property
+    def _needed(self) -> _needs.Needs:
+        return _needs.needs_of(self.plan)
+
+    def _gone_files(self) -> dict[str, str]:
+        """The tables of which the source had lost files when this view resumed
+        from its sink, each with what is gone in words. Empty for a view that
+        this process computed: it is right for the files that were left."""
+        if self.stored is None:
+            return {}
+        sources = {t: self.pipeline.sources.get(t) for t in self.tables}
+        return {t: lost for t, s in sources.items() if (lost := getattr(s, "_lost", str)())}
+
+    def _refuse_gone(self, deltas: Mapping[str, pa.Table], stale: Collection[str]) -> None:
+        """Refuse a batch that may need rows of removed files where the stored
+        rows can't show it (ruling 548, amendment C)."""
+        if not (gone := self._gone_files()):
+            return
+        batch = {t: d for t in self.tables if (d := deltas.get(t)) is not None and d.num_rows}
+        changed = {*batch, *(t for t in self.tables if t in stale)}
+        deleting = {t for t in changed if t not in batch or negative(batch[t]).num_rows}
+        if (why := self._needed.refused(gone, changed, deleting)) is not None:
+            self._refuse_files(why)
+        by_group = self.linear is not None or (
+            self.touched is not None and self.touched.recompute is not None
+        )
+        if not by_group and total(arrow_of(self.state)):
+            self._refuse_measures(changed)
+
+    def _refuse_measures(self, changed: Collection[str]) -> None:
+        """`_refuse_gone` for a batch that touches stored groups."""
+        if (gone := self._gone_files()) and self._needed.measured(gone, changed):
+            self._refuse_files(
+                "an average, a median or another measure of a stored group can't go on from its "
+                "stored value alone"
+            )
+
+    def _refuse_files(self, why: str) -> None:
+        gone = "; ".join(self._gone_files().values())
+        raise _retention.SinkKept._of_gone_files(
+            f"{self.name}: when this run started, {gone}: put them back, and run the job again. "
+            f"Nothing was written. The new rows can't be added without those files: {why}. If they "
+            "can't come back, write the node to a new sink to compute it from what is left, and "
+            "keep this one as the record"
+        )
+
     def _refuse_lost_joined(self, deltas: Mapping[str, pa.Table]) -> None:
         """`_refuse_lost` for a join maintained by its deltas: of the stored
         rows of each key that a change of either side has. A changed row that
@@ -2321,6 +2369,11 @@ class IncrementalView:
         if isinstance(found, str) and self.by_row:
             self._refuse_lost()
         if isinstance(found, str):
+            if self._needed.outer and self._gone_files():
+                self._refuse_files(
+                    f"stored rows differ from what is left, and {found}, so they can't be matched "
+                    "with the new rows"
+                )
             self.differs = (
                 f"stored rows differ from what the sources return now, not refused: {found}"
             )
@@ -2921,6 +2974,8 @@ class IncrementalView:
             old = arrow_of(
                 self.store.with_keys(self.state, spec.columns, keys) if by_key else self.state
             )
+            if old.num_rows:
+                self._refuse_measures([t for t, d in deltas.items() if d.num_rows])
             read: _touched.Touched | _touched.Ranged | _touched.Framed = spec
             if fr is not None:
                 assert frame is not None
@@ -3124,6 +3179,8 @@ class IncrementalView:
             keys = contrib.select(spec.keys)
             old = arrow_of(self.store.with_keys(self.state, spec.columns, keys))
             before = self._groups_of(full, keys)
+            if old.num_rows:
+                self._refuse_measures([t for t, d in deltas.items() if d.num_rows])
             self._refuse_lost_groups(before, old, contrib)
             put_table(con, tables["old"], before)
             put_table(con, tables["contrib"], contrib)
@@ -4891,6 +4948,7 @@ class Pipeline:
             ):
                 continue
             v._check_margins(new_tables)
+            v._refuse_gone(deltas, stale)
             rerun = v.recomputed or any(t in stale for t in v.tables)
             if rerun:
                 stale.add(v.name)

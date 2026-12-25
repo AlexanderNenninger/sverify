@@ -853,11 +853,16 @@ class Source(Pipeable, ABC):
         for a source that can tell; "" where nothing is known (ruling 548, R3)."""
         return ""
 
+    def _lost(self) -> str:
+        """What the table lacked of the restored cursor, in words: this process
+        never had those rows, also once they are back (`_gone`)."""
+        return "" if self._state is None else self._state.gone
+
     def _gone_line(self, since: int | None, version: int) -> str:
         """The report's line on rows that the source no longer has, for a node
         that went from its version `since` to `version`: None for a node that
         a restarted job resumed."""
-        gone = self._state.gone if since is None and self._state is not None else ""
+        gone = self._lost() if since is None else ""
         return f"{gone}, {STAYS}" if gone else ""
 
     def _gone_now(self) -> str:

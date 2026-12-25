@@ -351,6 +351,17 @@ class SinkKept(SverifyError, ValueError):
     def __init__(self, message: str, rows: pa.Table | None = None):
         super().__init__(message)
         self.rows = rows
+        self._final = False
+        """Computing the node again would hide what this says, so a node that
+        catches up doesn't fall back to that (`nodes._caught_up`)."""
+
+    @classmethod
+    def _of_gone_files(cls, message: str) -> SinkKept:
+        """What a source no longer has decides the result, and no stored row
+        shows it (ruling 548, amendment C)."""
+        out = cls(message)
+        out._final = True
+        return out
 
 
 def held_final(rows: pa.Table, record: Mapping[str, Any]) -> pa.Table:
