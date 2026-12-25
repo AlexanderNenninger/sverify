@@ -249,8 +249,10 @@ def EngineProfile.openMemberOptions (e : EngineProfile) : List (String × List S
 -- Each engine states what a rerun gives at every option that chooses a member: a plan that reads
 -- the members is refused where an entry says nothing (`Realize.openMembers`, #5558).
 #guard builtinEngines.all (·.openMemberOptions.isEmpty)
+-- An engine that states nothing is silent at the two that a function reads: none reads `nan_kind`.
 #guard ({ duckdbRows with obs := [], reruns := [] } : EngineProfile).openMemberOptions.map (·.1) ==
-  ["zero_sign", "round_zero_sign", "nan_kind"]
+  ["zero_sign", "round_zero_sign"]
+#guard Functions.groups.all fun (_, os) => !os.contains "nan_kind"
 
 /-- The elementary functions an engine may bound in `elemUlps`, by the names it is read by
 (`Epsilon.elemKey`): `sqrt` is correctly rounded everywhere, and `exp` has a rule of its own. -/
