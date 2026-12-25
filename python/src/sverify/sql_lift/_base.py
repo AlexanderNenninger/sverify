@@ -721,10 +721,11 @@ class _Lift:
                 )
                 if v.type.is_boolean():
                     # The reference evaluates a boolean CASE whole, the raise
-                    # on every row (#5719), so this one is over 1 and 0.
-                    fail["scalarFunction"]["outputType"] = type_json(dt.int8)
-                    ones = if_then([(ok, cast_json(v.json, dt.int8))], fail)
-                    v = E(fn("equal", [ones, literal(1, dt.int8)], dt.boolean), v.type)
+                    # on every row (#5719), so this one is over 1 and 0:
+                    # BIGINT, whose cast the writers give no range check.
+                    fail["scalarFunction"]["outputType"] = type_json(dt.int64)
+                    ones = if_then([(ok, cast_json(v.json, dt.int64))], fail)
+                    v = E(fn("equal", [ones, literal(1, dt.int64)], dt.boolean), v.type)
                 else:
                     v = E(if_then([(ok, v.json)], fail), v.type)
             bound[w] = v
