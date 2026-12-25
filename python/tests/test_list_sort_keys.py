@@ -116,10 +116,10 @@ def test_polars_refuses_a_struct_key(name: str) -> None:
 @pytest.mark.parametrize("name", list(STRUCT_QUERIES))
 def test_spark_writes_no_struct_key(name: str) -> None:
     """Spark's SQL has no struct columns yet (#94), so a struct key never reaches
-    `sort_key` (#3098). Checked on the written SQL: no Spark session."""
+    `sort_key` (#3098): the route refuses the plan (#5607). No Spark session."""
     pytest.importorskip("sverify_spark")
     report = sv.verify(STRUCT_QUERIES[name], counterexamples=0)
-    with pytest.raises(sv.errors.UnsupportedError, match="#94"):
+    with pytest.raises(sv.errors.RouteError, match="#94"):
         report.to_sql("spark")
 
 

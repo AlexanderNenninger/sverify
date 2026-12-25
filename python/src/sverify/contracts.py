@@ -90,7 +90,7 @@ import ibis.expr.operations as ops
 import ibis.expr.types as ir
 from ibis.common.deferred import Deferred
 
-from sverify import _context, _engines, _hooks, _pipe, _reply, _stages
+from sverify import _context, _engines, _hooks, _pipe, _proof_env, _reply, _stages
 from sverify import observation as _observation
 from sverify._checker import INF_MAG, MAX_MAG, NAN_MAG, NEG_ZERO, decode_double  # noqa: F401
 from sverify._hooks import COLLECTING, Collected
@@ -160,6 +160,7 @@ from sverify.report import (
     TRUNC_HINT,
     WINDOW_DECIMAL_SUM,
     Condition,
+    Confirmation,
     OnInferred,
     Semantics,
     Transform,
@@ -1424,6 +1425,12 @@ def _infer_bounds(
     semantics: Semantics,
     observed: _observation.Lenses | None = None,
 ) -> Report:
+    # The hints' proofs run when a report is first read (`_confirm_hints`), with
+    # what held now, not what the caller has changed since.
+    tables = dict(tables) if tables is not None else None
+    ensures = list(ensures)
+    params = list(params)
+
     def once(reqs: Mapping[str, Sequence[Condition]], n: int, later: list | None = None):
         return _verify_once(
             transform, reqs, ensures, tables, n, params, inputs, semantics, observed, later=later
@@ -1561,27 +1568,39 @@ def _null_preconditions(
 
 
 def _confirm_hints(report: Report, requires, once) -> Report:
-    """`report` with only the hints a proof confirms (#688): each possible
+    """`report` whose hints are confirmed by a proof (#688): each possible
     runtime error whose hint proposes preconditions is verified again with
     them added to `requires` (and to what was inferred), and its hint is
-    dropped if the error remains."""
-    tried: dict[str, set[tuple[str, str]]] = {}
-    issues = []
-    for i in report.issues:
-        if i.suggested_requires:
+    dropped if the error remains. The proofs, one for each distinct hint, run
+    when a hint is first read (`Confirmation`): a verdict, a digest and
+    `contract_json` read none, so a caller that only reads those pays nothing."""
+    inferred = {t: list(cs) for t, cs in report._inferred.items()}
+    requires = {t: list(cs) for t, cs in requires.items()}
+
+    def refuted(issues: Sequence[Issue]) -> set[int]:
+        tried: dict[str, set[tuple[str, str]]] = {}
+        out = set()
+        for k, i in enumerate(issues):
             key = repr(
                 sorted((t, sorted(_label(c) for c in cs)) for t, cs in i.suggested_requires.items())
             )
             if key not in tried:
-                widened = _widen(requires, report._inferred, i.suggested_requires)
+                widened = _widen(requires, inferred, i.suggested_requires)
                 again = once(widened, 0)[0]
                 tried[key] = {(j.kind, j.expr) for j in again.issues if j.error}
             if (i.kind, i.expr) in tried[key]:
-                i = replace(
-                    i, hint=i.unconfirmed, suggested_requires={}, unconfirmed=None, needs=[]
-                )
+                out.add(k)
+        return out
+
+    pending = Confirmation(refuted, _proof_env.snapshot())
+    issues, held = [], []
+    for i in report.issues:
+        if i.suggested_requires:
+            i = replace(i, _pending=pending)  # reading its advice now would run the proofs
+            held.append(i)
         issues.append(i)
-    return replace(report, issues=issues)
+    pending.issues = held
+    return replace(report, issues=issues) if held else report
 
 
 def _key_sources(

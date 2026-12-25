@@ -542,21 +542,23 @@ decision the engine selects (`LoweredEntry.decision`; Polars's, `Rel.ExactOnDiv`
 The report's `exact_lowering` of the plan as written and `run_exact_lowering` of the plan to run. A
 guard-free run on Polars needs it (`Engine.PolarsSide`), and Spark's first branch
 (`Engine.SparkSide`). An engine that is not named is not lowered exactly, as far as the checker
-knows. -/
-def _root_.Substrait.Rel.exactLoweringJson (r : Rel) (entries : List EngineEntry) (cat : Catalog)
+knows. Nor is one of `loaded`, which has no Lean lowering (#5012). -/
+def _root_.Substrait.Rel.exactLoweringJson (r : Rel) (entries : List EngineEntry)
+    (loaded : List EngineProfile) (cat : Catalog)
     (A : String → List AVal) (F : String → List Fact) (T : WindowKeys) : Json :=
-  Json.mkObj <| entries.filterMap fun e => e.lowered.bind fun l =>
-    if l.oneSided then some (e.name, Lean.toJson (l.exactly cat A F T r)) else none
+  Json.mkObj <| (entries.filterMap fun e => e.lowered.bind fun l =>
+    if l.oneSided then some (e.name, Lean.toJson (l.exactly cat A F T r)) else none) ++
+      loaded.map fun e => (e.name, Lean.toJson false)
 
 /-- The report's `run_plan` (the plan in the writer's JSON, or null),
 `run_rules` (the names of the rules that fired in it, empty where it is null),
 `run_gate` (the gate that kept the plan as written, or null),
-`run_engines` (per engine of `entries`, the checker's, whether it runs
+`run_engines` (per engine of `entries` and `loaded`, the checker's, whether it runs
 `run_plan` past the `near` gate, `Request.nearAt`, ruling 494 R3; null where
 `run_plan` is), `run_unchecked` (the plan's per-expression marks, as `unchecked`)
 and `run_exact_lowering` (`Rel.exactLoweringJson`), with the plan to run where `run_unchecked`
 marks it (`SubstraitCheck.contract` marks it per engine, #5230). -/
-def runPlanJson (entries : List EngineEntry) : Except String (List (String × Json) × Option Rel) :=
+def runPlanJson (entries : List EngineEntry) (loaded : List EngineProfile := []) : Except String (List (String × Json) × Option Rel) :=
   -- Each table's knowledge once: `R.kenv` would compute it again at each read (#2873).
   let K := memoKnowledge R.knowsTable R.know
   match R.transform, R.runPlanLogIn K with
@@ -581,10 +583,11 @@ def runPlanJson (entries : List EngineEntry) : Except String (List (String × Js
     .ok ([("run_plan", j),
       ("run_rules", Lean.toJson (log.map (·.name))),
       ("run_gate", .null),
-      ("run_engines", Json.mkObj (entries.map fun e =>
-        (e.name, Lean.toJson (R.nearAt e.engine.table p.root s)))),
+      ("run_engines", Json.mkObj ((entries.map fun e =>
+        (e.name, Lean.toJson (R.nearAt e.engine.table p.root s))) ++ loaded.map fun e =>
+        (e.name, Lean.toJson (R.nearAt e.table p.root s)))),
       ("run_unchecked", if s.looseSub then s.marksJson (s.marks R.cat A F W R.caps false) else .null),
-      ("run_exact_lowering", s.exactLoweringJson entries R.cat A F W)],
+      ("run_exact_lowering", s.exactLoweringJson entries loaded R.cat A F W)],
       if s.looseSub then some s else none)
   | _, .error g => .ok ([("run_plan", .null), ("run_rules", Json.arr #[]), ("run_gate", g.name),
       ("run_engines", .null), ("run_unchecked", .null), ("run_exact_lowering", .null)], none)

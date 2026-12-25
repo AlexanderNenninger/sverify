@@ -725,9 +725,10 @@ def Rel.windowCtors : Rel → List Ctor
 options `Rel.reads` gives. -/
 def Rel.calls (r : Rel) : List Ctor := r.ctors ++ r.aggFns.map Ctor.agg ++ r.windowCtors
 
-/-- The Substrait names of the functions a plan calls. -/
+/-- The Substrait names of the functions a plan calls, a window's aggregates among them. A
+window function that is no aggregate (`ROW_NUMBER`, `LAG`) has no row of its own. -/
 def Rel.functions (r : Rel) : List String :=
-  ((r.ctors ++ r.aggFns.map Ctor.agg).filterMap rowOf |>.map (·.name)).eraseDups
+  (r.calls.filterMap rowOf |>.map (·.name)).eraseDups
 
 /-- The functions of `fns` that `e` has no expression for, with the facts. -/
 def EngineProfile.missingIn (e : EngineProfile) (fns : List String) : List (String × List String) :=

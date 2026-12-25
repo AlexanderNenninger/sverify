@@ -14,6 +14,7 @@ import dataclasses
 import json
 import math
 import re
+import threading
 import uuid
 import warnings
 from collections.abc import Callable, Collection, Mapping, Sequence
@@ -33,7 +34,7 @@ import pyarrow as pa
 import pyarrow.compute as pc
 from ibis.common.deferred import Deferred
 
-from sverify import _context, _decimals, _duckdb, _engines, _hooks, _reply
+from sverify import _context, _decimals, _duckdb, _engines, _hooks, _proof_env, _reply
 from sverify import observation as _observation
 from sverify._checker import decode_double, run_checker
 from sverify._dialect import DialectDifference
@@ -542,6 +543,66 @@ def _sum_assumed(issue: Issue) -> str:
     return SUM_ASSUMED.format("64 bits")
 
 
+#: The fields of an `Issue` that a proof confirms (`Confirmation`): the advice, which no
+#: verdict, digest or contract reads.
+_ADVICE = frozenset({"hint", "needs", "suggested_requires", "unconfirmed"})
+
+
+class Confirmation:
+    """The proofs that confirm the hints of one report's issues (#5515): a
+    proof for each distinct hint, which dominated the time of `verify` on a
+    wide table and which only the report's text, JSON and `suggested_requires`
+    read. They run once, when the first of those reads an `Issue`'s advice
+    (`_ADVICE`) or the issue is pickled or copied, so a pickled report arrives
+    with its hints confirmed and needs no checker; `refuted` gives the
+    positions of the issues whose hint no proof confirms, and those fall back
+    to their `unconfirmed` text. So do all of them where a proof fails (no
+    checker, a timeout): printing the report still works.
+
+    `env` is what the proofs read of the environment (the checker, the proof
+    cache) as `verify` saw it (`_proof_env`); they read it, whatever the caller has
+    set since, and `os.environ` stays as it is. Two threads that read advice at once
+    confirm once."""
+
+    def __init__(
+        self, refuted: Callable[[Sequence[Issue]], set[int]], env: Mapping[str, str | None]
+    ) -> None:
+        self.refuted = refuted
+        self.env = dict(env)
+        self.issues: list[Issue] = []
+        self._lock = threading.RLock()
+        self._running = False
+        self._done = False
+
+    def settle(self) -> None:
+        with self._lock:
+            if self._running or self._done:  # the proofs read the issues' advice themselves
+                return
+            self._running = True
+            try:
+                try:
+                    with _proof_env.using(self.env):
+                        refuted = self.refuted(self.issues)
+                except Exception:  # noqa: BLE001 - advice is not worth a failed print
+                    refuted = set(range(len(self.issues)))
+                for k, i in enumerate(self.issues):
+                    if k in refuted:
+                        for name, value in (
+                            ("hint", i.unconfirmed),
+                            ("suggested_requires", {}),
+                            ("unconfirmed", None),
+                            ("needs", []),
+                        ):
+                            object.__setattr__(i, name, value)
+                    object.__setattr__(i, "_pending", None)
+                self._done = True
+            finally:
+                self._running = False
+
+    def __getstate__(self) -> dict[str, Any]:
+        raise TypeError("a Confirmation is settled before its issues are pickled")
+
+
 @dataclass(frozen=True)
 class Issue:
     """Something that may go wrong when the transformation runs
@@ -607,6 +668,19 @@ class Issue:
     (`Issue.assumed` in `SubstraitLean/Issue.lean`, as the checker reports
     it): a `SUM` that may leave its type, or an operation on finite doubles
     that may give `±∞`."""
+    _pending: Any = field(default=None, repr=False, compare=False)
+    """The proofs that confirm the hints of a report's issues, which run when
+    one of `_ADVICE` is first read (`Confirmation`)."""
+
+    def __getattribute__(self, name: str) -> Any:
+        if name in _ADVICE and (pending := object.__getattribute__(self, "_pending")) is not None:
+            pending.settle()
+        return object.__getattribute__(self, name)
+
+    def __getstate__(self) -> dict[str, Any]:
+        if (pending := self._pending) is not None:
+            pending.settle()
+        return {k: v for k, v in self.__dict__.items() if k != "_pending"}
 
     @property
     def what(self) -> str:
