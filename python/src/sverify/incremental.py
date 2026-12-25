@@ -146,6 +146,7 @@ from sverify.contracts import (
     _reads as _condition_reads,
 )
 from sverify.engine import (  # noqa: F401  (NotIncrementalError, delta_plans: re-exported)
+    _SHIMMED_KEYS,
     Connection,
     Engine,
     NotIncrementalError,
@@ -651,6 +652,7 @@ MEANING_CHANGES: tuple[str, ...] = (
     *("D71", "D74", "#3072", "#3920"),  # through 0.11.0
     *("D57", "#4491", "#4441", "#4863"),
     "#5538",
+    "#5543",
 )
 """The changes that make an unchanged plan compute another result than before,
 one entry per change, in the order they landed: `"D53"` for a decision that
@@ -680,7 +682,8 @@ def _calls(*names: str) -> Callable[[Any], bool]:
 
 
 def _reads_type(plan: Any, kind: str) -> bool:
-    """Whether a plan's canonical form names the type `kind` anywhere, a read's schema too."""
+    """Whether a plan's canonical form names the type `kind` anywhere, a read's schema too,
+    or holds an object under the key `kind`."""
     return any(kind in n for n in objects(plan))
 
 
@@ -688,6 +691,62 @@ def _casts_to(plan: Any, kind: str) -> bool:
     """Whether a plan's canonical form casts anything but a constant to `kind`."""
     casts = [n["cast"] for n in objects(plan) if "cast" in n]
     return any(kind in c["type"] and "literal" not in c["input"] for c in casts)
+
+
+# The test of #5543, frozen once released (`MEANING_TESTS`). The fix changes how
+# `--write-engine` reads `+`, `-`, `*` and a negation without an output type. A run reads a plan
+# that way only for an aggregate or a window (`engine_plan`), and the two readings differ only
+# where an operand is an integer of 8, 16 or 32 bits. The test says no only where each operand
+# is shown to be none, in the four cases of `_shown_wide`; it doesn't repeat the parser's rule
+# for widths.
+_BARE = ("add", "subtract", "multiply", "negate")
+_WIDE = ("i64", "fp32", "fp64", "decimal", "date", "precisionTimestamp", "precisionTimestampTz")
+_INTERVALS = ("intervalDayToSecond", "intervalYearToMonth")
+_VALUES = frozenset(("literal", "selection", "scalarFunction", "cast", "ifThen"))
+
+
+def _shown_wide(value: Any, columns: Sequence[Any]) -> bool:
+    """Whether an operand is plainly no narrow integer, over a relation whose first columns
+    have the types `columns`."""
+    match value:
+        case {"literal": {"null": of}} | {"literal": of}:  # it states its type
+            return any(k in of for k in (*_WIDE, *_INTERVALS))
+        case {"cast": {"type": of}}:  # its target is its type
+            return any(k in of for k in _WIDE)
+        case {"selection": {"directReference": {"structField": of}, "rootReference": _}}:
+            at = of.get("field", 0)  # the table's schema states it
+            return "child" not in of and at < len(columns) and any(k in columns[at] for k in _WIDE)
+    return False
+
+
+def _table_columns(rel: Any) -> Sequence[Any]:
+    """The types of a relation's columns where it is a table, or a filter of one, which keeps
+    its columns; none for any other, whose columns count as unknown. So do those of a read or a
+    filter that selects or reorders its columns (`projection`, `common`): the mapping isn't
+    followed."""
+    while "filter" in rel and "common" not in rel["filter"]:
+        rel = rel["filter"]["input"]
+    read = rel.get("read", {})
+    if read and read.keys() <= {"baseSchema", "namedTable"}:
+        return read["baseSchema"]["struct"]["types"]
+    return ()
+
+
+def _may_read_narrow(node: Any, columns: Sequence[Any] = ()) -> bool:
+    """Whether a bare call of `_BARE` in a plan's canonical form may have a narrow operand."""
+    if isinstance(node, list):
+        return any(_may_read_narrow(n, columns) for n in node)
+    if not isinstance(node, dict):
+        return False
+    call = node.get("scalarFunction", {})
+    bare = call.get("functionReference") in _BARE and "outputType" not in call
+    if bare and not all(_shown_wide(a.get("value"), columns) for a in call["arguments"]):
+        return True
+    under = node.get("input")
+    if isinstance(under, dict) and not under.keys() & _VALUES:  # a relation, not a cast
+        own = {k: v for k, v in node.items() if k != "input"}
+        return _may_read_narrow(under) or _may_read_narrow(own, _table_columns(under))
+    return any(_may_read_narrow(v, () if k == "subquery" else columns) for k, v in node.items())
 
 
 MEANING_TESTS: dict[str, Callable[[Any], bool]] = {
@@ -703,6 +762,12 @@ MEANING_TESTS: dict[str, Callable[[Any], bool]] = {
     # cast in the plan no text changes, and without a float32 it changes no value: a double's
     # cast to DOUBLE is the double. A constant's cast was written before.
     "#5538": lambda plan: _reads_type(plan, "fp32") and _casts_to(plan, "fp64"),
+    # See `_shown_wide`: arithmetic read a second time, with an operand that may be narrow.
+    "#5543": lambda plan: (
+        any(_reads_type(plan, k) for k in _SHIMMED_KEYS)
+        and any(_reads_type(plan, k) for k in ("i8", "i16", "i32"))
+        and _may_read_narrow(plan)
+    ),
 }
 """For an entry of `MEANING_CHANGES`, whether it can move the result of a plan,
 given in its canonical form (`_canonical`): False only where it cannot. It

@@ -8,6 +8,12 @@ engine computed them right:
 
 - A query that reads a `float32` anywhere and casts a column or an expression to
   `float64` ([#5538](https://github.com/AlexanderNenninger/sverify/issues/5538)).
+- A query that has an aggregate or a window function and adds, subtracts, multiplies or
+  negates integers, over a table with an integer column narrower than `BIGINT`. Arithmetic
+  on the result of a subquery, a join or another calculation counts whatever its type, also
+  if the query doesn't use the narrow column
+  ([#5543](https://github.com/AlexanderNenninger/sverify/issues/5543)). `DISTINCT`,
+  `UNION`, `INTERSECT` and `EXCEPT` count as aggregates.
 
 A condition that sets rows aside (`on_violation="quarantine"`) is touched in the
 same cases, and its node is computed again too.
