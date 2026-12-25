@@ -286,7 +286,8 @@ def _common_exact(args: Iterable[Any], t: Any, compared: bool = False) -> Any:
     if _REMAINDERS.get() and not compared and _rounds_first(args):
         raise Unsupported(
             "a value with fewer decimal places before a remainder in one CASE or UNION is "
-            "computed again, as its plan rounds (#5715)"
+            "computed again, as its plan rounds (#5715)",
+            construct="CASE",
         )
     return _decimal(*_decimals.common(_digits(exact(a), a) for a in args))
 
