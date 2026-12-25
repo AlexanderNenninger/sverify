@@ -1034,6 +1034,45 @@ def _root_.Substrait.Kind.timeName : Kind → String
 def strictRefusal (k : Kind) (what : String) : String :=
   if k matches .timeNs | .timeTzNs then nanosRefusal what else instantRefusal what
 
+/-- How a message names a kind. -/
+partial def _root_.Substrait.Kind.label : Kind → String
+  | .int => "an integer" | .float => "a double" | .str => "text" | .bool => "a boolean"
+  | .date => "a date" | .tod => "a time of day" | .time => "a timestamp"
+  | .dec p s => s!"DECIMAL({p}, {s})"
+  | .list k => s!"a list of ({k.label})"
+  | .struct ks => s!"a struct of ({", ".intercalate (ks.map fun k => k.label)})"
+  | .opaque => "a type that is only carried"
+  | .other => "a NULL"
+  | k => k.timeName
+
+/-- The cast that gives values of kinds `a` and `b` one type: of two decimals the one that holds
+both. -/
+def _root_.Substrait.Kind.castHint (a b : Kind) : String :=
+  match a, b with
+  | .dec p s, .dec p' s' =>
+    s!"cast each to {(Kind.dec (min 38 (max (p - s) (p' - s') + max s s')) (max s s')).label}"
+  | _, _ => "cast one to the other's type"
+
+/-- **Values that meet have one kind** (ruling 564, #5715): the branches of a `CASE`, the
+operands of `COALESCE`, `GREATEST` and `LEAST`, a column of a set operation, a list and an
+element. A column of the model holds one kind, and decimals of one scale, so `what` over
+others is refused. A `NULL` has no kind; beside an instant or nanoseconds, which `KT.join`
+would turn into `.other`, it is refused too (#1725). -/
+def oneKind (what : String) (ks : List Kind) : J Unit := do
+  if let some s := ks.find? Kind.isStrictTime then
+    if let some k := ks.find? (· != s) then
+      throw (strictRefusal s s!"{what} of {s.timeName} and {k.label}")
+  if let some (k, k') := ks.findSome? fun k =>
+      (ks.find? fun k' => !Kind.comparable k k').map (k, ·) then
+    throw s!"{what} of {k.label} and {k'.label}: values that meet have one type, so {k.castHint k'}"
+
+#guard letI := Boxes.Ambient.none; (oneKind "CASE" [.dec 9 2, .other, .dec 18 2]).toBool
+#guard letI := Boxes.Ambient.none; !(oneKind "CASE" [.dec 9 2, .dec 12 3]).toBool
+#guard letI := Boxes.Ambient.none; !(oneKind "CASE" [.other, .str, .int]).toBool
+#guard letI := Boxes.Ambient.none; !(oneKind "UNION" [.list (.dec 9 2), .list (.dec 12 3)]).toBool
+#guard letI := Boxes.Ambient.none; !(oneKind "CASE" [.timeTz, .other]).toBool
+#guard letI := Boxes.Ambient.none; (Kind.dec 9 2).castHint (.dec 12 5) == "cast each to DECIMAL(12, 5)"
+
 def parseConstLiteral (j : Json) : J Const := do
   if intTags.any (fun (k, _) => (field? j k).isSome) &&
       (field? j "typeVariationReference").any (·.getNat?.toOption != some 0) then
@@ -2091,6 +2130,17 @@ where
       d.setObjVal! "structField" (sf.setObjVal! "field" (Lean.toJson (f + 1)))
     | .error _ => d
 
+/-- `oneKind` for the calls whose arguments meet in one value or one list. -/
+def meet (cols : List Kind) (name : String) (args : List Expr) : J Unit :=
+  let ks := args.map (·.kind cols)
+  match name, ks with
+  | "coalesce", _ => oneKind name ks
+  | "greatest", _ | "least", _ | "greatest_skip_null", _ | "least_skip_null", _
+  | "list_concat", _ => oneKind name (ks.filter (· != .other))
+  | "list_prepend", [k, l] | "list_contains", [l, k] | "list_position", [l, k] =>
+    oneKind name [l, .list k]
+  | _, _ => pure ()
+
 /-- Parse an expression over input columns of kinds `cols`. -/
 partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : List Nat) (j : Json) :
     J Expr := do
@@ -2223,11 +2273,6 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
           throw (strictRefusal s s!"{name}: compares {s.timeName} with another kind")
       if let k :: rest := ks then
         if rest.any (· != k) then throw s!"{name}: compares a {repr k} with another kind of time"
-      -- `COALESCE` of an instant and another kind is the same mix.
-      let ksAll := (argJs.zip parsed).map fun (j, e) => argKind cols j e
-      if let some s := ksAll.find? Kind.isStrictTime then
-        if baseName name == "coalesce" && ksAll.any (· != s) then
-          throw (strictRefusal s s!"COALESCE of {s.timeName} and another kind")
     let onFloats :=
       (argJs.zip parsed).any (fun (j, e) => e.kind cols == .float || doubleJ fns j) ||
       typeKind ((field? f "outputType").getD .null) == .float
@@ -2235,6 +2280,7 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
     -- Substrait's `greatest`/`least` are `NULL` if any argument is; DataFusion
     -- writes its `NULL`-skipping ones untyped (`mkCall`).
     if ["greatest", "least"].contains (baseName name) && !(sigTokens name).isEmpty then
+      meet cols (baseName name) parsed
       let call ← mkCall (baseName name) parsed
       return parsed.foldr (fun a acc => .ifThen (.un .isNull a) (.lit .null) acc) call
     if (comparisonFns ++ ["like", "starts_with", "ends_with"]).contains (baseName name) &&
@@ -2329,6 +2375,7 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
       if (hasFloat || floatCall) && !keepInt k then
         if let some (.int i) ← constOf? fns j then return Expr.lit (.float (FloatCode.ofInt i))
       return e
+    meet cols (baseName name) args
     -- Arithmetic on `FLOAT`s rounds to 32 bits, which is not modelled
     -- (#208); on their conversion to `DOUBLE` it is exact.
     if floatCall && ((outTy.getObjVal? "fp32").toOption.isSome ||
@@ -2414,11 +2461,7 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
       let rest' := rest.foldr (fun (c, x) acc => .ifThen c x acc) els
       -- A boolean `CASE` may become `AND`/`OR`: every branch is evaluated.
       let thens := els :: clauses.map (·.2)
-      -- An instant keeps its kind or the plan is refused (#1725): a NULL branch, a
-      -- literal and `NULLIF` have another kind, which `KT.join` turns into `.other`.
-      if let some s := (thens.map (·.kind cols)).find? Kind.isStrictTime then
-        if !thens.all (·.kind cols == s) then
-          throw (strictRefusal s s!"a CASE with {s.timeName} and a branch of another kind (a NULL, a literal or NULLIF)")
+      oneKind "a CASE" (clauses.map (·.2.kind cols) ++ [els.kind cols])
       if thens.any (·.kind cols == .bool) then
         return .ifThen (eagerly c (thens ++ rest.map (·.1))) x rest'
       return .ifThen c x rest'
@@ -2563,11 +2606,8 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
       if v.kind cols == .float then
         if let some (.int i) ← constOf? fns o then return Expr.lit (.float (FloatCode.ofInt i))
       parseExpr fns cols bits o
-    -- An instant against another kind (a naive timestamp, a literal): refused (#1725).
-    let ks := ((field? l "value").toList ++ (← arrD l "options")).zip (v :: opts) |>.map
-      fun (j, e) => argKind cols j e
-    if let some s := ks.find? Kind.isStrictTime then
-      if ks.any (· != s) then throw (strictRefusal s s!"IN of {s.timeName} against another kind")
+    let ks := (v :: opts).map (·.kind cols)
+    if !ks.any (· matches .dec _ _) then oneKind "IN" ks
     -- Decimals compare at one scale, as `equal` compares them (#4441 W15).
     let eq (o : Expr) : J Expr := do
       if [v, o].any (·.kind cols matches .dec _ _) then
@@ -3841,15 +3881,11 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
       | _ => throw s!"UNNEST of column {c}, which is not a list"
     | _ =>
       let inputs ← (← arrD r "inputs").mapM (parseRel fns)
-      -- A column that is an instant in one input is one in every input (#1725).
       let tables ← get
       let kindsOf := inputs.map (·.kinds tables)
       let width := (kindsOf.head?.map (·.length)).getD 0
       for i in List.range width do
-        let ks := kindsOf.map (·.getD i .other)
-        if let some s := ks.find? Kind.isStrictTime then
-          if ks.any (· != s) then
-            throw (strictRefusal s s!"a set operation over column {i}, {s.timeName} in one input and another kind in another")
+        oneKind s!"a set operation over column {i}" (kindsOf.map (·.getD i .other))
       let union ← match inputs with
         | a :: as => pure (as.foldl .unionAll a)
         | [] => throw "SetRel without inputs"
