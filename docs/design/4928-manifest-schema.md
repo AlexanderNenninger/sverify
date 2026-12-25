@@ -211,7 +211,7 @@ refuses at load a manifest whose seal does not match.
 1. Python refuses a file it cannot read, and one whose engine, as the
    checker's answer names it, is not the record's. It parses no header.
 2. The checker reads every installed manifest when its `--serve` process
-   starts, at first use. For each: decode, compare `schema`, recompute the
+   starts, before the first request. For each: decode, compare `schema`, recompute the
    seal, compare `model`, run `rowsWf`, `leCore`, `consistent`, `evidenced`, `tracked`,
    `elemBounded`, recompute `unmodelled`, check every theorem name.
 3. A manifest that fails is refused whole, by name, with the check that
