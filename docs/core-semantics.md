@@ -435,8 +435,11 @@ states the cast's `failureBehavior`
 - `dround` brings a decimal to a smaller scale. The reference rounds it half
   away from zero, and Substrait leaves that rounding open
   ([ST-8](upstream/bugs/ST-8.json), ruling 273).
-- `ftod` casts a double to a decimal of scale `s`. The reference rounds the
-  double product `x · 10ˢ` half away from zero. Substrait leaves open both
+- `ftod` casts a double to a `DECIMAL(p, s)`. The reference rounds the
+  double product `x · 10ˢ` half away from zero, and raises where the result
+  isn't below `10ᵖ` in magnitude, both as a number and as a double. At 38 digits
+  the double nearest `10³⁸` is smaller than `10³⁸`, so a product equal to it
+  raises too (ruling 546). Substrait leaves open both
   which value is rounded and how (ST-8, ruling 278).
 
 Each engine's profile states its own rounding for these casts. For `ftod`,

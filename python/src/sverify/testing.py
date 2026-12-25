@@ -54,7 +54,7 @@ import ibis.expr.operations as ops
 import ibis.expr.types as ir
 import pyarrow as pa
 
-from sverify import _engines, _store, counterexample, observation
+from sverify import _engines, _store, counterexample, observation, routes
 from sverify._keys import value_key
 from sverify._unsupported import EngineMissingError
 from sverify.conditions import References, TableCondition, label, resolve
@@ -71,7 +71,7 @@ from sverify.ibis_substrait import to_substrait_json
 from sverify.ibis_substrait.numbers import exact_decimals
 from sverify.incremental import StaticSource, arrow_rows
 from sverify.nodes import Node, _Derived
-from sverify.report import Condition, condition_query
+from sverify.report import Condition, Report, condition_query
 
 if TYPE_CHECKING:
     from hypothesis.strategies import SearchStrategy
@@ -263,14 +263,30 @@ class _Target:
     None where the contract states none (#4939)."""
     sequence_determined: bool = False
     """The plan fixes the order of its rows (`Report._sequence_determined`)."""
+    report: Report | None = None
+    """The contract's report, where it states an observation."""
+
+    def lenses_on(self, engine: str) -> observation.Lenses | None:
+        """`lenses` for a run on `engine`: where the doubles are the plan's,
+        with that engine's own bound on them (`routes.epsilon_on`). The report's
+        speaks for sverify's own engines (ruling 547)."""
+        if self.lenses is None or self.report is None or self.lenses.floats != "plan":
+            return self.lenses
+        eps = routes.epsilon_on(self.report, engine)
+        bound = routes.plan_bound(eps)
+        if bound is None and eps and not any(e["unbounded"] for e in eps.values()):
+            # `plan_bound` gives None for an exact engine as for an unbounded one,
+            # and a loaded engine beside an exact one still has its bound.
+            bound = observation.Within(abs=0.0)
+        return replace(self.lenses, bound=bound)
 
 
-def _stated(prov: Provenance | None) -> tuple[observation.Lenses | None, bool]:
+def _stated(prov: Provenance | None) -> tuple[observation.Lenses | None, bool, Report | None]:
     """The observation a contracted transform states, with the plan's bound,
-    and whether its plan fixes the order of its rows."""
+    whether its plan fixes the order of its rows, and its report."""
     if prov is None or observation.split(prov.transform.ensures)[0] is None:
-        return None, False
-    return prov.report.lenses, prov.report._sequence_determined
+        return None, False, None
+    return prov.report.lenses, prov.report._sequence_determined, prov.report
 
 
 def _target(subject: Any) -> _Target:
@@ -430,14 +446,21 @@ def _output(con: Connection, target: _Target, engine: str) -> tuple[pa.Table, li
     return out, problems
 
 
-def _between_runs(lenses: observation.Lenses) -> observation.Lenses:
-    """`lenses` between two engines' results: where the doubles are the
-    plan's, each run is within the plan's bound of the reference, so two are
-    within twice its absolute part (F281); a stated tolerance stays itself."""
-    b = lenses.bound
-    if lenses.floats != "plan" or b is None or b.abs is None:
-        return lenses
-    return replace(lenses, bound=replace(b, abs=2 * b.abs))
+def _between_runs(one: observation.Lenses, other: observation.Lenses) -> observation.Lenses:
+    """The observation between two engines' results, from each engine's own
+    (`_Target.lenses_on`): where the doubles are the plan's, each run is within
+    its engine's bound of the reference, so two are within the sum of the
+    absolute parts (F281); a stated tolerance stays itself. Without a bound on
+    one engine there is none between them."""
+    a, b = one.bound, other.bound
+    if one.floats != "plan" or a is None or b is None:
+        return replace(one, bound=None) if one.floats == "plan" else one
+    both = {
+        k: (x + y if k == "abs" else max(x, y))
+        for k in ("abs", "rel", "ulps")
+        if (x := getattr(a, k)) is not None and (y := getattr(b, k)) is not None
+    }
+    return replace(one, bound=observation.Within(**both) if both else None)
 
 
 def _floating(f: pa.Field) -> bool:
@@ -689,7 +712,7 @@ def assert_contract(
             f"the output of {target.name} on {engine} violates its proved postconditions "
             "(please report this as a sverify bug):\n" + "\n".join(problems)
         )
-    if expected is not None and (diff := _diff(out, expected, target.lenses)):
+    if expected is not None and (diff := _diff(out, expected, target.lenses_on(engine))):
         raise AssertionError(
             f"{target.name} on {engine} does not give the expected rows:\n" + "\n".join(diff)
         )
@@ -703,9 +726,10 @@ def assert_engines_agree(
 
     The outputs must have the same columns. Their rows are compared under
     the observation the contract states, where it states one: doubles the
-    plan's are within twice the plan's bound of each other, since each run
-    is within it of the portable value (F281), and a stated tolerance is
-    itself. Where the report has no such bound, doubles are compared exactly.
+    plan's are within the sum of the two engines' bounds of each other, since
+    each run is within its engine's bound of the portable value (F281), and a
+    stated tolerance is itself. Without such a bound, doubles are compared
+    exactly.
     Where the contract states no observation, the fallback compares the rows
     as bags, doubles to 12 significant digits. The data must meet the node's
     preconditions: outside them the engines may rightly disagree. Each output
@@ -759,8 +783,10 @@ def assert_engines_agree(
             problems += [f"  {engine} violates a proved postcondition:", *violated]
     if outputs:
         first, *others = outputs
+        own = target.lenses_on(first)
         for engine in others:
-            between = None if target.lenses is None else _between_runs(target.lenses)
+            its = target.lenses_on(engine)
+            between = None if own is None or its is None else _between_runs(own, its)
             if diff := _diff(outputs[engine], outputs[first], between):
                 problems += [f"  {engine} differs from {first}:", *diff]
     if problems:

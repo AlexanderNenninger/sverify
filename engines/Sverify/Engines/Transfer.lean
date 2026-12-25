@@ -117,7 +117,7 @@ def UnFn.compared : UnFn → Compared
   | .regexMatch _ | .regexExtract _ _ | .regexReplace _ _ _ | .md5 | .sha256 | .datePart _
   | .dateTrunc _ | .toDate | .dayPart _ | .dayTrunc _ | .addMonths _ _ | .timeOfDay | .asTime
   | .dateTime | .epochUs | .strftime _ | .bucket _ _ | .fmath _ | .decimal _ _ | .dkind _ _
-  | .dround _ | .dtrunc _ | .ftod _ | .dtof _ | .structField _ | .listElement _ | .cardinality
+  | .dround _ | .dtrunc _ | .ftod _ _ | .dtof _ | .structField _ | .listElement _ | .cardinality
   | .raise _ | .fit _ _ | .isNum _ | .bbox _ | .flatten | .approx _ => .no
 
 def BinFn.compared : BinFn → Compared

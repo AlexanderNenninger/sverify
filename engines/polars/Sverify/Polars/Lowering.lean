@@ -173,7 +173,7 @@ def Lowering.polarsRenderings : List Rendering :=
 /-- The refused constructs a rendering stands for: those where Polars's profile states its
 own function (`UnFn.polarsTmpl`), which the run path does not call. -/
 def Lowering.polarsStated (c : String) : Bool :=
-  c == "UnFn.ftod" && (UnFn.polarsTmpl (.ftod 0)).isSome
+  c == "UnFn.ftod" && (UnFn.polarsTmpl (.ftod 1 0)).isSome
 
 #guard Rendering.onNative Lowering.polarsRenderings polarsOn.coverage Lowering.polarsStated
 
