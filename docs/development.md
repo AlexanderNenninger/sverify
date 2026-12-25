@@ -207,20 +207,22 @@ Homelab runs the same jobs (`homelab-run --detach`); pick whichever is free.
 
 ### Scripts on a GitHub runner
 
-The `Script` workflow
-([`script.yml`](../.github/workflows/script.yml)) runs a script you give it,
-for the work homelab has no slot for: a random search split into shards, a
-replay, a comparison of two checkers. It reads `ref` (a pushed branch, tag or
-commit), `script` (its text, at most 64 KB), `language` (`bash` or `python`),
-`checker` (`none`, `ref`, or `both` with `other_ref`), `shards` (1 to 10) and
-`timeout` (minutes, at most 300). It runs only on a branch named `script-run/...`, which `gh-run` makes from main's
-head for each run and deletes when the run has ended: a run writes its caches
-in the scope of the ref it started on, and CI and the release's wheels read
-those of main, the release branches, the merge batches and the tags. The plan
-job refuses any other ref before the code of `ref` runs, and `ref` itself may
-be any branch, tag or commit of ours. The `gh-run` driver in
-`~/Projects/agentic-tools/drivers` starts it, waits at most one check a minute
-and downloads the results:
+The `Script` workflow ([`script.yml`](../.github/workflows/script.yml)) runs a
+script you give it, for the work homelab has no slot for: a random search split
+into shards, a replay, a comparison of two checkers. It reads `ref` (a pushed
+branch, tag or commit), `script` (its text, at most 64 KB), `language` (`bash`
+or `python`), `checker` (`none`, `ref`, or `both` with `other_ref`), `shards`
+(1 to 10) and `timeout` (minutes, at most 300).
+
+It runs only on a branch named `script-run/...`, which `gh-run` makes from
+main's head for each run and deletes when the run has ended. A run writes its
+caches in the scope of the ref it started on, and CI and the release's wheels
+read those of main, the release branches, the merge batches and the tags. The
+plan job refuses any other ref before the code of `ref` runs, and `ref` itself
+may be any branch, tag or commit of ours.
+
+The `gh-run` driver in `~/Projects/agentic-tools/drivers` starts it, waits at
+most one check a minute and downloads the results:
 
 ```bash
 # skip: starts a workflow run on GitHub
