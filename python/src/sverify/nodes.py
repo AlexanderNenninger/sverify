@@ -68,6 +68,7 @@ from sverify.conditions import (
     ArrivesWithin,
     AuditError,
     Discharged,
+    PreconditionError,
     TableCondition,
     label,
 )
@@ -759,7 +760,9 @@ class Node:
                 out.preconditions = list(self._stage.pipe.preconditions)
                 out.postconditions = list(self._stage.view.postconditions)
                 out.quarantine = list(self._stage.pipe.quarantine)
-                if self._stage.view.versions != versions:
+                if self._stage.first is not None:
+                    out.report, self._stage.first = self._stage.first, None
+                elif self._stage.view.versions != versions:
                     out.report = self._stage.refresh(versions, audit)
             else:
                 self._stage.use(engine)
@@ -926,19 +929,18 @@ def _set_apart(sink: Sink, leaves: Sequence[Node], record: Stored | Contract) ->
     return None
 
 
-def _differing_at_record(
+def _at_record(
     node: Node,
     leaves: Sequence[Node],
     engine: Any,
     sink: Sink,
     stored: Stored,
     target: Sink | None,
-) -> pa.Table | None:
-    """The rows by which the state that `sink` recorded differs from the view of
-    `node` on the record's state of each source (`IncrementalView._difference`):
-    the node resumes there as if it had a source object of its own. None where
-    they can't be compared: a source can't be restored there, a table no longer
-    has the version, or the plan leaves a value open."""
+) -> tuple[_Stage, list[Node]] | None:
+    """The stage of `node` resumed from what `sink` recorded, with each source at
+    the record's state, as if the node had a source object of its own, and the
+    leaves it reads. None where it can't: a source can't be restored there, a
+    table no longer has the version, or the plan leaves a value open."""
     from sverify.io._source import Source
 
     if (record := sink.contract()) is None:
@@ -948,35 +950,121 @@ def _differing_at_record(
         src = leaf.source if isinstance(leaf, _Source) else None
         if isinstance(src, Source):
             # The node's sources are read on by others: a copy goes back.
-            src = copy.copy(src)
-            src._start_over()
-            src._resume_after(
-                stored.sources[leaf.name],
-                record.cursors.get(leaf.name, UNRECORDED),
-                digest=record.digests.get(leaf.name),
-            )
-            if src._state is None or not src._state.restored:
+            name = leaf.name
+            cursor = record.cursors.get(name, UNRECORDED)
+            at = src._at(stored.sources[name], cursor, record.digests.get(name))
+            if at is None:
                 return None
             leaf = copy.copy(leaf)
-            leaf.source = src  # type: ignore[attr-defined]
+            leaf.source = at  # type: ignore[attr-defined]
         own.append(leaf)
+    with _reading_the_record(node, own, stored):
+        stage = _Stage._load(node, own, stored.sources, engine, stored, target=target)
+        view = stage.view
+        if (view.resumed or "").startswith("resumed") and view._incomparable() is None:
+            return stage, own
+    return None
+
+
+class _VersionGone(Exception):
+    """A table no longer gives the version that a sink recorded."""
+
+
+@contextlib.contextmanager
+def _reading_the_record(node: Node, own: Sequence[Node], stored: Stored) -> Iterator[None]:
+    """Work on what `node` stored and its sources up to the recorded cursor. A
+    table without the recorded version ends the block with nothing. Any other
+    failure, such as the engine out of memory, goes to the user: going on would
+    write over the rows that this is to compare. An error about the data, also
+    the new data of a first batch, says all there is to say."""
+    from sverify.report import PostconditionError
+
     try:
-        view = _Stage._load(node, own, stored.sources, engine, stored, target=target).view
-        if not (view.resumed or "").startswith("resumed") or view._incomparable() is not None:
-            return None
-        return view._all_differing()  # which may be the first to read a table's files
+        yield
+    except (SinkKept, Held, AuditError, PreconditionError, PostconditionError):
+        raise
     except Exception as e:
-        # Any other failure, such as the engine out of memory, goes to the
-        # user: going on would write over the rows this is to compare.
         if _versions_gone(own, stored):
-            return None
+            raise _VersionGone from e
+        if fired_check(e) is not None:
+            raise  # the data breaks a condition, whichever way it is read
         e.add_note(
-            f"sverify was comparing the rows {node.name} stored at {stored.location} with its "
-            "sources up to the recorded cursor, before it computes the node again after a "
-            "restart. Nothing was written. A source object of its own for this node avoids the "
-            "comparison, and refreshing the job's nodes together (sv.group) does from now on"
+            f"sverify was reading the rows {node.name} stored at {stored.location} with its "
+            "sources up to the recorded cursor, to go on from there after a restart. Nothing "
+            "was written. A source object of its own for this node avoids that, and refreshing "
+            "the job's nodes together (sv.group) does from now on"
         )
         raise
+
+
+def _differing_at_record(
+    node: Node,
+    leaves: Sequence[Node],
+    engine: Any,
+    sink: Sink,
+    stored: Stored,
+    target: Sink | None,
+) -> pa.Table | None:
+    """The rows by which the state that `sink` recorded differs from the view of
+    `node` on the record's state of each source (`IncrementalView._difference`).
+    None where they can't be compared (`_at_record`)."""
+    try:
+        if (at := _at_record(node, leaves, engine, sink, stored, target)) is None:
+            return None
+        stage, own = at
+        with _reading_the_record(node, own, stored):
+            return stage.view._all_differing()  # maybe the first to read a table's files
+    except _VersionGone:
+        return None
+
+
+def _caught_up(
+    node: Node,
+    leaves: Sequence[Node],
+    versions: dict[str, int],
+    engine: Any,
+    sink: Sink,
+    stored: Stored,
+    target: Sink | None,
+    audit: bool,
+) -> _Stage | str:
+    """The stage of `node` resumed from its own record and brought to `versions`,
+    or why it can't be: the job's source is at another node's read (#5358,
+    ruling 538). It starts on copies of its sources at the record. Its first
+    batch is the difference to what the job has read, and from then on it reads
+    the job's sources, as if it had never been behind.
+
+    The two tables are read at two times, and a row that left the source in
+    between comes back as if it were new. So the stored rows that the batch
+    touches are compared first, a projection's row by row (`_refuse_lost`)."""
+    from sverify.io._source import Source
+
+    shared = {
+        leaf.name: leaf.source
+        for leaf in leaves
+        if isinstance(leaf, _Source) and isinstance(leaf.source, Source)
+    }
+    # Tables with a history serve any version: none is at another node's read.
+    if not shared or _before_retention(stored) or _upstream_may_hold_more(leaves):
+        return ""
+    try:
+        if (at := _at_record(node, leaves, engine, sink, stored, target)) is None:
+            return ""
+        stage, own = at
+        stage.view._lost_from, stage.view.by_row = stored.location, True
+        _expired_on_load(stage.view, sink, stored)
+        sink._attach(stage.view, stored)
+        with _reading_the_record(node, own, stored):
+            if audit and (line := stage.view._compare_resumed()):
+                stage.view.resumed = f"{stage.view.resumed}; {line}"
+            for name, src in shared.items():
+                if (why := stage.pipe.sources[name]._catch_up(src)) is not None:  # type: ignore[attr-defined]
+                    return why
+            stage.first = stage.refresh(versions, audit)
+    except (_VersionGone, SinkKept):
+        return ""
+    stage.pipe.sources.update(shared)
+    return stage
 
 
 #: What an engine or a store says of a read that may work the next time.
@@ -1482,6 +1570,8 @@ class _Stage:
 
     def __init__(self, pipe: Pipeline, view: IncrementalView):
         self.pipe, self.view = pipe, view
+        self.first: BatchRefresh | None = None
+        """The batch it caught up with when it was built (`_caught_up`)."""
         self.restarts: dict[str, int] = {}
         """`_restarts` of its sources when it was built."""
 
@@ -1541,6 +1631,15 @@ class _Stage:
                 if audit and (line := stage.view._compare_resumed()):
                     stage.view.resumed = f"{stage.view.resumed}; {line}"
                 return stage
+        behind = ""
+        if found is not None and sink is not None and (apart or failed is not None):
+            caught = _caught_up(node, leaves, versions, engine, sink, found, target, audit)
+            if isinstance(caught, _Stage):
+                caught.view.resumed = f"{caught.view.resumed}, and caught up from its own record"
+                return caught
+            behind = f"; {caught}" if caught else ""
+            why = None if why is None else why + behind
+            failed = None if failed is None else failed + behind
         stage = _Stage._load(node, leaves, versions, engine, None, target=target)
         if found is None and sink is not None and (last := _last_record(sink)) is not None:
             _refuse_over_final(stage.view, sink, last, foreign=True)
@@ -2221,10 +2320,14 @@ class Group:
         if lineage is not None and lineage is not False:
             runs = _hooks.lineage().runs(lineage, order)
         done: list[StageRefresh] = []
+        asked: list[Any] = []
         try:
             chosen = _routes(order, engine, route, reproducible, unverified)
             if (planned := PLANNED.get()) is not None:
                 planned()
+            asked = _own_sources(order)
+            for src in asked:
+                src._at_cursors = {}  # one `restore` for each cursor, whoever asks
             for n in order:
                 if isinstance(n, _Stored) and n._stage is None:
                     _continue_versions(n)
@@ -2268,6 +2371,9 @@ class Group:
                 raise oom from e
             _keep_refreshed(e, done)
             raise
+        finally:
+            for src in asked:
+                src._at_cursors = None
 
     def status(self) -> Status:
         """Where each node stands (`Node.status`).
@@ -2380,13 +2486,31 @@ def _recomputed(view: IncrementalView) -> str | None:
     return view.cause
 
 
+def _own_sources(order: Sequence[Node]) -> list[Any]:
+    """The `sverify.io.Source`s that the nodes of `order` read."""
+    from sverify.io._source import Source
+
+    found = {
+        id(leaf.source): leaf.source
+        for n in order
+        for leaf in n._leaves()
+        if isinstance(leaf, _Source) and isinstance(leaf.source, Source)
+    }
+    return list(found.values())
+
+
 def _pins(order: Sequence[Node]) -> dict[int, int]:
-    """The latest version of each source the nodes of `order` read."""
+    """The latest version of each source the nodes of `order` read. A source is
+    read once, so that all of them are computed from the same read."""
     pins: dict[int, int] = {}
+    read: dict[int, int] = {}
     for n in order:
         for leaf in n._leaves():
             if isinstance(leaf, _Source) and id(leaf) not in pins:
-                pins[id(leaf)] = leaf.source.latest()
+                source = leaf.source
+                if id(source) not in read:
+                    read[id(source)] = source.latest()
+                pins[id(leaf)] = read[id(source)]
     return pins
 
 
