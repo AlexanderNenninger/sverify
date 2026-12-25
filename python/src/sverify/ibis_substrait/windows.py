@@ -13,7 +13,7 @@ from typing import Any
 import ibis.expr.datatypes as dt
 import ibis.expr.operations as ops
 
-from sverify.ibis_substrait._base import CONSTANT_FIX, Exprs, _sort_key
+from sverify.ibis_substrait._base import CONSTANT_FIX, Exprs, _sort_key, exact
 from sverify.ibis_substrait._constructs import op_construct
 from sverify.ibis_substrait.aggregates import measure
 from sverify.ibis_substrait.temporal import _const_interval
@@ -190,7 +190,7 @@ def window(x: Exprs, op: Any) -> Json:
             )
         args = [x(func.arg), literal(offset, dt.int64)]
         if func.default is not None:
-            args.append(x(func.default, func.dtype))
+            args.append(x(func.default, exact(func)))
     elif isinstance(func, ops.First | ops.Last | ops.NthValue):
         if getattr(func, "where", None) is not None:
             raise ProducerUnsupported(
