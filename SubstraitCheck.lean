@@ -44,8 +44,9 @@ cast to a narrow integer checks the type's range (#5501). 16: `--serve` loads en
 option a plan reads is refused it (`option_unstated`, #5011, #5012). 17: a double's cast to a
 decimal ends below `10ᵖ` as a number and as a double, and is printed with its precision (#5502).
 19: a manifest of schema 1 is read, one of schema 0 refused, and `--options` gives each engine's
-functions, settings and clock (#5649). -/
-def protocol : Nat := 19
+functions, settings and clock (#5649). 21: a loaded engine's exact lowering, exact route and branch,
+and `exact_lowering` names DuckDB (#5020; 20 is #5664's). -/
+def protocol : Nat := 21
 
 open Lean Elab in
 /-- The git blob id of each source a checker is built from, one `<blob> <path>`
