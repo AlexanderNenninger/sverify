@@ -655,3 +655,33 @@ def test_the_hint_of_a_decimal_cast_names_a_bound_that_fits(p):
     assert [e.kind for e in report.errors] == ["cast out of range"]
     again = sv.verify(sql, tables=SCHEMAS, requires=report.suggested_requires, counterexamples=0)
     assert report.suggested_requires and again.verdict == sv.Verdict.PROVED, again.errors
+
+
+@pytest.mark.parametrize("sql", [True, False], ids=["SQL", "Ibis"])
+@pytest.mark.parametrize(
+    ("x", "p", "s"), [("1e23", 23, 0), ("-1e23", 23, 0), ("1e38", 38, 0), ("1e28", 38, 10)]
+)
+def test_a_constant_at_the_end_is_no_decimal(x, p, s, sql):
+    """Reviewer A's case on #5502: the lift folded `1e23` to a literal of the type, so nothing
+    judged the cast. DuckDB stops on each."""
+    con = connect()
+    with pytest.raises(duckdb.ConversionException):
+        duckdb.connect().execute(f"SELECT CAST({x}::DOUBLE AS DECIMAL({p}, {s}))").fetchall()
+    con.put("t", pa.table({"i": pa.array([1], pa.int64())}))
+    t = ibis.table({"i": "int64"}, name="t")
+    query = (
+        f"SELECT CAST({x}::DOUBLE AS DECIMAL({p}, {s})) AS r FROM t"
+        if sql
+        else t.select(r=ibis.literal(float(x), type="float64").cast(f"decimal({p}, {s})"))
+    )
+    try:
+        report = sv.verify(query, tables={"t": t} if sql else None, counterexamples=0)
+    except sv.errors.UnsupportedError:
+        return  # refused before a verdict
+    assert report.verdict == sv.Verdict.UNPROVED, report
+
+
+def test_a_constant_below_the_end_is_still_a_literal():
+    sql = "SELECT CAST(5e22::DOUBLE AS DECIMAL(23, 0)) AS r"
+    lifted = substrait_json(connect(), sql, "portable")
+    assert '"decimal"' in lifted and '"cast"' not in lifted

@@ -1852,8 +1852,8 @@ class _Lift:
                     # where the decimal holds it exactly (10.0, 2.5, not 0.1).
                     # DuckDB casts `x` as `x * 10^s` in doubles, so only where
                     # that product is exact too: 0.5 as a DECIMAL(38, 37) is
-                    # 0.49999999999999997… (#4351).
-                    exact = not e.type.is_floating() or _scales_exactly(v, t.scale)
+                    # 0.49999999999999997… (#4351), and 1e23 has no DECIMAL(23, 0) (#5502).
+                    exact = not e.type.is_floating() or _scales_exactly(v, t)
                     v = Decimal(v) if exact else None
                 elif t.is_integer() and isinstance(v, Decimal):
                     v = None if v != v.to_integral_value() else int(v)
