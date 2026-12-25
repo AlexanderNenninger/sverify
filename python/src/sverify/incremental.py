@@ -5035,7 +5035,11 @@ class Pipeline:
                     # to the ones `_prepare` read.
                     store.apply(undo)
                     raise
-            self.digested.update({t: d for t, d in digests.items() if d is not None})
+            for t, d in digests.items():  # as `_digest` pins them: none, none kept
+                if d is None:
+                    self.digested.pop(t, None)
+                else:
+                    self.digested[t] = d
         except BaseException:
             for t, table in tables.items():
                 put_table(self.con, t, table)
