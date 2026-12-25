@@ -163,7 +163,10 @@ lakefile's `check_generated` option on (`engines/Sverify/Engines/Generated.lean`
 `lake -R -Kcheck_generated=true build`): `poe check-proofs`, CI, the Wheels
 workflow and the wheel's build hook turn it on. A change to a generated
 module, `Profile.duckdb` or the generators' tactics needs that checked build:
-CI runs it, and so does the `Regenerate` workflow's `check-proofs` task. Lake
+CI runs it, and so does the `Regenerate` workflow's `check-proofs` task. CI
+then builds the library once more with the proofs left out, as a plain
+`lake build` does: an `#eval` over the generated entries stops there, and
+`#eval!` runs. Lake
 keeps the setting of the last `-R`, so after one of those, `lake -R build` is
 quick again.
 

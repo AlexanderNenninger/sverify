@@ -38,8 +38,10 @@ option the target has no answer at (#5114, ruling 517); it rules out the checker
 lowering table's families (`polars_families`), which the writers fill in, in place of `--entry`
 (#5013). 14: the lift table's portable readings are named after their engine
 (`duckdb-portable`, `spark-portable`), and `--options` says whose own verdict stands for its run
-(`own_verdict`, #5014). -/
-def protocol : Nat := 14
+(`own_verdict`, #5014). 15: `--serve` loads engines' manifests (`--load-manifests`) and answers the
+tables over them, and an engine whose table leaves out an option a plan reads is refused it
+(`option_unstated`, #5011, #5012). -/
+def protocol : Nat := 15
 
 open Lean Elab in
 /-- The git blob id of each source a checker is built from, one `<blob> <path>`
@@ -631,12 +633,122 @@ def lawBreakRow : BlackBox.Scalar where
   sample := .int 0
   eval _ := .null
 
+/-- What a `--contract` report says of the engines' doubles, computed over a list of engines: some of
+it holds of all of them at once (`Epsilon.ordersProved`), so the list decides it. -/
+structure EnginePass where
+  epsilon : Lean.Json
+  byEngine : Lean.Json
+  rowsExact : Lean.Json
+  robust : Lean.Json
+  margins : Lean.Json
+  engines : List (String × Lean.Json)
+  source : List Lean.Json
+
+/-- The pass over `es`: sverify's own engines and the loaded one `name`, if any. -/
+def EnginePass.of (es : List EngineProfile) (name : Option String) (P : Epsilon.Parsed)
+    (report : ContractCheck.Report) (loweredOf : String → Option LoweredEntry) : EnginePass :=
+  -- Per double SUM or AVG output, the plan's #85 bound (`Epsilon.lean`).
+  let epsilon := (Epsilon.epsilon es P).toOption.getD (Lean.Json.mkObj [])
+  -- Per engine, whether filters, keys and sorts keep the same rows under ε.
+  let rowsExact := (Epsilon.rowsExactByEngine es P).toOption.getD (Lean.Json.mkObj [])
+  -- Per postcondition, whether it holds on every engine's doubles (#1045).
+  let robust := (EngineRobust.robust es P).toOption.getD (Lean.Json.arr #[])
+  { epsilon, rowsExact, robust
+    -- The same bound carried through the arithmetic, per engine.
+    byEngine := (Epsilon.epsilonByEngine es P).toOption.getD (Lean.Json.mkObj [])
+    -- The margin checks of threshold filters on double sums (#929).
+    margins := (Epsilon.marginChecksJson es P).toOption.getD (Lean.Json.arr #[])
+    -- Per engine, the plan's class, evidence and what refuses it (#1166).
+    engines := (Realize.enginesJson es P rowsExact report robust epsilon loweredOf).toOption.getD []
+    -- A decision on a marked value (D52, ruling 104): an error issue.
+    source := (EngineRobust.sourceIssues es P name).toOption.getD [] }
+
+/-- `a` with `b`'s entry for the engine `e`. -/
+def withEntry (e : String) (a b : Lean.Json) : Lean.Json :=
+  match b.getObjVal? e with
+  | .ok v => a.setObjVal! e v
+  | .error _ => a
+
+/-- The margin checks `a` with those of `b` that name the engine `e`: a check both have names it
+beside the others, and one `b` has alone names it alone. -/
+def withMargins (e : String) (a b : Lean.Json) : Lean.Json :=
+  let list (j : Lean.Json) : List Lean.Json := (j.getArr?.toOption.getD #[]).toList
+  let engines (c : Lean.Json) : Lean.Json := (c.getObjVal? "engines").toOption.getD (Lean.Json.mkObj [])
+  let bare (c : Lean.Json) : Lean.Json := c.setObjVal! "engines" Lean.Json.null
+  let mine := (list b).filter fun c => ((engines c).getObjVal? e).toOption.isSome
+  let (old, new) := mine.partition fun c => (list a).any (bare · == bare c)
+  let merged := (list a).map fun c => match old.find? (bare · == bare c) with
+    | some m => c.setObjVal! "engines" (withEntry e (engines c) (engines m))
+    | none => c
+  Lean.Json.arr (merged ++ new.map fun c =>
+    c.setObjVal! "engines" (withEntry e (Lean.Json.mkObj []) (engines c))).toArray
+
+-- Two checks, one of which both lists have: `e` joins the first list's, and the other names `e` alone.
+#guard
+  let check (plan : Nat) (es : List String) : Lean.Json := Lean.Json.mkObj
+    [("plan", Lean.toJson plan), ("engines", Lean.Json.mkObj (es.map (·, Lean.Json.null)))]
+  withMargins "e" (Lean.Json.arr #[check 1 ["duckdb"], check 3 ["duckdb"]])
+      (Lean.Json.arr #[check 1 ["duckdb", "e"], check 2 ["duckdb", "e"], check 3 ["duckdb"]]) ==
+    Lean.Json.arr #[check 1 ["duckdb", "e"], check 3 ["duckdb"], check 2 ["e"]]
+
+/-- The entry `v` of an engine, refused for the problem `p`, also where it is met against the
+postcondition (`"realized"`). -/
+def refusedBy (p v : Lean.Json) : Lean.Json :=
+  let one (v : Lean.Json) : Lean.Json :=
+    v.setObjVal! "class" "refused" |>.setObjVal! "problems"
+      (Lean.Json.arr (((v.getObjValAs? (Array Lean.Json) "problems").toOption.getD #[]).push p))
+  match v.getObjVal? "realized" with
+  | .ok r => (one v).setObjVal! "realized" (one r)
+  | .error _ => one v
+
+/-- What the report `wide` says of every engine and the pass `p`, with one engine more, does not: the
+postconditions that no longer hold on every engine's doubles, by index, and the issues of `p` alone. -/
+def EnginePass.lost (wide p : EnginePass) : Option Lean.Json :=
+  let robust (q : EnginePass) : List Bool := (q.robust.getArr?.toOption.getD #[]).toList.map fun r =>
+    (r.getObjValAs? Bool "robust").toOption.getD false
+  let posts := ((robust wide).zip (robust p)).zipIdx.filterMap fun ((a, b), i) =>
+    if a && !b then some i else none
+  let issues := p.source.filter (!wide.source.contains ·)
+  if posts.isEmpty && issues.isEmpty then none
+  else some (Lean.Json.mkObj [("code", "report_not_met"), ("conditions", Lean.toJson posts),
+    ("exprs", Lean.toJson (issues.filterMap fun j => (j.getObjValAs? String "expr").toOption))])
+
+/-- The engines an answer speaks for: sverify's own, and `name` where that is a loaded one. No other
+loaded engine is ever among them (F409, ruling 547). -/
+def speaksFor (own loaded : List EngineProfile) (name : Option String) : List EngineProfile :=
+  own ++ loaded.filter fun e => name == some e.name
+
+/-- The passes of a report: `wide`, what it says as a whole, and `entries`, each engine's own answers.
+sverify's own engines are judged without the loaded ones, so a manifest changes nothing said of them
+(F409). A loaded engine is judged with them and itself, and refused where the report says something
+that doesn't hold on it (`EnginePass.lost`). The report as a whole speaks for sverify's engines, and for
+the loaded one its request names as `"profile"`. -/
+def enginePasses (own loaded : List EngineProfile) (P : Epsilon.Parsed)
+    (report : ContractCheck.Report) (loweredOf : String → Option LoweredEntry) :
+    EnginePass × EnginePass :=
+  let pass (name : Option String) := EnginePass.of (speaksFor own loaded name) name P report loweredOf
+  let base := pass none
+  let passes := loaded.map fun e => (e.name, pass (some e.name))
+  let wide := ((P.R.input.getObjValAs? String "profile").toOption.bind (passes.lookup ·)).getD base
+  let engines (p : EnginePass) : Lean.Json := (p.engines.lookup "engines").getD (Lean.Json.mkObj [])
+  let entries := passes.foldl (init := base) fun a (e, p) =>
+    let entry := match (engines p).getObjVal? e, wide.lost p with
+      | .ok v, some why => Lean.Json.mkObj [(e, refusedBy why v)]
+      | _, _ => engines p
+    { a with
+      byEngine := withEntry e a.byEngine p.byEngine
+      rowsExact := withEntry e a.rowsExact p.rowsExact
+      margins := withMargins e a.margins p.margins
+      engines := a.engines.map fun (k, v) => (k, if k == "engines" then withEntry e v entry else v) }
+  (wide, entries)
+
 /-- `--contract`: try to prove a contract request's postconditions from its
 preconditions (`SubstraitLean/ContractCheck.lean` has the input format) and
 print a JSON report; exit 4 when one is not proved. The request is parsed once,
 and every pass reads it parsed (`Epsilon.Parsed`, #2821). -/
-def contract (entries : List EngineEntry) (input : String) : IO UInt32 := do
-  let es := entries.map (·.rows)
+def contract (entries : List EngineEntry) (loaded : List EngineProfile) (input : String) :
+    IO UInt32 := do
+  let own := entries.map (·.rows)
   let loweredOf (engine : String) : Option LoweredEntry :=
     (entries.find? (·.name == engine)).bind (·.lowered)
   match (do
@@ -648,7 +760,7 @@ def contract (entries : List EngineEntry) (input : String) : IO UInt32 := do
       if let some T := R.transform then
         if !T.root.constsDblB then
           throw s!"internal error: a double constant that is not a double's code: {T.root.nonDblLit}"
-      return (j, R, ← R.check, ← R.runPlanJson entries) : Except String _) with
+      return (j, R, ← R.check, ← R.runPlanJson entries loaded) : Except String _) with
   | .error e => IO.eprintln s!"error: {e}"; return 1
   | .ok (j, R, report, runPlan, runRoot) =>
     let P := Epsilon.Parsed.of R
@@ -658,52 +770,39 @@ def contract (entries : List EngineEntry) (input : String) : IO UInt32 := do
     -- The profile it was checked under (`underProfile`), and the options
     -- the transformation meets (#444).
     let depends := (Epsilon.depends P).toOption.getD Lean.Json.null
-    -- Per double SUM or AVG output, the plan's #85 bound (`Epsilon.lean`).
-    let eps := (Epsilon.epsilon es P).toOption.getD (Lean.Json.mkObj [])
-    -- The same carried through the arithmetic, per engine.
-    let byEngine := (Epsilon.epsilonByEngine es P).toOption.getD
-      (Lean.Json.mkObj [])
-    -- Per engine, whether filters, keys and sorts keep the same rows under ε.
-    let rowsExact := (Epsilon.rowsExactByEngine es P).toOption.getD
-      (Lean.Json.mkObj [])
-    -- Per postcondition, whether it holds on every engine's doubles (#1045).
-    let robust := (EngineRobust.robust es P).toOption.getD (Lean.Json.arr #[])
-    -- The margin checks of threshold filters on double sums (#929).
-    let margins := (Epsilon.marginChecksJson es P).toOption.getD (Lean.Json.arr #[])
+    let (wide, each) := enginePasses own loaded P report loweredOf
+    let robust := wide.robust
     -- Its as-of joins, for an engine's writer (#1447, #3824).
     let asofs := (Epsilon.asofChecksJson P).toOption.getD (Lean.Json.arr #[])
-    -- Per engine, the plan's class, evidence and what refuses it (#1166).
-    let engines := (Realize.enginesJson es P rowsExact report robust eps loweredOf).toOption.getD []
     -- The plan an engine runs, or the gate that keeps the plan as
     -- written (#1787, `SubstraitLean/RunPlan.lean`).
     let runPlan := runPlan ++ [("assumed_check", R.assumedCheckJson K)]
     -- The marks of the two roots, as each engine that reads them keeps them (#5230).
-    let markEngines := (es.map (·.name)).filter fun n => (loweredOf n).any (·.marks.isSome)
+    let markEngines := (own.map (·.name)).filter fun n => (loweredOf n).any (·.marks.isSome)
     let uncheckedOn := Lean.Json.mkObj [
       ("plan", match R.transform with
         | some p => if report.unchecked == Lean.Json.null then Lean.Json.null else
-            Epsilon.uncheckedOnJson es markEngines R.cat K.cols K.facts (K.windows R.cat) R.caps
+            Epsilon.uncheckedOnJson own markEngines R.cat K.cols K.facts (K.windows R.cat) R.caps
               p.writtenRoot
         | none => Lean.Json.null),
       ("run", match runRoot with
         | some s =>
-          Epsilon.uncheckedOnJson es markEngines R.cat K.cols K.facts (K.windows R.cat) R.caps s
+          Epsilon.uncheckedOnJson own markEngines R.cat K.cols K.facts (K.windows R.cat) R.caps s
         | none => Lean.Json.null)]
     let withRun := runPlan.foldl (fun b (k, v) => b.setObjVal! k v) report.json
-    -- A decision on a marked value (D52, ruling 104): an error issue.
-    let source := (EngineRobust.sourceIssues es P).toOption.getD []
+    let source := wide.source
     let issues := ((withRun.getObjValAs? (Array Lean.Json) "issues").toOption.getD #[]) ++
       source.toArray
     let base := withRun |>.setObjVal! "issues" (Lean.Json.arr issues)
         |>.setObjVal! "depends" depends
-        |>.setObjVal! "epsilon" eps |>.setObjVal! "epsilon_by_engine" byEngine
-        |>.setObjVal! "rows_exact" rowsExact |>.setObjVal! "robust" robust
+        |>.setObjVal! "epsilon" wide.epsilon |>.setObjVal! "epsilon_by_engine" each.byEngine
+        |>.setObjVal! "rows_exact" each.rowsExact |>.setObjVal! "robust" robust
         |>.setObjVal! "unchecked_on" uncheckedOn
-        |>.setObjVal! "margin_checks" margins
+        |>.setObjVal! "margin_checks" each.margins
         |>.setObjVal! "asof_checks" asofs
         -- Whether each generated table lowers the plan exactly (ruling 282 Q2).
         |>.setObjVal! "exact_lowering"
-          ((R.transform.map fun T => T.root.exactLoweringJson entries R.cat K.cols K.facts
+          ((R.transform.map fun T => T.root.exactLoweringJson entries loaded R.cat K.cols K.facts
             (K.windows R.cat)).getD Lean.Json.null)
         -- The black boxes the transformation calls, with their laws (#1484).
         |>.setObjVal! "black_boxes"
@@ -718,25 +817,28 @@ def contract (entries : List EngineEntry) (input : String) : IO UInt32 := do
         (o.getObjValAs? Bool "robust").toOption.getD false)
     let base := if (j.getObjValAs? Bool "d77_branch").toOption.getD false then
         base.setObjVal! "d77_branch"
-          ((R.transform.map fun T => T.root.d77BranchJson entries R.cat K.cols K.facts
+          ((R.transform.map fun T => T.root.d77BranchJson entries loaded R.cat K.cols K.facts
             (K.windows R.cat) K.keys R.tableKinds carried).getD Lean.Json.null)
       else base
     -- The decision `Request.exactRoute` per engine, with the columns the run carries, only
     -- where the request asks (`"exact_route": true`; ruling 478 amendment F, M5).
     let base := if (j.getObjValAs? Bool "exact_route").toOption.getD false then
-        base.setObjVal! "exact_route" (R.exactRouteJson entries carried)
+        base.setObjVal! "exact_route" (R.exactRouteJson entries loaded carried)
       else base
     -- The precondition entries the plan to run reads, only where the request
     -- names the entries to try (`"rewrite_reads"`, `Report.to_sql`, #3603).
+    -- `"engines"` holds each engine's entry, and what stands beside it is the whole report's.
+    let engines := wide.engines.map fun (k, v) =>
+      (k, if k == "engines" then (each.engines.lookup k).getD v else v)
     let base := match (j.getObjValAs? (Array Lean.Json) "rewrite_reads").toOption with
       | some ds => base.setObjVal! "run_plan_reads"
           (Lean.toJson (R.rewriteReads (ds.toList.map ContractCheck.Request.PreEntry.ofJson?)))
       | none => base
-    match underProfile es j (engines.foldl (fun r (k, v) => r.setObjVal! k v) base)
+    match underProfile (own ++ loaded) j (engines.foldl (fun r (k, v) => r.setObjVal! k v) base)
         (report.allProved && source.isEmpty) (fun e rep =>
           profileMeaning R K e.table e.name rep fun X =>
             if ContractCheck.liftedSemantics.contains e.name then
-              Epsilon.ownIssuesJson es e P X rep
+              Epsilon.ownIssuesJson (speaksFor own loaded (some e.name)) e P X rep
             else []) with
     | .error e => IO.eprintln s!"error: {e}"; return 1
     | .ok (out, proved) =>
@@ -801,6 +903,8 @@ def planMode (flag : String) (group : Group) (help : String) (mode : Plan → IO
 structure ManifestSource where
   model : Option Manifest.Model := none
   manifests : Manifest.Build → List Manifest := fun _ => []
+  /-- The engines this process has loaded from manifests (`--load-manifests`). -/
+  loaded : Loaded := {}
 
 /-- The manifests, as this build prints them. -/
 def ManifestSource.printed (src : ManifestSource) : List Manifest :=
@@ -821,7 +925,7 @@ def checkManifest (src : ManifestSource) (text : String) : IO UInt32 := do
 `--serve` request. The default check's flag is empty. -/
 def modes (entries : List EngineEntry) (src : ManifestSource := {}) :
     List (Flag (String → IO UInt32)) :=
-  let es := entries.map (·.rows)
+  let es := entries.map (·.rows) ++ src.loaded.rows
   [
   planMode "" .check "parse the plan, check it is well-formed, and evaluate it" (check · false),
   planMode "--eval-spec" .check "the same, evaluated with Rel.eval (the specification)"
@@ -845,7 +949,7 @@ def modes (entries : List EngineEntry) (src : ManifestSource := {}) :
     asofSites,
   { flag := "--contract", group := .check, arg := "<contract.json>",
     help := "prove a contract's postconditions; a JSON report, exit 4 if one fails",
-    run := contract entries },
+    run := contract entries src.loaded.rows },
   { flag := "--confirm", group := .check, arg := "<request.json>",
     help := "confirm a proposal for a contract request: a rewrite script, replayed (#2245)",
     run := confirm },
@@ -869,13 +973,64 @@ def modes (entries : List EngineEntry) (src : ManifestSource := {}) :
   entries.map fun e => planMode s!"--outcomes-{e.name}" .diagnostics
     s!"--outcomes under {e.name}'s own profile" (outcomes e.engine.profile)
 
+/-- `--lowering-table`: DuckDB's templates, and each other engine's under its name, the loaded ones'
+beside the built-in ones'. -/
+def loweringTableJson (loaded : List Manifest := []) : Lean.Json :=
+  let own := ((Lowering.duckdbTableJson.setObjVal! "polars" Lowering.polarsTableJson).setObjVal! "spark"
+      Lowering.sparkTableJson).setObjVal! "polars_asks" Lowering.polarsAsksJson
+    |>.setObjVal! "duckdb_families" (Family.json Lowering.duckdbFamilies Lowering.dtruncMark)
+    |>.setObjVal! "polars_families" (Family.json Lowering.polarsFamilies)
+    |>.setObjVal! "spark_families" (Family.json Lowering.sparkFamilies)
+    |>.setObjVal! "duckdb_renderings" (Rendering.json Lowering.duckdbRenderings)
+    |>.setObjVal! "polars_renderings" (Rendering.json Lowering.polarsRenderings)
+    |>.setObjVal! "spark_renderings" (Rendering.json Lowering.sparkRenderings)
+  loaded.foldl (fun j m =>
+    let e := m.header.engine
+    j.setObjVal! e m.lowering.tableJson
+      |>.setObjVal! s!"{e}_families" (Family.json m.lowering.families)
+      |>.setObjVal! s!"{e}_renderings" (Rendering.json m.lowering.renderings)) own
+
+/-- `--transfer`, on a dependency report. -/
+def transfer (es : List EngineProfile) (input : String) : IO UInt32 := do
+  match Lean.Json.parse input >>= transferJson es with
+  | .ok out => IO.println out.compress; return 0
+  | .error e => IO.eprintln s!"error: {e}"; return 1
+
+/-- The commands `--serve` answers too, over the engines the process has loaded (#5012). As commands
+of a process of their own they speak of the built-in engines alone. -/
+def served (entries : List EngineEntry) (src : ManifestSource) : List (String × (String → IO UInt32)) :=
+  let es := entries.map (·.rows) ++ src.loaded.rows
+  let table (j : Unit → Lean.Json) : String → IO UInt32 := fun _ => do
+    IO.println (j ()).compress; return 0
+  [("--options", table fun _ => tablesJson es),
+   ("--realizability", table fun _ => src.loaded.manifests.foldl (fun j m => match m.toRows with
+      | some e => j.setObjVal! e.name
+          (e.realizabilityJson (m.theorems.map (·.sound)) (m.theorems.map (·.side)))
+      | none => j) (realizabilityJson entries)),
+   ("--lowering-table", table fun _ => loweringTableJson src.loaded.manifests),
+   ("--lift-table", table fun _ => liftTable src.loaded.manifests),
+   ("--transfer", transfer es)]
+
+/-- Why a request is refused for an engine it names whose manifest was refused, or none. -/
+def refusedEngine? (src : ManifestSource) (input : String) : Option String := do
+  guard !src.loaded.refused.isEmpty
+  let j ← (Lean.Json.parse input).toOption
+  let one (k : String) : List String := (j.getObjValAs? String k).toOption.toList
+  let names := one "engine" ++ one "profile" ++ one "from" ++ one "to" ++
+    ((j.getObjValAs? (List String) "engines").toOption.getD [])
+  names.findSome? fun n => (src.loaded.refused.lookup n).map fun why => s!"{n}: {why}"
+
 /-- One request of `--serve`: the mode flag (empty for the default check)
 and the input text. -/
 def runModes (entries : List EngineEntry) (src : ManifestSource) (flag : String) (input : String) :
     IO UInt32 := do
-  match (modes entries src).find? (·.flag == flag) with
-  | some m => m.run input
-  | none => IO.eprintln s!"unknown mode {flag}"; return 1
+  if ["--contract", "--confirm", "--write-engine", "--transfer"].contains flag then
+    if let some why := refusedEngine? src input then
+      IO.eprintln s!"error: {why}"; return 1
+  match (modes entries src).find? (·.flag == flag), (served entries src).lookup flag with
+  | some m, _ => m.run input
+  | none, some run => run input
+  | none, none => IO.eprintln s!"unknown mode {flag}"; return 1
 
 /-- `act` with stdout and stderr captured. -/
 def capture (act : IO UInt32) : IO (UInt32 × ByteArray × ByteArray) := do
@@ -910,14 +1065,45 @@ partial def readExactly (h : IO.FS.Stream) (n : Nat) (acc : ByteArray := .empty)
   if chunk.isEmpty then throw (IO.userError "unexpected end of input")
   readExactly h n (acc ++ chunk)
 
+/-- `--load-manifests`: the input is a JSON list of manifests' texts. Prints for each, in order, its
+engine with its seal or why it is refused, and gives the engines the process answers for from then on.
+A text that makes Lean panic is refused alone (`runOn` would refuse the request). -/
+def loadManifests (entries : List EngineEntry) (src : ManifestSource) (input : String) :
+    IO (UInt32 × Loaded) := do
+  let texts ← match Lean.Json.parse input >>= Lean.fromJson? (α := List String) with
+    | .ok ts => pure ts
+    | .error e => IO.eprintln s!"error: --load-manifests: not a list of texts: {e}"; return (1, {})
+  let builtin := entries.map (·.name)
+  let keys := match loweringTableJson with
+    | .obj kvs => kvs.toList.map (·.1)
+    | _ => []
+  let answers ← texts.mapM fun text => do
+    let found ← IO.mkRef (none : Option Loaded.Answer)
+    let (_, _, err) ← capture do
+      found.set (some (← IO.lazyPure fun _ => Loaded.answer src.model builtin keys text))
+      pure 0
+    let panic := (((String.fromUTF8? err).getD "").splitOn "\n").find? (·.startsWith "PANIC")
+    return match panic, ← found.get with
+      | none, some a => a
+      | why, _ => { engine := Loaded.engineOf text
+                    result := .error s!"file: the checker can't read it: {why.getD "no answer"}" }
+  let (answers, loaded) := Loaded.of builtin answers
+  IO.println (Lean.Json.mkObj [("manifests", Lean.Json.arr (answers.map (·.json)).toArray)]).compress
+  return (0, loaded)
+
 /-- `substrait-check --serve`: answer requests on stdin until it closes.
 A request is a line `<flag> <n>` (flag `-` for the default check) and then
 `n` bytes of input; the reply is a line `<exit code> <m> <k>` and then `m`
 bytes of stdout and `k` bytes of stderr. Saves a process start (most of it
-Lean's module initialization) per plan. -/
+Lean's module initialization) per plan.
+
+`--load-manifests` comes first, if at all: the engines it loads are the process's from then on
+(`loadManifests`). -/
 partial def serve (entries : List EngineEntry) (src : ManifestSource) : IO UInt32 := do
   let stdin ← IO.getStdin
   let stdout ← IO.getStdout
+  let mut src := src
+  let mut first := true
   repeat
     let line ← stdin.getLine
     if line.isEmpty then break
@@ -925,9 +1111,22 @@ partial def serve (entries : List EngineEntry) (src : ManifestSource) : IO UInt3
     | [flag, n] =>
       let input ← readExactly stdin n.toNat!
       let flag := if flag == "-" then "" else flag
-      let run := try runOn entries src flag (String.fromUTF8! input) catch e => do
-        IO.eprintln s!"error: {e}"; pure 1
+      let now := src
+      let next ← IO.mkRef src
+      let run := try
+          if flag == "--load-manifests" then
+            if first then
+              let (code, loaded) ← loadManifests entries now (String.fromUTF8! input)
+              next.set { now with loaded }
+              pure code
+            else
+              IO.eprintln "error: --load-manifests: comes once, before any other request"
+              pure 1
+          else runOn entries now flag (String.fromUTF8! input)
+        catch e => do IO.eprintln s!"error: {e}"; pure 1
       let (code, out, err) ← capture run
+      src ← next.get
+      first := false
       stdout.putStr s!"{code} {out.size} {err.size}\n"
       stdout.write out
       stdout.write err
@@ -1002,11 +1201,7 @@ def commands (entries : List EngineEntry) (src : ManifestSource := {}) : List (F
      run := fun _ => serve entries src },
    { flag := "--transfer", group := .serve, arg := "< report.json",
      help := "the option-wise transfer check on a dependency report (#444)",
-     run := fun _ => do
-       let input ← (← IO.getStdin).readToEnd
-       match Lean.Json.parse input >>= transferJson es with
-       | .ok out => IO.println out.compress; return 0
-       | .error e => IO.eprintln s!"error: {e}"; return 1 },
+     run := fun _ => do transfer es (← (← IO.getStdin).readToEnd) },
    prints "--version" .serve "the protocol of what the checker prints and reads" fun _ =>
      s!"substrait-check protocol {protocol}\n",
    -- Without `check_generated`, the theorems over the generated entries rest on
@@ -1040,14 +1235,7 @@ def commands (entries : List EngineEntry) (src : ManifestSource := {}) : List (F
      run := fun _ => do IO.eprintln "error: --manifest: name an engine"; return 2 },
    prints "--lowering-table" .tables
      "the DuckDB lowering's templates, Polars's under \"polars\" and Spark's under \"spark\", as JSON (#241, #271)" fun _ =>
-     (((Lowering.duckdbTableJson.setObjVal! "polars" Lowering.polarsTableJson).setObjVal! "spark"
-       Lowering.sparkTableJson).setObjVal! "polars_asks" Lowering.polarsAsksJson
-       |>.setObjVal! "duckdb_families" (Family.json Lowering.duckdbFamilies Lowering.dtruncMark)
-       |>.setObjVal! "polars_families" (Family.json Lowering.polarsFamilies)
-       |>.setObjVal! "spark_families" (Family.json Lowering.sparkFamilies)
-       |>.setObjVal! "duckdb_renderings" (Rendering.json Lowering.duckdbRenderings)
-       |>.setObjVal! "polars_renderings" (Rendering.json Lowering.polarsRenderings)
-       |>.setObjVal! "spark_renderings" (Rendering.json Lowering.sparkRenderings)).compress ++ "\n",
+     (loweringTableJson []).compress ++ "\n",
    prints "--family-samples" .diagnostics
      "the lowerings' own entries at samples of a parameter; for sverify's tests only (#5013)" fun _ =>
      (Lean.Json.mkObj (entries.filterMap fun e => e.lowered.map fun l =>
@@ -1055,7 +1243,7 @@ def commands (entries : List EngineEntry) (src : ManifestSource := {}) : List (F
    prints "--lowering-cache" .tables "a new LoweringCache.lean from this build's coverage (#242)"
      fun _ => loweringCacheSource,
    prints "--lift-table" .tables "what each DuckDB and Spark SQL function lifts to, as JSON (#268, #866)"
-     fun _ => builtinLiftTable.pretty ++ "\n",
+     fun _ => (liftTable []).pretty ++ "\n",
    prints "--lift-cache" .tables "a new LiftCache.lean from this build's tables (#268)" fun _ =>
      Lift.cacheSource,
    prints "--black-boxes" .tables "the black boxes and their laws, as JSON (#325)" fun _ =>

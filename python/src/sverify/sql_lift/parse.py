@@ -576,6 +576,19 @@ def _check_star_lists(tree: sge.Expr, catalog: dict[str, object], read: str) -> 
             for e in select.expressions
             for c in e.find_all(sge.Column)
         }
+        # DuckDB gives a USING key as its first table's column that no EXCLUDE
+        # names, and passes over a RENAME of another table's (#5550).
+        left_out = {
+            (_normalized(n.table), _normalized(n.name))
+            for n in item.args.get("except_") or []
+            if isinstance(n, sge.Column)
+        }
+        keys = {
+            _normalized(e.alias_or_name): [t for t in tables if (t, name) not in left_out]
+            for e in select.expressions
+            if len(tables := [_normalized(c.table) for c in e.find_all(sge.Column)]) > 1
+            and (name := _normalized(e.alias_or_name))
+        }
         seen: list[tuple[str, str, str]] = []
         for word, node in listed:
             name = _normalized(node.alias_or_name)
@@ -586,6 +599,13 @@ def _check_star_lists(tree: sge.Expr, catalog: dict[str, object], read: str) -> 
                     f"{_sql(node) if table else node.alias_or_name}",
                     hint="check the name"
                     + ("" if name in columns else did_you_mean(name, sorted(columns))),
+                    construct="SELECT",
+                )
+            if word == "RENAME" and table and table != (keys.get(name) or [table])[0]:
+                raise SqlUnsupported(
+                    f"* RENAME ({_shown(node)}): the * gives the join's key {node.name} as "
+                    f"{keys[name][0]}.{node.name}, and DuckDB renames nothing",
+                    hint=f"write RENAME ({node.name} AS …)",
                     construct="SELECT",
                 )
             # `a` is every table's `a`; DuckDB takes the last of two RENAMEs.

@@ -1,5 +1,6 @@
 import SubstraitLean.Manifests
 import SubstraitLean.Obligations
+import SubstraitLean.Realize
 
 /-!
 # The checks a manifest passes when it is loaded (#5011)
@@ -68,9 +69,115 @@ def load (text : String) (model : Option Model) (own : Unit → List Manifest :=
   if let some why := m.claimProblem? model then throw why
   return m
 
+/-- Is the format still a preview? Its header then lists the axioms of the soundness theorem alone, so
+a proved row could rest on one it does not name, and no manifest from outside has a proof that counts.
+The version that completes the format is 1 (#4928). -/
+def isPreview : Bool := schema == 0
+
+/-- `m`, from outside, with its proofs counted as tests, and what its theorems grant withheld, where
+nothing says that they hold: in a preview of the format, where the build that printed it did not check
+the generated proofs, and where they rest on an axiom outside sverify's trusted base
+(`trustedAxioms`). -/
+def capped (m : Manifest) (preview : Bool := isPreview) : Manifest :=
+  if !preview && m.header.generated_proofs &&
+      m.header.axioms.all ((trustedAxioms.map toString).contains ·) then m
+  else
+    let tested : Evidence → Evidence
+      | .proved _ ids => .tested ids none
+      | e => e
+    { m with
+      rows := m.rows.map (·.map fun (g, o, r) =>
+        (g, o, { r with evidence := tested r.evidence, rerunEvidence := tested r.rerunEvidence }))
+      profile := m.profile.map fun p =>
+        { p with exactRuns := none, reruns := p.reruns.map fun (g, o, s, e) => (g, o, s, tested e) }
+      lift := m.lift.map ({ · with ownVerdict := false })
+      theorems := none }
+
 end Manifest
 
-/-! ## What is loaded, and what is refused -/
+/-! ## The engines a running checker loads (#5012) -/
+
+/-- The manifests a checker process has loaded, and the engines it refused, each with why. -/
+structure Loaded where
+  manifests : List Manifest := []
+  refused : List (String × String) := []
+
+/-- The loaded engines' tables, beside the built-in ones'. -/
+def Loaded.rows (l : Loaded) : List EngineProfile := l.manifests.filterMap (·.toRows)
+
+/-- One text's answer: the engine it names, if it can be read, and its manifest or why not. -/
+structure Loaded.Answer where
+  engine : Option String
+  /-- The manifest as it is used (`Manifest.capped`), and the seal of the file's own contents. -/
+  result : Except String (Manifest × String)
+
+/-- The longest text that is parsed. DuckDB's manifest has about 172 kB. -/
+def Loaded.maxBytes : Nat := 4 * 1024 * 1024
+
+/-- What the served tables put behind an engine's name for a key of its own, beside `-portable`
+(`liftTableJson`), which no name can end with. -/
+def Loaded.suffixes : List String := ["_families", "_renderings", "_asks"]
+
+/-- Why no manifest may be for the engine `name`, or none: `builtin` are sverify's own engines, and
+`keys` the keys `--lowering-table` has for them. A loaded engine's name is a key of the served tables,
+so it is none they have, and none they make of another engine's name. -/
+def Loaded.taken? (builtin keys : List String) (name : String) : Option String :=
+  let small (c : Char) : Bool := 'a' ≤ c && c ≤ 'z'
+  if builtin.contains name then
+    some s!"header.engine: {name}: an engine of sverify's own, which a manifest doesn't replace"
+  else if !(name.toList.head?.any small && name.all fun c => small c || c.isDigit || c == '_') then
+    some s!"header.engine: {repr name}: a name is lower-case letters, digits and _, from a letter on"
+  else if (["reference", "portable", "core", "substrait"] ++ keys).contains name ||
+      suffixes.any (name.endsWith ·) then
+    some s!"header.engine: {name}: a name sverify keeps"
+  else none
+
+/-- The engine a manifest's text names, read before its checks, so that a refusal can name it. -/
+def Loaded.engineOf (text : String) : Option String := do
+  let j ← (Lean.Json.parse text).toOption
+  ((j.getObjVal? "header").toOption.bind fun h => (h.getObjValAs? String "engine").toOption)
+
+/-- One text, read by the checker of `model` with the engines `builtin` and the tables' `keys`. -/
+def Loaded.answer (model : Option Manifest.Model) (builtin keys : List String) (text : String) :
+    Answer :=
+  if text.utf8ByteSize > maxBytes then
+    { engine := none, result := .error s!"size: {text.utf8ByteSize} bytes, and a manifest has at most {maxBytes}" }
+  else
+    let engine := engineOf text
+    { engine, result := match engine.bind (taken? builtin keys) with
+        | some why => .error why
+        | none => (Manifest.load text model).map fun m => (m.capped, Manifest.sealOf m.contents) }
+
+/-- The process's engines after `answers`, and the answers with two for one engine both refused. The
+order of the texts changes nothing but the order of the answers. A refused text for an engine of
+`builtin` leaves that engine as it is, so a request may name it. -/
+def Loaded.of (builtin : List String) (answers : List Answer) : List Answer × Loaded :=
+  let named := answers.filterMap (·.engine)
+  let answers := answers.map fun a => match a.engine with
+    | some n => if (named.filter (· == n)).length > 1 then
+        { a with result := .error s!"header.engine: {n}: {(named.filter (· == n)).length} manifests are for it" }
+      else a
+    | none => a
+  let ms := answers.filterMap fun a => a.result.toOption.map (·.1)
+  let refused := answers.filterMap fun a => match a.engine, a.result with
+    | some n, .error why => if builtin.contains n then none else some (n, why)
+    | _, _ => none
+  (answers, { manifests := ms.mergeSort fun a b => decide (a.header.engine ≤ b.header.engine)
+              refused := refused.eraseDups })
+
+open Lean (Json toJson) in
+def Loaded.Answer.json (a : Answer) : Json :=
+  Json.mkObj [("engine", toJson a.engine), match a.result with
+    | .ok (_, s) => ("seal", toJson s)
+    | .error why => ("refused", toJson why)]
+  |> fun j => if a.result.toBool && Manifest.isPreview
+    then j.setObjVal! "preview" s!"schema {Manifest.schema}" else j
+
+/-! ## What is loaded, and what is refused
+
+The tests below run in every build. One with `check_generated` off rests the engines' entries on
+`sorryAx`, over which `#eval` stops, so they use `#eval!` (#5586). Only proofs are left out there, and
+none of them runs. -/
 
 private def aModel : Manifest.Model := { hash := "0123456789abcdef", sverify := "1.0.0" }
 private def aBuild : Manifest.Build :=
@@ -117,7 +224,7 @@ private def evidenceOf (e : Evidence) (rows : ObsTable) : ObsTable :=
 
 -- This repository's engines load, and under another model none does. Without a proof one loads whatever
 -- its model says. What names something unknown, or claims too much, is refused by its key.
-#eval show IO Unit from do
+#eval! show IO Unit from do
   let ms := builtinManifests aBuild
   let expect := expect ms
   let wrong := [
@@ -156,6 +263,45 @@ private def evidenceOf (e : Evidence) (rows : ObsTable) : ObsTable :=
         { p with «unmodelled» := [("rel.sort", "x")] } })
       "profile.unmodelled"].flatten
   unless wrong.isEmpty do throw <| IO.userError ("\n".intercalate wrong)
+
+/-- `m` for an engine from outside. -/
+private def asEngine (name : String) (m : Manifest) : Manifest :=
+  { m with header := { m.header with engine := name }, lowering := { m.lowering with decisions := [] } }
+
+-- An engine from outside is loaded beside one that is refused, and a second manifest for it refuses both.
+-- None replaces an engine of sverify's own, which a request may name as before.
+#guard
+  let ms := builtinManifests aBuild
+  let text (name : String) : String := ((ms.find? (·.header.engine == "polars")).map fun m =>
+    (asEngine name m).print.compress).getD ""
+  let own := ms.map (·.header.engine)
+  let load (ts : List String) : List (Option String × Bool) × List String × List String :=
+    let (as, l) := Loaded.of own (ts.map (Loaded.answer (some aModel) own ["on"]))
+    (as.map fun a => (a.engine, a.result.toBool), l.rows.map (·.name), l.refused.map (·.1))
+  load [text "mydb", "{", text "duckdb", text "other"] ==
+      ([(some "mydb", true), (none, false), (some "duckdb", false), (some "other", true)],
+        ["mydb", "other"], []) &&
+    load [text "mydb", text "mydb"] == ([(some "mydb", false), (some "mydb", false)], [], ["mydb"]) &&
+    ["on", "core", "polars_families", "x_asks", "duckdb-portable", "DuckDB", "", "x y", "1x", "é"].all
+      (fun n => (load [text n]).1 == [(some n, false)]) &&
+    (load [text "my_db2"]).2.1 == ["my_db2"]
+
+-- While the format is a preview, a manifest from outside has no proof that counts and grants nothing. In
+-- the version after it, that holds of one whose build left proofs unchecked or added an axiom.
+#guard (builtinManifests aBuild).all fun m =>
+  let proved (m : Manifest) : Bool :=
+    m.theorems.isSome || (m.lift.any (·.ownVerdict)) || (m.toRows.any fun e => e.exactRuns.isSome ||
+      e.obs.any fun (_, _, r) => r.evidence.theorem?.isSome || r.rerunEvidence.theorem?.isSome)
+  let checked := { m with header := { m.header with generated_proofs := true, axioms := ["propext"] } }
+  let own := { checked with header := { checked.header with axioms := ["my.axiom"] } }
+  proved m && !proved m.capped && !proved (checked.capped true) && proved (checked.capped false) &&
+    !proved (own.capped false) && !proved ({ m with header := { m.header with generated_proofs := false } }.capped false)
+
+-- `--lowering-table` prints a loaded engine's templates as it prints Polars's and Spark's.
+#guard letI := Boxes.Ambient.none
+  let table (e : String) : Option Lean.Json :=
+    ((builtinManifests aBuild).find? (·.header.engine == e)).map (·.lowering.tableJson)
+  table "polars" == some Lowering.polarsTableJson && table "spark" == some Lowering.sparkTableJson
 
 -- A function of the lowering that is unknown is named with its place.
 #guard (builtinManifests aBuild).all fun m =>

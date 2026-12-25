@@ -373,7 +373,8 @@ def _aggregates(nodes: list[sge.Expression | None]) -> list[sge.Expression]:
                 found.append(n)
             return
         if type(n) in _AGGREGATES:
-            if any(type(a) in _AGGREGATES for a in n.find_all(*_AGGREGATES) if a is not n):
+            # A scalar subquery's aggregate is its own: the clock is one (#5549).
+            if any(a is not n for a in _own([n], sge.Expression) if type(a) in _AGGREGATES):
                 raise SqlUnsupported(
                     f"nested aggregates ({_shown(n)}) are not allowed",
                     hint="compute the inner aggregate in a subquery",

@@ -71,7 +71,7 @@ from sverify import _plan_read, _reply
 from sverify._checker import checker_build, lean_table
 from sverify._engines import translations
 from sverify._lean_tables import checker_engines
-from sverify._unsupported import SverifyError, SverifyWarning
+from sverify._unsupported import SverifyError, SverifyWarning, UnsupportedError
 from sverify.observation import Lenses, Within
 
 if TYPE_CHECKING:
@@ -882,6 +882,26 @@ def verdict(report: Report, engine: str) -> Mapping[str, Any] | None:
     return (report._engines or {}).get(engine)
 
 
+def epsilon_on(report: Report, engine: str) -> Mapping[str, Mapping[str, Any]]:
+    """The bounds on the plan's doubles on `engine`: its own entry's, else the
+    report's (`Report._epsilon`), which speak for sverify's own engines.
+
+    Raises:
+        UnsupportedError: The engine is loaded from a manifest and the report
+            has no entry for it, so nothing bounds its doubles (ruling 547): the
+            plan was verified before the engine was installed.
+    """
+    from sverify import _plugins as plugged
+
+    own = (verdict(report, engine) or {}).get("epsilon")
+    if own is None and report._epsilon and engine in plugged.manifests():
+        raise UnsupportedError(
+            f"the report bounds no doubles on {engine}, which was not installed when the plan "
+            "was verified: verify it again"
+        )
+    return own or report._epsilon or {}
+
+
 def realization(engine: str, verdict: Mapping[str, Any] | None, report: Report) -> Realized:
     """How `engine` realizes the plan, from the checker's verdict (`verdict`,
     `SubstraitLean/Realize.lean`): its class over the options the proof
@@ -987,6 +1007,13 @@ def _problem(engine: str, p: Mapping[str, Any], report: Report) -> str:
         return _threshold(engine, report)
     if code == "scalar_divisor":
         return _SCALAR_DIVISOR.format(engine=engine)
+    if code == "report_not_met":
+        held = [report.ensures[i].label for i in p["conditions"]] + list(p["exprs"])
+        return (
+            f"the report speaks for sverify's own engines, and on {engine}'s doubles nothing shows "
+            f"{', '.join(held)}; run it on another engine, or verify with semantics={engine!r}, "
+            "where the report speaks for that engine too"
+        )
     if code not in ("observation_missed", "unbounded", "held", "held_unbounded", "not_met"):
         return f"{code} on {engine}"
     where, cited, stated = _where(p["group"], p["option"]), _cited(p.get("facts")), seen_by(report)
@@ -1269,7 +1296,7 @@ def max_rows_fix(
     report: Report, engine: str, required: Lenses | None, between_runs: bool = False
 ) -> CapFix | None:
     """The `sv.max_rows(N)` under which the plan's bound on its doubles
-    (`Report._epsilon`) meets the tolerance `required` states, by the input
+    (`epsilon_on`) meets the tolerance `required` states, by the input
     table that has a row cap now: the bound grows linearly with the rows,
     so `N` is the cap scaled by the tightest ratio of tolerance to bound.
     None where there is no stated tolerance, no single capped input, or
@@ -1279,14 +1306,14 @@ def max_rows_fix(
     (`Realize.rerunBound`)."""
     from sverify.conditions import MaxRows
 
-    if required is None or not isinstance(required.floats, Within) or not report._epsilon:
+    if required is None or not isinstance(required.floats, Within):
         return None
     caps = {t: c.n for t, cs in report._conditions.items() for c in cs if isinstance(c, MaxRows)}
     if len(caps) != 1:
         return None
     ((table, n0),) = caps.items()
     ratio = None
-    for eps in report._epsilon.values():
+    for eps in epsilon_on(report, engine).values():
         bounds = _bounds(eps)
         met = False
         best = 0.0

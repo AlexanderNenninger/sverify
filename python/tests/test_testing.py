@@ -10,6 +10,8 @@ import warnings
 from decimal import Decimal
 from importlib.metadata import entry_points
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
 
 import ibis
 import pyarrow as pa
@@ -18,7 +20,7 @@ from hypothesis import given, settings
 from ibis import _
 
 import sverify as sv
-from sverify import testing
+from sverify import observation, testing
 from sverify._lean_eval import inline_tables, lean_values
 from sverify.testing import (
     assert_contract,
@@ -256,7 +258,7 @@ def test_a_contract_with_the_plans_bound_compares_within_it():
     assert_contract(node, data, expected=[(1, 0.5 + bound.abs / 2)])
     with pytest.raises(AssertionError, match="column m"):
         assert_contract(node, data, expected=[(1, 0.5 + 4 * bound.abs)])
-    twice = testing._between_runs(report.lenses).bound
+    twice = testing._between_runs(report.lenses, report.lenses).bound
     assert twice == type(bound)(abs=2 * bound.abs)
 
 
@@ -713,3 +715,28 @@ def test_inline_tables_reads_rows_and_structs_by_name():
     assert sorted(lean_values(json.dumps(plan))) == [
         (1, 1, 7, "y", 3, 4), (2, 0, None, None, None, None)
     ]  # fmt: skip
+
+
+def test_two_engines_are_compared_within_the_sum_of_their_own_bounds() -> None:
+    """Ruling 547: a loaded engine's doubles may lie further from the portable
+    value than the report's bound, which speaks for sverify's engines."""
+
+    def bounded(eps: float | None) -> dict[str, Any]:
+        bounds = {} if eps is None else {"abs": {"value": eps, "proved": True}}
+        return {"a": {"unbounded": eps is None, "bounds": bounds}}
+
+    report: Any = SimpleNamespace(
+        _epsilon=bounded(1.0),
+        _engines={"mydb": {"epsilon": bounded(4.0)}, "loose": {"epsilon": bounded(None)}},
+    )
+    plan = observation.Lenses(floats="plan")
+    target = testing._Target("t", {}, {}, "", [], [], plan, False, report)
+    duckdb, mydb, loose = (target.lenses_on(e) for e in ("duckdb", "mydb", "loose"))
+    assert duckdb is not None and mydb is not None and loose is not None
+    assert (duckdb.bound, mydb.bound) == (observation.Within(abs=1.0), observation.Within(abs=4.0))
+    assert testing._between_runs(duckdb, mydb).bound == observation.Within(abs=5.0)
+    assert testing._between_runs(duckdb, loose).bound is None
+    # A tolerance the contract states is the same on every engine.
+    stated = observation.Lenses(floats=observation.Within(abs=0.5))
+    fixed = testing._Target("t", {}, {}, "", [], [], stated, False, report)
+    assert fixed.lenses_on("mydb") is stated and testing._between_runs(stated, stated) is stated

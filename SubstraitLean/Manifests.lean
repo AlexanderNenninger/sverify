@@ -53,9 +53,10 @@ elab "model_sources%" : term => do
   let sorted := mods.qsort fun a b => a.1 < b.1
   -- Only the files' bytes count, so git looks for no repository: the wheel is built in uv's cache,
   -- where an empty file `.git` stops git that looks for one.
-  let out ← IO.Process.output {
-    cmd := "git", args := #["hash-object", "--no-filters", "--"] ++ sorted.map (·.2)
-    env := #[("GIT_DIR", some "/dev/null")] }
+  let out ← try IO.Process.output {
+      cmd := "git", args := #["hash-object", "--no-filters", "--"] ++ sorted.map (·.2)
+      env := #[("GIT_DIR", some "/dev/null")] }
+    catch e => throwError "the hash of sverify's model needs `git`, which did not start: {e.toMessageData}"
   let blobs := ((out.stdout.splitOn "\n").filter (· ≠ "")).toArray
   if out.exitCode ≠ 0 || blobs.size ≠ sorted.size then
     throwError "the hash of sverify's model needs `git hash-object`, which failed: {out.stderr}"
@@ -104,8 +105,9 @@ private def noBuild : Manifest.Build :=
 def Manifest.lifts (ms : List Manifest) : List (String × Manifest.Lift) :=
   ms.filterMap fun m => m.lift.map (m.header.engine, ·)
 
-/-- `substrait-check --lift-table`, from the manifests of `builtinManifests`. -/
-def builtinLiftTable : Lean.Json := liftTableJson (Manifest.lifts (builtinManifests noBuild))
+/-- `substrait-check --lift-table`, from the manifests of `builtinManifests` and those of `loaded`. -/
+def liftTable (loaded : List Manifest := []) : Lean.Json :=
+  liftTableJson (Manifest.lifts (builtinManifests noBuild ++ loaded))
 
 /-- `l` with no proof named for a scalar row of its own meaning, for the check here. -/
 private def withoutProofs (l : Manifest.Lift) : Manifest.Lift :=

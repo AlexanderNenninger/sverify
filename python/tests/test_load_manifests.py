@@ -27,7 +27,7 @@ import sverify.engines
 from sverify import _checker, _lean_tables, _manifests, _plugins, routes
 from sverify._checker import _CHECKER, PROTOCOL, run_checker
 from sverify._plugins import PLUGIN_API, EnginePlugin, Profile
-from sverify.errors import PluginConflictError
+from sverify.errors import PluginConflictError, UnsupportedError
 
 T = ibis.table({"id": "int64", "x": "int64"}, name="t")
 
@@ -90,6 +90,23 @@ def test_the_checker_refuses_an_edited_manifest_alone(engines) -> None:
     assert _plugins.plugins()["sparky"].engine == "sparky"
     # sverify's own engines answer as before.
     assert sv.verify(T.select("id")).verdict == "proved"
+
+
+@pytest.mark.filterwarnings("ignore:the manifest of the engine")
+def test_a_loaded_engines_doubles_have_its_own_bound(engines) -> None:
+    """Ruling 547: the report's bound speaks for sverify's engines alone."""
+    m = ibis.table({"g": "int64", "v": "float64"}, name="m")
+    mean = m.group_by("g").agg(a=m.v.mean())
+    conditions = [ibis._.v.between(-1000, 1000), sv.max_rows(1000)]
+    before = sv.verify(mean, requires=conditions)
+    assert before._epsilon
+    engines(mydb=_copy("polars", "mydb"))
+    after = sv.verify(mean, requires=conditions)
+    own = (routes.verdict(after, "mydb") or {})["epsilon"]
+    assert own and routes.epsilon_on(after, "mydb") == own
+    with pytest.raises(UnsupportedError, match="bounds no doubles on mydb.*verify it again"):
+        routes.epsilon_on(before, "mydb")
+    assert routes.epsilon_on(before, "polars")
 
 
 #: A stand-in for the checker. A manifest here is `{"engine", "seal"}`, with

@@ -336,6 +336,9 @@ format with: the schema is 0, a manifest's proofs count as tests, sverify warns 
 release that completes the format refuses it. Until then, a published package brings a checker of its own
 ([#4928](https://github.com/AlexanderNenninger/sverify/issues/4928)).
 
+A report's answers speak for sverify's engines, and for a loaded engine as well where the request's
+profile is that engine. A loaded engine that doesn't meet what the report says is refused the plan.
+
 A manifest that cites a theorem, such as one with a `proved` row, holds for the sverify it was built
 against. Another release's checker refuses it, so it is printed again for each sverify release. One that
 cites no theorem loads under any release that reads its schema.
