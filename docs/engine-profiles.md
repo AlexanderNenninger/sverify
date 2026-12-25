@@ -838,7 +838,8 @@ the other's lowering, for a proof that the two lower alike.
 
 Every theorem an entry names is about its engine. `guardFree` and `marks`, by which the engine's writer
 leaves out checks, hold their proofs: `cited% t` writes the proof `t` and the name of the theorem it applies
-(`Engine.GuardFree`, `Profile.MarksUnchecked`). `exactRuns`, `exactKeys` and a decision's theorem are
+(`Engine.GuardFree`, `Profile.MarksUnchecked`). The claim of `guardFree` is about the entry's lowering, so an entry that states
+`lowered` over `engine_entry%` states `guardFree` too, `none` where its writer keeps every guard. `exactRuns`, `exactKeys` and a decision's theorem are
 names, and `#check_engine_profiles` refuses one that is no theorem, or whose statement isn't the field's claim of
 the entry (`EngineEntry.checkClaims`). `with_axioms%`, which a checker that prints manifests is built with, runs the
 same check. What `marks` takes as written is that the profile it names is what the writer writes.

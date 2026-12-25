@@ -69,7 +69,7 @@ theorem Engine.spark_lowers [Boxes.Ambient] : Engine.spark.LowersAs (some sparkL
 /-- DuckDB's entry, under its default settings. -/
 def duckdbEntry : EngineEntry :=
   { (engine_entry% Engine.duckdb_sound).withRows duckdbRows with
-    lowered := some duckdbLowered, lowers := Engine.duckdb_lowers
+    lowered := some duckdbLowered, lowers := Engine.duckdb_lowers, guardFree := none
     marks := some { writes := Profile.duckdbWritten {}
                     cited := cited% fun hcat hA hF hT hr hsmall hs =>
                       Rel.duckdb_marks_written {} rfl hcat hA hF hT hr hsmall hs } }
@@ -85,7 +85,7 @@ def polarsEntry : EngineEntry :=
 /-- Spark's entry. -/
 def sparkEntry : EngineEntry :=
   { (engine_entry% Engine.spark_sound).withRows sparkRows with
-    lowered := some sparkLowered, lowers := Engine.spark_lowers }
+    lowered := some sparkLowered, lowers := Engine.spark_lowers, guardFree := none }
 
 /-- **The registry**: the engines of this repository, each with the proof
 that its run is sound (`Engine.duckdb_sound`, `Engine.polars_sound`,
