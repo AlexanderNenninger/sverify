@@ -4677,14 +4677,14 @@ class Pipeline:
         for v in self._views:
             saved = dict(v.__dict__)
             saved["_log"] = list(v._log)
-            if v.store.holds(v.state):
+            if v.store.in_place(v.state):
                 # A refresh updates the state in place: keep a copy.
                 saved["state"] = v.store.copy(v.state)
                 tables[v.name] = v.store.expanded(saved["state"])
             views[v.name] = saved
         inputs = dict(self.inputs)
         for t, (state, merge) in inputs.items():
-            if self.store.holds(state):
+            if self.store.in_place(state):
                 inputs[t] = (self.store.copy(state), merge)
                 tables[t] = self._expanded(t, inputs[t][0])
         return (
@@ -4828,7 +4828,7 @@ class Pipeline:
             store = self.store
             rows = self._pruned(t, ch).cast(merge.schema)
             if (
-                store.holds(state)
+                store.in_place(state)
                 and not audit
                 and t not in read_new
                 and not any(isinstance(c, TableCondition) for c in self.requires.get(t, []))
@@ -4911,7 +4911,9 @@ class Pipeline:
             deltas[v.name] = delta
             # A checked key is checked on the whole new state.
             keyed = any(map(_on_state, v.checked))
-            updated = v.store.holds(v.state) and not audit and v.name not in read_new and not keyed
+            updated = (
+                v.store.in_place(v.state) and not audit and v.name not in read_new and not keyed
+            )
             if updated:
                 # Only the state rows the change touches, merged with it.
                 before[v.name] = v.store.matching(v.state, delta)
@@ -5001,10 +5003,10 @@ class Pipeline:
                 ]
                 for name, merged in pending.in_place.items():
                     state = views[name].state
-                    assert views[name].store.holds(state)
+                    assert views[name].store.in_place(state)
                     updates.append((state, pending.deltas[name], merged))
                     undo.append((state, pending.deltas[name], pending.before[name]))
-                # Every state in place is one its store holds: an in-place
+                # Every state in place is one its store changes so: an in-place
                 # view's store applies them all, also where the pipeline's
                 # first view runs on another engine (#4321).
                 stores = [views[n].store for n in pending.in_place]

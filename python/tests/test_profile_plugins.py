@@ -392,17 +392,21 @@ PINNED_PARTS = {
     "Store methods": (
         "apply",
         "consolidated",
+        "content_digest",
         "copy",
         "duplicate_key_rows",
         "duplicate_keys",
         "expanded",
+        "filter_rows",
         "footer_bounds",
         "has_negative",
         "ibis",
+        "in_place",
         "kept",
         "key_counts",
         "key_indices",
         "matching",
+        "memory_limit_error",
         "merge",
         "missing",
         "negated",
@@ -1126,6 +1130,21 @@ def test_a_misspelt_name_is_refused_at_first_use(
         _plugins.find("typo")
     with pytest.raises(PluginConflictError, match=message):
         _plugins.plugins()["typo"]  # and at every use after
+
+
+def test_a_refused_engine_stops_no_run_on_another(install_plugins: Callable[..., None]) -> None:
+    """A margin check asks whether some engine's store holds its input: an
+    engine whose record is refused, though its name comes first, isn't used."""
+    from sverify.report import _pinned
+    from sverify_duckdb import DuckDBStore
+
+    held = DuckDBStore().keep_table(pa.table({"x": [1]}))
+    wrong = frozenset({"summ"})
+    install_plugins(("acme", EnginePlugin(engine="acme", functions=wrong, built_for=PLUGIN_API)))
+    with pytest.raises(PluginConflictError):
+        _plugins.find("acme")
+    assert _pinned(held)
+    assert not _pinned(object())
 
 
 def test_an_entry_point_named_for_another_engine_is_skipped(

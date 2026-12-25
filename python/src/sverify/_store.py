@@ -80,10 +80,13 @@ def _shared(engine: object) -> Store[Any] | None:
     from sverify import _plugins
 
     plugin = _plugins.find(engine)
-    if plugin is None or plugin.store is None:
-        return None
-    if (store := _SHARED.get(plugin.store)) is None:
-        store = _SHARED[plugin.store] = plugin.store()
+    return None if plugin is None or plugin.store is None else _one(plugin.store)
+
+
+def _one(kind: type[Store[Any]]) -> Store[Any]:
+    """The process's one store of the class `kind`."""
+    if (store := _SHARED.get(kind)) is None:
+        store = _SHARED[kind] = kind()
     return store
 
 
@@ -169,11 +172,15 @@ def memory_limit_error(e: BaseException, stage: str, engine: object) -> MemoryLi
 
 
 def held(table: object) -> bool:
-    """Whether an installed engine's store holds `table` itself (`Store.holds`)."""
-    from sverify import _plugins
+    """Whether an installed engine's store holds `table` itself (`Store.in_place`).
 
-    stores = (_shared(engine) for engine in _plugins.plugins())
-    return any(store.holds(table) for store in stores if store is not None)
+    It reads the records and looks no engine up by name, which would refuse one
+    whose record or manifest is wrong: a run on DuckDB doesn't need that one."""
+    from sverify import _plugins
+    from sverify._plugins import Store
+
+    kinds = [p.store for p in _plugins.plugins().values() if p.store is not None]
+    return any(_one(k).in_place(table) for k in kinds if k.in_place is not Store.in_place)
 
 
 def holds_tables(engine: object) -> Any:

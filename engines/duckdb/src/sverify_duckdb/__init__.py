@@ -270,8 +270,8 @@ class DuckDBStore(WeightedSQL, Store[Any]):
         # -0.0 and 0.0 as one value, so over both its maximum may be -0.0.
         return probed_footer_type(t) and not pa.types.is_floating(t)
 
-    def holds(self, table: object) -> bool:
-        return isinstance(table, Resident)
+    def in_place(self, state: object) -> bool:
+        return isinstance(state, Resident)
 
     def reads(self, scan: Scan, engine: object) -> bool:
         return reaches(scan)

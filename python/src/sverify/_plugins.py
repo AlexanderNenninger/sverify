@@ -435,21 +435,25 @@ class Store[S](ABC):
         contents would keep a wrong result: only a hash collision may give
         them. The same contents may give another digest under another version of
         the engine, and the source then reads as changed. None where the engine
-        can't hash the table. Default: None, and sverify computes a slower
-        digest itself."""
+        can't hash the table, and sverify computes a slower digest itself.
+        Sverify asks only the store of the engine that reads its SQL, DuckDB's:
+        a source belongs to no engine. Default: None."""
         return None
 
     def filter_rows(self, table: pa.Table, where: str) -> pa.Table | None:
         """The rows of `table` on which `where` is TRUE, in the table's schema:
         a Delta or Iceberg source's `where`. The text is DuckDB's SQL with
-        DuckDB's meaning, whichever store is asked. A store that can't give that
-        meaning returns None and never reads the text as its own SQL. Default:
-        None."""
+        DuckDB's meaning, and sverify asks only the store of the engine that
+        reads that SQL, DuckDB's. A store that can't give that meaning returns
+        None and never reads the text as its own SQL. Default: None."""
         return None
 
-    def holds(self, table: object) -> bool:
-        """Whether `table` is a table this store holds itself and changes in
-        place (`apply`): only then may a refresh update it so. Default: False."""
+    def in_place(self, state: object) -> bool:
+        """Whether `apply` may change `state` in place: a table this store holds
+        itself. Only `apply` changes such a table, so every read of it between
+        two refreshes gives the same rows (`Report.run` relies on it). A refresh
+        that would change the states of two engines' stores in place raises
+        `RuntimeError`. Default: False."""
         return False
 
     def read(self, scan: Any) -> pa.Table:

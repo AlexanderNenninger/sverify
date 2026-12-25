@@ -303,7 +303,7 @@ def filter_rows(table: pa.Table, where: str) -> pa.Table:
     """`Store.filter_rows`. On a connection of its own, at the host's time zone:
     a cursor of the process's database is at UTC (`database.cursor`), where a
     `where` that compares a zoned column with a time without one keeps other
-    rows."""
+    rows (#5677)."""
     con = duckdb.connect()
     con.register("t", table)
     return con.sql(f"SELECT * FROM t WHERE {where}").fetch_arrow_table().cast(table.schema)
