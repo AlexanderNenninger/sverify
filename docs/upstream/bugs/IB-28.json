@@ -1,0 +1,32 @@
+{
+  "id": "IB-28",
+  "project": "ibis",
+  "kind": "bug",
+  "version": "12.0.0",
+  "status": "duplicate",
+  "status_note": "The cause is [ibis-project/ibis#12209](https://github.com/ibis-project/ibis/issues/12209) (open): a product of two decimals has the wider factor's type. The dropped cast isn't mentioned there; that is worth a comment. [ibis-project/ibis#12211](https://github.com/ibis-project/ibis/pull/12211) (open) gives the product the sum of the factors' digits and places, after which such a cast stays. Reproduces on Ibis 12.0.0, the latest release, with DuckDB 2.0.1. Ibis main (08b55b005) has the same two rules.",
+  "title": "A cast that rounds a product of two decimals to the type Ibis states for it is dropped",
+  "summary": "Ibis types a product of two decimals as the factor of the higher precedence: `decimal(9, 2)` for a `decimal(9, 2)` times a `decimal(4, 2)`, where DuckDB computes a `DECIMAL(13, 4)`. `Value.cast` returns the value itself when the target is the stated type, so `(a * b).cast(\"decimal(9, 2)\")` is `a * b`, without a message, and the SQL doesn't round. A sum or a comparison of it then uses all four places. The same rule drops a cast of a decimal `mean` to the column's type (IB-20).",
+  "repro": "```python\nimport decimal, ibis, pyarrow as pa\nd = lambda p, *v: pa.array([decimal.Decimal(x) for x in v], pa.decimal128(p, 2))\nt = ibis.memtable(pa.table({'a': d(9, '1.15', '1.15', '1.16'), 'b': d(4, '1.15', '1.15', '1.15')}))\nfee = t.a * t.b\ntype(fee.cast('decimal(9, 2)').op())  # Multiply: no cast\ncon = ibis.duckdb.connect()\ncon.execute(fee.cast('decimal(9, 2)').sum())  # 3.98, expected 1.32 + 1.32 + 1.33 = 3.97\ncon.execute(fee.cast('decimal(13, 4)').cast('decimal(9, 2)').sum())  # 3.97\n```",
+  "handling": "The cast is gone from the expression, so sverify computes the product with all its places, as Ibis's DuckDB SQL does. Casting to the product's own type first keeps the rounding: `(a * b).cast(\"decimal(13, 4)\").cast(\"decimal(9, 2)\")`.",
+  "found_by": "testing #5682",
+  "issues": [
+    5686,
+    5685
+  ],
+  "upstream": [
+    "https://github.com/ibis-project/ibis/issues/12209",
+    "https://github.com/ibis-project/ibis/pull/12211"
+  ],
+  "checked": [
+    {
+      "checked_at": "2026-12-25",
+      "against": {
+        "ibis-framework": "12.0.0",
+        "ibis main": "08b55b005",
+        "duckdb": "2.0.1"
+      },
+      "note": "the repro above; on main, `Value.cast` and `numeric_like` read, not run. Titles of issues and PRs searched for decimal multiply, cast, precision, scale and mean."
+    }
+  ]
+}
