@@ -53,7 +53,17 @@ def toysql : EngineEntry :=
 
 #check_engine_profiles [toysql]
 
+/-- What `substrait-check --manifest toysql` prints: DuckDB's lowering under toysql's name, table and
+soundness theorem (ruling 447). -/
+def toysqlManifests (b : Manifest.Build) : List Manifest := [Manifest.ofEntry b toysql]
+
 #guard toysql.name == "toysql"
+
+-- The manifest is toysql's, over DuckDB's lowering, and reads back as it was printed.
+#guard (toysqlManifests .unknown).map (·.header.engine) == ["toysql"]
+#guard (toysqlManifests .unknown).map (·.lowering) ==
+  ((builtinManifests .unknown).filter (·.header.engine == "duckdb")).map (·.lowering)
+#guard (toysqlManifests .unknown).all (·.roundTrips)
 #guard ((realizabilityJson (builtinEntries ++ [toysql])).getObjValD "toysql"
   |>.getObjValD "theorem") == "ToyEngine.Engine.toy_sound"
 #guard ((realizabilityJson (builtinEntries ++ [toysql])).getObjValD "toysql"
