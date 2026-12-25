@@ -2,7 +2,7 @@
 them to the checker (#5012, docs/design/4928-manifest-schema.md).
 
 A package names its engine's manifest file (`Profile.manifest`). sverify reads
-the files' text and nothing in it: the checker decodes each one, checks its
+the files' text and one name in it (`misnamed`): the checker decodes each one, checks its
 schema, its seal and the model its theorems are about, and answers with the
 seal or with why it refuses it (`--load-manifests`). `sverify._checker` sends
 the request and keeps the answers.
@@ -87,6 +87,26 @@ def unreadable(engine: str, path: str | Path) -> str | None:
     except UnicodeDecodeError:
         return f"cannot read {path}: it is not UTF-8"
     return None
+
+
+def misnamed(engine: str, path: str | Path) -> str | None:
+    """Why the record of `engine` doesn't fit the manifest at `path`, which the checker
+    has taken, or None: its guard-free theorem is the one the manifest states (#5011)."""
+    from sverify import _plugins
+
+    plugin = dict.get(_plugins._registry(), engine)
+    named = plugin.profile.guard_free_theorem if plugin is not None and plugin.profile else ""
+    if not named or named == (stated := _guard_free(_hand(engine, path).sha256)):
+        return None
+    return (
+        f"theorems.guardFree: {stated or 'none'}, and the package's record names {named} "
+        "(`Profile.guard_free_theorem`)"
+    )
+
+
+@functools.cache
+def _guard_free(sha256: str) -> str | None:
+    return (json.loads(_TEXTS[sha256]).get("theorems") or {}).get("guardFree")
 
 
 def request(manifests: Sequence[Handed]) -> str:

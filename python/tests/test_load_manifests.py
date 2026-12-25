@@ -389,6 +389,34 @@ def test_a_transfer_is_asked_of_the_process(log: Path, engines) -> None:
     assert log.read_text(encoding="utf-8").split() == ["start", "--load-manifests", "--transfer"]
 
 
+GUARD_FREE = {"theorems": {"guardFree": "Rel.mydb_sound"}}
+
+
+@pytest.mark.parametrize(
+    ("named", "manifest", "stated"),
+    [
+        ("Rel.mydb_sond", GUARD_FREE, "Rel.mydb_sound"),
+        ("Rel.mydb_sound", {"theorems": {"guardFree": None}}, "none"),
+        ("Rel.mydb_sound", {}, "none"),
+        ("Rel.mydb_sound", GUARD_FREE, None),
+        ("", GUARD_FREE, None),
+    ],
+)
+def test_a_misspelt_guard_free_theorem_is_refused(
+    log: Path, install_plugins, tmp_path: Path, named: str, manifest: Any, stated: str | None
+) -> None:
+    """#5011: the name would otherwise fail the first guard-free run."""
+    _write(path := tmp_path / "mydb.json", _named("mydb", **manifest))
+    profile = Profile(manifest=path, guard_free_theorem=named)
+    install_plugins(("mydb", EnginePlugin(engine="mydb", profile=profile, built_for=PLUGIN_API)))
+    if stated is None:
+        assert _plugins.plugins()["mydb"].profile is profile
+        return
+    for _ in range(2):  # at every use, not only the first
+        with pytest.raises(PluginConflictError, match=f"{stated}, and the .* names {named} "):
+            _plugins.plugins()["mydb"]
+
+
 def test_a_profile_names_a_checker_or_a_manifest(install_plugins, tmp_path: Path) -> None:
     both = Profile(checker=tmp_path / "check", manifest=tmp_path / "mydb.json")
     with pytest.warns(_plugins.EnginePluginWarning, match="names a checker and a manifest"):
