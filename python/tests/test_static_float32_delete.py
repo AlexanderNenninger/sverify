@@ -13,8 +13,8 @@ ROWS = pa.table({"x": pa.array([16777216.0, 1.0], pa.float32())})
 
 @pytest.mark.parametrize(
     "deletes",
-    [pa.table({"x": pa.array([16777217.0], pa.float64())}), [(16777217.0,)]],
-    ids=["an Arrow float64", "a tuple"],
+    [pa.table({"x": pa.array([16777217.0], pa.float64())})],
+    ids=["an Arrow float64"],
 )
 @pytest.mark.parametrize("what", ["deletes", "inserts"])
 def test_a_value_float32_cannot_hold_is_refused(deletes: object, what: str) -> None:
@@ -29,3 +29,9 @@ def test_a_value_float32_holds_is_deleted() -> None:
     source = StaticSource(ROWS, name="src")
     source.apply(Changes(deletes=pa.table({"x": pa.array([16777216.0], pa.float64())})))
     assert source.table["x"].to_pylist() == [1.0]
+
+
+def test_a_tuple_is_read_as_before() -> None:
+    source = StaticSource(ROWS, name="src")
+    source.apply(Changes(inserts=[(0.1,)]))
+    assert len(source.table) == 3

@@ -255,19 +255,14 @@ def _as_table(
     """Rows in `schema`: an Arrow table's columns by name, or tuples in the
     order of `given`, the schema they were written in (default: `schema`)."""
     if isinstance(rows, pa.Table):
-        columns = rows.select(schema.names).columns
-        return pa.Table.from_arrays(
-            [_cast_exactly(c, f) for c, f in zip(columns, schema, strict=True)], schema=schema
-        )
+        table = rows.select(schema.names)
+        built = table.cast(schema)
+        for col, back, f in zip(table.columns, built.columns, schema, strict=True):
+            _check_fits(col, back, f)
+        return built
     if given is not None:
         return _as_table(to_arrow(rows, given), schema)
-    built = to_arrow(rows, schema)
-    for i, f in enumerate(schema):
-        if pa.types.is_floating(f.type) and f.type != pa.float64():
-            wide = pa.chunked_array([pa.array([r[i] for r in rows], pa.float64())])
-            if not _round_trips(wide, built.column(i)):
-                raise ValueError(f"a value of column {f.name} does not fit {f.type}")
-    return built
+    return to_arrow(rows, schema)
 
 
 def change_table(ch: Changes, schema: pa.Schema, given: pa.Schema | None = None) -> pa.Table:
@@ -661,7 +656,9 @@ def _conform(table: pa.Table, schema: pa.Schema) -> pa.Table:
         col = table.column(f.name)
         if not f.nullable and col.null_count:
             raise ValueError(f"{col.null_count} NULL(s) in column {f.name}, NOT NULL before")
-        cols.append(_cast_exactly(col, f))
+        back = col.cast(f.type, safe=True)
+        _check_fits(col, back, f)
+        cols.append(back)
     return pa.Table.from_arrays(cols, schema=schema)
 
 
@@ -681,13 +678,11 @@ def _bucket_range(r: Any, keys: pa.Table) -> tuple[Any, Any, Any] | None:
     return r, _call("min", b).as_py(), end
 
 
-def _cast_exactly(col: pa.ChunkedArray, f: pa.Field) -> pa.ChunkedArray:
-    """`col` as field `f`, which every value must fit: Arrow's safe cast
-    rounds a double to a float without a word (G38, #5698)."""
-    back = col.cast(f.type, safe=True)
+def _check_fits(col: pa.ChunkedArray, back: pa.ChunkedArray, f: pa.Field) -> None:
+    """Raise if `back`, `col` cast to field `f`, is not what `col` held:
+    Arrow's safe cast rounds a double to a float without a word (G38, #5698)."""
     if col.type != f.type and pa.types.is_floating(f.type) and not _round_trips(col, back):
         raise ValueError(f"a value of column {f.name} does not fit {f.type}")
-    return back
 
 
 def _round_trips(col: pa.ChunkedArray, back: pa.ChunkedArray) -> bool:
