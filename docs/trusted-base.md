@@ -626,7 +626,7 @@ Sverify's words claim no more than these theorems give
   282). A `#guard` in `Polars/Engine.lean` checks that no other template
   calls it. Golden, round-trip and differential tests cover this code
   ([the translations](engine-profiles.md#the-translations-today)).
-- The CLI's glue: `Main.lean`, `SubstraitCheck.lean`, `ContractCheck.lean`
+- The CLI's glue: `Main.lean`, `SubstraitCheck.lean`, `SubstraitModel.lean`, `ContractCheck.lean`
   and `ShardCheck.lean`. They call the checkers and print JSON.
   `ContractCheck.check_proved_sound` carries a postcondition `check` reports
   proved to `contract_sound_all` on the data. It holds for any data with the

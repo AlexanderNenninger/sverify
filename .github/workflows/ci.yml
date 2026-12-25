@@ -322,6 +322,9 @@ jobs:
           }
       # The kernel-checked theorems' axioms, as docs/trusted-base.md lists them (#1088).
       - run: uv run --locked --project python python -m sverify_dev.trusted_base --check
+      # Last: it leaves a checker built from edited sources.
+      - name: Source hashes follow a comment
+        run: python/scripts/lean/check_source_hashes.sh
 
   # Lint and typecheck need no Lean: they skip installing sverify itself (poe's
   # default executor would `uv run`, which installs it).

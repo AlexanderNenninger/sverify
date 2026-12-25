@@ -30,6 +30,7 @@ pytestmark = needs_repo
 SOURCES = [
     "SubstraitLean.lean",
     "SubstraitCheck.lean",
+    "SubstraitModel.lean",
     "Main.lean",
     "SubstraitLean",
     "core",
