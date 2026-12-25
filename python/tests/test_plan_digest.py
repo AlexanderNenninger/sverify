@@ -169,7 +169,7 @@ def test_the_changes_of_meaning_keep_their_order() -> None:
     on a release branch (ruling 544 R3)."""
     assert (
         *("D71", "D74", "#3072", "#3920", "D57", "#4491", "#4441", "#4863"),
-        "#5538",
+        *("#5538", "#5504"),
     ) == incremental.MEANING_CHANGES
     assert incremental.BEFORE_NARROW == 8
 
@@ -183,6 +183,16 @@ NARROW = {
     "SELECT v + v AS w FROM (SELECT CAST(f AS DOUBLE) AS v FROM t) q": {"#5538"},
     # Broad: the integer's cast was written before, but the plan reads a float32 too.
     "SELECT i::DOUBLE AS v FROM t": {"#5538"},
+    "SELECT CASE WHEN i = 1 THEN NULL ELSE '007' END AS v, (SELECT max(i) FROM u) AS k FROM t": {
+        "#5504"
+    },
+    "SELECT coalesce(NULL, TRUE) AS v, i IN (SELECT i FROM u) AS k FROM t": {"#5504"},
+    "SELECT least('007', NULL) AS v, (SELECT max(i) FROM u) AS k FROM t": {"#5504"},
+    "SELECT CASE WHEN i = 1 THEN NULL ELSE '007' END AS v FROM t": set(),
+    "SELECT CASE WHEN i = 1 THEN NULL ELSE 7 END AS v, (SELECT max(i) FROM u) AS k FROM t": set(),
+    "SELECT CASE WHEN i = 1 THEN 'x' WHEN i = 2 THEN NULL END AS v, (SELECT max(i) FROM u) AS k "
+    "FROM t": set(),
+    "SELECT i IN (SELECT i FROM u) AS k FROM t": set(),
     "SELECT f AS v FROM t": set(),
     "SELECT i + 1 AS v FROM t": set(),
     "SELECT i::DOUBLE AS v FROM (SELECT i FROM u) q": set(),

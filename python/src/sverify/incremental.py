@@ -651,6 +651,7 @@ MEANING_CHANGES: tuple[str, ...] = (
     *("D71", "D74", "#3072", "#3920"),  # through 0.11.0
     *("D57", "#4491", "#4441", "#4863"),
     "#5538",
+    "#5504",
 )
 """The changes that make an unchanged plan compute another result than before,
 one entry per change, in the order they landed: `"D53"` for a decision that
@@ -690,6 +691,42 @@ def _casts_to(plan: Any, kind: str) -> bool:
     return any(kind in c["type"] and "literal" not in c["input"] for c in casts)
 
 
+def _untyped_null(e: Any) -> bool:
+    """Whether an expression is a `NULL` of unknown type, which the checker writes as a bare
+    `i64` (`writeLit` in `Write.lean`), or a `CASE` of nothing else."""
+    if "ifThen" in e:
+        return all(map(_untyped_null, _branches(e)))
+    return e.get("literal") == {"null": {"i64": {}}}
+
+
+def _branches(case: Any) -> list[Any]:
+    clauses = case["ifThen"]
+    return [c["then"] for c in clauses["ifs"]] + [clauses[k] for k in ("else",) if k in clauses]
+
+
+def _null_types_its_value(plan: Any) -> bool:
+    """Whether a `CASE` begins with an untyped `NULL`, or `greatest` or `least` has one, beside
+    a value that isn't plainly an integer."""
+
+    def integer(e: Any) -> bool:
+        ty = e.get("literal") or e.get("cast", {}).get("type", {})
+        return not ty.keys().isdisjoint(("i8", "i16", "i32", "i64"))
+
+    for n in objects(plan):
+        if "ifThen" in n:
+            values = _branches(n)
+            typing = values[:1]
+        elif n.get("scalarFunction", {}).get("functionReference") in ("greatest", "least"):
+            typing = values = [a["value"] for a in n["scalarFunction"]["arguments"]]
+        else:
+            continue
+        if any(map(_untyped_null, typing)) and not all(
+            _untyped_null(v) or integer(v) for v in values
+        ):
+            return True
+    return False
+
+
 MEANING_TESTS: dict[str, Callable[[Any], bool]] = {
     # `Expr.absOf`, the value at a zero, which only `abs` is read as (#3774).
     "D57": _calls("abs"),
@@ -703,6 +740,9 @@ MEANING_TESTS: dict[str, Callable[[Any], bool]] = {
     # cast in the plan no text changes, and without a float32 it changes no value: a double's
     # cast to DOUBLE is the double. A constant's cast was written before.
     "#5538": lambda plan: _reads_type(plan, "fp32") and _casts_to(plan, "fp64"),
+    # The SQL gave a `CASE` its first branch's type, and an untyped `NULL` there BIGINT. A later
+    # `NULL` has the first branch's type in the plan already, and beside an integer BIGINT is right.
+    "#5504": _null_types_its_value,
 }
 """For an entry of `MEANING_CHANGES`, whether it can move the result of a plan,
 given in its canonical form (`_canonical`): False only where it cannot. It

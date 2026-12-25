@@ -19,7 +19,7 @@ from sverify.incremental import marked, remarked
 from sverify.nodes import SinkKept
 
 pytest.importorskip("deltalake")
-from deltalake import DeltaTable  # noqa: E402
+from deltalake import DeltaTable, write_deltalake  # noqa: E402
 
 DATA = Path(__file__).parent / "data" / "narrow_changes"
 CHANGED = "sverify changed what this plan computes (#5538)"
@@ -86,6 +86,19 @@ def test_a_touched_node_is_computed_again_once(nodes: Any, root: Path, engine: s
     assert started.startswith("resumed") and write.mode == "skipped"
 
 
+@pytest.mark.parametrize("engine", ["duckdb", "spark"])  # Polars refuses the query
+def test_a_text_stored_as_a_number_is_text_again(nodes: Any, root: Path, engine: str) -> None:
+    pytest.importorskip({"spark": "pyspark"}.get(engine, engine))
+    assert [r["c"] for r in stored(root, "text")] == [7, None] + [7] * 8
+    started, _ = refresh(nodes, root, "text", engine)
+    assert "sverify changed what this plan computes (#5504)" in started
+    assert [r["c"] for r in stored(root, "text")] == ["007", None] + ["007"] * 8
+    write_deltalake(root / "in", nodes.rows(range(10, 12)), mode="append")
+    started, write = refresh(nodes, root, "text", engine)
+    assert started.startswith("resumed") and write.mode == "merge"
+    assert [r["c"] for r in stored(root, "text")][-3:] == ["007"] * 3
+
+
 @pytest.mark.parametrize("engine", PROFILED)
 @pytest.mark.parametrize("held", [range(10), range(4, 10)], ids=["whole", "purged"])
 def test_a_touched_node_over_a_query_stops(
@@ -127,7 +140,8 @@ def test_a_sink_that_already_had_the_fix(nodes: Any, tmp_path: Path, engine: str
     to the same rows, and it stops where they can't all be had again."""
     root = tmp_path / "t"
     shutil.copytree(DATA / "tables-0.12.1", root)
-    before = {n: stored(root, n) for n in nodes.NAMES}
+    names = [n for n in nodes.NAMES if n != "text"]  # 0.12.1 stores that one wrong too
+    before = {n: stored(root, n) for n in names}
     assert [r["s"] for r in before["sums"]] == [EVEN, ODD] * 5
     for name in ("plain", "where"):
         assert refresh(nodes, root, name, engine)[0].startswith("resumed")
@@ -139,7 +153,7 @@ def test_a_sink_that_already_had_the_fix(nodes: Any, tmp_path: Path, engine: str
             shutil.copytree(DATA / "tables-0.12.1" / name, root / name)
         with pytest.raises(SinkKept):
             refresh(nodes, root, name, engine, held=held)
-    assert {n: stored(root, n) for n in nodes.NAMES} == before
+    assert {n: stored(root, n) for n in names} == before
 
 
 def test_only_a_marker_is_sverifys_change(monkeypatch: pytest.MonkeyPatch) -> None:

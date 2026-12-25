@@ -9,6 +9,11 @@ engine computed them right:
 - A query that casts a column or an expression to `float64` and reads a table with a
   `float32` column, also one that the query doesn't use
   ([#5538](https://github.com/AlexanderNenninger/sverify/issues/5538)).
+- A query with a `CASE`, `if`, `coalesce`, `nullif`, `greatest` or `least` of a `NULL`
+  and a value that isn't an integer, where the `NULL` stands beside a subquery in the
+  select list. On DuckDB and Spark such a node could store the text `'007'` as the number 7
+  and `TRUE` as 1; the column has its own type after the refresh
+  ([#5504](https://github.com/AlexanderNenninger/sverify/issues/5504)).
 
 One such cast is still wrong on DuckDB: where the cast stands on
 `greatest`, `least`, `any_value` or `arg_max` of `float32` columns, as in
