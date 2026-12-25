@@ -654,6 +654,7 @@ MEANING_CHANGES: tuple[str, ...] = (
     "#5538",
     "#5543",
     "#5504",
+    "#5677",
 )
 """The changes that make an unchanged plan compute another result than before,
 one entry per change, in the order they landed: `"D53"` for a decision that
@@ -969,6 +970,11 @@ MEANING_TESTS: dict[str, Callable[[Any], bool]] = {
     ),
     # See `_branches`: a value that had the type of a `NULL` beside it.
     "#5504": _null_types_its_value,
+    # A source's `where` on a zoned column was read in the host's zone (#5677). The plan carries
+    # the source's schema, and a `where` is no part of it: a plan that reads a zoned timestamp
+    # may hold rows that a `where` set aside or kept in the wrong zone. A view whose sources
+    # have no `where` leaves the entry out (`IncrementalView._unseen`).
+    "#5677": lambda plan: _reads_type(plan, "precisionTimestampTz"),
 }
 """For an entry of `MEANING_CHANGES`, whether it can move the result of a plan,
 given in its canonical form (`_canonical`): False only where it cannot. It
@@ -2033,8 +2039,22 @@ class IncrementalView:
             # expiry would reach the final ones, or 0.11 stored wrong ones
             # (#4465, #4475).
             return False
-        unseen = unseen_changes(record.plan, self.plan, self.semantics)
+        unseen = self._unseen(record.plan)
         return bool(unseen) and not any(can_move(c, self.plan) for c in unseen)
+
+    def _unseen(self, recorded: str) -> tuple[str, ...] | None:
+        """`unseen_changes` of a sink's digest for this view, without the entry of #5677
+        where no source has a `where` of its own: the entry changes what a `where` reads,
+        and a plan with none keeps its rows."""
+        unseen = unseen_changes(recorded, self.plan, self.semantics)
+        if unseen and "#5677" in unseen and not self._has_where():
+            return tuple(c for c in unseen if c != "#5677")
+        return unseen
+
+    def _has_where(self) -> bool:
+        """Whether a source this view reads has a `where` of its own."""
+        bases = {b for t in self.tables for b in self.pipeline.lineage(t)}
+        return any(getattr(self.pipeline.sources.get(b), "_given", None) is not None for b in bases)
 
     def _filtered_outside(self) -> bool:
         """Whether a source's `where` or a condition that sets rows aside
@@ -2064,7 +2084,7 @@ class IncrementalView:
         if self.context is not None:
             # Its rows hold the last run's binding; this run binds anew (D80, #4300).
             return "it reads the context, which every run binds anew"
-        unseen = unseen_changes(stored.plan, self.plan, self.semantics)
+        unseen = self._unseen(stored.plan)
         if unseen is None or (unseen and not self._resumes_unchecked(stored, stored.keeps_retired)):
             if stored.semantics is not None and stored.semantics != self.semantics:
                 return (
