@@ -217,7 +217,8 @@ are not the reference's `libm`: `elemUlps` bounds the functions it lists, S + R
 in ulps (ruling 132); `sqrt` and `exp` have the core's rule (`elemBounded`, ruling 409). -/
 def Profile.snowflake.rows : EngineProfile :=
   { table := Profile.snowflake.table, obs := withReruns Profile.snowflake.obs,
-    reruns := Profile.snowflake.reruns, alsoProbed := ["10.41.102", "10.42.104"],
+    reruns := Profile.snowflake.reruns,
+    alsoProbed := ["10.41.102", "10.42.104", "10.44.101", "10.44.109"],
     executes := "batch", exactRuns := false,
     shims := [("int_range_check", .expression), ("int_sum_exact", .expression),
       ("int_div_mod", .expression), ("int_avg_mod", .expression), ("float_to_int", .expression),
