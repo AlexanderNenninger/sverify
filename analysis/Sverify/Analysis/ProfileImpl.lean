@@ -30,10 +30,6 @@ theorem Profile.reference_faithful : Profile.reference.impl.Faithful :=
 /-! ## The reference's functions where it does not raise -/
 
 omit [Boxes.Ambient] in
-theorem Measure.mapExpr_id (m : Measure) : m.mapExpr id = m := by
-  cases m; simp [Measure.mapExpr]
-
-omit [Boxes.Ambient] in
 theorem Rel.mapExprs_id : ∀ r : Rel, r.mapExprs id = r
   | .read _ | .values _ _ => rfl
   | .filter r _ | .emit r _ | .fetch r _ _ | .window r _ _ _ | .orderBy r _ | .distinct r
@@ -49,7 +45,7 @@ theorem Rel.mapExprs_id : ∀ r : Rel, r.mapExprs id = r
 /-- Where the reference does not raise, its functions give `Rel.eval`'s rows. -/
 theorem Rel.evalI_reference {cat : Catalog} {r : Rel} (h : ¬r.Raises Profile.reference cat) :
     r.eval cat Profile.reference.impl = r.eval cat := by
-  have := Rel.evalI_mapExprs (f := id) Expr.reference_exact (fun _ => rfl) (cat := cat) (r := r)
+  have := Rel.evalI_mapExprs (f := id) Expr.reference_exact (cat := cat) (r := r)
   rw [Rel.mapExprs_id] at this
   exact this h
 
@@ -150,7 +146,7 @@ theorem Rel.hasIssue_of_raises {cat : Catalog} :
     · exact absurd h hr
     rw [Rel.evalI_reference hr] at hrow
     obtain ⟨p, hp, hn⟩ := Expr.issue_of_raises hc
-    refine ⟨p, .inr (.inl ⟨row, ?_, e, he, hp⟩), hn⟩
+    refine ⟨p, .inr (.inl ⟨row, ?_, e, he.mem, hp⟩), hn⟩
     cases u
     · exact hrow
     · exact Rel.mem_loose hs row hrow

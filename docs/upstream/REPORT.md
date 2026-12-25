@@ -2,7 +2,7 @@
 
 <!-- Generated from `bugs/*.json` by `python -m sverify_dev.bugs --write`. -->
 
-Sverify's upstream ledger holds 162 entries ([README](README.md)). 37 are bugs to report: each reproduces on the version named, and no upstream issue reports it. Each entry has the repro, what was searched and how sverify handles it. The `upstream-report` skill drafts the issue.
+Sverify's upstream ledger holds 164 entries ([README](README.md)). 38 are bugs to report: each reproduces on the version named, and no upstream issue reports it. Each entry has the repro, what was searched and how sverify handles it. The `upstream-report` skill drafts the issue.
 
 ## To report
 
@@ -42,6 +42,7 @@ Sverify's upstream ledger holds 162 entries ([README](README.md)). 37 are bugs t
 | [IB-17](bugs/IB-17.json) | Ibis | DuckDB compiler passes a str interval unit, which SQLGlot's compiled build rejects | ibis-framework 12.0.0, ibis main f836ea6e, sqlglot 30.35.0, sqlglotc 30.35.0 (2026-12-12) |
 | [IB-26](bugs/IB-26.json) | Ibis | Polars backend: asof_join with a strict comparison (> or <) also matches equal times | ibis-framework 12.0.0, duckdb 2.0.1, polars 2.2.0 (2026-12-23) |
 | [DL-6](bugs/DL-6.json) | delta-rs | add_constraint stores a decimal literal without its scale | deltalake 1.6.6 (2026-12-09) |
+| [DL-7](bugs/DL-7.json) | delta-rs | `get_add_actions(flatten=True)` raises where a file with a deletion vector is listed before one without | deltalake 1.6.6 (2026-12-24) |
 | [DF-17](bugs/DF-17.json) | DataFusion | `date_trunc` to a month fails on a microsecond timestamp outside ±2⁶³ ns | datafusion 55.0.0, datafusion (Rust) 56.0.0 (2026-11-30) |
 | [DF-20](bugs/DF-20.json) | DataFusion | The Substrait consumer has no `ListElement` reference | datafusion 55.0.0, datafusion (Rust) 56.0.0 (2026-11-30) |
 | [DF-21](bugs/DF-21.json) | DataFusion | The Substrait consumer does not know Substrait's `variance` and `std_dev` | datafusion 55.0.0, datafusion (Rust) 56.0.0 (2026-11-30) |
@@ -131,15 +132,15 @@ What was reported upstream and where it stands, with how sverify handles each.
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | DuckDB | 5 | 6 | 10 | 2 | 2 | 0 | 3 | 28 |
 | Polars | 5 | 0 | 2 | 5 | 4 | 0 | 8 | 24 |
-| Spark | 8 | 2 | 0 | 1 | 0 | 0 | 1 | 12 |
+| Spark | 8 | 2 | 0 | 1 | 0 | 0 | 2 | 13 |
 | SQLGlot | 4 | 5 | 9 | 0 | 1 | 0 | 0 | 19 |
 | Ibis | 11 | 0 | 0 | 6 | 0 | 0 | 9 | 26 |
-| delta-rs | 1 | 0 | 2 | 2 | 0 | 0 | 1 | 6 |
+| delta-rs | 2 | 0 | 2 | 2 | 0 | 0 | 1 | 7 |
 | pyiceberg | 0 | 0 | 1 | 0 | 0 | 0 | 1 | 2 |
 | Great Docs | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 1 |
 | DataFusion | 3 | 5 | 7 | 4 | 5 | 0 | 1 | 25 |
 | Substrait | 0 | 3 | 0 | 1 | 0 | 15 | 0 | 19 |
-| total | 37 | 21 | 31 | 22 | 12 | 15 | 24 | 162 |
+| total | 38 | 21 | 31 | 22 | 12 | 15 | 25 | 164 |
 
 The classes:
 

@@ -1440,7 +1440,7 @@ class Field:
 CoreUnOp = Literal[
     "not", "is_null", "neg", "itof", "fneg", "ffloor", "fceil", "fround", "froundEven", "froundTo",
     "ftoi", "narrow", "itos", "dtext", "fmath", "dtrunc", "dtof", "fit", "ftoi_or_null",
-    "narrow_or_null", "black_box", "raise",
+    "narrow_or_null", "black_box", "raise", "fwiden",
 ]  # fmt: skip
 CoreBinOp = Literal[
     "add", "sub", "mul", "eq", "lt", "and", "or", "fadd", "fsub", "fmul", "fdiv", "fdivIeee",
@@ -1946,7 +1946,7 @@ def _issue_free(e: Expr) -> bool:
     match e:
         case Lit() | Field():
             return True
-        case Un(op="itof", arg=a):
+        case Un(op="itof" | "fwiden", arg=a):
             return _issue_free(a)
     return False
 
@@ -1989,6 +1989,7 @@ UN_KINDS: dict[str, FixedKind] = {
     "itof": "float", "fneg": "float", "ffloor": "float", "fceil": "float", "fround": "float",
     "froundEven": "float", "froundTo": "float", "ftoi": "int", "ftoi_or_null": "int",
     "narrow_or_null": "int", "narrow": "int", "fit": "int", "itos": "str", "dtext": "str",
+    "fwiden": "float",
     **_functions.kinds("core", un=True),
 }  # fmt: skip
 BIN_KINDS: dict[str, FixedKind] = {
@@ -2222,7 +2223,7 @@ def _always_evaluated(e: Expr) -> bool:
             op="fadd" | "fsub" | "fmul" | "fdiv" | "fdivIeee" | "fmod" | "fpow", left=a, right=b
         ):
             return _always_evaluated(a) and _always_evaluated(b)
-        case Un(op="fneg" | "itof" | "neg", arg=a):
+        case Un(op="fneg" | "itof" | "neg" | "fwiden", arg=a):
             return _always_evaluated(a)
         case Un(op=op, arg=a) if op in _DATE_OPS:
             return _always_evaluated(a)
@@ -2757,15 +2758,38 @@ def _conjuncts(e: Expr) -> list[Expr]:
 
 def _is_plain(e: Expr) -> bool:
     """`Expr.plain`: columns and constants, joined by `=`, `<`, `IS NULL`, `NOT`, `AND` and
-    `OR`. It raises on no row (`Expr.issues_plain`), whichever columns stand in it."""
+    `OR`; a widening cast of a float stands for its input. It raises on no row
+    (`Expr.issues_plain`), whichever columns stand in it."""
     match e:
         case Field() | Lit() | DecOp(op="lit"):
             return True
-        case Un(op="not" | "is_null", arg=a):
+        case Un(op="not" | "is_null" | "fwiden", arg=a):
             return _is_plain(a)
         case Bin(op="eq" | "lt" | "and" | "or", left=a, right=b):
             return _is_plain(a) and _is_plain(b)
     return False
+
+
+#: Operations that raise on no value, in the model and in the text written for DuckDB: beside
+#: another key, one of them stays a key (ruling 537 R4). `tests/test_plain_operands.py` runs
+#: each on its type's extremes. A missing one costs a join a hash key, never a raise.
+_NEVER_RAISE = frozenset({"concat", "itof", "itos", "length", "replace", "trim"})
+
+
+def _never_raises(e: Expr) -> bool:
+    """Is `e` plain, or built from plain expressions by `_NEVER_RAISE` and `CASE`?"""
+    match e:
+        case Un(op=op, arg=a) if op in _NEVER_RAISE:
+            return _never_raises(a)
+        case Bin(op=op, left=a, right=b) if op in _NEVER_RAISE:
+            return _never_raises(a) and _never_raises(b)
+        case If(cond=c, then=t, orelse=o):
+            return _never_raises(c) and _never_raises(t) and _never_raises(o)
+        case Bin(op="eq" | "lt" | "and" | "or", left=a, right=b):
+            return _never_raises(a) and _never_raises(b)
+        case Un(op="not" | "is_null", arg=a):
+            return _never_raises(a)
+    return _is_plain(e)
 
 
 def _across(e: Expr, nl: int) -> Literal["eq", "lt"] | None:
@@ -2788,17 +2812,19 @@ def _stay(on: Expr, nl: int) -> set[int]:
     The invariant for an engine that puts one side's column in place of the other's in a
     comparison and evaluates it there (DuckDB): an expression that can raise stands in no
     comparison the engine may combine with another (ruling 537). So the plain terms stay
-    (`_is_plain`). Two exceptions keep joins fast, and rest on what the engine's fact
-    (duckdb-exec-filter-pushdown) says it copies:
+    (`_is_plain`), and the keys that raise on no value (`_never_raises`). Two exceptions
+    keep joins fast, and rest on what the engine's fact (duckdb-exec-filter-pushdown) says it
+    copies:
 
     - an order between the sides (`u.v >= t.i - 10`), by which it joins ranges;
-    - the first key with an expression, where no key is plain, so that the join is hashed.
+    - the first key that can raise, where no other key stays, so that the join is hashed.
       No other term that stays then reads a column of that key: over an equality of such a
       column (`u.w = u.x`) the engine would copy the key's expression too."""
     terms = _conjuncts(on)
     keys = [c for c in terms if _across(c, nl) == "eq"]
     stay = [c for c in terms if _is_plain(c) or _across(c, nl) == "lt"]
-    if keys and not any(_is_plain(k) for k in keys):
+    stay += [k for k in keys if not _is_plain(k) and _never_raises(k)]
+    if keys and not any(_never_raises(k) for k in keys):
         key = keys[0]
         stay = [key, *(c for c in stay if not expr_refs(c) & expr_refs(key))]
     return {id(c) for c in stay}
@@ -3324,6 +3350,10 @@ class _Parser:
                     if bits == 64:
                         return e
                     return Un("narrow_or_null" if or_null else "narrow", e, digits=bits)
+                # A FLOAT column cast to DOUBLE: written, or the engine computes in
+                # single precision (#5538). A literal has no narrower type.
+                if target == "float" and k == "float":
+                    return e if isinstance(e, Lit) else Un("fwiden", e)
                 if target == k and target != "other":
                     return e
                 raise WriterUnsupported(f"unsupported cast from {k} to {target}")
@@ -5482,6 +5512,8 @@ class _Writer:
                     raise WriterUnsupported(
                         f"table {'.'.join(name)} needs one name per column in its baseSchema"
                     )
+                if "timeNs" in r.kinds:
+                    d.type_name("timeNs")  # an engine without the type can't hold the table
                 keep = self.keep(r)
                 items = [
                     f"{d.quote(col)} AS {self.c(i)}"
@@ -6719,6 +6751,8 @@ class _Writer:
                 return d.int_neg(self.int_operand(a, ref, cols, "negation"))
             case Un(op="itof", arg=a):
                 return d.int_to_float(self.int_operand(a, ref, cols, "CAST to DOUBLE"))
+            case Un(op="fwiden", arg=a):
+                return d.cast(self.float_operand(a, ref, cols), "float")
             # Values stay raw: a `-0.0` is the reference's too (D31), and the
             # engine's identity boundaries treat the two zeros as one.
             case Un(op="fneg", arg=a):

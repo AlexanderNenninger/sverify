@@ -350,7 +350,7 @@ that build as the guard. Engine packages may import it, as
 | `Parse.lean` | Substrait protobuf-JSON to `Rel` (trusted) |
 | `SubstraitJson.lean` | Builders of Substrait's JSON: references, types, casts, literals, calls and measures by anchor, the functions templates call, and the options the parser accepts |
 | `Write.lean` | `Rel` back to Substrait JSON, delta plans for engines (trusted) |
-| `Bind.lean` | Binding nested call arguments to projected columns before a plan is written (#821) |
+| `Bind.lean` | Binding nested call arguments to projected columns before a plan is written (#821), those of an aggregate's measures included; a filtered measure's argument, and each part of it, moves under the filter (`Expr.mask`), since a projection would otherwise evaluate it on every row (#5315) |
 
 ### Engines-common: `engines/Sverify/Engines/`
 

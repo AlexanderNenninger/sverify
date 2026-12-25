@@ -235,7 +235,9 @@ The first refresh after a restart that brings new rows compares the stored rows 
 
 A node can also be computed again as a whole after a restart, with no change of yours. That happens if the nodes of one job are refreshed one by one: the source goes back to what the first of them had read, and the record of another node may be of a later read. Then all its stored rows are compared with what the view gives on the source up to the recorded cursor. If a purged row is missing, the refresh raises `SinkKept` too. Give that node a source object of its own, and it resumes from its own record. Refreshing the nodes together, with `sv.group`, avoids it.
 
-If that comparison can't be made, the node is computed again, and the report and a warning say how many stored rows the result lacks. That is so where `restore` no longer has the recorded cursor, or where the node also reads a table in memory that has changed.
+The same comparison runs where another tool changed the rows of the sink's table after sverify's last commit. The new sink is the way on there, since a source object of its own doesn't bring the old record back.
+
+If that comparison can't be made, the node is computed again, and the report and a warning say how many stored rows the result lacks. That is so where `restore` no longer has the recorded cursor, or where the node also reads a table in memory that has changed. After another tool's change, the refresh raises `SinkKept` instead if a row of the table isn't in the result.
 
 The comparison doesn't see each purge:
 
@@ -246,6 +248,9 @@ The comparison doesn't see each purge:
 - An aggregate over a join is compared by its groups. A new row whose partner was purged is in no group.
 - A join whose key isn't among the node's columns, or that another step reads, can't be compared by key. The refresh goes on, and the report says that stored rows differ.
 - Where the plan leaves a value open, such as a tie, nothing is compared, and the report says so.
+- An engine adds doubles in an order of its own, so a sum, a mean or a statistic that sverify doesn't keep exactly can come out with other last digits. That is so beside a `min` or `max`, and in a window. Such a value counts as unchanged if it differs by less than a billionth, or by less than about 10⁻¹² of the largest double that the column is computed from. A purge that moves it by less isn't seen.
+
+That last threshold can also be too narrow, so that a refresh stops though no row is missing: where positive and negative doubles nearly cancel in a large group, where the doubles added up are computed from larger ones, and where several rows of the node have the same values in all other columns. The message then shows the two values, or the rows. `refresh(audit=True)` compares in the same way.
 
 ## Passing credentials
 

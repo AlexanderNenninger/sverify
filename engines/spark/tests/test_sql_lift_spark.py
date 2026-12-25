@@ -513,20 +513,24 @@ def test_refused(query: str) -> None:
 
 
 @pytest.mark.parametrize(
-    ("query", "shown"),
+    ("query", "column"),
     [
-        ("SELECT current_timestamp() AS r FROM t", "CURRENT_TIMESTAMP()"),
-        ("SELECT now() AS r FROM t", "NOW()"),
-        ("SELECT a FROM t WHERE curdate() IS NULL", "CURRENT_DATE"),
+        ("SELECT current_timestamp() AS r FROM t", "now"),
+        ("SELECT now() AS r FROM t", "now"),
+        ("SELECT a FROM t WHERE curdate() IS NULL", "today"),
+        ("SELECT a FROM t WHERE current_date() > '2024-01-01'", "today"),
     ],
 )
-def test_the_context_waits_for_temporal_values(query: str, shown: str) -> None:
-    """The context's reads pass the fact rules, and wait for the dates and
-    timestamps of #3499's slices; the message names the function as written."""
-    with pytest.raises(
-        Unsupported, match=rf"^{shown.replace('(', '[(]').replace(')', '[)]')} is a"
-    ):
-        lift_spark(query, SCHEMAS)
+def test_the_clock_reads_the_context(query: str, column: str) -> None:
+    """One value per query (spark-current-timestamp-per-query), from the input that
+    sverify supplies (ruling 386)."""
+    reads = json.dumps(lift_spark(query, SCHEMAS).plan)
+    assert "sverify_context" in reads and f'"{column}"' in reads
+
+
+def test_the_clock_in_a_joins_condition_is_refused() -> None:
+    with pytest.raises(Unsupported, match="CURRENT_DATE in a join's condition"):
+        lift_spark("SELECT t.a FROM t JOIN u ON t.a = u.k AND current_date() IS NULL", SCHEMAS)
 
 
 @pytest.mark.parametrize(
@@ -1658,6 +1662,8 @@ CONSTANT_QUERIES = [
     "SELECT d AS r FROM t UNION SELECT n FROM t",
     "SELECT id, CAST(d AS TIMESTAMP_NTZ) AS r, CAST(n AS DATE) AS q FROM t",
     "SELECT CAST(n AS DATE) AS r, count(*) AS c FROM t GROUP BY CAST(n AS DATE)",
+    "SELECT id, (SELECT max(d) FROM t) AS r FROM t WHERE n > (SELECT min(n) FROM t)",
+    "SELECT id, (SELECT max(x.z) FROM t x WHERE x.g = t.g) AS r FROM t",
     "SELECT CAST('2024-02-29' AS DATE) AS r, TIMESTAMP_NTZ '2024-02-29' AS q,"
     " CAST(NULL AS DATE) AS s",
 ]
@@ -1709,7 +1715,6 @@ def test_temporal_constants_are_sparks(spark, query: str) -> None:
         # What waits for a fact, or for the model.
         ("SELECT CAST(b AS DATE) AS r FROM s", "parses a string column as Spark does"),
         ("SELECT d + 1 AS r FROM t", "is not read with yet"),
-        ("SELECT (SELECT max(d) FROM t) AS r FROM t", "is not read with yet"),
         ("SELECT coalesce(d, '2024-02-29') AS r FROM t", "CASE of date, string"),
         ("SELECT d FROM t UNION ALL SELECT '2024-02-29'", "UNION of date, string"),
         ("SELECT t.id FROM t JOIN (SELECT '2024-02-29' AS d) u USING (d)", "date, string"),
@@ -2124,6 +2129,58 @@ def test_an_order_by_takes_a_subquerys_aggregate_and_no_window(spark) -> None:
             lift_spark(query, SCHEMAS)
 
 
+#: A column without a type, Spark's void.
+VOID = "(SELECT a, NULL AS n FROM t)"
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "SELECT a, {} AS n FROM t EXCEPT SELECT a, {} AS n FROM t",
+        "SELECT a, {} AS n FROM t INTERSECT SELECT a, {} AS n FROM t",
+        "SELECT x.a FROM (SELECT a, {} AS n FROM t) x"
+        " JOIN (SELECT a, {} AS n FROM t) y ON x.a <=> y.a AND x.n <=> y.n",
+        "SELECT a FROM (SELECT a, {} AS n FROM t) x"
+        " WHERE EXISTS (SELECT 1 FROM (SELECT a, {} AS n FROM t) y WHERE x.n <=> y.n)",
+        *(
+            "SELECT x.a, y.a AS b FROM (SELECT a, {} AS n FROM t) x"
+            f" JOIN (SELECT a, {{}} AS n FROM t) y ON {condition}"
+            for condition in (
+                "NOT (x.n IS DISTINCT FROM y.n)",
+                "x.n = y.n OR (x.n IS NULL AND y.n IS NULL)",
+                "(y.n IS NULL AND x.n IS NULL) OR NOT (y.n <> x.n)",
+            )
+        ),
+    ],
+)
+def test_an_equality_of_two_untyped_null_columns_is_refused(spark, query: str) -> None:
+    """spark-void-equality, SP-13: Spark matches none of their NULLs, and with a type on
+    one side it gives SQL's rows, as the lift does."""
+    typed = query.format("CAST(NULL AS INT)", "NULL")
+    right = _spark_rows(spark, typed, TABLES)
+    assert sorted(_lean_rows(typed, TABLES), key=str) == sorted(right, key=str)
+    for null in ("NULL", "CASE WHEN a > 99 THEN NULL END"):
+        bare = query.format(null, null)
+        assert sorted(_spark_rows(spark, bare, TABLES), key=str) != sorted(right, key=str)
+        with pytest.raises(Unsupported, match="CAST\\(NULL AS"):
+            lift_spark(bare, SCHEMAS)
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        f"SELECT * FROM {VOID} UNION SELECT * FROM {VOID}",
+        f"SELECT n, count(*) AS c FROM {VOID} x GROUP BY n",
+        f"SELECT a, n <=> NULL AS r FROM {VOID} x",
+        f"SELECT count(*) AS c FROM {VOID} x JOIN {VOID} y ON x.n IS NULL AND y.n IS NULL",
+    ],
+)
+def test_other_uses_of_an_untyped_null_column_are_sparks(spark, query: str) -> None:
+    assert sorted(_lean_rows(query, TABLES), key=str) == sorted(
+        _spark_rows(spark, query, TABLES), key=str
+    )
+
+
 @pytest.mark.parametrize("function", ["rank", "dense_rank", "percent_rank"])
 def test_a_ranks_arguments_say_nothing(spark, function: str) -> None:
     """Spark takes them and ranks by the window's ORDER BY; 0.12.0 read them so."""
@@ -2142,3 +2199,13 @@ def test_a_ranks_arguments_say_nothing(spark, function: str) -> None:
     for argument in ("ORDER BY c", "a / 0", "DISTINCT a"):
         with pytest.raises(Unsupported, match="its own ORDER BY"):
             lift_spark(f"SELECT {function}({argument}) OVER (ORDER BY a) AS r FROM t", SCHEMAS)
+
+
+def test_a_timestamp_declared_by_its_name_is_in_microseconds() -> None:
+    """`TIMESTAMP_NTZ` and `TIMESTAMP` say no precision, and a constant beside them has one."""
+    schema = ibis.schema({"d": "date", "n": "timestamp", "z": "timestamp('UTC')"})
+    query = (
+        "SELECT coalesce(d, n) AS q FROM t WHERE z >= '2024-01-01 00:00:00Z' AND n > d"
+        " AND n = CAST(d AS TIMESTAMP_NTZ) AND CAST(z AS TIMESTAMP_LTZ) = z"
+    )
+    assert lift_spark(query, {"t": schema}).schema["q"] == ibis.dtype("timestamp(6)")

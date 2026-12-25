@@ -10,6 +10,7 @@ accepts an engine's rows when they are one of them."""
 from __future__ import annotations
 
 import json
+from typing import Any
 
 import ibis
 import pyarrow as pa
@@ -464,6 +465,24 @@ def test_a_double_sum_is_open_at_the_exact_level_only(expr):
     assert "isnan(c)" in report._tie_places[0].what and report._class_places == []
 
 
+@pytest.mark.parametrize("fn", ["sum", "mean"])
+def test_a_double_sum_is_not_exact_on_polars_under_exact_zeros(fn):
+    """Polars returns `-0.0` for a group whose only value is `-0.0`, where its table allows
+    `0.0` (polars-sum-negative-zero). `docs/trusted-base.md` names the place, and no route
+    claims the sign: exact doubles refuse the sum, the plan's bound carries it as
+    observed, and a rerun that reads the sign is refused (#5115)."""
+    query = _T.group_by("k").aggregate(m=getattr(_T.x, fn)())
+    requires = [_T.x.between(-1e6, 1e6), sv.max_rows(1000)]
+    reads_sign = sv.equivalent(zeros="exact")
+    exact = routes.choose(sv.verify(query, requires=requires, ensures=[reads_sign]), "polars")
+    assert exact.refused and "sum_order" in exact.why
+    lenses = sv.equivalent(floats="plan", zeros="exact")
+    bound = sv.verify(query, requires=requires, ensures=[lenses])
+    assert bound.verdict == "proved" and routes.choose(bound, "polars").cls == "observed"
+    problems, _ = routes.reproducibility(bound, "polars", reads_sign)
+    assert any("gives -0.0 or 0.0" in p for p in problems), problems
+
+
 @pytest.mark.parametrize("inner", [_SUMMED, _WINDOWED], ids=["sum", "window sum"])
 def test_the_suggested_tie_down_makes_a_double_sum_exact(inner):
     """Ruling 411 Z5, Z6, C2 (#3029): the report's tie-down, written over the
@@ -546,3 +565,122 @@ def test_keys_are_groups_up_to_canonical_codes() -> None:
     distinct = listed(t.select("k").distinct())
     assert distinct is not None and len(distinct) == 1
     assert allows_rows([(0.0,)], distinct)
+
+
+# -- A route under lenses that read the members (#5394, ruling 517 J3 and K) ---
+
+
+_ADDED = "(SELECT k, x + 0.0 AS m FROM t) AS s"
+_EXACT = sv.equivalent(zeros="exact")
+
+
+def _tied(frm: str) -> str:
+    return f"SELECT k, {routes.TIE_DOWN.replace('c ', 'm ').replace('(c)', '(m)')} AS m FROM {frm}"
+
+
+def _route(query: Any, engine: str, *ensures: Any, **kwargs: Any) -> routes.Route:
+    report = sv.verify(query, ensures=list(ensures), **kwargs)
+    assert report.verdict == "proved"
+    return routes.choose(report, engine)
+
+
+def test_an_added_zero_is_not_exact_on_polars() -> None:
+    """Polars keeps `-0.0` in `x + 0.0` (polars-zero-sign-streaming), so no route carries it
+    under a postcondition that reads the sign; a bare `sv.equivalent()` does."""
+    added = _T.select("k", m=_T.x + 0.0)
+    for lenses in (_EXACT, sv.equivalent()):
+        r = _route(added, "polars", lenses)
+        assert r.refused and "fp.arith's zero_sign" in r.why
+        assert routes.TIE_DOWN in r.why and 'zeros="canon"' in r.why
+        assert [_route(added, e, lenses).cls for e in ("duckdb", "spark")] == ["exact"] * 2
+    # Nothing moves where the postcondition reads one zero, or none is stated.
+    assert _route(added, "polars", sv.equivalent(zeros="canon")).cls == "exact"
+    assert _route(added, "polars").cls == "exact"
+    # Verified under Polars's own profile, the engine is the same.
+    assert _route(added, "polars", _EXACT, semantics="polars").refused
+
+
+def test_a_tie_down_carries_an_added_zero_to_polars() -> None:
+    """The message's `CASE`, in an outer query in SQL and in Ibis, makes the route exact, and
+    each engine then returns the portable profile's zero."""
+    import math
+
+    m = _T.select("k", m=_T.x + 0.0)
+    in_ibis = m.select("k", m=ibis.cases((m.m == 0.0, 0.0), (m.m.isnan(), math.nan), else_=m.m))
+    data = pa.table({"k": range(500), "x": [-0.0] * 500, "n": range(500)})
+    for query, tables in ((_tied(_ADDED), {"t": _T}), (in_ibis, None)):
+        kwargs: dict[str, Any] = {"tables": tables} if tables else {}
+        report = sv.verify(query, ensures=[_EXACT], **kwargs)
+        for engine in ("duckdb", "polars", "spark"):
+            assert routes.choose(report, engine).cls == "exact", engine
+        con = sv.connect()
+        con.put("t", data)
+        for engine in ("duckdb", "polars"):
+            got = report.run(con, engine)["m"].to_pylist()
+            assert [math.copysign(1, v) for v in got] == [1.0] * 500, engine
+
+
+@pytest.mark.parametrize("expr", ["x + 0.0", "x - 0.0", "0.0 - x"])
+def test_every_zero_the_check_drops_is_the_portable_one(expr) -> None:
+    """The shapes `Epsilon.memberRead` drops, run on DuckDB and Polars over both zeros: a
+    sum or a difference under a tie-down, and one that only a comparison with a literal reads."""
+    import math
+
+    rows = [0.0, -0.0] * 250
+    con = sv.connect()
+    con.put("t", pa.table({"k": range(500), "x": rows, "n": range(500)}))
+    inner = f"(SELECT k, {expr} AS m FROM t) AS s"
+    tied = sv.verify(_tied(inner), tables={"t": _T}, ensures=[_EXACT])
+    kept = sv.verify(f"SELECT k FROM {inner} WHERE m > -1", tables={"t": _T}, ensures=[_EXACT])
+    for engine in ("duckdb", "polars"):
+        got = tied.run(con, engine)["m"].to_pylist()
+        assert [math.copysign(1, v) for v in got] == [1.0] * 500, engine
+        assert kept.run(con, engine).num_rows == 500, engine
+
+
+def test_a_tie_down_in_the_same_select_leaves_the_zero_open() -> None:
+    """The analysis knows a tested column, not a tested expression, so the message says to
+    write the `CASE` in an outer query."""
+    query = "SELECT k, CASE WHEN x + 0.0 = 0 THEN 0.0 ELSE x + 0.0 END AS m FROM t"
+    assert _route(query, "polars", _EXACT, tables={"t": _T}).refused
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars", "spark"])
+def test_a_picked_double_is_not_exact_under_exact_zeros(engine) -> None:
+    """`MIN` and a double key keep any member of a class. A tie-down fixes the first. At a
+    key and at a product the engine's choice stays, so the message offers the `CASE` only
+    where it works."""
+    least = "(SELECT k, MIN(x) AS m FROM t GROUP BY k) AS s"
+    r = _route(f"SELECT k, m FROM {least}", engine, _EXACT, tables={"t": _T})
+    assert r.refused and "agg.order's zero_sign" in r.why and routes.TIE_DOWN in r.why
+    assert not _route(_tied(least), engine, _EXACT, tables={"t": _T}).refused
+    product = _T.select("k", m=_T.x * 2.0)
+    for bare, names in ((_T.select(m=_T.x).distinct(), ["m"]), (product, ["k", "m"])):
+        requires = [_T.x.between(-1e6, 1e6)]
+        r = _route(bare, engine, _EXACT, requires=requires)
+        m = bare.m
+        tied = bare.mutate(m=ibis.cases((m == 0.0, 0.0), (m.isnan(), float("nan")), else_=m))
+        works = not _route(tied.select(names), engine, _EXACT, requires=requires).refused
+        assert not r.refused or (routes.TIE_DOWN in r.why) == works, r.why
+        canon = sv.equivalent(zeros="canon")
+        assert not _route(bare, engine, canon, requires=requires).refused
+
+
+def test_a_limit_keeps_a_tied_down_pick_open() -> None:
+    """The analysis doesn't carry a pick's fixed member through a `LIMIT`, so the message
+    offers `zeros="canon"` and no `CASE` there. An addition's zero is closed beside one."""
+    least = "(SELECT k, MIN(x) AS m FROM t GROUP BY k) AS s"
+    query = f"{_tied(least)} ORDER BY k LIMIT 3"
+    r = _route(query, "duckdb", _EXACT, tables={"t": _T})
+    assert r.refused and "CASE" not in r.why and 'zeros="canon"' in r.why
+    canon = sv.equivalent(zeros="canon")
+    assert not _route(query, "duckdb", canon, tables={"t": _T}).refused
+    limit = " ORDER BY k LIMIT 3"
+    r = _route(f"SELECT k, m FROM {_ADDED}{limit}", "polars", _EXACT, tables={"t": _T})
+    assert r.refused and routes.TIE_DOWN in r.why
+    assert _route(_tied(_ADDED) + limit, "polars", _EXACT, tables={"t": _T}).cls == "exact"
+
+
+def test_the_tie_down_is_the_checkers() -> None:
+    (place,) = sv.verify(_T.group_by("k").aggregate(m=_T.x.min()))._tie_places
+    assert routes.TIE_DOWN in place.what
