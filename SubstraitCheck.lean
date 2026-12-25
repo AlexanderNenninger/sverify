@@ -1077,7 +1077,7 @@ def loadManifests (entries : List EngineEntry) (src : ManifestSource) (input : S
     | .ok ts => pure ts
     | .error e => IO.eprintln s!"error: --load-manifests: not a list of texts: {e}"; return (1, {})
   let builtin := entries.map (·.name)
-  let keys := match loweringTableJson with
+  let keys := readKeys ++ match loweringTableJson with
     | .obj kvs => kvs.toList.map (·.1)
     | _ => []
   let answers ← texts.mapM fun text => do

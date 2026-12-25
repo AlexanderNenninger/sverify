@@ -413,9 +413,11 @@ def test_a_loaded_engines_rows_rest_on_a_check_that_names_it() -> None:
 
 
 @pytest.mark.parametrize(
-    "name", ["on", "polars_families", "x_asks", "duckdb-portable", "DuckDB", "", "x y"]
+    "name",
+    ["on", "group", "tool", "polars_families", "x_asks", "duckdb-portable", "DuckDB", "", "x y"],
 )
 def test_a_name_the_tables_use_is_refused(name: str) -> None:
+    """`on` is a key of `--lowering-table`, `group` and `tool` of `--dependencies`' rows."""
     text = from_outside("spark", name)
     load, lowering, lift = served(
         ("--load-manifests", json.dumps([text])), ("--lowering-table", ""), ("--lift-table", "")
