@@ -2,7 +2,7 @@
   "version": "1",
   "metadata": {
     "marimo_version": "0.26.1",
-    "script_metadata_hash": "19c3337bc374b068ac0d509664d138a2"
+    "script_metadata_hash": "ae1c586d6d94c54634ee19236dbce324"
   },
   "cells": [
     {
@@ -33,12 +33,12 @@
     },
     {
       "id": "vblA",
-      "code_hash": "029ce3278ebe011b72f3b203957c595b",
+      "code_hash": "0063e5ff486bab42151a1b8af97277f5",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h1 id=\"1-duplicate-card-payments-from-a-delta-table\">1. Duplicate card payments, from a Delta table</h1>\n<span class=\"paragraph\">Say you're on the payments team. A customer was charged twice for the\nsame coffee, and by the time support hears about it, they've already\ntweeted. You want to catch these double charges, the same card paying\nthe same amount at the same merchant twice within five minutes, and\nrefund them first.</span>\n<span class=\"paragraph\">The rule comes from the <a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/catalogue/INDEX.md\" rel=\"noopener noreferrer\" target=\"_blank\">query catalogue</a>\n(<code>fin-duplicate-payments</code>). Stream processors write it as an interval\njoin. Here it is a self-join on a Delta Lake table of card transactions.\nThe refund queue relies on what you hand it: no charge matched with\nitself, each pair in time order, and nothing left over when a charge is\nreversed.</span>\n<span class=\"paragraph\">You go through the whole job:</span>\n<ol>\n<li>read the transactions from a Delta table, with its Change Data Feed;</li>\n<li>write the rule in Ibis and state its contract: what it assumes about\n   the input and what the refund queue may rely on;</li>\n<li>have the checker prove the contract before any data runs;</li>\n<li>run the checked plan on DuckDB and Polars, and see the SQL a\n   warehouse would run (<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/stability.md#engines\" rel=\"noopener noreferrer\" target=\"_blank\">the engines</a> says what each\n   engine runs and which SQL sverify writes);</li>\n<li>keep the result up to date from the change feed as new transactions\n   arrive and old ones are reversed, and compare it with the usual\n   \"process the new rows\" job;</li>\n<li>write the result to a Delta table that carries the contract, so the\n   next job can build on it.</li>\n</ol></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h1 id=\"1-duplicate-card-payments-from-a-delta-table\">1. Duplicate card payments, from a Delta table</h1>\n<span class=\"paragraph\">Say you're on the payments team. A customer was charged twice for the\nsame coffee, and by the time support hears about it, they've already\ntweeted. You want to catch these double charges, the same card paying\nthe same amount at the same merchant twice within five minutes, and\nrefund them first.</span>\n<span class=\"paragraph\">The rule comes from the <a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/catalogue/INDEX.md\" rel=\"noopener noreferrer\" target=\"_blank\">query catalogue</a>\n(<code>fin-duplicate-payments</code>). Stream processors write it as an interval\njoin. Here it is a self-join on a Delta Lake table of card transactions.\nThe refund queue relies on what you hand it: no charge matched with\nitself, each pair in time order, and nothing left over when a charge is\nreversed.</span>\n<span class=\"paragraph\">You go through the whole job:</span>\n<ol>\n<li>read the transactions from a Delta table, with its Change Data Feed;</li>\n<li>write the rule in Ibis and state its contract: what it assumes about\n   the input and what the refund queue may rely on;</li>\n<li>have the checker prove the contract before any data runs;</li>\n<li>run the checked plan on DuckDB and Polars, and see the SQL a\n   warehouse would run (<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/stability.md#engines\" rel=\"noopener noreferrer\" target=\"_blank\">the engines</a> says what each\n   engine runs and which SQL sverify writes);</li>\n<li>keep the result up to date from the change feed as new transactions\n   arrive and old ones are reversed, and compare it with the usual\n   \"process the new rows\" job;</li>\n<li>write the result to a Delta table that carries the contract, so the\n   next job can build on it.</li>\n</ol></span>"
           }
         }
       ],
@@ -220,7 +220,7 @@
         {
           "type": "data",
           "data": {
-            "text/html": "<marimo-ui-element object-id='ROlb-0' random-id='6ad884ce-1249-9ab4-ee2f-65318403189c'><marimo-radio data-initial-value='&quot;compare the ids&quot;' data-label='&quot;&#92;u003cspan class=&#92;&quot;markdown prose dark:prose-invert contents&#92;&quot;&#92;u003e&#92;u003cspan class=&#92;&quot;paragraph&#92;&quot;&#92;u003epair condition&#92;u003c/span&#92;u003e&#92;u003c/span&#92;u003e&quot;' data-options='&#91;&quot;compare the ids&quot;,&quot;no condition&quot;&#93;' data-inline='true' data-disabled='false'></marimo-radio></marimo-ui-element>"
+            "text/html": "<marimo-ui-element object-id='ROlb-0' random-id='cc3ea201-6c37-91f2-75a9-85a8dfc485e6'><marimo-radio data-initial-value='&quot;compare the ids&quot;' data-label='&quot;&#92;u003cspan class=&#92;&quot;markdown prose dark:prose-invert contents&#92;&quot;&#92;u003e&#92;u003cspan class=&#92;&quot;paragraph&#92;&quot;&#92;u003epair condition&#92;u003c/span&#92;u003e&#92;u003c/span&#92;u003e&quot;' data-options='&#91;&quot;compare the ids&quot;,&quot;no condition&quot;&#93;' data-inline='true' data-disabled='false'></marimo-radio></marimo-ui-element>"
           }
         }
       ],
@@ -298,7 +298,7 @@
         {
           "type": "data",
           "data": {
-            "application/json": "{\"num_added_files\": 2, \"num_removed_files\": 1, \"num_deleted_rows\": 1, \"num_copied_rows\": 5, \"execution_time_ms\": 3, \"scan_time_ms\": 1, \"rewrite_time_ms\": 0}"
+            "application/json": "{\"num_added_files\": 2, \"num_removed_files\": 1, \"num_deleted_rows\": 1, \"num_copied_rows\": 5, \"execution_time_ms\": 5, \"scan_time_ms\": 2, \"rewrite_time_ms\": 0}"
           }
         }
       ],
@@ -416,7 +416,7 @@
         {
           "type": "data",
           "data": {
-            "text/html": "<pre class='text-xs'>Contract(node=&#x27;duplicate_payments&#x27;, plan=&#x27;dfd913056f71ff90e359f1213baaa273d15e23d560a2774472bd1c39c6b1aa5b&#x27;, sources={&#x27;transactions&#x27;: 3}, epoch=3, not_null=[&#x27;merchant&#x27;, &#x27;first_txn&#x27;, &#x27;duplicate_txn&#x27;, &#x27;card_id&#x27;, &#x27;amount_cents&#x27;, &#x27;first_ts&#x27;, &#x27;duplicate_ts&#x27;], checks={&#x27;sverify_1&#x27;: &#x27;first_txn &lt;&gt; duplicate_txn&#x27;, &#x27;sverify_2&#x27;: &#x27;amount_cents &gt;= 0&#x27;, &#x27;sverify_3&#x27;: &#x27;first_ts &lt;= duplicate_ts&#x27;}, unique=[[&#x27;first_txn&#x27;, &#x27;duplicate_txn&#x27;]], digests={}, cursors={}, table_ids={&#x27;transactions&#x27;: &#x27;4368ad03-68da-46fd-ab11-0da5ca797d06&#x27;}, fingerprints={}, conditions={}, engine=&#x27;duckdb&#x27;, engine_version=&#x27;2.0.1&#x27;, sverify=&#x27;0.12.0&#x27;, semantics=&#x27;portable&#x27;, package=&#x27;sverify-duckdb==0.12.0&#x27;, retention=None, writes=None, format=3)</pre>"
+            "text/html": "<pre class='text-xs'>Contract(node=&#x27;duplicate_payments&#x27;, plan=&#x27;dfd913056f71ff90e359f1213baaa273d15e23d560a2774472bd1c39c6b1aa5b&#x27;, sources={&#x27;transactions&#x27;: 3}, epoch=3, not_null=[&#x27;merchant&#x27;, &#x27;first_txn&#x27;, &#x27;duplicate_txn&#x27;, &#x27;card_id&#x27;, &#x27;amount_cents&#x27;, &#x27;first_ts&#x27;, &#x27;duplicate_ts&#x27;], checks={&#x27;sverify_1&#x27;: &#x27;first_txn &lt;&gt; duplicate_txn&#x27;, &#x27;sverify_2&#x27;: &#x27;amount_cents &gt;= 0&#x27;, &#x27;sverify_3&#x27;: &#x27;first_ts &lt;= duplicate_ts&#x27;}, unique=[[&#x27;first_txn&#x27;, &#x27;duplicate_txn&#x27;]], digests={}, cursors={}, table_ids={&#x27;transactions&#x27;: &#x27;14f8ced5-6f6c-422c-972f-a87640275e92&#x27;}, fingerprints={}, conditions={}, engine=&#x27;duckdb&#x27;, engine_version=&#x27;2.0.1&#x27;, sverify=&#x27;0.12.1&#x27;, semantics=&#x27;portable&#x27;, package=&#x27;sverify-duckdb==0.12.1&#x27;, retention=None, writes=None, format=3)</pre>"
           }
         }
       ],
@@ -450,12 +450,12 @@
     },
     {
       "id": "TXez",
-      "code_hash": "362c4777b76d75b2759f0a9c2e663ff2",
+      "code_hash": "b91895b198035490e36a20878f4635aa",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h2 id=\"5-one-plan-every-engine\">5. One plan, every engine</h2>\n<span class=\"paragraph\">You might develop on DuckDB on a laptop and run the job elsewhere in\nproduction. The node's plan is the one Lean checked. Sverify runs that\nplan on each engine through the engine's own translation. The\ntranslation keeps Lean's semantics or refuses the plan: NULL keys never\nmatch, integers don't wrap around, and ties stay open as the portable semantics\nleaves them.</span>\n<span class=\"paragraph\">Lean's portable profile is the portable semantics, one of the\n<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/core-semantics.md#terminology\" rel=\"noopener noreferrer\" target=\"_blank\">profiles that refine the core</a>.\n<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/stability.md#engines\" rel=\"noopener noreferrer\" target=\"_blank\">The engines</a> lists which engines run plans, each with a profile\nof its own. With <code>route=\"auto\"</code>, <code>refresh</code> also says how the proof reaches\nthe engine (<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/how-to-engines-and-sql.md#routes-classes-and-profiles\" rel=\"noopener noreferrer\" target=\"_blank\">the guide</a>).\nA node refreshed with <code>engine=</code> has the same rows on each:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h2 id=\"5-one-plan-every-engine\">5. One plan, every engine</h2>\n<span class=\"paragraph\">You might develop on DuckDB on a laptop and run the job elsewhere in\nproduction. The node's plan is the one Lean checked. Sverify runs that\nplan on each engine through the engine's own translation. The\ntranslation keeps Lean's semantics or refuses the plan: NULL keys never\nmatch, integers don't wrap around, and ties stay open as the portable semantics\nleaves them.</span>\n<span class=\"paragraph\">Lean's portable profile is the portable semantics, one of the\n<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/core-semantics.md#terminology\" rel=\"noopener noreferrer\" target=\"_blank\">profiles that refine the core</a>.\n<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/stability.md#engines\" rel=\"noopener noreferrer\" target=\"_blank\">The engines</a> lists which engines run plans, each with a profile\nof its own. With <code>route=\"auto\"</code>, <code>refresh</code> also says how the proof reaches\nthe engine (<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/how-to-engines-and-sql.md#routes-classes-and-profiles\" rel=\"noopener noreferrer\" target=\"_blank\">the guide</a>).\nA node refreshed with <code>engine=</code> has the same rows on each:</span></span>"
           }
         }
       ],
@@ -476,12 +476,12 @@
     },
     {
       "id": "yCnT",
-      "code_hash": "a4ff31cc37a2a4d1ef999a1fa7eaaae1",
+      "code_hash": "b1f36bb610d51d2d838caabfcc69dcd9",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">For a warehouse, sverify writes the plan as SQL. The SQL is long because\nit spells out every choice an engine would otherwise make. The Spark\nSQL is what <code>engine=\"spark\"</code> runs. The Snowflake SQL, with\n<code>sverify[snowflake]</code> installed, runs in your account, from the written SQL\n(<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/stability.md#engines\" rel=\"noopener noreferrer\" target=\"_blank\">the engines</a>):</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">For a warehouse, sverify writes the plan as SQL. The SQL is long because\nit spells out every choice an engine would otherwise make. The Spark\nSQL is what <code>engine=\"spark\"</code> runs. The Snowflake SQL, with\n<code>sverify[snowflake]</code> installed, runs in your account, from the written SQL\n(<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/stability.md#engines\" rel=\"noopener noreferrer\" target=\"_blank\">the engines</a>):</span></span>"
           }
         }
       ],
@@ -494,7 +494,7 @@
         {
           "type": "data",
           "data": {
-            "text/html": "<marimo-ui-element object-id='wlCL-0' random-id='da8bc3b8-a340-bb68-1fdd-2e45a0deb3e8'><marimo-radio data-initial-value='&quot;spark&quot;' data-label='null' data-options='&#91;&quot;spark&quot;,&quot;duckdb&quot;&#93;' data-inline='true' data-disabled='false'></marimo-radio></marimo-ui-element>"
+            "text/html": "<marimo-ui-element object-id='wlCL-0' random-id='2af828aa-5098-90df-890b-f0a1d9f18ee0'><marimo-radio data-initial-value='&quot;spark&quot;' data-label='null' data-options='&#91;&quot;spark&quot;,&quot;duckdb&quot;&#93;' data-inline='true' data-disabled='false'></marimo-radio></marimo-ui-element>"
           }
         }
       ],

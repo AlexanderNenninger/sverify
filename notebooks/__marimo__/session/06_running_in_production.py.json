@@ -2,7 +2,7 @@
   "version": "1",
   "metadata": {
     "marimo_version": "0.26.1",
-    "script_metadata_hash": "ce9ef6feb9516428dd440043b2a4e76a"
+    "script_metadata_hash": "61c48b126f51f18859084b8986e39ea1"
   },
   "cells": [
     {
@@ -112,12 +112,12 @@
     },
     {
       "id": "SFPL",
-      "code_hash": "c170f013676bae799a46d8ce661ce8c9",
+      "code_hash": "fce79a3ffc018d045504af2a453711de",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">Now every refresh checks <code>qty \u2260 0</code> on the data before it runs.</span>\n<span class=\"paragraph\">The command has an exit code per outcome: 3 for a construct outside\nsverify's model, 4 for a refusal and 5 for a time budget, which\n<code>SVERIFY_TIMEOUT</code> sets. <code>--format github</code> annotates the pull request's\nlines, and <code>--format sarif</code> feeds code scanning\n(<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/how-to-command-line.md#the-command-line\" rel=\"noopener noreferrer\" target=\"_blank\">the command line</a>).</span>\n<h2 id=\"2-a-test-for-ci\">2. A test for CI</h2>\n<span class=\"paragraph\">A proof says the output meets the contract for every input that meets\nthe preconditions. A test says the output is the one you meant on a few\nrows you chose. <code>sverify.testing.assert_contract</code> does both. It asserts\nthe node's contract is proved and runs the node on your rows. Then it\nchecks both sides of the contract on those rows and compares the\noutput. Installing sverify registers its pytest plugin, so a test file\nin your suite needs only this:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">Now every refresh checks <code>qty \u2260 0</code> on the data before it runs.</span>\n<span class=\"paragraph\">The command has an exit code per outcome: 3 for a construct outside\nsverify's model, 4 for a refusal and 5 for a time budget, which\n<code>SVERIFY_TIMEOUT</code> sets. <code>--format github</code> annotates the pull request's\nlines, and <code>--format sarif</code> feeds code scanning\n(<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/how-to-command-line.md#the-command-line\" rel=\"noopener noreferrer\" target=\"_blank\">the command line</a>).</span>\n<h2 id=\"2-a-test-for-ci\">2. A test for CI</h2>\n<span class=\"paragraph\">A proof says the output meets the contract for every input that meets\nthe preconditions. A test says the output is the one you meant on a few\nrows you chose. <code>sverify.testing.assert_contract</code> does both. It asserts\nthe node's contract is proved and runs the node on your rows. Then it\nchecks both sides of the contract on those rows and compares the\noutput. Installing sverify registers its pytest plugin, so a test file\nin your suite needs only this:</span></span>"
           }
         }
       ],
@@ -138,12 +138,12 @@
     },
     {
       "id": "RGSE",
-      "code_hash": "f811b87e372c072457b9c6686cae4029",
+      "code_hash": "a5e597a0d4e7d0b2584276dd158d5d6b",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\"><code>assert_engines_agree(node, data)</code> runs the same rows on each local\nengine you have installed. <code>cases(node)</code> draws inputs that meet the preconditions, for\nHypothesis\n(<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/how-to-production.md#testing-with-pytest\" rel=\"noopener noreferrer\" target=\"_blank\">testing with pytest</a>).</span>\n<h2 id=\"3-credentials-by-name\">3. Credentials by name</h2>\n<span class=\"paragraph\">A pipeline reads its lake with a token. The file names where the token\nlives, and sverify reads the value only when it opens a table. The\ntoken can live in:</span>\n<ul>\n<li>an environment variable, <code>env:NAME</code>;</li>\n<li>a mounted secret, <code>file:</code>;</li>\n<li>OpenBao, <code>bao:</code>;</li>\n<li>each cloud's secret manager.</li>\n</ul>\n<span class=\"paragraph\">A name in the project's <code>pyproject.toml</code> maps to one of those. The file\nsays <code>\"lake\"</code>, and the deployment decides where the token comes from.\nReports, logs, errors and exports print the name:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\"><code>assert_engines_agree(node, data)</code> runs the same rows on each local\nengine you have installed. <code>cases(node)</code> draws inputs that meet the preconditions, for\nHypothesis\n(<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/how-to-production.md#testing-with-pytest\" rel=\"noopener noreferrer\" target=\"_blank\">testing with pytest</a>).</span>\n<h2 id=\"3-credentials-by-name\">3. Credentials by name</h2>\n<span class=\"paragraph\">A pipeline reads its lake with a token. The file names where the token\nlives, and sverify reads the value only when it opens a table. The\ntoken can live in:</span>\n<ul>\n<li>an environment variable, <code>env:NAME</code>;</li>\n<li>a mounted secret, <code>file:</code>;</li>\n<li>OpenBao, <code>bao:</code>;</li>\n<li>each cloud's secret manager.</li>\n</ul>\n<span class=\"paragraph\">A name in the project's <code>pyproject.toml</code> maps to one of those. The file\nsays <code>\"lake\"</code>, and the deployment decides where the token comes from.\nReports, logs, errors and exports print the name:</span></span>"
           }
         }
       ],
@@ -164,12 +164,12 @@
     },
     {
       "id": "emfo",
-      "code_hash": "d023a32d6f7a0b766b8debe86ec2ef76",
+      "code_hash": "4cf5a8827794af78b66393767e630a1a",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\"><code>node.credentials()</code> lists the names a node uses before it runs.\n<code>sverify check</code> warns when a sink lies outside what its credential may\nwrite\n(<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/how-to-credentials.md#credentials\" rel=\"noopener noreferrer\" target=\"_blank\">credentials</a>).</span>\n<h2 id=\"4-tell-the-next-team-what-it-gets\">4. Tell the next team what it gets</h2>\n<span class=\"paragraph\">Finance's job reads your totals. The job needs to know which version of\nthe totals it read, and what holds of that version. OpenLineage is the\nstandard for that. Airflow, Spark and dbt emit its events, and Marquez,\nDataHub and the cloud catalogs read them. A refresh with <code>lineage=</code>\nemits a run per node. Each run carries the node's contract and the\ncolumns each output column comes from.</span>\n<span class=\"paragraph\">The payments are a Delta table with its change feed, and the node totals\neach merchant's payments:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\"><code>node.credentials()</code> lists the names a node uses before it runs.\n<code>sverify check</code> warns when a sink lies outside what its credential may\nwrite\n(<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/how-to-credentials.md#credentials\" rel=\"noopener noreferrer\" target=\"_blank\">credentials</a>).</span>\n<h2 id=\"4-tell-the-next-team-what-it-gets\">4. Tell the next team what it gets</h2>\n<span class=\"paragraph\">Finance's job reads your totals. The job needs to know which version of\nthe totals it read, and what holds of that version. OpenLineage is the\nstandard for that. Airflow, Spark and dbt emit its events, and Marquez,\nDataHub and the cloud catalogs read them. A refresh with <code>lineage=</code>\nemits a run per node. Each run carries the node's contract and the\ncolumns each output column comes from.</span>\n<span class=\"paragraph\">The payments are a Delta table with its change feed, and the node totals\neach merchant's payments:</span></span>"
           }
         }
       ],
@@ -295,12 +295,12 @@
     },
     {
       "id": "DnEU",
-      "code_hash": "9ddcc887fd5fcd19610e36cc5ac34a23",
+      "code_hash": "71501c07b62bcf8cc1f26ad0a2845371",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">Nothing was applied, so the closed hour finance reported on stays as it\nwas. The message names the number of late rows, the watermark and the\npromise they broke, and <code>rows</code> on the exception holds the rows. In the morning, whoever is on call decides whether the source or\nthe promise is wrong.</span>\n<h2 id=\"what-you-got\">What you got</h2>\n<span class=\"paragraph\">You can now check a pipeline's file in CI and let <code>--fix</code> write the\npreconditions a proof needs. You can test a node on rows you chose and\nkeep credentials out of every file and log. The next team gets a\ncontract it proves again, and a promise every batch is checked against\nbounds a rollup's state.</span>\n<span class=\"paragraph\">The next chapter, <a href=\"?file=07_engines.py\">Engines</a>, runs one proved plan\non DuckDB, Polars and Spark and shows what an engine's refusal tells\nyou. The\n<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/tasks.md\" rel=\"noopener noreferrer\" target=\"_blank\">guide</a>\ncovers every feature in more detail.\n<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/how-it-works.md\" rel=\"noopener noreferrer\" target=\"_blank\">How it works</a>\ngoes under the hood: the checker, the producers and engines, and what\nis proved and what is trusted.</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">Nothing was applied, so the closed hour finance reported on stays as it\nwas. The message names the number of late rows, the watermark and the\npromise they broke, and <code>rows</code> on the exception holds the rows. In the morning, whoever is on call decides whether the source or\nthe promise is wrong.</span>\n<h2 id=\"what-you-got\">What you got</h2>\n<span class=\"paragraph\">You can now check a pipeline's file in CI and let <code>--fix</code> write the\npreconditions a proof needs. You can test a node on rows you chose and\nkeep credentials out of every file and log. The next team gets a\ncontract it proves again, and a promise every batch is checked against\nbounds a rollup's state.</span>\n<span class=\"paragraph\">The next chapter, <a href=\"?file=07_engines.py\">Engines</a>, runs one proved plan\non DuckDB, Polars and Spark and shows what an engine's refusal tells\nyou. The\n<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/tasks.md\" rel=\"noopener noreferrer\" target=\"_blank\">guide</a>\ncovers every feature in more detail.\n<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/how-it-works.md\" rel=\"noopener noreferrer\" target=\"_blank\">How it works</a>\ngoes under the hood: the checker, the producers and engines, and what\nis proved and what is trusted.</span></span>"
           }
         }
       ],

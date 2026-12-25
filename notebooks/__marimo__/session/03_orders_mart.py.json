@@ -2,7 +2,7 @@
   "version": "1",
   "metadata": {
     "marimo_version": "0.26.1",
-    "script_metadata_hash": "cbaefe7ada511bcaf7c60ec7050ee992"
+    "script_metadata_hash": "7493fbfecc04681f98156202aa68ea22"
   },
   "cells": [
     {
@@ -33,12 +33,12 @@
     },
     {
       "id": "vblA",
-      "code_hash": "18b71427f2d8d47084a19b00698ffaac",
+      "code_hash": "4556a2fb330c04a818b716c048f093a2",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h1 id=\"3-an-orders-mart-dbt-tests-proved\">3. An orders mart: dbt tests, proved</h1>\n<span class=\"paragraph\">Say you own the dashboard the sales team opens every morning:\nrevenue per city and day. The regional managers' bonuses depend on it,\nso when a number is off, you hear about it before lunch.</span>\n<span class=\"paragraph\">It's a mart model of the kind most analytics teams have, with one\nsubtlety: the city is the customer's city when the order was placed.\nCustomers move, so the city comes from a type-2 slowly changing\ndimension (dbt snapshots build these). The join is a point-in-time\njoin (<code>dbt-scd2-point-in-time</code> in the\n<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/catalogue/INDEX.md\" rel=\"noopener noreferrer\" target=\"_blank\">query catalogue</a>).</span>\n<span class=\"paragraph\">In dbt this model would come with tests: <code>not_null(city)</code>,\n<code>unique(city, day)</code>, <code>revenue &gt;= 0</code>. They run after the model is built,\non the data that happens to be there. Here they are the model's\ncontract, proved for every possible input before it runs. One of them\nfails for a reason the test data doesn't show. You'd rather see that\nfailure here than in a regional manager's inbox.</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h1 id=\"3-an-orders-mart-dbt-tests-proved\">3. An orders mart: dbt tests, proved</h1>\n<span class=\"paragraph\">Say you own the dashboard the sales team opens every morning:\nrevenue per city and day. The regional managers' bonuses depend on it,\nso when a number is off, you hear about it before lunch.</span>\n<span class=\"paragraph\">It's a mart model of the kind most analytics teams have, with one\nsubtlety: the city is the customer's city when the order was placed.\nCustomers move, so the city comes from a type-2 slowly changing\ndimension (dbt snapshots build these). The join is a point-in-time\njoin (<code>dbt-scd2-point-in-time</code> in the\n<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/catalogue/INDEX.md\" rel=\"noopener noreferrer\" target=\"_blank\">query catalogue</a>).</span>\n<span class=\"paragraph\">In dbt this model would come with tests: <code>not_null(city)</code>,\n<code>unique(city, day)</code>, <code>revenue &gt;= 0</code>. They run after the model is built,\non the data that happens to be there. Here they are the model's\ncontract, proved for every possible input before it runs. One of them\nfails for a reason the test data doesn't show. You'd rather see that\nfailure here than in a regional manager's inbox.</span></span>"
           }
         }
       ],
@@ -314,12 +314,12 @@
     },
     {
       "id": "ecfG",
-      "code_hash": "fa2fa43a5a1e80b506c145b876d3c170",
+      "code_hash": "c17f9a3ae7563989d014a53fe09d8609",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">Each engine's <code>/</code> on integers does something else:</span>\n<ul>\n<li>DuckDB's gives a double.</li>\n<li>SQLite's (and PostgreSQL's) truncates.</li>\n<li>Snowflake's gives a NUMBER with extra decimals.</li>\n<li>Spark's gives a double.</li>\n</ul>\n<span class=\"paragraph\">A model moved from DuckDB in development to Snowflake in production\nchanges its numbers without an error. Whoever reconciles the dashboard\nwith finance notices first. Sverify's translations write out what the\nplan means (here the SQL's <code>/</code> is DuckDB's, which divides as doubles, on\nevery engine). So the checked\nplan gives the same rows on each engine, whichever <code>engine=</code> the node is\nrefreshed with. Lean's model is the portable semantics, and\n<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/stability.md#engines\" rel=\"noopener noreferrer\" target=\"_blank\">the engines</a> lists what each engine runs:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">Each engine's <code>/</code> on integers does something else:</span>\n<ul>\n<li>DuckDB's gives a double.</li>\n<li>SQLite's (and PostgreSQL's) truncates.</li>\n<li>Snowflake's gives a NUMBER with extra decimals.</li>\n<li>Spark's gives a double.</li>\n</ul>\n<span class=\"paragraph\">A model moved from DuckDB in development to Snowflake in production\nchanges its numbers without an error. Whoever reconciles the dashboard\nwith finance notices first. Sverify's translations write out what the\nplan means (here the SQL's <code>/</code> is DuckDB's, which divides as doubles, on\nevery engine). So the checked\nplan gives the same rows on each engine, whichever <code>engine=</code> the node is\nrefreshed with. Lean's model is the portable semantics, and\n<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/stability.md#engines\" rel=\"noopener noreferrer\" target=\"_blank\">the engines</a> lists what each engine runs:</span></span>"
           }
         }
       ],

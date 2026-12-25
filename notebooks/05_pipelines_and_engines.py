@@ -5,7 +5,7 @@
 #     "marimo",
 #     "pyarrow==27.0.0",
 #     "sqlglot==30.35.0",
-#     "sverify[duckdb,delta,polars,spark]==0.12.0",
+#     "sverify[duckdb,delta,polars,spark]==0.12.1",
 # ]
 # ///
 
@@ -228,7 +228,7 @@ def _(mo):
     * Recomputed and diffed on each refresh that changes an input: left
       joins, `LIMIT` and the rest. A left join's NULL-padded rows must be retracted when a match
       turns up later, and `LIMIT` depends on row order
-      ([the guide](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/how-to-nodes.md#nodes-composing-storing-refreshing)).
+      ([the guide](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/how-to-nodes.md#nodes-composing-storing-refreshing)).
 
     Contracts work on all of them, and the result is correct. A recomputed
     node costs a full run per refresh. `node.status()` says which kind of
@@ -287,7 +287,7 @@ def _(mo):
     any other. `view.table` is an Ibis table to query further, and
     `to_arrow()`, `to_polars()` and `to_pandas()` return its rows. Nodes
     are built from Ibis transforms, or from a SQL string with `sv.sql(query)`
-    ([the guide](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/how-to-nodes.md#nodes-composing-storing-refreshing)).
+    ([the guide](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/how-to-nodes.md#nodes-composing-storing-refreshing)).
 
     ### Delta rules in brief
 
@@ -385,7 +385,7 @@ def _(mo):
     `orders$delta` and `customers$delta` are the change tables, with a
     trailing `__weight` column. Old tables get weight 1, and the join
     multiplies weights
-    ([how it works](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/how-it-works.md)).
+    ([how it works](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/how-it-works.md)).
     """)
     return
 
@@ -688,13 +688,13 @@ def _(mo):
     rest through. Set `on_violation="quarantine"` on the transform (or on
     the source). The refresh then sets aside the rows that break a
     precondition, with the reason, and the node runs on the others
-    ([quarantine and hold](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/how-to-quarantine.md#bad-rows-quarantine-and-hold)).
+    ([quarantine and hold](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/how-to-quarantine.md#bad-rows-quarantine-and-hold)).
 
     A row is set aside when a row condition is not TRUE on it, or when
     another row shares its key. Both rows of a repeated `id` go, so the
     rule needs no order between them. Every precondition holds on the rows
     that stay (`Catalog.kept_sound` in
-    [`Quarantine.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/analysis/Sverify/Analysis/Quarantine.lean)),
+    [`Quarantine.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/analysis/Sverify/Analysis/Quarantine.lean)),
     so `paid`'s proof holds as before.
 
     Feed a Delta table an order with a negative amount and one with an id
@@ -853,7 +853,7 @@ def _(mo):
       the rows the batch keeps.
 
     Theorem `Spec.update` in
-    [`Compose.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/analysis/Sverify/Analysis/Compose.lean)
+    [`Compose.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/analysis/Sverify/Analysis/Compose.lean)
     says a table's contract survives a batch under exactly these checks.
     `Triple.maintained` says a contracted view's guarantees then hold in
     the new state. So `base` satisfies `doubled ≥ 0` and is non-NULL after
@@ -1005,16 +1005,16 @@ def _(mo):
     default), Polars on its streaming engine and Spark 4.3. Sverify writes
     DuckDB, Spark and Snowflake SQL. Snowflake runs the SQL sverify writes;
     its profile comes after 1.0, in a plugin out of tree.
-    [The engines](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/stability.md#engines) has the details.
+    [The engines](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/stability.md#engines) has the details.
 
     Lean's portable profile is the portable semantics, one of the
-    [profiles that refine the core](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/core-semantics.md#terminology).
+    [profiles that refine the core](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/core-semantics.md#terminology).
     The tests use DuckDB as their default oracle. DuckDB, Polars and Spark
     are characterized fact by fact, each fact with its evidence
     ([the ledgers](https://alexandernenninger.github.io/sverify/ledgers/)). DuckDB, Polars and Spark run Lean's
     written form of the plan. Their translators spell out the portable profile's
     semantics, whatever the engine's defaults
-    ([what a proved run covers](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/trusted-base.md#what-a-proved-engine-run-covers)).
+    ([what a proved run covers](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/trusted-base.md#what-a-proved-engine-run-covers)).
 
     Line the engines up. Pick a query: `sv.verify` checks it once, and
     `report.run(con, engine)` runs the same checked plan on each engine:
@@ -1266,7 +1266,7 @@ def _(mo):
     `node.refresh(engine=..., route="auto")` choose how the proof reaches
     the engine. Where nothing reaches it, they refuse the plan with the
     reason
-    ([how a route is chosen](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/verifying.md)).
+    ([how a route is chosen](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/verifying.md)).
     The route names the plan's class on the engine:
 
     * `exact`: every result the engine's model gives, the portable semantics allows;
@@ -1388,7 +1388,7 @@ def _(RouteError, lake, mo, pa, sv):
 def _(mo):
     mo.md(r"""
     The refusal names the tolerance that would do. The
-    [examples](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/examples.md) show both, step by step.
+    [examples](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/examples.md) show both, step by step.
     """)
     return
 
@@ -1485,7 +1485,7 @@ def _(mo):
     on Polars and DuckDB with random tables. It compares the results with
     each other and with `Rel.eval`, row for row in Lean's order where order
     matters. The Snowflake SQL is parsed and run on fakesnow. The
-    [engine profiles](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/engine-profiles.md)
+    [engine profiles](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/engine-profiles.md)
     list where each engine departs from the portable semantics.
 
     ## Doubles, time and text
@@ -1507,9 +1507,9 @@ def _(mo):
     is one zero: −0.0 equals 0.0, so `-0.0 >= 0` holds, and a result may
     show either. Lean's core keeps both zeros and signed NaNs, and the portable semantics
     profile reads them this way
-    ([terminology](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/core-semantics.md#terminology)).
+    ([terminology](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/core-semantics.md#terminology)).
     An order like Rust's `f64::total_cmp` splits both
-    ([`docs/how-it-works.md`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/how-it-works.md#doubles-under-the-portable-profile)).
+    ([`docs/how-it-works.md`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/how-it-works.md#doubles-under-the-portable-profile)).
     Here is a table with both zeros and NaN:
     """)
     return
@@ -1595,7 +1595,7 @@ def _(mo):
     `-9999.0` and the boundary between `v > 0.5` and `v >= 0.5`.
     Arithmetic on doubles (`v * 2.5`) rounds. The checker bounds `+`, `-`,
     `*` and `/` from their inputs' bounds, with a proved rounding error
-    ([float bounds](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/float-bounds.md#one-operations-bounds-and-overflow)).
+    ([float bounds](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/float-bounds.md#one-operations-bounds-and-overflow)).
 
     The portable semantics raises where an operation on finite doubles overflows to
     ±∞. Where no bound keeps `v * 2.5` finite, the report assumes it stays
@@ -1726,7 +1726,7 @@ def _(mo):
     intervals are durations. Comparisons with literals, `ts + interval`,
     `ts1 - ts0` and joins on time are tracked like integers. The calendar
     functions are computed exactly on the Gregorian calendar
-    ([`Time.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/core/Sverify/Core/Time.lean)).
+    ([`Time.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/core/Sverify/Core/Time.lean)).
     Lean proves that `year` and the truncations grow with the timestamp,
     so a range of timestamps gives a range of years and of truncated
     months. Pick a time window and

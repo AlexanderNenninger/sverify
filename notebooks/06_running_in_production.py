@@ -5,7 +5,7 @@
 #     "ibis-framework==12.0.0",
 #     "marimo",
 #     "pyarrow==27.0.0",
-#     "sverify[duckdb,delta]==0.12.0",
+#     "sverify[duckdb,delta]==0.12.1",
 # ]
 # ///
 
@@ -153,7 +153,7 @@ def _(mo):
     sverify's model, 4 for a refusal and 5 for a time budget, which
     `SVERIFY_TIMEOUT` sets. `--format github` annotates the pull request's
     lines, and `--format sarif` feeds code scanning
-    ([the command line](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/how-to-command-line.md#the-command-line)).
+    ([the command line](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/how-to-command-line.md#the-command-line)).
 
     ## 2. A test for CI
 
@@ -196,7 +196,7 @@ def _(mo):
     `assert_engines_agree(node, data)` runs the same rows on each local
     engine you have installed. `cases(node)` draws inputs that meet the preconditions, for
     Hypothesis
-    ([testing with pytest](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/how-to-production.md#testing-with-pytest)).
+    ([testing with pytest](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/how-to-production.md#testing-with-pytest)).
 
     ## 3. Credentials by name
 
@@ -233,7 +233,7 @@ def _(mo):
     `node.credentials()` lists the names a node uses before it runs.
     `sverify check` warns when a sink lies outside what its credential may
     write
-    ([credentials](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/how-to-credentials.md#credentials)).
+    ([credentials](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/how-to-credentials.md#credentials)).
 
     ## 4. Tell the next team what it gets
 
@@ -403,9 +403,9 @@ def _(mo):
     The next chapter, [Engines](?file=07_engines.py), runs one proved plan
     on DuckDB, Polars and Spark and shows what an engine's refusal tells
     you. The
-    [guide](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/tasks.md)
+    [guide](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/tasks.md)
     covers every feature in more detail.
-    [How it works](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/how-it-works.md)
+    [How it works](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/how-it-works.md)
     goes under the hood: the checker, the producers and engines, and what
     is proved and what is trusted.
     """)

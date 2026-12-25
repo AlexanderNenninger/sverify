@@ -6,7 +6,7 @@
 #     "ibis-framework==12.0.0",
 #     "marimo",
 #     "pyarrow==27.0.0",
-#     "sverify[duckdb,polars,delta,spark]==0.12.0",
+#     "sverify[duckdb,polars,delta,spark]==0.12.1",
 # ]
 # ///
 
@@ -46,7 +46,7 @@ def _(mo):
     Customers move, so the city comes from a type-2 slowly changing
     dimension (dbt snapshots build these). The join is a point-in-time
     join (`dbt-scd2-point-in-time` in the
-    [query catalogue](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/catalogue/INDEX.md)).
+    [query catalogue](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/catalogue/INDEX.md)).
 
     In dbt this model would come with tests: `not_null(city)`,
     `unique(city, day)`, `revenue >= 0`. They run after the model is built,
@@ -421,7 +421,7 @@ def _(mo):
     every engine). So the checked
     plan gives the same rows on each engine, whichever `engine=` the node is
     refreshed with. Lean's model is the portable semantics, and
-    [the engines](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/stability.md#engines) lists what each engine runs:
+    [the engines](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/stability.md#engines) lists what each engine runs:
     """)
     return
 

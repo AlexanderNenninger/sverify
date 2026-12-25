@@ -2,7 +2,7 @@
   "version": "1",
   "metadata": {
     "marimo_version": "0.26.1",
-    "script_metadata_hash": "b7489f0b8ae6f60b2c8bc1a1576ba863"
+    "script_metadata_hash": "5a78b031c5161c348e00187d180f90cf"
   },
   "cells": [
     {
@@ -191,12 +191,12 @@
     },
     {
       "id": "Hstk",
-      "code_hash": "df0bf7d111e5f9b41c2942a89de23d0e",
+      "code_hash": "0722644f0584d75bda2c0f68a1a855d0",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">The first refusal names its exit: read the table with <code>{{ ref() }}</code> or\n<code>{{ source() }}</code>, so that sverify-dbt knows which tests describe the\ntable. The second names the construct, <code>WITH RECURSIVE</code>, and the issue\nthat tracks it. A refused model proves nothing, so <code>dbt build</code> still\nruns every test on it. The project's other models are checked as before.</span>\n<span class=\"paragraph\">You can now prove a dbt project's tests before its models run, and read\nwhat sverify-dbt couldn't prove and why. You can fix a model until it\nholds, and let <code>dbt build</code> skip the tests that can't fail. That is the\nend of the tour. <a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/dbt-reference.md\" rel=\"noopener noreferrer\" target=\"_blank\">What sverify-dbt\nreads</a>\nlists the tests it reads. The\n<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/tasks.md\" rel=\"noopener noreferrer\" target=\"_blank\">guide</a>\ncovers every feature in more detail.</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">The first refusal names its exit: read the table with <code>{{ ref() }}</code> or\n<code>{{ source() }}</code>, so that sverify-dbt knows which tests describe the\ntable. The second names the construct, <code>WITH RECURSIVE</code>, and the issue\nthat tracks it. A refused model proves nothing, so <code>dbt build</code> still\nruns every test on it. The project's other models are checked as before.</span>\n<span class=\"paragraph\">You can now prove a dbt project's tests before its models run, and read\nwhat sverify-dbt couldn't prove and why. You can fix a model until it\nholds, and let <code>dbt build</code> skip the tests that can't fail. That is the\nend of the tour. <a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/dbt-reference.md\" rel=\"noopener noreferrer\" target=\"_blank\">What sverify-dbt\nreads</a>\nlists the tests it reads. The\n<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/tasks.md\" rel=\"noopener noreferrer\" target=\"_blank\">guide</a>\ncovers every feature in more detail.</span></span>"
           }
         }
       ],

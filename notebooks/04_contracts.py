@@ -3,7 +3,7 @@
 # dependencies = [
 #     "ibis-framework==12.0.0",
 #     "marimo",
-#     "sverify[duckdb]==0.12.0",
+#     "sverify[duckdb]==0.12.1",
 # ]
 # ///
 
@@ -45,7 +45,7 @@ def _(mo):
     Ibis table, with a decorator that states the contract. This chapter
     covers the contract itself, keys, relations between columns, runtime
     errors, windows and composing contracts.
-    [How it works](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/how-it-works.md)
+    [How it works](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/how-it-works.md)
     describes the proofs.
 
     ## A first contract
@@ -636,7 +636,7 @@ def _(mo):
     The sum keeps the scale of two, and its width grows to hold it. The proof
     behind the kinds is `Rel.kinds_sound`: a well-kinded plan evaluates to
     values of the kinds it states
-    ([proofs.md](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/proofs.md)).
+    ([proofs.md](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/proofs.md)).
 
     ## Runtime errors
 
@@ -646,7 +646,7 @@ def _(mo):
 
     Some operations can fail. The portable semantics raises on each of these, and
     the report lists every one a plan may hit
-    ([Runtime errors](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/how-to-guards.md#runtime-errors)).
+    ([Runtime errors](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/how-to-guards.md#runtime-errors)).
 
     * Integer `/` or `%` by zero, and `-9223372036854775808 / -1`, which
       does not fit in 64 bits.
@@ -740,7 +740,7 @@ def _(mo):
       closes it.
     * `n != 0` before `qty % n` in the same `AND` guards it: sverify reads
       `p AND q` so that `q` runs only where `p` is not FALSE
-      ([guards](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/how-to-guards.md#guards)).
+      ([guards](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/how-to-guards.md#guards)).
     * An earlier filter is no guard. An optimizer may merge the two
       filters into one `AND`. Lean models that (`Rel.loose`) and reports
       the error.
@@ -1057,7 +1057,7 @@ def _(mo):
     Each sample keeps its row because the ranking is per accelerometer row,
     numbered first. Framed window aggregates
     (`AVG(v) OVER (ROWS 5 PRECEDING)`), `RANK` and running sums verify too
-    ([Ibis coverage](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/coverage.md)).
+    ([Ibis coverage](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/coverage.md)).
 
     ## Composing contracts
 

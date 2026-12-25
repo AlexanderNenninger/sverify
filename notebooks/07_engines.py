@@ -4,7 +4,7 @@
 #     "ibis-framework==12.0.0",
 #     "marimo",
 #     "sqlglot==30.35.0",
-#     "sverify[duckdb,polars,spark,snowflake]==0.12.0",
+#     "sverify[duckdb,polars,spark,snowflake]==0.12.1",
 # ]
 # ///
 
@@ -94,7 +94,7 @@ def _(mo):
     `report.run(con, engine, route="auto")` runs the checked plan on an
     engine. Before it runs, `route="auto"` asks how the proof reaches that
     engine. The plan's class on that engine is one of these
-    ([what a proved run covers](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/trusted-base.md#what-a-proved-engine-run-covers)):
+    ([what a proved run covers](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/trusted-base.md#what-a-proved-engine-run-covers)):
 
     - `exact`: every result the engine's model can give, the portable semantics
       allows;
@@ -274,7 +274,7 @@ def _(mo):
     mo.md(r"""
     A refusal of an engine or a writer names its exit: run the plan on
     DuckDB, or rewrite the step. The
-    [engines page](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/stability.md#engines)
+    [engines page](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/stability.md#engines)
     says which engine runs what, and why.
 
     You can now prove a query once and run it on DuckDB, Polars or Spark.
@@ -282,7 +282,7 @@ def _(mo):
     directions. The last chapter,
     [Your dbt project](?file=08_dbt.py), proves the tests of a dbt project
     before its models run. The
-    [guide](https://github.com/AlexanderNenninger/sverify/blob/v0.12.0/docs/tasks.md)
+    [guide](https://github.com/AlexanderNenninger/sverify/blob/v0.12.1/docs/tasks.md)
     covers every feature in more detail.
     """)
     return
