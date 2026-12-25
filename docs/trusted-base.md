@@ -425,12 +425,18 @@ Sverify's words claim no more than these theorems give
     amendment R;
     [#4641](https://github.com/AlexanderNenninger/sverify/issues/4641)). Both
     exemptions speak of the portable semantics, also for a plan verified under
-    an engine's own (`semantics="duckdb"`). Where a filter, key or sort of such
-    a plan reads a double the engine's profile leaves open, such as a `LIMIT`
-    ordered by a sum of doubles, the check and the run may decide it
-    differently. An overflow in a value the run reads still raises; one in a
-    value nothing reads, on rows the check did not take, goes unseen
-    ([#5203](https://github.com/AlexanderNenninger/sverify/issues/5203)). The
+    an engine's own (`semantics="duckdb"`). Where a filter, key, sort or join of
+    such a plan reads a sum, mean or statistic of doubles that the engine's
+    profile leaves open, such as a `LIMIT` ordered by a sum, the check and the
+    run may decide it differently. A run is refused where a checked operation
+    reads rows chosen so (`assumed_moved`, `Epsilon.assumedMoved`;
+    [#5272](https://github.com/AlexanderNenninger/sverify/issues/5272)). That
+    flag is an analysis over `Rel.taint`, which has a theorem
+    (`Rel.taint_sim`); that a scalar function gives one value in both
+    statements is assumed. An operand that such a value moves, as in
+    `CASE WHEN AVG(x) > 1 THEN n END` below a `SUM`, isn't covered: an overflow
+    in a value the run reads still raises, and one in a value nothing reads
+    goes unseen. The
     checker judges the check's plan by its structure, so a check above an open
     measure or a double group key that no site reads still holds a choice.
     Where none of the choices above names it, the run on an engine whose rows
