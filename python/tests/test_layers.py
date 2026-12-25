@@ -40,6 +40,7 @@ LAYERS: list[tuple[str, list[str]]] = [
             "_support",
             "plan_json",
             "_duckdb",
+            "_enums",
             "_scan",
             "_run_schema",
             "_decimals",

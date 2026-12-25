@@ -132,7 +132,7 @@ def exact_text(table: ir.Table) -> sge.Expr:
             # In fixed point: DuckDB reads `2.5E+17` as a double.
             written = sge.Literal.number(f"{value:f}")
             cast.set("this", sge.Neg(this=written) if negative else written)
-            cast.set("to", sge.DataType.build(f"DECIMAL({t.precision}, {t.scale})", "duckdb"))
+            cast.set("to", sge.DataType.build(f"DECIMAL({t.precision}, {t.scale})", SQL_DIALECT))
         elif given == [18, 3] and "E" in number.name and round(float(value) * 1000) != value * 1000:
             # Held, but the double DuckDB reads `1.5844402681343E+14` as isn't it.
             number.set("this", f"{value:f}")

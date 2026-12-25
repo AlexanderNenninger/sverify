@@ -13,12 +13,8 @@ import pytest
 from sverify_dev import canary, probe_polars
 
 
-def _verdict(construct: str, args: tuple[str, ...], option: str | None = None) -> dict:
-    p = next(
-        p
-        for p in probe_polars.PROBES
-        if p.construct == construct and p.args == args and (option is None or p.option == option)
-    )
+def _verdict(construct: str, args: tuple[str, ...]) -> dict:
+    p = next(p for p in probe_polars.PROBES if p.construct == construct and p.args == args)
     return probe_polars.run_probe(p)
 
 

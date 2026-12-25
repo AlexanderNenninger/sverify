@@ -347,7 +347,7 @@ class _Checker:
         (`side="requires"`), never as the threshold (ruling 392)."""
         return t.blocks or t.unique_id in self.proved
 
-    def _requires(self, m: Relation, inputs: list[Relation]) -> tuple[dict, list[str]]:
+    def _requires(self, inputs: list[Relation]) -> tuple[dict, list[str]]:
         """The preconditions per input table, and what was left out."""
         out: dict[str, list] = {}
         skipped: list[str] = []
@@ -494,7 +494,7 @@ class _Checker:
                 "unknown",
             )
         tables = {n: self.engine.columns(n) for n in names}
-        requires, res.not_assumed = self._requires(m, inputs)
+        requires, res.not_assumed = self._requires(inputs)
         ensures = self._ensures(m, res)
         report = self._verify(res, tables, requires, ensures)
         if report is not None:
@@ -799,7 +799,7 @@ class _Checker:
         # with its condition (`Postcondition.condition`).
         results = iter(report.ensures)
         needed = report.needs
-        res.needed = _needed(report, self, m)
+        res.needed = _needed(report, self)
         res.may_fail = [str(i) for i in report.errors]
         # dbt runs the SQL on its own engine, whose profile may leave a value open
         # (a double sum's order of additions) that the portable semantics fixes.
@@ -969,8 +969,8 @@ def _parse(sql: str, dialect: str) -> sg.exp.Expr:
     return tree
 
 
-def _span(sql: str, parts: Iterable[Any]) -> tuple[int, int]:
-    """Where the name of identifiers `parts` stands in `sql`, as the tokenizer
+def _span(parts: Iterable[Any]) -> tuple[int, int]:
+    """Where the name of identifiers `parts` stands in the SQL, as the tokenizer
     recorded it; `_Unreadable` where it did not."""
     at = [(p.meta.get("start"), p.meta.get("end")) for p in parts]
     if not at or any(start is None or end is None for start, end in at):
@@ -1045,14 +1045,14 @@ def _rewrite(
             new = f"(SELECT * FROM {new})"
         if not (alias and alias.this) and (t.name != name or (alias and alias.columns)):
             new += f" AS {_name_of(t).sql(dialect)}"
-        edits.append((*_span(sql, _name_parts(t)), new))
+        edits.append((*_span(_name_parts(t)), new))
     if unknown:
         raise _Unreadable(
             f"it reads {', '.join(dict.fromkeys(unknown))}, which is no ref or source of the "
             "model (a hard-coded table name, or one a macro wrote); read it with "
             "{{ ref() }} or {{ source() }}"
         )
-    edits += _renamed_ctes(sql, tree, ctes, {n.lower() for n in inputs.values()}, dialect)
+    edits += _renamed_ctes(tree, ctes, {n.lower() for n in inputs.values()}, dialect)
     for start, end, new in sorted(edits, reverse=True):
         sql = sql[:start] + new + sql[end:]
     return sql
@@ -1121,9 +1121,9 @@ def _cte_reads(tree: sg.exp.Expr) -> dict[int, tuple[sg.exp.Table, sg.exp.Expr]]
 
 
 def _renamed_ctes(
-    sql: str, tree: sg.exp.Expr, reads: dict, taken: set[str], dialect: str
+    tree: sg.exp.Expr, reads: dict, taken: set[str], dialect: str
 ) -> list[tuple[int, int, str]]:
-    """The edits of `sql` that rename each CTE of `tree` whose name is in `taken`
+    """The edits of the SQL that rename each CTE of `tree` whose name is in `taken`
     (an input's), and the tables in `reads` that read it, keeping what the query
     calls them."""
     ctes = list(tree.find_all(sg.exp.CTE))
@@ -1139,13 +1139,13 @@ def _renamed_ctes(
             new += "_"
         names.add(new.lower())
         renamed[id(c)] = new
-        edits.append((*_span(sql, [c.args["alias"].this]), _quoted(new, dialect)))
+        edits.append((*_span([c.args["alias"].this]), _quoted(new, dialect)))
     for t, cte in reads.values():
         new = renamed.get(id(cte))
         if new is None:
             continue
         kept = "" if t.alias else f" AS {_name_of(t).sql(dialect)}"
-        edits.append((*_span(sql, _name_parts(t)), _quoted(new, dialect) + kept))
+        edits.append((*_span(_name_parts(t)), _quoted(new, dialect) + kept))
     return edits
 
 
@@ -1207,7 +1207,7 @@ def _user_table(name: str, checker: _Checker) -> str:
     return checker.p.relations[uid].ref if uid else name
 
 
-def _needed(report: Any, checker: _Checker, m: Relation) -> list[NeededTest]:
+def _needed(report: Any, checker: _Checker) -> list[NeededTest]:
     """`Report.needs` as tests to add to the inputs."""
     out = []
     for n in report.needs:
