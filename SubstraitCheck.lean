@@ -807,10 +807,10 @@ def ManifestSource.printed (src : ManifestSource) : List Manifest :=
   src.manifests
     { model := src.model, toolchain := some Lean.toolchain, generatedProofs := generatedChecked }
 
-/-- `--check-manifest`: read an engine's manifest (`Manifest.read`) and print its engine, schema
-and seal, or why it is refused. -/
+/-- `--check-manifest`: read an engine's manifest and check it as it is when loaded
+(`Manifest.load`). Prints its engine, schema and seal, or why it is refused. -/
 def checkManifest (src : ManifestSource) (text : String) : IO UInt32 := do
-  match Manifest.read text fun _ => src.printed with
+  match Manifest.load text src.model fun _ => src.printed with
   | .ok m =>
     IO.println (Lean.Json.mkObj [("engine", Lean.toJson m.header.engine),
       ("schema", Lean.toJson m.header.schema), ("seal", Lean.toJson (Manifest.sealOf m.contents))]).compress
@@ -861,7 +861,7 @@ def modes (entries : List EngineEntry) (src : ManifestSource := {}) :
   planMode "--may-raise" .diagnostics
     "the first assumed issue an engine may raise on the plan's data (ruling 417); for sverify_dev's oracles only" (assumed true),
   { flag := "--check-manifest", group := .tables, arg := "<manifest.json>",
-    help := "whether an engine's manifest decodes and matches its seal (#5010)", run := checkManifest src },
+    help := "whether an engine's manifest loads: whole, unchanged and with claims that hold (#5011)", run := checkManifest src },
   { flag := "--law-break-selftest", group := .diagnostics, arg := "<text>",
     help := "call a law-breaking black box, which must be refused (internal)",
     run := fun input => do IO.println (repr (lawBreakRow.call [.str input])); return 0 }] ++

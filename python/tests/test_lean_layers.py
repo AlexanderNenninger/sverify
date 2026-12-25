@@ -207,6 +207,7 @@ ROOT_CHECKER = {
     "EngineTables",
     "Engine",
     "Manifests",
+    "ManifestLoad",
     "Version",
     "Obligations",
     "Examples",

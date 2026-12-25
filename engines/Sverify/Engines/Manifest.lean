@@ -184,11 +184,17 @@ structure Manifest.Theorems where
   sound : String
   /-- `EngineEntry.sideName`. -/
   side : String
+  /-- `LoweredEntry.guardFree` and `marks`. -/
+  guardFree : Option String
+  marks : Option String
+  /-- Every theorem the manifest names elsewhere, which the build that printed it holds. -/
+  cited : List String
   deriving ToJson, FromJson, BEq, Repr
 
 /-- One engine, as its manifest states it. The header and the lowering are always there. The
-other sections are there together, or not at all for an engine without a profile, whose manifest
-leaves them out: a section that is absent says so, and stands for no default. -/
+`table`, `rows` and `profile` are there together, or not at all for an engine without a profile. A
+manifest without proofs has no `theorems`. A section that is absent says so, and stands for no
+default. -/
 structure Manifest where
   header : Manifest.Header
   lowering : Manifest.LoweringTable
@@ -248,6 +254,24 @@ def LoweringTable.missing? (l : LoweringTable) (missing : List (String × List S
     Family.unCalls.findSome? (fun f => family (f.family?.map (·.1)) (.un f)) <|>
     Family.binCalls.findSome? (fun f => family (f.family?.map (·.1)) (.bin f))
 
+/-- The theorems the manifest names, each with its key: of its rows and reruns, of an exact run, of its
+lift and of its decision, and those `theorems` names beside its list. -/
+def cites (m : Manifest) : List (String × String) :=
+  let evidence (key : String) : Evidence → List (String × String)
+    | .proved thm _ => [(key, thm)]
+    | _ => []
+  let rows := (m.rows.getD []).zipIdx.flatMap fun ((_, _, r), i) =>
+    evidence s!"rows[{i}].evidence" r.evidence ++ evidence s!"rows[{i}].rerunEvidence" r.rerunEvidence
+  let profile := m.profile.toList.flatMap fun p =>
+    (p.reruns.zipIdx.flatMap fun ((_, _, _, ev), i) => evidence s!"profile.reruns[{i}]" ev) ++
+      p.exactRuns.toList.map ("profile.exactRuns", ·)
+  let lift := m.lift.toList.flatMap fun l =>
+    ("lift.refines", l.refines) :: [("own", l.own), ("portable", l.portable)].flatMap fun (k, t) =>
+      (t.scalars ++ t.aggregates).filterMap fun r => r.proved.map (s!"lift.{k}.{r.construct}", ·)
+  let theorems := m.theorems.toList.flatMap fun t => ("theorems.sound", t.sound) ::
+    (t.guardFree.toList.map ("theorems.guardFree", ·) ++ t.marks.toList.map ("theorems.marks", ·))
+  rows ++ profile ++ lift ++ m.lowering.decisions.map (("lowering.decisions", ·.claim)) ++ theorems
+
 /-- What a build knows of itself. -/
 structure Build where
   model : Option Model
@@ -260,17 +284,23 @@ the build `b`; `lift` is how its SQL is read, for an engine with a dialect. -/
 def ofEntry (b : Build) (e : EngineEntry) (l : LoweringTable) (axioms : List String)
     (lift : Option Lift := none) : Manifest :=
   let r := e.rows
-  { header := { schema, engine := r.name, versions := r.table.version :: r.alsoProbed,
+  let named (n? : Option Lean.Name) : Option String := n?.map reportedName
+  let m : Manifest := {
+    header := { schema, engine := r.name, versions := r.table.version :: r.alsoProbed,
                 model := b.model, toolchain := b.toolchain, generated_proofs := b.generatedProofs,
                 axioms, source := b.source }
     lowering := l
     table := some { choices := r.table.choices, facts := r.table.facts }
     rows := some (letI := Boxes.Ambient.none; e.engine.obs)
     profile := some { shims := r.shims, executes := r.executes, missing := r.missing,
-                      sameLibm := r.sameLibm, exactRuns := r.exactRuns.map reportedName, elemUlps := r.elemUlps,
-                      reruns := r.reruns, «unmodelled» := e.«unmodelled» }
+                      sameLibm := r.sameLibm, exactRuns := named r.exactRuns,
+                      elemUlps := r.elemUlps, reruns := r.reruns, «unmodelled» := e.«unmodelled» }
     lift := lift.map fun l => { l with ownVerdict := r.ownVerdict }
-    theorems := some { sound := reportedName e.soundName, side := reportedName e.sideName } }
+    theorems := some { sound := reportedName e.soundName, side := reportedName e.sideName,
+                       guardFree := named (e.lowered.bind (·.guardFree)),
+                       marks := named (e.lowered.bind (·.marks)), cited := [] } }
+  let cited := (m.cites.map (·.2)).eraseDups
+  { m with theorems := m.theorems.map fun t => { t with cited } }
 
 /-- The engine's rows as the reports read them (`EngineEntry.rows`), from its manifest: none for
 an engine without a profile. -/
@@ -343,9 +373,21 @@ def decisionProblem? (m : Manifest) (own : Unit → List Manifest) : Option Stri
       else some "only sverify's own engines select a kind, until every engine runs the plan the checker rewrites (https://github.com/AlexanderNenninger/sverify/issues/5482)"
   | ds => some s!"{ds.length} kinds: an engine selects at most one"
 
-/-- Read a manifest: its JSON, its schema's version, its sections, and its seal. Why not
-otherwise, by the key that is wrong. `own` are the manifests the checker prints itself. -/
-def read (text : String) (own : Unit → List Manifest := fun _ => []) : Except String Manifest := do
+/-- The first function of the lowering this sverify does not know, by its key. -/
+def unknownFunction? (contents : Json) : Option String := do
+  let l ← (contents.getObjVal? "lowering").toOption
+  let first (table : String) (knows : Json → Bool) : Option String := do
+    let .arr rows := (l.getObjVal? table).toOption.getD .null | none
+    rows.toList.zipIdx.findSome? fun (row, i) => match row with
+      | .arr #[f, _] => if knows f then none
+        else some s!"lowering.{table}[{i}]: {f.compress}: a function this sverify does not know"
+      | _ => none
+  (first "un" fun f => (fromJson? f : Except String UnFn).toBool) <|>
+    first "bin" fun f => (fromJson? f : Except String BinFn).toBool
+
+/-- What a file holds, whole and unchanged: its JSON, its schema's version, its keys and its seal. Why
+not otherwise, by the key that is wrong. -/
+def decode (text : String) : Except String Manifest := do
   let j ← (Json.parse text).mapError fun e => s!"not JSON, or cut short: {e}"
   let h ← (j.getObjVal? "header").mapError fun _ => "header: missing"
   let version ← (h.getObjVal? "schema").mapError fun _ => "header.schema: missing"
@@ -355,14 +397,17 @@ def read (text : String) (own : Unit → List Manifest := fun _ => []) : Except 
     | throw "header.seal: missing: a manifest is sealed by the build that prints it"
   let .obj hs := h | throw "header: not an object"
   let contents := j.setObjVal! "header" (.obj (hs.erase "seal"))
-  let m : Manifest ← (fromJson? contents).mapError fun e =>
+  let m : Manifest ← (fromJson? contents).mapError fun e => (unknownFunction? contents).getD <|
     (e.replace "Substrait.Manifest." "").replace "Substrait." ""
   if let some why := diff? "" m.contents contents then throw why
   let found := sealOf contents
   unless found == stated do
     throw s!"header.seal: {stated}, and the contents' is {found}: the file was changed after it was sealed"
-  let sections := [("table", m.table.isSome), ("rows", m.rows.isSome),
-    ("profile", m.profile.isSome), ("theorems", m.theorems.isSome)]
+  return m
+
+/-- Do `m`'s sections fit together? Why not, by the key that is wrong. -/
+def sections (m : Manifest) (own : Unit → List Manifest) : Except String Unit := do
+  let sections := [("table", m.table.isSome), ("rows", m.rows.isSome), ("profile", m.profile.isSome)]
   if let some (k, _) := sections.find? (!·.2) then
     if let some (k', _) := sections.find? (·.2) then
       throw s!"{k}: missing: a manifest with {k'} has it too"
@@ -375,7 +420,15 @@ def read (text : String) (own : Unit → List Manifest := fun _ => []) : Except 
         throw s!"lift.ownVerdict: {c} has no proof, and a verdict that stands for the engine's own run rests on every row of lift.own"
   if let some fn := m.profile.bind fun p => m.lowering.missing? p.missing then
     throw s!"profile.missing: {fn}, which the lowering runs"
+  if m.theorems.isSome && m.table.isNone then
+    throw "table: missing: a manifest with theorems has it too"
   if let some why := m.decisionProblem? own then throw s!"lowering.decisions: {why}"
+
+/-- Read a manifest: `decode` and `sections`. `own` are the manifests the checker prints itself. The
+checks of its claims are `Manifest.load`'s. -/
+def read (text : String) (own : Unit → List Manifest := fun _ => []) : Except String Manifest := do
+  let m ← decode text
+  m.sections own
   return m
 
 /-- Printed and read back, `m` is itself. -/

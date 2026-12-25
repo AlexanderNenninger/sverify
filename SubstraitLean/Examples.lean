@@ -524,6 +524,7 @@ elab "#print_axioms_of_module " m:ident : command => do
 #print axioms Substrait.Engine.contract_sound
 #print axioms Substrait.Engine.contract_sound_runs
 #print axioms Substrait.Engine.contract_sound_runs_near
+#print axioms Substrait.Engine.contract_sound_runs_class
 #print axioms Substrait.Engine.polars_soundRuns
 #print axioms Substrait.Engine.spark_soundRuns
 #print axioms Substrait.Engine.spark_sound_join

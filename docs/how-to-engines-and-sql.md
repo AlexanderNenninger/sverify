@@ -276,13 +276,21 @@ of at most `M` in absolute value it is about `2.2e-16 · n² · M`, and for an
 An engine may return `-0.0` or `0.0` for a zero, and any NaN for a NaN
 ([equivalence classes](portable-semantics.md#equivalence-classes)). The
 default lenses read one zero and one NaN, so the member matters only where
-a consumer asks for the bits: `zeros="exact"` in `sv.equivalent`, as
-`reproducible=` of `run` or of a sink. There a plan whose result is one of
-its input doubles is refused. Such a result comes from `MIN`, `MAX`,
-`QUANTILE_DISC`, or a `GROUP BY` or `DISTINCT` key of doubles. So is a double
-`SUM`, `AVG` or `QUANTILE_CONT`, whose zero comes from the engine's order of
-additions ([#3683](https://github.com/AlexanderNenninger/sverify/issues/3683)).
-The reason gives the projection that fixes the member:
+a consumer asks for the bits. `zeros="exact"` in `sv.equivalent` does, which
+is also what `sv.equivalent()` means without arguments, whether it stands in
+`ensures` or is the `reproducible=` of `run` or of a sink. There sverify
+refuses to run these on an engine that leaves the member open:
+
+- a result that is one of its input doubles, from `MIN`, `MAX`,
+  `QUANTILE_DISC`, or a `GROUP BY` or `DISTINCT` key of doubles;
+- a double `SUM`, `AVG` or `QUANTILE_CONT`, whose zero comes from the engine's
+  order of additions
+  ([#3683](https://github.com/AlexanderNenninger/sverify/issues/3683));
+- arithmetic on doubles on Polars, which returns `-0.0` for `-0.0 + 0.0`
+  ([#5394](https://github.com/AlexanderNenninger/sverify/issues/5394)).
+
+If the sign of a zero doesn't matter to you, write `zeros="canon"`. Otherwise,
+the reason gives the projection that fixes the member:
 
 ```python
 from sverify.errors import RouteError
@@ -310,6 +318,13 @@ tied = sv.verify(f"SELECT k, {tie} AS m FROM {picked}", tables=schema)
 print(tied.deterministic)  # True
 tied.run(db, "duckdb", reproducible=sv.equivalent(zeros="exact"))
 ```
+
+The `CASE` goes into an outer query, as here. In the same `SELECT` as the
+`MIN` or the addition it doesn't fix the member, and neither does it for a
+`GROUP BY` or `DISTINCT` key, where only `zeros="canon"` helps. It fixes a sum
+or a difference; a product stays open on Polars. Beside a `LIMIT` it
+still fixes a sum or a difference, but not a `MIN`, a `MAX` or a
+`QUANTILE_DISC`, wherever the `CASE` stands: there only `zeros="canon"` helps.
 
 The `CASE` needs both its tests: without the NaN test the NaN stays open, and the
 plan is still refused.
