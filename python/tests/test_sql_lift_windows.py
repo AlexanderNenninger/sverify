@@ -276,6 +276,49 @@ def test_a_range_offset_past_the_key_type_is_refused_where_it_does_not_widen():
         lift_with(sql + " FROM t", {"t": ibis.schema({"x": "int8"})}, "duckdb", surface=casting)
 
 
+@pytest.mark.parametrize("f", ["min", "max", "first_value", "last_value", "bool_and"])
+def test_a_range_frame_over_a_boolean_is_proved_where_the_key_is_bounded(f):
+    """#5719: the reference evaluates a boolean CASE whole, so the guard on
+    the frame's bounds is one over integers. A bound on the key rules the
+    overflow out, as for an integer argument, and the report asks for it."""
+    import sverify as sv
+
+    sql = (
+        f"SELECT k, {f}(b) OVER (PARTITION BY g ORDER BY k"
+        " RANGE BETWEEN 1 PRECEDING AND CURRENT ROW) AS v FROM t"
+    )
+    tables = {"t": {"g": "BIGINT", "k": "BIGINT", "b": "BOOLEAN"}}
+    free = sv.verify(sql, tables=tables)
+    assert free.verdict == "unproved" and "state `k >= " in str(free)
+    bounded = sv.verify(sql, tables=tables, requires={"t": ["k BETWEEN 0 AND 1000"]})
+    assert bounded.verdict == "proved", str(bounded)
+
+
+def test_a_range_frame_over_a_boolean_gives_duckdbs_rows_and_raises_where_it_does():
+    import pyarrow as pa
+
+    from sverify.engine import connect, put_table, run_plan, written_plan
+
+    def t(keys, values):
+        return {"t": pa.table({"k": pa.array(keys, pa.int8()), "b": pa.array(values, pa.bool_())})}
+
+    sql = (
+        "SELECT k, min(b) OVER (ORDER BY k RANGE BETWEEN 1 PRECEDING AND CURRENT ROW) AS lo,"
+        " max(b) OVER (ORDER BY k RANGE BETWEEN 1 PRECEDING AND CURRENT ROW) AS hi FROM t"
+    )
+    result = check(sql, t([-127, 1, 2, 2, 4, None], [True, True, False, None, None, False]))
+    assert result.ok, f"{result.stage}: {result.detail}"
+    # -128 - 1 leaves the TINYINT.
+    edge = t([-128, 1], [True, False])
+    result = check(sql, edge)
+    assert not result.ok and "Overflow" in str(result.detail)
+    con = connect("duckdb")
+    put_table(con, "t", edge["t"])
+    plan = json.dumps(lift(sql, {"t": ibis.schema({"k": "int8", "b": "boolean"})}).plan)
+    with pytest.raises(Exception, match="RANGE frame bound|Overflow"):
+        run_plan(con, written_plan(plan), "duckdb")
+
+
 def test_range_frame_bound_guard_is_written_for_spark_and_snowflake():
     """The guard on a RANGE frame's integer bounds (`sverify_raise`) is
     written wherever the dialect raises (`EnginePlugin.guards`): DuckDB, Spark and
