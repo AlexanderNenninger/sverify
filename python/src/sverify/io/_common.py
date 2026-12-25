@@ -429,8 +429,10 @@ def prune(
 
 
 def filter_rows(table: pa.Table, where: str) -> pa.Table:
-    """The rows of `table` on which `where` is TRUE (DuckDB)."""
+    """The rows of `table` on which `where` is TRUE (DuckDB), with the session's time
+    zone UTC as on every path that reads a source's `where` (ruling 581, #5677)."""
     con = duckdb.connect()
+    con.execute("SET TimeZone = 'UTC'")
     con.register("t", table)
     return con.sql(f"SELECT * FROM t WHERE {where}").fetch_arrow_table().cast(table.schema)
 
