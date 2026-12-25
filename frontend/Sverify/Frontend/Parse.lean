@@ -357,7 +357,7 @@ def _root_.Substrait.Expr.kind (cols : List Kind) : Expr → Kind
   | .un (.addMonths _ false) _ => .date
   | .un (.fmath _) _ => .float
   | .un (.decimal p s) _ | .un (.dkind p s) _ => .dec p s
-  | .un (.dround _) _ | .un (.dtrunc _) _ | .un (.ftod _) _ => .int
+  | .un (.dround _) _ | .un (.dtrunc _) _ | .un (.ftod _ _) _ => .int
   | .un (.dtof _) _ => .float
   | .un (.structField i) a => match a.kind cols with
     | .struct ks => ks.getD i .other
@@ -900,9 +900,9 @@ def castConst (ty : Json) (c : Const) : J Const := do
     | _ => throw "cannot cast this value to a time of day"
   -- To a smaller scale rounds half away from zero (#27).
   | .dec p s =>
-    let fromDouble (k : Int) : J Int := match FloatCode.toDecimal? k s with
+    let fromDouble (k : Int) : J Int := match FloatCode.toDecimal? k p s with
       | some m => pure m
-      | none => throw "cannot cast NaN or infinity to a decimal"
+      | none => throw s!"cannot cast NaN, infinity or a double that does not fit to DECIMAL({p}, {s})"
     let m ← match c with
       | .int i => pure (i * 10 ^ s)
       | .dec m _ s₀ => pure (if s₀ ≤ s then m * 10 ^ (s - s₀) else roundDiv10 (s₀ - s) m)
@@ -2432,7 +2432,7 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
           -- A FLOAT's decimal digits depend on its width (ruling 186 P5).
           if argBits bits input e == 32 then
             throw "casts of FLOAT (fp32) values to DECIMAL are not modelled; cast them to DOUBLE first"
-          pure (.un (.ftod s) e)
+          pure (.un (.ftod p s) e)
         | _ => throw s!"unsupported cast from {repr k} to DECIMAL({p}, {s})"
       return .un (.decimal p s) e'
     -- A cast to `FLOAT` rounds to 32 bits (#208): only one from a `FLOAT`,

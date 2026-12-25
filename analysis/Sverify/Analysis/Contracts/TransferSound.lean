@@ -435,8 +435,8 @@ theorem UnFn.abs_sound (f : UnFn) {a : AVal} {v : Value} (h : a.Mem v) :
         exact Bound.mem_mapMono (fun h => Int.tdiv_le_tdiv (Int.pow_pos (by decide)) h) hi)
       (fun _ _ _ hr => by cases hr) h
   case dtof s => exact convAbs_sound _ (fun v => by cases v <;> hf_tac) h
-  case ftod s =>
-    refine mapAbs_sound (g := fun c => FloatCode.toDecimal? c s) (fun v => by cases v <;> hf_tac)
+  case ftod p s =>
+    refine mapAbs_sound (g := fun c => FloatCode.toDecimal? c p s) (fun v => by cases v <;> hf_tac)
       (fun b i r hi hr => ?_) (fun b i hi hn => ?_) h
     · obtain ⟨bl, bh⟩ := b
       unfold ftodBound
@@ -448,16 +448,16 @@ theorem UnFn.abs_sound (f : UnFn) {a : AVal} {v : Value} (h : a.Mem v) :
           obtain ⟨q, hq, hxq, hqy⟩ := FloatCode.toDecimal?_between (hc.1 l rfl) (hc.2 u rfl) hx hy
           rw [hr] at hq; cases hq
           exact ⟨fun z hz => by cases hz; exact hxq, fun z hz => by cases hz; exact hqy⟩
-        · exact Bound.mem_top _
-      | none, _, _ | some _, none, _ => exact Bound.mem_top _
+        · exact Bound.mem_digits (FloatCode.toDecimal?_lt hr)
+      | none, _, _ | some _, none, _ => exact Bound.mem_digits (FloatCode.toDecimal?_lt hr)
     · obtain ⟨bl, bh⟩ := b
       match bl, bh, hi with
       | some l, some u, hc =>
         simp only [ftodFails, Bool.or_eq_true, Option.isNone_iff_eq_none]
-        cases hx : FloatCode.toDecimal? l s with
+        cases hx : FloatCode.toDecimal? l p s with
         | none => exact .inl rfl
         | some x =>
-          cases hy : FloatCode.toDecimal? u s with
+          cases hy : FloatCode.toDecimal? u p s with
           | none => exact .inr rfl
           | some y =>
             obtain ⟨q, hq, _⟩ := FloatCode.toDecimal?_between (hc.1 l rfl) (hc.2 u rfl) hx hy

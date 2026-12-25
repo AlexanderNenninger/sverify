@@ -439,28 +439,85 @@ theorem toDecimalExact_between {lo hi c : Int} {s : Nat} {a b : Int} (hl : lo �
     · have := decR_mono s hm
       simp only [hc, show ¬hi < 0 by omega, ↓reduceIte]; omega
 
+/-- The end of the unscaled integers a double may cast to at `p` digits: `10ᵖ`, or the double
+nearest it where that is smaller, as at 38 digits. A product rounded in doubles that equals that double
+doesn't fit: it is no smaller than `10ᵖ` as a double (ruling 546). -/
+def decEnd (p : Nat) : Nat := min (10 ^ p) (mag (ofInt (10 ^ p)) / K)
+
+theorem decEnd_le (p : Nat) : decEnd p ≤ 10 ^ p := Nat.min_le_left _ _
+
+/-- `CAST(x AS DECIMAL(p, s))` of a double: `toDecimalExact` where it is below `10ᵖ` in magnitude,
+as a number and as a double (`decEnd`). -/
+def toDecimalFit (c : Int) (p s : Nat) : Option Int :=
+  match toDecimalExact c s with
+  | some q => if q.natAbs < decEnd p then some q else none
+  | none => none
+
+theorem toDecimalFit_lt {c : Int} {p s : Nat} {q : Int} (h : toDecimalFit c p s = some q) :
+    q.natAbs < 10 ^ p := by
+  unfold toDecimalFit at h
+  cases hx : toDecimalExact c s with
+  | none => simp [hx] at h
+  | some x =>
+    simp only [hx, Option.ite_none_right_eq_some, Option.some.injEq] at h
+    obtain ⟨hlt, rfl⟩ := h
+    exact Nat.lt_of_lt_of_le hlt (decEnd_le p)
+
+theorem toDecimalFit_between {lo hi c : Int} {p s : Nat} {a b : Int} (hl : lo ≤ c) (hh : c ≤ hi)
+    (ha : toDecimalFit lo p s = some a) (hb : toDecimalFit hi p s = some b) :
+    ∃ q, toDecimalFit c p s = some q ∧ a ≤ q ∧ q ≤ b := by
+  unfold toDecimalFit at ha hb ⊢
+  cases h1 : toDecimalExact lo s with
+  | none => simp [h1] at ha
+  | some x =>
+    cases h2 : toDecimalExact hi s with
+    | none => simp [h2] at hb
+    | some y =>
+      simp only [h1, Option.ite_none_right_eq_some, Option.some.injEq] at ha
+      simp only [h2, Option.ite_none_right_eq_some, Option.some.injEq] at hb
+      obtain ⟨hx, rfl⟩ := ha
+      obtain ⟨hy, rfl⟩ := hb
+      obtain ⟨q, hq, hxq, hqy⟩ := toDecimalExact_between hl hh h1 h2
+      have hE : q.natAbs < decEnd p := by omega
+      exact ⟨q, by simp only [hq, hE, ↓reduceIte], hxq, hqy⟩
+
 /-- A conversion of doubles to decimals, with what the checker knows of it. -/
 structure DoubleToDecimal where
-  conv : Int → Nat → Option Int
-  between : ∀ {lo hi c : Int} {s : Nat} {a b : Int}, lo ≤ c → c ≤ hi →
-    conv lo s = some a → conv hi s = some b → ∃ q, conv c s = some q ∧ a ≤ q ∧ q ≤ b
+  conv : Int → Nat → Nat → Option Int
+  lt : ∀ {c : Int} {p s : Nat} {q : Int}, conv c p s = some q → q.natAbs < 10 ^ p
+  between : ∀ {lo hi c : Int} {p s : Nat} {a b : Int}, lo ≤ c → c ≤ hi →
+    conv lo p s = some a → conv hi p s = some b → ∃ q, conv c p s = some q ∧ a ≤ q ∧ q ≤ b
 
-/-- `toDecimalExact`, behind a constant the kernel does not unfold. -/
-opaque doubleToDecimal : DoubleToDecimal := ⟨toDecimalExact, toDecimalExact_between⟩
+/-- `toDecimalFit`, behind a constant the kernel does not unfold. -/
+opaque doubleToDecimal : DoubleToDecimal := ⟨toDecimalFit, toDecimalFit_lt, toDecimalFit_between⟩
 
-/-- `CAST(x AS DECIMAL(_, s))` of a double (`toDecimalExact`). -/
-def toDecimal? (c : Int) (s : Nat) : Option Int := doubleToDecimal.conv c s
+/-- `CAST(x AS DECIMAL(p, s))` of a double (`toDecimalFit`). -/
+def toDecimal? (c : Int) (p s : Nat) : Option Int := doubleToDecimal.conv c p s
 
-theorem toDecimal?_between {lo hi c : Int} {s : Nat} {a b : Int} (hl : lo ≤ c) (hh : c ≤ hi)
-    (ha : toDecimal? lo s = some a) (hb : toDecimal? hi s = some b) :
-    ∃ q, toDecimal? c s = some q ∧ a ≤ q ∧ q ≤ b :=
+theorem toDecimal?_lt {c : Int} {p s : Nat} {q : Int} (h : toDecimal? c p s = some q) :
+    q.natAbs < 10 ^ p :=
+  doubleToDecimal.lt h
+
+theorem toDecimal?_between {lo hi c : Int} {p s : Nat} {a b : Int} (hl : lo ≤ c) (hh : c ≤ hi)
+    (ha : toDecimal? lo p s = some a) (hb : toDecimal? hi p s = some b) :
+    ∃ q, toDecimal? c p s = some q ∧ a ≤ q ∧ q ≤ b :=
   doubleToDecimal.between hl hh ha hb
+
+-- The end of the range: the double nearest `10³⁸` is below it, and so is that nearest `10²³`; the
+-- one nearest `10²⁵` is above, and `10²` is a double. Each value has no decimal, on both sides, and
+-- the double before it has one.
+#guard [(1e28, 9.999999999999997e27, 38, 10), (1e38, 9.999999999999998e37, 38, 0),
+  (1e22, 9.999999999999998e21, 23, 1), (1e25, 9.999999999999999e24, 25, 0),
+  (100, 99.99999999999999, 2, 0), (99.5, 99.49999999999999, 2, 0)].all
+  fun (x, y, p, s) => [1.0, -1.0].all fun sign =>
+    toDecimal? (ofFloat (sign * x)) p s == none && (toDecimal? (ofFloat (sign * y)) p s).isSome
+#guard decEnd 38 < 10 ^ 38 && decEnd 23 < 10 ^ 23 && decEnd 25 == 10 ^ 25 && decEnd 22 == 10 ^ 22
 
 -- The native cast agrees: halves away from zero after the product rounds,
 -- infinities, NaN, overflow of the product, and scales past 22 (`10ˢ` rounds).
 #guard ([0.125, -2.675, 0.135, 0.145, 2.5, -2.5, 1e20, 0.0, 1.7976931348623157e308, 5e-324,
     123.456, -0.0049999999999999992, 1e300].map ofFloat ++ [nan, posInf, negInf]).all fun c =>
-  [0, 1, 2, 3, 10, 22, 23, 30, 38].all fun s => toDecimal? c s == toDecimalNative? c s
+  [0, 1, 2, 3, 10, 22, 23, 30, 38].all fun s => toDecimalExact c s == toDecimalNative? c s
 
 /-! ## Integers to doubles and back -/
 

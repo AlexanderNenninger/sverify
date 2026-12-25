@@ -655,6 +655,13 @@ def _narrow_range(kind: str, expr: str) -> tuple[str, int, int] | None:
     return _NARROW[int(m[1])], -end, end - 1
 
 
+def _decimal_most(expr: str) -> int | None:
+    """The largest whole number of the decimal type that `expr` casts a double to (Lean's
+    `TO_DECIMAL_p_s(…)`), None for any other expression."""
+    m = re.match(r"TO_DECIMAL_(\d+)_(\d+)\(", expr)
+    return None if m is None else 10 ** (int(m[1]) - int(m[2])) - 1
+
+
 def _narrow_hint(narrow: tuple[str, int, int], state: str | None) -> str:
     """The ways on for a cast to a narrower integer, whatever it casts (ruling 542, R6):
     `state` is the bound to state where the inference or a guess names one."""
@@ -2509,14 +2516,7 @@ def _issues(
         code: Mapping[str, Sequence[Condition]] = (
             needs(bound) if bound and bound.get("why") is None else {}
         )
-        named_as = expr
-        if m := re.fullmatch(r"TO_DECIMAL_(\d+)\(.*\)", expr):
-            # A double's cast to a decimal: the precision is the cast's
-            # around it, `DECIMAL_p_s(TO_DECIMAL_s(x))`.
-            outer = re.compile(rf"DECIMAL_(\d+)_{m[1]}\({re.escape(expr)}\)")
-            if found := next((x for i in raw if (x := outer.search(i["expr"]))), None):
-                named_as = found[0]
-        user = shown(named_as, kind in (SUM_OVERFLOW, INFINITE))
+        user = shown(expr, kind in (SUM_OVERFLOW, INFINITE))
         if kind == SUM_OVERFLOW and (cause := _partial_sum(expr, partial or {}, shown)):
             user = cause
         fallback = None
@@ -2530,7 +2530,7 @@ def _issues(
         # bounds on the columns the expression names, if a proof confirms
         # them (#688).
         guessed = (
-            guess(user, narrow[2] if narrow else None)
+            guess(user, narrow[2] if narrow else _decimal_most(expr))
             if error and not constant and bound and bound.get("why") and user
             else {}
         )

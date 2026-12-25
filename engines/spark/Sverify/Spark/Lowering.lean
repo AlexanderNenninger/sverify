@@ -177,7 +177,7 @@ def Lowering.sparkRenderings : List Rendering :=
 own function (`sparkUn`'s `ftod`, `Spark.doubleToDecimal`, ruling 414), which the run path
 does not call. -/
 def Lowering.sparkStated (c : String) : Bool :=
-  c == "UnFn.ftod" && (sparkUn (.ftod 0) (.float 0)).isSome
+  c == "UnFn.ftod" && (sparkUn (.ftod 1 0) (.float 0)).isSome
 
 #guard Rendering.onNative Lowering.sparkRenderings sparkOn.coverage Lowering.sparkStated
 
