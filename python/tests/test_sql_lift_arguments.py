@@ -171,9 +171,21 @@ def test_a_stars_list_names_its_columns_once(sql: str, says: str) -> None:
     _refused(sql, says)
 
 
+@pytest.mark.parametrize("join", ["JOIN u", "LEFT JOIN u", "FULL JOIN u"])
+@pytest.mark.parametrize("names", ["u.a AS z", "t.a AS z, u.a AS y", "u.a AS z, a AS y"])
+def test_a_rename_of_the_right_sides_key_is_refused(join: str, names: str) -> None:
+    """DuckDB gives the key as `t.a` and passes over the `RENAME` of `u.a` (#5550)."""
+    sql = f"SELECT * RENAME ({names}) FROM t {join} USING (a)"
+    assert _runs(sql)
+    _refused(sql, r"the \* gives the join's key a as t.a, and DuckDB renames nothing")
+
+
 @pytest.mark.parametrize(
     "sql",
     [
+        "SELECT * RENAME (a AS z) FROM t JOIN u USING (a)",
+        "SELECT * RENAME (t.a AS z) FROM t FULL JOIN u USING (a)",
+        "SELECT * EXCLUDE (t.a) RENAME (u.a AS z) FROM t JOIN u USING (a)",
         'SELECT * EXCLUDE ("A") FROM t',
         "SELECT * EXCLUDE (t.a, b) FROM t JOIN u ON t.a = u.a",
         "SELECT * EXCLUDE (t.a, u.a) FROM t JOIN u ON t.a = u.a",
@@ -196,6 +208,35 @@ def test_a_stars_list_names_its_columns_once(sql: str, says: str) -> None:
 def test_a_stars_list_of_its_columns_is_read(sql: str) -> None:
     result = check(sql, FORMS)
     assert result.ok, result.detail
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT b, count(CASE WHEN a < (SELECT max(d) FROM u) THEN 1 END) AS n FROM t GROUP BY b",
+        "SELECT sum(a + (SELECT min(d) FROM u)) AS n, max((SELECT min(d) FROM u)) AS m FROM t",
+        "SELECT b, count(a) FILTER (WHERE a < (SELECT max(d) FROM u)) AS n FROM t GROUP BY b",
+        "SELECT b, count(CASE WHEN a IN (SELECT a FROM u) THEN 1 END) AS n FROM t GROUP BY b",
+        "SELECT a < (SELECT min(d) FROM u) AS k, count(*) AS n FROM t GROUP BY 1",
+        "SELECT b, sum(CASE WHEN a > (SELECT min(d) FROM u) THEN c END) AS n "
+        "FROM t GROUP BY ROLLUP (b)",
+    ],
+)
+def test_an_aggregate_reads_a_subquery(sql: str) -> None:
+    """In its argument, its FILTER and its keys: a subquery's aggregate is its own, and
+    the plan computes it below the grouping (#5549)."""
+    result = check(sql, FORMS)
+    assert result.ok, result.detail
+
+
+def test_equal_subqueries_of_an_aggregate_are_computed_once() -> None:
+    top = "(SELECT max(d) FROM u)"
+    sql = (
+        f"SELECT count(CASE WHEN a < {top} THEN 1 END) AS n, "
+        f"sum(CASE WHEN a > {top} THEN a END) AS m FROM t"
+    )
+    plan = lift(sql, {n: ibis.Schema.from_pyarrow(t.schema) for n, t in FORMS.items()}).plan
+    assert str(plan).count("'subquery'") == 1
 
 
 #: L3's tables: a tie, a NULL in each column and no order.

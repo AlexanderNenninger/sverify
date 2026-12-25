@@ -1590,6 +1590,8 @@ def spark_sql() -> Surface:
         # One value per query, fixed by the optimizer (spark-current-timestamp-per-query):
         # a `TIMESTAMP_LTZ` and a `DATE`.
         context={"now": dt.Timestamp(timezone="UTC", scale=6), "today": dt.date},
+        zone_exit="compare a DATE with current_date(), and a TIMESTAMP with now() or a "
+        "text with an offset ('2024-01-01 12:00:00+00:00')",
     )
 
 

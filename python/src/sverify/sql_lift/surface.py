@@ -231,6 +231,9 @@ class Surface:
             Spark's): the lift reads them from the one-row input
             `sverify_context`, and `rules` need not name them. None refuses
             them.
+        zone_exit: What a refusal of a timestamp beside one with a time zone says
+            to write instead, where the dialect has no `x AT TIME ZONE 'UTC'`;
+            None names that.
         translations: The dialect's own rules, by SQLGlot node class, read in
             place of the shared rule of that class: each writes the core
             expression equal to the engine's value, with a fact behind it
@@ -270,6 +273,7 @@ class Surface:
     )
     partial_sums: Callable[[str, Any], tuple[Any, str] | None] = lambda name, t: None
     context: Mapping[str, Any] | None = None
+    zone_exit: str | None = None
     translations: Mapping[type, Callable[..., Any]] = dataclasses.field(default_factory=dict)
     issue: int | None = None
 
@@ -327,6 +331,12 @@ def _current() -> Surface:
     if found is None:
         raise RuntimeError("the SQL is read outside `sverify.sql_lift.reading`")
     return found
+
+
+def _zone_exit(utc: str) -> str:
+    """How a refusal of a timestamp beside one with a time zone ends: `utc`, which
+    names `x AT TIME ZONE 'UTC'`, or what the dialect has (`Surface.zone_exit`)."""
+    return f"{_current().zone_exit or utc} (#1725)"
 
 
 @contextlib.contextmanager
