@@ -607,16 +607,28 @@ def schemaBits (schema : Json) : List Nat :=
   | some tys => tys.toList.map intBits
   | none => []
 
+/-- Is this a floor remainder of two expressions (`Expr.floorModOf`)? -/
+def _root_.Substrait.Expr.isFloorMod : Expr → Bool
+  | .ifThen (.bin .lt a (.lit (.int 0))) (.ifThen (.bin .lt (.lit (.int 0)) b) t e) e' =>
+    Expr.ifThen (.bin .lt a (.lit (.int 0))) (.ifThen (.bin .lt (.lit (.int 0)) b) t e) e' ==
+      Expr.floorModOf a b
+  | _ => false
+
 /-- The width of an integer expression over columns of widths `cols` (64 for
 anything else). A literal does not widen (the parser looks at its type where
-it is an argument). -/
+it is an argument). Arithmetic without a mark is 64 bits: the parser marks every
+narrower one with `UnFn.wrap`, and a cast to `BIGINT` that widened an operand leaves
+no trace of its own (#5543). A remainder is never marked, since it always fits its
+operands' width, which a floor remainder's inner steps don't say. -/
 def _root_.Substrait.Expr.bits (cols : List Nat) : Expr → Nat
   | .field i => cols.getD i 64
   | .lit _ => 8
   | .un (.wrap n) _ | .un (.narrow n) _ | .un (.narrowOrNull n) _ => n
-  | .un .neg a => a.bits cols
-  | .bin .add a b | .bin .sub a b | .bin .mul a b | .bin .idiv a b | .bin .imod a b =>
-    max (a.bits cols) (b.bits cols)
+  | .bin .imod a b => max (a.bits cols) (b.bits cols)
+  -- A floor remainder's last branch is the remainder itself.
+  | .ifThen c t (.ifThen c' t' e') =>
+    if (Expr.ifThen c t (.ifThen c' t' e')).isFloorMod then e'.bits cols
+    else max (t.bits cols) (max (t'.bits cols) (e'.bits cols))
   | .ifThen _ t e => max (t.bits cols) (e.bits cols)
   | _ => 64
 
@@ -733,11 +745,13 @@ def bbTakes (t : BlackBox.Ty) (k : Kind) (e : Expr) : Bool :=
   takes .ints [.null, .int 1] && takes .ints [] && takes .doubles [.null] &&
     !takes .ints [.int 1, .float 0] && !takes .ints [.null, .float 0] && !takes .int []
 
-/-- The widest integer literal among the branches of the `CASE` `j`, by its type,
-and 8 without one. `Expr.bits` counts a literal as 8 bits, so `CASE WHEN b THEN
-5000000000 ELSE 1 END + a` would be 32-bit arithmetic for an INTEGER `a`. -/
+/-- The widest integer literal or cast among the branches of the `CASE` `j`, by its type,
+and 8 without one. `Expr.bits` counts a literal as 8 bits and doesn't see a cast to
+`BIGINT`, so `CASE WHEN b THEN 5000000000 ELSE 1 END + a` would be 32-bit arithmetic for
+an INTEGER `a`. -/
 partial def branchBits (j : Json) : Nat :=
-  match field? j "literal", field? j "ifThen" with
+  match (field? j "literal").orElse fun _ => (field? j "cast").bind (field? · "type"),
+      field? j "ifThen" with
   | some l, _ => (intTagBits? l).getD 8
   | none, some c =>
     let ifs := ((field? c "ifs").bind (·.getArr? |>.toOption)).getD #[]
@@ -751,6 +765,13 @@ partial def branchBits (j : Json) : Nat :=
     [("ifs", Json.arr #[Json.mkObj [("then", Json.mkObj [("literal", Json.mkObj [(t, v)])])]])])]
   branchBits (case_ "i64" "5") == 64 && branchBits (case_ "i32" 5) == 32 &&
     branchBits (case_ "fp64" 5) == 8 && branchBits (case_ "null" (Json.mkObj [])) == 8
+
+-- Unmarked arithmetic is wide, a remainder is as wide as its operands (#5543).
+#guard
+  let a : Expr := .field 0
+  (Expr.bin .add a a).bits [32] == 64 && (Expr.un (.wrap 32) (.bin .add a a)).bits [32] == 32 &&
+    (Expr.un .neg a).bits [32] == 64 && (Expr.bin .imod a a).bits [32] == 32 &&
+    (Expr.floorModOf a a).bits [32] == 32 && (Expr.floorDivOf a a).bits [32] == 64
 
 /-- The width of an argument: a literal's own type, or the expression's. -/
 def argBits (cols : List Nat) (j : Json) (e : Expr) : Nat :=
@@ -769,6 +790,40 @@ def argBits (cols : List Nat) (j : Json) (e : Expr) : Nat :=
     | some ty => if (narrowIntBits? ty).isSome
         then intBits ty else if e.readsField then e.bits cols else 64
     | none => if e.readsField then max (e.bits cols) (branchBits j) else 64
+
+/-- The entry of the function list that says the plan is one the checker wrote
+(`parsePlan`'s `written`): at no function's anchor, it reaches every expression. -/
+def writtenMark : Nat × String := (0, "$written")
+
+/-- The operands of a call as sverify's writer writes 64-bit arithmetic: `+`, `-`, `*` or a
+negation without an output type. The writer states a narrower check as a cast around the call
+(`Write.checkedNarrow`), so without one the arithmetic is 64-bit over columns of any width
+(#5543). `[]` in a plan the checker didn't write: the Ibis front end leaves out the type of
+narrow arithmetic too. `[]` for any other expression, a division too: one that is NULL on
+zero is written without a cast at any width. -/
+def bareOperands (fns : List (Nat × String)) (j : Json) (e : Expr) : List (Json × Expr) :=
+  if !fns.contains writtenMark then [] else
+  match field? j "scalarFunction" with
+  | none => []
+  | some f =>
+    if (field? f "outputType").isSome then [] else
+    let args := (((field? f "arguments").bind (·.getArr? |>.toOption)).getD #[]).toList.map
+      fun a => (field? a "value").getD .null
+    match e, args with
+    | .bin .add a b, [ja, jb] | .bin .sub a b, [ja, jb] | .bin .mul a b, [ja, jb] =>
+      [(ja, a), (jb, b)]
+    | .un .neg a, [ja] => [(ja, a)]
+    | _, _ => []
+
+/-- `e` under a cast to `n` bits: the writer's 64-bit arithmetic over operands of just that
+width is that width's own arithmetic, checked (`Write.checkedNarrow`). Over any other operands
+the cast alone says what is checked: `CAST(CAST(s AS BIGINT) + s AS INTEGER)` of a `SMALLINT`
+`s` is no 16-bit arithmetic. -/
+def checkedOperands (fns : List (Nat × String)) (bits : List Nat) (n : Nat) (j : Json)
+    (e : Expr) : Expr :=
+  let ops := bareOperands fns j e
+  let w := (ops.map fun (j, e) => argBits bits j e).foldl max 8
+  if !ops.isEmpty && w == n then .un (.wrap n) e else e
 
 /-- Is the double `f` halfway between two adjacent singles? A value rounded
 to `f` and then to a single rounds twice there, and may land on the other
@@ -2306,7 +2361,7 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
         | none => throw s!"{baseName name}: overflow {ov} is only modelled for integers"
       -- Division too: `MIN / -1` does not fit the width (#334); a remainder always does.
       if ["add", "subtract", "multiply", "negate", "divide"].contains (baseName name) && w < 64 &&
-          call.kind cols == .int then
+          call.kind cols == .int && (bareOperands fns j call).isEmpty then
         return .un (.wrap w) call
       -- `ABS(MIN)` neither (#616): its branch that negates, as the writer
       -- writes it and reads it back.
@@ -2459,12 +2514,13 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
     if target == .int && k == .time && intBits (← field c "type") == 64 then return .un .epochUs e
     -- Fails where the value does not fit (`analysis/Sverify/Analysis/Safety.lean`).
     if target == .int && k == .int then
-      let bits := intBits (← field c "type")
+      let bits' := intBits (← field c "type")
       -- Arithmetic already checked at a width that fits (the writer's
       -- `checkedNarrow`): the cast changes nothing.
+      let e := if bits' < 64 && !orNull then checkedOperands fns bits bits' input e else e
       if let .un (.wrap n) _ := e then
-        if n ≤ bits then return e
-      return if bits < 64 then .un (if orNull then .narrowOrNull bits else .narrow bits) e else e
+        if n ≤ bits' then return e
+      return if bits' < 64 then .un (if orNull then .narrowOrNull bits' else .narrow bits') e else e
     if target == k && target != .other then return e
     throw s!"unsupported cast from {repr k} to {repr target}"
   | ("singularOrList", l) =>
@@ -2488,6 +2544,32 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
     | [] => return .lit (.bool false)
     | e :: es => return es.foldl (.bin .or) e
   | (k, _) => throw s!"unsupported expression: {k}"
+
+-- What `Expr.bits` rests on (#5543, ruling 543): every arithmetic the parser reads over 32-bit
+-- columns is 32 bits, also where it builds the expression itself (floor division and
+-- remainder, `ABS`, a division that is NULL on zero). A bare call is 64 bits in
+-- the checker's own text alone.
+#guard letI := Boxes.Ambient.none
+  let field (i : Nat) := Json.mkObj [("value", Json.mkObj [("selection", Json.mkObj
+    [("directReference", Json.mkObj [("structField", Json.mkObj [("field", Lean.toJson i)])]),
+      ("rootReference", Json.mkObj [])])])]
+  let width (typed : Bool) (mark : List (Nat × String)) :
+      String × Nat × List (String × String) → Option Nat
+    | (f, n, opts) =>
+      let call := [("functionReference", Lean.toJson 1),
+        ("arguments", Json.arr ((List.range n).map field).toArray),
+        ("options", Json.arr (opts.map fun (k, v) => Json.mkObj
+          [("name", Lean.toJson k), ("preference", Json.arr #[Lean.toJson v])]).toArray)] ++
+        if typed then [("outputType", Json.mkObj [("i32", Json.mkObj [])])] else []
+      (parseExpr ((1, f) :: mark) [.int, .int] [32, 32]
+        (Json.mkObj [("scalarFunction", Json.mkObj call)])).toOption.map (·.bits [32, 32])
+  let bare := [("add", 2, []), ("subtract", 2, []), ("multiply", 2, []), ("negate", 1, [])]
+  (bare ++ [("abs", 1, []), ("divide", 2, []), ("divide", 2, [("division_type", "FLOOR")]),
+    ("divide", 2, [("on_division_by_zero", "NULL")]), ("modulus", 2, []),
+    ("modulus", 2, [("division_type", "FLOOR")])]).all (fun f =>
+      width true [] f == some 32 && width false [] f == some 32 &&
+        width true [writtenMark] f == some 32) &&
+    bare.all fun f => width false [writtenMark] f == some 64
 
 def parseColumn (fns : List (Nat × String)) (cols : List Kind) (what : String) (j : Json) : J Nat := do
   match ← parseExpr fns cols [] j with
@@ -3939,14 +4021,20 @@ private def avgWindow (k : UnFn) (fr : Frame) : Rel :=
   (avgWindow (.dkind 24 6) { Frame.all with range := true }).settleDivs (decTable 20 2) ==
     avgWindow (.decimal 24 6) { Frame.all with range := true }
 
-def parsePlan (s : String) : J Plan := do
+/-- Read a plan. A plan has two forms: a front end's, which `--contract` and the checks read,
+and, with `written`, the written form, which `--write` gives and an engine's runner takes. They
+differ in integer arithmetic without an output type: in the written form `+`, `-`, `*` and a
+negation are 64-bit and a narrower check is the cast around the call (`bareOperands`), in a
+front end's they are as wide as their arguments. A division is read alike in both.
+`--write-engine` and `--write-sorts` read the written form (#5543). -/
+def parsePlan (s : String) (written : Bool := false) : J Plan := do
   let j ← Json.parse s
   let fns ← parseExtensions j
   let some root := (← arrD j "relations").findSome? (field? · "root")
     | throw "plan has no root relation"
   -- The eager connectives the cap writes below `liftLevels`, at fresh anchors.
   let fresh := fns.foldl (fun m (a, _) => max m (a + 1)) 0
-  let fns := fns ++ [(fresh, "and"), (fresh + 1, "or")]
+  let fns := fns ++ [(fresh, "and"), (fresh + 1, "or")] ++ if written then [writtenMark] else []
   let input := capPlan fns fresh (fresh + 1) (← field root "input")
   let (rel, tables) ← (parseRel fns input).run []
   let rel := rel.settleDivs tables
