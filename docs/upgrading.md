@@ -81,7 +81,7 @@ read differently, in these cases:
   ignores the argument.
 - A cast to an `ENUM` written in the query: rank the text instead, as the
   known issue of [0.12.0](CHANGELOG.md#0120-2026-12-23) says.
-- A name in a star's `EXCLUDE`, `EXCEPT`, `REPLACE` or `RENAME` that is no
+- A name in a star's `EXCLUDE`, `EXCEPT` or `REPLACE` that is no
   column of the star: correct the name. `report.output` lists the columns a plan
   gives.
 
