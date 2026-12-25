@@ -4,6 +4,7 @@ the eval and round-trip checks, the semantics' casts, and the refusals."""
 import datetime as dt_
 import json
 
+import duckdb
 import ibis
 import pyarrow as pa
 import pytest
@@ -315,3 +316,24 @@ def test_a_constant_past_the_decimals_digits_is_cast_in_the_plan(value):
     `InvalidOperation`."""
     got = lift(f"SELECT CAST({value} AS DECIMAL(10, 2)) AS v FROM orders", SCHEMAS)
     assert '"cast"' in json.dumps(got.plan)
+
+
+@pytest.mark.parametrize("source", ["DECIMAL(10, 3)[]", "DECIMAL(10, 0)[]"])
+def test_a_list_cast_to_a_decimal_without_a_scale_has_scale_0(source: str) -> None:
+    """`DECIMAL(10)[]` is a list of `DECIMAL(10, 0)`, as `DECIMAL(10)` is (#5650). Read
+    with scale 3, the cast of a `DECIMAL(10, 3)[]` was none, and 1.500 stayed where
+    DuckDB gives 2."""
+    import sverify as sv
+
+    query = "SELECT CAST(y AS DECIMAL(10)[]) AS r FROM t"
+    con = duckdb.connect()
+    con.execute(f"CREATE TABLE t AS SELECT [1.5, 2.4]::{source} AS y")
+    report = sv.verify(query, tables={"t": {"y": source}})
+    assert report.output["r"] == ibis.dtype("array<decimal(10, 0)>")
+    if "3" in source:  # the rounding's bound is not inferred inside a list
+        assert report.verdict == sv.Verdict.UNPROVED
+        return
+    held = sv.connect()
+    held.put("t", con.execute("SELECT * FROM t").to_arrow_table())
+    rows = [tuple(r.values()) for r in report.run(held).to_pylist()]
+    assert rows == con.execute(query).fetchall()

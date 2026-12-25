@@ -50,6 +50,14 @@ def test_yaml_one_one_booleans_are_names_in_a_schema(tmp_path) -> None:
     assert list(schema["off"]) == ["on", "yes", "no", "n"]
 
 
+def test_a_decimal_without_a_scale_has_scale_0_in_a_schema(tmp_path) -> None:
+    from sverify.cli._sql import read_schemas
+
+    path = tmp_path / "s.yaml"
+    path.write_text("t:\n  a: DECIMAL(5)\n")
+    assert str(read_schemas(path, "duckdb")["t"]["a"]) == "decimal(5, 0)"
+
+
 def test_json_schema_file_and_the_json_document(tmp_path, capsys) -> None:
     q, s = _files(
         tmp_path,

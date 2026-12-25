@@ -198,6 +198,32 @@ def test_a_dialects_timestamp_and_decimal_names() -> None:
         assert "TIMESTAMP_" in written and types.from_string(written) == t
 
 
+def test_a_decimal_without_a_scale_has_scale_0() -> None:
+    """`DECIMAL(5)` holds 12345 (IB-12, #5650): read as a `DECIMAL(5, 3)`, a bound of
+    100 was proved of it."""
+    from sverify import odcs
+    from sverify import openlineage as ol
+    from sverify.profiles import dialect_tables
+
+    query = "select a from t"
+    for name in ("DECIMAL(5) NOT NULL", "NUMERIC(5) NOT NULL"):
+        tables = {"t": {"a": name}}
+        assert sv.verify(query, tables=tables, ensures=["a < 100"]).verdict == sv.Verdict.UNPROVED
+        report = sv.verify(query, tables=tables, ensures=["a <= 99999"])
+        assert report.verdict == sv.Verdict.PROVED
+    want = ibis.dtype("decimal(5, 0)")
+    names = {"a": "NUMERIC(5)", "b": "DECIMAL(5)[]"}
+    for schema in (input_schema(names), dialect_tables("duckdb", {"t": names})["t"].schema()):
+        assert schema == ibis.schema({"a": want, "b": ibis.dtype("array<decimal(5, 0)>")})
+    assert dialect_tables("duckdb", {"t": {"a": "DECIMAL"}})["t"].a.type() == ibis.dtype(
+        "decimal(18, 3)"
+    )
+    assert odcs._ibis_type({"physicalType": "NUMERIC(5)"}) == want
+    assert ol._ibis_type("NUMERIC(5)") == want
+    for mapper in ("PostgresType", "SnowflakeType", "TrinoType", "MSSQLType"):
+        assert ol._ibis_type("NUMERIC(5)", mapper) == want, mapper
+
+
 def test_a_name_the_dialect_lacks_is_refused_or_the_callers_to_read() -> None:
     from sverify.profiles import _dialect_tables, dialect_tables
 
