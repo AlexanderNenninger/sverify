@@ -134,8 +134,8 @@ reads the settings the plan runs under and compares them:
   `warnings.simplefilter("error", sverify.errors.EngineVersionWarning)`.
 
   An engine that is a service may state a wider range in its profile
-  (`sverify.engines.Profile.version_range`), because you don't choose the
-  version it runs: there an unprobed release warns too. A published package
+  (`version_range`), because you don't choose the version it runs: there an
+  unprobed release warns too. A published package
   can't know what a later release of the service changed. If one changes a value
   that sverify relies on, the next release of the package lowers the range and
   its changelog says so.
