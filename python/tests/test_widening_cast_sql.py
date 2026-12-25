@@ -17,6 +17,7 @@ import sverify as sv
 from sverify._plan_read import objects
 from sverify.engine import written_plan
 from sverify.errors import UnverifiedRunWarning
+from sverify.incremental import changes_of, unseen_changes
 from sverify.sql import to_sql
 
 FLOATS = {"float32": pa.float32(), "float64": pa.float64()}
@@ -149,3 +150,36 @@ def test_a_proved_filter_on_cast_floats_keeps_duckdbs_rows():
     con = sv.connect("duckdb")
     con.put("t", SINGLES)
     assert sorted(report.run(con, "duckdb").column("k").to_pylist()) == [2, 3]
+
+
+@pytest.mark.parametrize(
+    ("query", "digest"),
+    [
+        (UNTRACKED["greatest"], "3f6fb890f9fa2afcf4c7bc0d8b84cb5bba4069c412a54e5246ddfef04dc0fb76"),
+        (
+            UNTRACKED["any_value"],
+            "8e50f05d89757582fb839997b5016037cbe87c1bd85edc62059f88f8e6b75ea7",
+        ),
+        # One of its two casts was lost.
+        (
+            _GROUPED.format("any_value(f)", "min(g)"),
+            "816d885f34f42c4b4a2bab47d87ba0cc4b84c20af72ae4cfbc57b1b6504e3ea2",
+        ),
+    ],
+)
+def test_a_stored_view_with_a_lost_cast_is_computed_again(query, digest):
+    """The digests sverify 0.12.0 stored. The written plan has the cast now, so the digest is
+    another's by itself, and no entry of `MEANING_CHANGES` could be found for it. A condition
+    that sets rows aside has no digest: it is marked with #5538, which names every such plan."""
+    report = sv.verify(query, tables={"t": SINGLES.schema}, on_inferred="ignore")
+    assert report.internal_plan is not None
+    plan = written_plan(report.internal_plan)
+    assert unseen_changes(digest, plan, "portable") is None
+    assert "#5538" in changes_of(plan)
+
+
+def test_a_stored_view_that_kept_its_casts_is_found():
+    report = sv.verify(_ONE.format("f", "g"), tables={"t": SINGLES.schema}, on_inferred="ignore")
+    assert report.internal_plan is not None
+    digest = "3fc9b16b30df9e2595fe34e75720e0564542161407976ee437ef19248e5c0588"
+    assert unseen_changes(digest, written_plan(report.internal_plan), "portable") == ("#5538",)
