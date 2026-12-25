@@ -15,7 +15,7 @@ from ibis import _
 
 import sverify as sv
 from sverify import incremental
-from sverify.io import DeltaSink, DeltaSource, _common
+from sverify.io import DeltaSink, DeltaSource
 
 pytest.importorskip("deltalake")
 import deltalake  # noqa: E402
@@ -59,24 +59,6 @@ def source(tmp_path: Path) -> str:
     return p
 
 
-@pytest.fixture
-def host_in_new_york(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The release before the fix: `filter_rows` read in the host's zone, and a sink's digest
-    held no entry of #5677."""
-    import duckdb
-
-    def old(table: pa.Table, where: str) -> pa.Table:
-        con = duckdb.connect()
-        con.execute("SET TimeZone = 'America/New_York'")
-        con.register("t", table)
-        return con.sql(f"SELECT * FROM t WHERE {where}").fetch_arrow_table().cast(table.schema)
-
-    monkeypatch.setattr(_common, "filter_rows", old)
-    monkeypatch.setattr("sverify.io.delta.filter_rows", old)
-    monkeypatch.setattr(incremental, "MEANING_CHANGES", BEFORE)
-    incremental._changes_of.cache_clear()
-
-
 def _node(src: str, out: str, where: str | None = WHERE, *, select: Any = ("id",)) -> Any:
     @sv.transform(ensures=[_.id > 0], requires={"t": [_.id > 0]})
     def keep(t: Any) -> Any:
@@ -87,6 +69,22 @@ def _node(src: str, out: str, where: str | None = WHERE, *, select: Any = ("id",
 
 def _refresh(node: Any) -> str:
     return str(node.refresh().nodes[0].started)
+
+
+def _host_in_new_york(patch: pytest.MonkeyPatch) -> None:
+    """The release before the fix: the change feed's rows were filtered in the host's zone, and a
+    sink's digest held no entry of #5677."""
+    import duckdb
+
+    def old(table: pa.Table, where: str) -> pa.Table:
+        con = duckdb.connect()
+        con.execute("SET TimeZone = 'America/New_York'")
+        con.register("t", table)
+        return con.sql(f"SELECT * FROM t WHERE {where}").fetch_arrow_table().cast(table.schema)
+
+    patch.setattr("sverify.io.delta.filter_rows", old)
+    patch.setattr(incremental, "MEANING_CHANGES", BEFORE)
+    incremental._changes_of.cache_clear()
 
 
 def _append(source: str) -> None:
