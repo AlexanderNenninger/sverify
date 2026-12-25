@@ -413,7 +413,7 @@ def printWritten (plan : Plan) (root : Rel) : IO UInt32 := do
 runs, as Substrait JSON). -/
 def write (plan : Plan) : IO UInt32 :=
   match plan.written with
-  | .ok r => printWritten plan r
+  | .ok p => printWritten p p.root
   | .error e => do IO.eprintln s!"error: {e}"; return 1
 
 /-- `--write-sorts`: the plan with every sort key's NULL placement stated

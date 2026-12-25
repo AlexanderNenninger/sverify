@@ -3479,7 +3479,9 @@ def recordDeclaredBits (bits : List Nat) (ejs : List Json) (es : List Expr) : P 
   let key := projectBitsKey es
   let prev := (← get).lookup key
   let ds : List (Option Nat) := (ejs.zip es).map fun (j, e) =>
-    (declaredIntBits? j).filter (· != e.colBits bits)
+    -- A `NULL` alone in its column has the width its type states (ruling 556).
+    ((((field? j "literal").bind (field? · "null")).bind intTagBits?).or
+      (declaredIntBits? j)).filter (· != e.colBits bits)
   if prev.isNone && ds.all (·.isNone) then return
   let ds := match prev with
     | some (_, s) =>
@@ -3510,6 +3512,17 @@ def recordKinds (es : List Expr) (kinds : List Kind) : P Unit := do
   modify ((key, es.length, Json.mkObj [("struct", Json.mkObj [
     ("types", Json.arr (kinds.map kindSchemaType).toArray)])]) :: ·)
 
+/-- Does a column that a `CASE` may give have a type? It decides the `CASE`'s, and a
+typed `NULL` beside it doesn't widen it (ruling 556, #5625). -/
+def _root_.Substrait.Expr.columnBranch (cols : List Kind) : Expr → Bool
+  | .ifThen _ t e => t.valueCol cols || e.valueCol cols
+  | _ => false
+where
+  _root_.Substrait.Expr.valueCol (cols : List Kind) : Expr → Bool
+    | .field i => cols.getD i .other != .other
+    | .ifThen _ t e => t.valueCol cols || e.valueCol cols
+    | _ => false
+
 /-- Record the kinds a projection's source plan declares (`recordKinds`)
 where `Expr.kind` gives an integer or nothing: a projected `0.0`, timestamp
 or typed `NULL` (#96), a decimal one included (#1904). -/
@@ -3517,7 +3530,8 @@ def recordDeclaredKinds (fns : List (Nat × String)) (cols : List Kind) (ejs : L
     (es : List Expr) : P Unit := do
   recordKinds es <| (ejs.zip es).map fun (j, e) =>
     let k := declaredKind fns j
-    if [Kind.int, .other].contains (e.kind cols) &&
+    if e.columnBranch cols then Kind.other
+    else if [Kind.int, .other].contains (e.kind cols) &&
         [Kind.float, .time, .date, .tod, .str, .bool].contains k then k
     -- A typed `NULL` of a decimal type, which the writer pads a set's input with
     -- (a full outer join's branch, #1904): a cast of the column reads back.

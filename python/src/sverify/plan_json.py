@@ -249,7 +249,9 @@ def literal(value: Any, dtype: Any) -> Json:
             "constant is not modelled; encode it as text at the source (hex or base64)",
             issue=1918,
         )
-    if value is None or dtype.is_null():
+    if dtype.is_null():  # an untyped NULL alone in its column is a TINYINT
+        return {"literal": {"null": {"i8": NULLABLE}}}
+    if value is None:
         return {"literal": {"null": type_json(dtype)}}
     if dtype.is_boolean():
         return {"literal": {"boolean": bool(value)}}
