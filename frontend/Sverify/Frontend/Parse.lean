@@ -471,7 +471,8 @@ def _root_.Substrait.Rel.kinds (tables : Tables) : Rel → List Kind
       let ks := r.kinds tables
       m.map (ks.getD · .other)
   | .cross a b | .join a b _ _ => a.kinds tables ++ b.kinds tables
-  | .unionAll a _ => a.kinds tables
+  -- A column of NULLs in one input says nothing of the other's kind.
+  | .unionAll a b => (a.kinds tables).zipWith orKind (b.kinds tables)
   | .window r _ _ fns =>
       let ks := r.kinds tables
       ks ++ fns.map (WinFn.kind ks)
