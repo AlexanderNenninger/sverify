@@ -299,15 +299,11 @@ class Dialect:
         `Unsupported` into the refusal (#4359). It refuses only what no run
         could write: a refusal that depends on the report (its checks, its
         ties, what its result observes) is `to_sql`'s. A plan the writer
-        cannot read is not refused here.
+        cannot read is refused too: every run reads it first.
 
         It writes a plain run's SQL first, which `to_sql` keeps for the run,
         and where that fails the other runs': the same without ties, and
         without checks, the rows as a multiset, with and without ties."""
-        try:
-            parse_plan(plan)
-        except Unsupported:
-            return
         tie_free = functools.partial(to_sql, deterministic=True)
         open_run = functools.partial(to_sql, guards=False, finite=False, rows="multiset")
         refused: Unsupported | None = None

@@ -1,0 +1,15 @@
+{
+  "id": "F544",
+  "date": "2026-12-24",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "A change of meaning may be narrow: an entry of `MEANING_CHANGES` with a test in `MEANING_TESTS` goes into the digest of the plans it can move, and every other stored node resumes. A released test is never changed, and the entries keep one order on every branch.",
+  "issues": [
+    5538,
+    5504,
+    5543
+  ],
+  "source": "fable-ruling-544-narrow-changes-of-meaning-only-the-nodes-a-fix-can-move.md",
+  "note": "Amended in its notes: a fix may ship one release ahead of its entry, never the entry ahead of its fix."
+}

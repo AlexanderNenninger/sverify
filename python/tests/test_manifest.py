@@ -5,6 +5,7 @@ checker sees."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import subprocess
@@ -13,7 +14,10 @@ from typing import Any
 
 import pytest
 
+import sverify as sv
 from _repo import needs_repo
+from sverify import contracts
+from sverify._checker import run_checker
 from sverify.engine import checker_path
 
 ENGINES = ["duckdb", "polars", "spark"]
@@ -206,14 +210,234 @@ def test_an_engine_without_a_manifest_is_refused_naming_the_others() -> None:
     assert run("--manifest").returncode == 2
 
 
+def served(*requests: tuple[str, str]) -> list[tuple[int, str, str]]:
+    """The answers of one `--serve` process to `(flag, input)` requests, in order."""
+    frames = b"".join(
+        b"%s %d\n" % (flag.encode(), len(text.encode())) + text.encode() for flag, text in requests
+    )
+    done = subprocess.run(
+        [str(checker_path()), "--serve"], input=frames, capture_output=True, timeout=60, check=True
+    )
+    rest, answers = done.stdout, []
+    while rest:
+        status, _, rest = rest.partition(b"\n")
+        code, out, err = (int(n) for n in status.split())
+        answers.append((code, rest[:out].decode(), rest[out : out + err].decode()))
+        rest = rest[out + err :]
+    return answers
+
+
 def test_a_running_checker_reads_a_manifest() -> None:
     """`--check-manifest` is a mode, so `--serve` answers it without a new process."""
-    text = run("--manifest", "duckdb").stdout.encode()
-    request = b"--check-manifest %d\n" % len(text) + text
-    done = subprocess.run(
-        [str(checker_path()), "--serve"], input=request, capture_output=True, timeout=60, check=True
+    [(code, out, err)] = served(("--check-manifest", run("--manifest", "duckdb").stdout))
+    assert (code, err) == (0, "")
+    assert json.loads(out)["engine"] == "duckdb"
+
+
+def from_outside(engine: str, name: str, **choices: str) -> str:
+    """The built-in `engine`'s manifest as one for `name`, sealed again, with `choices` in its
+    table. It selects no decision, which a loaded engine can't yet (#5482)."""
+    manifest = printed(engine)
+    manifest["header"]["engine"] = name
+    manifest["lowering"]["decisions"] = []
+    for _, choice in manifest["table"]["choices"]:
+        choice[1] = choices.get(choice[0], choice[1])
+    del manifest["header"]["seal"]
+    text = json.dumps(manifest, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    manifest["header"]["seal"] = hashlib.sha256(text.encode()).hexdigest()
+    return json.dumps(manifest)
+
+
+def test_a_running_checker_loads_engines_from_their_manifests() -> None:
+    """Each text is answered for alone, and the tables then hold the loaded engines beside
+    sverify's own (#5012)."""
+    good, twice = from_outside("polars", "mydb"), from_outside("spark", "twice")
+    texts = [good, "{", run("--manifest", "duckdb").stdout, twice, twice]
+    load, options, lowering, again = served(
+        ("--load-manifests", json.dumps(texts)),
+        ("--options", ""),
+        ("--lowering-table", ""),
+        ("--load-manifests", json.dumps([good])),
     )
-    status, _, rest = done.stdout.partition(b"\n")
-    code, out, err = (int(n) for n in status.split())
-    assert (code, err) == (0, 0)
-    assert json.loads(rest[:out])["engine"] == "duckdb"
+    assert load[0] == 0, load[2]
+    mine, broken, own, *both = json.loads(load[1])["manifests"]
+    assert mine["seal"] == json.loads(good)["header"]["seal"]
+    assert broken["engine"] is None and "not JSON" in broken["refused"]
+    assert own["engine"] == "duckdb" and "sverify's own" in own["refused"]
+    assert all("2 manifests are for it" in b["refused"] for b in both)
+    choices = json.loads(options[1])["choices"]
+    assert {*ENGINES, "mydb"} <= set(choices) and "twice" not in choices
+    evidence = {e: {row.get("evidence") for row in choices[e]} for e in ("polars", "mydb")}
+    # The format is a preview: a proof from outside counts as a test.
+    assert "proved" in evidence["polars"] and "proved" not in evidence["mydb"]
+    templates = json.loads(lowering[1])
+    assert templates["mydb"] == templates["polars"] and "twice" not in templates
+    assert again[0] == 1 and "comes once" in again[2]
+
+
+def request(query: str, **verify: Any) -> dict[str, Any]:
+    """The `--contract` request `sv.verify` sends for `query`."""
+    sent: list[str] = []
+
+    def spy(flags: tuple[str, ...], stdin: str) -> tuple[int, str, str]:
+        if flags == ("--contract",):
+            sent.append(stdin)
+        return run_checker(flags, stdin)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(contracts, "run_checker", spy)
+        sv.verify(query, tables=DOUBLES, counterexamples=0, on_inferred="warn", **verify)
+    return json.loads(sent[0])
+
+
+#: A double `x` in [-1, 1] and an integer `n` in [0, 1e7], a million rows at most.
+DOUBLES = {"t": {"g": "int64", "x": "float64", "n": "int64"}}
+BOUNDED = {
+    "t": [
+        "x IS NULL OR x BETWEEN -1 AND 1",
+        "n IS NULL OR n BETWEEN 0 AND 10000000",
+        sv.max_rows(1_000_000),
+    ]
+}
+#: What nothing bounds: an engine of these fails whatever the checker asks of all engines at once.
+UNBOUND = {"sum_order": "any", "window_sum_algo": "any", "stat_algo": "any"}
+
+
+def under(manifests: list[str], *requests: dict[str, Any]) -> list[tuple[int, dict[str, Any]]]:
+    """Each request's exit code and report, in a process that loaded `manifests`."""
+    asked = [("--contract", json.dumps(r)) for r in requests]
+    if manifests:
+        load, *answers = served(("--load-manifests", json.dumps(manifests)), *asked)
+        assert all("seal" in m for m in json.loads(load[1])["manifests"]), load[1]
+    else:
+        answers = served(*asked)
+    return [(code, json.loads(out)) for code, out, _ in answers]
+
+
+def without(value: Any, *engines: str) -> Any:
+    if isinstance(value, dict):
+        return {k: without(v, *engines) for k, v in value.items() if k not in engines}
+    return [without(v, *engines) for v in value] if isinstance(value, list) else value
+
+
+def own_part(report: dict[str, Any], *engines: str) -> dict[str, Any]:
+    """The report without the loaded `engines`: their entries, and the margin checks that name
+    none but them."""
+    out = without(report, *engines)
+    return out | {"margin_checks": [c for c in out["margin_checks"] if c["engines"]]}
+
+
+FRAME = "OVER (PARTITION BY g ORDER BY n ROWS BETWEEN 2 PRECEDING AND CURRENT ROW)"
+
+
+def bounded_window() -> dict[str, Any]:
+    """A request whose postcondition holds on the doubles of every engine with a known window
+    algorithm."""
+    return request(
+        f"SELECT g, AVG(x) {FRAME} AS s FROM t",
+        requires={"t": ["x BETWEEN 1 AND 100", "n BETWEEN 0 AND 1000", sv.max_rows(1000)]},
+        ensures=["s IS NULL OR s < 1e9"],
+    )
+
+
+def test_a_loaded_engine_changes_nothing_said_of_the_others() -> None:
+    """The report without the loaded engines' entries is the same with none, one and two loaded,
+    and an engine's own entry the same with and without a second (F409, ruling 547)."""
+    queries = [
+        "SELECT g, SUM(x) AS s FROM t GROUP BY g",
+        "SELECT g, AVG(x) AS s FROM t GROUP BY g",
+        "SELECT g, STDDEV_SAMP(x) AS s FROM t GROUP BY g",
+        f"SELECT g, SUM(x) {FRAME} AS s FROM t",
+        "SELECT g, SUM(x) AS s FROM t GROUP BY g HAVING SUM(x) > 0.5",
+        "SELECT g, n FROM t WHERE n > 3",
+    ]
+    asked = [request(q, requires=BOUNDED, ensures=["g IS NULL OR g IS NOT NULL"]) for q in queries]
+    asked.append(bounded_window())
+    queries.append("the window average")
+    loose = from_outside("polars", "mydb", **UNBOUND)
+    other = from_outside("spark", "other", **UNBOUND)
+    none, one, two = under([], *asked), under([loose], *asked), under([loose, other], *asked)
+    for query, (code, plain), (code1, with1), (code2, with2) in zip(
+        queries, none, one, two, strict=True
+    ):
+        assert code == code1 == code2, query
+        assert json.dumps(own_part(with1, "mydb")) == json.dumps(plain), query
+        assert json.dumps(own_part(with2, "mydb", "other")) == json.dumps(plain), query
+        assert json.dumps(own_part(with2, "other")) == json.dumps(with1), query
+        assert "mydb" in with1["engines"] and "other" in with2["engines"]
+
+
+def test_a_loaded_engine_is_refused_what_the_report_says_and_it_does_not_meet() -> None:
+    """The report says that a window average below 1e9 is so on every engine's doubles, and nothing
+    bounds this engine's. Under the engine's own profile, the report doesn't say it."""
+    ask = bounded_window()
+    loose, bounded = from_outside("polars", "loose", **UNBOUND), from_outside("polars", "tight")
+    [(_, report), (_, own)] = under([loose, bounded], ask, ask | {"profile": "loose"})
+    codes = {
+        e: [p["code"] for p in report["engines"][e]["problems"]]
+        for e in ("loose", "tight", "duckdb")
+    }
+    assert report["robust"][0]["robust"]
+    assert codes == {"loose": ["report_not_met"], "tight": [], "duckdb": []}
+    assert report["engines"]["loose"]["class"] == "refused"
+    assert not own["robust"][0]["robust"]
+    assert "report_not_met" not in [p["code"] for p in own["engines"]["loose"]["problems"]]
+    assert own["engines"]["duckdb"] == report["engines"]["duckdb"]
+
+
+def test_a_loaded_engine_is_refused_a_decision_on_a_mean_it_may_make_otherwise() -> None:
+    """DuckDB's mean of integers keeps a threshold that an engine dividing by the reciprocal may
+    miss (D52): a source issue of the loaded engine alone."""
+    # The mean is at most 1e13, the sum's bound over one row. DuckDB's error there is 0.019 and
+    # this engine's 0.022: the threshold lies between the two.
+    query = "SELECT g FROM t GROUP BY g HAVING AVG(n) < 10000000000000.03"
+    ask = request(query, requires=BOUNDED, semantics="duckdb")
+    [(code, report), (own_code, own)] = under(
+        [from_outside("polars", "mydb")], ask, ask | {"profile": "mydb"}
+    )
+    assert code == 0, report["issues"]
+    [problem] = [p for p in report["engines"]["mydb"]["problems"] if p["code"] == "report_not_met"]
+    assert problem["exprs"] and not problem["conditions"]
+    assert own_code == 4 and any(i["kind"] == "source_threshold" for i in own["issues"])
+
+
+def test_a_loaded_engines_rows_rest_on_a_check_that_names_it() -> None:
+    """A threshold on a double sum is decided by a check before the run: an engine whose sums it
+    covers is named by it, and one whose sums it doesn't cover has no exact rows."""
+    ask = request("SELECT g, SUM(x) AS s FROM t GROUP BY g HAVING SUM(x) > 0.5", requires=BOUNDED)
+    covered, loose = from_outside("polars", "covered"), from_outside("polars", "loose", **UNBOUND)
+    [(_, report)] = under([covered, loose], ask)
+    [check] = report["margin_checks"]
+    assert set(check["engines"]) == {*ENGINES, "covered"}
+    assert report["rows_exact"] == dict.fromkeys((*ENGINES, "covered"), True) | {"loose": False}
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["on", "group", "tool", "polars_families", "x_asks", "duckdb-portable", "DuckDB", "", "x y"],
+)
+def test_a_name_the_tables_use_is_refused(name: str) -> None:
+    """`on` is a key of `--lowering-table`, `group` and `tool` of `--dependencies`' rows."""
+    text = from_outside("spark", name)
+    load, lowering, lift = served(
+        ("--load-manifests", json.dumps([text])), ("--lowering-table", ""), ("--lift-table", "")
+    )
+    assert json.loads(load[1])["manifests"][0]["refused"].startswith("header.engine: ")
+    assert json.loads(lowering[1]) == json.loads(run("--lowering-table").stdout)
+    assert json.loads(lift[1]) == json.loads(run("--lift-table").stdout)
+
+
+def test_a_request_for_a_refused_engine_names_the_reason() -> None:
+    edited = json.loads(from_outside("polars", "mydb"))
+    edited["header"]["generated_proofs"] = not edited["header"]["generated_proofs"]
+    _, asked = served(
+        ("--load-manifests", json.dumps([json.dumps(edited)])),
+        ("--transfer", json.dumps({"from": "reference", "to": "mydb", "depends": []})),
+    )
+    assert asked[0] == 1 and asked[2].startswith("error: mydb: header.seal: ")
+
+
+def test_the_tables_of_a_process_that_loaded_nothing_are_the_commands() -> None:
+    flags = ["--options", "--realizability", "--lowering-table", "--lift-table"]
+    for flag, (code, out, _) in zip(flags, served(*((f, "") for f in flags)), strict=True):
+        assert code == 0 and json.loads(out) == json.loads(run(flag).stdout), flag
