@@ -117,7 +117,9 @@ private def evidenceOf (e : Evidence) (rows : ObsTable) : ObsTable :=
 
 -- This repository's engines load, and under another model none does. Without a proof one loads whatever
 -- its model says. What names something unknown, or claims too much, is refused by its key.
-#eval show IO Unit from do
+-- `#eval!`, since a build with `check_generated` off rests the engines' entries on `sorryAx`, over which
+-- `#eval` stops (#5586). Only proofs are left out there, and none of them runs.
+#eval! show IO Unit from do
   let ms := builtinManifests aBuild
   let expect := expect ms
   let wrong := [

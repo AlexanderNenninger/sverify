@@ -322,6 +322,12 @@ jobs:
           }
       # The kernel-checked theorems' axioms, as docs/trusted-base.md lists them (#1088).
       - run: uv run --locked --project python python -m sverify_dev.trusted_base --check
+      # The library as a plain `lake build` builds it, for an editable install
+      # and an engine from outside (outside-engine.yml): the generated entries'
+      # proofs left out, over which an `#eval` stops (#5586). Last, since it
+      # replaces the checked build.
+      - name: Generated proofs unchecked
+        run: lake -R build --wfail SubstraitLean
 
   # Lint and typecheck need no Lean: they skip installing sverify itself (poe's
   # default executor would `uv run`, which installs it).
