@@ -9,4 +9,4 @@ product too, and the report lists the `SUM` alone
 `unproved`, as it can leave 64 bits after a `SUM` that fits
 ([#5642](https://github.com/AlexanderNenninger/sverify/issues/5642)).
 
-`abs(i * 0.1)` is also proved not to be negative.
+`abs(i * 0.1)` is now known to be at least 0, so `sqrt(abs(i * 0.1))` verifies.

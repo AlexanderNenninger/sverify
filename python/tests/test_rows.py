@@ -282,10 +282,10 @@ def test_a_window_sum_and_a_sum_of_sums_carry_the_bound():
         assert report.verdict == sv.Verdict.PROVED_WITH_CHECKS, report
 
 
-def test_a_branch_on_a_product_with_a_constant_keeps_its_sign():
-    # #5642: the analysis kept a branch's condition on the constant-folded expression only.
+@pytest.mark.parametrize("expr", ["sqrt(abs(i * 0.1))", "ln(abs(i * 0.1) + 1)"])
+def test_abs_of_a_product_with_a_constant_is_not_negative(expr):
+    """#5642: the analysis kept a branch's condition on the constant-folded expression only,
+    so the `CASE` that `abs` of a decimal is said nothing of the product as written."""
     t = ibis.table({"i": "int64"}, name="t")
-    lifted = sv.sql("SELECT abs(i * 0.1) AS v FROM t", tables={"t": t})
-    requires = {"t": ["i IS NOT NULL"]}
-    report = sv.verify(lifted, requires=requires, ensures=["v >= 0"], counterexamples=0)
-    assert report.verdict == sv.Verdict.PROVED
+    report = sv.verify(sv.sql(f"SELECT {expr} AS v FROM t", tables={"t": t}), counterexamples=0)
+    assert report.verdict == sv.Verdict.PROVED, report
