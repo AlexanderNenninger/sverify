@@ -73,7 +73,7 @@ directories. For development:
 |---|---|
 | `pyproject.toml`, `uv.lock` | The uv workspace and its one lock; the poe tasks, and the directories they read in `[tool.poe.env]` |
 | `python/scripts/bench/` | The benchmarks (`poe bench NAME`) |
-| `python/scripts/lean/` | The lowering and lift regenerations, the Lean build budget (`lean-budget.json`, `lean_timings.py`) and the checker's speed guard |
+| `python/scripts/lean/` | The lowering and lift regenerations, the Lean build budget (`lean-budget.json`, `lean_timings.py`), the checker's speed guard and the check of its source hashes |
 | `python/scripts/release/` | The version bump, the PyPI page's links, the notebooks' headers and the wheel checks |
 | `python/scripts/ci/` | `poe doctor`, homelab's QA script, the docs site's pages, the coverage summary and the other CI helpers |
 | `python/tools/sverify_dev/` | The development package: coverage, catalogue, replays, fuzzers, the ledger checkers |
