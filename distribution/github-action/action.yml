@@ -9,7 +9,7 @@ inputs:
     required: true
   version:
     description: "The sverify version to install from PyPI, 0.10.0 or later. At a release tag the default is that release, so a workflow pinned to the tag gets one fixed pair of sverify and sverify-dbt; `latest` installs the newest release; on a branch the default is `latest`."
-    default: "0.12.1"
+    default: "0.12.2"
   source:
     description: "What pip installs in place of sverify (version and extras are then unused): arguments such as ./wheel.whl, or -e ./engines/duckdb -e ./python for a checkout. For testing a build."
     default: ""

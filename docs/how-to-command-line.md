@@ -244,7 +244,7 @@ permissions:
   security-events: write
 steps:
   - uses: actions/checkout@v4
-  - uses: AlexanderNenninger/sverify/distribution/github-action@v0.12.1
+  - uses: AlexanderNenninger/sverify/distribution/github-action@v0.12.2
     with:
       targets: pipelines/orders.py pipelines/revenue.py
       require-proved: "true"
@@ -257,7 +257,7 @@ job summary lists the proved tests that
 `dbt build --exclude selector:sverify_proved` skips.
 
 ```yaml
-  - uses: AlexanderNenninger/sverify/distribution/github-action@v0.12.1
+  - uses: AlexanderNenninger/sverify/distribution/github-action@v0.12.2
     with:
       targets: .
       dbt-adapter: dbt-duckdb

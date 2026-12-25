@@ -1,6 +1,6 @@
 [project]
 name = "sverify-snowflake"
-version = "0.12.1"
+version = "0.12.2"
 description = "Snowflake as an engine of sverify: proved plans, written as Snowflake SQL"
 readme = "README.md"
 license = "MPL-2.0"
@@ -8,7 +8,7 @@ license-files = ["LICENSE"]
 requires-python = ">=3.12"
 dependencies = [
     # Released with sverify, at its version, as sverify-spark is.
-    "sverify==0.12.1",
+    "sverify==0.12.2",
 ]
 
 [project.optional-dependencies]
