@@ -3413,7 +3413,7 @@ class CompositionError(_VerificationError):
 
 
 #: The range a step hands on for an integer of 64 bits: half of the type's, so that twice the
-#: value and one more fit. It stands in for the ranges the checker proves, which it doesn't report.
+#: value and one more fit. #5720 replaces it: the checker then hands on the ranges it proves.
 _NO_OVERFLOW = (-(2**62), 2**62 - 1)
 
 

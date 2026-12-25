@@ -244,6 +244,34 @@ def test_an_unproved_step_hands_nothing_on() -> None:
     assert not proved(made, lambda u: u.select("k", v=u.v + 1))
 
 
+def test_a_table_of_an_unverified_run_hands_nothing_on(tmp_path: Path) -> None:
+    """Neither its node nor the stored table says anything of the values but their types."""
+    source, stored = str(tmp_path / "t"), str(tmp_path / "made")
+    write_deltalake(source, pa.table({"k": [1], "n": [5]}))
+
+    @sv.transform(requires={"t": [_.k.notnull(), _.n.notnull()]}, on_unproved="warn")
+    def unverified(t: Any) -> Any:
+        return t.select("k", v=t.n + 1)
+
+    def plus_one(u: Any) -> Any:
+        return u.select("k", v=u.v + 1)
+
+    with pytest.warns(UnprovedWarning):
+        node = unverified(DeltaSource(source)).write(DeltaSink(stored))
+        node.refresh(engine="duckdb")
+    assert DeltaTable(stored).to_pyarrow_table().to_pylist() == [{"k": 1, "v": 6}]
+    for table in (node, DeltaSource(stored)):
+
+        @sv.transform(on_unproved="warn")
+        def later(u: Any) -> Any:
+            return plus_one(u)
+
+        with pytest.warns(UnprovedWarning):
+            report = later(table).report
+        assert report._handed_on == {}
+        assert not report._proved
+
+
 def test_a_changed_step_hands_its_own_range_on() -> None:
     """The range is proved of the step as it is now, not kept with the stored table."""
 
