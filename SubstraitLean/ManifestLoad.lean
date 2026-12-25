@@ -114,11 +114,21 @@ structure Loaded.Answer where
 /-- The longest text that is parsed. DuckDB's manifest has about 172 kB. -/
 def Loaded.maxBytes : Nat := 4 * 1024 * 1024
 
-/-- Why no manifest may be for the engine `name`, or none. -/
-def Loaded.taken? (builtin : List String) (name : String) : Option String :=
+/-- What the served tables put behind an engine's name for a key of its own, beside `-portable`
+(`liftTableJson`), which no name can end with. -/
+def Loaded.suffixes : List String := ["_families", "_renderings", "_asks"]
+
+/-- Why no manifest may be for the engine `name`, or none: `builtin` are sverify's own engines, and
+`keys` the keys `--lowering-table` has for them. A loaded engine's name is a key of the served tables,
+so it is none they have, and none they make of another engine's name. -/
+def Loaded.taken? (builtin keys : List String) (name : String) : Option String :=
+  let small (c : Char) : Bool := 'a' ≤ c && c ≤ 'z'
   if builtin.contains name then
     some s!"header.engine: {name}: an engine of sverify's own, which a manifest doesn't replace"
-  else if ["reference", "portable", "core", "substrait"].contains name then
+  else if !(name.toList.head?.any small && name.all fun c => small c || c.isDigit || c == '_') then
+    some s!"header.engine: {repr name}: a name is lower-case letters, digits and _, from a letter on"
+  else if (["reference", "portable", "core", "substrait"] ++ keys).contains name ||
+      suffixes.any (name.endsWith ·) then
     some s!"header.engine: {name}: a name sverify keeps"
   else none
 
@@ -127,13 +137,14 @@ def Loaded.engineOf (text : String) : Option String := do
   let j ← (Lean.Json.parse text).toOption
   ((j.getObjVal? "header").toOption.bind fun h => (h.getObjValAs? String "engine").toOption)
 
-/-- One text, read by the checker of `model` with the engines `builtin`. -/
-def Loaded.answer (model : Option Manifest.Model) (builtin : List String) (text : String) : Answer :=
+/-- One text, read by the checker of `model` with the engines `builtin` and the tables' `keys`. -/
+def Loaded.answer (model : Option Manifest.Model) (builtin keys : List String) (text : String) :
+    Answer :=
   if text.utf8ByteSize > maxBytes then
     { engine := none, result := .error s!"size: {text.utf8ByteSize} bytes, and a manifest has at most {maxBytes}" }
   else
     let engine := engineOf text
-    { engine, result := match engine.bind (taken? builtin) with
+    { engine, result := match engine.bind (taken? builtin keys) with
         | some why => .error why
         | none => (Manifest.load text model).map fun m => (m.capped, Manifest.sealOf m.contents) }
 
@@ -261,12 +272,15 @@ private def asEngine (name : String) (m : Manifest) : Manifest :=
     (asEngine name m).print.compress).getD ""
   let own := ms.map (·.header.engine)
   let load (ts : List String) : List (Option String × Bool) × List String × List String :=
-    let (as, l) := Loaded.of own (ts.map (Loaded.answer (some aModel) own))
+    let (as, l) := Loaded.of own (ts.map (Loaded.answer (some aModel) own ["on"]))
     (as.map fun a => (a.engine, a.result.toBool), l.rows.map (·.name), l.refused.map (·.1))
   load [text "mydb", "{", text "duckdb", text "other"] ==
       ([(some "mydb", true), (none, false), (some "duckdb", false), (some "other", true)],
         ["mydb", "other"], []) &&
-    load [text "mydb", text "mydb"] == ([(some "mydb", false), (some "mydb", false)], [], ["mydb"])
+    load [text "mydb", text "mydb"] == ([(some "mydb", false), (some "mydb", false)], [], ["mydb"]) &&
+    ["on", "core", "polars_families", "x_asks", "duckdb-portable", "DuckDB", "", "x y", "1x", "é"].all
+      (fun n => (load [text n]).1 == [(some n, false)]) &&
+    (load [text "my_db2"]).2.1 == ["my_db2"]
 
 -- While the format is a preview, a manifest from outside has no proof that counts and grants nothing. In
 -- the version after it, that holds of one whose build left proofs unchecked or added an axiom.

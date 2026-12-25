@@ -981,6 +981,12 @@ def _problem(engine: str, p: Mapping[str, Any], report: Report) -> str:
         return _threshold(engine, report)
     if code == "scalar_divisor":
         return _SCALAR_DIVISOR.format(engine=engine)
+    if code == "report_not_met":
+        held = [report.ensures[i].label for i in p["conditions"]] + list(p["exprs"])
+        return (
+            f"the report speaks for sverify's own engines, and on {engine}'s doubles nothing shows "
+            f"{', '.join(held)}; verify with semantics={engine!r} to have the report speak for it"
+        )
     if code not in ("observation_missed", "unbounded", "held", "held_unbounded", "not_met"):
         return f"{code} on {engine}"
     where, cited, stated = _where(p["group"], p["option"]), _cited(p.get("facts")), seen_by(report)

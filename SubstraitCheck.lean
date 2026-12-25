@@ -633,13 +633,107 @@ def lawBreakRow : BlackBox.Scalar where
   sample := .int 0
   eval _ := .null
 
+/-- What a `--contract` report says of the engines' doubles, computed over a list of engines: some of
+it holds of all of them at once (`Epsilon.ordersProved`), so the list decides it. -/
+structure EnginePass where
+  epsilon : Lean.Json
+  byEngine : Lean.Json
+  rowsExact : Lean.Json
+  robust : Lean.Json
+  margins : Lean.Json
+  engines : List (String × Lean.Json)
+  source : List Lean.Json
+
+def EnginePass.of (es : List EngineProfile) (P : Epsilon.Parsed) (report : ContractCheck.Report)
+    (loweredOf : String → Option LoweredEntry) : EnginePass :=
+  -- Per double SUM or AVG output, the plan's #85 bound (`Epsilon.lean`).
+  let epsilon := (Epsilon.epsilon es P).toOption.getD (Lean.Json.mkObj [])
+  -- Per engine, whether filters, keys and sorts keep the same rows under ε.
+  let rowsExact := (Epsilon.rowsExactByEngine es P).toOption.getD (Lean.Json.mkObj [])
+  -- Per postcondition, whether it holds on every engine's doubles (#1045).
+  let robust := (EngineRobust.robust es P).toOption.getD (Lean.Json.arr #[])
+  { epsilon, rowsExact, robust
+    -- The same bound carried through the arithmetic, per engine.
+    byEngine := (Epsilon.epsilonByEngine es P).toOption.getD (Lean.Json.mkObj [])
+    -- The margin checks of threshold filters on double sums (#929).
+    margins := (Epsilon.marginChecksJson es P).toOption.getD (Lean.Json.arr #[])
+    -- Per engine, the plan's class, evidence and what refuses it (#1166).
+    engines := (Realize.enginesJson es P rowsExact report robust epsilon loweredOf).toOption.getD []
+    -- A decision on a marked value (D52, ruling 104): an error issue.
+    source := (EngineRobust.sourceIssues es P).toOption.getD [] }
+
+/-- `a` with `b`'s entry for the engine `e`. -/
+def withEntry (e : String) (a b : Lean.Json) : Lean.Json :=
+  match b.getObjVal? e with
+  | .ok v => a.setObjVal! e v
+  | .error _ => a
+
+/-- The margin checks `a` with those of `b` that name the engine `e`: a check both have names it
+beside the others, and one `b` has alone names it alone. -/
+def withMargins (e : String) (a b : Lean.Json) : Lean.Json :=
+  let list (j : Lean.Json) : List Lean.Json := (j.getArr?.toOption.getD #[]).toList
+  let engines (c : Lean.Json) : Lean.Json := (c.getObjVal? "engines").toOption.getD (Lean.Json.mkObj [])
+  let bare (c : Lean.Json) : Lean.Json := c.setObjVal! "engines" Lean.Json.null
+  let mine := (list b).filter fun c => ((engines c).getObjVal? e).toOption.isSome
+  let (old, new) := mine.partition fun c => (list a).any (bare · == bare c)
+  let merged := (list a).map fun c => match old.find? (bare · == bare c) with
+    | some m => c.setObjVal! "engines" (withEntry e (engines c) (engines m))
+    | none => c
+  Lean.Json.arr (merged ++ new.map fun c =>
+    c.setObjVal! "engines" (withEntry e (Lean.Json.mkObj []) (engines c))).toArray
+
+/-- The entry `v` of an engine, refused for the problem `p`, also where it is met against the
+postcondition (`"realized"`). -/
+def refusedBy (p v : Lean.Json) : Lean.Json :=
+  let one (v : Lean.Json) : Lean.Json :=
+    v.setObjVal! "class" "refused" |>.setObjVal! "problems"
+      (Lean.Json.arr (((v.getObjValAs? (Array Lean.Json) "problems").toOption.getD #[]).push p))
+  match v.getObjVal? "realized" with
+  | .ok r => (one v).setObjVal! "realized" (one r)
+  | .error _ => one v
+
+/-- What the report `wide` says of every engine and the pass `p`, with one engine more, does not: the
+postconditions that no longer hold on every engine's doubles, by index, and the issues of `p` alone. -/
+def EnginePass.lost (wide p : EnginePass) : Option Lean.Json :=
+  let robust (q : EnginePass) : List Bool := (q.robust.getArr?.toOption.getD #[]).toList.map fun r =>
+    (r.getObjValAs? Bool "robust").toOption.getD false
+  let posts := ((robust wide).zip (robust p)).zipIdx.filterMap fun ((a, b), i) =>
+    if a && !b then some i else none
+  let issues := p.source.filter (!wide.source.contains ·)
+  if posts.isEmpty && issues.isEmpty then none
+  else some (Lean.Json.mkObj [("code", "report_not_met"), ("conditions", Lean.toJson posts),
+    ("exprs", Lean.toJson (issues.filterMap fun j => (j.getObjValAs? String "expr").toOption))])
+
+/-- The passes of a report: `wide`, what it says as a whole, and `entries`, each engine's own answers.
+sverify's own engines are judged without the loaded ones, so a manifest changes nothing said of them
+(F409). A loaded engine is judged with them and itself, and refused where the report says something
+that doesn't hold on it (`EnginePass.lost`). The report as a whole speaks for sverify's engines, and for
+the loaded one its request names as `"profile"`. -/
+def enginePasses (own loaded : List EngineProfile) (P : Epsilon.Parsed)
+    (report : ContractCheck.Report) (loweredOf : String → Option LoweredEntry) :
+    EnginePass × EnginePass :=
+  let base := EnginePass.of own P report loweredOf
+  let passes := loaded.map fun e => (e.name, EnginePass.of (own ++ [e]) P report loweredOf)
+  let wide := ((P.R.input.getObjValAs? String "profile").toOption.bind passes.lookup).getD base
+  let engines (p : EnginePass) : Lean.Json := (p.engines.lookup "engines").getD (Lean.Json.mkObj [])
+  let entries := passes.foldl (init := base) fun a (e, p) =>
+    let entry := match (engines p).getObjVal? e, wide.lost p with
+      | .ok v, some why => Lean.Json.mkObj [(e, refusedBy why v)]
+      | _, _ => engines p
+    { a with
+      byEngine := withEntry e a.byEngine p.byEngine
+      rowsExact := withEntry e a.rowsExact p.rowsExact
+      margins := withMargins e a.margins p.margins
+      engines := a.engines.map fun (k, v) => (k, if k == "engines" then withEntry e v entry else v) }
+  (wide, entries)
+
 /-- `--contract`: try to prove a contract request's postconditions from its
 preconditions (`SubstraitLean/ContractCheck.lean` has the input format) and
 print a JSON report; exit 4 when one is not proved. The request is parsed once,
 and every pass reads it parsed (`Epsilon.Parsed`, #2821). -/
 def contract (entries : List EngineEntry) (loaded : List EngineProfile) (input : String) :
     IO UInt32 := do
-  let es := entries.map (·.rows) ++ loaded
+  let own := entries.map (·.rows)
   let loweredOf (engine : String) : Option LoweredEntry :=
     (entries.find? (·.name == engine)).bind (·.lowered)
   match (do
@@ -661,48 +755,35 @@ def contract (entries : List EngineEntry) (loaded : List EngineProfile) (input :
     -- The profile it was checked under (`underProfile`), and the options
     -- the transformation meets (#444).
     let depends := (Epsilon.depends P).toOption.getD Lean.Json.null
-    -- Per double SUM or AVG output, the plan's #85 bound (`Epsilon.lean`).
-    let eps := (Epsilon.epsilon es P).toOption.getD (Lean.Json.mkObj [])
-    -- The same carried through the arithmetic, per engine.
-    let byEngine := (Epsilon.epsilonByEngine es P).toOption.getD
-      (Lean.Json.mkObj [])
-    -- Per engine, whether filters, keys and sorts keep the same rows under ε.
-    let rowsExact := (Epsilon.rowsExactByEngine es P).toOption.getD
-      (Lean.Json.mkObj [])
-    -- Per postcondition, whether it holds on every engine's doubles (#1045).
-    let robust := (EngineRobust.robust es P).toOption.getD (Lean.Json.arr #[])
-    -- The margin checks of threshold filters on double sums (#929).
-    let margins := (Epsilon.marginChecksJson es P).toOption.getD (Lean.Json.arr #[])
+    let (wide, each) := enginePasses own loaded P report loweredOf
+    let robust := wide.robust
     -- Its as-of joins, for an engine's writer (#1447, #3824).
     let asofs := (Epsilon.asofChecksJson P).toOption.getD (Lean.Json.arr #[])
-    -- Per engine, the plan's class, evidence and what refuses it (#1166).
-    let engines := (Realize.enginesJson es P rowsExact report robust eps loweredOf).toOption.getD []
     -- The plan an engine runs, or the gate that keeps the plan as
     -- written (#1787, `SubstraitLean/RunPlan.lean`).
     let runPlan := runPlan ++ [("assumed_check", R.assumedCheckJson K)]
     -- The marks of the two roots, as each engine that reads them keeps them (#5230).
-    let markEngines := (es.map (·.name)).filter fun n => (loweredOf n).any (·.marks.isSome)
+    let markEngines := (own.map (·.name)).filter fun n => (loweredOf n).any (·.marks.isSome)
     let uncheckedOn := Lean.Json.mkObj [
       ("plan", match R.transform with
         | some p => if report.unchecked == Lean.Json.null then Lean.Json.null else
-            Epsilon.uncheckedOnJson es markEngines R.cat K.cols K.facts (K.windows R.cat) R.caps
+            Epsilon.uncheckedOnJson own markEngines R.cat K.cols K.facts (K.windows R.cat) R.caps
               p.writtenRoot
         | none => Lean.Json.null),
       ("run", match runRoot with
         | some s =>
-          Epsilon.uncheckedOnJson es markEngines R.cat K.cols K.facts (K.windows R.cat) R.caps s
+          Epsilon.uncheckedOnJson own markEngines R.cat K.cols K.facts (K.windows R.cat) R.caps s
         | none => Lean.Json.null)]
     let withRun := runPlan.foldl (fun b (k, v) => b.setObjVal! k v) report.json
-    -- A decision on a marked value (D52, ruling 104): an error issue.
-    let source := (EngineRobust.sourceIssues es P).toOption.getD []
+    let source := wide.source
     let issues := ((withRun.getObjValAs? (Array Lean.Json) "issues").toOption.getD #[]) ++
       source.toArray
     let base := withRun |>.setObjVal! "issues" (Lean.Json.arr issues)
         |>.setObjVal! "depends" depends
-        |>.setObjVal! "epsilon" eps |>.setObjVal! "epsilon_by_engine" byEngine
-        |>.setObjVal! "rows_exact" rowsExact |>.setObjVal! "robust" robust
+        |>.setObjVal! "epsilon" wide.epsilon |>.setObjVal! "epsilon_by_engine" each.byEngine
+        |>.setObjVal! "rows_exact" each.rowsExact |>.setObjVal! "robust" robust
         |>.setObjVal! "unchecked_on" uncheckedOn
-        |>.setObjVal! "margin_checks" margins
+        |>.setObjVal! "margin_checks" each.margins
         |>.setObjVal! "asof_checks" asofs
         -- Whether each generated table lowers the plan exactly (ruling 282 Q2).
         |>.setObjVal! "exact_lowering"
@@ -731,15 +812,18 @@ def contract (entries : List EngineEntry) (loaded : List EngineProfile) (input :
       else base
     -- The precondition entries the plan to run reads, only where the request
     -- names the entries to try (`"rewrite_reads"`, `Report.to_sql`, #3603).
+    -- `"engines"` holds each engine's entry, and what stands beside it is the whole report's.
+    let engines := wide.engines.map fun (k, v) =>
+      (k, if k == "engines" then (each.engines.lookup k).getD v else v)
     let base := match (j.getObjValAs? (Array Lean.Json) "rewrite_reads").toOption with
       | some ds => base.setObjVal! "run_plan_reads"
           (Lean.toJson (R.rewriteReads (ds.toList.map ContractCheck.Request.PreEntry.ofJson?)))
       | none => base
-    match underProfile es j (engines.foldl (fun r (k, v) => r.setObjVal! k v) base)
+    match underProfile (own ++ loaded) j (engines.foldl (fun r (k, v) => r.setObjVal! k v) base)
         (report.allProved && source.isEmpty) (fun e rep =>
           profileMeaning R K e.table e.name rep fun X =>
             if ContractCheck.liftedSemantics.contains e.name then
-              Epsilon.ownIssuesJson es e P X rep
+              Epsilon.ownIssuesJson (own ++ loaded.filter (·.name == e.name)) e P X rep
             else []) with
     | .error e => IO.eprintln s!"error: {e}"; return 1
     | .ok (out, proved) =>
@@ -975,10 +1059,13 @@ def loadManifests (entries : List EngineEntry) (src : ManifestSource) (input : S
     | .ok ts => pure ts
     | .error e => IO.eprintln s!"error: --load-manifests: not a list of texts: {e}"; return (1, {})
   let builtin := entries.map (·.name)
+  let keys := match loweringTableJson with
+    | .obj kvs => kvs.toList.map (·.1)
+    | _ => []
   let answers ← texts.mapM fun text => do
     let found ← IO.mkRef (none : Option Loaded.Answer)
     let (_, _, err) ← capture do
-      found.set (some (← IO.lazyPure fun _ => Loaded.answer src.model builtin text))
+      found.set (some (← IO.lazyPure fun _ => Loaded.answer src.model builtin keys text))
       pure 0
     let panic := (((String.fromUTF8? err).getD "").splitOn "\n").find? (·.startsWith "PANIC")
     return match panic, ← found.get with

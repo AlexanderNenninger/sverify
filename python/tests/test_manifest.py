@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from _repo import needs_repo
+from _repo import ROOT, needs_repo
 from sverify.engine import checker_path
 
 ENGINES = ["duckdb", "polars", "spark"]
@@ -231,12 +231,14 @@ def test_a_running_checker_reads_a_manifest() -> None:
     assert json.loads(out)["engine"] == "duckdb"
 
 
-def from_outside(engine: str, name: str) -> str:
-    """The built-in `engine`'s manifest as one for `name`, sealed again. It selects no decision,
-    which a loaded engine can't yet (#5482)."""
+def from_outside(engine: str, name: str, **choices: str) -> str:
+    """The built-in `engine`'s manifest as one for `name`, sealed again, with `choices` in its
+    table. It selects no decision, which a loaded engine can't yet (#5482)."""
     manifest = printed(engine)
     manifest["header"]["engine"] = name
     manifest["lowering"]["decisions"] = []
+    for _, choice in manifest["table"]["choices"]:
+        choice[1] = choices.get(choice[0], choice[1])
     del manifest["header"]["seal"]
     text = json.dumps(manifest, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     manifest["header"]["seal"] = hashlib.sha256(text.encode()).hexdigest()
@@ -268,6 +270,47 @@ def test_a_running_checker_loads_engines_from_their_manifests() -> None:
     templates = json.loads(lowering[1])
     assert templates["mydb"] == templates["polars"] and "twice" not in templates
     assert again[0] == 1 and "comes once" in again[2]
+
+
+@needs_repo
+@pytest.mark.parametrize("option", ["sum_order", "window_sum_algo"])
+def test_a_loaded_engine_changes_nothing_said_of_sverifys_own(option: str) -> None:
+    """An engine whose double sums nothing bounds: the reports differ in its own entries alone
+    (F409). Without the scope, DuckDB loses its bound on a plain grouped SUM."""
+    requests = [
+        ("--contract", path.read_text(encoding="utf-8"))
+        for path in sorted((ROOT / "tests" / "contracts").glob("*.json"))
+    ]
+
+    def without(value: Any) -> Any:
+        if isinstance(value, dict):
+            return {k: without(v) for k, v in value.items() if k != "mydb"}
+        return [without(v) for v in value] if isinstance(value, list) else value
+
+    text = from_outside("polars", "mydb", **{option: "any"})
+    load, *loaded = served(("--load-manifests", json.dumps([text])), *requests)
+    assert "seal" in json.loads(load[1])["manifests"][0], load[1]
+    entries = 0
+    for (code, out, _), (loaded_code, loaded_out, _) in zip(served(*requests), loaded, strict=True):
+        assert code == loaded_code
+        if out:
+            report = json.loads(loaded_out)
+            entries += "mydb" in report["engines"]
+            assert without(report) == json.loads(out)
+    assert entries
+
+
+@pytest.mark.parametrize(
+    "name", ["on", "polars_families", "x_asks", "duckdb-portable", "DuckDB", "", "x y"]
+)
+def test_a_name_the_tables_use_is_refused(name: str) -> None:
+    text = from_outside("spark", name)
+    load, lowering, lift = served(
+        ("--load-manifests", json.dumps([text])), ("--lowering-table", ""), ("--lift-table", "")
+    )
+    assert json.loads(load[1])["manifests"][0]["refused"].startswith("header.engine: ")
+    assert json.loads(lowering[1]) == json.loads(run("--lowering-table").stdout)
+    assert json.loads(lift[1]) == json.loads(run("--lift-table").stdout)
 
 
 def test_a_request_for_a_refused_engine_names_the_reason() -> None:
