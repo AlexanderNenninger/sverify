@@ -644,7 +644,8 @@ def test_a_double_cast_ends_where_duckdbs_does(edge, below, p, s, engine):
     kept = verify(below)
     assert kept.verdict == sv.Verdict.PROVED, kept.errors
     got = kept.run(con, engine).column("r").to_pylist()
-    assert got[0] == -got[1] and abs(got[0]) < 10 ** (p - s)
+    # `-` and `abs` of a `Decimal` round to 28 digits.
+    assert got[0] == got[1].copy_negate() and 0 < got[0] < 10 ** (p - s)
 
 
 @pytest.mark.parametrize("p", [4, 10])
