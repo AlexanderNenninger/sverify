@@ -235,7 +235,9 @@ class Profile:
     route takes the portable profile's."""
     guard_free_theorem: str = ""
     """The theorem that covers `Runner.run_tables(..., guard_free=True)`, as
-    the checker names it (`"guard_free_theorem"`); empty: no guard-free run."""
+    the checker names it (`"guard_free_theorem"`); empty: no guard-free run. With a
+    `manifest`, the name in its `theorems.guardFree`: another one is refused at the
+    engine's first use."""
     floor_division: bool = False
     """The engine's integer `//` and `%` floor (the remainder takes the
     divisor's sign): under its profile, the Ibis producer writes them as the

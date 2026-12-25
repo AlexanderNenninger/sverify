@@ -35,7 +35,7 @@ _FROM_VARCHAR = (
 )
 
 
-def _from_varchar(lf: _Lift, a: E, t: Any, try_: bool) -> E | None:
+def _from_varchar(a: E, t: Any, try_: bool) -> E | None:
     """`CAST(s AS t)` or `TRY_CAST(s AS t)` of a string: the black box of the
     target (`black_box.py`), DuckDB's rules. An integer narrower than a
     BIGINT is the BIGINT cast down, as DuckDB fails (or, trying, is NULL)
@@ -191,7 +191,7 @@ def _cast(lf: _Lift, node: sge.Cast, sub: Sub, scope: list[Column]) -> E:
             "argument before the FILTER, and raises on a row it filters out; use TRY_CAST",
             construct="CAST",
         )
-    if from_string and (lifted := _from_varchar(lf, a, t, try_)) is not None:
+    if from_string and (lifted := _from_varchar(a, t, try_)) is not None:
         return lifted
     if try_:
         raise SqlUnsupported("TRY_CAST is only supported of strings yet", construct="TRY CAST")

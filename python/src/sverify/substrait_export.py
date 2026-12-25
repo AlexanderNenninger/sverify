@@ -2165,10 +2165,6 @@ def context_of(manifest: Mapping[str, Any]) -> ibis.Schema | None:
     return context_schema(dict(columns)) if columns else None
 
 
-_ROW_KINDS = ("row", "text")
-"""The kinds of a precondition entry that are no table condition."""
-
-
 def _check_reads(imp: Imported, stated: Mapping[str, Any]) -> dict[str, list[str]]:
     """Each table's columns, as the plans read them, after raising where the
     export disagrees with itself on what they read: a table read under other
