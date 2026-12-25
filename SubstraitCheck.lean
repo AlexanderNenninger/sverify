@@ -683,13 +683,16 @@ def withMargins (e : String) (a b : Lean.Json) : Lean.Json :=
   Lean.Json.arr (merged ++ new.map fun c =>
     c.setObjVal! "engines" (withEntry e (Lean.Json.mkObj []) (engines c))).toArray
 
--- Two checks, one of which both lists have: `e` joins the first list's, and the other names `e` alone.
+-- `e` and `f` each join the check the report has, and the one they alone need comes after the
+-- report's own and names them alone.
 #guard
   let check (plan : Nat) (es : List String) : Lean.Json := Lean.Json.mkObj
     [("plan", Lean.toJson plan), ("engines", Lean.Json.mkObj (es.map (·, Lean.Json.null)))]
-  withMargins "e" (Lean.Json.arr #[check 1 ["duckdb"], check 3 ["duckdb"]])
-      (Lean.Json.arr #[check 1 ["duckdb", "e"], check 2 ["duckdb", "e"], check 3 ["duckdb"]]) ==
-    Lean.Json.arr #[check 1 ["duckdb", "e"], check 3 ["duckdb"], check 2 ["e"]]
+  let pass (e : String) : Lean.Json :=
+    Lean.Json.arr #[check 1 ["duckdb", e], check 2 ["duckdb", e], check 3 ["duckdb"]]
+  withMargins "f" (withMargins "e" (Lean.Json.arr #[check 1 ["duckdb"], check 3 ["duckdb"]])
+      (pass "e")) (pass "f") ==
+    Lean.Json.arr #[check 1 ["duckdb", "e", "f"], check 3 ["duckdb"], check 2 ["e", "f"]]
 
 /-- The entry `v` of an engine, refused for the problem `p`, also where it is met against the
 postcondition (`"realized"`). -/
