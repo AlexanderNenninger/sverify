@@ -684,3 +684,28 @@ def test_a_limit_keeps_a_tied_down_pick_open() -> None:
 def test_the_tie_down_is_the_checkers() -> None:
     (place,) = sv.verify(_T.group_by("k").aggregate(m=_T.x.min()))._tie_places
     assert routes.TIE_DOWN in place.what
+
+
+# -- What a plan depends on inside a list's lambda (#5604) --------------------
+
+
+def test_a_lambda_depends_on_what_its_body_reads() -> None:
+    """A comparison of doubles, and a remainder, read the same options in a list's lambda as
+    outside one. A lambda over integers reads none of a double's."""
+    t = ibis.table({"k": "int64", "x": "float64", "i": "int64", "l": "array<float64>"}, name="t")
+
+    def options(value: Any) -> set[tuple[str, str]]:
+        report = sv.verify(t.select("k", m=value), on_inferred="ignore")
+        return {(d["group"], d["option"]) for d in report._depends or ()}
+
+    def listed(column: Any, body: Any) -> Any:
+        return ibis.array([column]).map(body)
+
+    for body in (lambda v: ibis.greatest(v, 0.0), lambda v: v < 0.5, lambda v: v == 1.0):
+        plain = options(body(t.x))
+        assert ("cmp", "zero_sign") in plain
+        assert plain <= options(listed(t.x, body)) and plain <= options(t.l.map(body))
+    remainder = options(t.i % -1)
+    assert "min_mod_neg_one" in {o for _, o in remainder}
+    assert remainder <= options(listed(t.i, lambda v: v % -1))
+    assert not {g for g, _ in options(listed(t.i, lambda v: v > 1))} & {"cmp"}
