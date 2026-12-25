@@ -253,8 +253,17 @@ def _as_table(rows: pa.Table | Sequence[Row], schema: pa.Schema) -> pa.Table:
     """Rows in `schema`: an Arrow table's columns by name, or tuples in the
     schema's order."""
     if isinstance(rows, pa.Table):
-        return rows.select(schema.names).cast(schema)
-    return to_arrow(rows, schema)
+        columns = rows.select(schema.names).columns
+        return pa.Table.from_arrays(
+            [_cast_exactly(c, f) for c, f in zip(columns, schema, strict=True)], schema=schema
+        )
+    built = to_arrow(rows, schema)
+    for i, f in enumerate(schema):
+        if pa.types.is_floating(f.type) and f.type != pa.float64():
+            given = pa.chunked_array([pa.array([r[i] for r in rows], pa.float64())])
+            if not _round_trips(given, built.column(i)):
+                raise ValueError(f"a value of column {f.name} does not fit {f.type}")
+    return built
 
 
 def change_table(ch: Changes, schema: pa.Schema) -> pa.Table:
@@ -644,11 +653,7 @@ def _conform(table: pa.Table, schema: pa.Schema) -> pa.Table:
         col = table.column(f.name)
         if not f.nullable and col.null_count:
             raise ValueError(f"{col.null_count} NULL(s) in column {f.name}, NOT NULL before")
-        back = col.cast(f.type, safe=True)
-        if col.type != f.type and pa.types.is_floating(f.type) and not _round_trips(col, back):
-            # Arrow's safe cast rounds a double to a float without a word.
-            raise ValueError(f"a value of column {f.name} does not fit {f.type}")
-        cols.append(back)
+        cols.append(_cast_exactly(col, f))
     return pa.Table.from_arrays(cols, schema=schema)
 
 
@@ -668,13 +673,22 @@ def _bucket_range(r: Any, keys: pa.Table) -> tuple[Any, Any, Any] | None:
     return r, _call("min", b).as_py(), end
 
 
+def _cast_exactly(col: pa.ChunkedArray, f: pa.Field) -> pa.ChunkedArray:
+    """`col` as field `f`, which every value must fit: Arrow's safe cast
+    rounds a double to a float without a word (G38, #5698)."""
+    back = col.cast(f.type, safe=True)
+    if col.type != f.type and pa.types.is_floating(f.type) and not _round_trips(col, back):
+        raise ValueError(f"a value of column {f.name} does not fit {f.type}")
+    return back
+
+
 def _round_trips(col: pa.ChunkedArray, back: pa.ChunkedArray) -> bool:
     """Whether `back`, `col` cast to a narrower float, gives `col` again: NaN
     for NaN, NULL for NULL."""
     again = back.cast(col.type)
     nan = _call("and", _call("is_nan", again), _call("is_nan", col))
     same = _call("or", _call("equal", again, col), nan)
-    return bool(_call("all", same).as_py())  # NULLs skipped
+    return _call("all", same).as_py() is not False  # NULLs skipped; no value, no mismatch
 
 
 def _facts_within(facts: Sequence[Fact], names: Sequence[str]) -> list[Fact]:
