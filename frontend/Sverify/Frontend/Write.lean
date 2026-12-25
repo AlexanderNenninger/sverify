@@ -1336,6 +1336,54 @@ def writeReadBack (schemas : Schemas) (cat : Catalog) (root : Rel) (names : List
   | .ok p => if p.root == root then some j else none
   | .error _ => none
 
+-- 64-bit arithmetic over narrower columns reads back as it was in `--write-engine`, wherever
+-- it stands: the engines' plan was checked at the columns' width (#5543). Narrow arithmetic
+-- keeps its check.
+#guard letI := Boxes.Ambient.none
+  let ty (t : String) := obj [(t, obj [("nullability", "NULLABILITY_NULLABLE")])]
+  let schemas : Schemas := { lookup := fun _ _ => obj [("names", toJson ["a", "b", "c"]),
+    ("struct", obj [("types", Json.arr #[ty "i32", ty "i16", ty "i64"]),
+      ("nullability", "NULLABILITY_REQUIRED")])] }
+  let (a, b) : Expr × Expr := (.field 0, .field 1)
+  let sum : Expr := .bin .add a b
+  let es : List Expr := [sum, .bin .sub a b, .bin .mul b b, .un (.wrap 32) (.bin .idiv a b), .un .neg a,
+    .bin .add (.bin .imod a b) b, .bin .mul (Expr.floorModOf a b) a, .bin .add (.field 2) a,
+    .ifThen (.bin .lt a b) sum (.lit (.int 0)), .un (.wrap 32) sum, .un (.wrap 16) (.un .neg b),
+    .bin .add (.un (.wrap 32) sum) a, .un (.wrap 32) (.bin .add (.un (.wrap 32) sum) b)]
+  let t : Rel := .read "t"
+  let cat : Catalog := Parse.tablesCatalog [("t", 3, schemas "t" 3)]
+  let back (r : Rel) (n : Nat) : Bool :=
+    match Parse.parsePlan (writePlan schemas cat r (List.replicate n "q")).compress true with
+    | .ok p => p.root == r
+    | .error _ => false
+  es.all fun e =>
+    back (.aggregate t [] [{ fn := .max, arg := e }]) 1 &&
+    back (.aggregate t [e] [{ fn := .count, arg := a }]) 2 &&
+    back (.emit (.project (.emit (.project t [e]) [3]) [.bin .add (.field 0) (.field 0)]) [1]) 1 &&
+    back (.filter t (.bin .lt e (.lit (.int 5)))) 3
+
+-- A cast around 64-bit arithmetic keeps its own width as the only check (ruling 543). `wrap n` and
+-- `narrow n` of a sum have one text, which reads as `wrap n` over operands of `n` bits and as
+-- `narrow n` over others: the two check the same range.
+#guard letI := Boxes.Ambient.none
+  let ty (t : String) := obj [(t, obj [("nullability", "NULLABILITY_NULLABLE")])]
+  let schemas : Schemas := { lookup := fun _ _ => obj [("names", toJson ["a", "b"]),
+    ("struct", obj [("types", Json.arr #[ty "i32", ty "i16"]),
+      ("nullability", "NULLABILITY_REQUIRED")])] }
+  let cat : Catalog := Parse.tablesCatalog [("t", 2, schemas "t" 2)]
+  let plan (e : Expr) : Rel := .aggregate (.read "t") [] [{ fn := .max, arg := e }]
+  let reads (e e' : Expr) : Bool :=
+    match Parse.parsePlan (writePlan schemas cat (plan e) ["q"]).compress true with
+    | .ok p => p.root == plan e'
+    | .error _ => false
+  let (a, b) : Expr × Expr := (.bin .add (.field 0) (.field 0), .bin .add (.field 1) (.field 1))
+  let wrap (n : Nat) (e : Expr) : Expr := .un (.wrap n) e
+  let narrow (n : Nat) (e : Expr) : Expr := .un (.narrow n) e
+  [narrow 32 b, narrow 16 a, narrow 8 b, narrow 16 (wrap 32 a), .un (.narrowOrNull 32) a,
+    .un (.narrowOrNull 32) b].all (fun e => reads e e) &&
+    reads (narrow 32 a) (wrap 32 a) && reads (wrap 32 b) (narrow 32 b) &&
+    reads (narrow 32 (wrap 16 b)) (wrap 16 b)
+
 /-- Does writing `p.root` and parsing it back give the same plan? -/
 def roundtrips (p : Parse.Plan) : Bool :=
   let json := writePlan (planSchemas p) p.catalog p.root p.names

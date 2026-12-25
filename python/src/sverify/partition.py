@@ -170,7 +170,11 @@ def split(
     data (`sverify.engines.run_sharded` does).
 
     Args:
-        plan: A Substrait JSON plan, as a string or parsed.
+        plan: A front end's Substrait JSON plan, as a string or parsed: a report's
+            `internal_plan` or `substrait_json`'s output. The checker's written form
+            (`written_plan`, a node's `internal_plan`) is read as a front end's too: the
+            shards keep their row checks, so they stop where its 64-bit arithmetic over
+            narrow columns passes the columns' width.
         sharded: The names of the tables split across shards; every other
             table the plan reads is broadcast.
         keys: Split keys, as a mapping from sharded table name to columns:
@@ -567,7 +571,11 @@ def run_sharded(
     the data.
 
     Args:
-        plan: A Substrait JSON plan, as a string or parsed.
+        plan: A front end's Substrait JSON plan, as a string or parsed: a report's
+            `internal_plan` or `substrait_json`'s output. The checker's written form
+            (`written_plan`, a node's `internal_plan`) is read as a front end's too: the
+            shards keep their row checks, so they stop where its 64-bit arithmetic over
+            narrow columns passes the columns' width.
         shards: One mapping per shard, from each split table to its rows on
             that shard. The tables are the mappings' keys, the same on every
             shard.

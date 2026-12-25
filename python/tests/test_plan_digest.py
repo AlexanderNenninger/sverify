@@ -169,7 +169,7 @@ def test_the_changes_of_meaning_keep_their_order() -> None:
     on a release branch (ruling 544 R3)."""
     assert (
         *("D71", "D74", "#3072", "#3920", "D57", "#4491", "#4441", "#4863"),
-        *("#5538", "#5504"),
+        *("#5538", "#5543", "#5504"),
     ) == incremental.MEANING_CHANGES
     assert incremental.BEFORE_NARROW == 8
 
@@ -199,14 +199,28 @@ NARROW = {
     "SELECT i + 1 AS v FROM t": set(),
     "SELECT i::DOUBLE AS v FROM (SELECT i FROM u) q": set(),
     "SELECT x::DOUBLE + 1.5::DOUBLE AS v FROM u": set(),
+    "SELECT max(a::BIGINT + b::BIGINT) AS v FROM n": {"#5543"},
+    "SELECT a::BIGINT * b AS v, count(*) AS c FROM n GROUP BY 1": {"#5543"},
+    "SELECT max(-(a::BIGINT)) OVER (PARTITION BY b) AS v FROM n": {"#5543"},
+    # Narrow and checked right, or of operands that the test can't tell.
+    "SELECT max(a - b) AS v FROM n": {"#5543"},
+    "SELECT max(v + v) AS v FROM (SELECT j * 2 AS v FROM n) q": {"#5543"},
+    # Each operand is shown to be no narrow integer, though the table has some.
+    "SELECT max(j + j) AS v FROM n": set(),
+    "SELECT sum(x * -1.5::DOUBLE) AS v FROM n WHERE a > 1": set(),
+    "SELECT max(d - INTERVAL 1 DAY) AS v FROM n": set(),
+    "SELECT a::BIGINT + b::BIGINT AS v FROM n": set(),
+    "SELECT max(a) AS v FROM n": set(),
+    "SELECT max(i + i) AS v FROM u": set(),
 }
+INTS = {"a": "int32", "b": "int32", "j": "int64", "x": "float64", "d": "date"}
 
 
 @pytest.mark.parametrize("query", NARROW)
 def test_a_narrow_change_is_in_the_digest_of_the_plans_it_can_move(query: str) -> None:
     """Ruling 544: no other plan's digest holds it, so those sinks resume."""
     wide = {name: ty for name, ty in FLOATS.items() if ty != "float32"}
-    report = sv.verify(query, tables={"t": FLOATS, "u": wide}, counterexamples=0)
+    report = sv.verify(query, tables={"t": FLOATS, "u": wide, "n": INTS}, counterexamples=0)
     assert report.internal_plan is not None
     plan = incremental.written_plan(report.internal_plan)
     before = incremental.MEANING_CHANGES[: incremental.BEFORE_NARROW]
@@ -216,12 +230,20 @@ def test_a_narrow_change_is_in_the_digest_of_the_plans_it_can_move(query: str) -
     assert unseen_changes(stored, plan, "portable") == tuple(sorted(NARROW[query]))
 
 
+def test_the_change_of_5543_is_seen_without_a_cast() -> None:
+    """Ibis widens `x + x` by itself, so no cast is written."""
+    t = ibis.table({"a": "int32"}, name="t")
+    report = sv.verify(t.aggregate(v=(t.a + t.a).max()))
+    assert report.internal_plan is not None
+    assert "#5543" in incremental.changes_of(incremental.written_plan(report.internal_plan))
+
+
 @pytest.mark.parametrize("query", NARROW)
 def test_the_change_of_5538_is_seen_wherever_the_fix_writes_a_cast(query: str) -> None:
     """Ruling 544 R2: the fix changes the SQL where the writer reads a `fwiden`, and its result
     where a float32 is widened. Each such plan has the entry."""
     wide = {name: ty for name, ty in FLOATS.items() if ty != "float32"}
-    report = sv.verify(query, tables={"t": FLOATS, "u": wide}, counterexamples=0)
+    report = sv.verify(query, tables={"t": FLOATS, "u": wide, "n": INTS}, counterexamples=0)
     assert report.internal_plan is not None
     plan = incremental.written_plan(report.internal_plan)
     written = "fwiden" in repr(parse_plan(json.loads(plan)).root)
@@ -303,3 +325,32 @@ def test_a_sink_written_before_the_spark_regex_fix_recomputes(
     (entry,) = again.refresh(engine="spark").nodes
     assert "#4491" in str(entry), str(entry)
     assert [r["id"] for r in again.to_arrow().to_pylist()] == [1]
+
+
+def _over(rel, column):
+    """`max(column + column)` over a relation, in a plan's canonical form."""
+    field = {"directReference": {"structField": {"field": column}}, "rootReference": {}}
+    value = {"value": {"selection": field}}
+    call = {"scalarFunction": {"functionReference": "add", "arguments": [value, value]}}
+    measure = {"functionReference": "max", "arguments": [{"value": call}]}
+    return {"aggregate": {"input": rel, "measures": [{"measure": measure}]}}
+
+
+def test_5543_reads_a_tables_columns_only_at_the_schemas_positions():
+    """A read or a filter that selects or reorders its columns is unknown, which counts as yes:
+    the test doesn't follow the mapping."""
+    test = incremental.MEANING_TESTS["#5543"]
+    schema = {"struct": {"types": [{"i32": {}}, {"i64": {}}]}}
+    read = {"baseSchema": schema, "namedTable": {"names": ["n"]}}
+    swapped = {"common": {"emit": {"outputMapping": [1, 0]}}}
+    picked = {"projection": {"select": {"structItems": [{"field": 1}, {"field": 0}]}}}
+    condition = {"condition": {"literal": {"boolean": True}}}
+    for rel in ({"read": read}, {"filter": {"input": {"read": read}, **condition}}):
+        assert test(_over(rel, 0)) and not test(_over(rel, 1))
+    for rel in (
+        {"read": read | swapped},
+        {"read": read | picked},
+        {"filter": {"input": {"read": read}, **condition, **swapped}},
+        {"filter": {"input": {"read": read | swapped}, **condition}},
+    ):
+        assert test(_over(rel, 0)) and test(_over(rel, 1))

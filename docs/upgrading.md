@@ -7,6 +7,22 @@ a deprecation, and its note appears here in the release that deprecates it
 ([Deprecations](stability.md#deprecations)). Each release's last section
 names the engine fact or upstream record behind its soundness fixes.
 
+## From 0.12.1 to 0.12.2
+
+0.12.2 fixes one wrong result of 0.12.1 and changes no API.
+
+### A table that Polars wrote from widened arithmetic
+
+A table that Polars wrote may hold wrong rows if its query widens integer columns before it
+adds, subtracts, multiplies or negates them, as in `max(a::BIGINT + b::BIGINT)` over
+`INTEGER` columns or `(t.a + t.a).max()` in Ibis, and has an aggregate or a window function
+anywhere, `DISTINCT` and `UNION` included
+([#5543](https://github.com/AlexanderNenninger/sverify/issues/5543)). It concerns results
+past the columns' own type, past 2,147,483,647 for `INTEGER`, and versions 0.10.0 to
+0.12.1 at least. The first refresh with 0.12.2 computes such a node again, or stops where
+that could lose rows: "Some stored tables are computed again" says which queries count and
+when it stops. DuckDB and Spark wrote no wrong rows, since the run stopped there.
+
 ## From 0.12.0 to 0.12.1
 
 0.12.1 fixes results and times of 0.12.0 and changes no API, so no call of
