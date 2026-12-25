@@ -185,7 +185,7 @@ NARROW = {
     # Broad: the integer's cast was written before, but the plan reads a float32 too.
     "SELECT i::DOUBLE AS v FROM t": {"#5538"},
     # 0.12 wrote another plan for these three, with the `NULL` as an integer, which had the entry
-    # (#5402). So their digest moves by itself.
+    # (#5402). So their digest moves by itself (`WRITTEN_BY_0_12_1`).
     "SELECT CASE WHEN i = 1 THEN NULL ELSE '007' END AS v, (SELECT max(i) FROM u) AS k FROM t": (
         set()
     ),
@@ -238,7 +238,8 @@ NARROW_IBIS = {
     # Another plan than in 0.12, as above.
     "untyped, text": (ibis.ifelse(_ONE, ibis.null(), "007"), set()),
     "untyped, boolean": (ibis.cases((_ONE, None), else_=True), set()),
-    "float beside an integer": (_T.i.nullif(ibis.null("float64")), {"#5504"}),
+    # The `NULL` was a double, and has the integer's type now.
+    "float beside an integer": (_T.i.nullif(ibis.null("float64")), set()),
     "a CASE of decimals": (
         ibis.ifelse(_ONE, ibis.ifelse(_T.i == 2, *[ibis.null("decimal(5,2)")] * 2), _T.i),
         {"#5504"},
@@ -267,6 +268,38 @@ def test_the_null_of_an_ibis_case_is_in_the_digest(form: str) -> None:
     assert plan is not None
     narrow = incremental.changes_of(incremental.written_plan(plan))[incremental.BEFORE_NARROW :]
     assert set(narrow) - {"#5538"} == changes
+
+
+#: The digests that 0.12.1 from PyPI gives the plans that #5504 moves and that this release writes
+#: otherwise, without the entry.
+WRITTEN_BY_0_12_1 = {
+    "SELECT CASE WHEN i = 1 THEN NULL ELSE '007' END AS v, (SELECT max(i) FROM u) AS k FROM t": (
+        "edcd4fde741f8ba15c56788e67b153c2d52fb763c50255c888c205642980d1fa"
+    ),
+    "SELECT coalesce(NULL, TRUE) AS v, i IN (SELECT i FROM u) AS k FROM t": (
+        "9adcd70fd61a55010e448e4003f1efac96ba00043b9996692c0d8a5f1721d949"
+    ),
+    "SELECT least('007', NULL) AS v, (SELECT max(i) FROM u) AS k FROM t": (
+        "0000f56dfcb8b29a0f931f253e1efe98f4661bd77676edeb714978f9c97f70fc"
+    ),
+    "untyped, text": ("9e58f358db513654aff835169678b6026debfb61954f5f857b863c8a92633073"),
+    "untyped, boolean": ("60d15fa9af7acbb0e09cbe166dd2bec19cf2c73826b08c60a89e74d8675dee14"),
+    "float beside an integer": ("98bf747eed3ad2f757a46fcb32cba32f7142fa9d24252701baeaa1e028a157ac"),
+}
+
+
+@pytest.mark.parametrize("form", WRITTEN_BY_0_12_1)
+def test_a_plan_written_otherwise_needs_no_entry(form: str) -> None:
+    """A node that 0.12.1 stored is computed again, since its digest is another one."""
+    if form in NARROW:
+        wide = {name: ty for name, ty in FLOATS.items() if ty != "float32"}
+        report = sv.verify(form, tables={"t": FLOATS, "u": wide}, counterexamples=0)
+    else:
+        report = sv.verify(_T.select(v=NARROW_IBIS[form][0]), counterexamples=0)
+    assert report.internal_plan is not None
+    before = incremental.MEANING_CHANGES[: incremental.BEFORE_NARROW]
+    plan = incremental.written_plan(report.internal_plan)
+    assert plan_digest(plan, before) != WRITTEN_BY_0_12_1[form]
 
 
 def test_a_column_of_nulls_from_an_earlier_step_counts_as_touched_by_5504() -> None:
