@@ -217,8 +217,8 @@ def engineJson (es : List EngineProfile) (E : EngineProfile) (ds : List Dep) (re
     ("proved_facts", toJson (rows.flatMap fun (_, r) =>
       if r.evidence.theorem?.isSome then r.evidence.facts else []).eraseDups),
     ("issues", toJson (rows.filterMap fun (_, r) => r.evidence.issue?).eraseDups),
-    ("guard_free_theorem", toJson ((entry.bind (·.guardFree)).map (reportedName ·.name))),
-    ("marks_theorem", toJson ((entry.bind (·.marks)).map (reportedName ·.cited.name))),
+    ("guard_free_theorem", toJson ((entry.bind (·.guardFreeName?)).map reportedName)),
+    ("marks_theorem", toJson ((entry.bind (·.marksName?)).map reportedName)),
     ("version", toJson E.table.version),
     ("shims", Json.arr shims.toArray), ("observed", Json.arr observed.toArray),
     ("problems", Json.arr (refused ++ unstated ++ threshold).toArray)] ++

@@ -177,6 +177,12 @@ def EngineEntry.rows (e : EngineEntry) : EngineProfile :=
 
 def EngineEntry.name (e : EngineEntry) : String := e.rows.name
 
+/-- The theorem of `guardFree`, by name. -/
+def EngineEntry.guardFreeName? (e : EngineEntry) : Option Lean.Name := e.guardFree.map (·.name)
+
+/-- The theorem of `marks`, by name. -/
+def EngineEntry.marksName? (e : EngineEntry) : Option Lean.Name := e.marks.map (·.cited.name)
+
 /-- The entry with the parts of `r` the engine's proof does not fix: its shims, where it
 executes, the versions it was also probed at or holds at, what its clock gives, the functions it
 runs, refuses or lacks, its settings, its elementary

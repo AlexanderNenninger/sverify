@@ -521,8 +521,7 @@ def EngineEntry.claims (e : EngineEntry) : List (String × Lean.Name × Lean.Nam
 /-- The theorems `e` names beside its soundness, each with its field. -/
 def EngineEntry.cited (e : EngineEntry) : List (String × Lean.Name) :=
   e.claims.map (fun (field, n, _) => (field, n)) ++
-    (e.guardFree.toList.map fun c => ("guardFree", c.name)) ++
-    e.marks.toList.map fun m => ("marks", m.cited.name)
+    e.guardFreeName?.toList.map ("guardFree", ·) ++ e.marksName?.toList.map ("marks", ·)
 
 open Lean Elab Meta in
 /-- Fail unless each theorem that `e`, the `i`-th entry of `list`, names without its proof is a theorem

@@ -396,8 +396,8 @@ def ofEntry (b : Build) (e : EngineEntry) (lift : Option Lift := none) : Manifes
     settings := some r.settings
     lift := lift.map fun l => { l with ownVerdict := r.ownVerdict }
     theorems := some { sound := reportedName e.soundName, side := reportedName e.sideName,
-                       guardFree := named (e.guardFree.map (·.name)),
-                       marks := named (e.marks.map (·.cited.name)), cited := [] } }
+                       guardFree := named e.guardFreeName?,
+                       marks := named e.marksName?, cited := [] } }
   let cited := (m.cites.map (·.2)).eraseDups
   { m with theorems := m.theorems.map fun t => { t with cited } }
 

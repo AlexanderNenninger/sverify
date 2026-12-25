@@ -94,7 +94,7 @@ It stands in a file that imports every one of those theorems. It fails on a name
 theorem that doesn't state its field's claim of the entry (`EngineEntry.checkClaims`), and where a proof
 that an entry holds rests on an axiom that no manifest lists. `sorryAx` is among the axioms where a build
 left the generated proofs unchecked. A theorem of `float-bounds` rests on `floatBoundsAxioms`. -/
-elab "with_axioms% " es:term:max (ppSpace lifts:term:max)? : term => do
+elab "with_axioms% " es:term:max lifts:(term:max)? : term => do
   let es ← elabTermEnsuringType es (mkApp (mkConst ``List [.zero]) (mkConst ``EngineEntry))
   let lifts ← elabTermEnsuringType (← match lifts with | some l => pure l | none => `([]))
     (← inferType (mkConst ``builtinLifts))
@@ -253,7 +253,7 @@ private def withoutProofs (l : Manifest.Lift) : Manifest.Lift :=
 -- An engine whose build has no proof of how it lowers states none, and one with neither a table nor a
 -- lowering is refused.
 #guard builtinEntries.all fun e =>
-  let m := Manifest.ofEntry noBuild { e with lowered := none, lowers := trivial }
+  let m := Manifest.ofEntry noBuild { e with lowered := none, lowers := trivial, guardFree := none, marks := none }
   m.lowering.isNone && m.roundTrips && m.toRows.isSome &&
     match Manifest.read { m with table := none, rows := none, profile := none, settings := none, theorems := none }.print.compress with
     | .ok _ => false

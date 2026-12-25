@@ -189,8 +189,8 @@ theorem builtinEntries_honoursNulls :
 -- names is built.
 
 -- The theorems each engine's translation may cite.
-#guard builtinEntries.map (fun e => (e.name, e.guardFree.map (reportedName ·.name),
-    e.marks.map (reportedName ·.cited.name))) ==
+#guard builtinEntries.map (fun e => (e.name, e.guardFreeName?.map reportedName,
+    e.marksName?.map reportedName)) ==
   [("duckdb", none, some "Rel.duckdb_marks_written"),
    ("polars", some "Rel.polars_sound_divided", none),
    ("spark", none, none)]
