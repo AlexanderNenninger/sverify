@@ -64,6 +64,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from sverify._lineage import Tracer
 from sverify._meta import VERSION
 from sverify._unsupported import SverifyWarning
 from sverify.io._common import public_uri
@@ -188,125 +189,13 @@ def _source_facet(ns: str, name: str) -> dict[str, Any]:
 
 # -- column lineage from the plan -------------------------------------------------
 
-_RANK = {"IDENTITY": 0, "TRANSFORMATION": 1, "AGGREGATION": 2}
-
-
-def _fields(value: Any, reductions: list[Any] | None = None) -> list[Any]:
-    """The `Field`s a value reads, without descending into relations, nor
-    into a window's partition and order (which pick the rows, `INDIRECT`).
-    The reductions it meets go to `reductions`."""
-    import ibis.expr.operations as ops
-
-    out: list[Any] = []
-    seen: set[int] = set()
-    stack = [value]
-    while stack:
-        v = stack.pop()
-        if id(v) in seen:
-            continue
-        seen.add(id(v))
-        if isinstance(v, ops.Field):
-            out.append(v)
-            continue
-        if isinstance(v, ops.Relation):
-            continue
-        if isinstance(v, ops.Reduction) and reductions is not None:
-            reductions.append(v)
-        if isinstance(v, ops.WindowFunction):
-            stack.append(v.func)
-            continue
-        for a in getattr(v, "__args__", ()):
-            if isinstance(a, ops.Node):
-                stack.append(a)
-            elif isinstance(a, tuple | list):
-                stack += [x for x in a if isinstance(x, ops.Node)]
-            elif isinstance(a, Mapping):
-                stack += [x for x in a.values() if isinstance(x, ops.Node)]
-    return out
-
-
-class _Tracer:
-    """Which base table columns each column of a relation is computed
-    from, and how: `IDENTITY` (copied), `TRANSFORMATION` or `AGGREGATION`."""
-
-    def __init__(self) -> None:
-        self.memo: dict[tuple[int, str], dict[tuple[str, str], str]] = {}
-
-    def value(self, v: Any, how: str) -> dict[tuple[str, str], str]:
-        out: dict[tuple[str, str], str] = {}
-        reductions: list[Any] = []
-        fields = _fields(v, reductions)
-        if reductions:
-            how = "AGGREGATION"
-        for f in fields:
-            for k, sub in self.column(f.rel, f.name).items():
-                s = max(sub, how, key=_RANK.__getitem__)
-                if k not in out or _RANK[s] > _RANK[out[k]]:
-                    out[k] = s
-        return out
-
-    def column(self, rel: Any, name: str) -> dict[tuple[str, str], str]:
-        import ibis.expr.operations as ops
-
-        key = (id(rel), name)
-        if key in self.memo:
-            return self.memo[key]
-        self.memo[key] = {}
-        out: dict[tuple[str, str], str] = {}
-        if isinstance(rel, ops.PhysicalTable):
-            out = {(rel.name, name): "IDENTITY"}
-        elif isinstance(rel, ops.Project | ops.JoinChain) and name in rel.values:
-            v = rel.values[name]
-            out = self.value(v, "IDENTITY" if isinstance(v, ops.Field) else "TRANSFORMATION")
-        elif isinstance(rel, ops.Aggregate):
-            if name in rel.groups:
-                v = rel.groups[name]
-                out = self.value(v, "IDENTITY" if isinstance(v, ops.Field) else "TRANSFORMATION")
-            elif name in rel.metrics:
-                out = self.value(rel.metrics[name], "AGGREGATION")
-        elif isinstance(rel, ops.Set):
-            out = dict(self.column(rel.left, name))
-            for k, s in self.column(rel.right, name).items():
-                if k not in out or _RANK[s] > _RANK[out[k]]:
-                    out[k] = s
-        elif (parent := getattr(rel, "parent", None)) is not None:
-            out = self.column(parent, name)
-        self.memo[key] = out
-        return out
-
-    def dataset(self, root: Any) -> dict[tuple[str, str], set[str]]:
-        """The base columns that decide which rows there are: filters,
-        join keys, groups, sort keys and window partitions."""
-        import ibis.expr.operations as ops
-
-        out: dict[tuple[str, str], set[str]] = {}
-
-        def add(values: Iterable[Any], sub: str) -> None:
-            for v in values:
-                for k in self.value(v, "IDENTITY"):
-                    out.setdefault(k, set()).add(sub)
-
-        for rel in root.find(ops.Relation):
-            if isinstance(rel, ops.Filter):
-                add(rel.predicates, "FILTER")
-            elif isinstance(rel, ops.JoinChain):
-                for link in rel.rest:
-                    add(link.predicates, "JOIN")
-            elif isinstance(rel, ops.Aggregate):
-                add(rel.groups.values(), "GROUP_BY")
-            elif isinstance(rel, ops.Sort):
-                add(rel.keys, "SORT")
-        for w in root.find(ops.WindowFunction):
-            add([*w.group_by, *w.order_by], "WINDOW")
-        return out
-
 
 def column_lineage(expr: Any, datasets: Mapping[str, tuple[str, str]]) -> dict[str, Any] | None:
     """The `columnLineage` facet of an Ibis table expression whose base
     tables are named as in `datasets` (table name to namespace and name),
     or None if no column reads one."""
     op = expr.op()
-    tracer = _Tracer()
+    tracer = Tracer()
 
     def field(k: tuple[str, str], kind: str, subs: Iterable[str]) -> dict[str, Any] | None:
         if k[0] not in datasets:

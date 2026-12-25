@@ -32,7 +32,7 @@ from sverify._lean_eval import lean_assumed, with_tables
 from sverify.engine import connect, put_table, written_plan
 from sverify.errors import PreconditionError
 
-EXACT = [sv.equivalent(floats="exact")]
+EXACT = [sv.equivalent(zeros="canon")]
 FINITE = {"t": [_.f >= -1.5e308, _.f <= 1.5e308]}
 
 

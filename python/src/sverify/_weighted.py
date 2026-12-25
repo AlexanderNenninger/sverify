@@ -18,7 +18,7 @@ are not written a second time here.
 from __future__ import annotations
 
 import weakref
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
 import pyarrow as pa
@@ -264,24 +264,25 @@ def _pairs(rows: pa.Table, rounded: Sequence[str]) -> tuple[Any, Any] | None:
     return ids, groups.append_column("alone", alone)
 
 
-def beyond_rounding(rows: pa.Table, rounded: Sequence[str], largest: float) -> pa.Table:
+def beyond_rounding(rows: pa.Table, largest: Mapping[str, float]) -> pa.Table:
     """Of the rows by which two computations of one table differ (`rows`,
     weighted), those that the order in which an engine adds doubles doesn't
-    explain (#5564, ruling 545). `rounded` are the columns it reaches. Two rows
-    are one if they are alone in having their other values, one on each side, and
-    each rounded pair is within 2^-30 of the greater, or 2^-40 of `largest`, the
-    size of the largest double read. That is a threshold and no bound. A NULL, a
-    NaN and an infinity are close to themselves alone."""
-    if not rounded or not rows.num_rows or (found := _pairs(rows, rounded)) is None:
+    explain (#5564, ruling 545). `largest` has the columns it reaches, each with
+    the size of the largest double it is computed from. Two rows are one if they
+    are alone in having their other values, one on each side, and each rounded
+    pair is within 2^-30 of the greater, or 2^-40 of `largest`. That is a
+    threshold and no bound. A NULL, a NaN and an infinity are close to
+    themselves alone."""
+    if not largest or not rows.num_rows or (found := _pairs(rows, list(largest))) is None:
         return rows
     ids, groups = found
     same: Any = groups["alone"]
-    for i in range(len(rounded)):
+    for i, size_read in enumerate(largest.values()):
         lo, hi = groups[f"x{i}_min"], groups[f"x{i}_max"]
         n, nans = groups[f"x{i}_count"], _call("coalesce", groups[f"nan{i}_sum"], 0)
         size = _call("max_element_wise", _call("abs", lo), _call("abs", hi))
         within = _call("multiply", size, 2.0**-30)
-        within = _call("max_element_wise", within, pa.scalar(largest * 2.0**-40))
+        within = _call("max_element_wise", within, pa.scalar(size_read * 2.0**-40))
         near = _call("less_equal", _call("subtract", hi, lo), within)
         near = _call("or", _call("equal", lo, hi), _call("and", _call("is_finite", size), near))
         numbers = _call("and", _call("equal", n, 2), _call("equal", nans, 0))

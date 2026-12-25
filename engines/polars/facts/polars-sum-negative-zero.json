@@ -3,7 +3,7 @@
   "engine": "polars",
   "engine_version": "2.2.0",
   "title": "SUM and AVG of a group or window frame of one `-0.0` give `-0.0`",
-  "verdict": "-0.0 for a one-row group or frame holding -0.0; +0.0 otherwise",
+  "verdict": "-0.0 for a one-row group or frame holding -0.0 in memory, and in streaming for a table of one row; +0.0 otherwise",
   "area": "aggregates",
   "constructs": [
     "SUM",
@@ -59,6 +59,17 @@
         {
           "sql": "sverify's translation on Polars, 300 rows of -0.0: SUM and AVG grouped (one row a group), over a partition, and over frames ROWS BETWEEN CURRENT ROW AND CURRENT ROW and ROWS BETWEEN 1 PRECEDING AND CURRENT ROW",
           "observed": "frames of one row: -0.0; grouped, over a partition and frames of two rows: +0.0"
+        }
+      ]
+    },
+    {
+      "checked_at": "2026-12-24",
+      "method": "probe",
+      "checked_by": "the reviewer of #5532: polars 2.2.0, Linux x86-64, 12 threads",
+      "evidence": [
+        {
+          "sql": "the grouped probe above, up to 200,000 groups of one row holding -0.0, streaming",
+          "observed": "-0.0 for a table of one row only, +0.0 for the others"
         }
       ]
     }
