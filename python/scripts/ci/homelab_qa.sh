@@ -4,12 +4,12 @@
 # Usage, from a checkout on the laptop (the script runs on homelab and clones
 # the branch there, so push it first):
 #
-#   ssh homelab 'bash -s -- [--wait] [--slots 0.5|1|2|3 | --exclusive] <branch> [poe task ...]' < python/scripts/ci/homelab_qa.sh
+#   ssh homelab 'bash -s -- [--wait] [--slots 1|2|3 | --exclusive] <branch> [poe task ...]' < python/scripts/ci/homelab_qa.sh
 #
 # Slots (CLAUDE.md, "homelab"): homelab has three slots of about 4 GB, a flock
 # on each, held for the life of the run. A full `poe qa` takes two
 # (`--slots 2`, the default: the Lean build peaks at 4.2-4.8 GB); `--slots 1`
-# suits a light task (`--slots 0.5` a script that stays under 2 GB), `--slots 3` a regen and `--exclusive` a benchmark. If
+# suits a light task, `--slots 3` a regen and `--exclusive` a benchmark. If
 # the slots aren't free the script exits 75 and says who holds them; with
 # `--wait` it queues until they are (at most HOMELAB_QA_WAIT_MAX seconds, 3
 # hours by default). A run that needs several slots goes before smaller runs
@@ -70,13 +70,13 @@ slots=2
 while :; do
   case ${1:-} in
     --wait) wait=true ;;
-    --slots) slots=${2:?--slots needs a number}; shift ;;
+    --slots) slots=${2:?--slots needs a number}; [ "$slots" != 0.5 ] || { echo "homelab_qa.sh: --slots is 1, 2 or 3 (its 8 GB cap is for a build); a light run is homelab-run --slots 0.5" >&2; exit 2; }; shift ;;
     --exclusive) slots=all ;;
     *) break ;;
   esac
   shift
 done
-branch=${1:?usage: homelab_qa.sh [--wait] [--slots 0.5|1|2|3 | --exclusive] <branch> [poe task ...]}
+branch=${1:?usage: homelab_qa.sh [--wait] [--slots 1|2|3 | --exclusive] <branch> [poe task ...]}
 shift
 tasks=("${@:-qa}")
 

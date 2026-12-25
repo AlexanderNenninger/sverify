@@ -14,11 +14,12 @@ name: Script
 # - checker: `none`, `ref` (substrait-check built from `ref`) or `both` (also
 #   one built from `other_ref`, for a comparison). The checker comes from CI's
 #   cache, or `lake build` on a miss, which saves no cache. Any checker also
-#   brings `uv sync --locked`, so python has sverify; without one the script
-#   gets the runner's bash and python3 alone.
+#   brings `uv sync --locked`, and `python` is then sverify's: in a bash script
+#   too. Without a checker the script gets the runner's bash and python3.
 # - shards: 1 to 10 jobs that run the same script. Each gets SHARD (0-based)
 #   and SHARDS, so a random search splits by seed.
-# - timeout: minutes each shard may run (at most 300).
+# - timeout: minutes the script may run in each shard (at most 300); a script
+#   that reaches it fails and its results still come back.
 #
 # The script sees SHARD, SHARDS, RESULTS, REF, SHA and, with a checker,
 # CHECKER (and CHECKER_OTHER for `both`; SVERIFY_CHECKER is CHECKER). What it
@@ -38,10 +39,9 @@ name: Script
 # which keeps the script as safe as the branches it runs on.
 #
 # CI keeps its room: GitHub runs 40 jobs at once and a full CI run is about
-# 25. The plan job refuses a run when another Script run is active already, or
-# when the active runs' shards would pass 12 together (at most two runs, a
-# run of 10 shards leaves two for the other). Start the next one when it
-# ends. The rule reads each run's name, and a run counts against those that
+# 25. The plan job refuses a run when two earlier Script runs are active, or
+# when the active runs' shards would pass 12 together (a run of 10 shards
+# leaves two for another). Start the next one when one ends. The rule reads each run's name, and a run counts against those that
 # started before it.
 run-name: script on ${{ inputs.ref }} (${{ inputs.shards }} shards)
 
@@ -86,6 +86,11 @@ on:
 
 permissions:
   contents: read
+
+# bash -eo pipefail for every `run:`, so a failing script fails its step.
+defaults:
+  run:
+    shell: bash
 
 jobs:
   plan:
@@ -195,7 +200,8 @@ jobs:
     needs: [plan, checker]
     if: ${{ !cancelled() && needs.plan.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.checker.result) }}
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ inputs.timeout }}
+    # The script's own step holds the time limit: a job that hit it would lose the results.
+    timeout-minutes: 330
     strategy:
       fail-fast: false
       matrix:
@@ -237,13 +243,26 @@ jobs:
             echo "SVERIFY_PREBUILT_CHECKER=$bin"
           } >> "$GITHUB_ENV"
           if [ "$BOTH" = true ]; then echo "CHECKER_OTHER=$RUNNER_TEMP/checker-other/substrait-check" >> "$GITHUB_ENV"; fi
+      # setup-uv as ./.github/actions/setup-uv sets it up, but restoring the
+      # cache only: `ref` may have another uv.lock, and a cache saved here
+      # would sit under the key CI reads.
       - if: env.WITH_CHECKER == 'true'
-        uses: ./.github/actions/setup-uv
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          enable-cache: true
+          save-cache: false
+          cache-dependency-glob: uv.lock
+          cache-suffix: pruned
       - if: env.WITH_CHECKER == 'true'
-        run: uv sync --locked --project python
+        run: |
+          uv sync --locked --project python
+          # `python` is sverify's, in a bash script too.
+          dirname "$(uv run --no-sync --project python python -c 'import sys; print(sys.executable)')" >> "$GITHUB_PATH"
 
       - name: Run the script
+        timeout-minutes: ${{ inputs.timeout }}
         run: |
+          set -o pipefail
           export RESULTS="$RUNNER_TEMP/results"
           mkdir -p "$RESULTS"
           echo "RESULTS=$RESULTS" >> "$GITHUB_ENV"
@@ -253,7 +272,7 @@ jobs:
           if [ "$LANGUAGE" = python ]; then
             file="$RUNNER_TEMP/script.py"
             printf '%s\n' "$SCRIPT" > "$file"
-            if [ "$WITH_CHECKER" = true ]; then run=(uv run --no-sync --project python python "$file"); else run=(python3 "$file"); fi
+            if [ "$WITH_CHECKER" = true ]; then run=(python "$file"); else run=(python3 "$file"); fi
           else
             file="$RUNNER_TEMP/script.sh"
             printf '%s\n' "$SCRIPT" > "$file"
