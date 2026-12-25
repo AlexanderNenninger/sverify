@@ -605,7 +605,7 @@ _TAKES_DECIMALS = (
     ops.SimpleCase, ops.Bucket, ops.Coalesce, ops.Greatest, ops.Least, ops.IsNull, ops.NotNull,
     ops.Floor, ops.Ceil, ops.Round, ops.Cast, ops.TryCast, ops.TypeOf, ops.Sum, ops.Count,
     ops.CountDistinct, ops.Median, ops.Quantile, ops.Array, ops.ArrayCollect, ops.ArrayMap,
-    ops.ArrayContains, Declared,
+    ops.ArrayContains, ops.InSubquery, Declared,
 )  # fmt: skip
 
 

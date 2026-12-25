@@ -360,6 +360,17 @@ def test_a_cast_constant_is_a_float32_where_the_bare_one_is_refused(name):
     assert ours == ibis_rows
 
 
+def test_isin_of_another_tables_column_compares_the_decimals():
+    # As doubles, `2**53 * 0.1` and `(2**53 + 1) * 0.1` are one value.
+    data = pa.table({"n": pa.array([2**53, 3], pa.int64()), "m": pa.array([2**53 + 1, 3])})
+
+    def build(t):
+        return t.filter((t.n * 0.1).isin(t.view().select(q=t.view().m * 0.1).q)).select("n")
+
+    ours, ibis_rows = both(data, build)
+    assert ours == ibis_rows == [[3]]
+
+
 def test_d74_row_21_the_last_digit_of_the_result():
     data = pa.table({"n": pa.array([4], pa.int64())})
     t = ibis.memtable(data)
