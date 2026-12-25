@@ -72,6 +72,7 @@ import ibis.expr.types as ir
 import pyarrow as pa
 import pyarrow.compute as pc
 import sqlglot as sg
+from ibis.common.exceptions import IbisError
 
 from sverify import (
     _context,
@@ -654,6 +655,7 @@ MEANING_CHANGES: tuple[str, ...] = (
     "#5538",
     "#5543",
     "#5504",
+    "#5678",
 )
 """The changes that make an unchanged plan compute another result than before,
 one entry per change, in the order they landed: `"D53"` for a decision that
@@ -948,6 +950,61 @@ def _some_types_differ(plan: Any) -> bool:
     return False
 
 
+# The test of #5678, frozen once released (`MEANING_TESTS`). A refresh that kept a state per
+# group, or a count per key of a semi join, held each decimal at Ibis's type, which gives a
+# product the larger scale of its two factors where the product has their sum. Every other
+# operation's scale is right given its operands'. So the test looks for a product of two
+# decimals that both have decimal places, in or below the relation with that state
+# (`_kept_per_key`). It leaves out what no table held at Ibis's type: a product under a cast,
+# which states its type, in a filter, and in an `avg` or a `count`.
+def _kept_per_key(plan: Any) -> Any:
+    """The relation of a plan that a refresh may keep a state per group or key of: a grouped
+    aggregate, a `DISTINCT` or a semi join under filters, sorts and projections, over rows
+    without an aggregate, since those have delta rules; None for another plan."""
+    rel = plan["relations"][0]["root"]["input"]
+    while of := next((rel[k] for k in ("project", "filter", "sort", "fetch") if k in rel), None):
+        rel = of["input"]
+    if "aggregate" in rel:
+        keyed, inputs = rel["aggregate"]["groupingExpressions"], rel["aggregate"]["input"]
+    else:
+        join = rel.get("join", {})
+        keyed = join.get("type") in ("JOIN_TYPE_LEFT_SEMI", "JOIN_TYPE_LEFT_ANTI")
+        inputs = join
+    return rel if keyed and not any("aggregate" in n for n in objects(inputs)) else None
+
+
+def _keeps_a_product(plan: Any) -> bool:
+    """Whether a refresh may have held a product of two decimals with decimal places at a type
+    with too few of them."""
+    if not _reads_type(plan, "decimal") or (rel := _kept_per_key(plan)) is None:
+        return False
+    apart: set[int] = set()
+    for node in objects(rel):
+        measure = node.get("measure", {})
+        for e in (
+            node.get("cast"),
+            node.get("filter", {}).get("condition"),
+            measure if measure.get("functionReference") in ("avg", "count") else None,
+        ):
+            if e and not any("subquery" in n for n in objects(e)):
+                apart.update(id(n) for n in objects(e))
+    known: dict[int, list[Any]] = {}
+    for node, columns in _with_columns(rel, lambda of: _columns_of(of, known)):
+        call = node.get("scalarFunction", {})
+        if (
+            call.get("functionReference") == "multiply"
+            and id(node) not in apart
+            and all(_may_have_places(_type_of(a["value"], columns)) for a in call["arguments"])
+        ):
+            return True
+    return False
+
+
+def _may_have_places(of: Any) -> bool:
+    """Whether a type as `_type_of` gives it may be a decimal with decimal places."""
+    return of[1] > 0 if isinstance(of, tuple) else of in (None, "null")
+
+
 MEANING_TESTS: dict[str, Callable[[Any], bool]] = {
     # `Expr.absOf`, the value at a zero, which only `abs` is read as (#3774).
     "D57": _calls("abs"),
@@ -969,6 +1026,8 @@ MEANING_TESTS: dict[str, Callable[[Any], bool]] = {
     ),
     # See `_branches`: a value that had the type of a `NULL` beside it.
     "#5504": _null_types_its_value,
+    # See `_keeps_a_product`: a product of decimals that a refresh rounded.
+    "#5678": _keeps_a_product,
 }
 """For an entry of `MEANING_CHANGES`, whether it can move the result of a plan,
 given in its canonical form (`_canonical`): False only where it cannot. It
@@ -1921,7 +1980,9 @@ class IncrementalView:
         except NotIncrementalError as e:
             try:
                 linear = _linear.plan(self.name, query)
-            except (UnsupportedError, NotIncrementalError) as refused:  # the other strategies
+            except (UnsupportedError, NotIncrementalError, IbisError) as refused:
+                # Another strategy, then. Ibis refuses some decimal arithmetic above the
+                # aggregate at the types its columns have (`_linear.held_type`).
                 linear = f"the state per group could not be planned ({first_line(refused)})"
             if isinstance(linear, _linear.Linear):
                 self.deltas, self.linear = [], linear
@@ -1929,7 +1990,7 @@ class IncrementalView:
                 return
             try:
                 semi = _semi.plan(self.name, query)
-            except (UnsupportedError, NotIncrementalError) as refused:  # the other strategies
+            except (UnsupportedError, NotIncrementalError, IbisError) as refused:
                 semi = f"the count per key could not be planned ({first_line(refused)})"
             if isinstance(semi, _semi.Semi):
                 self.deltas, self.semi = [], semi
@@ -1944,7 +2005,10 @@ class IncrementalView:
             # for other views the checker's refusal does.
             plain = linear in (_linear.SQL, _linear.NOT_AGGREGATE)
             self.deltas, self.fallback = [], str(e) if plain else str(linear)
-            found = _touched.plan(self.name, query)
+            try:
+                found = _touched.plan(self.name, query)
+            except IbisError as refused:
+                found = f"the touched groups could not be planned ({first_line(refused)})"
             if isinstance(found, _touched.Touched):
                 self.touched = found
             elif found not in (_touched.NOT_AGGREGATE, _touched.SQL):

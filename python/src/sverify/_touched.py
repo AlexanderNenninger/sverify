@@ -32,6 +32,7 @@ import ibis
 import ibis.expr.operations as ops
 import ibis.expr.types as ir
 
+from sverify._linear import held_schema
 from sverify._retention import (
     OTHER_GROUPS,
     _aggregate,
@@ -150,12 +151,12 @@ def plan(name: str, query: ir.Table | str) -> Touched | str:
 
     keys = recompute = ranged = touched = None
     if groups:
-        rows = ibis.table(parent.schema(), name=f"{name}$in")
+        rows = ibis.table(held_schema(parent), name=f"{name}$in")
         k = rows.select(
             **{f"k{i}": g.replace({agg.parent: rows.op()}).to_expr() for i, g in enumerate(groups)}
         ).distinct()
         keys = written_plan(plan_json(None, k))  # type: ignore[arg-type]
-        touched = ibis.table(k.schema(), name=f"{name}$keys")
+        touched = ibis.table(held_schema(k), name=f"{name}$keys")
         on = [g.to_expr().identical_to(touched[f"k{i}"]) for i, g in enumerate(groups)]  # type: ignore[union-attr]
         recompute = over(parent.semi_join(touched, on))
         ranged = _ranged(name, agg, groups, touched, over)

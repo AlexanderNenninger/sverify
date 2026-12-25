@@ -170,7 +170,7 @@ def test_the_changes_of_meaning_keep_their_order() -> None:
     on a release branch (ruling 544 R3)."""
     assert (
         *("D71", "D74", "#3072", "#3920", "D57", "#4491", "#4441", "#4863"),
-        *("#5538", "#5543", "#5504"),
+        *("#5538", "#5543", "#5504", "#5678"),
     ) == incremental.MEANING_CHANGES
     assert incremental.BEFORE_NARROW == 8
 
@@ -223,8 +223,31 @@ NARROW = {
     "SELECT a::BIGINT + b::BIGINT AS v FROM n": set(),
     "SELECT max(a) AS v FROM n": set(),
     "SELECT max(i + i) AS v FROM u": set(),
+    # A product of two decimals in or below what a refresh keeps a state of.
+    "SELECT k, sum(p * r) AS v FROM m GROUP BY k": {"#5678"},
+    "SELECT k, max(v) + 1 AS v FROM (SELECT k, p * r AS v FROM m) q GROUP BY k": {"#5678"},
+    "SELECT p * r AS v, count(*) AS c FROM m GROUP BY 1": {"#5678"},
+    "SELECT DISTINCT p * r AS v FROM m": {"#5678"},
+    "SELECT k, avg(v) AS v FROM (SELECT k, p * r AS v FROM m) q GROUP BY k": {"#5678"},
+    # An average is a sum here; Ibis's own isn't (below).
+    "SELECT k, avg(p * r) AS v FROM m GROUP BY k": {"#5678"},
+    # The factors' types aren't followed through a sum of decimals.
+    "SELECT k, sum(p * (1 - r)) AS v FROM m GROUP BY k": {"#5678"},
+    # The cast states the type, and a filter's product is in no table.
+    "SELECT k, sum((p * r)::DECIMAL(18, 4)) AS v FROM m GROUP BY k": set(),
+    "SELECT k, sum(p) AS v FROM m WHERE p * r > 1 GROUP BY k": set(),
+    # No decimal places to lose, or no state per group.
+    "SELECT k, sum(p * n) AS v, sum(p + r) AS w FROM m GROUP BY k": set(),
+    "SELECT k, sum(p * k) AS v FROM m GROUP BY k": set(),
+    "SELECT k, v * v AS w FROM (SELECT k, max(p) AS v FROM m GROUP BY k) q": set(),
+    "SELECT max(v) AS w FROM (SELECT k, sum(p * r) AS v FROM m GROUP BY k) q": set(),
+    "SELECT sum(p * r) AS v FROM m": set(),
+    "SELECT k, p * r AS v FROM m": set(),
 }
+DECIMALS = {"k": "int64", "p": "decimal(9,2)", "r": "decimal(4,2)", "n": "decimal(6,0)"}
 INTS = {"a": "int32", "b": "int32", "j": "int64", "x": "float64", "d": "date"}
+WIDE = {name: ty for name, ty in FLOATS.items() if ty != "float32"}
+TABLES = {"t": FLOATS, "u": WIDE, "n": INTS, "m": DECIMALS}
 
 
 _T = ibis.table(FLOATS, name="t")
@@ -306,8 +329,7 @@ def test_a_long_chain_has_a_digest(chain: str, touched: bool) -> None:
 @pytest.mark.parametrize("query", NARROW)
 def test_a_narrow_change_is_in_the_digest_of_the_plans_it_can_move(query: str) -> None:
     """Ruling 544: no other plan's digest holds it, so those sinks resume."""
-    wide = {name: ty for name, ty in FLOATS.items() if ty != "float32"}
-    report = sv.verify(query, tables={"t": FLOATS, "u": wide, "n": INTS}, counterexamples=0)
+    report = sv.verify(query, tables=TABLES, counterexamples=0)
     assert report.internal_plan is not None
     plan = incremental.written_plan(report.internal_plan)
     before = incremental.MEANING_CHANGES[: incremental.BEFORE_NARROW]
@@ -315,6 +337,24 @@ def test_a_narrow_change_is_in_the_digest_of_the_plans_it_can_move(query: str) -
     stored = plan_digest(plan, before)  # by a release that had no narrow entry
     assert (plan_digest(plan) == stored) == (not NARROW[query])
     assert unseen_changes(stored, plan, "portable") == tuple(sorted(NARROW[query]))
+
+
+def test_an_average_and_a_count_of_a_product_are_not_touched_by_5678() -> None:
+    t = ibis.table(DECIMALS, name="t")
+    q = t.group_by("k").agg(v=(t.p * t.r).mean(), n=(t.p * t.r).count())
+    plan = sv.verify(q, counterexamples=0).internal_plan
+    assert plan is not None
+    assert "#5678" not in incremental.changes_of(incremental.written_plan(plan))
+
+
+@pytest.mark.parametrize("how", ["semi_join", "anti_join", "inner_join"])
+def test_the_change_of_5678_is_seen_below_a_semi_join(how: str) -> None:
+    t = ibis.table(DECIMALS, name="t")
+    rows = t.select("k", v=t.p * t.r)
+    report = sv.verify(getattr(rows, how)(t.view().filter(ibis._.n > 1).select("k"), "k"))
+    assert report.internal_plan is not None
+    changes = incremental.changes_of(incremental.written_plan(report.internal_plan))
+    assert ("#5678" in changes) == (how != "inner_join")
 
 
 def test_the_change_of_5543_is_seen_without_a_cast() -> None:
@@ -329,8 +369,7 @@ def test_the_change_of_5543_is_seen_without_a_cast() -> None:
 def test_the_change_of_5538_is_seen_wherever_the_fix_writes_a_cast(query: str) -> None:
     """Ruling 544 R2: the fix changes the SQL where the writer reads a `fwiden`, and its result
     where a float32 is widened. Each such plan has the entry."""
-    wide = {name: ty for name, ty in FLOATS.items() if ty != "float32"}
-    report = sv.verify(query, tables={"t": FLOATS, "u": wide, "n": INTS}, counterexamples=0)
+    report = sv.verify(query, tables=TABLES, counterexamples=0)
     assert report.internal_plan is not None
     plan = incremental.written_plan(report.internal_plan)
     written = "fwiden" in repr(parse_plan(json.loads(plan)).root)

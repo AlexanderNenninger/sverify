@@ -23,6 +23,13 @@ engine computed them right:
   `a / nullif(sum(d) OVER (…), 0)`, is. On DuckDB and Spark such a node could store the text
   `'007'` as the number 7, and on DuckDB `TRUE` as 1; the column has its own type after the
   refresh.
+- A query that groups, uses `DISTINCT` or a semi or anti join, and multiplies two decimals
+  that both have decimal places, as in `sum(price * rate)`
+  ([#5678](https://github.com/AlexanderNenninger/sverify/issues/5678)). A product under a cast,
+  in a filter, in an Ibis `mean` or `count`, or above the group doesn't count, and neither does a
+  query with one aggregate over another. SQL nodes are touched too, though their rows were
+  right. A node that reads such a table resumes, and gets the corrected rows once the table
+  has them.
 
 One cast of a `float32` is still wrong on DuckDB: where the cast stands on
 `greatest`, `least`, `any_value` or `arg_max` of `float32` columns, as in

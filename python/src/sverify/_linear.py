@@ -168,6 +168,30 @@ class Linear:
     them (ruling 485)."""
 
 
+def held_type(op: ops.Value) -> dt.DataType:
+    """The type of a table's column that holds the values of `op`: Ibis's, but the model's
+    where a decimal of Ibis's type can't hold them all. Ibis types `d * d` with the scale of
+    `d`, and the product has more: a refresh that read or wrote it at Ibis's type rounded
+    it (#5678)."""
+    from sverify.ibis_substrait._base import exact
+
+    ours, model = op.dtype, exact(op)
+    return ours if _holds(ours, model) else model.copy(nullable=ours.nullable)
+
+
+def _holds(t: Any, values: Any) -> bool:
+    """Whether type `t` holds each value of the type `values` as it is, for two decimals;
+    True for other types, which Ibis gives as the model does."""
+    if not (t.is_decimal() and values.is_decimal()) or None in (t.precision, t.scale):
+        return True
+    return t.scale >= values.scale and t.precision - t.scale >= values.precision - values.scale
+
+
+def held_schema(rows: ir.Table) -> dict[str, dt.DataType]:
+    """The schema of a table that holds `rows` (`held_type`)."""
+    return {c: held_type(ops.Field(rows.op(), c)) for c in rows.columns}
+
+
 WIDE = dt.Decimal(38, 0)
 """The type an integer `SUM`'s contributions and sums are computed in."""
 
@@ -244,7 +268,7 @@ def plan(name: str, query: ir.Table | str) -> Linear | str:
                 value = zero
             elif m.kind in ("min", "max"):
                 # The extreme of the values; a delete recomputes the group.
-                value = ibis.ifelse(cond, own(m.arg), ibis.null(m.state))
+                value = ibis.ifelse(cond, own(m.arg).cast(m.state), ibis.null(m.state))
             elif m.kind in EXACT_KINDS:
                 # The value itself (a pair's second in `__t`): the weight is in
                 # `__n`, and the exact moments are added up outside the engine
@@ -351,7 +375,7 @@ def plan(name: str, query: ir.Table | str) -> Linear | str:
         )
 
     init = built(added(contributions(parent)))
-    changed = ibis.table({**parent.schema(), WEIGHT_IN: "int64"}, name=f"{name}$in")
+    changed = ibis.table({**held_schema(parent), WEIGHT_IN: "int64"}, name=f"{name}$in")
     contrib = contributions(changed, changed[WEIGHT_IN])
     if exact:
         # Added up per group and limb in the engine: what reaches the driver
@@ -363,7 +387,7 @@ def plan(name: str, query: ir.Table | str) -> Linear | str:
         widened = {c: dt.Decimal(MAX_DIGITS, getattr(t, "scale", 0) or 0) for c, t in wide.items()}
         contrib = contrib.mutate(**{c: contrib[c].cast(t) for c, t in widened.items()})
     # The state's schema: the contributions', each wide sum at its state's type.
-    at = contrib.schema()
+    at = held_schema(contrib)
     held = {c: wide.get(c, t) for c, t in at.items()}
     old = ibis.table(held, name=f"{name}$old")
     new = ibis.table(at, name=f"{name}$contrib")
@@ -372,7 +396,7 @@ def plan(name: str, query: ir.Table | str) -> Linear | str:
     regroup = None
     if any(m.kind in ("min", "max") for m in measures):
         # The groups a batch deletes from, recomputed on the new input.
-        touched = ibis.table({k: contrib.schema()[k] for k in keys}, name=f"{name}$keys")
+        touched = ibis.table({k: at[k] for k in keys}, name=f"{name}$keys")
         whole = contributions(parent)
         # NULL equals NULL. (`identical_to` next to decimal arithmetic does
         # not write back yet.)
@@ -401,9 +425,11 @@ def plan(name: str, query: ir.Table | str) -> Linear | str:
             out[m.name] = ibis.ifelse(n == 0, ibis.null(m.to), mean)
         else:
             out[m.name] = ibis.ifelse(n == 0, ibis.null(m.state), s)
-    # A decimal AVG keeps its exact type (Ibis's is the argument's).
-    avgs = {m.name for m in measures if m.kind == "avg"}
-    rel = live.select(**{c: out[c] if c in avgs else out[c].cast(schema[c]) for c in schema.names})
+    # A decimal AVG keeps its exact type (Ibis's is the argument's), and so does any other
+    # decimal that Ibis's type can't hold: a cast to it would round (#5678).
+    kept = {m.name for m in measures if m.kind == "avg"}
+    kept |= {c for c in schema.names if not _holds(schema[c], out[c].type())}
+    rel = live.select(**{c: out[c] if c in kept else out[c].cast(schema[c]) for c in schema.names})
     hole = ibis.table(schema, name=f"{name}$hole").op()
     view = query.op().replace({node: hole}).replace({hole: rel.op()}).to_expr()  # type: ignore[attr-defined]
     return Linear(
@@ -562,7 +588,7 @@ def _measure(name: str, v: ops.Value) -> _Measure | str:
             )
         case ops.Min(arg=arg, where=where) | ops.Max(arg=arg, where=where):
             kind = "min" if isinstance(v, ops.Min) else "max"
-            return _Measure(name, kind, arg, where, arg.dtype)
+            return _Measure(name, kind, arg, where, held_type(arg))
         case (
             ops.Variance(arg=arg, how=how, where=where)
             | ops.StandardDev(arg=arg, how=how, where=where)
