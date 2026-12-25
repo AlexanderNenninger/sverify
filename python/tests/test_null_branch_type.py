@@ -22,10 +22,6 @@ FORMS = {
     "boolean, no else": "CASE WHEN a = 1 THEN TRUE WHEN a = 2 THEN NULL END",
     "date, no else": "CASE WHEN a = 1 THEN DATE '2024-05-06' WHEN a = 2 THEN NULL END",
     "two nulls first": "CASE WHEN a = 1 THEN NULL WHEN a = 2 THEN NULL ELSE '007' END",
-    "a least of nulls": "CASE WHEN a = 1 THEN NULL WHEN a = 5 THEN least(NULL::VARCHAR, NULL) "
-    "ELSE '007' END",
-    "nulls after a greatest": "CASE WHEN a = 1 THEN greatest(NULL::VARCHAR, NULL) WHEN a = 5 "
-    "THEN NULL ELSE '007' END",
     "greatest": "greatest(NULL, '007')",
     "least": "least('007', NULL)",
     "concat": "concat('0', CASE WHEN a = 1 THEN '07' WHEN a = 2 THEN NULL END)",
@@ -56,6 +52,46 @@ def test_a_null_does_not_type_its_case(form, beside, engine):
     expected = own.execute(query).fetchall()
     got = [tuple(row.values()) for row in report.run(con, engine).to_pylist()]
     assert sorted(map(str, got)) == sorted(map(str, expected))
+
+
+ONLY_NULLS = {
+    "typed": "NULL::{t}",
+    "greatest": "greatest(NULL::{t}, NULL)",
+    "least": "least(NULL, NULL::{t})",
+    "least in greatest": "greatest(least(NULL::{t}, NULL), NULL)",
+    "least in case": "CASE WHEN a = 9 THEN least(NULL::{t}, NULL) ELSE NULL END",
+    "case": "CASE WHEN a = 9 THEN NULL::{t} WHEN a = 8 THEN NULL END",
+    "if": "if(a = 9, NULL::{t}, NULL)",
+    "coalesce": "coalesce(NULL::{t}, NULL)",
+    "nullif": "nullif(NULL::{t}, NULL)",
+}
+VALUES = {
+    "VARCHAR": "'007'",
+    "BOOLEAN": "TRUE",
+    "DATE": "DATE '2024-05-06'",
+    "DOUBLE": "2.5::DOUBLE",
+}
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "spark"])
+@pytest.mark.parametrize("branches", ["{x} WHEN a = 5 THEN NULL", "NULL WHEN a = 5 THEN {x}"])
+@pytest.mark.parametrize("ty", VALUES)
+def test_nothing_but_nulls_does_not_type_a_case(ty, branches, engine):
+    """Each form that gives only `NULL`s, before and after a `NULL` (#5639); once in a query,
+    since one written twice is a column of an inner query (#5630)."""
+    pytest.importorskip({"spark": "pyspark"}.get(engine, engine))
+    nulls = [branches.format(x=form.format(t=ty)) for form in ONLY_NULLS.values()]
+    cases = [f"CASE WHEN a = 1 THEN {x} ELSE {VALUES[ty]} END" for x in nulls]
+    columns = ", ".join(f"{case} AS c{i}" for i, case in enumerate(cases))
+    query = f"SELECT {columns}, (SELECT max(a) FROM u) AS k FROM t"
+    report = sv.verify(query, tables={name: table.schema for name, table in TABLES.items()})
+    assert report.verdict is sv.Verdict.PROVED
+    con, own = sv.connect(), duckdb.connect()
+    for name, table in TABLES.items():
+        con.put(name, table)
+        own.register(name, table)
+    got = [tuple(row.values()) for row in report.run(con, engine).to_pylist()]
+    assert sorted(map(repr, got)) == sorted(map(repr, own.execute(query).fetchall()))
 
 
 T = ibis.table({"a": "int64", "b": "string"}, name="t")
