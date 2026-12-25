@@ -40,7 +40,7 @@ import pyarrow as pa
 from ibis.common.graph import Node
 
 from sverify._unsupported import SverifyError
-from sverify._weighted import (  # noqa: F401  (`after`, `buckets`, `through` are called from here by incremental)
+from sverify._weighted import (  # noqa: F401  (`after`, `buckets` are called from here by incremental)
     WEIGHT,
     _call,
     _scalar,
@@ -49,7 +49,6 @@ from sverify._weighted import (  # noqa: F401  (`after`, `buckets`, `through` ar
     negated,
     positive,
     rows_of,
-    through,
 )
 from sverify.conditions import ArrivesWithin, TableCondition, label, show_duration
 from sverify.plan_json import INSTANT_NOTE, is_utc

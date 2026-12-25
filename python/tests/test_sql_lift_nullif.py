@@ -74,4 +74,4 @@ def test_nullif_returns_the_value_or_raises_as_duckdb_does(expr):
 
 
 def _inline(plan: dict, rows: dict) -> str:
-    return json.dumps(slt._typed_inline(plan, rows, None))
+    return json.dumps(slt._typed_inline(plan, rows))

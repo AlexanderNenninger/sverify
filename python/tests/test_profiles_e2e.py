@@ -145,7 +145,7 @@ def test_a3_overflowing_batch_is_refused_before_the_run(con) -> None:
             report.run(bad, e, route="auto")
 
 
-def test_a4_double_product_that_may_reach_infinity(con) -> None:
+def test_a4_double_product_that_may_reach_infinity() -> None:
     """`x * y` on doubles. Two conditions, kept apart (#1803): `0 * ±inf` is
     NaN, a domain error that only a bound on the columns rules out; and a
     product of finite values that overflows to `±∞` is assumed and checked on
@@ -180,7 +180,7 @@ def test_a4_double_product_that_may_reach_infinity(con) -> None:
             report.run(bad, e, route="auto")
 
 
-def test_a5_avg_of_int32_and_rounding_ties(con) -> None:
+def test_a5_avg_of_int32_and_rounding_ties() -> None:
     """`round` on ties (half away from zero in the reference; Polars rounds
     half to even natively, so its translation writes the mode), and `AVG`
     of an `i32` with a double result: its sum's order is open
@@ -271,7 +271,7 @@ def _non_negative(con) -> sv.engine.Connection:
     return out
 
 
-def test_b2_group_by_a_double_key_with_zeros_and_nan(con) -> None:
+def test_b2_group_by_a_double_key_with_zeros_and_nan() -> None:
     """`GROUP BY` a double holding `-0.0`, `0.0` and NaN: NaN equality is
     native, and Polars keeps the first zero it sees, a member of the key's
     class, which the model admits (ruling 309 K2): Polars's route is exact
@@ -415,7 +415,7 @@ def test_e1_substring_with_a_negative_start_and_strpos(con) -> None:
 # -- F: routes between profiles ----------------------------------------------
 
 
-def _floor_report(con, **kw) -> sv.Report:
+def _floor_report(con) -> sv.Report:
     """`i % j` and `i // j` requested under `semantics="polars"`, which the
     checker reports as pending until #271: the report is the reference's. The
     producer still states `division_type: FLOOR`, which the core reads as the
@@ -425,7 +425,6 @@ def _floor_report(con, **kw) -> sv.Report:
         t.select("k", m=t.i % t.j, q=t.i // t.j),
         requires={"t": [_.i.between(-100, 100), _.j.between(-100, 100), _.j != 0]},
         semantics="polars",
-        **kw,
     )
 
 
@@ -483,7 +482,7 @@ def test_f1e_a_portable_proof_runs_on_polars_by_its_translation(con) -> None:
     )
 
 
-def test_f2_duckdb_plan_transfers_to_polars(con) -> None:
+def test_f2_duckdb_plan_transfers_to_polars() -> None:
     """Double arithmetic allowed to reach `±∞`, verified under `Profile.duckdb`:
     Polars's choices are within DuckDB's at every option it reads (both give IEEE's
     `±∞` and a member of the zero class, ruling 301), so the proof transfers."""

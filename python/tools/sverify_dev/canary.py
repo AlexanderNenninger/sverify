@@ -180,10 +180,8 @@ def classify(old: Any, new: Any) -> str:
     return "error-side" if _raises(old) != _raises(new) else "value-side"
 
 
-def _outcomes(row: Json | None) -> set[tuple[str, str]]:
+def _outcomes(row: Json) -> set[tuple[str, str]]:
     """The engine outcomes a probe row's examples record, over its candidates: `(row, outcome)`."""
-    if row is None:
-        return set()
     found = set()
     for cand in (row.get("candidates") or {}).values():
         for ex in cand.get("examples", []):
