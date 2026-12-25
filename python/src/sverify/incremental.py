@@ -249,28 +249,36 @@ class Changes:
     deletes: pa.Table | Sequence[Row] = field(default_factory=list)
 
 
-def _as_table(rows: pa.Table | Sequence[Row], schema: pa.Schema) -> pa.Table:
+def _as_table(
+    rows: pa.Table | Sequence[Row], schema: pa.Schema, given: pa.Schema | None = None
+) -> pa.Table:
     """Rows in `schema`: an Arrow table's columns by name, or tuples in the
-    schema's order."""
+    order of `given`, the schema they were written in (default: `schema`)."""
     if isinstance(rows, pa.Table):
         columns = rows.select(schema.names).columns
         return pa.Table.from_arrays(
             [_cast_exactly(c, f) for c, f in zip(columns, schema, strict=True)], schema=schema
         )
+    if given is not None:
+        return _as_table(to_arrow(rows, given), schema)
     built = to_arrow(rows, schema)
     for i, f in enumerate(schema):
         if pa.types.is_floating(f.type) and f.type != pa.float64():
-            given = pa.chunked_array([pa.array([r[i] for r in rows], pa.float64())])
-            if not _round_trips(given, built.column(i)):
+            wide = pa.chunked_array([pa.array([r[i] for r in rows], pa.float64())])
+            if not _round_trips(wide, built.column(i)):
                 raise ValueError(f"a value of column {f.name} does not fit {f.type}")
     return built
 
 
-def change_table(ch: Changes, schema: pa.Schema) -> pa.Table:
+def change_table(ch: Changes, schema: pa.Schema, given: pa.Schema | None = None) -> pa.Table:
     """`ch` as one weighted table (`sverify._weighted`): each insert with
-    weight 1, each delete with -1, in that order and not added up."""
+    weight 1, each delete with -1, in that order and not added up. Tuples are
+    in the order of `given`, a batch's own schema, where it names one."""
     return concat(
-        [weighted(_as_table(ch.inserts, schema), 1), weighted(_as_table(ch.deletes, schema), -1)]
+        [
+            weighted(_as_table(ch.inserts, schema, given), 1),
+            weighted(_as_table(ch.deletes, schema, given), -1),
+        ]
     )
 
 
@@ -4484,7 +4492,7 @@ class Pipeline:
                     # empty diff changes nothing.
                     recompute.add(t)
             else:
-                ch = self.store.consolidated(change_table(batch.changes, schema))
+                ch = self.store.consolidated(change_table(batch.changes, schema, batch.schema))
                 summed.add(t)
                 facts[t] = batch.facts
                 mode, detail = batch.mode, batch.assumes
