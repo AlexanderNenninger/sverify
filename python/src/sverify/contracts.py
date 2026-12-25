@@ -618,6 +618,9 @@ def _raised(found: Sequence[dict], names: Sequence[str]) -> tuple[str, ...]:
     return tuple(f"{r['kind']} in `{re.sub(r'\$(\d+)', name, r['expr'])}`" for r in found)
 
 
+NO_BOUND = "sverify found no bound on an input column that rules it out"
+
+
 def _why_hint(why: str, show: Callable[[str], str]) -> str:
     """Why no bound on an input column rules an issue out, from the
     inference's reason (`analysis/Sverify/Analysis/Infer.lean`), in the user's terms."""
@@ -636,7 +639,33 @@ def _why_hint(why: str, show: Callable[[str], str]) -> str:
     m = re.fullmatch(r"(it divides by|it reads|its base is) (.+)(, which .*)", why)
     if m:
         why = f"{m[1]} `{show(m[2])}`{m[3]}"
-    return f"sverify found no bound on an input column that rules it out: {why}"
+    return f"{NO_BOUND}: {why}"
+
+
+_NARROW = {8: "TINYINT", 16: "SMALLINT", 32: "INTEGER"}
+
+
+def _narrow_range(kind: str, expr: str) -> tuple[str, int, int] | None:
+    """The integer type narrower than 64 bits that `expr` casts to (Lean's `INT16(…)`)
+    and its range, for a value that may leave it; None for any other issue."""
+    m = re.match(r"INT(8|16|32)\(", expr) if kind == "cast out of range" else None
+    if m is None:
+        return None
+    end = 2 ** (int(m[1]) - 1)
+    return _NARROW[int(m[1])], -end, end - 1
+
+
+def _narrow_hint(narrow: tuple[str, int, int], state: str | None) -> str:
+    """The ways on for a cast to a narrower integer, whatever it casts (ruling 542, R6):
+    `state` is the bound to state where the inference or a guess names one."""
+    name, lo, hi = narrow
+    return (
+        f"the value may leave {name} ({lo} to {hi}): "
+        f"{state or 'state a bound in `requires` that keeps it inside'}, or cast to a wider type "
+        "that the bound fits. To keep rows outside the range, give them NULL with "
+        f"`CASE WHEN x BETWEEN {lo} AND {hi} THEN … END`, or clamp them with "
+        f"`least(greatest(x, {lo}), {hi})`, which also turns NULL into {lo}"
+    )
 
 
 def _hint(
@@ -2210,7 +2239,7 @@ def _prove_once(
             needs=lambda b: INFER.conditions(b["needs"], schemas),
             column=lambda e: _sum_column(transform, e),
             shown=shown,
-            guess=lambda e: _guess_bounds(e, schemas, assumable, dialect),
+            guess=lambda e, most: _guess_bounds(e, schemas, assumable, dialect, most),
             dialect=dialect,
             finite=lambda e: _finite_bounds(e, schemas, assumable, dialect),
             partial=_partial_sums_of(transform),
@@ -2351,11 +2380,15 @@ def _finite_bounds(
 
 
 def _guess_bounds(
-    shown: str, schemas: Mapping[str, ibis.Schema], assumable: Container[str], dialect: str
+    shown: str,
+    schemas: Mapping[str, ibis.Schema],
+    assumable: Container[str],
+    dialect: str,
+    most: int | None = None,
 ) -> dict[str, list[Condition]]:
     """Bounds on the input columns an expression names, wide enough for
     most data: timestamps and dates in [1900, 2200), integers within ±10⁹,
-    doubles and decimals within ±10⁶.
+    doubles and decimals within ±10⁶, and numbers within ±`most` where given.
     A hint proposes them only where a proof confirms they rule its issue
     out (`_confirm_hints`, #688)."""
     names = set(re.findall(r"(?<![\w.'\"])([A-Za-z_]\w*)\b(?!\s*\()", shown))
@@ -2385,17 +2418,12 @@ def _guess_bounds(
                     if dialect == "ibis"
                     else [f"{q} >= {sql} '1900-01-01'", f"{q} < {sql} '2200-01-01'"]
                 )
-            elif dtype.is_integer():
+            elif dtype.is_numeric():
+                end = min(10**9 if dtype.is_integer() else 10**6, most or 10**9)
                 conds = (
-                    [getattr(ibis._, col) >= -1_000_000_000, getattr(ibis._, col) <= 1_000_000_000]
+                    [getattr(ibis._, col) >= -end, getattr(ibis._, col) <= end]
                     if dialect == "ibis"
-                    else [f"{q} >= -1000000000", f"{q} <= 1000000000"]
-                )
-            elif dtype.is_floating() or dtype.is_decimal():
-                conds = (
-                    [getattr(ibis._, col) >= -1_000_000, getattr(ibis._, col) <= 1_000_000]
-                    if dialect == "ibis"
-                    else [f"{q} >= -1000000", f"{q} <= 1000000"]
+                    else [f"{q} >= -{end}", f"{q} <= {end}"]
                 )
             else:
                 continue
@@ -2440,7 +2468,7 @@ def _issues(
     needs: Callable[[dict], Mapping[str, Sequence[Inferred]]],
     column: Callable[[str], str | None],
     shown: Callable[..., str | None],
-    guess: Callable[[str], dict[str, list[Condition]]] = lambda e: {},
+    guess: Callable[[str, int | None], dict[str, list[Condition]]] = lambda e, most: {},
     dialect: str = "ibis",
     finite: Callable[[str], dict[str, list[Condition]]] = lambda e: {},
     partial: PartialSums | None = None,
@@ -2492,11 +2520,19 @@ def _issues(
         if kind == SUM_OVERFLOW and (cause := _partial_sum(expr, partial or {}, shown)):
             user = cause
         fallback = None
+        narrow = None if constant or not error else _narrow_range(kind, expr)
+        if narrow and text and bound:
+            if bound["why"] is None:
+                text = _narrow_hint(narrow, text)
+            elif text.startswith(NO_BOUND):
+                text = _narrow_hint(narrow, None)
         # The inference does not reach the columns (a window's value, a cast):
         # bounds on the columns the expression names, if a proof confirms
         # them (#688).
         guessed = (
-            guess(user) if error and not constant and bound and bound.get("why") and user else {}
+            guess(user, narrow[2] if narrow else None)
+            if error and not constant and bound and bound.get("why") and user
+            else {}
         )
         if not guessed and error and not constant and kind == "domain error" and user:
             # `sum(x)` is NaN where x holds both +inf and -inf: finite bounds
@@ -2512,6 +2548,8 @@ def _issues(
                 )
                 + " (or tighter bounds your data keeps)"
             )
+            if narrow:
+                text = _narrow_hint(narrow, text.removeprefix("bound the columns it reads: "))
         out.append(
             _Issue(
                 kind,

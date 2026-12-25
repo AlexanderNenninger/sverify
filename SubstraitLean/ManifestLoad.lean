@@ -173,7 +173,11 @@ def Loaded.Answer.json (a : Answer) : Json :=
   |> fun j => if a.result.toBool && Manifest.isPreview
     then j.setObjVal! "preview" s!"schema {Manifest.schema}" else j
 
-/-! ## What is loaded, and what is refused -/
+/-! ## What is loaded, and what is refused
+
+The tests below run in every build. One with `check_generated` off rests the engines' entries on
+`sorryAx`, over which `#eval` stops, so they use `#eval!` (#5586). Only proofs are left out there, and
+none of them runs. -/
 
 private def aModel : Manifest.Model := { hash := "0123456789abcdef", sverify := "1.0.0" }
 private def aBuild : Manifest.Build :=
@@ -220,7 +224,7 @@ private def evidenceOf (e : Evidence) (rows : ObsTable) : ObsTable :=
 
 -- This repository's engines load, and under another model none does. Without a proof one loads whatever
 -- its model says. What names something unknown, or claims too much, is refused by its key.
-#eval show IO Unit from do
+#eval! show IO Unit from do
   let ms := builtinManifests aBuild
   let expect := expect ms
   let wrong := [
