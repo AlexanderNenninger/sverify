@@ -92,12 +92,12 @@ def test_a_changed_query_is_refused(tmp_path: Path, engine: str, mode: str, quer
 
 
 @pytest.mark.parametrize("engine", PROFILED)
-def test_an_unchanged_query_leaves_the_table_whole(tmp_path: Path, engine: str) -> None:
-    """The node starts over after an operation that sverify doesn't know."""
+def test_an_operation_that_changes_no_row_resumes_the_node(tmp_path: Path, engine: str) -> None:
+    """Another tool maps the columns with an operation sverify has no name for. The
+    commit changes no row (#5516), so the node resumes. 0.12.1 starts over and is
+    refused by the mapping."""
     job = Job(tmp_path / "out", engine)
     job.map_columns(UNKNOWN, "name")
-    before = job.state()
     job.held.append(4)
-    with pytest.raises(DeltaError, match="column-mapped"):
-        job.refresh(same)
-    assert job.state() == before
+    job.refresh(same)
+    assert job.state()[1] == job.rows().select(["a", "b"]).to_pydict()
