@@ -286,7 +286,7 @@ def test_a_sink_with_final_buckets_keeps_them(tmp_path):
     assert held(tmp_path / "out") == [(T0 + timedelta(hours=h), 1) for h in range(7)]
 
 
-def test_a_sink_with_final_buckets_that_nobody_reads_back_takes_one_job(tmp_path):
+def test_a_sink_with_final_buckets_that_nobody_reads_back_takes_one_job():
     """Nothing can start over from it, and a replacement drops final buckets.
     A restart where one job runs alone goes on (`test_sink_two_jobs.py`)."""
     table: dict[str, Any] = {}

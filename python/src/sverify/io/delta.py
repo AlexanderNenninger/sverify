@@ -1461,9 +1461,7 @@ class DeltaSink(_TableSink[DeltaTable]):
         commit = self._commit_properties(contract)
         dt.alter.add_constraint(self._missing, commit_properties=commit)
 
-    def _write_native(
-        self, table: DeltaTable, created: bool, change: SinkChange
-    ) -> SinkWrite | None:
+    def _write_native(self, table: DeltaTable, change: SinkChange) -> SinkWrite | None:
         root = local_path(self.uri)
         if root is None:
             return None
@@ -1655,7 +1653,7 @@ class DeltaSink(_TableSink[DeltaTable]):
         actions: list[AddAction | RemoveAction] = []
         copied = 0
 
-        def add(sql: str) -> int:
+        def add(sql: str) -> None:
             name = f"part-{uuid.uuid4()}-sverify.parquet"
             path = os.path.join(root, name)
             n = writer.copy(sql, path, schema)
@@ -1663,7 +1661,6 @@ class DeltaSink(_TableSink[DeltaTable]):
                 actions.append(_add_action(name, path, schema, change._view.store.footer_bounds))
             else:
                 os.remove(path)
-            return n
 
         # The rows to insert must meet every constraint the table holds after
         # the commit: a proof can rest on a source fact the files contradict

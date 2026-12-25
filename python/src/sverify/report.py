@@ -3308,8 +3308,8 @@ class Report:
     def _counts(self) -> list[str]:
         """What keeps the plan from being proved, counted."""
 
-        def n(k: int, one: str, many: str | None = None) -> str:
-            return f"{k} {one if k == 1 else many or one + 's'}"
+        def n(k: int, one: str) -> str:
+            return f"{k} {one if k == 1 else one + 's'}"
 
         out = []
         # The checker's own fact: the text counts the two causes apart.

@@ -596,7 +596,7 @@ def _warn_preview(engine: str, preview: str, seal: str | None) -> None:
     )
 
 
-_plugins._MANIFEST_REFUSED.append(_manifest_refused)
+_plugins._MANIFEST_REFUSED += [_manifest_refused, _manifests.misnamed]
 
 
 # Doubles, timestamps and dates are integer codes in the Lean model

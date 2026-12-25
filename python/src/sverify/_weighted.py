@@ -31,10 +31,6 @@ if TYPE_CHECKING:
     from sverify._scan import Native
 
 
-def _q(name: str) -> str:
-    return '"' + name.replace('"', '""') + '"'
-
-
 def _call(name: str, *args: object) -> Any:
     # `pyarrow.compute`'s functions are generated at import, so type
     # checkers do not see them; `call_function` is typed.

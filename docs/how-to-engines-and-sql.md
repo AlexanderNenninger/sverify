@@ -35,7 +35,7 @@ c.refresh()
 from sverify.engines import run
 
 c.refresh(engine="polars")                     # or "duckdb", "spark"
-snowflake_sql = c.to_sql("snowflake")          # or "duckdb", "spark"; UnsupportedError says why
+snowflake_sql = c.to_sql("snowflake")          # or "duckdb", "spark"; a refusal's error says why
 con = sv.connect("duckdb")                     # or run a plan on tables of your own
 con.create("orders", ibis.schema({"id": "int64", "customer": "string", "amount": "int64"}),
            [(2, "bob", 5), (3, "cy", 50)])

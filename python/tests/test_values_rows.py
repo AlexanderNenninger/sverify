@@ -21,7 +21,7 @@ def _lit(kind: str, v: object) -> dict:
     return {"literal": {kind: v}}
 
 
-def _call(fn: str, a: dict, b: dict) -> dict:
+def _call(a: dict, b: dict) -> dict:
     return {
         "scalarFunction": {
             "functionReference": 1,
@@ -58,10 +58,8 @@ I64_MAX = 2**63 - 1
 
 #: Plans no consumer accepts or whose rows would raise: the parser refuses each.
 REFUSED = {
-    "overflowing row": _values(_call("add:i64_i64", _lit("i64", str(I64_MAX)), _lit("i64", "1"))),
-    "zero divisor in a row": _values(
-        _call("divide:i64_i64", _lit("i64", "1"), _lit("i64", "0")), "divide:i64_i64"
-    ),
+    "overflowing row": _values(_call(_lit("i64", str(I64_MAX)), _lit("i64", "1"))),
+    "zero divisor in a row": _values(_call(_lit("i64", "1"), _lit("i64", "0")), "divide:i64_i64"),
     "string in an i64 column": _values(_lit("string", "abc")),
     "i64 literal past 64 bits": _values(_lit("i64", "99999999999999999999")),
     "i32 cell past 32 bits": _values(_lit("i32", 5000000000), ty={"i32": N}),
