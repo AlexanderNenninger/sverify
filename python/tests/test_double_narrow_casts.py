@@ -10,6 +10,7 @@ import pytest
 
 import sverify as sv
 from sverify._lean_eval import LeanRaised, inline_tables, lean_values
+from sverify.engine import written_plan
 from sverify.ibis_substrait import to_substrait_json
 
 T = ibis.table({"x": "!float64"}, name="t")
@@ -67,13 +68,14 @@ def test_a_cast_that_is_no_output_is_checked_too(query):
 @pytest.mark.parametrize("to", ["int8", "int16", "int32"])
 def test_ibis_writes_one_cast_that_reads_as_the_two_through_int64(to):
     """Ibis's plan had a cast to `int64` before the narrow one (#4345). The checker reads the
-    one cast as those two, so the plan it verifies and writes stays the same."""
+    one cast as those two, so the plan it verifies and writes for an engine stays the same."""
     one, two = T.select(r=T.x.cast(to)), T.select(r=T.x.cast("int64").cast(to))
-    assert to_substrait_json(one).count('"cast"') == 1
+    plans = [to_substrait_json(q) for q in (one, two)]
+    assert [p.count('"cast"') for p in plans] == [1, 2]
+    assert written_plan(plans[0]) == written_plan(plans[1])
     requires = {"t": ["x BETWEEN -100 AND 100"]}
     reports = [sv.verify(q, requires=requires, counterexamples=0) for q in (one, two)]
     assert [r.verdict for r in reports] == ["proved", "proved"]
-    assert reports[0].internal_plan == reports[1].internal_plan
 
 
 @pytest.mark.parametrize("to", ["int8", "int16", "int32"])
@@ -81,10 +83,14 @@ def test_a_plan_from_outside_raises_past_the_type(to):
     """Any producer's Substrait plan with the one cast: the model gives the type's largest value
     and raises one above it."""
     top = ibis.dtype(to).bounds.upper
-    plan = json.loads(to_substrait_json(T.select(r=T.x.cast(to))))
-    assert lean_values(json.dumps(inline_tables(plan, {"t": [{"x": float(top)}]}))) == [(top,)]
+    plan = to_substrait_json(T.select(r=T.x.cast(to)))
+
+    def values(x: float) -> list[tuple]:
+        return lean_values(json.dumps(inline_tables(json.loads(plan), {"t": [{"x": x}]})))
+
+    assert values(float(top)) == [(top,)]
     with pytest.raises(LeanRaised):
-        lean_values(json.dumps(inline_tables(plan, {"t": [{"x": top + 1.0}]})))
+        values(top + 1.0)
 
 
 def test_a_lists_elements_are_checked():
