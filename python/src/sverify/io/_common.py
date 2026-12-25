@@ -428,6 +428,74 @@ def prune(
     return keep
 
 
+# What a row-local condition cannot call: DuckDB's volatile functions
+# (`duckdb_functions().stability`) and its clock functions, named as sqlglot
+# reads them. The value of such a call is not a fact about the row (#5740).
+_VARYING = frozenset(
+    [
+        "now",
+        "today",
+        "currentdate",
+        "currenttime",
+        "currenttimestamp",
+        "localtime",
+        "localtimestamp",
+        "current_localtime",
+        "current_localtimestamp",
+        "get_current_time",
+        "get_current_timestamp",
+        "transaction_timestamp",
+        "rand",
+        "random",
+        "uuid",
+        "uuidv4",
+        "uuidv7",
+        "gen_random_uuid",
+        "nextval",
+        "currval",
+        "setval",
+        "setseed",
+        "sleep_ms",
+        "current_setting",
+        "getvariable",
+    ]
+)
+
+
+_OTHER_ROWS = ("an aggregate", "a window function", "a query")
+
+
+def refuse_row_dependent(where: str, source: str) -> None:
+    """Raise `ValueError` if `where` is not a fact about the row alone. A
+    source tests each change by itself, once, when it arrives: a condition
+    that reads the clock, a random value, a window, an aggregate or another
+    query gives another answer later, and a row filtered then is never
+    tested again, though the node is proved."""
+    try:
+        tree = sg.parse_one(where, read=SQL_DIALECT)
+    except sg.errors.SqlglotError:
+        return  # the readers refuse a condition they cannot read, as before
+    for n in tree.walk():
+        if isinstance(n, sg.exp.Anonymous):
+            kind = n.name.lower()
+        elif isinstance(n, sg.exp.AggFunc):
+            kind = "an aggregate"
+        elif isinstance(n, sg.exp.Func):
+            kind = n.key
+        elif isinstance(n, sg.exp.Window):
+            kind = "a window function"
+        elif isinstance(n, sg.exp.Select | sg.exp.Exists):
+            kind = "a query"
+        else:
+            continue
+        if kind in _VARYING or kind in _OTHER_ROWS:
+            raise ValueError(
+                f"the where of source {source!r} reads {kind}, which is not a fact about the "
+                f"row: a source tests each row once, as it arrives. Put the condition in the "
+                f"node's query, which is computed on every refresh"
+            )
+
+
 def filter_rows(table: pa.Table, where: str) -> pa.Table:
     """The rows of `table` on which `where` is TRUE (DuckDB)."""
     con = duckdb.connect()
@@ -1091,6 +1159,8 @@ class _TableSource(Pipeable, ABC):
     _forgets: ClassVar[bool] = False  # its snapshots and its deletes say what left
 
     def __init__(self, name: str, where: str | None, schema: pa.Schema | None = None):
+        if where is not None:
+            refuse_row_dependent(where, name)
         self.name, self.where = name, where
         self._given = where
         """The caller's `where`, without a view's implied predicate
