@@ -1991,23 +1991,23 @@ def rowDoubles (schemas : Write.Schemas) (cat : Catalog) : Rel → Bool
   | .filter r c => onDouble r c || rowDoubles schemas cat r
   | .project r es => es.any (fun e => (subExprs e).any (jumps (kinds r))) ||
       rowDoubles schemas cat r
-  | .orderBy r keys => keys.any (fun k => (kinds r)[k.col]? == some .float) ||
+  | .orderBy r keys => keys.any (fun k => ((kinds r).getD k.col .other).mayDouble) ||
       rowDoubles schemas cat r
-  | .distinct r => (kinds r).any (· == .float) || rowDoubles schemas cat r
+  | .distinct r => (kinds r).any Kind.mayDouble || rowDoubles schemas cat r
   | .window r part sort fns =>
       (windowDecides part sort fns).any (onDouble r) ||
         rowDoubles schemas cat r
   | .emit r _ | .fetch r _ _ | .unnest r _ => rowDoubles schemas cat r
   | .cross a b | .unionAll a b => rowDoubles schemas cat a || rowDoubles schemas cat b
   | .join a b _ on | .semi a b _ on =>
-    (subExprs on).any (fun e => e.kind (kinds a ++ kinds b) == .float) ||
+    (subExprs on).any (fun e => (e.kind (kinds a ++ kinds b)).mayDouble) ||
       rowDoubles schemas cat a || rowDoubles schemas cat b
   | .aggregate r gs ms => (gs ++ ms.flatMap Measure.decides).any (onDouble r) ||
       ms.any (fun m => (subExprs m.arg).any (jumps (kinds r))) ||
       rowDoubles schemas cat r
 where
   kinds (r : Rel) : List Kind := (Write.relKinds schemas cat r).map Write.WKind.toKind
-  onDouble (r : Rel) (e : Expr) : Bool := (subExprs e).any fun x => x.kind (kinds r) == .float
+  onDouble (r : Rel) (e : Expr) : Bool := (subExprs e).any fun x => (x.kind (kinds r)).mayDouble
 
 /-- `rowDoubles` of a parsed plan; false without one. -/
 def planRowDoubles (P : Parsed) : Bool :=
@@ -2391,11 +2391,11 @@ knows more, the columns' types and what the preconditions rule out, and its
 `"depends"` leaves out the options the plan cannot meet:
 
 * the keys' NaN and zeros (`rel.keys`), where no grouping or `DISTINCT` key
-  is a double and no join compares doubles;
+  may hold a double and no join compares such values;
 * `empty_group_aggregates`, where every `SUM` and `AVG` is grouped, without a
   filter, over an argument that cannot be NULL (a group then has a value);
 * a comparison's NaN and zeros options (`cmp`), where no comparison has a
-  double side;
+  side that may hold a double;
 * `min_mod_neg_one`, where every integer `%`'s dividend is bounded above
   `-2⁶³` by the preconditions;
 * `list_null_order`, where no call that reads it takes an argument that may be
@@ -2426,36 +2426,27 @@ def aggNodes : Rel → List (Rel × List Expr × List Measure)
   | .cross a b | .unionAll a b | .join a b _ _ | .semi a b _ _ => aggNodes a ++ aggNodes b
   | .aggregate r gs ms => (r, gs, ms) :: aggNodes r
 
-/-- May a value of this kind hold a double, whose zero has a sign: a double, a list or
-a struct (whose elements or fields may be), or a kind the analysis does not know. -/
-def mayDoubleKind : Kind → Bool
-  | .float | .list _ | .struct _ | .other => true
-  | _ => false
-
 /-- The kind of a list's elements, which a lambda's body reads as its column 0. -/
 def elemKind : Kind → Kind
   | .list k => k
   | _ => .other
 
-/-- Does the body of a lambda compare values that may hold a double, in a lambda within it too?
-`cols` are the element's kind and then the kinds of the columns around the lambda. -/
-def cmpInBody (cols : List Kind) : Expr → Bool
-  | .lit _ | .field _ => false
-  | .un f a => cmpInBody cols a ||
-      (Functions.rowOf (.un f)).any (·.group == "cmp") && mayDoubleKind (a.kind cols)
-  | .bin f a b => cmpInBody cols a || cmpInBody cols b ||
-      (Functions.rowOf (.bin f)).any (·.group == "cmp") &&
-        (mayDoubleKind (a.kind cols) || mayDoubleKind (b.kind cols))
-  | .ifThen c t e => cmpInBody cols c || cmpInBody cols t || cmpInBody cols e
-  | .hof _ l b => cmpInBody cols l || cmpInBody (elemKind (l.kind cols) :: cols) b
+/-- Does a call compare its arguments' values: one of the group `cmp`, other than those that read
+no value (`Ctor.valueBlind`, such as `IS NULL`)? -/
+def compares (c : Functions.Ctor) : Bool :=
+  !c.valueBlind && (Functions.rowOf c).any (·.group == "cmp")
 
-/-- Does a comparison (`cmp`) compare doubles, itself or in a lambda's body? -/
+/-- Does an expression compare values that may hold a double (`Kind.mayDouble`), on their own or
+within a list or a struct (`cmp`)? It follows a lambda's body too, whose column 0 is the
+element. -/
 def cmpDouble (cols : List Kind) : Expr → Bool
-  | .un f a => (Functions.rowOf (.un f)).any (·.group == "cmp") && a.kind cols == .float
-  | .bin f a b => (Functions.rowOf (.bin f)).any (·.group == "cmp") &&
-      (a.kind cols == .float || b.kind cols == .float)
-  | .hof _ l b => cmpInBody (elemKind (l.kind cols) :: cols) b
-  | _ => false
+  | .lit _ | .field _ => false
+  | .un f a => cmpDouble cols a ||
+      compares (.un f) && (a.kind cols).mayDouble
+  | .bin f a b => cmpDouble cols a || cmpDouble cols b ||
+      compares (.bin f) && ((a.kind cols).mayDouble || (b.kind cols).mayDouble)
+  | .ifThen c t e => cmpDouble cols c || cmpDouble cols t || cmpDouble cols e
+  | .hof _ l b => cmpDouble cols l || cmpDouble (elemKind (l.kind cols) :: cols) b
 
 -- `GREATEST(v, 0.0)`, `v = 1` and `v > 0.5` in a lambda over a list of doubles, of integers, of
 -- lists of doubles and of a kind not known (#5604).
@@ -2468,6 +2459,14 @@ def cmpDouble (cols : List Kind) : Expr → Bool
   cmpDouble [.list .float] max0 && cmpDouble [.list .float] one &&
     !cmpDouble [.list .int] one && cmpDouble [.list (.list .float)] nested &&
     cmpDouble [.other] one && !cmpDouble [.list .float] (over (.field 0) (.field 0))
+
+-- The same outside a lambda, over a list and a struct (#5621); `IS NULL` compares nothing.
+#guard letI := Boxes.Ambient.none
+  let nested : List Kind := [.list .float, .list (.list .float), .struct [.int, .float]]
+  let plain : List Kind := [.int, .str, .list .int, .struct [.int, .list .str]]
+  let same : Expr := .bin .eq (.field 0) (.field 0)
+  nested.all (fun k => cmpDouble [k] same && !cmpDouble [k] (.un .isNull (.field 0))) &&
+    plain.all fun k => !cmpDouble [k] same
 
 /-- May a value of this kind be a list: a list, a struct (whose fields may be),
 or a kind the analysis does not know. -/
@@ -2532,30 +2531,68 @@ def zeroOrders (schemas : Write.Schemas) (cat : Catalog) (exprs : List (Expr × 
   exprs.any (fun (e, cols) => (subExprs e).any (onDouble cols)) ||
     (aggNodes r).any fun (a, _, ms) => ms.any fun m =>
       let cols := (Write.relKinds schemas cat a).map Write.WKind.toKind
-      reads (.agg m.fn) && mayDoubleKind (m.arg.kind cols)
+      reads (.agg m.fn) && (m.arg.kind cols).mayDouble
 where
   reads (c : Functions.Ctor) : Bool :=
     (ctorReads c).any fun (g, o, _) => g == "agg.order" && o == "zero_sign"
   onDouble (cols : List Kind) : Expr → Bool
-    | .un f a => reads (.un f) && mayDoubleKind (a.kind cols)
-    | .bin f a b => reads (.bin f) && (mayDoubleKind (a.kind cols) || mayDoubleKind (b.kind cols))
+    | .un f a => reads (.un f) && (a.kind cols).mayDouble
+    | .bin f a b => reads (.bin f) && ((a.kind cols).mayDouble || (b.kind cols).mayDouble)
     | .hof _ _ b => b.ctors.any reads
     | _ => false
 
-/-- Does a grouping, `DISTINCT` or join compare doubles as keys? -/
+/-- Does a grouping, `DISTINCT` or join compare keys that may hold a double (`Kind.mayDouble`)? -/
 def doubleKeys (schemas : Write.Schemas) (cat : Catalog) : Rel → Bool
   | .read _ | .values _ _ => false
   | .filter r _ | .project r _ | .emit r _ | .fetch r _ _ | .orderBy r _
   | .unnest r _ => doubleKeys schemas cat r
-  | .window r part _ _ => part.any (fun i => (kinds r)[i]? == some .float) || doubleKeys schemas cat r
-  | .distinct r => (kinds r).any (· == .float) || doubleKeys schemas cat r
+  | .window r part _ _ => part.any (fun i => ((kinds r).getD i .other).mayDouble) ||
+    doubleKeys schemas cat r
+  | .distinct r => (kinds r).any Kind.mayDouble || doubleKeys schemas cat r
   | .cross a b | .unionAll a b => doubleKeys schemas cat a || doubleKeys schemas cat b
   | .join a b _ on | .semi a b _ on =>
-    (subExprs on).any (cmpDouble (kinds a ++ kinds b)) || doubleKeys schemas cat a ||
+    cmpDouble (kinds a ++ kinds b) on || doubleKeys schemas cat a ||
       doubleKeys schemas cat b
   | .aggregate r gs _ =>
-    gs.any (fun g => g.kind (kinds r) == .float) || doubleKeys schemas cat r
+    gs.any (fun g => (g.kind (kinds r)).mayDouble) || doubleKeys schemas cat r
 where kinds (r : Rel) : List Kind := (Write.relKinds schemas cat r).map Write.WKind.toKind
+
+section keyPlaces
+/-- A number for each relation, so that a new one doesn't compile without a line here, and
+`keyPlans` then lacks a plan for it. -/
+private def relPlace : Rel → Nat
+  | .read _ => 0 | .values _ _ => 1 | .filter _ _ => 2 | .project _ _ => 3 | .emit _ _ => 4
+  | .cross _ _ => 5 | .join _ _ _ _ => 6 | .fetch _ _ _ => 7 | .unionAll _ _ => 8
+  | .window _ _ _ _ => 9 | .semi _ _ _ _ => 10 | .orderBy _ _ => 11 | .distinct _ => 12
+  | .aggregate _ _ _ => 13 | .unnest _ _ => 14
+
+/-- A plan for each relation, over tables of one column. -/
+private def keyPlans : List Rel :=
+  let t : Rel := .read "t"
+  let same : Expr := .bin .eq (.field 0) (.field 1)
+  let count : Measure := { fn := .count, arg := .field 0 }
+  [t, .values 1 [], .filter t (.lit (.bool true)), .project t [.field 0], .emit t [0], .cross t t,
+    .join t t .inner same, .fetch t 0 none, .unionAll t t, .window t [0] [] [.rowNumber],
+    .semi t t false same, .orderBy t [{ col := 0 }], .distinct t, .aggregate t [.field 0] [count],
+    .unnest t 0]
+
+-- **Every relation that compares rows as keys counts where the key may hold a double, and only
+-- there** (#5621), at the top of the plan and below another relation.
+#guard letI := Boxes.Ambient.none
+  let ty (tag : String) : Json := .mkObj [(tag, .mkObj [])]
+  let list (t : Json) : Json := .mkObj [("list", .mkObj [("type", t)])]
+  let struct (ts : List Json) : Json := .mkObj [("struct", .mkObj [("types", .arr ts.toArray)])]
+  let double := ty "fp64"
+  let doubles := [double, list double, list (list double), struct [ty "i64", double]]
+  let others := [ty "i64", ty "string", list (ty "i64"), struct [ty "i64", ty "string"]]
+  let keyed (t : Json) (r : Rel) : Bool :=
+    doubleKeys ⟨fun _ _ => .mkObj [("struct", .mkObj [("types", .arr #[t])])], false⟩
+      (fun _ => ⟨1, []⟩) r
+  let reads (r : Rel) : Bool := r.reads.any (·.1 == "rel.keys")
+  keyPlans.map relPlace == List.range 15 && (keyPlans.filter reads).length == 5 &&
+    (keyPlans ++ keyPlans.map (.filter · (.lit (.bool true)))).all fun r =>
+      doubles.all (keyed · r == reads r) && others.all (!keyed · r)
+end keyPlaces
 
 /-- Each expression of a plan with its input columns' kinds and description. -/
 def exprCtx (schemas : Write.Schemas) (cat : Catalog) (A : String → List AVal)
@@ -2720,7 +2757,7 @@ def dependsReads (P : Parsed) (tied : Bool := false) : Except String (Option (Li
     (m.fn = .sum || m.fn = .fsum || m.fn = .avg) &&
       (gs.isEmpty || m.filter.isSome || (m.arg.absD (r.aeval cat A F T) []).null)
   let ctx := exprCtx (ps) cat A F T plan.root
-  let cmp := ctx.any fun (e, cols, _) => (subExprs e).any (cmpDouble cols)
+  let cmp := ctx.any fun (e, cols, _) => cmpDouble cols e
   let minMod := ctx.any fun (e, _, env) => (subExprs e).any (minModPossible env)
   let lists := listOrders (ps) cat (ctx.map fun (e, cols, _) => (e, cols))
     plan.root
