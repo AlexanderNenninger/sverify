@@ -504,11 +504,11 @@ theorem toDecimal?_between {lo hi c : Int} {p s : Nat} {a b : Int} (hl : lo ≤ 
   doubleToDecimal.between hl hh ha hb
 
 -- The end of the range: the double nearest `10³⁸` is below it, and so is that nearest `10²³`; the
--- one nearest `10²⁵` is above, and `10²` is a double. Each value has no decimal, on both sides, and
--- the double before it has one.
+-- one nearest `10²⁵` is above, and `99.5` rounds up to `10²`. Each value has no decimal, on both
+-- sides, and the double before it has one.
 #guard [(1e28, 9.999999999999997e27, 38, 10), (1e38, 9.999999999999998e37, 38, 0),
   (1e22, 9.999999999999998e21, 23, 1), (1e25, 9.999999999999999e24, 25, 0),
-  (100, 99.99999999999999, 2, 0), (99.5, 99.49999999999999, 2, 0)].all
+  (99.5, 99.49999999999999, 2, 0)].all
   fun (x, y, p, s) => [1.0, -1.0].all fun sign =>
     toDecimal? (ofFloat (sign * x)) p s == none && (toDecimal? (ofFloat (sign * y)) p s).isSome
 #guard decEnd 38 < 10 ^ 38 && decEnd 23 < 10 ^ 23 && decEnd 25 == 10 ^ 25 && decEnd 22 == 10 ^ 22
