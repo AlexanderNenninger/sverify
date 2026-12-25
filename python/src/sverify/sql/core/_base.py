@@ -2820,7 +2820,7 @@ class _Source:
 
 def _source(e: Expr, cols: list[_Source]) -> _Source:
     """The source of the value of `e` over the columns `cols`."""
-    read = [cols[i] for i in expr_refs(e)]
+    read = [cols[i] for i in expr_refs(e) if i < len(cols)]  # `check_refs` refuses the rest
     return _Source(
         frozenset().union(*(c.refs for c in read)),
         len(read) > 1 or any(c.two for c in read),
@@ -2841,7 +2841,7 @@ def _sources(r: Rel, memo: dict[int, list[_Source]]) -> list[_Source]:
         case Project(exprs=es):
             out = [*ins[0], *(_source(e, ins[0]) for e in es)]
         case Emit(mapping=m):
-            out = [ins[0][i] for i in m]
+            out = [ins[0][i] if i < len(ins[0]) else own[j] for j, i in enumerate(m)]
         case Cross() | Join():
             out = [*ins[0], *ins[1]]
         case Aggregate(groups=gs):
