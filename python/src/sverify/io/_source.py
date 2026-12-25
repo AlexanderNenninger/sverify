@@ -1155,7 +1155,9 @@ def from_files(
     it was read is not noticed, except by `refresh(audit=True)`, which reads
     the files read so far again and compares.
 
-    A file may be removed or archived once it was read. The nodes keep what
+    A file may be deleted, or archived outside the directory, once it was read.
+    One that is renamed, merged or moved to a subfolder counts as new, and its
+    rows are stored a second time. After a file is gone, the nodes keep what
     was computed from it, also after a restart, whose report counts such files.
     Without them a node can go on, but it can't be built again, so these raise
     an error and write nothing: new rows for a group that has rows of a removed
