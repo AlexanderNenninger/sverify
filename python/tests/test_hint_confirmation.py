@@ -129,3 +129,38 @@ def test_an_issue_made_with_replace_pickles():
     issue = sv.verify(_query()).issues[0]
     made = dataclasses.replace(issue, hint="a hint", suggested_requires={}, needs=[])
     assert pickle.loads(pickle.dumps(made)).hint == "a hint"
+
+
+def test_two_threads_with_two_settings_each_read_their_own(monkeypatch):
+    monkeypatch.setenv("SVERIFY_CACHE", "off")
+    seen: dict[str, set[int]] = {}
+    real = _checker._run_checker
+
+    def spy(path, build, flags, stdin):
+        if "--contract" in flags:
+            seen.setdefault(threading.current_thread().name, set()).add(_checker.memory_cap_mb())
+        return real(path, build, flags, stdin)
+
+    spy.cache_info = real.cache_info  # type: ignore[attr-defined]
+    spy.cache_clear = real.cache_clear  # type: ignore[attr-defined]
+    monkeypatch.setattr(_checker, "_run_checker", spy)
+
+    reports = {}
+    for cap in ("3000", "5000"):
+        monkeypatch.setenv("SVERIFY_CHECKER_MEMORY_MB", cap)
+        reports[cap] = sv.verify(_query())
+    monkeypatch.setenv("SVERIFY_CHECKER_MEMORY_MB", "4000")
+    seen.clear()
+    start = threading.Barrier(2)
+
+    def read(cap: str) -> None:
+        start.wait()
+        str(reports[cap])
+
+    threads = [threading.Thread(target=read, args=(cap,), name=cap) for cap in reports]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert seen == {"3000": {3000}, "5000": {5000}}
+    assert os.environ["SVERIFY_CHECKER_MEMORY_MB"] == "4000"
