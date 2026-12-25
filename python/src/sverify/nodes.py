@@ -68,6 +68,7 @@ from sverify.conditions import (
     ArrivesWithin,
     AuditError,
     Discharged,
+    PreconditionError,
     TableCondition,
     label,
 )
@@ -974,14 +975,19 @@ def _reading_the_record(node: Node, own: Sequence[Node], stored: Stored) -> Iter
     """Work on what `node` stored and its sources up to the recorded cursor. A
     table without the recorded version ends the block with nothing. Any other
     failure, such as the engine out of memory, goes to the user: going on would
-    write over the rows that this is to compare."""
+    write over the rows that this is to compare. An error about the data, also
+    the new data of a first batch, says all there is to say."""
+    from sverify.report import PostconditionError
+
     try:
         yield
-    except (SinkKept, Held, ResumeRefused, AuditError):
+    except (SinkKept, Held, AuditError, PreconditionError, PostconditionError):
         raise
     except Exception as e:
         if _versions_gone(own, stored):
             raise _VersionGone from e
+        if fired_check(e) is not None:
+            raise  # the data breaks a condition, whichever way it is read
         e.add_note(
             f"sverify was reading the rows {node.name} stored at {stored.location} with its "
             "sources up to the recorded cursor, to go on from there after a restart. Nothing "

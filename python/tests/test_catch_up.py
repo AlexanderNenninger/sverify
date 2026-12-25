@@ -10,11 +10,14 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+import ibis
 import pyarrow as pa
 import pytest
 
 import sverify as sv
 from _engines import PROFILED
+from sverify import nodes as stages
+from sverify.errors import CheckFired, PreconditionError
 from sverify.io import Batch, DeltaSink, Source, from_query
 from sverify.nodes import AuditError, SinkKept
 from test_own_source_forgot import held
@@ -302,6 +305,48 @@ def test_the_source_is_read_once_and_restored_once_for_each_cursor(tmp_path: Pat
     sv.group(*job.nodes.values()).refresh(engine="duckdb")
     assert job.source.reads == before + 1
     assert sorted(job.source.restores) == [10, 11]
+
+
+@sv.transform(requires={"events": [ibis._.v < 100]})
+def bounded(events: Any) -> Any:
+    return events.select("k", "v")
+
+
+ERRORS = {"row": None, "check": CheckFired("overflow in SUM"), "disk": OSError("no space left")}
+
+
+@pytest.mark.parametrize("kind", ERRORS)
+def test_an_error_about_the_new_data_has_no_advice(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str
+) -> None:
+    """A source of its own for the node, as the advice says, has the same row."""
+    job = Job(tmp_path, bounded, *range(1, 11))
+    job.apart(11)
+    before = job.rows()
+    job.feed.rows[12] = 500 if kind == "row" else 12
+    job.start()
+    job.refresh("ahead")
+
+    def fails(*_a: Any) -> Any:
+        raise ERRORS[kind] or AssertionError
+
+    if kind != "row":
+        monkeypatch.setattr(stages._Stage, "refresh", fails)
+    with pytest.raises((PreconditionError, CheckFired, OSError)) as e:
+        job.refresh()
+    assert isinstance(e.value, PreconditionError) or kind != "row"
+    errors, error = [], e.value
+    while error is not None:
+        errors.append(error)
+        error = error.__cause__ or error.__context__
+    notes = [n for x in errors for n in getattr(x, "__notes__", ())]
+    assert any("A source object of its own" in n for n in notes) == (kind == "disk")
+    assert job.rows() == before
+    monkeypatch.undo()
+    job.feed.rows[12] = 12
+    job.start()
+    job.refresh("ahead")
+    assert job.refresh().endswith(CAUGHT)
 
 
 def test_nothing_new_writes_nothing(tmp_path: Path) -> None:
