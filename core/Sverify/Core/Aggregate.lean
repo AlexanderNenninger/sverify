@@ -1195,6 +1195,15 @@ theorem mem_aggregateEval_len {gs : List Expr} {ms : List Measure} {rows : Relat
       List.length_filter_le _ _⟩
     exact List.ne_nil_of_mem (a := x) (List.mem_filter.mpr ⟨hx, by simp⟩)
 
+omit [Boxes.Ambient] in
+theorem ints_map_intsOf : ∀ {vs : List Value}, (∀ w ∈ vs, ∃ i, w = .int i) →
+    vs = (intsOf vs).map .int
+  | [], _ => rfl
+  | v :: vs, h => by
+    obtain ⟨i, rfl⟩ := h v (by simp)
+    simp only [intsOf, List.filterMap_cons, List.map_cons]
+    exact congrArg _ (ints_map_intsOf fun w hw => h w (by simp [hw]))
+
 theorem Measure.inputs_length_le (m : Measure) (rows : Relation) :
     (m.inputs rows).length ≤ rows.length := by
   have hk : (m.kept rows).length ≤ rows.length := by

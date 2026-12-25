@@ -232,6 +232,11 @@ theorem Expr.reads_not_aggOnly {o : String} (ha : AggOnly o) {e : Expr} {p : Rea
   exact Expr.ctors_not_agg hc f rfl
 
 omit [Boxes.Ambient] in
+theorem Expr.reads_not_empty {e : Expr} {p : Read} (hp : p ∈ e.reads) :
+    p.2.1 ≠ "empty_group_aggregates" :=
+  Expr.reads_not_aggOnly aggOnly_empty hp
+
+omit [Boxes.Ambient] in
 theorem sortReads_not_shim {keys : List SortKey} {p : Read} (hp : p ∈ sortReads keys) :
     p.2.1 ∉ emptyOptions := by
   simp only [sortReads, List.mem_append, List.mem_map] at hp
@@ -252,6 +257,11 @@ theorem AggFn.reads_ctor {f : AggFn} {p : Read} (hp : p ∈ f.reads) (ho : p.2.1
     cases f with
     | quantile cont _ _ => cases cont <;> simp_all [aggInterpreted]
     | _ => simp_all [aggInterpreted]
+
+omit [Boxes.Ambient] in
+theorem AggFn.reads_empty {f : AggFn} {p : Read} (hp : p ∈ f.reads)
+    (ho : p.2.1 = "empty_group_aggregates") : p ∈ ctorReads (.agg f) :=
+  AggFn.reads_ctor hp (by simp [ho, aggInterpreted])
 
 omit [Boxes.Ambient] in
 /-- **A measure's read of an aggregate-only option is its function's.** -/

@@ -84,6 +84,9 @@ theorem Bound.widen_mem {b : Bound} {t : Nat} {r v : Int} (hr : b.Mem r)
       have := scaled_mono (hhi x rfl)
       exact le_codeHi (by omega)
 
+/-- The sign of the numbers `a` describes. -/
+def AVal.sign (a : AVal) : Bound := a.int.elim Bound.top Bound.signPart
+
 variable [Boxes.Ambient]
 
 /-- `b`'s sign part, and whether `b` is away from `0`: above `0` (code `1` on) where `b` is,
