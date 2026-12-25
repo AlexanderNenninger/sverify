@@ -234,14 +234,17 @@ def test_a_running_checker_reads_a_manifest() -> None:
     assert json.loads(out)["engine"] == "duckdb"
 
 
-def from_outside(engine: str, name: str, **choices: str) -> str:
+def from_outside(engine: str, name: str, ulps: str | None = None, **choices: str) -> str:
     """The built-in `engine`'s manifest as one for `name`, sealed again, with `choices` in its
-    table. It selects no decision, which a loaded engine can't yet (#5482)."""
+    table and `ulps` as the error of each function its profile bounds. It selects no decision,
+    which a loaded engine can't yet (#5482)."""
     manifest = printed(engine)
     manifest["header"]["engine"] = name
     manifest["lowering"]["decisions"] = []
     for _, choice in manifest["table"]["choices"]:
         choice[1] = choices.get(choice[0], choice[1])
+    for bound in manifest["profile"]["elemUlps"] if ulps else []:
+        bound[1] = ulps
     del manifest["header"]["seal"]
     text = json.dumps(manifest, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     manifest["header"]["seal"] = hashlib.sha256(text.encode()).hexdigest()
@@ -320,6 +323,20 @@ def without(value: Any, *engines: str) -> Any:
     return [without(v, *engines) for v in value] if isinstance(value, list) else value
 
 
+def own_part(report: dict[str, Any], *engines: str) -> dict[str, Any]:
+    """The report without the loaded `engines`: their entries, and the margin checks that name
+    none but them."""
+    out = without(report, *engines)
+    return out | {"margin_checks": [c for c in out["margin_checks"] if c["engines"]]}
+
+
+#: A filter on a sum that every engine of sverify's own decides without a check: it is at most 1000.
+SINES = "SELECT g, SUM(SIN(x)) AS s FROM t GROUP BY g HAVING SUM(SIN(x)) < 1001"
+CAPPED = {"t": ["x IS NULL OR x BETWEEN -1 AND 1", sv.max_rows(1000)]}
+#: An error of a sine under which nothing decides that filter: about 0.1 a row.
+COARSE = "500000000000000/1"
+
+
 def test_a_loaded_engine_changes_nothing_said_of_the_others() -> None:
     """The report without the loaded engines' entries is the same with none, one and two loaded,
     and an engine's own entry the same with and without a second (F409, ruling 547)."""
@@ -333,16 +350,18 @@ def test_a_loaded_engine_changes_nothing_said_of_the_others() -> None:
         "SELECT g, n FROM t WHERE n > 3",
     ]
     asked = [request(q, requires=BOUNDED, ensures=["g IS NULL OR g IS NOT NULL"]) for q in queries]
+    asked.append(request(SINES, requires=CAPPED))
+    queries.append(SINES)
     loose = from_outside("polars", "mydb", **UNBOUND)
-    other = from_outside("spark", "other", **UNBOUND)
+    other = from_outside("spark", "other", ulps=COARSE)
     none, one, two = under([], *asked), under([loose], *asked), under([loose, other], *asked)
     for query, (code, plain), (code1, with1), (code2, with2) in zip(
         queries, none, one, two, strict=True
     ):
         assert code == code1 == code2, query
-        assert without(with1, "mydb") == plain, query
-        assert without(with2, "mydb", "other") == plain, query
-        assert without(with2, "other") == with1, query
+        assert json.dumps(own_part(with1, "mydb")) == json.dumps(plain), query
+        assert json.dumps(own_part(with2, "mydb", "other")) == json.dumps(plain), query
+        assert json.dumps(own_part(with2, "other")) == json.dumps(with1), query
         assert "mydb" in with1["engines"] and "other" in with2["engines"]
 
 
@@ -396,6 +415,15 @@ def test_a_loaded_engines_rows_rest_on_a_check_that_names_it() -> None:
     [check] = report["margin_checks"]
     assert set(check["engines"]) == {*ENGINES, "covered"}
     assert report["rows_exact"] == dict.fromkeys((*ENGINES, "covered"), True) | {"loose": False}
+
+
+def test_a_check_only_loaded_engines_need_names_them_alone() -> None:
+    """It comes after the report's own checks, and two engines that need the same share it."""
+    ask = request(SINES, requires=CAPPED)
+    coarse = [from_outside("spark", name, ulps=COARSE) for name in ("one", "two")]
+    [(_, plain)], [(_, report)] = under([], ask), under(coarse, ask)
+    assert plain["margin_checks"] == []
+    assert [set(c["engines"]) for c in report["margin_checks"]] == [{"one", "two"}]
 
 
 @pytest.mark.parametrize(
