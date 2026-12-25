@@ -963,7 +963,13 @@ def kindsOver (schemas : Schemas) (cat : Catalog) (r : Rel) (ka kb : List WKind)
   match r with
   | .read t => (Parse.schemaKinds (schemas t (cat t).arity)).map .ofKind
   | .values n rows => (Parse.schemaKinds (schemas (Parse.valuesKey n rows) n)).map .ofKind
-  | .filter .. | .fetch .. | .orderBy .. | .distinct _ | .semi .. | .unionAll .. => ka
+  | .filter .. | .fetch .. | .orderBy .. | .distinct _ | .semi .. => ka
+  -- A column of NULLs in the first input says nothing of the second's kind.
+  | .unionAll a _ =>
+    if ka == kb || kb.isEmpty then ka else
+    let ns := a.nullCols cat
+    (ka.zip kb).zipIdx.map fun ((k, k'), i) =>
+      if nullIn ns i && (k == .int || k == .other) && k' != .other then k' else k
   | .project r es => ka ++ projKinds schemas cat r ka es
   | .emit _ m => m.map (ka.getD · .other)
   | .cross .. | .join .. => ka ++ kb
@@ -991,9 +997,9 @@ where
 def relKinds (schemas : Schemas) (cat : Catalog) : Rel → List WKind
   | r@(.read _) | r@(.values _ _) => kindsOver schemas cat r [] []
   | r@(.filter a _) | r@(.fetch a _ _) | r@(.orderBy a _) | r@(.distinct a) | r@(.semi a _ _ _)
-  | r@(.unionAll a _) | r@(.project a _) | r@(.emit a _) | r@(.window a _ _ _)
+  | r@(.project a _) | r@(.emit a _) | r@(.window a _ _ _)
   | r@(.aggregate a _ _) | r@(.unnest a _) => kindsOver schemas cat r (relKinds schemas cat a) []
-  | r@(.cross a b) | r@(.join a b _ _) =>
+  | r@(.cross a b) | r@(.join a b _ _) | r@(.unionAll a b) =>
       kindsOver schemas cat r (relKinds schemas cat a) (relKinds schemas cat b)
 
 /-- The expressions among which `e` chooses its value: a `CASE`'s branches, and the operands

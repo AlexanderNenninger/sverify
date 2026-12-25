@@ -352,7 +352,8 @@ that build as the guard. Engine packages may import it, as
 | `SubstraitJson.lean` | Builders of Substrait's JSON: references, types, casts, literals, calls and measures by anchor, the functions templates call, and the options the parser accepts |
 | `Write.lean` | `Rel` back to Substrait JSON, delta plans for engines (trusted) |
 | `Bind.lean` | Binding nested call arguments to projected columns before a plan is written (#821), those of an aggregate's measures included; a filtered measure's argument, and each part of it, moves under the filter (`Expr.mask`), since a projection would otherwise evaluate it on every row (#5315) |
-| `NullColumns.lean` | The columns that hold nothing but `NULL`s, by the plan's form (`Rel.nullCols`), and each reference to one without a type of its own replaced by the `NULL` before a plan is written (`Rel.fillNulls`, #5630) |
+| `NullColumns.lean` | The columns `NullForm` finds hold nothing but `NULL`s (`Rel.nullCols_sound`), and each reference to one without a type of its own replaced by the `NULL` before a plan is written (`Rel.fillNulls`, #5630) |
+| `NullForm.lean` | The columns that hold nothing but `NULL`s, by the plan's form (`Rel.nullCols`): the parser gives them no kind, so a `NULL` beside a value is no mix of types |
 
 ### Engines-common: `engines/Sverify/Engines/`
 

@@ -5,6 +5,7 @@ import Sverify.Core.Options
 import Sverify.Core.Kinds
 import Sverify.Frontend.Guard
 import Sverify.Frontend.GuardedColumns
+import Sverify.Frontend.NullForm
 
 /-!
 # Parsing Substrait JSON plans
@@ -471,8 +472,11 @@ def _root_.Substrait.Rel.kinds (tables : Tables) : Rel → List Kind
       let ks := r.kinds tables
       m.map (ks.getD · .other)
   | .cross a b | .join a b _ _ => a.kinds tables ++ b.kinds tables
-  -- A column of NULLs in one input says nothing of the other's kind.
-  | .unionAll a b => (a.kinds tables).zipWith orKind (b.kinds tables)
+  -- A column of NULLs in the first input says nothing of the second's kind.
+  | .unionAll a b =>
+      let (ka, kb) := (a.kinds tables, b.kinds tables)
+      if ka == kb then ka else
+        ((dropNullKinds ka (a.nullCols (tablesCatalog tables))).zipWith orKind kb).zipWith orKind ka
   | .window r _ _ fns =>
       let ks := r.kinds tables
       ks ++ fns.map (WinFn.kind ks)
@@ -484,6 +488,11 @@ def _root_.Substrait.Rel.kinds (tables : Tables) : Rel → List Kind
   | .aggregate r gs ms =>
       let ks := r.kinds tables
       gs.map (·.kind ks) ++ ms.map (·.kind ks)
+
+/-- `Rel.kinds` as an expression over `r` reads them: a column of nothing but NULLs has no
+kind, as the `NULL` itself has none (ruling 556). -/
+def _root_.Substrait.Rel.readKinds (tables : Tables) (r : Rel) : List Kind :=
+  dropNullKinds (r.kinds tables) (r.nullCols (tablesCatalog tables))
 
 /-! ## Constants
 
@@ -2699,8 +2708,10 @@ def checkDecimalAvgWidth (p s : Nat) (dbl : Bool) : J Unit := do
 #guard (checkDecimalAvgWidth 35 0 false).toBool == false && (checkDecimalAvgWidth 20 35 true).toBool == false
 
 /-- One `AggregateRel` measure. `AVG` of integers averages their conversions
-to double; `COUNT(*)` may come with no argument. -/
-def parseMeasure (fns : List (Nat × String)) (cols : List Kind) (bits : List Nat) (mj : Json) :
+to double; `COUNT(*)` may come with no argument. Its expressions read columns of kinds
+`seen` (`Rel.readKinds`). -/
+def parseMeasure (fns : List (Nat × String)) (cols : List Kind) (bits : List Nat) (mj : Json)
+    (seen : List Kind := cols) :
     J (Measure × Option (Nat × Nat × Bool)) := do
   let m ← field mj "measure"
   let anchor ← natD m "functionReference"
@@ -2727,7 +2738,7 @@ def parseMeasure (fns : List (Nat × String)) (cols : List Kind) (bits : List Na
     | some (.str "AGGREGATION_INVOCATION_UNSPECIFIED") => pure false
     | some (.str "AGGREGATION_INVOCATION_DISTINCT") => pure true
     | some i => throw s!"unsupported aggregate invocation: {i.compress}"
-  let filter ← (field? mj "filter").mapM fun c => (parseExpr fns cols bits c : J Expr)
+  let filter ← (field? mj "filter").mapM fun c => (parseExpr fns seen bits c : J Expr)
   -- `variance` and `std_dev` take the distribution as a leading enum argument
   -- (Substrait 0.88 on); the deprecated signature's `distribution` option is
   -- read below.
@@ -2745,23 +2756,23 @@ def parseMeasure (fns : List (Nat × String)) (cols : List Kind) (bits : List Na
   if !["count", "min", "max", "first", "last", "any_value", "mode", "arg_min", "arg_max",
       "array_agg", "quantile_disc"].contains name then
     for j in args do
-      let e ← parseExpr fns cols bits j
+      let e ← parseExpr fns seen bits j
       if e.kind cols == .float && argBits bits j e == 32 then
         throw s!"{name} of FLOAT (fp32) values is not modelled; cast them to DOUBLE first"
   -- Doubles, or integers converted to doubles, as a two-argument aggregate's.
   let double (j : Json) : J Expr := do
-    let e ← parseExpr fns cols bits j
+    let e ← parseExpr fns seen bits j
     match e.kind cols with
     | .float => pure e
     | .int => pure (if doubleJ fns j then e else .un .itof e)
     | k => throw s!"{name} of a value of kind {repr k} is not supported"
   let arg ← match args with
-    | [a] => parseExpr fns cols bits a
+    | [a] => parseExpr fns seen bits a
     | [a, b] =>
       if ["covar_samp", "covar_pop", "corr"].contains name then
         pure (.bin .pair (← double a) (← double b))
       else if ["string_agg", "quantile_cont", "quantile_disc", "arg_min", "arg_max"].contains name
-      then parseExpr fns cols bits a
+      then parseExpr fns seen bits a
       else throw s!"{name} takes one argument"
     | [] => if name == "count" then pure (.lit (.int 1)) else throw s!"{name} needs an argument"
     | _ => throw s!"{name} takes one argument"
@@ -2769,7 +2780,7 @@ def parseMeasure (fns : List (Nat × String)) (cols : List Kind) (bits : List Na
     throw s!"{name} takes two arguments"
   -- `STRING_AGG(x, sep)`: a constant separator (#55).
   let sep ← match name, args with
-    | "string_agg", [_, s] => match ← parseExpr fns cols bits s with
+    | "string_agg", [_, s] => match ← parseExpr fns seen bits s with
       | .lit (.str s) => pure s
       | _ => throw "string_agg needs a constant separator"
     | "string_agg", _ => throw "string_agg takes a value and a separator"
@@ -2793,7 +2804,7 @@ def parseMeasure (fns : List (Nat × String)) (cols : List Kind) (bits : List Na
   -- `FIRST(x ORDER BY y)` (`DESC`) filtered by `y IS NOT NULL`. Ties make it
   -- the engine's, as for `FIRST` (`Rel.windowsTotal`).
   let argBy : Option Nat ← match name, args with
-    | "arg_min", [_, b] | "arg_max", [_, b] => match ← parseExpr fns cols bits b with
+    | "arg_min", [_, b] | "arg_max", [_, b] => match ← parseExpr fns seen bits b with
       | .field c => pure (some c)
       | _ => throw s!"{name} orders by a column only"
     | "arg_min", _ | "arg_max", _ => throw s!"{name} takes a value and a column to order by"
@@ -2971,7 +2982,7 @@ def issueFree : Expr → Bool
 /-- A `windowFunction` expression: its `PARTITION BY`, `ORDER BY` and function.
 The frame matters to aggregates and `FIRST_VALUE`/`LAST_VALUE`/`NTH_VALUE`
 only; ranks and `ROW_NUMBER`, `LAG`, `LEAD` ignore it. -/
-def parseWindow (fns : List (Nat × String)) (cols : List Kind) (bits : List Nat) (w : Json) :
+def parseWindow (fns : List (Nat × String)) (cols seen : List Kind) (bits : List Nat) (w : Json) :
     J (List Nat × List SortKey × List WinFn × Option (Nat × Nat × Bool)) := do
   let anchor ← natD w "functionReference"
   let some name := fns.lookup anchor
@@ -2992,7 +3003,7 @@ def parseWindow (fns : List (Nat × String)) (cols : List Kind) (bits : List Nat
   -- is refused, `LAG` and `FIRST_VALUE` among them.
   if !instantMeasures.contains (baseName name) then
     for a in args do
-      if let .ok e := parseExpr fns cols bits a then
+      if let .ok e := parseExpr fns seen bits a then
         if (e.kind cols).isStrictTime then
           throw (strictRefusal (e.kind cols) s!"{baseName name} over {(e.kind cols).timeName}")
   -- `LAG(c [, offset [, default]])`; a double column's default is a code.
@@ -3075,7 +3086,7 @@ def parseWindow (fns : List (Nat × String)) (cols : List Kind) (bits : List Nat
         ("functionReference", (field? w "functionReference").getD .null),
         ("arguments", (field? w "arguments").getD (.arr #[])),
         ("outputType", (field? w "outputType").getD .null),
-        ("options", Json.arr (wopts.filter (!isNH ·)).toArray)])])
+        ("options", Json.arr (wopts.filter (!isNH ·)).toArray)])]) seen
       -- A decimal `SUM` (and the `SUM` of a decimal `AVG`) takes its column
       -- bare: the sum of the unscaled values is the decimal's (#27).
       let m := match m.fn, m.arg with
@@ -3151,10 +3162,10 @@ nested (`ROW_NUMBER() OVER (…) - 1`). The windows are hoisted into
 (stacked in order of first use), each use getting its own column. The
 expressions then read those columns; an emit restores Substrait's column
 order: input columns, then each expression. -/
-def parseWindowProject (fns : List (Nat × String)) (inp : Rel) (cols : List Kind) (bits : List Nat)
+def parseWindowProject (fns : List (Nat × String)) (inp : Rel) (cols seen : List Kind) (bits : List Nat)
     (es : List Json) : J Rel := do
   let n := cols.length
-  let uses ← (es.flatMap windowsIn).mapM (parseWindow fns cols bits)
+  let uses ← (es.flatMap windowsIn).mapM (parseWindow fns cols seen bits)
   -- Window aggregates take columns (`issueFree`): an argument that is an
   -- expression is computed by a projection under the windows (each distinct
   -- one once), so its issues are a projection's, and the aggregate reads
@@ -3202,12 +3213,12 @@ def parseWindowProject (fns : List (Nat × String)) (inp : Rel) (cols : List Kin
   -- (the next column), as `decimalAvgs` computes it.
   let avgs := uses.zipIdx.filterMap fun ((_, _, _, d), k) =>
     d.map fun (p, s, dbl) => (column k, p, s, dbl)
-  -- The kinds over the windows, from the input's (`cols`): `windowed.kinds`
+  -- The kinds over the windows, from the input's (`seen`): `windowed.kinds`
   -- has no table metadata here, so a `LAG` of a read column was `.other`
   -- (#4439, W32). An `AVG` is the kind of its quotient in the expressions
   -- over it, not its `SUM`'s: a double, or a decimal at four more places
   -- (W8, as `withAvgs` computes it).
-  let wcols := groups.foldl (init := cols ++ hoisted.map (·.kind cols))
+  let wcols := groups.foldl (init := seen ++ hoisted.map (·.kind seen))
     fun ks (_, _, fs) => ks ++ fs.map (WinFn.kind ks)
   let wcols := avgs.foldl (init := wcols) fun ks (c, p, s, dbl) =>
     ks.set c (if dbl then .float else .dec (min 38 (p + 4)) (s + 4))
@@ -3450,7 +3461,7 @@ def liftSubquery (fns : List (Nat × String)) (parse : Json → P Rel) (inp : Re
     return .join inp q .left (.lit (.bool true))
   | ("inPredicate", ip) =>
     let [nj] ← arrD ip "needles" | throw "IN with several needles is not supported"
-    let x ← parseExpr fns cols (inp.bits (← get)) nj
+    let x ← parseExpr fns (inp.readKinds (← get)) (inp.bits (← get)) nj
     let hay ← parse (← field ip "haystack")
     oneColumn "an IN subquery" hay
     let ys := Rel.distinct (.filter hay (.un .not (.un .isNull (.field 0))))
@@ -3477,7 +3488,7 @@ def parseLifted (fns : List (Nat × String)) (parse : Json → P Rel) (inp : Rel
   let n := (inp.kinds (← get)).length
   let lifted ← (es.flatMap (nodesIn "subquery")).foldlM (liftSubquery fns parse) inp
   let (rewritten, _) := (es.mapM (replaceNodes "subquery" (fieldJson ∘ (n + ·)))).run 0
-  let cols := lifted.kinds (← get)
+  let cols := lifted.readKinds (← get)
   let bits := lifted.bits (← get)
   return (lifted, ← rewritten.mapM fun e => (parseExpr fns cols bits e : J Expr))
 
@@ -3729,7 +3740,7 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
         | _ => pure ()
         pure f
       if bindsCondition fns cond then
-        checked (Rel.guardedFilter inp cols.length (← toLExpr fns cols bits cond))
+        checked (Rel.guardedFilter inp cols.length (← toLExpr fns (inp.readKinds (← get)) bits cond))
       else do
         -- `x IN (subquery)` conjuncts become semi joins; the rest stays a filter,
         -- with other subqueries lifted into columns that an emit drops after.
@@ -3739,7 +3750,7 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
           match (field? c "subquery").bind (field? · "inPredicate") with
           | some ip =>
             let [nj] ← arrD ip "needles" | throw "IN with several needles is not supported"
-            let needle ← parseExpr fns cols bits nj
+            let needle ← parseExpr fns (inp.readKinds (← get)) bits nj
             let hay ← parseRel fns (← field ip "haystack")
             if (hay.kinds (← get)).length != 1 then throw "IN subquery must return one column"
             base := .semi base hay false (.bin .eq needle (.field cols.length))
@@ -3755,11 +3766,12 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
       let inp ← input "input"
       let cols := inp.kinds (← get)
       let bits := inp.bits (← get)
+      let seen := inp.readKinds (← get)
       let ejs ← arrD r "expressions"
       let k := (ejs.flatMap (nodesIn "subquery")).length
       if !(ejs.flatMap windowsIn).isEmpty then
         if k != 0 then throw "a projection with window functions and subqueries is not supported"
-        parseWindowProject fns inp cols bits ejs
+        parseWindowProject fns inp cols seen bits ejs
       else if k != 0 then
         let (lifted, es) ← parseLifted fns (parseRel fns) inp ejs
         recordDeclaredKinds fns (lifted.kinds (← get)) ejs es
@@ -3768,9 +3780,9 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
         pure (.emit (.project lifted es) (List.range n ++ (List.range es.length).map (n + k + ·)))
       else if bindsProject fns ejs then
         -- Beyond the cap, the chains are bound below the projection (D50-d).
-        pure (Rel.guardedProject inp cols.length (← ejs.mapM fun e => do return (← toLExpr fns cols bits e)))
+        pure (Rel.guardedProject inp cols.length (← ejs.mapM fun e => do return (← toLExpr fns seen bits e)))
       else
-        let es ← ejs.mapM fun e => do return (← parseExpr fns cols bits e)
+        let es ← ejs.mapM fun e => do return (← parseExpr fns seen bits e)
         -- A project that appends nothing is the identity (used to carry `emit`).
         if es.isEmpty then pure inp else
           recordDeclaredKinds fns cols ejs es
@@ -3789,7 +3801,7 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
       let cols := left.kinds (← get) ++ right.kinds (← get)
       let bits := left.bits (← get) ++ right.bits (← get)
       let on ← (field? r "expression").elim (pure (Expr.lit (.bool true)))
-        fun e => do return (← parseExpr fns cols bits e)
+        fun e => do return (← parseExpr fns (left.readKinds (← get) ++ right.readKinds (← get)) bits e)
       checkCondition "join" cols on
       -- The condition with the sides swapped: a's columns `i < n` move to
       -- `m + i`, b's columns `n + j` to `j`.
@@ -3834,6 +3846,7 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
     | "aggregate" =>
       let inp ← input "input"
       let cols := inp.kinds (← get)
+      let seen := inp.readKinds (← get)
       let bits := inp.bits (← get)
       let measures ← arrD r "measures"
       let groups ← match ← arrD r "groupings" with
@@ -3852,7 +3865,7 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
                   | some e => pure e
                   | none => throw s!"grouping expression {k} does not exist"
               | none => arrD g "groupingExpressions"
-            pure (some (← exprs.mapM fun e => (parseExpr fns cols bits e : J Expr)))
+            pure (some (← exprs.mapM fun e => (parseExpr fns seen bits e : J Expr)))
         | _ => throw "grouping sets are not supported"
       let columns (gs : List Expr) : Option (List Nat) :=
         gs.mapM fun | .field i => some i | _ => none
@@ -3866,7 +3879,7 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
         | none => pure (.aggregate inp gs [])
       | some gs, ms =>
         let parsed ← ms.mapM fun m =>
-          (parseMeasure fns cols bits m : J (Measure × Option (Nat × Nat × Bool)))
+          (parseMeasure fns cols bits m seen : J (Measure × Option (Nat × Nat × Bool)))
         pure (decimalAvgs inp gs parsed)
     | "extensionSingle" =>
       -- `UNNEST`, our own extension (`docs/nested-values.md`).
@@ -3883,7 +3896,7 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
     | _ =>
       let inputs ← (← arrD r "inputs").mapM (parseRel fns)
       let tables ← get
-      let kindsOf := inputs.map (·.kinds tables)
+      let kindsOf := inputs.map (·.readKinds tables)
       let width := (kindsOf.head?.map (·.length)).getD 0
       for i in List.range width do
         oneKind s!"a set operation over column {i}" (kindsOf.map (·.getD i .other))

@@ -1,4 +1,5 @@
 import Sverify.Frontend.Bind
+import Sverify.Frontend.NullForm
 
 /-!
 # Columns that are NULL by their form (#5630)
@@ -8,9 +9,8 @@ A `NULL` that stands beside another value is written with that value's type.
 A column of nothing but `NULL`s had an integer's, so an engine that met it
 beside the text `'007'` read the text as the number 7.
 
-`Rel.nullCols` finds the columns that hold nothing but NULLs, by the form of
-the plan: a bare `NULL`, a `CASE` whose branches are such, and what filters,
-joins, unions, groupings, aggregates and windows make of such a column.
+`Rel.nullCols` (`NullForm`) finds the columns that hold nothing but NULLs, and
+`Rel.nullCols_sound` proves that they do.
 `Rel.fillNulls` replaces each reference to one that no other type was given by the
 `NULL` itself, which the writer then types by its place (ruling 556). It computes
 the plan's rows (`Rel.evalI_fillNulls`) and raises where the plan does
@@ -18,12 +18,6 @@ the plan's rows (`Rel.evalI_fillNulls`) and raises where the plan does
 -/
 
 namespace Substrait
-
-/-- Is column `i` marked in `ns`? -/
-def nullIn (ns : List Bool) (i : Nat) : Bool := ns.getD i false
-
-/-- The marks of the first `n` columns, unmarked where `ns` says nothing. -/
-def marksTo (n : Nat) (ns : List Bool) : List Bool := (List.range n).map (nullIn ns)
 
 /-- The columns `ns` marks are NULL in `row`. -/
 def NullOn (ns : List Bool) (row : Row) : Prop :=
@@ -66,50 +60,6 @@ theorem NullOn.append {ns ms : List Bool} {x y : Row} (hx : NullOn ns x) (hy : N
     have := hy _ h'
     simpa only [List.getD_eq_getElem?_getD,
       List.getElem?_append_right (show x.length ≤ i by omega)] using this
-
-/-- `e` is NULL on every row whose columns `ns` are NULL, by its form. -/
-def Expr.nullForm (ns : List Bool) : Expr → Bool
-  | .lit v => v == .null
-  | .field i => nullIn ns i
-  | .ifThen _ t e => t.nullForm ns && e.nullForm ns
-  | _ => false
-
-/-- A measure over such an expression: every aggregate but a count, and those of a
-black box, gives NULL for no values (`AggFn.apply`). -/
-def Measure.nullForm (ns : List Bool) (m : Measure) : Bool :=
-  match m.fn with
-  | .count | .bbox _ => false
-  | _ => m.arg.nullForm ns
-
-/-- A window function that reads such a column. -/
-def WinFn.nullForm (ns : List Bool) : WinFn → Bool
-  | .lag c _ d | .lead c _ d => nullIn ns c && d == .null
-  | .firstValue c _ _ | .lastValue c _ _ | .nthValue c _ _ _ => nullIn ns c
-  | .agg m _ _ => m.nullForm ns
-  | _ => false
-
-/-- **The columns of a plan that hold nothing but NULLs**, by its form. -/
-def Rel.nullCols (cat : Catalog) : Rel → List Bool
-  | .read _ | .values _ _ => []
-  | .filter r _ | .fetch r _ _ | .orderBy r _ | .distinct r | .semi r _ _ _ => r.nullCols cat
-  | .project r es =>
-    let ns := r.nullCols cat
-    marksTo (r.arity cat) ns ++ es.map (·.nullForm ns)
-  | .emit r m => let ns := r.nullCols cat; m.map (nullIn ns)
-  | .cross a b | .join a b _ _ => marksTo (a.arity cat) (a.nullCols cat) ++ b.nullCols cat
-  | .unionAll a b =>
-    let nb := b.nullCols cat
-    let na := a.nullCols cat
-    (List.range na.length).map fun i => nullIn na i && nullIn nb i
-  | .window r _ _ fns =>
-    let ns := r.nullCols cat
-    marksTo (r.arity cat) ns ++ fns.map (·.nullForm ns)
-  | .aggregate r gs ms =>
-    let ns := r.nullCols cat
-    gs.map (·.nullForm ns) ++ ms.map (·.nullForm ns)
-  | .unnest r c =>
-    let ns := r.nullCols cat
-    (List.range ns.length).map fun i => i != c && nullIn ns i
 
 variable [Boxes.Ambient]
 
