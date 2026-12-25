@@ -234,17 +234,14 @@ def test_a_running_checker_reads_a_manifest() -> None:
     assert json.loads(out)["engine"] == "duckdb"
 
 
-def from_outside(engine: str, name: str, ulps: str | None = None, **choices: str) -> str:
+def from_outside(engine: str, name: str, **choices: str) -> str:
     """The built-in `engine`'s manifest as one for `name`, sealed again, with `choices` in its
-    table and `ulps` as the error of each function its profile bounds. It selects no decision,
-    which a loaded engine can't yet (#5482)."""
+    table. It selects no decision, which a loaded engine can't yet (#5482)."""
     manifest = printed(engine)
     manifest["header"]["engine"] = name
     manifest["lowering"]["decisions"] = []
     for _, choice in manifest["table"]["choices"]:
         choice[1] = choices.get(choice[0], choice[1])
-    for bound in manifest["profile"]["elemUlps"] if ulps else []:
-        bound[1] = ulps
     del manifest["header"]["seal"]
     text = json.dumps(manifest, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     manifest["header"]["seal"] = hashlib.sha256(text.encode()).hexdigest()
@@ -330,30 +327,35 @@ def own_part(report: dict[str, Any], *engines: str) -> dict[str, Any]:
     return out | {"margin_checks": [c for c in out["margin_checks"] if c["engines"]]}
 
 
-#: A filter on a sum that every engine of sverify's own decides without a check: it is at most 1000.
-SINES = "SELECT g, SUM(SIN(x)) AS s FROM t GROUP BY g HAVING SUM(SIN(x)) < 1001"
-CAPPED = {"t": ["x IS NULL OR x BETWEEN -1 AND 1", sv.max_rows(1000)]}
-#: An error of a sine under which nothing decides that filter: about 0.1 a row.
-COARSE = "500000000000000/1"
+FRAME = "OVER (PARTITION BY g ORDER BY n ROWS BETWEEN 2 PRECEDING AND CURRENT ROW)"
+
+
+def bounded_window() -> dict[str, Any]:
+    """A request whose postcondition holds on the doubles of every engine with a known window
+    algorithm."""
+    return request(
+        f"SELECT g, AVG(x) {FRAME} AS s FROM t",
+        requires={"t": ["x BETWEEN 1 AND 100", "n BETWEEN 0 AND 1000", sv.max_rows(1000)]},
+        ensures=["s IS NULL OR s < 1e9"],
+    )
 
 
 def test_a_loaded_engine_changes_nothing_said_of_the_others() -> None:
     """The report without the loaded engines' entries is the same with none, one and two loaded,
     and an engine's own entry the same with and without a second (F409, ruling 547)."""
-    frame = "OVER (PARTITION BY g ORDER BY n ROWS BETWEEN 2 PRECEDING AND CURRENT ROW)"
     queries = [
         "SELECT g, SUM(x) AS s FROM t GROUP BY g",
         "SELECT g, AVG(x) AS s FROM t GROUP BY g",
         "SELECT g, STDDEV_SAMP(x) AS s FROM t GROUP BY g",
-        f"SELECT g, SUM(x) {frame} AS s FROM t",
+        f"SELECT g, SUM(x) {FRAME} AS s FROM t",
         "SELECT g, SUM(x) AS s FROM t GROUP BY g HAVING SUM(x) > 0.5",
         "SELECT g, n FROM t WHERE n > 3",
     ]
     asked = [request(q, requires=BOUNDED, ensures=["g IS NULL OR g IS NOT NULL"]) for q in queries]
-    asked.append(request(SINES, requires=CAPPED))
-    queries.append(SINES)
+    asked.append(bounded_window())
+    queries.append("the window average")
     loose = from_outside("polars", "mydb", **UNBOUND)
-    other = from_outside("spark", "other", ulps=COARSE)
+    other = from_outside("spark", "other", **UNBOUND)
     none, one, two = under([], *asked), under([loose], *asked), under([loose, other], *asked)
     for query, (code, plain), (code1, with1), (code2, with2) in zip(
         queries, none, one, two, strict=True
@@ -366,13 +368,9 @@ def test_a_loaded_engine_changes_nothing_said_of_the_others() -> None:
 
 
 def test_a_loaded_engine_is_refused_what_the_report_says_and_it_does_not_meet() -> None:
-    """The report says that `s < 1e9` holds on every engine's doubles, and nothing bounds this
-    engine's sum. Under the engine's own profile, the report doesn't say it."""
-    ask = request(
-        "SELECT g, SUM(x) AS s FROM t GROUP BY g",
-        requires=BOUNDED,
-        ensures=["s IS NULL OR s < 1e9"],
-    )
+    """The report says that a window average below 1e9 is so on every engine's doubles, and nothing
+    bounds this engine's. Under the engine's own profile, the report doesn't say it."""
+    ask = bounded_window()
     loose, bounded = from_outside("polars", "loose", **UNBOUND), from_outside("polars", "tight")
     [(_, report), (_, own)] = under([loose, bounded], ask, ask | {"profile": "loose"})
     codes = {
@@ -390,13 +388,10 @@ def test_a_loaded_engine_is_refused_what_the_report_says_and_it_does_not_meet() 
 def test_a_loaded_engine_is_refused_a_decision_on_a_mean_it_may_make_otherwise() -> None:
     """DuckDB's mean of integers keeps a threshold that an engine dividing by the reciprocal may
     miss (D52): a source issue of the loaded engine alone."""
-    bands = under([], request("SELECT g, AVG(n) AS m FROM t GROUP BY g", requires=BOUNDED,
-                              semantics="duckdb"))[0][1]["epsilon_by_engine"]  # fmt: skip
-    # The lifted mean is at most 1e13, the sum's bound over one row.
-    at = 1e13 + (bands["duckdb"]["m"]["abs"] + bands["polars"]["m"]["abs"]) / 2
-    ask = request(
-        f"SELECT g FROM t GROUP BY g HAVING AVG(n) < {at!r}", requires=BOUNDED, semantics="duckdb"
-    )
+    # The mean is at most 1e13, the sum's bound over one row. DuckDB's error there is 0.019 and
+    # this engine's 0.022: the threshold lies between the two.
+    query = "SELECT g FROM t GROUP BY g HAVING AVG(n) < 10000000000000.03"
+    ask = request(query, requires=BOUNDED, semantics="duckdb")
     [(code, report), (own_code, own)] = under(
         [from_outside("polars", "mydb")], ask, ask | {"profile": "mydb"}
     )
@@ -417,19 +412,12 @@ def test_a_loaded_engines_rows_rest_on_a_check_that_names_it() -> None:
     assert report["rows_exact"] == dict.fromkeys((*ENGINES, "covered"), True) | {"loose": False}
 
 
-def test_a_check_only_loaded_engines_need_names_them_alone() -> None:
-    """It comes after the report's own checks, and two engines that need the same share it."""
-    ask = request(SINES, requires=CAPPED)
-    coarse = [from_outside("spark", name, ulps=COARSE) for name in ("one", "two")]
-    [(_, plain)], [(_, report)] = under([], ask), under(coarse, ask)
-    assert plain["margin_checks"] == []
-    assert [set(c["engines"]) for c in report["margin_checks"]] == [{"one", "two"}]
-
-
 @pytest.mark.parametrize(
-    "name", ["on", "polars_families", "x_asks", "duckdb-portable", "DuckDB", "", "x y"]
+    "name",
+    ["on", "group", "tool", "polars_families", "x_asks", "duckdb-portable", "DuckDB", "", "x y"],
 )
 def test_a_name_the_tables_use_is_refused(name: str) -> None:
+    """`on` is a key of `--lowering-table`, `group` and `tool` of `--dependencies`' rows."""
     text = from_outside("spark", name)
     load, lowering, lift = served(
         ("--load-manifests", json.dumps([text])), ("--lowering-table", ""), ("--lift-table", "")

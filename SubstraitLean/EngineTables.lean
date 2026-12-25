@@ -105,6 +105,21 @@ engine's rows are written once here; the registry (`builtinEntries`,
 `builtinEntries_rows` proves the tables are its own. -/
 def builtinEngines : List EngineProfile := [duckdbRows, polarsRows, sparkRows]
 
+/-- Does the option `o` choose only which member of its class a result is: does any behaviour of
+it give the reference's value up to canonical codes? As the tables have it: what the reference
+leaves open there (`Profile.reference.tools`), or how Substrait's own looseness relates to the
+reference (`Profile.substrait.obs`). -/
+def choosesMember (o : String) : Bool :=
+  (Profile.reference.tools.any fun t => t.option == o && t.q == some { zeros := .canon }) ||
+    Profile.substrait.obs.any fun (g, o', r) => g.isNone && o' == o && r.q == { zeros := .canon }
+
+#guard (options.map (·.id)).filter choosesMember == ["zero_sign", "round_zero_sign", "nan_kind"]
+-- Each engine states what a rerun gives at every option that chooses a member: a plan that reads
+-- the members is refused where an entry says nothing (`Realize.openMembers`, #5558).
+#guard builtinEngines.all fun E =>
+  (Functions.groups.flatMap (fun (g, os) => os.map (g, ·)) ++ relationalReads).all fun (g, o) =>
+    !choosesMember o || (E.rerunAt? g o).isSome
+
 /-- The elementary functions an engine may bound in `elemUlps`, by the names it is read by
 (`Epsilon.elemKey`): `sqrt` is correctly rounded everywhere, and `exp` has a rule of its own. -/
 def elemNames : List String :=
@@ -166,6 +181,16 @@ def reportProfiles (es : List EngineProfile) : List (ProfileTable × ObsTable) :
     (Profile.substrait.table, Profile.substrait.obs) :: es.map fun e => (e.table, e.obs)
 
 open Lean (Json toJson) in
+/-- An option the plan meets, as `--dependencies` writes it beside each profile's entry. -/
+def readFields (p : Read) : List (String × Json) := [
+  ("group", toJson p.1), ("option", toJson p.2.1), ("preferences", toJson p.2.2),
+  ("tool", toJson ((Profile.reference.tools.find? (·.option == p.2.1)).map fun t =>
+    match t.tool with | .raise => "raise" | .choose => "choose" | .leaveOpen => "leave_open"))]
+
+/-- The keys of `readFields`, which no engine can have as its name. -/
+def readKeys : List String := (readFields ("", "", [])).map (·.1)
+
+open Lean (Json toJson) in
 /-- `substrait-check --dependencies`: the options the plan meets, each with
 every profile's choice and observation row; per pair of profiles whether a
 proof under the first holds under the second (`transferB`); and per engine
@@ -177,10 +202,7 @@ def Rel.dependenciesJson (es : List EngineProfile) (r : Rel) : Json :=
   let rowAt (obs : ObsTable) (p : Read) : Json :=
     match obs.row? p.1 p.2.1 with | some row => row.json | none => Json.null
   Json.mkObj [
-    ("options", Json.arr <| (reads.map fun p => Json.mkObj ([
-      ("group", toJson p.1), ("option", toJson p.2.1), ("preferences", toJson p.2.2),
-      ("tool", toJson ((Profile.reference.tools.find? (·.option == p.2.1)).map fun t =>
-        match t.tool with | .raise => "raise" | .choose => "choose" | .leaveOpen => "leave_open"))] ++
+    ("options", Json.arr <| (reads.map fun p => Json.mkObj (readFields p ++
       (reportProfiles es).map fun (t, obs) => (t.name, Json.mkObj [
         ("choice", choiceAt t p), ("allows", toJson (t.allows p.1 p.2.1 p.2.2)),
         ("row", rowAt obs p), ("version", toJson t.version)]))).toArray),

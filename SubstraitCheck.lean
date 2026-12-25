@@ -38,10 +38,11 @@ option the target has no answer at (#5114, ruling 517); it rules out the checker
 lowering table's families (`polars_families`), which the writers fill in, in place of `--entry`
 (#5013). 14: the lift table's portable readings are named after their engine
 (`duckdb-portable`, `spark-portable`), and `--options` says whose own verdict stands for its run
-(`own_verdict`, #5014). 15: `--serve` loads engines' manifests (`--load-manifests`) and answers the
-tables over them, and an engine whose table leaves out an option a plan reads is refused it
-(`option_unstated`, #5011, #5012). -/
-def protocol : Nat := 15
+(`own_verdict`, #5014). 15: an own verdict's `assumed_moved` (#5272, ruling 521 Z), and a double's
+cast to a narrow integer checks the type's range (#5501). 16: `--serve` loads engines' manifests
+(`--load-manifests`) and answers the tables over them, and an engine whose table leaves out an
+option a plan reads is refused it (`option_unstated`, #5011, #5012). -/
+def protocol : Nat := 16
 
 open Lean Elab in
 /-- The git blob id of each source a checker is built from, one `<blob> <path>`
@@ -593,18 +594,9 @@ def lawsJson (ls : List BlackBox.Law) : Lean.Json :=
     | .atLeast k => Lean.Json.arr #["at_least", Lean.toJson k]
     | .atMost k => Lean.Json.arr #["at_most", Lean.toJson k]).toArray
 
-/-- The calls of a plan's window measures, which `Rel.ctors` and
-`Rel.aggFns` leave out. -/
-def _root_.Substrait.Rel.windowCtors : Rel → List Functions.Ctor
-  | .read _ | .values _ _ => []
-  | .filter r _ | .project r _ | .emit r _ | .fetch r _ _ | .orderBy r _ | .distinct r
-  | .unnest r _ | .aggregate r _ _ => r.windowCtors
-  | .cross a b | .unionAll a b | .join a b _ _ | .semi a b _ _ => a.windowCtors ++ b.windowCtors
-  | .window r _ _ fns => r.windowCtors ++ (WinFn.aggs fns).flatMap fun m => .agg m.fn :: m.ctors
-
 /-- The black boxes a plan calls, by name, once each. -/
 def _root_.Substrait.Rel.blackBoxNames (r : Rel) : List String :=
-  ((r.ctors ++ r.aggFns.map Functions.Ctor.agg ++ r.windowCtors).filterMap fun
+  (r.calls.filterMap fun
     | .un (.bbox n) | .bin (.bbox2 n) | .agg (.bbox n) => some n
     | _ => none).eraseDups
 
@@ -683,13 +675,16 @@ def withMargins (e : String) (a b : Lean.Json) : Lean.Json :=
   Lean.Json.arr (merged ++ new.map fun c =>
     c.setObjVal! "engines" (withEntry e (Lean.Json.mkObj []) (engines c))).toArray
 
--- Two checks, one of which both lists have: `e` joins the first list's, and the other names `e` alone.
+-- `e` and `f` each join the check the report has, and the one they alone need comes after the
+-- report's own and names them alone.
 #guard
   let check (plan : Nat) (es : List String) : Lean.Json := Lean.Json.mkObj
     [("plan", Lean.toJson plan), ("engines", Lean.Json.mkObj (es.map (·, Lean.Json.null)))]
-  withMargins "e" (Lean.Json.arr #[check 1 ["duckdb"], check 3 ["duckdb"]])
-      (Lean.Json.arr #[check 1 ["duckdb", "e"], check 2 ["duckdb", "e"], check 3 ["duckdb"]]) ==
-    Lean.Json.arr #[check 1 ["duckdb", "e"], check 3 ["duckdb"], check 2 ["e"]]
+  let pass (e : String) : Lean.Json :=
+    Lean.Json.arr #[check 1 ["duckdb", e], check 2 ["duckdb", e], check 3 ["duckdb"]]
+  withMargins "f" (withMargins "e" (Lean.Json.arr #[check 1 ["duckdb"], check 3 ["duckdb"]])
+      (pass "e")) (pass "f") ==
+    Lean.Json.arr #[check 1 ["duckdb", "e", "f"], check 3 ["duckdb"], check 2 ["e", "f"]]
 
 /-- The entry `v` of an engine, refused for the problem `p`, also where it is met against the
 postcondition (`"realized"`). -/
@@ -838,7 +833,8 @@ def contract (entries : List EngineEntry) (loaded : List EngineProfile) (input :
         (report.allProved && source.isEmpty) (fun e rep =>
           profileMeaning R K e.table e.name rep fun X =>
             if ContractCheck.liftedSemantics.contains e.name then
-              Epsilon.ownIssuesJson (speaksFor own loaded (some e.name)) e P X rep
+              Epsilon.ownIssuesJson (speaksFor own loaded (some e.name)) e P X rep ++
+                Epsilon.assumedMovedJson R K e.table X
             else []) with
     | .error e => IO.eprintln s!"error: {e}"; return 1
     | .ok (out, proved) =>
@@ -1074,7 +1070,7 @@ def loadManifests (entries : List EngineEntry) (src : ManifestSource) (input : S
     | .ok ts => pure ts
     | .error e => IO.eprintln s!"error: --load-manifests: not a list of texts: {e}"; return (1, {})
   let builtin := entries.map (·.name)
-  let keys := match loweringTableJson with
+  let keys := readKeys ++ match loweringTableJson with
     | .obj kvs => kvs.toList.map (·.1)
     | _ => []
   let answers ← texts.mapM fun text => do

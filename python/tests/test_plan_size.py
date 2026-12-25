@@ -140,3 +140,23 @@ def test_a_masked_boolean_does_not_undo_the_binding():
         "selection" in m["measure"]["arguments"][0]["value"] for m in rel["aggregate"]["measures"]
     ]
     assert read == [True] * 8 + [False]
+
+
+def test_a_filtered_zoned_time_keeps_the_other_arguments_bound():
+    """The parser refuses a `CASE` with a zoned time and a NULL branch, so such an argument stays
+    in its measure. Masked, it would undo the binding of the whole plan (#5493)."""
+    schema = {"k": "int64", "y": "int64", "ts": "timestamp", "a": "timestamp('UTC')"}
+    t = ibis.table({**schema, "b": "timestamp('UTC')"}, name="t")
+    day = (t.ts.truncate("M") + ibis.interval(months=1) + ibis.interval(days=1)).day()
+    zoned: Any = ibis.coalesce(t.a, t.b)
+    bound = {}
+    for where in (t.y != 0, None):
+        query = t.group_by("k").aggregate(v=day.sum(where=t.y != 0), z=zoned.max(where=where))
+        rel = json.loads(written_plan(plan_json(connect(), query)))["relations"][0]["root"]["input"]
+        while "aggregate" not in rel:
+            rel = next(iter(rel.values()))["input"]
+        bound[where is None] = [
+            "selection" in m["measure"]["arguments"][0]["value"]
+            for m in rel["aggregate"]["measures"]
+        ]
+    assert bound == {True: [True, True], False: [True, False]}

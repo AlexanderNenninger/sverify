@@ -242,6 +242,89 @@ def ownIssuesJson (es : List EngineProfile) (E : EngineProfile) (P : Parsed) (X 
         ("at", toJson what)]
     [("raises", Json.arr rows.toArray), ("raises_tested", toJson found.byRule)]
 
+/-! ## The check of the assumed preconditions, over rows the engine chose (#5272)
+
+A run with assumed preconditions is two statements: the check (`assumedCheck`) and the plan. Each
+adds up doubles in an order of its own, so where a filter, key, top-n or join reads such a sum, the
+two may keep different rows. A site below that choice reads the same rows in both. One above it is
+checked on rows the run need not take (ruling 521, amendments W and Z). -/
+
+/-- The options whose choice may differ between two statements of one engine, of those (`X`) its
+profile leaves open. Left out:
+* a scalar function's (`call`): its value is the engine's function of its operands, so two
+  statements compute it alike. A zero's sign is one of these; that of a sum counts with the sum;
+* a sort's (`null_order`, `clustered`): a setting of the engine, which both statements read;
+* which of tied rows comes first (`tie_order`, `tie_pick`): the rows are numbered or the run is
+  refused for them already (`Report._assumed_choices`);
+* `raiseOptions`: they move a value only where the reference raises, and the plan is proved not
+  to, or the operation is an assumed site itself. -/
+def choiceSources (u : ProfileTable) (X : List String) : TaintSources :=
+  let X := X.filter fun o => !raiseOptions.contains o && !["tie_order", "tie_pick"].contains o
+  { TaintSources.ofReset u X with call := fun _ => false, sort := fun _ => false }
+
+/-- **May the sources move which rows a site of the check reads?** `Rel.assumedSites` gives its
+relation: the rows a condition or projection reads (the loose ones below a condition, as
+`raiseSites` has them for the run), or an aggregate or window over them, where the grouping keys,
+the measure's filter, the partition and the sort say which rows each sum covers. A value the site
+computes from a moved operand is another question (`ownIssues`). -/
+def siteMoved (S : TaintSources) (cat : Catalog) : Rel → Bool
+  | .aggregate r gs ms =>
+    let t := r.taint S cat
+    t.rows || gs.any (·.tainted S t) || ms.any (filtered t)
+  | .window r part sort fns =>
+    let t := r.taint S cat
+    t.rows || part.any t.col || sortTainted S t sort || (WinFn.aggs fns).any (filtered t)
+  | r => (r.taint S cat).rows
+where
+  filtered (t : Taint) (m : Measure) : Bool := (m.filter.map (·.tainted S t)).getD false
+
+/-- The assumed issues `ps` of `r` whose site reads rows that an open option of `X` may have chosen,
+each with those options: the ones that move it alone, or all of them where only together. -/
+def assumedMoved (u : ProfileTable) (cat : Catalog) (r : Rel) (ps : List (Issue × Expr))
+    (X : List String) : List (Issue × Expr × List String) :=
+  ps.filterMap fun p =>
+    let sites := r.assumedSites cat p false
+    let moved (X : List String) : Bool := sites.any fun s => siteMoved (choiceSources u X) cat s.1
+    if !p.1.assumed || !moved X then none else
+      let alone := X.filter fun o => moved [o]
+      some (p.1, p.2, if alone.isEmpty then X else alone)
+
+/-- `assumedMoved` of a request, as the report's `"assumed_moved"`. -/
+def assumedMovedJson (R : ContractCheck.Request) (K : KnowledgeEnv) (u : ProfileTable)
+    (X : List String) : List (String × Json) :=
+  let found := (R.transform.map fun p => assumedMoved u R.cat p.root (R.issuesIn K) X).getD []
+  [("assumed_moved", Json.arr (found.map fun (i, e, os) => Json.mkObj
+    [("kind", toJson i.name), ("expr", toJson e.render), ("options", toJson os)]).toArray)]
+
+section AssumedMoved
+-- `t(g, x, n)`: a `SUM(n)` beside a choice by `SUM(x)` of doubles.
+private def sums : Rel :=
+  .aggregate (.read "t") [.field 0] [{ fn := .fsum, arg := .field 1 }, { fn := .sum, arg := .field 2 }]
+private def total (r : Rel) (i : Nat) : Rel := .aggregate r [] [{ fn := .sum, arg := .field i }]
+private def small : Expr := .bin .lt (.field 1) (.lit (.float 0))
+private def movedAt (r : Rel) (i : Nat) (X : List String := ["sum_order"]) : List (List String) :=
+  letI := Boxes.Ambient.none
+  (builtinEngines.filter (·.name == "duckdb")).flatMap fun E =>
+    (assumedMoved E.table (fun _ => ⟨3, []⟩) r [(.sumWraps, .field i)] X).map (·.2.2)
+
+-- Below a `HAVING` on the rounded sum both statements read the same rows, above it not.
+#guard movedAt (.filter sums small) 2 == []
+#guard movedAt (total (.filter sums small) 2) 2 == [["sum_order"]]
+-- #5272's own case: the rows of the group with the smallest sum.
+#guard movedAt (total (.semi (.read "t") (.fetch (.orderBy sums [{ col := 1 }]) 0 (some 1)) false
+  (.bin .eq (.field 0) (.field 3))) 2) 2 == [["sum_order"]]
+-- Above a filter on a rank by the sum; the rank alone moves no row.
+#guard movedAt (total (.filter (.window sums [] [{ col := 1 }] [.rowNumber])
+  (.bin .lt (.field 3) (.lit (.int 2)))) 2) 2 == [["sum_order"]]
+#guard movedAt (total (.window sums [] [{ col := 1 }] [.rowNumber]) 2) 2 == []
+-- A choice that only ties decide is the numbering's.
+#guard movedAt (total (.fetch (.orderBy (.read "t") [{ col := 0 }]) 0 (some 1)) 2) 2
+  ["tie_order", "tie_pick"] == []
+-- A filter on a scalar function of the row, whose value is the engine's but the same in both.
+#guard movedAt (total (.filter (.read "t") (.bin .lt (.un (.fmath .ln) (.field 1))
+  (.lit (.float 0)))) 2) 2 ["on_log_zero", "nan_creation", "float_overflow", "zero_sign"] == []
+end AssumedMoved
+
 /-! ## The plans of #5309
 
 `f(AVG(x))` over `x` in `[0, 0.1]`, at most 1,000 rows, on DuckDB, whose sums have an order of

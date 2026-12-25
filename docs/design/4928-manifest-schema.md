@@ -376,12 +376,13 @@ b0d0b1db5: `EngineProfile`, `EngineEntry`, `Digest.sha256`. Nothing run.
   loaded only for the checker's own engines.
 - `--options`, `--realizability`, `--lowering-table`, `--lift-table` and `--transfer` are answered in
   `--serve` too, over the loaded engines. As commands they speak of sverify's own.
-- An engine's name is lower-case letters, digits and `_`, from a letter on. A name the served tables
-  use for a key of their own (`on`, `polars_families`, any name ending in `_families`, `_renderings`
-  or `_asks`) is refused.
-- A report's answers speak for sverify's engines, and for a loaded engine as well where the request's
-  profile is that engine. No loaded engine changes what is said of the others (ruling 547). Each loaded engine is judged with sverify's and itself. Where the report says
-  something that doesn't hold on it (a postcondition on every engine's doubles, a decision on a marked
+- An engine's name is lower-case letters, digits and `_`, from a letter on. A name the served
+  tables use for a key of their own (`on`, `group`, `polars_families`, any name ending in
+  `_families`, `_renderings` or `_asks`) is refused.
+- A report's answers speak for sverify's engines, and for a loaded engine as well where the
+  request's profile is that engine. No loaded engine changes what is said of the others (ruling
+  547). Each loaded engine is judged with sverify's and itself. Where the report says something
+  that doesn't hold on it (a postcondition on every engine's doubles, a decision on a marked
   value), it is refused that plan, with the problem `report_not_met`.
 
 ## Amendment, 2026-12-24: Python's side of the load (#5012)

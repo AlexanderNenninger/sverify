@@ -107,6 +107,10 @@ def verdict(
         _input_checks=list(out.get("input_checks") or []),
         _assumed_check=_assumed_check(out.get("assumed_check"), out["issues"]),
         _standalone=bool((out.get("assumed_check") or {}).get("standalone")),
+        _assumed_moved=[
+            (r["kind"], r["expr"], tuple(r["options"]))
+            for r in (out.get("meaning") or {}).get("assumed_moved") or []
+        ],
         _run_plan=out.get("run_plan"),
         _run_gate=out.get("run_gate"),
         _run_unchecked=out.get("run_unchecked"),

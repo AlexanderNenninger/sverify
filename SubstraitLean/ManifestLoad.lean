@@ -119,8 +119,9 @@ def Loaded.maxBytes : Nat := 4 * 1024 * 1024
 def Loaded.suffixes : List String := ["_families", "_renderings", "_asks"]
 
 /-- Why no manifest may be for the engine `name`, or none: `builtin` are sverify's own engines, and
-`keys` the keys `--lowering-table` has for them. A loaded engine's name is a key of the served tables,
-so it is none they have, and none they make of another engine's name. -/
+`keys` the keys that `--lowering-table` has for them and that `--dependencies` has beside them. A
+loaded engine's name is a key of the served tables, so it is none they have, and none they make of
+another engine's name. -/
 def Loaded.taken? (builtin keys : List String) (name : String) : Option String :=
   let small (c : Char) : Bool := 'a' ≤ c && c ≤ 'z'
   if builtin.contains name then
