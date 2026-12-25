@@ -39,8 +39,11 @@ def claimProblem? (m : Manifest) (model : Option Model) : Option String :=
   let own := (m.theorems.map (·.cited)).getD []
   let ofModel : Option String := do
     let (key, thm) ← cites.head?
-    if m.header.model.isSome && (m.header.model.map (·.hash)) == model.map (·.hash) then none
-    else some s!"header.model: {Model.words m.header.model}, and this checker's is {Model.words model}: \
+    let some own := model
+      | some s!"header.model: this checker states no model of its own, so it can't tell whether {thm} \
+          ({key}) holds for it; load the manifest with sverify's checker"
+    if m.header.model.map (·.hash) == some own.hash then none
+    else some s!"header.model: {Model.words m.header.model}, and this checker's is {Model.words own}: \
       {thm} ({key}) is a theorem about the model it was proved for; print the manifest with this sverify"
   let checks : List (Unit → Option String) := [
     fun _ => ofModel,
@@ -124,6 +127,11 @@ private def evidenceOf (e : Evidence) (rows : ObsTable) : ObsTable :=
       "header.model: sverify 1.0.0 (0123456789ab), and this checker's is sverify 1.0.0 (fedcba987654)",
     expect "no model" (fun m => whyClaims { m with header := { m.header with model := none } })
       "header.model: no model",
+    expect "a checker without a model" (fun m => (m.claimProblem? none).getD "")
+      "header.model: this checker states no model of its own",
+    expect "no model on either side" (fun m =>
+        ({ m with header := { m.header with model := none } }.claimProblem? none).getD "")
+      "header.model: this checker states no model of its own",
     expect "names in it without a proof"
       (fun m => ", ".intercalate ((withoutProof m).cites.map (·.2))) "",
     expect "without a proof" (fun m => whyNot (withoutProof m)) "",
