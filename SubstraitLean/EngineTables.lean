@@ -233,12 +233,23 @@ def choosesMember (o : String) : Bool :=
   (Profile.reference.tools.any fun t => t.option == o && t.q == some { zeros := .canon }) ||
     Profile.substrait.obs.any fun (g, o', r) => g.isNone && o' == o && r.q == { zeros := .canon }
 
+/-- The options that choose a member of a class at which the engine states no rerun, or that it is
+open, each with the groups of functions it says so of. A route to the engine is refused there where the
+postcondition tells the members apart (`Realize.openMembers`). -/
+def EngineProfile.openMemberOptions (e : EngineProfile) : List (String × List String) :=
+  let silent := (Functions.groups.flatMap (fun (g, os) => os.map (g, ·)) ++ relationalReads).filter
+    fun (g, o) => choosesMember o && match e.rerunAt? g o with
+      | some (.upTo _, _) => false
+      | some (.open, _) | none => true
+  ((options.map (·.id)).map fun o => (o, (silent.filter (·.2 == o)).map (·.1) |>.eraseDups)).filter
+    (!·.2.isEmpty)
+
 #guard (options.map (·.id)).filter choosesMember == ["zero_sign", "round_zero_sign", "nan_kind"]
 -- Each engine states what a rerun gives at every option that chooses a member: a plan that reads
 -- the members is refused where an entry says nothing (`Realize.openMembers`, #5558).
-#guard builtinEngines.all fun E =>
-  (Functions.groups.flatMap (fun (g, os) => os.map (g, ·)) ++ relationalReads).all fun (g, o) =>
-    !choosesMember o || (E.rerunAt? g o).isSome
+#guard builtinEngines.all (·.openMemberOptions.isEmpty)
+#guard { duckdbRows with obs := [], reruns := [] }.openMemberOptions.map (·.1) ==
+  ["zero_sign", "round_zero_sign", "nan_kind"]
 
 /-- The elementary functions an engine may bound in `elemUlps`, by the names it is read by
 (`Epsilon.elemKey`): `sqrt` is correctly rounded everywhere, and `exp` has a rule of its own. -/

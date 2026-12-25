@@ -911,10 +911,16 @@ def ManifestSource.printed (src : ManifestSource) : List Manifest :=
     { model := src.model, toolchain := some Lean.toolchain, generatedProofs := generatedChecked }
 
 /-- `--check-manifest`: read an engine's manifest and check it as it is when loaded
-(`Manifest.load`). Prints its engine, schema and seal, or why it is refused. -/
+(`Manifest.load`). Prints its engine, schema and seal, or why it is refused. For its author, stderr
+says at which options a route to the engine will be refused because the manifest states no rerun
+(ruling 517); the answer stays the same. -/
 def checkManifest (src : ManifestSource) (text : String) : IO UInt32 := do
   match Manifest.load text src.model fun _ => src.printed with
   | .ok m =>
+    for (o, groups) in (m.toRows.map (·.openMemberOptions)).getD [] do
+      IO.eprintln s!"note: profile.reruns: nothing says that two runs give the same at {o} \
+        ({", ".intercalate groups}). A plan that reads it there is refused on {m.header.engine} under a \
+        postcondition that tells equal values apart, such as -0.0 from 0.0, and runs under zeros=\"canon\"."
     IO.println (Lean.Json.mkObj [("engine", Lean.toJson m.header.engine),
       ("schema", Lean.toJson m.header.schema), ("seal", Lean.toJson (Manifest.sealOf m.contents))]).compress
     return 0

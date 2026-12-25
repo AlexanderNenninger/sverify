@@ -4,3 +4,4 @@
 - The header lists the axioms of every theorem that the manifest names. A manifest's proofs count as proofs where its build checked the generated ones and those axioms are sverify's own trusted ones, and as tests otherwise.
 - The checker refuses a manifest from outside that says a verdict stands for the engine's own run (`lift.ownVerdict`).
 - `substrait-check --options` gives each engine's functions, settings, clock and version range. The checker's protocol is 18 ([#5649](https://github.com/AlexanderNenninger/sverify/issues/5649)).
+- `substrait-check --check-manifest` tells the author where the manifest states no rerun, and that plans which tell equal values apart there are refused on the engine ([#5017](https://github.com/AlexanderNenninger/sverify/issues/5017)). The answer and the exit code stay as they are.
