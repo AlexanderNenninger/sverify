@@ -193,9 +193,11 @@ def _prefix(files: tuple[str, ...]) -> str:
 
 
 def read_scan(scan: Scan) -> pa.Table:
-    """The scan's rows as an Arrow table in its schema."""
+    """The scan's rows as an Arrow table in its schema, read with the session's time zone
+    UTC, as a `where` is on every path (ruling 581, #5677)."""
     db = duckdb.connect()
     try:
+        db.execute("SET TimeZone = 'UTC'")
         attach_scan(scan, db, "t")
         return db.sql("SELECT * FROM t").to_arrow_table().cast(scan.schema)
     finally:
