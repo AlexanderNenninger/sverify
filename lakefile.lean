@@ -30,17 +30,18 @@ require «sverify-duckdb» from "engines/duckdb" with
 sources and the lakefile of this package and of each package in its folder, the toolchain and the
 manifest. Lake doesn't see that a module reads a file, so what reads these `needs` this target and
 is built again when one of them changes (#5592). -/
-target leanSources pkg : Unit := do
+target leanSources pkg : Array FilePath := do
   let inner := (← getWorkspace).packages.filter fun p =>
     p.dir.toString.startsWith s!"{pkg.dir}{FilePath.pathSeparator}"
-  let mut jobs : Array (Job Unit) := #[]
+  let isLean (p : FilePath) : Bool := p.extension == some "lean"
+  let mut jobs : Array (Job (Array FilePath)) := #[]
   for dir in inner.map (·.dir / "Sverify") |>.push (pkg.dir / "SubstraitLean") do
-    jobs := jobs.push ((← inputDir dir false (·.extension == some "lean")).map fun _ => ())
-  let own : Array FilePath := #["lakefile.lean", "Main.lean", "SubstraitCheck.lean",
-    "SubstraitModel.lean", "lean-toolchain", "lake-manifest.json"]
-  for file in inner.map (·.configFile) ++ own.map (pkg.dir / ·) do
-    jobs := jobs.push ((← inputBinFile file).map fun _ => ())
-  return Job.mixArray jobs
+    jobs := jobs.push (← inputDir dir false isLean)
+  let root := (← pkg.dir.readDir).map (·.path) |>.filter isLean |>.qsort (·.toString < ·.toString)
+  for file in inner.map (·.configFile) ++ root ++
+      #[pkg.dir / "lean-toolchain", pkg.dir / "lake-manifest.json"] do
+    jobs := jobs.push ((← inputBinFile file).map (#[·]))
+  return (Job.collectArray jobs).map (·.flatten)
 
 @[default_target]
 lean_lib SubstraitLean
