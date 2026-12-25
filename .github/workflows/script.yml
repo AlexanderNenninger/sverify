@@ -35,8 +35,12 @@ name: Script
 # list of runs; there are no secrets and no environment, the checkout keeps no
 # credentials, and the script reaches the shell through a file written from an
 # environment variable, never through `${{ }}` inside a `run:`. Nothing is
-# saved to a cache. Only someone with write access can start a workflow run,
-# which keeps the script as safe as the branches it runs on.
+# saved to a cache by the workflow's own steps (the script's own commands are
+# its author's). Only someone with write access can start a workflow run,
+# which keeps the script as safe as the branches it runs on. A pull request's
+# ref (`refs/pull/...`) is refused, and a commit from a fork cannot be told
+# from one of ours: never run one here, since this run belongs to main's
+# repository and its code is the script's.
 #
 # CI keeps its room: GitHub runs 40 jobs at once and a full CI run is about
 # 25. The plan job refuses a run when two earlier Script runs are active, or
@@ -117,6 +121,7 @@ jobs:
           die() { echo "::error title=script::$*"; exit 1; }
           ref_ok='^[A-Za-z0-9_./~^-]+$'
           [[ "$REF" =~ $ref_ok ]] || die "ref may hold only letters, digits and _ . / ~ ^ -"
+          case "$REF/$OTHER_REF" in refs/pull/*|*/refs/pull/*) die "a pull request's ref is not run here: its code is not main's" ;; esac
           case "$LANGUAGE" in bash|python) ;; *) die "language is bash or python" ;; esac
           case "$CHECKER" in none|ref|both) ;; *) die "checker is none, ref or both" ;; esac
           [[ "$SHARDS" =~ ^[0-9]+$ ]] && [ "$SHARDS" -ge 1 ] && [ "$SHARDS" -le 10 ] || die "shards is 1 to 10"
@@ -129,16 +134,15 @@ jobs:
           # Room for CI: the runs that started before this one and are still
           # going (queued or running) count with their shards.
           active=0 taken=0
-          for status in queued in_progress; do
-            runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/script.yml/runs?status=$status&per_page=50" \
-              --jq '.workflow_runs[] | "\(.run_number) \(.display_title)"') || die "cannot list the Script runs"
-            while read -r number title; do
-              [ -n "$number" ] && [ "$number" -lt "$GITHUB_RUN_NUMBER" ] || continue
-              active=$((active + 1))
-              n=$(sed -n 's/.*(\([0-9][0-9]*\) shards)$/\1/p' <<< "$title")
-              taken=$((taken + ${n:-10}))
-            done <<< "$runs"
-          done
+          # One listing, so that no run is counted twice or missed between two calls.
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/script.yml/runs?per_page=100" \
+            --jq '.workflow_runs[] | select(.status != "completed") | "\(.run_number) \(.display_title)"') || die "cannot list the Script runs"
+          while read -r number title; do
+            [ -n "$number" ] && [ "$number" -lt "$GITHUB_RUN_NUMBER" ] || continue
+            active=$((active + 1))
+            n=$(sed -n 's/.*(\([0-9][0-9]*\) shards)$/\1/p' <<< "$title")
+            taken=$((taken + ${n:-10}))
+          done <<< "$runs"
           echo "Other Script runs active: $active, with $taken shards."
           [ "$active" -lt 2 ] || die "two other Script runs are active: start this one when one ends"
           [ $((taken + SHARDS)) -le 12 ] || die "$taken shards run already and 12 is the most: use at most $((12 - taken)) shards, or wait"
