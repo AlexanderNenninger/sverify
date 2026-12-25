@@ -22,7 +22,7 @@ from deltalake import DeltaTable  # noqa: E402
 
 
 def beside_max(t: Any) -> Any:
-    return t.group_by("g").aggregate(m=t.x.mean(), hi=t.k.max())
+    return t.group_by("g").aggregate(m=t.x.mean(), hi=t.x.max())
 
 
 def windowed(t: Any) -> Any:
@@ -58,9 +58,13 @@ class Job:
         return table.sort_by(table.column_names[0]).to_pylist()
 
 
-def moved(monkeypatch: pytest.MonkeyPatch, by: float) -> None:
-    """What the sink gives back, with each mean moved: by an ulp if `by` is 0.
-    So the test needs no engine that adds in another order."""
+def repeated(t: Any) -> Any:
+    return t.mutate(m=t.x.mean().over(group_by="g")).select("m")
+
+
+def moved(monkeypatch: pytest.MonkeyPatch, by: float, column: str = "m") -> None:
+    """What the sink gives back, with each double of `column` moved: by an ulp if
+    `by` is 0. So the test needs no engine that adds in another order."""
     read = DeltaSink._stored
 
     def stored(self: DeltaSink) -> Any:
@@ -69,10 +73,11 @@ def moved(monkeypatch: pytest.MonkeyPatch, by: float) -> None:
             return None
         means = [
             None if m is None else math.nextafter(m, math.inf) if by == 0 else m * (1 + by)
-            for m in found.table.column("m").to_pylist()
+            for m in found.table.column(column).to_pylist()
         ]
-        i = found.table.column_names.index("m")
-        return replace(found, table=found.table.set_column(i, "m", pa.array(means, pa.float64())))
+        i = found.table.column_names.index(column)
+        table = found.table.set_column(i, column, pa.array(means, pa.float64()))
+        return replace(found, table=table)
 
     monkeypatch.setattr(DeltaSink, "_stored", stored)
 
@@ -107,10 +112,32 @@ def test_a_changed_mean_still_stops_it(tmp_path: Path, monkeypatch: pytest.Monke
     job = Job(tmp_path, beside_max, "duckdb")
     moved(monkeypatch, 1e-6)
     job.held = range(1, 42)
+    with pytest.raises(SinkKept, match="added the doubles of m in another order"):
+        job.refresh()
+    with pytest.raises(AuditError, match="added the doubles of m in another order"):
+        job.refresh(audit=True)
+
+
+def test_a_changed_max_stops_it(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A `max` adds nothing up, so its last digit is no rounding."""
+    job = Job(tmp_path, beside_max, "duckdb")
+    moved(monkeypatch, 0, "hi")
+    job.held = range(1, 42)
+    with pytest.raises(SinkKept) as e:
+        job.refresh()
+    assert "another order" not in str(e.value)
+
+
+def test_rows_with_nothing_to_tell_them_apart(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A documented limit: the two groups' means are the node's only column, so
+    no stored row has one computed row to pair with."""
+    job = Job(tmp_path, repeated, "duckdb")
+    moved(monkeypatch, 0)
+    job.held = range(1, 42)
     with pytest.raises(SinkKept):
         job.refresh()
-    with pytest.raises(AuditError):
-        job.refresh(audit=True)
 
 
 def test_an_exact_mean_is_compared_exactly(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
