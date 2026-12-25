@@ -931,6 +931,28 @@ def realization(engine: str, verdict: Mapping[str, Any] | None, report: Report) 
     )
 
 
+def open_members(engine: str, report: Report) -> str | None:
+    """Why no route carries the plan to `engine` under a postcondition that reads the members
+    of a class of doubles (`Lenses.reads_members`), or None: the engine leaves open which one
+    it returns, as the rerun check finds too (`"open_members"`, `Realize.openMembers`)."""
+    found = (verdict(report, engine) or {}).get("open_members") or ()
+    if not found:
+        return None
+    options = [p for p in found if p["code"] != "class_picks"]
+    places = [t for t in report._tie_places if t.kind in ("class", "zero")]
+    at = [_where(p.get("group"), p["option"]) for p in options]
+    if not at:
+        at = [f"the {t.op} at relation {t.relation}" for t in places] or ["a place of the plan"]
+    way = 'state sv.equivalent(zeros="canon") in ensures, which reads them as one'
+    # A key, a product, and a MIN or MAX beside a LIMIT stay open whatever stands above them.
+    if all(p["tie_down"] for p in found):
+        way += f", or fix the member in an outer query: {TIE_DOWN}, with c the column"
+    return (
+        f"{engine} leaves open which zero or NaN it returns ({', '.join(at)}), and the "
+        f"postcondition tells -0.0 from 0.0 ({seen_by(report)}); {way}"
+    )
+
+
 def _problem(engine: str, p: Mapping[str, Any], report: Report) -> str:
     """A problem of the checker's realization (`Realize.lean`) in words."""
     from sverify.observation import Within, from_json
@@ -1324,6 +1346,9 @@ CLASS_PICKS = (
     "sv.equivalent(floats='plan') or sv.equivalent(zeros='canon'), or change the plan so "
     "it picks no double"
 )
+
+#: The projection that gives a column one zero and one NaN (`ContractCheck.tieDownSql`).
+TIE_DOWN = "CASE WHEN c = 0.0 THEN 0.0 WHEN isnan(c) THEN CAST('NaN' AS DOUBLE) ELSE c END"
 
 #: How to make a result determined up to row order.
 TIES = (
@@ -1769,6 +1794,9 @@ def choose(
                 f"the {kind} route cites the verdict under {cited}'s profile, and the "
                 f"report's verdict is under {report._profile}'s"
             )
+        # A rerun statement is a fact of the engine, whichever profile the verdict is under.
+        if (members := open_members(e, report)) is not None:
+            return refuse(members)
         if kind != "translated":
             # Verified under the engine's own profile, or transferred to it by
             # monotonicity, and the verdict cited is that profile's: every
