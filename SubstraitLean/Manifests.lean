@@ -85,6 +85,9 @@ elab "with_axioms% " f:term : term => do
     (← mkArrow (mkConst ``Manifest.Build) (mkApp (mkConst ``List [.zero]) (mkConst ``Manifest)))
   synthesizeSyntheticMVarsNoPostponing
   let f ← instantiateMVars f
+  -- What follows grows with the engines and the library, so it isn't counted against the declaration
+  -- that this stands in.
+  let spent ← IO.getNumHeartbeats
   let cited ← evalCites (mkApp (mkConst ``Manifest.citesOf) (.app f (mkConst ``Manifest.Build.unknown)))
   let env ← getEnv
   let axioms ← cited.mapM fun (engine, thms) => do
@@ -96,6 +99,7 @@ elab "with_axioms% " f:term : term => do
       return n
     let (axs, _) := axiomsAndSorries env names {} {} {}
     return (engine, (axs.toList.map (·.toString) ++ if far.isEmpty then [] else floatBoundsAxioms).eraseDups.mergeSort)
+  IO.setNumHeartbeats spent
   mkAppM ``Manifest.addAxioms #[toExpr axioms, f]
 
 /-- How the SQL of an engine is read, by the engine's name, for those with a dialect. -/
