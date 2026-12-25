@@ -35,11 +35,17 @@ instead; they refresh now
 A group's sum of 10^36 or more, of a column with fewer than two decimal places, no longer
 stops a refresh.
 
-Still wrong, also in a first run: a query that chooses between a value with fewer decimal places
-and such a remainder, in this order, on DuckDB
-and Spark
-([#5715](https://github.com/AlexanderNenninger/sverify/issues/5715)). Sums, averages, arithmetic,
-comparisons and filters over `ibis.ifelse(late, price, (price * rate) % 5)` round the remainder to
-the places of `price`, under a proved verdict. A constant or a whole number in the place of
-`price`, and a union of the two, do the same. Cast the remainder to as many decimal places as both
-factors have together, `((price * rate) % 5).cast("decimal(13,4)")`. Polars refuses these queries.
+Still wrong, also in a first run, on DuckDB and Spark
+([#5715](https://github.com/AlexanderNenninger/sverify/issues/5715)): two forms that put a value with
+fewer decimal places first. Sums, averages, arithmetic, comparisons and filters over them round to
+the places of the first value, under a proved verdict. Polars refuses both.
+
+- A `CASE` with a remainder of a product after a column, a constant or a whole number:
+  `ibis.ifelse(late, price, (price * rate) % 5)`. Cast the remainder.
+- A union of a column with a product or such a remainder:
+  `t.select(v=t.price).union(t.select(v=t.price * t.rate))`. Cast both inputs to one type.
+
+The cast needs a type with enough decimal places for every value: for the product or its remainder,
+as many as both factors have together. With a `price` of decimal(9,2) and a `rate` of decimal(4,2)
+that's four, so `.cast("decimal(13,4)")`. A cast to the type that Ibis shows for the column, here
+decimal(9,2), doesn't help.
