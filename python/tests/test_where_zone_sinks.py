@@ -175,3 +175,17 @@ def test_a_node_that_reads_the_recomputed_sink_follows(
     _refresh(_node(source, first, select=("id", "ts")))
     _refresh(later())
     assert _ids(first) == [2, 3] == _ids(second)
+
+
+def test_a_where_with_an_offset_is_still_found(
+    source: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The workaround (a bound with an offset) applied after the damage must not hide the node:
+    its sink still holds the rows the host's zone chose."""
+    out = str(tmp_path / "out")
+    with monkeypatch.context() as old:
+        _host_in_new_york(old)
+        _refresh(_node(source, out))
+    fixed = "ts >= TIMESTAMPTZ '2026-01-01 00:00:00+00'"
+    started = _refresh(_node(source, out, where=fixed))
+    assert "#5677" in started, started
