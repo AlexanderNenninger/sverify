@@ -1226,6 +1226,7 @@ def with_exact_run(report: Report, route: Route, plan: str, *, checked: bool) ->
     that runs (`plan`) is the transformation the decision was made for, the
     plan as written. Nothing else about the route changes: its kind, the plan
     it runs, its class and its evidence word."""
+    from sverify import _engine_settings
     from sverify._lean_tables import exact_runs
     from sverify.engine import written_plan
 
@@ -1239,6 +1240,10 @@ def with_exact_run(report: Report, route: Route, plan: str, *, checked: bool) ->
     # checker's verdict on the engine and its exact route disagree, the route names
     # nothing until the theory advisor rules (ruling 478 amendment G).
     if route.cls != "exact":
+        return route
+    # DuckDB's theorem is about `Engine.duckdb {}`, its default settings: where the session
+    # differs from them, also in a setting the plan does not rely on, it names nothing (#5021).
+    if e == "duckdb" and _engine_settings.differences(e, dict(route.settings)):
         return route
     # Asked whenever the run is on such an engine, once per report (R5).
     if not exact_route(report, e) or not checked or report.internal_plan is None:

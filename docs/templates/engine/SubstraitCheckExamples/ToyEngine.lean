@@ -64,6 +64,8 @@ def toysqlManifests (b : Manifest.Build) : List Manifest := [Manifest.ofEntry b 
 #guard (toysqlManifests .unknown).map (·.lowering) ==
   ((builtinManifests .unknown).filter (·.header.engine == "duckdb")).map (·.lowering)
 #guard (toysqlManifests .unknown).all (·.roundTrips)
+-- DuckDB's exact runs are covered by theorems about DuckDB, so toysql names none.
+#guard duckdbEntry.exactRuns.isSome && toysql.exactRuns.isNone && toysql.exactKeys.isNone
 #guard ((realizabilityJson (builtinEntries ++ [toysql])).getObjValD "toysql"
   |>.getObjValD "theorem") == "ToyEngine.Engine.toy_sound"
 #guard ((realizabilityJson (builtinEntries ++ [toysql])).getObjValD "toysql"
