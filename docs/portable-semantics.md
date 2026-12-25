@@ -745,7 +745,8 @@ refuses the construct or lists it:
   and truncates in the portable semantics (R9). The lift reads it, under both semantics,
   as the cast of `round(x, rounding: TIE_TO_EVEN)` ([D55](decisions.md#d55-a-sql-cast-of-a-double-to-an-integer-rounds-half-to-even-as-a-composition), #322). Narrower
   integer targets are refused; the hint names `CAST(x AS BIGINT)` and
-  `CAST(round(x) AS the type)`.
+  `CAST(round(x) AS INTEGER)`, or whichever type you wrote, which needs a bound on `x`
+  that fits the type.
 - A cast of a decimal to an integer rounds half away from zero on DuckDB. The
   lift reads it, under both semantics, as the rescale to scale 0 (which rounds
   half away from zero) and the exact cast (#322).
