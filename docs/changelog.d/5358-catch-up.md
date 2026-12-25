@@ -1,0 +1,3 @@
+### Nodes of one job may be refreshed apart over one source
+
+If the nodes of a job share a `from_query` or `from_files` source, or one of your own with `restore`, and are refreshed one by one, a restarted job computed a node again as a whole, or stopped with `SinkKept`, where its record was of a later read than the first node's ([#5358](https://github.com/AlexanderNenninger/sverify/issues/5358)). The node now goes on from its own record, and the report says that it caught up. It still stops where that could write a row twice or replace a group that lost rows. `sv.group` also reads a source that several nodes share only once for each refresh, so all of them see the same read.

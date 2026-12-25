@@ -681,6 +681,42 @@ def test_a_limit_keeps_a_tied_down_pick_open() -> None:
     assert _route(_tied(_ADDED) + limit, "polars", _EXACT, tables={"t": _T}).cls == "exact"
 
 
+def test_an_engine_that_states_no_rerun_is_not_exact(monkeypatch) -> None:
+    """Silence is no statement (ruling 517, L): an engine without a profile states nothing about
+    the zero it returns, so no route carries a plan that reads the sign (#5558)."""
+    found = routes.translations()
+    monkeypatch.setattr(routes, "translations", lambda: {**found, "outside": "its translation"})
+    added = _T.select("k", m=_T.x + 0.0)
+    r = _route(added, "outside", sv.equivalent())
+    assert r.refused and "Nothing says which one outside returns" in r.why
+    assert "fp.arith's zero_sign" in r.why and routes.TIE_DOWN in r.why
+    assert _route(added, "outside", sv.equivalent(zeros="canon")).cls == "exact"
+    assert _route(_tied(_ADDED), "outside", _EXACT, tables={"t": _T}).cls == "exact"
+    assert _route(_T.select("k", "n"), "outside", sv.equivalent()).cls == "exact"
+    # A comparison returns no double, `GREATEST` does.
+    assert _route(_T.filter(_T.x > 1).select("k"), "outside", sv.equivalent()).cls == "exact"
+    greatest = _T.select("k", m=ibis.greatest(_T.x, 0.0))
+    assert "cmp's zero_sign" in _route(greatest, "outside", sv.equivalent()).why
+
+
+def test_greatest_and_least_return_the_same_zero_on_every_engine() -> None:
+    """Of two zeros, `GREATEST` and `LEAST` keep the first, as each engine's rerun statement at
+    `cmp` (exact) lets `zeros="exact"` carry them."""
+    import math
+
+    con = sv.connect()
+    con.put("t", pa.table({"k": [0, 1] * 200, "x": [0.0, -0.0] * 200, "n": [0] * 400}))
+    flipped = _T.select("k", x=_T.x, y=-_T.x)
+    for fn in (ibis.greatest, ibis.least):
+        report = sv.verify(flipped.select("k", m=fn(flipped.x, flipped.y)), ensures=[_EXACT])
+        for engine in ("duckdb", "polars"):
+            got = report.run(con, engine).to_pydict()
+            assert {(k, math.copysign(1, m)) for k, m in zip(got["k"], got["m"], strict=True)} == {
+                (0, 1.0),
+                (1, -1.0),
+            }, engine
+
+
 def test_the_tie_down_is_the_checkers() -> None:
     (place,) = sv.verify(_T.group_by("k").aggregate(m=_T.x.min()))._tie_places
     assert routes.TIE_DOWN in place.what

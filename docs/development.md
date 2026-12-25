@@ -33,7 +33,7 @@ Names are verb-object, grouped by their first word:
 
 | Group | Tasks | Cost | Where |
 |---|---|---|---|
-| `check-*` | `check-proofs`, `check-float-bounds`, `check-facts`, `check-decisions`, `check-bugs`, `check-ulp`, `check-dbt-replay-crash` (whether a dbt replay's output shows a crash, as CI's `dbt` job checks it) | Proofs: a full `lake build`, about four minutes cold ([build-performance.md](build-performance.md)); the others: seconds | `check-proofs` in CI, or on a GitHub runner (`regen.yml`, task `check-proofs`) or homelab, never on the laptop; the others on the laptop |
+| `check-*` | `check-proofs`, `check-float-bounds`, `check-facts`, `check-decisions`, `check-bugs`, `check-ulp`, `check-dbt-replay-crash` (whether a dbt replay's output shows a crash, as CI's `dbt` job checks it), `check-source-hashes` (whether the built checker's source hashes follow a comment-only edit) | Proofs: a full `lake build`, about four minutes cold ([build-performance.md](build-performance.md)); `check-source-hashes`: a rebuild of the checker, about 90 seconds; the others: seconds | `check-source-hashes` in CI's Lean job or on homelab; `check-proofs` in CI, or on a GitHub runner (`regen.yml`, task `check-proofs`) or homelab, never on the laptop; the others on the laptop |
 | `build-*` | `build-checker` | An incremental `lake build substrait-check` | Laptop, two slots |
 | `test*` | `test`, `test-all`, `test-cov`, `test-core`, `test-duckdb`, `test-polars`, `test-snowflake`, `test-spark`, `test-golden`, `test-notebooks`, `test-wheel`, `test-chaos` | `test`: the fast set on 2 workers, without the `slow` tests and with a tenth of the Hypothesis examples (the `dev` profile, `python/tests/conftest.py`); `test-all` takes every core with full Hypothesis counts, as CI runs them, `core` in three shards | `test` and `test-golden` on the laptop; the rest in CI, `test-chaos` on homelab |
 | `lint`, `fmt`, `typecheck` | ruff and pyrefly over python/, the notebooks and the engine packages | Seconds | Laptop, before every push |
@@ -73,7 +73,7 @@ directories. For development:
 |---|---|
 | `pyproject.toml`, `uv.lock` | The uv workspace and its one lock; the poe tasks, and the directories they read in `[tool.poe.env]` |
 | `python/scripts/bench/` | The benchmarks (`poe bench NAME`) |
-| `python/scripts/lean/` | The lowering and lift regenerations, the Lean build budget (`lean-budget.json`, `lean_timings.py`) and the checker's speed guard |
+| `python/scripts/lean/` | The lowering and lift regenerations, the Lean build budget (`lean-budget.json`, `lean_timings.py`), the checker's speed guard and the check of its source hashes |
 | `python/scripts/release/` | The version bump, the PyPI page's links, the notebooks' headers and the wheel checks |
 | `python/scripts/ci/` | `poe doctor`, homelab's QA script, the docs site's pages, the coverage summary and the other CI helpers |
 | `python/tools/sverify_dev/` | The development package: coverage, catalogue, replays, fuzzers, the ledger checkers |

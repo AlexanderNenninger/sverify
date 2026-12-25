@@ -8,6 +8,7 @@ import json
 import math
 import re
 import struct
+from typing import Any
 
 import duckdb
 import ibis
@@ -19,8 +20,9 @@ from ibis import _
 import sverify as sv
 from _engines import PROFILED
 from sverify._unsupported import Unsupported
-from sverify.engine import plan_json_over
+from sverify.engine import plan_json_over, written_plan
 from sverify.ibis_substrait import to_substrait_json
+from sverify.incremental import plan_digest
 
 T = ibis.table({"f": "float32", "d": "float64", "i": "int64"}, name="t")
 DATA = pa.table(
@@ -97,6 +99,32 @@ def test_float32_is_read(name, engine):
 #: itself, which widens exactly, so those read.)
 WIDTH_DEPENDENT = {
     "arithmetic": (lambda t: t.select(x=t.f + 1), r"FLOAT \(fp32\)"),
+    "plus a constant": (lambda t: t.select(x=t.f + 0.1), r"FLOAT \(fp32\)"),
+    "minus a constant": (lambda t: t.select(x=t.f - 0.1), r"FLOAT \(fp32\)"),
+    "times a constant": (lambda t: t.select(x=t.f * 0.1), r"FLOAT \(fp32\)"),
+    "division": (lambda t: t.select(x=t.f / 2), r"FLOAT \(fp32\)"),
+    "division of two": (lambda t: t.select(x=t.i / t.f), r"FLOAT \(fp32\)"),
+    "division, compared": (lambda t: t.filter(t.f / 2 > 0.1), r"FLOAT \(fp32\)"),
+    "floor division": (lambda t: t.select(x=t.f // 2), r"FLOAT \(fp32\)"),
+    "remainder": (lambda t: t.select(x=t.f % 0.1), r"FLOAT \(fp32\)"),
+    "arithmetic on a filled one": (
+        lambda t: t.filter(t.f.fill_null(0.7) + 0 >= 0.7),
+        r"FLOAT \(fp32\)",
+    ),
+    "sum of a filled one": (
+        lambda t: t.aggregate(x=t.f.fill_null(0.1).sum()),
+        r"FLOAT \(fp32\)",
+    ),
+    "a filled one, collected": (
+        lambda t: t.aggregate(x=t.f.fill_null(0.1).collect()),
+        r"FLOAT \(fp32\)",
+    ),
+    "beside a column of a constant": (
+        lambda t: t.mutate(k=ibis.literal(0.1)).filter(_.f >= _.k),
+        r"FLOAT \(fp32\)",
+    ),
+    "beside a share of a column": (lambda t: t.filter(t.f > t.i * 0.1), r"FLOAT \(fp32\)"),
+    "quantile": (lambda t: t.aggregate(x=t.f.quantile(0.3)), r"FLOAT \(fp32\)"),
     "negation": (lambda t: t.select(x=-t.f), r"FLOAT \(fp32\)"),
     "sum": (lambda t: t.aggregate(x=t.f.sum()), r"FLOAT \(fp32\)"),
     "mean": (lambda t: t.aggregate(x=t.f.mean()), r"FLOAT \(fp32\)"),
@@ -150,6 +178,34 @@ BESIDE_A_CONSTANT = {
     "a double column": lambda t: t.f == t.d,
     "nullif": lambda t: t.f.nullif(0.1),
     "nullif with an exponent": lambda t: t.f.nullif(ibis.literal(1e-05, "float32")),
+    "nullif, compared": lambda t: t.f.nullif(0.1) == 0.7,
+    "coalesce": lambda t: ibis.coalesce(t.f, 0.1),
+    "coalesce with a double": lambda t: ibis.coalesce(t.f, t.d, 0.1),
+    "coalesce with an exponent": lambda t: ibis.coalesce(t.f, 1e-05),
+    "ifelse": lambda t: ibis.ifelse(t.i > 0, t.f, 0.1),
+    "cases": lambda t: ibis.cases((t.i > 3, t.f), (t.i > 1, 0.3), else_=0.1),
+    "greatest": lambda t: ibis.greatest(t.f, 0.3),
+    "least": lambda t: ibis.least(t.f, 0.3),
+    "filled, compared": lambda t: t.f.fill_null(0.1) == 0.1,
+    "filled twice, compared": lambda t: (
+        ibis.ifelse(t.i > 1, t.f.fill_null(0.1), 0.2) == ibis.literal(0.2)
+    ),
+    "clipped, compared": lambda t: (t.i > 2).ifelse(t.f, 0.5).clip(lower=0) == 0.7,
+    "filled and clipped, between": lambda t: t.f.fill_null(0.0001).clip(lower=-1).between(0, 0.1),
+    "greatest with an exponent, compared": lambda t: (
+        ibis.literal(0.7) < ibis.greatest(t.f, ibis.literal(1e-05, "float32"))
+    ),
+    "least with an exponent": lambda t: ibis.least(t.f, ibis.literal(1e-05, "float32")) == 1e-05,
+    "coalesce with a float32 exponent": lambda t: (
+        ibis.coalesce(t.f, ibis.literal(1e-05, "float32")) == 0.1
+    ),
+    "greatest with an exponent": lambda t: ibis.greatest(t.f, ibis.literal(1e-05, "float32")),
+    "ifelse with an exponent": lambda t: (
+        (t.i > 0).ifelse(t.f, ibis.literal(1e-05, "float32")) == 0.7
+    ),
+    "two float32 constants": lambda t: (
+        ibis.greatest(ibis.literal(0.1, "float32"), ibis.literal(0.1, "float32")) == t.d
+    ),
     "contains": lambda t: t.l.contains(0.1),
     "cast to double": lambda t: t.f.cast("float64") == 0.1,
 }
@@ -177,24 +233,43 @@ def test_a_float32_beside_a_constant_is_ibis_on_duckdb(name, own):
     assert report.run(con, engine).to_pylist() == own(build).to_pylist()
 
 
-#: What DuckDB computes at FLOAT from a float32, and sverify in double: the
-#: row of 0.7, sverify's and then Ibis's on DuckDB (#5507).
-IN_DOUBLE = {
-    "plus a constant": (lambda t: t.f + 0.1, 0.799999988079071, 0.800000011920929),
-    "divided": (lambda t: t.f / 0.1, 6.9999998807907104, 7.0),
-    "divided and compared": (lambda t: t.f / 0.1 >= 7, False, True),
-    "a constant filled in, compared": (lambda t: t.f.fill_null(0.1) >= 0.7, False, True),
-}
+def halves(t, first, second):
+    """`x` as `first` in the rows up to 3 and as `second` in the others."""
+    a, b = t.filter(t.i <= 3), t.filter(t.i > 3)
+    return a.select("i", x=first(a)).union(b.select("i", x=second(b)))
 
 
-@pytest.mark.parametrize("name", list(IN_DOUBLE))
-def test_arithmetic_on_a_float32_and_a_constant_is_in_double(name, own):
-    build, ours, ibis_s = IN_DOUBLE[name]
-    report = sv.verify(build(ibis.table(SINGLES.schema, name="t")).name("x").as_table())
+@pytest.mark.parametrize(
+    "build",
+    [
+        lambda t: t.mutate(x=t.f.fill_null(0.1)).filter(_.x == 0.1).select("i", "x"),
+        lambda t: halves(t, lambda h: h.f.fill_null(0.1), lambda h: h.d),
+        lambda t: halves(t, lambda h: h.f.fill_null(0.1), lambda h: h.f.nullif(0.7)),
+        lambda t: halves(t, lambda h: h.f.fill_null(0.1), lambda h: h.d).filter(_.x <= 0.7),
+        lambda t: t.group_by("i").aggregate(x=t.f.fill_null(0.1).max()),
+        lambda t: t.filter(t.f.fill_null(0.1).isin(t.view().d)).select("i", x="f"),
+    ],
+    ids=["compared later", "union with a double", "union", "compared union", "max", "subquery"],
+)
+def test_a_filled_float32_has_ibis_rows_through_relations(build, own):
+    report = sv.verify(build(ibis.table(SINGLES.schema, name="t")).order_by("i"))
+    assert report.verdict == sv.Verdict.PROVED, report.errors
     con = sv.connect()
     con.put("t", SINGLES)
-    assert report.run(con, "duckdb").column("x").to_pylist()[3] == ours
-    assert own(lambda t: t.select("i", x=build(t))).column("x").to_pylist()[3] == ibis_s
+    assert report.run(con, "duckdb").to_pylist() == own(build).to_pylist()
+
+
+def test_a_filled_float32_comes_out_as_the_float64_ibis_says(own):
+    """DuckDB computes a FLOAT, and both Ibis and `Report.run` hand back the
+    float64 that Ibis declares (ruling 540 R6)."""
+    t = ibis.table(SINGLES.schema, name="t")
+    report = sv.verify(t.select(x=t.f.fill_null(0.1)))
+    assert report.output["x"].copy(nullable=True) == ibis.dtype("float64")
+    con = sv.connect()
+    con.put("t", SINGLES)
+    for engine in ("duckdb", "polars"):
+        assert report.run(con, engine).schema.field("x").type == pa.float64()
+    assert own(lambda t: t.select("i", x=t.f.fill_null(0.1))).schema.field("x").type == pa.float64()
 
 
 def test_sql_and_ibis_give_one_plan_for_a_float32_and_a_constant():
@@ -203,6 +278,7 @@ def test_sql_and_ibis_give_one_plan_for_a_float32_and_a_constant():
         (t.f <= 0.1, "f <= 0.1"),
         (t.f.between(0.1, 0.3), "f BETWEEN 0.1 AND 0.3"),
         (t.f == 1e-05, "f = 1e-05"),
+        (t.f.fill_null(0.1) == 0.1, "coalesce(f, 0.1) = 0.1"),
     ]:
         lifted = sv.sql(f"SELECT f FROM t WHERE {sql}", tables={"t": t})
         assert _condition(t.filter(build)) == _condition(lifted), sql
@@ -229,37 +305,198 @@ def _condition(expr):
     return json.JSONDecoder(object_hook=plain).raw_decode(found[1])[0]
 
 
-def test_a_float32_cast_to_double_has_the_plan_of_0_12():
-    """The plan sverify 0.12.0 wrote for `f.cast("float64") > 0.1`: a node
-    stored with the cast resumes (#5483)."""
-    nullable = {"nullability": "NULLABILITY_NULLABLE"}
-    f = {"directReference": {"structField": {"field": 0}}, "rootReference": {}}
-    cast = {
-        "type": {"fp64": nullable},
-        "input": {"selection": f},
-        "failureBehavior": "FAILURE_BEHAVIOR_THROW_EXCEPTION",
-    }
-    read = {
-        "baseSchema": {
-            "names": ["f"],
-            "struct": {"types": [{"fp32": nullable}], "nullability": "NULLABILITY_REQUIRED"},
-        },
-        "namedTable": {"names": ["t"]},
-    }
-    arguments = [{"value": {"cast": cast}}, {"value": {"literal": {"fp64": 0.1}}}]
-    condition = {"scalarFunction": {"functionReference": 1, "arguments": arguments}}
-    t = ibis.table({"f": "float32"}, name="t")
-    assert json.loads(to_substrait_json(t.filter(t.f.cast("float64") > 0.1))) == {
-        "extensions": [{"extensionFunction": {"functionAnchor": 1, "name": "gt"}}],
-        "relations": [
-            {
-                "root": {
-                    "input": {"filter": {"input": {"read": read}, "condition": condition}},
-                    "names": ["f"],
-                }
+NULLABLE = {"nullability": "NULLABILITY_NULLABLE"}
+#: `f.cast("float64")` and `0.1`, as sverify 0.12.0 wrote them.
+CAST_AND_CONSTANT = [
+    {
+        "value": {
+            "cast": {
+                "type": {"fp64": NULLABLE},
+                "input": {
+                    "selection": {
+                        "directReference": {"structField": {"field": 0}},
+                        "rootReference": {},
+                    }
+                },
+                "failureBehavior": "FAILURE_BEHAVIOR_THROW_EXCEPTION",
             }
-        ],
+        }
+    },
+    {"value": {"literal": {"fp64": 0.1}}},
+]
+
+
+@pytest.mark.parametrize(
+    ("build", "name"),
+    [
+        (lambda t: t.filter(t.f.cast("float64") > 0.1), "gt"),
+        # 0.12.0's plans of the bare `f / 0.1` and `f + 0.1` (#5507).
+        (lambda t: t.select(x=t.f.cast("float64") / 0.1), "divide"),
+        (lambda t: t.select(x=t.f.cast("float64") + 0.1), "add"),
+    ],
+)
+def test_a_float32_cast_to_double_has_the_plan_of_0_12(build, name):
+    """A node that 0.12.0 stored resumes once the cast is written (#5483, #5507)."""
+    struct = {"types": [{"fp32": NULLABLE}], "nullability": "NULLABILITY_REQUIRED"}
+    schema = {"names": ["f"], "struct": struct}
+    read = {"read": {"baseSchema": schema, "namedTable": {"names": ["t"]}}}
+    computed = {"scalarFunction": {"functionReference": 1, "arguments": CAST_AND_CONSTANT}}
+    if name == "gt":
+        body = {"filter": {"input": read, "condition": computed}}
+    else:
+        only = {"emit": {"outputMapping": [1]}}
+        body = {"project": {"common": only, "input": read, "expressions": [computed]}}
+    names = ["f" if name == "gt" else "x"]
+    assert json.loads(to_substrait_json(build(ibis.table({"f": "float32"}, name="t")))) == {
+        "extensions": [{"extensionFunction": {"functionAnchor": 1, "name": name}}],
+        "relations": [{"root": {"input": body, "names": names}}],
     }
+
+
+@pytest.mark.parametrize(
+    ("build", "digest"),
+    [
+        (
+            lambda t, f: t.select("id", "ts", x=f / 0.1),
+            "b8dbd14dd7540e43c8b4a5a9ab7bf6da72678d103d40938d8232427ca81328db",
+        ),
+        (
+            lambda t, f: t.select("id", "ts", x=f + 0.1),
+            "889fe2e3312118402330a92d578b0f61fa624c408f0a63cd39c6ff043ea33057",
+        ),
+        (
+            lambda t, f: t.filter(f / 2 > 0.1),
+            "dd23595f164b7e446d5bc6f620929cd8a3f85e4693d9cd46fec40c6bbe968496",
+        ),
+    ],
+    ids=["divided", "plus", "compared"],
+)
+def test_a_node_0_12_stored_over_float32_arithmetic_resumes_with_the_cast(build, digest):
+    """The digests sverify 0.12.0 stored for the bare `f`: a sink it wrote
+    with them resumed with the cast on 2026-12-24 (#5507)."""
+    t = ibis.table({"id": "int64", "ts": "int64", "f": "float32"}, name="readings")
+    plan = written_plan(to_substrait_json(build(t, t.f.cast("float64"))))
+    assert plan_digest(plan, ()) == digest
+
+
+#: Arithmetic and comparisons that are refused, and what the message says to
+#: write instead: the user's own expression with the cast in its place (#5507).
+WRITTEN = {
+    "divide": (lambda t: t.f / 2, '_.f.cast("float64") / 2'),
+    "divide a number": (lambda t: 1 / t.f, '1 / _.f.cast("float64")'),
+    "divide a column": (lambda t: t.i / t.f, '_.i / _.f.cast("float64")'),
+    "floor divide": (lambda t: t.f // 0.1, '_.f.cast("float64") // 0.1'),
+    "add": (lambda t: t.f + 0.1, '_.f.cast("float64") + 0.1'),
+    "two steps": (lambda t: (t.f - 0.1) * 2, '(_.f.cast("float64") - 0.1) * 2'),
+    "remainder": (lambda t: t.f % 0.1, '_.f.cast("float64") % 0.1'),
+    "filled": (lambda t: t.f.fill_null(0.7) + 0, '_.f.cast("float64").fill_null(0.7) + 0'),
+    "a method's name": (lambda t: t["count"] * 0.1, "_['count'].cast(\"float64\") * 0.1"),
+    "compared": (lambda t: t.f > t.i * 0.1, '_.f.cast("float64") > (_.i * 0.1)'),
+    "a float32 constant": (
+        lambda t: t.f + ibis.literal(0.5, "float32"),
+        '_.f.cast("float64") + 0.5',
+    ),
+    "an integer column": (lambda t: t.f == t.i, '_.f.cast("float64") == _.i'),
+}
+
+
+@pytest.mark.parametrize(
+    ("build", "text"),
+    [
+        (lambda t: t.f.sum(), '_.f.cast("float64").sum()'),
+        (lambda t: t.f.mean(), '_.f.cast("float64").mean()'),
+        (lambda t: t.f.fill_null(0.0).sum(), '_.f.cast("float64").fill_null(0.0).sum()'),
+        (lambda t: t.f.fill_null(0).sum(), '_.f.cast("float64").fill_null(0).sum()'),
+        (lambda t: (t.f / 2).sum(), '(_.f.cast("float64") / 2).sum()'),
+        (lambda t: t.f.std(), '_.f.cast("float64").std()'),
+    ],
+)
+def test_a_refused_statistic_shows_the_cast_and_it_runs(build, text):
+    t = ibis.table(SINGLES.schema, name="t")
+    with pytest.raises(Unsupported, match=r"fp32") as refused:
+        to_substrait_json(t.aggregate(x=build(t)))
+    assert f"write `{text}`" in str(refused.value)
+    shown = eval(text, {"_": _})  # noqa: S307 - the text above
+    con = sv.connect()
+    con.put("t", SINGLES)
+    report = sv.verify(t.aggregate(x=shown), on_inferred="ignore")
+    assert report.run(con, "duckdb", unverified=True).num_rows == 1
+
+
+@pytest.mark.parametrize("name", list(WRITTEN))
+def test_a_refusal_shows_the_expression_with_the_cast_and_it_runs(name, tmp_path):
+    build, text = WRITTEN[name]
+    data = SINGLES.append_column("count", SINGLES["f"])
+    t = ibis.table(data.schema, name="t")
+    with pytest.raises(Unsupported, match=r"FLOAT \(fp32\)") as refused:
+        to_substrait_json(t.select(x=build(t)))
+    assert f"write `{text}`" in str(refused.value)
+    shown = eval(text, {"_": _})  # noqa: S307 - the text above
+    con = sv.connect()
+    con.put("t", data)
+    got = sv.verify(t.select("i", x=shown).order_by("i"), on_inferred="ignore")
+    pq.write_table(data, tmp_path / "t.parquet")
+    native = ibis.duckdb.connect()
+    own = native.read_parquet(tmp_path / "t.parquet", table_name="t")
+    want = native.to_pyarrow(own.select("i", x=shown).order_by("i"))
+    assert got.run(con, "duckdb", unverified=True).to_pylist() == want.to_pylist()
+
+
+@pytest.mark.parametrize(
+    "column",
+    [
+        lambda t: ibis.greatest(t.f, t.g),
+        lambda t: t.f.nullif(t.g),
+    ],
+)
+def test_no_cast_is_shown_around_a_computed_float32(column):
+    """DuckDB's SQL loses the cast of a `greatest` (#5572): only a table's own
+    column is shown with one, also below a rename."""
+    t = ibis.table({"f": "float32", "g": "float32"}, name="t")
+    with pytest.raises(Unsupported, match="cast the float32 column itself") as refused:
+        to_substrait_json(t.mutate(m=column(t)).select(x=_.m / 2))
+    assert "_.m.cast" not in str(refused.value)
+    with pytest.raises(Unsupported, match=r'_\.m\.cast\("float64"\) / 2'):
+        to_substrait_json(t.select(m=t.f).filter(_.m > 0).select(x=_.m / 2))
+
+
+SINGLE_TENTH: Any = ibis.literal(0.1, "float32")
+
+#: Arithmetic with a float32 constant that Ibis types float32, and DuckDB does not.
+DECLARED = {
+    "an integer times 0.1": (lambda t: SINGLE_TENTH * t.i, "0.1 * _.i"),
+    "an integer times 1": (lambda t: ibis.literal(1.0, "float32") * t.i, "1.0 * _.i"),
+    "remainder": (lambda t: t.i % SINGLE_TENTH, "_.i % 0.1"),
+    "an exponent": (
+        lambda t: t.f + ibis.literal(1e-05, "float32"),
+        '_.f.cast("float64") + 1e-05',
+    ),
+    "two constants": (lambda t: SINGLE_TENTH + ibis.literal(0.2, "float32"), "0.1 + 0.2"),
+}
+
+
+@pytest.mark.parametrize("name", list(DECLARED))
+def test_arithmetic_that_only_ibis_calls_a_float32_is_refused(name):
+    """DuckDB computes these in DECIMAL or DOUBLE, and Ibis returns a float32."""
+    build, text = DECLARED[name]
+    t = ibis.table(SINGLES.schema, name="t")
+    assert build(t).type().is_float32()
+    with pytest.raises(Unsupported, match="with a float32 constant") as refused:
+        to_substrait_json(t.select(x=build(t)))
+    assert f"write `{text}`" in str(refused.value)
+    to_substrait_json(t.select(x=eval(text, {"_": _})))  # noqa: S307 - the text above
+
+
+def test_arithmetic_with_a_float32_constant_says_how_to_write_it():
+    t = ibis.table(SINGLES.schema, name="t")
+    with pytest.raises(Unsupported, match="write the constant as a Python float"):
+        to_substrait_json(t.select(x=SINGLE_TENTH * t.i.abs()))
+
+
+def test_a_clip_to_a_float32_that_duckdb_reads_as_a_double_is_refused():
+    t = ibis.table({"f": "float32"}, name="t")
+    with pytest.raises(Unsupported, match=r"clip\(\) of a float32 column to a float64 bound"):
+        to_substrait_json(t.select(x=t.f.clip(lower=ibis.literal(1e-05, "float32"))))
 
 
 def test_a_decimal_cast_to_float32_is_refused():
@@ -358,6 +595,27 @@ def test_a_constant_that_would_round_twice_is_refused(sql):
         sv.verify(sql, tables=TABLES)
 
 
+#: Its double is the midpoint between two singles, and its decimal isn't.
+MIDPOINT = 1.0000000596046448
+
+
+@pytest.mark.parametrize(
+    "build",
+    [
+        lambda f: f == MIDPOINT,
+        lambda f: f == ibis.literal(MIDPOINT).cast("float32"),
+        lambda f: f.nullif(ibis.literal(MIDPOINT, "float32")),
+        lambda f: f.fill_null(MIDPOINT),
+        lambda f: ibis.greatest(f, ibis.literal(MIDPOINT, "float32")),
+    ],
+    ids=["compared", "cast", "nullif", "filled", "greatest"],
+)
+def test_an_ibis_constant_that_would_round_twice_is_refused(build):
+    """DuckDB rounds the decimal that Ibis writes, once (#5507)."""
+    with pytest.raises(Unsupported, match="round twice"):
+        sv.verify(T.select(x=build(T.f)))
+
+
 def test_an_integer_constant_rounds_to_float32_as_duckdb():
     """`16777217` next to a REAL is the REAL 16777216 (duckdb-coerce-real)."""
     data = pa.table({"f": pa.array([16777216.0], pa.float32()), "i": [1]})
@@ -397,3 +655,24 @@ def test_a_float32_cast_to_an_integer_truncates_on_every_engine(engine):
     con = sv.connect()
     con.put("t", pa.table({"f": pa.array([0.55, 1.5, -1.5, 99.9], pa.float32())}))
     assert report.run(con, engine).column("x").to_pylist() == [0, 1, -1, 99]
+
+
+#: One step of a pipeline that reads its last column twice.
+TWICE = {
+    "sum": lambda v: v + v,
+    "coalesce": lambda v: ibis.coalesce(v, v + 1),
+    "ifelse": lambda v: ibis.ifelse(v > 0, v, -v),
+}
+
+
+@pytest.mark.parametrize("name", TWICE)
+def test_a_long_pipeline_beside_a_float32_is_written(name):
+    """Following a column to its definition does not double the work at each
+    step, nor recurse through the whole pipeline: 40 steps would not end, and
+    120 stopped at Python's recursion limit, also below a union."""
+    t = ibis.table({"f": "float32", "d": "float64"}, name="t")
+    x = t.mutate(v=t.d)
+    for _step in range(150):
+        x = x.mutate(v=TWICE[name](x.v))
+    to_substrait_json(x.filter(x.f > x.v))
+    to_substrait_json(x.union(x.mutate(v=x.v + 1)))
