@@ -897,7 +897,7 @@ def epsilon_on(report: Report, engine: str) -> Mapping[str, Mapping[str, Any]]:
     if own is None and report._epsilon and engine in plugged.manifests():
         raise UnsupportedError(
             f"the report bounds no doubles on {engine}, which was not installed when the plan "
-            "was verified: verify it again"
+            "was verified; run `sv.verify` on it again"
         )
     return own or report._epsilon or {}
 

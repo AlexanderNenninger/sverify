@@ -104,7 +104,7 @@ def test_a_loaded_engines_doubles_have_its_own_bound(engines) -> None:
     after = sv.verify(mean, requires=conditions)
     own = (routes.verdict(after, "mydb") or {})["epsilon"]
     assert own and routes.epsilon_on(after, "mydb") == own
-    with pytest.raises(UnsupportedError, match="bounds no doubles on mydb.*verify it again"):
+    with pytest.raises(UnsupportedError, match="bounds no doubles on mydb.*sv.verify"):
         routes.epsilon_on(before, "mydb")
     assert routes.epsilon_on(before, "polars")
 

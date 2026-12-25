@@ -950,7 +950,8 @@ class _Registry(dict[str, EnginePlugin]):
             if reason := refused(engine, path):
                 package = self.packages.get(engine, "registered in code")
                 raise PluginConflictError(
-                    f"the manifest of the engine {engine!r} ({package}) is refused: {reason}"
+                    f"the manifest of the engine {engine!r} ({package}) is refused: {reason}; "
+                    "install a release of its package made for this sverify, or use another engine"
                 )
 
     def __getitem__(self, engine: str) -> EnginePlugin:
