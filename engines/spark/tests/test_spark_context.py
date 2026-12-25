@@ -2,7 +2,10 @@
 `sverify_context` over `current_timestamp()` and `current_date()` runs, and
 every read of it is one value."""
 
+import datetime
+
 import pyarrow as pa
+import pytest
 
 import sverify as sv
 from sverify import _context, _plugins
@@ -11,8 +14,7 @@ from sverify_spark.sql import spark_sql
 
 
 def _report() -> sv.Report:
-    """A report whose context has Spark's types (the Spark SQL lift reads no
-    temporal values yet, so the context is set as the lift would)."""
+    """A report whose context has both columns at Spark's types."""
     report = sv.verify("select 1 as x", tables={}, semantics="duckdb", counterexamples=0)
     report._context = pa.schema(
         [
@@ -41,3 +43,37 @@ def test_the_native_types_are_the_ones_the_spark_lift_reads() -> None:
     read = _context.schema(context).to_pyarrow()
     native = _plugins.plugins()["spark"].dialect().context_native  # type: ignore[misc]
     assert {f.name: str(f.type) for f in read} == {c: t for c, (_, t) in native.items()}
+
+
+@pytest.mark.parametrize("semantics", ["spark", "portable"])
+@pytest.mark.parametrize(
+    "query",
+    [
+        "SELECT id FROM t WHERE d <= current_date()",
+        "SELECT id, CASE WHEN current_date() > d THEN 'past' ELSE 'not' END AS r FROM t",
+        "SELECT id FROM t WHERE z BETWEEN '2000-01-01 00:00:00Z' AND now()",
+        "SELECT count(*) AS n FROM (SELECT d, current_date() AS c FROM t) q WHERE d < c",
+        "SELECT current_date() = current_date() AS r",
+    ],
+)
+def test_a_query_of_the_clock_runs_as_on_spark(spark, query: str, semantics: str) -> None:
+    """Its own text, a run of the proved plan and the plan's text agree, over days far
+    enough from today for a midnight in between."""
+    now = datetime.datetime.now(datetime.UTC)
+    days = [now + datetime.timedelta(days=n) for n in (-9, 9)]
+    table = pa.table(
+        {
+            "id": pa.array([1, 2, 3], pa.int64()),
+            "d": pa.array([*(x.date() for x in days), None], pa.date32()),
+            "z": pa.array([*days, None], pa.timestamp("us", "UTC")),
+        }
+    )
+    types = {"t": {"id": "BIGINT", "d": "DATE", "z": "TIMESTAMP"}}
+    report = sv.verify(query, tables=types, dialect="spark", semantics=semantics)
+    assert report.verdict == sv.Verdict.PROVED
+    spark.createDataFrame(table).createOrReplaceTempView("t")
+    want = sorted(tuple(r) for r in spark.sql(query).collect())
+    assert sorted(tuple(r) for r in spark.sql(report.to_sql("spark")).collect()) == want
+    con = sv.connect("duckdb")
+    con.put("t", table)
+    assert sorted(tuple(r.values()) for r in report.run(con, "spark").to_pylist()) == want

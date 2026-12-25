@@ -1151,6 +1151,15 @@ class _TableSource(Pipeable, ABC):
     def snapshot(self, version: int | None = None) -> Snapshot: ...
 
     @abstractmethod
+    def _record_version(self) -> int | None:
+        """The version of the last sverify commit; None without one."""
+
+    @abstractmethod
+    def _last_change(self) -> str:
+        """The newest commit after sverify's last one that may have changed
+        rows, for a message: its version, operation and time."""
+
+    @abstractmethod
     def changes(self, since: int, until: int | None = None) -> SourceBatch: ...
 
     @abstractmethod
