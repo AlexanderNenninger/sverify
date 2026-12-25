@@ -8,6 +8,7 @@ import json
 import math
 import re
 import struct
+from typing import Any
 
 import duckdb
 import ibis
@@ -459,15 +460,37 @@ def test_no_cast_is_shown_around_a_computed_float32(column):
         to_substrait_json(t.select(m=t.f).filter(_.m > 0).select(x=_.m / 2))
 
 
-def test_a_float32_plus_a_constant_that_duckdb_reads_as_a_double_is_a_double(own):
-    def build(t):
-        return t.select("i", x=t.f + ibis.literal(1e-05, "float32") > 0.70001)
+SINGLE_TENTH: Any = ibis.literal(0.1, "float32")
 
-    con = sv.connect()
-    con.put("t", SINGLES)
+#: Arithmetic with a float32 constant that Ibis types float32, and DuckDB does not.
+DECLARED = {
+    "an integer times 0.1": (lambda t: SINGLE_TENTH * t.i, "0.1 * _.i"),
+    "an integer times 1": (lambda t: ibis.literal(1.0, "float32") * t.i, "1.0 * _.i"),
+    "remainder": (lambda t: t.i % SINGLE_TENTH, "_.i % 0.1"),
+    "an exponent": (
+        lambda t: t.f + ibis.literal(1e-05, "float32"),
+        '_.f.cast("float64") + 1e-05',
+    ),
+    "two constants": (lambda t: SINGLE_TENTH + ibis.literal(0.2, "float32"), "0.1 + 0.2"),
+}
+
+
+@pytest.mark.parametrize("name", list(DECLARED))
+def test_arithmetic_that_only_ibis_calls_a_float32_is_refused(name):
+    """DuckDB computes these in DECIMAL or DOUBLE, and Ibis returns a float32."""
+    build, text = DECLARED[name]
     t = ibis.table(SINGLES.schema, name="t")
-    report = sv.verify(build(t).order_by("i"), on_inferred="ignore")
-    assert report.run(con, "duckdb", unverified=True).to_pylist() == own(build).to_pylist()
+    assert build(t).type().is_float32()
+    with pytest.raises(Unsupported, match="with a float32 constant") as refused:
+        to_substrait_json(t.select(x=build(t)))
+    assert f"write `{text}`" in str(refused.value)
+    to_substrait_json(t.select(x=eval(text, {"_": _})))  # noqa: S307 - the text above
+
+
+def test_arithmetic_with_a_float32_constant_says_how_to_write_it():
+    t = ibis.table(SINGLES.schema, name="t")
+    with pytest.raises(Unsupported, match="write the constant as a Python float"):
+        to_substrait_json(t.select(x=SINGLE_TENTH * t.i.abs()))
 
 
 def test_a_clip_to_a_float32_that_duckdb_reads_as_a_double_is_refused():

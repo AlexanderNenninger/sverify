@@ -23,6 +23,7 @@ from sverify.ibis_substrait._base import (
     _is_single,
     _unary,
     _written,
+    cast_text,
     exact,
     register,
     register_refusals,
@@ -95,7 +96,21 @@ def _arith(name: str) -> Callable[[Exprs, Any], Json]:
 
 
 def _refuse_single(op: Any) -> None:
-    """Refuse arithmetic that DuckDB rounds to a float32 (#417)."""
+    """Refuse arithmetic that DuckDB rounds to a float32 (#417), and what only
+    Ibis calls one: beside a float32 constant DuckDB computes in DECIMAL or
+    DOUBLE, so `i % ibis.literal(0.1, "float32")` is 0 there and 0.1 in double."""
+    if op.dtype.is_float32() and not _is_single(op.left, op.right):
+        text = cast_text(op)
+        raise ProducerUnsupported(
+            f"{op_label(type(op).__name__)} with a float32 constant, which Ibis types float32 and "
+            "DuckDB computes as a DECIMAL or a DOUBLE, is not supported",
+            f"write `{text}`"
+            if text is not None
+            else "write the constant as a Python float, and cast a float32 column with "
+            '.cast("float64")',
+            construct=op_construct(op),
+            issue=417,
+        )
     if _is_single(op.left, op.right):
         raise ProducerUnsupported(
             f"{op_label(type(op).__name__)} of a float32, which DuckDB computes at FLOAT (fp32), "

@@ -15,5 +15,6 @@ beside a float32 is rounded to a float32, as in SQL and in Ibis on DuckDB, so th
 statistics of such a column are refused, as they are of any float32. So is a comparison of
 a float32 with a column that holds a constant, or with `t.n * 0.1`.
 A constant written with an exponent, such as `ibis.literal(1e-05, "float32")`, is a double
-to DuckDB, so `greatest`, `coalesce` or `+` of a float32 and that constant is computed in
-double.
+to DuckDB, so `greatest` or `coalesce` of a float32 and that constant is computed in
+double. Arithmetic that only Ibis calls a float32, such as `ibis.literal(0.1, "float32") * t.n`,
+stays refused, and the message shows it with a Python float.
