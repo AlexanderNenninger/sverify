@@ -857,7 +857,7 @@ class _Stored(Node):
         expr = (
             ibis.table(upstream.schema, name=sink.name)
             if prov is None
-            else step_table(sink.name, upstream.schema, prov.report.output)
+            else step_table(sink.name, upstream.schema, prov.held[0])
         )
         if prov is not None:
             # Its sources' preconditions, and its runtime-checked

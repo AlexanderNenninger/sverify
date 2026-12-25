@@ -78,6 +78,7 @@ import re
 import sys
 import warnings
 import weakref
+from functools import cached_property
 from collections.abc import Callable, Collection, Container, Iterable, Iterator, Mapping, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
@@ -3461,6 +3462,43 @@ class Provenance:
     expression (not tables): an incremental view checks their reports too
     (`IncrementalView.assumed`, ruling 483 C4)."""
 
+    @cached_property
+    def held(self) -> tuple[dict[str, Any], list[Condition]]:
+        """What the next step may take the columns of the result for: their types in the plan,
+        and what bounds the integers. The checker types an integer it computes as 64 bits, so an
+        integer that is proved to fit Ibis's narrower type has that one, and any other is proved
+        to be far from the bounds of 64 bits, if it is (#5685)."""
+        output = dict(self.report.output)
+        seen = self.body.schema()
+        fits = {
+            c: ibis._[c].isnull() | ibis._[c].between(*t.bounds)
+            for c, t in seen.items()
+            if t.is_integer()
+            and c in output
+            and output[c].is_integer()
+            and t.nbytes < output[c].nbytes
+        }
+        proved = self._proves(list(fits.values()))
+        output |= {
+            c: seen[c].copy(nullable=output[c].nullable)
+            for c, ok in zip(fits, proved, strict=True)
+            if ok
+        }
+        wide = [
+            ibis._[c].isnull() | ibis._[c].between(-9 * 10**18, 9 * 10**18)
+            for c, t in output.items()
+            if t.is_integer() and t.nbytes == 8
+        ]
+        return output, [c for c, ok in zip(wide, self._proves(wide), strict=True) if ok]
+
+    def _proves(self, conds: list[Condition]) -> list[bool]:
+        if not conds:
+            return []
+        report = self.transform._verify(
+            self.body, self.assumptions, conds, "held", counterexamples=0
+        )
+        return [report._holds(e) for _, e in _paired(conds, report)]
+
 
 def _checked_links(prov: Provenance) -> list[str]:
     """A result's runtime-checked postconditions, as seen downstream: checked
@@ -3589,7 +3627,7 @@ def _placeholder(op: Node, name: str, output: Mapping[str, Any] | None) -> Node:
     schema = op.to_expr().schema()  # type: ignore[attr-defined]
     if output is None and prov is None:
         return ibis.table(schema, name=name).op()
-    return step_table(name, schema, prov.report.output if output is None else output).op()  # type: ignore[union-attr]
+    return step_table(name, schema, prov.held[0] if output is None else output).op()  # type: ignore[union-attr]
 
 
 def _merge_policies(into: Policies, extra: Policies) -> None:
@@ -3616,7 +3654,7 @@ def _abstract(
         if prov is not None and op not in placeholders and op is not expr.op():
             name = fresh(prov.transform.name, taken)
             taken.add(name)
-            placeholders[op] = (name, list(prov.guarantees))
+            placeholders[op] = (name, [*prov.guarantees, *prov.held[1]])
     mapping: dict[Node, Node] = {
         op: _placeholder(op, name, (outputs or {}).get(op))
         for op, (name, _) in placeholders.items()
@@ -3972,7 +4010,7 @@ class ContractedTransform:
                 list(prov.unproved_links) + _checked_links(prov),
                 prov.policies,
             )
-            known = list(prov.guarantees)
+            known = [*prov.guarantees, *prov.held[1]]
         else:
             # A plain Ibis expression guarantees nothing by itself, but its
             # obligations may still follow from its operations.
@@ -4016,19 +4054,13 @@ class ContractedTransform:
         # producer guarantees, so a requirement resting on it is not proved
         # by the link (#4623).
         seen = _observation.split(prov.transform.ensures)[0] if prov is not None else None
-        try:
-            report = self._verify(
-                inner.body,
-                inner.assumptions,
-                needed if seen is None else [seen, *needed],
-                f"link {param}",
-                counterexamples=counterexamples,
-            )
-        except _Unsupported:
-            if needed:
-                raise
-            out.output = {}
-            return out
+        report = self._verify(
+            inner.body,
+            inner.assumptions,
+            needed if seen is None else [seen, *needed],
+            f"link {param}",
+            counterexamples=counterexamples,
+        )
         if prov is None:
             out.output = report.output
         # `portable`, as the report's verdict: a proof that rests on what the
