@@ -31,11 +31,14 @@ name: Script
 # Fabric's behaviour, no private notes, paths or personal details. Timings
 # here vary with the runner: take them on homelab.
 #
-# It runs only on a branch of your own, never on main, `release/*`, `batch/*`,
-# `published` or a tag: a run writes its caches in the scope of the ref it
-# starts on, and CI and the release's wheels read those of main and the tags.
-# The branch needs a main from after this workflow was added; the checked-out
-# `ref` may be any branch, and `gh-run` starts the workflow on it.
+# It runs only on a branch named `script-run/...`, which `gh-run` makes from
+# main's head for each run and deletes when the run has ended. A run writes its
+# caches in the scope of the ref it started on, and CI and the release's wheels
+# read those of main, the release branches, the merge batches and the tags;
+# the plan job refuses every other ref before any code of `ref` runs. What
+# still holds the run to main's rules: whoever can push a branch can change this
+# file on it, so the run is as safe as the people with write access. `ref`
+# itself may be any branch, tag or commit of ours.
 #
 # Safe by construction: the token reads contents and, in the plan job, the
 # list of runs; there are no secrets and no environment, the checkout keeps no
@@ -126,14 +129,14 @@ jobs:
           SCRIPT: ${{ inputs.script }}
         run: |
           die() { echo "::error title=script::$*"; exit 1; }
-          # The run's caches are written in the scope of the ref it started on.
-          # On main, a release branch, a merge batch or a tag, that scope is read
-          # by CI and the release's wheels, so the workflow runs on a branch of
-          # your own (a branch cut from a main that has this file).
+          # A cache belongs to the ref the run started on. Only a branch made for
+          # the run (gh-run makes script-run/<unique name> from main's head and
+          # deletes it afterwards) is allowed: main, release and batch branches, tags
+          # and pull requests' branches are read by CI and the release's wheels.
+          # This job checks nothing out, so no code of `ref` has run yet.
           case "$WORKFLOW_REF" in
-            refs/heads/main|refs/heads/release/*|refs/heads/batch/*|refs/heads/published|refs/heads/docs-versions) die "the workflow never runs on $WORKFLOW_REF: its caches would be read by CI: start it on a branch of your own" ;;
-            refs/heads/*) ;;
-            *) die "the workflow runs only on a branch ($WORKFLOW_REF is not one)" ;;
+            refs/heads/script-run/*) ;;
+            *) die "the workflow runs only on a script-run/* branch, not on $WORKFLOW_REF: use gh-run, which makes one" ;;
           esac
           ref_ok='^[A-Za-z0-9_./~^-]+$'
           [[ "$REF" =~ $ref_ok ]] || die "ref may hold only letters, digits and _ . / ~ ^ -"
