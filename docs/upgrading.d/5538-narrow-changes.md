@@ -1,7 +1,7 @@
 ### Some stored tables are computed again
 
-This release corrects the result of some queries that 0.12.0 or 0.12.1 may have stored wrongly. The
-first refresh with it computes such a node again, and `started` in the refresh's
+This release corrects the result of some queries that 0.12.0 or 0.12.1 may have stored
+wrongly. The first refresh with it computes such a node again, and `started` in the refresh's
 report says `sverify changed what this plan computes`, with the issue. Every other
 node resumes as before. These queries are touched, on every engine, also where the
 engine computed them right:
@@ -15,6 +15,14 @@ engine computed them right:
   result of a subquery, a join or another calculation then counts whatever its type
   ([#5543](https://github.com/AlexanderNenninger/sverify/issues/5543)). `DISTINCT`,
   `UNION`, `INTERSECT`, `EXCEPT` and `NOT IN` count as aggregates.
+- A query with a `CASE`, `if`, `nullif`, `greatest` or `least` of a `NULL` and another value,
+  if sverify can't tell from the plan that both have one type
+  ([#5504](https://github.com/AlexanderNenninger/sverify/issues/5504)). It can for most queries:
+  `sum(a) / nullif(sum(b), 0)`, `nullif(trim(s), '')`, `CASE WHEN c THEN a / b END` and
+  `x IN (SELECT …)` aren't touched. Division by a sum of decimals over a window,
+  `a / nullif(sum(d) OVER (…), 0)`, is. On DuckDB and Spark such a node could store the text
+  `'007'` as the number 7, and on DuckDB `TRUE` as 1; the column has its own type after the
+  refresh.
 
 One cast of a `float32` is still wrong on DuckDB: where the cast stands on
 `greatest`, `least`, `any_value` or `arg_max` of `float32` columns, as in
@@ -37,7 +45,7 @@ Write such a node to a new sink, and keep the old table until you have compared 
 two.
 
 A table that 0.12.1 wrote from the start has the right rows for the `float32` queries (#5538).
-For the integer queries (#5543) it may hold wrong rows if Polars wrote it, as one that 0.12.0
-wrote may. Its record looks like that of a table that 0.12.0 began, so it is treated the same
-in both cases: its node is computed again once, or stops in the two cases above and needs a
-new sink.
+It may hold wrong rows, as one that 0.12.0 wrote may, for the integer queries (#5543) if
+Polars wrote it, and for those with a `NULL` (#5504) if DuckDB or Spark did. Its record looks
+like that of a table that 0.12.0 began, so it is treated the same in each case: its node is
+computed again once, or stops in the two cases above and needs a new sink.

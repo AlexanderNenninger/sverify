@@ -2,6 +2,7 @@
 
 import json
 import re
+from typing import Any
 
 import ibis
 import pyarrow as pa
@@ -169,13 +170,12 @@ def test_the_changes_of_meaning_keep_their_order() -> None:
     on a release branch (ruling 544 R3)."""
     assert (
         *("D71", "D74", "#3072", "#3920", "D57", "#4491", "#4441", "#4863"),
-        "#5538",
-        "#5543",
+        *("#5538", "#5543", "#5504"),
     ) == incremental.MEANING_CHANGES
     assert incremental.BEFORE_NARROW == 8
 
 
-FLOATS = {"f": "float32", "g": "float32", "x": "float64", "i": "int64", "s": "string"}
+FLOATS = {"f": "float32", "g": "float32", "x": "float64", "i": "int64", "s": "string", "d": "date"}
 #: Released answers: a yes that becomes a no gives a stored node a digest no release finds.
 NARROW = {
     "SELECT f::DOUBLE + g::DOUBLE AS v FROM t": {"#5538"},
@@ -184,6 +184,28 @@ NARROW = {
     "SELECT v + v AS w FROM (SELECT CAST(f AS DOUBLE) AS v FROM t) q": {"#5538"},
     # Broad: the integer's cast was written before, but the plan reads a float32 too.
     "SELECT i::DOUBLE AS v FROM t": {"#5538"},
+    "SELECT CASE WHEN i = 1 THEN NULL ELSE '007' END AS v, (SELECT max(i) FROM u) AS k FROM t": {
+        "#5504"
+    },
+    "SELECT coalesce(NULL, TRUE) AS v, i IN (SELECT i FROM u) AS k FROM t": {"#5504"},
+    "SELECT least('007', NULL) AS v, (SELECT max(i) FROM u) AS k FROM t": {"#5504"},
+    "SELECT CASE WHEN i = 1 THEN least(NULL::DATE, NULL) ELSE d END AS v, (SELECT max(i) FROM u) "
+    "AS k FROM t": {"#5504"},
+    "SELECT CASE WHEN i = 1 THEN NULL ELSE '007' END AS v FROM t": set(),
+    "SELECT CASE WHEN i = 1 THEN NULL ELSE 7 END AS v, (SELECT max(i) FROM u) AS k FROM t": set(),
+    # A later NULL, also the one that an IN subquery is written with, had the first text's type.
+    "SELECT CASE WHEN i = 1 THEN 'x' WHEN i = 2 THEN NULL END AS v, (SELECT max(i) FROM u) AS k "
+    "FROM t": set(),
+    "SELECT i IN (SELECT i FROM u) AS k FROM t": set(),
+    # The types of sums and of computed columns are worked out.
+    "SELECT sum(x) / nullif(sum(i), 0) AS v FROM u": set(),
+    "SELECT sum(i) / nullif(sum(i::DECIMAL(9, 2)), 0) AS v FROM u": set(),
+    "SELECT v / nullif(v, 0) AS w FROM (SELECT s, max(i * 2) AS v FROM u GROUP BY s) q": set(),
+    # Right, but the fix changed its text: the writer gives this sum the type of what it adds.
+    "SELECT x / nullif(sum(i::DECIMAL(9, 2)) OVER (PARTITION BY s), 0) AS v FROM u": {"#5504"},
+    "SELECT s FROM t WHERE i IN (SELECT i FROM u)": set(),
+    "SELECT nullif(trim(s), '') AS v FROM t": set(),
+    "SELECT nullif(i, 0) AS v FROM t": set(),
     "SELECT f AS v FROM t": set(),
     "SELECT i + 1 AS v FROM t": set(),
     "SELECT i::DOUBLE AS v FROM (SELECT i FROM u) q": set(),
@@ -203,6 +225,82 @@ NARROW = {
     "SELECT max(i + i) AS v FROM u": set(),
 }
 INTS = {"a": "int32", "b": "int32", "j": "int64", "x": "float64", "d": "date"}
+
+
+_T = ibis.table(FLOATS, name="t")
+_ONE = _T.i == 1
+_M = _T.i.cast("decimal(9,2)")
+_NULL: Any = ibis.null("decimal(5,2)")
+#: Ibis needs no subquery for #5504, and gives its `NULL`s other forms and types.
+NARROW_IBIS = {
+    "untyped, text": (ibis.ifelse(_ONE, ibis.null(), "007"), {"#5504"}),
+    "untyped, boolean": (ibis.cases((_ONE, None), else_=True), {"#5504"}),
+    "float beside an integer": (_T.i.nullif(ibis.null("float64")), {"#5504"}),
+    "a CASE of decimals": (
+        ibis.ifelse(_ONE, ibis.ifelse(_T.i == 2, *[ibis.null("decimal(5,2)")] * 2), _T.i),
+        {"#5504"},
+    ),
+    # A later NULL types nothing by itself, but beside decimals of two widths it moved the cast.
+    "decimals of two widths": (
+        ibis.cases((_ONE, _M), (_T.i == 2, _M.cast("decimal(18,2)")), else_=None),
+        {"#5504"},
+    ),
+    # The writer computes an expression without a column, so this sum is a `NULL` as well.
+    "a sum of NULLs": (
+        ibis.ifelse(_ONE, _M.cast("decimal(18,2)"), _NULL + _NULL),
+        {"#5504"},
+    ),
+    "typed, constant": (ibis.ifelse(_ONE, ibis.null("string"), "007"), set()),
+    "typed, column": (ibis.ifelse(_ONE, ibis.null(), _T.s), set()),
+    "constant first": (ibis.ifelse(_ONE, "007", ibis.null()), set()),
+    "integers": (_T.i.nullif(7), set()),
+}
+
+
+@pytest.mark.parametrize("form", NARROW_IBIS)
+def test_the_null_of_an_ibis_case_is_in_the_digest(form: str) -> None:
+    value, changes = NARROW_IBIS[form]
+    plan = sv.verify(_T.select(v=value), counterexamples=0).internal_plan
+    assert plan is not None
+    narrow = incremental.changes_of(incremental.written_plan(plan))[incremental.BEFORE_NARROW :]
+    assert set(narrow) - {"#5538"} == changes
+
+
+def test_a_column_of_nulls_from_an_earlier_step_counts_as_touched_by_5504() -> None:
+    q = _T.mutate(n=ibis.null())
+    plan = sv.verify(q.select(v=ibis.ifelse(q.i == 1, q.n, ibis.null("date"))), counterexamples=0)
+    assert plan.internal_plan is not None
+    assert "#5504" in incremental.changes_of(incremental.written_plan(plan.internal_plan))
+
+
+@pytest.mark.parametrize("inner", [{"null": {"i64": {}}}, {"i64": "1"}])
+def test_a_very_deep_case_counts_as_touched_by_5504(inner: dict[str, object]) -> None:
+    """The test reads a bounded depth, so its answer never depends on the call stack."""
+    e: object = {"literal": inner}
+    for _ in range(3000):
+        clause = {"if": {"literal": {"boolean": True}}, "then": e}
+        e = {"ifThen": {"ifs": [clause], "else": {"literal": {"null": {"i64": {}}}}}}
+    assert incremental.MEANING_TESTS["#5504"](e)
+
+
+@pytest.mark.parametrize("touched", [True, False])
+@pytest.mark.parametrize("chain", ["or", "union"])
+def test_a_long_chain_has_a_digest(chain: str, touched: bool) -> None:
+    """A stored node with a long `OR` or `UNION` refreshes: no test walks a plan by recursion."""
+    column = {"selection": {"directReference": {"structField": {}}, "rootReference": {}}}
+    call = {"functionReference": "add", "arguments": [{"value": column}] * 2}
+    table = {"baseSchema": {"struct": {"types": [{"i32" if touched else "i64": {}}]}}}
+    read = {"read": {**table, "namedTable": {}}}
+    e: Any = {"scalarFunction": call}
+    emit = {"emit": {"outputMapping": [1]}}
+    rel: Any = {"project": {"common": emit, "input": read, "expressions": [e]}}
+    for _ in range(5000):
+        e = {"scalarFunction": {"functionReference": "or", "arguments": [{"value": e}]}}
+        rel = {"set": {"inputs": [rel, read]}}
+    plan = {"project": {"input": read, "expressions": [e]}} if chain == "or" else rel
+    grouped = {"aggregate": {"input": plan, "groupings": [], "groupingExpressions": []}}
+    found = [k for k, test in incremental.MEANING_TESTS.items() if test(grouped)]
+    assert found == (["#5543"] if touched else [])
 
 
 @pytest.mark.parametrize("query", NARROW)

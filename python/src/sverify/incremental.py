@@ -653,6 +653,7 @@ MEANING_CHANGES: tuple[str, ...] = (
     *("D57", "#4491", "#4441", "#4863"),
     "#5538",
     "#5543",
+    "#5504",
 )
 """The changes that make an unchanged plan compute another result than before,
 one entry per change, in the order they landed: `"D53"` for a decision that
@@ -732,21 +733,219 @@ def _table_columns(rel: Any) -> Sequence[Any]:
     return ()
 
 
-def _may_read_narrow(node: Any, columns: Sequence[Any] = ()) -> bool:
+def _with_columns(
+    plan: Any, columns_of: Callable[[Any], Sequence[Any]]
+) -> Iterator[tuple[dict[str, Any], Sequence[Any]]]:
+    """Each object of a plan's canonical form, with the columns that `columns_of` gives for the
+    relation that its expressions read. It keeps a stack of its own: a plan nests as deep as the
+    query's longest chain of `OR`."""
+    todo: list[tuple[Any, Sequence[Any]]] = [(plan, ())]
+    while todo:
+        node, columns = todo.pop()
+        if isinstance(node, list):
+            todo += [(n, columns) for n in node]
+        if not isinstance(node, dict):
+            continue
+        yield node, columns
+        under = node.get("input")
+        if isinstance(under, dict) and not under.keys() & _VALUES:  # a relation, not a cast
+            todo.append((under, ()))
+            columns = columns_of(under)
+            node = {k: v for k, v in node.items() if k != "input"}
+        todo += [(v, () if k == "subquery" else columns) for k, v in node.items()]
+
+
+def _may_read_narrow(plan: Any) -> bool:
     """Whether a bare call of `_BARE` in a plan's canonical form may have a narrow operand."""
-    if isinstance(node, list):
-        return any(_may_read_narrow(n, columns) for n in node)
-    if not isinstance(node, dict):
-        return False
-    call = node.get("scalarFunction", {})
-    bare = call.get("functionReference") in _BARE and "outputType" not in call
-    if bare and not all(_shown_wide(a.get("value"), columns) for a in call["arguments"]):
+    for node, columns in _with_columns(plan, _table_columns):
+        call = node.get("scalarFunction", {})
+        bare = call.get("functionReference") in _BARE and "outputType" not in call
+        if bare and not all(_shown_wide(a.get("value"), columns) for a in call["arguments"]):
+            return True
+    return False
+
+
+# The test of #5504, frozen once released (`MEANING_TESTS`). The fix changes how the SQL writer
+# types a `CASE`, `greatest` or `least`, and each place it changes asks first whether a value is
+# only `NULL` (`_only_null` in `sql/core/_base.py`). So a plan without such a value, at any
+# position, keeps its text. With one, the text stays where the `NULL` has the type of every other
+# value, so the test works out the types it can and says yes where they differ or one is unknown.
+# It leaves out two `NULL`s of a `CASE`. One written as a text, boolean, date or timestamp states
+# the type of the whole `CASE`, since only numbers mix. And one written as a bare BIGINT, where the
+# checker knew no type, was read with the first value's type if that is one of these (`IN`).
+# Neither holds beside a column of nothing but `NULL`s.
+def _branches(e: Any) -> list[Any] | None:
+    """The values that a `CASE`, `greatest` or `least` gives one of; None for another node."""
+    if "ifThen" in e:
+        clauses = e["ifThen"]
+        otherwise = clauses.get("else", {"literal": {"null": {}}})
+        return [*(c["then"] for c in clauses["ifs"]), otherwise]
+    f = e.get("scalarFunction", {})
+    if f.get("functionReference") in ("greatest", "least"):
+        return [a["value"] for a in f["arguments"]]
+    return None
+
+
+_DEEP = 50  # levels of an expression that the test reads, so no answer depends on the call stack
+
+
+class _TooDeep(Exception):
+    pass
+
+
+def _only_nulls(e: Any, level: int = 0) -> bool:
+    """Whether an expression gives nothing but `NULL`."""
+    if level > _DEEP:
+        raise _TooDeep
+    if "cast" in e:
+        return _only_nulls(e["cast"]["input"], level + 1)
+    if (values := _branches(e)) is not None:
+        return all(_only_nulls(v, level + 1) for v in values)
+    return "null" in e.get("literal", {})
+
+
+_STATED = ("string", "bool", "date", "precisionTimestamp", "precisionTimestampTz")
+
+
+def _folds_to_null(e: Any) -> bool:
+    """Whether an expression reads no column and holds a `NULL`: the writer computes such a one,
+    so `NULL + 1` is a `NULL` too."""
+    todo, null = [e], False
+    while todo:
+        node = todo.pop()
+        if isinstance(node, dict):
+            if "selection" in node or "subquery" in node:
+                return False
+            null |= "null" in node.get("literal", {})
+        if isinstance(node, dict | list):
+            todo += node.values() if isinstance(node, dict) else node
+    return null
+
+
+_INTEGERS = ("i8", "i16", "i32", "i64")
+_COUNTS = ("count", "row_number", "rank", "dense_rank", "ntile")
+_PICKS = ("max", "min", "lag", "lead", "first_value", "last_value", "nth_value")
+
+
+def _type_name(of: Any) -> Any:
+    """A type or a literal as a name, None for one that the test doesn't know. An integer's width
+    doesn't count: the writer doesn't type it."""
+    if any(k in of for k in _INTEGERS):
+        return "i64"
+    if "decimal" in of:
+        return of["decimal"].get("precision"), of["decimal"].get("scale", 0)
+    if "boolean" in of:  # a literal
+        return "bool"
+    return next((k for k in ("fp64", *_STATED) if k in of), None)
+
+
+def _type_of(value: Any, columns: Sequence[Any], level: int = 0) -> Any:
+    """The type that the SQL writer takes for an expression or measure over columns of the types
+    `columns`; None where the test can't tell (for a window's sum of decimals the writer takes
+    the type of what it adds)."""
+    if level > _DEEP:
+        return None
+    if (values := _branches(value)) is not None:
+        types = [_type_of(v, columns, level + 1) for v in values if not _only_nulls(v)]
+        if "null" in types:  # a column of `NULL`s (`_column_type`), which may type this one too
+            return "null"
+        return types[0] if len(set(types)) == 1 else None
+    match value:
+        case {"literal": {"null": of}} | {"literal": of} | {"cast": {"type": of}}:
+            return _type_name(of)
+        case {"selection": {"directReference": {"structField": field}, "rootReference": _}}:
+            at = field.get("field", 0)
+            return columns[at] if "child" not in field and at < len(columns) else None
+        case {"scalarFunction": {"outputType": of}}:
+            return _type_name(of)
+        case {"scalarFunction": f} | {"windowFunction": f} | {"measure": f}:
+            name = f["functionReference"]
+            types = [_type_of(a["value"], columns, level + 1) for a in f.get("arguments", ())]
+        case _:
+            return None
+    if name in _COUNTS:
+        return "i64"
+    if "null" in types:
+        return "null"
+    if name in ("add", "subtract", "multiply", "divide", "negate") and "fp64" in types:
+        return "fp64"
+    if not types or None in types or len(set(types)) > 1:
+        return None
+    if name in _PICKS:
+        return types[0]
+    if name in ("add", "subtract", "multiply", "negate", "sum") and types[0] in ("i64", "fp64"):
+        return types[0]
+    if "measure" in value and name == "sum" and isinstance(types[0], tuple):
+        return min(types[0][0] + 10, 38), types[0][1]
+    return "fp64" if name == "avg" and types[0] in ("i64", "fp64") else None
+
+
+def _column_type(e: Any, columns: Sequence[Any]) -> Any:
+    """`_type_of` for a relation's column: `"null"` for one of nothing but `NULL`s, which the
+    writer and the checker may type differently."""
+    return "null" if _only_nulls(e) or _folds_to_null(e) else _type_of(e, columns)
+
+
+def _columns_of(rel: Any, known: dict[int, list[Any]]) -> list[Any]:
+    """The types of a relation's columns, as `_type_of` gives them, `[]` where the test can't tell
+    how many there are. `known` holds the relations below that it has seen."""
+    todo = [rel]
+    while todo:
+        kind, of = next(iter(todo[-1].items()))
+        inputs = [of[k] for k in ("input", "left", "right") if k in of] + of.get("inputs", [])
+        if missing := [r for r in inputs if id(r) not in known]:
+            todo += missing
+            continue
+        below = [known[id(r)] for r in inputs]
+        types: list[Any] = []
+        if kind == "read":
+            types = [_type_name(t) for t in of["baseSchema"]["struct"]["types"]]
+        elif kind in ("filter", "sort", "fetch"):
+            types = below[0]
+        elif kind == "project" and below[0]:
+            types = [*below[0], *(_column_type(e, below[0]) for e in of["expressions"])]
+        elif kind == "aggregate" and len(of["groupings"]) <= 1:
+            given = (*of["groupingExpressions"], *of.get("measures", ()))
+            types = [_column_type(e, below[0]) for e in given]
+        elif kind == "set" and all(below):
+            types = [ts[0] if len(set(ts)) == 1 else None for ts in zip(*below, strict=False)]
+        elif kind == "join" and of.get("type") in ("JOIN_TYPE_LEFT_SEMI", "JOIN_TYPE_LEFT_ANTI"):
+            types = below[0]
+        elif all(below) and (kind == "cross" or of.get("type") in _BOTH_SIDES):
+            types = [t for side in below for t in side]
+        if types and "emit" in (common := of.get("common", {})):
+            types = [types[i] for i in common["emit"]["outputMapping"]]
+        known[id(todo.pop())] = types
+    return known[id(rel)]
+
+
+_BOTH_SIDES = tuple(f"JOIN_TYPE_{side}" for side in ("INNER", "LEFT", "RIGHT", "OUTER"))
+
+
+def _null_types_its_value(plan: Any) -> bool:
+    """Whether a value beside a `NULL` in a `CASE`, `greatest` or `least` may have had the type of
+    the `NULL`."""
+    try:
+        return _some_types_differ(plan)
+    except _TooDeep:
         return True
-    under = node.get("input")
-    if isinstance(under, dict) and not under.keys() & _VALUES:  # a relation, not a cast
-        own = {k: v for k, v in node.items() if k != "input"}
-        return _may_read_narrow(under) or _may_read_narrow(own, _table_columns(under))
-    return any(_may_read_narrow(v, () if k == "subquery" else columns) for k, v in node.items())
+
+
+def _some_types_differ(plan: Any) -> bool:
+    known: dict[int, list[Any]] = {}
+    for node, columns in _with_columns(plan, lambda rel: _columns_of(rel, known)):
+        if (values := _branches(node)) is not None:
+            types = [_type_of(v, columns) for v in values]
+            if types[0] in (None, "null") or len(set(types)) > 1:
+                for v, of in zip(values, types, strict=True):
+                    if not (_only_nulls(v) or _folds_to_null(v)):
+                        continue
+                    by_first = of == "i64" and "literal" in v and v is not values[0]
+                    stated = of in _STATED or (by_first and types[0] in _STATED)
+                    stated &= "null" not in types
+                    if "ifThen" not in node or not v.keys() & {"literal", "cast"} or not stated:
+                        return True
+    return False
 
 
 MEANING_TESTS: dict[str, Callable[[Any], bool]] = {
@@ -768,6 +967,8 @@ MEANING_TESTS: dict[str, Callable[[Any], bool]] = {
         and any(_reads_type(plan, k) for k in ("i8", "i16", "i32"))
         and _may_read_narrow(plan)
     ),
+    # See `_branches`: a value that had the type of a `NULL` beside it.
+    "#5504": _null_types_its_value,
 }
 """For an entry of `MEANING_CHANGES`, whether it can move the result of a plan,
 given in its canonical form (`_canonical`): False only where it cannot. It

@@ -1,10 +1,10 @@
 """Nodes that a narrow change of meaning touches, and others, over sinks that
-sverify 0.12.0 from PyPI wrote (ruling 544 R7). `python -I nodes.py 0.12.0` with
-that release and deltalake writes `tables-0.12.0/` beside this file, and the
-same with 0.12.1, which has #5538's fix without its entry (written before its
-release, by the release branch at a81148848); tests/test_narrow_changes.py
-goes on from them. On DuckDB, 0.12.0 added two float32 columns that a query casts
-to float64 in single precision (#5538): 0.1 + 0.7 came out above 0.8."""
+sverify 0.12.0 and 0.12.1 from PyPI wrote (ruling 544 R7). `python -I nodes.py 0.12.0`
+with that release and deltalake writes `tables-0.12.0/` beside this file, and the same
+with 0.12.1, which has #5538's fix without its entry; tests/test_narrow_changes.py
+goes on from them. On DuckDB, 0.12.0 added two float32 columns that a query casts to
+float64 in single precision (#5538): 0.1 + 0.7 came out above 0.8. On DuckDB and
+Spark, both releases stored the text '007' beside a NULL as the number 7 (#5504)."""
 
 import shutil
 import sys
@@ -47,6 +47,11 @@ def sums(t: Any) -> Any:
     return t.select("i", s=total(t))
 
 
+def text(t: Any) -> Any:
+    form = "CASE WHEN i = 1 THEN NULL ELSE '007' END"
+    return sv.sql(f"SELECT i, {form} AS c, (SELECT max(i) FROM t) AS m FROM t", tables={"t": t})
+
+
 BOUNDS = [_.f.between(0, 1), _.g.between(0, 1)]
 
 
@@ -76,6 +81,7 @@ def node(name: str, root: Path, held: Any = range(10)) -> Any:
     made = {
         "plain": sv.transform()(plain),
         "where": sv.transform()(plain),
+        "text": sv.transform()(text),
         "sums": sv.transform(requires={"t": BOUNDS})(sums),
         "query": sv.transform(requires={"t": BOUNDS})(sums),
         "hourly": hourly,
@@ -84,7 +90,7 @@ def node(name: str, root: Path, held: Any = range(10)) -> Any:
     return source.pipe(made).write(DeltaSink(str(root / name)))
 
 
-NAMES = ("plain", "where", "sums", "query", "hourly", "aside")
+NAMES = ("plain", "where", "text", "sums", "query", "hourly", "aside")
 
 if __name__ == "__main__":
     from importlib.metadata import version
