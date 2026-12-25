@@ -950,13 +950,15 @@ def _some_types_differ(plan: Any) -> bool:
 
 
 # The test of #5678, frozen once released (`MEANING_TESTS`). A refresh that kept a state per
-# group, or a count per key of a semi join, held each decimal at Ibis's type, which gives a
-# product the larger scale of its two factors where the product has their sum. Every other
-# operation's scale is right given its operands'. So the test looks for a product of two
-# decimals that both have decimal places, in or below the relation with that state
-# (`_kept_per_key`). It leaves out what no table held at Ibis's type: a product under a cast,
-# which states its type (one that Ibis drops is not in the plan, #5686), in a filter, and in
-# an `avg` or a `count`.
+# group, or a count per key of a semi join, held each decimal at Ibis's type. It has too few
+# places in two operations: a product has the sum of its factors' scales, where Ibis takes the
+# larger, and a remainder with a constant on the left has the constant's too, where Ibis takes
+# the column's. Every other operation's scale is right given its operands'. So the test looks
+# for a product of two decimals that both have decimal places, or a remainder (`_rounds`), in
+# or below the relation with that state (`_kept_per_key`). It leaves out what no table held at
+# Ibis's type: an operation under a cast, which states its type (one that Ibis drops is not in
+# the plan, #5686), in a filter, and in a `count`. An `avg` had the product's own type, but
+# not the remainder's.
 def _kept_per_key(plan: Any) -> Any:
     """The relation of a plan that a refresh may keep a state per group or key of: a grouped
     aggregate, a `DISTINCT` or a semi join under filters, sorts and projections, over rows
@@ -974,11 +976,12 @@ def _kept_per_key(plan: Any) -> Any:
 
 
 def _keeps_a_product(plan: Any) -> bool:
-    """Whether a refresh may have held a product of two decimals with decimal places at a type
-    with too few of them."""
+    """Whether a refresh may have held a product or a remainder of decimals at a type with too
+    few decimal places."""
     if not _reads_type(plan, "decimal") or (rel := _kept_per_key(plan)) is None:
         return False
     apart: set[int] = set()
+    averaged: set[int] = set()
     for node in objects(rel):
         measure = node.get("measure", {})
         for e in (
@@ -987,17 +990,29 @@ def _keeps_a_product(plan: Any) -> bool:
             measure if measure.get("functionReference") in ("avg", "count") else None,
         ):
             if e and not any("subquery" in n for n in objects(e)):
-                apart.update(id(n) for n in objects(e))
+                of = averaged if e.get("functionReference") == "avg" else apart
+                of.update(id(n) for n in objects(e))
     known: dict[int, list[Any]] = {}
     for node, columns in _with_columns(rel, lambda of: _columns_of(of, known)):
-        call = node.get("scalarFunction", {})
-        if (
-            call.get("functionReference") == "multiply"
-            and id(node) not in apart
-            and all(_may_have_places(_type_of(a["value"], columns)) for a in call["arguments"])
-        ):
+        if id(node) in apart or not _rounds(call := node.get("scalarFunction", {})):
+            continue
+        places = [_may_have_places(_type_of(a["value"], columns)) for a in call["arguments"]]
+        if call["functionReference"] == "modulus" and any(places):
+            return True
+        if all(places) and id(node) not in averaged:
             return True
     return False
+
+
+def _rounds(call: Any) -> bool:
+    """Whether Ibis may give a call too few places: a product, or a remainder with a constant
+    on the left or a product in it."""
+    if call.get("functionReference") != "modulus":
+        return call.get("functionReference") == "multiply"
+    left, right = (a["value"] for a in call["arguments"])
+    return any("literal" in n for n in objects(left)) or any(
+        n.get("functionReference") == "multiply" for side in (left, right) for n in objects(side)
+    )
 
 
 def _may_have_places(of: Any) -> bool:
@@ -1978,11 +1993,8 @@ class IncrementalView:
         try:
             self.deltas = delta_plans(json.dumps(plan))
         except NotIncrementalError as e:
-            from sverify.ibis_substrait._base import remainders_kept
-
             try:
-                with remainders_kept():
-                    linear = _linear.plan(self.name, query)
+                linear = _linear.plan(self.name, query)
             except (UnsupportedError, NotIncrementalError) as refused:  # the other strategies
                 linear = f"the state per group could not be planned ({first_line(refused)})"
             if isinstance(linear, _linear.Linear):
@@ -1990,8 +2002,7 @@ class IncrementalView:
                 self.plan = written_plan(json.dumps(plan))
                 return
             try:
-                with remainders_kept():
-                    semi = _semi.plan(self.name, query)
+                semi = _semi.plan(self.name, query)
             except (UnsupportedError, NotIncrementalError) as refused:  # the other strategies
                 semi = f"the count per key could not be planned ({first_line(refused)})"
             if isinstance(semi, _semi.Semi):
@@ -2007,8 +2018,7 @@ class IncrementalView:
             # for other views the checker's refusal does.
             plain = linear in (_linear.SQL, _linear.NOT_AGGREGATE)
             self.deltas, self.fallback = [], str(e) if plain else str(linear)
-            with remainders_kept():
-                found = _touched.plan(self.name, query)
+            found = _touched.plan(self.name, query)
             if isinstance(found, _touched.Touched):
                 self.touched = found
             elif found not in (_touched.NOT_AGGREGATE, _touched.SQL):

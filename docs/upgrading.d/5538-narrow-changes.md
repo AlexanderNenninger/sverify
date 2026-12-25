@@ -24,7 +24,8 @@ engine computed them right:
   `'007'` as the number 7, and on DuckDB `TRUE` as 1; the column has its own type after the
   refresh.
 - A query that groups, uses `DISTINCT` or a semi or anti join, and multiplies two decimals
-  that both have decimal places, as in `sum(price * rate)`
+  that both have decimal places, as in `sum(price * rate)`, or takes a remainder of such a
+  product or of a constant
   ([#5678](https://github.com/AlexanderNenninger/sverify/issues/5678)). A product cast to more
   decimal places than either factor has, a product in a filter, in an Ibis `mean` or `count`,
   or above the group doesn't count, and neither does a query with one aggregate over another.

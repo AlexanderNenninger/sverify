@@ -2,6 +2,8 @@
 
 import json
 import re
+from collections.abc import Callable
+from decimal import Decimal
 from typing import Any
 
 import ibis
@@ -358,42 +360,28 @@ def test_a_cast_that_ibis_drops_leaves_a_product_touched_by_5678(to: str, touche
         assert ("#5678" in incremental.changes_of(incremental.written_plan(plan))) == touched
 
 
-def test_a_remainder_is_touched_by_5678_over_a_product_only() -> None:
-    """Ibis gives a remainder the larger scale of its two sides, too few only over a product."""
+REMAINDERS: dict[str, tuple[Callable[[Any], Any], bool]] = {
+    "of a product": (lambda t: (t.p * t.r) % 5, True),
+    "by a product": (lambda t: t.n % (t.p * t.r + 1), True),
+    # Ibis gives it the column's type.
+    "of a constant": (lambda t: Decimal("1.2555") % (t.p + 1), True),
+    "beside a remainder": (lambda t: (Decimal("1.2555") % t.p) * t.n, True),
+    # Ibis gives a remainder the larger scale of two columns, which is enough.
+    "of a column": (lambda t: t.p % t.r.cast("decimal(9,4)"), False),
+    "of whole numbers": (lambda t: 5 % t.k, False),
+}
+
+
+@pytest.mark.parametrize("how", ["sum", "mean"])
+@pytest.mark.parametrize("name", REMAINDERS)
+def test_the_remainders_that_5678_touches(name: str, how: str) -> None:
+    """An average kept the places of a product, but not those of a remainder."""
+    value, touched = REMAINDERS[name]
     t = ibis.table(DECIMALS, name="t")
-    for value, touched in (((t.p * t.r) % 5, True), (t.p % t.r.cast("decimal(9,4)"), False)):
-        plan = sv.verify(t.group_by("k").agg(v=value.sum()), counterexamples=0).internal_plan
-        assert plan is not None
-        assert ("#5678" in incremental.changes_of(incremental.written_plan(plan))) == touched
-
-
-def test_only_a_refresh_gives_a_remainder_the_models_type() -> None:
-    """In a query's own plan the type would change the text, and with it the digest."""
-    from sverify import _linear
-    from sverify.engine import plan_json_over
-    from sverify.ibis_substrait import _base
-
-    t = ibis.table(DECIMALS, name="t")
-    value = (t.p * t.r) % 5
-    either: Any = ibis.ifelse(t.n > 1, value, None)
-    query = t.group_by("k").agg(v=either.sum())
-    ours, model = ibis.dtype("decimal(9,2)"), ibis.dtype("decimal(5,4)")
-    before = plan_json_over({}, query)
-    memo = _base._EXACT.set({})  # as while a query's plan is written
-    try:
-        assert _base.exact(value.op()) == ours
-        with _base.remainders_kept():
-            assert _base.exact(value.op()) == model
-            # The larger of two plain scales holds the values, so the type stays.
-            assert _base.exact((t.p % t.r).op()) == ours
-            assert isinstance(_linear.plan("v", query), _linear.Linear)
-        assert _base.exact(value.op()) == ours
-        with pytest.raises(RuntimeError), _base.remainders_kept():
-            raise RuntimeError
-        assert _base.exact(value.op()) == ours
-    finally:
-        _base._EXACT.reset(memo)
-    assert plan_json_over({}, query) == before
+    q = t.group_by("k").agg(v=getattr(value(t), how)())
+    plan = sv.verify(q, counterexamples=0).internal_plan
+    assert plan is not None
+    assert ("#5678" in incremental.changes_of(incremental.written_plan(plan))) == touched
 
 
 @pytest.mark.parametrize("how", ["semi_join", "anti_join", "inner_join"])

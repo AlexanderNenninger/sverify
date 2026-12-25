@@ -173,18 +173,10 @@ def held_type(op: ops.Value) -> dt.DataType:
     where a decimal of Ibis's type can't hold them all. Ibis types `d * d` with the scale of
     `d`, and the product has more: a refresh that read or wrote it at Ibis's type rounded
     it (#5678)."""
-    from sverify.ibis_substrait._base import exact
+    from sverify.ibis_substrait._base import exact, holds
 
     ours, model = op.dtype, exact(op)
-    return ours if _holds(ours, model) else model.copy(nullable=ours.nullable)
-
-
-def _holds(t: Any, values: Any) -> bool:
-    """Whether type `t` holds each value of the type `values` as it is, for two decimals;
-    True for other types, which Ibis gives as the model does."""
-    if not (t.is_decimal() and values.is_decimal()) or None in (t.precision, t.scale):
-        return True
-    return t.scale >= values.scale and t.precision - t.scale >= values.precision - values.scale
+    return ours if holds(ours, model) else model.copy(nullable=ours.nullable)
 
 
 def held_schema(rows: ir.Table) -> dict[str, dt.DataType]:
@@ -220,7 +212,7 @@ def plan(name: str, query: ir.Table | str) -> Linear | str:
     """How to maintain the view `name` of `query` from a group state, or why
     it cannot be."""
     from sverify.engine import NotIncrementalError, delta_plans, plan_json, written_plan
-    from sverify.ibis_substrait._base import AsIbis
+    from sverify.ibis_substrait._base import AsIbis, holds
     from sverify.ibis_substrait.core import DecimalDiv
     from sverify.ibis_substrait.prune import narrowed
 
@@ -440,7 +432,7 @@ def plan(name: str, query: ir.Table | str) -> Linear | str:
     # A decimal AVG keeps its exact type (Ibis's is the argument's), and so does any other
     # decimal that Ibis's type can't hold: a cast to it would round (#5678).
     kept = {m.name for m in measures if m.kind == "avg"}
-    kept |= {c for c in schema.names if not _holds(schema[c], out[c].type())}
+    kept |= {c for c in schema.names if not holds(schema[c], out[c].type())}
     rel = live.select(
         **{
             c: AsIbis(out[c].op(), t).to_expr() if c in kept else out[c].cast(t)  # type: ignore[abstract]

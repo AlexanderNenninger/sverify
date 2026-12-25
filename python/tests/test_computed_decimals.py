@@ -42,6 +42,23 @@ QUERIES: dict[str, Callable[[Any], Any]] = {
     "sum of a case": lambda t: t.group_by("k").agg(x=(t.r > D("0.06")).ifelse(t.p * t.r, 0).sum()),
     # The model gives a remainder the places of the product, and Ibis those of one factor.
     "sum of a remainder": lambda t: t.select("k", z=(t.p * t.r) % 5).group_by("k").agg(x=_.z.sum()),
+    "mean of a remainder": lambda t: (
+        t.select("k", z=(t.p * t.r) % 5).group_by("k").agg(x=_.z.mean())
+    ),
+    # Ibis gives it the column's type, with fewer places than the constant. It isn't proved.
+    "sum of a constant's remainder": lambda t: (
+        t.select("k", z=D("1.2555") % (t.p + 1)).group_by("k").agg(x=_.z.sum())
+    ),
+    # A plan once cast the column to the remainder's type in Ibis, and the sum rounded.
+    "sum of a remainder or a column": lambda t: (
+        t.select("k", z=(t.r > D("0.06")).ifelse(t.p, (t.p * t.r) % 5))
+        .group_by("k")
+        .agg(x=_.z.sum())
+    ),
+    # Ibis's type has the places here and too few whole digits.
+    "above a remainder's maximum": lambda t: (
+        t.select("k", z=(t.w * t.r) % 900).group_by("k").agg(x=_.z.max()).mutate(y=_.x + 1)
+    ),
     # Ibis leaves a cast to its own type of the product out (#5686).
     "sum under a cast that Ibis drops": lambda t: t.group_by("k").agg(
         x=(t.p * t.r).cast("decimal(9,2)").sum()
@@ -68,6 +85,7 @@ def add(path: Path, rows: list[tuple[int, str, str]]) -> None:
             "k": pa.array([k for k, _p, _r in rows], pa.int64()),
             "p": pa.array([D(p) for _k, p, _r in rows], pa.decimal128(9, 2)),
             "r": pa.array([D(r) for _k, _p, r in rows], pa.decimal128(4, 2)),
+            "w": pa.array([D(1000 * k) for k, _p, _r in rows], pa.decimal128(4, 0)),
         }
     )
     feed = {"delta.enableChangeDataFeed": "true"}
@@ -75,8 +93,10 @@ def add(path: Path, rows: list[tuple[int, str, str]]) -> None:
 
 
 def node(query: Callable[[Any], Any], source: Path, sink: Path) -> Any:
-    bounds = [_.p.between(0, 1000), _.r.between(0, 1), _.p.notnull(), _.r.notnull()]
-    made = sv.transform(requires={"t": [*bounds, sv.max_rows(100)]})(query)
+    bounds = [_.p.between(0, 1000), _.r.between(0, 1), _.w.between(0, 9000)]
+    bounds += [_[c].notnull() for c in ("p", "r", "w")]
+    proof: Any = "warn" if query is QUERIES["sum of a constant's remainder"] else "error"
+    made = sv.transform(requires={"t": [*bounds, sv.max_rows(100)]}, on_unproved=proof)(query)
     return made(DeltaSource(str(source), name="t")).write(DeltaSink(str(sink)))
 
 
@@ -96,6 +116,17 @@ def test_a_refresh_keeps_the_digits(name: str, engine: str, tmp_path: Path) -> N
     assert stored(tmp_path / "out") == stored(tmp_path / "fresh")
     types = [DeltaTable(tmp_path / p).schema().to_json() for p in ("out", "fresh")]
     assert types[0] == types[1]
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_first_run_keeps_the_places_of_a_remainder_beside_a_column(
+    engine: str, tmp_path: Path
+) -> None:
+    add(tmp_path / "in", FIRST)
+    name = "sum of a remainder or a column"
+    node(QUERIES[name], tmp_path / "in", tmp_path / "out").refresh(engine=engine)
+    # 1.11 and 8.01 as they are, and 4.25 * 0.05 = 0.2125, which was stored as 0.21.
+    assert stored(tmp_path / "out") == [(1, D("1.11")), (2, D("8.2225"))]
 
 
 @pytest.mark.parametrize("engine", PROFILED)
