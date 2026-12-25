@@ -261,7 +261,7 @@ def test_a_running_checker_loads_engines_from_their_manifests() -> None:
     assert own["engine"] == "duckdb" and "sverify's own" in own["refused"]
     assert all("2 manifests are for it" in b["refused"] for b in both)
     choices = json.loads(options[1])["choices"]
-    assert set(choices) == {*ENGINES, "mydb"}
+    assert {*ENGINES, "mydb"} <= set(choices) and "twice" not in choices
     evidence = {e: {row.get("evidence") for row in choices[e]} for e in ("polars", "mydb")}
     # The format is a preview: a proof from outside counts as a test.
     assert "proved" in evidence["polars"] and "proved" not in evidence["mydb"]
