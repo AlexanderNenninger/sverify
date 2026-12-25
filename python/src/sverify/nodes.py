@@ -1053,7 +1053,8 @@ def _check_forgotten(view: IncrementalView, sink: Sink, stored: Stored) -> None:
     the rows, and the recompute reads only what is left. Where another
     release wrote the record, sverify may be the cause, so a stored row that
     isn't in the result refuses the refresh; a row that a fix corrects looks
-    the same, and stops here too. Under one release the user asked for it:
+    the same, and stops here too. So it does where a change of meaning is the
+    reason, whichever release wrote it. Otherwise, under one release, the user asked for it:
     the report says what a source that forgets has it rebuilt from."""
     if view.resumed is None or not view.resumed.startswith("computed: "):
         return
@@ -1069,7 +1070,9 @@ def _check_forgotten(view: IncrementalView, sink: Sink, stored: Stored) -> None:
         if getattr(src, "_forgets", True) and getattr(src, "_durable", lambda: True)()
     )
     names = ", ".join(forgetful)
-    if stored.sverify == profiles.runtime(view.engine)["sverify"]:
+    # A build of one release can have an entry that its last one hadn't, as a release branch has.
+    ours = view.resumed.startswith("computed: sverify changed")
+    if stored.sverify == profiles.runtime(view.engine)["sverify"] and not ours:
         if forgetful:
             view.resumed += (
                 f"; rebuilt from what {names} returns now: {stored.table.num_rows} row(s) before, "
