@@ -175,8 +175,8 @@ def Compared.options : Compared → List String
 
 /-- Comparisons whose option no read names yet, each with its issue. -/
 def unreadComparisons : List (Ctor × String × Nat) :=
-  [(.bin .lt, "list_null_order", 5621), (.bin .greatest, "list_null_order", 5621),
-    (.bin .least, "list_null_order", 5621),
+  [(.bin .lt, "list_null_order", 5628), (.bin .greatest, "list_null_order", 5628),
+    (.bin .least, "list_null_order", 5628),
     (.bin (.listFn .contains), "nan_equality", 5626),
     (.bin (.listFn .position), "nan_equality", 5626)]
 
