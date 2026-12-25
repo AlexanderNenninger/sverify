@@ -344,6 +344,11 @@ class Dialect:
     def cast(self, sql: str, kind: Kind) -> str:
         return f"CAST({sql} AS {self.type_name(kind)})"
 
+    def read_kind(self, kind: Kind | None) -> None:
+        """Raise `Unsupported` if a table's column cannot have this kind, as `type_name` says.
+        A dialect that reads a type it doesn't write overrides this."""
+        self.type_name(_asked(kind, self.decimals))
+
     def result_kind(self, kind: Kind | None) -> None:
         """Raise `Unsupported` if a result column cannot have this kind."""
 
@@ -5674,7 +5679,7 @@ class _Writer:
                 read = [i for i in range(n) if keep is None or i in keep]
                 for i in read:
                     try:
-                        d.type_name(_asked(r.kinds[i], d.decimals))
+                        d.read_kind(r.kinds[i])
                     except Unsupported as e:
                         where = f"column {columns[i]} of table {'.'.join(name)}"
                         why = f"{where}: {e.why}"

@@ -1,4 +1,5 @@
-"""A table's column types are the dialect's to refuse, through `Dialect.type_name` alone (#5668)."""
+"""A table's column types are the dialect's to refuse, through `Dialect.read_kind`, which
+asks `type_name` (#5668)."""
 
 from __future__ import annotations
 
@@ -12,7 +13,7 @@ from sverify import _plugins
 from sverify.ibis_substrait import to_substrait_json
 from sverify.sql import Unsupported, dialect_of
 from sverify.sql.core import to_sql
-from sverify.sql.core._base import Dialect, Kind, _type_kinds
+from sverify.sql.core._base import Dialect, Kind, Lst, _type_kinds
 
 _N: dict[str, Any] = {"nullability": "NULLABILITY_NULLABLE"}
 #: Every type of a column that the model knows (an interval column isn't one),
@@ -63,6 +64,25 @@ def test_a_column_read_is_refused_by_its_type(ty: str) -> None:
         NoDates("acme").refuse_plan(json.loads(_plan(TYPES[ty])))
 
 
+class Arrays(NoDates):
+    """A dialect that reads lists, and writes no type for one."""
+
+    def type_name(self, kind: Kind) -> str:
+        if isinstance(kind, Lst):
+            raise Unsupported("acme writes no list", hint="", why="no list")
+        return super().type_name(kind)
+
+    def read_kind(self, kind: Kind | None) -> None:
+        super().read_kind(kind.elem if isinstance(kind, Lst) else kind)
+
+
+def test_a_dialect_reads_a_type_it_does_not_write() -> None:
+    texts = {"list": {"type": {"string": _N}, **_N}}
+    assert '"col"' in to_sql(_plan(texts), Arrays("acme"))
+    with pytest.raises(Unsupported, match="column col of table t: acme has no DATE"):
+        to_sql(_plan(TYPES["list"]), Arrays("acme"))
+
+
 def test_a_column_the_plan_never_reads_is_allowed() -> None:
     assert '"col"' not in to_sql(_plan(TYPES["date"], (0,)), NoDates("acme"))
 
@@ -84,12 +104,12 @@ def test_a_decimal_is_read_and_not_computed_without_decimal_arithmetic() -> None
 
 @pytest.mark.parametrize("ty", TYPES)
 @pytest.mark.parametrize("engine", sorted(e for e, p in _plugins.plugins().items() if p.dialect))
-def test_an_engines_dialect_reads_the_types_it_names(engine: str, ty: str) -> None:
+def test_an_engine_refuses_the_columns_its_dialect_cannot_read(engine: str, ty: str) -> None:
     d = dialect_of(engine)
     kind = _type_kinds(TYPES[ty])[1]
     assert kind is not None
     try:
-        d.type_name(kind)
+        d.read_kind(kind)
     except Unsupported as e:
         with pytest.raises(Unsupported) as refused:
             to_sql(_plan(TYPES[ty]), d)
