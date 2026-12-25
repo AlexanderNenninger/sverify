@@ -292,14 +292,13 @@ def beyond_rounding(rows: pa.Table, rounded: Sequence[str], largest: float) -> p
 
 def one_pair(rows: pa.Table, rounded: Sequence[str]) -> tuple[str, float, float] | None:
     """A rounded column, with the stored and the computed value of two rows that
-    agree in every other column, if `rows` have such a pair."""
+    agree in every other column, if all of `rows` are such pairs."""
     if not rounded or not rows.num_rows or (found := _pairs(rows, rounded)) is None:
         return None
     ids, groups = found
-    alone = groups["id"].filter(groups["alone"])
-    if not len(alone):
-        return None
-    pair = rows.filter(_call("equal", ids, alone[0]))
+    if not _call("all", groups["alone"]).as_py():
+        return None  # a row was lost, or changed in an exact column
+    pair = rows.filter(_call("equal", ids, groups["id"][0]))
     stored, now = (part(pair).to_pylist()[0] for part in (negative, positive))
     return next(((c, stored[c], now[c]) for c in rounded if stored[c] != now[c]), None)
 

@@ -148,7 +148,8 @@ def test_what_rounding_explains(stored, given, largest, same, key):
     assert left.num_rows == (1 if same else 3)
     assert left.column("k").to_pylist()[-1] == "y"
     if not same:
-        assert repr(one_pair(left, ["m"])) == repr(("m", stored, given))
+        assert one_pair(left, ["m"]) is None  # the row of `y` has no partner
+        assert repr(one_pair(left.slice(0, 2), ["m"])) == repr(("m", stored, given))
 
 
 def test_what_is_exact_or_not_alone_is_not_rounding():
