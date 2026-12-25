@@ -22,7 +22,8 @@ FEES = pa.table(
 t = ibis.table({"a": "decimal(9, 2)", "b": "decimal(4, 2)"}, name="t")
 CENTS = "decimal(9, 2)"
 fee = t.a * t.b
-rounded = fee.cast("decimal(13, 4)").cast(CENTS)
+#: Nine whole digits, and one more for the rounding: Ibis keeps the cast, and it always fits.
+rounded = fee.cast("decimal(12, 2)")
 
 
 def by_ibis(expr) -> list:
@@ -48,14 +49,14 @@ def test_ibis_drops_the_cast():
 
 
 def test_the_report_shows_the_products_places():
-    report = sv.verify(t.select(x=fee.cast(CENTS)), on_inferred="ignore")
-    assert (report.output["x"].precision, report.output["x"].scale) == (13, 4)
-    report = sv.verify(t.select(x=rounded), on_inferred="ignore")
-    assert (report.output["x"].precision, report.output["x"].scale) == (9, 2)
+    dropped = sv.verify(t.select(x=fee.cast(CENTS)))
+    assert dropped.output["x"].scale == 4
+    kept = sv.verify(t.select(x=rounded))
+    assert kept.verdict == "proved" and kept.output["x"].scale == 2
 
 
 @pytest.mark.parametrize("engine", ["duckdb", "polars", "spark"])
-def test_a_cast_to_all_the_places_first_keeps_the_rounding(engine):
+def test_a_cast_to_a_wider_type_keeps_the_rounding(engine):
     dropped, kept = t.select(x=fee.cast(CENTS)), t.select(x=rounded)
     exact = [D("1.3225"), D("1.3225"), D("1.3340"), D("-1.3225"), None]
     cents = [D("1.32"), D("1.32"), D("1.33"), D("-1.32"), None]

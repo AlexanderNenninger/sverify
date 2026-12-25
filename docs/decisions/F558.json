@@ -4,10 +4,10 @@
   "decided_by": "fable",
   "scope": "reference-semantics",
   "status": "in-force",
-  "summary": "#5686: Ibis drops a cast to the type it states for a value, so a rounding of a product of two decimals to that type is lost before sverify sees the expression. sverify documents it with the way around (cast to all the product's places first) and neither warns nor refuses.",
+  "summary": "#5686: Ibis drops a cast to the type it states for a value, so a rounding of a product of two decimals to that type is lost before sverify sees the expression. sverify documents it with the way around (a cast to a type with more whole digits) and neither warns nor refuses.",
   "issues": [
     5686
   ],
   "source": "fable-ruling-558-5686-a-cast-ibis-drops-is-documented-not-detected.md",
-  "note": "Applies D74. A warning at every such product is declined: it would be wrong in most places it fires, 11 of Ibis's 22 TPC-H queries. Recording the cast by replacing `Value.cast` while a transform's function runs is declined as fragile. A test pins the dropped cast; when a release of Ibis keeps it, the docs row goes and D74's row on a decimal `mean` is looked at again. Related: F555, F557, IB-28. The advisor ran nothing."
+  "note": "Applies D74. A warning at every such product is declined: it would be wrong in most places it fires, 11 of Ibis's 22 TPC-H queries. Recording the cast by replacing `Value.cast` while a transform's function runs is declined as fragile. A test pins the dropped cast; when a release of Ibis keeps it, the docs row goes and D74's row on a decimal `mean` is looked at again. Related: F555, F557, IB-28. The ruling's way around, two casts by way of all the places, rounds right but is unproved without bounds, since the narrow type can overflow; the docs give one wider cast. The advisor ran nothing."
 }
