@@ -20,4 +20,6 @@ double. Arithmetic that only Ibis calls a float32, such as `ibis.literal(0.1, "f
 stays refused, and the message shows it with a Python float.
 
 Sverify refuses `clip` of a float32 to a bound with an exponent, such as
-`t.f.clip(lower=ibis.literal(1e-05, "float32"))`, which ran before. Cast the column first.
+`t.f.clip(lower=ibis.literal(1e-05, "float32"))`, which ran before. So it does
+with a constant halfway between two float32 values in `coalesce` or `ifelse`, such as
+`t.f.fill_null(ibis.literal(16777217.0, "float32"))`. Cast the column first.
