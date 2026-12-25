@@ -48,7 +48,7 @@ from sverify._dialect import DialectDifference
 from sverify._keys import canonical_key
 from sverify._plan_read import objects
 from sverify._plugins import SQL_DIALECT, Finite, Lifted, lift_sql, sql_front_end
-from sverify._scan import Native, Resident, Scan
+from sverify._scan import Native, Scan
 from sverify._unsupported import SverifyError, UnsupportedError
 from sverify._weighted import instants_in_utc
 from sverify.ibis_substrait import to_substrait_json
@@ -115,7 +115,7 @@ class _Refusal:
 
 class _Arrow(MutableMapping[str, pa.Table]):
     """`Connection._arrow`: the connection's tables as Arrow tables. A table
-    DuckDB reads where it is (a `Scan` or `Resident`) is read into Arrow
+    DuckDB reads where it is (`Native`) is read into Arrow
     when it is first looked up here, and is held as that Arrow table from
     then on."""
 
@@ -160,7 +160,7 @@ class Connection:
       `get(name)` is the table as given, the input of every engine, and
       `rows(name)` its rows. A table may instead be one DuckDB reads where
       it is: a table format's files (`Scan`), or a table DuckDB holds, such
-      as a view's state (`Resident`).
+      as a view's state.
     * `table(name)` is an Ibis table bound to it, through an Ibis DuckDB
       backend that views the Arrow tables. Contracts find a table's data
       and metadata through it, and Ibis's own `execute` works on it;
@@ -285,7 +285,7 @@ class Connection:
 
     def get(self, name: str) -> pa.Table | Native:
         """Table `name` as it is held: an Arrow table, or a table DuckDB
-        reads where it is (`Scan`, `Resident`)."""
+        reads where it is (`Native`)."""
         return self._tables[name]
 
     def schema(self, name: str) -> pa.Schema:
@@ -303,7 +303,7 @@ class Connection:
         Args:
             name: The table's name.
             table: Its contents, or a table DuckDB reads where it is (a
-                `Scan` of files, a `Resident` table), which the Ibis backend
+                `Scan` of files, a table it holds), which the Ibis backend
                 views.
 
         A table the checks refuse leaves the one already under `name` as it was.
@@ -963,7 +963,7 @@ def run_plan(
         tie_free=tie_free,
         credentials=credentials,
     )
-    return cast(pa.Table, out)  # a `Resident` only with `keep`, the internal runner's
+    return cast(pa.Table, out)  # a table the engine holds only with `keep`, the internal runner's
 
 
 #: The `Rel` kinds of Substrait's protobuf JSON.
@@ -1024,7 +1024,7 @@ def _run_plan(
     rows: Literal["sequence", "multiset"] | None = None,
     credentials: Mapping[str, Any] | None = None,
     issue_free: bool = False,
-) -> pa.Table | Resident:
+) -> pa.Table | Native:
     """`run_plan`, and with `unchecked` the plan's marks (`Rel.marks`):
     `Report.run` passes them on a checked run, to an engine the checker names
     a `"marks_theorem"` for (ruling 223), whose runner takes the keyword.
@@ -1143,7 +1143,7 @@ def _as_read(
 
 def put_table(con: Connection, name: str, table: pa.Table | Native) -> None:
     """Register (or replace) an in-memory table, or one DuckDB reads where
-    it is (`Scan`, `Resident`)."""
+    it is (`Native`)."""
     con.put(name, table)
 
 

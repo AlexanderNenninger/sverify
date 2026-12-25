@@ -31,15 +31,13 @@ from typing import Any, Literal
 import pyarrow as pa
 from ibis.backends.sql.datatypes import DuckDBType
 
-from sverify import (
-    _duckdb,  # slice 5 moves it here (ruling 403, H-D)
-    black_box,
-)
-from sverify._scan import Resident  # slice 5 moves it here (ruling 403, H-D)
+from sverify import black_box
 from sverify.engines import EnginePlugin, Finite, Profile, Runner, Scan, Setting, SQLFrontEnd, Store
 from sverify.engines import UnsupportedError as Unsupported
 from sverify.engines.parts import WEIGHT, probed_footer_type
 from sverify.engines.plan import MIN_MOD_GUARD, RANGE_GUARD
+from sverify_duckdb import database
+from sverify_duckdb.database import Resident
 from sverify_duckdb.declared import refuse_base_table
 from sverify_duckdb.scan import _q, duckdb_types, reaches, read_scan
 from sverify_duckdb.weighted import WeightedSQL, _same_rows
@@ -272,6 +270,9 @@ class DuckDBStore(WeightedSQL, Store[Any]):
         # -0.0 and 0.0 as one value, so over both its maximum may be -0.0.
         return probed_footer_type(t) and not pa.types.is_floating(t)
 
+    def holds(self, table: object) -> bool:
+        return isinstance(table, Resident)
+
     def reads(self, scan: Scan, engine: object) -> bool:
         return reaches(scan)
 
@@ -310,7 +311,7 @@ class DuckDBStore(WeightedSQL, Store[Any]):
     def _sql(self, sql: str, *, kind: str = "TABLE", reads: tuple[Resident, ...] = ()) -> Resident:
         """A new resident holding the result of `sql` (or with `kind`
         "VIEW", a view of it)."""
-        with _duckdb.shared_cursor("sverify_duckdb.store", sweep=True) as db:
+        with database.shared_cursor("sverify_duckdb.store", sweep=True) as db:
             name = Resident.new_name()
             db.execute(f"CREATE {kind} main.{_q(name)} AS {sql}")
             schema = db.sql(f"SELECT * FROM main.{_q(name)} LIMIT 0").to_arrow_table().schema
@@ -338,7 +339,7 @@ class DuckDBStore(WeightedSQL, Store[Any]):
 
     def keep_table(self, table: pa.Table) -> Resident:
         """An Arrow table, held by DuckDB."""
-        with _duckdb.shared_cursor("sverify_duckdb.store", sweep=True) as db:
+        with database.shared_cursor("sverify_duckdb.store", sweep=True) as db:
             name = Resident.new_name()
             db.register("__sverify_keep", table)
             try:
@@ -376,7 +377,7 @@ class DuckDBStore(WeightedSQL, Store[Any]):
         typed NULLs, so plans read the table's own columns (`Rel.pruneRead`)."""
         if not isinstance(rows, Resident):
             return super().widen(rows, schema)
-        with _duckdb.shared_cursor("sverify_duckdb.store") as db:
+        with database.shared_cursor("sverify_duckdb.store") as db:
             types = duckdb_types(db, schema)
         have = set(rows.schema.names)
         cols = ", ".join(
@@ -393,7 +394,7 @@ class DuckDBStore(WeightedSQL, Store[Any]):
         """For each `(state, change, merged)`, in one transaction: delete
         the rows of `state` equal to a row of `change`, and insert `merged`
         (those rows plus the change, by the merge plan)."""
-        with _duckdb.shared_cursor("sverify_duckdb.store", sweep=True) as db:
+        with database.shared_cursor("sverify_duckdb.store", sweep=True) as db:
             db.execute("BEGIN TRANSACTION")
             try:
                 for state, change, merged in updates:
@@ -423,7 +424,7 @@ class DuckDBStore(WeightedSQL, Store[Any]):
         z = view.state
         if not isinstance(z, Resident):
             return super().retire(view, column, cutoff)
-        with _duckdb.shared_cursor("sverify_duckdb.store") as db:
+        with database.shared_cursor("sverify_duckdb.store") as db:
             where = f"{_q(column)} <= ?"
             row = db.execute(
                 f"SELECT count(DISTINCT {_q(column)}) FROM {z.ref} WHERE {where}", [cutoff]
@@ -436,7 +437,7 @@ class DuckDBStore(WeightedSQL, Store[Any]):
         """`Store.with_keys` in DuckDB: a semi-join with NULLs equal."""
         if not isinstance(z, Resident):
             return super().with_keys(z, columns, keys)
-        with _duckdb.shared_cursor("sverify_duckdb.store") as db, _keys(db, keys):
+        with database.shared_cursor("sverify_duckdb.store") as db, _keys(db, keys):
             return db.sql(_keyed(z, columns, keys, "EXISTS")).to_arrow_table()
 
     def without_keys(self, z: State, columns: Sequence[str], keys: pa.Table) -> State:
@@ -445,7 +446,7 @@ class DuckDBStore(WeightedSQL, Store[Any]):
         default reads the whole input into Arrow (#4321)."""
         if not isinstance(z, Resident):
             return super().without_keys(z, columns, keys)
-        with _duckdb.shared_cursor("sverify_duckdb.store", sweep=True) as db, _keys(db, keys):
+        with database.shared_cursor("sverify_duckdb.store", sweep=True) as db, _keys(db, keys):
             name = Resident.new_name()
             db.execute(f"CREATE TABLE main.{_q(name)} AS {_keyed(z, columns, keys, 'NOT EXISTS')}")
         return Resident(name, z.schema)
@@ -453,7 +454,7 @@ class DuckDBStore(WeightedSQL, Store[Any]):
     def has_negative(self, z: State) -> bool:
         if not isinstance(z, Resident):
             return super().has_negative(z)
-        db = _duckdb.cursor()
+        db = database.cursor()
         try:
             row = db.execute(f"SELECT bool_or({_q(WEIGHT)} < 0) FROM {z.ref}").fetchall()[0]
         finally:

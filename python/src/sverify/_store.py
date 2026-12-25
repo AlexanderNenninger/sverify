@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from sverify._plugins import Store
+    from sverify._unsupported import MemoryLimitError
 
 type State = Any
 """A weighted table as the engine holds it: its store's handle (`Store`'s
@@ -132,6 +133,47 @@ def optional[T](ask: Callable[[Store[Any]], T | None], own: Store[Any] | None) -
     except (ValueError, EngineMissingError):
         return None
     return None if default is None else ask(default)
+
+
+def sql_store() -> Store[Any]:
+    """The store of the engine that reads SQL text (`_plugins.SQL_DIALECT`),
+    shared by the process. It runs a source's `where`, which is that SQL, and
+    computes the digest of a source's rows. A source belongs to no engine, and
+    several nodes may read one, so neither depends on the engine a node runs on
+    or on the default engine, which there may be none of.
+
+    Raises:
+        EngineMissingError: The engine is not installed; the message names its
+            extra.
+    """
+    from sverify import _plugins
+
+    plugin, _ = _plugins.sql_front_end(_plugins.SQL_DIALECT)
+    return _shared(plugin.engine) or store_for(plugin.engine)
+
+
+def memory_limit_error(e: BaseException, stage: str, engine: object) -> MemoryLimitError | None:
+    """`e` as a `MemoryLimitError` where the store of `engine`, the one the run
+    or refresh is on, or `sql_store` says it is one."""
+    from sverify._unsupported import EngineMissingError, MemoryLimitError
+
+    if isinstance(e, MemoryLimitError):
+        return None
+    try:
+        own = _shared(engine)
+        if own is not None and (found := own.memory_limit_error(e, stage)) is not None:
+            return found
+        return sql_store().memory_limit_error(e, stage)
+    except (ValueError, EngineMissingError):
+        return None
+
+
+def held(table: object) -> bool:
+    """Whether an installed engine's store holds `table` itself (`Store.holds`)."""
+    from sverify import _plugins
+
+    stores = (_shared(engine) for engine in _plugins.plugins())
+    return any(store.holds(table) for store in stores if store is not None)
 
 
 def holds_tables(engine: object) -> Any:

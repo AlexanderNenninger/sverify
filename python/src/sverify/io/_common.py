@@ -16,7 +16,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, Any, ClassVar, Literal, Self
+from typing import Any, ClassVar, Literal, Self
 
 import ibis
 import pyarrow as pa
@@ -27,6 +27,7 @@ from sverify._cursor import _TAG, UNRECORDED, cursor_json, cursor_value  # noqa:
 from sverify._pipe import Pipeable
 from sverify._plugins import SQL_DIALECT
 from sverify._state import arrow_of
+from sverify._store import sql_store
 from sverify._unsupported import MemoryLimitError, SverifyError
 from sverify._weighted import through
 from sverify.conditions import TableCondition, Unique, resolve
@@ -35,11 +36,6 @@ from sverify.ibis_substrait.numbers import exact_text
 from sverify.incremental import IncrementalView, Snapshot, SourceBatch, plan_digest
 from sverify.plan_json import is_utc
 from sverify.report import Condition
-
-if TYPE_CHECKING:
-    import duckdb
-else:
-    from sverify._duckdb import lazy as duckdb
 
 
 @dataclass(frozen=True)
@@ -429,10 +425,16 @@ def prune(
 
 
 def filter_rows(table: pa.Table, where: str) -> pa.Table:
-    """The rows of `table` on which `where` is TRUE (DuckDB)."""
-    con = duckdb.connect()
-    con.register("t", table)
-    return con.sql(f"SELECT * FROM t WHERE {where}").fetch_arrow_table().cast(table.schema)
+    """The rows of `table` on which `where` is TRUE (`Store.filter_rows`, of the
+    engine whose SQL it is).
+
+    Raises:
+        EngineMissingError: That engine is not installed.
+    """
+    rows = sql_store().filter_rows(table, where)
+    if rows is None:
+        raise SverifyError(f"no installed engine runs the SQL condition {where!r}")
+    return rows
 
 
 def condition_sql(cond: Condition, schema: ibis.Schema) -> str | None:

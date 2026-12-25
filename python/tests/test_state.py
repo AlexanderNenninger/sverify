@@ -18,16 +18,15 @@ import sverify as sv
 from _arrow_store import ArrowStore
 from _engines import PROFILED
 from _zero import one_zero
-from sverify import _duckdb
 from sverify._parts import PartsState
-from sverify._scan import Resident
 from sverify._state import Merger, arrow_of
 from sverify._weighted import WEIGHT, negated
 from sverify.engine import put_table, run_plan
 from sverify.incremental import Pipeline
 from sverify.io import Changes
 from sverify.testing import installed_engines
-from sverify_duckdb import DuckDBStore
+from sverify_duckdb import DuckDBStore, database
+from sverify_duckdb.database import Resident
 from sverify_duckdb.weighted import consolidated
 
 NAN = float("nan")
@@ -294,7 +293,7 @@ def held(pipe) -> set[str]:
 
 def test_states_change_in_place_and_old_views_are_dropped():
     pipe, _ = pipeline("duckdb")
-    db = _duckdb.cursor()
+    db = database.cursor()
     views = list(pipe.views.values())
     # A view with no delta rules is recomputed on the new tables, so the
     # views it reads are merged in full; every other view changes in place.
@@ -312,7 +311,7 @@ def test_states_change_in_place_and_old_views_are_dropped():
     for step in range(5):
         pipe.apply({"o": Changes(inserts=orders(100 + 10 * step))})
     gc.collect()
-    _duckdb.collect(db)
+    database.collect(db)
     now = resident_names(db)
     # The same state tables, updated in place; the views of their rows are new.
     assert states() == before

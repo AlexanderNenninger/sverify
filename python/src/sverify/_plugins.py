@@ -67,6 +67,7 @@ if TYPE_CHECKING:
     import pyarrow as pa
 
     from sverify._dialect import DialectDifference
+    from sverify._unsupported import MemoryLimitError
 
 Finite = Literal[True, False, "aggregates"]
 """Which overflows to ±∞ a run checks: all, none, or only an aggregate's."""
@@ -419,6 +420,37 @@ class Store[S](ABC):
         a note saying why it does not, which `sverify refresh` prints once.
         Default: None."""
         return None
+
+    def memory_limit_error(self, error: BaseException, stage: str) -> MemoryLimitError | None:
+        """`error` as a `sverify.errors.MemoryLimitError` where it is this
+        store's own engine running out of its memory limit, else None. `stage`
+        is where it ran out, `"run"` or `"refresh"`. Default: None, and the
+        engine's error is raised as it is."""
+        return None
+
+    def content_digest(self, table: pa.Table) -> str | None:
+        """A digest of `table`'s schema, with its column names, and its rows,
+        each as often as it occurs, in no order. A source whose cursors don't
+        last is recognised by it after a restart, so equal digests of different
+        contents would keep a wrong result: only a hash collision may give
+        them. The same contents may give another digest under another version of
+        the engine, and the source then reads as changed. None where the engine
+        can't hash the table. Default: None, and sverify computes a slower
+        digest itself."""
+        return None
+
+    def filter_rows(self, table: pa.Table, where: str) -> pa.Table | None:
+        """The rows of `table` on which `where` is TRUE, in the table's schema:
+        a Delta or Iceberg source's `where`. The text is DuckDB's SQL with
+        DuckDB's meaning, whichever store is asked. A store that can't give that
+        meaning returns None and never reads the text as its own SQL. Default:
+        None."""
+        return None
+
+    def holds(self, table: object) -> bool:
+        """Whether `table` is a table this store holds itself and changes in
+        place (`apply`): only then may a refresh update it so. Default: False."""
+        return False
 
     def read(self, scan: Any) -> pa.Table:
         """The rows of `scan` (`sverify._scan.Scan`, a table format's version
