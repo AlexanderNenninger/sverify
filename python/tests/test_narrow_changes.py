@@ -101,7 +101,7 @@ def test_a_text_stored_as_a_number_is_text_again(
     shutil.copytree(DATA / f"tables-{release}", root)
     assert [r["c"] for r in stored(root, "text")] == [7, None] + [7] * 8
     started, _ = refresh(nodes, root, "text", engine)
-    assert "sverify changed what this plan computes (#5504)" in started
+    assert f"how sverify reads it since {release}" in started  # its NULL has a type now (#5402)
     assert [r["c"] for r in stored(root, "text")] == ["007", None] + ["007"] * 8
     write_deltalake(root / "in", nodes.rows(range(10, 12)), mode="append")
     started, write = refresh(nodes, root, "text", engine)

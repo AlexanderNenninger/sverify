@@ -184,11 +184,13 @@ NARROW = {
     "SELECT v + v AS w FROM (SELECT CAST(f AS DOUBLE) AS v FROM t) q": {"#5538"},
     # Broad: the integer's cast was written before, but the plan reads a float32 too.
     "SELECT i::DOUBLE AS v FROM t": {"#5538"},
-    "SELECT CASE WHEN i = 1 THEN NULL ELSE '007' END AS v, (SELECT max(i) FROM u) AS k FROM t": {
-        "#5504"
-    },
-    "SELECT coalesce(NULL, TRUE) AS v, i IN (SELECT i FROM u) AS k FROM t": {"#5504"},
-    "SELECT least('007', NULL) AS v, (SELECT max(i) FROM u) AS k FROM t": {"#5504"},
+    # 0.12 wrote another plan for these three, with the `NULL` as an integer, which had the entry
+    # (#5402). So their digest moves by itself.
+    "SELECT CASE WHEN i = 1 THEN NULL ELSE '007' END AS v, (SELECT max(i) FROM u) AS k FROM t": (
+        set()
+    ),
+    "SELECT coalesce(NULL, TRUE) AS v, i IN (SELECT i FROM u) AS k FROM t": set(),
+    "SELECT least('007', NULL) AS v, (SELECT max(i) FROM u) AS k FROM t": set(),
     "SELECT CASE WHEN i = 1 THEN least(NULL::DATE, NULL) ELSE d END AS v, (SELECT max(i) FROM u) "
     "AS k FROM t": {"#5504"},
     "SELECT CASE WHEN i = 1 THEN NULL ELSE '007' END AS v FROM t": set(),
@@ -233,8 +235,9 @@ _M = _T.i.cast("decimal(9,2)")
 _NULL: Any = ibis.null("decimal(5,2)")
 #: Ibis needs no subquery for #5504, and gives its `NULL`s other forms and types.
 NARROW_IBIS = {
-    "untyped, text": (ibis.ifelse(_ONE, ibis.null(), "007"), {"#5504"}),
-    "untyped, boolean": (ibis.cases((_ONE, None), else_=True), {"#5504"}),
+    # Another plan than in 0.12, as above.
+    "untyped, text": (ibis.ifelse(_ONE, ibis.null(), "007"), set()),
+    "untyped, boolean": (ibis.cases((_ONE, None), else_=True), set()),
     "float beside an integer": (_T.i.nullif(ibis.null("float64")), {"#5504"}),
     "a CASE of decimals": (
         ibis.ifelse(_ONE, ibis.ifelse(_T.i == 2, *[ibis.null("decimal(5,2)")] * 2), _T.i),

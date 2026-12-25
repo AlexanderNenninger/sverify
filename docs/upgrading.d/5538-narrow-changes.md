@@ -22,7 +22,8 @@ engine computed them right:
   `x IN (SELECT …)` aren't touched. Division by a sum of decimals over a window,
   `a / nullif(sum(d) OVER (…), 0)`, is. On DuckDB and Spark such a node could store the text
   `'007'` as the number 7, and on DuckDB `TRUE` as 1; the column has its own type after the
-  refresh.
+  refresh. For a constant beside an untyped `NULL`, `started` says `the plan changed` instead,
+  since this release also reads that `NULL` differently.
 
 A condition that sets rows aside (`on_violation="quarantine"`) is touched in the
 same cases, and its node is computed again too.
@@ -44,4 +45,6 @@ Polars wrote it, and for those with a `NULL` (#5504) if DuckDB or Spark did. Its
 like that of a table that 0.12.0 began, so it is treated the same in each case: its node is
 computed again once, or stops in the two cases above and needs a new sink.
 
-If 0.12.2 has already refreshed a node, this release resumes it.
+If 0.12.2 has already refreshed a node, this release resumes it, except one with a constant
+beside an untyped `NULL`, as in `CASE WHEN a = 1 THEN NULL ELSE '007' END` next to a subquery.
+That one is computed again with the same rows, or stops in the two cases above.
