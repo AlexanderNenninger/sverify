@@ -12,6 +12,7 @@ from _repo import ROOT, needs_repo
 from sverify import incremental
 from sverify.ibis_substrait import to_substrait_json
 from sverify.incremental import can_move, plan_digest, unseen_changes
+from sverify.sql import parse_plan
 
 
 def _plan() -> dict:
@@ -201,6 +202,20 @@ def test_a_narrow_change_is_in_the_digest_of_the_plans_it_can_move(query: str) -
     stored = plan_digest(plan, before)  # by a release that had no narrow entry
     assert (plan_digest(plan) == stored) == (not NARROW[query])
     assert unseen_changes(stored, plan, "portable") == tuple(sorted(NARROW[query]))
+
+
+@pytest.mark.parametrize("query", NARROW)
+def test_the_change_of_5538_is_seen_wherever_the_fix_writes_a_cast(query: str) -> None:
+    """Ruling 544 R2: the fix changes the SQL where the writer reads a `fwiden`, and its result
+    where a float32 is widened. Each such plan has the entry."""
+    wide = {name: ty for name, ty in FLOATS.items() if ty != "float32"}
+    report = sv.verify(query, tables={"t": FLOATS, "u": wide}, counterexamples=0)
+    assert report.internal_plan is not None
+    plan = incremental.written_plan(report.internal_plan)
+    written = "fwiden" in repr(parse_plan(json.loads(plan)).root)
+    assert written or "f::DOUBLE" not in query and "f AS DOUBLE" not in query
+    if written and '"fp32"' in plan:
+        assert "#5538" in incremental.changes_of(plan)
 
 
 @pytest.mark.parametrize("outside", ["where", "quarantine", "arrival", None])
