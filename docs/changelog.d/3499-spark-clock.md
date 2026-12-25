@@ -1,0 +1,3 @@
+### Spark SQL: `current_date()`, `current_timestamp()` and scalar subqueries of dates
+
+`verify` reads `current_date()`, `current_timestamp()` and `now()` in Spark SQL, such as `WHERE order_date >= current_date()`. They're columns of a one-row input that sverify supplies, as in DuckDB SQL, so a proof holds for every date. A scalar subquery of a date or a timestamp is read too, `(SELECT max(order_date) FROM orders)`. In a join's condition the clock is refused: compare with it in `WHERE`. A `TIMESTAMP_NTZ` column that you declare by that name can stand beside a date now, `n >= DATE '2024-01-01'` ([#3499](https://github.com/AlexanderNenninger/sverify/issues/3499)).

@@ -344,3 +344,15 @@ b0d0b1db5: `EngineProfile`, `EngineEntry`, `Digest.sha256`. Nothing run.
   entries don't meet, and any decision in a manifest the checker doesn't print itself.
   Nobody would apply the kind's rewrite to the plan such an engine runs
   ([#5482](https://github.com/AlexanderNenninger/sverify/issues/5482)).
+
+## Amendment, 2026-12-24: the checks at load (#5011)
+
+- A refusal is `<key>: <reason>`: the place in the file, and the first problem found. The
+  order is the JSON, the schema, the keys, the seal, the model, the sections, then the claims.
+- The model binds a manifest that names a theorem: it must state the checker's own. One that
+  names none loads whatever build printed it.
+- `theorems` holds `guardFree`, `marks` and `cited` beside `sound` and `side`. `cited` lists every
+  theorem the manifest names. A name must be in it or among those sverify's own manifests
+  name. A manifest without proofs has no `theorems` section.
+- An option the table leaves out refuses a plan that reads it, on that engine, with the
+  problem `option_unstated`. It is not refused at load.

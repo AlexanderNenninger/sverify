@@ -95,6 +95,7 @@ def test_a_list_of_one_scalar_subquery_is_read() -> None:
         'SELECT "A" AS k, b, count(*) AS n FROM t GROUP BY GROUPING SETS ((a, b), ("A"))',
         'SELECT t.a AS k, count(*) AS n FROM t GROUP BY GROUPING SETS (("T".a), (t.a))',
         'SELECT a, count(*) AS n FROM t GROUP BY ROLLUP ("A", a)',
+        "SELECT count(*) AS n FROM t GROUP BY ROLLUP (coalesce(b, 'k'), coalesce(\"b\", 'k'))",
         'SELECT "a", GROUPING("A") AS g, count(*) AS n FROM t GROUP BY CUBE (a)',
         'SELECT "a" + 1 AS r, count(*) AS n FROM t GROUP BY a + 1 HAVING count("b") > 0',
     ],
@@ -159,6 +160,10 @@ def test_a_name_the_star_does_not_give_is_refused(star: str, names: str) -> None
         ("SELECT * EXCLUDE (z.a) FROM t", "no column z.a; check the name"),
         ("SELECT * EXCLUDE (a, A) FROM t", "lists A twice"),
         ("SELECT * EXCLUDE (a) REPLACE (1 AS a) FROM t", "lists a twice"),
+        ("SELECT * EXCLUDE (t.a) REPLACE (1 AS a) FROM t", "lists a twice"),
+        ("SELECT * EXCLUDE (a, t.a) FROM t", "lists a twice"),
+        ("SELECT * EXCLUDE (a) RENAME (a AS z) FROM t", "lists a twice"),
+        ("SELECT * REPLACE (1 AS a) RENAME (t.a AS z) FROM t", "lists a twice"),
     ],
 )
 def test_a_stars_list_names_its_columns_once(sql: str, says: str) -> None:
@@ -172,6 +177,7 @@ def test_a_stars_list_names_its_columns_once(sql: str, says: str) -> None:
         'SELECT * EXCLUDE ("A") FROM t',
         "SELECT * EXCLUDE (t.a, b) FROM t JOIN u ON t.a = u.a",
         "SELECT * EXCLUDE (t.a, u.a) FROM t JOIN u ON t.a = u.a",
+        "SELECT * EXCLUDE (u.a) RENAME (t.a AS z) FROM t JOIN u ON t.a = u.a",
         "SELECT * EXCLUDE (a) FROM t LEFT JOIN u USING (a)",
         "SELECT * EXCLUDE (z) FROM t q(z, y, x)",
         "SELECT * EXCLUDE (b) FROM t QUALIFY row_number() OVER (ORDER BY c) = 1",

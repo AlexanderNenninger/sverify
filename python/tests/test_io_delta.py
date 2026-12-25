@@ -955,6 +955,29 @@ def test_deletion_vectors(tmp_path, monkeypatch):
     assert rows(node) == [(1, 5), (3, 1)]
 
 
+def test_deletion_vectors_on_some_files(tmp_path):
+    """A second file, and then Spark's DELETE on the first: the usual state of
+    such a table, whose flattened listing deltalake 1.7.0 refuses (DL-7, #5528)."""
+    path = tmp_path / "dv"
+    shutil.copytree(FIXTURE_DV, path)
+    src = DeltaSource(str(path), name="orders")
+    more = pa.table({"id": [5, 6], "customer": ["eve", None], "amount": [7, 8]})
+    write_deltalake(path, more.cast(src.schema()), mode="append")
+    # The commits are independent: swap the DELETE (v2) and the append (v3).
+    delete, append = (path / "_delta_log" / f"{v:020d}.json" for v in (2, 3))
+    texts = delete.read_text(), append.read_text()
+    append.write_text(texts[0])
+    delete.write_text(texts[1])
+    want = [(1, "ada", 5), (3, "cy", 1), (5, "eve", 7), (6, None, 8)]
+    assert sorted(arrow_rows(src.snapshot().table), key=lambda r: r[0]) == want
+    first, second = sorted(file_stats(src.table()).values(), key=lambda f: str(f["amount"].hi))
+    assert first["amount"] == ColumnStats(1, 100, 1, None)
+    assert second["amount"] == ColumnStats(7, 8, 0, None)
+    node = kept(src)
+    node.refresh()
+    assert rows(node) == [(1, 5), (3, 1), (5, 7), (6, 8)]
+
+
 def test_a_deletion_vector_goes_to_its_own_file_only():
     """Files are matched by their whole path: the vector of `a/x.parquet`
     deletes nothing from the root's `x.parquet` (#4354, T2)."""
