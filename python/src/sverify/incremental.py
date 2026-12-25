@@ -2092,12 +2092,7 @@ class IncrementalView:
                     f"and is now under semantics={self.semantics!r}"
                 )
             if unseen:
-                note = (
-                    "; a host that ran in UTC read the right rows, and a new sink gives the same"
-                    if "#5677" in unseen
-                    else ""
-                )
-                return f"sverify changed what this plan computes ({', '.join(unseen)}){note}"
+                return f"sverify changed what this plan computes ({', '.join(unseen)})"
             now = profiles.runtime(self.engine)["sverify"]
             if stored.sverify is None or stored.sverify == now:
                 return "the plan changed"
