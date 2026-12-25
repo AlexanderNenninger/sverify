@@ -64,8 +64,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from sverify._enums import plain
 from sverify._lineage import Tracer
 from sverify._meta import VERSION
+from sverify._plugins import declared_types
 from sverify._unsupported import SverifyWarning
 from sverify.io._common import public_uri
 from sverify.io._secrets import Secret, refuse_cleartext
@@ -916,7 +918,7 @@ def _warehouse_type(t: str, mapper: str) -> Any:
     import ibis.expr.datatypes as dt
 
     try:
-        got = getattr(types, mapper).from_string(t)
+        got = plain(declared_types(getattr(types, mapper)).from_string(t))
     except Exception:  # noqa: BLE001 - SQLGlot and Ibis raise several kinds
         return dt.unknown
     if mapper == "SnowflakeType" and got.is_integer():
@@ -990,7 +992,7 @@ def _scalar(t: str) -> Any:
     if t.lower() in _SPARK_TYPES:
         return dt.dtype(_SPARK_TYPES[t.lower()])
     try:
-        return DuckDBType.from_string(t)
+        return plain(declared_types(DuckDBType).from_string(t))
     except Exception:  # noqa: BLE001
         pass
     try:

@@ -394,8 +394,7 @@ def _compare(lf: _Lift, node: sge.Expression, sub: Sub, scope: list[Column]) -> 
     # A string constant beside a date is one before its order is asked for.
     a, b = _temporal_literals([sub(node.this), sub(node.expression)], lf.surface.issue)
     if name not in ("equal", "not_equal"):
-        for x in (a, b):
-            lf.ordered_by(x.type, node)
+        lf.ordered_by(node, a.type, b.type)
     if name not in ("equal", "not_equal") and any(_has_struct(x.type) for x in (a, b)):
         # DuckDB orders structs field by field, NULLs last; the model's order
         # of structs is not that one yet. (Lists it orders as DuckDB does.)
@@ -473,9 +472,7 @@ def _between(lf: _Lift, node: sge.Between, sub: Sub, scope: list[Column]) -> E:
     finally:
         lf.shared = saved
     es = _temporal_literals(es, lf.surface.issue)
-    for e in es:
-        if not e.type.is_null():
-            lf.ordered_by(e.type, node)
+    lf.ordered_by(node, *(e.type for e in es if not e.type.is_null()))
     if any(e.type.is_array() for e in es):
         _list_order(lf, node, [node.this, node.args["low"], node.args["high"]])
     x, lo, hi = _operands(lf, es, "BETWEEN", node)
@@ -747,6 +744,7 @@ def _extremum(name: str) -> Callable[..., E]:
         t = lf.common(es, name)
         if t.is_null():
             return _always_null(lf, es)
+        lf.enum_order(node, t)
         if t.is_array():
             _list_order(lf, node, [node.this, *node.expressions])
         sql = "BIGINT" if t.is_int64() else "DOUBLE" if t.is_float64() else None

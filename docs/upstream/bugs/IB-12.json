@@ -8,9 +8,10 @@
   "title": "Ibis's DuckDB type parser reads `DECIMAL(p)` with scale 3, where DuckDB means scale 0",
   "summary": "`DuckDBType.from_string(\"DECIMAL(10)\")` gives `decimal(10, 3)`: Ibis fills in its default scale. DuckDB's `DECIMAL(p)` has scale 0 (`typeof(1::DECIMAL(10))` is `DECIMAL(10,0)`). A table's schema read from DuckDB is right; the type string is not.",
   "repro": "```python\nimport duckdb\nfrom ibis.backends.sql.datatypes import DuckDBType\nDuckDBType.from_string('DECIMAL(10)')                    # decimal(10, 3)\nduckdb.sql('SELECT typeof(1::DECIMAL(10))').fetchall()   # [('DECIMAL(10,0)',)]\n```",
-  "handling": "The SQL lift forces scale 0 for a `DECIMAL(p)` (`sql_lift/casts.py`).",
+  "handling": "`declared_types` (`_plugins.py`) reads a type's name with Ibis's mapper corrected: a `DECIMAL(p)` has scale 0, in a cast of the SQL lift, in `tables=`, a schema file, an ODCS contract and an OpenLineage event.",
   "found_by": "the upstream-bug sweep of 2026-11-29: a comment in python/src/sverify/sql_lift/casts.py",
   "files": [
+    "python/src/sverify/_plugins.py",
     "python/src/sverify/sql_lift/casts.py"
   ],
   "checked": [

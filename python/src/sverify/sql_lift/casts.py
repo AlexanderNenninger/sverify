@@ -10,6 +10,7 @@ import ibis.expr.datatypes as dt
 import sqlglot.expressions as sge
 
 from sverify._decimals import EXACT
+from sverify._plugins import declared_types
 from sverify.plan_json import (
     SqlUnsupported,
     Unsupported,
@@ -120,14 +121,11 @@ def _cast(lf: _Lift, node: sge.Cast, sub: Sub, scope: list[Column]) -> E:
     if node.args.get("format"):
         raise SqlUnsupported("CAST … FORMAT is not supported", construct="CAST FORMAT")
     try:
-        t: Any = lf.surface.types.to_ibis(node.to).copy(nullable=True)
+        t: Any = declared_types(lf.surface.types).to_ibis(node.to).copy(nullable=True)
     except Exception as e:  # noqa: BLE001 - Ibis raises a variety
         raise SqlUnsupported(f"CAST to {_sql(node.to)} is not supported", construct="CAST") from e
     if node.to.this == sge.DataType.Type.NULL:
         raise SqlUnsupported(f"CAST to {_sql(node.to)} is not supported", construct="CAST")
-    if t.is_decimal() and len(node.to.expressions) == 1:
-        # `DECIMAL(p)` is `DECIMAL(p, 0)` in DuckDB; Ibis reads it with scale 3 (IB-12).
-        t = t.copy(scale=0)
     check_precision(node.to)
     if node.to.this in (sge.DataType.Type.INT128, sge.DataType.Type.UINT128):
         raise SqlUnsupported(
