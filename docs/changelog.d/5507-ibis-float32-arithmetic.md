@@ -14,3 +14,6 @@ beside a float32 is rounded to a float32, as in SQL and in Ibis on DuckDB, so th
 `t.f.fill_null(0.1)` comes out as 0.10000000149011612. A `sum`, a `mean` and other
 statistics of such a column are refused, as they are of any float32. So is a comparison of
 a float32 with a column that holds a constant, or with `t.n * 0.1`.
+A constant written with an exponent, such as `ibis.literal(1e-05, "float32")`, is a double
+to DuckDB, so `greatest`, `coalesce` or `+` of a float32 and that constant is computed in
+double.

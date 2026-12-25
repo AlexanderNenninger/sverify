@@ -22,6 +22,7 @@ from sverify.ibis_substrait._base import (
     _compared_as_decimals,
     _is_single,
     _unary,
+    _written,
     exact,
     register,
     register_refusals,
@@ -222,13 +223,17 @@ def _variadic(name: str) -> Callable[[Exprs, Any], Json]:
 def _clip(x: Exprs, op: Any) -> Json:
     """`LEAST` and `GREATEST` of the column and its bounds, in the column's
     type: Ibis types the result so, and its SQL computes `LEAST(1.9, i)` in
-    the wider type (#4344). A bound of a wider type is refused, a decimal one
+    the wider type (#4344). A bound of a wider type is refused, as is a float32
+    constant that DuckDB reads as a DOUBLE (`1e-05`), and a decimal one
     of a larger scale; a decimal of more integer digits is rescaled exactly."""
     t = exact(op.arg)
     for bound in (op.lower, op.upper):
-        if bound is not None and not _fits(exact(bound), t):
+        if bound is None:
+            continue
+        b = dt.float64 if t.is_float32() and _written(bound).is_float64() else exact(bound)
+        if not _fits(b, t):
             raise Unsupported(
-                f"clip() of a {t} column to a {exact(bound)} bound is not "
+                f"clip() of a {t} column to a {b} bound is not "
                 "supported; cast the column to the bound's type, or the bound to the column's",
                 construct="function clip",
             )

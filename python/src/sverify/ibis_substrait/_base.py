@@ -304,8 +304,9 @@ _STATISTICS: dict[type, str] = {
 def cast_text(op: Any) -> str | None:
     """`op` as Ibis code over `_`, its float32 columns cast to float64; None
     where it holds more than columns, constants, operators, `fill_null` and
-    plain statistics, or a float32 that no cast of its own reaches: Ibis drops the
-    cast of a column that it types float64 already."""
+    plain statistics, or a float32 that is no table's own column: Ibis drops the
+    cast of one that it types float64 already, and DuckDB's SQL loses the cast
+    of a `greatest` (#5572)."""
     match op:
         case ops.Field():
             name, declared = op.name, op.dtype
@@ -314,7 +315,8 @@ def cast_text(op: Any) -> str | None:
             ref = f"_.{name}" if plain else f"_[{name!r}]"
             if not exact(op).is_float32():
                 return ref
-            return f'{ref}.cast("float64")' if same_type(declared, dt.float32) else None
+            own = same_type(declared, dt.float32) and _is_stored(op.rel, op.name)
+            return f'{ref}.cast("float64")' if own else None
         case ops.Literal(value=bool() | int() | float() | str()):
             return repr(op.value)
         case ops.Coalesce(arg=(value, other)):
@@ -432,6 +434,20 @@ def _definition(rel: Any, name: str) -> Any:
     return None
 
 
+def _is_stored(rel: Any, name: str) -> bool:
+    """Whether column `name` of `rel` is a table's own, renamed at most."""
+    while True:
+        value = _definition(rel, name)
+        while isinstance(value, ops.Alias):
+            value = value.arg
+        if isinstance(value, ops.Field):
+            rel, name = value.rel, value.name
+        elif value is None and isinstance(getattr(rel, "parent", None), ops.Relation):
+            rel = rel.parent
+        else:
+            return value is None and not isinstance(rel, ops.Set)
+
+
 def _field_exact(rel: Any, name: str) -> Any:
     """The exact type of column `name` of `rel`, from the expression that
     computes it."""
@@ -535,13 +551,14 @@ def exact(op: Any) -> Any:
 #: The operations that give one of their argument's values, or its negative.
 _KEEPS_TYPE = (
     ops.Alias, ops.Negate, ops.Abs, ops.NullIf, ops.Min, ops.Max, ops.First, ops.Last,
-    ops.Arbitrary, ops.Mode, ops.ArgMin, ops.ArgMax, ops.Lag, ops.Lead, ops.NthValue,
+    ops.Arbitrary, ops.Mode, ops.ArgMin, ops.ArgMax, ops.Lag, ops.Lead, ops.NthValue, ops.Clip,
 )  # fmt: skip
 
 
 def _exact_float(op: Any) -> Any:
     """The type of a floating `op`: a float32 where DuckDB computes one from
-    a float32 and a constant that Ibis types a float64 (`f.fill_null(0.1)`)."""
+    a float32 and a constant that Ibis types a float64 (`f.fill_null(0.1)`), a
+    float64 beside a float32 constant that DuckDB reads as a DOUBLE (`1e-05`)."""
     match op:
         case ops.Field():
             return _field_exact(op.rel, op.name)
@@ -551,10 +568,14 @@ def _exact_float(op: Any) -> Any:
         case ops.WindowFunction():
             return exact(op.func)
         case ops.Add() | ops.Subtract() | ops.Multiply() | ops.Divide() | ops.Modulus():
-            return dt.float32 if _is_single(op.left, op.right) else op.dtype
-    if isinstance(op, _KEEPS_TYPE):
-        return exact(op.arg)
-    return dt.float32 if _is_single(*_branches(op)) else op.dtype
+            args = [op.left, op.right]
+        case _ if isinstance(op, _KEEPS_TYPE):
+            return exact(op.arg)
+        case _:
+            args = _branches(op)
+    if not args:
+        return op.dtype
+    return dt.float32 if _is_single(*args) else dt.float64
 
 
 def at_types(input: Json, op: Any, to: Mapping[str, Any]) -> Json:

@@ -189,6 +189,22 @@ BESIDE_A_CONSTANT = {
     "filled twice, compared": lambda t: (
         ibis.ifelse(t.i > 1, t.f.fill_null(0.1), 0.2) == ibis.literal(0.2)
     ),
+    "clipped, compared": lambda t: (t.i > 2).ifelse(t.f, 0.5).clip(lower=0) == 0.7,
+    "filled and clipped, between": lambda t: t.f.fill_null(0.0001).clip(lower=-1).between(0, 0.1),
+    "greatest with an exponent, compared": lambda t: (
+        ibis.literal(0.7) < ibis.greatest(t.f, ibis.literal(1e-05, "float32"))
+    ),
+    "least with an exponent": lambda t: ibis.least(t.f, ibis.literal(1e-05, "float32")) == 1e-05,
+    "coalesce with a float32 exponent": lambda t: (
+        ibis.coalesce(t.f, ibis.literal(1e-05, "float32")) == 0.1
+    ),
+    "greatest with an exponent": lambda t: ibis.greatest(t.f, ibis.literal(1e-05, "float32")),
+    "ifelse with an exponent": lambda t: (
+        (t.i > 0).ifelse(t.f, ibis.literal(1e-05, "float32")) == 0.7
+    ),
+    "two float32 constants": lambda t: (
+        ibis.greatest(ibis.literal(0.1, "float32"), ibis.literal(0.1, "float32")) == t.d
+    ),
     "contains": lambda t: t.l.contains(0.1),
     "cast to double": lambda t: t.f.cast("float64") == 0.1,
 }
@@ -375,6 +391,10 @@ WRITTEN = {
     "filled": (lambda t: t.f.fill_null(0.7) + 0, '_.f.cast("float64").fill_null(0.7) + 0'),
     "a method's name": (lambda t: t["count"] * 0.1, "_['count'].cast(\"float64\") * 0.1"),
     "compared": (lambda t: t.f > t.i * 0.1, '_.f.cast("float64") > (_.i * 0.1)'),
+    "a float32 constant": (
+        lambda t: t.f + ibis.literal(0.5, "float32"),
+        '_.f.cast("float64") + 0.5',
+    ),
     "an integer column": (lambda t: t.f == t.i, '_.f.cast("float64") == _.i'),
 }
 
@@ -419,6 +439,41 @@ def test_a_refusal_shows_the_expression_with_the_cast_and_it_runs(name, tmp_path
     own = native.read_parquet(tmp_path / "t.parquet", table_name="t")
     want = native.to_pyarrow(own.select("i", x=shown).order_by("i"))
     assert got.run(con, "duckdb", unverified=True).to_pylist() == want.to_pylist()
+
+
+@pytest.mark.parametrize(
+    "column",
+    [
+        lambda t: ibis.greatest(t.f, t.g),
+        lambda t: t.f.nullif(t.g),
+    ],
+)
+def test_no_cast_is_shown_around_a_computed_float32(column):
+    """DuckDB's SQL loses the cast of a `greatest` (#5572): only a table's own
+    column is shown with one, also below a rename."""
+    t = ibis.table({"f": "float32", "g": "float32"}, name="t")
+    with pytest.raises(Unsupported, match="cast the float32 column itself") as refused:
+        to_substrait_json(t.mutate(m=column(t)).select(x=_.m / 2))
+    assert "_.m.cast" not in str(refused.value)
+    with pytest.raises(Unsupported, match=r'_\.m\.cast\("float64"\) / 2'):
+        to_substrait_json(t.select(m=t.f).filter(_.m > 0).select(x=_.m / 2))
+
+
+def test_a_float32_plus_a_constant_that_duckdb_reads_as_a_double_is_a_double(own):
+    def build(t):
+        return t.select("i", x=t.f + ibis.literal(1e-05, "float32") > 0.70001)
+
+    con = sv.connect()
+    con.put("t", SINGLES)
+    t = ibis.table(SINGLES.schema, name="t")
+    report = sv.verify(build(t).order_by("i"), on_inferred="ignore")
+    assert report.run(con, "duckdb", unverified=True).to_pylist() == own(build).to_pylist()
+
+
+def test_a_clip_to_a_float32_that_duckdb_reads_as_a_double_is_refused():
+    t = ibis.table({"f": "float32"}, name="t")
+    with pytest.raises(Unsupported, match=r"clip\(\) of a float32 column to a float64 bound"):
+        to_substrait_json(t.select(x=t.f.clip(lower=ibis.literal(1e-05, "float32"))))
 
 
 def test_a_decimal_cast_to_float32_is_refused():
