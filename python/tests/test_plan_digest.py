@@ -347,6 +347,29 @@ def test_an_average_and_a_count_of_a_product_are_not_touched_by_5678() -> None:
     assert "#5678" not in incremental.changes_of(incremental.written_plan(plan))
 
 
+@pytest.mark.parametrize(("to", "touched"), [("decimal(9,2)", True), ("decimal(13,4)", False)])
+def test_a_cast_that_ibis_drops_leaves_a_product_touched_by_5678(to: str, touched: bool) -> None:
+    """Ibis drops a cast to the type it gives the product, so the plan has none (#5686)."""
+    t = ibis.table(DECIMALS, name="t")
+    for value in (t.p * t.r, (t.p * t.r) % 5):
+        q = t.group_by("k").agg(v=value.cast(to).sum())
+        plan = sv.verify(q, counterexamples=0).internal_plan
+        assert plan is not None
+        assert ("#5678" in incremental.changes_of(incremental.written_plan(plan))) == touched
+
+
+def test_only_a_refresh_gives_a_remainder_the_models_type() -> None:
+    """In a query's own plan the type would change the text, and with it the digest."""
+    from sverify.ibis_substrait._base import exact, remainders_kept
+
+    t = ibis.table(DECIMALS, name="t")
+    value = ((t.p * t.r) % 5).op()
+    assert exact(value) == ibis.dtype("decimal(9,2)")
+    with remainders_kept():
+        assert exact(value) == ibis.dtype("decimal(5,4)")
+        assert exact((t.p % t.r).op()) == ibis.dtype("decimal(9,2)")  # it holds the values
+
+
 @pytest.mark.parametrize("how", ["semi_join", "anti_join", "inner_join"])
 def test_the_change_of_5678_is_seen_below_a_semi_join(how: str) -> None:
     t = ibis.table(DECIMALS, name="t")

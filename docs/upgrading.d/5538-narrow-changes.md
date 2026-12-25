@@ -25,9 +25,9 @@ engine computed them right:
   refresh.
 - A query that groups, uses `DISTINCT` or a semi or anti join, and multiplies two decimals
   that both have decimal places, as in `sum(price * rate)`
-  ([#5678](https://github.com/AlexanderNenninger/sverify/issues/5678)). A product under a cast,
-  in a filter, in an Ibis `mean` or `count`, or above the group doesn't count, and neither does a
-  query with one aggregate over another. SQL nodes are touched too, though their rows were
+  ([#5678](https://github.com/AlexanderNenninger/sverify/issues/5678)). A product under a cast
+  to another type than Ibis gives it, in a filter, in an Ibis `mean` or `count`, or above the
+  group doesn't count, and neither does a query with one aggregate over another. SQL nodes are touched too, though their rows were
   right. A node that reads such a table resumes, and gets the corrected rows once the table
   has them.
 

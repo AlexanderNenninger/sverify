@@ -10,7 +10,8 @@ from __future__ import annotations
 
 import json
 import math
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
+from contextlib import contextmanager
 from contextvars import ContextVar
 from decimal import Decimal, localcontext
 from typing import Any
@@ -294,6 +295,24 @@ def exact(op: Any) -> Any:
     return memo[op]
 
 
+#: Whether `exact` gives a decimal remainder the places it has (`remainders_kept`).
+_REMAINDERS: ContextVar[bool] = ContextVar("_REMAINDERS", default=False)
+
+
+@contextmanager
+def remainders_kept() -> Iterator[None]:
+    """Inside, `exact` gives a remainder of decimals the model's type where Ibis's has too few
+    places: a refresh that kept `(a * b) % 5` at Ibis's type rounded it (#5678). A query's own
+    plan is written outside: the type would change its text (the type of a `NULL` or a
+    constant beside a remainder), and with it a stored node's digest."""
+    ours, memo = _REMAINDERS.set(True), _EXACT.set(None)
+    try:
+        yield
+    finally:
+        _EXACT.reset(memo)
+        _REMAINDERS.reset(ours)
+
+
 def _branches(op: Any) -> list[Any]:
     """The operands of `op` that its result takes the type of: a `CASE`'s results, the
     arguments of `COALESCE`, `GREATEST`, `LEAST` and `NULLIF`."""
@@ -360,6 +379,10 @@ def _exact(op: Any) -> Any:
             a, b = _digits(exact(op.left), op.left), _digits(exact(op.right), op.right)
             rule = _decimals.mul if isinstance(op, ops.Multiply) else _decimals.add
             return _decimal(*rule(a, b))
+        case ops.Modulus() if _REMAINDERS.get() and _decimal_args(op.left, op.right):
+            a, b = _digits(exact(op.left), op.left), _digits(exact(op.right), op.right)
+            digits = _decimals.mod_digits(a, b)
+            return t if digits is None or digits[1] <= (t.scale or 0) else _decimal(*digits)
         case ops.Negate() | ops.Abs() | ops.Min() | ops.Max():
             return exact(op.arg)
         case ops.Clip():

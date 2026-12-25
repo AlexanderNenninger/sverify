@@ -40,12 +40,21 @@ def with_later(t: Any, how: str) -> Any:
 QUERIES: dict[str, Callable[[Any], Any]] = {
     "sum": lambda t: per_group(t, x=_.z.sum()),
     "sum of a case": lambda t: t.group_by("k").agg(x=(t.r > D("0.06")).ifelse(t.p * t.r, 0).sum()),
+    # The model gives a remainder the places of the product, and Ibis those of one factor.
+    "sum of a remainder": lambda t: t.select("k", z=(t.p * t.r) % 5).group_by("k").agg(x=_.z.sum()),
+    # Ibis leaves a cast to its own type of the product out (#5686).
+    "sum under a cast that Ibis drops": lambda t: t.group_by("k").agg(
+        x=(t.p * t.r).cast("decimal(9,2)").sum()
+    ),
     "having": lambda t: per_group(t, x=_.z.sum()).filter(_.x > D("3.4615")),
     "above a maximum": lambda t: per_group(t, x=_.z.max()).mutate(y=_.x + 1),
     "above a minimum": lambda t: per_group(t, x=_.z.min(where=_.r > 0)).mutate(y=_.x * 2),
     # Ibis refuses `x - y` at the types that the two sums have in the plan.
     "above two sums": lambda t: per_group(t, x=_.p.sum(), y=_.z.sum()).mutate(d=_.x - _.y),
     "key": lambda t: t.group_by(z=t.p * t.r).agg(n=t.count()).mutate(y=_.z + 1),
+    "key of a remainder": lambda t: (
+        t.group_by(z=(t.p * t.r) % 5).agg(n=t.count()).mutate(y=_.z + 1)
+    ),
     "key of a column": lambda t: products(t).group_by(y=_.z + 1).agg(n=_.k.sum()),
     "distinct": lambda t: products(t).distinct().mutate(y=_.z + 1),
     "semi join": lambda t: with_later(t, "semi_join"),

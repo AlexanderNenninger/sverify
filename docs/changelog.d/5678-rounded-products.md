@@ -13,14 +13,20 @@ is
 - in a `min` or `max`, a key, a `distinct` or a column of the join, for a column computed
   from it, such as `max(price * rate) + 1`. The minimum, maximum or key itself was right.
 
-Projections, inner joins, totals without a group, averages, SQL nodes and a product with a
-cast, `(t.price * t.rate).cast("decimal(18,4)")`, were right. 0.9.0 to 0.12.1 do this, on
+The remainder of a product, `(price * rate) % 5`, was rounded in the same places.
+
+Projections, inner joins, totals without a group, averages and SQL nodes were right. So was a
+product cast to as many decimal places as both factors have together,
+`(t.price * t.rate).cast("decimal(13,4)")`. A cast to fewer places may do nothing: Ibis drops
+one to the type it gives the product
+([#5686](https://github.com/AlexanderNenninger/sverify/issues/5686)). 0.9.0 to 0.12.1 do this, on
 DuckDB, Polars and Spark. The first refresh computes the nodes that this can have touched
 again, and a node that reads one gets the corrected rows with its next refresh
 ([Upgrading](upgrading.md)).
 
-On Polars, most of these nodes stopped at the second refresh with `the plan expects
-Decimal(precision=9, scale=2)` instead; they refresh now
+On Polars, nodes with such a product as a key, a `distinct` or a column of an earlier step or
+of a join stopped at the second refresh with `the plan expects Decimal(precision=9, scale=2)`
+instead; they refresh now
 ([#5672](https://github.com/AlexanderNenninger/sverify/issues/5672)).
 
 A group's sum of 10^36 or more, of a column with fewer than two decimal places, no longer
