@@ -4571,6 +4571,10 @@ class Pipeline:
                 for v in replan:
                     v._replan(changed)
                     changed.add(v.name)
+                for t in rebuild:
+                    # A source's digest is its own code and may raise (#5696).
+                    self.versions[t] = versions[t]
+                    self._digest(t)
             except BaseException:
                 self._restore(backup)
                 raise
@@ -4580,8 +4584,6 @@ class Pipeline:
                     f"; views planned again and recomputed: {', '.join(names) or 'none'}"
                 )
                 entry.inserts = snap.num_rows
-                self.versions[t] = versions[t]
-                self._digest(t)
         for t, fs in snapshot_facts.items():
             register_facts(self.con, t, fs)
         return BatchRefresh(
