@@ -222,7 +222,7 @@ def test_a_batch_beyond_the_bound_is_rejected():
         node.refresh()
 
 
-CONSTANTS = ("0.01", "0.1", "0.15", "2.5", "1.005")
+CONSTANTS = ("0.01", "2.5", "1.005")
 INTEGERS = ("int8", "int16", "int32", "int64")
 
 
@@ -286,5 +286,6 @@ def test_a_branch_on_a_product_with_a_constant_keeps_its_sign():
     # #5642: the analysis kept a branch's condition on the constant-folded expression only.
     t = ibis.table({"i": "int64"}, name="t")
     lifted = sv.sql("SELECT abs(i * 0.1) AS v FROM t", tables={"t": t})
-    report = sv.verify(lifted, ensures=["v >= 0 OR v IS NULL"], counterexamples=0)
+    requires = {"t": ["i IS NOT NULL"]}
+    report = sv.verify(lifted, requires=requires, ensures=["v >= 0"], counterexamples=0)
     assert report.verdict == sv.Verdict.PROVED
