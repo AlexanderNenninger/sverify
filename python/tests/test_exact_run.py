@@ -51,6 +51,17 @@ def test_a_plan_on_the_exact_route_names_the_theorem(con) -> None:
     assert "one trusted claim" not in str(r)
 
 
+def test_a_run_on_duckdb_on_the_exact_route_names_the_theorem(con) -> None:
+    """DuckDB's exact run too (#5021): its theorem is about the default settings, which
+    `check_settings` holds the session to before the run reaches the route's line."""
+    report = _plain(con)
+    report.run(con, "duckdb", optimize=False)
+    r = report.routes["duckdb"]
+    assert r.taken == "translated" and r.exact_run == (
+        "ContractCheck.verified_duckdb_runs_exact",
+    ), r
+
+
 def test_an_ieee_division_by_a_constant_is_off_polars_exact_route() -> None:
     """Polars divides by a constant through its reciprocal, so its table is not
     within the reference's at the division's rounding (#5114, ruling 517
@@ -173,15 +184,33 @@ def test_reported_keys_name_the_keys_theorem(con) -> None:
     assert report.routes["polars"].exact_run == (POST, KEYS)
 
 
-@pytest.mark.parametrize("engine", ["duckdb", "spark"])
+@pytest.mark.parametrize("engine", ["snowflake", "toysql"])
 def test_engines_without_the_flag_are_never_asked(con, monkeypatch, engine) -> None:
-    """DuckDB's and Spark's entries state no exact run: the checker is not asked (R5)."""
+    """An engine whose entry states no exact run is not asked (R5)."""
     asked: list[str] = []
     monkeypatch.setattr(routes, "exact_route", lambda report, e: asked.append(e) or True)
     report = _plain(con)
     route = routes.Route(engine, "translated", "portable", "")
     assert routes.with_exact_run(report, route, report.internal_plan or "", checked=True) is route
     assert asked == []
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars", "spark"])
+def test_each_builtin_engine_names_its_theorems(con, monkeypatch, engine) -> None:
+    """Every built-in engine's entry states an exact run (#5021): a translated, exact
+    route on its exact route names the engine's two theorems, the reported keys' too."""
+    monkeypatch.setattr(routes, "exact_route", lambda report, e: True)
+    t = con.table("t")
+    report = sv.verify(
+        t.select("k", "x"), ensures=[sv.unique("k")], requires={"t": [sv.unique("k")]}
+    )
+    assert report.internal_plan is not None
+    route = routes.Route(engine, "translated", "portable", "", cls="exact")
+    named = routes.with_exact_run(report, route, written_plan(report.internal_plan), checked=True)
+    assert named.exact_run == (
+        f"ContractCheck.verified_{engine}_runs_exact",
+        f"ContractCheck.keys_{engine}_runs_exact",
+    )
 
 
 def _translated(report: sv.Report) -> routes.Route:

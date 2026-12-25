@@ -483,8 +483,9 @@ theorem keys_spark_runs_exact {input : Json} {R : Request} {rep : Report} {T : P
 
 /-- **A verified postcondition holds on DuckDB's run, on the exact route** (#5021, ruling 553):
 `duckdb_runs_exact_allowed`, then `check_proved_allowed`, as `verified_polars_runs_exact`. It
-rests on the verdict of the plan as the reference reads it; the verdict under DuckDB's own
-profile licenses no run. -/
+rests on the verdict of the plan as the reference reads it, the portable one; DuckDB's own
+verdict licenses a run of its own, by another route (ruling F375). The theorem is about
+`Engine.duckdb {}`, DuckDB's default settings. -/
 theorem verified_duckdb_runs_exact {input : Json} {R : Request} {rep : Report} {T : Plan}
     {k : Nat} {p : Post} (hV : Verified input R rep T k p) {data : Catalog}
     (hD : DataMeets R data) (hkd : DataKinds R data)

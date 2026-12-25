@@ -1171,6 +1171,8 @@ def translated_evidence(v: Mapping[str, Any], got: Realized) -> Evidence | None:
 #: The theorems that cover a run on the exact route end to end, per engine whose
 #: entry states `exact_runs` (`EngineProfile.exactRuns`): the postconditions', and
 #: the reported keys' (ruling 478 amendment H, R2).
+#: A second copy of what the entry names: `exactRuns` holds the first only, until the
+#: entry states both (`exactKeys`, #5649), when this table goes (#2354).
 EXACT_RUN_THEOREMS: dict[str, tuple[str, str]] = {
     engine: (
         f"ContractCheck.verified_{engine}_runs_exact",
