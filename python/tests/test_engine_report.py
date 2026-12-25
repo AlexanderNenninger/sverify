@@ -15,9 +15,6 @@ import sverify as sv
 from sverify import routes
 from sverify.engine import checker_path
 
-ENGINES = [
-    e for e in ("duckdb", "polars", "spark") if e in routes._options_json().get("profiles", {})
-]
 SCHEMA = ibis.schema({"k": "int64", "i": "int64", "x": "float64"})
 
 

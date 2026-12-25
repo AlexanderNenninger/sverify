@@ -28,13 +28,6 @@ import sverify_duckdb
 from _faults import POINTS_BY_KIND, Faults
 from _world import SETUPS, World, check, quiet
 
-#: Filed bugs, by the fault that hits them: (point, when) -> issue.
-KNOWN: dict[tuple[str, str], int] = {}
-#: A fault inside `Pipeline._commit` after DuckDB updated a view's state in
-#: place leaves the view ahead of its versions.
-#: #515. The explorer leaves these runs out so that it finds other bugs.
-ISSUE_PARTIAL_COMMIT = 515
-
 fault = st.one_of(
     st.none(),
     st.tuples(
@@ -66,7 +59,8 @@ def test_any_fault_is_recovered(monkeypatch, scenario, kind, rounds):
 
 class Commit:
     """Whether a fault fired inside `Pipeline._commit`, after the in-place
-    update of DuckDB-held state (`ISSUE_PARTIAL_COMMIT`)."""
+    update of DuckDB-held state: it leaves the view ahead of its versions
+    (#515). The explorer leaves these runs out so that it finds other bugs."""
 
     def __init__(self, m):
         self.inside = self.applied = self.partial = False
@@ -101,9 +95,7 @@ def run(world: World, rounds, commit: Commit) -> None:
             step += 1
             world.step(step)
         with Faults() as faults:
-            if f is not None and f[0] in POINTS_BY_KIND.get(world.kind, POINTS_BY_KIND["delta"]):
-                if (f[0], f[1]) in KNOWN:
-                    continue
+            if f is not None and f[0] in POINTS_BY_KIND[world.kind]:
                 faults.arm(f[0], when=f[1], nth=f[2])  # type: ignore[arg-type]
             try:
                 job.refresh()

@@ -1816,7 +1816,7 @@ class IcebergSink(_TableSink[Table]):
             WRITE: _digest(text),
         }
 
-    def _write_native(self, table: Table, created: bool, change: SinkChange) -> SinkWrite | None:
+    def _write_native(self, table: Table, change: SinkChange) -> SinkWrite | None:
         """Have DuckDB write the data file of the rows the change inserts,
         find the positions of the rows it deletes, and commit them as one
         snapshot with the contract. None where only
