@@ -205,7 +205,7 @@ class Grammar:
             {
                 "i": ["0", "1", "2", "3", "-1", "NULL"],
                 # Texts that a cast to another type takes, in silence.
-                "s": ["'x'", "'y'", "''", "'007'", "'true'", "'2024-01-01'", "NULL"],
+                "s": ["'x'", "'y'", "''", "'007'", "'true'", "'2024-01-01'", "NULL", "NULL::VARCHAR"],
                 "b": ["TRUE", "FALSE", "NULL"],
                 "r": [f"{x}::DOUBLE" for x in REALS] + ["CAST(1 AS DOUBLE)", "NULL::DOUBLE"],
                 "f": ["0.5::FLOAT", "NULL::FLOAT"],
@@ -316,6 +316,8 @@ class Grammar:
                 lambda: f"{e()} || {e()}",
                 lambda: f"upper({e()})",
                 lambda: f"CASE WHEN {e('b')} THEN {e()} ELSE {e()} END",
+                lambda: f"CASE WHEN {e('b')} THEN {e()} WHEN {e('b')} THEN {e()} ELSE {e()} END",
+                lambda: f"{self.pick(['greatest', 'least'])}({e()}, {e()})",
                 lambda: f"coalesce({e()}, {e()})",
                 lambda: f"if({e('b')}, {e()}, {e()})",
                 lambda: f"nullif({e()}, {e()})",
