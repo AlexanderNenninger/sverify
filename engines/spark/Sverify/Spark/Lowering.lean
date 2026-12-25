@@ -1,3 +1,4 @@
+import Sverify.Core.Functions
 import Sverify.Engines.Families
 import Sverify.Engines.LoweringExport
 import Sverify.Spark.LoweringOn.Table

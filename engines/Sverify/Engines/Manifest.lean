@@ -46,16 +46,6 @@ deriving instance ToJson, FromJson for RowsObs, ElemsObs, DecObs, FloatObs, Zero
   TimeObs, StringObs, ErrorObs, Obs, Cls, Evidence, ObsRow
 deriving instance ToJson, FromJson for RerunStmt, ShimCost, Rendering
 
-/-- A setting's value is a Boolean or a text of JSON. -/
-instance : ToJson SettingValue := ⟨fun | .flag b => b | .text s => s⟩
-
-instance : FromJson SettingValue where
-  fromJson?
-    | .bool b => .ok (.flag b)
-    | .str s => .ok (.text s)
-    | j => .error s!"{j.compress} is no Boolean and no text"
-
-deriving instance ToJson, FromJson for ContextFact, SettingAction, EngineSetting, EngineFunctions
 deriving instance ToJson, FromJson for FMath, OverflowMode, IntWidth, NumKind, BitOp, ListOp, HoFn,
   Time.DatePart, Time.TimeUnit
 deriving instance ToJson, FromJson for UnFn
@@ -261,8 +251,8 @@ def Ask.of : Functions.Ctor × String × Behaviour → Ask
 
 /-- The function of the lowering that the templates write as `name`. -/
 def ctorWritten? (name : String) : Option Functions.Ctor :=
-  ((LoweringExport.unFns ++ Family.unCalls).map .un ++
-    (LoweringExport.binFns ++ Family.binCalls).map .bin).find? (writtenName · == name)
+  ((LoweringExport.unFns ++ Family.unCalls).map Functions.Ctor.un ++
+    (LoweringExport.binFns ++ Family.binCalls).map Functions.Ctor.bin).find? (writtenName · == name)
 
 variable [Boxes.Ambient] in
 /-- The lowering of `l` as the manifest states it. `missing` are the functions the engine has no
@@ -270,21 +260,21 @@ expression for: the lowering speaks of the model's profile of the engine, which 
 value, and the manifest says that the engine refuses them. -/
 def LoweringTable.of (l : LoweredEntry) (missing : List (String × List String)) : LoweringTable :=
   let why (c : Functions.Ctor) : String := (l.refusals.lookup c).getD ""
-{ un := LoweringExport.unFns.map fun f => (f, match missingReason missing (.un f), l.lowering.un f with
-    | some why, _ => .refused why
-    | none, some e => if e.tmpl == .un f (.field 0) then .native e.exact e.onDbl
-      else .template e.tmpl e.exact e.onDbl
-    | none, none => .refused (why (.un f)))
-  bin := LoweringExport.binFns.map fun f => (f, match missingReason missing (.bin f), l.lowering.bin f with
-    | some why, _ => .refused why
-    | none, some e => if e.tmpl == .bin f (.field 0) (.field 1) then .native e.exact e.onDbl
-      else .template e.tmpl e.exact e.onDbl
-    | none, none => .refused (why (.bin f)))
-  families := l.families
-  renderings := l.renderings
-  asks := l.asks.map Ask.of
-  decisions := l.decision.toList.map fun d =>
-    { kind := d.kind.name, claim := reportedName d.claimName } }
+  { un := LoweringExport.unFns.map fun f => (f, match missingReason missing (.un f), l.lowering.un f with
+      | some why, _ => .refused why
+      | none, some e => if e.tmpl == .un f (.field 0) then .native e.exact e.onDbl
+        else .template e.tmpl e.exact e.onDbl
+      | none, none => .refused (why (.un f)))
+    bin := LoweringExport.binFns.map fun f => (f, match missingReason missing (.bin f), l.lowering.bin f with
+      | some why, _ => .refused why
+      | none, some e => if e.tmpl == .bin f (.field 0) (.field 1) then .native e.exact e.onDbl
+        else .template e.tmpl e.exact e.onDbl
+      | none, none => .refused (why (.bin f)))
+    families := l.families
+    renderings := l.renderings
+    asks := l.asks.map Ask.of
+    decisions := l.decision.toList.map fun d =>
+      { kind := d.kind.name, claim := reportedName d.claimName } }
 
 /-- The functions the lowering writes with a template, as `--lowering-table` prints an engine's
 (`LoweringExport.tableJson`). -/
@@ -343,8 +333,9 @@ def LoweringTable.askProblem? (l : LoweringTable) : Option String :=
 def LoweringTable.missing? (l : LoweringTable) (missing : List (String × List String)) : Option String :=
   let named (c : Functions.Ctor) : Option String :=
     (Functions.rowOf c).bind fun r => (missing.lookup r.name).map fun _ => r.name
-  ((l.un.map (.un ·.1)) ++ l.bin.map (.bin ·.1) ++ Family.unCalls.map .un ++
-    Family.binCalls.map .bin).findSome? fun c => (named c).filter fun _ => l.runs c
+  let cs : List Functions.Ctor := l.un.map (fun (f, _) => .un f) ++ l.bin.map (fun (f, _) => .bin f) ++
+    Family.unCalls.map Functions.Ctor.un ++ Family.binCalls.map Functions.Ctor.bin
+  cs.findSome? fun c => (named c).filter fun _ => l.runs c
 
 /-- The theorems the manifest names, each with its key: of its rows and reruns, of an exact run, of its
 lift and of its decision, and those `theorems` names beside its list. -/

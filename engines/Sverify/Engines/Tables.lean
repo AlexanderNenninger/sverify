@@ -250,6 +250,17 @@ structure EngineFunctions where
   refused : List (String × String) := []
   deriving Repr, DecidableEq
 
+/-- A setting's value is a Boolean or a text of JSON. -/
+instance : Lean.ToJson SettingValue := ⟨fun | .flag b => .bool b | .text s => .str s⟩
+
+instance : Lean.FromJson SettingValue where
+  fromJson?
+    | .bool b => .ok (.flag b)
+    | .str s => .ok (.text s)
+    | j => .error s!"{j.compress} is no Boolean and no text"
+
+deriving instance Lean.ToJson, Lean.FromJson for ContextFact, SettingAction, EngineSetting, EngineFunctions
+
 /-- The first element of the list that comes again later. -/
 private def twice? [BEq α] : List α → Option α
   | [] => none
