@@ -380,6 +380,7 @@ theorem Rel.issuesCapped_congr (h : ∀ t, (c t).arity = (cat t).arity) (A : Str
   unfold issuesCapped capped
   rw [capJoins_congr h, sumsPer_congr h, mayIssues_congr h, mayIssues_congr h]
 
+omit [Boxes.Ambient] in
 theorem Rel.cutSums_congr (h : ∀ t, (c t).arity = (cat t).arity) :
     ∀ r : Rel, r.cutSums c = r.cutSums cat
   | .read _ | .values _ _ => rfl
