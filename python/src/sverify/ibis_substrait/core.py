@@ -16,6 +16,7 @@ import ibis.expr.operations as ops
 import ibis.expr.rules as rlz
 
 from sverify.ibis_substrait._base import (
+    AsIbis,
     Exprs,
     _common,
     _common_exact,
@@ -412,6 +413,7 @@ register(
         ops.BitwiseNot: lambda x, op: call("bitwise_xor", [x(op.arg), literal(-1, op.dtype)]),
         ops.Xor: _xor,
         DecimalDiv: _decimal_div,
+        AsIbis: lambda x, op: x(op.arg),
     }
 )
 

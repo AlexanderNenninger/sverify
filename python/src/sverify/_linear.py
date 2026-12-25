@@ -192,6 +192,17 @@ def held_schema(rows: ir.Table) -> dict[str, dt.DataType]:
     return {c: held_type(ops.Field(rows.op(), c)) for c in rows.columns}
 
 
+def held_table(rows: ir.Table, name: str, weighted: bool = True) -> ir.Table:
+    """The table `name` of `rows`: their columns, each at the type that holds it, and where
+    `weighted`, `__weight`. An expression over `rows` reads it with the types it was written for."""
+    from sverify.ibis_substrait._base import AsIbis
+
+    held = held_schema(rows)
+    table = ibis.table({**held, WEIGHT_IN: "int64"} if weighted else held, name=name)
+    seen = {c: AsIbis(table[c].op(), t) for c, t in rows.schema().items() if held[c] != t}  # type: ignore[abstract]
+    return table.mutate(**{c: v.to_expr() for c, v in seen.items()}) if seen else table
+
+
 WIDE = dt.Decimal(38, 0)
 """The type an integer `SUM`'s contributions and sums are computed in."""
 
@@ -209,6 +220,7 @@ def plan(name: str, query: ir.Table | str) -> Linear | str:
     """How to maintain the view `name` of `query` from a group state, or why
     it cannot be."""
     from sverify.engine import NotIncrementalError, delta_plans, plan_json, written_plan
+    from sverify.ibis_substrait._base import AsIbis
     from sverify.ibis_substrait.core import DecimalDiv
     from sverify.ibis_substrait.prune import narrowed
 
@@ -375,7 +387,7 @@ def plan(name: str, query: ir.Table | str) -> Linear | str:
         )
 
     init = built(added(contributions(parent)))
-    changed = ibis.table({**held_schema(parent), WEIGHT_IN: "int64"}, name=f"{name}$in")
+    changed = held_table(parent, f"{name}$in")
     contrib = contributions(changed, changed[WEIGHT_IN])
     if exact:
         # Added up per group and limb in the engine: what reaches the driver
@@ -429,7 +441,12 @@ def plan(name: str, query: ir.Table | str) -> Linear | str:
     # decimal that Ibis's type can't hold: a cast to it would round (#5678).
     kept = {m.name for m in measures if m.kind == "avg"}
     kept |= {c for c in schema.names if not _holds(schema[c], out[c].type())}
-    rel = live.select(**{c: out[c] if c in kept else out[c].cast(schema[c]) for c in schema.names})
+    rel = live.select(
+        **{
+            c: AsIbis(out[c].op(), t).to_expr() if c in kept else out[c].cast(t)  # type: ignore[abstract]
+            for c, t in schema.items()
+        }
+    )
     hole = ibis.table(schema, name=f"{name}$hole").op()
     view = query.op().replace({node: hole}).replace({hole: rel.op()}).to_expr()  # type: ignore[attr-defined]
     return Linear(

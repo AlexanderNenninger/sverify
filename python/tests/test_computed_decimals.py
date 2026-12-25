@@ -43,6 +43,8 @@ QUERIES: dict[str, Callable[[Any], Any]] = {
     "having": lambda t: per_group(t, x=_.z.sum()).filter(_.x > D("3.4615")),
     "above a maximum": lambda t: per_group(t, x=_.z.max()).mutate(y=_.x + 1),
     "above a minimum": lambda t: per_group(t, x=_.z.min(where=_.r > 0)).mutate(y=_.x * 2),
+    # Ibis refuses `x - y` at the types that the two sums have in the plan.
+    "above two sums": lambda t: per_group(t, x=_.p.sum(), y=_.z.sum()).mutate(d=_.x - _.y),
     "key": lambda t: t.group_by(z=t.p * t.r).agg(n=t.count()).mutate(y=_.z + 1),
     "key of a column": lambda t: products(t).group_by(y=_.z + 1).agg(n=_.k.sum()),
     "distinct": lambda t: products(t).distinct().mutate(y=_.z + 1),
@@ -64,7 +66,9 @@ def add(path: Path, rows: list[tuple[int, str, str]]) -> None:
 
 
 def node(query: Callable[[Any], Any], source: Path, sink: Path) -> Any:
-    return sv.transform()(query)(DeltaSource(str(source))).write(DeltaSink(str(sink)))
+    bounds = [_.p.between(0, 1000), _.r.between(0, 1), _.p.notnull(), _.r.notnull()]
+    made = sv.transform(requires={"t": [*bounds, sv.max_rows(100)]})(query)
+    return made(DeltaSource(str(source), name="t")).write(DeltaSink(str(sink)))
 
 
 def stored(path: Path) -> list[tuple[Any, ...]]:

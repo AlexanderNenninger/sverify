@@ -72,7 +72,6 @@ import ibis.expr.types as ir
 import pyarrow as pa
 import pyarrow.compute as pc
 import sqlglot as sg
-from ibis.common.exceptions import IbisError
 
 from sverify import (
     _context,
@@ -1980,9 +1979,7 @@ class IncrementalView:
         except NotIncrementalError as e:
             try:
                 linear = _linear.plan(self.name, query)
-            except (UnsupportedError, NotIncrementalError, IbisError) as refused:
-                # Another strategy, then. Ibis refuses some decimal arithmetic above the
-                # aggregate at the types its columns have (`_linear.held_type`).
+            except (UnsupportedError, NotIncrementalError) as refused:  # the other strategies
                 linear = f"the state per group could not be planned ({first_line(refused)})"
             if isinstance(linear, _linear.Linear):
                 self.deltas, self.linear = [], linear
@@ -1990,7 +1987,7 @@ class IncrementalView:
                 return
             try:
                 semi = _semi.plan(self.name, query)
-            except (UnsupportedError, NotIncrementalError, IbisError) as refused:
+            except (UnsupportedError, NotIncrementalError) as refused:  # the other strategies
                 semi = f"the count per key could not be planned ({first_line(refused)})"
             if isinstance(semi, _semi.Semi):
                 self.deltas, self.semi = [], semi
@@ -2005,10 +2002,7 @@ class IncrementalView:
             # for other views the checker's refusal does.
             plain = linear in (_linear.SQL, _linear.NOT_AGGREGATE)
             self.deltas, self.fallback = [], str(e) if plain else str(linear)
-            try:
-                found = _touched.plan(self.name, query)
-            except IbisError as refused:
-                found = f"the touched groups could not be planned ({first_line(refused)})"
+            found = _touched.plan(self.name, query)
             if isinstance(found, _touched.Touched):
                 self.touched = found
             elif found not in (_touched.NOT_AGGREGATE, _touched.SQL):

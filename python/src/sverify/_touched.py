@@ -32,7 +32,7 @@ import ibis
 import ibis.expr.operations as ops
 import ibis.expr.types as ir
 
-from sverify._linear import held_schema
+from sverify._linear import held_schema, held_table
 from sverify._retention import (
     OTHER_GROUPS,
     _aggregate,
@@ -151,7 +151,7 @@ def plan(name: str, query: ir.Table | str) -> Touched | str:
 
     keys = recompute = ranged = touched = None
     if groups:
-        rows = ibis.table(held_schema(parent), name=f"{name}$in")
+        rows = held_table(parent, f"{name}$in", weighted=False)
         k = rows.select(
             **{f"k{i}": g.replace({agg.parent: rows.op()}).to_expr() for i, g in enumerate(groups)}
         ).distinct()

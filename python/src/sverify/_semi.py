@@ -36,7 +36,7 @@ import ibis
 import ibis.expr.operations as ops
 import ibis.expr.types as ir
 
-from sverify._linear import WEIGHT_IN, held_schema
+from sverify._linear import WEIGHT_IN, held_schema, held_table
 from sverify._retention import _own_tree, _row_local, _under
 
 COUNT = "__count"
@@ -113,7 +113,7 @@ def plan(name: str, query: ir.Table | str) -> Semi | str:
         return rows.group_by(keys).aggregate(**{COUNT: rows[COUNT].sum()})
 
     init = added(counted(r, ibis.literal(1, "int64")))
-    rin = ibis.table({**held_schema(r), WEIGHT_IN: "int64"}, name=f"{name}$rin")
+    rin = held_table(r, f"{name}$rin")
     contrib = counted(rin, rin[WEIGHT_IN])
     held = held_schema(init)
     old = ibis.table(held, name=f"{name}$old")
@@ -121,14 +121,14 @@ def plan(name: str, query: ir.Table | str) -> Semi | str:
     merge = added(old.union(new, distinct=False))
     state = ibis.table(held, name=f"{name}$state")
     live = state.filter(state[COUNT] > 0)
-    lin = ibis.table({**held_schema(lt), WEIGHT_IN: "int64"}, name=f"{name}$lin")
+    lin = held_table(lt, f"{name}$lin")
     match = [a == live[k] for a, k in zip(on(left, lkeys, lin), keys, strict=True)]
     kept = lin.anti_join(live, match) if anti else lin.semi_join(live, match)
     flip = ibis.table({**{k: held[k] for k in keys}, WEIGHT_IN: "int64"}, name=f"{name}$flip")
     pairs = [a == flip[k] for a, k in zip(on(left, lkeys, lt), keys, strict=True)]
     joined = lt.inner_join(flip, pairs)
     flipped = joined.select(*lt.columns, **{WEIGHT_IN: joined[WEIGHT_IN]})
-    rows = ibis.table(lin.schema(), name=f"{name}$rows")
+    rows = held_table(lt, f"{name}$rows")
     finish = _carry(query.op(), node, rows.op())  # type: ignore[arg-type]
     return Semi(
         anti=anti,
