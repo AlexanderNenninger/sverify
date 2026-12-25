@@ -37,6 +37,7 @@ stops a refresh.
 
 Still wrong, also in a first run: a query that chooses between a value with fewer decimal places
 and such a remainder, in this order, on DuckDB
+and Spark
 ([#5715](https://github.com/AlexanderNenninger/sverify/issues/5715)). Sums, averages, arithmetic,
 comparisons and filters over `ibis.ifelse(late, price, (price * rate) % 5)` round the remainder to
 the places of `price`, under a proved verdict. A constant or a whole number in the place of
