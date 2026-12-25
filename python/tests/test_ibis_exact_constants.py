@@ -52,6 +52,8 @@ VALUE = {
     "ifelse": lambda t: ibis.ifelse(t.n > 2, t.n * 0.1, 0.25),
     "ifelse of a double": lambda t: ibis.ifelse(t.n > 2, t.n * 0.1, t.d),
     "coalesce": lambda t: (t.n * 0.1).fill_null(0.25),
+    "ifelse with a NULL": lambda t: ibis.ifelse(t.n > 2, t.n * 0.1, ibis.null()),
+    "coalesce with a NULL": lambda t: ibis.coalesce(ibis.null(), t.n * 0.1, 0.25),
     "greatest": lambda t: ibis.greatest(t.n * 0.1, 0.25),
     "clip": lambda t: (t.n * 0.1).clip(lower=0.25),
     "nullif": lambda t: (t.n * 0.1).nullif(0.3),
@@ -318,3 +320,9 @@ def test_the_largest_of_a_float32_constant_is_refused():
     t = ibis.table({"i": "int64"}, name="t").mutate(c=K)
     with pytest.raises(Unsupported, match="write the constant as a Python float"):
         to_substrait_json(t.aggregate(x=t.c.max()))
+
+
+def test_a_value_without_a_table_is_a_double():
+    """`con.execute(ibis.coalesce(...))` of constants, as Ibis's own test has it."""
+    value = ibis.coalesce(ibis.null(), ibis.null(), 3.14).name("x").as_table()
+    assert "decimal" not in to_substrait_json(value)

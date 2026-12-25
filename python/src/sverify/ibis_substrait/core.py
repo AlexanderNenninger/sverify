@@ -241,7 +241,15 @@ def _rounding(name: str) -> Callable[[Exprs, Any], Json]:
 
 
 def _variadic(name: str) -> Callable[[Exprs, Any], Json]:
-    return lambda x, op: call(name, [x(a, exact(op)) for a in op.arg])
+    def rule(x: Exprs, op: Any) -> Json:
+        t = exact(op)
+        # The model takes decimals of one scale, so an untyped NULL gets it too.
+        return call(
+            name,
+            [literal(None, t) if t.is_decimal() and a.dtype.is_null() else x(a, t) for a in op.arg],
+        )
+
+    return rule
 
 
 def _clip(x: Exprs, op: Any) -> Json:
@@ -255,9 +263,10 @@ def _clip(x: Exprs, op: Any) -> Json:
         if bound is None:
             continue
         b = exact(bound)
+        shown = dt.float64 if b.is_decimal() and bound.dtype.is_float64() else b
         if not (t.is_float32() and b.is_decimal() or _fits(b, t)):
             raise Unsupported(
-                f"clip() of a {t} column to a {b} bound is not "
+                f"clip() of a {t} column to a {shown} bound is not "
                 "supported; cast the column to the bound's type, or the bound to the column's",
                 construct="function clip",
             )

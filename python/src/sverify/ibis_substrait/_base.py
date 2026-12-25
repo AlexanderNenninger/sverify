@@ -744,7 +744,7 @@ def _at_schema(op: Any) -> Json:
     """The relation `op`, its columns at the types Ibis declares: one that Ibis
     types a float64 and DuckDB computes as a decimal is rounded to the double
     here, and nowhere before."""
-    if isinstance(op, ops.Project):
+    if isinstance(op, ops.Project | ops.DummyTable):
         values = {n: Declared(v) if v.dtype.is_floating() else v for n, v in op.values.items()}
         return rel(op.copy(values=values))
     # The plan before the types: `exact` then knows the columns below.
