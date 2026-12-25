@@ -727,7 +727,11 @@ def test_two_engines_are_compared_within_the_sum_of_their_own_bounds() -> None:
 
     report: Any = SimpleNamespace(
         _epsilon=bounded(1.0),
-        _engines={"mydb": {"epsilon": bounded(4.0)}, "loose": {"epsilon": bounded(None)}},
+        _engines={
+            "mydb": {"epsilon": bounded(4.0)},
+            "loose": {"epsilon": bounded(None)},
+            "exact": {"epsilon": bounded(0.0)},
+        },
     )
     plan = observation.Lenses(floats="plan")
     target = testing._Target("t", {}, {}, "", [], [], plan, False, report)
@@ -736,6 +740,13 @@ def test_two_engines_are_compared_within_the_sum_of_their_own_bounds() -> None:
     assert (duckdb.bound, mydb.bound) == (observation.Within(abs=1.0), observation.Within(abs=4.0))
     assert testing._between_runs(duckdb, mydb).bound == observation.Within(abs=5.0)
     assert testing._between_runs(duckdb, loose).bound is None
+    # An exact engine has a bound, of zero.
+    exact = target.lenses_on("exact")
+    assert exact is not None and exact.bound == observation.Within(abs=0.0)
+    for pair in ((exact, mydb), (mydb, exact)):
+        assert testing._between_runs(*pair).bound == observation.Within(abs=4.0)
+    assert testing._between_runs(exact, loose).bound is None
+    assert testing._between_runs(exact, exact).bound == observation.Within(abs=0.0)
     # A tolerance the contract states is the same on every engine.
     stated = observation.Lenses(floats=observation.Within(abs=0.5))
     fixed = testing._Target("t", {}, {}, "", [], [], stated, False, report)

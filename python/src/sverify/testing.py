@@ -272,7 +272,12 @@ class _Target:
         speaks for sverify's own engines (ruling 547)."""
         if self.lenses is None or self.report is None or self.lenses.floats != "plan":
             return self.lenses
-        bound = routes.plan_bound(routes.epsilon_on(self.report, engine))
+        eps = routes.epsilon_on(self.report, engine)
+        bound = routes.plan_bound(eps)
+        if bound is None and eps and not any(e["unbounded"] for e in eps.values()):
+            # `plan_bound` gives None for an exact engine as for an unbounded one,
+            # and a loaded engine beside an exact one still has its bound.
+            bound = observation.Within(abs=0.0)
         return replace(self.lenses, bound=bound)
 
 
