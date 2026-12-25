@@ -33,7 +33,6 @@ and 355). -/
 def polarsLowered : LoweredEntry where
   profile := Profile.polars
   lowering := Lowering.polars
-  flags := Lowering.polarsFlags
   families := Lowering.polarsFamilies
   familiesOf := Lowering.polars_families
   renderings := Lowering.polarsRenderings
@@ -46,7 +45,6 @@ def polarsLowered : LoweredEntry where
 def duckdbLowered : LoweredEntry where
   profile := Profile.duckdb {}
   lowering := Lowering.duckdb
-  flags := Lowering.duckdbFlags
   families := Lowering.duckdbFamilies
   familiesOf := Lowering.duckdb_families
   renderings := Lowering.duckdbRenderings
@@ -56,7 +54,6 @@ def duckdbLowered : LoweredEntry where
 def sparkLowered : LoweredEntry where
   profile := Profile.spark
   lowering := Lowering.spark
-  flags := Lowering.sparkFlags
   families := Lowering.sparkFamilies
   familiesOf := Lowering.spark_families
   renderings := Lowering.sparkRenderings
@@ -187,14 +184,13 @@ theorem builtinEntries_honoursNulls :
 -- `#check_engine_profiles builtinEntries` is in `SubstraitCheck.lean`, after every theorem an entry
 -- names is built.
 
--- What each engine's entry says of its lowering: whether an entry is right on part of its arguments
--- only, so that `exact_lowering` asks, and the theorems its translation may cite.
+-- The theorems each engine's translation may cite.
 #guard letI := Boxes.Ambient.none
-  builtinEntries.map (fun e => (e.name, e.lowered.map fun l => (l.oneSided,
+  builtinEntries.map (fun e => (e.name, e.lowered.map fun l => (
     l.guardFree.map reportedName, l.marks.map reportedName))) ==
-  [("duckdb", some (false, none, some "Rel.duckdb_marks_written")),
-   ("polars", some (true, some "Rel.polars_sound_divided", none)),
-   ("spark", some (true, none, none))]
+  [("duckdb", some (none, some "Rel.duckdb_marks_written")),
+   ("polars", some (some "Rel.polars_sound_divided", none)),
+   ("spark", some (none, none))]
 
 -- No engine's certificate is empty: each but the reference has rows that
 -- are not theorems (so `Refines` is a real hypothesis, which `#print axioms`

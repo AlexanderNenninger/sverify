@@ -744,9 +744,10 @@ def enginePasses (own loaded : List EngineProfile) (P : Epsilon.Parsed)
 preconditions (`SubstraitLean/ContractCheck.lean` has the input format) and
 print a JSON report; exit 4 when one is not proved. The request is parsed once,
 and every pass reads it parsed (`Epsilon.Parsed`, #2821). -/
-def contract (entries : List EngineEntry) (loaded : List EngineProfile) (input : String) :
+def contract (entries : List EngineEntry) (loaded : List LoadedEngine) (input : String) :
     IO UInt32 := do
   let own := entries.map (·.rows)
+  let loadedRows := loaded.map (·.rows)
   let loweredOf (engine : String) : Option LoweredEntry :=
     (entries.find? (·.name == engine)).bind (·.lowered)
   match (do
@@ -768,7 +769,7 @@ def contract (entries : List EngineEntry) (loaded : List EngineProfile) (input :
     -- The profile it was checked under (`underProfile`), and the options
     -- the transformation meets (#444).
     let depends := (Epsilon.depends P).toOption.getD Lean.Json.null
-    let (wide, each) := enginePasses own loaded P report loweredOf
+    let (wide, each) := enginePasses own loadedRows P report loweredOf
     let robust := wide.robust
     -- Its as-of joins, for an engine's writer (#1447, #3824).
     let asofs := (Epsilon.asofChecksJson P).toOption.getD (Lean.Json.arr #[])
@@ -832,11 +833,11 @@ def contract (entries : List EngineEntry) (loaded : List EngineProfile) (input :
       | some ds => base.setObjVal! "run_plan_reads"
           (Lean.toJson (R.rewriteReads (ds.toList.map ContractCheck.Request.PreEntry.ofJson?)))
       | none => base
-    match underProfile (own ++ loaded) j (engines.foldl (fun r (k, v) => r.setObjVal! k v) base)
+    match underProfile (own ++ loadedRows) j (engines.foldl (fun r (k, v) => r.setObjVal! k v) base)
         (report.allProved && source.isEmpty) (fun e rep =>
           profileMeaning R K e.table e.name rep fun X =>
             if ContractCheck.liftedSemantics.contains e.name then
-              Epsilon.ownIssuesJson (speaksFor own loaded (some e.name)) e P X rep ++
+              Epsilon.ownIssuesJson (speaksFor own loadedRows (some e.name)) e P X rep ++
                 Epsilon.assumedMovedJson R K e.table X
             else []) with
     | .error e => IO.eprintln s!"error: {e}"; return 1
@@ -954,7 +955,7 @@ def modes (entries : List EngineEntry) (src : ManifestSource := {}) :
     asofSites,
   { flag := "--contract", group := .check, arg := "<contract.json>",
     help := "prove a contract's postconditions; a JSON report, exit 4 if one fails",
-    run := contract entries src.loaded.rows },
+    run := contract entries src.loaded.engines },
   { flag := "--confirm", group := .check, arg := "<request.json>",
     help := "confirm a proposal for a contract request: a rewrite script, replayed (#2245)",
     run := confirm },

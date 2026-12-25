@@ -366,8 +366,12 @@ b0d0b1db5: `EngineProfile`, `EngineEntry`, `Digest.sha256`. Nothing run.
   refused, and the built-in engine stays. A text over 4 MB is refused before it is parsed.
 - A refused engine is missing from every answer, and a request that names it is refused with
   the same reason.
-- A loaded engine has tables and no Lean model. `exact_lowering` and `exact_route` are false for
-  it, and `d77_branch` is (ii).
+- A loaded engine has tables and no Lean model. `exact_lowering`, `exact_route` and `d77_branch` are read
+  from its manifest's `lowering` and rows (#5020): a yes is the yes of the entry the manifest was printed
+  from (`Request.exactRoute_of_printed`, `LoweringTable.exactOnV_of`). A function that the manifest refuses or
+  doesn't state is a no, and so is a plan that only a kind in `decisions` accepts, since a loaded engine
+  selects none (#5482). Without a `lowering` section every answer is no. The `reasons` and `native_lost` beside the
+  branch explain it and aren't among the answers: a loaded engine may get fewer reasons than its compiled entry.
 - Its proved rows count as tested, and its theorems grant nothing, where its build did not check
   the generated proofs, or they rest on an axiom outside sverify's trusted base
   (`trustedAxioms`). While the schema is 0 that holds of every manifest from outside, since the

@@ -26,8 +26,6 @@ answers for them as it does for its translation (`docs/trusted-base.md`, plugins
 structure LoweredEntry where
   profile : ∀ [Boxes.Ambient], Profile
   lowering : ∀ [Boxes.Ambient], Lowering profile
-  /-- The entries proved Lean-exact, which branch (i) of D77 and the exact route read. -/
-  flags : ∀ [Boxes.Ambient], lowering.LeanFlags
   /-- The functions with a parameter, as cases. -/
   families : List Family
   /-- The cases are the lowering's own entries. -/
@@ -53,13 +51,6 @@ structure LoweredEntry where
   marks : Option Lean.Name := none
 
 variable [Boxes.Ambient]
-
-/-- Has the lowering an entry that is right on part of the arguments only and raises elsewhere
-(ruling 277 Q2)? Where it has none, every plan is lowered exactly, and there is no question to
-answer. -/
-def LoweredEntry.oneSided (l : LoweredEntry) : Bool :=
-  (LoweringExport.unFns.any fun f => (l.lowering.un f).any (!·.exact)) ||
-    LoweringExport.binFns.any fun f => (l.lowering.bin f).any (!·.exact)
 
 /-- The plan the lowering is given for `r`: `r` itself, or the selected kind's rewrite of it. -/
 def Lowering.ExactChoice.planOf {p : Profile} {L : Lowering p} : Option L.ExactChoice → Rel → Rel

@@ -308,4 +308,10 @@ theorem LoweringTable.nativeOnV_of {l : LoweredEntry} {missing : List (String ×
 
 end Manifest
 
+/-- What a checker answers for a loaded engine from (#5012): its rows, and its lowering where its manifest
+states one. -/
+structure LoadedEngine where
+  rows : EngineProfile
+  view : Option LoweringView
+
 end Substrait
