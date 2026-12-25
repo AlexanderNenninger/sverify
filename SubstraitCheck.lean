@@ -729,7 +729,7 @@ def enginePasses (own loaded : List EngineProfile) (P : Epsilon.Parsed)
   let pass (name : Option String) := EnginePass.of (speaksFor own loaded name) name P report loweredOf
   let base := pass none
   let passes := loaded.map fun e => (e.name, pass (some e.name))
-  let wide := ((P.R.input.getObjValAs? String "profile").toOption.bind passes.lookup).getD base
+  let wide := ((P.R.input.getObjValAs? String "profile").toOption.bind (passes.lookup ·)).getD base
   let engines (p : EnginePass) : Lean.Json := (p.engines.lookup "engines").getD (Lean.Json.mkObj [])
   let entries := passes.foldl (init := base) fun a (e, p) =>
     let entry := match (engines p).getObjVal? e, wide.lost p with
