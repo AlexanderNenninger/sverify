@@ -143,6 +143,8 @@ class _State:
     """Nothing but the schema was handed out yet: no version was read."""
     gone: str = ""
     """What the source no longer had of the restored table (`_gone`)."""
+    absent: frozenset[str] = frozenset()
+    """The files that this was (`Source._absent`)."""
     digest: tuple[int, str] | None = None
     """The version and `content_digest` of its table, once computed."""
     committed: weakref.WeakKeyDictionary[object, tuple[int, int]] = field(
@@ -300,8 +302,12 @@ class Source(Pipeable, ABC):
 
     _caught_up = False
     """This is a node's own copy, which took over the state the others read."""
-    _at_cursors: dict[str, pa.Table] | None = None
-    """During a refresh, the table at each cursor asked for (`_restored`):
+    _absent: frozenset[str] = frozenset()
+    """The files of the cursor that the last `restore` found gone, for a source
+    that reads files: the cursor has them, and the table lacks their rows."""
+
+    _at_cursors: dict[str, tuple[pa.Table, frozenset[str]]] | None = None
+    """During a refresh, the table at each cursor asked for, and what it lacks (`_restored`):
     `restore` is called once for each, whatever the number of nodes."""
 
     _restarts = 0
@@ -827,12 +833,15 @@ class Source(Pipeable, ABC):
             return None
         value = cursor_value(cursor)
         held, key = self._at_cursors, json.dumps(cursor, sort_keys=True)
-        data = self.restore(value) if held is None or key not in held else held[key]
-        if data is None:
-            return None
-        if held is not None:
-            held[key] = data = as_arrow(data)
-        table = as_arrow(data)
+        if held is not None and key in held:
+            table, absent = held[key]
+        else:
+            data = self.restore(value)
+            if data is None:
+                return None
+            table, absent = as_arrow(data), self._absent
+            if held is not None:
+                held[key] = table, absent
         schema = self._declared if self._declared is not None else table.schema
         rows = self._fit(table, plain_schema(schema))
         log: ChangeLog[_Entry] = ChangeLog(KEEP, floor=version)
@@ -845,12 +854,14 @@ class Source(Pipeable, ABC):
             restored=True,
             start=value,
             named=value,
-            gone=self._gone(value),
+            gone=self._gone(value, absent),
+            absent=absent,
         )
 
-    def _gone(self, cursor: Any) -> str:
+    def _gone(self, cursor: Any, absent: frozenset[str] | None = None) -> str:
         """What the source no longer has of its rows as of `cursor`, in words,
-        for a source that can tell; "" where nothing is known (ruling 548, R3)."""
+        for a source that can tell; "" where nothing is known (ruling 548, R3).
+        Of `absent` files where given, else of those that are gone now."""
         return ""
 
     def _lost(self) -> str:
@@ -1102,9 +1113,6 @@ class _Files(Source):
         self.filesystem = filesystem
         self._told: set[str] = set()
         """The removed files that a report's line has named (`_moves`)."""
-        self._absent: dict[tuple[str, ...], frozenset[str]] = {}
-        """For each cursor restored, the files that were gone: the cursor has
-        them, and the table lacks their rows."""
         self._moves: tuple[int, str] | None = None
         """The latest version whose read found files gone and new ones, with
         the report's line: they may be the same files, moved."""
@@ -1178,8 +1186,7 @@ class _Files(Source):
             return None
         self._check_directory(cursor)
         fs, paths = self._files()
-        absent = frozenset(cursor).difference(paths)
-        self._absent = {**self._absent, tuple(cursor): absent}  # a copy keeps its own
+        self._absent = frozenset(cursor).difference(paths)
         left = sorted(set(cursor) & set(paths))
         if left or self._declared is not None:
             return self._scan(fs, left)
@@ -1198,10 +1205,9 @@ class _Files(Source):
 
     def _unread(self, shared: Source) -> str:
         st, now = self._state, shared._state
-        if st is None or now is None or not now.restored or not isinstance(shared, _Files):
+        if st is None or now is None:
             return ""
-        absent = shared._absent.get(tuple(now.start or ()), frozenset())
-        unread = sorted(absent.difference(st.cursor or ()))
+        unread = sorted(now.absent.difference(st.cursor or ()))
         return f"another node of the job had {self.name} read {_named(unread)}" if unread else ""
 
     def _check_directory(self, cursor: Sequence[str]) -> None:
@@ -1234,9 +1240,10 @@ class _Files(Source):
                         "directory, or put it back. If it is another file, give it another name"
                     )
 
-    def _gone(self, cursor: Any) -> str:
-        there = set(self._files()[1])
-        gone = [os.path.basename(p) for p in cursor or [] if p not in there]
+    def _gone(self, cursor: Any, absent: frozenset[str] | None = None) -> str:
+        if absent is None:
+            absent = frozenset(cursor or []).difference(self._files()[1])
+        gone = sorted(absent)
         if not gone:
             return ""
         read = f"{len(cursor)} files that {self.name} had read"

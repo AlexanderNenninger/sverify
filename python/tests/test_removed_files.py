@@ -246,6 +246,32 @@ def test_a_file_that_went_before_a_node_read_it_stops_that_node(drop: Drop, back
             assert drop.held(late) == [(4,), (5,), (6,), (7,), (8,)]
 
 
+@pytest.mark.parametrize("node, reads", [(rows, 1), (counts, 1), (rows, 2), (counts, 2)])
+def test_a_file_that_goes_between_two_nodes(drop: Drop, node: Any, reads: int) -> None:
+    """The process read `c` for the first node, so the second has its rows from
+    it, whether its own record has the file (`reads` 2) or not."""
+    first, second = drop.job(late, node)
+    second.refresh(engine=drop.engine)
+    first.refresh(engine=drop.engine)
+    drop.put("c", {7: 1})
+    if reads == 2:
+        second.refresh(engine=drop.engine)
+    first, second = drop.job(late, node)
+    first.refresh(engine=drop.engine)
+    drop.remove("c")
+    try:
+        second.refresh(engine=drop.engine)
+    except SinkKept as e:
+        assert BACK in str(e)
+    drop.put("c", {7: 1})
+    for _again in range(2):
+        for n in drop.job(late, node):
+            n.refresh(engine=drop.engine)
+        assert drop.held(node) == (
+            [(0, 3), (1, 4)] if node is counts else [(i, int(i > 3)) for i in range(1, 8)]
+        )
+
+
 def moved(drop: Drop, how: str) -> None:
     at = drop.tmp / "drop"
     if how == "renamed":
