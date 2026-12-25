@@ -500,6 +500,20 @@ def _root_.Substrait.Parse.Plan.boundRoot [Boxes.Ambient] (plan : Parse.Plan) (c
   plan.root.bindArgs cat (fun r => (Write.relKinds ps cat r).map Write.WKind.toKind)
     fun kinds e => !(e.kind kinds).isStrictTime
 
+/-- Is a `NULL` one of the values that `e` may give? -/
+def _root_.Substrait.Expr.mayBeNullLit : Expr → Bool
+  | .lit v => v == .null
+  | .ifThen _ t e => t.mayBeNullLit || e.mayBeNullLit
+  | _ => false
+
+/-- The projections of a plan, each with its input, the lowest first. -/
+def _root_.Substrait.Rel.projections : Rel → List (Rel × List Expr)
+  | .read _ | .values _ _ => []
+  | .project r es => r.projections ++ [(r, es)]
+  | .filter r _ | .emit r _ | .fetch r _ _ | .window r _ _ _ | .orderBy r _ | .distinct r
+  | .unnest r _ | .aggregate r _ _ => r.projections
+  | .cross a b | .join a b _ _ | .unionAll a b | .semi a b _ _ => a.projections ++ b.projections
+
 /-- `plan` with the root `r`, each reference to a column of `NULL`s that has no type of its
 own replaced by the `NULL` (`Rel.fillNulls`, #5630, ruling 556). A projection keeps the kinds
 the source plan declares for it (`Write.declaredKinds`): they hang on the text of its
@@ -509,7 +523,7 @@ def _root_.Substrait.Parse.Plan.filled [Boxes.Ambient] (plan : Parse.Plan) (r : 
   let cat := plan.catalog
   let kinds := fun r => (Write.relKinds ps cat r).map Write.WKind.toKind
   let filled := r.fillNulls cat kinds
-  if !r.anyExpr (·.hasNull) || filled == r then { plan with root := r } else
+  if !r.anyExpr (·.mayBeNullLit) || filled == r then { plan with root := r } else
   { plan with
     root := filled
     tables := r.projections.foldl (init := plan.tables) fun tables (below, es) =>
@@ -521,18 +535,6 @@ def _root_.Substrait.Parse.Plan.filled [Boxes.Ambient] (plan : Parse.Plan) (r : 
       else match (Parse.recordKinds es' ks).run tables with
         | .ok (_, t) => t
         | .error _ => tables }
-where
-  _root_.Substrait.Expr.hasNull : Expr → Bool
-    | .lit v => v == .null
-    | .ifThen _ t e => t.hasNull || e.hasNull
-    | _ => false
-  /-- The projections of a plan, each with its input, the lowest first. -/
-  _root_.Substrait.Rel.projections : Rel → List (Rel × List Expr)
-    | .read _ | .values _ _ => []
-    | .project r es => r.projections ++ [(r, es)]
-    | .filter r _ | .emit r _ | .fetch r _ _ | .window r _ _ _ | .orderBy r _ | .distinct r
-    | .unnest r _ | .aggregate r _ _ => r.projections
-    | .cross a b | .join a b _ _ | .unionAll a b | .semi a b _ _ => a.projections ++ b.projections
 
 /-- **The plan the checker writes** (`--write`): columns of `NULL`s filled in
 (`Plan.filled`) and the arguments of nested calls bound as columns (`Rel.bindArgs`, #821), so

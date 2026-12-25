@@ -3512,16 +3512,17 @@ def recordKinds (es : List Expr) (kinds : List Kind) : P Unit := do
   modify ((key, es.length, Json.mkObj [("struct", Json.mkObj [
     ("types", Json.arr (kinds.map kindSchemaType).toArray)])]) :: ·)
 
+/-- Is the value a column with a type, or a `CASE` that may give one? -/
+def _root_.Substrait.Expr.valueColumn (cols : List Kind) : Expr → Bool
+  | .field i => cols.getD i .other != .other
+  | .ifThen _ t e => t.valueColumn cols || e.valueColumn cols
+  | _ => false
+
 /-- Does a column that a `CASE` may give have a type? It decides the `CASE`'s, and a
 typed `NULL` beside it doesn't widen it (ruling 556, #5625). -/
 def _root_.Substrait.Expr.columnBranch (cols : List Kind) : Expr → Bool
-  | .ifThen _ t e => t.valueCol cols || e.valueCol cols
-  | _ => false
-where
-  _root_.Substrait.Expr.valueCol (cols : List Kind) : Expr → Bool
-    | .field i => cols.getD i .other != .other
-    | .ifThen _ t e => t.valueCol cols || e.valueCol cols
-    | _ => false
+  | .field _ => false
+  | e => e.valueColumn cols
 
 /-- Record the kinds a projection's source plan declares (`recordKinds`)
 where `Expr.kind` gives an integer or nothing: a projected `0.0`, timestamp
