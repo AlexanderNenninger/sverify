@@ -16,10 +16,11 @@ engine computed them right:
   ([#5543](https://github.com/AlexanderNenninger/sverify/issues/5543)). `DISTINCT`,
   `UNION`, `INTERSECT`, `EXCEPT` and `NOT IN` count as aggregates.
 - A query with a `CASE`, `if`, `coalesce`, `nullif`, `greatest` or `least` of a `NULL`
-  and a value that isn't an integer, where the `NULL` stands beside a subquery in the
-  select list. On DuckDB and Spark such a node could store the text `'007'` as the number 7
-  and `TRUE` as 1; the column has its own type after the refresh
-  ([#5504](https://github.com/AlexanderNenninger/sverify/issues/5504)).
+  and a value that isn't an integer, if it also has a subquery in the select list, a
+  `DISTINCT`, a `GROUP BY` or an aggregate such as `count(DISTINCT …)`; in rare cases
+  without one. With a subquery in the select list, such a node could store the text `'007'`
+  as the number 7 and `TRUE` as 1 on DuckDB and Spark; the column has its own type after
+  the refresh ([#5504](https://github.com/AlexanderNenninger/sverify/issues/5504)).
 
 One cast of a `float32` is still wrong on DuckDB: where the cast stands on
 `greatest`, `least`, `any_value` or `arg_max` of `float32` columns, as in
