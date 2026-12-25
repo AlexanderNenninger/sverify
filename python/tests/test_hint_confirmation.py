@@ -17,10 +17,9 @@ from sverify import _checker
 
 
 def _query():
-    """Doubles whose sums may leave the finite range: the assumed issues carry the
-    hints."""
-    t = ibis.table({"a": "float64", "b": "float64", "c": "float64"}, name="t")
-    return t.select(a2=t.a + 1, b2=t.b + 1, c2=t.c + 1)
+    """Sums of integer columns that may overflow: each one is an issue with a hint."""
+    t = ibis.table({c: "int64" for c in "abcdef"}, name="t")
+    return t.select(x=t.a + t.b, y=t.c + t.d, z=t.e * t.f)
 
 
 @pytest.fixture
