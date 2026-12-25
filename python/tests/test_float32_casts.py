@@ -1,0 +1,158 @@
+"""A cast of a FLOAT to DOUBLE stays in the written plan, whatever computes the FLOAT (#5572).
+
+The checker doesn't track the width of every value. Where it doesn't, it once took a FLOAT for
+a DOUBLE and left the cast out, and DuckDB computed in single precision. The first test asks
+every function the checker lists, so a new one is asked too.
+"""
+
+import itertools
+import json
+
+import pytest
+
+import sverify as sv
+from sverify import _lean_tables
+from sverify._checker import run_checker
+from sverify._plan_read import objects
+from sverify.engine import written_plan
+
+DOUBLE = {"fp64": {"nullability": "NULLABILITY_NULLABLE"}}
+
+
+def _type(name):
+    return {name: {"nullability": "NULLABILITY_NULLABLE"}}
+
+
+COLUMNS = {"f": _type("fp32"), "g": _type("fp32"), "i": _type("i64")}
+
+
+def _field(n):
+    return {"selection": {"directReference": {"structField": {"field": n}}, "rootReference": {}}}
+
+
+def _cast(e, to=DOUBLE):
+    return {"cast": {"type": to, "input": e, "failureBehavior": "FAILURE_BEHAVIOR_THROW_EXCEPTION"}}
+
+
+def _read(columns=COLUMNS):
+    types = {"types": list(columns.values()), "nullability": "NULLABILITY_REQUIRED"}
+    schema = {"names": list(columns), "struct": types}
+    return {"read": {"baseSchema": schema, "namedTable": {"names": ["t"]}}}
+
+
+def _project(rel, width, *es):
+    emit = {"emit": {"outputMapping": [width + n for n in range(len(es))]}}
+    return {"project": {"common": emit, "input": rel, "expressions": list(es)}}
+
+
+def _plan(rel, names, function="add"):
+    ext = {"extensionFunction": {"functionAnchor": 1, "name": function}}
+    root = {"root": {"input": rel, "names": names}}
+    return json.dumps({"extensions": [ext], "relations": [root]})
+
+
+def _call(args, **more):
+    return {"functionReference": 1, "arguments": [{"value": a} for a in args], **more}
+
+
+def _scalar(name, args):
+    call = {"scalarFunction": _call(args)}
+    # A predicate's cast is a `CASE`.
+    if _written(_plan({"filter": {"input": _read(), "condition": call}}, [*COLUMNS], name)) is None:
+        yield _project(_read(), 3, _cast(call))
+
+
+def _measure(name, args):
+    by = [{"expr": _field(2), "direction": "SORT_DIRECTION_ASC_NULLS_LAST"}]
+    # `mode` takes its own argument's order alone.
+    own = [{"expr": args[0], "direction": "SORT_DIRECTION_ASC_NULLS_LAST"}] if args else []
+    for sorts in ([], by, own):
+        measure = _call(args, sorts=sorts, invocation="AGGREGATION_INVOCATION_ALL")
+        agg = {"input": _read(), "groupings": [], "measures": [{"measure": measure}]}
+        yield _project({"aggregate": agg}, 1, _cast(_field(0)))
+
+
+def _window(name, args):
+    by = [{"expr": _field(2), "direction": "SORT_DIRECTION_ASC_NULLS_LAST"}]
+    for bounds in (
+        {},
+        {"lowerBound": {"unbounded": {}}, "upperBound": {"currentRow": {}}},
+        {"lowerBound": {"unbounded": {}}, "upperBound": {"unbounded": {}}},
+    ):
+        call = _call(args, sorts=by, partitions=[], boundsType="BOUNDS_TYPE_ROWS", **bounds)
+        inner = _project(_read(), 3, {"windowFunction": call})
+        yield _project(inner, 1, _cast(_field(0)))
+
+
+ARGUMENTS = [_field(0), _field(1), _field(2), {"literal": {"i64": "1"}}, {"literal": {"fp64": 0.5}}]
+SHAPES = {"aggregates": (_measure, _window), "windows": (_window,)}
+
+
+def _written(plan):
+    code, out, _ = run_checker(("--write",), plan)
+    return json.loads(out) if code == 0 else None
+
+
+def _casts(plan):
+    return sum("cast" in o and "fp64" in o["cast"].get("type", {}) for o in objects(plan))
+
+
+#: Functions that take no FLOAT, integer or number alone, or refuse the FLOAT, in the plans
+#: below. A new function that the test doesn't reach has to be looked at and added here.
+NOT_REACHED: set[str] = set()
+
+
+def _reached(area, name):
+    """The accepted plans of a function over FLOATs and integers under a cast to DOUBLE."""
+    for n in range(4):
+        for args in itertools.product(ARGUMENTS, repeat=n):
+            for shape in SHAPES.get(area, (_scalar,)):
+                for rel in shape(name, args):
+                    if (plan := _written(_plan(rel, ["v"], name))) is not None:
+                        yield args, plan
+
+
+def test_every_function_keeps_the_cast_of_its_result():
+    names = {(r["area"], r["name"]) for r in _lean_tables.export("functions")}
+    # Names that the parser takes and the table has under another.
+    names |= {("core", n) for n in ("coalesce", "nullif", "greatest_skip_null", "least_skip_null")}
+    names.add(("aggregates", "any_value"))
+    seen, lost = set(), []
+    for area, name in sorted(names):
+        for args, plan in _reached(area, name):
+            seen.add(name)
+            if not _casts(plan):
+                lost.append((name, args))
+    assert not lost, sorted({n for n, _ in lost})
+    assert {n for _, n in names} - seen == NOT_REACHED
+
+
+#: The plan names FLOAT here alone, each in SQL over these columns.
+ONLY_HERE = {
+    "a column": ({"f": "float32"}, "greatest(f, f)"),
+    "a list's element": ({"l": "array<float32>"}, "l[1]"),
+    "a struct's field": ({"s": "struct<a: float32>"}, "s.a"),
+    "an unnested list": ({"l": "array<float32>"}, None),
+}
+
+
+@pytest.mark.parametrize("name", ONLY_HERE)
+def test_a_float_is_seen_wherever_its_type_stands(name):
+    columns, value = ONLY_HERE[name]
+    query = f"SELECT {value}::DOUBLE AS v FROM t"
+    if value is None:
+        query = "SELECT greatest(x, x)::DOUBLE AS v FROM (SELECT unnest(l) AS x FROM t) u"
+    report = sv.verify(query, tables={"t": columns}, on_inferred="ignore")
+    assert report.internal_plan is not None
+    assert _casts(json.loads(written_plan(report.internal_plan))) == 1
+
+
+def test_a_plan_without_a_float_leaves_the_cast_out():
+    """Its text, and so its digest, is as before."""
+    double = {"d": _type("fp64")}
+    both = {"scalarFunction": _call([_field(0), _field(0)])}
+    texts = [
+        _written(_plan(_project(_read(double), 1, e), ["v"], "greatest"))
+        for e in (both, _cast(both))
+    ]
+    assert texts[0] is not None and texts[0] == texts[1]

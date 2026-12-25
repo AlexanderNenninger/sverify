@@ -16,7 +16,6 @@ import pytest
 import sverify as sv
 from sverify._plan_read import objects
 from sverify.engine import written_plan
-from sverify.ibis_substrait import to_substrait_json
 from sverify.sql import to_sql
 
 FLOATS = {"float32": pa.float32(), "float64": pa.float64()}
@@ -149,18 +148,3 @@ def test_a_proved_filter_on_cast_floats_keeps_duckdbs_rows():
     con = sv.connect("duckdb")
     con.put("t", SINGLES)
     assert sorted(report.run(con, "duckdb").column("k").to_pylist()) == [2, 3]
-
-
-def test_a_plan_without_a_float_keeps_its_text():
-    """A cast of a DOUBLE to DOUBLE is still left out, so the plan's digest stays."""
-    plan = json.loads(written_plan(to_substrait_json(_doubles().select(q=_doubles().x))))
-    project = next(o["project"] for o in objects(plan) if "project" in o)
-    bare = json.dumps(plan)
-    project["expressions"] = [
-        {"cast": {"type": {"fp64": {}}, "input": e}} for e in project.get("expressions", [])
-    ]
-    assert written_plan(json.dumps(plan)) == written_plan(bare)
-
-
-def _doubles():
-    return ibis.table({"x": "float64"}, name="t")

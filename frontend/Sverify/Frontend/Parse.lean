@@ -807,6 +807,19 @@ partial def namesFloat : Json → Bool
   | .str s => (s.splitOn "fp32").length > 1
   | _ => false
 
+-- Wherever a type can stand: a column, a list's or a struct's element, a literal, a cast's
+-- target, a call's output type, a function's signature.
+#guard
+  let o (k : String) (v : Json) := Json.mkObj [(k, v)]
+  let ty := o "fp32" (Json.mkObj [])
+  let types := o "types" (Json.arr #[o "fp64" (Json.mkObj []), ty])
+  [o "baseSchema" (o "struct" types), o "list" (o "type" ty), o "struct" types,
+    o "map" (o "value" ty), o "literal" (o "fp32" (Json.num 1)), o "literal" (o "null" ty),
+    o "literal" (o "emptyList" (o "type" ty)), o "cast" (o "type" ty),
+    o "scalarFunction" (o "outputType" ty),
+    o "extensionFunction" (o "name" (.str "greatest:fp32_fp32"))].all namesFloat &&
+  !namesFloat (o "struct" (o "types" (Json.arr #[o "fp64" (Json.mkObj [])])))
+
 /-- Whether a double may be a `FLOAT`'s, so that a cast of it to `DOUBLE` is kept. `argBits`
 says 64 where it doesn't track the width too (`greatest(f, g)`, a column of `any_value(f)`,
 #5572). So in a plan that names `FLOAT` only an argument that states its type is none. -/
