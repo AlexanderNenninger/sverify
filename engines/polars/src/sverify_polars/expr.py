@@ -1667,8 +1667,9 @@ class Exprs:
         y = x * (10.0**s)
         fails = ~y.is_finite()
         r = shims.round_half_away(pl.when(fails).then(0.0).otherwise(y))
-        # At 38 digits the double nearest 10ᵖ is below it (ruling 546).
-        big = r.abs() >= 10.0**p
+        # At 38 digits the double nearest 10ᵖ is below it (ruling 546). `10.0**p` need not be
+        # that double on every platform.
+        big = r.abs() >= float(10**p)
         u = pl.when(big).then(0.0).otherwise(r).cast(pl.Int128)
         what = f"CAST to DECIMAL({p}, {s})"
         out = fit_decimal(u, p, s, what, v, bad=big & ~fails, kind=BadCast)

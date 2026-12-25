@@ -8,6 +8,7 @@ tell them apart: halves, a product's scale, an `AVG`'s rounding.
 """
 
 import json
+import math
 from decimal import Decimal as D
 
 import ibis
@@ -295,6 +296,19 @@ def test_the_double_to_decimal_rendering_raises_where_the_reference_does(x, targ
     con = connect()
     with pytest.raises(Exception, match=message):
         run_plan(con, _double_cast_plan(con, [x], target), "polars")
+
+
+def test_the_double_to_decimal_rendering_ends_at_the_double_nearest_the_power():
+    """Ruling 546, amendment A: at each precision the rendering stops at `float(10**p)` and gives
+    the last whole double below it."""
+    con = connect()
+    for p in range(1, 39):
+        end = float(10**p)
+        below = end - 1 if p < 16 else math.nextafter(end, 0)
+        plan = _double_cast_plan(con, [below, -below], f"DECIMAL({p}, 0)")
+        assert run_plan(con, plan, "polars").column("o").to_pylist() == [D(below), D(-below)], p
+        with pytest.raises(polars_engine.RuntimeIssue):
+            run_plan(con, _double_cast_plan(con, [end], f"DECIMAL({p}, 0)"), "polars")
 
 
 @pytest.mark.parametrize("engine", ["in-memory", "streaming"])

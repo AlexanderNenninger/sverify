@@ -618,10 +618,11 @@ ENDS = [
 ]
 
 
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
 @pytest.mark.parametrize(("edge", "below", "p", "s"), ENDS)
-def test_a_double_cast_ends_where_duckdbs_does(edge, below, p, s):
-    """Ruling 546: a bound that names the edge proves nothing, and DuckDB stops there. One double
-    lower the cast is proved and runs."""
+def test_a_double_cast_ends_where_duckdbs_does(edge, below, p, s, engine):
+    """Ruling 546: a bound that names the edge proves nothing, and DuckDB stops there, as does
+    the cast sverify writes for Polars. One double lower the cast is proved and runs."""
     schema = pa.schema([pa.field("x", pa.float64(), False)])
 
     def verify(end: float) -> sv.Report:
@@ -636,13 +637,13 @@ def test_a_double_cast_ends_where_duckdbs_does(edge, below, p, s):
     con.put("t", pa.table({"x": [edge, -edge]}, schema=schema))
     loose = verify(edge)
     assert [e.kind for e in loose.errors] == ["cast out of range"], loose.errors
-    stops = "(?i)could not cast|out of range"
+    stops = "(?i)could not cast|out of range|leaves DECIMAL"
     with pytest.warns(UserWarning), pytest.raises(Exception, match=stops):
-        loose.run(con, "duckdb", unverified=True)
+        loose.run(con, engine, unverified=True)
     con.put("t", pa.table({"x": [below, -below]}, schema=schema))
     kept = verify(below)
     assert kept.verdict == sv.Verdict.PROVED, kept.errors
-    got = kept.run(con, "duckdb").column("r").to_pylist()
+    got = kept.run(con, engine).column("r").to_pylist()
     assert got[0] == -got[1] and abs(got[0]) < 10 ** (p - s)
 
 
