@@ -155,7 +155,8 @@ def polarsRows : EngineProfile :=
     -- (`ContractCheck.keys_polars_runs_exact` for reported keys), where the checker's
     -- `Request.exactRoute` holds: the translated route's line names them (#3811, ruling 478
     -- amendment H).
-    exactRuns := some `Substrait.ContractCheck.verified_polars_runs_exact, ownVerdict := false,
+    exactRuns := some `Substrait.ContractCheck.verified_polars_runs_exact,
+    exactKeys := some `Substrait.ContractCheck.keys_polars_runs_exact, ownVerdict := false,
     -- What Polars cannot run: `ascii` and `repeat` are renderings of its
     -- expressions (`Lowering.polarsRenderings`), and `LIKE`/`ILIKE` of a
     -- literal pattern a regular expression (`test_trusted_base`).
@@ -295,7 +296,8 @@ def tablesJson (es : List EngineProfile) (more : List (String × EngineFunctions
         ("substrait", Json.mkObj [("engine", Json.null), ("yaml", toJson Profile.substrait.table.version)])] ++
       es.map fun e => (e.name, Json.mkObj [
         ("engine", toJson e.name), ("versions", toJson (e.table.version :: e.alsoProbed)),
-        ("executes", toJson e.executes), ("exact_runs", toJson e.exactRuns.isSome),
+        ("executes", toJson e.executes), ("exact_runs", toJson (e.exactRuns.map fun n =>
+          Json.mkObj [("posts", toJson (reportedName n)), ("keys", toJson (e.exactKeys.map reportedName))])),
         ("own_verdict", toJson e.ownVerdict),
         ("version_range", toJson (e.versionRange.map fun (lo, hi) => [lo, hi])),
         ("context", toJson e.context), ("settings", toJson e.settings),

@@ -203,6 +203,10 @@ inductive ShimCost
 def ShimCost.name : ShimCost → String
   | .argument => "argument" | .expression => "expression" | .sort => "sort"
 
+/-- A name as the checker reports it, without the `Substrait` namespace. -/
+def reportedName (n : Lean.Name) : String :=
+  (n.replacePrefix `Substrait .anonymous).toString
+
 /-- How often the engine reads its clock for `CURRENT_TIMESTAMP` and `CURRENT_DATE`, by the engine
 fact that says so. -/
 inductive ContextFact where
@@ -360,6 +364,9 @@ structure EngineProfile where
   names the theorem (#3811, ruling 478 amendment H). No default: each engine states it (ruling 419,
   1c). -/
   exactRuns : Option Lean.Name
+  /-- The theorem that the keys reported of a plan hold of such a run too. None: a run with reported
+  keys names no theorem. -/
+  exactKeys : Option Lean.Name := none
   /-- Does a verdict under the engine's own semantics (`semantics=` its name) stand for the
   engine's own run? The SQL is read with the engine's meaning, checked under its profile, and run
   as written (ruling 375, S1 and S2). It says how sverify runs the engine, so no table decides it

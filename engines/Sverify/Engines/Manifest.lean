@@ -109,6 +109,8 @@ structure Manifest.Traits where
   context : Option ContextFact
   /-- The theorem that covers an exact run, by name. -/
   exactRuns : Option String
+  /-- The theorem that covers the keys of an exact run, by name. -/
+  exactKeys : Option String
   elemUlps : List (String × Rat)
   reruns : RerunTable
   /-- `EngineEntry.unmodelled`. -/
@@ -347,7 +349,8 @@ def cites (m : Manifest) : List (String × String) :=
     evidence s!"rows[{i}].evidence" r.evidence ++ evidence s!"rows[{i}].rerunEvidence" r.rerunEvidence
   let profile := m.profile.toList.flatMap fun p =>
     (p.reruns.zipIdx.flatMap fun ((_, _, _, ev), i) => evidence s!"profile.reruns[{i}]" ev) ++
-      p.exactRuns.toList.map ("profile.exactRuns", ·)
+      p.exactRuns.toList.map ("profile.exactRuns", ·) ++
+      p.exactKeys.toList.map ("profile.exactKeys", ·)
   let lift := m.lift.toList.flatMap fun l =>
     ("lift.refines", l.refines) :: [("own", l.own), ("portable", l.portable)].flatMap fun (k, t) =>
       (t.scalars ++ t.aggregates).filterMap fun r => r.proved.map (s!"lift.{k}.{r.construct}", ·)
@@ -382,6 +385,7 @@ def ofEntry (b : Build) (e : EngineEntry) (l : LoweringTable) (lift : Option Lif
     profile := some { shims := r.shims, executes := r.executes, missing := r.missing,
                       sameLibm := if r.sameLibm.isEmpty then none else some r.sameLibm
                       context := r.context, exactRuns := named r.exactRuns,
+                      exactKeys := named r.exactKeys,
                       elemUlps := r.elemUlps, reruns := r.reruns, «unmodelled» := e.«unmodelled» }
     settings := some r.settings
     lift := lift.map fun l => { l with ownVerdict := r.ownVerdict }
@@ -412,6 +416,7 @@ def toRows (m : Manifest) : Option EngineProfile := do
     versionRange := m.header.version_range, context := p.context, functions := m.functions,
     settings := m.settings.getD [], missing := p.missing, sameLibm := p.sameLibm.getD []
     exactRuns := p.exactRuns.map fun n => `Substrait ++ n.toName
+    exactKeys := p.exactKeys.map fun n => `Substrait ++ n.toName
     ownVerdict := m.lift.any (·.ownVerdict), elemUlps := p.elemUlps, reruns := p.reruns }
 
 /-! ## Printing and reading -/

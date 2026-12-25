@@ -1168,17 +1168,6 @@ def translated_evidence(v: Mapping[str, Any], got: Realized) -> Evidence | None:
     return "tested" if got.evidence == "proved" and v.get("tested_because") else got.evidence
 
 
-#: The theorems that cover a run on the exact route end to end, per engine whose
-#: entry states `exact_runs` (`EngineProfile.exactRuns`): the postconditions', and
-#: the reported keys' (ruling 478 amendment H, R2).
-EXACT_RUN_THEOREMS: dict[str, tuple[str, str]] = {
-    "polars": (
-        "ContractCheck.verified_polars_runs_exact",
-        "ContractCheck.keys_polars_runs_exact",
-    ),
-}
-
-
 def exact_run_text(engine: str, theorems: Sequence[str]) -> str:
     """What an exact run's theorems mean, in words (ruling 478 F1, amendment H R2)."""
     return (
@@ -1241,7 +1230,8 @@ def with_exact_run(report: Report, route: Route, plan: str, *, checked: bool) ->
     from sverify.engine import written_plan
 
     e = route.engine
-    if route.taken != "translated" or e not in EXACT_RUN_THEOREMS or not exact_runs(e):
+    theorems = exact_runs(e)
+    if route.taken != "translated" or theorems is None:
         return route
     if report.verdict == "unproved" or not all(report._holds(c) for c in report.ensures):
         return route
@@ -1255,8 +1245,12 @@ def with_exact_run(report: Report, route: Route, plan: str, *, checked: bool) ->
         return route
     if json.loads(plan) != json.loads(written_plan(report.internal_plan)):
         return route
-    post, keys = EXACT_RUN_THEOREMS[e]
-    names = (post, keys) if (report._contract or {}).get("ensures_keys") else (post,)
+    post, keys = theorems
+    names: tuple[str, ...] = (post,)
+    if (report._contract or {}).get("ensures_keys"):
+        if keys is None:
+            return route
+        names = (post, keys)
     return replace(route, theorems=(*route.theorems, *names), exact_run=names)
 
 

@@ -86,8 +86,8 @@ theorem builtinEntries_honoursNulls :
 
 -- The engines whose exact runs a theorem covers (#3811, ruling 478 amendment H): Polars, by
 -- `ContractCheck.verified_polars_runs_exact`.
-#guard builtinEntries.map (fun e => (e.name, e.exactRuns.isSome)) ==
-  [("duckdb", false), ("polars", true), ("spark", false)]
+#guard builtinEntries.map (fun e => (e.name, e.exactRuns.isSome, e.exactKeys.isSome)) ==
+  [("duckdb", false, false), ("polars", true, true), ("spark", false, false)]
 
 -- The engines whose own run a verdict under their own semantics stands for (ruling 375): DuckDB.
 #guard (builtinEntries.filter (·.ownVerdict)).map (·.name) == ["duckdb"]

@@ -151,7 +151,7 @@ private def withoutProofs (l : Manifest.Lift) : Manifest.Lift :=
       r.alsoProbed == e.rows.alsoProbed && r.sameLibm == e.rows.sameLibm &&
       r.context == e.rows.context && r.functions == e.rows.functions && r.settings == e.rows.settings &&
       r.versionRange == e.rows.versionRange &&
-      r.exactRuns == e.rows.exactRuns && r.ownVerdict == e.rows.ownVerdict && r.elemUlps == e.rows.elemUlps
+      r.exactRuns == e.rows.exactRuns && r.exactKeys == e.rows.exactKeys && r.ownVerdict == e.rows.ownVerdict && r.elemUlps == e.rows.elemUlps
   | none => false
 
 -- What a manifest that isn't whole or was changed is refused with.

@@ -113,6 +113,7 @@ profile.context
 profile.context.perStatement
 profile.context.refused
 profile.elemUlps
+profile.exactKeys
 profile.exactRuns
 profile.executes
 profile.missing

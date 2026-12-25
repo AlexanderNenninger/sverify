@@ -424,7 +424,9 @@ b0d0b1db5: `EngineProfile`, `EngineEntry`, `Digest.sha256`. Nothing run.
   function is one the lowering runs, and reads the option.
 - Every refused entry of the lowering has a reason.
 - `lift.ownVerdict: true` is refused in a manifest that the checker doesn't print itself.
-- `--options` gives the functions, settings, clock and version range of every engine, a loaded one's too.
+- `profile.exactKeys` names the theorem that covers the keys of an exact run, or is null. It is cited and
+  checked as `exactRuns` is, and refused where `exactRuns` is null.
+- `--options` gives as `exact_runs` the names of both theorems, `posts` and `keys`, or null, and gives the functions, settings, clock and version range of every engine, a loaded one's too.
 - Left out: the words of a route's line (`translation`), `floor_division`, `refuse_plan`, which is code, and
   `built_for`, which speaks of the Python package. A publisher's policy, signing (#5025) and a theorem that
   the reader inverts the printer are left out too.

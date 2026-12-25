@@ -12,14 +12,20 @@ import pyarrow.parquet as pq
 import pytest
 
 import sverify as sv
-from sverify import routes
+from sverify import _lean_tables, routes
 from sverify._checker import run_checker
 from sverify._scan import Scan
 from sverify.engine import written_plan
 from sverify.errors import SverifyWarning
 from sverify.io import StaticSource
 
-POST, KEYS = routes.EXACT_RUN_THEOREMS["polars"]
+POST = "ContractCheck.verified_polars_runs_exact"
+KEYS = "ContractCheck.keys_polars_runs_exact"
+
+
+def test_the_entry_names_the_theorems() -> None:
+    assert _lean_tables.exact_runs("polars") == (POST, KEYS)
+    assert _lean_tables.exact_runs("nope") is None
 
 
 @pytest.fixture

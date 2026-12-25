@@ -83,7 +83,7 @@ def capped (m : Manifest) : Manifest :=
       rows := m.rows.map (·.map fun (g, o, r) =>
         (g, o, { r with evidence := tested r.evidence, rerunEvidence := tested r.rerunEvidence }))
       profile := m.profile.map fun p =>
-        { p with exactRuns := none, reruns := p.reruns.map fun (g, o, s, e) => (g, o, s, tested e) }
+        { p with exactRuns := none, exactKeys := none, reruns := p.reruns.map fun (g, o, s, e) => (g, o, s, tested e) }
       lift := m.lift.map ({ · with ownVerdict := false })
       theorems := none }
 
@@ -197,7 +197,7 @@ private def withoutProof (m : Manifest) : Manifest :=
     rows := m.rows.map (·.map fun (g, o, r) =>
       (g, o, { r with evidence := tested r.evidence, rerunEvidence := tested r.rerunEvidence }))
     profile := m.profile.map fun p =>
-      { p with exactRuns := none, reruns := p.reruns.map fun (g, o, s, e) => (g, o, s, tested e) }
+      { p with exactRuns := none, exactKeys := none, reruns := p.reruns.map fun (g, o, s, e) => (g, o, s, tested e) }
     lowering := { m.lowering with decisions := [] }, lift := none, theorems := none }
 
 /-- What `whyNot` finds in `m`'s claims alone, without printing, hashing and reading it. -/
@@ -253,6 +253,9 @@ private def evidenceOf (e : Evidence) (rows : ObsTable) : ObsTable :=
     expect "a setting of an unknown option" (fun m => whyClaims { m with settings := some
         [{ name := "x", expected := [.flag true], affects := "", options := ["no_such"] }] })
       "settings[0]: no_such: an option this sverify does not know",
+    expect "a theorem for the keys of a run that none covers" (fun m => whyClaims { m with profile :=
+        m.profile.map ({ · with exactRuns := none, exactKeys := some "ContractCheck.keys_polars_runs_exact" }) })
+      "profile.exactKeys: ",
     expect "a range that leaves out a probed version" (fun m => whyClaims
         { m with header := { m.header with version_range := some ("1", "1.5") } })
       "header.version_range: ",
