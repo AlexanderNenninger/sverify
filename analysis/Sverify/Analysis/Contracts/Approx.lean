@@ -539,8 +539,9 @@ theorem WinFn.absA_sound_approx {t : ProfileTable} (ht : t.Approx) {env : List A
       have hallf : ∀ y ∈ fr.rows sort (b.filter (samePart part x)) x (a.filter (samePart part x)),
           EnvMem env y ∧ FactsHold [] y :=
         fun y hy => ⟨hall y (mem_frame_sides (Frame.mem_rows hy)), fun _ h => by simp at h⟩
-      have hfr := fun n h => Nat.le_trans (Frame.length_frame_sides fr sort (p := samePart part x))
-        (hrows n h)
+      have hfr : ∀ n, rows = some n → (fr.rows sort (b.filter (samePart part x)) x
+          (a.filter (samePart part x))).length ≤ n := fun n hn =>
+        Nat.le_trans (Frame.length_frame_sides fr sort) (hrows n hn)
       simp only [WinFn.AllowedP] at h
       by_cases ho : m.orderFree = true
       · simp only [ho, ite_true] at h
