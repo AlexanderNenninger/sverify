@@ -217,33 +217,75 @@ def test_a_file_that_only_this_node_read_is_not_forgotten(drop: Drop, node: Any)
     assert drop.held(late) == [(4,), (5,), (6,), (7,), (8,)]
 
 
+def groups_of(e: Any) -> Any:
+    return e.select("g")
+
+
+def odd(e: Any) -> Any:
+    return e.filter(e.i % 2 == 1).select("i", "g")
+
+
+@pytest.mark.parametrize("node, want", [(rows, 7), (odd, 4), (groups_of, 7)])
+def test_a_file_that_only_this_node_read_comes_back(drop: Drop, node: Any, want: int) -> None:
+    """Its rows are stored once, whether or not a refresh ran while it was gone."""
+    first, second = drop.job(late, node)
+    first.refresh(engine=drop.engine)
+    drop.put("c", {7: 1})
+    second.refresh(engine=drop.engine)
+    before = drop.held(node)
+    assert len(before) == want
+    drop.remove("c")
+    first, second = drop.job(late, node)
+    first.refresh(engine=drop.engine)
+    try:
+        second.refresh(engine=drop.engine)
+    except SinkKept as e:
+        assert "c.parquet" in str(e)
+    assert drop.held(node) == before
+    drop.put("c", {7: 1})
+    for _again in range(2):
+        drop.run(node)
+        assert drop.held(node) == before
+
+
+@pytest.mark.parametrize("node", [late, counts])
 @pytest.mark.parametrize("back", [True, False])
-def test_a_file_that_went_before_a_node_read_it_stops_that_node(drop: Drop, back: bool) -> None:
+def test_a_file_that_went_before_a_node_read_it_stops_that_node(
+    drop: Drop, node: Any, back: bool
+) -> None:
     """The source counts it as read, for the node before: it wouldn't be read
     when it comes back, and nothing would say so."""
-    first, second = drop.job(rows, late)
+
+    def held_with(*new: int) -> bool:
+        """Whether `node` has `a`, `b` and the `new` events of group 1, each once."""
+        if node is counts:
+            return drop.held(node) == [(0, 3), (1, 3 + len(new))]
+        return drop.held(node) == [(i,) for i in (4, 5, 6, *new)]
+
+    first, second = drop.job(rows, node)
     second.refresh(engine=drop.engine)
     drop.put("c", {7: 1})
     first.refresh(engine=drop.engine)
     drop.remove("c")
-    first, second = drop.job(rows, late)
+    first, second = drop.job(rows, node)
     first.refresh(engine=drop.engine)
     with pytest.raises(SinkKept, match=r"had events read c\.parquet, which is gone"):
         second.refresh(engine=drop.engine)
-    assert drop.held(late) == [(4,), (5,), (6,)]
+    assert held_with()
     if back:
         drop.put("c", {7: 1})
-        for n in drop.job(rows, late):
-            n.refresh(engine=drop.engine)
-        assert drop.held(late) == [(4,), (5,), (6,), (7,)]
+        for _again in range(2):
+            for n in drop.job(rows, node):
+                n.refresh(engine=drop.engine)
+            assert held_with(7)
     else:  # a source of its own
         drop.put("d", {8: 1})
-        drop.run(late)
-        assert drop.held(late) == [(4,), (5,), (6,), (8,)]
+        drop.run(node)
+        assert held_with(8)
         drop.put("c", {7: 1})
         for _again in range(2):  # new to this node, and read once
-            drop.run(late)
-            assert drop.held(late) == [(4,), (5,), (6,), (7,), (8,)]
+            drop.run(node)
+            assert held_with(7, 8)
 
 
 @pytest.mark.parametrize("node, reads", [(rows, 1), (counts, 1), (rows, 2), (counts, 2)])
@@ -622,6 +664,22 @@ def test_a_semi_join_without_its_key_stops_where_rows_differ(two: Two) -> None:
     back = lambda: two.put("a", {1: 0, 2: 0, 3: 0})  # noqa: E731
     stops_until_back(two, has_event, back, "a.parquet")
     assert two.held(has_event) == [(1,)]
+
+
+def over_mean(e: Any, d: Any) -> Any:
+    return e.filter(e.i > d.j.mean().as_scalar()).select("i")
+
+
+def test_a_comparison_with_an_average_stops_where_its_table_lost_a_file(two: Two) -> None:
+    """The average is 6 with both files, and 2 with the one that is left."""
+    two.group(2, 0)
+    lost = two.group(10, 0)
+    two.pair(over_mean).refresh(engine=two.engine)
+    assert two.held(over_mean) == []
+    lost.unlink()
+    two.put("c", {5: 0, 7: 0})
+    stops_until_back(two, over_mean, lambda: two.group(10, 0), "10.parquet")
+    assert two.held(over_mean) == [(7,)]
 
 
 def test_a_running_job_holds_the_rows_it_read(two: Two) -> None:
