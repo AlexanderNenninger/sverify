@@ -10,11 +10,11 @@ transform that requires the condition accepts it, and the row is stored without 
 The same happens, whether or not the first step is stored, where the first step computes
 
 - a product or a sum of two decimals (we haven't tried a difference; treat it the same);
-- a decimal combined with an integer or a double;
-- an average, or a sum or maximum of products.
+- a decimal combined with a constant, an integer or a double, such as `price * 0.05` or `price + 1`;
+- a sum or an average of decimals, or a maximum of products.
 
-Cast the column in the first step to a type that holds it, or to `float64` where a double is involved:
-the false condition is then not proved. Cast a product, as in
+Put the steps into one transform, where the false condition isn't proved. Or cast the column in the
+first step to a type that holds it, or to `float64` where a double is involved. Cast a product, as in
 `(t.price * t.rate).cast("decimal(18, 4)")`, to a decimal with as many
 decimal places as both factors have together: `decimal(18, 4)` for two columns with 2 places each,
 `decimal(38, 6)` for 4 and 2. With fewer, Ibis can drop the cast
