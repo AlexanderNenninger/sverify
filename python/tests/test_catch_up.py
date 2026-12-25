@@ -7,6 +7,7 @@ from __future__ import annotations
 from collections import Counter
 from datetime import datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pyarrow as pa
@@ -17,6 +18,7 @@ from _engines import PROFILED
 from sverify.io import Batch, DeltaSink, Source, from_query
 from sverify.nodes import AuditError, SinkKept
 from test_own_source_forgot import held
+from test_rounded_doubles import moved
 
 pytest.importorskip("deltalake")
 from deltalake import DeltaTable  # noqa: E402
@@ -154,6 +156,25 @@ def test_it_goes_on_from_its_record(tmp_path: Path, engine: str, node: Any) -> N
     job.feed.add(13)
     assert job.refresh("ahead") == job.refresh() == "None"
     assert sum(r[-1] if node is groups else 1 for r in job.rows()) == 13
+
+
+def averages(e: Any) -> Any:
+    return e.group_by("g").aggregate(m=(e.v / 7.0).mean(), hi=e.v.max())
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_mean_in_other_last_digits_goes_on(tmp_path: Path, engine: str) -> None:
+    """An engine adds the doubles in an order of its own (#5564)."""
+    job = Job(tmp_path, averages, *range(1, 11), engine=engine)
+    job.apart(11)
+    stored: Any = SimpleNamespace(path=tmp_path / "node")
+    moved(stored, 0)
+    job.feed.add(12)
+    job.start()
+    assert job.refresh("ahead").startswith("resumed")
+    assert job.refresh().endswith(CAUGHT)
+    assert [(g, hi) for g, _m, hi in job.rows()] == [(0, 4), (1, 9), (2, 12)]
+    assert job.rows()[2][1] == pytest.approx(11 / 7)
 
 
 def test_a_projection_keeps_what_the_source_dropped(tmp_path: Path) -> None:
