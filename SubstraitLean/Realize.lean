@@ -755,6 +755,20 @@ def returnsBool : Functions.Ctor → Bool
 
 #guard returnsBool (.bin .eq) && !returnsBool (.bin .greatest) && !returnsBool (.bin .fadd)
 
+/-- Do the calls `cs` meet the group `g` only through functions that return a boolean? A
+relation's group (`rel.keys`) has no function. -/
+def onlyBools (cs : List Functions.Ctor) (g : String) : Bool :=
+  let cs := cs.filter fun c => (Functions.rowOf c).any (·.group == g)
+  !cs.isEmpty && cs.all returnsBool
+
+-- `GREATEST` in a window's aggregate counts, beside a comparison in a filter too.
+#guard
+  let positive : Expr := .bin .lt (.lit (.float 0)) (.field 0)
+  let greatest : Measure := { fn := .max, arg := .bin .greatest (.field 0) (.field 1) }
+  let plan (m : Measure) : Rel := .window (.filter (.read "t") positive) [] [] [.agg m [] .all]
+  onlyBools (plan { fn := .max, arg := .field 0 }).calls "cmp" &&
+    !onlyBools (plan greatest).calls "cmp" && !onlyBools [] "rel.keys"
+
 /-- The problem of a dependency at which the engine states nothing about reruns. -/
 def rerunUnknown (d : Dep) : Json := Json.mkObj ([("code", toJson "rerun_unknown")] ++ where_ d)
 
@@ -978,7 +992,8 @@ def enginesJson (es : List EngineProfile) (P : Epsilon.Parsed) (rowsExact : Json
   let all := plan.root.reads
   let ds := deps reads
   -- The functions the plan calls, by name: those a named exception labels (ruling 369, K3).
-  let called : List String := (plan.root.ctors ++ plan.root.aggCtors).filterMap fun c =>
+  let calls := plan.root.calls
+  let called : List String := calls.filterMap fun c =>
     (Functions.rowOf c).map (·.name)
   -- Without the threshold analysis's answer, the rows may differ.
   let exact (e : String) : Bool := (rowsExact.getObjValAs? Bool e).toOption.getD false
@@ -1028,12 +1043,8 @@ def enginesJson (es : List EngineProfile) (P : Epsilon.Parsed) (rowsExact : Json
   let picks := rep.tiePlaces.any fun (_, _, kind, _) => kind == "class" || kind == "zero"
   -- A comparison returns no double: its `zero_sign` says whether the zeros are equal, so the
   -- group `cmp` chooses a member only where the plan calls another function of it (`GREATEST`).
-  let calls := plan.root.ctors ++ plan.root.aggCtors
-  let onlyBools (g : String) : Bool :=
-    let cs := calls.filter fun c => (Functions.rowOf c).any (·.group == g)
-    !cs.isEmpty && cs.all returnsBool
   let membersOf (ds : List Dep) (stated : Dep → Option (RerunStmt × Evidence)) : List Json :=
-    let rows := (ds.filter (!onlyBools ·.group)).map fun d => (d, stated d)
+    let rows := (ds.filter (!onlyBools calls ·.group)).map fun d => (d, stated d)
     (stated?.map fun st => openMembers (!picks) st rows).getD [] |>.map fun p =>
       p.setObjVal! "tie_down" (toJson <|
         if (p.getObjValAs? String "code").toOption == some "class_picks" then tiedPicks.get
