@@ -693,6 +693,28 @@ def test_an_engine_that_states_no_rerun_is_not_exact(monkeypatch) -> None:
     assert _route(added, "outside", sv.equivalent(zeros="canon")).cls == "exact"
     assert _route(_tied(_ADDED), "outside", _EXACT, tables={"t": _T}).cls == "exact"
     assert _route(_T.select("k", "n"), "outside", sv.equivalent()).cls == "exact"
+    # A comparison returns no double, `GREATEST` does.
+    assert _route(_T.filter(_T.x > 1).select("k"), "outside", sv.equivalent()).cls == "exact"
+    greatest = _T.select("k", m=ibis.greatest(_T.x, 0.0))
+    assert "cmp's zero_sign" in _route(greatest, "outside", sv.equivalent()).why
+
+
+def test_greatest_and_least_return_the_same_zero_on_every_engine() -> None:
+    """Of two zeros, `GREATEST` and `LEAST` keep the first, as each engine's rerun statement at
+    `cmp` (exact) lets `zeros="exact"` carry them."""
+    import math
+
+    con = sv.connect()
+    con.put("t", pa.table({"k": [0, 1] * 200, "x": [0.0, -0.0] * 200, "n": [0] * 400}))
+    flipped = _T.select("k", x=_T.x, y=-_T.x)
+    for fn in (ibis.greatest, ibis.least):
+        report = sv.verify(flipped.select("k", m=fn(flipped.x, flipped.y)), ensures=[_EXACT])
+        for engine in ("duckdb", "polars"):
+            got = report.run(con, engine).to_pydict()
+            assert {(k, math.copysign(1, m)) for k, m in zip(got["k"], got["m"], strict=True)} == {
+                (0, 1.0),
+                (1, -1.0),
+            }, engine
 
 
 def test_the_tie_down_is_the_checkers() -> None:

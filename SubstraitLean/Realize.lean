@@ -747,6 +747,14 @@ def rerunMissed (required : Seen) (d : Dep) (v : Obs) : Option Json :=
   if missed.isEmpty then none else some (Json.mkObj ([("code", toJson "rerun_missed"),
     ("components", toJson missed), ("observed", rest.sparseJson)] ++ where_ d))
 
+/-- Does every call of the function `c` return a boolean? -/
+def returnsBool : Functions.Ctor → Bool
+  | .un f => f.out == .bool
+  | .bin f => f.out == .bool
+  | _ => false
+
+#guard returnsBool (.bin .eq) && !returnsBool (.bin .greatest) && !returnsBool (.bin .fadd)
+
 /-- The problem of a dependency at which the engine states nothing about reruns. -/
 def rerunUnknown (d : Dep) : Json := Json.mkObj ([("code", toJson "rerun_unknown")] ++ where_ d)
 
@@ -1018,7 +1026,14 @@ def enginesJson (es : List EngineProfile) (P : Epsilon.Parsed) (rowsExact : Json
   -- The report's places that leave a member open, beside ties of rows, which every
   -- route carries: a place tied down is dropped only where all are.
   let picks := rep.tiePlaces.any fun (_, _, kind, _) => kind == "class" || kind == "zero"
-  let membersOf (rows : List (Dep × Option (RerunStmt × Evidence))) : List Json :=
+  -- A comparison returns no double: its `zero_sign` says whether the zeros are equal, so the
+  -- group `cmp` chooses a member only where the plan calls another function of it (`GREATEST`).
+  let calls := plan.root.ctors ++ plan.root.aggCtors
+  let onlyBools (g : String) : Bool :=
+    let cs := calls.filter fun c => (Functions.rowOf c).any (·.group == g)
+    !cs.isEmpty && cs.all returnsBool
+  let membersOf (ds : List Dep) (stated : Dep → Option (RerunStmt × Evidence)) : List Json :=
+    let rows := (ds.filter (!onlyBools ·.group)).map fun d => (d, stated d)
     (stated?.map fun st => openMembers (!picks) st rows).getD [] |>.map fun p =>
       p.setObjVal! "tie_down" (toJson <|
         if (p.getObjValAs? String "code").toOption == some "class_picks" then tiedPicks.get
@@ -1051,7 +1066,7 @@ def enginesJson (es : List EngineProfile) (P : Epsilon.Parsed) (rowsExact : Json
         let added : List Json := if st.floats == .plan then [] else
           let (_, base) := realizeJson E rows v { st with floats := .plan } cols []
           asked.filter (!base.contains ·)
-        let members := membersOf (ds.map fun d => (d, E.rerunAt? d.group d.option))
+        let members := membersOf ds fun d => E.rerunAt? d.group d.option
         v.setObjVal! "realized" realized |>.setObjVal! "floats_added" (Json.arr added.toArray)
           |>.setObjVal! "open_members" (Json.arr members.toArray)
       | none => v
@@ -1074,7 +1089,7 @@ def enginesJson (es : List EngineProfile) (P : Epsilon.Parsed) (rowsExact : Json
     (n, unprofiledJson.setObjVal! "epsilon" epsN
       |>.setObjVal! "problems" (Json.arr probs.toArray)
       |>.setObjVal! "rerun" (rerunOf none)
-      |>.setObjVal! "open_members" (Json.arr (membersOf (ds.map (·, none))).toArray))
+      |>.setObjVal! "open_members" (Json.arr (membersOf ds fun _ => none).toArray))
   return [("engines", Json.mkObj (profiled ++ others)),
     ("seen", Json.mkObj [("held", Json.mkObj (held.map fun (c, i) => (c, toJson i)))]),
     ("epsilon_bounds", epsilonBounds none eps),
