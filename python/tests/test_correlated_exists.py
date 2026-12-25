@@ -456,6 +456,10 @@ def test_a_join_written_with_commas_is_hashed(where):
         ("SELECT i FROM t WHERE i + 1 > 5", False),
         ("SELECT i FROM t WHERE i + 1 > 5 AND i = j", True),
         ("SELECT i FROM (SELECT * FROM t WHERE i = j) q WHERE i + 1 > 5", True),
+        ("SELECT i FROM (SELECT i, i = j AS b FROM t) q WHERE b AND i + 1 > 5", True),
+        ("SELECT i FROM (SELECT i, i + 1 AS n, i = j AS b FROM t) q WHERE b AND n > 5", True),
+        ("SELECT i FROM (SELECT i, i + j AS n FROM t) q WHERE i + 1 > 5", False),
+        ("SELECT i FROM (SELECT i, i + 1 AS n FROM t) q WHERE n > 5", False),
     ],
 )
 def test_a_term_that_can_raise_is_hidden_only_where_two_columns_are_equated(query, hidden):
@@ -463,3 +467,33 @@ def test_a_term_that_can_raise_is_hidden_only_where_two_columns_are_equated(quer
     plan it would compute `j + 1` too."""
     report = sv.verify(query, tables=PAIR, requires=BOUNDED)
     assert ("THEN TRUE ELSE FALSE END" in report.to_sql("duckdb")) == hidden
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "SELECT i FROM (SELECT i, i = j AS b, i * i AS s FROM t) q WHERE b AND s = 9",
+        "SELECT i FROM (SELECT * FROM (SELECT i, i = j AS b, i * i AS s FROM t) z WHERE b) q "
+        "WHERE s = 9",
+        "SELECT i FROM (SELECT i, i = j AS b FROM t) q JOIN u ON u.k = q.i * q.i AND q.b "
+        "WHERE u.k = 9",
+        "SELECT i FROM (SELECT i, j, i * i AS s FROM t) q JOIN u ON u.k = q.s AND q.i = q.j "
+        "WHERE u.k = 9",
+        "SELECT i FROM (SELECT i = j AS b, i * i AS s, i FROM t GROUP BY 1, 2, 3) q "
+        "WHERE b AND s = 9",
+    ],
+)
+def test_a_computed_column_hides_no_equality_and_no_product(query):
+    """DuckDB puts a column's expression in its place: from `b`, which is `i = j`, and `s = 9`,
+    which is `i * i = 9`, it would compute `j * j` too, which no condition bounds."""
+    tables = {"t": pa.table({"i": [3, 3, 4], "j": [3, MAX, 4]}), "u": pa.table({"k": [9, 16, 1]})}
+    schemas = {n: {c: "int64" for c in t.column_names} for n, t in tables.items()}
+    report = sv.verify(query, tables=schemas, requires={"t": ["i BETWEEN 0 AND 100"]})
+    assert report.verdict is sv.Verdict.PROVED
+    db = duckdb.connect()
+    for name, table in tables.items():
+        db.register(name, table)
+    written = report.to_sql("duckdb")
+    assert db.execute(written).fetchall() == [(3,)]
+    products = set(re.findall(r"\((\w+) \* (\w+)\)", plan_of(written, tables)))
+    assert len(products) <= 1, products
