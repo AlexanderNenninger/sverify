@@ -87,7 +87,7 @@ def test_the_action_counts_a_selector_only_where_this_check_wrote_it():
 
 
 @needs_repo
-def test_a_dbt_project_that_does_not_compile_fails_its_own_target_only(tmp_path, monkeypatch):
+def test_a_dbt_project_that_does_not_compile_fails_its_own_target_only(tmp_path):
     """The check step's loop (Q60, Q61, Q62): `dbt` fails on one project, the next is
     still checked and the logs merge, the exit is 8; each compile writes to a directory
     of its own, with `--full-refresh`, and `sverify-dbt` reads that one."""

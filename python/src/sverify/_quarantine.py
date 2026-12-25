@@ -76,10 +76,12 @@ FORMAT = 1
 """The version of the quarantine table's format (`docs/stability.md`)."""
 
 
-def check_policy(policy: object, what: str = "on_violation") -> Policy | None:
+def check_policy(policy: object) -> Policy | None:
     """`policy` if it is one of `POLICIES` or None, else `ValueError`."""
     if policy is not None and policy not in POLICIES:
-        raise ValueError(f"{what} must be one of {', '.join(map(repr, POLICIES))}, not {policy!r}")
+        raise ValueError(
+            f"on_violation must be one of {', '.join(map(repr, POLICIES))}, not {policy!r}"
+        )
     return policy  # type: ignore[return-value]
 
 
@@ -400,13 +402,12 @@ def split_snapshot(
     version: int,
     *,
     old: Quarantined | None = None,
-    at: datetime | None = None,
     store: Store,
     check: RowCheck | None = None,
 ) -> tuple[pa.Table, Quarantined]:
     """`kept(S)` of the plain table `rows`, and `Q(S)`; rows set aside
     before (`old`) keep when and at which version they were."""
-    at = at or datetime.now(UTC)
+    at = datetime.now(UTC)
     pool = store.consolidated(weighted(rows, 1))
     first = split_rows(con, pool, row_conds, check)
     second = apply_keys(first.ok, keys, store=store)
@@ -425,7 +426,6 @@ def split_batch(
     keys: Sequence[Any],
     version: int,
     *,
-    at: datetime | None = None,
     store: Store,
     check: RowCheck | None = None,
 ) -> Moves:
@@ -433,7 +433,7 @@ def split_batch(
     `kept ⊎ quarantined`) into the base table's change and the new rows set
     aside, so that afterwards the base table is `kept(S')` and the rows set
     aside `Q(S')`."""
-    at = at or datetime.now(UTC)
+    at = datetime.now(UTC)
     change = store.consolidated(change)
     q = quarantined.copy()
     deletes, inserts = negative(change), positive(change)

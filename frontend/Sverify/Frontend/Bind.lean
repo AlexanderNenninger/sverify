@@ -1122,24 +1122,33 @@ theorem Rel.raises_pullArgs {ok : Expr → Bool} {p : Profile} {cat : Catalog} {
 /-- At most this many steps per projection: each binds a level of nesting. -/
 def bindFuel : Nat := 64
 
-/-- Bind the arguments of every projection of the plan (`Rel.bindProject`). `ok r` says which
-arguments of a filtered measure over `r` can go under the filter's mask (`Expr.canMask`). -/
-def Rel.bindArgs (cat : Catalog) (ok : Rel → Expr → Bool) : Rel → Rel
+/-- `Rel.pullArgs` over an input of the kinds `kinds`, worked out once and only if a filtered
+measure asks: a plan may have many candidates to ask about (#5602). -/
+def Rel.pullArgsOver (kinds : Thunk (List Kind)) (ok : List Kind → Expr → Bool) (n fuel : Nat)
+    (r : Rel) (gs : List Expr) (ms : List Measure) : Rel :=
+  Rel.pullArgs (fun e => ok kinds.get e) n fuel r gs ms
+
+/-- Bind the arguments of every projection of the plan (`Rel.bindProject`). `ok (kinds r)` says
+which arguments of a filtered measure over `r` can go under the filter's mask (`Expr.canMask`). -/
+def Rel.bindArgs (cat : Catalog) (kinds : Rel → List Kind)
+    (ok : List Kind → Expr → Bool) : Rel → Rel
   | .read t => .read t
   | .values n rows => .values n rows
-  | .filter r c => .filter (r.bindArgs cat ok) c
-  | .project r es => Rel.bindProject none (r.arity cat) bindFuel (r.bindArgs cat ok) es
-  | .emit r m => Rel.fuseEmit (r.bindArgs cat ok) m
-  | .cross a b => .cross (a.bindArgs cat ok) (b.bindArgs cat ok)
-  | .join a b ty on => .join (a.bindArgs cat ok) (b.bindArgs cat ok) ty on
-  | .fetch r o c => .fetch (r.bindArgs cat ok) o c
-  | .unionAll a b => .unionAll (a.bindArgs cat ok) (b.bindArgs cat ok)
-  | .window r part sort fns => .window (r.bindArgs cat ok) part sort fns
-  | .semi a b anti on => .semi (a.bindArgs cat ok) (b.bindArgs cat ok) anti on
-  | .orderBy r keys => .orderBy (r.bindArgs cat ok) keys
-  | .distinct r => .distinct (r.bindArgs cat ok)
-  | .aggregate r gs ms => Rel.pullArgs (ok r) (r.arity cat) bindFuel (r.bindArgs cat ok) gs ms
-  | .unnest r c => .unnest (r.bindArgs cat ok) c
+  | .filter r c => .filter (r.bindArgs cat kinds ok) c
+  | .project r es => Rel.bindProject none (r.arity cat) bindFuel (r.bindArgs cat kinds ok) es
+  | .emit r m => Rel.fuseEmit (r.bindArgs cat kinds ok) m
+  | .cross a b => .cross (a.bindArgs cat kinds ok) (b.bindArgs cat kinds ok)
+  | .join a b ty on => .join (a.bindArgs cat kinds ok) (b.bindArgs cat kinds ok) ty on
+  | .fetch r o c => .fetch (r.bindArgs cat kinds ok) o c
+  | .unionAll a b => .unionAll (a.bindArgs cat kinds ok) (b.bindArgs cat kinds ok)
+  | .window r part sort fns => .window (r.bindArgs cat kinds ok) part sort fns
+  | .semi a b anti on => .semi (a.bindArgs cat kinds ok) (b.bindArgs cat kinds ok) anti on
+  | .orderBy r keys => .orderBy (r.bindArgs cat kinds ok) keys
+  | .distinct r => .distinct (r.bindArgs cat kinds ok)
+  | .aggregate r gs ms =>
+    Rel.pullArgsOver (Thunk.mk fun _ => kinds r) ok (r.arity cat) bindFuel (r.bindArgs cat kinds ok)
+      gs ms
+  | .unnest r c => .unnest (r.bindArgs cat kinds ok) c
 
 omit [Boxes.Ambient] in
 theorem pullMeasures_length {ok : Expr → Bool} : ∀ {base : Nat} {ms : List Measure},
@@ -1154,10 +1163,11 @@ theorem Rel.arity_pullArgs {ok : Expr → Bool} {cat : Catalog} {n fuel : Nat} {
   unfold pullArgs; split <;> simp [arity, pullMeasures_length]
 
 omit [Boxes.Ambient] in
-theorem Rel.arity_bindArgs {ok : Rel → Expr → Bool} {cat : Catalog} : ∀ r : Rel,
-    (r.bindArgs cat ok).arity cat = r.arity cat
+theorem Rel.arity_bindArgs {kinds : Rel → List Kind}
+    {ok : List Kind → Expr → Bool} {cat : Catalog} : ∀ r : Rel,
+    (r.bindArgs cat kinds ok).arity cat = r.arity cat
   | .read _ | .values _ _ => rfl
-  | .aggregate _ _ _ => by simp only [bindArgs, arity_pullArgs, arity]
+  | .aggregate _ _ _ => by simp only [bindArgs, pullArgsOver, arity_pullArgs, arity]
   | .emit r m => by simp only [bindArgs, arity_fuseEmit, arity]
   | .project r es => by
     simp only [bindArgs, arity]
@@ -1169,11 +1179,12 @@ theorem Rel.arity_bindArgs {ok : Rel → Expr → Bool} {cat : Catalog} : ∀ r 
   | .unionAll a _ => by simp [bindArgs, arity, arity_bindArgs a]
 
 /-- **The pass computes the same rows**, with any functions: on every engine. -/
-theorem Rel.evalI_bindArgs {ok : Rel → Expr → Bool} {I : Impl} {cat : Catalog} (hcat : cat.WF) :
-    ∀ {r : Rel}, r.WF cat → (r.bindArgs cat ok).eval cat I = r.eval cat I
+theorem Rel.evalI_bindArgs {kinds : Rel → List Kind}
+    {ok : List Kind → Expr → Bool} {I : Impl} {cat : Catalog} (hcat : cat.WF) :
+    ∀ {r : Rel}, r.WF cat → (r.bindArgs cat kinds ok).eval cat I = r.eval cat I
   | .read _, _ | .values _ _, _ => rfl
   | .project r es, hwf => by
-    have ih := evalI_bindArgs (ok := ok) hcat (I := I) hwf.1
+    have ih := evalI_bindArgs (kinds := kinds) (ok := ok) hcat (I := I) hwf.1
     simp only [bindArgs]
     rw [evalI_bindProject bindFuel (by rw [ih]; exact evalI_arity hcat hwf.1)]
     simp only [eval, ih]
@@ -1185,8 +1196,8 @@ theorem Rel.evalI_bindArgs {ok : Rel → Expr → Bool} {I : Impl} {cat : Catalo
     simp only [bindArgs, evalI_fuseEmit, eval, evalI_bindArgs hcat (r := r) hwf.1]
   | .window r _ _ _, hwf => by simp only [bindArgs, eval, evalI_bindArgs hcat hwf.1]
   | .aggregate r gs ms, hwf => by
-    have ih := evalI_bindArgs (ok := ok) hcat (I := I) hwf.1
-    simp only [bindArgs]
+    have ih := evalI_bindArgs (kinds := kinds) (ok := ok) hcat (I := I) hwf.1
+    simp only [bindArgs, pullArgsOver]
     rw [evalI_pullArgs (by rw [ih]; exact evalI_arity hcat hwf.1) hwf.2.1 hwf.2.2]
     simp only [eval, ih]
   | .cross a b, hwf => by simp only [bindArgs, eval, evalI_bindArgs hcat hwf.1, evalI_bindArgs hcat hwf.2]
@@ -1197,18 +1208,20 @@ theorem Rel.evalI_bindArgs {ok : Rel → Expr → Bool} {I : Impl} {cat : Catalo
       arity_bindArgs]
 
 /-- **The pass computes the same rows** in the reference. -/
-theorem Rel.eval_bindArgs {ok : Rel → Expr → Bool} {cat : Catalog} (hcat : cat.WF) {r : Rel}
+theorem Rel.eval_bindArgs {kinds : Rel → List Kind}
+    {ok : List Kind → Expr → Bool} {cat : Catalog} (hcat : cat.WF) {r : Rel}
     (hwf : r.WF cat) :
-    (r.bindArgs cat ok).eval cat = r.eval cat :=
+    (r.bindArgs cat kinds ok).eval cat = r.eval cat :=
   evalI_bindArgs hcat hwf
 
 /-- **The pass raises exactly where the plan raises**, under any profile. -/
-theorem Rel.raises_bindArgs {ok : Rel → Expr → Bool} {p : Profile} {cat : Catalog} (hcat : cat.WF) :
-    ∀ {r : Rel}, r.WF cat → ((r.bindArgs cat ok).Raises p cat ↔ r.Raises p cat)
+theorem Rel.raises_bindArgs {kinds : Rel → List Kind}
+    {ok : List Kind → Expr → Bool} {p : Profile} {cat : Catalog} (hcat : cat.WF) :
+    ∀ {r : Rel}, r.WF cat → ((r.bindArgs cat kinds ok).Raises p cat ↔ r.Raises p cat)
   | .read _, _ | .values _ _, _ => Iff.rfl
   | .project r es, hwf => by
-    have ih := raises_bindArgs (ok := ok) (p := p) hcat hwf.1
-    have he := evalI_bindArgs (ok := ok) (I := p.impl) hcat hwf.1
+    have ih := raises_bindArgs (kinds := kinds) (ok := ok) (p := p) hcat hwf.1
+    have he := evalI_bindArgs (kinds := kinds) (ok := ok) (I := p.impl) hcat hwf.1
     simp only [bindArgs]
     rw [raises_bindProject bindFuel (by rw [he]; exact evalI_arity hcat hwf.1)]
     simp only [Raises, ih, he]
@@ -1221,9 +1234,9 @@ theorem Rel.raises_bindArgs {ok : Rel → Expr → Bool} {p : Profile} {cat : Ca
   | .emit r m, hwf => by
     simp only [bindArgs, raises_fuseEmit, Raises, raises_bindArgs hcat (r := r) hwf.1]
   | .aggregate r gs ms, hwf => by
-    have ih := raises_bindArgs (ok := ok) (p := p) hcat hwf.1
-    have he := evalI_bindArgs (ok := ok) (I := p.impl) hcat hwf.1
-    simp only [bindArgs]
+    have ih := raises_bindArgs (kinds := kinds) (ok := ok) (p := p) hcat hwf.1
+    have he := evalI_bindArgs (kinds := kinds) (ok := ok) (I := p.impl) hcat hwf.1
+    simp only [bindArgs, pullArgsOver]
     rw [raises_pullArgs (by rw [he]; exact evalI_arity hcat hwf.1) hwf.2.1 hwf.2.2]
     simp only [Raises, ih, he]
   | .cross a b, hwf => by
@@ -1447,14 +1460,15 @@ theorem Rel.WF_pullArgs {ok : Expr → Bool} {cat : Catalog} {n fuel : Nat} {r :
 
 omit [Boxes.Ambient] in
 /-- **The pass keeps the plan well formed.** -/
-theorem Rel.WF_bindArgs {ok : Rel → Expr → Bool} {cat : Catalog} : ∀ {r : Rel}, r.WF cat →
-    (r.bindArgs cat ok).WF cat
+theorem Rel.WF_bindArgs {kinds : Rel → List Kind}
+    {ok : List Kind → Expr → Bool} {cat : Catalog} : ∀ {r : Rel}, r.WF cat →
+    (r.bindArgs cat kinds ok).WF cat
   | .read _, h | .values _ _, h => h
   | .project r es, h => by
     simp only [bindArgs]
     exact WF_bindProject bindFuel (WF_bindArgs h.1) (arity_bindArgs r) h.2
   | .aggregate r gs ms, h => by
-    simp only [bindArgs]
+    simp only [bindArgs, pullArgsOver]
     exact WF_pullArgs (WF_bindArgs h.1) (arity_bindArgs r) h.2.1 h.2.2
   | .emit r m, h => by
     simp only [bindArgs]
@@ -1477,9 +1491,10 @@ theorem Rel.WF_bindArgs {ok : Rel → Expr → Bool} {cat : Catalog} : ∀ {r : 
 
 omit [Boxes.Ambient] in
 /-- The pass reads the catalog's arities only (`Rel.arity_congr`). -/
-theorem Rel.bindArgs_congr {ok : Rel → Expr → Bool} {c₁ c₂ : Catalog}
+theorem Rel.bindArgs_congr {kinds : Rel → List Kind}
+    {ok : List Kind → Expr → Bool} {c₁ c₂ : Catalog}
     (h : ∀ t, (c₁ t).arity = (c₂ t).arity) :
-    ∀ r : Rel, r.bindArgs c₁ ok = r.bindArgs c₂ ok
+    ∀ r : Rel, r.bindArgs c₁ kinds ok = r.bindArgs c₂ kinds ok
   | .read _ | .values _ _ => rfl
   | .project r es => by simp only [bindArgs, arity_congr h r, bindArgs_congr h r]
   | .filter r _ | .fetch r _ _ | .orderBy r _ | .distinct r | .unnest r _ | .emit r _

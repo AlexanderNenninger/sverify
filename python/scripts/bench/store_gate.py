@@ -201,7 +201,7 @@ class Feed:
     def __init__(self, source: str, first: int, in_driver: bool) -> None:
         from sverify.io import DeltaSource, StaticSource
 
-        self.source, self.in_driver = source, in_driver
+        self.in_driver = in_driver
         if source == "delta":
             self.lake = tempfile.mkdtemp()
             (_write if in_driver else write_in_child)(self.lake, first, 0, True)

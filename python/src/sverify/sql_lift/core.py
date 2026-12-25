@@ -618,13 +618,9 @@ def _doubles(lf: _Lift, es: list[E], what: str) -> list[Json]:
     return [lf.to(e, dt.float64).json for e in es]
 
 
-#: Elementary functions of doubles (the function table's), by SQLGlot's node,
-#: where this SQLGlot has the node.
+#: Elementary functions of doubles (the function table's), by SQLGlot's node.
 _ELEMENTARY: dict[type, str] = {
-    cls: f.name
-    for f in _functions.area("core")
-    for cls in (getattr(sge, n, None) for n in f.lift)
-    if cls is not None
+    getattr(sge, n): f.name for f in _functions.area("core") for n in f.lift
 }
 
 

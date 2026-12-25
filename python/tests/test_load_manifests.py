@@ -93,6 +93,27 @@ def test_the_checker_refuses_an_edited_manifest_alone(engines) -> None:
 
 
 @pytest.mark.filterwarnings("ignore:the manifest of the engine")
+def test_a_record_and_a_printed_manifest_write_a_theorem_alike(
+    install_plugins, tmp_path: Path
+) -> None:
+    """#5011: Polars's record names its guard-free theorem as the checker prints it."""
+    polars = _plugins.plugins()["polars"].profile
+    assert polars is not None and polars.guard_free_theorem
+    records = []
+    for engine, theorem in {
+        "mydb": polars.guard_free_theorem,
+        "misspelt": polars.guard_free_theorem + "_",
+    }.items():
+        _write(path := tmp_path / f"{engine}.json", _copy("polars", engine))
+        profile = Profile(manifest=path, guard_free_theorem=theorem)
+        records.append((engine, EnginePlugin(engine=engine, profile=profile, built_for=PLUGIN_API)))
+    install_plugins(*records)
+    assert _plugins.plugins()["mydb"].engine == "mydb"
+    with pytest.raises(PluginConflictError, match=f"guardFree: {polars.guard_free_theorem}, and"):
+        _plugins.plugins()["misspelt"]
+
+
+@pytest.mark.filterwarnings("ignore:the manifest of the engine")
 def test_a_loaded_engines_doubles_have_its_own_bound(engines) -> None:
     """Ruling 547: the report's bound speaks for sverify's engines alone."""
     m = ibis.table({"g": "int64", "v": "float64"}, name="m")
@@ -387,6 +408,34 @@ def test_a_transfer_is_asked_of_the_process(log: Path, engines) -> None:
     engines(mydb=_named("mydb"))
     assert json.loads(routes._transfer("unused", "{}") or "") == {"mydb": "seal-mydb"}
     assert log.read_text(encoding="utf-8").split() == ["start", "--load-manifests", "--transfer"]
+
+
+GUARD_FREE = {"theorems": {"guardFree": "Rel.mydb_sound"}}
+
+
+@pytest.mark.parametrize(
+    ("named", "manifest", "stated"),
+    [
+        ("Rel.mydb_sond", GUARD_FREE, "Rel.mydb_sound"),
+        ("Rel.mydb_sound", {"theorems": {"guardFree": None}}, "none"),
+        ("Rel.mydb_sound", {}, "none"),
+        ("Rel.mydb_sound", GUARD_FREE, None),
+        ("", GUARD_FREE, None),
+    ],
+)
+def test_a_misspelt_guard_free_theorem_is_refused(
+    log: Path, install_plugins, tmp_path: Path, named: str, manifest: Any, stated: str | None
+) -> None:
+    """#5011: the name would otherwise fail the first guard-free run."""
+    _write(path := tmp_path / "mydb.json", _named("mydb", **manifest))
+    profile = Profile(manifest=path, guard_free_theorem=named)
+    install_plugins(("mydb", EnginePlugin(engine="mydb", profile=profile, built_for=PLUGIN_API)))
+    if stated is None:
+        assert _plugins.plugins()["mydb"].profile is profile
+        return
+    for _ in range(2):  # at every use, not only the first
+        with pytest.raises(PluginConflictError, match=f"{stated}, and the .* names {named} "):
+            _plugins.plugins()["mydb"]
 
 
 def test_a_profile_names_a_checker_or_a_manifest(install_plugins, tmp_path: Path) -> None:
