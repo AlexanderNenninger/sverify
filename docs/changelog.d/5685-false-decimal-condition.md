@@ -15,7 +15,8 @@ The same happens, whether or not the first step is stored, where the first step 
 - a sum or an average of decimals, or a maximum of products.
 
 Put the steps into one transform, where the false condition isn't proved. Or cast the column in the
-first step to a type that holds it. Cast a product, as in
+first step to a type that holds it: a sum with a double to `float64`, as in
+`(t.x + t.price).cast("float64")`, and a product, as in
 `(t.price * t.rate).cast("decimal(18, 4)")`, to a decimal with as many
 decimal places as both factors have together: `decimal(18, 4)` for two columns with 2 places each,
 `decimal(38, 6)` for 4 and 2. With fewer, Ibis can drop the cast
