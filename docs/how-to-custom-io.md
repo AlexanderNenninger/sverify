@@ -270,7 +270,7 @@ Sverify can go on without the file, but it can't build a node again:
 - If several nodes share the source and a file goes before each of them has read it, a restart raises `SinkKept` for a node that would miss it, or read it twice once it's back.
 - `refresh(audit=True)` reads the files again, so it raises `AuditError` once one of them is gone.
 
-So a node can run over archived files if its stored rows carry all it needs of them: a projection, a filter, a total, a count, a minimum or maximum, or an average of groups that are finished. A join with a side that still grows, a filter over groups, and an average of groups that still change need the files they read. This is stricter than for [purged queries](#sources-whose-old-rows-are-purged), because a source of files knows which files are gone and a query source doesn't know which rows are.
+So a node can run over archived files if its stored rows carry all it needs of them: a projection, a filter, a total, a count, a minimum or maximum, or an average of groups that are finished. A join with a side that still grows, a filter over groups, the latest row of each key ([#5372](https://github.com/AlexanderNenninger/sverify/issues/5372)), and an average of groups that still change need the files they read. This is stricter than for [purged queries](#sources-whose-old-rows-are-purged), because a source of files knows which files are gone and a query source doesn't know which rows are.
 
 Each stop writes nothing and names the files. Put them back and run the job again. To have the rows of a removed file leave the table, write the node to a new sink, or move the old table away.
 
