@@ -15,6 +15,7 @@ import pyarrow as pa
 import pytest
 
 import sverify as sv
+from sverify import routes
 from sverify._lean_eval import inline_tables, lean_values
 from sverify.engine import connect, plan_json, put_table, run_plan, written_plan
 from sverify.ibis_substrait import Unsupported
@@ -186,3 +187,15 @@ def test_polars_refuses_a_lambda_that_reads_the_row(con):
     )
     with pytest.raises(Exception, match="reads only its own parameter"):
         run_plan(con, written_plan(json.dumps(CAPTURING)), "polars")
+
+
+@pytest.mark.parametrize("fn", ["map", "filter"])
+def test_the_sql_engines_routes_refuse_a_lambda(fn):
+    """A route that isn't refused claims the plan can be written (ruling 456, W1). The SQL
+    writer can't read a lambda, and the route says so before a run does (#5607)."""
+    t = ibis.table({"id": "int64", "l": "array<int64>"}, name="t")
+    report = sv.verify(t.select("id", m=getattr(t.l, fn)(lambda v: v > 1)))
+    for engine in ("duckdb", "spark"):
+        route = routes.choose(report, engine)
+        assert route.refused and "lambdas have no SQL form yet" in route.why, engine
+    assert not routes.choose(report, "polars").refused
