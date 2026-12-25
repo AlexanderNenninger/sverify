@@ -330,7 +330,7 @@ def _root_.Substrait.Infer.Bounds.json (b : Infer.Bounds) : Json :=
   Json.mkObj [("needs",
       Json.arr (b.needs.map need ++ b.nes.map needNe ++ b.notNull.map needNotNull ++
         b.text.map needText).toArray),
-    ("split", Lean.toJson b.split),
+    ("split", Lean.toJson b.split), ("lambdas", Lean.toJson b.lambdas),
     ("why", match b.why with | some w => Lean.toJson w | none => .null)]
 
 structure Report where

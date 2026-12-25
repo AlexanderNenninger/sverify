@@ -672,14 +672,20 @@ def _decimal_most(expr: str) -> int | None:
     return None if m is None else 10 ** (int(m[1]) - int(m[2])) - 1
 
 
-def _narrow_hint(narrow: tuple[str, int, int], state: str | None) -> str:
+def _narrow_hint(narrow: tuple[str, int, int], state: str | None, element: bool = False) -> str:
     """The ways on for a cast to a narrower integer, whatever it casts (ruling 542, R6):
-    `state` is the bound to state where the inference or a guess names one."""
+    `state` is the bound to state where the inference or a guess names one. A list's
+    `element` has none."""
     name, lo, hi = narrow
+    state = state or "state a bound in `requires` that keeps it inside"
+    ways = (
+        "cast to a wider type (`requires` bounds columns, not the elements of a list)"
+        if element
+        else f"{state}, or cast to a wider type that the bound fits"
+    )
     return (
-        f"the value may leave {name} ({lo} to {hi}): "
-        f"{state or 'state a bound in `requires` that keeps it inside'}, or cast to a wider type "
-        "that the bound fits. To keep rows outside the range, give them NULL with "
+        f"the value may leave {name} ({lo} to {hi}): {ways}. "
+        f"To keep {'elements' if element else 'rows'} outside the range, give them NULL with "
         f"`CASE WHEN x BETWEEN {lo} AND {hi} THEN … END`, or clamp them with "
         f"`least(greatest(x, {lo}), {hi})`, which also turns NULL into {lo}"
     )
@@ -2534,8 +2540,12 @@ def _issues(
     are reported as the expression, with the bounds that rule out all of
     them. A partial sum the lift added for `partial`'s engine is named by
     its cause (`_partial_sum`)."""
-    from sverify._user_text import fold
+    from sverify._user_text import fold, past_lambdas
 
+    # A checker before #5664 doesn't count the lambdas.
+    raw = [
+        {**i, "expr": past_lambdas(i["expr"], (i["bound"] or {}).get("lambdas", 0))} for i in raw
+    ]
     groups: dict[tuple[str, str], list[dict]] = {}
     for kind in dict.fromkeys(i["kind"] for i in raw):
         members = [i for i in raw if i["kind"] == kind]
@@ -2572,7 +2582,7 @@ def _issues(
             if bound["why"] is None:
                 text = _narrow_hint(narrow, text)
             elif text.startswith(NO_BOUND):
-                text = _narrow_hint(narrow, None)
+                text = _narrow_hint(narrow, None, element=bool(bound.get("lambdas")))
         # The inference does not reach the columns (a window's value, a cast):
         # bounds on the columns the expression names, if a proof confirms
         # them (#688).

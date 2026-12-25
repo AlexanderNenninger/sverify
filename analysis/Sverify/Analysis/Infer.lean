@@ -76,6 +76,9 @@ structure Bounds where
   /-- Base-table text columns that must hold the `TextNeed` for a `nonAscii` or
   `caseDiffers` issue not to arise (D43, D51). -/
   text : List (String × Nat × TextNeed) := []
+  /-- How many lambdas enclose the expression: its first columns are their elements
+  (`Expr.renderAt`), and the row's follow. -/
+  lambdas : Nat := 0
 
 def Found.append (a b : Found) : Found := ⟨a.cols ++ b.cols, a.split || b.split, a.nes ++ b.nes⟩
 
@@ -642,14 +645,58 @@ def pullAll (cat : Catalog) (A : String → List AVal) (F : String → List Fact
     { needs := needs ++ p.needs, split, nes := p.nes, notNull := p.notNull }
   | .error why, _ | _, .error why => { why := some why }
 
+/-- The reason no bound on a base column reaches a list's element. -/
+def readsElement : String := "it reads an element of a list, and the inference bounds columns only"
+
+/-- Does `e` hold a lambda? -/
+def hasLambda : Expr → Bool
+  | .lit _ | .field _ => false
+  | .un _ a => hasLambda a
+  | .bin _ a b => hasLambda a || hasLambda b
+  | .ifThen c t e => hasLambda c || hasLambda t || hasLambda e
+  | .hof _ _ _ => true
+
+/-- The smaller of two numbers, where there are two. -/
+def fewest : Option Nat → Option Nat → Option Nat
+  | some a, some b => some (min a b)
+  | some a, none => some a
+  | none, b => b
+
+/-- How many lambdas enclose the call `x`, the fewest where it occurs more than once. -/
+def lambdasAround (x : Expr) : Expr → Option Nat
+  | .lit _ | .field _ => none
+  | .un f a => if Expr.un f a == x then some 0 else lambdasAround x a
+  | .bin f a b =>
+    if Expr.bin f a b == x then some 0 else fewest (lambdasAround x a) (lambdasAround x b)
+  | .ifThen c t e => fewest (lambdasAround x c) (fewest (lambdasAround x t) (lambdasAround x e))
+  | .hof _ l b => fewest (lambdasAround x l) ((lambdasAround x b).map (· + 1))
+
+#guard
+  let cast (i : Nat) := Expr.un (.decimal 10 0) (.field i)
+  let list := Expr.hof .transform (.field 1) (cast 0)
+  lambdasAround (cast 0) list == some 1 && lambdasAround (cast 1) list == none &&
+    lambdasAround (cast 0) (.bin .eq list (cast 0)) == some 0 && hasLambda list
+
+/-- Why no bound rules out an issue under `d` lambdas, whose first columns are elements and
+no table's (#5664): the inference's own reason where it names no column, such as a divisor
+that is 0. -/
+def underLambdas (env : List AVal) (d : Nat) (ie : Issue × Expr) : Bounds :=
+  let why := match atIssue (List.replicate d AVal.top ++ env) [] ie with
+    | .ok _ => readsElement
+    | .error why => if why.toList.any (· == '$') then readsElement else why
+  { why := some why, lambdas := d }
+
 /-- The bounds that rule out each overflow `e.mayIssues` reports on the rows
 of `r`. -/
 def onRows (cat : Catalog) (A : String → List AVal) (F : String → List Fact) (T : WindowKeys)
     (r : Rel) (e : Expr) : List (Issue × Expr × Bounds) :=
   let env := r.aeval cat A F T true
   let fs := r.facts cat F T
+  let lam := hasLambda e
   (e.mayIssues env fs).map fun ie =>
-    (ie.1, ie.2, if ie.1 == .nonAscii || ie.1 == .caseDiffers then textNeeds cat env r ie.2 else
+    let d := if lam then (lambdasAround ie.2 e).getD 0 else 0
+    (ie.1, ie.2, if d ≠ 0 then underLambdas env d ie else
+      if ie.1 == .nonAscii || ie.1 == .caseDiffers then textNeeds cat env r ie.2 else
       match atIssue env fs ie with
       | .ok f => pullAll cat A F T r f
       | .error why => { why := some why })
