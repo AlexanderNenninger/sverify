@@ -1672,25 +1672,25 @@ type, which the job checks on the data (`check_unmarked_issues_sound`). -/
 def restsOnSumsIn (K : KnowledgeEnv) (is : List (Issue × Expr)) : List (Issue × Expr) :=
   match R.transform with
   | some p =>
-    let fit := fitIssues is fun _ => (p.root.cutSums R.cat).issuesCapped R.cat K.cols K.facts
-      (K.windows R.cat) K.keys R.caps R.perKeyOf ++ p.root.constIssues
+    -- A `SUM`'s own overflow is assumed, so `fitIssues` keeps it: the reads' caps are enough,
+    -- without `Rel.issuesCapped`'s second analysis for the `SUM`s.
+    let fit := fitIssues is fun _ => ((p.root.cutSums R.cat).capReads R.caps).mayIssues R.cat
+      K.cols K.facts (K.windows R.cat) false ++ p.root.constIssues
     is.filter fun q => decide (q ∉ fit)
   | none => []
 
 /-- Does the reference's verdict rest on assumed issues the job checks (ruling
-341)? Every error the report lists is assumed or rests on an assumed `SUM`
-(PROVED_WITH_CHECKS), and each issue that may happen while the `SUM`s fit
-(`Rel.mayIssuesFit`, which the engine's report
-absorbs on) is an assumed one among those listed, whose sites the job checks
-on the data before it uses the result (`assumedCheckJson`). The engine's report
-reads this list, the one the job checks, never a second one. -/
-def assumedChecked (K : KnowledgeEnv) : Bool := match R.transform with
+341)? Every error the report `rep` of this request lists is assumed or rests on
+an assumed `SUM` (PROVED_WITH_CHECKS), and each issue that may happen while the
+`SUM`s fit (`Rel.mayIssuesFit`, which the engine's report absorbs on) is an
+assumed one among those listed, whose sites the job checks on the data before it
+uses the result (`assumedCheckJson`). The engine's report reads this list, the
+one the job checks, never a second one. -/
+def assumedChecked (K : KnowledgeEnv) (rep : Report) : Bool := match R.transform with
   | some p =>
-    let is := R.issuesIn K
-    let rests := R.restsOnSumsIn K is
-    let m := p.root.mayIssuesFit R.cat K.cols K.facts (K.windows R.cat)
-    is.all (fun q => q.1.assumed || !q.1.isError || rests.contains q) && !m.isEmpty &&
-      m.all fun q => q.1.assumed && is.contains q
+    rep.issues.all (fun q => q.1.assumed || !q.1.isError || rep.restsOnSums.contains q) &&
+      let m := p.root.mayIssuesFit R.cat K.cols K.facts (K.windows R.cat)
+      !m.isEmpty && m.all fun q => q.1.assumed && rep.issues.contains q
   | none => false
 
 /-- Does the transformation run as written with unchecked functions under `K`:
@@ -2920,10 +2920,11 @@ theorem check_unmarked_issues_sound {input : Json} {R : Request} {rep : Report}
   have hrep := Request.check_ok (check_parse hR hc)
   have hK : R.kenv.Sound data := R.kenv_eq ▸ KnowledgeEnv.ofSpec_sound hD.schemas hD.pre hD.keys hD.ranges hD.minRows
   have hwf := check_transform_wf hR hc hD hT
-  have hcut := Rel.issuesCapped_sound hD.wf hK.cols hK.facts (hK.windows hD.wf) hK.keys hD.caps hP
-    (Rel.cutSums_wf hwf) (Rel.cutSums_small hD.wf hwf hok.sumsFit hsm) p
-    (Rel.hasIssue_cutSums hD.wf hwf hok.sumsFit hp)
-  rw [Rel.issuesCapped_congr hD.arity, Rel.cutSums_congr hD.arity] at hcut
+  have hcut := Rel.mayIssues_sound hD.wf hK.cols hK.facts (hK.windows hD.wf)
+    (Rel.capReads_wf (Rel.cutSums_wf hwf))
+    (Rel.capReads_small hD.caps (Rel.cutSums_small hD.wf hwf hok.sumsFit hsm)) p
+    (Rel.hasIssue_capReads hD.caps (Rel.hasIssue_cutSums hD.wf hwf hok.sumsFit hp))
+  rw [Rel.mayIssues_congr hD.arity, Rel.cutSums_congr hD.arity] at hcut
   rw [hrep.restsOnSums, ← hrep.issues]
   simp only [Request.restsOnSumsIn, hT, List.mem_filter, decide_eq_true_eq, not_and,
     Classical.not_not, KnowledgeEnv.windows, ← Rel.keyedWindows_congr hD.arity]
