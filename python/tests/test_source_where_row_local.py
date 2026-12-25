@@ -42,3 +42,41 @@ def test_a_where_that_is_not_a_fact_about_the_row_is_refused(path: str, where: s
 @pytest.mark.parametrize("where", GOOD)
 def test_a_row_local_where_is_accepted(path: str, where: str) -> None:
     DeltaSource(path, name="t", where=where)
+
+
+@pytest.mark.parametrize(
+    "where", ["ts <= current_date", "ts <= current_timestamp", "ts <= localtimestamp"]
+)
+def test_the_spellings_without_brackets_are_refused(path: str, where: str) -> None:
+    with pytest.raises(ValueError, match="not a fact about the row"):
+        DeltaSource(path, name="t", where=where)
+
+
+def test_a_function_sverify_does_not_know_is_let_through(path: str) -> None:
+    """The engine refuses an unknown name where it reads the rows."""
+    DeltaSource(path, name="t", where="my_udf(x) > 1")
+
+
+def test_the_list_covers_duckdb_volatile_and_clock_functions() -> None:
+    """A new DuckDB can't add a function that is refused nowhere (#5740)."""
+    import re
+
+    import sqlglot as sg
+
+    from sverify._plugins import SQL_DIALECT
+    from sverify.io._common import _VARYING
+
+    duckdb = pytest.importorskip("duckdb")
+    clock = re.compile(r"now|today|current|localtime|transaction_timestamp")
+    rows = duckdb.connect().sql("SELECT DISTINCT function_name, stability FROM duckdb_functions()")
+    missing = []
+    for name, stability in rows.fetchall():
+        volatile = stability == "VOLATILE"
+        if not (volatile or (stability == "CONSISTENT_WITHIN_QUERY" and clock.search(name))):
+            continue
+        if not name.isidentifier():
+            continue
+        key = sg.parse_one(f"{name}()", read=SQL_DIALECT).key
+        if name not in _VARYING and key not in _VARYING:
+            missing.append(name)
+    assert not missing, f"not in _VARYING: {missing}"
