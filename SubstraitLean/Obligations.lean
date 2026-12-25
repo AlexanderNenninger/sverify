@@ -589,27 +589,29 @@ def Obligation.json (e : EngineProfile) (r : Obligation) : Json :=
       | .none => [("evidence", Json.null), ("facts", toJson ([] : List String))])
 
 open Lean (Json toJson) in
-/-- `substrait-check --realizability`: per engine, its version, the theorem
-that its run is sound (`EngineEntry.soundName`) and the side condition it
-is sound under (`sideName`), its shims with their costs, the functions it
-refuses, and `obligations reference E`'s rows. -/
+/-- One engine of `--realizability`: its version, the theorem that its run is sound and the side
+condition it is sound under, its shims with their costs, the functions it refuses, and `obligations
+reference E`'s rows. -/
+def EngineProfile.realizabilityJson (e : EngineProfile) (sound side : Option String) : Json :=
+  let os := obligations e.table e.obs
+  Json.mkObj [
+    ("version", toJson e.table.version), ("theorem", toJson sound), ("side", toJson side),
+    ("shims", Json.arr <| ((shimNames os).map fun s => Json.mkObj [
+      ("name", toJson s), ("cost", toJson ((e.shimCost? s).map ShimCost.name))]).toArray),
+    ("refused_functions", Json.arr <| (e.missing.map fun (f, ids) =>
+      Json.mkObj [("function", toJson f), ("facts", toJson ids)]).toArray),
+    -- Ruling 295 W: where the model allows any value at every call of a group, with
+    -- ruling 315's label, which the reports read rather than copy.
+    ("any_value", Json.arr <| (e.table.anyValueReads.map fun (g, o) =>
+      Json.mkObj [("group", toJson g), ("option", toJson o)]).toArray),
+    ("any_value_label", toJson openScopeLabel),
+    ("rows", Json.arr <| (os.map (·.json e)).toArray)]
+
+open Lean (Json toJson) in
+/-- `substrait-check --realizability`, per engine (`EngineProfile.realizabilityJson`), with the theorem
+and the side of its entry. -/
 def realizabilityJson (es : List EngineEntry) : Json :=
-  Json.mkObj <| es.map fun entry =>
-    let e := entry.rows
-    let os := obligations e.table e.obs
-    (e.name, Json.mkObj [
-      ("version", toJson e.table.version),
-      ("theorem", toJson (reportedName entry.soundName)),
-      ("side", toJson (reportedName entry.sideName)),
-      ("shims", Json.arr <| ((shimNames os).map fun s => Json.mkObj [
-        ("name", toJson s), ("cost", toJson ((e.shimCost? s).map ShimCost.name))]).toArray),
-      ("refused_functions", Json.arr <| (e.missing.map fun (f, ids) =>
-        Json.mkObj [("function", toJson f), ("facts", toJson ids)]).toArray),
-      -- Ruling 295 W: where the model allows any value at every call of a group, with
-      -- ruling 315's label, which the reports read rather than copy.
-      ("any_value", Json.arr <| (e.table.anyValueReads.map fun (g, o) =>
-        Json.mkObj [("group", toJson g), ("option", toJson o)]).toArray),
-      ("any_value_label", toJson openScopeLabel),
-      ("rows", Json.arr <| (os.map (·.json e)).toArray)])
+  Json.mkObj <| es.map fun e =>
+    (e.name, e.rows.realizabilityJson (reportedName e.soundName) (reportedName e.sideName))
 
 end Substrait

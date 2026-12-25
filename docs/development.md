@@ -33,7 +33,7 @@ Names are verb-object, grouped by their first word:
 
 | Group | Tasks | Cost | Where |
 |---|---|---|---|
-| `check-*` | `check-proofs`, `check-float-bounds`, `check-facts`, `check-decisions`, `check-bugs`, `check-ulp`, `check-dbt-replay-crash` (whether a dbt replay's output shows a crash, as CI's `dbt` job checks it) | Proofs: a full `lake build`, about four minutes cold ([build-performance.md](build-performance.md)); the others: seconds | `check-proofs` in CI, or on a GitHub runner (`regen.yml`, task `check-proofs`) or homelab, never on the laptop; the others on the laptop |
+| `check-*` | `check-proofs`, `check-float-bounds`, `check-facts`, `check-decisions`, `check-bugs`, `check-ulp`, `check-dbt-replay-crash` (whether a dbt replay's output shows a crash, as CI's `dbt` job checks it), `check-source-hashes` (whether the built checker's source hashes follow a comment-only edit) | Proofs: a full `lake build`, about four minutes cold ([build-performance.md](build-performance.md)); `check-source-hashes`: a rebuild of the checker, about 90 seconds; the others: seconds | `check-source-hashes` in CI's Lean job or on homelab; `check-proofs` in CI, or on a GitHub runner (`regen.yml`, task `check-proofs`) or homelab, never on the laptop; the others on the laptop |
 | `build-*` | `build-checker` | An incremental `lake build substrait-check` | Laptop, two slots |
 | `test*` | `test`, `test-all`, `test-cov`, `test-core`, `test-duckdb`, `test-polars`, `test-snowflake`, `test-spark`, `test-golden`, `test-notebooks`, `test-wheel`, `test-chaos` | `test`: the fast set on 2 workers, without the `slow` tests and with a tenth of the Hypothesis examples (the `dev` profile, `python/tests/conftest.py`); `test-all` takes every core with full Hypothesis counts, as CI runs them, `core` in three shards | `test` and `test-golden` on the laptop; the rest in CI, `test-chaos` on homelab |
 | `lint`, `fmt`, `typecheck` | ruff and pyrefly over python/, the notebooks and the engine packages | Seconds | Laptop, before every push |
@@ -73,7 +73,7 @@ directories. For development:
 |---|---|
 | `pyproject.toml`, `uv.lock` | The uv workspace and its one lock; the poe tasks, and the directories they read in `[tool.poe.env]` |
 | `python/scripts/bench/` | The benchmarks (`poe bench NAME`) |
-| `python/scripts/lean/` | The lowering and lift regenerations, the Lean build budget (`lean-budget.json`, `lean_timings.py`) and the checker's speed guard |
+| `python/scripts/lean/` | The lowering and lift regenerations, the Lean build budget (`lean-budget.json`, `lean_timings.py`), the checker's speed guard and the check of its source hashes |
 | `python/scripts/release/` | The version bump, the PyPI page's links, the notebooks' headers and the wheel checks |
 | `python/scripts/ci/` | `poe doctor`, homelab's QA script, the docs site's pages, the coverage summary and the other CI helpers |
 | `python/tools/sverify_dev/` | The development package: coverage, catalogue, replays, fuzzers, the ledger checkers |
@@ -231,15 +231,23 @@ has the workflow.
 A sink records a digest of its node's plan and of `MEANING_CHANGES`
 (`python/src/sverify/incremental.py`). A change that makes an unchanged plan
 compute another result, a decision or the fix of a wrong lowering, adds an
-entry there, and every stored node is computed again at its next refresh.
+entry there, in the same pull request as the fix, and the stored nodes that it
+can move are computed again at their next refresh.
 
-A node that drops final time buckets is the exception: only its sink may hold
-them, so it can't be computed again. `MEANING_TESTS` says of an entry whether
-it can have moved such a node's rows, read off the plan. The test may err only
-towards yes. Count every function whose result the change can move, also one
-that the model or a writer computes through the changed one, and say why in
-one line. Leave the test out where that line can't be written: the entry then
-moves every plan, which is safe.
+`MEANING_TESTS` says of an entry whether it can move a plan, read off the plan.
+Such an entry is narrow: it goes into the digest of the plans it can move, and
+every other node resumes. An entry without a test has every node computed
+again. A node that can't be computed again, since it dropped final time buckets
+or its source no longer has the old rows, stops with a message instead, so keep
+the test as narrow as its reason allows.
+
+The test may err only towards yes. Count every function whose result the change
+can move, also one that the model or a writer computes through the changed one,
+and say why in one line. Leave the test out where that line can't be written:
+the entry then moves every plan, which is safe. A released test is never
+changed, and the entries stand in the same order on `main` and on a release
+branch: otherwise a stored node's digest is found by no later release. Correct
+a test with a new entry.
 
 ## Adding a function, a fact or an engine
 

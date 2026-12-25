@@ -105,6 +105,10 @@ cmd = "python3 python/scripts/lean/lean_timings.py"
 help = "The checker's speed, a base build against a head build: `poe bench-checker BASE_BIN HEAD_BIN` (docs/build-performance.md)"
 cmd = "python3 python/scripts/lean/checker_speed.py"
 
+[tool.poe.groups.lean.tasks.check-source-hashes]
+help = "Check that the built checker's source hashes follow a comment-only edit (needs a built checker; takes a rebuild)"
+cmd = "python/scripts/lean/check_source_hashes.sh"
+
 [tool.poe.groups.lean.tasks.lean-packages]
 help = "The Lean packages the root lakefile requires, one directory a line; `--lake-dirs` lists their build directories (python/scripts/lean/packages.py)"
 cmd = "python3 python/scripts/lean/packages.py"

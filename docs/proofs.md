@@ -542,7 +542,7 @@ build as the guard.
 | `EngineBranch.lean` | Each plan's branch of D77 per engine (#2987, ruling 349 D3): the checker's decision `Engine.branchB` (the plan clause and only Lean-exact entries), the side it gives branch (i) (`Engine.loweredSide_of_branchB`), the report's `d77_branch` with the reasons a plan stays on (ii), the bridge from a run on branch (i) to a result Polars's approximate table allows (`Engine.polars_allowedP_of_runs`, ruling 419), and the decision's congruence from the request's catalog to the data's (`Engine.branchB_congr`) and the exact route's field (`Request.exactRoute`, #3811, ruling 478) |
 | `ProvedOn.lean` | From the checker's verdict to each engine's model (#1484, A6): `check_proved_on` and its DuckDB, Polars and Spark corollaries, the side conditions taken from the report |
 | `ManifestLoad.lean` | What a manifest must pass to be loaded (#5011): the model its theorems are about, the theorems it names, and the checks `#check_engine_profiles` runs (`EngineProfile.problem?`) |
-| `Manifests.lean` | The built-in engines' manifests, each checked to be itself again when it is printed and read back, and the hash of the model's sources (`modelSources`) |
+| `Manifests.lean` | The built-in engines' manifests, each checked to be itself again when it is printed and read back, and `model_sources%`, the list of the model's sources |
 | `Version.lean` | sverify's version, for a manifest's header |
 | `Engine.lean` | The engines' `Engine` values together: the check that each one's certificate is non-empty, and DuckDB's side condition from an empty `Rel.mayIssues` |
 | `Lipschitz.lean` | Tolerance composition (#929): the fold of a plan's tolerance, `plan_near`, the pipeline rule and the `M₁` metric |
@@ -567,6 +567,7 @@ build as the guard.
 | `ShardCheck.lean` | `--shard`: per-shard and combining plans |
 | `Examples.lean` | Concrete plans checked with `#guard`, and `#print axioms` |
 | `Main.lean` | The `substrait-check` CLI: `checkerMain` over `builtinEngines` |
+| `SubstraitModel.lean` | The hash of the model's sources (`modelAt`), a library of its own that is built again whenever a source changes |
 | `SubstraitCheck.lean` | `Checker.checkerMain`, the CLI over a list of engine profiles, which a package with a profile of its own builds on ([engine profiles from outside](engine-profiles.md#engine-profiles-from-outside)) |
 | `docs/templates/engine/SubstraitCheckExamples/DummyEngine.lean` | The template a package with an engine of its own copies, and its test: `Engine.dummy`, proved sound, its entry by `engine_entry%`, checked with `#check_engine_profiles` |
 | `python/scripts/lean/RegenLowering.lean`, `python/scripts/lean/RegenLift.lean` | The drivers of `poe regen-lowering` and `poe regen-lift` |

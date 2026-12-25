@@ -1,5 +1,6 @@
 import SubstraitCheck
 import SubstraitLean.Version
+import SubstraitModel
 import Sverify.DuckDB.Boxes
 
 /-! `substrait-check`, over this repository's engine profiles. The modes are

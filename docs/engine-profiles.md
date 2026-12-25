@@ -329,9 +329,12 @@ claims were proved against (`substrait-check --model` prints the checker's own).
 SHA-256 of the contents. It finds a file that was edited, cut short or merged by hand, and it is no
 signature: whoever writes the file can compute it.
 
-Sverify doesn't load manifests yet, and the format is not final, so the schema is 0. An engine from
+`verify` doesn't load manifests yet, and the format is not final, so the schema is 0. An engine from
 outside will bring its manifest instead of a checker of its own
-([#4928](https://github.com/AlexanderNenninger/sverify/issues/4928)).
+([#4928](https://github.com/AlexanderNenninger/sverify/issues/4928)); `substrait-check --serve`
+already takes one (`--load-manifests`). A report's answers speak for sverify's engines, and for a
+loaded engine as well where the request's profile is that engine. A loaded engine that doesn't meet
+what the report says is refused the plan.
 
 ## Polars and Spark as profiles
 

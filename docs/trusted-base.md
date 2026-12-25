@@ -294,6 +294,7 @@ place, and what retires it.
 | Python glue | Polars's as-of join (`Translator.asof_join`) | `engines/polars/src/sverify_polars/engine.py` | An as-of join runs as Polars's `join_asof` over both sides sorted by the `on` column in the portable profile's order (`ordered`: one zero, one NaN), right rows with a NULL `on` filtered first. With `by` columns Polars checks no sortedness ([polars-join-asof](../engines/polars/facts/polars-join-asof.json)), so the result rests on this sort (ruling 424 G8). The tests run the join against `Rel.eval` on unsorted rows with NULL and repeated `on` values, under streaming (`python/tests/test_asof.py`) | |
 | Python glue | Spark's as-of join (`SparkDialect.asof_join`) | `engines/spark/src/sverify_spark/dialect.py` | An as-of join runs on Spark as a union of both sides and one window, since Spark 4.3's own `ASOF JOIN` scans a key group once per left row ([spark-asof-join-scan](../engines/spark/facts/spark-asof-join-scan.json); ruling 440). The translation is trusted on four points. Keys: a right row with a NULL key is left out, and the window's partition holds the rows of equal keys. Time: a right row sorts before a left row of its `on` value, a left row with a NULL `on` sorts first, and a right row with a NULL `on` is left out. Latest: the frame up to a left row holds the right rows of its keys at or before its `on`, and `last_value` takes the last, one of the tied rows at a tie. Unmatched: a left row without a match reads NULL right columns, and an inner join keeps the rows with a match. The union coerces no column: keys and `on` are cast on both sides to the kind they are compared at, and each side's row travels in a struct of its own. The probe compares the form with `ASOF JOIN` on its grid ([spark-asof-union-window](../engines/spark/facts/spark-asof-union-window.json)), and the tests compare it with `Rel.eval`: every kind of `on` column, unsorted sides, ties, NULLs, doubles with NaN and both zeros, each carried column's type, opaque columns, a chain of joins, with a tolerance and without (`engines/spark/tests/test_spark_asof.py`). The form is written for the sites the writer admits (`_Parser.native_asof`: a builder's or the lift's site with one output row per left row). It was not held against Spark's own golden results for `ASOF JOIN`, which the replay cannot run through sverify's SQL | A proof in Lean, once the core states a union, a last non-NULL value and a struct |
 | parser | `parse`, `write` | `frontend/Sverify/Frontend/Parse.lean`, `frontend/Sverify/Frontend/Write.lean` | That `parse` gives the input JSON the meaning Substrait gives it; only the round trip `parse (write r) = r` is checked, at run time ([the parser](#the-parser)) | [#2528](https://github.com/AlexanderNenninger/sverify/issues/2528) |
+| Python glue | `MEANING_TESTS`, the narrow entries | `python/src/sverify/incremental.py` | That a test's no is right: a fix whose test says it can't move a plan leaves that plan's digest, so a sink that an earlier release wrote resumes with its rows ([when a fix changes a stored result](development.md#when-a-fix-changes-a-stored-result)). Each test states its reason beside it, from the rule that the fix changed; a wrong yes only computes a node again. `test_plan_digest.py` pins the answers | |
 | Python glue | `contracts._own_verdict` | `python/src/sverify/contracts.py` | Under `semantics="duckdb"`, puts the verdict under DuckDB's profile (`meaning`, covered by `contract_sound_profile` and `keys_sound_profile` and their `_assumed` and `_reset` variants) in place of the portable profile's | |
 | Python glue | `_context.of_sql`, `of_ibis`, `bind` | `python/src/sverify/_context.py`, `python/src/sverify/sql_lift/surface.py` | The context source ([D80](decisions.md#d80-environment-values-are-inputs-the-context-source)): the frontends read `CURRENT_TIMESTAMP` and `CURRENT_DATE` as the columns of `sverify_context`, a one-row input, and a run binds it once as literals. Every theorem holds for every binding in the clock's range, 1900-01-01 to before 3000-01-01, which each run checks (ruling 448); what is trusted is the rewrite, and that the engine gives one value per statement ([duckdb-current-timestamp-per-statement](../engines/duckdb/facts/duckdb-current-timestamp-per-statement.json)) | |
 | Python glue | `Report._bind_context`, `Dialect.context_native` | `python/src/sverify/report.py`, `python/src/sverify/sql/core/_base.py` | The context source in written SQL (ruling 395): `Report.to_sql` adds a first CTE, `sverify_context`, that binds `now` and `today` to the engine's own `CURRENT_TIMESTAMP` and `CURRENT_DATE` at their native types, so the SQL gives the time of its own run. The plan was proved for a one-row input with non-null columns; what is trusted is that the engine gives one value per statement and never NULL ([duckdb-current-timestamp-per-statement](../engines/duckdb/facts/duckdb-current-timestamp-per-statement.json), [spark-current-timestamp-per-query](../engines/spark/facts/spark-current-timestamp-per-query.json)), that the engine's clock reads a time in the clock's range, which nothing checks in written SQL (ruling 448), and that the CTE is placed where every scope reads it. Another dialect, a context type that isn't the function's and SQL of more than one statement are refused. Tested by `python/tests/test_context.py` and `engines/spark/tests/test_spark_context.py` | |
@@ -425,12 +426,18 @@ Sverify's words claim no more than these theorems give
     amendment R;
     [#4641](https://github.com/AlexanderNenninger/sverify/issues/4641)). Both
     exemptions speak of the portable semantics, also for a plan verified under
-    an engine's own (`semantics="duckdb"`). Where a filter, key or sort of such
-    a plan reads a double the engine's profile leaves open, such as a `LIMIT`
-    ordered by a sum of doubles, the check and the run may decide it
-    differently. An overflow in a value the run reads still raises; one in a
-    value nothing reads, on rows the check did not take, goes unseen
-    ([#5203](https://github.com/AlexanderNenninger/sverify/issues/5203)). The
+    an engine's own (`semantics="duckdb"`). Where a filter, key, sort or join of
+    such a plan reads a sum, mean or statistic of doubles that the engine's
+    profile leaves open, such as a `LIMIT` ordered by a sum, the check and the
+    run may decide it differently. A run is refused where a checked operation
+    reads rows chosen so (`assumed_moved`, `Epsilon.assumedMoved`;
+    [#5272](https://github.com/AlexanderNenninger/sverify/issues/5272)). That
+    flag is an analysis over `Rel.taint`, which has a theorem
+    (`Rel.taint_sim`); that a scalar function gives one value in both
+    statements is assumed. An operand that such a value moves, as in
+    `CASE WHEN AVG(x) > 1 THEN n END` below a `SUM`, isn't covered: an overflow
+    in a value the run reads still raises, and one in a value nothing reads
+    goes unseen. The
     checker judges the check's plan by its structure, so a check above an open
     measure or a double group key that no site reads still holds a choice.
     Where none of the choices above names it, the run on an engine whose rows
@@ -626,7 +633,7 @@ Sverify's words claim no more than these theorems give
   282). A `#guard` in `Polars/Engine.lean` checks that no other template
   calls it. Golden, round-trip and differential tests cover this code
   ([the translations](engine-profiles.md#the-translations-today)).
-- The CLI's glue: `Main.lean`, `SubstraitCheck.lean`, `ContractCheck.lean`
+- The CLI's glue: `Main.lean`, `SubstraitCheck.lean`, `SubstraitModel.lean`, `ContractCheck.lean`
   and `ShardCheck.lean`. They call the checkers and print JSON.
   `ContractCheck.check_proved_sound` carries a postcondition `check` reports
   proved to `contract_sound_all` on the data. It holds for any data with the
@@ -697,8 +704,13 @@ Sverify's words claim no more than these theorems give
 
   DuckDB and Spark also put one side's column in place of the other's in a
   condition and evaluate it on the other input, which neither model covers. On
-  DuckDB that no such copy raises rests on the form sverify writes a join's
-  condition in ([DD-28](upstream/bugs/DD-28.json)).
+  DuckDB that no such copy raises rests on the form sverify writes the
+  conditions of joins and filters in ([DD-28](upstream/bugs/DD-28.json)). Where
+  a join's only key can raise, it also rests on where DuckDB evaluates a
+  comparison that it derives over a third table's key: above the `SELECT` that
+  sverify writes around each join. That is probed at the version the fact names,
+  and not explained by DuckDB's source
+  ([#5525](https://github.com/AlexanderNenninger/sverify/issues/5525)).
 
   The facts record what each engine does
   ([duckdb-exec-filter-pushdown](../engines/duckdb/facts/duckdb-exec-filter-pushdown.json),
