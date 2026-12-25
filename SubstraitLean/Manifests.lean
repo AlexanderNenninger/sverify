@@ -16,8 +16,8 @@ import Sverify.Spark.LiftRefines
 checks below print each one, read it back and compare: the value, and the rows the checker reads
 from it.
 
-`modelSources` says which sources of sverify a proof about an engine may rest on, and
-`modelAt` is their hash beside sverify's version, the manifest's `header.model`.
+`model_sources%` lists the sources of sverify that a proof about an engine may rest on;
+`SubstraitModel.lean` hashes them for a manifest's `header.model`.
 -/
 
 namespace Substrait
@@ -60,14 +60,6 @@ elab "model_sources%" : term => do
   if out.exitCode ≠ 0 || blobs.size ≠ sorted.size then
     throwError "the hash of sverify's model needs `git hash-object`, which failed: {out.stderr}"
   return mkStrLit (String.join ((sorted.zip blobs).toList.map fun ((m, _), b) => s!"{m} {b}\n"))
-
-/-- The sources of sverify's model and of its engines, by module (`model_sources%`). -/
-def modelSources : String := model_sources%
-
-/-- Which model a manifest's claims were made against, for the sverify at `version`: the SHA-256 of
-`modelSources`. -/
-def modelAt (version : String) : Manifest.Model :=
-  { hash := Digest.sha256 modelSources, sverify := version }
 
 open Lean Elab Term Meta in
 /-- `axioms_of% thm`: the names of the axioms the theorem `thm` rests on, sorted. `sorryAx` is among

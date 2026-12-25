@@ -153,6 +153,7 @@ exclude = ["build", "src/sverify/_bin", "assets", "great-docs.yml"]
 "../lean-toolchain" = "lean/lean-toolchain"
 "../Main.lean" = "lean/Main.lean"
 "../SubstraitCheck.lean" = "lean/SubstraitCheck.lean"
+"../SubstraitModel.lean" = "lean/SubstraitModel.lean"
 "../docs/templates/engine/SubstraitCheckExamples" = "lean/docs/templates/engine/SubstraitCheckExamples"
 "../SubstraitLean.lean" = "lean/SubstraitLean.lean"
 "../SubstraitLean" = "lean/SubstraitLean"
