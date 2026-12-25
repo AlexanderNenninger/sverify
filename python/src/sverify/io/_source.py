@@ -22,7 +22,7 @@ import os
 import weakref
 from abc import ABC, abstractmethod
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, ClassVar, Literal
 
 import pyarrow as pa
@@ -517,7 +517,10 @@ class Source(Pipeable, ABC):
                     raise ValueError(
                         f"{self.name}: the first read returned nothing; give the source schema="
                     )
-                schema = as_arrow(batch.table).schema
+                # Read once: a record batch reader or an Arrow stream is used up by the
+                # schema, and the rows are then taken from nothing (#5728).
+                batch = replace(batch, table=as_arrow(batch.table))
+                schema = batch.table.schema
             schema = plain_schema(schema)
             self._state = _State(self._base, schema.empty_table())
             self._take(batch)
