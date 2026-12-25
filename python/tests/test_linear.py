@@ -686,6 +686,12 @@ REMAINDERS = {
     "a branch's sum": lambda t: t.group_by("g").aggregate(
         v=(t.n > 1).ifelse(t.a, (t.a * t.r) % 5).sum()
     ),
+    "a union's sum": lambda t: (
+        t.select("g", v=t.a)
+        .union(t.select("g", v=(t.a * t.r) % 5))
+        .group_by("g")
+        .aggregate(v=ibis._.v.sum())
+    ),
     "whole digits": lambda t: (
         t.group_by("g").aggregate(v=((t.w * t.r) % 900).max()).mutate(next=ibis._.v + 1)
     ),

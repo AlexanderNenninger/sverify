@@ -258,6 +258,72 @@ def test_a_remainder_of_a_product_keeps_its_digits(name):
         assert ours == [[-3.89165]]
 
 
+#: Two columns that Ibis types alike, of three places and of five.
+MANY: dict[str, Any] = {
+    "remainder": lambda t: t.select(x=(t.r * t.a) % 5),
+    "product": lambda t: t.select(x=t.r * t.a),
+}
+MEET: dict[str, Any] = {
+    "union, few first": lambda few, many: few.union(many),
+    "union, many first": lambda few, many: many.union(few),
+    "union, distinct": lambda few, many: few.union(many, distinct=True),
+    "union of three": lambda few, many: few.union(few).union(many),
+    "union of a union": lambda few, many: few.union(few.union(many)),
+    "union of a distinct union": lambda few, many: few.union(many, distinct=True).union(few),
+    "intersect, few first": lambda few, many: few.intersect(many.union(few)),
+    "intersect, many first": lambda few, many: many.intersect(few.union(many), distinct=False),
+    "difference, few first": lambda few, many: few.difference(many),
+    "difference, many first": lambda few, many: many.difference(few, distinct=False),
+}
+
+
+def amounts() -> pa.Table:
+    rows = [("1.11", "3.502"), ("2.00", "1.500"), ("7.77", "2.345"), ("2.00", "3.000"), (None, "1")]
+    return pa.table(
+        {
+            "a": pa.array([a and Decimal(a) for a, _ in rows], pa.decimal128(9, 2)),
+            "r": pa.array([Decimal(r) for _, r in rows], pa.decimal128(12, 3)),
+        }
+    )
+
+
+@pytest.mark.parametrize("many", MANY)
+@pytest.mark.parametrize("name", MEET)
+def test_columns_of_a_set_operation_have_one_scale(name, many):
+    """What reads the result took the first input's places: a sum gave 12.969 for 12.96922,
+    called proved (#5715)."""
+    uses = {
+        "rows": lambda q: q,
+        "sum": lambda q: q.agg(s=q.x.sum()),
+        "filter": lambda q: q.filter(q.x > Decimal("3.88721")),
+    }
+    for use in uses.values():
+
+        def build(t, use=use):
+            return use(MEET[name](t.select(x=t.r), MANY[many](t)))
+
+        ours, ibis_rows = both(amounts(), build, exact=True)
+        assert ours == ibis_rows
+
+
+@pytest.mark.parametrize("many", MANY)
+def test_in_a_subquery_of_another_scale(many):
+    for build in (
+        lambda t: t.filter(t.r.isin(MANY[many](t).x)).select("r"),
+        lambda t: MANY[many](t).filter(lambda s: s.x.isin(t.select(x=t.r).x)),
+    ):
+        ours, ibis_rows = both(amounts(), build, exact=True)
+        assert ours == ibis_rows and ours
+
+
+def test_a_set_operation_of_one_scale_has_no_cast():
+    """Its plan is as before, also where the digits before the point differ."""
+    t = ibis.table({"a": "decimal(9, 2)", "b": "decimal(9, 2)"}, name="t")
+    few, more = t.select(x=t.a), t.select(x=t.a + t.b)
+    for query in (few.union(more), more.intersect(few), t.filter(t.a.isin(more.x))):
+        assert "cast" not in to_substrait_json(query)
+
+
 def test_a_remainder_whose_digits_the_model_cannot_hold_is_refused():
     with pytest.raises(Unsupported, match="more than 38 digits"):
         to_substrait_json(T.select(x=(T.n * 0.1 * T.j) % 0.1234))

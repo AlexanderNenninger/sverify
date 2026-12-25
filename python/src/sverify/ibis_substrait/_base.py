@@ -628,14 +628,21 @@ def in_doubles(op: Any) -> Any:
 
 
 def at_types(input: Json, op: Any, to: Mapping[str, Any]) -> Json:
-    """`input`, the plan of `op` below a set operation or `IN`, its floating
-    columns at the types `to`: a float32 beside a double is widened, which
-    changes no value."""
-    at = {n: t for n, t in to.items() if t.is_floating() or op.schema[n].is_floating()}
-    if all(same_type(_field_exact(op, n), t) for n, t in at.items()):
+    """`input`, the plan of `op` below a set operation or `IN`, its columns at the types `to`:
+    a float32 beside a double is widened, and a decimal has the places of the one it meets
+    (#5715), which changes no value."""
+    if not any(_moves(_field_exact(op, n), t) for n, t in to.items()):
         return input
     x, names = Exprs({op: 0}), op.schema.names
-    return select(input, len(names), [x(ops.Field(op, n), at.get(n)) for n in names])
+    return select(input, len(names), [x(ops.Field(op, n), to.get(n)) for n in names])
+
+
+def _moves(own: Any, to: Any) -> bool:
+    """Whether a column of type `own` is cast to be one of type `to`. Two decimals of one
+    scale differ in no value."""
+    if own.is_decimal() and to.is_decimal():
+        return own.scale != to.scale
+    return not same_type(own, to)
 
 
 def refuse_nested(op: Any, *elements: Any) -> None:
