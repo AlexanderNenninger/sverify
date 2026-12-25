@@ -1019,6 +1019,9 @@ class Report:
     these values only."""
     _context: pa.Schema | None = field(default=None, repr=False, compare=False)
     """The context's schema where the plan reads it (D80): a run binds it."""
+    _enums: Mapping[str, Collection[str]] = field(default_factory=dict, repr=False, compare=False)
+    """The columns of each input table that its engine holds as an `ENUM` and the
+    plan as text: `to_sql` reads them as text (#5657)."""
     _context_bound: dict[str, str] = field(default_factory=dict, repr=False, compare=False)
     """The last run's binding of the context, by column."""
     _unbound: dict[Any, str] = field(default_factory=dict, repr=False, compare=False)
@@ -1474,7 +1477,13 @@ class Report:
         from sverify.engine import write_sql
 
         sql = write_sql(
-            plan, d, stated=stated, deterministic=self._tie_free, finite=finite, rows=self._rows
+            plan,
+            d,
+            stated=stated,
+            deterministic=self._tie_free,
+            finite=finite,
+            rows=self._rows,
+            enums=self._enums,
         )
         sql = self._bind_context(sql, d) if self._context is not None else sql
         # Nothing checks the data this SQL runs on, so it says what `run` would check (#5208).

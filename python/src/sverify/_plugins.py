@@ -1155,14 +1155,9 @@ def plain_tables(tables: Mapping[str, ir.Table]) -> dict[str, ir.Table]:
     """`tables` of `_dialect_tables` without the marks of an `ENUM`'s text."""
     import ibis
 
-    from sverify._enums import holds_enum, plain_schema
+    from sverify._enums import plain_schema
 
-    return {
-        n: ibis.table(plain_schema(s), name=n)
-        if any(map(holds_enum, (s := t.schema()).values()))
-        else t
-        for n, t in tables.items()
-    }
+    return {n: ibis.table(plain_schema(t.schema()), name=n) for n, t in tables.items()}
 
 
 def dialect_tables(dialect: str, schemas: Mapping[str, Any]) -> dict[str, ir.Table]:
