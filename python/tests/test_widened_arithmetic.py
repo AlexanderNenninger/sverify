@@ -371,7 +371,6 @@ def exported_calls(report):
         ("s::BIGINT * i::BIGINT", {"multiply:i64_i64"}),
         ("-(s::BIGINT)", {"negate:i64"}),
         ("s::INTEGER + s::INTEGER", {"add:i64_i64"}),  # checked at 32 bits, over 16
-        ("a::BIGINT << 3", {"shift_left:i64_i32"}),
         ("a + b", {"add:i32_i32"}),  # the column's own check
         ("a + s", {"add:i32_i32"}),
         ("-s", {"negate:i16"}),
@@ -389,6 +388,18 @@ def test_an_export_states_the_width_of_arithmetic(expression, calls):
     con.put("t", data)
     back = sv.Report.from_substrait(plan.to_substrait())
     assert rows(back.run(con)) == rows(plan.run(con))
+
+
+def test_an_export_shifts_left_at_64_bits():
+    """SQL has no shift; `3` shifted by 31 leaves 32 bits."""
+    t = ibis.table({"s": "int16"}, name="t")
+    report = sv.verify(t.select(q=t.s.cast("int64") << 31), counterexamples=0)
+    assert report.verdict == "proved", report
+    assert "shift_left:i64_i32" in exported_calls(report)
+    con = sv.connect()
+    con.put("t", pa.table({"s": pa.array([3, -5], pa.int16())}))
+    back = sv.Report.from_substrait(report.to_substrait())
+    assert rows(back.run(con)) == rows(report.run(con)) == [(-5 << 31,), (3 << 31,)]
 
 
 @pytest.mark.parametrize("name", QUERIES)
