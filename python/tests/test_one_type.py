@@ -106,23 +106,22 @@ def test_the_message_names_both_types_and_the_cast(form):
 # Ibis types the remainder of a product with three decimal places, where it has five.
 REST = (T.a * T.r) % 5
 CAST = REST.cast("decimal(14, 5)")
-SUMS = {
-    "ifelse": T.agg(s=ibis.ifelse(T.i > 1, T.a.cast("decimal(14, 5)"), CAST).sum()),
-    "cases": T.agg(
-        s=ibis.cases(
-            (T.i > 5, T.a.cast(CAST.type())), (T.i > 1, T.r.cast(CAST.type())), else_=CAST
-        ).sum()
+COLUMNS = {
+    "ifelse": T.select(x=ibis.ifelse(T.i > 1, T.a.cast(CAST.type()), CAST)),
+    "cases": T.select(
+        x=ibis.cases((T.i > 5, T.a.cast(CAST.type())), (T.i > 1, T.r.cast(CAST.type())), else_=CAST)
     ),
-    "union": T.select(x=T.r.cast(CAST.type())).union(T.select(x=CAST)).agg(s=ibis._.x.sum()),
+    "union": T.select(x=T.r.cast(CAST.type())).union(T.select(x=CAST)),
 }
 RIGHT = {"ifelse": "13.46722", "cases": "4.88722", "union": "12.96922"}
 
 
 @pytest.mark.polars_uninspectable
 @pytest.mark.parametrize("engine", PROFILED)
-@pytest.mark.parametrize("form", SUMS)
+@pytest.mark.parametrize("form", COLUMNS)
 def test_the_cast_that_the_message_names_gives_the_right_sum(form, engine):
     con = sv.connect()
     con.put("t", TABLE)
-    [row] = sv.verify(SUMS[form]).run(con, engine).to_pylist()
+    t = COLUMNS[form]
+    [row] = sv.verify(t.agg(s=t.x.sum())).run(con, engine).to_pylist()
     assert row["s"] == Decimal(RIGHT[form])
