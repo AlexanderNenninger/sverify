@@ -1033,17 +1033,18 @@ def _caught_up(
     touches are compared first, a projection's row by row (`_refuse_lost`)."""
     from sverify.io._source import Source
 
-    if _before_retention(stored) or _upstream_may_hold_more(leaves):
+    shared = {
+        leaf.name: leaf.source
+        for leaf in leaves
+        if isinstance(leaf, _Source) and isinstance(leaf.source, Source)
+    }
+    # Tables with a history serve any version: none is at another node's read.
+    if not shared or _before_retention(stored) or _upstream_may_hold_more(leaves):
         return ""
     try:
         if (at := _at_record(node, leaves, engine, sink, stored, target)) is None:
             return ""
         stage, own = at
-        shared = {
-            leaf.name: leaf.source
-            for leaf in leaves
-            if isinstance(leaf, _Source) and isinstance(leaf.source, Source)
-        }
         stage.view._lost_from, stage.view.by_row = stored.location, True
         _expired_on_load(stage.view, sink, stored)
         sink._attach(stage.view, stored)
