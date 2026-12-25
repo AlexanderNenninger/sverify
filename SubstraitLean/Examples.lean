@@ -519,6 +519,10 @@ elab "#print_axioms_of_module " m:ident : command => do
 #print axioms Substrait.contract_sound_allowed
 #print axioms Substrait.Rel.floatOpenSafe_of_closed
 #print axioms Substrait.contract_sound_allowed_closed
+#print axioms Substrait.Engine.duckdb_lowers
+#print axioms Substrait.Engine.polars_lowers
+#print axioms Substrait.Engine.spark_lowers
+#print axioms Substrait.Engine.LowersAs.of_same
 #print axioms Substrait.Engine.duckdb_sound
 #print axioms Substrait.Rel.polars_sound
 #print axioms Substrait.Rel.spark_sound
