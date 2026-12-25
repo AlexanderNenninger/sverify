@@ -705,8 +705,8 @@ class EnginePlugin:
     A pair of the name and a window frame, as `("nth_value", "RANGE offset")`,
     refuses the function over that frame alone: `"ROWS"` or `"RANGE"` stands for
     every frame of the unit, and with ` offset` for one with a bound of n
-    `PRECEDING` or `FOLLOWING`. A window without a frame counts as `"RANGE"`, also
-    `sum(x) OVER (PARTITION BY g)` over the whole partition. The ranking functions,
+    `PRECEDING` or `FOLLOWING`. A window without a frame has one too, over the whole
+    partition where there is no `ORDER BY`: `"RANGE"` from SQL, `"ROWS"` from Ibis. The ranking functions,
     `lag` and `lead` read no frame, so a pair with one is an error."""
     guards: tuple[str, ...] = ()
     """Unlike `Dialect.guards`, which says whether a writer writes the run-time
