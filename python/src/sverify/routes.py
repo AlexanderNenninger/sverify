@@ -1172,10 +1172,11 @@ def translated_evidence(v: Mapping[str, Any], got: Realized) -> Evidence | None:
 #: entry states `exact_runs` (`EngineProfile.exactRuns`): the postconditions', and
 #: the reported keys' (ruling 478 amendment H, R2).
 EXACT_RUN_THEOREMS: dict[str, tuple[str, str]] = {
-    "polars": (
-        "ContractCheck.verified_polars_runs_exact",
-        "ContractCheck.keys_polars_runs_exact",
-    ),
+    engine: (
+        f"ContractCheck.verified_{engine}_runs_exact",
+        f"ContractCheck.keys_{engine}_runs_exact",
+    )
+    for engine in ("duckdb", "polars", "spark")
 }
 
 
