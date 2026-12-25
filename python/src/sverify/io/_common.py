@@ -434,19 +434,54 @@ _OFFSET = re.compile(r"\d:\d\d(:\d\d(\.\d+)?)?\s*(Z|[+-]\d\d(:?\d\d)?)$")  # aft
 _ZONE_WARNED: set[tuple[str, str]] = set()
 
 
+def _offset_bound(e: sg.exp.Expr, zoned: set[str]) -> bool:
+    """Whether the condition `e` reads no time zone: it compares a zoned column, as it stands,
+    with bounds that all carry a time and an offset, or tests it for NULL; or it uses no zoned
+    column. Anything else, such as `hour(ts) < 6` or a bound without an offset, may."""
+    if isinstance(e, sg.exp.Paren):
+        return _offset_bound(e.this, zoned)
+    if isinstance(e, sg.exp.Not):
+        return _offset_bound(e.this, zoned)
+    if isinstance(e, (sg.exp.And, sg.exp.Or)):
+        return _offset_bound(e.left, zoned) and _offset_bound(e.right, zoned)
+    if not {c.name.lower() for c in e.find_all(sg.exp.Column)} & zoned:
+        return True
+    if isinstance(e, sg.exp.Is):
+        return isinstance(e.this, sg.exp.Column)
+    if isinstance(e, sg.exp.Between):
+        parts = [e.args["low"], e.args["high"]]
+    elif isinstance(e, sg.exp.In) and not e.args.get("query"):
+        parts = list(e.expressions)
+    elif isinstance(e, sg.exp.Binary) and not isinstance(e, sg.exp.Connector):
+        parts = [e.right]
+        if not isinstance(e.left, sg.exp.Column):
+            return False
+    else:
+        return False
+    if not isinstance(e.this if not isinstance(e, sg.exp.Binary) else e.left, sg.exp.Column):
+        return False
+    bounds = [lit for p in parts for lit in p.find_all(sg.exp.Literal)]
+    return (
+        bool(bounds)
+        and not any(p.find(sg.exp.Column) for p in parts)
+        and all(lit.is_string and _OFFSET.search(lit.name) for lit in bounds)
+    )
+
+
 def warn_where_zone(name: str, where: str, schema: pa.Schema) -> None:
-    """Warn once per source and `where` that a filter on a zoned column without an offset is
-    read in the process's time zone, where it is not UTC (#5677; the fix reads it in UTC).
-    A filter whose literals all carry an offset reads no zone, and none is warned of."""
+    """Warn once per source and `where` that a condition on a zoned column that is not a
+    comparison with a bound carrying an offset is read in the process's time zone, where it
+    is not UTC (#5677; the fix reads it in UTC). Each condition of an `AND` is judged by itself."""
     if (name, where) in _ZONE_WARNED:
         return
-    zoned = {f.name for f in schema if pa.types.is_timestamp(f.type) and f.type.tz is not None}
+    zoned = {f.name.lower() for f in schema if pa.types.is_timestamp(f.type) and f.type.tz}
+    if not zoned:
+        return
     try:
-        used = {c.name for c in sg.parse_one(where, read=SQL_DIALECT).find_all(sg.exp.Column)}
+        tree = sg.parse_one(where, read=SQL_DIALECT)
     except sg.errors.ParseError:
-        used = zoned
-    literals = re.findall(r"'([^']*)'", where)
-    if not zoned & used or (literals and all(_OFFSET.search(x) for x in literals)):
+        tree = None
+    if tree is not None and _offset_bound(tree, zoned):
         return
     row = duckdb.connect().execute("SELECT current_setting('TimeZone')").fetchone()
     zone = str(row[0]) if row else "UTC"
@@ -454,11 +489,12 @@ def warn_where_zone(name: str, where: str, schema: pa.Schema) -> None:
         return
     _ZONE_WARNED.add((name, where))
     warnings.warn(
-        f"source {name!r}: its `where` ({where}) is on a zoned timestamp column and this process's "
-        f"time zone is {zone}, not UTC: a bound without an offset is read in {zone}, and the rows "
-        "it keeps depend on the host (#5677). Write each bound with an offset, such as "
-        "TIMESTAMPTZ '2026-01-01 00:00:00+00': such a filter is fine. Changing the filter does "
-        "not repair rows that a sink stored before.",
+        f"source {name!r}: its `where` ({where}) uses a zoned timestamp column in a way that is "
+        f"read in the process's time zone, {zone}, not UTC: the rows it keeps depend on the host, "
+        "and refreshes of one source can differ, since the first read may use UTC and a later "
+        "change feed the host's zone (#5677). Compare the column as it stands with bounds that "
+        "carry an offset, such as TIMESTAMPTZ '2026-01-01 00:00:00+00': such a filter is fine. "
+        "Changing the filter does not repair rows that a sink stored before.",
         SverifyWarning,
         stacklevel=2,
     )

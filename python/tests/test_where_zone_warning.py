@@ -36,6 +36,7 @@ SCRIPT = textwrap.dedent(
         "snapshot": lambda n, w: DeltaSource(p, name=n, where=w).snapshot(),
         "feed": lambda n, w: DeltaSource(p, name=n, where=w).changes(0),
         "iceberg": lambda n, w: IcebergSource(cat, "db.t", name=n, where=w).snapshot(),
+        "iceberg native": lambda n, w: IcebergSource(cat, "db.t", name=n, where=w)._native(),
         "iceberg feed": lambda n, w: IcebergSource(cat, "db.t", name=n, where=w).changes(0),
     }
     out = {}
@@ -52,6 +53,10 @@ WHERES = {
     "naive": "ts >= '2026-01-01'",
     "offset": "ts >= TIMESTAMPTZ '2026-01-01 00:00:00+00'",
     "other": "id > 1",
+    "upper": "TS >= '2026-01-01'",
+    "and offset": "id > 0 AND ts >= TIMESTAMPTZ '2026-01-01 00:00:00+00'",
+    "null test": "ts IS NOT NULL",
+    "function": "hour(ts) < 6 AND ts >= TIMESTAMPTZ '2026-01-01 00:00:00+00'",
     "none": None,
 }
 
@@ -71,11 +76,14 @@ def run(zone: str) -> dict[str, list[str]]:
 @pytest.mark.parametrize("zone", ["America/New_York", "Europe/Berlin"])
 def test_a_naive_bound_is_warned_of_off_utc(zone: str) -> None:
     got = run(zone)
-    for kind in ("snapshot", "feed", "iceberg", "iceberg feed"):
+    for kind in ("snapshot", "feed", "iceberg", "iceberg native", "iceberg feed"):
         (text,) = got[f"naive {kind}"]
         assert zone in text and f"source 'naive {kind}'" in text
         assert "such a filter is fine" in text and "does not repair rows" in text
-    quiet = [k for k in got if not k.startswith("naive")]
+    for label in ("upper", "function"):
+        for kind in ("snapshot", "feed", "iceberg", "iceberg native", "iceberg feed"):
+            assert len(got[f"{label} {kind}"]) == 1, (label, kind)
+    quiet = [k for k in got if k.split()[0] in {"offset", "other", "none", "null", "and"}]
     assert quiet and all(not got[k] for k in quiet)
 
 

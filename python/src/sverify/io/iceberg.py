@@ -702,6 +702,8 @@ class IcebergSource(_TableSource):
         is not Parquet or in another store, the FileIO reaches S3 in a way
         those options don't carry (`_S3_UNMAPPED`), or `_by_id` is False."""
         t = self.table()
+        if self.where is not None:
+            warn_where_zone(self.name, self.where, _arrow_schema(t))
         s = t.current_snapshot() if version is None else _at(t, version)
         if (version is not None and s is None and version != 0) or not _by_id(t):
             return None
