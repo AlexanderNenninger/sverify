@@ -747,35 +747,34 @@ _ZEROS_AND_NANS = [
 
 
 @pytest.mark.parametrize("engine", _ON_ENGINES)
-def test_a_measure_compares_values_as_a_grouping_key_does(engine: str) -> None:
-    """The two zeros are one value and so are all NaNs, for `DISTINCT` in a measure and for `MODE`,
-    alone and over a window. `Measure.reads` rests on it (ruling 550)."""
+def test_a_measure_compares_values_as_a_grouping_key_does(
+    request: pytest.FixtureRequest, engine: str
+) -> None:
+    """The two zeros are one value and so are all NaNs, for `DISTINCT` in a measure and for `MODE`.
+    `Measure.reads` rests on it (ruling 550). No front end reads either over a window."""
     t = ibis.table({"k": "int64", "x": "float64"}, name="t")
+    target = request.getfixturevalue("spark") if engine == "spark" else engine
     con = connect()
     x = pa.array([x for _, x in _ZEROS_AND_NANS], pa.float64(), from_pandas=False)
-    bits = [
-        struct.pack("<d", v.as_py()) for v in x if v.as_py() is not None and v.as_py() != v.as_py()
-    ]
-    assert len(set(bits)) == 2
+    values = [v for v in x.to_pylist() if v is not None]
+    assert len({struct.pack("<d", v) for v in values if math.isnan(v)}) == 2
     con.put("t", pa.table({"k": [k for k, _ in _ZEROS_AND_NANS], "x": x}))
 
     def by_key(expr: Any) -> dict[int, Any]:
-        rows = sv.verify(expr, on_inferred="ignore").run(con, engine).to_pydict()
+        # A sum of doubles without bounds isn't proved, and runs unverified.
+        report = sv.verify(expr, on_inferred="ignore")
+        rows = report.run(con, target, unverified=True).to_pydict()
         return dict(zip(rows["k"], rows["v"], strict=True))
 
+    two = t.filter(t.k == 2)
+    # Ungrouped: Polars runs a grouped `SUM(DISTINCT x)` in memory (#5627).
+    summed = sv.sql("SELECT sum(DISTINCT x) AS v FROM t WHERE k = 2", tables={"t": t}).mutate(k=2)
     assert by_key(t.group_by("k").aggregate(v=t.x.nunique())) == {1: 3, 2: 2, 3: 2}
-    one = ibis.table({"k": "int64", "x": "float64"}, name="t")
-    summed = sv.sql(
-        "SELECT k, sum(DISTINCT x) AS v FROM t WHERE k = 2 GROUP BY k", tables={"t": one}
-    )
+    assert by_key(two.aggregate(v=two.x.nunique()).mutate(k=2)) == {2: 2}
     assert by_key(summed) == {2: 1.0}
     tied = t.filter(t.k > 1)
-    for modes in (
-        tied.group_by("k").aggregate(v=tied.x.mode()),
-        tied.select("k", v=tied.x.mode().over(ibis.window(group_by=tied.k))),
-    ):
-        got = by_key(modes)
-        assert got[2] == 0.0 and math.isnan(got[3])
+    modes = by_key(tied.group_by("k").aggregate(v=tied.x.mode()))
+    assert modes[2] == 0.0 and math.isnan(modes[3])
 
 
 def test_a_lambda_depends_on_what_its_body_reads() -> None:
