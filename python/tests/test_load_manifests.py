@@ -93,6 +93,27 @@ def test_the_checker_refuses_an_edited_manifest_alone(engines) -> None:
 
 
 @pytest.mark.filterwarnings("ignore:the manifest of the engine")
+def test_a_record_and_a_printed_manifest_write_a_theorem_alike(
+    install_plugins, tmp_path: Path
+) -> None:
+    """#5011: Polars's record names its guard-free theorem as the checker prints it."""
+    polars = _plugins.plugins()["polars"].profile
+    assert polars is not None and polars.guard_free_theorem
+    records = []
+    for engine, theorem in {
+        "mydb": polars.guard_free_theorem,
+        "misspelt": polars.guard_free_theorem + "_",
+    }.items():
+        _write(path := tmp_path / f"{engine}.json", _copy("polars", engine))
+        profile = Profile(manifest=path, guard_free_theorem=theorem)
+        records.append((engine, EnginePlugin(engine=engine, profile=profile, built_for=PLUGIN_API)))
+    install_plugins(*records)
+    assert _plugins.plugins()["mydb"].engine == "mydb"
+    with pytest.raises(PluginConflictError, match=f"guardFree: {polars.guard_free_theorem}, and"):
+        _plugins.plugins()["misspelt"]
+
+
+@pytest.mark.filterwarnings("ignore:the manifest of the engine")
 def test_a_loaded_engines_doubles_have_its_own_bound(engines) -> None:
     """Ruling 547: the report's bound speaks for sverify's engines alone."""
     m = ibis.table({"g": "int64", "v": "float64"}, name="m")
