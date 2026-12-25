@@ -434,6 +434,37 @@ theorem checked_issues {input : Json} {R : Request} {rep : Report} {T : Plan}
       p ∈ rep.issues ∨ (p.1 = .infinite ∧ R.underReference = false ∧ p.2 ∉ T.root.aggArgs) :=
   fun p hp => checked_issues_all h hD p (Rel.hasIssueAll_of_hasIssue hp)
 
+/-- **What `EngineProfile.exactRuns` claims of an engine `E` lowered by `L`**: a verified postcondition holds
+on `E`'s run, on the exact route. -/
+def _root_.Substrait.Engine.ExactRunsPosts (E : Engine) {q : Profile} (L : Lowering q) : Prop :=
+  ∀ {input : Json} {R : Request} {rep : Report} {T : Plan} {k : Nat} {p : Post},
+    Verified input R rep T k p → ∀ {data : Catalog}, DataMeets R data → DataKinds R data →
+    T.root.SmallAllI E.table.approx data →
+    R.exactRoute E L (Lowering.LeanFlags.native _) = true →
+    ∀ {out : Relation}, E.RunsWritten data T.root out → p.HoldsOn out
+
+/-- **What `EngineProfile.exactKeys` claims of an engine `E` lowered by `L`**: a reported key holds on `E`'s
+run, on the exact route. -/
+def _root_.Substrait.Engine.ExactRunsKeys (E : Engine) {q : Profile} (L : Lowering q) : Prop :=
+  ∀ {input : Json} {R : Request} {rep : Report} {T : Plan},
+    Checked input R rep T → ∀ {data : Catalog}, DataMeets R data → DataKinds R data →
+    T.root.SmallAllI E.table.approx data →
+    R.exactRoute E L (Lowering.LeanFlags.native _) = true →
+    ∀ {k : List Nat}, (k, true) ∈ rep.keys →
+    ∀ {out : Relation}, E.RunsWritten data T.root out → KeyOn k out
+
+/-- `Engine.ExactRunsPosts` of an entry's engine and lowering. Without a lowering no run is exact. -/
+def _root_.Substrait.EngineEntry.ExactRunsPosts (e : EngineEntry) : Prop :=
+  match e.lowered with
+  | none => False
+  | some l => e.engine.ExactRunsPosts l.lowering
+
+/-- `Engine.ExactRunsKeys` of an entry's engine and lowering. -/
+def _root_.Substrait.EngineEntry.ExactRunsKeys (e : EngineEntry) : Prop :=
+  match e.lowered with
+  | none => False
+  | some l => e.engine.ExactRunsKeys l.lowering
+
 /-- **A verified postcondition holds on Polars's run, on the exact route** (#3811, ruling 478):
 `polars_runs_exact_allowed`, then `check_proved_allowed`. It rests on the verdict of the plan
 as the reference reads it; the verdict under Polars's own profile licenses no run. -/

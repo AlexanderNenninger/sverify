@@ -76,18 +76,35 @@ open Lean Elab Term Meta in
 opaque evalCites (e : Lean.Expr) : TermElabM (List (String × List String))
 
 open Lean Elab Term Meta in
-/-- `with_axioms% f`: the manifests `f` gives for a build, each with the axioms that the theorems it
-names rest on, sorted (`Manifest.Header.axioms`). It stands in a file that imports every one of
-those theorems, and fails on a name that is none. `sorryAx` is among the axioms where a build left the
-generated proofs unchecked. A theorem of `float-bounds` rests on `floatBoundsAxioms`. -/
-elab "with_axioms% " f:term : term => do
-  let f ← elabTermEnsuringType f
-    (← mkArrow (mkConst ``Manifest.Build) (mkApp (mkConst ``List [.zero]) (mkConst ``Manifest)))
+/-- How the SQL of an engine is read, by the engine's name, for those with a dialect. -/
+def builtinLifts : List (String × Manifest.Lift) := [
+  ("duckdb", Lift.manifest ``liftReference_refines_duckdb),
+  ("spark", SparkLift.manifest ``liftSparkReference_refines_spark)]
+
+/-- The manifests of `es`, printed by the build `b`, each with how `lifts` reads the engine's SQL. They
+state no axioms (`with_axioms%`). -/
+def Manifest.ofEntries (es : List EngineEntry) (lifts : List (String × Manifest.Lift) := [])
+    (b : Manifest.Build) : List Manifest :=
+  es.map fun e => Manifest.ofEntry b e (lifts.lookup e.name)
+
+open Lean Elab Term Meta in
+/-- `with_axioms% es lifts`: the manifests of the entries `es` for a build (`Manifest.ofEntries`), each with
+the axioms that the theorems it names rest on, sorted (`Manifest.Header.axioms`). `lifts` may be left out.
+It stands in a file that imports every one of those theorems. It fails on a name that is none, on a
+theorem that doesn't state its field's claim of the entry (`EngineEntry.checkClaims`), and where a proof
+that an entry holds rests on an axiom that no manifest lists. `sorryAx` is among the axioms where a build
+left the generated proofs unchecked. A theorem of `float-bounds` rests on `floatBoundsAxioms`. -/
+elab "with_axioms% " es:term:max (ppSpace lifts:term:max)? : term => do
+  let es ← elabTermEnsuringType es (mkApp (mkConst ``List [.zero]) (mkConst ``EngineEntry))
+  let lifts ← elabTermEnsuringType (← match lifts with | some l => pure l | none => `([]))
+    (← inferType (mkConst ``builtinLifts))
   synthesizeSyntheticMVarsNoPostponing
-  let f ← instantiateMVars f
+  let es ← instantiateMVars es
+  let f := mkApp2 (mkConst ``Manifest.ofEntries) es (← instantiateMVars lifts)
   -- What follows grows with the engines and the library, so it isn't counted against the declaration
   -- that this stands in.
   let spent ← IO.getNumHeartbeats
+  for (e, i) in (← evalEngines es).zipIdx do e.checkClaims es i
   let cited ← evalCites (mkApp (mkConst ``Manifest.citesOf) (.app f (mkConst ``Manifest.Build.unknown)))
   let env ← getEnv
   let axioms ← cited.mapM fun (engine, thms) => do
@@ -99,17 +116,16 @@ elab "with_axioms% " f:term : term => do
       return n
     let (axs, _) := axiomsAndSorries env names {} {} {}
     return (engine, (axs.toList.map (·.toString) ++ if far.isEmpty then [] else floatBoundsAxioms).eraseDups.mergeSort)
+  let (held, _) := axiomsAndSorries env es.getUsedConstants.toList {} {} {}
+  for a in held.toList do
+    unless trustedAxioms.contains a || axioms.any (·.2.contains a.toString) do
+      throwError "with_axioms%: a proof the entries hold rests on {a}, which no manifest lists"
   IO.setNumHeartbeats spent
   mkAppM ``Manifest.addAxioms #[toExpr axioms, f]
 
-/-- How the SQL of an engine is read, by the engine's name, for those with a dialect. -/
-def builtinLifts : List (String × Manifest.Lift) := [
-  ("duckdb", Lift.manifest ``liftReference_refines_duckdb),
-  ("spark", SparkLift.manifest ``liftSparkReference_refines_spark)]
-
 /-- The manifests of `builtinEntries`, printed by the build `b`. They state no axioms (`with_axioms%`). -/
 def builtinManifests (b : Manifest.Build) : List Manifest :=
-  builtinEntries.map fun e => Manifest.ofEntry b e (builtinLifts.lookup e.name)
+  Manifest.ofEntries builtinEntries builtinLifts b
 
 private def noBuild : Manifest.Build := .unknown
 

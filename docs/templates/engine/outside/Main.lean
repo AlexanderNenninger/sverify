@@ -14,5 +14,4 @@ def main (args : List String) : IO UInt32 :=
   Substrait.Checker.checkerMain
     (Substrait.DummyEngine.entries ++ [Substrait.ToyEngine.toysql]) args
     { model := some (Substrait.modelAt Substrait.sverifyVersion)
-      manifests := with_axioms% fun b =>
-        Substrait.DummyEngine.dummyManifests b ++ Substrait.ToyEngine.toysqlManifests b }
+      manifests := with_axioms% [Substrait.DummyEngine.dummy, Substrait.ToyEngine.toysql] }

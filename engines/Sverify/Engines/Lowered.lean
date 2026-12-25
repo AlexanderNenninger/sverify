@@ -4,6 +4,7 @@ import Sverify.Engines.ExactKind
 import Sverify.Engines.Families
 import Sverify.Engines.LeanExact
 import Sverify.Engines.LoweringRaises
+import Sverify.Frontend.Bind
 
 /-!
 # How an engine's plans are lowered, as its entry holds it (#3574)
@@ -19,10 +20,9 @@ namespace Substrait
 open Lean (Json toJson)
 
 /-- An engine's lowering and what is proved of it. The entry that holds it proves that the engine lowers
-by it (`Engine.LowersAs`). `guardFree` and `marks` are taken as written: that each is a theorem's name is
-checked (`#check_engine_profiles`), not that the theorem is about this engine, and an engine package
-answers for them as it does for its translation (`docs/trusted-base.md`, plugins), and so for `renderings` and
-`asks`. `families` and `decision` hold their proofs. -/
+by it (`Engine.LowersAs`). `renderings` and `asks` are taken as written, and an engine package answers for
+them as it does for its translation (`docs/trusted-base.md`, plugins). `families` and `decision` hold their
+proofs. -/
 structure LoweredEntry where
   profile : ∀ [Boxes.Ambient], Profile
   lowering : ∀ [Boxes.Ambient], Lowering profile
@@ -42,13 +42,6 @@ structure LoweredEntry where
   proof of what the kind claims of the engine. Without one a plan is lowered exactly by exact entries
   alone. -/
   decision : ∀ [Boxes.Ambient], Option lowering.ExactChoice := none
-  /-- The theorem by which the engine's translation runs a plan whose report is `guard_free`
-  without its other guards, keeping the assumed issues'. Without one it keeps every guard. -/
-  guardFree : Option Lean.Name := none
-  /-- The theorem by which the engine's translation runs the expressions the checker marked
-  (`Rel.marks`) without their checks, the one against `±∞` included, on a checked run (ruling
-  223). Without one it keeps every check of every expression. -/
-  marks : Option Lean.Name := none
 
 variable [Boxes.Ambient]
 
@@ -68,11 +61,9 @@ def Engine.LowersAs (E : Engine) : Option LoweredEntry → Prop
   | none => True
   | some l => ∀ r : Rel, E.lower r = l.lower r
 
-/-- An engine whose `lower` is another's lowers by the other's entry, the two theorems aside, which
-are about the other engine. -/
+/-- An engine whose `lower` is another's lowers by the other's entry. -/
 theorem Engine.LowersAs.of_same {E B : Engine} (h : ∀ r, E.lower r = B.lower r) :
-    ∀ {l? : Option LoweredEntry}, B.LowersAs l? →
-      E.LowersAs (l?.map fun l => { l with guardFree := none, marks := none })
+    ∀ {l? : Option LoweredEntry}, B.LowersAs l? → E.LowersAs l?
   | none, _ => trivial
   | some _, hb => fun r => (h r).trans (hb r)
 
@@ -81,6 +72,31 @@ selects (`decision`)? -/
 def LoweredEntry.exactly (l : LoweredEntry) (cat : Catalog) (A : String → List AVal)
     (F : String → List Fact) (T : WindowKeys) (r : Rel) : Bool :=
   r.ExactOnB l.lowering || l.decision.any (·.kind.decide l.lowering cat A F T r)
+
+/-- **What an entry's `guardFree` claims**: a plan that `E` lowers exactly by `l` gives the reference's rows
+under `E`'s functions, its guards dropped, where every issue the plan may have is an assumed one. An engine
+without a lowering claims it of nothing. -/
+def Engine.GuardFree (E : Engine) : Option LoweredEntry → Prop
+  | none => False
+  | some l => ∀ {cat : Catalog} {A : String → List AVal} {F : String → List Fact} {T : WindowKeys}
+      {r r' : Rel}, cat.WF → (∀ t, ∀ row ∈ (cat t).rows, EnvMem (A t) row) →
+      (∀ t, ∀ row ∈ (cat t).rows, FactsHold (F t) row) → T.SoundAll cat → l.lower r = some r' →
+      r.WF cat → r.Small cat → r.looseSub = true →
+      (r.mayIssues cat A F T false).all (·.1.assumed) = true → l.exactly cat A F T r = true →
+      r'.eval cat E.impl = r.eval cat
+
+/-- **What an entry's `marks` claims** of the functions `w` that its writer writes: a plan whose marked
+expressions (`Rel.marks`) run without their checks gives the reference's rows, its arguments bound as
+the writer binds them (`Rel.bindArgs`). -/
+def Profile.MarksUnchecked (w : Profile) : Prop :=
+  ∀ {cat : Catalog} {A : String → List AVal} {F : String → List Fact} {T : WindowKeys}
+    {caps : String → Option Nat} {ok : Rel → Expr → Bool} {kinds : Rel → List Kind}
+    {mask : List Kind → Expr → Bool} {u : Bool} {r : Rel}, cat.WF →
+    (∀ t, ∀ row ∈ (cat t).rows, EnvMem (A t) row) →
+    (∀ t, ∀ row ∈ (cat t).rows, FactsHold (F t) row) → T.SoundAll cat → r.WF cat →
+    (r.bindArgs cat kinds mask).Small cat → (r.bindArgs cat kinds mask).looseSub = true →
+    (r.bindArgs cat kinds mask).evalG w.impl cat
+      ((r.bindArgs cat kinds mask).marks cat A F T caps u ok) = r.eval cat
 
 omit [Boxes.Ambient] in
 /-- The engine's named exceptions (ruling 369, K1): the function's name and the facts behind the

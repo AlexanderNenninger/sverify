@@ -825,8 +825,7 @@ groups:
   empty lists, so an entry that states nothing claims no bound.
 
 An entry's `lowered` (`LoweredEntry`) holds how the engine's plans are lowered: the
-lowering, its entries flagged Lean-exact, the theorems by which the translation
-leaves out checks, and the kind of exactness decision it selects, if any
+lowering, its cases of a function with a parameter, and the kind of exactness decision it selects, if any
 (`ExactKind`). The checker's per-plan answers read it. Without it each is the
 cautious one: no plan is lowered exactly, none takes the exact route, and every check
 is written.
@@ -835,9 +834,14 @@ An entry with `lowered` proves that the cases of a function with a parameter are
 (`familiesOf`), and in its field `lowers` that its engine lowers every plan by it, after the
 rewrite of the kind it selects (`Engine.LowersAs`). The engine's manifest prints that lowering, and an
 entry without one gives a manifest without one. `EngineEntry.runsOn` gives an engine that runs on another
-the other's lowering, for a proof that the two lower alike. The checker takes the two theorems as written:
-`#check_engine_profiles` refuses a name that is no theorem's, and doesn't check that the theorem is about the
-engine. It also refuses a decision whose theorem doesn't state the kind's claim.
+the other's lowering, for a proof that the two lower alike.
+
+Every theorem an entry names is about its engine. `guardFree` and `marks`, by which the engine's writer
+leaves out checks, hold their proofs: `cited% t` writes the proof `t` and the name of the theorem it applies
+(`Engine.GuardFree`, `Profile.MarksUnchecked`). `exactRuns`, `exactKeys` and a decision's theorem are
+names, and `#check_engine_profiles` refuses one that is no theorem, or whose statement isn't the field's claim of
+the entry (`EngineEntry.checkClaims`). `with_axioms%`, which a checker that prints manifests is built with, runs the
+same check. What `marks` takes as written is that the profile it names is what the writer writes.
 
 `engine_entry% thm` builds an entry from the theorem `thm` alone, reading
 the engine and the side condition off its type. It refuses a theorem that

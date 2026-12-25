@@ -364,7 +364,7 @@ the guard. The modules below it import it as
 | Module | Job |
 |---|---|
 | `Engine.lean` | The Engine object (#900): an engine's profile, table, observation rows, translation and functions, with the proof that the table allows them; `Profile.okImpl`, `AllowedE`, `Engine.reference`, the per-plan `Refines` certificate |
-| `Entry.lean` | The checker's registry entry for an engine (#1443): the `Engine`, its side condition and its `Engine.Sound` proof as a term, written by `engine_entry%` with the names of the theorem and of the side condition, and the tables derived from it |
+| `Entry.lean` | The checker's registry entry for an engine (#1443): the `Engine`, its side condition and its `Engine.Sound` proof as a term, written by `engine_entry%` with the names of the theorem and of the side condition, the tables derived from it, and `Cited`, a theorem's name held with the proof of the claim it is cited for (`cited%`) |
 | `Lowering.lean` | Lowerings: tables of proved templates per engine profile. It imports the core only, so the generated entries don't rebuild when an analysis changes (#3392) |
 | `LoweringHint.lean` | The hints that tell the lowering search which template to try first |
 | `LoweringSearch.lean` | `generate_lowering`, the lowering search |
@@ -402,7 +402,7 @@ the guard. The modules below it import it as
 | `LoweringView.lean` | What the per-plan answers read of a lowering (#5020): for each function, whether its entry is exact and whether it is native (`LoweringView`). Read from it, `Rel.ExactOnB` (`Rel.exactOnV_view`) and `Rel.leanB` (`Rel.nativeOnV_view`); a plan of native calls is its own lowering (`Rel.mapExprs_lowerE_of_native`); and a yes from the lowering a manifest prints is the compiled entry's (`Manifest.LoweringTable.exactOnV_of`, `nativeOnV_of`) |
 | `DivideFirst.lean` | A decimal `AVG` divided first (`DecimalAvg.divideFirst`), for an engine whose decimal product has 128 bits: it gives `Rel.eval`'s rows (`Rel.eval_divideFirst`) and raises nowhere the plan does not |
 | `ExactKind.lean` | Exactness decisions as named kinds (#5015): `ExactKind`, what one asks of a lowering (`needs`, `Claim`) and gives (`sound`), and the one there is, `ExactKind.decimalAvg`: a decimal `AVG` divided first and products bounded within 128 bits (`Decimal128.productSafe`) |
-| `Lowered.lean` | How an engine's plans are lowered, as its registry entry holds it (#3574): `LoweredEntry`, its lowering, flags and renderings, and the names of the theorems its translation may cite |
+| `Lowered.lean` | How an engine's plans are lowered, as its registry entry holds it (#3574): `LoweredEntry`, its lowering and renderings, and what the theorems claim by which its translation leaves out checks (`Engine.GuardFree`, `Profile.MarksUnchecked`) |
 | `LoweredRuns.lean` | What an engine runs (D77): the written plan, lowered (`Engine.RunsWritten`); branch (i) of its soundness, a run's result one the approximate table allows (`Engine.SoundRuns`, `Engine.runsWritten_approx`); an engine whose lowering is a table, from its decided facts (`Engine.soundRuns_of_table`, `Engine.LoweredSide`); the two branches joined on the branch the checker decides (`Engine.sound_join`, ruling 343), and the contract on each (`Engine.contract_sound_runsWritten`, `Engine.contract_sound_join`) |
 | `RelShims.lean` | Relational shims on the plan (#2539): on an engine that keeps a key's stated placement (`ProfileTable.HonoursNulls`), the plan with its sorts written allows only what the engine's table with the reference's sort choices allows for the plan (`Rel.AllowedI.writeSorts`) |
 | `NoDouble.lean` | A plan without doubles transfers to the reference past `floatOnlyOptions` (`Rel.transfer_of_noDouble`, ruling 154) |
@@ -536,7 +536,7 @@ build as the guard.
 | Module | Job |
 |---|---|
 | `IssuesAll.lean` | Every issue on every order is reported (#1484): the row caps keep every order and view (`Rel.hasIssueAll_capReads`, `Rel.orderAllowed_capJoins`), bounds per key hold on every order (`Rel.perKey_sound_all`), and `check_issues_sound_all` |
-| `Statements.lean` | The top-level statements over named predicates (#1484, A7): `Checked`, `Verified`, the engine report conditions, `DataAssumed`, `DataKinds`, `Post.HoldsOn`, each proved by applying the theorem it names, and a `#guard` that a recorded request meets them |
+| `Statements.lean` | The top-level statements over named predicates (#1484, A7): `Checked`, `Verified`, the engine report conditions, `DataAssumed`, `DataKinds`, `Post.HoldsOn`, and what an entry's `exactRuns` and `exactKeys` claim (`Engine.ExactRunsPosts`, `Engine.ExactRunsKeys`), each proved by applying the theorem it names, and a `#guard` that a recorded request meets them |
 | `Compose.lean` | Two checked requests, one reading the other's output: the link of the edge (`linkB`), checked on a recorded pair in `tests/compose/`, and `verified_after_allowed` (#4641, T2). The rule over one evaluation is `Triple.compose`, in the analysis's `Compose.lean` |
 | `InputChecks.lean` | The preconditions from the checker's check plans, one per table (`input_checks`, D4 of ruling 482): `Rel.colExprs_pass_iff`, `Request.tableCheck_pass_iff`, `checked_requires_rows` and, per precondition plan by its index, `Request.tableCheck_requires_iff`, with a `#guard` that a recorded request's `indices` name the conditions the data breaks (#4641, T8) |
 | `Assumed.lean` | The assumed check beside the run (#4641, T7): `Rel.allowed_pair_perm` (two results of a plan without choices are permutations) `assumed_pass_reference` (a passing check, run as its own statement, gives `Rel.AssumedHold` under the reference, the premise of `contract_sound_profile_assumed`), `assumed_pass_standalone` (the same with the check plan's premises read from the report's `standalone`), and `#guard`s that the key is true on a scalar product and false below a `ROW_NUMBER` filter over ties |
@@ -552,7 +552,7 @@ build as the guard.
 | `Lipschitz/Arith.lean` | Tolerance composition (#929): the arithmetic, `MIN` and `MAX` rows, groups and the sources' row bound |
 | `LipschitzL1.lean` | The `M₁` fold (#929): budgets summed over matched rows, through filters, projections, unions, crosses and joins |
 | `EngineTables.lean` | `builtinEntries`, the engines with their soundness proofs, `builtinEngines`, their tables, and the dependency and transfer reports over them |
-| `Obligations.lean` | The realizability table: how each engine discharges each option |
+| `Obligations.lean` | The realizability table: how each engine discharges each option; and the check that each theorem an entry names states its claim of that entry (`EngineEntry.checkClaims`) |
 | `Epsilon.lean` | The float tolerance of a plan's double outputs |
 | `OwnRaises.lean` | What an engine's own values may raise under its own verdict: every position that evaluates an expression, asked with the engine's description of its operands (#5309) |
 | `EngineRobust.lean` | Postconditions that hold on every engine's doubles: each bounded column widened by its `ε`, in the sign the engine's own value keeps (#1045) |

@@ -35,6 +35,34 @@ default included.
 
 namespace Substrait
 
+/-- **A theorem cited by name for the claim `P`.** `cited% t` is the only way to one: it reads the name off
+the proof `t`, so a name never stands beside a proof that another theorem gave. -/
+structure Cited (P : Prop) where
+  private mk ::
+  proof : P
+  name : Lean.Name
+
+open Lean Elab Term Meta in
+/-- `cited% t`: the proof `t` of the claim, cited by the theorem that `t` applies to its arguments. -/
+elab "cited% " t:term : term <= ty => do
+  let .app (.const ``Cited _) P ← whnfR (← instantiateMVars ty)
+    | throwError "cited%: a `Cited` is expected here"
+  let proof ← elabTermEnsuringType t P
+  synthesizeSyntheticMVarsNoPostponing
+  let proof ← instantiateMVars proof
+  let rec applied : Lean.Expr → Option Name
+    | .lam _ _ b _ | .mdata _ b | .letE _ _ _ b _ => applied b
+    | e => e.getAppFn.constName?
+  let some n := applied proof | throwError "cited%: the proof applies no theorem"
+  let .thmInfo _ ← getConstInfo n | throwError "cited%: {n} is no theorem"
+  return mkApp3 (mkConst ``Cited.mk) P proof (toExpr n)
+
+/-- The theorem by which an engine's writer leaves out the checks of the expressions the checker marked. -/
+structure UncheckedMarks where
+  /-- What the functions the writer writes compute. Taken as written, as the writer is. -/
+  writes : ∀ [Boxes.Ambient], Profile
+  cited : Cited (∀ [Boxes.Ambient], writes.MarksUnchecked)
+
 /-- An engine as the checker is built with it: the engine, the side
 condition under which its run is sound, and the proof of that. -/
 structure EngineEntry where
@@ -98,6 +126,13 @@ structure EngineEntry where
   lowered : Option LoweredEntry := none
   /-- The engine lowers every plan by `lowered`. -/
   lowers : ∀ [Boxes.Ambient], engine.LowersAs lowered := by intro _; exact True.intro
+  /-- The theorem by which the engine's translation runs a plan whose report is `guard_free`
+  without its other guards, keeping the assumed issues'. Without one it keeps every guard. -/
+  guardFree : Option (Cited (∀ [Boxes.Ambient], engine.GuardFree lowered)) := none
+  /-- The theorem by which the engine's translation runs the expressions the checker marked
+  (`Rel.marks`) without their checks, the one against `±∞` included, on a checked run (ruling
+  223). Without one it keeps every check of every expression. -/
+  marks : Option UncheckedMarks := none
 
 open Lean Elab Term Meta in
 /-- The entry whose proof is the constant `thm`, with `ps` its unmodelled list. -/
@@ -111,7 +146,7 @@ def elabEngineEntry (thm : Ident) (ps : TSyntax `term) : TermElabM Lean.Expr := 
   let some side := side? | throwError
     "engine_entry%: the side condition of {n} is no named predicate; state it as a definition"
   let stx ← `(EngineEntry.mk _ _ @$(mkCIdent n) $(quote n) $(quote side) $ps
-    (by decide +kernel) [] "" [] none none {} [] [] [] none none false [] [] none trivial)
+    (by decide +kernel) [] "" [] none none {} [] [] [] none none false [] [] none trivial none none)
   elabTermEnsuringType stx (some (mkConst ``EngineEntry))
 
 /-- `engine_entry% thm`: the entry whose proof is `thm`, with `soundName` the
@@ -164,7 +199,9 @@ def EngineEntry.runsOn (e base : EngineEntry)
   { e with
     exactRuns := if e.exactRuns == base.exactRuns then none else e.exactRuns
     exactKeys := if e.exactRuns == base.exactRuns then none else e.exactKeys
-    lowered := base.lowered.map fun l => { l with guardFree := none, marks := none }
-    lowers := Engine.LowersAs.of_same h base.lowers }
+    lowered := base.lowered
+    lowers := Engine.LowersAs.of_same h base.lowers
+    guardFree := none
+    marks := none }
 
 end Substrait

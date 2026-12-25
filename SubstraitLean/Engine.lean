@@ -27,7 +27,7 @@ are engines-common (`engines/Sverify/Engines/Engine.lean`,
 
 namespace Substrait
 
-/-- How Polars's plans are lowered. It runs all of a plan's guards or none (`guardFree`). Its decimal
+/-- How Polars's plans are lowered. Its decimal
 `AVG`s are divided first, and exact where the inputs' descriptions bound their operands (rulings 296
 and 355). -/
 def polarsLowered : LoweredEntry where
@@ -39,7 +39,6 @@ def polarsLowered : LoweredEntry where
   asks := Polars.asks
   refusals := Lowering.polarsRefusals
   decision := some Lowering.polarsChoice
-  guardFree := some ``Rel.polars_sound_divided
 
 /-- How DuckDB's plans are lowered. -/
 def duckdbLowered : LoweredEntry where
@@ -48,7 +47,6 @@ def duckdbLowered : LoweredEntry where
   families := Lowering.duckdbFamilies
   familiesOf := Lowering.duckdb_families
   renderings := Lowering.duckdbRenderings
-  marks := some ``Rel.duckdb_marks_written
 
 /-- How Spark's plans are lowered. -/
 def sparkLowered : LoweredEntry where
@@ -71,12 +69,18 @@ theorem Engine.spark_lowers [Boxes.Ambient] : Engine.spark.LowersAs (some sparkL
 /-- DuckDB's entry, under its default settings. -/
 def duckdbEntry : EngineEntry :=
   { (engine_entry% Engine.duckdb_sound).withRows duckdbRows with
-    lowered := some duckdbLowered, lowers := Engine.duckdb_lowers }
+    lowered := some duckdbLowered, lowers := Engine.duckdb_lowers
+    marks := some { writes := Profile.duckdbWritten {}
+                    cited := cited% fun hcat hA hF hT hr hsmall hs =>
+                      Rel.duckdb_marks_written {} rfl hcat hA hF hT hr hsmall hs } }
 
-/-- Polars's entry. -/
+/-- Polars's entry. It runs all of a plan's guards or none (`guardFree`). -/
 def polarsEntry : EngineEntry :=
   { (engine_entry% Engine.polars_sound).withRows polarsRows with
-    lowered := some polarsLowered, lowers := Engine.polars_lowers }
+    lowered := some polarsLowered, lowers := Engine.polars_lowers
+    guardFree := some (cited% fun hcat hA hF hT hl hwf hsmall hs hm hx =>
+      Rel.polars_sound_divided hcat hA hF hT (Engine.polars_lower hl) hwf hsmall hs hm
+        (Bool.or_eq_true_iff.mp hx)) }
 
 /-- Spark's entry. -/
 def sparkEntry : EngineEntry :=
@@ -185,12 +189,11 @@ theorem builtinEntries_honoursNulls :
 -- names is built.
 
 -- The theorems each engine's translation may cite.
-#guard letI := Boxes.Ambient.none
-  builtinEntries.map (fun e => (e.name, e.lowered.map fun l => (
-    l.guardFree.map reportedName, l.marks.map reportedName))) ==
-  [("duckdb", some (none, some "Rel.duckdb_marks_written")),
-   ("polars", some (some "Rel.polars_sound_divided", none)),
-   ("spark", some (none, none))]
+#guard builtinEntries.map (fun e => (e.name, e.guardFree.map (reportedName ·.name),
+    e.marks.map (reportedName ·.cited.name))) ==
+  [("duckdb", none, some "Rel.duckdb_marks_written"),
+   ("polars", some "Rel.polars_sound_divided", none),
+   ("spark", none, none)]
 
 -- No engine's certificate is empty: each but the reference has rows that
 -- are not theorems (so `Refines` is a real hypothesis, which `#print axioms`

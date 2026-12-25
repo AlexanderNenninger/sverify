@@ -203,7 +203,7 @@ structure Manifest.Theorems where
   sound : String
   /-- `EngineEntry.sideName`. -/
   side : String
-  /-- `LoweredEntry.guardFree` and `marks`. -/
+  /-- `EngineEntry.guardFree` and `marks`, by name. -/
   guardFree : Option String
   marks : Option String
   /-- Every theorem the manifest names elsewhere, which the build that printed it holds. -/
@@ -396,8 +396,8 @@ def ofEntry (b : Build) (e : EngineEntry) (lift : Option Lift := none) : Manifes
     settings := some r.settings
     lift := lift.map fun l => { l with ownVerdict := r.ownVerdict }
     theorems := some { sound := reportedName e.soundName, side := reportedName e.sideName,
-                       guardFree := named (e.lowered.bind (·.guardFree)),
-                       marks := named (e.lowered.bind (·.marks)), cited := [] } }
+                       guardFree := named (e.guardFree.map (·.name)),
+                       marks := named (e.marks.map (·.cited.name)), cited := [] } }
   let cited := (m.cites.map (·.2)).eraseDups
   { m with theorems := m.theorems.map fun t => { t with cited } }
 

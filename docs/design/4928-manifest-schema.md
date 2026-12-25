@@ -438,3 +438,12 @@ b0d0b1db5: `EngineProfile`, `EngineEntry`, `Digest.sha256`. Nothing run.
 - Left out: the words of a route's line (`translation`), `floor_division`, `refuse_plan`, which is code, and
   `built_for`, which speaks of the Python package. A publisher's policy, signing (#5025) and a theorem that
   the reader inverts the printer are left out too.
+
+## Amendment, 2026-12-25: a cited theorem is about its engine (#5020)
+
+- `theorems.guardFree` and `theorems.marks` name theorems whose claim of the engine the entry holds a proof of
+  (`Engine.GuardFree`, `Profile.MarksUnchecked`). For `profile.exactRuns`, `profile.exactKeys` and a
+  decision's theorem, the build compares the theorem's statement with the claim (`EngineEntry.checkClaims`).
+- A build can't print a manifest without that check: `with_axioms%` takes the entries and makes their manifests.
+- Two things are taken as written: that the functions `marks` speaks of are those the writer writes, and that the
+  file came from such a build (#5025).
