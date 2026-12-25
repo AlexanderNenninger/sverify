@@ -33,6 +33,7 @@ from sverify.sql_lift.surface import (
     CONSTANT_FIX,
     _shown,
     _sql,
+    _zone_exit,
     interval_terms,
 )
 from sverify.sql_lift.toolkit import ANONYMOUS, Column, E, Sub, _overflow, fn, register
@@ -135,8 +136,8 @@ def read_temporal(text: Any, t: Any, issue: int | None) -> Any:
         raise Unsupported(f"cannot read {text!r} as a {t}", issue=issue, construct="CAST") from err
     if t.is_timestamp() and t.timezone is None and v.tzinfo is not None:
         raise SqlUnsupported(
-            f"{text!r} has a time zone, which a TIMESTAMP does not: write TIMESTAMPTZ "
-            f"or the timestamp's AT TIME ZONE 'UTC' (#1725)",
+            f"{text!r} has a time zone, which a timestamp without one does not: "
+            + _zone_exit("write TIMESTAMPTZ or the timestamp's AT TIME ZONE 'UTC'"),
             issue=1725,
             construct="TIMESTAMP",
         )
@@ -154,8 +155,11 @@ def _temporal(e: E, t: Any, issue: int | None) -> E:
         # A TIMESTAMPTZ literal (D53): an instant only where its text says which, by an offset.
         if v.tzinfo is None:
             raise SqlUnsupported(
-                f"{text!r} as a TIMESTAMPTZ reads the session time zone; write an offset "
-                "('2024-01-01 12:00:00+00') or the timestamp's AT TIME ZONE 'UTC' (#1725)",
+                f"{text!r} as a TIMESTAMPTZ reads the session time zone; "
+                + _zone_exit(
+                    "write an offset ('2024-01-01 12:00:00+00') or the timestamp's "
+                    "AT TIME ZONE 'UTC'"
+                ),
                 issue=1725,
                 construct="TIMESTAMPTZ",
             )

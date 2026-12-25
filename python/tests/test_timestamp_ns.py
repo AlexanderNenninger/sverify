@@ -107,6 +107,25 @@ def test_no_route_carries_nanoseconds_to_spark(where):
         report.to_sql("spark")
 
 
+@pytest.mark.parametrize(
+    "dtype, columns",
+    [("array<timestamp({})>", ["k"]), ("map<string, timestamp({})>", ["k", "v"])],
+    ids=["an unread list", "a map"],
+)
+def test_nanoseconds_inside_a_column_are_refused_on_spark_too(dtype, columns):
+    """Spark's run refuses the whole table, so its route does. In microseconds the same column is
+    carried. A map or a zoned column that the plan doesn't read isn't in the plan, so there only
+    the run can tell (#5568)."""
+    pytest.importorskip("pyspark")
+    for precision, refused in ((9, True), (6, False)):
+        table = ibis.table({"k": "int64", "v": dtype.format(precision)}, name="t")
+        report = sv.verify(table.select(columns))
+        route = routes.choose(report, "spark")
+        assert route.refused == refused, (precision, route.why)
+        assert not refused or "spark-timestamp-precision" in route.why
+        assert not routes.choose(report, "duckdb").refused
+
+
 @pytest.mark.parametrize("engine", DUCKDB_POLARS)
 def test_duckdb_sql_over_a_nanosecond_table_lifts(engine):
     report = sv.verify("SELECT k, x FROM t WHERE x < y ORDER BY x", tables={"t": t.schema()})
