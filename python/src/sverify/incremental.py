@@ -726,6 +726,7 @@ MEANING_CHANGES: tuple[str, ...] = (
     "#5801",
     "#5807",
     "#5870",
+    "#5677",
 )
 """The changes that make an unchanged plan compute another result than before,
 one entry per change, in the order they landed: `"D53"` for a decision that
@@ -1053,6 +1054,8 @@ MEANING_TESTS: dict[str, Callable[[Any], bool]] = {
     # The query knows (`known_changes`): a name from a middle step isn't in the plan.
     "#5807": lambda plan: False,
     "#5870": lambda plan: False,  # the same
+    # The sources know (`known_changes`): a source's `where` is no part of the plan.
+    "#5677": lambda plan: False,
 }
 """For an entry of `MEANING_CHANGES`, whether it can move the result of a plan,
 given in its canonical form (`_canonical`): False only where it cannot. It
@@ -1066,7 +1069,7 @@ sink is no part of a test: a record names the last one, and a determined view
 resumes across engines (`IncrementalView._engine_change`)."""
 
 
-KNOWABLE = ("#5801", "#5807", "#5870")
+KNOWABLE = ("#5801", "#5807", "#5870", "#5677")
 """The entries of `MEANING_CHANGES` that can move a node whose plan doesn't show it: its
 query or its sources do (`known_changes`, ruling 544 A2). They are in the digest of such a
 node as if the plan's test had said yes."""
@@ -1083,8 +1086,37 @@ def known_changes(query: ir.Table | str, sources: Iterable[Any]) -> tuple[str, .
     columns = (c for s in sources for c in getattr(s, "_partitioned_by", tuple)())
     file = any(c.lower() == "file" for c in columns)
     weight = any(c.lower() == WEIGHT for c in _step_names(query))
-    found = {"#5801": file, "#5807": _touched.names_a_bound(query), "#5870": weight}
+    zone = any(_where_reads_zone(s) for s in sources)
+    found = {
+        "#5801": file,
+        "#5807": _touched.names_a_bound(query),
+        "#5870": weight,
+        "#5677": zone,
+    }
     return tuple(c for c in KNOWABLE if found[c])
+
+
+_ZONE_WORDS = re.compile(r"timestamptz|time zone|timezone|\bnow\b|current_|\btoday\b|at time")
+
+
+def _where_reads_zone(source: Any) -> bool:
+    """Whether a source's `where` can read the session's time zone, which every path
+    but DuckDB's first read of a Delta source took from the host before #5677: its text
+    names a column with a zone of the source's schema, or something that reads the zone
+    itself (`timestamptz`, `time zone`, `now`, `current_`, `today`). A `where` without a
+    mention of either, such as `country = 'DE'`, cannot have kept other rows."""
+    where = getattr(source, "_given", None)
+    if where is None:
+        return False
+    text = where.lower()
+    if _ZONE_WORDS.search(text):
+        return True
+    try:
+        fields = source.schema
+    except Exception:  # noqa: BLE001 - a source that can't say its schema: the cautious answer
+        return True
+    zoned = (f.name.lower() for f in fields if getattr(f.type, "tz", None) is not None)
+    return any(re.search(rf"\b{re.escape(n)}\b", text) for n in zoned)
 
 
 def _knowable() -> Iterator[tuple[str, ...]]:

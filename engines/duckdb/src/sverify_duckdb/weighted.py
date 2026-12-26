@@ -300,11 +300,12 @@ def content_digest(table: pa.Table) -> str | None:
 
 
 def filter_rows(table: pa.Table, where: str) -> pa.Table:
-    """`Store.filter_rows`. On a connection of its own, at the host's time zone:
-    a cursor of the process's database is at UTC (`database.cursor`), where a
-    `where` that compares a zoned column with a time without one keeps other
-    rows (#5677)."""
+    """`Store.filter_rows`. On a connection of its own, with the time zone UTC as on
+    every path that reads a source's `where` (ruling 581, #5677): a `where` that
+    compares a zoned column with a time without an offset keeps the same rows on any
+    host."""
     con = duckdb.connect()
+    con.execute("SET TimeZone = 'UTC'")
     con.register("t", table)
     return con.sql(f"SELECT * FROM t WHERE {where}").fetch_arrow_table().cast(table.schema)
 
