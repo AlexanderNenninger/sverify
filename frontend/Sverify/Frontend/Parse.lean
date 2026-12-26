@@ -302,6 +302,15 @@ def litKind : Value → Kind
 nothing, as a NULL and a `CASE` of NULLs do (#5262). -/
 def orKind (a b : Kind) : Kind := if a == .other then b else a
 
+/-- The kind of a value that is one of two, neither a literal (#5685). Decimals of
+one scale may have other integer digits, since the Ibis producer brings each to the
+common scale only: the wider of them (#2693). An integer beside a decimal has up to
+19 digits. Else `orKind`. -/
+def widerKind : Kind → Kind → Kind
+  | .dec p s, .dec p' s' => if s == s' then .dec (max p p') s else .dec p s
+  | .dec p s, .int | .int, .dec p s => .dec (min 38 (max p (19 + s))) s
+  | a, b => orKind a b
+
 /-- A black box's type as a kind (#325). -/
 def bbKind : BlackBox.Ty → Kind
   | .int => .int | .double => .float | .str => .str | .bool => .bool | .date => .date
@@ -396,23 +405,17 @@ def _root_.Substrait.Expr.kind (cols : List Kind) : Expr → Kind
   -- One of the two values; a literal (`GREATEST(x, 0)`'s `0`) says less than
   -- the other one, unless that has no kind (`orKind`).
   | .bin .greatest a b | .bin .least a b =>
-      match a with
-      | .lit _ => orKind (b.kind cols) (a.kind cols)
-      | _ => orKind (a.kind cols) (b.kind cols)
+      match a, b with
+      | .lit _, _ => orKind (b.kind cols) (a.kind cols)
+      | _, .lit _ => orKind (a.kind cols) (b.kind cols)
+      | _, _ => widerKind (a.kind cols) (b.kind cols)
   | .bin _ _ _ => .bool
   -- A literal branch (`NULLIF`'s `NULL`, `GREATEST(x, 0)`'s `0`) says less
   -- than the other one, unless that has no kind (`orKind`).
   | .ifThen _ (.lit v) e => match e with
     | .lit w => orKind (litKind v) (litKind w)
     | _ => orKind (e.kind cols) (litKind v)
-  -- Decimal branches of one scale may have other integer digits (the Ibis
-  -- producer brings each to the common scale only): the widest (#2693).
-  | .ifThen _ t e => match t.kind cols with
-    | .dec p s => match e.kind cols with
-      | .dec p' s' => if s == s' then .dec (max p p') s else .dec p s
-      | _ => .dec p s
-    | .other => e.kind cols
-    | k => k
+  | .ifThen _ t e => widerKind (t.kind cols) (e.kind cols)
   | .hof .anyMatch _ _ | .hof .allMatch _ _ => .bool
   | .hof .filter l _ => l.kind cols
   -- The body's kind over the element's.
@@ -471,7 +474,9 @@ def _root_.Substrait.Rel.kinds (tables : Tables) : Rel → List Kind
       let ks := r.kinds tables
       m.map (ks.getD · .other)
   | .cross a b | .join a b _ _ => a.kinds tables ++ b.kinds tables
-  | .unionAll a _ => a.kinds tables
+  | .unionAll a b =>
+      let ks := b.kinds tables
+      (a.kinds tables).zipIdx.map fun (k, i) => widerKind k (ks.getD i .other)
   | .window r _ _ fns =>
       let ks := r.kinds tables
       ks ++ fns.map (WinFn.kind ks)
