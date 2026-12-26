@@ -25,7 +25,10 @@ is DuckDB's SQL and goes through the real producer (sverify's lift,
    runtime error of the raise's kind.
 3. `ensures`: a postcondition `verify` proves (from a precondition the
    generated input meets) holds on every output row of DuckDB.
-4. `tlp`: ternary logic partitioning against Lean: the rows of a query are
+4. `portable`: under the default semantics, `Report.run` gives Lean's rows on each
+   engine or raises an issue it names. The oracles above verify with DuckDB's semantics,
+   whose plans are written differently: a sum of doubles, say (#6056).
+5. `tlp`: ternary logic partitioning against Lean: the rows of a query are
    those where a predicate is TRUE, FALSE and NULL, together.
 
 A query outside the model (the producer or the checker refuses it) is not a
@@ -47,6 +50,7 @@ import os
 import random
 import re
 import time
+import warnings
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from decimal import Decimal
@@ -82,8 +86,9 @@ from sverify.engine import (
     written_plan,
 )
 from sverify.engines import Lifted
-from sverify.errors import UnsupportedError
+from sverify.errors import PreconditionError, UnsupportedError
 from sverify.report import Report, _finite
+from sverify.routes import RouteError, UnverifiedRunWarning
 from sverify.sql import core as sql_core
 from sverify.testing import duckdb_sql
 from sverify_dev.checked import _kinds, _named, checked, lean_raises, tag_of
@@ -330,7 +335,55 @@ class Query:
 
 @st.composite
 def source(draw: st.DrawFn) -> tuple[str, Scope]:
-    """A FROM item, aliased `q`, and its columns."""
+    """A FROM item, aliased `q`, and its columns: one time in three with one or two
+    steps between the tables and the query (`step`, #6053)."""
+    src, scope = draw(first_source())
+    for _ in range(draw(st.sampled_from([0, 0, 0, 0, 1, 2]))):
+        src, scope = draw(step(src, scope))
+    return src, scope
+
+
+#: The constants of a step's columns. A sum of these doubles is exact in any order, so the
+#: oracles need no slack for it (`sum_slack` knows the tables' doubles alone).
+CONSTANTS = LITERALS | {
+    DOUBLE: st.sampled_from([f"{x}::DOUBLE" for x in ("0.25", "1.5", "-2.0", "4.0", "NULL")])
+}
+
+
+@st.composite
+def step(draw: st.DrawFn, src: str, scope: Scope) -> tuple[str, Scope]:
+    """`src` with one or two more columns, which hold a constant or a computed value
+    that the next step reads: of the step itself, of a joined row, of the side that a
+    `LEFT JOIN` pads, or of both inputs of a `UNION ALL`. No computed double: its sum
+    would depend on the order, which `sum_slack` can't bound."""
+    first = sum(c.startswith("z") for c in scope)
+    types = draw(st.lists(st.sampled_from([DOUBLE, *CONSTANTS]), min_size=1, max_size=2))
+    new = {f"z{first + i}": ty for i, ty in enumerate(types)}
+    kept, integers = ", ".join(f"q.{c}" for c in scope), [c for c, t in scope.items() if t == INT]
+    how = draw(st.sampled_from(["column", "computed", "union", "joined", "padded"]))
+
+    def columns() -> str:
+        def value(ty: str) -> str:
+            computed = how == "computed" and ty != DOUBLE
+            return draw(expr(scope, ty, 1) if computed else CONSTANTS[ty])
+
+        return ", ".join(f"{value(ty)} AS {c}" for c, ty in new.items())
+
+    out = scope | new
+    if how in ("joined", "padded"):
+        join = f"CROSS JOIN (SELECT {columns()}) AS z"
+        if how == "padded":
+            on = f"q.{draw(st.sampled_from(integers))} = z.one"
+            join = f"LEFT JOIN (SELECT {columns()}, 1 AS one) AS z ON {on}"
+        return f"(SELECT {kept}, {', '.join(f'z.{c}' for c in new)} FROM {src} {join}) AS q", out
+    one = f"SELECT {kept}, {columns()} FROM {src}"
+    both = f" UNION ALL SELECT {kept}, {columns()} FROM {src}" if how == "union" else ""
+    return f"({one}{both}) AS q", out
+
+
+@st.composite
+def first_source(draw: st.DrawFn) -> tuple[str, Scope]:
+    """A FROM item over the tables themselves, aliased `q`, and its columns."""
     kind = draw(st.sampled_from(["t", "t", "u", "w", "join", "chain", "setop"]))
     if kind in ("t", "u", "w"):
         return f"{kind} AS q", dict(TABLES[kind])
@@ -392,10 +445,13 @@ def queries(draw: st.DrawFn) -> Query:
 def _aggregate(draw: st.DrawFn, src: str, scope: Scope, where_sql: str) -> Query:
     keys = draw(st.lists(st.sampled_from(sorted(scope)), max_size=2, unique=True))
     aggs: list[tuple[str, str]] = []
+    # Half of the aggregates over a step read one of its columns.
+    earlier = [c for c in scope if c.startswith("z")]
     for _ in range(draw(st.integers(1, 3))):
-        col = draw(st.sampled_from(sorted(scope)))
+        col = draw(st.sampled_from(earlier if earlier and draw(st.booleans()) else sorted(scope)))
         ty = scope[col]
-        fns = ["COUNT", "MIN", "MAX"] + (["SUM"] if ty in (INT, DOUBLE, DEC) else [])
+        fns = ["COUNT", "MIN", "MAX"]
+        fns += ["SUM"] * (3 if col in earlier else 1) if ty in (INT, DOUBLE, DEC) else []
         fns += ["AVG"] if ty == INT else []
         fn = draw(st.sampled_from(fns + ["COUNT(*)"]))
         if fn == "COUNT(*)":
@@ -436,7 +492,7 @@ def postconditions(draw: st.DrawFn, out: Scope) -> str:
 @dataclass
 class Finding:
     oracle: str
-    """`rows`, `rows:<engine>`, `types:<engine>`, `types:lift`, `runtime`, `ensures` or `tlp`."""
+    """`rows`, `rows:<engine>`, `portable:<engine>`, `types:<engine>`, `types:lift`, `runtime`, `ensures` or `tlp`."""
     sql: str
     tables: dict[str, list[tuple]]
     detail: str
@@ -674,6 +730,15 @@ def report_of(sql: str) -> Report:
     return verify(sql, tables=SCHEMAS, semantics=SEMANTICS, counterexamples=0)
 
 
+@functools.lru_cache(maxsize=256)
+def portable_report(sql: str) -> Report | None:
+    """`report_of` under the default, portable semantics, None where that refuses the query."""
+    try:
+        return verify(sql, tables=SCHEMAS, counterexamples=0)
+    except UnsupportedError:
+        return None
+
+
 def listed_issues(sql: str) -> list[str]:
     """What the report lists for the query: its errors and its assumptions."""
     report = report_of(sql)
@@ -881,7 +946,7 @@ def guard_ruled_out(s: Session, sql: str, kinds: frozenset[str]) -> bool:
 def check(
     query: Query,
     tables: Mapping[str, list[tuple]],
-    oracles: Sequence[str] = ("rows", "engines", "runtime", "tlp"),
+    oracles: Sequence[str] = ("rows", "engines", "portable", "runtime", "tlp"),
     refusals: bool = False,
     engines: Sequence[str] = ENGINES,
 ) -> list[Finding]:
@@ -992,6 +1057,20 @@ def check(
             types = _types(report._declared_widths(out).schema)
             if not _same_types(types, declared):
                 found(f"types:{engine}", f"Report.output: {declared}\n{engine}: {types}")
+    if "portable" in oracles and df_error is None and (report := portable_report(query.sql)):
+        for engine in engines:
+            try:
+                with warnings.catch_warnings(action="ignore", category=UnverifiedRunWarning):
+                    got = _arrow_rows(report.run(s.con, engine, unverified=True))
+            except (*REFUSALS, UnsupportedError, RouteError, PreconditionError):
+                continue
+            except Exception as e:  # noqa: BLE001 - recorded
+                # The portable semantics raises where the engines differ, and the run says so.
+                if named_issue(e) is None and "sverify:" not in str(e):
+                    found(f"portable:{engine}", f"{engine} raises {e!r} (Lean: {lean!r})")
+                continue
+            if not rows_agree(engine, query, s.tables, lean, got):
+                found(f"portable:{engine}", f"Lean: {lean!r}\n{engine}: {got!r}")
     if "tlp" in oracles and query.base and query.tlp_pred:
         p = query.tlp_pred
         parts = [
