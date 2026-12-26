@@ -32,6 +32,7 @@ LISTS = {
     "m": pa.list_(pa.float64()),
     "mm": pa.list_(pa.list_(pa.float64())),
     "s": pa.struct([("x", pa.float64())]),
+    "fs": pa.struct([("x", pa.float32())]),
 }
 TABLES = {"t": pa.schema(list(COLUMNS.items()))}
 
@@ -138,10 +139,14 @@ def lists(*names):
     return ibis.table(pa.schema([*COLUMNS.items(), *((n, LISTS[n]) for n in names)]), name="t")
 
 
-#: Elements of FLOAT lists: read, and built by the query.
+#: Elements of FLOAT lists, read and built by the query, and a struct's.
 ELEMENTS = {
     "an element": lambda t: t.select(v=t.l[0]),
     "a nested list's": lambda t: t.select(v=t.ll[0][0]),
+    "a filtered list's": lambda t: t.select(v=t.l.filter(lambda x: x > 0)[0]),
+    "a concatenated list's": lambda t: t.select(v=(t.l + t.l)[0]),
+    "a flattened list's": lambda t: t.select(v=t.ll.flatten()[0]),
+    "a struct's": lambda t: t.select(v=t.fs.x),
     "a collected list's": lambda t: t.group_by("k").agg(l=t.f.collect()).select(v=ibis._.l[0]),
     "a built list's": lambda t: t.select(v=ibis.array([t.f, t.g])[0]),
 }
@@ -149,7 +154,7 @@ ELEMENTS = {
 
 @pytest.mark.parametrize("name", ELEMENTS)
 def test_an_element_of_a_float_list_is_refused(name):
-    query = ELEMENTS[name](lists("l", "ll"))
+    query = ELEMENTS[name](lists("l", "ll", "fs"))
     for use in (
         lambda q: q.select(r=q.v.round(2)),
         lambda q: q.select(r=q.v * q.v),
