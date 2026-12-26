@@ -54,32 +54,30 @@ table.
 
 #### On DuckDB and Spark, a product of decimals can be rounded in a choice or a union
 
-A proved query can round a product of two decimals, or a remainder of one, to fewer decimal places than it has,
-at a first run too ([#5715](https://github.com/AlexanderNenninger/sverify/issues/5715)). There are two cases:
+Two forms of a query that put a value with fewer decimal places first round what is computed from them to the places
+of that value, under a proved verdict and at a first run too
+([#5715](https://github.com/AlexanderNenninger/sverify/issues/5715)):
 
-- A choice, on DuckDB and Spark: the query chooses between a value with fewer decimal places and a remainder of a
-  product, in this order. Sums, averages, arithmetic, comparisons and filters over
-  `ibis.ifelse(late, price, (price * rate) % 5)` are then wrong. A constant or a whole number in the place of `price`
-  does the same.
-- An Ibis union, seen on DuckDB: one input has a column with fewer decimal places, another a product or its
-  remainder. A sum, a filter or a calculation after the union can then be wrong. The union's own rows are right, and
-  so is the same query written in SQL.
+- A choice with a remainder of a product after a column, a constant or a whole number:
+  `ibis.ifelse(late, price, (price * rate) % 5)`, or the same `CASE` in SQL.
+- An Ibis union of a column with a product or such a remainder:
+  `t.select(v=t.price).union(t.select(v=t.price * t.rate))`. The union's own rows are right, and so is the same
+  query written in SQL.
 
-Polars refuses the first kind. Cast before the choice or the union:
+On DuckDB, sums, averages, arithmetic, comparisons and filters over both forms are wrong. On Spark, sums and
+arithmetic are; filters, comparisons and averages are right. Polars refuses both forms.
 
-- In a choice, cast the remainder to as many decimal places as both factors have together:
-  `((price * rate) % 5).cast("decimal(13, 4)")` for two columns with 2 places each. This was right on DuckDB and
-  Polars; we haven't run it on Spark.
-- In a union, cast the column in every input, also in the one without the product, to one type with enough decimal
-  places for all of them. With `a` as `decimal(9, 2)` and `r` as `decimal(12, 3)`, a product has 5:
+Cast the remainder in a choice, and every input of a union, to one type with enough decimal places for every value:
+for a product or its remainder, as many as both factors have together. With `price` as `decimal(9,2)` and `rate` as
+`decimal(4,2)` that's four:
 
-  ```python
-  wide = "decimal(18, 5)"
-  t.select(x=t.r.cast(wide)).union(t.select(x=(t.a * t.r).cast(wide)))
-  ```
+```python
+wide = "decimal(13, 4)"
+t.select(v=t.price.cast(wide)).union(t.select(v=(t.price * t.rate).cast(wide)))
+```
 
-  A cast to the type that Ibis gives the product, here `decimal(12, 3)`, changes nothing
-  ([#5686](https://github.com/AlexanderNenninger/sverify/issues/5686)).
+A cast to the type that Ibis gives the product, here `decimal(9, 2)`, changes nothing
+([#5686](https://github.com/AlexanderNenninger/sverify/issues/5686)).
 
 #### On Spark, a relative `SVERIFY_STATE_LOCATION` can lose rows
 
