@@ -75,8 +75,6 @@ SQL = {
     "in a subquery": "SELECT a, coalesce(n, '007') AS c FROM (SELECT a, NULL AS n FROM t) q",
     "of a grouped max": """SELECT a, coalesce(x, 2.5::DOUBLE) AS c
         FROM (SELECT a, max(NULL::DOUBLE) AS x FROM t GROUP BY a) q""",
-    "of a grouped first": """SELECT a, coalesce(x, '007') AS c
-        FROM (SELECT a, first(NULL::VARCHAR ORDER BY i) AS x FROM t GROUP BY a) q""",
     "written twice": """SELECT a, coalesce(CASE WHEN a = 9 THEN NULL::VARCHAR WHEN a = 8 THEN NULL
         END, CASE WHEN a = 9 THEN NULL::VARCHAR WHEN a = 8 THEN NULL END, '007') AS c,
         (SELECT max(a) FROM t) AS k FROM t""",
@@ -136,5 +134,17 @@ def test_a_column_of_another_type_is_refused() -> None:
     plan = json.loads(sv.verify(T.select(c=ibis.ifelse(T.a == 1, T.s, "007"))).internal_plan or "")
     branch = plan["relations"][0]["root"]["input"]["project"]["expressions"][0]["ifThen"]["ifs"][0]
     assert branch["then"]["selection"]["directReference"]["structField"].pop("field") == 1
-    with pytest.raises(SverifyError, match=r"column 1 .*beside text: .*CAST\(NULL AS VARCHAR\)"):
+    with pytest.raises(SverifyError, match=r"CASE of an integer and text: .*cast one to the other"):
         written_plan(json.dumps(plan))
+
+
+def test_a_null_whose_type_is_lost_is_refused() -> None:
+    """`first` of a typed `NULL` is an element of a list of them, and the list's type is not kept:
+    DuckDB and Spark read the text beside it as the number 7. The writer refuses the plan."""
+    step = sv.sql(
+        """SELECT a, coalesce(x, '007') AS c
+        FROM (SELECT a, first(NULL::VARCHAR ORDER BY i) AS x FROM t GROUP BY a) q""",
+        tables={"t": T},
+    )
+    with pytest.raises(SverifyError, match=r"column 2 .*beside text: .*CAST\(NULL AS VARCHAR\)"):
+        written_plan(sv.verify(step).internal_plan or "")
