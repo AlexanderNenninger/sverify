@@ -2,7 +2,7 @@
 
 ## 0.12.2 (2026-12-26)
 
-0.12.2 fixes queries that could return or store wrong rows, most of them proved: integers that a cast widens ([#5543](https://github.com/AlexanderNenninger/sverify/issues/5543)), a constant beside a `NULL` ([#5504](https://github.com/AlexanderNenninger/sverify/issues/5504)), computed `float32` values cast to `DOUBLE` ([#5572](https://github.com/AlexanderNenninger/sverify/issues/5572)), lists cast to `DECIMAL(p)[]` ([#5650](https://github.com/AlexanderNenninger/sverify/issues/5650)) and products of decimals in a refresh ([#5678](https://github.com/AlexanderNenninger/sverify/issues/5678)). It also fixes a stop on Polars ([#5672](https://github.com/AlexanderNenninger/sverify/issues/5672)), and warns about a source's `where` that depends on the host's time zone ([#5677](https://github.com/AlexanderNenninger/sverify/issues/5677)). Its plugin interface and its checker protocol are those of 0.12.1. Upgrade the packages of sverify together, since each pins the exact version. The first refresh computes the tables that a fix can have touched again, right ones too, and stops where that could lose rows: read the upgrading page first.
+0.12.2 fixes queries that could return or store wrong rows, most of them proved: integers that a cast widens ([#5543](https://github.com/AlexanderNenninger/sverify/issues/5543)), a constant beside a `NULL` ([#5504](https://github.com/AlexanderNenninger/sverify/issues/5504)), computed `float32` values cast to `DOUBLE` ([#5572](https://github.com/AlexanderNenninger/sverify/issues/5572)), lists cast to `DECIMAL(p)[]` ([#5650](https://github.com/AlexanderNenninger/sverify/issues/5650)), products of decimals in a refresh ([#5678](https://github.com/AlexanderNenninger/sverify/issues/5678)), and a `HAVING` on a sum of doubles run on a Spark session ([#6016](https://github.com/AlexanderNenninger/sverify/issues/6016)). It also fixes a stop on Polars ([#5672](https://github.com/AlexanderNenninger/sverify/issues/5672)), and warns about a source's `where` that depends on the host's time zone ([#5677](https://github.com/AlexanderNenninger/sverify/issues/5677)). Its plugin interface and its checker protocol are those of 0.12.1. Upgrade the packages of sverify together, since each pins the exact version. The first refresh computes the tables that a fix can have touched again, right ones too, and stops where that could lose rows: read the upgrading page first.
 
 Two groups of known issues close this section. The first holds those that ordinary use can meet, most of which store wrong rows or leave some out. In the second, one matters most: a false condition on a computed decimal column can be proved ([#5685](https://github.com/AlexanderNenninger/sverify/issues/5685)), and the entry says how to avoid it. The known issues of 0.12.1 stay open too, except the three that name #5543, #5572 and #5504; the division named with the first (#5552) stays.
 
@@ -94,6 +94,19 @@ stops a refresh.
 A product of decimals in a choice or a union can still be rounded on DuckDB and Spark, also at a first
 run ([#5715](https://github.com/AlexanderNenninger/sverify/issues/5715)): see the known
 issues below.
+
+### A run on a Spark session could return a group that isn't in the result
+
+A proved query that compares a `SUM` or `AVG` of doubles with a threshold, such as
+`HAVING SUM(amount) > 1000`, could return a group that doesn't pass, or leave one out, without
+a message ([#6016](https://github.com/AlexanderNenninger/sverify/issues/6016)).
+`report.run(con, engine)` checks that no group's sum is too close to the threshold for the
+engine's rounding, and it skipped this check where `engine` was a Spark session or a name in
+capitals, such as `"DUCKDB"`. On a Spark session and on `"DUCKDB"`, a group of ten thousand
+times 0.1 was returned as more than 1000. Such a run now stops with `PreconditionError`, as it
+did with `"spark"`, `"duckdb"`, `"polars"` or no engine given. 0.12.1 skips the check too. A
+refresh always makes it, so no stored table is touched. A result that you stored yourself from
+such a run may be wrong: run the query again.
 
 ### Known issues that ordinary use can meet
 

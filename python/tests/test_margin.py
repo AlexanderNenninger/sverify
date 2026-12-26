@@ -92,6 +92,40 @@ def test_far_groups_pass_and_a_near_one_is_refused(having, engine):
         r.run(near, engine)
 
 
+#: Every way to name an engine: none (the connection's), its name in any case, a session.
+NAMED = [
+    *(("duckdb", on) for on in (None, "duckdb", "DUCKDB", "DuckDB")),
+    *(("polars", on) for on in (None, "polars", "POLARS", "Polars")),
+    *(("spark", on) for on in ("spark", "SPARK", "Spark", "session")),
+]
+
+
+@pytest.mark.parametrize(("engine", "on"), NAMED)
+def test_the_check_runs_however_the_engine_is_named(engine, on):
+    """#6016: a Spark session or a name in capitals found no check, so none ran. Ten thousand
+    times 0.1 add up to 1000.0, correctly rounded; DuckDB and Spark give a little more, and
+    the run returned the group."""
+    if engine == "spark":
+        from spark_session import needs_jvm, session
+
+        needs_jvm()
+        on = session() if on == "session" else on
+    schema = pa.schema([("g", pa.int64()), ("x", pa.float64())])
+    r = sv.verify(
+        "SELECT g, SUM(x) AS s FROM t GROUP BY g HAVING SUM(x) > 1000",
+        tables={"t": schema},
+        requires={"t": [_.x.between(0, 1000)]},
+    )
+    assert r.verdict == sv.Verdict.PROVED
+    con = sv.connect("duckdb" if engine == "spark" else engine)
+    con.put("t", pa.table({"g": [1, 1], "x": [600.0, 600.0]}, schema=schema))
+    assert r.run(con, on).to_pylist() == [{"g": 1, "s": 1200.0}]
+    for near in ([500.0, 500.0], [0.1] * 10_000):
+        con.put("t", pa.table({"g": [1] * len(near), "x": near}, schema=schema))
+        with pytest.raises(PreconditionError, match=r"1 group\(s\) have s within its bound"):
+            r.run(con, on)
+
+
 def test_warn_keeps_the_flagged_groups_and_counts_them(having_warn):
     r = having_warn
     near = _con([1, 1, 2], [500.0, 500.0, 5000.0])
