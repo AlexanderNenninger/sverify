@@ -501,6 +501,21 @@ A `UNION` whose first branch is a 32-bit integer and whose second groups a BIGIN
 `GROUPING SETS` can stop with "not in range" ([#5988](https://github.com/AlexanderNenninger/sverify/issues/5988)). No wrong row is returned. Cast the first branch to
 `BIGINT`. 0.12.1 does the same.
 
+#### A division widened by a cast can be computed at 32 bits
+
+A division widened by a cast, such as `a::BIGINT // b` over `INTEGER` columns, can be computed at 32 bits. For
+`INTEGER` only `-2147483648 // -1` is affected: the right result is 2147483648
+([#5552](https://github.com/AlexanderNenninger/sverify/issues/5552), [#6142](https://github.com/AlexanderNenninger/sverify/issues/6142)).
+
+- Under an aggregate or as a `GROUP BY` key, DuckDB stops with `CAST to a 32-bit integer out of range`. On Polars,
+  0.12.0 returned a wrong value without an error: `max(a::BIGINT // b)` gave 2. We didn't run this on 0.12.2 with
+  Polars.
+- `Report.to_substrait()` and OpenLineage events write the division at 32 bits, so an engine that follows the plan
+  stops. `sv.Report.from_substrait` reads such a plan back as unproved.
+
+Exclude the pair with a filter or a precondition, such as `b > 0`. After the fix, export stored plans again. 0.12.1
+and 0.12.2 behave the same.
+
 #### Ibis drops a cast that rounds a decimal product to Ibis's own type
 
 Ibis gives a product of two decimals the larger number of decimal places of its factors, though the
