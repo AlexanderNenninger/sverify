@@ -15,26 +15,29 @@ finds new ones.
 
 `SVERIFY_CHAOS_EXAMPLES` sets the budget (default 200; `poe test-chaos` runs
 2000): that many runs of the first test, and a quarter for each setting of the
-other. CI runs the tests marked `in_ci`: a few fixed orders, and those of the
-issues that `_events` lists.
+other. `SVERIFY_CHAOS_SEED` repeats a run. `--hypothesis-show-statistics` prints
+how many scripts stopped after each kind of event. CI runs the tests marked
+`in_ci`: a few fixed orders, and those of the issues that `_events` lists.
 """
 
 from __future__ import annotations
 
 import os
+import secrets
 import shutil
 import tempfile
 from pathlib import Path
 
 import pytest
-from hypothesis import HealthCheck, event, given, note, settings
+from hypothesis import HealthCheck, event, given, note, seed, settings
 from hypothesis import strategies as st
 
-from _events import FIXED, OPEN, SAVED, SETTINGS, events, known, play
+from _events import FIXED, OPEN, SAVED, SETTINGS, Timeline, events, known, play
 from _faults import POINTS_BY_KIND, Faults
 from _world import SETUPS, World, check, quiet
 
 EXAMPLES = int(os.environ.get("SVERIFY_CHAOS_EXAMPLES", "200"))
+SEED = int(os.environ.get("SVERIFY_CHAOS_SEED") or secrets.randbelow(2**32))
 
 fault = st.one_of(
     st.none(),
@@ -91,33 +94,43 @@ def run(world: World, rounds) -> None:
 # -- events in any order (`_events`) --------------------------------------------
 
 
-def play_in(setting, script) -> None:
+def play_in(name: str, script) -> Timeline:
+    """Play `script` in the setting `name`."""
     root = Path(tempfile.mkdtemp(prefix="chaos-"))
+    world = SETTINGS[name].world(root / "w").create()
     try:
-        play(setting.world(root / "w").create(), list(script))
+        play(world, list(script))
     finally:
         shutil.rmtree(root, ignore_errors=True)
         SAVED.clear()
+    return world
 
 
-def explore(scenario, name: str, max_examples: int, derandomize: bool = False) -> None:
-    """Play random scripts. One with the events of an open issue may fail."""
+def explore(scenario, name: str, max_examples: int, number: int) -> None:
+    """Play random scripts, the same ones for the same `number`. One with the
+    events of an open issue may fail."""
 
+    @seed(number)
     @settings(
-        max_examples=max_examples,
-        derandomize=derandomize,
-        deadline=None,
-        suppress_health_check=[HealthCheck.too_slow],
+        max_examples=max_examples, deadline=None, suppress_health_check=[HealthCheck.too_slow]
     )
     @given(script=events(SETTINGS[name]))
     def scripts(script):
         scenario["setup"] = {"name": name, "script": script}
         try:
-            play_in(SETTINGS[name], script)
+            world = play_in(name, script)
         except Exception as e:
             if (issue := known(script, e)) is None:
+                e.add_note(
+                    f"SVERIFY_CHAOS_SEED={number} finds it again. This plays it alone:\n\n"
+                    f"from _events import *\nfrom test_chaos_explore import play_in\n\n\n"
+                    f"def test_it():\n    play_in({name!r}, {script!r})\n"
+                )
                 raise
             event(f"known: #{issue}")
+        else:
+            for last, end in world.ends:
+                event(f"after {last}: {end}")
 
     scripts()
 
@@ -130,7 +143,7 @@ ANY_SETTING = pytest.mark.parametrize(
 
 @ANY_SETTING
 def test_stored_tables_are_right_after_any_order_of_events(scenario, name):
-    explore(scenario, name, EXAMPLES // 4)
+    explore(scenario, name, EXAMPLES // 4, SEED)
 
 
 @pytest.mark.in_ci
@@ -138,35 +151,20 @@ def test_stored_tables_are_right_after_any_order_of_events(scenario, name):
 @ANY_SETTING
 def test_stored_tables_are_right_after_a_few_orders_of_events(scenario, name):
     """The same scripts in every run, so a pull request fails for its own change only."""
-    explore(scenario, name, 8, derandomize=True)
-
-
-def fails_as_known(issue: int) -> bool:
-    """Whether the events of an open issue still fail, in the way it says."""
-    script = list(OPEN[issue].script)
-    try:
-        play_in(SETTINGS[OPEN[issue].setting], script)
-    except Exception as e:
-        if not OPEN[issue].also(script, e):
-            raise
-        return True
-    return False
+    explore(scenario, name, 8, 0)
 
 
 @pytest.mark.in_ci
 @pytest.mark.parametrize("issue", sorted(FIXED))
 def test_the_events_of_a_fixed_issue_leave_the_tables_right(issue):
-    play_in(SETTINGS[FIXED[issue].setting], FIXED[issue].script)
+    play_in(FIXED[issue].setting, FIXED[issue].script)
 
 
 @pytest.mark.in_ci
 @pytest.mark.parametrize("issue", sorted(OPEN))
-def test_the_events_of_an_open_issue_fail_only_as_it_says(issue):
-    """Passes once the issue is fixed, so that its fix can merge."""
-    if fails_as_known(issue):
-        pytest.xfail(f"#{issue}")
-
-
-@pytest.mark.parametrize("issue", sorted(OPEN))
-def test_the_open_issues_are_still_open(issue):
-    assert fails_as_known(issue), f"#{issue} is fixed: move its entry from OPEN to FIXED"
+def test_the_events_of_an_open_issue_still_fail(issue):
+    """If this passes no more, #`issue` is fixed: move its entry to `FIXED`."""
+    script = list(OPEN[issue].script)
+    with pytest.raises(Exception) as failed:  # noqa: B017, PT011
+        play_in(OPEN[issue].setting, script)
+    assert OPEN[issue].also(script, failed.value)

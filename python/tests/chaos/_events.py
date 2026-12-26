@@ -40,7 +40,7 @@ from hypothesis import strategies as st
 from ibis import _
 
 import sverify as sv
-from _faults import COMMON, DELTA_SINK, Faults, caused_by_crash
+from _faults import COMMON, DELTA_SINK, Faults, Interrupt, caused_by_crash
 from _ledger import Violation, bag_outcome
 from sverify.errors import ConcurrentWriteError, PreconditionError, UnsupportedError
 from sverify.io import DeltaSink, DeltaSource, IcebergSink, IcebergSource, from_query, sink_from
@@ -158,6 +158,10 @@ class Timeline:
     touched: set[str] = field(default_factory=set)
     """The tables another writer changed since a job last wrote them."""
     jobs: dict[int, dict[str, Any]] = field(default_factory=dict)
+    last: str = "the start"
+    """The last event before a refresh."""
+    ends: Counter = field(default_factory=Counter)
+    """How often a refresh went on or stopped, by `last`."""
 
     # -- where things are ------------------------------------------------------
 
@@ -325,13 +329,16 @@ class Timeline:
             t = None
         return None if t is None else Counter(tuple(r.values()) for r in t.to_pylist())
 
+    def keeps(self, node: str) -> bool:
+        """Whether `node`'s table keeps rows that the source no longer has."""
+        return self.source_kind == "query" or (node == "hourly" and self.sink_kind == "delta")
+
     def due(self, node: str) -> list[Sample]:
         """The rows `node`'s table is right over: the source's now, and those
         it was built from that the source no longer returns."""
         gone = {r.k: r for r in self.expired}
         have = self.built_from.get(node, {})
-        keeps = self.source_kind == "query" or (node == "hourly" and self.sink_kind == "delta")
-        return [*self.rows, *(r for k, r in gone.items() if keeps and k in have)]
+        return [*self.rows, *(r for k, r in gone.items() if self.keeps(node) and k in have)]
 
     def want(self, node: str) -> Counter:
         return result(node, self.due(node))
@@ -364,8 +371,9 @@ class Fault:
     point: str
     when: Literal["before", "after"] = "before"
     nth: int = 1
-    other_job: bool = False
-    """The other job refreshes at the point, and the call goes on."""
+    does: Literal["raise", "interrupt", "other_job"] = "raise"
+    """The call raises, or Ctrl-C arrives in it, or the other job refreshes at
+    the point and the call goes on."""
 
 
 @dataclass(frozen=True)
@@ -439,7 +447,7 @@ def events(setting: Setting) -> st.SearchStrategy[list[Event]]:
         st.sampled_from(setting.points),
         st.sampled_from(["before", "after"]),
         st.sampled_from([1, 1, 2, 3]),
-        st.just(False) if alone else st.sampled_from([False, False, True]),
+        st.sampled_from(["raise", "interrupt"] if alone else ["raise", "interrupt", "other_job"]),
     )
     one = st.sampled_from(sorted(NODES))
     arrive = st.builds(Change, st.just("arrive"), st.integers(1, 6))
@@ -477,6 +485,8 @@ def play(world: Timeline, script: list[Event]) -> None:
     restarted. Raises `Violation` at the first table that is wrong."""
     refresh(world, Refresh())
     for event in script:
+        if not isinstance(event, Refresh):
+            world.last = event.how if isinstance(event, Change) else type(event).__name__.lower()
         match event:
             case Refresh():
                 refresh(world, event)
@@ -505,28 +515,29 @@ def refresh(world: Timeline, event: Refresh) -> bool:
     asked = [event.node] if event.node else list(NODES)
     before = {n: world.stored(n) for n in NODES}
     modes: dict[str, str] = {}
-    failed: Exception | None = None
+    failed: BaseException | None = None
     fired = None
     with Faults() as faults:
         if (f := event.fault) is not None:
-            if f.other_job:
-                fired = faults.arm(
-                    f.point,
-                    when=f.when,
-                    nth=f.nth,
-                    action="call",
-                    callback=lambda: _other(world, event.job, asked),
-                )
-            else:
-                fired = faults.arm(f.point, when=f.when, nth=f.nth)
+            fired = faults.arm(
+                f.point,
+                when=f.when,
+                nth=f.nth,
+                action="call" if f.does == "other_job" else f.does,
+                callback=lambda: _other(world, event.job, asked),
+            )
         try:
             todo = nodes[event.node] if event.node else sv.group(*nodes.values())
             modes = {w.contract.node: w.mode for w in todo.refresh(engine=world.engine).writes}
-        except Exception as e:  # noqa: BLE001
+        except (Exception, Interrupt) as e:  # noqa: BLE001
             failed = e
-    alone = fired is None or not fired.fired
-    if failed is not None and not caused_by_crash(failed):
-        _justified(world, failed, alone)
+    crashed = failed is not None and caused_by_crash(failed) is not None
+    if failed is not None and not crashed:
+        raced = fired is not None and fired.fired and fired.action == "call"
+        if not may_stop(world, failed, asked, raced):
+            raise failed
+    if not crashed:
+        world.ends[world.last, "went on" if failed is None else type(failed).__name__] += 1
     for n in asked:
         if n in world.touched and modes.get(n, "skipped") == "skipped":
             continue  # nobody has written it since the other writer did
@@ -535,7 +546,7 @@ def refresh(world: Timeline, event: Refresh) -> bool:
             world.reflects(n)
             if n == "hourly" and failed is None:
                 count(world)
-        elif failed is None or now != before[n]:
+        elif failed is None or (now or Counter()) != (before[n] or Counter()):
             now = now or Counter()
             raise Violation(
                 bag_outcome(now, want),
@@ -567,20 +578,24 @@ def _other(world: Timeline, job: int, asked: list[str]) -> None:
             world.job(1 - job)[n].refresh(engine=world.engine)
 
 
-def _justified(world: Timeline, e: Exception, alone: bool) -> None:
-    """A refresh may stop by itself where a row breaks a precondition, where
-    the source no longer has rows a table holds, or where another writer or
-    job came between."""
-    lost = bool(world.expired)
-    ok = (
-        # A query source that dropped rows can also stop on `arrives_within`.
-        (isinstance(e, PreconditionError) and (lost or any(r.cpu < 0 for r in world.rows)))
-        # A table created again may have lost rows: sverify can't know.
-        or (isinstance(e, SinkKept) and (lost or bool(world.touched) or world.tables > 1))
-        or (isinstance(e, ConcurrentWriteError) and not alone)
+def may_stop(world: Timeline, e: BaseException, asked: list[str], raced: bool) -> bool:
+    """Whether a rule asks for the stop `e`: a row breaks a precondition; another
+    job wrote the table during the refresh; or a table holds a row that can't be
+    computed again (ruling 573, Q1): its source or its sink keeps rows that are
+    gone, and a stored row isn't in the view of the source as it is now. sverify
+    also stops where another writer changed a table of final buckets (F464)."""
+    if isinstance(e, PreconditionError):
+        return any(r.cpu < 0 for r in world.rows)
+    if isinstance(e, ConcurrentWriteError):
+        return raced
+    return isinstance(e, SinkKept) and any(
+        world.keeps(n)
+        and (
+            (n == "hourly" and n in world.touched)
+            or (world.stored(n) or Counter()) - result(n, world.rows)
+        )
+        for n in asked
     )
-    if not ok:
-        raise e
 
 
 def maintain(world: Timeline, event: Maintain) -> None:
@@ -621,17 +636,12 @@ class Known:
 
 def _two_jobs(script: list[Event]) -> bool:
     refreshes = [x for x in script if isinstance(x, Refresh)]
-    return any(x.job == 1 or (x.fault and x.fault.other_job) for x in refreshes)
+    return any(x.job == 1 or (x.fault and x.fault.does == "other_job") for x in refreshes)
 
 
 #: Issues still open: their scripts fail, and the explorer looks past them.
 #: A fix moves its entry to `FIXED`.
 OPEN = {
-    5729: Known(
-        "delta",
-        (Refresh(), Change("create_again"), Refresh(node="kept"), Refresh(node="totals")),
-        lambda script, e: isinstance(e, Violation) and Change("create_again") in script,
-    ),
     5731: Known(
         "delta",
         (Change("create_again"), Refresh(1, "kept"), Change("arrive", 3), Refresh(0, "kept")),
@@ -667,7 +677,10 @@ OPEN = {
         (Change("arrive", 1), Refresh(1), Change("arrive", 1), Maintain(0, "compact"), Restart()),
         # Or the job stops, since the table isn't what its state says.
         lambda script, e: (
-            isinstance(e, Violation | SinkKept | DeltaError)
+            (
+                isinstance(e, Violation | SinkKept | DeltaError)
+                or "rows that are not in the inputs" in str(e)
+            )
             and any(isinstance(x, Maintain) and x.between for x in script)
         ),
     ),
@@ -682,19 +695,15 @@ OPEN = {
         ),
         lambda script, e: isinstance(e, Violation) and e.invariant == COUNTED,
     ),
-    5793: Known(
-        "delta",
-        (Change("arrive", 1), Change("vacuum"), Change("add_column"), Refresh(), Restart()),
-        lambda script, e: isinstance(e, SinkKept) and Change("add_column") in script,
-    ),
     5812: Known(
         "delta",
         (Change("arrive", 2), Refresh(), Change("vacuum"), Refresh()),
-        # The same for a table created again, once #5729 is fixed.
+        # The same for a table created again, and for a query source that
+        # dropped rows.
         lambda script, e: (
             isinstance(e, PreconditionError)
             and "arrives_within" in str(e)
-            and any(Change(how) in script for how in ("vacuum", "create_again"))
+            and any(Change(how) in script for how in ("vacuum", "create_again", "expire"))
         ),
     ),
     5864: Known(
@@ -723,10 +732,34 @@ OPEN = {
             and Change("create_again") in script
         ),
     ),
+    6089: Known(
+        "delta",
+        (
+            Change("create_again"),
+            Refresh(node="kept", fault=Fault("state.put", nth=2)),
+            Refresh(node="kept"),
+        ),
+        lambda script, e: (
+            isinstance(e, Violation)
+            and Change("create_again") in script
+            and any(
+                isinstance(x, Refresh) and x.fault is not None and x.fault.point == "state.put"
+                for x in script
+            )
+        ),
+    ),
 }
 
 #: Issues that are fixed: their scripts pass.
 FIXED = {
+    5729: Known(
+        "delta",
+        (Refresh(), Change("create_again"), Refresh(node="kept"), Refresh(node="totals")),
+    ),
+    5793: Known(
+        "delta",
+        (Change("arrive", 1), Change("vacuum"), Change("add_column"), Refresh(), Restart()),
+    ),
     5412: Known(
         "query",
         (

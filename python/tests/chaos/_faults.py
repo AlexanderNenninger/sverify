@@ -30,7 +30,11 @@ from pathlib import Path
 from typing import Any, Literal
 
 When = Literal["before", "after"]
-Action = Literal["raise", "kill", "pause", "call"]
+Action = Literal["raise", "kill", "pause", "call", "interrupt"]
+
+
+class Interrupt(KeyboardInterrupt):
+    """An injected Ctrl-C."""
 
 
 class Crash(Exception):
@@ -196,7 +200,8 @@ class Fault:
                     raise TimeoutError(f"barrier {self.barrier}: the other party never came")
                 time.sleep(0.01)
             return
-        raise Crash(f"injected fault at {self.describe()}")
+        fault = Interrupt if self.action == "interrupt" else Crash
+        raise fault(f"injected fault at {self.describe()}")
 
 
 @dataclass
@@ -262,13 +267,13 @@ class Faults:
         self.undo()
 
 
-def caused_by_crash(e: BaseException) -> Crash | None:
-    """The injected `Crash` behind `e` (it, or what it was raised from)."""
+def caused_by_crash(e: BaseException) -> Crash | Interrupt | None:
+    """The injected `Crash` or `Interrupt` behind `e` (it, or what it was raised from)."""
     seen: set[int] = set()
     cur: BaseException | None = e
     while cur is not None and id(cur) not in seen:
         seen.add(id(cur))
-        if isinstance(cur, Crash):
+        if isinstance(cur, Crash | Interrupt):
             return cur
         cur = cur.__cause__ or cur.__context__
     return None
