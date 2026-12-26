@@ -66,7 +66,8 @@ def test_an_untouched_node_resumes(nodes: Any, root: Path, engine: str) -> None:
     before = version(root, "plain")
     started, write = refresh(nodes, root, "plain", engine)
     assert started.startswith("resumed")
-    assert (write.mode, version(root, "plain")) == ("skipped", before)
+    # No rows are written; the mark of the faults of 0.12.0 (#5711) is a commit of its own.
+    assert (write.mode, version(root, "plain")) == ("skipped", before + 1)
 
 
 @pytest.mark.parametrize("engine", PROFILED)

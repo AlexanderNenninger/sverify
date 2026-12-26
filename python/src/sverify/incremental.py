@@ -1936,8 +1936,9 @@ class IncrementalView:
         """The values of a `DISTINCT` that were stored and no longer given when
         a batch inserted them again (`_refuse_lost_groups`)."""
         self.differs: str | None = None
-        """That they differ where no batch can be refused for it, until a
-        refresh report has said so (`_refuse_lost_joined`)."""
+        """What the next refresh report says once: that stored rows differ where
+        no batch can be refused for it (`_refuse_lost_joined`), and what a
+        later audit found of the resumed state (`_compare_resumed`)."""
         self.stored: tuple[str, State] | None = None
         """Where the view's state was restored from, and that state."""
         self.store: _plugins.Store = store_for(self.engine)
@@ -4726,7 +4727,8 @@ class Pipeline:
         self.seal()
         if audit:
             for v in self._views:
-                v._compare_resumed()
+                if line := v._compare_resumed():
+                    v.differs = "; ".join(x for x in (v.differs, line) if x)
         changes: dict[str, pa.Table] = {}
         summed: set[str] = set()
         """The tables whose change is consolidated already."""
