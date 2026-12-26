@@ -1,5 +1,6 @@
 import Sverify.Engines.Transfer
 import Sverify.Frontend.Parse
+import Sverify.DuckDB.Boxes
 import Sverify.DuckDB.Tables
 import Sverify.Substrait.Profile
 import Sverify.Spark.Tables
@@ -26,6 +27,110 @@ not load the engines' lowerings and proofs. The rows' constructors,
 
 namespace Substrait
 
+/-! ## The settings and the functions each engine states
+
+Python's records state them too (`Profile.settings`, `EnginePlugin.functions`), until they are read
+from here (#4928); `test_manifest.py` holds the two to each other. -/
+
+/-- The settings that DuckDB's facts hold under. -/
+def duckdbSettings : List EngineSetting := [
+  { name := "default_null_order", expected := [.text "nulls_last"]
+    affects := "where NULLs sort in a key without a placement (null_order), and in FIRST/LAST(... ORDER BY) \
+      and list_sort"
+    options := ["null_order", "list_null_order"] },
+  { name := "default_order", expected := [.text "ascending", .text "asc"]
+    affects := "the direction of a sort key without one"
+    options := ["null_order", "list_null_order"] },
+  { name := "integer_division", expected := [.flag false]
+    affects := "whether `/` of integers divides as integers (division_type)"
+    options := ["division_type"] },
+  { name := "error_on_division_by_zero", expected := [.flag true]
+    affects := "what a division by zero gives (on_division_by_zero): `//` and `%` give NULL instead of \
+      raising; deprecated in DuckDB 2.0.0, still read and still in effect there"
+    options := ["on_division_by_zero"] },
+  { name := "ieee_floating_point_ops", expected := [.flag true]
+    affects := "which operations on doubles raise instead of giving NaN or ±inf: `/` and `%` by zero, a \
+      power of zero, and a function outside its domain" },
+  { name := "default_collation", expected := [.text ""]
+    affects := "how strings compare; NOCASE changes `=`, sorting and grouping, and from 2.0.1 `LIKE`, \
+      `contains`, `starts_with` and `strpos` too (`replace` is unchanged; \
+      duckdb-default-collation-matching)" },
+  { name := "scalar_subquery_error_on_multiple_rows", expected := [.flag true]
+    affects := "whether a scalar subquery with several rows raises or takes one" },
+  { name := "enable_optimizer", expected := [.flag true]
+    affects := "which rows a raising expression sees" },
+  { name := "disabled_optimizers", expected := [.text ""]
+    affects := "which rows a raising expression sees" },
+  { name := "preserve_insertion_order", expected := [.flag true], action := .warn
+    affects := "the order of rows without an ORDER BY; a plan that follows its input's row order is refused \
+      when it is off" }]
+
+/-- The functions DuckDB runs that not every engine runs, its black boxes among them. -/
+def duckdbFunctions : EngineFunctions :=
+  { extra := ["regexp_extract", "regexp_replace", "md5", "sha256", "first", "last", "string_agg",
+      "array_agg", "median", "quantile_cont", "quantile_disc", "mode", "arg_min", "arg_max",
+      "covar_samp", "covar_pop", "corr", "sverify_pair", "list_prepend", "list_concat",
+      "list_contains", "list_position", "flatten", "sverify_raise"] ++
+      Boxes.duckdb.scalars.map (·.name) ++ Boxes.duckdb.aggregates.map (·.name)
+    window := ["variance", "std_dev", "first", "last", "string_agg"]
+    guards := ["Overflow in a RANGE frame bound", "integer overflow: MIN % -1"] }
+
+/-- The settings that Polars's facts hold under. -/
+def polarsSettings : List EngineSetting := [
+  { name := "engine_affinity", expected := [.text "auto", .text "streaming"]
+    affects := "the engine a query runs on, and with it the algorithms of float aggregates (sum_order, \
+      stat_algo); sverify runs Polars's streaming engine" }]
+
+/-- The functions Polars runs that not every engine runs. -/
+def polarsFunctions : EngineFunctions :=
+  { extra := ["array_agg", "string_agg", "first", "last", "arg_min", "arg_max", "list_prepend",
+      "quantile_disc", "quantile_cont", "median", "mode", "covar_samp", "covar_pop", "corr",
+      "sverify_pair", "regexp_extract", "regexp_replace"]
+    window := ["variance", "std_dev", "string_agg"]
+    guards := ["integer overflow: MIN % -1"]
+    refused := [("sverify_raise", "Polars's evaluation of the date guards outgrows memory (the guard is \
+      30 KB of nested CASEs, every copy computed: #2210)")] }
+
+/-- The settings that Spark's facts hold under. -/
+def sparkSettings : List EngineSetting := [
+  { name := "spark.sql.ansi.enabled", expected := [.flag true]
+    affects := "whether integer overflow, a zero divisor and a bad cast raise or give NULL or a wrapped \
+      value (overflow, on_division_by_zero, cast_failure)" },
+  { name := "spark.sql.timestampType", expected := [.text "timestamp_ntz"]
+    affects := "what TIMESTAMP means: an instant in the session time zone or a wall-clock time" },
+  { name := "spark.sql.session.timeZone", expected := [.text "utc", .text "etc/utc"]
+    affects := "the wall clock the written SQL reads microseconds as (`unix_micros`, `timestamp_micros`)" },
+  { name := "spark.sql.caseSensitive", expected := [.flag true]
+    affects := "whether columns `a` and `A` are one column" },
+  { name := "spark.sql.parser.escapedStringLiterals", expected := [.flag false]
+    affects := "how a backslash in a string literal reads" },
+  { name := "spark.sql.variable.substitute", expected := [.flag false]
+    affects := "whether `${name}` in a string literal or a name of the written SQL is replaced by a \
+      setting's value" },
+  { name := "spark.sql.optimizer.excludedRules", expected := [.text "org.apache.spark.sql.catalyst.optimizer.inferfiltersfromconstraints"]
+    affects := "whether Spark copies a filter over a join's equality to the other input, where it may raise \
+      on rows that the join drops" },
+  { name := "spark.sql.legacy.statisticalAggregate", expected := [.flag false]
+    affects := "whether a sample variance, covariance or correlation of one value is NULL or NaN \
+      (stat_degenerate)"
+    options := ["stat_degenerate", "stat_algo"] },
+  { name := "spark.sql.decimalOperations.allowPrecisionLoss", expected := [.flag true]
+    affects := "the scale of a decimal result past 38 digits (decimal_rescale)"
+    options := ["decimal_rescale"] },
+  { name := "spark.sql.legacy.percentileDiscCalculation", expected := [.flag false]
+    affects := "which value percentile_disc takes (quantile_interp)"
+    options := ["quantile_interp"] }]
+
+/-- The functions Spark runs that not every engine runs. -/
+def sparkFunctions : EngineFunctions :=
+  { extra := ["array_agg", "quantile_disc", "quantile_cont", "median", "mode", "string_agg", "first",
+      "last", "arg_min", "arg_max", "list_prepend", "covar_samp", "covar_pop", "corr",
+      "sverify_pair", "md5", "sha256", "regexp_extract", "regexp_replace"]
+    window := ["variance", "std_dev", "string_agg"]
+    guards := ["Overflow in a RANGE frame bound", "integer overflow: MIN % -1"]
+    refused := [("sverify_raise", "Spark's SQL of the date guards exhausts its JVM's heap (a date from \
+      columns is 38 KB of nested CASEs)")] }
+
 /-! ## The engines -/
 
 /-- DuckDB's tables under its default settings, as the reports read them. -/
@@ -35,10 +140,13 @@ def duckdbRows : EngineProfile :=
     -- An exact run on DuckDB is covered end to end by `ContractCheck.verified_duckdb_runs_exact`
     -- (`keys_duckdb_runs_exact` for reported keys), as Polars's is (#5021, ruling 553).
     exactRuns := some `Substrait.ContractCheck.verified_duckdb_runs_exact,
+    exactKeys := some `Substrait.ContractCheck.keys_duckdb_runs_exact,
     -- DuckDB's SQL runs as written, under a verdict of its own profile (ruling 375).
     ownVerdict := true,
-    -- DuckDB calls the platform's `libm`, the reference's (`duckdb-ulp-libm`).
-    sameLibm := true,
+    context := some (.perStatement "duckdb-current-timestamp-per-statement"),
+    functions := duckdbFunctions, settings := duckdbSettings,
+    -- DuckDB calls the platform's `libm`, the reference's.
+    sameLibm := ["duckdb-ulp-libm"],
     -- `log(b, x)` is two libm calls and a division: the reference's own formula is 2.5 ulp
     -- from exact, DuckDB's 2 (`duckdb-ulp-libm`).
     elemUlps := [("logb", 2.0 + 2.5)] }
@@ -51,14 +159,17 @@ def polarsRows : EngineProfile :=
     -- (`ContractCheck.keys_polars_runs_exact` for reported keys), where the checker's
     -- `Request.exactRoute` holds: the translated route's line names them (#3811, ruling 478
     -- amendment H).
-    exactRuns := some `Substrait.ContractCheck.verified_polars_runs_exact, ownVerdict := false,
+    exactRuns := some `Substrait.ContractCheck.verified_polars_runs_exact,
+    exactKeys := some `Substrait.ContractCheck.keys_polars_runs_exact, ownVerdict := false,
     -- What Polars cannot run: `ascii` and `repeat` are renderings of its
     -- expressions (`Lowering.polarsRenderings`), and `LIKE`/`ILIKE` of a
     -- literal pattern a regular expression (`test_trusted_base`).
     missing := (["md5", "sha256", "levenshtein", "like", "ilike"].map
       (·, ["polars-string-functions-missing"])),
-    -- Polars calls the platform's `libm` but for `log10` and `log2` (`polars-ulp-libm`).
-    sameLibm := true,
+    context := some (.refused "polars-current-timestamp-per-query"),
+    functions := polarsFunctions, settings := polarsSettings,
+    -- Polars calls the platform's `libm` but for `log10` and `log2`.
+    sameLibm := ["polars-ulp-libm"],
     -- `ln x / ln b`: within 2.1 ulp for `log10` and `log2` of the exact `ln x / ln b`
     -- (`polars-ulp-libm`), plus the reference's 2; `log(b, x)` is the reference's formula twice.
     -- `x ** n` for a literal `n` from 2 to 9 is `n - 1` products, up to `n - 1` ulp from the
@@ -74,11 +185,14 @@ def sparkRows : EngineProfile :=
     shims := Profile.spark.shimCosts, executes := "batch",
     -- `ContractCheck.verified_spark_runs_exact`, and `keys_spark_runs_exact` for reported keys (#5021).
     exactRuns := some `Substrait.ContractCheck.verified_spark_runs_exact,
+    exactKeys := some `Substrait.ContractCheck.keys_spark_runs_exact,
     -- Spark's SQL lifts with its own meaning, but its run is the portable route's (ruling 375).
     ownVerdict := false,
     -- Java's functions, not the reference's `libm` (`spark-ulp-libm`, ruling 132):
     -- S + R for `fp64`, `sin`, `cos` and `tan` guarded to `|x| ≤ 2²⁰` (`Epsilon.trigArgMax`).
-    sameLibm := false,
+    sameLibm := [],
+    context := some (.perStatement "spark-current-timestamp-per-query"),
+    functions := sparkFunctions, settings := sparkSettings,
     elemUlps := [("ln", 1.0 + 1.0), ("log10", 1.0 + 2.0), ("log2", 2.5 + 2.5), ("logb", 3.0 + 2.5),
       ("sin", 1.0 + 1.0), ("cos", 1.0 + 1.0), ("tan", 1.0 + 3.0),
       ("asin", 1.0 + 1.0), ("acos", 1.0 + 1.0), ("atan", 1.0 + 1.0)] }
@@ -110,6 +224,9 @@ engine's rows are written once here; the registry (`builtinEntries`,
 `builtinEntries_rows` proves the tables are its own. -/
 def builtinEngines : List EngineProfile := [duckdbRows, polarsRows, sparkRows]
 
+-- None states a range of versions: Python derives each one's from its probed versions (D70).
+#guard builtinEngines.all (·.versionRange.isNone)
+
 -- A function that only a window's aggregate calls counts among those an engine lacks (#5597).
 #guard
   let r : Rel := .window (.read "t") [] [] [.agg { fn := .min, arg := .un .md5 (.field 0) } [] .all]
@@ -124,12 +241,25 @@ def choosesMember (o : String) : Bool :=
   (Profile.reference.tools.any fun t => t.option == o && t.q == some { zeros := .canon }) ||
     Profile.substrait.obs.any fun (g, o', r) => g.isNone && o' == o && r.q == { zeros := .canon }
 
+/-- The options that choose a member of a class at which the engine states no rerun, or that it is
+open, each with the groups of functions it says so of. A route to the engine is refused there where the
+postcondition tells the members apart (`Realize.openMembers`). -/
+def EngineProfile.openMemberOptions (e : EngineProfile) : List (String × List String) :=
+  let silent := (Functions.groups.flatMap (fun (g, os) => os.map (g, ·)) ++ relationalReads).filter
+    fun (g, o) => choosesMember o && match e.rerunAt? g o with
+      | some (.upTo _, _) => false
+      | some (.open, _) | none => true
+  ((options.map (·.id)).map fun o => (o, (silent.filter (·.2 == o)).map (·.1) |>.eraseDups)).filter
+    (!·.2.isEmpty)
+
 #guard (options.map (·.id)).filter choosesMember == ["zero_sign", "round_zero_sign", "nan_kind"]
 -- Each engine states what a rerun gives at every option that chooses a member: a plan that reads
 -- the members is refused where an entry says nothing (`Realize.openMembers`, #5558).
-#guard builtinEngines.all fun E =>
-  (Functions.groups.flatMap (fun (g, os) => os.map (g, ·)) ++ relationalReads).all fun (g, o) =>
-    !choosesMember o || (E.rerunAt? g o).isSome
+#guard builtinEngines.all (·.openMemberOptions.isEmpty)
+-- An engine that states nothing is silent at the two that a function reads: none reads `nan_kind`.
+#guard ({ duckdbRows with obs := [], reruns := [] } : EngineProfile).openMemberOptions.map (·.1) ==
+  ["zero_sign", "round_zero_sign"]
+#guard Functions.groups.all fun (_, os) => !os.contains "nan_kind"
 
 /-- The elementary functions an engine may bound in `elemUlps`, by the names it is read by
 (`Epsilon.elemKey`): `sqrt` is correctly rounded everywhere, and `exp` has a rule of its own. -/
@@ -140,7 +270,7 @@ def elemNames : List String :=
 has `rule_exp` (one ulp on each side), so each other one is the reference's (`sameLibm`) or has
 an `elemUlps` entry (`Epsilon.opExtra` gives a function with neither no bound, ruling 409). -/
 def EngineProfile.elemBounded (e : EngineProfile) : Bool :=
-  e.sameLibm || FMath.all.all fun f => f == .sqrt || f == .exp || (e.elemUlps.lookup f.name).isSome
+  !e.sameLibm.isEmpty || FMath.all.all fun f => f == .sqrt || f == .exp || (e.elemUlps.lookup f.name).isSome
 
 /-- Every elementary function has a bound on every engine (`EngineProfile.elemBounded`). -/
 example : builtinEngines.all (·.elemBounded) := by decide +kernel
@@ -157,9 +287,12 @@ open Lean (Json toJson) in
 /-- `substrait-check --options`: the options, the groups' options and the
 relations' (`relations`), each profile's choices and observation rows (the
 engines `es`), the profiles' versions with the relational options their tables
-say more at than the model reads (`unmodelled`), and the tool table. -/
-def tablesJson (es : List EngineProfile) : Json :=
+say more at than the model reads (`unmodelled`), the functions each engine runs beside its lowering
+(`more`: those of engines without a profile), and the tool table. -/
+def tablesJson (es : List EngineProfile) (more : List (String × EngineFunctions) := []) : Json :=
   optionsJson
+    |>.setObjVal! "functions" (Json.mkObj ((es.map fun e => (e.name, toJson e.functions)) ++
+      more.map fun (n, f) => (n, toJson f)))
     |>.setObjVal! "relations" relationsJson
     |>.setObjVal! "choices" (Json.mkObj ([
         ("reference", profileRowsJson Profile.reference.table Profile.reference.obs true),
@@ -172,8 +305,11 @@ def tablesJson (es : List EngineProfile) : Json :=
         ("substrait", Json.mkObj [("engine", Json.null), ("yaml", toJson Profile.substrait.table.version)])] ++
       es.map fun e => (e.name, Json.mkObj [
         ("engine", toJson e.name), ("versions", toJson (e.table.version :: e.alsoProbed)),
-        ("executes", toJson e.executes), ("exact_runs", toJson e.exactRuns.isSome),
+        ("executes", toJson e.executes), ("exact_runs", toJson (e.exactRuns.map fun n =>
+          Json.mkObj [("posts", toJson (reportedName n)), ("keys", toJson (e.exactKeys.map reportedName))])),
         ("own_verdict", toJson e.ownVerdict),
+        ("version_range", toJson (e.versionRange.map fun (lo, hi) => [lo, hi])),
+        ("context", toJson e.context), ("settings", toJson e.settings),
         ("unmodelled", toJson (e.table.unmodelled.map fun (g, o) => [g, o])),
         ("missing", Json.arr <| (e.missing.map fun (f, ids) =>
           Json.mkObj [("function", toJson f), ("facts", toJson ids)]).toArray)])))

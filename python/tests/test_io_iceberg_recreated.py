@@ -242,3 +242,14 @@ def test_a_refresh_pinned_back_is_refused_where_the_table_holds_its_version(lake
     rollback(cat, 2)
     pipe.refresh(until={"orders": 2})
     assert pipe.versions["orders"] == 2
+
+
+def test_recreated_behind_the_same_source_object(lake):
+    """A new node over the source object that read the old table sees that the
+    table is another one (G2, #5697): the object's cache of ids is not asked."""
+    cat, _node = lake
+    source = IcebergSource(cat, ORDERS, name="orders")
+    paid(source).write(IcebergSink(cat, SINK)).refresh()
+    recreate(cat, [10, 11])
+    paid(source).write(IcebergSink(cat, SINK)).refresh()
+    assert ids(cat) == [10, 11]

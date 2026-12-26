@@ -109,6 +109,11 @@ The table's name is the sink's URI, or Iceberg identifier, with
 `_quarantine` appended. `.write(sink, quarantine=DeltaSink(...))` names
 another table, and `quarantine=False` keeps the rows in memory.
 
+Each write replaces the table's rows, so sverify only writes to a table of its
+own, which it knows by the record of an earlier write. If something else holds
+that name, the refresh raises `ValueError` and writes nothing. Name another
+table, or move that one away. Two nodes can't share one quarantine table.
+
 The table has one row per distinct row set aside. Each row holds the source,
 the row as JSON, its copies, the conditions it breaks, the reason, the
 source version that set it aside, when, and the node. Each write records the

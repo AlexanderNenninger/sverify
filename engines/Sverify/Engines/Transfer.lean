@@ -91,12 +91,116 @@ def sortReads (keys : List SortKey) : List Read :=
 /-- A measure's sort's options, where its function sorts its rows (`STRING_AGG`, `FIRST`, …). -/
 def Measure.sortReads (m : Measure) : List Read := if m.fn.sorts then _root_.Substrait.sortReads m.sort else []
 
-/-- A measure's options: its calls', its function's and its sort's. -/
-def Measure.reads (m : Measure) : List Read :=
-  m.arg.reads ++ (m.filter.map Expr.reads).getD [] ++ (m.fn.reads ++ m.sortReads)
-
-/-- Rows compared as keys (grouping, `DISTINCT`, a join's equality): NaN and the zeros. -/
+/-- Values compared as keys: grouping, `DISTINCT`, a join's equality, a window's partition, and the
+values a measure compares (`Measure.comparesKeys`). An engine's answer there is its statement for
+each of them (ruling 550). -/
 def keyReads : List Read := [("rel.keys", "nan_equality", []), ("rel.keys", "zero_sign", [])]
+
+/-- How a constructor compares the values it is given, if it does. Each function below has a line
+for every constructor, so a new one doesn't compile until it is placed (#5621). -/
+inductive Compared where
+  /-- As a grouping does: equal values are one. -/
+  | keys
+  /-- By order: `<`, `MIN`, a sort. -/
+  | order
+  /-- By order, of numbers only. -/
+  | numbers
+  /-- By `=`. -/
+  | equality
+  | no
+  deriving BEq
+
+def UnFn.compared : UnFn → Compared
+  | .not | .isNull | .neg | .itof | .fneg | .ffloor | .fceil | .fround | .froundEven | .froundTo _
+  | .ftoi | .narrow _ | .ftoiOrNull | .narrowOrNull _ | .wrap _ | .itos | .dtext | .dtextFull
+  | .dwiden | .widen | .atUtc _ | .upper | .lower | .length | .reverse | .ascii | .replace _ _
+  | .regexMatch _ | .regexExtract _ _ | .regexReplace _ _ _ | .md5 | .sha256 | .datePart _
+  | .dateTrunc _ | .toDate | .dayPart _ | .dayTrunc _ | .addMonths _ _ | .timeOfDay | .asTime
+  | .dateTime | .epochUs | .strftime _ | .bucket _ _ | .fmath _ | .decimal _ _ | .dkind _ _
+  | .dround _ | .dtrunc _ | .ftod _ _ | .dtof _ | .structField _ | .listElement _ | .cardinality
+  | .raise _ | .fit _ _ | .isNum _ | .bbox _ | .flatten | .approx _ => .no
+
+def BinFn.compared : BinFn → Compared
+  | .eq | .listFn .contains | .listFn .position => .equality
+  | .lt | .greatest | .least => .order
+  | .add | .sub | .mul | .and | .or | .fadd | .fsub | .fmul | .fdiv | .fdivIeee | .fmod | .idiv
+  | .imod | .ipow | .fpow | .concat | .strpos | .startsWith | .endsWith | .like | .substr _ _
+  | .trim _ _ | .strRepeat | .ilike | .levenshtein | .dateAdd | .dateDiff | .fatan2 | .flogb
+  | .bit _ | .dadd | .dsub | .dmul | .ddiv | .dmod | .splitFirst | .pair | .bbox2 _
+  | .listFn .prepend | .listFn .concat => .no
+
+/-- A lambda's body holds the comparison, not the function that runs it. -/
+def HoFn.compared : HoFn → Compared
+  | .anyMatch | .allMatch | .transform | .filter => .no
+
+/-- `MODE` counts equal values, up to the canonical one. -/
+def AggFn.compared : AggFn → Compared
+  | .mode => .keys
+  | .min | .max | .quantile false _ _ => .order
+  | .quantile true _ _ => .numbers
+  | .count | .sum | .fsum | .avg | .collect | .iavg | .bit _ | .var _ _ | .pick _ | .cov _ | .corr
+  | .concat _ | .bbox _ => .no
+
+def Functions.Ctor.compared : Ctor → Compared
+  | .un f => f.compared
+  | .bin f => f.compared
+  | .hof f => f.compared
+  | .agg f => f.compared
+
+/-- Does a measure compare its values as keys: with `DISTINCT`, or as `MODE`? -/
+def Measure.comparesKeys (m : Measure) : Bool := m.distinct || m.fn.compared == .keys
+
+/-- A window function by itself; its sort is the window's. An aggregate's is its measure's. -/
+def WinFn.compared : WinFn → Compared
+  | .rank _ | .denseRank _ | .percentRank _ | .cumeDist _ => .order
+  | .agg m _ _ => if m.comparesKeys then .keys else m.fn.compared
+  | .rowNumber | .lag _ _ _ | .lead _ _ _ | .ntile _ | .firstValue _ _ _ | .lastValue _ _ _
+  | .nthValue _ _ _ _ => .no
+
+/-- A relation by itself, without its expressions. -/
+def Rel.compared : Rel → Compared
+  | .join _ _ _ _ | .semi _ _ _ _ | .distinct _ => .keys
+  | .window _ part _ _ => if part.isEmpty then .no else .keys
+  | .aggregate _ gs _ => if gs.isEmpty then .no else .keys
+  | .orderBy _ _ => .order
+  | .read _ | .values _ _ | .filter _ _ | .project _ _ | .emit _ _ | .cross _ _ | .fetch _ _ _
+  | .unionAll _ _ | .unnest _ _ => .no
+
+/-- The options a comparison of values that may hold a double meets. -/
+def Compared.options : Compared → List String
+  | .keys | .equality => ["nan_equality"]
+  | .order => ["nan_order", "list_null_order"]
+  | .numbers => ["nan_order"]
+  | .no => []
+
+/-- Comparisons whose option no read names yet, each with its issue. -/
+def unreadComparisons : List (Ctor × String × Nat) :=
+  [(.bin .lt, "list_null_order", 5628), (.bin .greatest, "list_null_order", 5628),
+    (.bin .least, "list_null_order", 5628),
+    (.bin (.listFn .contains), "nan_equality", 5626),
+    (.bin (.listFn .position), "nan_equality", 5626)]
+
+-- **Every scalar or aggregate function that compares reads its options, or is named above with an
+-- issue**, and nothing is named that reads them. A measure's keys are `Measure.reads`' own.
+#guard ((Functions.all ++ Functions.casts).filterMap (·.ctor)).all fun c =>
+  c.compared == .keys || c.compared.options.all fun o =>
+    (ctorReads c).any (·.2.1 == o) != unreadComparisons.any fun u => u.1 == c && u.2.1 == o
+-- **The group `cmp` holds what compares and the calls that read no value, exactly**: the report
+-- drops a call of the group where `Ctor.valueBlind` holds, which is where the theorems on such calls
+-- (`CallExtra.false_of_valueBlind`) do.
+#guard ((Functions.all ++ Functions.casts).filterMap (·.ctor)).all fun c =>
+  (rowOf c).any (·.group == "cmp") == false || c.valueBlind == (c.compared == .no)
+-- Sorts, and the ranks over them, name no option for NaN yet (#5626).
+#guard (sortReads [{ col := 0, clustered := true }]).all (·.2.1 != "nan_order")
+
+/-- A measure's options for the values it compares as keys. No proof uses them: the core's measure
+compares the same way under every table (`Measure.inputs`), and the read keeps the statements to
+tables where that is right (ruling 550). -/
+def Measure.valueReads (m : Measure) : List Read := if m.comparesKeys then keyReads else []
+
+/-- A measure's options: its calls', its function's, its sort's and its values'. -/
+def Measure.reads (m : Measure) : List Read :=
+  m.arg.reads ++ (m.filter.map Expr.reads).getD [] ++ (m.fn.reads ++ (m.sortReads ++ m.valueReads))
 
 /-- A join's: its keys'. A NULL key matches nothing, SQL's `=` (D26), which no
 engine is recorded to differ from (ruling 414). -/
@@ -505,7 +609,8 @@ theorem Measure.AllowedP.monoOn {I : Impl} {m : Measure} (h : ∀ p ∈ m.reads,
     {rows : Relation} {v : Value} : m.AllowedP t I rows v → m.AllowedP u I rows v :=
   fun ⟨s, hs, hsort, hf⟩ => ⟨s, hs,
     fun hm => NullsSortedP.monoOn (fun p hp => h p (List.mem_append_right _ (List.mem_append_right _
-      (by simp only [Measure.sortReads, hm, ↓reduceIte]; exact hp)))) (hsort hm),
+      (List.mem_append_left _ (by simp only [Measure.sortReads, hm, ↓reduceIte]; exact hp)))))
+      (hsort hm),
     hf.imp
       (AggFn.AllowedP.monoOn fun p hp => h p (List.mem_append_right _ (List.mem_append_left _ hp)))
       (MeasureExtra.monoOn fun p hp => h p (List.mem_append_right _ (List.mem_append_left _

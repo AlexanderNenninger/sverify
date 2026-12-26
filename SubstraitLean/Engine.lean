@@ -35,26 +35,62 @@ def polarsLowered : LoweredEntry where
   lowering := Lowering.polars
   flags := Lowering.polarsFlags
   families := Lowering.polarsFamilies
+  familiesOf := Lowering.polars_families
   renderings := Lowering.polarsRenderings
+  asks := Polars.asks
+  refusals := Lowering.polarsRefusals
   decision := some Lowering.polarsChoice
   guardFree := some ``Rel.polars_sound_divided
 
+/-- How DuckDB's plans are lowered. -/
+def duckdbLowered : LoweredEntry where
+  profile := Profile.duckdb {}
+  lowering := Lowering.duckdb
+  flags := Lowering.duckdbFlags
+  families := Lowering.duckdbFamilies
+  familiesOf := Lowering.duckdb_families
+  renderings := Lowering.duckdbRenderings
+  marks := some ``Rel.duckdb_marks_written
+
+/-- How Spark's plans are lowered. -/
+def sparkLowered : LoweredEntry where
+  profile := Profile.spark
+  lowering := Lowering.spark
+  flags := Lowering.sparkFlags
+  families := Lowering.sparkFamilies
+  familiesOf := Lowering.spark_families
+  renderings := Lowering.sparkRenderings
+  refusals := Lowering.sparkRefusals
+
+theorem Engine.duckdb_lowers [Boxes.Ambient] : (Engine.duckdb {} rfl).LowersAs (some duckdbLowered) :=
+  fun r => Engine.duckdb_lower_eq r
+
+theorem Engine.polars_lowers [Boxes.Ambient] : Engine.polars.LowersAs (some polarsLowered) :=
+  fun _ => rfl
+
+theorem Engine.spark_lowers [Boxes.Ambient] : Engine.spark.LowersAs (some sparkLowered) :=
+  fun _ => rfl
+
+/-- DuckDB's entry, under its default settings. -/
+def duckdbEntry : EngineEntry :=
+  { (engine_entry% Engine.duckdb_sound).withRows duckdbRows with
+    lowered := some duckdbLowered, lowers := Engine.duckdb_lowers }
+
+/-- Polars's entry. -/
+def polarsEntry : EngineEntry :=
+  { (engine_entry% Engine.polars_sound).withRows polarsRows with
+    lowered := some polarsLowered, lowers := Engine.polars_lowers }
+
+/-- Spark's entry. -/
+def sparkEntry : EngineEntry :=
+  { (engine_entry% Engine.spark_sound).withRows sparkRows with
+    lowered := some sparkLowered, lowers := Engine.spark_lowers }
+
 /-- **The registry**: the engines of this repository, each with the proof
 that its run is sound (`Engine.duckdb_sound`, `Engine.polars_sound`,
-`Engine.spark_sound`), DuckDB under its default settings. The checker is
-built over them (`checkerMain`). `lowered` is how each engine's plans are lowered, which the
-per-plan answers fold over (#3574). -/
-def builtinEntries : List EngineEntry := [
-  { (engine_entry% Engine.duckdb_sound).withRows duckdbRows with
-    lowered := some {
-      profile := Profile.duckdb {}, lowering := Lowering.duckdb, flags := Lowering.duckdbFlags
-      families := Lowering.duckdbFamilies, renderings := Lowering.duckdbRenderings
-      marks := some ``Rel.duckdb_marks_written } },
-  { (engine_entry% Engine.polars_sound).withRows polarsRows with lowered := some polarsLowered },
-  { (engine_entry% Engine.spark_sound).withRows sparkRows with
-    lowered := some {
-      profile := Profile.spark, lowering := Lowering.spark, flags := Lowering.sparkFlags
-      families := Lowering.sparkFamilies, renderings := Lowering.sparkRenderings } }]
+`Engine.spark_sound`). The checker is built over them (`checkerMain`). `lowered` is how each engine's
+plans are lowered, which the per-plan answers fold over (#3574). -/
+def builtinEntries : List EngineEntry := [duckdbEntry, polarsEntry, sparkEntry]
 
 /-- The reports' tables (`builtinEngines`, `SubstraitLean/EngineTables.lean`)
 are the registry's: each engine's table and observation rows come from its
@@ -82,11 +118,14 @@ theorem builtinEntries_honoursNulls :
 #guard letI := Boxes.Ambient.none; builtinEntries.any fun e => e.engine.name == "polars"
 
 -- The engines whose exact runs a theorem covers (#3811, #5021, ruling 478 amendment H): each
--- built-in engine, by `ContractCheck.verified_<engine>_runs_exact`.
-#guard builtinEntries.map (fun e => (e.name, e.exactRuns)) ==
-  [("duckdb", some `Substrait.ContractCheck.verified_duckdb_runs_exact),
-   ("polars", some `Substrait.ContractCheck.verified_polars_runs_exact),
-   ("spark", some `Substrait.ContractCheck.verified_spark_runs_exact)]
+-- built-in engine, by its two theorems in `ContractCheck`.
+#guard builtinEntries.map (fun e => (e.name, e.exactRuns, e.exactKeys)) ==
+  [("duckdb", some `Substrait.ContractCheck.verified_duckdb_runs_exact,
+      some `Substrait.ContractCheck.keys_duckdb_runs_exact),
+   ("polars", some `Substrait.ContractCheck.verified_polars_runs_exact,
+      some `Substrait.ContractCheck.keys_polars_runs_exact),
+   ("spark", some `Substrait.ContractCheck.verified_spark_runs_exact,
+      some `Substrait.ContractCheck.keys_spark_runs_exact)]
 
 -- The engines whose own run a verdict under their own semantics stands for (ruling 375): DuckDB.
 #guard (builtinEntries.filter (·.ownVerdict)).map (·.name) == ["duckdb"]

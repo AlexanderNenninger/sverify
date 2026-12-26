@@ -10,9 +10,10 @@ plan layer (`sverify.engines.plan`) and the parts store
 (`sverify.engines.parts`).
 An engine in the tree uses no more of sverify than one outside it can
 (ruling 403, amendment G). `PRIVATE` lists the core's other names the
-engines import today, each as (module, name): a ratchet. A name two engine
-packages import is published in a toolkit; a name one engine imports may
-stay here, as the engines in the tree pin sverify's version (amendment J).
+engines read today, by module: a ratchet. A module imported whole counts as
+the names read from it. A name two engine packages read is published in a
+toolkit; a name one engine reads may stay here, as the engines in the tree
+pin sverify's version (amendment J).
 The ratchet shrinks for every engine already in the tree; a package entering
 the tree states its private reach once, in the PR that brings it in (ruling
 431), and no later PR adds an entry for an engine already in the tree.
@@ -77,50 +78,56 @@ TOOLKIT_USE = {
     # Three since #5004: `RANGE_GUARD`, `MIN_MOD_GUARD` and `DECIMAL_MOD_38`,
     # which `sverify.profiles` held.
     "sverify.engines.plan": 13,
-    # One of them since #4448: `part_glob`, a published name the stores need
-    # to match parts' files as the core does (ruling 403 G-2(3)). Five since
+    # One of them since #4448: `part_files`, a published name the stores need
+    # to list parts' files as the core does (ruling 403 G-2(3)). Five since
     # #5004: `WEIGHT`, `MERGE_A`, `MERGE_B`, `fresh` and `probed_footer_type`,
     # which `sverify.profiles` held.
     "sverify.engines.parts": 12,
 }
 
-#: The core's other names the engine packages import today, each used by one
-#: engine or where no public name hands it over: (module, name),
-#: `"*"` for a module imported whole.
-PRIVATE = frozenset(
-    {
-        ("sverify", "_case_tables"),
-        ("sverify", "_decimals"),
-        ("sverify", "_plan_read"),
-        ("sverify", "_support"),
-        ("sverify", "black_box"),
-        ("sverify._checker", "decode_double"),
-        ("sverify._lean_tables", "export"),
-        ("sverify._lean_tables", "issue_name"),
-        ("sverify._plan_read", "REPEAT_MAX"),
-        ("sverify._plan_read", "US_PER_DAY"),
-        ("sverify._plan_read", "capture_groups"),
-        ("sverify._plan_read", "unicode_classes"),
-        ("sverify._unsupported", "unstated_sort"),
-        ("sverify.black_box", "BlackBox"),
-        ("sverify.plan_json", "Unsupported"),
-        ("sverify.plan_json", "decimal_dtype"),
-        ("sverify.routes", "_options_json"),
-        ("sverify.sql", "lowering"),
-        ("sverify.sql.core", "_timestamp_text"),
-        ("sverify.sql.lowering", "round_digits"),
-        ("sverify.sql.lowering", "rendered"),
-        ("sverify.sql_lift", "_number"),
-        ("sverify.sql_lift", "_option"),
-        ("sverify.sql_lift", "_overflow"),
-        ("sverify.sql_lift", "generated_elementary"),
-        ("sverify.sql_lift", "modulus"),
-        ("sverify.sql_lift.surface", "CONTEXT_WORDS"),
-        ("sverify.sql_lift.surface", "_KNOWN"),
-        ("sverify.sql_lift.surface", "context_column"),
-        ("sverify.sql_lift.surface", "full_name"),
-    }
-)
+#: The core's other names the engine packages read today, by module: each is
+#: read by one engine (amendment J).
+PRIVATE = {
+    "sverify._case_tables": {"raise_set"},
+    "sverify._checker": {"decode_double"},
+    "sverify._decimals": {"MAX_DIGITS", "add", "mul", "scaled"},
+    "sverify._lean_tables": {"export", "issue_name"},
+    "sverify._plan_read": {
+        "DAY_MAX",
+        "DAY_MIN",
+        "REPEAT_MAX",
+        "TS_COUNT_MAX",
+        "TS_COUNT_MIN",
+        "TS_MAX",
+        "TS_MIN",
+        "US_PER_DAY",
+        "base_name",
+        "capture_groups",
+        "holds_opaque",
+        "interval_micros",
+        "literal",
+        "nested_names",
+        "objects",
+        "regex_groups",
+        "rel_at",
+        "type_kind",
+        "unicode_classes",
+        "union_inputs",
+        "year_months",
+    },  # fmt: skip
+    "sverify._support": {"CORR_SPREAD_MAX", "CORR_SPREAD_MIN", "check"},
+    "sverify._unsupported": {"unstated_sort"},
+    "sverify.black_box": {"BlackBox", "NAMES"},
+    "sverify.plan_json": {"decimal_dtype"},
+    "sverify.routes": {"_options_json"},
+    # The core doesn't use `asks`, `rendered` and `round_digits` itself. They stay because they
+    # read the checker's table: moved, two engines would need the core's reader of it.
+    "sverify.sql.lowering": {"asks", "render_template", "rendered", "round_digits", "table"},
+    # The core doesn't use `generated_elementary` itself. It stays because it is built on
+    # the lift's private helpers: moved, Spark would read those.
+    "sverify.sql_lift": {"_number", "_option", "_overflow", "generated_elementary", "modulus"},
+    "sverify.sql_lift.surface": {"CONTEXT_WORDS", "_KNOWN", "context_column", "full_name"},
+}
 
 
 def _imports(path: Path) -> list[tuple[int, str, str]]:
@@ -211,29 +218,65 @@ def _public(module: str, name: str) -> bool:
     return name in getattr(importlib.import_module(module), "__all__", ())
 
 
-def _engine_imports() -> dict[tuple[str, str], list[str]]:
-    """The core's names the engine packages import outside the public API."""
+def _reads(tree: ast.AST, module: str, name: str) -> set[str]:
+    """The names a file reads from the module `module.name` it imports whole;
+    `"*"` alone where it reads none by attribute."""
+    bound = {
+        a.asname or a.name
+        for n in ast.walk(tree)
+        if isinstance(n, ast.ImportFrom) and n.module == module
+        for a in n.names
+        if a.name == name
+    }
+    return {
+        n.attr
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id in bound
+    } or {"*"}
+
+
+def _engine_reads() -> dict[tuple[str, str], list[str]]:
+    """The core's names the engine packages read outside the public API, as
+    (module, name), each with where it is imported."""
     found: dict[tuple[str, str], list[str]] = {}
     for package in ENGINES:
         for p in sorted(package.rglob("*.py")):
+            tree = ast.parse(p.read_text(encoding="utf-8"))
             for line, module, name in _imports(p):
                 if module.split(".")[0] != "sverify" or _public(module, name):
                     continue
-                found.setdefault((module, name), []).append(_where(p, line))
+                inner = CORE.joinpath(*module.split(".")[1:], name)
+                if inner.with_suffix(".py").exists() or inner.is_dir():
+                    names = {(f"{module}.{name}", n) for n in _reads(tree, module, name)}
+                else:
+                    names = {(module, name)}
+                for key in names:
+                    found.setdefault(key, []).append(_where(p, line))
     return found
 
 
-def test_the_engines_import_only_the_public_api():
-    found = _engine_imports()
+def test_the_engines_read_only_the_public_api():
+    found = _engine_reads()
+    private = {(m, n) for m, names in PRIVATE.items() for n in names}
     new = sorted(
-        f"{m}.{n} ({', '.join(where)})" for (m, n), where in found.items() if (m, n) not in PRIVATE
+        f"{m}.{n} ({', '.join(where)})" for (m, n), where in found.items() if (m, n) not in private
     )
     assert not new, (
-        "an engine package imports a private name of the core; use the plugin API "
+        "an engine package reads a private name of the core; use the plugin API "
         "(`sverify.engines`), or move the name to the engine:\n" + "\n".join(new)
     )
-    gone = sorted(f"{m}.{n}" for m, n in PRIVATE - set(found))
-    assert not gone, "no engine imports these any more; drop them from PRIVATE:\n" + "\n".join(gone)
+    gone = sorted(f"{m}.{n}" for m, n in private - set(found))
+    assert not gone, "no engine reads these any more; drop them from PRIVATE:\n" + "\n".join(gone)
+    # `engines/<engine>/src/…`: the engine is the path's second part.
+    shared = sorted(
+        f"{m}.{n} ({', '.join(where)})"
+        for (m, n), where in found.items()
+        if len({w.split("/")[1] for w in where}) > 1
+    )
+    assert not shared, (
+        "two engine packages read a private name of the core; let a public name hand it "
+        "over, or publish it in a toolkit (ruling 403, amendment J):\n" + "\n".join(shared)
+    )
 
 
 def test_the_engines_use_no_more_of_the_toolkits():

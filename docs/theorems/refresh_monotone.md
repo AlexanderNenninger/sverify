@@ -1,7 +1,7 @@
 # `Refresh.monotone`
 
-A node's commits under one plan only move forward: no state is committed twice
-in a row, and none goes back.
+For a node over one source, the commits under one plan only move forward: no
+state is committed twice in a row, and none goes back.
 
 Lean: `Substrait.Refresh.monotone`, in
 [`analysis/Sverify/Analysis/Refresh.lean`](../../analysis/Sverify/Analysis/Refresh.lean).
@@ -40,10 +40,18 @@ theorem Refresh.monotone {s : World} (h : Reachable s) : AdjOK s.log
 - A plan change: it starts a new run of commits, and the theorem says nothing
   across plans.
 - That a refresh whose source has not changed commits nothing
-  (`Refresh.next_unchanged`), and that a restarted process resumes and does not
-  rewrite in full (`Refresh.no_needless_rewrite`,
+  (`Refresh.next_unchanged`), and that a restarted process that resumed from
+  the record doesn't replace the table in full while that record is still the
+  node's newest, of the same plan, and no other application has written since
+  (`Refresh.no_needless_rewrite_reachable`,
   [#889](https://github.com/AlexanderNenninger/sverify/issues/889)):
-  these are lemmas of their own about `next`.
+  these are theorems of their own.
+- A node over several sources. The model has one source version. If two jobs
+  each read a newer version of a different source, the later commit can take
+  the sink back to an older version of one source, until the next refresh
+  ([#5867](https://github.com/AlexanderNenninger/sverify/issues/5867)).
+- A node that reads the clock. Each refresh computes it again and replaces its
+  table, also at a source version that is already stored.
 - Two plans alive at once (a rolling deploy) replace each other's state on
   every refresh until the old one stops; the states are right and the log grows
   by one full copy per refresh meanwhile.

@@ -1659,6 +1659,11 @@ def _constant(text: str, dtype: dt.DataType) -> Any:
     return Decimal(m[1] if m else text)
 
 
+def range_conditions(ranges: Mapping[str, tuple[int, int]]) -> list[Condition]:
+    """That each column lies in its range or is NULL."""
+    return [ibis._[c].isnull() | ibis._[c].between(*b) for c, b in ranges.items()]
+
+
 def label(cond: Condition) -> str:
     """The text `cond` is named by, also its key in `ConditionError.errors`.
     A SQL string is its own label. A `key` and a `threshold` stand for the

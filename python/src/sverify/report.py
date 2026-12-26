@@ -85,6 +85,7 @@ from sverify.conditions import (
     Unique,
     _count,
     label,
+    range_conditions,
     resolve,
 )
 from sverify.ibis_substrait.numbers import exact_decimals
@@ -1018,6 +1019,11 @@ class Report:
     contracted upstream result), the transform's parameter it is bound to: the
     text says `requires orders`, the name in the transform's own `requires`, not
     the upstream node that feeds it (#1485)."""
+    _handed_on: dict[str, dict[str, tuple[int, int]]] = field(
+        default_factory=dict, repr=False, compare=False
+    )
+    """The ranges of integers that are proved of the earlier steps' results, by table
+    and column. They are in `requires` too (`Provenance.ranges`)."""
     _params: list[str] = field(default_factory=list, repr=False)
     """The `ibis.param` values the transformation was verified with
     (`verify(..., params=...)`), as `param1 (int64) = 5`: every proof is for
@@ -3369,6 +3375,13 @@ class Report:
             lines += ["The output guarantees:", *[f"  {g}" for g in c["guarantees"]]]
         if c["checks"]:
             lines += ["Each run checks on the data:", *[f"  {k}" for k in c["checks"]]]
+        if self._handed_on:
+            lines += ["Proved of the steps before:"]
+            lines += [
+                f"  {self._input_name(t)}: {c} is NULL or in [{lo}, {hi}]"
+                for t, cs in self._handed_on.items()
+                for c, (lo, hi) in cs.items()
+            ]
         bad = [x for head, more in self._not_proved() for x in (head, *[f"  {m}" for m in more])]
         if bad:
             lines += ["Not proved:", *[f"  {b}" for b in bad]]
@@ -3448,10 +3461,11 @@ class Report:
                 continue
             shown = self._input_name(table)
             inferred = {label(c) for c in self._inferred.get(table, [])}
+            handed = {label(c) for c in range_conditions(self._handed_on.get(table, {}))}
             checks += [
                 f"{shown}: {plain(c)}" + (self._inferred_note(c) if c in inferred else "")
                 for c in conds
-                if c not in needed.get(table, ())
+                if c not in needed.get(table, ()) and c not in handed
             ]
         checks += [f"output: {plain(c.label)}" for c in self.ensures if c.checked]
         checks += [f"before it runs: {_margin_label(c)}" for c in self._margin_checks]
