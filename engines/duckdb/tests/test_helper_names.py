@@ -7,11 +7,11 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
-from sverify import _duckdb
-from sverify._scan import Resident, Scan
+from sverify._scan import Scan
 from sverify.engines.parts import WEIGHT
 from sverify.errors import UnsupportedError
-from sverify_duckdb import sink
+from sverify_duckdb import database, sink
+from sverify_duckdb.database import Resident
 from sverify_duckdb.engine import run
 from sverify_duckdb.scan import attach_scan, read_scan
 from sverify_duckdb.sink import positions, rewrite
@@ -25,7 +25,7 @@ def test_sink_delete_with_a_column_named_like_a_helper(tmp_path, col: str) -> No
     pq.write_table(pa.table({col: [0, 2, 2]}, schema=schema), path)
     change = pa.table({col: [0, 2], WEIGHT: pa.array([-1, -1], pa.int64())})
     name = Resident.new_name()
-    with _duckdb.shared_cursor("test_helper_names") as db:
+    with database.shared_cursor("test_helper_names") as db:
         db.register("__chg", change)
         db.execute(f'CREATE TABLE main."{name}" AS SELECT * FROM __chg')
         db.unregister("__chg")
@@ -66,7 +66,7 @@ def test_a_row_is_found_and_deleted_beside_a_column_named_like_its_position(
     scan = Scan((path,), schema, field_ids=(1, 2) if by_id else None)
     change = pa.table({"id": [1], col: [1], WEIGHT: [-1]})
     name = Resident.new_name()
-    with _duckdb.shared_cursor("test_helper_names") as db:
+    with database.shared_cursor("test_helper_names") as db:
         db.register("__chg", change)
         db.execute(f'CREATE TABLE main."{name}" AS SELECT * FROM __chg')
         db.unregister("__chg")

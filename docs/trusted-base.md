@@ -101,6 +101,10 @@ project's one axiom is `FloatCode.exp_fin` (the trusted table below).
 | `Engine.polars_soundRuns` | D77's branch (i) for Polars: a result Polars runs for the plan the checker writes, lowered (`Engine.RunsWritten`), is one its approximate table allows (`ProfileTable.approx`), where the plan clause the checker decides holds (`Engine.loweredPlanB`) and the lowered expressions reach only entries exact under Lean's functions (`Rel.leanB`); joined with `Engine.polars_sound` by `Engine.polars_sound_join`; the checker decides a plan's branch on request (`Engine.branchB`, `d77_branch`, ruling 366), and a default verdict rests on branch (ii) | `Polars/Runs.lean` | propext, Classical.choice, Quot.sound, Substrait.FloatCode.exp_fin |
 | `Engine.spark_soundRuns` | … for Spark, joined with `Engine.spark_sound` by `Engine.spark_sound_join`; its ordered `first`, `last` and `array_agg` rest on the writer's sort ([trusted](#trusted)) | `Spark/Runs.lean` | propext, Classical.choice, Quot.sound, Substrait.FloatCode.exp_fin |
 | `Engine.duckdb_soundRuns` | … for DuckDB (default settings), joined with `Engine.duckdb_sound` by `Engine.duckdb_sound_join`; its branch, too, is decided on request | `DuckDB/Runs.lean` | propext, Classical.choice, Quot.sound, Substrait.FloatCode.exp_fin |
+| `ContractCheck.runs_exact_allowed` | An engine's run on the exact route (`Request.exactRoute`) is a result the reference allows, from the engine's branch (i) claim (`Engine.SoundRuns`) and the checker's decision; `<engine>_runs_exact_allowed` states it for each engine | `Statements.lean` | propext, Classical.choice, Quot.sound |
+| `ContractCheck.verified_polars_runs_exact` | A verified postcondition holds on Polars's run on the exact route, on the reference's verdict (`keys_polars_runs_exact` for a reported key) | `Statements.lean` | propext, Classical.choice, Quot.sound, Substrait.FloatCode.exp_fin |
+| `ContractCheck.verified_spark_runs_exact` | A verified postcondition holds on Spark's run on the exact route, on the reference's verdict (`keys_spark_runs_exact` for a reported key) | `Statements.lean` | propext, Classical.choice, Quot.sound, Substrait.FloatCode.exp_fin |
+| `ContractCheck.verified_duckdb_runs_exact` | A verified postcondition holds on DuckDB's run on the exact route, on the reference's verdict (`keys_duckdb_runs_exact` for a reported key) | `Statements.lean` | propext, Classical.choice, Quot.sound, Substrait.FloatCode.exp_fin |
 | `Engine.contract_sound_runsWritten` | A proved contract holds on an engine's run on branch (i), given `Engine.RunsWritten`, with no transfer check and the float side condition over the approximate table; the census (`sverify_dev.d77_census`) reports which catalogue plans branch (i) covers | `LoweredRuns.lean` | propext, Classical.choice, Quot.sound |
 | `Rel.transfer_of_noDouble` | A result a table allows for a plan without doubles, the portable semantics allows, where the table with the portable profile's choices at the options only doubles read (`floatOnlyOptions`) transfers (`transferB`) | `NoDouble.lean` | propext, Classical.choice, Quot.sound |
 | `Rel.floatOpenSafeP_of_noDouble` | … and such a plan without open measures is `Rel.FloatOpenSafeP` over the table | `NoDouble.lean` | propext, Classical.choice, Quot.sound |
@@ -828,6 +832,15 @@ Sverify's words claim no more than these theorems give
   properties it asserts: each write commits its rows and its record
   together, and nothing else writes its table (ruling 430). Sverify reads
   the record before and after the rows and resumes only if they agree.
+- A source recognised by a digest. A source that can't restore its table from a
+  cursor has its sink record a digest of the source's schema and rows
+  (`content_digest`). A restarted job whose first read has an equal digest
+  resumes from the sink, and sverify trusts that the contents are the same. The
+  digest is a SHA-256 of the schema, the row count and the sum of DuckDB's 64-bit
+  hashes of the rows. Different contents can share that sum, which is unlikely
+  by chance. DuckDB's hash isn't cryptographic, so the digest is no protection
+  against someone who builds rows to collide. A different digest only costs a
+  recompute.
 - The table formats' change feeds (`ChangeFeed`, `TableFormat.lean`). A
   change feed is a hypothesis of `Rel.cdf_sound` wherever sverify reads a
   Delta change data feed. The hypothesis is proved when the change is

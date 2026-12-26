@@ -3,6 +3,7 @@
 restarted against what its sinks recorded."""
 
 import pickle
+import time
 from dataclasses import replace
 from pathlib import Path
 
@@ -843,6 +844,70 @@ def test_the_content_digest_hashes_every_column_whatever_their_names():
         a, b = (pa.table({name: [1], "value": [v]}) for v in (10, 20))
         assert content_digest(a) != content_digest(b)
         assert content_digest(a) == content_digest(pa.table({name: [1], "value": [10]}))
+
+
+def test_the_content_digest_is_the_one_sinks_have_recorded(monkeypatch):
+    """A sink's record holds the digest, so another value reads as other
+    contents: these are 0.12's on DuckDB 2.0.1. No engine need be the default,
+    and the running one doesn't matter: nodes on several share a source."""
+    import datetime as dt
+    from decimal import Decimal
+
+    import duckdb
+
+    from sverify._store import running_on
+    from sverify.incremental import content_digest
+
+    if duckdb.__version__ != "2.0.1":
+        pytest.skip("another DuckDB may hash otherwise")
+    monkeypatch.delenv("SVERIFY_ENGINE", raising=False)
+    mixed = pa.table(
+        {
+            "s": ["a", None],
+            "d": pa.array([Decimal("1.50"), None], pa.decimal128(10, 2)),
+            "l": [[1, 2], None],
+            "t": pa.array(
+                [dt.datetime(2026, 1, 1, 2, tzinfo=dt.UTC), None], pa.timestamp("us", "UTC")
+            ),
+        }
+    )
+    recorded = {
+        "a2a0fdd7139d7a99ce4311b6e4d31af2f0492af75b20ae4cebaee89bec800ac8": pa.table(
+            {"id": [1, 2, 2, None]}
+        ),
+        "a375d07789ec5aefd677b547db726548e6aa3d13c3c361a60000e5fc4a3147f4": pa.table(
+            {"x": [0.0, -0.0, float("nan"), None]}
+        ),
+        "3a46e9576d6421b9ae384f6ebd545d33762bf35c42296833b0d0f16abbdfa592": mixed,
+        "4a9bbc94860d1a4ce992b6480b5c1dbb2dd15b3c4951abf61c8865eca0087035": pa.table(
+            {"id": pa.array([], pa.int64())}
+        ),
+        "1fa0d98b76b44a0f045e04a0a1370d3c3292a62bc33f0828e6e6221c1668cc62": pa.table({}),
+    }
+    for digest, t in recorded.items():
+        assert content_digest(t) == digest
+        with running_on("snowflake"):
+            assert content_digest(t) == digest
+
+
+@pytest.mark.skipif(not hasattr(time, "tzset"), reason="the system sets no zone by variable")
+def test_a_sources_condition_reads_the_hosts_time_zone(monkeypatch):
+    """`filter_rows` runs on a connection of its own, as before it moved to
+    DuckDB's package. The process's database is at UTC, where this keeps both
+    rows (#5677 asks which it should be)."""
+    import datetime as dt
+
+    from sverify.io._common import filter_rows
+
+    ts = [dt.datetime(2026, 1, 1, h, tzinfo=dt.UTC) for h in (2, 6)]
+    t = pa.table({"ts": pa.array(ts, pa.timestamp("us", "UTC"))})
+    try:
+        with monkeypatch.context() as m:
+            m.setenv("TZ", "America/New_York")
+            time.tzset()
+            assert filter_rows(t, "ts >= '2026-01-01'").column("ts").to_pylist() == ts[1:]
+    finally:
+        time.tzset()
 
 
 def test_a_process_behind_another_never_writes_a_lower_epoch(tmp_path):

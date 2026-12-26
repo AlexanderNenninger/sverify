@@ -5,18 +5,17 @@ refresh; the CLI exits 4 with code `memory` for both."""
 from __future__ import annotations
 
 import os
-import shutil
 import signal
 import subprocess
 import sys
 
 import pytest
 
-from sverify import _duckdb
 from sverify._checker import CheckerMemoryError
 from sverify.cli import ExitCode
 from sverify.cli._main import _classify
 from sverify.errors import MemoryLimitError
+from sverify_duckdb import database
 
 
 def test_the_checkers_cap_is_a_memory_limit_error():
@@ -48,14 +47,14 @@ def test_duckdb_out_of_memory_becomes_a_memory_limit_error():
     db = duckdb.connect(config={"memory_limit": "10MB", "temp_directory": ""})
     with pytest.raises(duckdb.Error) as raised:
         db.execute("SELECT list(range) FROM range(20000000)").fetchall()
-    e = _duckdb.memory_limit_error(raised.value, "refresh", db)
+    e = database.memory_limit_error(raised.value, "refresh", db)
     assert isinstance(e, MemoryLimitError)
     assert (e.stage, e.setting) == ("refresh", "SVERIFY_MEMORY_LIMIT")
     assert "MiB" in e.limit or "MB" in e.limit
     assert "nothing was committed" in str(e)
     assert _classify(e) == (ExitCode.BUDGET, "memory_limit")
     # Any other error stays as it is.
-    assert _duckdb.memory_limit_error(ValueError("x"), "run", db) is None
+    assert database.memory_limit_error(ValueError("x"), "run", db) is None
 
 
 FAKE_CHECKER = """\
@@ -167,14 +166,14 @@ def test_the_spill_directory_is_private_and_not_guessable(monkeypatch):
 
     monkeypatch.setenv("SVERIFY_MEMORY_LIMIT", "1GB")
     monkeypatch.delenv("SVERIFY_TEMP_DIRECTORY", raising=False)
-    spill = _duckdb.limits()["temp_directory"]
+    spill = database.limits()["temp_directory"]
     assert isinstance(spill, str)
     assert spill != os.path.join(tempfile.gettempdir(), f"sverify-spill-{os.getpid()}")
     assert os.path.isdir(spill) and os.stat(spill).st_uid == os.getuid()
     assert stat.S_IMODE(os.stat(spill).st_mode) == 0o700
-    assert _duckdb.limits()["temp_directory"] == spill  # one per process
+    assert database.limits()["temp_directory"] == spill  # one per process
     # A forked child inherits the exit handler and leaves this directory alone.
-    _duckdb.in_process(os.getpid() + 1, shutil.rmtree, spill)
+    database._remove(os.getpid() + 1, spill)
     assert os.path.isdir(spill)
 
 
@@ -184,12 +183,12 @@ def test_a_fork_while_a_thread_holds_a_cursor_does_not_block_the_child():
     `shared_cursor` runs its own query on that owner's cursor."""
     code = """
 import os, sys, threading
-from sverify import _duckdb
+from sverify_duckdb import database
 
 held, done = threading.Event(), threading.Event()
 
 def use():
-    with _duckdb.shared_cursor("x"):
+    with database.shared_cursor("x"):
         held.set()
         done.wait()
 
@@ -198,7 +197,7 @@ thread.start()
 held.wait()
 pid = os.fork()
 if pid == 0:
-    with _duckdb.shared_cursor("x", sweep=True) as db:
+    with database.shared_cursor("x", sweep=True) as db:
         assert db.execute("SELECT 1").fetchone() == (1,)
     sys.exit(0)
 _, status = os.waitpid(pid, 0)
@@ -213,3 +212,37 @@ sys.exit(status != 0)
         if proc.poll() is None:
             os.killpg(proc.pid, signal.SIGKILL)  # the blocked child too
             proc.wait()
+
+
+def _limit(db) -> object:
+    return db.execute("SELECT current_setting('memory_limit')").fetchone()[0]
+
+
+def test_a_limit_set_before_a_run_holds_for_its_first_query(monkeypatch):
+    """The core only sets the variable (`_hooks.memory_limit`): the next cursor
+    DuckDB's package takes applies it, on a database that is open already."""
+    from sverify._hooks import memory_limit
+
+    monkeypatch.delenv("SVERIFY_MEMORY_LIMIT", raising=False)
+    with database.shared_cursor("test.limit") as db:
+        own = _limit(db)
+    with memory_limit("512MB"):
+        with database.shared_cursor("test.limit") as db:
+            held = _limit(db)
+        assert held != own and "MiB" in str(held)
+        assert _limit(database.cursor()) == held
+    assert _limit(database.cursor()) == own
+
+
+def test_the_core_asks_the_stores_whether_memory_ran_out(monkeypatch):
+    """`Report.run` and a refresh on Polars, whose store runs DuckDB for some
+    operations, see DuckDB's error as sverify's, also with no default engine."""
+    from sverify._store import memory_limit_error
+
+    monkeypatch.delenv("SVERIFY_ENGINE", raising=False)
+    ran_out = RuntimeError("Out of Memory Error: failed to allocate")
+    for engine in ("duckdb", "polars", "snowflake", None):
+        e = memory_limit_error(ran_out, "refresh", engine)
+        assert isinstance(e, MemoryLimitError) and e.stage == "refresh", engine
+        assert memory_limit_error(ValueError("x"), "refresh", engine) is None
+        assert memory_limit_error(e, "refresh", engine) is None  # it is one already

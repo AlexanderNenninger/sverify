@@ -22,19 +22,15 @@ import pyarrow as pa
 
 from sverify.engines import Native, Scan
 from sverify.engines.parts import fresh
+from sverify_duckdb.database import _q
 
 if TYPE_CHECKING:
     import duckdb
 else:
-    from sverify._duckdb import lazy as duckdb
+    from sverify_duckdb.database import lazy as duckdb
 
 if TYPE_CHECKING:
     from sverify.engines import EqualityDelete
-
-
-def _q(name: str) -> str:
-    """A quoted DuckDB identifier."""
-    return '"' + name.replace('"', '""') + '"'
 
 
 #: The option names of `Storage` (delta-rs's) and the fields of DuckDB's S3 secret: the one

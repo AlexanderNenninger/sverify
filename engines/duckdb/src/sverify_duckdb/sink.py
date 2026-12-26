@@ -28,10 +28,10 @@ from typing import TYPE_CHECKING
 
 import pyarrow as pa
 
-from sverify import _duckdb  # slice 5 moves it here (ruling 403, H-D)
-from sverify._scan import Resident  # slice 5 moves it here (ruling 403, H-D)
 from sverify.engines import Scan
 from sverify.engines.parts import WEIGHT, fresh
+from sverify_duckdb import database
+from sverify_duckdb.database import Resident
 from sverify_duckdb.scan import (
     ROW_NUMBER,
     _q,
@@ -44,13 +44,13 @@ from sverify_duckdb.scan import (
 if TYPE_CHECKING:
     import duckdb
 else:
-    from sverify._duckdb import lazy as duckdb
+    from sverify_duckdb.database import lazy as duckdb
 
 
 def _cursor() -> AbstractContextManager[duckdb.DuckDBPyConnection]:
     """The IO's cursor of the process's database, the unreferenced residents
-    dropped first (`sverify._duckdb.shared_cursor`)."""
-    return _duckdb.shared_cursor("sverify.io", sweep=True)
+    dropped first (`sverify_duckdb.database.shared_cursor`)."""
+    return database.shared_cursor("sverify.io", sweep=True)
 
 
 def _columns(schema: pa.Schema, prefix: str = "") -> str:

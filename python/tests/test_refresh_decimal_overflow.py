@@ -344,8 +344,8 @@ def test_a_decided_decimal_sum_brings_no_state_rows_to_the_process(tmp_path, mon
     """Ruling 489 D6, D13: on DuckDB a first build and a resume of a decided
     decimal SUM view keep the state on the engine; no state row is read to
     the process (`Resident.to_arrow`)."""
-    from sverify._scan import Resident
     from sverify.io import DeltaSink, StaticSource
+    from sverify_duckdb.database import Resident
 
     read: list[list[str]] = []
     real = Resident.to_arrow
