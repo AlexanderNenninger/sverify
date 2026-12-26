@@ -26,7 +26,7 @@ from sverify.sql.core import Dec, Lst
 from sverify.sql.core import _base as B
 
 #: Constructs no writer writes a function for: a mark is its operand or a test for NULL, a raise
-#: the check itself, and a black box the SQL its row holds (`BlackBox.DuckDB`).
+#: the check itself. A black box has a test of its own.
 UNCALLED = {
     "UnFn.raise", "UnFn.isNum", "UnFn.dkind", "UnFn.approx", "UnFn.bbox", "BinFn.bbox2",
 }  # fmt: skip
@@ -193,6 +193,24 @@ def test_an_own_call_is_one_call(engine: str) -> None:
             if _composed(text, expr) and not (construct in timed and "time" in kinds):
                 composed[construct, str(kinds)] = text
     assert not composed
+
+
+def test_a_black_box_is_the_sql_of_its_row() -> None:
+    """A black box's model is the SQL its row holds, so DuckDB's writer puts the arguments in and
+    adds nothing. No other engine writes one."""
+    from sverify import black_box
+    from sverify.sql.core.black_box import KINDS
+
+    assert {"UnFn.bbox", "BinFn.bbox2"} <= _list("duckdb", "calls")
+    assert {"UnFn.bbox", "BinFn.bbox2"} <= _list("spark", "unwritten")
+    assert {"UnFn.bbox", "BinFn.bbox2"} <= _list("polars", "unwritten")
+    for name, row in black_box.SCALARS.items():
+        kinds = [KINDS.get(ty, "str") for ty in row.args]
+        one = len(kinds) == 1
+        expr = B.Un("black_box", A, param=name) if one else B.Bin("black_box", A, F, param=name)
+        assert _write("duckdb", expr, kinds) == row.sql.format(*"xy"[: len(kinds)]), name
+        with pytest.raises(UnsupportedError):
+            _write("spark", expr, kinds)
 
 
 @pytest.mark.parametrize("engine", ["duckdb", "spark"])

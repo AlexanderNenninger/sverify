@@ -189,7 +189,11 @@ entry is in none of the three (`Rendering.partition`). Lean doesn't see the
 writer, so [`test_own_calls.py`](../python/tests/test_own_calls.py) writes each
 own call with its checks and fails where the text is more. On Polars a check
 that an observation row states, such as an integer's overflow, stays with the
-row: the report says `tested` for it where it can fire.
+row: the report says `tested` for it where it can fire. Where the plan's
+proof shows that it can't fire, Polars still computes it, and a wrong condition
+there could stop a run but not change a value. A black box is an own call too:
+its model is the SQL its row holds, which DuckDB's writer writes with only the
+arguments put in.
 
 The lowering coverage labels these entries `rendered`. The lists are
 `Lowering.duckdbRenderings`, `Lowering.polarsRenderings` and
