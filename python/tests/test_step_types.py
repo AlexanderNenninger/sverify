@@ -239,6 +239,20 @@ def test_a_bound_of_one_side_of_a_union_is_not_proved(wider_first: bool) -> None
     assert proved(step(T), lambda u: u.select("k", "v"), [_.v <= D("999.99")])
 
 
+BESIDE_A_LITERAL: dict[str, Value] = {
+    "greatest": lambda t: ibis.greatest(t.z, 10**9),
+    "greatest, literal first": lambda t: ibis.greatest(10**9, t.z),
+    "case": lambda t: (t.k > 1).ifelse(t.z, 10**9),
+}
+
+
+@pytest.mark.parametrize("name", BESIDE_A_LITERAL)
+def test_a_bound_of_a_column_beside_an_integer_literal_is_not_proved(name: str) -> None:
+    made = first(BESIDE_A_LITERAL[name])
+    assert not proved(made, lambda u: u.select("k", "v"), [_.v <= 999_999])
+    assert proved(made, lambda u: u.select("k", "v"), [_.v < 10**10])
+
+
 UNREAD: dict[str, Value] = {
     "hash": lambda t: t.s.hash(),
     "random": lambda t: ibis.random(),

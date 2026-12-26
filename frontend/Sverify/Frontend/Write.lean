@@ -259,6 +259,12 @@ def isConst : Expr → Bool
 /-- A literal's kind, by its constructor (#923). -/
 def litWKind (v : Value) : WKind := .ofKind (Parse.litKind v)
 
+/-- `Parse.widerKind`, telling intervals from times. -/
+def widerWKind (a b : WKind) : WKind := match a.toKind, b.toKind with
+  | .dec _ _, _ | _, .dec _ _ => .ofKind (Parse.widerKind a.toKind b.toKind)
+  | .other, _ => b
+  | _, _ => a
+
 /-- `Expr.kind`, telling intervals from times: `ts - ts` and an interval
 column `± x` are intervals, `ts ± x` is a time. -/
 def wkind (cols : List WKind) : Expr → WKind
@@ -276,13 +282,7 @@ def wkind (cols : List WKind) : Expr → WKind
     | _ => match wkind cols e with
       | .other => litWKind v
       | k => k
-  | .ifThen _ t e =>
-    let a := wkind cols t
-    let b := wkind cols e
-    match a.toKind, b.toKind with
-    | .dec _ _, _ | _, .dec _ _ => .ofKind (Parse.widerKind a.toKind b.toKind)
-    | .other, _ => b
-    | _, _ => a
+  | .ifThen _ t e => widerWKind (wkind cols t) (wkind cols e)
   | e => .ofKind (e.kind (cols.map WKind.toKind))
 
 /-- How to write the operands of `a ± b`, in a context of kind `ctx`: a
@@ -963,7 +963,8 @@ def kindsOver (schemas : Schemas) (cat : Catalog) (r : Rel) (ka kb : List WKind)
   match r with
   | .read t => (Parse.schemaKinds (schemas t (cat t).arity)).map .ofKind
   | .values n rows => (Parse.schemaKinds (schemas (Parse.valuesKey n rows) n)).map .ofKind
-  | .filter .. | .fetch .. | .orderBy .. | .distinct _ | .semi .. | .unionAll .. => ka
+  | .filter .. | .fetch .. | .orderBy .. | .distinct _ | .semi .. => ka
+  | .unionAll .. => ka.zipIdx.map fun (k, i) => widerWKind k (kb.getD i .other)
   | .project r es => ka ++ projKinds schemas cat r ka es
   | .emit _ m => m.map (ka.getD · .other)
   | .cross .. | .join .. => ka ++ kb
@@ -991,9 +992,9 @@ where
 def relKinds (schemas : Schemas) (cat : Catalog) : Rel → List WKind
   | r@(.read _) | r@(.values _ _) => kindsOver schemas cat r [] []
   | r@(.filter a _) | r@(.fetch a _ _) | r@(.orderBy a _) | r@(.distinct a) | r@(.semi a _ _ _)
-  | r@(.unionAll a _) | r@(.project a _) | r@(.emit a _) | r@(.window a _ _ _)
+  | r@(.project a _) | r@(.emit a _) | r@(.window a _ _ _)
   | r@(.aggregate a _ _) | r@(.unnest a _) => kindsOver schemas cat r (relKinds schemas cat a) []
-  | r@(.cross a b) | r@(.join a b _ _) =>
+  | r@(.unionAll a b) | r@(.cross a b) | r@(.join a b _ _) =>
       kindsOver schemas cat r (relKinds schemas cat a) (relKinds schemas cat b)
 
 def writeSortKey (cols : List WKind) (k : SortKey) : Json :=
@@ -1241,13 +1242,13 @@ def writeRelKinds (schemas : Schemas) (cat : Catalog)
       (cnt.map fun c => [("countExpr", obj [("literal", writeValue (.int c))])]).getD []) out, ks)
   -- A branch's bare `NULL`s take the other branch's column kinds: a FULL
   -- JOIN's padding (#96). Each branch's kinds are
-  -- needed before the other is written, so they come from `relKinds`. The
-  -- parser takes the union's kinds from its first input, as written.
-  | .unionAll a b, out =>
+  -- needed before the other is written, so they come from `relKinds`.
+  | r@(.unionAll a b), out =>
     let (ja, ka) := writeRelKinds schemas cat (relKinds schemas cat b) a none
+    let (jb, kb) := writeRelKinds schemas cat ka b none
     (withCommon "set" [
-      ("inputs", Json.arr #[ja, (writeRelKinds schemas cat ka b none).1]),
-      ("op", "SET_OP_UNION_ALL")] out, ka)
+      ("inputs", Json.arr #[ja, jb]),
+      ("op", "SET_OP_UNION_ALL")] out, kindsOver schemas cat r ka kb)
   | .semi a b anti on, out =>
     let (ja, ka) := writeRelKinds schemas cat hint a none
     let (jb, kb) := writeRelKinds schemas cat [] b none
