@@ -207,7 +207,7 @@ def test_a_plan_that_searches_a_list_for_a_double_is_refused(name: str, double: 
 
     schema = {"l": "array<int64>", "x": "int64"}
     sql = f"SELECT {name}(l, x) AS c, {name}(l, NULL) AS n FROM t"
-    plan = json.loads(lift(sql, {"t": ibis.schema(schema)}, "duckdb").plan)
+    plan = lift(sql, {"t": ibis.schema(schema)}, "duckdb").plan
     rows = [([1, 2], 2)]
     if double == "neither":
         assert lean_values(json.dumps(inline_tables(plan, {"t": rows})))[0][0] in (True, 2)

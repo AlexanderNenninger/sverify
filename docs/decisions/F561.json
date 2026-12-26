@@ -1,0 +1,13 @@
+{
+  "id": "F561",
+  "date": "2026-12-25",
+  "decided_by": "fable",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "The options of a sort key's order (`nan_order`, `zero_sign`, `list_null_order` at `rel.sort`) are conditions the checker adds by the key's kind. One function gives them to the list of dependencies and to the verdicts under an engine's and under Substrait's semantics.",
+  "issues": [
+    5626
+  ],
+  "source": "fable-ruling-561-5626-a-sort-key-reads-how-nan-the-zeros-and-a-lists-null-are-ordered.md",
+  "note": "Asked by the lane of #5626; applies F550. This is amendment A, which replaces R1: `Rel.reads` knows no kinds, so a read there would take the proofs of sorts by integers under Polars's and Spark's own semantics. A key of unknown kind counts as one that may hold a double and a list, and each reader fails closed. The reference's choice for lists at `rel.sort` is the one it has at `agg.order`: a NULL element is the greatest. Each engine's row rests on a fact about sorting. The checker refuses `list_contains` and `list_position` where either side may hold a double, until #348. Under Substrait's semantics a sort by a double loses its proof, as that profile leaves NaN's place open. Related: #5628 (comparisons of two lists), #3004, and epic #4029, where the core's sort should follow the table."
+}
