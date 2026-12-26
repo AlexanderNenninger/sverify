@@ -730,6 +730,7 @@ MEANING_CHANGES: tuple[str, ...] = (
     "#5543",
     "#5504",
     "#5678",
+    "#6049",
 )
 """The changes that make an unchanged plan compute another result than before,
 one entry per change, in the order they landed: `"D53"` for a decision that
@@ -1101,6 +1102,29 @@ def _may_have_places(of: Any) -> bool:
     return of[1] > 0 if isinstance(of, tuple) else of in (None, "null")
 
 
+# The test of #6049, frozen once released (`MEANING_TESTS`). The SQL writer took a double constant
+# for an integer, and so wrote `SUM` of a column that holds one as an integer sum. It says no
+# only without a `sum`, or where every double constant is an argument of a call that gives a
+# double or a boolean whatever its arguments: the column is then none of the constant's.
+_OWN_KIND = frozenset(
+    ("add", "subtract", "multiply", "divide", "modulus", "power")
+    + ("equal", "not_equal", "lt", "lte", "gt", "gte", "is_not_distinct_from")
+)
+
+
+def _sums_a_constant(plan: Any) -> bool:
+    """Whether a plan has a `sum` and a double constant that may be a column's value."""
+    if not _calls("sum")(plan):
+        return False
+    apart = {
+        id(a["value"])
+        for n in objects(plan)
+        if n.get("functionReference") in _OWN_KIND
+        for a in n.get("arguments", ())
+    }
+    return any("fp64" in n.get("literal", {}) and id(n) not in apart for n in objects(plan))
+
+
 MEANING_TESTS: dict[str, Callable[[Any], bool]] = {
     # `Expr.absOf`, the value at a zero, which only `abs` is read as (#3774).
     "D57": _calls("abs"),
@@ -1124,6 +1148,8 @@ MEANING_TESTS: dict[str, Callable[[Any], bool]] = {
     "#5504": _null_types_its_value,
     # See `_keeps_a_product`: a product of decimals that a refresh rounded.
     "#5678": _keeps_a_product,
+    # See `_sums_a_constant`: a sum of a double constant's column, rounded to an integer.
+    "#6049": _sums_a_constant,
 }
 """For an entry of `MEANING_CHANGES`, whether it can move the result of a plan,
 given in its canonical form (`_canonical`): False only where it cannot. It
