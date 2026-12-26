@@ -72,12 +72,16 @@ def test_a_difference_from_a_mean_has_no_sign_on_the_engines(name):
 @pytest.mark.parametrize("name", KEPT)
 def test_a_sign_the_operands_give_is_kept(name):
     """A measure's own column rests on the theorem of its sum, and is proved on the engines;
-    a sign carried through an expression counts as tested (ruling 521, amendment J)."""
+    a sign carried through an expression counts as tested (ruling 521, amendment J). DuckDB's
+    variance is tested: its NULL and NaN cases are written by hand (ruling 576)."""
     report = report_of(KEPT, name)
     [post] = report.ensures
     assert post.proved and post.robust
-    own = {"s", "a", "sd", "var"}
-    assert post.robust_on == (("duckdb", "polars", "spark") if name in own else ())
+    proved_on = {
+        **dict.fromkeys(("s", "a"), ("duckdb", "polars", "spark")),
+        **dict.fromkeys(("sd", "var"), ("polars", "spark")),
+    }
+    assert post.robust_on == proved_on.get(name, ())
 
 
 @pytest.mark.parametrize(("name", "caps"), [("s", [CAP]), ("a", [CAP]), ("a", [])])

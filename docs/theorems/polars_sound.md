@@ -105,7 +105,7 @@ read, and it is trusted: an engine's memory guarantees it
 ([the trusted base](../trusted-base.md)). `hA` and `hF` are the contract's
 schemas and preconditions, checked on the data on each run; `hT` follows from
 the key analysis ([`Rel.keys_sound`](keys_sound.md)) and the table conditions
-the run checks. The route that rests on this theorem names it:
+the run checks. A route names it where an option the plan reads is proved by it:
 `routes.choose(report, "polars").theorems`.
 
 ## Example
@@ -128,15 +128,21 @@ print(report.verdict)
 ```
 
 Polars takes the plan through its generated lowering, whose template for the
-division truncates. The route names the theorem, the lowering's, and
-`Rel.allowed_of_basisOn`, which covers the options this plan can't reach:
+division truncates. The route names the theorems of the options that are
+proved: the lowering's, on which this theorem rests, and
+`Rel.allowed_of_basisOn`, which covers the options this plan can't reach. The
+check for a zero divisor is written by hand, so that option is tested, and so
+is the route's evidence
+([what a proved run covers](../trusted-base.md#what-a-proved-engine-run-covers)):
 
 ```python
 route = routes.choose(report, "polars")
 print(route.taken, route.cls)
 # translated shim
+print(route.evidence)
+# tested
 print(route.theorems)
-# ('Rel.polars_sound', 'Lowering.polars_exact', 'Rel.allowed_of_basisOn')
+# ('Lowering.polars_exact', 'Rel.allowed_of_basisOn')
 con = sv.connect()
 con.put("lines", pa.table({"id": [1, 2], "n": [4, -4], "total": [100, 250]}))
 print(report.run(con, "polars", route="auto").to_pylist())

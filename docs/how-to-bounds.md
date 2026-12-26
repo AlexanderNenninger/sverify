@@ -151,8 +151,8 @@ print(report.details())
 # requires samples: max_rows(1000000000000)
 # semantics: portable
 # evidence: duckdb exact, tested at 2.0.0 (facts duckdb-R6; #1985)
-# evidence: polars exact, proved by Polars.sum_leaves_i64 on polars's model (facts polars-sum-int, polars-decimal-arith)
-# evidence: spark shim, proved by Shim.sum_empty_null on spark's model (facts spark-sum-int, spark-exec-parallel)
+# evidence: polars exact, tested at 2.2.0 (facts polars-sum-int, polars-decimal-arith; #6135)
+# evidence: spark shim, tested at 4.3.0 (facts spark-sum-int, spark-exec-parallel; #2544)
 # known about the output:
 #   rows: at most 1,000,000,000,000
 # ...

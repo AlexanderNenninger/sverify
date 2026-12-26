@@ -138,7 +138,7 @@ A run on Polars of a plan on its exact route, as written, over inputs that [can'
 `report.routes[engine]` records the route with its class. The class says
 what you can rely on. A route prints its class first, then
 the evidence, and the route where it is not `translated`:
-`shim (integer division rewritten to truncate); evidence proved by Rel.polars_sound, Lowering.polars_exact`, or
+`shim (integer division rewritten to truncate); evidence tested at 2.2.0 (facts polars-int-divide, …; #…)`, or
 `exact; transfer: verified under semantics="duckdb"; …`.
 
 | Class (`route.cls`) | What it means for you |
@@ -149,8 +149,9 @@ the evidence, and the route where it is not `translated`:
 | `refused` | none of the above: the run raises `sverify.errors.RouteError` and nothing runs; for a plan that is not proved, `sverify.errors.UnverifiedRunError`, a `VerificationError` |
 
 `route.evidence` says what the options the plan reads on that engine rest
-on. It is `proved` for a Lean proof about the engine's model, and `tested`
-for anything else, tests and probes among them. The writer that prints the
+on. It is `proved` where a Lean proof about the engine's model covers what
+runs: generated code, or the engine's own function. It is `tested` for
+anything else, a check written by hand among them. The writer that prints the
 lowered plan is tested on every route, whatever the evidence
 ([what a proved run covers](trusted-base.md#what-a-proved-engine-run-covers)).
 
@@ -158,7 +159,7 @@ lowered plan is tested on every route, whatever the evidence
 `route.probed_version` name the engine facts and the engine version they
 were probed at. `print(report.details())` shows the same before any run,
 one `evidence:` line per engine:
-`evidence: polars shim, proved by Rel.polars_sound, Lowering.polars_exact on polars's model (facts …)` or
+`evidence: duckdb exact, proved by Lowering.duckdb_exact on duckdb's model (facts …)` or
 `evidence: spark exact, tested at 4.3.0 (facts spark-int-arith, …; #…)`.
 
 A proof "on the engine's model" proves the model the engine's facts

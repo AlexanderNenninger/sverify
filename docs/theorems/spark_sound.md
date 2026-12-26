@@ -97,7 +97,7 @@ aggregates read, and it is trusted: an engine's memory guarantees it
 ([the trusted base](../trusted-base.md)). `hA` and `hF` are the contract's
 schemas and preconditions, checked on the data on each run; `hT` follows from
 the key analysis ([`Rel.keys_sound`](keys_sound.md)) and the table conditions
-the run checks. The route that rests on this theorem names it:
+the run checks. A route names it where an option the plan reads is proved by it:
 `routes.choose(report, "spark").theorems`.
 
 ## Example
@@ -119,17 +119,20 @@ print(report.verdict)
 # proved
 ```
 
-The route to Spark is exact, and names the theorems: this one,
-`Rel.spark_sound_or_raises` for the division's zero divisor
-(`on_division_by_zero`), where Spark raises as the portable semantics does, and
-`Rel.allowed_of_basisOn` for the options this plan can't reach:
+The route to Spark is exact, and names the theorems of the options that are
+proved: this one, and `Rel.allowed_of_basisOn` for the options this plan can't
+reach. The check for a zero divisor (`on_division_by_zero`) is written by
+hand, so that option is tested, and so is the route's evidence
+([what a proved run covers](../trusted-base.md#what-a-proved-engine-run-covers)):
 
 ```python
 route = routes.choose(report, "spark")
 print(route.taken, route.cls)
 # translated exact
+print(route.evidence)
+# tested
 print(route.theorems)
-# ('Rel.spark_sound_or_raises', 'Rel.spark_sound', 'Rel.allowed_of_basisOn')
+# ('Rel.spark_sound', 'Rel.allowed_of_basisOn')
 ```
 
 Without the precondition `n != 0` the plan is not proved, and the route is
