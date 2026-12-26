@@ -125,6 +125,25 @@ def test_a_sum_near_the_threshold_stops_the_refresh(tmp_path, shape, engine):
     assert _groups(tmp_path) == [1, 2]
 
 
+@pytest.mark.parametrize(
+    ("engine", "on"), [*((e, e.upper()) for e in PROFILED), ("spark", "session")]
+)
+def test_a_refresh_makes_the_check_however_its_engine_is_named(tmp_path, engine, on):
+    """In capitals, or by a Spark session (#6016, where `Report.run` made none)."""
+    if engine == "spark":
+        from spark_session import needs_jvm, session
+
+        needs_jvm()
+        on = session() if on == "session" else on
+    _put(str(tmp_path / "t"), FAR)
+    node = _node(tmp_path, [_limit])
+    node.refresh(engine=on)
+    _put(str(tmp_path / "t"), NEAR)
+    with pytest.raises(PreconditionError, match=r"within its bound of the threshold 0\.5"):
+        node.refresh(engine=on)
+    assert _groups(tmp_path) == [2]
+
+
 @pytest.mark.parametrize("shape", SHAPES)
 def test_a_first_refresh_stores_nothing(tmp_path, shape):
     _put(str(tmp_path / "t"), NEAR + FAR)

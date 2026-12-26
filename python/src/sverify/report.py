@@ -2346,7 +2346,8 @@ class Report:
                     raise UnverifiedRunError(self, chosen)
                 raise routes.RouteError(chosen)
         # The plan this run runs, decided once: the checks below and the run
-        # read the same one.
+        # read the same one. The margin checks are keyed by the engine's own name, which
+        # `engine` isn't where it is a session or `"DUCKDB"` (#6016).
         run_engine = chosen.engine if chosen is not None else str(target)
         plan = self._plan_to_run(kind, checked=check_requires, engine=run_engine)
         # Opting out names its own gate only where it changed the plan, and
@@ -2452,15 +2453,15 @@ class Report:
         try:
             if kind != "unverified":
                 shared = self._share_margins(
-                    con, engine, str(target), plan, reproducible, streaming, finite
+                    con, engine, run_engine, plan, reproducible, streaming, finite
                 )
-                self._check_margins(con, engine, target, reproducible is not None, shared)
+                self._check_margins(con, engine, run_engine, reproducible is not None, shared)
             # A runner that numbers the rows to keep Lean's order (`Dialect.rows`)
             # leaves the numbering out where the observation doesn't read the order
             # (`_run_rows`, ruling 300 Q4).
             if plugin is not None and _engines.rows(plugin) == "sequence":
                 rows, kept = self._run_rows(
-                    str(target), checked=checked, reproducible=reproducible, shared=shared
+                    run_engine, checked=checked, reproducible=reproducible, shared=shared
                 )
                 if kept is not None and chosen is not None:
                     chosen = dataclasses.replace(chosen, warnings=(*chosen.warnings, kept))

@@ -2,7 +2,7 @@
 
 ## 0.12.2 (2026-12-26)
 
-0.12.2 fixes queries that could return or store wrong rows, most of them proved: integers that a cast widens ([#5543](https://github.com/AlexanderNenninger/sverify/issues/5543)), a constant beside a `NULL` ([#5504](https://github.com/AlexanderNenninger/sverify/issues/5504)), computed `float32` values cast to `DOUBLE` ([#5572](https://github.com/AlexanderNenninger/sverify/issues/5572)), lists cast to `DECIMAL(p)[]` ([#5650](https://github.com/AlexanderNenninger/sverify/issues/5650)) and products of decimals in a refresh ([#5678](https://github.com/AlexanderNenninger/sverify/issues/5678)). It also fixes a stop on Polars ([#5672](https://github.com/AlexanderNenninger/sverify/issues/5672)), and warns about a source's `where` that depends on the host's time zone ([#5677](https://github.com/AlexanderNenninger/sverify/issues/5677)). Its plugin interface and its checker protocol are those of 0.12.1. Upgrade the packages of sverify together, since each pins the exact version. The first refresh computes the tables that a fix can have touched again, right ones too, and stops where that could lose rows: read the upgrading page first.
+0.12.2 fixes queries that could return or store wrong rows, most of them proved: integers that a cast widens ([#5543](https://github.com/AlexanderNenninger/sverify/issues/5543)), a constant beside a `NULL` ([#5504](https://github.com/AlexanderNenninger/sverify/issues/5504)), sums over a column that holds a `DOUBLE` constant ([#6056](https://github.com/AlexanderNenninger/sverify/issues/6056)), computed `float32` values cast to `DOUBLE` ([#5572](https://github.com/AlexanderNenninger/sverify/issues/5572)), lists cast to `DECIMAL(p)[]` ([#5650](https://github.com/AlexanderNenninger/sverify/issues/5650)), products of decimals in a refresh ([#5678](https://github.com/AlexanderNenninger/sverify/issues/5678)), and a `HAVING` on a sum of doubles run on a Spark session ([#6016](https://github.com/AlexanderNenninger/sverify/issues/6016)). It also fixes a stop on Polars ([#5672](https://github.com/AlexanderNenninger/sverify/issues/5672)), and warns about a source's `where` that depends on the host's time zone ([#5677](https://github.com/AlexanderNenninger/sverify/issues/5677)). Its plugin interface and its checker protocol are those of 0.12.1. Upgrade the packages of sverify together, since each pins the exact version. The first refresh computes the tables that a fix can have touched again, right ones too, and stops where that could lose rows: read the upgrading page first.
 
 Two groups of known issues close this section. The first holds those that ordinary use can meet, most of which store wrong rows or leave some out. In the second, one matters most: a false condition on a computed decimal column can be proved ([#5685](https://github.com/AlexanderNenninger/sverify/issues/5685)), and the entry says how to avoid it. The known issues of 0.12.1 stay open too, except the three that name #5543, #5572 and #5504; the division named with the first (#5552) stays.
 
@@ -28,6 +28,22 @@ place of the constant was right. Also with Ibis, `t.a.nullif(ibis.null("float64"
 integer column gave doubles, which round integers past 2^53; it gives integers now. 0.11.0,
 0.12.0 and 0.12.1 behave as described. Polars refused the runs with a constant and still
 does.
+
+### A sum over a column that holds a `DOUBLE` constant is no longer rounded
+
+`SELECT sum(z) AS s FROM (SELECT CAST(3.5 AS DOUBLE) AS z FROM t)` over three rows gave 10 on DuckDB
+and Spark, under a proved verdict; 10.5 is right
+([#6056](https://github.com/AlexanderNenninger/sverify/issues/6056)). sverify took the constant for an
+integer once an earlier step had put it in a column, and rounded the sum. Every `SUM` over such a
+column did this: grouped, `DISTINCT`, with a `FILTER` or as a window function, also where the
+constant came from a joined row, a `CASE` of constants or both inputs of a union. A constant such as 4.0 gave the
+right number, as an integer. Polars was right, and so was a sum of a `DOUBLE` column or of an
+expression with one, such as `sum(x * 0.5)`.
+
+Arithmetic, `AVG`, `abs`, `round` and other steps over such a column run now. They were
+refused with `CAST to DOUBLE needs an integer, not float`
+([#6049](https://github.com/AlexanderNenninger/sverify/issues/6049)). 0.11.0 to 0.12.1 round the sum. The
+first refresh computes the nodes that this can have touched again ([Upgrading](upgrading.md)).
 
 ### Only the stored tables that a fix can have touched are computed again
 
@@ -94,6 +110,36 @@ stops a refresh.
 A product of decimals in a choice or a union can still be rounded on DuckDB and Spark, also at a first
 run ([#5715](https://github.com/AlexanderNenninger/sverify/issues/5715)): see the known
 issues below.
+
+### A run on a Spark session could return a group that isn't in the result
+
+A proved query that compares a `SUM` or `AVG` of doubles with a threshold, such as
+`HAVING SUM(amount) > 1000`, could return a group that doesn't pass, or leave one out, without
+a message ([#6016](https://github.com/AlexanderNenninger/sverify/issues/6016)).
+`report.run(con, engine)` checks that no group's sum is too close to the threshold for the
+engine's rounding, and it skipped this check where `engine` was a Spark session or a name in
+capitals, such as `"DUCKDB"`. On a Spark session and on `"DUCKDB"`, a group of ten thousand
+times 0.1 was returned as more than 1000. Such a run now stops with `PreconditionError`, as it
+did with `"spark"`, `"duckdb"`, `"polars"` or no engine given. 0.12.1 skips the check too. A
+refresh always makes it, so no stored table is touched. A result that you stored yourself from
+such a run may be wrong: run the query again.
+
+### An interrupted refresh no longer leaves a Delta table that can't be read
+
+With `DeltaSink` on a local path, an interruption while the commit was being written, such as
+Ctrl-C, could have sverify delete the files that this commit named
+([#6026](https://github.com/AlexanderNenninger/sverify/issues/6026)). Reading the table then
+raised `FileNotFoundError`, and so did every later refresh. It happened at a node's first write
+and where all rows were replaced, not where a change was applied. 0.12.0 and 0.12.1 do this, on
+every engine.
+
+After an error, sverify now looks in the table's log first and keeps the files that a commit
+names. The table has either the old rows or the new ones, and the next refresh goes on from them.
+
+A table that is already unreadable can be recovered: with the `deltalake` package,
+`table = DeltaTable(uri)` and `table.restore(table.version() - 1)` bring back the rows from before
+the interrupted refresh, and the next refresh brings them up to date. After an interrupted first
+write there are no older rows: move the table's directory away and refresh again.
 
 ### Known issues that ordinary use can meet
 
@@ -223,6 +269,39 @@ already has the name of the sink with `_quarantine` after it, without a message,
 ([#5779](https://github.com/AlexanderNenninger/sverify/issues/5779)). Before you turn either on, check that no table
 has that name. The replaced rows stay in the Delta table's history until a vacuum.
 
+#### On Polars, a refresh can stop after a small update when the query divides by a constant
+
+If a node on Polars stores a quotient by a constant, such as `price / 100.0`, a refresh after an update or delete of a
+few old rows can stop with `ValueError: changes delete rows that are not in the inputs of <sink>`
+([#5996](https://github.com/AlexanderNenninger/sverify/issues/5996)). We saw it when a change had no more rows than
+Polars has threads, where an updated row counts as two. Polars rounds the last digit of such a quotient differently for
+few rows than for many, so the old row isn't found in the sink. The refresh stops before it writes, and in our runs no
+wrong row was stored. 0.12.1 does the same. The same rounding can store the largest double, about 1.8e308, where the
+division overflows, which should stop the refresh.
+
+To go on, write the node to a new sink and refresh it on DuckDB. Continuing the old sink on DuckDB can stop too. To stay
+on Polars, multiply by the reciprocal instead, `price * (1 / 100.0)`, and write to a new sink; the last digit can then
+differ from the division's. Keep the old table until you have compared the two: the new one holds only the rows that the
+sources still have. Aggregates over a group, and division by a column of a source table, refreshed in our tests; a
+column that the query sets to a constant counts as a constant. The same can happen with `power(x, y)` when the exponent
+is a column ([#6045](https://github.com/AlexanderNenninger/sverify/issues/6045)).
+
+#### On Polars, a filter on `percent_rank` or `cume_dist` can lose a row
+
+If a query on Polars ranks with `percent_rank()` or `cume_dist()` and a `PARTITION BY`, and the rows it ranks all fall
+into one partition, for example because a `WHERE region = 'EU'` before the ranking keeps only one, the rank can be off
+in its last digit ([#6039](https://github.com/AlexanderNenninger/sverify/issues/6039)). A filter whose limit is exactly
+the rank of a row, such as `cume_dist() OVER (PARTITION BY region ORDER BY id) <= 0.7`, can then leave that row out, or
+keep one that it should leave out. The query is `proved`, and no message says so. In our runs, 1,000 rows gave 699 where
+700 is right. 0.12.1 does the same.
+
+With two or three partitions, or without `PARTITION BY`, our runs gave the right rows. So run such a query on DuckDB, or
+leave out `PARTITION BY` where there is only one partition.
+
+A stored table keeps the wrong rows, also when a later refresh runs on DuckDB. To correct it, write the node to a new
+sink and refresh it on DuckDB. Keep the old table until you have compared the two: the new one holds only the rows that
+the sources still have.
+
 ### Other known issues
 
 #### A false condition on a computed decimal column can be proved
@@ -341,6 +420,20 @@ Until this is fixed, convert the column in the source query:
 - To compare for equality, group or join, read it as `CAST(c AS VARCHAR)`.
 - To sort, use `extract('epoch' FROM c::TIME) - extract('timezone' FROM c)`, then
   `extract('timezone' FROM c) DESC`.
+
+#### An interval constant's column becomes a number as text
+
+A cast to text of a column that an earlier step filled with a constant interval gives the interval's
+microseconds, under a proved verdict
+([#6055](https://github.com/AlexanderNenninger/sverify/issues/6055)):
+`SELECT CAST(z AS VARCHAR) FROM (SELECT INTERVAL 3 DAY AS z FROM t)` gives `259200000000` on DuckDB, Polars and
+Spark, and `3 days` on DuckDB itself. A filter on such a text keeps the wrong rows. Write the text as a constant instead,
+`'3 days'`. Adding the column to a date or timestamp is right. 0.12.1 does the same.
+
+A cast to `BIGINT` of a column that an earlier step filled with a constant timestamp, or `epoch_us` of it, returns
+the timestamp itself on DuckDB, under a proved verdict too
+([#6106](https://github.com/AlexanderNenninger/sverify/issues/6106)). Take the number of the constant in the step
+that writes it: `epoch_us(TIMESTAMP '2024-01-01 02:03:04')` is right. 0.12.1 does the same.
 
 #### `run_sharded` can miss a split key that is on two shards
 
