@@ -17,9 +17,11 @@ import sqlglot.expressions as sge
 import sverify as sv
 from sverify import _plugins
 from sverify._lean_eval import lean_values, with_tables
+from sverify._unsupported import ConditionError
+from sverify.conditions import PreconditionError
 from sverify.engines import dialect_tables
 from sverify.plan_json import Unsupported
-from sverify_snowflake import ASSUMES, FRONT_END, PROFILE, SnowflakeType
+from sverify_snowflake import ASSUMES, FRONT_END, PROFILE, SETTINGS, SnowflakeType
 from sverify_snowflake.sql import RULES, SYNTAX, lift_snowflake
 
 SCHEMAS = {
@@ -432,20 +434,19 @@ def test_a_number_is_the_decimal_it_is(name: str, want: str) -> None:
     assert str(got) == want
 
 
-@pytest.fixture
-def registered(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Snowflake's front-end found by its dialect, which `PROFILE` doesn't name yet."""
-    monkeypatch.setitem(_plugins._registry().fronts, "snowflake", (PROFILE, FRONT_END))
+def test_the_plugin_names_the_front_end() -> None:
+    """`sverify.sql` and the command line find it by its dialect."""
+    assert PROFILE.sql is FRONT_END
+    assert _plugins.sql_front_end("snowflake") == (PROFILE, FRONT_END)
 
 
-def test_the_front_end_is_not_registered() -> None:
-    """Nothing outside these tests reads Snowflake SQL yet: `sverify.sql`, the command
-    line and sverify-dbt all find a front-end through the plugin (#3262)."""
-    assert PROFILE.sql is None
-    assert "snowflake" not in _plugins.sql_front_ends()
+def test_the_reading_assumes_what_a_run_checks() -> None:
+    """A parameter the reading rests on refuses a run where it differs (F577)."""
+    refused = {f"{s.name}={str(s.expected[0]).upper()}" for s in SETTINGS if s.action == "refuse"}
+    named = {w.rstrip(",") for w in ASSUMES.split() if "=" in w}
+    assert len(named) == 4 and named <= refused
 
 
-@pytest.mark.usefixtures("registered")
 @pytest.mark.parametrize("name", ["NUMBER", "number", "DECIMAL", "NUMERIC", "NUMBER NOT NULL"])
 def test_a_column_listed_without_a_scale_is_refused(name: str) -> None:
     """A cast to `NUMBER` has scale 0, but a column listed as one may have any (F577).
@@ -454,7 +455,6 @@ def test_a_column_listed_without_a_scale_is_refused(name: str) -> None:
         sv.verify("SELECT c FROM t", tables={"t": {"c": name}}, dialect="snowflake")
 
 
-@pytest.mark.usefixtures("registered")
 def test_a_double_is_compared_and_grouped() -> None:
     lift_snowflake("SELECT x, COUNT(*) AS n FROM raw WHERE x > x GROUP BY x", SCHEMAS, "portable")
 
@@ -536,7 +536,6 @@ def _placed(place: str, listed: str) -> dict[str, Any]:
     return {n: t.schema() for n, t in dialect_tables("snowflake", tables).items()} | SCHEMAS
 
 
-@pytest.mark.usefixtures("registered")
 @pytest.mark.parametrize("place", PLACES)
 @pytest.mark.parametrize("name", LEFT_ALONE)
 def test_a_column_not_read_leaves_every_other_in_its_place(name: str, place: str) -> None:
@@ -551,7 +550,6 @@ def test_a_column_not_read_leaves_every_other_in_its_place(name: str, place: str
         assert ('"binary"' in plan) == (name != "another table")
 
 
-@pytest.mark.usefixtures("registered")
 @pytest.mark.parametrize("place", PLACES)
 @pytest.mark.parametrize("name", USED)
 def test_a_use_of_a_column_not_read_is_refused(name: str, place: str) -> None:
@@ -560,7 +558,6 @@ def test_a_use_of_a_column_not_read_is_refused(name: str, place: str) -> None:
             lift_snowflake(USED[name], _placed(place, listed), "portable")
 
 
-@pytest.mark.usefixtures("registered")
 @pytest.mark.parametrize("place", PLACES)
 def test_a_sort_by_the_position_of_a_column_not_read_is_refused(place: str) -> None:
     query = "SELECT a FROM (SELECT v, a FROM t ORDER BY 1 LIMIT 1) AS s"
@@ -568,7 +565,6 @@ def test_a_sort_by_the_position_of_a_column_not_read_is_refused(place: str) -> N
         lift_snowflake(query, _placed(place, "VARIANT"), "portable")
 
 
-@pytest.mark.usefixtures("registered")
 @pytest.mark.parametrize("listed", UNREAD)
 def test_a_table_may_have_a_column_of_any_type(listed: str) -> None:
     schemas = _placed("middle", listed)
@@ -585,7 +581,6 @@ def test_an_ibis_schema_may_have_a_type_that_is_not_read(listed: str) -> None:
         lift_snowflake("SELECT v FROM t", schemas, "portable")
 
 
-@pytest.mark.usefixtures("registered")
 @pytest.mark.parametrize("listed", ["VARIANT", "NUMBER"])
 @pytest.mark.parametrize("place", PLACES)
 def test_conditions_land_on_their_own_columns(place: str, listed: str) -> None:
@@ -629,7 +624,6 @@ def test_a_quoted_part_of_a_table_name_in_another_case_is_refused(name: str) -> 
         lift_snowflake(f"SELECT id FROM {name}", schemas, "portable")
 
 
-@pytest.mark.usefixtures("registered")
 def test_a_column_listed_with_its_scale_is_read() -> None:
     columns = {"a": "NUMBER(12,2)", "b": "number(12)", "c": "INT", "d": "TIMESTAMP_NTZ"}
     types = dialect_tables("snowflake", {"t": columns})["t"].schema().values()
@@ -637,7 +631,6 @@ def test_a_column_listed_with_its_scale_is_read() -> None:
     assert [str(t) for t in types] == want
 
 
-@pytest.mark.usefixtures("registered")
 def test_verify_reads_snowflake_sql() -> None:
     con = sv.connect()
     con.create("orders", SCHEMAS["orders"], [])
@@ -648,3 +641,48 @@ def test_verify_reads_snowflake_sql() -> None:
     r = sv.verify(body, ensures=[sv.unique("cust")])
     assert r.verdict == "proved", r.details()
     assert ASSUMES in r.details()
+
+
+#: A table with two columns the front-end doesn't read between two it does.
+MIXED = {"t": {"id": "NUMBER(18,0)", "v": "VARIANT", "n": "NUMBER", "g": "TEXT"}}
+MIXED_QUERY = "SELECT id, g FROM (SELECT * FROM t) WHERE id > 3"
+
+
+def _mixed() -> sv.Connection:
+    con = sv.connect()
+    types = dialect_tables("snowflake", MIXED)["t"].schema()
+    con.create("t", types, [(Decimal(1), b"p", b"q", "x"), (Decimal(5), None, b"r", "y")])
+    return con
+
+
+def test_a_table_with_unread_columns_is_verified_and_run() -> None:
+    r = sv.verify(
+        MIXED_QUERY,
+        tables=MIXED,
+        dialect="snowflake",
+        requires={"t": ["id > 0", "n IS NOT NULL"]},
+        ensures=["id > 3"],
+    )
+    assert r.verdict == "proved", r.details()
+    assert r.run(_mixed()).to_pylist() == [{"id": Decimal(5), "g": "y"}]
+
+
+def test_a_precondition_on_an_unread_column_is_checked_on_the_data() -> None:
+    r = sv.verify(MIXED_QUERY, tables=MIXED, dialect="snowflake", requires={"t": ["v IS NOT NULL"]})
+    with pytest.raises(PreconditionError, match=r"1 row\(s\) of t"):
+        r.run(_mixed())
+
+
+@pytest.mark.parametrize("column", ["v", "n"])
+def test_a_condition_on_an_unread_column_s_value_is_refused(column: str) -> None:
+    with pytest.raises(ConditionError, match=f"{column} > 5"):
+        sv.verify(MIXED_QUERY, tables=MIXED, dialect="snowflake", requires={"t": [f"{column} > 5"]})
+
+
+@pytest.mark.parametrize(("order", "first"), [("id", "1"), ("id DESC", "NULL")])
+def test_nulls_sort_as_the_largest_value(order: str, first: str) -> None:
+    """Where a key doesn't say, as `DEFAULT_NULL_ORDERING=LAST` has it."""
+    sql = sv.verify(f"SELECT id FROM t ORDER BY {order}", tables=MIXED, dialect="snowflake").to_sql(
+        "snowflake"
+    )
+    assert ("DESC NULLS FIRST" if first == "NULL" else "ASC NULLS LAST") in sql, sql

@@ -906,6 +906,32 @@ reads is backed by a Spark fact (`RULES` in
 The Spark frontend refuses the rest, naming
 [#3499](https://github.com/AlexanderNenninger/sverify/issues/3499).
 
+With sverify-snowflake, `dialect="snowflake"` reads Snowflake SQL (`RULES` in
+`engines/snowflake/src/sverify_snowflake/sql.py`):
+
+- `SELECT`, `* EXCLUDE` and `* RENAME`, `WHERE`, `GROUP BY` (also `ALL`), `HAVING`,
+  joins, `ORDER BY`, `LIMIT`, `DISTINCT`, CTEs, the set operations, subqueries, and
+  `QUALIFY` over `ROW_NUMBER`;
+- logic, comparisons, `IN`, `BETWEEN`, `IS NULL`, `CASE`, `IFF`, `COALESCE`, `NVL`,
+  `IFNULL`, `NULLIF`, `ZEROIFNULL`, `||` of text, and casts between numbers, from a
+  number to text and between dates and timestamps without a time zone;
+- `COUNT`, `MIN`, `MAX`, and `SUM` of whole numbers.
+
+A number is the decimal it is, so `INT` is `NUMBER(38,0)`. Where Snowflake reads a text
+differently from the SQL standard, sverify follows Snowflake or refuses the text. For
+example, a name that is both an input column and an alias is the column, except in
+`ORDER BY`. A CTE inside a query that already has a CTE of that name is refused, and so
+is a `COALESCE` with a later argument that may raise. A sort key or a window's partition
+key can't be a double.
+
+A table may have columns of types sverify doesn't read, such as `VARIANT`, or a `NUMBER`
+listed without its precision and scale. A query that uses such a column is refused, and
+the message names the column. The report names the versions and parameters the reading
+assumes.
+
+The Snowflake frontend refuses the rest, arithmetic and `AVG` among them, naming
+[#3262](https://github.com/AlexanderNenninger/sverify/issues/3262).
+
 ### The Ibis frontend
 
 An Ibis expression means to `verify` what the plan its producer writes

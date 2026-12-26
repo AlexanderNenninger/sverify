@@ -15,12 +15,24 @@ writes its SQL, without the connector. Sverify finds the package through its
 `EnginePlugin` in the entry-point group `sverify.engines`.
 `pip install 'sverify[snowflake]'` installs it with the connector.
 
+## Snowflake SQL
+
+`sv.sql(query, dialect="snowflake")` reads a query written in Snowflake SQL
+([what it reads](https://alexandernenninger.github.io/sverify/portable-semantics.html)).
+It refuses what it can't read exactly as Snowflake does, and names the construct. It
+assumes Snowflake's defaults for the parameters the report lists, and columns without a
+collation. To check an account, run `SHOW PARAMETERS` in the session your queries use,
+and `SHOW PARAMETERS LIKE 'DEFAULT_DDL_COLLATION' IN DATABASE` for the database they
+read.
+
+## The package
+
 The directory holds the whole engine package:
 
 - `src/sverify_snowflake/`: the plugin (`PROFILE`), with Snowflake's
   profile, its session settings and its check of a fired guard, its SQL
-  writer (`dialect`, `SNOWFLAKE`) and the runner on a Snowflake connection
-  (`engine`).
+  writer (`dialect`, `SNOWFLAKE`), its SQL front-end (`sql`) and the runner
+  on a Snowflake connection (`engine`).
 - `Sverify/Snowflake/`, `Main.lean` and `lakefile.lean`: its Lean half, the
   Lake package `sverify-snowflake`. It holds the choice table, the shims,
   `Profile.snowflake`, its lowering, the `Engine` value and its entry. Unlike
