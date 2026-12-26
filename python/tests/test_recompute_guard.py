@@ -586,3 +586,58 @@ def test_a_table_without_a_change_feed_beside_a_source_that_forgets(
     else:
         job.refresh()
         assert job.rows() == sorted({*held, (3, 10)} - {(3, 9)})
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+@pytest.mark.parametrize("kind", ["delta", "iceberg"])
+@pytest.mark.parametrize("query", BESIDE_A_VACUUM)
+def test_tables_with_a_history_go_on_after_a_vacuum(
+    tmp_path, query: str, kind: str, engine: str
+) -> None:
+    """The control: neither table forgets rows, so the node is computed again and the
+    updated row replaces the old one, with nothing to stop for."""
+    events = pa.table({"k": pa.array([1, 2, 3], pa.int64())})
+    new = pa.table({"x": NAMES["x"], "y": pa.array([7, 8, 10], pa.int64())})
+    job = Job(tmp_path, engine)
+    job.step = BESIDE_A_VACUUM[query]
+    if kind == "delta":
+        at = str(tmp_path / "events")
+        write_deltalake(at, events)
+        job.events = lambda: DeltaSource(at, name="events")
+
+        def vacuum() -> None:
+            DeltaTable(job.names).update({"y": "10"}, predicate="x = 3")
+            DeltaTable(job.names).vacuum(0, dry_run=False, enforce_retention_duration=False)
+    else:
+        pytest.importorskip("pyiceberg")
+        from pyiceberg.catalog.sql import SqlCatalog
+
+        from sverify.io import IcebergSource
+
+        catalog = SqlCatalog("c", uri=f"sqlite:///{tmp_path}/c.db", warehouse=f"file://{tmp_path}")
+        catalog.create_namespace("db")
+        for name, rows in (("events", events), ("names", NAMES)):
+            catalog.create_table(f"db.{name}", rows.schema).append(rows)
+        job.events = lambda: IcebergSource(catalog, "db.events", name="events")
+        job.source = lambda: IcebergSource(catalog, "db.names", name="names")
+
+        def vacuum() -> None:
+            table = catalog.load_table("db.names")
+            first = table.current_snapshot()
+            assert first is not None
+            old = [f.file.file_path for f in table.scan().plan_files()]
+            table.overwrite(new)
+            table.maintenance.expire_snapshots().by_id(first.snapshot_id).commit()
+            for path in old:
+                os.remove(path.removeprefix("file://"))
+
+    job.refresh()
+    held = job.rows()
+    vacuum()
+    job.refresh()
+    fresh = Job(tmp_path / "fresh", engine)
+    fresh.step, fresh.ks = job.step, job.ks
+    write_deltalake(fresh.names, new, mode="overwrite")
+    fresh.refresh()
+    assert job.rows() == fresh.rows()
+    assert query == "grouped" or job.rows() != held
