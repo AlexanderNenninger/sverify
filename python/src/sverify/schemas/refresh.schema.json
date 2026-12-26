@@ -144,6 +144,10 @@
                 "description": "Of the rows quarantined, how many the node had published: a new row repeated their key with other values.",
                 "type": "integer"
               },
+              "retracted_final": {
+                "description": "Of the rows retracted, how many were in a final time bucket (arrives_within), which the sink keeps as it was.",
+                "type": "integer"
+              },
               "by_condition": {
                 "type": "object",
                 "additionalProperties": {
@@ -151,6 +155,10 @@
                 }
               },
               "released": {
+                "type": "integer"
+              },
+              "released_final": {
+                "description": "Of the rows released, how many belong to a final time bucket, which the sink keeps as it was.",
                 "type": "integer"
               },
               "deleted": {

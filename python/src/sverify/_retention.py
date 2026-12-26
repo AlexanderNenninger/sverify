@@ -552,6 +552,12 @@ def _before(z: pa.Table, col: str, t: Any) -> int:
     return _copies(z, _call("less", c, _scalar(t, c.type)))
 
 
+def count_before(z: pa.Table | None, col: str, t: Any) -> int:
+    """How many rows of `z`, a weighted table of positive weights (None: no
+    rows), have `col` before `t` (None: before no time)."""
+    return 0 if z is None or t is None else _before(z, col, t)
+
+
 def late_rows(change: pa.Table, col: str, watermark: Any, limit: int) -> pa.Table:
     """Up to `limit` rows a batch (a weighted table) inserts with `col` NULL
     (`watermark` None) or before `watermark`."""
