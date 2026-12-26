@@ -679,6 +679,8 @@ def test_a_long_pipeline_beside_a_float32_is_written(name):
 
 
 C32 = ibis.literal(0.1, "float32")
+
+
 #: Columns whose FLOAT comes from a constant (#6122).
 CONSTANT_COLUMNS = {
     "constant": lambda t: t.select(v=C32),
@@ -693,6 +695,8 @@ CONSTANT_COLUMNS = {
         .join(t.select(v=ibis.literal(0.5, "float32"), i="i"), "i")
         .select(v="v_right")
     ),
+    "grouping key": lambda t: t.group_by(v=C32).aggregate(n=t.i.max()),
+    "beside a window": lambda t: t.select(v=C32, n=ibis.row_number().over(order_by=[t.i, t.d])),
 }
 
 
@@ -723,3 +727,36 @@ def test_a_float64_beside_a_constant_or_null_stays_accepted():
         u = T.select(v=first, f="f").union(d)
         u = u.filter(u.v.between(-1e4, 1e4))
         assert sv.verify(u.select("f", x=u.v.round(2))).verdict.startswith("proved")
+
+
+def _picked(type_):
+    return ibis.ifelse(_.i < 3, ibis.literal(0.1, type_), ibis.literal(0.3, type_))
+
+
+@pytest.mark.parametrize("type_", ["float32", "float64"])
+@pytest.mark.parametrize(
+    "column",
+    [
+        lambda v: T.group_by("i").aggregate(v=v.max()),
+        lambda v: T.group_by(v=v).aggregate(i=_.i.max()),
+        lambda v: T.select("i", v=v.max().over(group_by="i")),
+    ],
+    ids=["argument", "grouping key", "window"],
+)
+def test_a_case_of_constants_is_a_double_in_keys_and_arguments(column, type_):
+    """Ibis writes the constants without their type, so DuckDB has no FLOAT here (#5531)."""
+    u = column(_picked(type_)).join(T.select("f"), True)
+    assert sv.verify(u.select("f", x=u.v.round(2))).verdict.startswith("proved")
+
+
+@pytest.mark.parametrize("over", ["", " OVER (PARTITION BY i)"])
+def test_an_aggregate_of_a_constant_has_its_type(over):
+    """In SQL, since Ibis has no aggregate of a constant (#6122)."""
+    values = (
+        "SELECT f, v::DECIMAL(9, 2) AS x FROM t CROSS JOIN (SELECT max(0.1::{}){} AS v FROM t) u"
+    )
+    tables = {"t": T.schema()}
+    with pytest.raises(Unsupported, match=r"FLOAT \(fp32\)"):
+        sv.verify(values.format("FLOAT", over), tables=tables)
+    report = sv.verify(values.format("DOUBLE", over), tables=tables)
+    assert report.verdict.startswith("proved")

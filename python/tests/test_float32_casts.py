@@ -125,7 +125,9 @@ def _plans(area, name):
     """Plans of a function with a FLOAT argument under a cast to DOUBLE."""
     for n in range(1, 4):
         for args in itertools.product(ARGUMENTS, repeat=n):
-            if any(a in FLOATS for a in args):
+            # These two return their first argument, whatever orders the rows.
+            value = args[:1] if name in ("arg_min", "arg_max") else args
+            if any(a in FLOATS for a in value):
                 for shape in SHAPES.get(area, (_scalar,)):
                     for rel in shape(args):
                         yield args, shape, _plan(rel, ["v"], name)
