@@ -237,7 +237,8 @@ To go on, write the node to a new sink and refresh it on DuckDB. Continuing the 
 on Polars, multiply by the reciprocal instead, `price * (1 / 100.0)`, and write to a new sink; the last digit can then
 differ from the division's. Keep the old table until you have compared the two: the new one holds only the rows that the
 sources still have. Aggregates over a group, and division by a column of a source table, refreshed in our tests; a
-column that the query sets to a constant counts as a constant.
+column that the query sets to a constant counts as a constant. The same can happen with `power(x, y)` when the exponent
+is a column ([#6045](https://github.com/AlexanderNenninger/sverify/issues/6045)).
 
 #### On Polars, a filter on `percent_rank` or `cume_dist` can lose a row
 
