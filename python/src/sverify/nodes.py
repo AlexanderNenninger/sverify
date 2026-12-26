@@ -1037,7 +1037,8 @@ def _differing_at_record(
     target: Sink | None,
 ) -> _AtRecord | None:
     """The state that `sink` recorded, compared with the view of `node` on the
-    record's state of each source. None where it can't be (`_at_record`)."""
+    record's state of each source. None where it can't be (`_at_record`). Raises
+    `SinkKept` where the two agree and later rows may need files that are gone."""
     from sverify.io._source import Source
 
     try:
@@ -1057,9 +1058,11 @@ def _differing_at_record(
                 if isinstance(at_record, Source) and isinstance(read, Source):
                     lacks.append(at_record._lacked_by(read))
             put = put_back(stage.pipe.sources.values()) if rows.num_rows else ""
-            return _AtRecord(rows, changed, put, "; ".join(filter(None, lacks)))
     except _VersionGone:
         return None
+    if not rows.num_rows:
+        stage.view._refuse_recompute(changed)
+    return _AtRecord(rows, changed, put, "; ".join(filter(None, lacks)))
 
 
 def _caught_up(

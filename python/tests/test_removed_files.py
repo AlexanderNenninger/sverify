@@ -692,6 +692,60 @@ def test_a_running_job_holds_the_rows_it_read(two: Two) -> None:
     assert len(two.held(paired)) == 6
 
 
+def largest(e: Any) -> Any:
+    return e.group_by("g").aggregate(n=e.count()).aggregate(m=ibis._.n.max())
+
+
+def mean(e: Any) -> Any:
+    return e.group_by("g").aggregate(m=e.i.mean())
+
+
+@pytest.mark.parametrize(
+    "node, lost, more, want",
+    [
+        (paired, {7: 5}, {}, [(7, 1, 5)]),  # no partner yet
+        (largest, {7: 2, 8: 2}, {9: 2, 10: 2}, [(4,)]),  # below the maximum of 3
+        (mean, {7: 0, -3: 0}, {14: 0}, [(0, 4.0), (1, 5.0)]),  # with the mean of its group
+    ],
+)
+def test_a_removed_file_that_no_stored_row_shows_is_not_forgotten(
+    two: Two, node: Any, lost: dict[int, int], more: dict[int, int], want: list[Any]
+) -> None:
+    """Only `node` read the file, and `late` is refreshed first after the restart, so the
+    source is at a read without it. The stored rows agree with the files that are left."""
+
+    def job() -> tuple[Any, Any]:
+        events = from_files(str(two.tmp / "drop"), name="events", schema=SCHEMA)
+        groups = from_files(str(two.tmp / "groups"), name="groups")
+        step: Any = sv.transform(requires={"e": [], "d": []})(node) if node is paired else None
+        built = events.pipe(node) if step is None else step(events, groups)
+        sinks = [DeltaSink(str(two.tmp / n.__name__)) for n in (late, node)]
+        return events.pipe(late).write(sinks[0]), built.write(sinks[1])
+
+    def refresh(*nodes: Any) -> None:
+        for n in nodes:
+            n.refresh(engine=two.engine)
+
+    two.group(0, 9)
+    refresh(*job())
+    two.put("c", lost)
+    refresh(job()[1])
+    before = two.held(node)
+    two.remove("c")
+    first, second = job()
+    refresh(first)
+    with pytest.raises(SinkKept, match=r"c\.parquet.*source object of its own") as e:
+        refresh(second)
+    assert BACK in str(e.value) and two.held(node) == before
+    two.put("c", lost)
+    refresh(*job())
+    two.group(1, 5)
+    if more:
+        two.put("d", more)
+    refresh(*job())
+    assert two.held(node) == want
+
+
 def small(e: Any) -> Any:
     return e.group_by("g").aggregate(n=e.count()).filter(lambda t: t.n < 3)
 

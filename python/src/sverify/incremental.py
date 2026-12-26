@@ -2345,18 +2345,34 @@ class IncrementalView:
     def _refuse_measures(self, changed: Collection[str]) -> None:
         """`_refuse_gone` for a batch that touches stored groups."""
         if (gone := self._gone_files()) and self._needed.measured(gone, changed):
+            self._refuse_files(_MEASURE)
+
+    def _refuse_recompute(self, changed: bool) -> None:
+        """Refuse to compute the view again, on another read of its sources,
+        where a later batch may need removed files. Its stored rows can agree
+        with the files that are left and still not show it: a row without a
+        partner in a join so far, or a group below the maximum."""
+        if not (gone := self._gone_files()):
+            return
+        tables = set(self.tables)
+        deleting = {
+            t for t in tables if not getattr(self.pipeline.sources.get(t), "_adds_only", False)
+        }
+        why = self._needed.refused(gone, tables, deleting)
+        if why is None and self._needed.measured(gone, tables):
+            why = _MEASURE
+        if why is not None:
             self._refuse_files(
-                "an average, a median or another measure of a stored group can't go on from its "
-                "stored value alone"
+                why, "" if changed else "give this node a source object of its own, or "
             )
 
-    def _refuse_files(self, why: str) -> None:
+    def _refuse_files(self, why: str, instead: str = "") -> None:
         gone = "; ".join(self._gone_files().values())
         raise _retention.SinkKept._of_gone_files(
             f"{self.name}: when this run started, {gone}: put them back, and run the job again. "
             f"Nothing was written. The new rows can't be added without those files: {why}. If they "
-            "can't come back, write the node to a new sink to compute it from what is left, and "
-            "keep this one as the record"
+            f"can't come back, {instead}write the node to a new sink to compute it from what is "
+            "left, and keep this one as the record"
         )
 
     def _refuse_lost_joined(self, deltas: Mapping[str, pa.Table]) -> None:
@@ -3649,6 +3665,12 @@ class _RowCheck:
 def _label_at(request: dict, name: str, i: int) -> str:
     """The label of `request`'s `requires` plan `i`, on the table it reads as `name`."""
     return request["labels"]["requires"][i].removeprefix(f"{name}: ")
+
+
+_MEASURE = (
+    "an average, a median or another measure of a stored group can't go on from its stored value "
+    "alone"
+)
 
 
 def gone_now(sources: Iterable[object]) -> list[str]:
