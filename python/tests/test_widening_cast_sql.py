@@ -97,8 +97,8 @@ def test_the_sql_of_two_float_columns_cast_to_double_has_both_casts(dialect):
 
 _ONE = "SELECT k, {}::DOUBLE * {}::DOUBLE AS v FROM t"
 _GROUPED = _ONE + " GROUP BY k"
-#: FLOATs whose width the parser doesn't track (#5572).
-UNTRACKED = {
+#: FLOATs that a function returns from a column (#5572, #5576).
+RETURNED = {
     "greatest": _ONE.format("greatest(f, g)", "least(f, g)"),
     "any_value": _GROUPED.format("any_value(f)", "any_value(g)"),
     "arg_max": _GROUPED.format("arg_max(f, d)", "arg_max(g, d)"),
@@ -123,9 +123,9 @@ def _casts(plan: str) -> int:
     return sum("fp64" in o["cast"]["type"] for o in objects(json.loads(plan)) if "cast" in o)
 
 
-@pytest.mark.parametrize("name", UNTRACKED)
-def test_a_cast_float_of_untracked_width_stays_cast(name):
-    report = sv.verify(UNTRACKED[name], tables={"t": SINGLES.schema}, on_inferred="ignore")
+@pytest.mark.parametrize("name", RETURNED)
+def test_a_cast_of_a_returned_float_stays(name):
+    report = sv.verify(RETURNED[name], tables={"t": SINGLES.schema}, on_inferred="ignore")
     assert report.internal_plan is not None
     written = written_plan(report.internal_plan)
     assert _casts(written) == 2
@@ -137,7 +137,7 @@ def test_a_cast_float_of_untracked_width_stays_cast(name):
     raw = duckdb.connect()
     raw.register("t", SINGLES)
     assert sorted(tuple(r.values()) for r in got.to_pylist()) == sorted(
-        raw.execute(UNTRACKED[name]).fetchall()
+        raw.execute(RETURNED[name]).fetchall()
     )
 
 

@@ -509,9 +509,10 @@ class Widths where
 `BIGINT` where the parser would read them all as narrower (`Parse.argBits`). It reads the
 arguments back without the casts, and the call at 64 bits (#5552, ruling 543). A cast that
 can't fail states no failure behaviour. -/
-def wideArgs [w : Widths] (args : List (Expr × Json)) : List Json :=
+def wideArgs [w : Widths] (cols : List WKind) (args : List (Expr × Json)) : List Json :=
   if !w.states then args.map (·.2) else
-  let bits := (args.map fun (e, j) => Parse.argBits w.bits.get j e).foldl max 8
+  let ks := cols.map WKind.toKind
+  let bits := (args.map fun (e, j) => Parse.argBits ks w.bits.get j e).foldl max 8
   args.map fun (_, j) => if bits < 64 then obj [("cast", obj [("type", i64Type), ("input", j)])] else j
 
 /-- Write `e` over input columns of kinds `cols`; `ctx` is the kind a literal
@@ -666,10 +667,10 @@ def writeExpr [w : Widths] (cols : List WKind) (ctx : WKind) (e : Expr) (narrow 
   -- with the option; the parser reads it back as the same `fit`.
   | .un (.fit m n) (.bin .dsub (.lit (.int 0)) x) =>
     let args := [(x, fitArg n x (writeExpr cols .int x))]
-    callOpt (fn "negate") (if n.bits < 64 then args.map (·.2) else wideArgs args) "overflow" m.name
+    callOpt (fn "negate") (if n.bits < 64 then args.map (·.2) else wideArgs cols args) "overflow" m.name
   | .un (.fit m n) (.bin f x y) =>
     let args := [(x, fitArg n x (writeExpr cols .int x)), (y, fitArg n y (writeExpr cols .int y))]
-    callOpt (BinFn.anchor f) (if n.bits < 64 then args.map (·.2) else wideArgs args)
+    callOpt (BinFn.anchor f) (if n.bits < 64 then args.map (·.2) else wideArgs cols args)
       "overflow" m.name
   | .un .widen a => obj [("cast", obj [("type", fp64Type), ("input", writeExpr cols .float a)])]
   | .un (.atUtc inst) a =>
@@ -766,7 +767,7 @@ def writeExpr [w : Widths] (cols : List WKind) (ctx : WKind) (e : Expr) (narrow 
       | _ => call (fn "add") [writeExpr cols .date a, call (fn "multiply") [writeExpr cols .int b, writeInterval Time.usPerDay]]
     | .idiv =>
       let args := [(a, writeExpr cols ka a), (b, writeExpr cols kb b)]
-      call (BinFn.anchor f) (if narrow then args.map (·.2) else wideArgs args)
+      call (BinFn.anchor f) (if narrow then args.map (·.2) else wideArgs cols args)
     | .dateDiff => call (fn "date_diff") [writeExpr cols .date a, writeExpr cols .date b]
     -- `WRAP_FROM_END` is what a plan without the option means.
     | .substr n wrap =>
@@ -860,7 +861,7 @@ def writeExpr [w : Widths] (cols : List WKind) (ctx : WKind) (e : Expr) (narrow 
       let kb := if isConst b then wkind cols a else wkind cols b
       let args := [(a, writeExpr cols ka a), (b, writeExpr cols kb b)]
       if Expr.ifThen c t e == Expr.floorDivOf a b then
-        callOpt (BinFn.anchor .idiv) (if narrow then args.map (·.2) else wideArgs args)
+        callOpt (BinFn.anchor .idiv) (if narrow then args.map (·.2) else wideArgs cols args)
           "division_type" "FLOOR"
       else if Expr.ifThen c t e == Expr.floorModOf a b then
         callOpt (BinFn.anchor .imod) (args.map (·.2)) "division_type" "FLOOR"
@@ -869,10 +870,12 @@ def writeExpr [w : Widths] (cols : List WKind) (ctx : WKind) (e : Expr) (narrow 
   | .hof f l b =>
     let kl := wkind cols l
     let elem := match kl with | .list k => k | _ => .other
+    let inner : Widths := { w with
+      bits := l.paramBits (cols.map WKind.toKind) w.bits.get elem.toKind :: w.bits.get }
     let lam := obj [("lambda", obj [
       ("parameters", obj [("types", Json.arr #[kindType elem.toKind]),
         ("nullability", "NULLABILITY_REQUIRED")]),
-      ("body", closeRefs 0 (writeExpr (w := { w with bits := 64 :: w.bits.get }) (elem :: cols) (wkind (elem :: cols) b) b))])]
+      ("body", closeRefs 0 (writeExpr (w := inner) (elem :: cols) (wkind (elem :: cols) b) b))])]
     call (HoFn.anchor f) [writeExpr cols kl l, lam]
 
 /-- `baseSchema` of each table: the parsed one, or a placeholder of `i64`
@@ -890,15 +893,6 @@ structure Schemas where
   statesWidths : Bool := true
 
 instance : CoeFun Schemas (fun _ => String → Nat → Json) := ⟨Schemas.lookup⟩
-
-/-- The width of each column of `r` as the parser reads the written plan. A width that only the
-source plan declares (`Parse.projectBitsKey`), as for `CAST(a AS BIGINT) AS x`, isn't in the
-text and doesn't count. -/
-@[instance_reducible]
-def Schemas.bits (schemas : Schemas) (cat : Catalog) (r : Rel) : Widths where
-  states := schemas.statesWidths
-  bits := Thunk.mk fun _ =>
-    r.bitsBy Expr.colBits fun t n => some (schemas t (if n == 0 then (cat t).arity else n))
 
 def placeholderSchema (n : Nat) : Json :=
   obj [("names", Json.arr ((List.range n).map fun i => toJson s!"c{i}").toArray),
@@ -1032,6 +1026,18 @@ def relKinds (schemas : Schemas) (cat : Catalog) : Rel → List WKind
   | r@(.aggregate a _ _) | r@(.unnest a _) => kindsOver schemas cat r (relKinds schemas cat a) []
   | r@(.cross a b) | r@(.join a b _ _) =>
       kindsOver schemas cat r (relKinds schemas cat a) (relKinds schemas cat b)
+
+/-- The width of each column of `r` as the parser reads the written plan. A width that only the
+source plan declares (`Parse.projectBitsKey`), as for `CAST(a AS BIGINT) AS x`, isn't in the
+text and doesn't count. -/
+@[instance_reducible]
+def Schemas.bits (schemas : Schemas) (cat : Catalog) (r : Rel) : Widths where
+  states := schemas.statesWidths
+  bits := Thunk.mk fun _ =>
+    r.bitsBy Expr.colBits true
+      (fun t n => some (schemas t (if n == 0 then (cat t).arity else n)))
+      (fun r => (relKinds schemas cat r).map WKind.toKind)
+      (fun ks bs es => es.map (Expr.colBits ks bs))
 
 def writeSortKey [Widths] (cols : List WKind) (k : SortKey) : Json :=
   let dir : Json := if k.clustered then "SORT_DIRECTION_CLUSTERED"

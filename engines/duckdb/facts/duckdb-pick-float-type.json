@@ -1,0 +1,69 @@
+{
+  "id": "duckdb-pick-float-type",
+  "engine": "duckdb",
+  "engine_version": "2.0.1",
+  "title": "A function that returns one of a FLOAT column's values returns a FLOAT",
+  "verdict": "tracked: arithmetic on such a value is refused, as on the column",
+  "area": "doubles",
+  "options": [
+    "fp32"
+  ],
+  "constructs": [
+    "min",
+    "max",
+    "any_value",
+    "first",
+    "last",
+    "mode",
+    "arg_min",
+    "arg_max",
+    "quantile_disc",
+    "greatest",
+    "least",
+    "lag",
+    "lead",
+    "first_value",
+    "last_value",
+    "nth_value"
+  ],
+  "settings": {},
+  "description": [
+    "Each of these returns a FLOAT over a FLOAT column, as an aggregate, a window function or a scalar. `greatest` and `least` return a FLOAT over FLOATs and over a FLOAT and an integer or decimal constant, and a DOUBLE where one operand is a DOUBLE.",
+    "Arithmetic on the result runs in single precision: `any_value(f) * any_value(g)` is a FLOAT and differs from the product of the two values as DOUBLEs."
+  ],
+  "reference": [
+    "The model has one double kind and computes in double precision. The parser tracks which doubles are FLOATs (`AggFn.returnsArg`, `BinFn.returnsOperand`, `Expr.bits` in `Parse.lean`) and refuses arithmetic on them until `fp32` is modelled (duckdb-R12)."
+  ],
+  "status": "fixed",
+  "evidence": "probe",
+  "provenance": [
+    {
+      "checked_at": "2026-12-25",
+      "method": "probe",
+      "checked_by": "sverify_dev.probe observations (duckdb 2.0.1, Python, macOS arm64; Ibis lane, #5576)",
+      "evidence": [
+        {
+          "file": "engines/duckdb/replay/probes.json",
+          "probe": "pick-float-aggregates"
+        },
+        {
+          "file": "engines/duckdb/replay/probes.json",
+          "probe": "pick-float-windows"
+        },
+        {
+          "file": "engines/duckdb/replay/probes.json",
+          "probe": "pick-float-greatest"
+        },
+        {
+          "file": "engines/duckdb/replay/probes.json",
+          "probe": "pick-float-product"
+        }
+      ],
+      "notes": "One row, no NULL or NaN: the probe is about types."
+    }
+  ],
+  "issues": [
+    5576,
+    5572
+  ]
+}
