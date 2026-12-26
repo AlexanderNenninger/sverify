@@ -31,7 +31,7 @@ from __future__ import annotations
 import os
 import re
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any
 from urllib.parse import unquote, urlparse
 
@@ -39,6 +39,7 @@ import pyarrow as pa
 
 if TYPE_CHECKING:
     import duckdb
+    from pyarrow.fs import S3FileSystem
 
     from sverify.contracts import Fact
     from sverify.io._storage import Storage
@@ -165,6 +166,7 @@ class Scan(Native):
         storage: How to open the files when they are URIs of an object store
             (`s3://...`): its options and credentials, by name. Resolved where
             the scan is attached, never kept in the descriptor. None: local files.
+        lost: Whether files in an object store were found to be gone (`found_lost`).
     """
 
     files: tuple[str, ...]
@@ -177,11 +179,39 @@ class Scan(Native):
     physical: tuple[str, ...] | None = None
     partitions: pa.Table | None = None
     storage: Storage | None = None
+    lost: bool = False
 
     def readable(self) -> bool:
         """Whether every local file is still there (a vacuum removes the files
-        of old versions); a file in an object store is not looked up."""
-        return all(os.path.exists(f) for f in self._read if local_path(f) is not None)
+        of old versions). A file in an object store is looked up only once a read
+        has failed (`found_lost`): each takes a request."""
+        return not self.lost and all(
+            os.path.exists(f) for f in self._read if local_path(f) is not None
+        )
+
+    def found_lost(self) -> Scan | None:
+        """The scan as one that can't be read, where a file of it is gone from an
+        object store; None where all are there, or are local. Raises what the
+        lookup raises."""
+        at = [urlparse(f) for f in self._read if local_path(f) is None]
+        found = self.s3().get_file_info([u.netloc + u.path for u in at]) if at else []
+        return None if all(i.is_file for i in found) else replace(self, lost=True)
+
+    def s3(self) -> S3FileSystem:
+        """The object store of the scan's files, with its options as they are now."""
+        from pyarrow.fs import S3FileSystem
+
+        given = {} if self.storage is None else self.storage.options()
+        o = {k.lower(): v for k, v in given.items()}
+        endpoint = urlparse(o.get("aws_endpoint_url", ""))
+        return S3FileSystem(
+            access_key=o.get("aws_access_key_id"),
+            secret_key=o.get("aws_secret_access_key"),
+            session_token=o.get("aws_session_token"),
+            region=o.get("aws_region"),
+            endpoint_override=endpoint.netloc or None,
+            scheme=endpoint.scheme or "https",
+        )
 
     def local(self) -> bool:
         """Whether every file the scan reads is a local path, with no object
