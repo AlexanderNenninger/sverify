@@ -576,6 +576,7 @@ REMAINDERS = {
 }
 
 
+@pytest.mark.polars_uninspectable  # "an expression too long"
 @pytest.mark.parametrize(
     ("name", "engine"),
     # Polars refuses a CASE or UNION of two decimal scales until #5637.
@@ -602,7 +603,7 @@ def test_a_kept_remainder_of_a_product_has_its_digits(name, engine):
         (lambda t: (t.a % 5).sum(), True),
         (lambda t: (t.a * t.r).abs().max(), True),
         (lambda t: ((t.a * t.r) % 5).cast("decimal(13,5)").sum(), True),
-        (lambda t: ((t.a * t.r) % 5).sum(), False),
+        (lambda t: ((t.a * t.r) % 5).sum(), True),
         (lambda t: (t.a * t.r).sign().sum(), False),
     ],
     ids=["product", "remainder of a column", "abs", "cast", "remainder of a product", "sign"],
