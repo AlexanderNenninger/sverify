@@ -3750,12 +3750,11 @@ partial def declaredIntBits? (j : Json) : Option Nat :=
 gives another (`projectBitsKey`): a `TINYINT` constant is 8 bits, a `FLOAT` one 32
 (#6122), and a `CASE` of `BIGINT` literals 64, where the literals alone say
 nothing (#1934, #1968). Projections with the same
-expressions share an entry; where integers' widths differ, `colBits` holds. A `BIGINT`
-column declares nothing and has the width of an `INTEGER` one cast to `BIGINT`, which
-reads the same (#5988). An `INTEGER` column before such a cast leaves no entry, so the
-cast's 64 bits then hold for both: too wide for the column (#6186). A `FLOAT` stays one
-beside a `DOUBLE` of the same constant, whose value alone doesn't tell them apart; a `NULL`
-has no value to round, so another type beside it leaves none. -/
+expressions share an entry, which has the widest integer of them: a `BIGINT` read as an
+`INTEGER` overflows too soon, and an `INTEGER` read as a `BIGINT` has its value (#5988,
+#6186). So a `BIGINT` constant is recorded too: a `TINYINT` one of its value may follow. A
+`FLOAT` stays one beside a `DOUBLE` of the same constant, whose value alone doesn't tell
+them apart; a `NULL` has no value to round, so another type beside it leaves none. -/
 def recordDeclaredBits (fns : List (Nat × String)) (bits : List Nat) (ejs : List Json)
     (es : List Expr) : P Unit := do
   let key := projectBitsKey es
@@ -3763,7 +3762,10 @@ def recordDeclaredBits (fns : List (Nat × String)) (bits : List Nat) (ejs : Lis
   let widths : List (Expr × Bool × Option Nat × Nat) := (ejs.zip es).map fun (j, e) =>
     (e, statesFloat fns j && !e.isDouble bits, declaredIntBits? j,
       min 64 (e.colBits (.pure []) bits))
-  if prev.isNone && widths.all (fun (_, single, d, b) => !single && d.all (· == b)) then return
+  -- The width to record, unless `colBits` gives it for every projection of these expressions.
+  let own (e : Expr) (d : Option Nat) (b : Nat) : Option Nat :=
+    d.filter fun n => n != b || (e matches .lit (.int _)) && n == 64
+  if prev.isNone && widths.all (fun (e, single, d, b) => !single && (own e d b).isNone) then return
   let none' := Json.mkObj []
   let types := widths.zipIdx.map fun ((e, single, d, b), i) =>
     let old := prev.map fun ts => (ts[i]?).getD none'
@@ -3772,15 +3774,13 @@ def recordDeclaredBits (fns : List (Nat × String)) (bits : List Nat) (ejs : Lis
       if e == .lit .null && old.isSome && single != was then none'
       else Json.mkObj [("fp32", none')]
     else
-      let n := match old with
-        | some ty => (intTagBits? ty).filter (· == d.getD b)
-        | none => d.filter (· != b)
+      let n := ((old.bind intTagBits?).map (max · (d.getD b))).or (own e d b)
       n.elim none' fun n => Json.mkObj [(intTagFor n, none')]
   modify ((key, es.length, Json.mkObj [("struct", Json.mkObj [
     ("types", Json.arr types.toArray)])]) :: ·)
 
--- `CAST($0 AS BIGINT)` of an `INTEGER` beside `$0`: a `BIGINT` agrees, an `INTEGER` doesn't. A
--- double keeps its own width in either order, and a `BIGINT` remainder agrees.
+-- `CAST($0 AS BIGINT)` of an `INTEGER` beside `$0` is a `BIGINT` in either order, and so is a
+-- `BIGINT` constant beside a `TINYINT` one. A double keeps its own width.
 #guard letI := Boxes.Ambient.none
   let column := Json.mkObj [("selection", Json.mkObj [])]
   let wide := Json.mkObj [("cast", Json.mkObj
@@ -3790,9 +3790,14 @@ def recordDeclaredBits (fns : List (Nat × String)) (bits : List Nat) (ejs : Lis
     | .ok (_, tables) => some (declaredProjectBits tables Expr.colBits (.pure [k]) [own] [e])
     | .error _ => none
   let a : Expr := .field 0
+  let lit (t : String) := Json.mkObj [("literal", Json.mkObj [(t, Json.num 1)])]
   let cast := (32, wide)
   bits a [cast, (64, column)] .int 32 == some [64] &&
-    bits a [cast, (32, column)] .int 32 == some [32] &&
+    bits a [cast, (32, column)] .int 32 == some [64] &&
+    [[(64, lit "i8")], [(64, lit "i8"), (64, lit "i8")]].all
+      (bits (.lit (.int 1)) · .int 64 == some [8]) &&
+    [[(64, lit "i8"), (64, lit "i64")], [(64, lit "i64"), (64, lit "i8")]].all
+      (bits (.lit (.int 1)) · .int 64 == some [64]) &&
     bits (.bin .imod a a) [cast, (64, column)] .int 32 == some [64] &&
     [32, untracked].all fun w =>
       bits a [cast, (w, column)] .float w == some [w] &&
