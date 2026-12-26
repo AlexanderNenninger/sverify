@@ -1,0 +1,13 @@
+{
+  "id": "F570",
+  "date": "2026-12-26",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "A predicate derived from a precondition goes on a source's read only where that precondition is established on every row of its own source by something other than a restricted read. So a source with row preconditions of its own is read whole, unless facts that hold at every version prove them.",
+  "issues": [
+    5898
+  ],
+  "source": "fable-ruling-570-5898-a-precondition-restricts-a-read-only-where-it-is-checked-on-every-row.md",
+  "note": "It answers the point that ruling 562 left open. A row is lost only where two table sources with such preconditions are joined: `Rel.need` starts at the read of a table with no facts about it and takes bounds from the inputs that don't read it. A table an earlier release stored is told about and marked (F563, amendment A), in the table of faults of #5786. Two finer forms, which keep more of the pruning, are open to the optimizer: derive the predicate with no preconditions first, or check each precondition by a read of the rows that break it."
+}

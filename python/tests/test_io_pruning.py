@@ -13,7 +13,7 @@ import pyarrow.compute as pc
 import pyarrow.dataset as ds
 import pytest
 import sqlglot as sg
-from deltalake import write_deltalake
+from deltalake import DeltaTable, write_deltalake
 from hypothesis import given
 from hypothesis import strategies as st
 from ibis import _
@@ -23,8 +23,10 @@ import sverify as sv
 from _pipelines import rows
 from sverify import contracts
 from sverify.contracts import Fact, discharge
+from sverify.engines import ENGINES
+from sverify.errors import AuditError, PreconditionError
 from sverify.incremental import arrow_rows
-from sverify.io import DeltaSource, IcebergSource
+from sverify.io import DeltaSink, DeltaSource, IcebergSource
 from sverify.io._common import ColumnStats, contradiction, not_null_columns, str_may_true
 from sverify.io.iceberg import _live_files
 
@@ -264,6 +266,91 @@ def test_a_predicate_the_view_implies_prunes_files(tmp_path):
     )
     node.refresh(audit=True)
     assert rows(node) == [(3, 30), (6, 60)]
+
+
+Y2026 = datetime(2026, 1, 1)
+CDF = {"delta.enableChangeDataFeed": "true"}
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("bad", [(-9, T1, 1), (9, T0, 5)], ids=["amount", "time"])
+def test_a_batch_raises_on_a_row_the_query_drops(tmp_path, engine, bad):
+    """#5898: the running job took such a row, and the next restart raised."""
+    path, sink = str(tmp_path / "t"), str(tmp_path / "s")
+    schema = pa.schema([("id", pa.int64()), ("ts", pa.timestamp("us")), ("amount", pa.int64())])
+
+    def table(*rs):
+        return pa.table([pa.array(c, f.type) for c, f in zip(zip(*rs), schema)], schema)  # noqa: B905
+
+    write_deltalake(path, table((1, T1, 10)), configuration=CDF)
+
+    @sv.transform(requires={"t": [_.id >= 0, _.ts >= Y2026]})
+    def kept(t):
+        return t.filter((t.amount >= 3) & (t.ts >= Y2026)).select("id", "amount")
+
+    node = kept(DeltaSource(path, name="t")).write(DeltaSink(sink))
+    node.refresh(engine=engine)
+    write_deltalake(path, table(bad), mode="append")
+    for job in (node, node, kept(DeltaSource(path, name="t")).write(DeltaSink(sink))):
+        with pytest.raises(PreconditionError, match="violate"):
+            job.refresh(engine=engine)
+    assert rows(node) == [(1, 10)]
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_two_tables_do_not_hide_each_others_bad_rows(tmp_path, monkeypatch, engine):
+    """#5898: each table's filter rested on the other's precondition, and the row that two bad
+    rows join to was missing without an error. An audit finds that in a table that an earlier
+    release stored (ruling 570)."""
+    o, c = str(tmp_path / "o"), str(tmp_path / "c")
+
+    def write(ts, **kw):
+        at = pa.array([ts], pa.timestamp("us"))
+        write_deltalake(o, pa.table({"id": [1], "ts": at}), **kw)
+        write_deltalake(c, pa.table({"cid": [1], "since": at}), **kw)
+
+    write(T1, configuration=CDF)
+
+    def node(sink, requires):
+        body = sv.transform(requires=requires)(
+            lambda o, c: o.join(c, o.ts == c.since).select("id", "cid")
+        )
+        sources = DeltaSource(o, name="o"), DeltaSource(c, name="c")
+        return body(*sources).write(DeltaSink(str(tmp_path / sink), name="matched"))
+
+    strict = {"o": [_.ts >= Y2026], "c": [_.since >= Y2026]}
+    running = node("now", strict)
+    running.refresh(engine=engine)
+    with monkeypatch.context() as m:
+        m.setattr("sverify.nodes._reads_whole", lambda *_: False)
+        before = node("before", strict)
+        before.refresh(engine=engine)
+        write(T0, mode="append")
+        before.refresh(engine=engine)
+    for job in (running, node("now", strict)):
+        with pytest.raises(PreconditionError, match="violate"):
+            job.refresh(engine=engine)
+    assert node("before", {}).refresh(engine=engine).nodes[0].started.startswith("resumed")
+    with pytest.raises(AuditError, match="differ from the view recomputed"):
+        node("before", {}).refresh(engine=engine, audit=True)
+
+
+def test_a_constraint_that_proves_the_preconditions_keeps_the_filter(tmp_path):
+    """Delta enforces it on every row, so no row is read to check them."""
+    path = str(tmp_path / "t")
+    write_deltalake(path, pa.table({"id": [1, 2]}))
+    DeltaTable(path).alter.add_constraint({"positive": "id >= 1"})
+    write_deltalake(path, pa.table({"id": [30, 40]}), mode="append")
+
+    def filtered(cond):
+        body = sv.transform(requires={"t": [cond]})(lambda t: t.filter(t.id >= 10))
+        node = body(DeltaSource(path, name="t"))
+        node.refresh(audit=True)
+        assert rows(node) == [(30,), (40,)]
+        return node._stage.pipe.sources["t"]
+
+    assert len(filtered(_.id >= 0).skipped) == 1
+    assert filtered(_.id < 100).implied is None
 
 
 def test_no_implied_predicate_through_a_left_join(tmp_path):

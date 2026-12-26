@@ -1510,6 +1510,37 @@ def test_a_checked_condition_on_the_whole_state_keeps_every_bucket():
         node.refresh()
 
 
+def test_a_sink_that_dropped_buckets_before_rows_per_kept_them_is_not_replaced(
+    tmp_path, monkeypatch
+):
+    """#5863: `rows_per` reads the stored rows since 0.13, so its view keeps every bucket. An
+    earlier release dropped the final ones, whose rows the source may have lost: the sink isn't
+    replaced by what is left."""
+
+    @sv.transform(
+        requires={"samples": [LATE_2H, *BOUNDS]},
+        ensures=[sv.rows_per("bucket", at_most=1)],
+        on_unproved="check",
+    )
+    def hourly(samples):
+        n = samples.count()
+        return samples.group_by(["host", samples.ts.truncate("h").name("bucket")]).aggregate(n=n)
+
+    rows = [("a", 0, 1), ("a", 60, 1), ("a", 300, 1)]
+    src, out = StaticSource(samples(rows), name="samples"), str(tmp_path / "hourly")
+    with monkeypatch.context() as m:
+        m.setattr(type(sv.rows_per("bucket", at_most=1)), "_on_state", False)
+        src.pipe(hourly).write(DeltaSink(out)).refresh()
+        src.apply(Changes(deletes=samples(rows[:2])))
+        src.pipe(hourly).write(DeltaSink(out)).refresh()
+    before = _sink_state(out)
+    assert before[1] is not None and before[1].retention is not None
+    left = StaticSource(samples(rows[2:]), name="samples", version=src.version)
+    with pytest.raises(SinkKept, match="holds final buckets of bucket"):
+        left.pipe(hourly).write(DeltaSink(out)).refresh()
+    assert _sink_state(out) == before
+
+
 # -- a resume under a changed contract (#4421, ruling 474) ---------------------
 
 

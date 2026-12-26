@@ -11,7 +11,12 @@ import sverify as sv
 from _pipelines import bound_orders, spy_on
 from sverify.conditions import label
 from sverify.contracts import provenance
-from sverify.errors import CompositionError, PreconditionError, VerificationError
+from sverify.errors import (
+    CompositionError,
+    PreconditionError,
+    UnprovedWarning,
+    VerificationError,
+)
 from sverify_dev.examples import orders
 
 
@@ -287,6 +292,26 @@ def test_a_computed_timestamp_is_not_taken_to_lie_in_the_calendar():
     kept = sv.transform(requires=early)(lambda t: t.select(x=later))
     prov = provenance(year(kept(t)))
     assert prov is not None and prov.unproved_links == []
+
+
+@pytest.mark.parametrize("ts", ["timestamp", "date", "string"])
+@pytest.mark.parametrize("mode", ["error", "warn", "check"])
+def test_a_missing_guarantee_is_named_beside_a_timestamp(mode, ts):
+    """#5910: a calendar column of the producer's changes nothing about the error."""
+    events = ibis.table({"ts": ts, "v": "int64"}, name="events")
+    first = sv.transform()(lambda events: events.select("ts", "v"))
+    second = sv.transform(requires={"rows": [_.v >= 0]}, on_unproved=mode)(
+        lambda rows: rows.select("v")
+    )
+    if mode == "warn":
+        with pytest.warns(UnprovedWarning, match=r"needs \(_\.v >= 0\)") as w:
+            assert second(first(events)).columns == ("v",)
+        said = str(w[0].message)
+    else:
+        with pytest.raises(CompositionError, match=r"needs \(_\.v >= 0\)") as e:
+            second(first(events))
+        said = str(e.value)
+    assert "calendar" not in said
 
 
 def test_a_timestamp_with_a_time_zone_composes_as_a_plain_one():

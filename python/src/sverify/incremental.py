@@ -137,6 +137,7 @@ from sverify.conditions import (
     ArrivesWithin,
     AuditError,
     Discharged,
+    MaxRows,
     PreconditionError,
     References,
     TableCondition,
@@ -214,8 +215,13 @@ def _rows(fetch: Callable[..., pa.Table], *args: Any) -> pa.Table | None:
 
 
 def _on_state(c: Condition) -> bool:
-    """A view checks `c` on its whole new state (`TableCondition._on_state`)."""
+    """Stored rows can break `c` together with a batch's (`TableCondition._on_state`)."""
     return isinstance(c, TableCondition) and c._on_state
+
+
+def _on_every_row(c: Condition) -> bool:
+    """A view checks `c` on its whole new state: a cap on the table's rows."""
+    return _on_state(c) and (isinstance(c, MaxRows) or not c._reads)  # type: ignore[union-attr]
 
 
 def _value_key(x: object) -> object:
@@ -1841,7 +1847,7 @@ class IncrementalView:
             self.retention = None
             self.retention_off = "it reads the context, so every run replaces its sink"
         if self.retention is not None and (whole := [c for c in self.checked if _on_state(c)]):
-            # Checked on the whole state, it must see the rows a retired
+            # Checked against the stored rows, it must see the ones a retired
             # bucket keeps only in the sink (#4304).
             self.retention = None
             self.retention_off = f"{label(whole[0])} is checked on every row it has written"
@@ -2633,39 +2639,120 @@ class IncrementalView:
             "as the record."
         )
 
-    def _check(self, table: ir.Table, conds: Sequence[Condition], what: str) -> list[Discharged]:
+    def _check(
+        self,
+        table: ir.Table,
+        conds: Sequence[Condition],
+        what: str,
+        named: Condition | None = None,
+    ) -> list[Discharged]:
         """Check runtime-checked postconditions on `table` (rows of the view),
-        raising `PostconditionError` with "<n> <what> of <view> violate ...".
+        raising `PostconditionError` with "<n> <what> of <view> violate ...",
+        which names `named` instead where it is given.
         """
         out = []
         for c in conds:
             if n := violations(table, c, self.check_engine or self.pipeline.engine):
                 raise PostconditionError(
-                    f"{n} {what} of {self.name} violate {label(c)}; nothing was applied"
+                    f"{n} {what} of {self.name} violate {label(named or c)}; nothing was applied"
                 )
-            out.append(Discharged(self.name, label(c), ON_DATA))
+            out.append(Discharged(self.name, label(named or c), ON_DATA))
         return out
 
     def _check_change(self, delta: pa.Table, new: pa.Table | Native | None) -> list[Discharged]:
         """Check `checked` on a batch: row conditions on the rows `delta`
-        inserts, keys on the `new` state (None if no key is checked)."""
-        keys = [c for c in self.checked if _on_state(c)]
+        inserts, a cap on the `new` state (None if there is none). `_check_near`
+        checks the others."""
+        caps = [c for c in self.checked if _on_every_row(c)]
         rowwise = [c for c in self.checked if not _on_state(c)]
         out: list[Discharged] = []
         for conds, rows, what in [
             (rowwise, rows_of(positive(delta)), "inserted row(s)"),
-            (keys, new, "row(s)"),
+            (caps, new, "row(s)"),
         ]:
-            if not conds:
-                continue
-            assert rows is not None
-            name = self.name + "$checked"
-            put_table(self.con, name, rows)
-            try:
-                out += self._check(self.con.table(name), conds, what)
-            finally:
-                self.con.drop(name)
+            if conds:
+                assert rows is not None
+                with self._put(rows) as table:
+                    out += self._check(table, conds, what)
         return out
+
+    @contextmanager
+    def _put(self, rows: pa.Table | Native, name: str = "checked") -> Iterator[ir.Table]:
+        """`rows` as a table of the connection, for a check."""
+        name = f"{self.name}${name}"
+        put_table(self.con, name, rows)
+        try:
+            yield self.con.table(name)
+        finally:
+            self.con.drop(name)
+
+    def _check_near(self, deltas: Mapping[str, pa.Table]) -> list[Discharged]:
+        """Check the conditions that stored rows can break together with the rows a batch
+        inserts, a key for one, once every table has its change in `deltas`: on the new state's
+        rows near the change alone (`TableCondition._reads`), as the state before it met them
+        (`self.postconditions`). The connection's tables are the old ones."""
+        out: list[Discharged] = []
+        for c in self.checked:
+            if not _on_state(c) or _on_every_row(c):
+                continue
+            assert isinstance(c, TableCondition)
+            other = c.table if isinstance(c, References) else None
+            if self.name not in deltas and other not in deltas:
+                continue
+            change = self._projected(self.name, c._reads, deltas)
+            inserted = rows_of(positive(change))
+            if isinstance(c, References):
+                # A row that refers to one the other table loses is as open as an inserted one.
+                target = self._projected(c.table, c.others, deltas)
+                rows = self._after(self.name, c.cols, change, rows_of(negative(target)))
+                parents = self._after(c.table, c.others, target, rows)
+                with self._put(rows) as table, self._put(parents, "referenced") as to:
+                    found = replace(c, table=to.get_name())
+                    out += self._check(table, [found], "row(s)", named=c)
+            else:
+                rows = self._after(self.name, c._reads, change, inserted, c._near)
+                with self._put(rows) as table:
+                    out += self._check(table, [c], "row(s)")
+        return out
+
+    def _projected(
+        self, name: str, cols: Sequence[str], deltas: Mapping[str, pa.Table]
+    ) -> pa.Table:
+        """The change of the table `name` on `cols` alone, added up; empty without one."""
+        cols = list(dict.fromkeys(cols))
+        if (delta := deltas.get(name)) is None:
+            schema = self.con.schema(name)
+            fields = [schema.field(c) for c in cols]
+            return pa.schema([*fields, pa.field(WEIGHT, pa.int64())]).empty_table()
+        return self.store.consolidated(delta.select([*cols, WEIGHT]))
+
+    def _after(
+        self,
+        name: str,
+        cols: Sequence[str],
+        change: pa.Table,
+        rows: pa.Table,
+        near: Callable[[ir.Table, ir.Table], ir.Table | None] = lambda _table, _rows: None,
+    ) -> pa.Table:
+        """The `cols` of the table `name` after `change`: of its rows that equal one of `rows`
+        in them, or that are `near` to one, which the engine finds, and of those that `change`
+        inserts."""
+        cols = list(dict.fromkeys(cols))
+        if rows.num_rows:
+            with self._put(rows, "near") as given:
+                query = near(self.con.table(name).select(cols), given)
+                if query is not None:
+                    query = query.group_by(query.columns).aggregate(**{WEIGHT: ibis._.count()})
+                    plan = written_plan(plan_json(self.con, query))
+                    found = _run(self.con, plan, self.engine, rows="multiset")
+                else:
+                    keys = rows.rename_columns([f"__sverify_k{i}" for i in range(len(cols))])
+                    state = self.pipeline._state_of(name)
+                    found = arrow_of(self.store.with_keys(state, cols, keys))
+            held = fitted(found.select(change.column_names), change.schema)
+            change = self.store.consolidated(held, change)
+        # A row deleted that isn't near has a negative weight here, and matters to no check.
+        return expanded(positive(change))
 
     def _assumed(self, prov: Provenance | None, build: bool = False) -> list[_Assumed]:
         """The reports of the transforms in the view's expression (`prov` and
@@ -4069,6 +4156,10 @@ class Pipeline:
             return None
         keep: set[str] = set()
         for v in self._views:
+            others = [
+                o for c in v.checked if isinstance(c, References) and c.table == t for o in c.others
+            ]
+            keep.update(others)
             if t not in v.tables:
                 continue
             if (cols := _reads(v, t, names)) is None:
@@ -4088,6 +4179,14 @@ class Pipeline:
         not keep left out (`Store.prune`)."""
         keep = self.kept.get(t)
         return rows if keep is None else self.store.prune(rows, keep)
+
+    def _state_of(self, name: str) -> State:
+        """The rows of the view or source `name`, with their weights, before the next commit."""
+        if (view := next((v for v in self._views if v.name == name), None)) is not None:
+            return view.state
+        if name in self.inputs:
+            return self.inputs[name][0]
+        return self.store.weighted(self.con.get(name))
 
     def _expanded(self, t: str, state: State) -> pa.Table | Native:
         """Source `t`'s rows from its store, with every column of the table
@@ -5017,8 +5116,9 @@ class Pipeline:
                     )
                 raise AuditError(
                     f"view {v.name} differs from its recomputation; nothing was applied. "
-                    f"A view's delta rules are proved, so the change feed or sverify is wrong: "
-                    f"check the sources' feeds, and if they are right, {_REPORT}"
+                    f"{_kept_by(v, pending)} The changes read now match their sources, so an "
+                    "earlier refresh without an audit read a wrong change feed, or sverify is "
+                    f"wrong. Check the sources' feeds, and if they are right, {_REPORT}"
                 )
 
     def _check_changed(self, changes: Mapping[str, object]) -> None:
@@ -5201,10 +5301,9 @@ class Pipeline:
                     v._refuse_rows(v.store.matching(unlike, delta))
             v._refuse_final(delta)
             deltas[v.name] = delta
-            # A checked key is checked on the whole new state.
-            keyed = any(map(_on_state, v.checked))
+            capped = any(map(_on_every_row, v.checked))
             updated = (
-                v.store.in_place(v.state) and not audit and v.name not in read_new and not keyed
+                v.store.in_place(v.state) and not audit and v.name not in read_new and not capped
             )
             if updated:
                 # Only the state rows the change touches, merged with it.
@@ -5225,6 +5324,8 @@ class Pipeline:
             new_tables[v.name] = v.store.expanded(merged)
             checked += v._check_change(delta, new_tables[v.name])
             states[v.name] = merged
+        for v in self._views:
+            checked += v._check_near(deltas)
         changed = {name: deltas[name] for name in [*states, *in_place]}
         return _Commit(
             changes,
@@ -5457,6 +5558,24 @@ def _refuse_missing(store: _plugins.Store, merged: State, what: str) -> None:
     rows = arrow_of(merged)
     missing = rows.filter(_call("less", rows.column(WEIGHT), 0)).slice(0, 1).to_pylist()
     raise ValueError(f"{what}: no such row {missing[0] if missing else ''}")
+
+
+def _kept_by(view: IncrementalView, pending: _Commit) -> str:
+    """How the refresh maintained `view`, as an audit's error says it. The theorems are about
+    the delta rules, not about the plans and the Python that run them (F73)."""
+    name = view.name
+    if name not in pending.deltas:
+        return f"This refresh didn't change it; its batches go by {view.strategy}."
+    if (cause := pending.diffed.get(name)) is not None:
+        return f"This refresh computed it again in full and stored the difference ({cause})."
+    if name in pending.framed or name in pending.touched:
+        rows = (
+            "window rows near the change" if name in pending.framed else "groups the batch touches"
+        )
+        return f"This refresh computed the {rows} again."
+    if view.strategy == "state per group":
+        return "This refresh updated its state per group."
+    return "This refresh ran its delta rules: the rules are proved, the code that runs them isn't."
 
 
 def _audit_source(t: str, src: object, difference: pa.Table, start: int, end: int) -> None:
