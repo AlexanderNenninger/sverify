@@ -160,7 +160,8 @@ def test_big_orders():  # with the plugin: def test_big_orders(sv_source, sv_eng
     data = {"orders": [(1, "ada", 30), (2, "bob", 5)]}
     out = assert_contract(node, data=data, expected=[{"id": 1, "doubled": 60}])
     assert out.num_rows == 1
-    assert_engines_agree(node, data)  # every installed local engine; needs two (`sverify[duckdb,polars]`)
+    # every installed local engine; needs two (`sverify[duckdb,polars]`)
+    assert_engines_agree(node, data)
 
 
 test_big_orders()
