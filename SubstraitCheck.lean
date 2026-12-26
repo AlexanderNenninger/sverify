@@ -43,8 +43,11 @@ cast to a narrow integer checks the type's range (#5501). 16: `--serve` loads en
 (`--load-manifests`) and answers the tables over them, and an engine whose table leaves out an
 option a plan reads is refused it (`option_unstated`, #5011, #5012). 17: a double's cast to a
 decimal ends below `10ᵖ` as a number and as a double, and is printed with its precision (#5502).
-18: an issue's `rests_on`, the kind of the assumed issue it happens only with (#5642). -/
-def protocol : Nat := 18
+18: an issue's `rests_on`, the kind of the assumed issue it happens only with (#5642).
+22: a plain `greatest` or `least` without a signature is refused where a front end's plan is read,
+and a contract over one from outside is no longer proved by SQL's rule for NULLs (#5905,
+ruling 568). -/
+def protocol : Nat := 22
 
 open Lean Elab in
 /-- The git blob id of each source a checker is built from, one `<blob> <path>`
