@@ -387,3 +387,27 @@ def test_the_version_error_names_only_versions_it_accepts() -> None:
     assert [floor for floor, _ in ranges] == list(floors.values())
     assert all(routes._in_range(floor, VERSIONS) for floor, _ in ranges)
     assert not routes._in_range("10.41.1", VERSIONS)  # below its minor's floor
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "SELECT k FROM r ORDER BY xs, k LIMIT 1",
+        "SELECT k, row_number() OVER (ORDER BY xs, k) AS v FROM r",
+        "SELECT k, rank() OVER (PARTITION BY k ORDER BY xs DESC) AS v FROM r",
+    ],
+)
+def test_a_sort_on_a_list_is_refused(query: str) -> None:
+    """#3004: the profile leaves open where a NULL in a list sorts."""
+    import ibis
+
+    import sverify as sv
+    from sverify.routes import RouteError
+
+    r = ibis.table({"k": "int64", "xs": "array<int64>"}, name="r")
+    report = sv.verify(sv.sql(query, tables={"r": r}))
+    with pytest.raises(RouteError, match="sort keys with lists"):
+        report.to_sql("snowflake")
+    # A list that isn't a sort key is still read.
+    plain = sv.verify(sv.sql("SELECT k, xs FROM r ORDER BY k", tables={"r": r}))
+    assert "ORDER BY" in plain.to_sql("snowflake")
