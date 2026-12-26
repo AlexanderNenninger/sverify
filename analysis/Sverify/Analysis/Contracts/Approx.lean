@@ -526,10 +526,10 @@ theorem Measure.absA_of_abs {env : List AVal} {fs : List Fact} {m : Measure} {no
 /-- A window function's value under `t` is in `WinFn.absA`'s description. -/
 theorem WinFn.absA_sound_approx {t : ProfileTable} (ht : t.Approx) {env : List AVal}
     {part : List Nat} {b a : List Row} {x : Row} (hall : ∀ y, (y = x ∨ y ∈ b ∨ y ∈ a) → EnvMem env y)
-    {sz : Bool} (hn : sz = true → b.length + 1 + a.length < 2 ^ 62) {rows : Option Nat}
+    {rows : Option Nat}
     (hrows : ∀ n, rows = some n → b.length + 1 + a.length ≤ n) {f : WinFn} {v : Value}
     (h : f.AllowedP t (b.filter (samePart part x)) x (a.filter (samePart part x)) v) :
-    (WinFn.absA sz true env rows f).Mem v := by
+    (WinFn.absA true env rows f).Mem v := by
   cases f with
   | agg m sort fr =>
     simp only [WinFn.absA]
@@ -539,16 +539,19 @@ theorem WinFn.absA_sound_approx {t : ProfileTable} (ht : t.Approx) {env : List A
       have hallf : ∀ y ∈ fr.rows sort (b.filter (samePart part x)) x (a.filter (samePart part x)),
           EnvMem env y ∧ FactsHold [] y :=
         fun y hy => ⟨hall y (mem_frame_sides (Frame.mem_rows hy)), fun _ h => by simp at h⟩
+      have hfr : ∀ n, rows = some n → (fr.rows sort (b.filter (samePart part x)) x
+          (a.filter (samePart part x))).length ≤ n := fun n hn =>
+        Nat.le_trans (Frame.length_frame_sides fr sort) (hrows n hn)
       simp only [WinFn.AllowedP] at h
       by_cases ho : m.orderFree = true
       · simp only [ho, ite_true] at h
         rcases h with h | ⟨hf, -⟩
-        · exact Measure.absA_sound_approx ht hallf m false (by simp) none (by simp) h
+        · exact Measure.absA_sound_approx ht hallf m false (by simp) rows hfr h
         · exact absurd hf hs
       · simp only [ho, Bool.false_eq_true, ite_false, WinFn.Allowed] at h
         replace h := h.resolve_right (ht.noMeasureExtra _ _ _)
         refine Measure.absA_of_abs hs ?_
-        have hm := Measure.abs_sound hallf m false (by simp) none (by simp)
+        have hm := Measure.abs_sound hallf m false (by simp) rows hfr
         by_cases hc : m.fn.classPick = true
         · simp only [hc, ite_true] at h
           have hsf : m.fn.sorts = false := by
@@ -562,21 +565,21 @@ theorem WinFn.absA_sound_approx {t : ProfileTable} (ht : t.Approx) {env : List A
   | _ =>
     simp only [WinFn.absA, WinFn.AllowedP] at h ⊢
     rw [h]
-    exact WinFn.abs_sound hall hn rows hrows _
+    exact WinFn.abs_sound hall rows hrows _
 
 /-- The window functions' values under `t` are in `WinFn.absA`'s descriptions. -/
 theorem EnvMem.windowP {t : ProfileTable} (ht : t.Approx) {env : List AVal} {part : List Nat}
     {b a : List Row} {x : Row} (hall : ∀ y, (y = x ∨ y ∈ b ∨ y ∈ a) → EnvMem env y)
-    {sz : Bool} (hn : sz = true → b.length + 1 + a.length < 2 ^ 62) {rows : Option Nat}
+    {rows : Option Nat}
     (hrows : ∀ n, rows = some n → b.length + 1 + a.length ≤ n) {fns : List WinFn} {vs : List Value}
     (hv : Forall2 (fun f v => f.AllowedP t (b.filter (samePart part x)) x (a.filter (samePart part x)) v)
       fns vs) :
-    EnvMem (fns.map (WinFn.absA sz true env rows)) vs := by
+    EnvMem (fns.map (WinFn.absA true env rows)) vs := by
   intro j
   simp only [List.getD_eq_getElem?_getD, List.getElem?_map]
   rcases hv.getElem? j with ⟨f, v, hf, hb, hr⟩ | ⟨hf, hb⟩
   · simp only [hf, hb, Option.map_some, Option.getD_some]
-    exact WinFn.absA_sound_approx ht hall hn hrows hr
+    exact WinFn.absA_sound_approx ht hall hrows hr
   · simp [hf, hb, AVal.mem_top]
 
 mutual
@@ -649,7 +652,9 @@ theorem Rel.aeval_sound_approxWith {t : ProfileTable} (hap : t.Approx) {cat : Ca
           Rel.facts_sound_allI hap hcat hF hT hwf.1 hi y (hgrp y hy)⟩
       have hm := EnvMem.measuresA hap hall hv (aggNonEmpty gs (r.minRows L))
         (fun hg => hne (aggNonEmpty_ne hg (Rel.minRows_sound_allI hL hi)))
-        r.maxRows (fun n hn => Nat.le_trans hglen (Rel.maxRows_sound_allI hn hi))
+        (capRows sz aggCap r.maxRows)
+        (le_capRows (fun h => Nat.le_sub_one_of_lt (Nat.lt_of_le_of_lt hglen ((hsz h).1 i hi)))
+          fun n hn => Nat.le_trans hglen (Rel.maxRows_sound_allI hn hi))
       rcases hk with ⟨rfl, rfl⟩ | ⟨x, hx, he⟩
       · exact EnvMem.append (by intro j; simp [AVal.mem_top]) hm (by simp)
       · exact ((EnvMem.mapD (aeval_sound_approxWith hap hcat hA hF hT hL hwf.1 (fun h => (hsz h).2) hi x hx)
@@ -665,20 +670,14 @@ theorem Rel.aeval_sound_approxWith {t : ProfileTable} (hap : t.Approx) {cat : Ca
       have hall : ∀ y, (y = x ∨ y ∈ b ∨ y ∈ a) → EnvMem (r.aeval cat A F T sz true L) y :=
         fun y hy => aeval_sound_approxWith hap hcat hA hF hT hL hwf.1 (fun h => (hsz h).2) hi y
           (hp.mem_iff.mp (hin y hy))
-      have hn : sz = true → b.length + 1 + a.length < 2 ^ 62 := by
-        intro hz
+      have hlen : b.length + 1 + a.length = i.length := by
         have hl := hp.length_eq
         rw [hsplit] at hl
         simp only [List.length_append, List.length_cons] at hl
-        have := (hsz hz).1 i hi
         omega
-      have hrows : ∀ n, r.maxRows = some n → b.length + 1 + a.length ≤ n := fun n hm => by
-        have hl := hp.length_eq
-        rw [hsplit] at hl
-        simp only [List.length_append, List.length_cons] at hl
-        have := Rel.maxRows_sound_allI hm hi
-        omega
-      exact (hall x (.inl rfl)).append (EnvMem.windowP hap hall hn hrows hvs)
+      have hrows := le_capRows (sz := sz) (cap := windowCap) (rows := r.maxRows)
+        (fun hz => hlen ▸ Nat.le_of_lt ((hsz hz).1 i hi)) (fun n hm => hlen ▸ Rel.maxRows_sound_allI hm hi)
+      exact (hall x (.inl rfl)).append (EnvMem.windowP hap hall hrows hvs)
         (by rw [aeval_length hwf.1, Rel.AllowedI.arity hcat hwf.1 hi x (hp.mem_iff.mp (hin x (.inl rfl)))])
 
 theorem Rel.ratioPart_sound_approxWith {t : ProfileTable} (hap : t.Approx) {cat : Catalog} (hcat : cat.WF) {A : String → List AVal}

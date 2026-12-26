@@ -2622,6 +2622,10 @@ def _issues(
                 suggested_requires={t: list(cs) for t, cs in code.items()} if error else {},
                 unconfirmed=fallback,
                 assumed=assumed,
+                # The expression rests on the assumed issue where each member does.
+                _rests_on=members[0]["rests_on"]
+                if len({i["rests_on"] for i in members}) == 1
+                else None,
             )
         )
     return out
