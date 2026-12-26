@@ -52,7 +52,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Literal, NoReturn
 
-from sverify._meta import PLUGIN_API, PLUGIN_API_OLDEST, WEIGHT
+from sverify._meta import PLUGIN_API, PLUGIN_API_OLDEST, WEIGHT, release
 from sverify._unsupported import (
     GUARDS,
     EngineMissingError,
@@ -227,6 +227,15 @@ class Profile:
     versions: tuple[str, ...] = ()
     """The engine versions its facts were probed at. Empty for a profile the
     checker carries the versions of (sverify's own)."""
+    version_range: tuple[str, str] | None = None
+    """The versions the profile covers: the lowest one and the first one above
+    them, `("1.2.0", "2.0")`. For a service, whose users don't choose the
+    version they run. A verified run on a version inside the range that is not
+    one of `versions` warns (`EngineVersionWarning`) and marks its route
+    (`Route.unprobed_version`); one outside it is refused. None: the minor
+    releases that hold a probed version, each from its lowest probed patch up.
+    Only a profile that states `versions` states a range, and every one of them
+    lies in it."""
     settings: tuple[Setting, ...] = ()
     """The engine settings the profile assumes, checked before a routed run."""
     translation: str = ""
@@ -260,6 +269,26 @@ class Profile:
     the profile, whatever its frontend (ruling 403, amendment A2): DuckDB's
     refuses `round(x, d)` of a double where its version decides a midpoint
     otherwise. None: the profile refuses no plan."""
+
+    def __post_init__(self) -> None:
+        if self.version_range is None:
+            return
+        stated = f"Profile.version_range {self.version_range!r}"
+        bounds = tuple(self.version_range)
+        if len(bounds) != 2 or not all(isinstance(b, str) for b in bounds):
+            raise ValueError(f"{stated}: give two versions as text, as in ('1.2.0', '2.0')")
+        lo, hi = map(release, bounds)
+        if self.manifest is not None:
+            raise ValueError(f"{stated}: a profile with a manifest states its versions there")
+        if not self.versions:
+            raise ValueError(f"{stated} without versions: state the versions the facts hold at")
+        if lo is None or hi is None:
+            raise ValueError(f"{stated}: each bound needs a major and a minor, as in '2.0'")
+        if lo >= hi:
+            raise ValueError(f"{stated}: the first version must be below the second")
+        out = [v for v in self.versions if (r := release(v)) is None or not lo <= r < hi]
+        if out:
+            raise ValueError(f"{stated} leaves out the probed versions {', '.join(out)}")
 
 
 def probed_footer_type(t: pa.DataType) -> bool:
@@ -370,10 +399,12 @@ class Runner:
     place here."""
     refuse_declared_types: Callable[[Any, Any], None] | None = None
     """`refuse_declared_types(backend, table_op)` refuses an Ibis base table of
-    the engine's backend by the types the engine declares for its columns, which
+    the engine's backend by the types the engine declares for its columns (those
+    of `table_op.schema`, which may leave some out), which
     Ibis may type as another kind (DuckDB's ENUM is `string` to Ibis), raising
     `ValueError` with the exit. Called once for each base table of an expression
-    that `to_substrait` compiles."""
+    that `to_substrait` compiles, and for the columns of one that a SQL query of
+    `verify` reads."""
     fired_check: Callable[[BaseException], str | None] | None = None
     """Whether an error is one of the engine's run-time checks firing (ruling
     258, `sverify._fired.fired_check`): the guard's message as the guard
@@ -1151,6 +1182,20 @@ def sql_front_end(dialect: str) -> tuple[EnginePlugin, SQLFrontEnd]:
     return found[dialect]
 
 
+def plain_tables(tables: Mapping[str, ir.Table]) -> dict[str, ir.Table]:
+    """`tables` of `_dialect_tables` without the marks of an `ENUM`'s text."""
+    import ibis
+
+    from sverify._enums import holds_enum, plain_schema
+
+    return {
+        n: ibis.table(plain_schema(s), name=n)
+        if any(map(holds_enum, (s := t.schema()).values()))
+        else t
+        for n, t in tables.items()
+    }
+
+
 def dialect_tables(dialect: str, schemas: Mapping[str, Any]) -> dict[str, ir.Table]:
     """The input tables of a query in `dialect`, unbound, by name. Each value
     of `schemas` is an Ibis schema or table, or a mapping of column names to
@@ -1163,34 +1208,62 @@ def dialect_tables(dialect: str, schemas: Mapping[str, Any]) -> dict[str, ir.Tab
         ValueError: The dialect does not name a type, or no installed
             package reads the dialect.
     """
-
-    def refuse(column: str, t: str) -> NoReturn:
-        raise ValueError(f"column {column!r} has type {t!r}, which {dialect} does not name")
-
-    return _dialect_tables(dialect, schemas, refuse)
+    return plain_tables(_dialect_tables(dialect, schemas))
 
 
 def _dialect_tables(
-    dialect: str, schemas: Mapping[str, Any], unnamed: Callable[[str, str], Any]
+    dialect: str, schemas: Mapping[str, Any], unnamed: Callable[[str, str], Any] | None = None
 ) -> dict[str, ir.Table]:
-    """`dialect_tables`, where `unnamed(column, name)` reads a type name the
-    dialect does not have."""
+    """`dialect_tables` with the text of an `ENUM` marked (`sverify._enums`), also
+    of a table whose engine declares one. `unnamed(column, name)` reads a type name
+    the dialect does not have; without it, that is refused."""
     import ibis
+    import ibis.expr.types as ir
 
     types = sql_front_end(dialect)[1].types
 
     def read(column: str, t: Any) -> Any:
         if types is None or not isinstance(t, str):  # a front-end that brings no mapper
             return _column_type(column, t)
-        dtype = dialect_type(t, types)
-        return unnamed(column, t) if dtype is None else dtype
+        if (dtype := dialect_type(t, types)) is not None:
+            return dtype
+        if unnamed is None:
+            raise ValueError(f"column {column!r} has type {t!r}, which {dialect} does not name")
+        return unnamed(column, t)
 
     out = {}
     for name, s in schemas.items():
         if isinstance(s, Mapping) and not isinstance(s, ibis.Schema):
             s = ibis.schema({c: read(c, t) for c, t in s.items()})
-        out[name] = ibis.table(input_schema(s), name=name)
+        out[name] = ibis.table(
+            _engine_schema(s) if isinstance(s, ir.Table) else input_schema(s), name=name
+        )
     return out
+
+
+def _engine_schema(table: ir.Table) -> ibis.Schema:
+    """The schema of an Ibis table with the text marked that its engine declares
+    as another type (`refuse_declared_types`), as Ibis does not say."""
+    import ibis
+    import ibis.expr.operations as ops
+
+    from sverify._enums import marked
+
+    schema, op = table.schema(), table.op()
+
+    def hidden(t: ir.Table) -> bool:
+        try:
+            check_declared_types(t)
+        except ValueError:
+            return True
+        return False
+
+    texts = [c for c, t in schema.items() if marked(t) != t]
+    if not texts or not hidden(table):
+        return schema
+    if isinstance(op, ops.DatabaseTable):  # of a query's columns, any may be the one
+        texts = [c for c in texts if hidden(op.copy(schema=ibis.schema({c: schema[c]})).to_expr())]
+    return ibis.schema({c: marked(t) if c in texts else t for c, t in schema.items()})
 
 
 def input_schema(s: Any) -> ibis.Schema:
@@ -1202,11 +1275,13 @@ def input_schema(s: Any) -> ibis.Schema:
     import ibis
     import ibis.expr.types as ir
 
+    from sverify._enums import plain_schema
+
     if isinstance(s, ir.Table):
         return s.schema()
     if isinstance(s, ibis.Schema) or not isinstance(s, Mapping):
         return ibis.schema(s)
-    return ibis.schema({c: _column_type(c, t) for c, t in s.items()})
+    return plain_schema(ibis.schema({c: _column_type(c, t) for c, t in s.items()}))
 
 
 def _column_type(col: str, t: Any, dialect: str | None = None) -> Any:
@@ -1238,9 +1313,35 @@ def _column_type(col: str, t: Any, dialect: str | None = None) -> Any:
     return dtype
 
 
+@functools.cache
+def declared_types(types: Any) -> Any:
+    """Ibis's type mapper `types`, corrected where it reads a type's name as
+    another type: an `ENUM` is marked text (`sverify._enums`), and `DECIMAL(5)` has
+    scale 0 (IB-12)."""
+    from sverify._enums import Enum
+
+    class Declared(types):
+        @classmethod
+        def _from_sqlglot_ENUM(cls, *values: Any, nullable: bool | None = None) -> Any:
+            return Enum(nullable=nullable is not False)
+
+        @classmethod
+        def _from_sqlglot_DECIMAL(
+            cls, precision: Any = None, scale: Any = None, nullable: bool | None = None
+        ) -> Any:
+            if precision is not None and scale is None:
+                scale = precision.copy()
+                scale.set("this", type(scale.this).number(0))
+            return super()._from_sqlglot_DECIMAL(precision, scale, nullable=nullable)
+
+    return Declared
+
+
 def dialect_type(t: str, types: Any) -> dt.DataType | None:
     """The type name `t`, with an optional `NOT NULL` suffix, as the type
-    mapper `types` reads it, or None where it names no type."""
+    mapper `types` reads it, or None where it names no type. An `ENUM` is marked
+    text (`sverify._enums`)."""
+    types = declared_types(types)
     m = re.fullmatch(r"(.*?)\s+NOT\s+NULL", t.strip(), re.IGNORECASE)
     try:
         dtype = types.from_string(m[1] if m else t.strip(), nullable=not m)

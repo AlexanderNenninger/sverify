@@ -7,7 +7,8 @@ name: Outside engine
 # (`SubstraitCheckExamples/*.lean`: `DummyEngine.lean`, `ToyEngine.lean`)
 # copied in. Its lakefile requires substrait-lean by git, set here to the
 # commit under test, and builds `dummy-check`, `checkerMain` over
-# `builtinEntries ++ [dummy, toysql]`; the toysql example's Python package
+# `builtinEntries ++ [dummy, toysql]`, which also prints each engine's manifest
+# (`lake run manifest ENGINE`, #5017); the toysql example's Python package
 # then runs its tests against that checker. Inside the root package every
 # module resolves; outside it only what substrait-lean's packages export
 # does, so this job is the guard that an outside engine still builds.
@@ -89,6 +90,17 @@ jobs:
           "$bin" --realizability | jq -e '.dummy.theorem == "DummyEngine.Engine.dummy_sound"' > /dev/null
           "$bin" --options | jq -e '.profiles.toysql and .choices.toysql' > /dev/null
           "$bin" --rows tests/fixtures/filter_project.json
+      # Each engine of the package prints its manifest, and the checker reads
+      # it back as sverify's own loads it (`--check-manifest`, #5011).
+      - name: Print the engines' manifests
+        working-directory: ${{ env.PKG }}
+        run: |
+          for engine in dummy toysql; do
+            lake run manifest "$engine" > "$RUNNER_TEMP/$engine.json"
+            jq -e --arg e "$engine" '.header.engine == $e and .header.seal' "$RUNNER_TEMP/$engine.json" > /dev/null
+            .lake/build/bin/dummy-check --check-manifest "$RUNNER_TEMP/$engine.json" |
+              jq -e --arg e "$engine" '.engine == $e'
+          done
       # The toysql example's Python half (`docs/templates/engine/toysql/`):
       # its package, with the checker its profile names copied beside it,
       # installed beside this commit's sverify, which links that checker

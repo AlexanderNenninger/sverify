@@ -755,26 +755,6 @@ theorem foldl_max_near {e : Nat} :
     rw [Int.max_def, Int.max_def]; split <;> split <;> omega
 
 omit [Boxes.Ambient] in
-theorem foldl_min_bounds {L U : Int} : ∀ {a : Int} {xs : List Int}, L ≤ a → a ≤ U →
-    (∀ x ∈ xs, L ≤ x ∧ x ≤ U) → L ≤ xs.foldl min a ∧ xs.foldl min a ≤ U
-  | _, [], h1, h2, _ => ⟨h1, h2⟩
-  | a, x :: xs, h1, h2, h => by
-    have hx := h x (List.mem_cons_self ..)
-    simp only [List.foldl_cons]
-    exact foldl_min_bounds (by rw [Int.min_def]; split <;> omega) (by rw [Int.min_def]; split <;> omega)
-      fun y hy => h y (List.mem_cons_of_mem _ hy)
-
-omit [Boxes.Ambient] in
-theorem foldl_max_bounds {L U : Int} : ∀ {a : Int} {xs : List Int}, L ≤ a → a ≤ U →
-    (∀ x ∈ xs, L ≤ x ∧ x ≤ U) → L ≤ xs.foldl max a ∧ xs.foldl max a ≤ U
-  | _, [], h1, h2, _ => ⟨h1, h2⟩
-  | a, x :: xs, h1, h2, h => by
-    have hx := h x (List.mem_cons_self ..)
-    simp only [List.foldl_cons]
-    exact foldl_max_bounds (by rw [Int.max_def]; split <;> omega) (by rw [Int.max_def]; split <;> omega)
-      fun y hy => h y (List.mem_cons_of_mem _ hy)
-
-omit [Boxes.Ambient] in
 /-- `MIN` of doubles: a member whose canonical code is the least canonical code. -/
 theorem pickFold_min_float (x : Int) : ∀ cs : List Int, ∃ y,
     pickFold (fun a b => !a.leT b) (.float x) (cs.map .float) = .float y ∧

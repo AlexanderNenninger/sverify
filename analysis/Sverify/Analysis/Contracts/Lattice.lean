@@ -639,13 +639,6 @@ theorem AVal.nonNum_of_memNum {a : AVal} {k k' : NumKind} {i : Int} (hm : a.MemN
   exact hk hn.symm
 
 omit [Boxes.Ambient] in
-theorem AVal.memNum_kind {a : AVal} {k k' : NumKind} {i : Int} (hm : a.MemNum k' i)
-    (hk : a.nonNum k = false) : k' = k := by
-  if h : k' = k then exact h else
-  rw [AVal.nonNum_of_memNum hm h] at hk
-  exact Bool.noConfusion hk
-
-omit [Boxes.Ambient] in
 theorem AVal.mem_top : ∀ v, AVal.top.Mem v
   | .null | .bool true | .bool false | .str _ => rfl
   | .list _ | .struct _ => by simp [AVal.Mem, AVal.top, Bound.mem_top]

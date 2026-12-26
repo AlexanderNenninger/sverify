@@ -96,7 +96,16 @@ from sverify import observation as _observation
 from sverify._checker import INF_MAG, MAX_MAG, NAN_MAG, NEG_ZERO, decode_double  # noqa: F401
 from sverify._hooks import COLLECTING, Collected
 from sverify._meta import fresh
-from sverify._plugins import SQL_DIALECT, _column_type, _dialect_tables, input_schema
+from sverify._plugins import (
+    SQL_DIALECT,
+    _column_type,
+    _dialect_tables,
+    dialect_semantics,
+    input_schema,
+    lift_sql,
+    plain_tables,
+    sql_front_end,
+)
 from sverify._quarantine import Policy, check_policy
 from sverify._unsupported import ConditionError as _ConditionError
 from sverify._unsupported import ConditionFailure as _ConditionFailure
@@ -1045,6 +1054,7 @@ def verify(
         tables = _dialect_tables(
             dialect, tables or {}, lambda column, t: _column_type(column, t, dialect)
         )
+        tables = _enums_as_text(transform, tables, dialect, semantics or "portable")
         if dialect != SQL_DIALECT:
             # Only the tables the query reads are its inputs, so a column of
             # another one refuses nothing.
@@ -1121,6 +1131,24 @@ def verify(
         report._context = context.to_pyarrow()
         report._unbound = unbound
     return report
+
+
+def _enums_as_text(
+    query: str, tables: Mapping[str, ir.Table], dialect: str, semantics: str
+) -> dict[str, ir.Table]:
+    """The input tables of `query` with each `ENUM` column as the text a plan holds,
+    where the query orders none. The lift reads them marked once, to refuse one that
+    does (#5377); every plan is of the text."""
+    from sverify._enums import holds_enum
+    from sverify.ibis_substrait.prune import drop_unmentioned, sql_mentions
+
+    if any(holds_enum(t) for table in tables.values() for t in table.schema().values()):
+        # A semantics that the dialect does not have is refused after this.
+        known = semantics in dialect_semantics(sql_front_end(dialect)[0])
+        read = tables_read_of(query, {n: t.schema() for n, t in tables.items()}, dialect)
+        schemas = drop_unmentioned(read, sql_mentions(query))
+        lift_sql(dialect, query, schemas, semantics if known else "portable")
+    return plain_tables(tables)
 
 
 def _sql_over(
@@ -1913,7 +1941,7 @@ def _prove_once(
             inputs,
             names,
             sql_model_schema(transform, schemas, semantics),
-            "duckdb",
+            SQL_DIALECT,
             semantics,
         ).to_expr()
 

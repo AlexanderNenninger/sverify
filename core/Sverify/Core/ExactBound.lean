@@ -139,11 +139,6 @@ theorem sqrtUp_sq (q : Rat) (h : 0 ≤ q) : q ≤ sqrtUp q * sqrtUp q := by
         rw [show (4:Nat) ^ 64 = 2 ^ 64 * 2 ^ 64 by decide]; grind
       rw [e]; exact this
 
-theorem sqrtDown_nonneg (q : Rat) : 0 ≤ sqrtDown q := by
-  unfold sqrtDown; split
-  · exact Rat.le_refl
-  · exact div_nonneg' Rat.natCast_nonneg Rat.natCast_nonneg
-
 /-- **`sqrtDown` is at most the root.** -/
 theorem sqrtDown_sq (q : Rat) (h : 0 ≤ q) : sqrtDown q * sqrtDown q ≤ q := by
   unfold sqrtDown

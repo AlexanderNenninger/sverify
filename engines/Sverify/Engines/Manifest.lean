@@ -312,6 +312,29 @@ def ofEntry (b : Build) (e : EngineEntry) (l : LoweringTable) (axioms : List Str
   let cited := (m.cites.map (·.2)).eraseDups
   { m with theorems := m.theorems.map fun t => { t with cited } }
 
+/-- The manifest of an entry that holds its own lowering (`EngineEntry.lowered`): what a package
+with an engine of its own prints. Its families, renderings and decision are the lowering's, and
+what it lacks (`EngineEntry.missing`) is refused. None for an entry without a lowering: it has
+nothing of its own to state, and `Manifest.alias` derives one from another engine's (#5017). -/
+def ofLowered (b : Build) (e : EngineEntry) (axioms : List String) (lift : Option Lift := none) :
+    Option Manifest :=
+  letI := Boxes.Ambient.none
+  e.lowered.map fun l =>
+    ofEntry b e (.of l.lowering l.families l.renderings e.missing l.decision) axioms lift
+
+/-- The manifest of an engine that runs on another engine (ruling 447): `base`'s lowering under
+the entry `e`'s name, table, rows and soundness theorem, and none where `base`'s table is not the
+entry's choices and facts (an alias's table is the base's, renamed, T1). The package answers for
+its engine running `base`'s lowering, as for a `LoweredEntry`. The lowering's decision stays with
+`base`, since an engine from outside selects none (#5482). The SQL's reading is not `base`'s: a
+dialect states its own `lift` or none. -/
+def alias (base : Manifest) (b : Build) (e : EngineEntry) (axioms : List String)
+    (lift : Option Lift := none) : Option Manifest :=
+  let t := e.rows.table
+  if base.table == some { choices := t.choices, facts := t.facts } then
+    some (ofEntry b e { base.lowering with decisions := [] } axioms lift)
+  else none
+
 /-- The engine's rows as the reports read them (`EngineEntry.rows`), from its manifest: none for
 an engine without a profile. -/
 def toRows (m : Manifest) : Option EngineProfile := do
