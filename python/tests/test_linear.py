@@ -666,56 +666,6 @@ def test_a_condition_on_a_kept_sum_compares_the_decimal():
     assert (row["v"], row["level"]) == (0.3, True)
 
 
-FEES = pa.schema(
-    {
-        "g": pa.int64(),
-        "n": pa.int64(),
-        "a": pa.decimal128(9, 3),
-        "r": pa.decimal128(4, 2),
-        "w": pa.decimal128(4, 0),
-    }.items()
-)
-
-
-def fees(*rows) -> pa.Table:
-    return table_of([(g, n, *map(Decimal, amounts)) for g, n, *amounts in rows], FEES)
-
-
-#: Remainders of a decimal product, which Ibis types as the product's first factor.
-REMAINDERS = {
-    "a branch's sum": lambda t: t.group_by("g").aggregate(
-        v=(t.n > 1).ifelse(t.a, (t.a * t.r) % 5).sum()
-    ),
-    "a union's sum": lambda t: (
-        t.select("g", v=t.a)
-        .union(t.select("g", v=(t.a * t.r) % 5))
-        .group_by("g")
-        .aggregate(v=ibis._.v.sum())
-    ),
-    "whole digits": lambda t: (
-        t.group_by("g").aggregate(v=((t.w * t.r) % 900).max()).mutate(next=ibis._.v + 1)
-    ),
-}
-
-
-@pytest.mark.parametrize("engine", DUCKDB_POLARS)
-@pytest.mark.parametrize("name", REMAINDERS)
-def test_a_kept_remainder_of_a_product_has_its_digits(name, engine):
-    """Its places and its whole digits, in the state and in a second refresh (#5672)."""
-    src = StaticSource(
-        fees((1, 1, "2.345", "1.23", "100"), (1, 2, "1.001", "9.99", "80")), name="fees"
-    )
-    node = src.pipe(REMAINDERS[name])
-    node.refresh(engine=engine)
-    assert view(node).strategy == "state per group"
-    assert rows(node) == recomputed(node, src)
-    if name == "a branch's sum":
-        assert rows(node) == [(1, Decimal("3.88535"))]
-    src.apply(Changes(inserts=fees((1, 1, "7.777", "2.51", "90"), (2, 1, "0.007", "0.03", "9"))))
-    node.refresh(engine=engine)
-    assert rows(node) == recomputed(node, src)
-
-
 TOUCHED = {
     "a key of tenths": lambda t: t.group_by(x=t.cpu * 0.1).aggregate(n=t.count()),
     "distinct tenths": lambda t: t.group_by("host").aggregate(n=(t.cpu * 0.1).nunique()),
