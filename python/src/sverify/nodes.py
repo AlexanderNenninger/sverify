@@ -2496,7 +2496,9 @@ def _fired_text(check: str, stage: _Stage | None, broken: str = "") -> str:
 
 def _write_quarantine(name: str, stage: _Stage, target: Sink, first: bool) -> None:
     """Write the rows the stage sets aside to `target`, when they changed:
-    the quarantine table matches the node's state, by its epoch."""
+    the quarantine table matches the node's state, by its epoch. The first write
+    of a job compares the rows as well: other conditions, or another writer, may
+    have left others under the same record (#4314)."""
     view = stage.view
     epoch = sum(view.versions.values())
     record = _quarantine.record(name, epoch, view.versions)
@@ -2505,7 +2507,7 @@ def _write_quarantine(name: str, stage: _Stage, target: Sink, first: bool) -> No
     rows = _quarantine.table_rows(name, stage.pipe.quarantined)
     if first:
         read = target._read_quarantine()
-        if read is not None and read[1] == record and read[0].num_rows == rows.num_rows:
+        if read is not None and read[1] == record and _quarantine.same_rows(read[0], rows):
             stage._quarantine_written = record  # type: ignore[attr-defined]
             return
     target._write_quarantine(rows, record)

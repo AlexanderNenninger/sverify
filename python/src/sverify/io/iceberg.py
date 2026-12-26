@@ -823,19 +823,13 @@ class IcebergSource(_TableSource):
                 before `since` and the table still has `since`: the change
                 back would keep the newer rows.
         """
-        return self._changes_read(since, until, None)
-
-    def _changes_read(self, since: int, until: int | None, read: str | None) -> SourceBatch:
-        """`changes`, comparing the id the caller read at `since`, not the one this
-        object remembers: another node over it may have read the table created
-        again (#5729)."""
         t = self.table()
         current = t.current_snapshot() if until is None else _at(t, until)
         if until is not None and current is None and until != 0:
             raise ValueError(f"{self.identifier} has no snapshot with sequence number {until}")
         end = _version(current)
         now = _table_id(t)
-        was = self._other_table(since, now, read)
+        was = self._other_table(since, now)
         self._read_at(t, end)
         files = _live_files(t, current)
         snapshot_facts = self._facts(

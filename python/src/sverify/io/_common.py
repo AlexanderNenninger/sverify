@@ -13,7 +13,9 @@ import math
 import re
 import urllib.parse
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, ClassVar, Literal, Self
@@ -907,7 +909,13 @@ def _table_ids(view: IncrementalView, versions: Mapping[str, int]) -> dict[str, 
     out: dict[str, str] = {}
     for t, n in versions.items():
         src = view.pipeline.sources.get(t)
-        if isinstance(src, _TableSource) and (table_id := src._table_id(n)) is not None:
+        if not isinstance(src, _TableSource):
+            continue
+        # The id the pipeline read, not the one this object remembers last: another
+        # node over it may have read the table created again since (#5729).
+        read = view.pipeline.table_ids.get(t)
+        table_id = src._named(read) if read is not None else src._table_id(n)
+        if table_id is not None:
             out[t] = table_id
     return out
 
@@ -1075,6 +1083,10 @@ IDS_KEPT = 64
 """Versions whose table id a `_TableSource` remembers."""
 
 
+_READING: ContextVar[dict[str, str | None] | None] = ContextVar("sverify_reading", default=None)
+"""The id a caller read, and the id it reads now (`_TableSource.reading`)."""
+
+
 class _TableSource(Pipeable, ABC):
     """What `DeltaSource` and `IcebergSource` share: the restriction to a
     predicate (`where`, `_restricted`), the files it prunes (`_keep`), the
@@ -1189,9 +1201,11 @@ class _TableSource(Pipeable, ABC):
                 table_id = self._id_at(version)
             except Exception:  # noqa: BLE001 - no such table or version
                 return None
-        if table_id is None or self._given is None:
-            return table_id
-        return f"{table_id} where {self._given}"
+        return None if table_id is None else self._named(table_id)
+
+    def _named(self, table_id: str) -> str:
+        """`table_id` with the caller's `where`, which names the rows read."""
+        return table_id if self._given is None else f"{table_id} where {self._given}"
 
     def _gone(self, version: int) -> bool:
         """Whether the table no longer holds `version`, which a sink
@@ -1200,12 +1214,26 @@ class _TableSource(Pipeable, ABC):
         format without rollback answers False."""
         return False
 
-    def _other_table(self, since: int, now: str, read: str | None = None) -> str | None:
+    @contextmanager
+    def reading(self, was: str | None) -> Iterator[dict[str, str | None]]:
+        """Within it, `changes` compares the id the caller read at `since`
+        (`was`) with the table's now, and tells the id it read now (`"id"`).
+        This object remembers the last read only, which another node over it
+        may have made (#5729); the context is the calling thread's."""
+        box: dict[str, str | None] = {"was": was, "id": None}
+        token = _READING.set(box)
+        try:
+            yield box
+        finally:
+            _READING.reset(token)
+
+    def _other_table(self, since: int, now: str) -> str | None:
         """The id of the table read at `since`, if it is not `now`: the
-        table was dropped and created again since (#516, #533). `read` is the
-        id the caller read there: this object remembers the last read only,
-        which another node over it may have made (#5729)."""
-        was = read or self._ids.get(since)
+        table was dropped and created again since (#516, #533)."""
+        box = _READING.get()
+        if box is not None:
+            box["id"] = now
+        was = (box or {}).get("was") or self._ids.get(since)
         return was if was is not None and was != now else None
 
     def _restricted(self, implied: str) -> Self:
