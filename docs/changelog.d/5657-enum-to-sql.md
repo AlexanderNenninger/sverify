@@ -1,0 +1,3 @@
+### `to_sql` reads an `ENUM` column as text
+
+A proof over a column declared as an `ENUM` is about its text, but the SQL of `Report.to_sql` left out the query's `CAST(status AS VARCHAR)`. On a DuckDB table with an `ENUM` the SQL then compared and sorted by the position of the values, and gave other rows than the query. The SQL now casts each such column to text where it reads the table. Write it again if you keep it; the SQL over a table without an `ENUM` is the same as before. DuckDB no longer skips the blocks of a sorted `ENUM` column that a filter rules out: over 20 million rows, such a filter takes 25 ms instead of 0.4 ms ([#5657](https://github.com/AlexanderNenninger/sverify/issues/5657)).

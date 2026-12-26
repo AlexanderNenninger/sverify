@@ -1,0 +1,13 @@
+{
+  "id": "F559",
+  "date": "2026-12-26",
+  "decided_by": "fable",
+  "scope": "api",
+  "status": "in-force",
+  "summary": "A view with open choices, such as a LIMIT or a window over ties, is not kept by touched groups: it is computed as a whole at every refresh that changes one of its inputs or may give that input's rows a new order (a compaction, a reorder, the store's own merge), and may then take another of the tied rows. An order key that leaves no tie keeps it maintained by groups.",
+  "issues": [
+    5689
+  ],
+  "source": "fable-ruling-559-5689-a-source-that-only-reorders-its-rows-changes-no-view.md",
+  "note": "Applies F307's promise that the view matches its recomputation. Amendments A and B extend the ruling to rewritten files and ask that an audited refresh end where a plain one does. Amendment C makes it one rule for every source, and withdraws the opening's and A's statement that a view over a copied source keeps the choice it made. Of C2's two forms the plain one is built. Declined: a looser audit, a held order of the source's rows, and, for now, a store that keeps the order of its copy. No table an earlier release stored is affected, since every sink refuses a result with open ties."
+}

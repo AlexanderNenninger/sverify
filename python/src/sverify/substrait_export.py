@@ -2077,7 +2077,13 @@ def _recheck(data: str | bytes | Mapping[str, Any]) -> Report:
         out,
         request=request,
         issues=[
-            Issue(i["kind"], i["expr"], i["error"] or i["assumed"], assumed=i["assumed"])
+            Issue(
+                i["kind"],
+                i["expr"],
+                i["error"] or i["assumed"],
+                assumed=i["assumed"],
+                _rests_on=i["rests_on"],
+            )
             for i in out["issues"]
         ],
         semantics=m.get("semantics", "portable"),

@@ -341,8 +341,9 @@ theorem Rel.aeval_sound_allowedSzWith {cat : Catalog} (hcat : cat.WF) {A : Strin
           hfacts y (hgrp y hy)⟩
       have hm := EnvMem.measures_allowed hall hv (aggNonEmpty gs (r.minRows L))
         (fun hg => hne (aggNonEmpty_ne hg (Rel.minRows_sound_allI hL hi.toI)))
-        (rows := r.maxRowsK cat T) (fun n hn => Nat.le_trans hglen
-          (Rel.maxRowsK_sound_allowed hcat hT hwf.1 hn hi))
+        (rows := capRows sz aggCap (r.maxRowsK cat T))
+        (le_capRows (fun h => Nat.le_sub_one_of_lt (Nat.lt_of_le_of_lt hglen ((hsz h).1 i hi.toI)))
+          fun n hn => Nat.le_trans hglen (Rel.maxRowsK_sound_allowed hcat hT hwf.1 hn hi))
       rcases hk with ⟨rfl, rfl⟩ | ⟨x, hx, he⟩
       · exact EnvMem.append (by intro j; simp [AVal.mem_top]) hm (by simp)
       · exact ((EnvMem.mapD (aeval_sound_allowedSzWith hcat hA hF hT hL hwf.1 (fun h => (hsz h).2) hi x hx)
@@ -358,20 +359,14 @@ theorem Rel.aeval_sound_allowedSzWith {cat : Catalog} (hcat : cat.WF) {A : Strin
       have hall : ∀ y, (y = x ∨ y ∈ b ∨ y ∈ a) → EnvMem (r.aeval cat A F T sz false L) y :=
         fun y hy => aeval_sound_allowedSzWith hcat hA hF hT hL hwf.1 (fun h => (hsz h).2) hi y
           (hp.mem_iff.mp (hin y hy))
-      have hn : sz = true → b.length + 1 + a.length < 2 ^ 62 := by
-        intro hz
+      have hlen : b.length + 1 + a.length = i.length := by
         have hl := hp.length_eq
         rw [hsplit] at hl
         simp only [List.length_append, List.length_cons] at hl
-        have := (hsz hz).1 i hi.toI
         omega
-      have hrows : ∀ n, r.maxRowsK cat T = some n → b.length + 1 + a.length ≤ n := fun n hm => by
-        have hl := hp.length_eq
-        rw [hsplit] at hl
-        simp only [List.length_append, List.length_cons] at hl
-        have := Rel.maxRowsK_sound_allowed hcat hT hwf.1 hm hi
-        omega
-      exact (hall x (.inl rfl)).append (EnvMem.window hall hn fns _ hrows)
+      have hrows := le_capRows (sz := sz) (cap := windowCap) (rows := r.maxRowsK cat T)
+        (fun hz => hlen ▸ Nat.le_of_lt ((hsz hz).1 i hi.toI)) (fun n hm => hlen ▸ Rel.maxRowsK_sound_allowed hcat hT hwf.1 hm hi)
+      exact (hall x (.inl rfl)).append (EnvMem.window hall fns _ hrows)
         (by rw [aeval_length hwf.1, Rel.AllowedI.arity hcat hwf.1 hi.toI x (hp.mem_iff.mp (hin x (.inl rfl)))])
 
 theorem Rel.ratioPart_sound_allowedSzWith {cat : Catalog} (hcat : cat.WF) {A : String → List AVal}

@@ -469,7 +469,6 @@
           "at most 100 rows"
         ],
         "checks": [
-          "while it runs: DECIMAL_TO_DOUBLE_2(sum(ss_net_profit)) / DECIMAL_TO_DOUBLE_2(sum(ss_ext_sales_price)) stays finite on finite inputs (checked at run time: the plan raises and commits nothing if it overflows to ±inf; on_inferred=\"off\" makes it an error)",
           "while it runs: SUM of CAST(ss_net_profit AS DECIMAL(7, 2)) fits DECIMAL(17, 2) in every group (checked at run time: the job raises if it does not; on_inferred=\"off\" makes it an error)",
           "while it runs: SUM of CAST(ss_ext_sales_price AS DECIMAL(7, 2)) fits DECIMAL(17, 2) in every group (checked at run time: the job raises if it does not; on_inferred=\"off\" makes it an error)"
         ],

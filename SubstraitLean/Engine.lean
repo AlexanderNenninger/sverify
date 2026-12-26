@@ -81,10 +81,12 @@ theorem builtinEntries_honoursNulls :
     AggFn.collect.collectOpen e.engine.table
 #guard letI := Boxes.Ambient.none; builtinEntries.any fun e => e.engine.name == "polars"
 
--- The engines whose exact runs a theorem covers (#3811, ruling 478 amendment H): Polars, by
--- `ContractCheck.verified_polars_runs_exact`.
-#guard builtinEntries.map (fun e => (e.name, e.exactRuns.isSome)) ==
-  [("duckdb", false), ("polars", true), ("spark", false)]
+-- The engines whose exact runs a theorem covers (#3811, #5021, ruling 478 amendment H): each
+-- built-in engine, by `ContractCheck.verified_<engine>_runs_exact`.
+#guard builtinEntries.map (fun e => (e.name, e.exactRuns)) ==
+  [("duckdb", some `Substrait.ContractCheck.verified_duckdb_runs_exact),
+   ("polars", some `Substrait.ContractCheck.verified_polars_runs_exact),
+   ("spark", some `Substrait.ContractCheck.verified_spark_runs_exact)]
 
 -- The engines whose own run a verdict under their own semantics stands for (ruling 375): DuckDB.
 #guard (builtinEntries.filter (·.ownVerdict)).map (·.name) == ["duckdb"]

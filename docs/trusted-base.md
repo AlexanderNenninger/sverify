@@ -101,6 +101,10 @@ project's one axiom is `FloatCode.exp_fin` (the trusted table below).
 | `Engine.polars_soundRuns` | D77's branch (i) for Polars: a result Polars runs for the plan the checker writes, lowered (`Engine.RunsWritten`), is one its approximate table allows (`ProfileTable.approx`), where the plan clause the checker decides holds (`Engine.loweredPlanB`) and the lowered expressions reach only entries exact under Lean's functions (`Rel.leanB`); joined with `Engine.polars_sound` by `Engine.polars_sound_join`; the checker decides a plan's branch on request (`Engine.branchB`, `d77_branch`, ruling 366), and a default verdict rests on branch (ii) | `Polars/Runs.lean` | propext, Classical.choice, Quot.sound, Substrait.FloatCode.exp_fin |
 | `Engine.spark_soundRuns` | … for Spark, joined with `Engine.spark_sound` by `Engine.spark_sound_join`; its ordered `first`, `last` and `array_agg` rest on the writer's sort ([trusted](#trusted)) | `Spark/Runs.lean` | propext, Classical.choice, Quot.sound, Substrait.FloatCode.exp_fin |
 | `Engine.duckdb_soundRuns` | … for DuckDB (default settings), joined with `Engine.duckdb_sound` by `Engine.duckdb_sound_join`; its branch, too, is decided on request | `DuckDB/Runs.lean` | propext, Classical.choice, Quot.sound, Substrait.FloatCode.exp_fin |
+| `ContractCheck.runs_exact_allowed` | An engine's run on the exact route (`Request.exactRoute`) is a result the reference allows, from the engine's branch (i) claim (`Engine.SoundRuns`) and the checker's decision; `<engine>_runs_exact_allowed` states it for each engine | `Statements.lean` | propext, Classical.choice, Quot.sound |
+| `ContractCheck.verified_polars_runs_exact` | A verified postcondition holds on Polars's run on the exact route, on the reference's verdict (`keys_polars_runs_exact` for a reported key) | `Statements.lean` | propext, Classical.choice, Quot.sound, Substrait.FloatCode.exp_fin |
+| `ContractCheck.verified_spark_runs_exact` | A verified postcondition holds on Spark's run on the exact route, on the reference's verdict (`keys_spark_runs_exact` for a reported key) | `Statements.lean` | propext, Classical.choice, Quot.sound, Substrait.FloatCode.exp_fin |
+| `ContractCheck.verified_duckdb_runs_exact` | A verified postcondition holds on DuckDB's run on the exact route, on the reference's verdict (`keys_duckdb_runs_exact` for a reported key) | `Statements.lean` | propext, Classical.choice, Quot.sound, Substrait.FloatCode.exp_fin |
 | `Engine.contract_sound_runsWritten` | A proved contract holds on an engine's run on branch (i), given `Engine.RunsWritten`, with no transfer check and the float side condition over the approximate table; the census (`sverify_dev.d77_census`) reports which catalogue plans branch (i) covers | `LoweredRuns.lean` | propext, Classical.choice, Quot.sound |
 | `Rel.transfer_of_noDouble` | A result a table allows for a plan without doubles, the portable semantics allows, where the table with the portable profile's choices at the options only doubles read (`floatOnlyOptions`) transfers (`transferB`) | `NoDouble.lean` | propext, Classical.choice, Quot.sound |
 | `Rel.floatOpenSafeP_of_noDouble` | … and such a plan without open measures is `Rel.FloatOpenSafeP` over the table | `NoDouble.lean` | propext, Classical.choice, Quot.sound |
@@ -378,6 +382,12 @@ Sverify's words claim no more than these theorems give
   no integer or decimal `SUM` of an aggregate leaves its type
   (`Rel.assumedSites_of_sumWraps`,
   [#3811](https://github.com/AlexanderNenninger/sverify/issues/3811)).
+  - `proved_with_checks` also rests on the check of a `SUM` for the issues that
+    happen only where a `SUM` leaves its type (the answer's `rests_on`,
+    [#5642](https://github.com/AlexanderNenninger/sverify/issues/5642)). Where
+    no assumed issue happens on the data (`Rel.AssumedHold`), no such issue
+    happens (`check_unmarked_issues_sound`), so nothing more is trusted than
+    for the `SUM` itself.
   - A `SUM(DISTINCT x)` of anything but a decimal is the exception, and so is
     a `SUM` whose argument a window also sums (`Rel.sumCovered`). The check
     sums an integer as a decimal, and no theorem says `DISTINCT` keeps the
@@ -573,7 +583,12 @@ Sverify's words claim no more than these theorems give
     strings hold fewer than 2³² bytes.
   - Every relation a window reads has fewer than 2⁶² rows (`Rel.Small`).
   - Every relation an aggregate reads has fewer than 2⁶³ rows, as `COUNT(*)`
-    is a 64-bit integer (`Rel.sumRows`).
+    is a 64-bit integer (`Rel.sumRows`). The bound holds for every aggregate of
+    the relation (`aggCap`), so a `COUNT` is below 2⁶³, and a double `SUM` or
+    `AVG` of values with a known range is at most 2⁶³ times the largest of
+    them. Where that rules out an overflow to infinity, the report lists no
+    check for it. An engine leaves its own check out only where its own range
+    shows the result finite ([float bounds](float-bounds.md)).
 
   No machine's memory holds more. Spark's ranking functions are tighter: they
   keep 32-bit counters (Spark v4.3.0, read from its source) and raise

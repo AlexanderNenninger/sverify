@@ -1,7 +1,10 @@
 """Row caps (#219): `sv.max_rows(n)` in `requires` bounds the rows of every
 relation (`Rel.maxRows_sound`, through keyed joins `Rel.capJoins_eval`), so an
 integer SUM over few enough bounded values is proved not to overflow
-(`Rel.issuesCapped_sound`)."""
+(`Rel.issuesCapped_sound`). An issue only a SUM outside its type raises rests
+on that SUM's check (`check_unmarked_issues_sound`, #5642)."""
+
+import decimal
 
 import ibis
 import pyarrow as pa
@@ -217,3 +220,72 @@ def test_a_batch_beyond_the_bound_is_rejected():
     src.apply(Changes(inserts=[(3, "cy", 1)]))
     with pytest.raises(PreconditionError, match=r"1 row\(s\) of orders violate max_rows\(2\)"):
         node.refresh()
+
+
+CONSTANTS = ("0.01", "2.5", "1.005")
+INTEGERS = ("int8", "int16", "int32", "int64")
+
+
+@pytest.mark.parametrize("dtype", INTEGERS)
+@pytest.mark.parametrize("frontend", ["sql", "ibis"])
+def test_a_sum_or_count_times_a_constant_needs_only_the_sums_check(dtype, frontend):
+    """#5642: the product's decimal holds every value of a BIGINT. So a COUNT times a
+    constant is proved, and a SUM times one rests on the SUM's own check."""
+    t = ibis.table({"k": "string", "i": dtype}, name="t")
+
+    def plan(agg: str, c: str):
+        if frontend == "sql":
+            return sv.sql(f"SELECT k, {agg} * {c} AS v FROM t GROUP BY k", tables={"t": t})
+        value = {"sum(i)": t.i.sum(), "count(i)": t.i.count(), "count(*)": t.count()}[agg]
+        return t.group_by("k").aggregate(v=value).select("k", v=_.v * decimal.Decimal(c))
+
+    for c in CONSTANTS:
+        for agg in ("count(*)", "count(i)"):
+            assert sv.verify(plan(agg, c), counterexamples=0).verdict == sv.Verdict.PROVED
+        report = sv.verify(plan("sum(i)", c), counterexamples=0)
+        assert report.verdict == sv.Verdict.PROVED_WITH_CHECKS
+        assert [i.kind for i in report.assumed] == [SUM_OVERFLOW]
+        assert not report.issues
+
+
+@pytest.mark.parametrize(
+    "expr",
+    # One more than the largest BIGINT is none, and no check of the SUM sees it.
+    ["sum(i) + 1", "sum(i) * 2", "count(*) + 1", "count(*) * 2", "CAST(sum(i) AS DECIMAL(18, 0))"],
+)
+def test_arithmetic_that_leaves_the_type_stays_unproved(expr):
+    t = ibis.table({"k": "string", "i": "int64"}, name="t")
+    lifted = sv.sql(f"SELECT k, {expr} AS v FROM t GROUP BY k", tables={"t": t})
+    report = sv.verify(lifted, counterexamples=0)
+    assert report.verdict == sv.Verdict.UNPROVED
+    assert report.errors
+
+
+def test_an_issue_rests_on_a_sum_only_where_the_sum_is_accepted():
+    # Without the assumption there is no check to rest on (#5642).
+    t = ibis.table({"i": "int64"}, name="t")
+    lifted = sv.sql("SELECT sum(i) * 0.1 AS v FROM t", tables={"t": t})
+    report = sv.verify(lifted, on_inferred="off", counterexamples=0)
+    assert report.verdict == sv.Verdict.UNPROVED
+    assert SUM_OVERFLOW in {i.kind for i in report.errors}
+
+
+def test_a_window_sum_and_a_sum_of_sums_carry_the_bound():
+    t = ibis.table({"k": "string", "i": "int64"}, name="t")
+    for q in (
+        "SELECT sum(i) OVER (PARTITION BY k) * 0.1 AS v FROM t",
+        "SELECT s * 0.1 AS v FROM (SELECT k, sum(i) AS s FROM t GROUP BY k) WHERE s * 0.1 > 1",
+        "SELECT a.s * 0.1 AS v FROM (SELECT k, sum(i) AS s FROM t GROUP BY k) a "
+        "JOIN t ON a.k = t.k AND a.s * 0.5 > t.i",
+    ):
+        report = sv.verify(sv.sql(q, tables={"t": t}), counterexamples=0)
+        assert report.verdict == sv.Verdict.PROVED_WITH_CHECKS, report
+
+
+@pytest.mark.parametrize("expr", ["sqrt(abs(i * 0.1))", "ln(abs(i * 0.1) + 1)"])
+def test_abs_of_a_product_with_a_constant_is_not_negative(expr):
+    """#5642: the analysis kept a branch's condition on the constant-folded expression only,
+    so the `CASE` that `abs` of a decimal is said nothing of the product as written."""
+    t = ibis.table({"i": "int64"}, name="t")
+    report = sv.verify(sv.sql(f"SELECT {expr} AS v FROM t", tables={"t": t}), counterexamples=0)
+    assert report.verdict == sv.Verdict.PROVED, report
