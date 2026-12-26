@@ -90,12 +90,16 @@ same cases, and its node is computed again too.
 Some touched nodes can't be computed again without a risk to rows that only the
 table holds, and the refresh stops with a `SinkKept` error before it writes:
 
-- a node whose time buckets are final (`arrives_within`);
+- a node whose time buckets are final (`arrives_within`), if its source has deleted rows of
+  those buckets and the node was refreshed since, or if the source version it last read is
+  gone, for example after a vacuum;
 - a node over a source that may forget rows, such as `from_query`, if a stored row
   isn't in the new result. A corrected row looks the same as a lost one, so this
   stops also where the source still has every row.
 
-Such a node stops at every refresh, also where its table is right, and nothing is written.
+Any other node with final buckets is computed again once and keeps them.
+
+A node in this list stops at every refresh, also where its table is right, and nothing is written.
 0.12.2 has no way to refresh the same table again. You can:
 
 - Stay on 0.12.1. The node refreshes as before, and what 0.12.1 computes wrongly stays wrong.
