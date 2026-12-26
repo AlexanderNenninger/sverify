@@ -69,13 +69,13 @@ def report() -> sv.Report:
 
 
 def test_the_profile_is_the_checkers(tables: dict) -> None:
-    """The checker carries `Profile.snowflake`: its versions, its rows, and the
-    one unmodelled option."""
+    """The checker carries `Profile.snowflake`: its versions, its rows, and no
+    unmodelled option."""
     versions = list(sverify_snowflake.VERSIONS)
     prof = tables["profiles"]["snowflake"]
     assert prof["engine"] == "snowflake" and prof["versions"] == versions
     assert routes.profiles()["snowflake"].versions == tuple(versions)
-    assert prof["unmodelled"] == [["rel.keys", "zero_sign"]]
+    assert prof["unmodelled"] == []
     rows = _rows(tables["choices"]["snowflake"])
     assert rows[(None, "null_order")]["choice"]["default"] == ["NULLS_LAST"]
     # Ruling 346 Q2: `.any` where Snowflake differs from every core value.
@@ -159,12 +159,56 @@ def test_a_double_in_the_input_leaves_zero_sign_open() -> None:
     assert m.verdict == sv.Verdict.UNPROVED and m.open == ("zero_sign",), m
 
 
-def test_every_grouping_is_open_at_its_keys() -> None:
-    """`zero_sign` at the keys is unmodelled (`rel.keys`, ruling 289 N2), so
-    even a string key leaves it open."""
-    t = _ints()
-    m = _meaning(t.group_by("k").aggregate(n=t.i.count()))
-    assert m.verdict == sv.Verdict.UNPROVED and m.open == ("zero_sign",), m
+def _keyed(kind: str) -> dict[str, ibis.Table]:
+    """A plan for each place that compares keys, over a key `k` of the type `kind`."""
+    con = sv.connect()
+    for name in ("t", "u"):
+        con.create(name, ibis.schema({"k": kind, "i": "int64"}), [])
+    t, u = con.table("t"), con.table("u")
+    return {
+        "group": t.group_by("k").aggregate(n=t.count()),
+        "distinct": t.select("k").distinct(),
+        "window": t.mutate(n=t.count().over(ibis.window(group_by="k"))).select("i", "n"),
+        "inner join": t.join(u, t.k == u.k).select(t.i),
+        "left join": t.left_join(u, t.k == u.k).select(t.i),
+        "semi join": t.semi_join(u, t.k == u.k).select("i"),
+        "anti join": t.anti_join(u, t.k == u.k).select("i"),
+        "union": t.select("k").union(u.select("k"), distinct=True),
+        "intersect": t.select("k").intersect(u.select("k")),
+        "except": t.select("k").difference(u.select("k")),
+    }
+
+
+def _open(expr: ibis.Table) -> tuple[str, ...]:
+    m = sv.verify(expr, semantics="snowflake").meaning
+    assert m is not None and m.semantics == "snowflake"
+    return m.open
+
+
+@pytest.mark.parametrize("kind", ["int64", "string", "decimal(12, 2)", "date"])
+def test_keys_without_doubles_leave_nothing_open(kind: str) -> None:
+    """The zeros are one key (`rel.keys`, ruling 577), so a grouping, a window or a join has
+    a verdict of its own."""
+    assert {name: _open(e) for name, e in _keyed(kind).items()} == dict.fromkeys(_keyed(kind), ())
+
+
+def test_a_double_key_is_open_where_it_is_compared() -> None:
+    """A group, a window's partition and DISTINCT hold the zeros as one key. A join and a set
+    operation compare their keys with `=` too, which stays IEEE's."""
+    got = {name: _open(e) for name, e in _keyed("float64").items()}
+    keys_only = {"group", "distinct", "window", "union"}
+    assert got == {name: () if name in keys_only else ("zero_sign",) for name in got}
+
+
+def test_a_partitions_zero_reaches_no_verdict_through_its_sign() -> None:
+    """The rows of a partition may show another zero than their own. A function that tells the
+    zeros apart leaves the plan open."""
+    con = sv.connect()
+    con.create("t", ibis.schema({"x": "float64", "i": "int64"}), [])
+    t = con.table("t")
+    w = t.mutate(n=t.count().over(ibis.window(group_by="x")))
+    assert _open(w.select("i", "n")) == ()
+    assert "zero_sign" in _open(w.select("i", "n", a=w.x.atan2(-1.0)))
 
 
 def test_a_snowflake_verdict_runs_through_the_portable_route() -> None:

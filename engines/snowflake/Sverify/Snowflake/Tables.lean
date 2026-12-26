@@ -59,6 +59,7 @@ def Profile.snowflake.table : ProfileTable where
     (none, "nan_creation", .oneOf ["NAN"]),
     (none, "float_overflow", .oneOf ["INFINITY"]),
     (none, "zero_sign", .oneOf ["IEEE"]),
+    (some "rel.keys", "zero_sign", .oneOf ["ONE_ZERO"]),
     (none, "round_zero_sign", .oneOf ["POSITIVE"]),
     (some "fp.floor", "round_zero_sign", .oneOf ["POSITIVE", "IEEE"]),
     (some "fp.atan2", "round_zero_sign", .oneOf ["IEEE"]),
@@ -136,6 +137,12 @@ def Profile.snowflake.obs : ObsTable := [
   (some "agg.var", "float_overflow", (ObsRow.native ["sf-ev-030", "sf-ev-044"]).tracking 3854),
   (some "agg.stat", "float_overflow", (ObsRow.native ["sf-ev-030", "sf-ev-008"]).tracking 3854),
   (none, "zero_sign", (ObsRow.upTo { zeros := .canon } ["sf-ev-048", "sf-ev-047"]).tracking 3854),
+  -- The zeros are one key. A group shows the zero it meets first, a member of the key's class
+  -- (`IsReps`, ruling 309 K2), and so do the rows of a window's partition. A function that
+  -- tells the zeros apart reads `zero_sign` itself, which the row above leaves IEEE's
+  -- (ruling 577).
+  (some "rel.keys", "zero_sign", ({ ObsRow.native ["sf-ev-047"] with
+    note := "A group, and every row of a window's partition, shows the zero that comes first." }).tracking 3854),
   (none, "nan_kind", (ObsRow.upTo { zeros := .canon } ["sf-ev-028"]).tracking 3854),
   (none, "nan_order", (ObsRow.native ["sf-ev-027"]).tracking 3854),
   (none, "nan_equality", (ObsRow.native ["sf-ev-026"]).tracking 3854),

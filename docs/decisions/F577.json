@@ -1,0 +1,13 @@
+{
+  "id": "F577",
+  "date": "2026-12-26",
+  "decided_by": "fable",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "Reading Snowflake's SQL: a number is read as the decimal it is, also at scale 0. A catalog type that states no scale falls back to the declared one. Settings that can't be checked are named assumptions of the report. Division and AVG on numbers are refused until decimals are read. A model that uses a zoned timestamp is refused. A verdict is given as on Spark, and the two zeros are one key.",
+  "issues": [
+    3262
+  ],
+  "source": "fable-ruling-577-3262-reading-snowflake-sql-six-design-answers.md",
+  "note": "Applies D54, F289, F309, F375, F552 and F554. Public wording only."
+}

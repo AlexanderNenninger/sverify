@@ -15,13 +15,10 @@ namespace Substrait
 -- DuckDB's black boxes, as the built-in engines bring them (#1189).
 open scoped Substrait.DuckDB
 
-/-- Snowflake's entry for the checker. Its table says more than `Rel.AllowedI`
-reads at one relational option (ruling 289 N2): `zero_sign` at grouping and
-join keys, where it allows IEEE's two zeros, which Snowflake's keys may not
-tell apart. It is pending a shim. -/
+/-- Snowflake's entry for the checker. `Rel.AllowedI` reads every relational choice of its
+table: the list of unmodelled ones is empty. -/
 def snowflake : EngineEntry :=
-  (engine_entry% Engine.snowflake_sound unmodelled [("rel.keys", "zero_sign")]).withRows
-    Profile.snowflake.rows
+  (engine_entry% Engine.snowflake_sound).withRows Profile.snowflake.rows
 
 #check_engine_profiles [snowflake]
 
@@ -49,6 +46,17 @@ def snowflake : EngineEntry :=
       (extraAtB Profile.snowflake.table (.bin .fdivIeee)),
     (ctorReads (.bin .fdivIeee)).filter Profile.snowflake.table.refuses |>.map (·.2.1)) ==
   ([], ["on_division_by_zero"])
+
+-- The zeros are one key, so a key's read of `zero_sign` is within the reference. The read of a
+-- function that tells the zeros apart is not: it has a basis only where no double occurs, so a
+-- zero that a window's partition replaced by its equal reaches no verdict (ruling 577).
+#guard letI := Boxes.Ambient.none
+  let t := Profile.snowflake.table
+  let within (g : String) := t.withinB Profile.reference.table (g, "zero_sign", [])
+  let basis (noDouble : Bool) := ({ issues := true, noDouble, nonEmpty := true, noList := true,
+    nonzeroDiv := true } : Absorbers).readBasis t "fp.atan2" "zero_sign"
+  within "rel.keys" && !["cmp", "fp.arith", "fp.atan2", "fp.div"].any within &&
+    basis true == some "no double" && (basis false).isNone
 
 /-- The engines `substrait-check-snowflake` runs over. -/
 def snowflakeEntries : List EngineEntry := builtinEntries ++ [snowflake]
