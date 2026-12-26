@@ -57,7 +57,7 @@ jobs:
           # module's own messages, each up to the next message.
           awk '/^(info|warning|error): /{keep = index($0, "Sverify/Snowflake/Axioms.lean:") > 0}
                /^(ℹ|✔|⚠|✖|Build completed)/{keep = 0} keep' build.txt > axioms.txt
-          test "$(grep -cE "(depends on axioms|does not depend on any axioms)" axioms.txt)" -eq 9
+          test "$(grep -cE "(depends on axioms|does not depend on any axioms)" axioms.txt)" -eq 10
           if grep -q sorryAx axioms.txt; then echo "::error::a Snowflake theorem rests on sorryAx"; exit 1; fi
       - name: Run the checker
         run: |

@@ -288,8 +288,8 @@ the bound the checker proves on that column (`ε`, below).
   The same holds for a projection that rounds, casts or compares such a
   double (`floor`, `round`, a cast to an integer, a decimal or text, `=`,
   ruling 275, [#1849](https://github.com/AlexanderNenninger/sverify/issues/1849)).
-  For example, `floor(x / 49.0)` is `0` on Polars, whose quotient by a
-  constant lands one ulp below `1`. `CAST(SUM(x) AS BIGINT)` may round to
+  For example, a sum of doubles may land one ulp below `1` on one engine and
+  on `1` on another, and its `floor` is `0` or `1`. `CAST(SUM(x) AS BIGINT)` may round to
   another integer on an engine that sums in another order. An engine where
   the double is exact runs the plan, and `route="auto"` picks one.
 
