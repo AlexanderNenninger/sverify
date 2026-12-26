@@ -214,11 +214,10 @@ class Node:
         return self._plan
 
     def _digest(self, semantics: str) -> str:
-        """The digest of `internal_plan` that the node's sink records (`plan_digest`)."""
-        leaves = self._leaves()
-        read = [n.source if isinstance(n, _Source) else n._reader for n in leaves]  # type: ignore[attr-defined]
-        known = known_changes(self._query()._expr, read)
-        plan = self.internal_plan
+        """The digest of `internal_plan` for a document about the node, made without opening
+        a table. The node's sink records the same one, unless a source is partitioned by a
+        column `file` (`known_changes`); `same_plan` accepts both."""
+        plan, known = self.internal_plan, known_changes(self._query()._expr, ())
         return plan_digest(plan, changes_of(plan, known), semantics)
 
     @property

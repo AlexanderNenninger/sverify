@@ -16,9 +16,10 @@ import pytest
 
 import sverify as sv
 from _engines import PROFILED
-from sverify import incremental
+from sverify import incremental, odcs
 from sverify._scan import Scan
 from sverify.incremental import plan_digest
+from sverify.openlineage import contract_facet
 
 pytest.importorskip("deltalake")
 from deltalake import DeltaTable, write_deltalake  # noqa: E402
@@ -98,13 +99,37 @@ def test_a_batch_after_the_recomputation_is_merged(nodes: Any, root: Path, engin
 
 
 @pytest.mark.parametrize("name", [*AFFECTED, "hour_right"])
-def test_every_record_of_a_node_has_one_digest(nodes: Any, root: Path, name: str) -> None:
+def test_a_document_of_a_node_has_its_records_digest(nodes: Any, root: Path, name: str) -> None:
+    """Except where the source's partition columns are in the record's."""
     node = nodes.node(name, root)
     node.refresh(engine="duckdb")
     record = node.sink.contract()
     assert record is not None
-    assert node._digest(record.semantics) == record.plan
+    assert (node._digest(record.semantics) == record.plan) == (name not in ("path", "mapped"))
     assert not drift(record, node).plan_changed
+
+
+def test_a_contract_is_exported_without_opening_the_table(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A source with a declared schema needs no credentials and no network."""
+
+    def unreachable(self: DeltaSource, *_: Any) -> Any:
+        raise OSError("no route to host")
+
+    monkeypatch.setattr(DeltaSource, "table", unreachable)
+    schema = pa.schema({"i": pa.int64(), "FILE": pa.string()})
+    source = DeltaSource("s3://nowhere/t", name="t", schema=schema)
+
+    @sv.transform(ensures=[sv.max_rows(10)], requires={"t": [sv.max_rows(10)]})
+    def made(t: Any) -> Any:
+        return t.select("i", k=t.FILE)
+
+    node = source.pipe(made)
+    with pytest.raises(OSError, match="no route"):
+        source._partitioned_by()
+    assert odcs.export(node)["name"] == node.name
+    assert contract_facet(node) is not None
 
 
 def test_a_source_that_is_partitioned_otherwise_later(
