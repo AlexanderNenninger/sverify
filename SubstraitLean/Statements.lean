@@ -145,6 +145,26 @@ theorem polars_runs_exact_allowed {input : Json} {R : Request} {rep : Report} {T
     T.root.Allowed data out :=
   runs_exact_allowed Engine.polars_soundRuns hC hD hkd hsm hex hrun
 
+/-- **Spark's run on the exact route is a result the reference allows**: `runs_exact_allowed`
+for Spark, whose run on branch (i) D77 trusts (`Engine.spark_soundRuns`). -/
+theorem spark_runs_exact_allowed {input : Json} {R : Request} {rep : Report} {T : Plan}
+    (hC : Checked input R rep T) {data : Catalog} (hD : DataMeets R data)
+    (hkd : DataKinds R data) (hsm : T.root.SmallAllI Engine.spark.table.approx data)
+    (hex : R.exactRoute Engine.spark Lowering.spark Lowering.sparkFlags = true)
+    {out : Relation} (hrun : Engine.spark.RunsWritten data T.root out) :
+    T.root.Allowed data out :=
+  runs_exact_allowed Engine.spark_soundRuns hC hD hkd hsm hex hrun
+
+/-- **DuckDB's run on the exact route is a result the reference allows**: `runs_exact_allowed`
+for DuckDB, whose run on branch (i) D77 trusts (`Engine.duckdb_soundRuns`). -/
+theorem duckdb_runs_exact_allowed {input : Json} {R : Request} {rep : Report} {T : Plan}
+    (hC : Checked input R rep T) {data : Catalog} (hD : DataMeets R data)
+    (hkd : DataKinds R data) (hsm : T.root.SmallAllI (Engine.duckdb {} rfl).table.approx data)
+    (hex : R.exactRoute (Engine.duckdb {} rfl) Lowering.duckdb Lowering.duckdbFlags = true)
+    {out : Relation} (hrun : (Engine.duckdb {} rfl).RunsWritten data T.root out) :
+    T.root.Allowed data out :=
+  runs_exact_allowed Engine.duckdb_soundRuns hC hD hkd hsm hex hrun
+
 /-- Every column `p` keeps is TRUE on every row of `out`, the rows of the
 transformation `p` selects from. -/
 def Post.HoldsOn (p : Post) (out : Relation) : Prop :=
@@ -436,6 +456,55 @@ theorem keys_polars_runs_exact {input : Json} {R : Request} {rep : Report} {T : 
     (hrun : Engine.polars.RunsWritten data T.root out) : KeyOn k out :=
   check_keys_sound_allowed hC.parsed hC.checked hD hC.transform hk
     (polars_runs_exact_allowed hC hD hkd hsm hex hrun)
+
+/-- **A verified postcondition holds on Spark's run, on the exact route** (#5021, ruling 553):
+`spark_runs_exact_allowed`, then `check_proved_allowed`, as `verified_polars_runs_exact`. It
+rests on the verdict of the plan as the reference reads it; the verdict under Spark's own
+profile licenses no run. -/
+theorem verified_spark_runs_exact {input : Json} {R : Request} {rep : Report} {T : Plan}
+    {k : Nat} {p : Post} (hV : Verified input R rep T k p) {data : Catalog}
+    (hD : DataMeets R data) (hkd : DataKinds R data)
+    (hsm : T.root.SmallAllI Engine.spark.table.approx data)
+    (hex : R.exactRoute Engine.spark Lowering.spark Lowering.sparkFlags = true)
+    {out : Relation} (hrun : Engine.spark.RunsWritten data T.root out) : p.HoldsOn out :=
+  check_proved_allowed hV.parsed hV.checked hD hV.transform hV.post hV.proved
+    (Rel.Allowed.postRows (spark_runs_exact_allowed hV.toChecked hD hkd hsm hex hrun))
+
+/-- **A reported key holds on Spark's run, on the exact route** (#5021, ruling 553):
+`spark_runs_exact_allowed`, then `check_keys_sound_allowed`. -/
+theorem keys_spark_runs_exact {input : Json} {R : Request} {rep : Report} {T : Plan}
+    (hC : Checked input R rep T) {data : Catalog} (hD : DataMeets R data)
+    (hkd : DataKinds R data) (hsm : T.root.SmallAllI Engine.spark.table.approx data)
+    (hex : R.exactRoute Engine.spark Lowering.spark Lowering.sparkFlags = true)
+    {k : List Nat} (hk : (k, true) ∈ rep.keys) {out : Relation}
+    (hrun : Engine.spark.RunsWritten data T.root out) : KeyOn k out :=
+  check_keys_sound_allowed hC.parsed hC.checked hD hC.transform hk
+    (spark_runs_exact_allowed hC hD hkd hsm hex hrun)
+
+/-- **A verified postcondition holds on DuckDB's run, on the exact route** (#5021, ruling 553):
+`duckdb_runs_exact_allowed`, then `check_proved_allowed`, as `verified_polars_runs_exact`. It
+rests on the verdict of the plan as the reference reads it, the portable one; DuckDB's own
+verdict licenses a run of its own, by another route (ruling F375). The theorem is about
+`Engine.duckdb {}`, DuckDB's default settings. -/
+theorem verified_duckdb_runs_exact {input : Json} {R : Request} {rep : Report} {T : Plan}
+    {k : Nat} {p : Post} (hV : Verified input R rep T k p) {data : Catalog}
+    (hD : DataMeets R data) (hkd : DataKinds R data)
+    (hsm : T.root.SmallAllI (Engine.duckdb {} rfl).table.approx data)
+    (hex : R.exactRoute (Engine.duckdb {} rfl) Lowering.duckdb Lowering.duckdbFlags = true)
+    {out : Relation} (hrun : (Engine.duckdb {} rfl).RunsWritten data T.root out) : p.HoldsOn out :=
+  check_proved_allowed hV.parsed hV.checked hD hV.transform hV.post hV.proved
+    (Rel.Allowed.postRows (duckdb_runs_exact_allowed hV.toChecked hD hkd hsm hex hrun))
+
+/-- **A reported key holds on DuckDB's run, on the exact route** (#5021, ruling 553):
+`duckdb_runs_exact_allowed`, then `check_keys_sound_allowed`. -/
+theorem keys_duckdb_runs_exact {input : Json} {R : Request} {rep : Report} {T : Plan}
+    (hC : Checked input R rep T) {data : Catalog} (hD : DataMeets R data)
+    (hkd : DataKinds R data) (hsm : T.root.SmallAllI (Engine.duckdb {} rfl).table.approx data)
+    (hex : R.exactRoute (Engine.duckdb {} rfl) Lowering.duckdb Lowering.duckdbFlags = true)
+    {k : List Nat} (hk : (k, true) ∈ rep.keys) {out : Relation}
+    (hrun : (Engine.duckdb {} rfl).RunsWritten data T.root out) : KeyOn k out :=
+  check_keys_sound_allowed hC.parsed hC.checked hD hC.transform hk
+    (duckdb_runs_exact_allowed hC hD hkd hsm hex hrun)
 
 end Substrait.ContractCheck
 
