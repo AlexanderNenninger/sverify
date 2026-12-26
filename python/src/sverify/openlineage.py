@@ -1288,8 +1288,24 @@ def _upstream(events: Sequence[Mapping[str, Any]], ns: Any, nm: str) -> Upstream
                     "run": str((e.get("run") or {}).get("runId", "")),
                     "producer": producer,
                 }
-                up.contract = facets.get(_FACET)
+                up.contract = _contract_facet(facets)
     return up
+
+
+def _contract_facet(facets: Mapping[str, Any]) -> dict[str, Any] | None:
+    """The `sverify_contract` facet of a dataset's facets; refuses a format
+    newer than `FACET_FORMAT`, which this reader would take its fields for
+    (docs/stability.md)."""
+    facet = facets.get(_FACET)
+    if facet is None:
+        return None
+    fmt = facet.get("format", 1) if isinstance(facet, Mapping) else None
+    if not isinstance(fmt, int) or fmt > FACET_FORMAT:
+        raise ValueError(
+            f"the {_FACET} facet has format {fmt!r}, and this version of sverify reads "
+            f"format {FACET_FORMAT} or older: upgrade sverify"
+        )
+    return facet  # type: ignore[return-value]
 
 
 def read(
@@ -1389,7 +1405,7 @@ def marquez(
         {"name": f["name"], "type": f.get("type")} for f in data.get("fields") or []
     ] or list((facets.get("schema") or {}).get("fields") or [])
     up.version = (facets.get("version") or {}).get("datasetVersion")
-    up.contract = facets.get(_FACET)
+    up.contract = _contract_facet(facets)
     try:
         versions = get(base + "/versions?limit=1").get("versions") or []
     except Exception:  # noqa: BLE001 - the producer is a courtesy

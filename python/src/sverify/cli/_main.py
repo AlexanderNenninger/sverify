@@ -678,6 +678,14 @@ def _dbt(args: argparse.Namespace, path: Path) -> int:
         code = ExitCode.USAGE if usage else ExitCode.ERROR
         result = {"file": str(path), "error": _error("usage" if usage else "error", message)}
         return _emit(args, code, result, lambda: message)
+    if args.format in ("github", "sarif", "junit") and done.returncode and not done.stdout.strip():
+        # A failure that left no document (the project is not compiled): the
+        # error stands as one more finding, as for any target (#6005).
+        usage = done.returncode == ExitCode.USAGE
+        message = f"sverify-dbt on {project}: exited {done.returncode} without output (see stderr)"
+        error = _error("usage" if usage else "error", message)
+        print(_error_output(args.format, str(path), error))
+        return done.returncode
     sys.stdout.write(done.stdout)
     return done.returncode
 

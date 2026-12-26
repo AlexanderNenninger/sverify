@@ -1402,3 +1402,75 @@ def test_a_transform_of_another_file_has_no_line_in_this_one(tmp_path, capsys):
     assert doc["findings"] and all(f["line"] is None for f in doc["findings"])
     code, doc = run_json(capsys, "check", str(write(tmp_path, NOT_PROVED, "own.py")))
     assert doc["findings"] and all(isinstance(f["line"], int) for f in doc["findings"])
+
+
+LENSES = """
+@sv.transform(
+    requires={"orders": [sv.max_rows(1000)]},
+    ensures=[sv.unique("customer", "amounts")],
+)
+def grouped(orders):
+    return orders.group_by("customer").aggregate(amounts=orders.amount.collect())
+
+
+p = orders.pipe(grouped)
+"""
+
+
+def test_a_postcondition_that_depends_on_the_lenses_fails_every_format(tmp_path, capsys):
+    """The exit code says not proved, so JUnit fails the case and SARIF's
+    level is `error`, as the report's own JSON says (#6004)."""
+    from xml.etree import ElementTree
+
+    path = write(tmp_path, LENSES)
+    code, out = run(capsys, "check", str(path), "--format", "junit")
+    assert code == 1
+    cases = list(next(iter(ElementTree.fromstring(out))))
+    assert [c.find("failure") is not None for c in cases] == [True]
+    code, out = run(capsys, "check", str(path), "--format", "sarif")
+    assert code == 1
+    results = json.loads(out)["runs"][0]["results"]
+    assert [(r["ruleId"], r["level"]) for r in results] == [("lenses", "error")]
+
+
+@pytest.mark.parametrize("fmt", ["sarif", "junit", "github"])
+def test_a_dbt_project_that_fails_without_output_is_an_error_finding(
+    tmp_path, capsys, monkeypatch, fmt
+):
+    """An uncompiled dbt project exits 2 and prints no SARIF or JUnit: the
+    parent writes the error in that format, so that a merged log or suite
+    shows it (#6005)."""
+    (tmp_path / "dbt_project.yml").write_text("name: x\n")
+    _dbt_is(monkeypatch, installed=True)
+
+    def call(argv: list[str], **_: object) -> subprocess.CompletedProcess:
+        return subprocess.CompletedProcess(argv, 2, stdout="")
+
+    monkeypatch.setattr("subprocess.run", call)
+    code, out = run(capsys, "check", str(tmp_path), "--format", fmt)
+    assert code == 2
+    assert "without output" in out
+
+
+def test_fix_leaves_a_local_namesake_of_an_imported_transform_alone(tmp_path, capsys):
+    """The imported `doubled` needs a bound; a local function of the same name
+    is another transform, and `--fix` must not edit it (#6002)."""
+    (tmp_path / "helpers_6002.py").write_text(HEAD + textwrap.dedent(NEEDS))
+    path = tmp_path / "pipeline.py"
+    path.write_text(
+        HEAD
+        + "from helpers_6002 import doubled as remote\n\n"
+        + textwrap.dedent(
+            """
+            @sv.transform()
+            def doubled(orders):
+                return orders
+
+
+            r = orders.pipe(remote)
+            """
+        )
+    )
+    before = path.read_text()
+    run(capsys, "check", str(path), "--fix")
+    assert path.read_text() == before
