@@ -756,12 +756,15 @@ files whose statistics rule it out
 predicate rests on them.
 
 `Rel.need_eval` assumes that every row of every table meets the facts the
-predicate rests on. These are facts that hold at every version (Delta CHECK
-constraints and a source's own condition) and the preconditions. A source
-with preconditions of its own is therefore read whole, and they are checked
-on every row, unless the facts of every version prove them. In the example,
-the customers are read whole and the orders, which have no precondition, are
-pruned ([#5898](https://github.com/AlexanderNenninger/sverify/issues/5898)).
+predicate rests on: a source's own condition, Delta CHECK constraints and the
+preconditions. A source with preconditions of its own is therefore read
+whole, and they are checked on every row, unless its condition or a CHECK
+proves them. In the example, the customers are read whole and the orders,
+which have no precondition, are pruned
+([#5898](https://github.com/AlexanderNenninger/sverify/issues/5898)). A CHECK
+that is dropped while a job runs is not noticed yet
+([#5710](https://github.com/AlexanderNenninger/sverify/issues/5710)). A
+`NOT NULL` can be dropped too, and proves no precondition here.
 
 ## 5. View matching and shared subplans
 
