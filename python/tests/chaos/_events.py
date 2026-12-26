@@ -128,8 +128,6 @@ def result(node: str, samples: Any) -> Counter:
     return Counter((g, len(cpu), sum(cpu)) for g, cpu in groups.items())
 
 
-COUNTED = "the record counts the expired rows"
-
 #: What the callback sinks stored, by table: outside the job, as a file is.
 SAVED: dict[str, pa.Table] = {}
 
@@ -568,7 +566,7 @@ def count(world: Timeline) -> None:
     # A query source never says that a row is gone.
     due = 0 if world.source_kind == "query" else len(world.expired)
     if said is not None and said != due:
-        raise Violation("wrong-result", COUNTED, f"{said}, not {due}")
+        raise Violation("wrong-result", "the record counts the expired rows", f"{said}, not {due}")
 
 
 def _other(world: Timeline, job: int, asked: list[str]) -> None:
@@ -672,17 +670,6 @@ OPEN = {
             )
         ),
     ),
-    5811: Known(
-        "delta",
-        (
-            Change("arrive", 9),
-            Refresh(),
-            Change("expire"),
-            Refresh(node="hourly", fault=Fault("engine.run")),
-            Refresh(node="hourly"),
-        ),
-        lambda script, e: isinstance(e, Violation) and e.invariant == COUNTED,
-    ),
     5812: Known(
         "delta",
         (Change("arrive", 2), Refresh(), Change("vacuum"), Refresh()),
@@ -706,14 +693,13 @@ OPEN = {
         (Change("spoil"), Change("add_column"), Restart(), Refresh()),
         lambda script, e: isinstance(e, UnsupportedError) and Change("add_column") in script,
     ),
+}
+
+#: Issues that are fixed: their scripts pass.
+FIXED = {
     6050: Known(
         "iceberg",
         (Change("create_again"), Change("add_column"), Refresh()),
-        lambda script, e: (
-            isinstance(e, ValueError)
-            and "field names are not matching" in str(e)
-            and Change("create_again") in script
-        ),
     ),
     6089: Known(
         "delta",
@@ -722,19 +708,17 @@ OPEN = {
             Refresh(node="kept", fault=Fault("state.put", nth=2)),
             Refresh(node="kept"),
         ),
-        lambda script, e: (
-            isinstance(e, Violation)
-            and Change("create_again") in script
-            and any(
-                isinstance(x, Refresh) and x.fault is not None and x.fault.point == "state.put"
-                for x in script
-            )
+    ),
+    5811: Known(
+        "delta",
+        (
+            Change("arrive", 9),
+            Refresh(),
+            Change("expire"),
+            Refresh(node="hourly", fault=Fault("engine.run")),
+            Refresh(node="hourly"),
         ),
     ),
-}
-
-#: Issues that are fixed: their scripts pass.
-FIXED = {
     6026: Known(
         "delta",
         (Change("create_again"), Refresh(fault=Fault("delta.txn", "after"))),
