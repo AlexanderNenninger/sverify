@@ -1467,11 +1467,16 @@ class DeltaSink(_TableSink[DeltaTable]):
             app_transactions=[Transaction(self.app_id, kept)], max_commit_retries=0
         )
 
-    def _add_missing(self, dt: DeltaTable, contract: Contract) -> None:
+    def _add_missing(self, dt: DeltaTable, contract: Contract, replaced: int) -> None:
         """A replace's last commit: the CHECKs the table lacks, with the
-        contract, on the rows `_replacing` committed."""
+        contract, on the rows `_replacing` committed at version `replaced`.
+        The table is pinned there, not reloaded, and the commit is never
+        retried: a commit of another writer since makes it fail and raise
+        `ConcurrentWriteError`, where a reload would take the foreign rows for
+        the replace's and certify them (#5889)."""
         if not self._missing:
             return
+        dt.load_as_version(replaced)
         self._check(dt, contract, self._read if isinstance(self._read, int) else -1)
         commit = self._commit_properties(contract)
         dt.alter.add_constraint(self._missing, commit_properties=commit)
@@ -1525,6 +1530,7 @@ class DeltaSink(_TableSink[DeltaTable]):
         files = change._write_files(directory)
         if files is None:
             return None
+        before = table.version()
         try:
             out = self._commit_replace(table, created, change, root, files)
         except BaseException:
@@ -1536,8 +1542,7 @@ class DeltaSink(_TableSink[DeltaTable]):
         # leaves them, and the next refresh adds it (#4320).
         if self._missing:
             # `create_write_transaction` leaves `table` at the version it read.
-            table.update_incremental()
-            self._add_missing(table, change.contract)
+            self._add_missing(table, change.contract, before + 1)
         return out
 
     def _commit_replace(
@@ -1617,6 +1622,7 @@ class DeltaSink(_TableSink[DeltaTable]):
             if broken:
                 raise _breaks_constraints(self.location, contract, broken)
             self._check(dt, contract, read)
+            before = dt.version()
             write_deltalake(
                 dt,
                 rows,
@@ -1625,7 +1631,7 @@ class DeltaSink(_TableSink[DeltaTable]):
                 commit_properties=self._replacing(contract),
                 storage_options=options,
             )
-            self._add_missing(dt, contract)
+            self._add_missing(dt, contract, before + 1)
             inserted, deleted = rows.num_rows, 0
         return SinkWrite(
             mode=mode,

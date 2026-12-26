@@ -101,6 +101,44 @@ def test_a_replace_whose_constraint_fails_keeps_the_files_it_committed(tmp_path,
     assert sorted_rows(dt.to_pyarrow_table()) == sorted_rows(ROWS)
 
 
+@pytest.mark.parametrize("native", [True, False], ids=["native", "arrow"])
+def test_a_writer_between_a_replace_and_its_check_is_a_foreign_commit(
+    tmp_path, monkeypatch, native
+):
+    """#5889: another writer appends a row after the replace's rows and before the commit
+    that adds the CHECKs. That commit must not land on top of it, where it would record
+    the contract of the replace's rows for a table that holds the foreign row too: the
+    refresh raises `ConcurrentWriteError`, and the next one computes the sink again."""
+    from deltalake.table import TableAlterer
+
+    path = tmp_path / "out"
+    write_deltalake(path, pa.table({"other": ["a", "b"]}))
+    node = positive(StaticSource(ROWS, name="t")).write(DeltaSink(str(path)))
+    add = TableAlterer.add_constraint
+
+    def after_another_writer(self, *args, **kwargs):
+        if "commit_properties" in kwargs:  # the sink's, not the scratch table's
+            write_deltalake(
+                path, pa.table({"id": pa.array([99], pa.int64()), "x": [1.0]}), mode="append"
+            )
+        return add(self, *args, **kwargs)
+
+    with monkeypatch.context() as m, warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        if native:
+            no_arrow(m)
+        m.setattr(TableAlterer, "add_constraint", after_another_writer)
+        with pytest.raises(sverify.errors.ConcurrentWriteError):
+            node.refresh(engine="duckdb")
+    held = DeltaTable(str(path))
+    assert "delta.constraints.sverify_1" not in held.metadata().configuration
+    assert 99 in held.to_pyarrow_table()["id"].to_pylist()
+    node.refresh(engine="duckdb")
+    held = DeltaTable(str(path))
+    assert "delta.constraints.sverify_1" in held.metadata().configuration
+    assert sorted_rows(held.to_pyarrow_table()) == sorted_rows(ROWS)
+
+
 @pytest.mark.parametrize("engine", PROFILED)
 def test_an_iceberg_sink_is_created_and_replaced_by_its_engine(tmp_path, monkeypatch, engine):
     warnings.filterwarnings("ignore", module="pyiceberg")
