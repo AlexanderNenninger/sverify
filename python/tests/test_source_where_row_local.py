@@ -27,7 +27,6 @@ BAD = [
     "my_udf(x) > 1",
     "uuid() = 'a'",
     "tz > ago(INTERVAL 7 DAY)",
-    "current_user = 'a'",
     "current_catalog() = 'a'",
     "geomean(x) > 1",
     "x > 0 LIMIT 1",
@@ -45,6 +44,9 @@ GOOD = [
     "coalesce(x, 0) > 1",
     "name LIKE 'a%'",
     "x > 0 -- a comment",
+    "nullif(x, 0) > 1",
+    "split_part(name, ',', 1) = 'a'",
+    "current_user = 'duckdb'",
 ]
 
 
@@ -84,7 +86,7 @@ def test_the_messages_name_the_reading(path: str) -> None:
         DeltaSource(path, name="t", where="random() < 0.5")
     with pytest.raises(ValueError, match="reads a query"):
         DeltaSource(path, name="t", where="x = (SELECT max(x) FROM t)")
-    with pytest.raises(ValueError, match="a DuckDB macro"):
+    with pytest.raises(ValueError, match="a macro that reads current_timestamp"):
         DeltaSource(path, name="t", where="ts > ago(INTERVAL 7 DAY)")
     with pytest.raises(ValueError, match="not one expression"):
         DeltaSource(path, name="t", where="x > 0 LIMIT 1")

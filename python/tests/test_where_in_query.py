@@ -34,6 +34,7 @@ def at(seconds_ago: float) -> Any:
     return (datetime.now(UTC) - timedelta(seconds=seconds_ago)).replace(tzinfo=None)
 
 
+@pytest.mark.slow
 def test_a_row_enters_and_an_old_one_leaves_with_a_later_refresh(tmp_path: Path) -> None:
     src, out = str(tmp_path / "t"), str(tmp_path / "out")
     rows = [{"id": 1, "ts": at(0)}, {"id": 2, "ts": at(86400)}]

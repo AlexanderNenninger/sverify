@@ -128,18 +128,27 @@ def _catalogue() -> dict[str, tuple[set[str | None], set[str]]]:
 
 
 @functools.cache
-def _macro_words() -> frozenset[str]:
-    """The macros that take no argument, which DuckDB reads as a column name
-    (`current_user`)."""
+def _macros() -> dict[str, list[tuple[frozenset[str], str]]]:
+    """DuckDB's macros by name: the parameters and the definition of each overload."""
     con = duckdb.connect()
     try:
         rows = con.sql(
-            "SELECT function_name FROM duckdb_functions() "
-            "WHERE function_type = 'macro' AND len(parameters) = 0"
+            "SELECT function_name, parameters, macro_definition FROM duckdb_functions() "
+            "WHERE function_type = 'macro'"
         ).fetchall()
     finally:
         con.close()
-    return frozenset(name.lower() for (name,) in rows)
+    out: dict[str, list[tuple[frozenset[str], str]]] = {}
+    for name, parameters, definition in rows:
+        out.setdefault(name.lower(), []).append((frozenset(parameters), definition))
+    return out
+
+
+@functools.cache
+def _macro_words() -> frozenset[str]:
+    """The macros that take no argument, which DuckDB reads as a column name
+    (`current_user`)."""
+    return frozenset(n for n, overloads in _macros().items() if any(not p for p, _ in overloads))
 
 
 def _walk(x: Any, found: list[tuple[str, str]]) -> None:
@@ -152,9 +161,7 @@ def _walk(x: Any, found: list[tuple[str, str]]) -> None:
             case "SUBQUERY":
                 found.append(("query", "a query"))
             case "COLUMN_REF":
-                name = str(x["column_names"][-1]).lower()
-                if name in _CLOCK_WORDS or name in _macro_words():
-                    found.append(("function", name))
+                found.append(("column", str(x["column_names"][-1]).lower()))
         for v in x.values():
             _walk(v, found)
     elif isinstance(x, list):
@@ -162,21 +169,19 @@ def _walk(x: Any, found: list[tuple[str, str]]) -> None:
             _walk(v, found)
 
 
-def where_refusal(where: str) -> str | None:
-    """`Store.where_refusal`: None where `where` is one expression every part of
-    which depends on the row alone, else the reason. Fails closed: a name DuckDB
-    does not list is refused too."""
+def _parse(expression: str) -> tuple[list[tuple[str, str]] | None, str]:
+    """What `expression` reads, if it is one expression and nothing more, else why not."""
     con = duckdb.connect()
     try:
         # The line break lets a trailing `--` comment end before the bracket.
-        text = f"SELECT ({where}\n)"
+        text = f"SELECT ({expression}\n)"
         tree = json.loads(con.sql("SELECT json_serialize_sql(?)", params=[text]).fetchall()[0][0])
     except duckdb.Error as e:
-        return f"cannot be read: {e}"
+        return None, f"cannot be read: {e}"
     finally:
         con.close()
     if tree.get("error"):
-        return f"is not one expression: {tree['error_message']}"
+        return None, f"is not one expression: {tree['error_message']}"
     statements = tree["statements"]
     node = statements[0]["node"] if len(statements) == 1 else {}
     if (
@@ -184,22 +189,55 @@ def where_refusal(where: str) -> str | None:
         or node["from_table"]["type"] != "EMPTY"
         or len(node["select_list"]) != 1
     ):
-        return "is not one expression: it has text after the condition"
+        return None, "is not one expression: it has text after the condition"
     found: list[tuple[str, str]] = []
     _walk(node["select_list"][0], found)
+    return found, ""
+
+
+def _refusal(
+    found: list[tuple[str, str]], parameters: frozenset[str], called: tuple[str, ...]
+) -> str | None:
+    """Why what an expression reads is not a fact about the row. `parameters` are the
+    names of a macro's own arguments, which are no column; `called` are the macros
+    being read, so that a macro that calls itself is refused."""
     catalogue = _catalogue()
     for kind, name in found:
-        if kind != "function":
+        if kind == "column" and (name in parameters or name not in _CLOCK_WORDS | _macro_words()):
+            continue
+        if kind not in ("function", "column"):
             return f"reads {name}, which is not a fact about the row"
         stabilities, kinds = catalogue.get(name, (set(), set()))
         if name in _CLOCK or name in _CLOCK_WORDS:
             return f"reads {name}, the clock or the connection"
         if not kinds:
             return f"calls {name}, which DuckDB does not list as a function"
-        if "macro" in kinds:
-            return f"calls {name}, a DuckDB macro, and sverify does not read macros"
         if "VOLATILE" in stabilities:
             return f"calls {name}, which is not a function of the row"
-        if "scalar" not in kinds:
+        if "macro" in kinds and (why := _macro_refusal(name, called)):
+            return why
+        if not kinds & {"scalar", "macro"}:
             return f"calls {name}, which reads other rows"
     return None
+
+
+def _macro_refusal(name: str, called: tuple[str, ...]) -> str | None:
+    """Why the DuckDB macro `name` is not a function of its arguments: the same rule,
+    applied to the definition of each overload and to the macros it calls."""
+    if name in called:
+        return f"calls {name}, a macro that calls itself"
+    for parameters, definition in _macros()[name]:
+        found, why = _parse(definition)
+        if found is None:
+            return f"calls {name}, a macro that {why}"
+        if reason := _refusal(found, parameters, (*called, name)):
+            return f"calls {name}, a macro that {reason}"
+    return None
+
+
+def where_refusal(where: str) -> str | None:
+    """`Store.where_refusal`: None where `where` is one expression every part of
+    which depends on the row alone, else the reason. Fails closed: a name DuckDB
+    does not list is refused too."""
+    found, why = _parse(where)
+    return why if found is None else _refusal(found, frozenset(), ())

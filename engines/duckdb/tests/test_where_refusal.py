@@ -4,7 +4,14 @@ DuckDB can't add a reading of the clock unseen."""
 
 import duckdb
 
-from sverify_duckdb.where import _CLOCK, _ZONE, _catalogue, _macro_words, where_refusal
+from sverify_duckdb.where import (
+    _CLOCK,
+    _ZONE,
+    _catalogue,
+    _macro_words,
+    _macros,
+    where_refusal,
+)
 
 
 def test_the_clock_and_zone_lists_are_duckdbs_stable_within_a_query() -> None:
@@ -28,17 +35,33 @@ def test_a_scalar_function_always_has_a_stability() -> None:
     assert not unlisted, unlisted
 
 
-def test_every_macro_is_refused() -> None:
-    """Called with no argument or with one `x`; a macro that can't be called so is
-    refused all the same, as DuckDB can't bind it, which is a refusal of its own."""
-    macros = sorted(n for n, (_, kinds) in _catalogue().items() if "macro" in kinds)
-    assert macros
-    accepted = [n for n in macros if where_refusal(f"{n}(x) > 1") is None]
-    assert not accepted, accepted
+def test_a_macro_is_read_by_its_definition() -> None:
+    """A macro passes where its definition, and the macros it calls, are facts about its
+    arguments: `ago` reads the clock, `geomean` an aggregate."""
+    for refused in ("ago(INTERVAL 7 DAY) > ts", "geomean(x) > 1", "wavg(x, x) > 1"):
+        assert where_refusal(refused) is not None, refused
+    for accepted in ("nullif(a, b) > 1", "split_part(s, ',', 1) = 'a'", "list_sum(l) > 1"):
+        assert where_refusal(accepted) is None, accepted
 
 
-def test_a_macro_that_takes_no_argument_is_refused_as_a_column() -> None:
-    words = sorted(_macro_words())
-    assert {"current_user", "session_user"} <= set(words)
-    accepted = [w for w in words if where_refusal(f"{w} = 'a'") is None]
-    assert not accepted, accepted
+def test_no_macro_that_reads_the_clock_or_other_rows_is_accepted() -> None:
+    """Every macro is called as `name(x)`; the ones whose definitions read the clock, the
+    connection, a query, an aggregate or a table are refused."""
+    reading = {"ago", "current_query", "pg_sleep", "geomean", "wavg", "current_catalog"}
+    accepted = {
+        n for n in _macros() if n not in {"nullif"} and where_refusal(f"{n}(x) > 1") is None
+    }
+    assert not accepted & reading, sorted(accepted & reading)
+    assert len(accepted) > len(_macros()) // 2
+
+
+def test_a_macro_without_an_argument_is_read_as_a_column() -> None:
+    """DuckDB reads `current_user` as the macro where no column has the name."""
+    assert {"current_user", "current_catalog", "pg_postmaster_start_time"} <= _macro_words()
+    assert where_refusal("current_user = 'duckdb'") is None
+    for refused in (
+        "current_catalog = 'a'",
+        "pg_postmaster_start_time > ts",
+        "current_query = 'a'",
+    ):
+        assert where_refusal(refused) is not None, refused
