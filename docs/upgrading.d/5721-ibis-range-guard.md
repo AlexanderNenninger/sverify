@@ -9,6 +9,6 @@ Its sources are read in full at the first refresh, and its sink is written in fu
 nodes don't change
 ([#5721](https://github.com/AlexanderNenninger/sverify/issues/5721)).
 
-The refresh raises a `ValueError`, and writes nothing, where only the sink still holds
-the node's final time buckets. Write such a node to a new sink, and keep the old one as
-the record of the earlier buckets.
+The refresh raises `SinkKept`, and writes nothing, where the sink holds rows that the
+sources no longer give, such as those of a table that purges its old rows. Write such a
+node to a new sink, and keep the old one as the record of the earlier rows.

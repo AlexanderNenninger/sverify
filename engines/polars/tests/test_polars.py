@@ -860,39 +860,58 @@ def test_variance_of_finite_values_that_polars_makes_nan_is_refused(grouped):
                 polars_engine.run(plan, tables, guards=guards)
 
 
-@pytest.mark.parametrize("desc", [False, True])
-@pytest.mark.parametrize(
-    ("preceding", "following", "raises"),
-    [(1, 0, True), (0, 1, True), (1, 1, True), (128, 0, False), (0, 200, False)],
-)
-@pytest.mark.parametrize("value", ["i", "b"])
-def test_a_range_frames_guard_raises_where_duckdb_does(value, preceding, following, raises, desc):
+@pytest.mark.parametrize("desc", [False, True], ids=["asc", "desc"])
+@pytest.mark.parametrize(("bits", "preceding", "following"), [
+    *((bits, *frame) for bits in (8, 32, 64) for frame in ((1, 0), (0, 1), (1, 1))),
+    (8, 128, 0), (8, 0, 200),  # past the key's type: DuckDB adds in the offset's
+])  # fmt: skip
+@pytest.mark.parametrize("value", ["int", "bool", "count"])
+def test_a_range_frames_guard_raises_where_duckdb_does(value, bits, preceding, following, desc):
     """Polars computes a frame's bound in 128 bits, so the guard is what stops it where the
-    bound leaves the key's type (#5721); DuckDB adds an offset past the type in a wider one."""
-    r = ibis.table({"k": "int8", "i": "int64", "b": "boolean"}, name="r")
-    order = ibis.desc("k") if desc else "k"
-    w = ibis.range_window(order_by=order, preceding=preceding, following=following)
-    plan = written_plan(to_substrait_json(r.select("k", x=r[value].min().over(w))))
-    # The keys the bound of `preceding` (ascending) and of `following` leave the type at.
-    ends = {-128: following if desc else preceding, 127: preceding if desc else following}
-    for key, offset in ends.items():
-        rows = {
-            "k": pa.array([key, 3, 4, 4, None], pa.int8()),
-            "i": pa.array([5, None, 7, 2, 1], pa.int64()),
-            "b": pa.array([True, None, True, False, True]),
+    bound leaves the key's type (#5721, polars-range-frame-bound): in memory and streaming,
+    where DuckDB and the reference raise. Elsewhere all four give the same rows."""
+    r = ibis.table({"g": "int64", "k": f"int{bits}", "i": "int64", "b": "boolean"}, name="r")
+    w = ibis.range_window(
+        group_by="g",
+        order_by=ibis.desc("k") if desc else "k",
+        preceding=preceding,
+        following=following,
+    )
+    x = {"int": r.i.min(), "bool": r.b.min(), "count": r.count()}[value].over(w)
+    plan = written_plan(to_substrait_json(r.select("g", "k", x=x)))
+    low, high = -(2 ** (bits - 1)), 2 ** (bits - 1) - 1
+    down, up = (following, preceding) if desc else (preceding, following)
+    ordinary = [(1, 3, 5, True), (1, 4, None, False), (1, 4, 2, None), (1, None, 1, True)]
+    fits = max(preceding, following) <= high
+    for key, raises in ((low, fits and down > 0), (high, fits and up > 0), (0, False)):
+        # One partition of ordinary keys, and one in which a row may overflow.
+        rows = [*ordinary, (2, key, 7, True), (2, 5, 8, False), (2, None, 9, None)]
+        records = [dict(zip("gkib", row, strict=True)) for row in rows]
+        table = pa.Table.from_pylist(records, r.schema().to_pyarrow())
+        con = connect("duckdb")
+        put_table(con, "r", table)
+        lazy = polars_engine.to_lazy(plan, {"r": table})
+
+        def in_memory(lazy=lazy):
+            with polars_engine.raising_issues():
+                return lazy.collect(engine="in-memory").rows()
+
+        runs = {
+            "duckdb": lambda con=con: rows_of(run_plan(con, plan, "duckdb")),
+            "lean": lambda rows=rows: lean_values(
+                json.dumps(inline_tables(json.loads(plan), {"r": rows}))
+            ),
+            "streaming": lambda con=con: rows_of(run_plan(con, plan, "polars")),
+            "in-memory": in_memory,
         }
-        out = []
-        for engine in ("duckdb", "polars"):
-            con = connect("duckdb")
-            put_table(con, "r", pa.table(rows))
-            if raises and offset:
-                with pytest.raises(Exception, match="Overflow") as fired:
-                    run_plan(con, plan, engine)
-                if engine == "polars":
-                    assert isinstance(fired.value, polars_engine.RuntimeIssue)
-                continue
-            out.append(sorted(rows_of(run_plan(con, plan, engine)), key=repr))
-        assert not out or out[0] == out[1]
+        if raises:
+            says = {"duckdb": "Overflow in (addition|subtraction)", "lean": "Issue.raised"}
+            for name, run in runs.items():
+                with pytest.raises(Exception, match=says.get(name, "Overflow in a RANGE frame")):
+                    run()
+            continue
+        got = {name: sorted(map(tuple, run()), key=repr) for name, run in runs.items()}
+        assert got["streaming"] == got["in-memory"] == got["duckdb"] == got["lean"], got
 
 
 @pytest.mark.parametrize("width", [pa.int64(), pa.int32()], ids=str)

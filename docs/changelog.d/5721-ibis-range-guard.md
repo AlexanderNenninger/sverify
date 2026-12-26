@@ -10,4 +10,6 @@ SQL. With the bound, such as `requires={"r": [_.k.between(0, 1000)]}`, it's prov
 Frames over rows, timestamps and dates, and `range` frames without an offset, don't change.
 
 Polars now runs such a frame from SQL too. It refused every one with an offset over an
-integer key. Where a key's bound leaves its type, the run stops on Polars as on DuckDB.
+integer key. Where a key's bound leaves its type, the run stops on Polars as on DuckDB. A
+key that the query itself makes narrower than 64 bits, such as `CAST(k AS INTEGER)`, is
+still refused there.

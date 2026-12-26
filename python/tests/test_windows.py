@@ -11,17 +11,20 @@ import subprocess
 from collections.abc import Callable
 
 import ibis
+import pyarrow as pa
 import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 from ibis import _
 
 import sverify as sv
+from _engines import PROFILED
 from sverify._lean_eval import inline_tables, lean_rows, lean_values
 from sverify.engine import connect, run_plan, substrait_json, written_plan
 from sverify.errors import NotIncrementalError
 from sverify.ibis_substrait import to_substrait
 from sverify.incremental import IncrementalView
+from sverify.io import from_frame
 from sverify.testing import canonical, duckdb_ibis, duckdb_rows, duckdb_sql
 
 SCHEMA = ibis.schema({"s": "int64", "t": "int64", "v": "int64"})
@@ -754,9 +757,9 @@ def test_the_hint_for_a_rank_out_of_range_names_the_row_cap():
 KB = ibis.table({"g": "int64", "k": "int64", "i": "int64", "b": "boolean"}, name="r")
 
 
-def _one_back(value, how="range"):
+def _one_back(value, how="range", r=KB):
     make = ibis.range_window if how == "range" else ibis.window
-    return KB.select("k", x=value.over(make(group_by="g", order_by="k", preceding=1, following=0)))
+    return r.select("k", x=value.over(make(group_by="g", order_by="k", preceding=1, following=0)))
 
 
 @pytest.mark.parametrize("value", [KB.i.min(), KB.b.min(), KB.count()], ids=["int", "bool", "n"])
@@ -788,3 +791,16 @@ def test_ibis_and_sql_report_a_range_frame_alike():
         for e in (_one_back(KB.i.min()), sv.sql(sql, tables={"r": KB}))
     ]
     assert found[0] == found[1] != []
+
+
+def test_a_range_frames_report_does_not_depend_on_the_engine():
+    """The engine a refresh names changes no verdict and no listed issue."""
+    rows = pa.Table.from_pylist([{"g": 1, "k": 1, "i": 1, "b": True}], KB.schema().to_pyarrow())
+    found = []
+    for engine in PROFILED:
+        node = sv.transform()(lambda r: _one_back(r.i.min(), r=r))
+        with pytest.raises(sv.errors.VerificationError) as e:
+            node(from_frame(lambda: rows, name="r")).refresh(engine=engine)
+        report = e.value.report
+        found.append((report.verdict, [(i.kind, i.message, i.hint) for i in report.errors]))
+    assert found[0][1] and found == [found[0]] * len(PROFILED)

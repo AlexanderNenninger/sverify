@@ -1,0 +1,83 @@
+{
+  "id": "polars-range-frame-bound",
+  "engine": "polars",
+  "engine_version": "2.2.0",
+  "title": "A RANGE frame's bound past the end of its key's type raises nothing",
+  "verdict": "the bound is computed in 128 bits, wider than any key, so the frame has rows where DuckDB raises; the plan's guard stops the run",
+  "area": "windows",
+  "options": [],
+  "rows": [],
+  "constructs": [
+    "OVER",
+    "RANGE"
+  ],
+  "settings": {
+    "engine": [
+      "in-memory",
+      "streaming"
+    ]
+  },
+  "description": [
+    "sverify's translation finds a RANGE frame's rows with a `search_sorted` of the key plus the offset, both `Int128` (`Windows.bound`, `sverify_polars/engine.py`). The bound of an int8 to int64 key fits, so nothing overflows and nothing raises: at the least int64, `1 PRECEDING` gives the frame of the key's peers. Polars's own `k - 1` in the key's type wraps there and raises nothing either.",
+    "The plan carries the check instead, a `sverify_raise` where the key is past the end less the offset (`RANGE_GUARD`). With it the run stops with a `RuntimeIssue` at the same keys where DuckDB raises, in memory and streaming. A NULL key has no bound and raises nothing, and an offset past the key's type never overflows, as on DuckDB (duckdb-range-offset-widens)."
+  ],
+  "reference": "The reference raises on a bound that leaves the key's type; both frontends write that as the guard (`plan_json.range_guard`).",
+  "status": "no-finding",
+  "evidence": "probe",
+  "issues": [
+    5721
+  ],
+  "provenance": [
+    {
+      "checked_at": "2026-12-26",
+      "method": "probe",
+      "checked_by": "Claude session for #5721 (polars 2.2.0, Python 3.12, macOS arm64)",
+      "evidence": [
+        {
+          "file": "engines/polars/probes/range_frame_bound.py",
+          "note": "int8 to int64, keys at both ends of the type, `1 PRECEDING` and `1 FOLLOWING`, in memory and streaming (the same on every line)"
+        },
+        {
+          "sql": "range_frame_bound.py: int8 [-128, 0, None] (1, 0) native",
+          "observed": "[(127,), (-1,), (None,)] (both engines)"
+        },
+        {
+          "sql": "range_frame_bound.py: int8 [-128, 0, None] (1, 0) no guard",
+          "observed": "[(-128, None), (0, 1), (None, 1)] (both engines)"
+        },
+        {
+          "sql": "range_frame_bound.py: int8 [-128, 0, None] (1, 0) guard",
+          "observed": "RuntimeIssue: Overflow in a RANGE frame bound (1 flagged row(s)) (both engines)"
+        },
+        {
+          "sql": "range_frame_bound.py: int64 [-9223372036854775808, 0, None] (1, 0) native",
+          "observed": "[(9223372036854775807,), (-1,), (None,)] (both engines)"
+        },
+        {
+          "sql": "range_frame_bound.py: int64 [-9223372036854775808, 0, None] (1, 0) no guard",
+          "observed": "[(-9223372036854775808, None), (0, 1), (None, 1)] (both engines)"
+        },
+        {
+          "sql": "range_frame_bound.py: int64 [-9223372036854775808, 0, None] (1, 0) guard",
+          "observed": "RuntimeIssue: Overflow in a RANGE frame bound (1 flagged row(s)) (both engines)"
+        },
+        {
+          "sql": "range_frame_bound.py: int64 [9223372036854775807, 0, None] (0, 1) native",
+          "observed": "[(-9223372036854775808,), (1,), (None,)] (both engines)"
+        },
+        {
+          "sql": "range_frame_bound.py: int64 [9223372036854775807, 0, None] (0, 1) no guard",
+          "observed": "[(0, 1), (9223372036854775807, None), (None, 1)] (both engines)"
+        },
+        {
+          "sql": "range_frame_bound.py: int64 [9223372036854775807, 0, None] (0, 1) guard",
+          "observed": "RuntimeIssue: Overflow in a RANGE frame bound (1 flagged row(s)) (both engines)"
+        },
+        {
+          "file": "engines/polars/tests/test_polars.py",
+          "note": "test_a_range_frames_guard_raises_where_duckdb_does: also descending keys, both ends of the frame, offsets past the key's type, against DuckDB and Lean"
+        }
+      ]
+    }
+  ]
+}
