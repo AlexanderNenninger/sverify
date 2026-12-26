@@ -13,3 +13,11 @@ and it could happen where the driver doesn't see the files or can't read the dir
   engine always counts them, which costs a small Spark job for each new part.
 - A relative `SVERIFY_STATE_LOCATION` is made absolute once, at the first write.
 - The files that Spark writes for a sink are listed the same way before the sink commits them.
+
+A table that an earlier release stored this way isn't found by itself: its record looks like
+that of a right one. If a Spark job of yours sets a relative `SVERIFY_STATE_LOCATION`, or its
+driver can't list the location, check its tables. Restart the job and call
+`refresh(audit=True)`: it raises `AuditError` where the stored rows differ from the node's
+result ([what an audited restart
+compares](how-to-custom-io.md#stating-what-a-source-assumes)). To compute such a table
+again, write the node to a new sink, and keep the old table until you have compared the two.
