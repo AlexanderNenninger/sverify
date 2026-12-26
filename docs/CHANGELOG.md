@@ -429,6 +429,18 @@ On a `float32` constant's column, `v / 3`, `v % 0.3`, and `+`, `-`, `*` and `//`
 for `/`, `+`, `-` and `*`, and Polars gave them for a constant's column too, but refuses `v % 0.3`. Cast the column
 to `float64` first to make the meaning explicit: `v.cast("float64") / 3`.
 
+#### A division widened by a cast is computed at 32 bits
+
+A division widened by a cast, such as `a::BIGINT // b` over `INTEGER` columns, is computed at 32 bits. For `INTEGER`
+only `-2147483648 // -1` is affected: the right result is 2147483648 ([#5552](https://github.com/AlexanderNenninger/sverify/issues/5552)).
+
+- Under an aggregate or as a `GROUP BY` key, Polars computes `NULL` for the pair without an error, so `max` and the
+  other aggregates leave that row out, under a proved verdict.
+- DuckDB stops with `CAST to a 32-bit integer out of range` in the same places.
+
+We didn't run Spark. Exclude the pair with a filter or a precondition, such as `b > 0`. 0.12.1 and 0.12.2 behave the
+same.
+
 ### Other known issues
 
 #### A false condition on a computed decimal column can be proved
@@ -507,18 +519,6 @@ schema on a `Scan` with a list column, so don't read the advice that far.
 A `UNION` whose first branch is a 32-bit integer and whose second groups a BIGINT by `ROLLUP`, `CUBE` or
 `GROUPING SETS` can stop with "not in range" ([#5988](https://github.com/AlexanderNenninger/sverify/issues/5988)). No wrong row is returned. Cast the first branch to
 `BIGINT`. 0.12.1 does the same.
-
-#### A division widened by a cast is computed at 32 bits
-
-A division widened by a cast, such as `a::BIGINT // b` over `INTEGER` columns, is computed at 32 bits. For `INTEGER`
-only `-2147483648 // -1` is affected: the right result is 2147483648 ([#5552](https://github.com/AlexanderNenninger/sverify/issues/5552)).
-
-- Under an aggregate or as a `GROUP BY` key, Polars computes `NULL` for the pair without an error, so `max` and the
-  other aggregates leave that row out, under a proved verdict.
-- DuckDB stops with `CAST to a 32-bit integer out of range` in the same places.
-
-We didn't run Spark. Exclude the pair with a filter or a precondition, such as `b > 0`. 0.12.1 and 0.12.2 behave the
-same.
 
 #### An exported plan writes a widened division at 32 bits
 
