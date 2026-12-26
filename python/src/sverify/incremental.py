@@ -3671,6 +3671,10 @@ class Pipeline:
         self.sources: dict[str, VersionedSource] = {}
         self.versions: dict[str, int] = {}
         """The version of each source table the pipeline's state reflects."""
+        self.table_ids: dict[str, str] = {}
+        """The id of the table each source gave at that version, as this
+        pipeline read it: a source object that two nodes share remembers the
+        id of the last read only (#5729)."""
         self.digested: dict[str, str] = {}
         """The content digest of each source with one (`StaticSource`), at
         the version in `versions`: a held batch leaves both (#3755)."""
@@ -3718,6 +3722,7 @@ class Pipeline:
         register_facts(self.con, name, facts)
         self.sources[name] = source
         self.versions[name] = read
+        self._remember_ids({name: read})
         self._digest(name)
         _consumed(source, self, read)
         self.on_violation[name] = _quarantine.check_policy(getattr(source, "on_violation", None))
@@ -3902,6 +3907,14 @@ class Pipeline:
             for t in v.tables:
                 out.update(self.lineage(t))
         return out
+
+    def _remember_ids(self, read: Mapping[str, int]) -> None:
+        """Remember the id of the table each source in `read` gave at its
+        version, as the source object holds it now (`table_ids`)."""
+        for t, version in read.items():
+            ids = getattr(self.sources[t], "_ids", None)
+            if ids is not None and version in ids:
+                self.table_ids[t] = ids[version]
 
     def _digest(self, t: str) -> None:
         """Pin source `t`'s content digest to the version just taken."""
@@ -4385,6 +4398,11 @@ class Pipeline:
         evolutions: dict[str, tuple[SchemaChange, int, int]] = {}
         for t, src in self.sources.items():
             start = self.versions[t]
+            if (was := self.table_ids.get(t)) is not None:
+                # Another node may have read the table created again since, at
+                # this very version: the id this pipeline read is the one to
+                # compare (#5729).
+                src._seen(start, was)  # type: ignore[attr-defined]
             pin = (until or {}).get(t)
             batch = src.changes(start) if pin is None else src.changes(start, pin)
             if batch.start != start:
@@ -4581,6 +4599,7 @@ class Pipeline:
                 )
                 entry.inserts = snap.num_rows
                 self.versions[t] = versions[t]
+                self._remember_ids({t: versions[t]})
                 self._digest(t)
         for t, fs in snapshot_facts.items():
             register_facts(self.con, t, fs)
@@ -4707,13 +4726,14 @@ class Pipeline:
             dict(self.versions),
             dict(self.latest),
             inputs,
+            dict(self.table_ids),
             dict(self.kept),
             dict(self.quarantined),
             dict(self.digested),
         )
 
     def _restore(self, backup: tuple) -> None:
-        tables, views, versions, latest, inputs, kept, quarantined, digested = backup
+        tables, views, versions, latest, inputs, ids, kept, quarantined, digested = backup
         for t, table in tables.items():
             if self.con.get(t) is not table:
                 put_table(self.con, t, table)
@@ -4722,6 +4742,7 @@ class Pipeline:
             v.__dict__.clear()
             v.__dict__.update(state)
         self.versions, self.latest, self.inputs = versions, latest, inputs
+        self.table_ids = ids
         self.kept, self.quarantined, self.digested = kept, quarantined, digested
 
     def _audit(self, pending: _Commit) -> None:
@@ -4982,6 +5003,7 @@ class Pipeline:
         touched = [*pending.changes, *pending.in_place, *pending.states]
         tables = {t: self.con.get(t) for t in touched}
         versions, latest = dict(self.versions), dict(self.latest)
+        ids = dict(self.table_ids)
         inputs = dict(self.inputs)
         names = {*pending.in_place, *pending.states, *pending.deltas, *pending.groups}
         saved = {
@@ -4995,6 +5017,7 @@ class Pipeline:
                 put_table(self.con, t, pending.new_tables[t])
             self.inputs.update(pending.inputs)
             self.versions.update(pending.versions)
+            self._remember_ids(pending.versions)
             self.latest.update(pending.latest)
             for name, state in pending.states.items():
                 views[name].state = state
@@ -5040,6 +5063,7 @@ class Pipeline:
             for t, table in tables.items():
                 put_table(self.con, t, table)
             self.versions, self.latest, self.inputs = versions, latest, inputs
+            self.table_ids = ids
             for n, (state, serial, log, groups) in saved.items():
                 v = views[n]
                 v.state, v.serial, v._log, v.groups = state, serial, log, groups
