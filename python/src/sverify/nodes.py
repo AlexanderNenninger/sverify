@@ -1290,7 +1290,7 @@ def _recreated(sink: Sink, leaves: Sequence[Node], stored: Stored | Contract) ->
         src = leaf.source if isinstance(leaf, _Source) else leaf._reader  # type: ignore[attr-defined]
         if not ids or leaf.name not in ids or not isinstance(src, _TableSource):
             continue
-        was, now = ids[leaf.name], src._table_id(stored.sources[leaf.name])
+        was, now = ids[leaf.name], src._table_id(stored.sources[leaf.name], live=True)
         if now is None or not same_table(was, now):
             return "a source table was dropped and created again"
         if now != was:

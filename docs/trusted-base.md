@@ -486,7 +486,12 @@ Sverify's words claim no more than these theorems give
   is their outside evidence, as the DuckDB replay is DuckDB's.
 - `Report.output` takes decimal columns' types from the checker
   (`outputKinds`), and every other column's from Ibis's schema. Integer
-  widths live in the parser.
+  widths live in the parser. The proof of a later step trusts these decimal
+  types: the table that stands for an earlier step's result declares them
+  ([#5685](https://github.com/AlexanderNenninger/sverify/issues/5685)). No
+  theorem states that a value has no more digits than its type; the tests
+  compare the types with the largest values
+  (`python/tests/test_step_types.py`).
 - A generated lift or lowering entry proves that its template agrees with
   the engine's model (`DuckFn.eval .duckdb f`, the profiles). The template
   and the model are written from the same facts, so a wrong fact gives a

@@ -122,6 +122,28 @@ def test_a_name_that_is_another_field_is_read_again(catalog, change, append, res
     assert again.mode == "skipped" or again.cause == "the table holds another plan's rows"
 
 
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("restart", [False, True])
+def test_a_table_created_again_with_a_new_column(catalog, restart, engine):
+    """At the version the job had, with a column added before the next rows
+    (#6050): the new table's rows, written without it, are read. A filter in
+    the view would read them another way, which never failed."""
+    catalog.create_table("db.t", schema=XY).append(_table([(1, 10), (2, 10)]))
+    node = _job(catalog)
+    node.refresh(engine=engine)
+    catalog.drop_table("db.t")
+    catalog.create_table("db.t", schema=XY).append(_table([(1, 20), (2, 20)]))
+    _add(catalog.load_table("db.t"))
+    if restart:
+        node = _job(catalog)
+    report = node.refresh(engine=engine)
+    rows = [{"x": 1, "y": 20}, {"x": 2, "y": 20}]
+    assert _now(catalog, "db.out") == _rows(node.to_arrow()) == rows
+    if not restart:
+        assert "db.t was created again since v1" in str(report)
+    assert node.refresh(engine=engine).writes[0].mode == "skipped"
+
+
 @sv.transform()
 def counted(t):
     return t.group_by("y").aggregate(n=t.count(), top=t.x.max())

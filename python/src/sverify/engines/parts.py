@@ -5,7 +5,7 @@ the 1.x promise (`docs/stability.md`).
 An engine subclasses `Backend` with its frames and `PartsStore` with its
 store, mixing in `PartsRows` for row matches on its frames; `PartsState`
 is the state it holds, made of `Part`s, and `Lazy` a frame not computed yet,
-as a merge plan's input; `part_glob` matches a part's files. `WEIGHT` is
+as a merge plan's input; `part_files` lists a part's files. `WEIGHT` is
 the column of a weighted table that holds each row's copies, `fresh` names a
 helper column apart from the user's, and a merge plan reads the two tables it
 adds up as `MERGE_A` and `MERGE_B`. `probed_footer_type` says whether a Parquet
@@ -28,12 +28,14 @@ if TYPE_CHECKING:
         PartsRows,
         PartsState,
         PartsStore,
-        part_glob,
+        part_files,
     )
 
 # The store itself, imported on first use (PEP 562): an engine that keeps its
 # state otherwise (DuckDB's) takes only the column names from here.
-_LAZY = frozenset({"Backend", "Lazy", "Part", "PartsRows", "PartsState", "PartsStore", "part_glob"})
+_LAZY = frozenset(
+    {"Backend", "Lazy", "Part", "PartsRows", "PartsState", "PartsStore", "part_files"}
+)
 
 
 def __getattr__(name: str) -> Any:
@@ -55,6 +57,6 @@ __all__ = [
     "PartsState",
     "PartsStore",
     "fresh",
-    "part_glob",
+    "part_files",
     "probed_footer_type",
 ]

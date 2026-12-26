@@ -53,6 +53,7 @@ from __future__ import annotations
 
 import functools
 import hashlib
+import itertools
 import json
 import math
 import re
@@ -98,7 +99,13 @@ from sverify import (
 from sverify._fired import fired_check
 from sverify._lineage import doubles_of
 from sverify._pipe import Pipeable
-from sverify._plan_read import function_names, objects
+from sverify._plan_read import (
+    column_names,
+    function_names,
+    objects,
+    unread_last,
+    without_last,
+)
 from sverify._quarantine import Held, Policy, Quarantined, QuarantineReport
 from sverify._retention import RetentionReport
 from sverify._run_schema import table_problems
@@ -1133,12 +1140,44 @@ resumes across engines (`IncrementalView._engine_change`)."""
 def unseen_changes(recorded: str, plan: str, semantics: str) -> tuple[str, ...] | None:
     """The entries of `MEANING_CHANGES` that landed after a sink wrote the
     digest `recorded` of `plan`; None where it is another plan's digest, or
-    another semantics'. Only those that are in the plan's digest (`changes_of`)."""
-    changes = changes_of(plan)
-    for k in range(len(changes), -1, -1):
-        if recorded == plan_digest(plan, changes[:k], semantics):
-            return changes[k:]
+    another semantics'. Only those that are in the plan's digest (`changes_of`).
+    The plan is the recorded one also where its tables have gained columns
+    since that it doesn't read (`_before_added`)."""
+    return _unseen_changes(recorded, plan, semantics, MEANING_CHANGES)
+
+
+@functools.lru_cache(maxsize=64)
+def _unseen_changes(
+    recorded: str, plan: str, semantics: str, changes: tuple[str, ...]
+) -> tuple[str, ...] | None:
+    for form in itertools.chain([plan], _before_added(plan)):
+        can = _changes_of(form, changes)
+        for k in range(len(can), -1, -1):
+            if recorded == plan_digest(form, can[:k], semantics):
+                return can[k:]
     return None
+
+
+ADDED = 256
+"""About how many ways to leave out unread columns `_before_added` tries."""
+
+
+def _before_added(plan: str) -> Iterator[str]:
+    """The forms `plan` had before its tables gained last columns that it
+    doesn't read, those with the fewest left out first (#5793, ruling 566 R2).
+    A plan's digest holds every column of the tables it reads."""
+    p = json.loads(plan)
+    unread = unread_last(p)
+    most = int(ADDED ** (1 / max(1, len(unread))))
+    ways = itertools.product(*(range(min(n, most) + 1) for n in unread.values()))
+    for way in sorted(ways, key=sum):
+        if not any(way):
+            continue
+        for bare in (True, False):
+            if (
+                form := without_last(p, dict(zip(unread, way, strict=True)), bare=bare)
+            ) is not None:
+                yield json.dumps(form)
 
 
 def changes_of(plan: str) -> tuple[str, ...]:
@@ -2270,10 +2309,12 @@ class IncrementalView:
         )
 
     def _as_now[R: (Stored, Contract)](self, record: R, keeps_retired: bool) -> R:
-        """`record` under today's digest where this view resumes on it across
-        changes of meaning (`_resumes_unchecked`): a sink compares digests to
-        tell whether it holds this view's state."""
-        if not self._resumes_unchecked(record, keeps_retired):
+        """`record` under today's digest where this view resumes on it: across
+        changes of meaning (`_resumes_unchecked`), or with columns added to its
+        tables that it doesn't read. A sink compares digests to tell whether it
+        holds this view's state."""
+        same = unseen_changes(record.plan, self.plan, self.semantics) == ()
+        if not same and not self._resumes_unchecked(record, keeps_retired):
             return record
         return replace(record, plan=plan_digest(self.plan, semantics=self.semantics))
 
@@ -2294,10 +2335,10 @@ class IncrementalView:
                 return f"sverify changed what this plan computes ({', '.join(unseen)})"
             now = _plugins.runtime(self.engine)["sverify"]
             if stored.sverify is None or stored.sverify == now:
-                return "the plan changed"
+                return "the plan changed: the query, or the columns of a table it reads"
             return (
-                "the plan changed: the query, or how sverify reads it since "
-                f"{stored.sverify}, which the upgrading page lists"
+                "the plan changed: the query, the columns of a table it reads, or how sverify "
+                f"reads it since {stored.sverify}, which the upgrading page lists"
             )
         lineage: dict[str, int] = {}
         for t in self.tables:
@@ -4051,6 +4092,12 @@ class Pipeline:
         self.sources: dict[str, VersionedSource] = {}
         self.versions: dict[str, int] = {}
         """The version of each source table the pipeline's state reflects."""
+        self._read_ids: dict[str, str] = {}
+        """The ids the last refresh read, until its commit takes them over."""
+        self.table_ids: dict[str, str] = {}
+        """The id of the table each source gave at that version, as this
+        pipeline read it: a source object that two nodes share remembers the
+        id of the last read only (#5729)."""
         self.digested: dict[str, str] = {}
         """The content digest of each source with one (`StaticSource`), at
         the version in `versions`: a held batch leaves both (#3755)."""
@@ -4098,6 +4145,7 @@ class Pipeline:
         register_facts(self.con, name, facts)
         self.sources[name] = source
         self.versions[name] = read
+        self._remember_ids({name: read})
         self._digest(name)
         _consumed(source, self, read)
         self.on_violation[name] = _quarantine.check_policy(getattr(source, "on_violation", None))
@@ -4282,6 +4330,15 @@ class Pipeline:
             for t in v.tables:
                 out.update(self.lineage(t))
         return out
+
+    def _remember_ids(self, read: Mapping[str, int]) -> None:
+        """Remember the id of the table each source in `read` gave at its
+        version, as the source object holds it now (`table_ids`): for the
+        first load, which has no batch to tell it."""
+        for t, version in read.items():
+            ids = getattr(self.sources[t], "_ids", None)
+            if ids is not None and version in ids:
+                self.table_ids[t] = ids[version]
 
     def _digest(self, t: str) -> None:
         """Pin source `t`'s content digest to the version just taken."""
@@ -4767,10 +4824,22 @@ class Pipeline:
         report: list[SourceRefresh] = []
         moved: dict[str, _quarantine.Moves] = {}
         evolutions: dict[str, tuple[SchemaChange, int, int]] = {}
+        read_ids: dict[str, str] = {}
         for t, src in self.sources.items():
             start = self.versions[t]
             pin = (until or {}).get(t)
-            batch = src.changes(start) if pin is None else src.changes(start, pin)
+            if (reading := getattr(src, "_reading", None)) is None:
+                batch = src.changes(start) if pin is None else src.changes(start, pin)
+            else:
+                # Another node over this source object may have read the table
+                # created again since, at this very version: the id this
+                # pipeline read is the one to compare (#5729), and the id it
+                # reads now is the one to remember. Both go through the call's
+                # own context, which refreshes in other threads don't share.
+                with reading(self.table_ids.get(t)) as box:
+                    batch = src.changes(start) if pin is None else src.changes(start, pin)
+                if box["id"] is not None:
+                    read_ids[t] = box["id"]
             if batch.start != start:
                 # Ruling 325 V1: a change must start at the version the pipeline holds;
                 # a source's deletes are valid against that version only.
@@ -4924,6 +4993,7 @@ class Pipeline:
                 )
             )
         incremental = {t: n for t, n in versions.items() if t not in rebuild}
+        self._read_ids = read_ids
         try:
             pending = self._prepare(
                 changes,
@@ -4958,6 +5028,8 @@ class Pipeline:
                 for t in rebuild:
                     # A source's digest is its own code and may raise (#5696).
                     self.versions[t] = versions[t]
+                    if t in read_ids:
+                        self.table_ids[t] = read_ids[t]
                     self._digest(t)
             except BaseException:
                 self._restore(backup)
@@ -5093,13 +5165,14 @@ class Pipeline:
             dict(self.versions),
             dict(self.latest),
             inputs,
+            dict(self.table_ids),
             dict(self.kept),
             dict(self.quarantined),
             dict(self.digested),
         )
 
     def _restore(self, backup: tuple) -> None:
-        tables, views, versions, latest, inputs, kept, quarantined, digested = backup
+        tables, views, versions, latest, inputs, ids, kept, quarantined, digested = backup
         for t, table in tables.items():
             if self.con.get(t) is not table:
                 put_table(self.con, t, table)
@@ -5108,6 +5181,7 @@ class Pipeline:
             v.__dict__.clear()
             v.__dict__.update(state)
         self.versions, self.latest, self.inputs = versions, latest, inputs
+        self.table_ids = ids
         self.kept, self.quarantined, self.digested = kept, quarantined, digested
 
     def _audit(self, pending: _Commit) -> None:
@@ -5378,6 +5452,7 @@ class Pipeline:
         touched = [*pending.changes, *pending.in_place, *pending.states]
         tables = {t: self.con.get(t) for t in touched}
         versions, latest = dict(self.versions), dict(self.latest)
+        ids = dict(self.table_ids)
         inputs = dict(self.inputs)
         names = {*pending.in_place, *pending.states, *pending.deltas, *pending.groups}
         saved = {
@@ -5391,6 +5466,9 @@ class Pipeline:
                 put_table(self.con, t, pending.new_tables[t])
             self.inputs.update(pending.inputs)
             self.versions.update(pending.versions)
+            self.table_ids.update(
+                {t: i for t, i in self._read_ids.items() if t in pending.versions}
+            )
             self.latest.update(pending.latest)
             for name, state in pending.states.items():
                 views[name].state = state
@@ -5437,6 +5515,7 @@ class Pipeline:
             for t, table in tables.items():
                 put_table(self.con, t, table)
             self.versions, self.latest, self.inputs = versions, latest, inputs
+            self.table_ids = ids
             for n, (state, serial, log, groups) in saved.items():
                 v = views[n]
                 v.state, v.serial, v._log, v.groups = state, serial, log, groups
@@ -5462,23 +5541,11 @@ def _reads(view: IncrementalView, t: str, names: Sequence[str]) -> list[str] | N
 def _read_names(plan: str, t: str) -> list[list[str]]:
     """The top-level column names of each read of table `t` in `plan`. A
     read's `baseSchema.names` lists a struct's fields after it, depth first."""
-
-    def nested(ty: dict) -> int:
-        (body,) = ty.values()
-        inner = [*body.get("types", ()), *(body[k] for k in ("type", "key", "value") if k in body)]
-        return len(body.get("types", ())) * ("struct" in ty) + sum(nested(i) for i in inner)
-
-    found = []
-    for o in objects(json.loads(plan)):
-        if (o.get("namedTable") or {}).get("names") == [t]:
-            schema = o.get("baseSchema") or {}
-            flat, types = schema.get("names", []), (schema.get("struct") or {}).get("types", [])
-            top, i = [], 0
-            for ty in types:
-                top.append(flat[i])
-                i += 1 + nested(ty)
-            found.append(top)
-    return found
+    return [
+        column_names(o.get("baseSchema") or {})
+        for o in objects(json.loads(plan))
+        if (o.get("namedTable") or {}).get("names") == [t]
+    ]
 
 
 def _consumed(source: object, reader: object, version: int) -> None:
