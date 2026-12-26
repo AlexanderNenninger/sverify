@@ -738,7 +738,8 @@ def assert_engines_agree(
     Where the contract states no observation, the fallback compares the rows
     as bags, doubles to 12 significant digits. The data must meet the node's
     preconditions: outside them the engines may rightly disagree. Each output
-    is also checked against the node's postconditions.
+    is also checked against the node's postconditions that are proved or
+    checked at run time.
 
     Args:
         node: A node, or an Ibis table a contracted transform returned (see
