@@ -344,6 +344,11 @@ class Dialect:
     def cast(self, sql: str, kind: Kind) -> str:
         return f"CAST({sql} AS {self.type_name(kind)})"
 
+    def read_kind(self, kind: Kind | None) -> None:
+        """Raise `Unsupported` if a table's column cannot have this kind, as `type_name` says.
+        A dialect that reads a type it doesn't write overrides this."""
+        self.type_name(_asked(kind, self.decimals))
+
     def result_kind(self, kind: Kind | None) -> None:
         """Raise `Unsupported` if a result column cannot have this kind."""
 
@@ -1060,9 +1065,9 @@ class Dialect:
 
     def stat_input(self, x: str, partition: Sequence[str]) -> str | None:
         """The values a `VAR_*` or `STDDEV_*` reads in place of `x`, the
-        measure's argument over the group `partition`, or None for `x`
-        itself. A shift by a constant per group keeps the portable profile's value
-        (`momentNum_shift`)."""
+        measure's argument over the group `partition` (its keys as `canon_key`
+        writes them), or None for `x` itself. A shift by a constant per group keeps the
+        portable profile's value (`momentNum_shift`)."""
         return None
 
     def keeps_nulls(self, fn: str) -> bool:
@@ -1221,6 +1226,23 @@ class Dialect:
         if isinstance(kind, Lst) and not self.list_sort_keys:
             raise self.not_written("sort keys with lists", "#3004")
         return f"{expr} {'DESC' if desc else 'ASC'} NULLS {'FIRST' if nulls_first else 'LAST'}"
+
+    def canon_key(self, expr: str, kind: Kind | None) -> str:
+        """The key `expr`, a value of `kind`, in the form in which values the reference
+        holds equal are one, for an engine that tells some apart where it sorts or
+        partitions rows (Snowflake: `-0.0` and `0.0`).
+
+        The writer calls it on each column a window, a deduplication, the first row
+        per value of a DISTINCT measure or a shift by the group's mean (`stat_input`)
+        partitions by, and on the value key of a sort; the NaN rank reads `expr`.
+        Group keys, join keys and comparisons don't pass through it, and only the key
+        is rewritten: the column a query returns stays raw.
+
+        An override's result is equal to `expr` wherever the reference holds two
+        values apart, keeps their order, and is NULL exactly when `expr` is. An engine
+        package outside this repository that relies on it needs a sverify that calls it
+        (0.13 on)."""
+        return expr
 
     def over(self, partition: Sequence[str], order: Sequence[str]) -> str:
         parts = []
@@ -1954,31 +1976,24 @@ def _get(ks: list, i: int) -> Any:
     return ks[i] if i < len(ks) else None
 
 
-def _lean_lit_kind(v: Any) -> LeanKind:
-    # `litKind`: doubles, timestamps, dates and intervals are all `Value.int`.
-    if v is None:
+def _lean_lit_kind(e: Lit) -> LeanKind:
+    """`litKind`: a constant's kind is its value's. An interval is an integer of
+    microseconds, a NULL says nothing, and a list is of its first element's kind."""
+    if e.value is None:
         return "other"
-    if isinstance(v, bool):
-        return "bool"
-    # A list's, from its first element (`.list (v :: _)`); an empty one says nothing.
-    if isinstance(v, tuple):
-        return Lst(_lean_lit_kind(v[0])) if v else "other"
-    return "str" if isinstance(v, str) else "int"
-
-
-def _branch_kind(e: Expr, cols: list[LeanKind]) -> LeanKind:
-    """The kind of a branch: a literal's by its own kind, as `litKind` tells a
-    date and a decimal from an integer."""
-    if not isinstance(e, Lit) or e.value is None or e.kind in (None, "interval"):
-        return lean_expr_kind(e, cols)
+    if isinstance(e.value, tuple):
+        elem = e.kind.elem if isinstance(e.kind, Lst) else None
+        return Lst(_lean_lit_kind(Lit(e.value[0], elem))) if e.value else "other"
+    if e.kind in (None, "interval"):
+        return "bool" if isinstance(e.value, bool) else "str" if isinstance(e.value, str) else "int"
     return Dec(38, e.kind.s) if isinstance(e.kind, Dec) else e.kind  # pyrefly: ignore
 
 
 def _or_kind(a: Expr, b: Expr, cols: list[LeanKind]) -> LeanKind:
     """`orKind`: the kind of a value that is one of two, `a`'s, or `b`'s where
     `a` says nothing, as a NULL and a `CASE` of NULLs do (#5262)."""
-    k = _branch_kind(a, cols)
-    return _branch_kind(b, cols) if k == "other" else k
+    k = lean_expr_kind(a, cols)
+    return lean_expr_kind(b, cols) if k == "other" else k
 
 
 #: The result kinds of operations whose result kind is fixed, by `Un.op` and
@@ -2006,8 +2021,8 @@ def lean_expr_kind(e: Expr, cols: list[LeanKind]) -> LeanKind:
             return "int"
         case Un(op="dtof"):
             return "float"
-        case Lit(value=v):
-            return _lean_lit_kind(v)
+        case Lit():
+            return _lean_lit_kind(e)
         case Field(index=i):
             return cols[i] if i < len(cols) else "other"
         case Un(op="neg", arg=a):
@@ -2052,7 +2067,7 @@ def lean_expr_kind(e: Expr, cols: list[LeanKind]) -> LeanKind:
         case If(then=t, orelse=o):
             k = lean_expr_kind(t, cols)
             if k == "other":
-                return _branch_kind(o, cols)
+                return lean_expr_kind(o, cols)
             return _widest(k, lambda: lean_expr_kind(o, cols))
 
 
@@ -2319,8 +2334,7 @@ _ARITHMETIC_FNS = (
 
 def _declared_double(fns: dict[int, str], j: Any) -> bool:
     """`Parse.doubleJ`: does the JSON expression `j` declare a double, though
-    its parsed expression may be a double's code, which `lean_expr_kind`
-    calls an integer (#205, #341)?"""
+    its parsed expression may not say so, as a typed `NULL` (#205, #341)?"""
     if not isinstance(j, dict):
         return False
     if isinstance(lit := j.get("literal"), dict):
@@ -2375,6 +2389,19 @@ def _type_kinds(ty: Any) -> tuple[LeanKind, Kind | None]:
             lean, sql = _type_kinds(elem)
             return Lst(lean), Lst(sql)
     return "other", None
+
+
+def _asked(kind: Kind | None, decimals: bool) -> Kind:
+    """What `Dialect.type_name` is asked about a table's column of `kind`: an integer, which
+    every dialect has, stands for a type the model doesn't know (a binary column), and for a
+    decimal without `decimals` (`Dialect.decimals`). There `type_name` refuses the arithmetic,
+    not a type the engine lacks, so the column is still read; the exception goes when the last
+    dialect computes decimals."""
+    if isinstance(kind, Lst):
+        return Lst(_asked(kind.elem, decimals))
+    if kind is None or (isinstance(kind, Dec) and not decimals):
+        return "int"
+    return kind
 
 
 def _lean_type_kind(ty: Any) -> LeanKind:
@@ -3326,8 +3353,7 @@ class _Parser:
                     "add", "subtract", "multiply", "divide", "modulus", "negate", "abs", "power",
                     "floor", "ceil", "round", *DOUBLE_FNS,
                 )  # fmt: skip
-                # A double literal is its code in Lean, which `lean_expr_kind`
-                # calls an integer; its declared kind says double (`doubleJ`).
+                # A `NULL` of a double says so only by its declared kind (`doubleJ`).
                 has_float = any(
                     lean_expr_kind(e, cols.lean) == "float" or _declared_double(self.fns, a)
                     for a, e in zip(arg_js, parsed, strict=True)
@@ -4403,8 +4429,7 @@ class _Parser:
             sort = (SortKey(by.index, name == "arg_max", False),)
             keep = Un("not", Un("is_null", by))
             cond = keep if cond is None else Bin("and", cond, keep)
-        # A double constant is its code, which `lean_expr_kind` calls an
-        # integer (#205): its declared kind says double (#341).
+        # A `NULL` of a double says so only by its declared kind (#205, #341).
         value_args = args[:1] if len(args) == 2 and name != "count" else args
         k = (
             "float"
@@ -5695,12 +5720,20 @@ class _Writer:
                 if r.nanoseconds:
                     d.type_name("timeNs")  # an engine without the type can't hold the table
                 keep = self.keep(r)
+                read = [i for i in range(n) if keep is None or i in keep]
+                for i in read:
+                    try:
+                        d.read_kind(r.kinds[i])
+                    except Unsupported as e:
+                        where = f"column {columns[i]} of table {'.'.join(name)}"
+                        why = f"{where}: {e.why}"
+                        raise Unsupported(f"{where}: {e}", hint=e.hint, why=why) from e
                 enums = self.enums.get(".".join(name), ())
                 items = [
                     f"{self.as_text(col, r.kinds[i]) if col in enums else d.quote(col)} "
                     f"AS {self.c(i)}"
                     for i, col in enumerate(columns)
-                    if keep is None or i in keep
+                    if i in read
                 ]
                 if ordered:
                     ordinal = d.row_ordinal()
@@ -6043,7 +6076,8 @@ class _Writer:
                     column_of[x] = c
                     items.append(f"{x} AS {c}")
                 if ms.fn in VAR_FNS and not ms.distinct:
-                    shifted = d.stat_input(x, g_sql)
+                    part = [d.canon_key(g, k) for g, k in zip(g_sql, g_kinds, strict=True)]
+                    shifted = d.stat_input(x, part)
                     if shifted is not None:
                         t_cols[j] = d.quote(f"t{j}")
                         items.append(f"{shifted} AS {t_cols[j]}")
@@ -6109,8 +6143,10 @@ class _Writer:
             for ms, c, dc in zip(measures, m_cols, d_cols, strict=True):
                 if not ms.distinct or native(ms):
                     continue
-                part = [*keys, col(c)]
-                order = [self.asc(self.ordinal(b))] if needs else part
+                raw = [*keys, col(c)]
+                part_kinds = [*g_kinds, expr_kind(ms.arg, ks)]
+                part = [d.canon_key(x, k) for x, k in zip(raw, part_kinds, strict=True)]
+                order = [self.asc(self.ordinal(b))] if needs else raw
                 first = f"{d.row_number(d.over(part, order))} = {d.int_lit(1)}"
                 value = d.case_when(first, col(c), d.null(expr_kind(ms.arg, ks)))
                 items.append(f"{value} AS {dc}")
@@ -6489,7 +6525,8 @@ class _Writer:
                 "GROUP BY " + ", ".join(keys),
             )
         first = d.quote("first")
-        over = d.over(keys, [self.asc(self.ordinal(a))])
+        part = [d.canon_key(x, k) for x, k in zip(keys, ks, strict=True)]
+        over = d.over(part, [self.asc(self.ordinal(a))])
         items = self.passthrough(a, n, True) + [f"{d.row_number(over)} AS {first}"]
         b = self.alias()
         return self.select(
@@ -6524,7 +6561,7 @@ class _Writer:
 
         def order() -> tuple[list[str], list[str], list[str]]:
             """The partition, the sort keys (the peers) and the keys the node orders by."""
-            partition = [col(p) for p in part]
+            partition = [d.canon_key(col(p), ks[p]) for p in part]
             peers: list[str] = []
             for k in sort:
                 for x, kind in self.sort_exprs(col(k.col), ks[k.col]):
@@ -6828,9 +6865,10 @@ class _Writer:
     def sort_exprs(self, x: str, kind: Kind | None) -> list[tuple[str, Kind | None]]:
         """Expressions (and their kinds) that sort like `Value.le` on a column,
         NULL exactly when the value is NULL."""
+        key = self.d.canon_key(x, kind)
         if kind != "float" or self.d.nan_orders:
-            return [(x, kind)]
-        return [(self.d.float_rank(x), "int"), (x, "float")]
+            return [(key, kind)]
+        return [(self.d.float_rank(x), "int"), (key, "float")]
 
     def check_refs(self, e: Expr, n: int) -> None:
         match e:

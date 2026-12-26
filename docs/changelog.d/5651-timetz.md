@@ -1,0 +1,3 @@
+### A `TIMETZ` column is refused
+
+A `TIME WITH TIME ZONE` was read as a `TIME`, without its offset. DuckDB compares and sorts it with the offset, so a proof about its order or about two equal values could be wrong, and so could the rows of a run: `ORDER BY opens LIMIT 1` over `10:00+00` and `12:00+02` returned `10:00`, where DuckDB gives `12:00+02`. A SQL query that reads such a column is refused, and so is a cast to the type. An Ibis expression over a DuckDB table is refused if the table has one. [Upgrading](upgrading.md) says what to write instead ([#5651](https://github.com/AlexanderNenninger/sverify/issues/5651), [the fact](../engines/duckdb/facts/duckdb-timetz-order.json)).

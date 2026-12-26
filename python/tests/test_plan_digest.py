@@ -2,6 +2,8 @@
 
 import json
 import re
+from collections.abc import Callable
+from decimal import Decimal
 from typing import Any
 
 import ibis
@@ -128,13 +130,13 @@ def test_a_change_of_meaning_changes_the_digest_and_is_named_on_refresh(
     stored = incremental.Stored(
         "x@v0", "x", plan_digest(view.plan, ()), {}, {}, pa.table({"k": [1], "total": [2]})
     )
-    assert view._mismatch(stored) != "the plan changed"
+    assert not (view._mismatch(stored) or "").startswith("the plan changed")
     monkeypatch.setattr(incremental, "MEANING_CHANGES", ("D53", "#1702"))
     assert view._mismatch(stored) == "sverify changed what this plan computes (D53, #1702)"
     stored.plan = plan_digest(view.plan, ("D53",))
     assert view._mismatch(stored) == "sverify changed what this plan computes (#1702)"
     stored.plan = "0" * 64
-    assert view._mismatch(stored) == "the plan changed"
+    assert (view._mismatch(stored) or "").startswith("the plan changed: the query, or the col")
 
 
 def test_a_change_of_meaning_moves_every_plan_unless_its_test_says() -> None:
@@ -170,7 +172,7 @@ def test_the_changes_of_meaning_keep_their_order() -> None:
     on a release branch (ruling 544 R3)."""
     assert (
         *("D71", "D74", "#3072", "#3920", "D57", "#4491", "#4441", "#4863"),
-        *("#5538", "#5543", "#5504"),
+        *("#5538", "#5543", "#5504", "#5678", "#6056", "#5996", "#5801", "#5807", "#5870"),
     ) == incremental.MEANING_CHANGES
     assert incremental.BEFORE_NARROW == 8
 
@@ -200,11 +202,14 @@ NARROW = {
     "FROM t": set(),
     "SELECT i IN (SELECT i FROM u) AS k FROM t": set(),
     # The types of sums and of computed columns are worked out.
-    "SELECT sum(x) / nullif(sum(i), 0) AS v FROM u": set(),
-    "SELECT sum(i) / nullif(sum(i::DECIMAL(9, 2)), 0) AS v FROM u": set(),
-    "SELECT v / nullif(v, 0) AS w FROM (SELECT s, max(i * 2) AS v FROM u GROUP BY s) q": set(),
+    "SELECT sum(x) / nullif(sum(i), 0) AS v FROM u": {"#5996"},
+    "SELECT sum(i) / nullif(sum(i::DECIMAL(9, 2)), 0) AS v FROM u": {"#5996"},
+    "SELECT v / nullif(v, 0) AS w FROM (SELECT s, max(i * 2) AS v FROM u GROUP BY s) q": {"#5996"},
     # Right, but the fix changed its text: the writer gives this sum the type of what it adds.
-    "SELECT x / nullif(sum(i::DECIMAL(9, 2)) OVER (PARTITION BY s), 0) AS v FROM u": {"#5504"},
+    "SELECT x / nullif(sum(i::DECIMAL(9, 2)) OVER (PARTITION BY s), 0) AS v FROM u": {
+        "#5504",
+        "#5996",
+    },
     "SELECT s FROM t WHERE i IN (SELECT i FROM u)": set(),
     "SELECT nullif(trim(s), '') AS v FROM t": set(),
     "SELECT nullif(i, 0) AS v FROM t": set(),
@@ -225,8 +230,73 @@ NARROW = {
     "SELECT a::BIGINT + b::BIGINT AS v FROM n": set(),
     "SELECT max(a) AS v FROM n": set(),
     "SELECT max(i + i) AS v FROM u": set(),
+    # Names that sverify gave columns of its own, in any case.
+    "SELECT i AS __SVERIFY_POS FROM u": {"#5801"},
+    "SELECT s AS __sverify_file, i AS __olo FROM u": {"#5801"},
+    "SELECT count(__hi) AS v FROM b": set(),  # the view knows whether #5807 moves it
+    "SELECT __sverify_pos AS v FROM b": set(),
+    "SELECT i AS hi, x AS pos FROM u": set(),
+    # A product of two decimals in or below what a refresh keeps a state of.
+    "SELECT k, sum(p * r) AS v FROM m GROUP BY k": {"#5678"},
+    "SELECT k, max(v) + 1 AS v FROM (SELECT k, p * r AS v FROM m) q GROUP BY k": {"#5678"},
+    "SELECT p * r AS v, count(*) AS c FROM m GROUP BY 1": {"#5678"},
+    "SELECT DISTINCT p * r AS v FROM m": {"#5678"},
+    "SELECT k, avg(v) AS v FROM (SELECT k, p * r AS v FROM m) q GROUP BY k": {
+        "#5678",
+        "#5996",
+    },
+    # An average is a sum divided by a count here; Ibis's own isn't (below).
+    "SELECT k, avg(p * r) AS v FROM m GROUP BY k": {"#5678", "#5996"},
+    # The factors' types aren't followed through a sum of decimals.
+    "SELECT k, sum(p * (1 - r)) AS v FROM m GROUP BY k": {"#5678"},
+    # The cast states the type, and a filter's product is in no table.
+    "SELECT k, sum((p * r)::DECIMAL(18, 4)) AS v FROM m GROUP BY k": set(),
+    "SELECT k, sum(p) AS v FROM m WHERE p * r > 1 GROUP BY k": set(),
+    # No decimal places to lose, or no state per group.
+    "SELECT k, sum(p * n) AS v, sum(p + r) AS w FROM m GROUP BY k": set(),
+    "SELECT k, sum(p * k) AS v FROM m GROUP BY k": set(),
+    "SELECT k, v * v AS w FROM (SELECT k, max(p) AS v FROM m GROUP BY k) q": set(),
+    "SELECT max(v) AS w FROM (SELECT k, sum(p * r) AS v FROM m GROUP BY k) q": set(),
+    "SELECT sum(p * r) AS v FROM m": set(),
+    "SELECT k, p * r AS v FROM m": set(),
+    # A sum, and a double constant that may give a column its type.
+    "SELECT sum(z) AS v FROM (SELECT i, 3.5::DOUBLE AS z FROM u) q": {"#6056"},
+    "SELECT sum(z) FILTER (WHERE i > 1) AS v FROM (SELECT i, 4::DOUBLE AS z FROM u) q": {"#6056"},
+    "SELECT i, sum(z) OVER (ORDER BY i) AS v FROM (SELECT i, 3.5::DOUBLE AS z FROM u) q": {"#6056"},
+    "SELECT sum(z) AS v FROM (SELECT 3.5::DOUBLE AS z FROM u UNION ALL SELECT 1.5::DOUBLE FROM u) "
+    "q": {"#6056"},
+    "SELECT sum(z) AS v FROM (SELECT max(3.5::DOUBLE) AS z FROM u) q": {"#6056"},
+    "SELECT sum(z) AS v FROM (SELECT greatest(1.5::DOUBLE, 2.5::DOUBLE) AS z FROM u) q": {"#6056"},
+    "SELECT sum(z) AS v FROM (SELECT CASE WHEN i = 1 THEN 3.5::DOUBLE END AS z FROM u) q": {
+        "#6056"
+    },
+    "SELECT sum(z) AS v FROM (SELECT CASE WHEN i = 1 THEN 3.5::DOUBLE ELSE 1.5::DOUBLE END AS z "
+    "FROM u) q": {"#6056"},
+    "SELECT sum(z) AS v FROM (SELECT unnest([3.5::DOUBLE]) AS z FROM u) q": {"#6056"},
+    "SELECT sum(l[1]) AS v FROM (SELECT [3.5::DOUBLE] AS l FROM u) q": {"#6056"},
+    # The constant is an operand or beside a double column, or there is no sum of it.
+    "SELECT sum(x * 0.5::DOUBLE) AS v FROM u WHERE x > 0.5::DOUBLE": set(),
+    "SELECT sum(coalesce(x, 0::DOUBLE)) AS v FROM u": set(),
+    "SELECT sum(CASE WHEN i = 1 THEN x ELSE 0::DOUBLE END) AS v FROM u": set(),
+    "SELECT max(z) AS v FROM (SELECT i, 3.5::DOUBLE AS z FROM u) q": set(),
+    "SELECT sum(z) AS v FROM (SELECT i, 3.5 AS z FROM u) q": set(),
+    # Broad: Polars divided exactly by most columns, but the plan doesn't show by which.
+    "SELECT x / 49.0 AS v FROM u": {"#5996"},
+    "SELECT x / nullif(x, 0) AS v FROM u": {"#5996"},
+    "SELECT i / 49 AS v FROM u": {"#5996"},
+    "SELECT i // 49 AS v FROM (SELECT i FROM u) q": {"#5996"},
+    "SELECT cume_dist() OVER (PARTITION BY s ORDER BY i) AS v FROM u": {"#5996"},
+    "SELECT percent_rank() OVER (ORDER BY i) AS v FROM u": {"#5996"},
+    "SELECT rank() OVER (PARTITION BY s ORDER BY i) AS v FROM u": set(),
+    "SELECT avg(x) OVER (PARTITION BY s) AS v FROM u": set(),
+    "SELECT x * 0.5::DOUBLE AS v FROM u": set(),
+    "SELECT avg(x) AS v FROM u": set(),
 }
+BOUNDS = {"__hi": "int64", "__sverify_pos": "int64"}
+DECIMALS = {"k": "int64", "p": "decimal(9,2)", "r": "decimal(4,2)", "n": "decimal(6,0)"}
 INTS = {"a": "int32", "b": "int32", "j": "int64", "x": "float64", "d": "date"}
+WIDE = {name: ty for name, ty in FLOATS.items() if ty != "float32"}
+TABLES = {"t": FLOATS, "u": WIDE, "n": INTS, "b": BOUNDS, "m": DECIMALS}
 
 
 _T = ibis.table(FLOATS, name="t")
@@ -342,8 +412,7 @@ def test_a_long_chain_has_a_digest(chain: str, touched: bool) -> None:
 @pytest.mark.parametrize("query", NARROW)
 def test_a_narrow_change_is_in_the_digest_of_the_plans_it_can_move(query: str) -> None:
     """Ruling 544: no other plan's digest holds it, so those sinks resume."""
-    wide = {name: ty for name, ty in FLOATS.items() if ty != "float32"}
-    report = sv.verify(query, tables={"t": FLOATS, "u": wide, "n": INTS}, counterexamples=0)
+    report = sv.verify(query, tables=TABLES, counterexamples=0)
     assert report.internal_plan is not None
     plan = incremental.written_plan(report.internal_plan)
     before = incremental.MEANING_CHANGES[: incremental.BEFORE_NARROW]
@@ -351,6 +420,106 @@ def test_a_narrow_change_is_in_the_digest_of_the_plans_it_can_move(query: str) -
     stored = plan_digest(plan, before)  # by a release that had no narrow entry
     assert (plan_digest(plan) == stored) == (not NARROW[query])
     assert unseen_changes(stored, plan, "portable") == tuple(sorted(NARROW[query]))
+
+
+def _touched_by_5678(query: Any) -> bool:
+    plan = sv.verify(query, counterexamples=0).internal_plan
+    assert plan is not None
+    return "#5678" in incremental.changes_of(incremental.written_plan(plan))
+
+
+#: Averages over a product `p`: the ones that 0.12.1 stored right, one for each function of
+#: `_AVERAGED_RIGHT`, and ones it stored wrong.
+AVERAGES: dict[str, tuple[Callable[[Any, Any], Any], bool]] = {
+    "the product": (lambda t, p: p, False),
+    "times a column": (lambda t, p: p * t.r, False),
+    "plus": (lambda t, p: p + t.p, False),
+    "minus": (lambda t, p: t.p - p, False),
+    "negated": (lambda t, p: -p, False),
+    "abs": (lambda t, p: p.abs(), False),
+    "divided": (lambda t, p: p / 2, False),
+    "coalesce": (lambda t, p: ibis.coalesce(p, t.p), False),
+    "nullif": (lambda t, p: p.nullif(0), False),
+    "greatest": (lambda t, p: ibis.greatest(p, t.p), False),
+    "least": (lambda t, p: ibis.least(p, t.p), False),
+    "clip": (lambda t, p: p.clip(0, 3), False),
+    "case": (lambda t, p: ibis.ifelse((p > 1) & (t.n != 2), p, 0), False),
+    "a remainder under a cast": (lambda t, p: (p % 5).cast("decimal(13,4)"), False),
+    "a remainder": (lambda t, p: p % 5, True),
+    "a negated remainder": (lambda t, p: -(p % 5), True),
+    "abs of a remainder": (lambda t, p: (p % 5).abs(), True),
+    "a remainder times a column": (lambda t, p: (p % 5) * t.r, True),
+    "a remainder plus a column": (lambda t, p: p % 5 + t.p, True),
+    "a case with a remainder": (lambda t, p: ibis.ifelse(t.n > 1, p % 5, 0), True),
+    "a remainder under a dropped cast": (lambda t, p: (p % 5).cast("decimal(9,2)"), True),
+}
+
+
+@pytest.mark.parametrize("name", AVERAGES)
+def test_the_averages_that_5678_touches(name: str) -> None:
+    value, touched = AVERAGES[name]
+    t = ibis.table(DECIMALS, name="t")
+    q = t.group_by("k").agg(v=value(t, t.p * t.r).mean(), n=(t.p * t.r).count())
+    assert _touched_by_5678(q) == touched
+
+
+def test_an_average_under_an_unlisted_function_is_touched_by_5678(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A function counts until a run shows its averages right."""
+    t = ibis.table(DECIMALS, name="t")
+    q = t.group_by("k").agg(v=(t.p * t.r).abs().mean())
+    plan = sv.verify(q, counterexamples=0).internal_plan
+    assert plan is not None
+    written = incremental.written_plan(plan)
+    assert not incremental.can_move("#5678", written)
+    known = incremental._AVERAGED_RIGHT - {"abs"}
+    monkeypatch.setattr(incremental, "_AVERAGED_RIGHT", known)
+    assert incremental.can_move("#5678", written)
+
+
+def test_a_product_in_a_measures_filter_is_not_touched_by_5678() -> None:
+    t = ibis.table(DECIMALS, name="t")
+    assert not _touched_by_5678(t.group_by("k").agg(v=t.p.sum(where=(t.p * t.r) % 5 > 1)))
+
+
+@pytest.mark.parametrize(("to", "touched"), [("decimal(9,2)", True), ("decimal(13,4)", False)])
+def test_a_cast_that_ibis_drops_leaves_a_product_touched_by_5678(to: str, touched: bool) -> None:
+    """Ibis drops a cast to the type it gives the product, so the plan has none (#5686)."""
+    t = ibis.table(DECIMALS, name="t")
+    for value in (t.p * t.r, (t.p * t.r) % 5):
+        assert _touched_by_5678(t.group_by("k").agg(v=value.cast(to).sum())) == touched
+
+
+REMAINDERS: dict[str, tuple[Callable[[Any], Any], bool]] = {
+    "of a product": (lambda t: (t.p * t.r) % 5, True),
+    "by a product": (lambda t: t.n % (t.p * t.r + 1), True),
+    # Ibis gives it the column's type.
+    "of a constant": (lambda t: Decimal("1.2555") % (t.p + 1), True),
+    "beside a remainder": (lambda t: (Decimal("1.2555") % t.p) * t.n, True),
+    # Ibis gives a remainder the larger scale of two columns, which is enough.
+    "of a column": (lambda t: t.p % t.r.cast("decimal(9,4)"), False),
+    "of whole numbers": (lambda t: 5 % t.k, False),
+}
+
+
+@pytest.mark.parametrize("how", ["sum", "mean"])
+@pytest.mark.parametrize("name", REMAINDERS)
+def test_the_remainders_that_5678_touches(name: str, how: str) -> None:
+    """An average kept the places of a product, but not those of a remainder."""
+    value, touched = REMAINDERS[name]
+    t = ibis.table(DECIMALS, name="t")
+    assert _touched_by_5678(t.group_by("k").agg(v=getattr(value(t), how)())) == touched
+
+
+@pytest.mark.parametrize("how", ["semi_join", "anti_join", "inner_join"])
+def test_the_change_of_5678_is_seen_below_a_semi_join(how: str) -> None:
+    t = ibis.table(DECIMALS, name="t")
+    rows = t.select("k", v=t.p * t.r)
+    report = sv.verify(getattr(rows, how)(t.view().filter(ibis._.n > 1).select("k"), "k"))
+    assert report.internal_plan is not None
+    changes = incremental.changes_of(incremental.written_plan(report.internal_plan))
+    assert ("#5678" in changes) == (how != "inner_join")
 
 
 def test_the_change_of_5543_is_seen_without_a_cast() -> None:
@@ -365,8 +534,7 @@ def test_the_change_of_5543_is_seen_without_a_cast() -> None:
 def test_the_change_of_5538_is_seen_wherever_the_fix_writes_a_cast(query: str) -> None:
     """Ruling 544 R2: the fix changes the SQL where the writer reads a `fwiden`, and its result
     where a float32 is widened. Each such plan has the entry."""
-    wide = {name: ty for name, ty in FLOATS.items() if ty != "float32"}
-    report = sv.verify(query, tables={"t": FLOATS, "u": wide, "n": INTS}, counterexamples=0)
+    report = sv.verify(query, tables=TABLES, counterexamples=0)
     assert report.internal_plan is not None
     plan = incremental.written_plan(report.internal_plan)
     written = "fwiden" in repr(parse_plan(json.loads(plan)).root)

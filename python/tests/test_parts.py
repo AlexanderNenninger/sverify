@@ -2,6 +2,7 @@
 a merge writes the change as a part, what reads the table adds the parts up,
 and every answer equals the Arrow store's."""
 
+import contextlib
 import gc
 import os
 import sys
@@ -181,6 +182,266 @@ def test_a_state_location_named_with_glob_characters_keeps_its_rows(store, tmp_p
     assert sorted(r["k"] for r in rows_of(store.expanded(state)).to_pylist()) == [1, 2, 3, 3]
 
 
+def _hide_parts(monkeypatch, listing, times=None):
+    """The driver's listing of a part's directory gives what `listing` does,
+    `times` times (always, by default)."""
+    real, hits = os.scandir, []
+
+    def scandir(path="."):
+        part = isinstance(path, str) and os.path.basename(path).startswith("part-")
+        if not part or (times is not None and len(hits) == times):
+            return real(path)
+        hits.append(path)
+        return listing()
+
+    monkeypatch.setattr(os, "scandir", scandir)
+    return hits
+
+
+def _lists_nothing():
+    return contextlib.nullcontext(iter(()))
+
+
+def _refuses():
+    raise PermissionError("the directory can't be read")
+
+
+@pytest.mark.parametrize("listing", [_lists_nothing, _refuses])
+def test_a_part_the_driver_cannot_list_once_is_measured(store, monkeypatch, listing):
+    """#5803: an empty or failed listing says nothing about a part's rows, so
+    the engine measures it and the merge keeps it."""
+    base = store.kept(weighted([(1, "a", 1.5, 1), (2, "b", 2.0, 1)]))
+    hits = _hide_parts(monkeypatch, listing, times=1)
+    state = _merger(store)(base, weighted([(3, "c", 3.0, 2)]), keep=True)
+    assert len(hits) == 1
+    assert [(p.rows, p.low, p.high) for p in state.parts] == [(2, 1, 1), (1, 2, 2)]
+    assert sorted(r["k"] for r in rows_of(store.expanded(state)).to_pylist()) == [1, 2, 3, 3]
+
+
+@pytest.mark.parametrize("listing", [_lists_nothing, _refuses])
+def test_a_part_the_driver_never_lists_is_no_empty_part(store, monkeypatch, listing):
+    """#5803: Spark's executors may reach a part the driver doesn't see, and
+    measure it; Polars runs in the driver, so there the merge stops."""
+    base = store.kept(weighted([(1, "a", 1.5, 1), (2, "b", 2.0, 1)]))
+    hits = _hide_parts(monkeypatch, listing)
+    change = weighted([(3, "c", 3.0, 2)])
+    if type(store).__name__ == "PolarsStore":
+        with pytest.raises(OSError):
+            _merger(store)(base, change, keep=True)
+    else:
+        state = _merger(store)(base, change, keep=True)
+        assert [p.rows for p in state.parts] == [2, 1]
+        assert bag(rows_of(state)) == bag(
+            weighted([(1, "a", 1.5, 1), (2, "b", 2.0, 1), (3, "c", 3.0, 2)])
+        )
+    assert hits
+
+
+def test_a_cluster_measures_its_parts_itself(store, monkeypatch):
+    """#5803: a driver may see some of a part's files, so where the session
+    shares no filesystem with it, the engine alone counts the rows. No
+    cluster runs here: the session only says that it is one."""
+    from sverify import _parts
+
+    def unread(*_):
+        raise AssertionError("the driver read a part's files")
+
+    backend = type(store.default_backend())
+    monkeypatch.setattr(backend, "kept_off_driver", lambda _: "a cluster")
+    monkeypatch.setattr(_parts, "footers", unread)
+    part = store.kept(weighted([(1, "a", 1.5, 1), (2, "b", 2.0, 3)])).parts[0]
+    assert (part.rows, part.low, part.high) == (2, 1, 3)
+
+
+@pytest.mark.parametrize(
+    "engine",
+    [pytest.param(e, marks=pytest.mark.backend(e)) for e in ("polars", "spark")],
+)
+@pytest.mark.parametrize("moves", ["before the first refresh", "after the first refresh"])
+def test_a_job_that_changes_its_directory_keeps_its_rows(engine, moves, monkeypatch, tmp_path):
+    """#5832, #5803: Spark kept the directory it started in for a relative
+    state location and Python looked below the new one, so a proved node
+    stored no rows, or lost each later one."""
+    pytest.importorskip("deltalake")
+    from deltalake import DeltaTable
+
+    from sverify import _parts
+    from sverify.io import Changes, DeltaSink, StaticSource
+
+    schema = pa.schema([("k", pa.int64()), ("v", pa.int64())])
+
+    def table(*rows):
+        return pa.Table.from_pylist([dict(zip(("k", "v"), r, strict=True)) for r in rows], schema)
+
+    def stored():
+        return sorted(tuple(r.values()) for r in DeltaTable(sink).to_pyarrow_table().to_pylist())
+
+    @sv.transform()
+    def joined(a, b):
+        return a.join(b, "k").select("k", "v", w=b.v)
+
+    if engine == "spark":  # Spark starts in the directory the tests run in
+        from sverify_spark.engine import session
+
+        session()
+    for name in ("one", "two"):
+        (tmp_path / name).mkdir()
+    monkeypatch.setenv("SVERIFY_STATE_LOCATION", "state")
+    monkeypatch.setattr(_parts, "_DIR", None)
+    monkeypatch.setattr(_parts, "_HELD", None)
+    monkeypatch.chdir(tmp_path / "one")
+    a = StaticSource(table((1, 1), (2, 2)), name="a")
+    b = StaticSource(table((1, 5), (2, 6), (3, 7)), name="b")
+    sink = str(tmp_path / "sink")
+    node = joined(a, b).write(DeltaSink(sink))
+    if moves == "before the first refresh":
+        monkeypatch.chdir(tmp_path / "two")
+    node.refresh(engine=engine)
+    assert stored() == [(1, 1, 5), (2, 2, 6)]
+    if moves == "after the first refresh":
+        monkeypatch.chdir(tmp_path / "two")
+    a.apply(Changes(inserts=table((3, 3))))
+    node.refresh(engine=engine)
+    assert stored() == [(1, 1, 5), (2, 2, 6), (3, 3, 7)]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="no flock: nothing is locked")
+def test_a_relative_state_location_is_the_directory_it_named_before(monkeypatch, tmp_path):
+    """#5832: the location is absolute, and a run directory that a crashed
+    process of an earlier release left there is still found and removed."""
+    import socket
+
+    from sverify import _parts
+
+    host = socket.gethostname().replace("-", "_")
+    left = tmp_path / "state" / f"run-{host}-1-old"
+    left.mkdir(parents=True)
+    (left / ".lock").touch()
+    monkeypatch.setenv("SVERIFY_STATE_LOCATION", "state")
+    monkeypatch.setattr(_parts, "_DIR", None)
+    monkeypatch.setattr(_parts, "_HELD", None)
+    monkeypatch.chdir(tmp_path)
+    assert os.path.dirname(_parts.state_dir()) == os.path.realpath(tmp_path / "state")
+    assert not left.exists()
+
+
+def test_a_part_whose_files_are_gone_raises(store, monkeypatch):
+    """#5803: a write leaves a file, so a directory with none is an error."""
+    backend = store.default_backend()
+    real = type(backend).write
+
+    def losing(self, frame, schema, path, *, merged=False):
+        real(self, frame, schema, path, merged=merged)
+        for name in os.listdir(path):
+            os.remove(os.path.join(path, name))
+
+    monkeypatch.setattr(type(backend), "write", losing)
+    with pytest.raises(Exception, match=r"(?i)no Parquet file|infer schema"):
+        store.kept(weighted([(1, "a", 1.5, 1)]))
+
+
+def _cut(file):
+    open(file, "w", encoding="utf-8").close()
+    os.remove(os.path.join(os.path.dirname(file), f".{os.path.basename(file)}.crc"))
+
+
+def _hidden(file):
+    os.chmod(file, 0)
+    if os.access(file, os.R_OK):
+        pytest.skip("this user reads every file")
+
+
+@pytest.mark.backend("spark")
+@pytest.mark.parametrize("off_driver", [None, "a cluster"], ids=["local", "a cluster"])
+@pytest.mark.parametrize("damage", [_cut, os.remove, _hidden], ids=["cut", "gone", "unreadable"])
+def test_a_part_with_a_damaged_file_raises(damage, off_driver, monkeypatch):
+    """#5855: Spark leaves such a file out and counts the rows of the others, so the count
+    is compared with the rows it wrote. It leaves an unreadable one out where the user has
+    set `ignoreMissingFiles`."""
+    from sverify._parts import part_files, write_part
+
+    module = pytest.importorskip("sverify_spark.store")
+    from sverify_spark.engine import setting
+
+    backend = module.SparkStore().default_backend()
+    monkeypatch.setattr(type(backend), "kept_off_driver", lambda _: off_driver)
+    table = weighted([(i, "a", 1.5, 1) for i in range(1000)])
+    frame = backend.frame(table).repartition(2)
+    assert write_part(backend, frame, table.schema).rows == 1000
+    real, left = type(backend).write, []
+
+    def damaged(self, frame, schema, path, *, merged=False):
+        written = real(self, frame, schema, path, merged=merged)
+        files = part_files(path)
+        assert len(files) == 2
+        damage(files[1])  # Spark reads the columns from the first
+        left.append(path)
+        return written
+
+    monkeypatch.setattr(type(backend), "write", damaged)
+    with (
+        setting(backend.spark, "spark.sql.files.ignoreMissingFiles", "true"),
+        pytest.raises(OSError, match=r"has 5\d\d rows where the engine wrote 1000"),
+    ):
+        write_part(backend, frame, table.schema)
+    assert not os.path.exists(left[0])
+
+
+@pytest.mark.backend("spark")
+def test_a_listing_that_misses_a_file_is_measured(monkeypatch):
+    """#5855: the driver may list some of a part's files only, so where its count isn't
+    what the engine wrote, the engine counts again."""
+    from sverify import _parts
+
+    store = pytest.importorskip("sverify_spark.store").SparkStore()
+    monkeypatch.setattr(_parts, "footers", lambda *_: (1, 1, 1))
+    part = store.kept(weighted([(1, "a", 1.5, 1), (2, "b", 2.0, 3)])).parts[0]
+    assert (part.rows, part.low, part.high) == (2, 1, 3)
+
+
+@pytest.mark.backend("spark")
+def test_a_count_that_never_comes_raises(monkeypatch):
+    """Spark's listener bus drops events when it is full: the refresh stops, and doesn't
+    wait without end."""
+    module = pytest.importorskip("sverify_spark.store")
+    from pyspark.sql import Observation
+    from pyspark.sql import functions as F
+
+    count = Observation()
+    spark = module.SparkStore().default_backend().spark
+    spark.range(3).observe(count, F.count(F.lit(1)).alias("rows"))  # and no action
+    monkeypatch.setattr(module, "_COUNT_WAIT", 0.05)
+    with pytest.raises(OSError, match="did not say within"):
+        module._rows_written(count)
+
+
+def test_an_empty_part_has_a_file_and_no_rows(store):
+    """The files say that a part is empty, never their absence (#5803)."""
+    from sverify._parts import part_files, write_part
+
+    backend = store.default_backend()
+    schema = weighted([]).schema
+    part = write_part(backend, backend.frame(schema.empty_table()), schema)
+    assert part_files(part.path)
+    assert (part.rows, part.low, part.high) == (0, None, None)
+    base = store.kept(weighted([(1, "a", 1.5, 1)]))
+    empty = PartsState((part,), schema, backend, consolidated=True)
+    assert [p.rows for p in _merger(store)(base, empty, keep=True).parts] == [1]
+
+
+def test_a_sinks_files_are_never_an_empty_listing(store, monkeypatch, tmp_path):
+    """#5803: a sink commits the files it is given, so none is an error; a
+    result with no rows is a file too."""
+    backend = store.default_backend()
+    schema = pa.schema([("k", pa.int64())])
+    frame = backend.frame(schema.empty_table())
+    assert len(backend.write_files(frame, schema, str(tmp_path / "out"))) == 1
+    if type(store).__name__ == "SparkStore":  # Polars names its file itself
+        _hide_parts(monkeypatch, _lists_nothing)
+        with pytest.raises(FileNotFoundError, match="no Parquet file"):
+            backend.write_files(frame, schema, str(tmp_path / "part-hidden"))
+
+
 def test_parts_are_added_up_when_the_change_matches_the_base_or_there_are_many(store):
     merge = _merger(store)
     base = store.kept(weighted([(i, "a", 1.5, 1) for i in range(4)]))
@@ -338,6 +599,8 @@ import pyarrow as pa, pyarrow.parquet as pq
 from sverify import _parts
 
 class Backend:
+    def kept_off_driver(self):
+        return None
     def remove(self, path):
         import shutil
         shutil.rmtree(path)

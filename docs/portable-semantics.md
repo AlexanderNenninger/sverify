@@ -254,7 +254,7 @@ tables below use. The other columns are:
 | `zero_sign` (sverify's) | `IEEE` (two zeros), `ONE_ZERO` | IEEE; grouping and order of `-0.0` unspecified | `ONE_ZERO` at the identity boundaries, IEEE's signed zeros elsewhere (an override) | `ONE_ZERO`: values are IEEE's (`1.0 / -0.0 = -∞` under `on_division_by_zero = IEEE`) and the zeros are peers at `=`, `<`, keys and sort keys; the written plan prints raw values, and `+ 0.0` where DuckDB's pick among equal zeros depends on row order (`MIN`, `MAX`, keys) ([R14](../engines/duckdb/facts/duckdb-R14.json)) |
 | `round_zero_sign` (sverify's: which zero `round` and `ceil` give a negative value that rounds to zero) | `ANY`, `IEEE` (`-0.0`), `POSITIVE` (`+0.0`) | unspecified | `ANY`, observed up to `canon`; `eval` gives IEEE's `-0.0` ([D75](decisions.md#d75-the-reference-keeps-ieees-zero-under-rounding)) | `IEEE` (`round(-0.4)` is `-0.0`, [R15-round](../engines/duckdb/facts/duckdb-R15-round.json)); the written plan prints the proved template (`0.0`). Polars too; Spark gives `+0.0` ([spark-round](../engines/spark/facts/spark-round.json)), and its `ceil` is a `BIGINT` ([spark-floor-ceil-bigint](../engines/spark/facts/spark-floor-ceil-bigint.json)) |
 | `pow_one_inf` (sverify's: `power(±1, ±∞)` and `power(1, NaN)`) | `ONE`, `NAN` | unspecified | `ONE`, C's `pow` ([D40](decisions.md#d40-power1--is-cs-pow)) | `ONE` ([pow-one-inf](../engines/duckdb/facts/duckdb-pow-one-inf.json)); Polars too ([pow-one-inf](../engines/polars/facts/polars-pow-one-inf.json)); Spark's `StrictMath.pow` gives `NAN` ([math-domain](../engines/spark/facts/spark-math-domain.json)), and its writer refuses double `power` |
-| `nan_equality` (sverify's for `=`, grouping, `DISTINCT`, joins; Substrait's for `index_in`) | `NAN_IS_NAN`, `NAN_IS_NOT_NAN` | IEEE `=` (NaN unequal); `index_in` takes the option | `NAN_IS_NAN` (an override) | `NAN_IS_NAN`, either sign ([nan-equality](../engines/duckdb/facts/duckdb-nan-equality.json)) |
+| `nan_equality` (sverify's for `=`, grouping, `DISTINCT` (a measure's too), `MODE`, joins; Substrait's for `index_in`) | `NAN_IS_NAN`, `NAN_IS_NOT_NAN` | IEEE `=` (NaN unequal); `index_in` takes the option | `NAN_IS_NAN` (an override) | `NAN_IS_NAN`, either sign ([nan-equality](../engines/duckdb/facts/duckdb-nan-equality.json)) |
 | `nan_order` (sverify's: sort, `MIN`, `MAX`, `<`) | `GREATEST`, `UNORDERED` | IEEE comparisons (`NaN < x` false) | `GREATEST`, above `+∞` | `GREATEST` ([arg-min-nulls](../engines/duckdb/facts/duckdb-arg-min-nulls.json), [quantile-disc](../engines/duckdb/facts/duckdb-quantile-disc.json)) |
 | `nan_kind` (sverify's: a NaN's sign and payload) | `IEEE`, `ONE_NAN` | IEEE | `ONE_NAN` | the sign survives (`signbit(-'nan')` is TRUE, [signbit](../engines/duckdb/facts/duckdb-signbit.json)) |
 
@@ -272,7 +272,7 @@ tables below use. The other columns are:
 | `date_range` (sverify's: date arithmetic past 0001-01-01 … 9999-12-31) | raise, compute | no limit | raise | wider dates, to 5881580 AD; the written plan guards ([date-range](../engines/duckdb/facts/duckdb-date-range.json)) |
 | `time_interval_months` (sverify's: `TIME ± INTERVAL` with months) | drop the months, raise | not specified | refused | drops them ([time-plus-interval](../engines/duckdb/facts/duckdb-time-plus-interval.json)) |
 | `string_positions` (sverify's: what a string position counts) | characters from 1, characters from 0 | characters from 1 | characters from 1 | characters from 1 (no fact); Polars's `substring` and `strpos` count characters from 0 ([polars-substring](../engines/polars/facts/polars-substring.json), [polars-strpos-2](../engines/polars/facts/polars-strpos-2.json)) |
-| `list_null_order` (sverify's: a NULL element deciding `<` of lists) | `NULL`, `GREATEST`, `LEAST` | `lt` of lists not defined | `NULL` in `<`, `GREATEST` in `ORDER BY` | `GREATEST` in both; shimmed ([R11](../engines/duckdb/facts/duckdb-R11.json)) |
+| `list_null_order` (sverify's: a NULL element deciding `<` of lists) | `NULL`, `GREATEST`, `LEAST` | `lt` of lists not defined | `NULL` in `<`, `GREATEST` in `ORDER BY` | `GREATEST` in both; `<` shimmed under the portable semantics, unproved under DuckDB's ([R11](../engines/duckdb/facts/duckdb-R11.json)) |
 
 ### Aggregates, windows and relations
 
@@ -774,7 +774,13 @@ refuses the construct or lists it:
   against a value makes it NULL here; DuckDB orders the NULL last.
   `[1,2] < [1,NULL,3]` is NULL here and TRUE on DuckDB (R11, #2163). The
   report lists each such comparison, under every semantics, unless every
-  operand is a constant list without a NULL element.
+  operand is a constant list without a NULL element. Under the portable
+  semantics the comparison is proved, and a run on DuckDB gives the NULL.
+  Under `semantics="duckdb"` a plan with one isn't proved, since the plan's
+  NULL isn't DuckDB's value: the report names `list_null_order` as open. Nor is
+  it proved under `"substrait"`. Under `"polars"` and `"spark"` the verdict is the
+  portable one and stays proved, and `Report.meaning`, the engine's own, isn't
+  ([#5628](https://github.com/AlexanderNenninger/sverify/issues/5628)).
 - `decimal_compare_cast`: a comparison (`=`, `<`, `BETWEEN`, `IS DISTINCT FROM`,
   `NULLIF`, a `CASE` value) of two decimals, or of a decimal and an integer,
   compares the exact values here. DuckDB casts both sides to one
@@ -785,7 +791,7 @@ refuses the construct or lists it:
   sverify compares the exact values and doesn't raise; the query as written,
   run in DuckDB, can.
 
-`Report.dialect_differences` leaves the verdict unchanged. It is empty for
+An entry of `Report.dialect_differences` doesn't change the verdict by itself. It is empty for
 an Ibis transformation. Under `semantics="duckdb"` it holds only `list_contains`,
 `list_null_order` and `decimal_compare_cast`.
 
@@ -946,6 +952,8 @@ meaning.
 | `a + 1`, `a - 1`, `a * 2` with `a` an `int8`, `int16` or `int32` | the exact value at the wider type Ibis infers: `127 + 1` is `128` | error past the operands' width ([IB-18](upstream/bugs/IB-18.json)); cast an operand to the result type to get the value | wraps: `-128` |
 | `ts.epoch_seconds()` inside an expression | whole seconds, truncated toward zero: `00:00:00.5` is `0` | keeps the fraction ([IB-19](upstream/bugs/IB-19.json)); truncate first, `ts.truncate("s").epoch_seconds()` | same |
 | `d.mean()` of a `decimal(10, 2)` | the mean at four more places, `decimal(14, 6)`: `0.333333` | a double inside an expression, `0.33` at the result ([IB-20](upstream/bugs/IB-20.json)); cast the mean to `decimal(14, 6)` | a double inside an expression, `0.33` at the result |
+| `n * 0.1`, also `+`, `-` and `%`, with an integer `n` | the exact decimal, given as the double nearest it: `4 + 0.1` is `4.1`. A later step of the same query computes with the decimal; one that reads a stored node starts from the double. | the same decimal ([IB-27](upstream/bugs/IB-27.json)); `to_pyarrow` gives a double that can differ in the last digit, `4.1000000000000005` | computed as a double: `3 * 0.1` is `0.30000000000000004` |
+| `(n * 0.1).mean()` | averages the doubles nearest the decimals: of 0, 1 and 2 it is `0.1`, up to the engine's [summation order](decisions.md#d35-engine-summation-orders-are-bounded-sets) (`0.10000000000000002` on DuckDB) | averages the decimals, and can differ in the last digit: `0.09999999999999999` | averages doubles |
 | `f == 0.1` with a float32 `f` | compared as a float32: true for the float32 0.1. With an exponent (`1e-05`) the constant is a double | same ([IB-27](upstream/bugs/IB-27.json)) | compared as a double: false. `f.cast("float64") == 0.1` and `f == ibis.literal(0.1).cast("float32")` mean the same on both, and on Spark |
 | `f.fill_null(0.1)`, `coalesce`, `ifelse`, `greatest` with a float32 `f` and a constant | the constant as a float32: 0.10000000149011612, typed `float64` | same ([IB-27](upstream/bugs/IB-27.json)) | the double 0.1 |
 | `f / 2`, `f + 0.1` with a float32 `f` | refused: cast `f` with `.cast("float64")` ([#417](https://github.com/AlexanderNenninger/sverify/issues/417)) | computed as a float32 | computed as a double |

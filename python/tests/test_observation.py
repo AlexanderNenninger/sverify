@@ -486,7 +486,7 @@ def test_a_proof_the_lenses_undo_is_unproved_everywhere_a_status_is_read() -> No
     for d in (doc, old):
         back = sv.Report.from_json(json.dumps(d))
         assert back.ensures == report.ensures and back.unproved == back.ensures
-    node = types.SimpleNamespace(report=report, schema=None, name="n", internal_plan="{}")
+    node = types.SimpleNamespace(report=report, schema=None, name="n", _digest=lambda s: "")
     facet = contract_facet(node, plan=False)  # type: ignore[arg-type]
     assert facet is not None and facet["ensures"][0]["status"] == "not_proved"
 

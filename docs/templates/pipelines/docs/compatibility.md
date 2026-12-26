@@ -32,8 +32,8 @@ the containers of [#787](https://github.com/AlexanderNenninger/sverify/issues/78
 | Orchestrator | Example | Status | Tested with |
 |---|---|---|---|
 | GitHub Actions | `check.yml`, `refresh.yml` of this template | used by the template's own CI | GitHub-hosted runners |
-| Dagster | [`dagster_asset.py`](../../orchestrators/dagster_asset.py): an asset and a blocking asset check | tested in `tests/test_orchestrator_templates.py` | dagster 1.13.30 |
-| Airflow | [`airflow_dag.py`](../../orchestrators/airflow_dag.py): a task that proves, then a task that runs | tested in `tests/test_orchestrator_templates.py` | apache-airflow 3.4.0 |
+| Dagster | [`dagster_asset.py`](https://github.com/AlexanderNenninger/sverify/blob/main/docs/orchestrators/dagster_asset.py): an asset and a blocking asset check | tested in `tests/test_orchestrator_templates.py` | dagster 1.13.30 |
+| Airflow | [`airflow_dag.py`](https://github.com/AlexanderNenninger/sverify/blob/main/docs/orchestrators/airflow_dag.py): a task that proves, then a task that runs | tested in `tests/test_orchestrator_templates.py` | apache-airflow 3.4.0 |
 | Prefect, Kubernetes CronJob, GitLab CI | none yet | untested | |
 
 The two tests skip when the orchestrator is not installed, so a plain test run does not exercise

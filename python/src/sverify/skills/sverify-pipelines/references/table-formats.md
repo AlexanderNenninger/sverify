@@ -7,7 +7,7 @@ counterparts. Versions are snapshot sequence numbers; a run of appends is
 read from the files those snapshots added, and anything else (row-level
 deletes, overwrites) is a diff of the data files that changed. Iceberg has no
 CHECK constraints, so the sink keeps the contract in the table properties and
-snapshot summaries. Tables with equality deletes are read on DuckDB from local Parquet files without partition fields, and otherwise can't be read.
+snapshot summaries. Tables with equality deletes are read from local or S3 Parquet files without partition fields, and otherwise can't be read.
 
 ```python
 import datetime as dt
@@ -109,8 +109,9 @@ assert sorted(set(where.to_arrow().column("region").to_pylist())) == ["east", "n
 
 A transform called on a written node reads its table as a versioned source
 and builds on the contract the sink stored (Delta: NOT NULL columns and CHECK
-constraints), instead of checking the data again:
+constraints; a key is recorded but not enforced), instead of checking the data again:
 `revenue(paid(orders).write(DeltaSink(...))).write(DeltaSink(...))`. A
-separate job that opens the table with `DeltaSource(uri)` gets the same:
-`DeltaSource(uri).contract()` returns the contract, and each refresh report
-names where every precondition came from.
+separate job that opens the table with `DeltaSource(uri)` gets the contract
+back from `DeltaSource(uri).contract()`, but proves only what the table's
+constraints and statistics state: a key it requires is checked on the data.
+Each refresh report names where every precondition came from.

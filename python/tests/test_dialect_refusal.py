@@ -4,6 +4,7 @@ writes SQL, checked by the writer on the plan it writes (#4606)."""
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 
 import ibis
 import pytest
@@ -11,7 +12,7 @@ import pytest
 import sverify as sv
 from sverify.engines.plan import to_sql
 from sverify.nodes import Node
-from sverify.sql import Unsupported, dialect_of
+from sverify.sql import Dialect, Unsupported, dialect_of
 from sverify.sql.core import to_sql as to_core_sql
 
 T = ibis.table({"x": "int64"}, name="t")
@@ -92,6 +93,26 @@ def test_a_route_refuses_what_its_runner_cannot_translate(expr) -> None:
     pytest.importorskip("sverify_polars")
     route = sv.verify(expr, on_inferred="ignore").route("polars")
     assert route.refused, route.why
+
+
+def test_two_settings_of_one_dialect_are_asked_apart() -> None:
+    """#6022: what one instance accepts says nothing of another of its name."""
+    from sverify.engine import writer_plan
+    from sverify.ibis_substrait import to_substrait_json
+
+    @dataclass(frozen=True)
+    class Acme(Dialect):
+        blocked: bool = False
+
+        def refuse_plan(self, plan: dict) -> None:
+            if self.blocked:
+                raise ValueError("Acme is blocked")
+
+    plan = to_substrait_json(T.select("x"))
+    writer_plan(plan, Acme("acme"), stated=True)
+    with pytest.raises(Unsupported, match="Acme is blocked"):
+        writer_plan(plan, Acme("acme", blocked=True), stated=True)
+    writer_plan(plan, Acme("acme"), stated=True)
 
 
 def test_to_sql_keeps_one_text_per_plan_and_options(monkeypatch) -> None:

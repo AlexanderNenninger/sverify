@@ -1,0 +1,13 @@
+{
+  "id": "F550",
+  "date": "2026-12-25",
+  "decided_by": "fable",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "A measure that compares its values as keys (`DISTINCT`, `MODE`) reads `rel.keys`, as a grouping key does. Every constructor says how it compares its values, and a guard checks that each one that compares has its group's reads.",
+  "issues": [
+    5621
+  ],
+  "source": "fable-ruling-550-5621-a-measure-that-compares-values-as-keys-reads-rel-keys.md",
+  "note": "Asked by the lane of #5621. The core's measure counts by the canonical value under every table, so the read is a side condition that the proofs do not use: it keeps the statements to tables where that is right. An engine whose answer is written by a shim must have the shim reach a measure's argument. An exception of the guard is a named entry with its issue. Amendment A: the report's list drops a `cmp` call exactly where `Ctor.valueBlind` holds, on the theorems that no table gives such a call another value; it applies F282 and F331. Making the core's measure follow the table is a note for epic #4029, not 1.0 work."
+}

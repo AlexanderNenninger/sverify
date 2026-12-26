@@ -17,13 +17,18 @@ open scoped Substrait.DuckDB
 
 /-- Snowflake's entry for the checker. Its table says more than `Rel.AllowedI`
 reads at one relational option (ruling 289 N2): `zero_sign` at grouping and
-join keys, where it allows IEEE's two zeros, which Snowflake's keys may not
-tell apart. It is pending a shim. -/
+join keys, where it allows both one zero, as Snowflake's groups and joins have it,
+and IEEE's two, as its window partitions may. The writer's key has one (`canon_key`). -/
 def snowflake : EngineEntry :=
   (engine_entry% Engine.snowflake_sound unmodelled [("rel.keys", "zero_sign")]).withRows
     Profile.snowflake.rows
 
 #check_engine_profiles [snowflake]
+
+-- No row is proved (ruling 554). A row is proved only where the lowering has an entry for
+-- what the row is about, covered by `Engine.snowflake_sound`, and the SQL that runs is taken
+-- from that entry. The package's writer takes none of its SQL from the lowering yet (#2979).
+#guard Profile.snowflake.obs.all fun (_, _, r) => r.evidence matches .tested .. | .probed .. | .none
 
 -- The near gate at Snowflake's own table (`Rel.nearAt`, ruling 494 R3), over the plans
 -- `SubstraitLean/RunPlan.lean` checks the built-in engines on. A `GROUP BY` on an integer key

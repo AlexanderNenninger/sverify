@@ -17,8 +17,8 @@ of the state (`sverify._exact_sum`, `LinearAgg.no_drift`): `contrib` adds
 each changed row's limbs to its group's (`__l` the limb's code, `__v` its
 value), and `__s` is the value finished from them.
 
-A batch updates the state at the cost of the change, without reading the
-view's input:
+A batch updates the state at the cost of the change. Only two steps
+read the view's input, step 1 where the input is a join, and step 4:
 
 1. the input's change, from the input's delta plans (`deltas`);
 2. each changed row's contribution to its group, its weight times its
@@ -107,11 +107,11 @@ import ibis.expr.types as ir
 import pyarrow as pa
 
 from sverify import _decimals, _exact_sum
+from sverify._meta import WEIGHT, fresh
 from sverify._retention import _aggregate, _own_tree, _row_local, _under
+from sverify._unsupported import UnsupportedError
 
 COUNT = "__count"
-WEIGHT_IN = "__weight"
-"""The weight column of the input's change, as `contrib` reads it."""
 
 
 @dataclass(frozen=True)
@@ -127,7 +127,8 @@ class Linear:
     deltas: list[str]
     """The delta plans of the aggregate's (or `DISTINCT`'s) input."""
     input_names: list[str]
-    """The input's columns."""
+    """The columns of the input's change: the input's, then the weight's, under a name
+    that none of them has (#5870)."""
     init: str
     """The state, from the whole input."""
     contrib: str
@@ -168,6 +169,53 @@ class Linear:
     them (ruling 485)."""
 
 
+def _model_type(op: ops.Value) -> Any:
+    """`exact(op)`, refused where it may not hold every value of `op`: a state would round them."""
+    from sverify.ibis_substrait._base import exact, untyped
+
+    if (found := untyped(op)) is not None:
+        raise UnsupportedError(
+            f"sverify doesn't know the decimal places of {type(found).__name__}; "
+            "cast it to DECIMAL(p, s)",
+            construct="CAST",
+        )
+    return exact(op)
+
+
+def held_type(op: ops.Value) -> dt.DataType:
+    """The type of a table's column that holds the values of `op`: Ibis's, but the model's
+    where a decimal of Ibis's type can't hold them all. Ibis types `d * d` with the scale of
+    `d`, and the product has more: a refresh that read or wrote it at Ibis's type rounded
+    it (#5678). Refused where `exact` doesn't know the model's."""
+    from sverify.ibis_substrait._base import holds
+
+    ours, model = op.dtype, _model_type(op)
+    return ours if holds(ours, model) else model.copy(nullable=ours.nullable)
+
+
+def held_schema(rows: ir.Table) -> dict[str, dt.DataType]:
+    """The schema of a table that holds `rows` (`held_type`)."""
+    return {c: held_type(ops.Field(rows.op(), c)) for c in rows.columns}
+
+
+def equal_or_both_null(a: Any, b: Any) -> Any:
+    """`a.identical_to(b)` in the form that is written back beside decimal
+    arithmetic, where `identical_to` is refused (#2508)."""
+    return (a == b) | (a.isnull() & b.isnull())
+
+
+def held_table(rows: ir.Table, name: str, weight: str | None = None) -> ir.Table:
+    """The table `name` of `rows`: their columns, each at the type that holds it, then
+    `weight`, where a name is given. An expression over `rows` reads it with the types it
+    was written for."""
+    from sverify.ibis_substrait._base import AsIbis
+
+    held = held_schema(rows)
+    table = ibis.table({**held, weight: "int64"} if weight else held, name=name)
+    seen = {c: AsIbis(table[c].op(), t) for c, t in rows.schema().items() if held[c] != t}  # type: ignore[abstract]
+    return table.mutate(**{c: v.to_expr() for c, v in seen.items()}) if seen else table
+
+
 WIDE = dt.Decimal(38, 0)
 """The type an integer `SUM`'s contributions and sums are computed in."""
 
@@ -185,6 +233,8 @@ def plan(name: str, query: ir.Table | str) -> Linear | str:
     """How to maintain the view `name` of `query` from a group state, or why
     it cannot be."""
     from sverify.engine import NotIncrementalError, delta_plans, plan_json, written_plan
+    from sverify.ibis_substrait._base import AsFloat, AsIbis, holds
+    from sverify.ibis_substrait._base import exact as exact_type
     from sverify.ibis_substrait.core import DecimalDiv
     from sverify.ibis_substrait.prune import narrowed
 
@@ -206,6 +256,9 @@ def plan(name: str, query: ir.Table | str) -> Linear | str:
         return written_plan(plan_json(None, expr))  # type: ignore[arg-type]
 
     keys = [f"k{i}" for i in range(len(groups))]
+    if any(g.dtype.is_floating() and exact_type(g).is_decimal() for g in groups.values()):
+        # The state would hold the key as a double, which two keys may share.
+        return "a grouping key is a decimal that Ibis types float64"
 
     exact = tuple(
         _exact_sum.Exact(i, m.kind, m.sample, m.sqrt, _shown(m), _arg_names(m))
@@ -244,7 +297,7 @@ def plan(name: str, query: ir.Table | str) -> Linear | str:
                 value = zero
             elif m.kind in ("min", "max"):
                 # The extreme of the values; a delete recomputes the group.
-                value = ibis.ifelse(cond, own(m.arg), ibis.null(m.state))
+                value = ibis.ifelse(cond, own(m.arg).cast(m.state), ibis.null(m.state))
             elif m.kind in EXACT_KINDS:
                 # The value itself (a pair's second in `__t`): the weight is in
                 # `__n`, and the exact moments are added up outside the engine
@@ -351,8 +404,9 @@ def plan(name: str, query: ir.Table | str) -> Linear | str:
         )
 
     init = built(added(contributions(parent)))
-    changed = ibis.table({**parent.schema(), WEIGHT_IN: "int64"}, name=f"{name}$in")
-    contrib = contributions(changed, changed[WEIGHT_IN])
+    weight = fresh(WEIGHT, parent.columns)
+    changed = held_table(parent, f"{name}$in", weight)
+    contrib = contributions(changed, changed[weight])
     if exact:
         # Added up per group and limb in the engine: what reaches the driver
         # is bounded by the touched groups, not the changed rows (#1447).
@@ -363,7 +417,7 @@ def plan(name: str, query: ir.Table | str) -> Linear | str:
         widened = {c: dt.Decimal(MAX_DIGITS, getattr(t, "scale", 0) or 0) for c, t in wide.items()}
         contrib = contrib.mutate(**{c: contrib[c].cast(t) for c, t in widened.items()})
     # The state's schema: the contributions', each wide sum at its state's type.
-    at = contrib.schema()
+    at = held_schema(contrib)
     held = {c: wide.get(c, t) for c, t in at.items()}
     old = ibis.table(held, name=f"{name}$old")
     new = ibis.table(at, name=f"{name}$contrib")
@@ -372,11 +426,10 @@ def plan(name: str, query: ir.Table | str) -> Linear | str:
     regroup = None
     if any(m.kind in ("min", "max") for m in measures):
         # The groups a batch deletes from, recomputed on the new input.
-        touched = ibis.table({k: contrib.schema()[k] for k in keys}, name=f"{name}$keys")
+        touched = ibis.table({k: at[k] for k in keys}, name=f"{name}$keys")
         whole = contributions(parent)
-        # NULL equals NULL. (`identical_to` next to decimal arithmetic does
-        # not write back yet.)
-        on = [(whole[k] == touched[k]) | (whole[k].isnull() & touched[k].isnull()) for k in keys]
+
+        on = [equal_or_both_null(whole[k], touched[k]) for k in keys]
         regroup = write(narrowed(added(whole.semi_join(touched, on))))
     state = ibis.table(held, name=f"{name}$state")
     live = state.filter(state[COUNT] > 0)
@@ -401,9 +454,19 @@ def plan(name: str, query: ir.Table | str) -> Linear | str:
             out[m.name] = ibis.ifelse(n == 0, ibis.null(m.to), mean)
         else:
             out[m.name] = ibis.ifelse(n == 0, ibis.null(m.state), s)
-    # A decimal AVG keeps its exact type (Ibis's is the argument's).
-    avgs = {m.name for m in measures if m.kind == "avg"}
-    rel = live.select(**{c: out[c] if c in avgs else out[c].cast(schema[c]) for c in schema.names})
+        if isinstance(m.state, dt.Decimal) and schema[m.name].is_floating():
+            # `sum(i * 0.1)`: a decimal still to what the view computes from it.
+            out[m.name] = AsFloat(out[m.name].op()).to_expr()  # type: ignore[abstract]
+    # A decimal AVG keeps its exact type (Ibis's is the argument's), and so does any other
+    # decimal that Ibis's type can't hold: a cast to it would round (#5678).
+    kept = {m.name for m in measures if m.kind == "avg"}
+    kept |= {c for c in schema.names if not holds(schema[c], out[c].type())}
+    rel = live.select(
+        **{
+            c: AsIbis(out[c].op(), t).to_expr() if c in kept else out[c].cast(t)  # type: ignore[abstract]
+            for c, t in schema.items()
+        }
+    )
     hole = ibis.table(schema, name=f"{name}$hole").op()
     view = query.op().replace({node: hole}).replace({hole: rel.op()}).to_expr()  # type: ignore[attr-defined]
     return Linear(
@@ -411,7 +474,7 @@ def plan(name: str, query: ir.Table | str) -> Linear | str:
         keys=keys,
         columns=[names[g] for g in groups],
         deltas=deltas,
-        input_names=list(parent.columns),
+        input_names=list(changed.columns),
         init=write(init),
         contrib=write(contrib),
         merge=merge,
@@ -541,8 +604,10 @@ def _measure(name: str, v: ops.Value) -> _Measure | str:
         case ops.Count(arg=arg, where=where):
             return _Measure(name, "count", arg, where)
         case ops.Sum(arg=arg, where=where) | ops.Mean(arg=arg, where=where):
-            t = exact(arg)
+            t = _model_type(arg)
             mean = isinstance(v, ops.Mean)
+            if mean and arg.dtype.is_floating() and t.is_decimal():
+                t = dt.float64  # DuckDB averages `i * 0.1` as doubles
             if t.is_integer() and not mean:
                 return _Measure(name, "sum", arg, where, dt.int64)
             if t.is_decimal():
@@ -562,13 +627,16 @@ def _measure(name: str, v: ops.Value) -> _Measure | str:
             )
         case ops.Min(arg=arg, where=where) | ops.Max(arg=arg, where=where):
             kind = "min" if isinstance(v, ops.Min) else "max"
-            return _Measure(name, kind, arg, where, arg.dtype)
+            t = _model_type(arg) if arg.dtype.is_floating() else held_type(arg)
+            state = t.copy(nullable=arg.dtype.nullable) if t.is_decimal() else arg.dtype
+            return _Measure(name, kind, arg, where, state)
         case (
             ops.Variance(arg=arg, how=how, where=where)
             | ops.StandardDev(arg=arg, how=how, where=where)
         ):
             # D30: the exact moments rounded once, kept exactly (#918).
-            if not exact(arg).is_float64():
+            t = exact(arg)
+            if not (t.is_float64() or (t.is_decimal() and arg.dtype.is_floating())):
                 return f"{name} is a variance of {exact(arg)}: only DOUBLE variances are kept"
             sqrt = isinstance(v, ops.StandardDev)
             return _Measure(name, "var", arg, where, dt.float64, sample=how != "pop", sqrt=sqrt)
