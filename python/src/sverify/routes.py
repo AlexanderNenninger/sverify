@@ -859,6 +859,14 @@ def _threshold(engine: str, report: Report) -> str:
     return _THRESHOLD.format(engine=engine)
 
 
+#: Why a sort key that may hold a list is refused on an engine that orders a NULL in one
+#: otherwise than the reference (`rel.sort`'s `list_null_order`).
+_LIST_KEY = (
+    "{engine} sorts a NULL inside a list or a struct below every value, where the portable "
+    "semantics sorts it above: sort keys with lists or structs are not supported on {engine} "
+    "(#3004, #3098)"
+)
+
 #: Why a `%` or `//` of doubles is refused on an engine that divides by a constant through
 #: its reciprocal (ruling 441): the floor of that quotient may land one below the
 #: reference's.
@@ -1008,8 +1016,10 @@ def _problem(engine: str, p: Mapping[str, Any], report: Report) -> str:
             "engine with a profile, such as engine='duckdb'"
         )
     if code == "option_refused":
-        where = _where(p.get("group"), p["option"])
-        return f"{where} is refused on {engine}{_cited(p.get('facts'))}"
+        where, cited = _where(p.get("group"), p["option"]), _cited(p.get("facts"))
+        if (p.get("group"), p["option"]) == ("rel.sort", "list_null_order"):
+            return _LIST_KEY.format(engine=engine) + cited
+        return f"{where} is refused on {engine}{cited}"
     if code == "option_unstated":
         where = _where(p.get("group"), p["option"])
         return f"{engine}'s profile doesn't state what {where} does, and the plan reads it"

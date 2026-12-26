@@ -362,9 +362,10 @@ jobs:
       # tests/_suite.py) so that no job runs much longer than the others.
       matrix: ${{ fromJSON(needs.changes.outputs.matrix) }}
     runs-on: ubuntu-latest
-    # The Spark shards ran 9 to 15 minutes on 2026-12-26 (the golden files add
-    # to shard 3), so 15 cancelled whole merge batches with every test green.
-    timeout-minutes: ${{ matrix.backends == 'spark' && 25 || 15 }}
+    # On 2026-12-26 the Spark shards ran 9 to 15 minutes (the golden files add
+    # to shard 3) and `duckdb` 7 to 15, so a limit of 15 cancelled whole merge
+    # batches with every test green.
+    timeout-minutes: 25
     steps:
       - *checkout
       - *merge
@@ -372,7 +373,8 @@ jobs:
       - uses: ./.github/actions/setup-uv
       # The Delta Acceptance Testing release (test_delta_dat.py): GitHub refused
       # its unauthenticated download with a 403 on 26 December (job 160450932559).
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - &dat-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/sverify/dat
           key: delta-dat-${{ hashFiles('python/tests/test_delta_dat.py') }}
@@ -520,6 +522,7 @@ jobs:
         with:
           python-version: "3.12"
           cache-dependency-glob: python/pyproject.toml
+      - *dat-cache
       - run: bash python/scripts/release/wheel_tests.sh --editable python --fast -n 4 --dist worksteal
 
   # The `sverify check` action (`distribution/github-action/`, #770) on its example pipelines, with the

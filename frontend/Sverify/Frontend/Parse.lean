@@ -3,6 +3,7 @@ import Sverify.Analysis.Keys
 import Sverify.Core.Functions
 import Sverify.Core.Options
 import Sverify.Core.Kinds
+import Sverify.Core.NoDouble
 import Sverify.Frontend.Guard
 import Sverify.Frontend.GuardedColumns
 
@@ -258,10 +259,12 @@ partial def typeKind (ty : Json) : Kind :=
   == .opaque
 #guard typeKind .null == .other
 
-def schemaKinds (schema : Json) : List Kind :=
-  match (schema.getObjVal? "struct").toOption.bind (·.getObjValAs? (Array Json) "types" |>.toOption) with
-  | some tys => tys.toList.map typeKind
-  | none => []
+/-- The column types of a `baseSchema`, or of an entry of `Tables`; none where it has no list. -/
+def columnTypes (schema : Json) : List Json :=
+  (((schema.getObjVal? "struct").toOption.bind
+    (·.getObjValAs? (Array Json) "types" |>.toOption)).getD #[]).toList
+
+def schemaKinds (schema : Json) : List Kind := (columnTypes schema).map typeKind
 
 /-- An argument type of a function signature (Substrait's short type names). -/
 inductive ArgSig where
@@ -445,6 +448,14 @@ def _root_.Substrait.WinFn.kind (cols : List Kind) : WinFn → Kind
     cols.getD c .other
   | .agg m _ _ => m.kind cols
 
+/-- May the value of `e` hold a double, over columns of the kinds `cols`: by its kind
+(`Kind.mayDouble`), which a literal and a raise don't need. A literal shows what it holds, and a
+raise gives no value; the kind of `NULL` and of a raise is unknown. -/
+def _root_.Substrait.holdsDouble (cols : List Kind) : Expr → Bool
+  | .lit v => v.hasDouble
+  | .un (.raise _) _ => false
+  | e => (e.kind cols).mayDouble
+
 /-- The kinds the source plan declares for a projection of `es` (`projectKey`),
 `[]` where it declares none. A plan without such an entry never prints its
 expressions: `Rel.kinds` asks at every projection on every call, and the key's
@@ -620,9 +631,7 @@ def columnBits (floats : Bool) (ty : Json) : Nat :=
 
 /-- The declared widths of a schema's columns. -/
 def schemaBits (floats : Bool) (schema : Json) : List Nat :=
-  match (schema.getObjVal? "struct").toOption.bind (·.getObjValAs? (Array Json) "types" |>.toOption) with
-  | some tys => tys.toList.map (columnBits floats)
-  | none => []
+  (columnTypes schema).map (columnBits floats)
 
 /-- Is this a floor remainder of two expressions (`Expr.floorModOf`)? -/
 def _root_.Substrait.Expr.isFloorMod : Expr → Bool
@@ -794,8 +803,7 @@ def declaredProjectBits (tables : Tables) (eb : ColBits) (ks : Thunk (List Kind)
   let declared : List Json :=
     if tables.any (·.1.startsWith "$projectBits ") then
       match tables.lookup (projectBitsKey es) with
-      | some (_, s) => ((s.getObjValAs? Json "struct").toOption.bind
-          (·.getObjValAs? (Array Json) "types" |>.toOption)).map Array.toList |>.getD []
+      | some (_, s) => columnTypes s
       | none => []
     else []
   es.zipIdx.map fun (e, i) => ((declared[i]?).bind intTagBits?).getD (eb ks bs e)
@@ -2379,6 +2387,12 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
     if ["lt", "gt", "lte", "gte", "list_lt"].contains (baseName name) then
       if parsed.any fun e => e.kind cols matches .list (.list _) then
         throw s!"{baseName name} of lists of lists is not supported"
+    -- Which elements equal a value depends on `nan_equality` and `zero_sign`, and these functions'
+    -- group names no option (ruling 561). An engine may compare an integer as a double, so one
+    -- side that may hold a double is enough.
+    if ["list_contains", "list_position"].contains (baseName name) then
+      if parsed.any (holdsDouble cols) then
+        throw s!"{baseName name} of a list or a value that may hold a double is not supported (#348)"
     -- A date literal is days and a timestamp literal microseconds, both
     -- integers in the model: comparing one with the other kind would compare
     -- the codes (#206). Producers cast one side; a plan that does not is refused.
@@ -3650,25 +3664,48 @@ partial def declaredIntBits? (j : Json) : Option Nat :=
 `Expr.colBits` gives another (`projectBitsKey`): a `TINYINT` constant is 8
 bits and a `CASE` of `BIGINT` literals 64, where the literals alone say
 nothing (#1934, #1968). Projections with the same
-expressions share an entry; where their widths differ, `colBits` holds. -/
-def recordDeclaredBits (bits : List Nat) (ejs : List Json) (es : List Expr) : P Unit := do
+expressions share an entry; where their widths differ, `colBits` holds. A `BIGINT`
+column declares nothing and has the width of an `INTEGER` one cast to `BIGINT`, which
+reads the same (#5988); a double's agrees only where it is a `DOUBLE`'s (#5576). An
+`INTEGER` column before such a cast leaves no entry, so the cast's 64 bits then hold for
+both: too wide for the column (#2284). -/
+def recordDeclaredBits (cols : List Kind) (bits : List Nat) (ejs : List Json)
+    (es : List Expr) : P Unit := do
   let key := projectBitsKey es
   let prev := (← get).lookup key
-  let ds : List (Option Nat) := (ejs.zip es).map fun (j, e) =>
-    (declaredIntBits? j).filter (· != min 64 (e.colBits (.pure []) bits))
+  let widths : List (Option Nat × Nat) := (ejs.zip es).map fun (j, e) =>
+    let b := e.colBits (.pure cols) bits
+    -- `untracked` tells a `FLOAT` from a `DOUBLE`; an integer of that width is a `BIGINT`.
+    (declaredIntBits? j, if b > 64 && !(e.kind cols).mayDouble then 64 else b)
+  let ds := widths.map fun (d, b) => d.filter (· != min 64 b)
   if prev.isNone && ds.all (·.isNone) then return
   let ds := match prev with
     | some (_, s) =>
-      let pk : List Json := ((s.getObjValAs? Json "struct").toOption.bind
-        (·.getObjValAs? (Array Json) "types" |>.toOption)).map Array.toList |>.getD []
-      ds.zipIdx.map fun ((d : Option Nat), (i : Nat)) =>
-        if (pk[i]?).bind intTagBits? == d then d else none
+      let pk := columnTypes s
+      widths.zipIdx.map fun (((d, b), i) : (Option Nat × Nat) × Nat) =>
+        ((pk[i]?).bind intTagBits?).filter (· == d.getD b)
     | none => ds
   let ty : Option Nat → Json
     | some n => Json.mkObj [(intTagFor n, Json.mkObj [])]
     | none => Json.mkObj []
   modify ((key, es.length, Json.mkObj [("struct", Json.mkObj [
     ("types", Json.arr (ds.map ty).toArray)])]) :: ·)
+
+-- `CAST($0 AS BIGINT)` of an `INTEGER`, then `$0`: a `BIGINT` agrees, an `INTEGER` doesn't, nor
+-- does a double that may be a `FLOAT`. A `BIGINT` remainder agrees, though its width is untracked.
+#guard
+  let column := Json.mkObj [("selection", Json.mkObj [])]
+  let wide := Json.mkObj [("cast", Json.mkObj
+    [("type", Json.mkObj [("i64", Json.mkObj [])]), ("input", column)])]
+  let bits (e : Expr) (k : Kind) (first second : Nat) : Option (List Nat) :=
+    match (do recordDeclaredBits [.int] [32] [wide] [e]
+              recordDeclaredBits [k] [second] [column] [e] : P Unit).run [] with
+    | .ok (_, tables) => some (declaredProjectBits tables Expr.colBits (.pure [k]) [first] [e])
+    | .error _ => none
+  let a : Expr := .field 0
+  bits a .int 32 64 == some [64] && bits a .int 32 32 == some [32] &&
+    bits a .float untracked untracked == some [untracked] &&
+    bits (.bin .imod a a) .int 32 64 == some [64]
 
 /-- Record `kinds`, `.other` where nothing is declared, for a projection of `es`
 (`projectKey`). Projections with the same expressions share an entry; where
@@ -3882,8 +3919,9 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
         parseWindowProject fns inp cols bits ejs
       else if k != 0 then
         let (lifted, es) ← parseLifted fns (parseRel fns) inp ejs
-        recordDeclaredKinds fns (lifted.kinds (← get)) ejs es
-        recordDeclaredBits (lifted.bits (← get)) ejs es
+        let kinds := lifted.kinds (← get)
+        recordDeclaredKinds fns kinds ejs es
+        recordDeclaredBits kinds (lifted.bits (← get)) ejs es
         let n := cols.length
         pure (.emit (.project lifted es) (List.range n ++ (List.range es.length).map (n + k + ·)))
       else if bindsProject fns ejs then
@@ -3894,7 +3932,7 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
         -- A project that appends nothing is the identity (used to carry `emit`).
         if es.isEmpty then pure inp else
           recordDeclaredKinds fns cols ejs es
-          recordDeclaredBits bits ejs es
+          recordDeclaredBits cols bits ejs es
           pure (.project inp es)
     | "cross" => pure (.cross (← input "left") (← input "right"))
     | "join" =>

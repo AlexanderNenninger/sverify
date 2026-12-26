@@ -457,6 +457,8 @@ def _show(
 ) -> int:
     if args.format in ("text", "json"):
         result = {**check.document(), **(extra or {})}
+        if check.code == ExitCode.PROVED and any(c.status == "checked" for c in check.checked):
+            result["status"] = "checked"
         return _emit(args, check.code, result, lambda: text or check.render("text", args.full))
     print(check.render(args.format, args.full))
     return check.code
@@ -711,6 +713,13 @@ def _outcome_code(outcome: str) -> int:
     )
 
 
+def _proof_status(done: Any) -> str:
+    """The document's `status` where every row was committed: the worst of
+    the nodes' (`StageRefresh.status`)."""
+    found = {s.status for s in done.nodes}
+    return next(s for s in ("unverified", "checked", "proved") if s in found)
+
+
 def _memory_note(engine: str | None) -> str | None:
     """The note of `engine`'s store on the memory limit (`Store.limits`),
     where one is set and the engine does not apply it."""
@@ -780,8 +789,7 @@ def cmd_refresh(args: argparse.Namespace) -> int:
     code = _outcome_code(outcome)
     result["outcome"] = outcome
     result["memory_limit"] = args.memory_limit
-    if code != ExitCode.PROVED:
-        result["status"] = outcome
+    result["status"] = outcome if code != ExitCode.PROVED else _proof_status(done)
     alert = done.alert(rows=args.examples)
     result["alert"] = alert
 
