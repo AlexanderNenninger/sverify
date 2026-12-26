@@ -160,3 +160,41 @@ def test_the_lists_of_every_chunk_are_merged(monkeypatch, tmp_path) -> None:
     result = rp.check(tmp_path, [0.0])
     assert [f["item"] for f in result["findings"]] == ["a", "b"]
     assert result["project_tests"] == [shared]
+
+
+def test_a_project_as_written_gets_the_types_of_its_build(monkeypatch) -> None:
+    """dbt writes no catalog without a connection, so the harness writes one: the build's
+    columns in the dialect's names and types, a declared type before the build's."""
+    rp = _script(monkeypatch)
+    columns = {
+        "id": {"name": "id", "index": 1, "type": "BIGINT"},
+        "amount": {"name": "amount", "index": 2, "type": "DOUBLE"},
+        "total": {"name": "total", "index": 3, "type": "HUGEINT"},
+    }
+    built = {
+        "sources": {"source.p.raw.orders": {"columns": columns}},
+        "nodes": {"model.p.stg": {"columns": columns}},
+    }
+    declared = {"amount": {"name": "Amount", "data_type": "number(12,2)"}, "id": {"name": "id"}}
+    manifest = {"sources": {"source.p.raw.orders": {"columns": declared}}, "nodes": {}}
+    got = rp.own_types(built, manifest, "snowflake")
+
+    def types(entry):
+        return {c["name"]: c["type"] for c in entry["columns"].values()}
+
+    total = "DECIMAL(38, 0)"
+    assert types(got["sources"]["source.p.raw.orders"]) == {
+        "ID": "BIGINT",
+        "AMOUNT": "number(12,2)",
+        "TOTAL": total,
+    }
+    assert types(got["nodes"]["model.p.stg"]) == {
+        "ID": "BIGINT",
+        "AMOUNT": "DOUBLE",
+        "TOTAL": total,
+    }
+
+
+def test_every_profile_compiles_a_project_of_the_list(monkeypatch) -> None:
+    rp = _script(monkeypatch)
+    assert set(rp.PROFILES) <= {p.dialect for p in rp.PROJECTS.values()}

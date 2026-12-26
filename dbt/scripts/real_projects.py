@@ -18,9 +18,15 @@ Then `dbt seed` (for a project on its seeds), `dbt build` (failures
 recorded, not fatal), `dbt compile` and
 `dbt docs generate`, and `sverify-dbt check --format json --fail-on never`.
 `summary` writes the counts and the refusal reasons grouped by feature as
-markdown. The `dbt-real` workflow runs it on GitHub, started by hand:
+markdown. The `dbt-real` workflow runs it on GitHub, started by hand.
+
+`--as-written` checks the project in the dialect it is written in instead
+(`as_written`): sverify-dbt reads the SQL that dbt's own adapter compiles, without an
+account. The build on DuckDB still runs first, for the types of the columns.
+
 
     uv run python scripts/real_projects.py run cagov --out out/
+    uv run python scripts/real_projects.py run cagov --as-written --out out/
     uv run python scripts/real_projects.py summary out/cagov.json
     uv run python scripts/real_projects.py rates out/*.json
     uv run python scripts/real_projects.py --list
@@ -38,6 +44,7 @@ import sys
 import tempfile
 import time
 from dataclasses import dataclass, field
+from importlib.metadata import version
 from pathlib import Path
 from typing import Any
 
@@ -540,19 +547,10 @@ def _step(name: str, started: list[float]) -> None:
 # -- the run -----------------------------------------------------------------------
 
 
-def run(name: str, out: Path, workdir: Path) -> dict[str, Any]:
-    """Prepare, build and check one project; write `<name>.json` (sverify-dbt's
-    JSON with a `real_project` record beside it) and `<name>.md` to `out`."""
-    if not Path("/proc").is_dir():
-        # The watchdog reads memory from /proc: without it (macOS) nothing
-        # bounds a long checker run, which belongs on a Linux runner or
-        # homelab, never on a laptop (CLAUDE.md, #1074).
-        raise SystemExit("real_projects.py run needs Linux (/proc) for its memory watchdog")
-    p = PROJECTS[name]
+def prepare(p: Project, workdir: Path) -> Path:
+    """The project at its pinned commit in `workdir`, with its patches applied."""
     if workdir.exists():
         shutil.rmtree(workdir)
-    started = [time.monotonic()]
-    _step("clone", started)
     project = extract(p.source, workdir)
     # dbt writes its artifacts to target/, where sverify-dbt reads them.
     config = project / "dbt_project.yml"
@@ -563,8 +561,26 @@ def run(name: str, out: Path, workdir: Path) -> dict[str, Any]:
     for file, old, new in p.patch:
         path = project / file
         text = path.read_text(encoding="utf-8")
-        assert old in text, f"{name}: {old!r} is not in {file}"
+        assert old in text, f"{p.source.name}: {old!r} is not in {file}"
         path.write_text(text.replace(old, new), encoding="utf-8")
+    return project
+
+
+def run(name: str, out: Path, workdir: Path, own: bool = False) -> dict[str, Any]:
+    """Prepare, build and check one project; write `<name>.json` (sverify-dbt's
+    JSON with a `real_project` record beside it) and `<name>.md` to `out`.
+    `own`: check it as it is written (`as_written`), into `<name>-as-written`."""
+    if not Path("/proc").is_dir():
+        # The watchdog reads memory from /proc: without it (macOS) nothing
+        # bounds a long checker run, which belongs on a Linux runner or
+        # homelab, never on a laptop (CLAUDE.md, #1074).
+        raise SystemExit("real_projects.py run needs Linux (/proc) for its memory watchdog")
+    p = PROJECTS[name]
+    if own and p.dialect not in PROFILES:
+        raise SystemExit(f"{name}: --as-written reads projects for {', '.join(PROFILES)}")
+    started = [time.monotonic()]
+    _step("clone", started)
+    project = prepare(p, workdir)
     record: dict[str, Any] = {
         "project": name,
         "repo": p.source.repo,
@@ -596,6 +612,12 @@ def run(name: str, out: Path, workdir: Path) -> dict[str, Any]:
         result = {"items": [], "error": "dbt parse failed:\n" + parsed[-1500:]}
         return _write(out, name, result, record)
     build(project, p, vars_, record, started)
+    if own:
+        project = as_written(p, project, workdir, vars_, record, started)
+        name = record["project"] = f"{name}-as-written"
+        if not (project / "target" / "manifest.json").exists():
+            result = {"items": [], "error": "dbt compile failed:\n" + record["compile"]}
+            return _write(out, name, result, record)
     # The SQL the check reads, beside the result: a verdict that looks wrong
     # is checked against it.
     nodes = json.loads((project / "target" / "manifest.json").read_text(encoding="utf-8"))["nodes"]
@@ -607,6 +629,94 @@ def run(name: str, out: Path, workdir: Path) -> dict[str, Any]:
     result = check(project, started)
     _step("done", started)
     return _write(out, name, result, record)
+
+
+# -- the project as it is written --------------------------------------------------
+
+#: A profile for each dialect whose projects `as_written` compiles. dbt opens no
+#: connection, so the account need not exist.
+PROFILES: dict[str, dict[str, Any]] = {
+    "snowflake": {
+        "type": "snowflake",
+        "account": "none.invalid",
+        "user": "nobody",
+        "password": "unused",
+        "database": "replay",
+        "schema": "main",
+        "warehouse": "none",
+        "threads": 4,
+    }
+}
+
+
+def own_types(
+    built: dict[str, Any], manifest: dict[str, Any], dialect: str
+) -> dict[str, dict[str, Any]]:
+    """A catalog.json for the project in `dialect`: each relation's columns as the build on
+    DuckDB made them (its catalog, `built`), with the type the project declares where it
+    declares one. dbt writes a catalog only with a connection."""
+    import sqlglot
+
+    # Snowflake's catalog lists the names of unquoted columns in upper case.
+    case = str.upper if dialect == "snowflake" else str
+    out: dict[str, dict[str, Any]] = {"nodes": {}, "sources": {}}
+    for part, relations in out.items():
+        for uid, entry in built.get(part, {}).items():
+            stated = manifest.get(part, {}).get(uid, {}).get("columns", {}).values()
+            declared = {c["name"].lower(): c["data_type"] for c in stated if c.get("data_type")}
+            columns: dict[str, Any] = {}
+            for c in entry["columns"].values():
+                ty = declared.get(c["name"].lower())
+                if ty is None:
+                    of = sqlglot.exp.DataType.build(c["type"], dialect="duckdb")
+                    # A sum of integers: 128 bits on DuckDB.
+                    wide = of.this in (sqlglot.exp.DType.INT128, sqlglot.exp.DType.UINT128)
+                    ty = "DECIMAL(38, 0)" if wide else of.sql(dialect)
+                name = case(c["name"])
+                columns[name] = {**c, "name": name, "type": ty}
+            relations[uid] = {**entry, "columns": columns}
+    return out
+
+
+def as_written(
+    p: Project,
+    built: Path,
+    workdir: Path,
+    vars_: list[str],
+    record: dict[str, Any],
+    started: list[float],
+) -> Path:
+    """The project once more, in a directory of its own, with its SQL untouched and compiled
+    by its own adapter. `built` is the project as DuckDB built it."""
+    assert p.dialect
+    _step(f"dbt compile, {p.dialect}", started)
+    project = prepare(p, workdir.with_name(f"{workdir.name}-as-written"))
+    drop(project, p.drop)
+    profile = project / "profiles.yml"
+    [name] = yaml.safe_load(profile.read_text(encoding="utf-8"))
+    output = {"target": "own", "outputs": {"own": PROFILES[p.dialect]}}
+    profile.write_text(yaml.safe_dump({name: output}), encoding="utf-8")
+    # The adapter in an environment of uv's own, beside the dbt this one has.
+    dbt = ["uvx", "--from", f"dbt-core=={version('dbt-core')}", "--with", f"dbt-{p.dialect}", "dbt"]
+    for args in (["deps"], ["compile", "--no-introspect", "--no-populate-cache", *vars_]):
+        done = subprocess.run(
+            [*dbt, "--no-use-colors", *args, "--profiles-dir", str(project)],
+            cwd=project,
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        record["compile"] = "" if done.returncode == 0 else (done.stdout + done.stderr)[-1500:]
+    target = project / "target"
+    catalog = built / "target" / "catalog.json"
+    if (target / "manifest.json").exists() and catalog.exists():
+        manifest = (target / "manifest.json").read_bytes()
+        record["compiled"] = _compiled(manifest)
+        types = own_types(
+            json.loads(catalog.read_text(encoding="utf-8")), json.loads(manifest), p.dialect
+        )
+        (target / "catalog.json").write_text(json.dumps(types), encoding="utf-8")
+    return project
 
 
 def build(
@@ -891,6 +1001,11 @@ def summary(result: dict[str, Any]) -> str:
         + ".",
         "",
         f"- dbt seed: {rec.get('seed', 'none')}; dbt build: {rec.get('build')}",
+        *(
+            [f"- checked as written: {rec['compiled']} models compiled by dbt-{rec['dialect']}"]
+            if "compiled" in rec
+            else []
+        ),
         f"- rewrite: {rec.get('rewrite', 'none')}; files dropped: {rec.get('dropped', 0)}",
         f"- synthetic sources: {rec.get('synthetic', 'none')}",
         f"- stubbed macros: {', '.join(rec.get('stubbed', [])) or 'none'}",
@@ -964,6 +1079,7 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("project", choices=sorted(PROJECTS))
     r.add_argument("--out", type=Path, default=Path("real-out"))
     r.add_argument("--workdir", type=Path, default=None)
+    r.add_argument("--as-written", action="store_true", help="check it in its own dialect")
     s = sub.add_parser("summary", help="a result's markdown summary")
     s.add_argument("result", type=Path)
     k = sub.add_parser("rank", help="the refused features across results")
@@ -976,7 +1092,12 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{name}  {p.source.repo}@{p.source.commit[:12]}  {p.data}  {p.note}")
         return 0
     if args.command == "run":
-        run(args.project, args.out, args.workdir or Path("real-work") / args.project)
+        run(
+            args.project,
+            args.out,
+            args.workdir or Path("real-work") / args.project,
+            args.as_written,
+        )
     elif args.command == "summary":
         print(summary(json.loads(args.result.read_text(encoding="utf-8"))), end="")
     elif args.command == "rates":
