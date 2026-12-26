@@ -637,12 +637,13 @@ def maintain(world: Timeline, event: Maintain) -> None:
 
 @dataclass(frozen=True)
 class Known:
-    """The events of an issue, the setting it shows in, and whether a random
-    script that failed had them too."""
+    """The events of an issue, the setting it shows in, whether a random
+    script that failed had them too, and other orders that lead to it."""
 
     setting: str
     script: tuple[Event, ...]
     also: Callable[[list[Event], Exception], bool] = lambda script, e: False
+    others: tuple[tuple[Event, ...], ...] = ()
 
 
 def _two_jobs(script: list[Event]) -> bool:
@@ -704,6 +705,8 @@ OPEN = {
         lambda script, e: (
             isinstance(e, Violation) and Change("expire") in script and _two_jobs(script)
         ),
+        # The other job refreshes while this one maintains the table.
+        others=((Change("arrive", 3), Maintain(between="compact"), Change("expire")),),
     ),
     6041: Known(
         "delta-polars",

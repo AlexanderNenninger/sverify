@@ -38,6 +38,7 @@ from _events import (
     SAVED,
     SETTINGS,
     Change,
+    Known,
     Refresh,
     Restart,
     Timeline,
@@ -166,17 +167,28 @@ def test_stored_tables_are_right_after_a_few_orders_of_events(scenario, name):
     explore(scenario, name, 8, 0)
 
 
-@pytest.mark.in_ci
-@pytest.mark.parametrize("issue", sorted(FIXED))
-def test_the_events_of_a_fixed_issue_leave_the_tables_right(issue):
-    play_in(FIXED[issue].setting, FIXED[issue].script)
+def orders(issues: dict[int, Known]):
+    """The orders of events of each issue, as test cases."""
+    return pytest.mark.parametrize(
+        ("issue", "script"),
+        [
+            pytest.param(issue, list(script), id=f"{issue}-{i}" if i else str(issue))
+            for issue, k in sorted(issues.items())
+            for i, script in enumerate([k.script, *k.others])
+        ],
+    )
 
 
 @pytest.mark.in_ci
-@pytest.mark.parametrize("issue", sorted(OPEN))
-def test_the_events_of_an_open_issue_still_fail(issue):
+@orders(FIXED)
+def test_the_events_of_a_fixed_issue_leave_the_tables_right(issue, script):
+    play_in(FIXED[issue].setting, script)
+
+
+@pytest.mark.in_ci
+@orders(OPEN)
+def test_the_events_of_an_open_issue_still_fail(issue, script):
     """If this passes no more, #`issue` is fixed: move its entry to `FIXED`."""
-    script = list(OPEN[issue].script)
     with pytest.raises(Exception) as failed:  # noqa: B017, PT011
         play_in(OPEN[issue].setting, script)
     assert OPEN[issue].also(script, failed.value)
