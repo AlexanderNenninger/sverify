@@ -453,6 +453,16 @@ only `-2147483648 // -1` is affected: the right result is 2147483648 ([#5552](ht
 We didn't run Spark. Exclude the pair with a filter or a precondition, such as `b > 0`. 0.12.1 and 0.12.2 behave the
 same.
 
+#### Snowflake: `-0.0` and `0.0` in window keys and sorts
+
+Where a `FLOAT` column holds both `-0.0` and `0.0` and is a window's partition key or a sort key, a query can return
+wrong rows on Snowflake, some of them reported as proved
+([#6160](https://github.com/AlexanderNenninger/sverify/issues/6160)). sverify's semantics treats the two as equal. This
+affects `ROW_NUMBER`, removing duplicates with it, `RANK`, `DENSE_RANK`, running sums, and a sort with further keys or a
+`LIMIT`. An aggregate with `DISTINCT` is affected too, such as `SUM(DISTINCT v)`, where it is grouped by such a column
+or taken over it. Other aggregates in a `GROUP BY`, `SELECT DISTINCT` and joins are not affected. 0.12.1 does the same.
+Use a key without the sign, for example `(t.x == 0).ifelse(0.0, t.x)` in Ibis in place of `t.x`.
+
 ### Other known issues
 
 #### A false condition on a computed decimal column can be proved
