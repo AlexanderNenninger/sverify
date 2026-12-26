@@ -196,6 +196,13 @@ sequential sum. The bounds cost a few integer operations per measure.
   every relation's rows (`Rel.maxRows`, `Rel.maxRows_sound`). With a cap
   `n`, a `SUM` of doubles in `[lo, hi]` lies in `[min(lo, n·lo), max(hi, n·hi)]`
   rounded once.
+
+  Without a cap, `n` is 2⁶³ - 1, by the
+  [size hypothesis](portable-semantics.md#overrides). That range is too wide for
+  most postconditions, but it rules out an overflow to infinity:
+  `SUM(x) * 2` with `x` in `[-1000, 1000]` stays finite, and the report lists no
+  check for it. An engine's own sum has no proved end without a cap, so DuckDB,
+  Polars and Spark still check the product while the job runs.
 - The sequential sum's tolerances hold too. Take a cap `n ≤ 2³²` and an
   input interval `[lo, hi]` within `2⁴⁰⁰`. A `SUM` lies in
   `[min(lo, n·lo) − τ, max(hi, n·hi) + τ]` (`floatSumCR_mem`). An `AVG` lies
@@ -204,7 +211,7 @@ sequential sum. The bounds cost a few integer operations per measure.
   `floatAvgCR_mem`). The result
   rounded once lies inside these intervals, so the tolerances add nothing.
   `floatBound` (`Measure.abs`) is the bound above. It keeps the sign where
-  the values have no finite bound or a `SUM` has no cap (`signBound`).
+  the values have no finite bound or nothing bounds a `SUM`'s rows (`signBound`).
 - Casts carry these bounds on. A cast to an integer truncates both ends of
   the interval, so `CAST(AVG(cpu) AS BIGINT)` is in `[0, 100]`. A cast to a
   decimal rounds the ends. Both casts are monotone, and `verify` reports no
