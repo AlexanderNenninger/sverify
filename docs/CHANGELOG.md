@@ -46,7 +46,7 @@ or an intersection, `max` of the constant's column, a group key or a window. Pol
 
 0.12.2 refuses `+`, `-`, `*` and `round` over such a column with
 `… of FLOAT (fp32) values is not modelled; cast them to DOUBLE first`, as it does over a `float32` column of a table.
-That includes `u.v * u.v` kept as `float32`, which Polars computed right. Cast the column before the arithmetic:
+That includes `u.v * u.v` kept as `float32`, which was right where it ran. Cast the column before the arithmetic:
 `w = u.v.cast("float64")`, then `w * w`. SQL isn't affected.
 
 ### A sum over a column that holds a `DOUBLE` constant is no longer rounded
