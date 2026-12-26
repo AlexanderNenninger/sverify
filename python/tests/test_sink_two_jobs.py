@@ -171,6 +171,36 @@ def test_a_commit_after_a_failed_write_may_be_another_jobs(
     assert late.refresh(engine=engine).nodes[0].write.mode == "skipped"
 
 
+@sv.transform(requires={"t": REQUIRES})
+def sums(t):
+    return t.group_by("g").aggregate(s=t.x.sum(), a=t.x.mean())
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+def test_a_sum_alone_is_the_same_in_both_jobs(tmp_path, out, monkeypatch, engine):
+    """Without a MIN or MAX beside it, sverify keeps the exact sum, so another job's commit
+    has the rows of the write that raised, and the next change goes on from it (#5896)."""
+    _put(tmp_path, [(g, x) for x in (1.0, 1e16, -1e16) for g in range(1, 61)])
+    late = _job(tmp_path, out, Backwards, sums)
+
+    def failing(self, change):
+        raise OSError("the store is down")
+
+    with monkeypatch.context() as m, pytest.raises(OSError, match="store is down"):
+        m.setattr(type(late.sink), "write", failing)
+        late.refresh(engine=engine)
+    _job(tmp_path, out, node=sums).refresh(engine=engine)
+
+    def held():
+        return sorted((r["g"], r["s"], r["a"]) for r in out[1]().to_pylist())
+
+    assert held() == _own(late)
+    _put(tmp_path, [(1, 2.0), (61, 7.0)])
+    write = late.refresh(engine=engine).nodes[0].write
+    assert write is not None and write.mode != "overwrite"
+    assert held() == _own(late) and len(held()) == 61
+
+
 def test_two_jobs_that_go_on_in_turn_keep_one_row_per_group(tmp_path, out, monkeypatch):
     _put(tmp_path, NEAR)
     late, first = _job(tmp_path, out, Backwards), _job(tmp_path, out)

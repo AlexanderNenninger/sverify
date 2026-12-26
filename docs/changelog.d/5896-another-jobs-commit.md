@@ -2,10 +2,11 @@
 
 With two jobs on one sink, a job whose write failed could store a group twice at its next
 batches, under a proved verdict, or stop with a `DeltaError` where the columns are `NOT NULL`
-([#5896](https://github.com/AlexanderNenninger/sverify/issues/5896)). It needed the other job to
-commit the same source versions first, with sums of doubles that it had added in another order.
+([#5896](https://github.com/AlexanderNenninger/sverify/issues/5896)). It needed a node
+with a `min` or `max` beside a sum of doubles, and the other job to commit the same source
+versions first, with sums that it had added in another order.
 The first job then deleted the rows that it remembered, which weren't the stored ones. Now it
-goes on from the rows in the sink.
+goes on from the rows in the sink. A sum or mean alone was always right.
 
 In 0.12.1 this happens with `DeltaSink`, also where both jobs run on Polars. With both on DuckDB
 it didn't show in our runs. This release doesn't repair a sink that already holds a group twice,
