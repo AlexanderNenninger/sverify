@@ -431,13 +431,15 @@ SETTINGS = {
 def events(setting: Setting) -> st.SearchStrategy[list[Event]]:
     """Any order of the events. Rows arrive and refreshes run most often: the
     others matter only between them."""
-    jobs = st.sampled_from([0, 0, 1])
+    # A callback sink has no record, so a job can't see that another one wrote it.
+    alone = setting.sink == "callback"
+    jobs = st.just(0) if alone else st.sampled_from([0, 0, 1])
     faults = st.builds(
         Fault,
         st.sampled_from(setting.points),
         st.sampled_from(["before", "after"]),
         st.sampled_from([1, 1, 2, 3]),
-        st.sampled_from([False, False, True]),
+        st.just(False) if alone else st.sampled_from([False, False, True]),
     )
     one = st.sampled_from(sorted(NODES))
     arrive = st.builds(Change, st.just("arrive"), st.integers(1, 6))
@@ -709,6 +711,15 @@ OPEN = {
         "delta-polars",
         (Change("spoil"), Change("add_column"), Restart(), Refresh()),
         lambda script, e: isinstance(e, UnsupportedError) and Change("add_column") in script,
+    ),
+    6050: Known(
+        "iceberg",
+        (Change("create_again"), Change("add_column"), Refresh()),
+        lambda script, e: (
+            isinstance(e, ValueError)
+            and "field names are not matching" in str(e)
+            and Change("create_again") in script
+        ),
     ),
 }
 
