@@ -56,9 +56,10 @@ import hashlib
 import json
 import math
 import re
+import threading
 import uuid
 import warnings
-from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
@@ -101,12 +102,13 @@ from sverify._plan_read import function_names, objects
 from sverify._quarantine import Held, Policy, Quarantined, QuarantineReport
 from sverify._retention import RetentionReport
 from sverify._run_schema import table_problems
-from sverify._scan import Native, Resident, Scan, ScanSnapshot, _q
+from sverify._scan import Native, Scan, ScanSnapshot
 from sverify._state import Merger, State, arrow_of, by_keys, store_for
-from sverify._store import default_store
+from sverify._store import default_store, sql_store
 from sverify._unsupported import (
     ROWS_ASIDE,
     CheckFired,
+    EngineMissingError,
     SverifyError,
     SverifyWarning,
     UnsupportedError,
@@ -159,14 +161,14 @@ from sverify.contracts import (
 from sverify.contracts import (
     _reads as _condition_reads,
 )
-from sverify.engine import (  # noqa: F401  (NotIncrementalError, delta_plans: re-exported)
+from sverify.engine import (
+    _SHIMMED_KEYS,  # noqa: F401  (NotIncrementalError, delta_plans: re-exported)
     Connection,
     Engine,
     NotIncrementalError,
     _check_calendar,
     _run_plan,
     arrow_rows,
-    checker_failed,
     connect,
     connection_of,
     delta_plans,
@@ -249,19 +251,27 @@ class Changes:
     deletes: pa.Table | Sequence[Row] = field(default_factory=list)
 
 
-def _as_table(rows: pa.Table | Sequence[Row], schema: pa.Schema) -> pa.Table:
+def _as_table(
+    rows: pa.Table | Sequence[Row], schema: pa.Schema, given: pa.Schema | None = None
+) -> pa.Table:
     """Rows in `schema`: an Arrow table's columns by name, or tuples in the
-    schema's order."""
+    order of `given`, the schema they were written in (default: `schema`)."""
     if isinstance(rows, pa.Table):
         return rows.select(schema.names).cast(schema)
-    return to_arrow(rows, schema)
+    if given is None:
+        return to_arrow(rows, schema)
+    return to_arrow(rows, given).select(schema.names).cast(schema)
 
 
-def change_table(ch: Changes, schema: pa.Schema) -> pa.Table:
+def change_table(ch: Changes, schema: pa.Schema, given: pa.Schema | None = None) -> pa.Table:
     """`ch` as one weighted table (`sverify._weighted`): each insert with
-    weight 1, each delete with -1, in that order and not added up."""
+    weight 1, each delete with -1, in that order and not added up. Tuples are
+    in the order of `given`, a batch's own schema, where it names one."""
     return concat(
-        [weighted(_as_table(ch.inserts, schema), 1), weighted(_as_table(ch.deletes, schema), -1)]
+        [
+            weighted(_as_table(ch.inserts, schema, given), 1),
+            weighted(_as_table(ch.deletes, schema, given), -1),
+        ]
     )
 
 
@@ -709,6 +719,9 @@ def _refuse_schema(plan: str, tables: Mapping[str, pa.Table], source: str | None
 MEANING_CHANGES: tuple[str, ...] = (
     *("D71", "D74", "#3072", "#3920"),  # through 0.11.0
     *("D57", "#4491", "#4441", "#4863"),
+    "#5538",
+    "#5543",
+    "#5504",
 )
 """The changes that make an unchanged plan compute another result than before,
 one entry per change, in the order they landed: `"D53"` for a decision that
@@ -719,15 +732,287 @@ leaves the stored rows among the allowed results and is not recorded. The
 record is hashed into `plan_digest`, so a sink written before one of these
 changes is recomputed, and a refresh says which change did it
 (`tests/test_plan_digest.py` checks the record against the decisions). Append
-an entry; two changes in different releases give different digests. Every
-sink is computed again after one, but for a node whose sink may hold the only
-copy of its final buckets: there `MEANING_TESTS` says whether the entry can
-have moved the rows (`IncrementalView._resumes_unchecked`)."""
+an entry with its fix, never before it, in the same order on every branch; two
+changes in different releases give different digests. An entry with a test in
+`MEANING_TESTS` is narrow (ruling 544): it is hashed into the digest of the
+plans that it can move, and every other sink resumes (`changes_of`). One
+without a test has every sink computed again."""
+
+BEFORE_NARROW = 8
+"""The entries of `MEANING_CHANGES` that are in every stored digest, since they
+landed before an entry could be narrow, and so stay in every digest. The tests
+of the last four decide only whether a node resumes unchecked on a record of
+0.11 or earlier (`IncrementalView._resumes_unchecked`)."""
 
 
 def _calls(*names: str) -> Callable[[Any], bool]:
     """Whether a plan's canonical form calls one of the functions `names`."""
     return lambda plan: any(n.get("functionReference") in names for n in objects(plan))
+
+
+def _reads_type(plan: Any, kind: str) -> bool:
+    """Whether a plan's canonical form names the type `kind` anywhere, a read's schema too."""
+    return any(kind in n for n in objects(plan))
+
+
+def _casts_to(plan: Any, kind: str) -> bool:
+    """Whether a plan's canonical form casts anything but a constant to `kind`."""
+    casts = [n["cast"] for n in objects(plan) if "cast" in n]
+    return any(kind in c["type"] and "literal" not in c["input"] for c in casts)
+
+
+# The test of #5543, frozen once released (`MEANING_TESTS`). The fix changes how
+# `--write-engine` reads `+`, `-`, `*` and a negation without an output type. A run reads a plan
+# that way only for an aggregate or a window (`engine_plan`), and the two readings differ only
+# where an operand is an integer of 8, 16 or 32 bits. The test says no only where each operand
+# is shown to be none, in the four cases of `_shown_wide`; it doesn't repeat the parser's rule
+# for widths.
+_BARE = ("add", "subtract", "multiply", "negate")
+_WIDE = ("i64", "fp32", "fp64", "decimal", "date", "precisionTimestamp", "precisionTimestampTz")
+_INTERVALS = ("intervalDayToSecond", "intervalYearToMonth")
+_VALUES = frozenset(("literal", "selection", "scalarFunction", "cast", "ifThen"))
+
+
+def _shown_wide(value: Any, columns: Sequence[Any]) -> bool:
+    """Whether an operand is plainly no narrow integer, over a relation whose first columns
+    have the types `columns`."""
+    match value:
+        case {"literal": {"null": of}} | {"literal": of}:  # it states its type
+            return any(k in of for k in (*_WIDE, *_INTERVALS))
+        case {"cast": {"type": of}}:  # its target is its type
+            return any(k in of for k in _WIDE)
+        case {"selection": {"directReference": {"structField": of}, "rootReference": _}}:
+            at = of.get("field", 0)  # the table's schema states it
+            return "child" not in of and at < len(columns) and any(k in columns[at] for k in _WIDE)
+    return False
+
+
+def _table_columns(rel: Any) -> Sequence[Any]:
+    """The types of a relation's columns where it is a table, or a filter of one, which keeps
+    its columns; none for any other, whose columns count as unknown. So do those of a read or a
+    filter that selects or reorders its columns (`projection`, `common`): the mapping isn't
+    followed."""
+    while "filter" in rel and "common" not in rel["filter"]:
+        rel = rel["filter"]["input"]
+    read = rel.get("read", {})
+    if read and read.keys() <= {"baseSchema", "namedTable"}:
+        return read["baseSchema"]["struct"]["types"]
+    return ()
+
+
+def _with_columns(
+    plan: Any, columns_of: Callable[[Any], Sequence[Any]]
+) -> Iterator[tuple[dict[str, Any], Sequence[Any]]]:
+    """Each object of a plan's canonical form, with the columns that `columns_of` gives for the
+    relation that its expressions read. It keeps a stack of its own: a plan nests as deep as the
+    query's longest chain of `OR`."""
+    todo: list[tuple[Any, Sequence[Any]]] = [(plan, ())]
+    while todo:
+        node, columns = todo.pop()
+        if isinstance(node, list):
+            todo += [(n, columns) for n in node]
+        if not isinstance(node, dict):
+            continue
+        yield node, columns
+        under = node.get("input")
+        if isinstance(under, dict) and not under.keys() & _VALUES:  # a relation, not a cast
+            todo.append((under, ()))
+            columns = columns_of(under)
+            node = {k: v for k, v in node.items() if k != "input"}
+        todo += [(v, () if k == "subquery" else columns) for k, v in node.items()]
+
+
+def _may_read_narrow(plan: Any) -> bool:
+    """Whether a bare call of `_BARE` in a plan's canonical form may have a narrow operand."""
+    for node, columns in _with_columns(plan, _table_columns):
+        call = node.get("scalarFunction", {})
+        bare = call.get("functionReference") in _BARE and "outputType" not in call
+        if bare and not all(_shown_wide(a.get("value"), columns) for a in call["arguments"]):
+            return True
+    return False
+
+
+# The test of #5504, frozen once released (`MEANING_TESTS`). The fix changes how the SQL writer
+# types a `CASE`, `greatest` or `least`, and each place it changes asks first whether a value is
+# only `NULL` (`_only_null` in `sql/core/_base.py`). So a plan without such a value, at any
+# position, keeps its text. With one, the text stays where the `NULL` has the type of every other
+# value, so the test works out the types it can and says yes where they differ or one is unknown.
+# It leaves out two `NULL`s of a `CASE`. One written as a text, boolean, date or timestamp states
+# the type of the whole `CASE`, since only numbers mix. And one written as a bare BIGINT, where the
+# checker knew no type, was read with the first value's type if that is one of these (`IN`).
+# Neither holds beside a column of nothing but `NULL`s.
+def _branches(e: Any) -> list[Any] | None:
+    """The values that a `CASE`, `greatest` or `least` gives one of; None for another node."""
+    if "ifThen" in e:
+        clauses = e["ifThen"]
+        otherwise = clauses.get("else", {"literal": {"null": {}}})
+        return [*(c["then"] for c in clauses["ifs"]), otherwise]
+    f = e.get("scalarFunction", {})
+    if f.get("functionReference") in ("greatest", "least"):
+        return [a["value"] for a in f["arguments"]]
+    return None
+
+
+_DEEP = 50  # levels of an expression that the test reads, so no answer depends on the call stack
+
+
+class _TooDeep(Exception):
+    pass
+
+
+def _only_nulls(e: Any, level: int = 0) -> bool:
+    """Whether an expression gives nothing but `NULL`."""
+    if level > _DEEP:
+        raise _TooDeep
+    if "cast" in e:
+        return _only_nulls(e["cast"]["input"], level + 1)
+    if (values := _branches(e)) is not None:
+        return all(_only_nulls(v, level + 1) for v in values)
+    return "null" in e.get("literal", {})
+
+
+_STATED = ("string", "bool", "date", "precisionTimestamp", "precisionTimestampTz")
+
+
+def _folds_to_null(e: Any) -> bool:
+    """Whether an expression reads no column and holds a `NULL`: the writer computes such a one,
+    so `NULL + 1` is a `NULL` too."""
+    todo, null = [e], False
+    while todo:
+        node = todo.pop()
+        if isinstance(node, dict):
+            if "selection" in node or "subquery" in node:
+                return False
+            null |= "null" in node.get("literal", {})
+        if isinstance(node, dict | list):
+            todo += node.values() if isinstance(node, dict) else node
+    return null
+
+
+_INTEGERS = ("i8", "i16", "i32", "i64")
+_COUNTS = ("count", "row_number", "rank", "dense_rank", "ntile")
+_PICKS = ("max", "min", "lag", "lead", "first_value", "last_value", "nth_value")
+
+
+def _type_name(of: Any) -> Any:
+    """A type or a literal as a name, None for one that the test doesn't know. An integer's width
+    doesn't count: the writer doesn't type it."""
+    if any(k in of for k in _INTEGERS):
+        return "i64"
+    if "decimal" in of:
+        return of["decimal"].get("precision"), of["decimal"].get("scale", 0)
+    if "boolean" in of:  # a literal
+        return "bool"
+    return next((k for k in ("fp64", *_STATED) if k in of), None)
+
+
+def _type_of(value: Any, columns: Sequence[Any], level: int = 0) -> Any:
+    """The type that the SQL writer takes for an expression or measure over columns of the types
+    `columns`; None where the test can't tell (for a window's sum of decimals the writer takes
+    the type of what it adds)."""
+    if level > _DEEP:
+        return None
+    if (values := _branches(value)) is not None:
+        types = [_type_of(v, columns, level + 1) for v in values if not _only_nulls(v)]
+        if "null" in types:  # a column of `NULL`s (`_column_type`), which may type this one too
+            return "null"
+        return types[0] if len(set(types)) == 1 else None
+    match value:
+        case {"literal": {"null": of}} | {"literal": of} | {"cast": {"type": of}}:
+            return _type_name(of)
+        case {"selection": {"directReference": {"structField": field}, "rootReference": _}}:
+            at = field.get("field", 0)
+            return columns[at] if "child" not in field and at < len(columns) else None
+        case {"scalarFunction": {"outputType": of}}:
+            return _type_name(of)
+        case {"scalarFunction": f} | {"windowFunction": f} | {"measure": f}:
+            name = f["functionReference"]
+            types = [_type_of(a["value"], columns, level + 1) for a in f.get("arguments", ())]
+        case _:
+            return None
+    if name in _COUNTS:
+        return "i64"
+    if "null" in types:
+        return "null"
+    if name in ("add", "subtract", "multiply", "divide", "negate") and "fp64" in types:
+        return "fp64"
+    if not types or None in types or len(set(types)) > 1:
+        return None
+    if name in _PICKS:
+        return types[0]
+    if name in ("add", "subtract", "multiply", "negate", "sum") and types[0] in ("i64", "fp64"):
+        return types[0]
+    if "measure" in value and name == "sum" and isinstance(types[0], tuple):
+        return min(types[0][0] + 10, 38), types[0][1]
+    return "fp64" if name == "avg" and types[0] in ("i64", "fp64") else None
+
+
+def _column_type(e: Any, columns: Sequence[Any]) -> Any:
+    """`_type_of` for a relation's column: `"null"` for one of nothing but `NULL`s, which the
+    writer and the checker may type differently."""
+    return "null" if _only_nulls(e) or _folds_to_null(e) else _type_of(e, columns)
+
+
+def _columns_of(rel: Any, known: dict[int, list[Any]]) -> list[Any]:
+    """The types of a relation's columns, as `_type_of` gives them, `[]` where the test can't tell
+    how many there are. `known` holds the relations below that it has seen."""
+    todo = [rel]
+    while todo:
+        kind, of = next(iter(todo[-1].items()))
+        inputs = [of[k] for k in ("input", "left", "right") if k in of] + of.get("inputs", [])
+        if missing := [r for r in inputs if id(r) not in known]:
+            todo += missing
+            continue
+        below = [known[id(r)] for r in inputs]
+        types: list[Any] = []
+        if kind == "read":
+            types = [_type_name(t) for t in of["baseSchema"]["struct"]["types"]]
+        elif kind in ("filter", "sort", "fetch"):
+            types = below[0]
+        elif kind == "project" and below[0]:
+            types = [*below[0], *(_column_type(e, below[0]) for e in of["expressions"])]
+        elif kind == "aggregate" and len(of["groupings"]) <= 1:
+            given = (*of["groupingExpressions"], *of.get("measures", ()))
+            types = [_column_type(e, below[0]) for e in given]
+        elif kind == "set" and all(below):
+            types = [ts[0] if len(set(ts)) == 1 else None for ts in zip(*below, strict=False)]
+        elif kind == "join" and of.get("type") in ("JOIN_TYPE_LEFT_SEMI", "JOIN_TYPE_LEFT_ANTI"):
+            types = below[0]
+        elif all(below) and (kind == "cross" or of.get("type") in _BOTH_SIDES):
+            types = [t for side in below for t in side]
+        if types and "emit" in (common := of.get("common", {})):
+            types = [types[i] for i in common["emit"]["outputMapping"]]
+        known[id(todo.pop())] = types
+    return known[id(rel)]
+
+
+_BOTH_SIDES = tuple(f"JOIN_TYPE_{side}" for side in ("INNER", "LEFT", "RIGHT", "OUTER"))
+
+
+def _null_types_its_value(plan: Any) -> bool:
+    """Whether a value beside a `NULL` in a `CASE`, `greatest` or `least` may have had the type of
+    the `NULL`."""
+    try:
+        return _some_types_differ(plan)
+    except _TooDeep:
+        return True
+
+
+def _some_types_differ(plan: Any) -> bool:
+    known: dict[int, list[Any]] = {}
+    for node, columns in _with_columns(plan, lambda rel: _columns_of(rel, known)):
+        if (values := _branches(node)) is not None:
+            types = [_type_of(v, columns) for v in values]
+            if types[0] in (None, "null") or len(set(types)) > 1:
+                for v, of in zip(values, types, strict=True):
+                    if not (_only_nulls(v) or _folds_to_null(v)):
+                        continue
+                    by_first = of == "i64" and "literal" in v and v is not values[0]
+                    stated = of in _STATED or (by_first and types[0] in _STATED)
+                    stated &= "null" not in types
+                    if "ifThen" not in node or not v.keys() & {"literal", "cast"} or not stated:
+                        return True
+    return False
 
 
 MEANING_TESTS: dict[str, Callable[[Any], bool]] = {
@@ -739,12 +1024,27 @@ MEANING_TESTS: dict[str, Callable[[Any], bool]] = {
     "#4441": _calls("logb"),
     # The statistics an engine may give as NaN: the writers' `clamp_stat` sites.
     "#4863": _calls("variance", "std_dev", "covar_samp", "covar_pop", "corr"),
+    # The fix writes the cast of a float32 to DOUBLE, which the SQL left out. Without such a
+    # cast in the plan no text changes, and without a float32 it changes no value: a double's
+    # cast to DOUBLE is the double. A constant's cast was written before.
+    "#5538": lambda plan: _reads_type(plan, "fp32") and _casts_to(plan, "fp64"),
+    # See `_shown_wide`: arithmetic read a second time, with an operand that may be narrow.
+    "#5543": lambda plan: (
+        any(_reads_type(plan, k) for k in _SHIMMED_KEYS)
+        and any(_reads_type(plan, k) for k in ("i8", "i16", "i32"))
+        and _may_read_narrow(plan)
+    ),
+    # See `_branches`: a value that had the type of a `NULL` beside it.
+    "#5504": _null_types_its_value,
 }
 """For an entry of `MEANING_CHANGES`, whether it can move the result of a plan,
 given in its canonical form (`_canonical`): False only where it cannot. It
 counts every function the change can move, also one that the model or a
 writer computes through the changed one, with one line of reason. An entry
-without a test moves every plan, the safe default. The engine that wrote a
+without a test moves every plan, the safe default. A test is fixed once
+released: a yes that became a no would give a stored node a digest that no
+prefix of its changes has. A correction is a new entry with its own test
+(ruling 544 R3; `tests/test_plan_digest.py` pins the answers). The engine that wrote a
 sink is no part of a test: a record names the last one, and a determined view
 resumes across engines (`IncrementalView._engine_change`)."""
 
@@ -752,11 +1052,24 @@ resumes across engines (`IncrementalView._engine_change`)."""
 def unseen_changes(recorded: str, plan: str, semantics: str) -> tuple[str, ...] | None:
     """The entries of `MEANING_CHANGES` that landed after a sink wrote the
     digest `recorded` of `plan`; None where it is another plan's digest, or
-    another semantics'."""
-    for k in range(len(MEANING_CHANGES), -1, -1):
-        if recorded == plan_digest(plan, MEANING_CHANGES[:k], semantics):
-            return MEANING_CHANGES[k:]
+    another semantics'. Only those that are in the plan's digest (`changes_of`)."""
+    changes = changes_of(plan)
+    for k in range(len(changes), -1, -1):
+        if recorded == plan_digest(plan, changes[:k], semantics):
+            return changes[k:]
     return None
+
+
+def changes_of(plan: str) -> tuple[str, ...]:
+    """The entries of `MEANING_CHANGES` that `plan`'s digest holds, in their order: those
+    from before entries could be narrow, and of the later ones each that can move the plan."""
+    return _changes_of(plan, MEANING_CHANGES)
+
+
+@functools.lru_cache(maxsize=64)
+def _changes_of(plan: str, changes: tuple[str, ...]) -> tuple[str, ...]:
+    later = (c for c in changes[BEFORE_NARROW:] if can_move(c, plan))
+    return (*changes[:BEFORE_NARROW], *later)
 
 
 def can_move(change: str, plan: str) -> bool:
@@ -766,11 +1079,46 @@ def can_move(change: str, plan: str) -> bool:
     return test is None or test(json.loads(_canonical(plan)))
 
 
+def marked(text: str, plans: Iterable[str]) -> str:
+    """The text a record keeps of a condition that sets rows aside
+    (`condition_text`), with each narrow entry of `MEANING_CHANGES` that can
+    move one of the `plans` that check it. A condition is no part of the view's
+    plan, so its digest can't say so (ruling 544 R6)."""
+    moving = {c for p in plans for c in changes_of(p)[BEFORE_NARROW:]}
+    moved = [c for c in MEANING_CHANGES if c in moving]
+    return json.dumps([*json.loads(text), *moved]) if moved else text
+
+
+def remarked(
+    stored: Mapping[str, Mapping[str, str]], now: Mapping[str, Mapping[str, str]]
+) -> str | None:
+    """Why the conditions that a record `stored` differ from those of `now`, if
+    only by the entries that `marked` adds; None if a condition changed."""
+    entries: set[str] = set()
+
+    def plain(conds: Mapping[str, Mapping[str, str]]) -> dict[str, dict[str, str]]:
+        out: dict[str, dict[str, str]] = {}
+        for table, texts in conds.items():
+            for text, policy in texts.items():
+                parts = json.loads(text)
+                entries.symmetric_difference_update(
+                    f"{table} {parts[1]} {p}" for p in parts[2:] if p in MEANING_CHANGES
+                )
+                rest = [p for i, p in enumerate(parts) if i < 2 or p not in MEANING_CHANGES]
+                out.setdefault(table, {})[json.dumps(rest)] = policy
+        return out
+
+    if plain(stored) != plain(now) or not entries:
+        return None
+    what = sorted({e.rsplit(" ", 1)[1] for e in entries})
+    return f"sverify changed what a condition that sets rows aside computes ({', '.join(what)})"
+
+
 def plan_digest(
     plan: str, changes: tuple[str, ...] | None = None, semantics: str = "portable"
 ) -> str:
-    """The sha256 of a plan's canonical form and of the changes of meaning
-    (`MEANING_CHANGES`, or `changes`): its JSON with sorted keys, no
+    """The sha256 of a plan's canonical form and of the changes of meaning that
+    can move it (`changes_of`, or `changes`): its JSON with sorted keys, no
     `extensions` (which once listed every function the writer knows, and grew
     with each release), each `functionReference` replaced by the function's name.
     The profile the plan was verified under is a component of its own, left out
@@ -782,7 +1130,7 @@ def plan_digest(
     once, and its changelog says so (`tests/test_plan_digest.py` pins a
     digest)."""
     text = _canonical(plan)
-    if changes := MEANING_CHANGES if changes is None else changes:
+    if changes := changes_of(plan) if changes is None else changes:
         text += "\n" + json.dumps(list(changes))
     if semantics != "portable":
         # The digest's text keeps its word: stored digests are compared with it.
@@ -820,30 +1168,15 @@ def table_digest(table: pa.Table) -> str:
 
 def content_digest(table: pa.Table) -> str:
     """A digest of a table's schema and bag of rows, in no particular order,
-    for tables of any size: the sum of DuckDB's hashes of the rows, and
-    their count. Each row is hashed as the row of every column, named, so no
-    column's name changes what is hashed (#3753). The same rows give the
-    same digest under one DuckDB version; another version may give another,
-    and so does a digest from before #3753, which a sink reads as other
+    for tables of any size (`Store.content_digest` of `_store.sql_store`), or
+    `table_digest`'s where that engine is not installed or can't hash the
+    table. A digest computed another way differs, which a sink reads as other
     contents."""
-    import duckdb
-
-    from sverify import _duckdb
-
-    row = f"hash(ROW({', '.join(_q(c) for c in table.schema.names)}))" if table.num_columns else "0"
-    # The process's database, not a connection of its own: a connection's
-    # setup cost more than hashing a small table.
-    with _duckdb.shared_cursor("sverify.incremental.content_digest") as con:
-        try:
-            con.register("__sverify_digest", table)
-            ((total, count),) = con.execute(
-                f"SELECT sum({row}::HUGEINT), count(*) FROM __sverify_digest"
-            ).fetchall()
-        except duckdb.Error:
-            return table_digest(table)
-        finally:
-            con.unregister("__sverify_digest")
-    return hashlib.sha256(repr(("rows", str(table.schema), total, count)).encode()).hexdigest()
+    try:
+        found = sql_store().content_digest(table)
+    except EngineMissingError:
+        found = None
+    return table_digest(table) if found is None else found
 
 
 class ResumeRefused(PostconditionError):
@@ -973,10 +1306,24 @@ class StaticSource(Pipeable):
     ) -> None:
         self.name = name
         self.on_violation = _quarantine.check_policy(on_violation)
-        self._log: ChangeLog[pa.Table] = ChangeLog()
+        self._log: ChangeLog[pa.Table] = ChangeLog(floor=version)
         """Each `apply`'s change, as a weighted table, since the last
         `replace`."""
-        self.replace(table, version)
+        self._lock = threading.Lock()
+        """Held while the table, its version and the log are read or changed
+        together: several threads may call `apply`, also during a refresh."""
+        self._set(table, version)
+
+    def __getstate__(self) -> dict[str, object]:
+        """The state to copy: a copy gets a lock of its own."""
+        return {k: v for k, v in self.__dict__.items() if k != "_lock"}
+
+    def __setstate__(self, state: dict[str, object]) -> None:
+        self.__dict__.update(state)
+        self._lock = threading.Lock()
+
+    def _set(self, table: pa.Table, version: int) -> None:
+        self.table, self.version, self.digest = table, version, table_digest(table)
 
     def replace(self, table: pa.Table, version: int) -> None:
         """Swap in a new table at `version`, above the current one. The
@@ -993,10 +1340,10 @@ class StaticSource(Pipeable):
         Raises:
             ValueError: `version` is not above the current version.
         """
-        if hasattr(self, "version") and version <= self.version:
-            raise ValueError(f"a new table needs a version above {self.version}")
-        self.table, self.version, self.digest = table, version, table_digest(table)
-        self._log.reset(version)
+        with self._lock:
+            self._check_above(version)
+            self._set(table, version)
+            self._log.reset(version)
 
     def apply(self, changes: Changes, version: int | None = None) -> None:
         """Insert and delete rows (an Arrow table, or tuples in schema
@@ -1040,17 +1387,21 @@ class StaticSource(Pipeable):
             assert big.to_arrow().to_pylist() == [{"id": 3, "amount": 50}]
             ```
         """
-        version = self.version + 1 if version is None else version
+        with self._lock:
+            version = self.version + 1 if version is None else version
+            self._check_above(version)
+            change = change_table(changes, self.table.schema)
+            self._set(_apply_change(self.table, change, self.name), version)
+            self._log.add(version, change)
+
+    def _check_above(self, version: int) -> None:
         if version <= self.version:
             raise ValueError(f"a new table needs a version above {self.version}")
-        change = change_table(changes, self.table.schema)
-        table = _apply_change(self.table, change, self.name)
-        self.table, self.version, self.digest = table, version, table_digest(table)
-        self._log.add(version, change)
 
     def consumed(self, reader: object, version: int) -> None:
         """`reader` has committed `version` (`ChangeLog.consumed`)."""
-        self._log.consumed(reader, version)
+        with self._lock:
+            self._log.consumed(reader, version)
 
     def schema(self) -> pa.Schema:
         """The current table's schema."""
@@ -1073,9 +1424,10 @@ class StaticSource(Pipeable):
             ValueError: `version` is not the current one; a static table
                 keeps only its current contents.
         """
-        if version not in (None, self.version):
-            raise ValueError(f"a static table only has version {self.version}")
-        return Snapshot(version=self.version, table=self.table, facts=[])
+        with self._lock:
+            if version not in (None, self.version):
+                raise ValueError(f"a static table only has version {self.version}")
+            return Snapshot(version=self.version, table=self.table, facts=[])
 
     def changes(self, since: int, until: int | None = None) -> SourceBatch:
         """The change from version `since` to the current one, as a refresh
@@ -1092,24 +1444,26 @@ class StaticSource(Pipeable):
         Raises:
             ValueError: `until` is not the current version.
         """
-        if until not in (None, self.version):
-            raise ValueError(f"a static table only has version {self.version}")
-        if since == self.version:
+        with self._lock:
+            table, version, applied = self.table, self.version, self._log.since(since)
+        if until not in (None, version):
+            raise ValueError(f"a static table only has version {version}")
+        if since == version:
             return SourceBatch.unchanged(since)
-        if (applied := self._log.since(since)) is not None:
+        if applied is not None:
             inserts, deletes = split(default_store().consolidated(*applied))
             return SourceBatch.from_changes(
                 since,
-                self.version,
+                version,
                 inserts=inserts,
                 deletes=deletes,
-                assumes=f"Δ as applied to {self.name} v{since}→v{self.version}",
-                schema=self.table.schema,
+                assumes=f"Δ as applied to {self.name} v{since}→v{version}",
+                schema=table.schema,
             )
         return SourceBatch.from_snapshot(
             since,
-            self.version,
-            self.table,
+            version,
+            table,
             why="static table replaced, or its changes since are no longer kept",
         )
 
@@ -1438,14 +1792,12 @@ class IncrementalView:
             pipeline._covers(self)
         self.lens_rows: SqlRows = (
             "multiset"
-            if (contract is None or contract.rows == "multiset")
-            and (self.deterministic or not _open_choices(self.plan))
+            if (contract is None or contract.rows == "multiset") and not self.ties_open
             else "sequence"
         )
         """`to_sql`'s `rows` for the view's plans (ruling 300 Q4). Its state is a
         bag, so they run without the row ordinal unless the view's lens reads the
-        order (`ViewContract.rows`), or the plan has open choices (a `LIMIT` or
-        a window over ties) and the report doesn't make them one result: the
+        order (`ViewContract.rows`), or its ties are open (`ties_open`): the
         state then holds the choices of earlier runs, which a later run, as the
         audit's recomputation, reads only through the ordinal (#2795)."""
         self.requires: dict[str, list[Condition]] = contract.requires if contract else {}
@@ -1630,6 +1982,17 @@ class IncrementalView:
         self.pipeline._views.append(self)
 
     def _plan(self, query: ir.Table | str, *, standalone: bool) -> None:
+        """Plan the view, and how a batch changes it."""
+        self._plan_strategy(query, standalone=standalone)
+        self.ties_open: bool = not self.deterministic and _open_choices(self.plan)
+        """The plan has open choices (a `LIMIT`, a window over ties or a measure
+        that picks a row) and the report doesn't make them one result: its rows
+        follow the order of its inputs' rows, which every change of them may
+        move. So the view is computed as a whole (ruling 559)."""
+        if self.ties_open and self.touched is not None:
+            self.touched, self.touched_off = None, _TIES_OPEN
+
+    def _plan_strategy(self, query: ir.Table | str, *, standalone: bool) -> None:
         plan = json.loads(plan_json(self.con, query))
         self.columns: list[str] = plan["relations"][0]["root"]["names"]
         self.tables = read_tables(plan)
@@ -1879,7 +2242,8 @@ class IncrementalView:
                 "deferred (`_.amount >= 0`) or SQL to resume"
             )
         if stored.conditions != now:
-            return "the conditions that set rows aside changed"
+            changed = remarked(stored.conditions, now)
+            return changed or "the conditions that set rows aside changed"
         return None
 
     def set_aside(self) -> tuple[dict[str, dict[str, str]], list[str]]:
@@ -1903,8 +2267,18 @@ class IncrementalView:
                         # process's record never matches it, so its sink
                         # replaces rows another callable kept (#3688).
                         text = json.dumps(["opaque", label(c), self._token])
-                    out.setdefault(base, {})[text] = p
+                    out.setdefault(base, {})[marked(text, self._plans_of(base, c))] = p
         return out, sorted(set(opaque))
+
+    def _plans_of(self, base: str, c: Condition) -> list[str]:
+        """The plans that check `c` on the source table `base`. One without a
+        plan runs as the user's SQL or Ibis's, which no entry changes."""
+        return [
+            json.dumps(plan)
+            for name, request in self.pipeline.checks.get(base, [])
+            for stated, plan in zip(request["labels"]["requires"], request["requires"], strict=True)
+            if stated == f"{name}: {label(c)}"
+        ]
 
     def _engine_change(self, stored: Stored) -> tuple[str | None, str | None]:
         """What a record that names other engines or releases than this run's
@@ -2010,6 +2384,8 @@ class IncrementalView:
         """The columns whose doubles an engine may give in other last digits when
         it computes them again: those for which the checker proves no bound of
         zero. Every floating one where no report says."""
+        from sverify.routes import engine_name, epsilon_on
+
         if not self.reruns_vary:
             return []
         floating = [f.name for f in self.schema if pa.types.is_floating(f.type)]
@@ -2019,7 +2395,7 @@ class IncrementalView:
                 report = self._joined_report()
             except UnsupportedError:
                 report = None
-        bounds = (report._epsilon if report is not None else None) or {}
+        bounds = {} if report is None else epsilon_on(report, engine_name(self.engine))
 
         def exact(c: str) -> bool:
             return bounds.get(c, {}).get("bounds", {}).get("abs", {}).get("value") == 0
@@ -2118,7 +2494,7 @@ class IncrementalView:
     def _incomparable(self) -> str | None:
         """Why the resumed rows can differ from the view's although every
         source gives what it gave; None where they can't."""
-        if self._open_engine or not (self.deterministic or not _open_choices(self.plan)):
+        if self._open_engine or self.ties_open:
             return "the plan leaves a value open"
         if self.unchecked_since is not None:
             return f"sverify {self.unchecked_since} stored them"
@@ -2526,7 +2902,7 @@ class IncrementalView:
             return _shown_args(issue.shown) in {e.args for e in spec.exact}
         return False
 
-    def _first_run(self) -> tuple[pa.Table | Resident, tuple[pa.Table, State] | None]:
+    def _first_run(self) -> tuple[pa.Table | Native, tuple[pa.Table, State] | None]:
         """The view's rows on its inputs as they are, and with exact measures
         the state per group too (`_exact_on`), once the assumed preconditions
         hold on them, a build's among them (`_check_assumed`)."""
@@ -2628,7 +3004,7 @@ class IncrementalView:
             fields.append(f)
         return pa.schema(fields, metadata=schema.metadata)
 
-    def _retyped(self, result: pa.Table | Resident) -> pa.Table | Resident:
+    def _retyped(self, result: pa.Table | Native) -> pa.Table | Native:
         """The view's first rows, with the types it states where a column holds
         only NULLs (`_stated`)."""
         held: list[pa.Table] = []
@@ -3264,6 +3640,13 @@ def _flips(before: pa.Table, after: pa.Table, keys: list[str], anti: bool) -> pa
     )
 
 
+_TIES_OPEN = (
+    "it may choose among tied rows; an ORDER BY that ends in a key declared with "
+    "sv.unique keeps them"
+)
+"""Why a view that could be kept by touched groups isn't (`ties_open`)."""
+
+
 def _open_choices(plan: str) -> bool:
     """Whether `plan` has nodes whose rows `Rel.Allowed` leaves open
     (`open_choices`); a plan the SQL model does not read counts as one."""
@@ -3292,7 +3675,7 @@ def _run(
 @overload
 def _run(
     con: Connection, plan: str, engine: Any, *, rows: SqlRows, keep: bool, tie_free: bool = False
-) -> pa.Table | Resident: ...
+) -> pa.Table | Native: ...
 
 
 def _run(
@@ -3303,7 +3686,7 @@ def _run(
     rows: SqlRows,
     keep: bool = False,
     tie_free: bool = False,
-) -> pa.Table | Resident:
+) -> pa.Table | Native:
     """`run_plan` for a view whose observation reads `rows` of its result
     (`IncrementalView.lens_rows`): under `"multiset"` a runner that numbers the
     rows to keep Lean's order leaves the numbering out (ruling 300 Q4), as
@@ -3821,7 +4204,11 @@ class Pipeline:
 
     def _digest(self, t: str) -> None:
         """Pin source `t`'s content digest to the version just taken."""
-        if (digest := getattr(self.sources[t], "digest", None)) is not None:
+        self._pin_digest(t, getattr(self.sources[t], "digest", None))
+
+    def _pin_digest(self, t: str, digest: str | None) -> None:
+        """Keep `digest` for `t`, or none: an old digest is not the new read's."""
+        if digest is not None:
             self.digested[t] = digest
         else:
             self.digested.pop(t, None)
@@ -4386,11 +4773,11 @@ class Pipeline:
                     # empty diff changes nothing.
                     recompute.add(t)
             else:
-                ch = self.store.consolidated(change_table(batch.changes, schema))
+                ch = self.store.consolidated(change_table(batch.changes, schema, batch.schema))
                 summed.add(t)
                 facts[t] = batch.facts
                 mode, detail = batch.mode, batch.assumes
-                if native is not None and not audit:
+                if native is not None:
                     if (lost := self.store.missing(current, ch)).num_rows:
                         (row,) = arrow_rows(rows_of(lost.slice(0, 1)))
                         raise ValueError(f"cannot delete {row!r} from {t}: no such row")
@@ -4487,6 +4874,10 @@ class Pipeline:
                 for v in replan:
                     v._replan(changed)
                     changed.add(v.name)
+                for t in rebuild:
+                    # A source's digest is its own code and may raise (#5696).
+                    self.versions[t] = versions[t]
+                    self._digest(t)
             except BaseException:
                 self._restore(backup)
                 raise
@@ -4496,8 +4887,6 @@ class Pipeline:
                     f"; views planned again and recomputed: {', '.join(names) or 'none'}"
                 )
                 entry.inserts = snap.num_rows
-                self.versions[t] = versions[t]
-                self._digest(t)
         for t, fs in snapshot_facts.items():
             register_facts(self.con, t, fs)
         return BatchRefresh(
@@ -4607,14 +4996,14 @@ class Pipeline:
         for v in self._views:
             saved = dict(v.__dict__)
             saved["_log"] = list(v._log)
-            if isinstance(v.state, Resident):
+            if v.store.in_place(v.state):
                 # A refresh updates the state in place: keep a copy.
                 saved["state"] = v.store.copy(v.state)
                 tables[v.name] = v.store.expanded(saved["state"])
             views[v.name] = saved
         inputs = dict(self.inputs)
         for t, (state, merge) in inputs.items():
-            if isinstance(state, Resident):
+            if self.store.in_place(state):
                 inputs[t] = (self.store.copy(state), merge)
                 tables[t] = self._expanded(t, inputs[t][0])
         return (
@@ -4698,7 +5087,10 @@ class Pipeline:
         diffed; `versions` are recorded with the commit. A table in `whole`
         (its source's snapshot at the new version) becomes that table; the
         caller checked that the change's deletes exist. A change of a table
-        in `summed` is consolidated already, and is not added up again.
+        in `summed` is consolidated already, and is not added up again. A view
+        with open ties over a table of `changes` is computed as a whole, also
+        where no row changed: a compaction, or the store's own merge, gives the
+        rows another order (ruling 559).
 
         A view whose state DuckDB holds is updated in place at the commit,
         at the cost of its change (`Store.apply`), unless its new
@@ -4735,8 +5127,13 @@ class Pipeline:
         framed: dict[str, int] = {}
         diffed: dict[str, str] = {}
         groups: dict[str, State] = {}
+        moved, retied = set(changes), set()
         for v in self._views:
-            if v.recomputed or rerun & set(v.tables):
+            if moved & set(v.tables):
+                moved.add(v.name)
+                if v.ties_open:
+                    retied.add(v.name)
+            if v.recomputed or v.name in retied or rerun & set(v.tables):
                 rerun.add(v.name)
                 read_new.update(v.tables)
             elif v.touched is not None or (v.linear is not None and v.linear.regroup):
@@ -4750,7 +5147,7 @@ class Pipeline:
         # in place, at the cost of the change, unless a view or a check reads
         # the new rows.
         new_inputs: dict[str, tuple[State, Merger]] = {}
-        input_updates: dict[str, tuple[Resident, pa.Table, pa.Table, pa.Table]] = {}
+        input_updates: dict[str, tuple[State, pa.Table, pa.Table, pa.Table]] = {}
         for t, ch in changes.items():
             if t in new_tables:
                 continue
@@ -4758,7 +5155,7 @@ class Pipeline:
             store = self.store
             rows = self._pruned(t, ch).cast(merge.schema)
             if (
-                isinstance(state, Resident)
+                store.in_place(state)
                 and not audit
                 and t not in read_new
                 and not any(isinstance(c, TableCondition) for c in self.requires.get(t, []))
@@ -4790,12 +5187,14 @@ class Pipeline:
         # is replaced until every view has its change.
         forced = set(stale)
         for v in self._views:
-            if v.context is None and not any(
-                t in forced or (t in deltas and deltas[t].num_rows) for t in v.tables
+            if (
+                v.context is None
+                and v.name not in retied
+                and not any(t in forced or (t in deltas and deltas[t].num_rows) for t in v.tables)
             ):
                 continue
             v._check_margins(new_tables)
-            rerun = v.recomputed or any(t in stale for t in v.tables)
+            rerun = v.recomputed or v.name in retied or any(t in stale for t in v.tables)
             if rerun:
                 stale.add(v.name)
                 diffed[v.name] = v.cause or "it reads a view that is recomputed"
@@ -4842,7 +5241,7 @@ class Pipeline:
             # A checked key is checked on the whole new state.
             keyed = any(map(_on_state, v.checked))
             updated = (
-                isinstance(v.state, Resident) and not audit and v.name not in read_new and not keyed
+                v.store.in_place(v.state) and not audit and v.name not in read_new and not keyed
             )
             if updated:
                 # Only the state rows the change touches, merged with it.
@@ -4933,10 +5332,10 @@ class Pipeline:
                 ]
                 for name, merged in pending.in_place.items():
                     state = views[name].state
-                    assert isinstance(state, Resident)
+                    assert views[name].store.in_place(state)
                     updates.append((state, pending.deltas[name], merged))
                     undo.append((state, pending.deltas[name], pending.before[name]))
-                # Every state in place is a DuckDB `Resident`: an in-place
+                # Every state in place is one its store changes so: an in-place
                 # view's store applies them all, also where the pipeline's
                 # first view runs on another engine (#4321).
                 stores = [views[n].store for n in pending.in_place]
@@ -4951,7 +5350,8 @@ class Pipeline:
                     # to the ones `_prepare` read.
                     store.apply(undo)
                     raise
-            self.digested.update({t: d for t, d in digests.items() if d is not None})
+            for t, d in digests.items():
+                self._pin_digest(t, d)
         except BaseException:
             for t, table in tables.items():
                 put_table(self.con, t, table)

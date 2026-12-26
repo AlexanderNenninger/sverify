@@ -85,7 +85,8 @@ Setup:
   under.
 * `PluginConflictError` (`plugin_conflict`): the installed engine
   packages disagree: two register one engine or one SQL dialect, an
-  engine's record did not load, or two profiles name different checkers.
+  engine's record did not load, the checker refuses an engine's manifest, or
+  two profiles name different checkers.
   A `ValueError`.
 * `SecretError` (`secret_unreadable`): a secret could not be read;
   the message names it, never its value. A `LookupError`.

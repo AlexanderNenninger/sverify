@@ -79,9 +79,9 @@ def public(docs: dict[Path, Decision]) -> dict[Path, Decision]:
     return {p: d for p, d in docs.items() if not is_private(p)}
 
 
-def decision_headings(text: str | None = None) -> dict[str, str]:
+def decision_headings() -> dict[str, str]:
     """The D-numbers `docs/decisions.md` has a section for, with its anchor."""
-    text = DECISIONS.read_text() if text is None else text
+    text = DECISIONS.read_text()
     return {
         m[1]: re.sub(r"[^\w\- ]", "", f"{m[1]}. {m[2]}".lower()).replace(" ", "-")
         for m in re.finditer(r"^### (D\d+)\. (.+)$", text, re.M)
@@ -146,8 +146,8 @@ def _anchor(ident: str) -> str:
     return ident.lower().replace(".", "")
 
 
-def render(docs: dict[Path, Decision], headings: dict[str, str] | None = None) -> str:
-    headings = decision_headings() if headings is None else headings
+def render(docs: dict[Path, Decision]) -> str:
+    headings = decision_headings()
     entries = sorted(docs.values(), key=lambda d: _key(d["id"]))
 
     def ref(ident: str) -> str:

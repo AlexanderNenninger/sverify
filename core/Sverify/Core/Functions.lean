@@ -86,7 +86,7 @@ def Ctor.key : Ctor → Ctor
     | .approx _ => .approx 0
     | .dtrunc _ => .dtrunc 0
     | .dround _ => .dround 0
-    | .ftod _ => .ftod 0
+    | .ftod _ _ => .ftod 1 0
     | f => f
   | .bin f => .bin <| match f with
     | .substr _ _ => .substr none true
@@ -428,7 +428,7 @@ def casts : List FnRow := [
   { name := "cast", anchor := 0, group := "cast.num", ctor := some (.un .ftoiOrNull) },
   { name := "cast", anchor := 0, group := "cast.num", ctor := some (.un (.dtrunc 0)) },
   { name := "cast", anchor := 0, group := "cast.dec", ctor := some (.un (.dround 0)) },
-  { name := "cast", anchor := 0, group := "cast.dec", ctor := some (.un (.ftod 0)) }]
+  { name := "cast", anchor := 0, group := "cast.dec", ctor := some (.un (.ftod 1 0)) }]
 
 /-- The groups of `docs/core-semantics.md` that have functions here, with
 the options each takes. -/

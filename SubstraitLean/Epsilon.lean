@@ -424,7 +424,7 @@ known, never proved. -/
 def inexact : Expr → Bool
   | .bin .fpow _ _ | .bin .fatan2 _ _ | .bin .flogb _ _ | .bin (.bbox2 _) _ _ => true
   | .un (.fmath f) _ => f != .sqrt && f != .exp
-  | .un (.froundTo _) _ | .un (.ftod _) _ | .un (.dtof _) _ | .un (.bbox _) _ => true
+  | .un (.froundTo _) _ | .un (.ftod _ _) _ | .un (.dtof _) _ | .un (.bbox _) _ => true
   | _ => false
 
 /-- Exact on this engine, with a proof: the same value as the reference's. -/
@@ -1093,7 +1093,7 @@ def engineDesc (es : List EngineProfile) (engine : String) (cat : Catalog) (A : 
       | .agg m _ _ =>
         if (m.fn == .fsum || m.fn == .avg) && !windowSumsBounded es then AVal.top
         else measure (arg own fs env m.arg) m false r.maxRows
-      | f => f.abs same.isSome env r.maxRows
+      | f => f.abs env (capRows same.isSome windowCap r.maxRows)
 where
   /-- Are the engine's sums trees? -/
   trees : Bool := (engineNamed? es engine).any treeSums
@@ -1472,7 +1472,7 @@ def UnFn.onDouble : UnFn → DoubleUse
   | .fmath .sin | .fmath .cos | .fmath .atan => .total
   | .fmath .sqrt | .fmath .exp | .fmath .ln | .fmath .log10 | .fmath .log2 | .fmath .asin
   | .fmath .acos => .partialIn
-  | .ffloor | .fceil | .fround | .froundEven | .froundTo _ | .ftoi | .ftoiOrNull | .ftod _
+  | .ffloor | .fceil | .fround | .froundEven | .froundTo _ | .ftoi | .ftoiOrNull | .ftod _ _
   | .isNum _ | .fmath .tan | .bbox _
   | .not | .neg | .itof | .narrow _ | .narrowOrNull _ | .wrap _ | .itos | .dtext | .dtextFull
   | .dwiden | .atUtc _ | .upper | .lower | .length | .reverse | .ascii | .replace _ _
@@ -1558,7 +1558,7 @@ def overflowRange (eng ref : AVal) : AVal :=
 /-- Does the function read a double as a number, and is it then asked of finite ones alone? What an
 overflow gives is asked apart (`Issue.infinite`). -/
 def UnFn.readsDouble (f : UnFn) : Bool :=
-  UnFn.onDouble f == .partialIn || f matches .ftoi | .ftoiOrNull | .ftod _
+  UnFn.onDouble f == .partialIn || f matches .ftoi | .ftoiOrNull | .ftod _ _
 
 /-- `UnFn.readsDouble` of a binary function. -/
 def BinFn.readsDouble (f : BinFn) : Bool :=
@@ -2426,12 +2426,48 @@ def aggNodes : Rel → List (Rel × List Expr × List Measure)
   | .cross a b | .unionAll a b | .join a b _ _ | .semi a b _ _ => aggNodes a ++ aggNodes b
   | .aggregate r gs ms => (r, gs, ms) :: aggNodes r
 
-/-- Does a comparison (`cmp`) compare doubles? -/
+/-- May a value of this kind hold a double, whose zero has a sign: a double, a list or
+a struct (whose elements or fields may be), or a kind the analysis does not know. -/
+def mayDoubleKind : Kind → Bool
+  | .float | .list _ | .struct _ | .other => true
+  | _ => false
+
+/-- The kind of a list's elements, which a lambda's body reads as its column 0. -/
+def elemKind : Kind → Kind
+  | .list k => k
+  | _ => .other
+
+/-- Does the body of a lambda compare values that may hold a double, in a lambda within it too?
+`cols` are the element's kind and then the kinds of the columns around the lambda. -/
+def cmpInBody (cols : List Kind) : Expr → Bool
+  | .lit _ | .field _ => false
+  | .un f a => cmpInBody cols a ||
+      (Functions.rowOf (.un f)).any (·.group == "cmp") && mayDoubleKind (a.kind cols)
+  | .bin f a b => cmpInBody cols a || cmpInBody cols b ||
+      (Functions.rowOf (.bin f)).any (·.group == "cmp") &&
+        (mayDoubleKind (a.kind cols) || mayDoubleKind (b.kind cols))
+  | .ifThen c t e => cmpInBody cols c || cmpInBody cols t || cmpInBody cols e
+  | .hof _ l b => cmpInBody cols l || cmpInBody (elemKind (l.kind cols) :: cols) b
+
+/-- Does a comparison (`cmp`) compare doubles, itself or in a lambda's body? -/
 def cmpDouble (cols : List Kind) : Expr → Bool
   | .un f a => (Functions.rowOf (.un f)).any (·.group == "cmp") && a.kind cols == .float
   | .bin f a b => (Functions.rowOf (.bin f)).any (·.group == "cmp") &&
       (a.kind cols == .float || b.kind cols == .float)
+  | .hof _ l b => cmpInBody (elemKind (l.kind cols) :: cols) b
   | _ => false
+
+-- `GREATEST(v, 0.0)`, `v = 1` and `v > 0.5` in a lambda over a list of doubles, of integers, of
+-- lists of doubles and of a kind not known (#5604).
+#guard letI := Boxes.Ambient.none
+  let over (e : Expr) (b : Expr) : Expr := .hof .transform e b
+  let zero : Expr := .lit (.float 0)
+  let max0 := over (.field 0) (.bin .greatest (.field 0) zero)
+  let one := over (.field 0) (.bin .eq (.field 0) (.lit (.int 1)))
+  let nested := over (.field 0) (over (.field 0) (.bin .lt zero (.field 0)))
+  cmpDouble [.list .float] max0 && cmpDouble [.list .float] one &&
+    !cmpDouble [.list .int] one && cmpDouble [.list (.list .float)] nested &&
+    cmpDouble [.other] one && !cmpDouble [.list .float] (over (.field 0) (.field 0))
 
 /-- May a value of this kind be a list: a list, a struct (whose fields may be),
 or a kind the analysis does not know. -/
@@ -2486,12 +2522,6 @@ where
     -- A lambda's body sees the elements, whose kinds `cols` does not give.
     | .hof _ _ b => b.ctors.any reads
     | _ => false
-
-/-- May a value of this kind hold a double, whose zero has a sign: a double, a list or
-a struct (whose elements or fields may be), or a kind the analysis does not know. -/
-def mayDoubleKind : Kind → Bool
-  | .float | .list _ | .struct _ | .other => true
-  | _ => false
 
 /-- Does a call that reads `zero_sign` in `agg.order` (`MIN`, `MAX`, …) take an argument
 that may hold a double? Where none does, the plan picks no zero there: the call is outside
@@ -2549,6 +2579,8 @@ where kinds (r : Rel) : List Kind := (Write.relKinds schemas cat r).map Write.WK
 
 /-- May an integer `%` see `MIN % -1`: a dividend not bounded above `-2⁶³`? -/
 def minModPossible (env : List AVal) : Expr → Bool
+  -- A lambda's body sees the elements, whose bounds `env` does not give.
+  | .hof _ _ b => b.ctors.contains (.bin .imod)
   | .bin .imod a _ => match ((a.absD env []).int).bind (·.lo) with
     | some lo => lo ≤ -(2 ^ 63 : Int)
     | none => true

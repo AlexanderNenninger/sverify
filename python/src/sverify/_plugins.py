@@ -52,7 +52,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Literal, NoReturn
 
-from sverify._meta import PLUGIN_API, PLUGIN_API_OLDEST, WEIGHT
+from sverify._meta import PLUGIN_API, PLUGIN_API_OLDEST, WEIGHT, release
 from sverify._unsupported import (
     GUARDS,
     EngineMissingError,
@@ -67,6 +67,7 @@ if TYPE_CHECKING:
     import pyarrow as pa
 
     from sverify._dialect import DialectDifference
+    from sverify._unsupported import MemoryLimitError
 
 Finite = Literal[True, False, "aggregates"]
 """Which overflows to ±∞ a run checks: all, none, or only an aggregate's."""
@@ -215,9 +216,27 @@ class Profile:
     `$SVERIFY_CHECKER` takes precedence over it, and two installed profiles
     that name different checkers raise `PluginConflictError` until
     `$SVERIFY_CHECKER` names one built over both."""
+    manifest: str | Path | None = None
+    """The engine's manifest, the file its Lean build prints
+    (`docs/design/4928-manifest-schema.md`): sverify's own checker loads it when
+    it starts, so the package needs no checker of its own. A manifest the
+    checker refuses raises `PluginConflictError` wherever the engine is used. A
+    profile names a `manifest` or a `checker`, not both. The format is a
+    preview: a manifest's proofs count as tests, sverify warns at the engine's
+    first use, and the release that completes the format refuses it. A
+    published package names a `checker`."""
     versions: tuple[str, ...] = ()
     """The engine versions its facts were probed at. Empty for a profile the
     checker carries the versions of (sverify's own)."""
+    version_range: tuple[str, str] | None = None
+    """The versions the profile covers: the lowest one and the first one above
+    them, `("1.2.0", "2.0")`. For a service, whose users don't choose the
+    version they run. A verified run on a version inside the range that is not
+    one of `versions` warns (`EngineVersionWarning`) and marks its route
+    (`Route.unprobed_version`); one outside it is refused. None: the minor
+    releases that hold a probed version, each from its lowest probed patch up.
+    Only a profile that states `versions` states a range, and every one of them
+    lies in it."""
     settings: tuple[Setting, ...] = ()
     """The engine settings the profile assumes, checked before a routed run."""
     translation: str = ""
@@ -226,7 +245,9 @@ class Profile:
     route takes the portable profile's."""
     guard_free_theorem: str = ""
     """The theorem that covers `Runner.run_tables(..., guard_free=True)`, as
-    the checker names it (`"guard_free_theorem"`); empty: no guard-free run."""
+    the checker names it (`"guard_free_theorem"`); empty: no guard-free run. With a
+    `manifest`, the name in its `theorems.guardFree`: another one is refused at the
+    engine's first use."""
     floor_division: bool = False
     """The engine's integer `//` and `%` floor (the remainder takes the
     divisor's sign): under its profile, the Ibis producer writes them as the
@@ -249,6 +270,26 @@ class Profile:
     the profile, whatever its frontend (ruling 403, amendment A2): DuckDB's
     refuses `round(x, d)` of a double where its version decides a midpoint
     otherwise. None: the profile refuses no plan."""
+
+    def __post_init__(self) -> None:
+        if self.version_range is None:
+            return
+        stated = f"Profile.version_range {self.version_range!r}"
+        bounds = tuple(self.version_range)
+        if len(bounds) != 2 or not all(isinstance(b, str) for b in bounds):
+            raise ValueError(f"{stated}: give two versions as text, as in ('1.2.0', '2.0')")
+        lo, hi = map(release, bounds)
+        if self.manifest is not None:
+            raise ValueError(f"{stated}: a profile with a manifest states its versions there")
+        if not self.versions:
+            raise ValueError(f"{stated} without versions: state the versions the facts hold at")
+        if lo is None or hi is None:
+            raise ValueError(f"{stated}: each bound needs a major and a minor, as in '2.0'")
+        if lo >= hi:
+            raise ValueError(f"{stated}: the first version must be below the second")
+        out = [v for v in self.versions if (r := release(v)) is None or not lo <= r < hi]
+        if out:
+            raise ValueError(f"{stated} leaves out the probed versions {', '.join(out)}")
 
 
 def probed_footer_type(t: pa.DataType) -> bool:
@@ -359,10 +400,12 @@ class Runner:
     place here."""
     refuse_declared_types: Callable[[Any, Any], None] | None = None
     """`refuse_declared_types(backend, table_op)` refuses an Ibis base table of
-    the engine's backend by the types the engine declares for its columns, which
+    the engine's backend by the types the engine declares for its columns (those
+    of `table_op.schema`, which may leave some out), which
     Ibis may type as another kind (DuckDB's ENUM is `string` to Ibis), raising
     `ValueError` with the exit. Called once for each base table of an expression
-    that `to_substrait` compiles."""
+    that `to_substrait` compiles, and for the columns of one that a SQL query of
+    `verify` reads."""
     fired_check: Callable[[BaseException], str | None] | None = None
     """Whether an error is one of the engine's run-time checks firing (ruling
     258, `sverify._fired.fired_check`): the guard's message as the guard
@@ -410,6 +453,41 @@ class Store[S](ABC):
         a note saying why it does not, which `sverify refresh` prints once.
         Default: None."""
         return None
+
+    def memory_limit_error(self, error: BaseException, stage: str) -> MemoryLimitError | None:
+        """`error` as a `sverify.errors.MemoryLimitError` where it is this
+        store's own engine running out of its memory limit, else None. `stage`
+        is where it ran out, `"run"` or `"refresh"`. Default: None, and the
+        engine's error is raised as it is."""
+        return None
+
+    def content_digest(self, table: pa.Table) -> str | None:
+        """A digest of `table`'s schema, with its column names, and its rows,
+        each as often as it occurs, in no order. A source whose cursors don't
+        last is recognised by it after a restart, so equal digests of different
+        contents would keep a wrong result: only a hash collision may give
+        them. The same contents may give another digest under another version of
+        the engine, and the source then reads as changed. None where the engine
+        can't hash the table, and sverify computes a slower digest itself.
+        Sverify asks only the store of the engine that reads its SQL, DuckDB's:
+        a source belongs to no engine. Default: None."""
+        return None
+
+    def filter_rows(self, table: pa.Table, where: str) -> pa.Table | None:
+        """The rows of `table` on which `where` is TRUE, in the table's schema:
+        a Delta or Iceberg source's `where`. The text is DuckDB's SQL with
+        DuckDB's meaning, and sverify asks only the store of the engine that
+        reads that SQL, DuckDB's. A store that can't give that meaning returns
+        None and never reads the text as its own SQL. Default: None."""
+        return None
+
+    def in_place(self, state: object) -> bool:
+        """Whether `apply` may change `state` in place: a table this store holds
+        itself. Only `apply` changes such a table, so every read of it between
+        two refreshes gives the same rows (`Report.run` relies on it). A refresh
+        that would change the states of two engines' stores in place raises
+        `RuntimeError`. Default: False."""
+        return False
 
     def read(self, scan: Any) -> pa.Table:
         """The rows of `scan` (`sverify._scan.Scan`, a table format's version
@@ -701,7 +779,8 @@ class EnginePlugin:
 
 
 class EnginePluginWarning(SverifyWarning):
-    """An entry point of `sverify.engines` did not load."""
+    """An entry point of `sverify.engines` did not load, or an engine's
+    manifest is of a format that is still a preview."""
 
 
 #: The names no plugin registers: the portable semantics, and its name
@@ -742,6 +821,8 @@ def _invalid(plugin: EnginePlugin) -> str | None:
         return f"has a store that leaves out {left}; an engine that keeps no state names no store"
     if plugin.store is not None and plugin.runner is None:
         return "has a store and no runner, and only an engine that runs plans keeps state"
+    if plugin.profile is not None and None not in (plugin.profile.checker, plugin.profile.manifest):
+        return "names a checker and a manifest: a checker built over its profile reads no manifest"
     return None
 
 
@@ -841,6 +922,11 @@ def installed(*records: EnginePlugin) -> Iterator[None]:
 _ON_CHANGE: list[Callable[[], None]] = []
 
 
+#: Why an engine's manifest can't be used, or None: `sverify._checker` sets it,
+#: which asks the checker and imports this module.
+_MANIFEST_REFUSED: list[Callable[[str, str | Path], str | None]] = []
+
+
 def _changed() -> None:
     """Read the registry again, and what is derived from it."""
     plugins.cache_clear()
@@ -915,11 +1001,27 @@ class _Registry(dict[str, EnginePlugin]):
             if reason := _unknown_name(dict.__getitem__(self, engine)):
                 self.blocked[engine] = f"the record of the engine {engine!r} {reason}"
         if engine not in self.blocked:
+            self._refuse_manifest(engine)
             return
         # A record that did not load because its engine is missing names the extra.
         if engine in self.failed and (missing := not_installed(engine)) is not None:
             raise type(missing)(f"{missing} ({self.blocked[engine]})")
         raise PluginConflictError(self.blocked[engine])
+
+    def _refuse_manifest(self, engine: str) -> None:
+        """At every use, and not only the first: an engine is usable once the
+        checker in use has taken its manifest, which a changed file or a first
+        try without a checker leaves open."""
+        plugin = super().get(engine)
+        if plugin is None or (path := _manifest(plugin)) is None:
+            return
+        for refused in _MANIFEST_REFUSED:
+            if reason := refused(engine, path):
+                package = self.packages.get(engine, "registered in code")
+                raise PluginConflictError(
+                    f"the manifest of the engine {engine!r} ({package}) is refused: {reason}; "
+                    "install a release of its package made for this sverify, or use another engine"
+                )
 
     def __getitem__(self, engine: str) -> EnginePlugin:
         self._refuse(engine)
@@ -1116,6 +1218,15 @@ def sql_front_end(dialect: str) -> tuple[EnginePlugin, SQLFrontEnd]:
     return found[dialect]
 
 
+def plain_tables(tables: Mapping[str, ir.Table]) -> dict[str, ir.Table]:
+    """`tables` of `_dialect_tables` without the marks of an `ENUM`'s text."""
+    import ibis
+
+    from sverify._enums import plain_schema
+
+    return {n: ibis.table(plain_schema(t.schema()), name=n) for n, t in tables.items()}
+
+
 def dialect_tables(dialect: str, schemas: Mapping[str, Any]) -> dict[str, ir.Table]:
     """The input tables of a query in `dialect`, unbound, by name. Each value
     of `schemas` is an Ibis schema or table, or a mapping of column names to
@@ -1128,34 +1239,62 @@ def dialect_tables(dialect: str, schemas: Mapping[str, Any]) -> dict[str, ir.Tab
         ValueError: The dialect does not name a type, or no installed
             package reads the dialect.
     """
-
-    def refuse(column: str, t: str) -> NoReturn:
-        raise ValueError(f"column {column!r} has type {t!r}, which {dialect} does not name")
-
-    return _dialect_tables(dialect, schemas, refuse)
+    return plain_tables(_dialect_tables(dialect, schemas))
 
 
 def _dialect_tables(
-    dialect: str, schemas: Mapping[str, Any], unnamed: Callable[[str, str], Any]
+    dialect: str, schemas: Mapping[str, Any], unnamed: Callable[[str, str], Any] | None = None
 ) -> dict[str, ir.Table]:
-    """`dialect_tables`, where `unnamed(column, name)` reads a type name the
-    dialect does not have."""
+    """`dialect_tables` with the text of an `ENUM` marked (`sverify._enums`), also
+    of a table whose engine declares one. `unnamed(column, name)` reads a type name
+    the dialect does not have; without it, that is refused."""
     import ibis
+    import ibis.expr.types as ir
 
     types = sql_front_end(dialect)[1].types
 
     def read(column: str, t: Any) -> Any:
         if types is None or not isinstance(t, str):  # a front-end that brings no mapper
             return _column_type(column, t)
-        dtype = dialect_type(t, types)
-        return unnamed(column, t) if dtype is None else dtype
+        if (dtype := dialect_type(t, types)) is not None:
+            return dtype
+        if unnamed is None:
+            raise ValueError(f"column {column!r} has type {t!r}, which {dialect} does not name")
+        return unnamed(column, t)
 
     out = {}
     for name, s in schemas.items():
         if isinstance(s, Mapping) and not isinstance(s, ibis.Schema):
             s = ibis.schema({c: read(c, t) for c, t in s.items()})
-        out[name] = ibis.table(input_schema(s), name=name)
+        out[name] = ibis.table(
+            _engine_schema(s) if isinstance(s, ir.Table) else input_schema(s), name=name
+        )
     return out
+
+
+def _engine_schema(table: ir.Table) -> ibis.Schema:
+    """The schema of an Ibis table with the text marked that its engine declares
+    as another type (`refuse_declared_types`), as Ibis does not say."""
+    import ibis
+    import ibis.expr.operations as ops
+
+    from sverify._enums import marked
+
+    schema, op = table.schema(), table.op()
+
+    def hidden(t: ir.Table) -> bool:
+        try:
+            check_declared_types(t)
+        except ValueError:
+            return True
+        return False
+
+    texts = [c for c, t in schema.items() if marked(t) != t]
+    if not texts or not hidden(table):
+        return schema
+    if isinstance(op, ops.DatabaseTable):  # of a query's columns, any may be the one
+        texts = [c for c in texts if hidden(op.copy(schema=ibis.schema({c: schema[c]})).to_expr())]
+    return ibis.schema({c: marked(t) if c in texts else t for c, t in schema.items()})
 
 
 def input_schema(s: Any) -> ibis.Schema:
@@ -1167,11 +1306,13 @@ def input_schema(s: Any) -> ibis.Schema:
     import ibis
     import ibis.expr.types as ir
 
+    from sverify._enums import plain_schema
+
     if isinstance(s, ir.Table):
         return s.schema()
     if isinstance(s, ibis.Schema) or not isinstance(s, Mapping):
         return ibis.schema(s)
-    return ibis.schema({c: _column_type(c, t) for c, t in s.items()})
+    return plain_schema(ibis.schema({c: _column_type(c, t) for c, t in s.items()}))
 
 
 def _column_type(col: str, t: Any, dialect: str | None = None) -> Any:
@@ -1203,9 +1344,35 @@ def _column_type(col: str, t: Any, dialect: str | None = None) -> Any:
     return dtype
 
 
+@functools.cache
+def declared_types(types: Any) -> Any:
+    """Ibis's type mapper `types`, corrected where it reads a type's name as
+    another type: an `ENUM` is marked text (`sverify._enums`), and `DECIMAL(5)` has
+    scale 0 (IB-12)."""
+    from sverify._enums import Enum
+
+    class Declared(types):
+        @classmethod
+        def _from_sqlglot_ENUM(cls, *values: Any, nullable: bool | None = None) -> Any:
+            return Enum(nullable=nullable is not False)
+
+        @classmethod
+        def _from_sqlglot_DECIMAL(
+            cls, precision: Any = None, scale: Any = None, nullable: bool | None = None
+        ) -> Any:
+            if precision is not None and scale is None:
+                scale = precision.copy()
+                scale.set("this", type(scale.this).number(0))
+            return super()._from_sqlglot_DECIMAL(precision, scale, nullable=nullable)
+
+    return Declared
+
+
 def dialect_type(t: str, types: Any) -> dt.DataType | None:
     """The type name `t`, with an optional `NOT NULL` suffix, as the type
-    mapper `types` reads it, or None where it names no type."""
+    mapper `types` reads it, or None where it names no type. An `ENUM` is marked
+    text (`sverify._enums`)."""
+    types = declared_types(types)
     m = re.fullmatch(r"(.*?)\s+NOT\s+NULL", t.strip(), re.IGNORECASE)
     try:
         dtype = types.from_string(m[1] if m else t.strip(), nullable=not m)
@@ -1368,6 +1535,18 @@ def runtime(engine: Any) -> dict[str, str | None]:
         except PackageNotFoundError:
             continue
     return out
+
+
+def _manifest(plugin: EnginePlugin) -> str | Path | None:
+    return None if plugin.profile is None else plugin.profile.manifest
+
+
+def manifests() -> dict[str, str | Path]:
+    """The manifest files the installed profiles name, by engine and in the
+    order of the names. An engine whose name is blocked (two records claim it)
+    has none here."""
+    named = {e: _manifest(p) for e, p in sorted(plugins().items())}
+    return {e: path for e, path in named.items() if path is not None}
 
 
 def checker() -> tuple[Path, str] | None:

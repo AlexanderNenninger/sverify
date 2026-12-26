@@ -31,6 +31,7 @@ from sverify.incremental import (
     VersionedSource,
     first_line,
     plan_digest,
+    remarked,
 )
 from sverify.io._common import (
     ConcurrentWriteError,
@@ -864,10 +865,10 @@ class _TableSink[T](Sink, ABC):
         return table
 
     @abstractmethod
-    def _write_native(self, table: T, created: bool, change: SinkChange) -> SinkWrite | None:
-        """Commit the files DuckDB writes (`change._native`): the state, if
-        `created`, else the change. None if only `_write_arrow` can write
-        it. The version is filled in afterwards."""
+    def _write_native(self, table: T, change: SinkChange) -> SinkWrite | None:
+        """Commit the files DuckDB writes (`change._native`), the change. None
+        if only `_write_arrow` can write it. The version is filled in
+        afterwards."""
 
     def _replace_native(self, table: T, created: bool, change: SinkChange) -> SinkWrite | None:
         """Commit the state as files the view's engine writes
@@ -980,7 +981,7 @@ class _TableSink[T](Sink, ABC):
         if created or change.replace:
             out = self._replace_native(table, created, change)
         elif change._native is not None:
-            out = self._write_native(table, created, change)
+            out = self._write_native(table, change)
         else:
             out = None
         if out is None:
@@ -1038,7 +1039,8 @@ def _cause(
     if done.plan != contract.plan:
         return "the table holds another plan's rows"
     if done.conditions != contract.conditions:
-        return "the table holds rows kept by other conditions"
+        changed = remarked(done.conditions or {}, contract.conditions or {})
+        return changed or "the table holds rows kept by other conditions"
     if rolled:
         return (
             f"source {', '.join(sorted(rolled))} no longer holds the version the table's rows read"

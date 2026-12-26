@@ -33,6 +33,12 @@ PLUGIN = EnginePlugin(
 - An engine that keeps no state leaves `store` out. Sverify skips a plugin whose
   store leaves an operation abstract, or that names a store and no runner, with
   an `EnginePluginWarning`.
+- `Store` has two new optional methods for your engine. State
+  `memory_limit_error` to have your engine's out-of-memory error raised as
+  sverify's `MemoryLimitError`, and `in_place` if `apply` changes a state in
+  place. Two more, `content_digest` and `filter_rows`, are only asked of DuckDB's
+  store, so leave them out
+  ([#3396](https://github.com/AlexanderNenninger/sverify/issues/3396)).
 - Test your store with `sverify.testing.assert_store(MyStore)`.
 - Import `WeightedSQL`, the operations that group rows, from `sverify_duckdb`
   ([#5006](https://github.com/AlexanderNenninger/sverify/issues/5006)).

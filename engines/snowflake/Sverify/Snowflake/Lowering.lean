@@ -40,7 +40,7 @@ those of the functions the Snowflake writer never writes (#4932). -/
 theorem Lowering.snowflake_refuses :
     Lowering.snowflake.bin .fmod = none ∧ Lowering.snowflake.bin (.bit .shl) = none ∧
       Lowering.snowflake.bin (.bit .shr) = none ∧ Lowering.snowflake.un .ftoi = none ∧
-      Lowering.snowflake.un .ftoiOrNull = none ∧ Lowering.snowflake.un (.ftod 0) = none ∧
+      Lowering.snowflake.un .ftoiOrNull = none ∧ Lowering.snowflake.un (.ftod 1 0) = none ∧
       Lowering.snowflake.bin .idiv = none ∧ Lowering.snowflake.bin .ipow = none ∧
       Lowering.snowflake.bin .dateAdd = none ∧ Lowering.snowflake.bin .fatan2 = none ∧
       (∀ f, Lowering.snowflake.un (.fmath f) = none) ∧ Lowering.snowflake.bin .flogb = none ∧

@@ -21,19 +21,15 @@ from urllib.parse import urlparse
 import pyarrow as pa
 
 from sverify.engines import Native, Scan
+from sverify_duckdb.database import _q
 
 if TYPE_CHECKING:
     import duckdb
 else:
-    from sverify._duckdb import lazy as duckdb
+    from sverify_duckdb.database import lazy as duckdb
 
 if TYPE_CHECKING:
     from sverify.engines import EqualityDelete
-
-
-def _q(name: str) -> str:
-    """A quoted DuckDB identifier."""
-    return '"' + name.replace('"', '""') + '"'
 
 
 #: The option names of `Storage` (delta-rs's) and the fields of DuckDB's S3 secret: the one
@@ -247,10 +243,10 @@ def scan_sql(
     values = {}
     for i, (f, t) in enumerate(zip(scan.schema, types, strict=True)):
         if f.name in constant:
-            values[f.name] = _column(f, t, f"c.{_q(f.name)}", True)
+            values[f.name] = _column(t, f"c.{_q(f.name)}", True)
         else:
             file_name = f.name if scan.physical is None else scan.physical[i]
-            values[f.name] = _column(f, t, f"s.{_q(file_name)}", file_name in present)
+            values[f.name] = _column(t, f"s.{_q(file_name)}", file_name in present)
     select = ", ".join(f"{v} AS {_q(n)}" for n, v in values.items())
     if positions:
         select += f", s.filename AS {FILE}, s.file_row_number AS {POS}"
@@ -290,8 +286,8 @@ def _equality(
     )
 
 
-def _column(f: pa.Field, t: str, ref: str, present: bool) -> str:
-    """Column `f` as type `t` from the SQL reference `ref`, NULL where no file has
+def _column(t: str, ref: str, present: bool) -> str:
+    """A column as type `t` from the SQL reference `ref`, NULL where no file has
     it. Doubles are read raw, a zero's sign and a NaN's bits as the file holds
     them: canon applies only where values meet as keys (D31, ruling 411)."""
     if not present:

@@ -204,8 +204,60 @@ access to contents. Without them the run pushes with `GITHUB_TOKEN`, which
 starts no CI, and warns: the checks then run on your next push.
 
 Homelab runs the same jobs (`homelab-run --detach`); pick whichever is free.
-Benchmarks, probes, long fuzzing, checker runs and anything that reads
-private evidence (Snowflake, Fabric) stay on homelab.
+
+### Scripts on a GitHub runner
+
+The `Script` workflow ([`script.yml`](../.github/workflows/script.yml)) runs a
+script you give it, for the work homelab has no slot for: a random search split
+into shards, a replay, a comparison of two checkers. It reads `ref` (a pushed
+branch, tag or commit), `script` (its text, at most 64 KB), `language` (`bash`
+or `python`), `checker` (`none`, `ref`, or `both` with `other_ref`), `shards`
+(1 to 10) and `timeout` (minutes, at most 300).
+
+It runs only on a branch named `script-run/...`, which `gh-run` makes from
+main's head for each run and deletes when the run has ended. A run writes its
+caches in the scope of the ref it started on, and CI and the release's wheels
+read those of main, the release branches, the merge batches and the tags. The
+plan job refuses any other ref before the code of `ref` runs, and `ref` itself
+may be any branch, tag or commit of ours.
+
+The `gh-run` driver in `~/Projects/agentic-tools/drivers` starts it, waits at
+most one check a minute and downloads the results:
+
+```bash
+# skip: starts a workflow run on GitHub
+gh-run --ref claude/my-branch --checker --shards 8 -- 'python scripts/search.py'
+gh-run --attach 51838913578   # a run started with --detach
+```
+
+Each shard runs the script with `SHARD` (from 0) and `SHARDS`, so a random
+search splits by seed, and `RESULTS`, a directory whose files come back as the
+artifact `results-shard-N`, kept for three days. With a checker the script also
+gets `CHECKER`, the `substrait-check` built from `ref` (from CI's cache, or
+`lake build`; `CHECKER_OTHER` for `other_ref`), and `uv sync --locked` has run.
+The tail of each shard's output goes to the job summary.
+
+The runs are public, as the repository is: so are the script, its log and its
+artifacts. Put nothing in them about Snowflake's or Fabric's behaviour, and no
+private notes, paths or personal details. A runner's timings vary, so
+timings are taken on homelab. The workflow has no secrets and no environment,
+reads contents only and saves no cache; the script reaches the shell through a
+file, never through `${{ }}` in a command. Only someone with write access can
+start it.
+
+To leave CI its jobs, the plan job refuses a run while two others are active,
+or when the active runs' shards together would pass 12. Start the next run when
+one ends.
+
+### Which runs where
+
+| Work | Where |
+|---|---|
+| Edits, `poe test`, lint, typecheck, one Lean file | Laptop, in its two slots |
+| A pull request's checks | CI |
+| A regeneration, or a ledger's re-recording | `regen.yml`, or homelab |
+| A script, a search or a comparison that needs no private evidence and no timing | `script.yml` when homelab's slots are taken |
+| Benchmarks, probes, long fuzzing and checker runs, timings, and anything that reads private evidence (Snowflake, Fabric) | Homelab |
 
 ## Lean rules
 
@@ -231,15 +283,23 @@ has the workflow.
 A sink records a digest of its node's plan and of `MEANING_CHANGES`
 (`python/src/sverify/incremental.py`). A change that makes an unchanged plan
 compute another result, a decision or the fix of a wrong lowering, adds an
-entry there, and every stored node is computed again at its next refresh.
+entry there, in the same pull request as the fix, and the stored nodes that it
+can move are computed again at their next refresh.
 
-A node that drops final time buckets is the exception: only its sink may hold
-them, so it can't be computed again. `MEANING_TESTS` says of an entry whether
-it can have moved such a node's rows, read off the plan. The test may err only
-towards yes. Count every function whose result the change can move, also one
-that the model or a writer computes through the changed one, and say why in
-one line. Leave the test out where that line can't be written: the entry then
-moves every plan, which is safe.
+`MEANING_TESTS` says of an entry whether it can move a plan, read off the plan.
+Such an entry is narrow: it goes into the digest of the plans it can move, and
+every other node resumes. An entry without a test has every node computed
+again. A node that can't be computed again, since it dropped final time buckets
+or its source no longer has the old rows, stops with a message instead, so keep
+the test as narrow as its reason allows.
+
+The test may err only towards yes. Count every function whose result the change
+can move, also one that the model or a writer computes through the changed one,
+and say why in one line. Leave the test out where that line can't be written:
+the entry then moves every plan, which is safe. A released test is never
+changed, and the entries stand in the same order on `main` and on a release
+branch: otherwise a stored node's digest is found by no later release. Correct
+a test with a new entry.
 
 ## Adding a function, a fact or an engine
 

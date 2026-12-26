@@ -31,7 +31,7 @@ def Profile.sparkExtras : List (Functions.Ctor × String) :=
      (.bin .fdiv, "nan_creation"), (.bin .fmod, "nan_creation"), (.bin .fpow, "on_domain_error"),
      (.bin .fpow, "pow_one_inf"), (.un .ffloor, "float_to_int"), (.un .fceil, "float_to_int"),
      (.bin .fatan2, "on_domain_error"), (.bin .fatan2, "round_zero_sign"),
-     (.bin .dateAdd, "date_range"), (.un (.ftod 0), "decimal_rescale")]
+     (.bin .dateAdd, "date_range"), (.un (.ftod 1 0), "decimal_rescale")]
 
 theorem Profile.spark_extras :
     (Profile.sparkExtras.all fun p => extraAtB Profile.spark.table p.1 p.2) = true := by
@@ -72,9 +72,9 @@ theorem Profile.spark_withinOk : Profile.spark.WithinOk Profile.spark.table := b
             (by simp [optionScope])
         · split at hs <;> cases hs; cases h
       -- A double to a decimal: every one is in `decimal_rescale`'s scope.
-      case h_4 s _ =>
-        have hd : extraAtB Profile.spark.table (.un (.ftod s)) "decimal_rescale" = true :=
-          (show extraAtB Profile.spark.table (.un (.ftod 0)) "decimal_rescale" = true from
+      case h_4 p s _ =>
+        have hd : extraAtB Profile.spark.table (.un (.ftod p s)) "decimal_rescale" = true :=
+          (show extraAtB Profile.spark.table (.un (.ftod 1 0)) "decimal_rescale" = true from
             extraAt_of_all Profile.spark_extras (by decide))
         exact callExtra_of_at hd (by simp [optionScope])
       all_goals cases hs

@@ -52,7 +52,7 @@ from typing import Any, Literal
 
 import polars as pl
 
-from sverify_dev.probe import STRINGS, Outcome, Probe, encode_double, lean_outcomes
+from sverify_dev.probe import STRINGS, Outcome, Probe, _same, encode_double, lean_outcomes
 
 Json = dict[str, Any]
 
@@ -891,10 +891,6 @@ def polars_outcome(p: Probe, row: Sequence[Any]) -> Outcome:
     if isinstance(v, float):
         return "ok", encode_double(v)
     return "ok", v
-
-
-def _same(a: Outcome, b: Outcome) -> bool:
-    return a[0] == b[0] == "error" or a == b
 
 
 def _show(o: Outcome, p: Probe) -> str:
