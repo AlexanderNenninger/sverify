@@ -90,6 +90,12 @@ def rows(result):
     return sorted(tuple(r.values()) for r in result.to_pylist())
 
 
+def _proved(query: str) -> sv.Report:
+    """The report of one of `QUERIES`, whose quotients all divide by `b`."""
+    requires = {"t": [ibis._.b != 0]} if "//" in query else None
+    return sv.verify(query, tables={"t": T.schema}, requires=requires)
+
+
 @pytest.mark.parametrize("engine", ["duckdb", "polars"])
 @pytest.mark.parametrize("name", QUERIES)
 def test_widened_arithmetic_is_not_checked_narrow(name, engine):
@@ -100,8 +106,7 @@ def test_widened_arithmetic_is_not_checked_narrow(name, engine):
     raw = duckdb.connect()
     raw.register("t", T)
     query = QUERIES[name]
-    requires = {"t": [ibis._.b != 0]} if "//" in query else None
-    report = sv.verify(query, tables={"t": T.schema}, requires=requires)
+    report = _proved(query)
     assert report.verdict in ("proved", "proved_with_checks"), report
     assert rows(report.run(con, engine)) == rows(raw.sql(query).to_arrow_table())
 
@@ -291,16 +296,10 @@ def test_narrow_wrapping_arithmetic_stays_narrow(query, option, expression, exac
     report = sv.verify(query.format(expression), tables={"u": schema}, on_inferred="ignore")
     plan = json.loads(report.internal_plan or "")
     names = function_names(plan)
-    checks = [
-        (c, call)
-        for c in objects(plan)
-        if (call := c.get("cast", {}).get("input", {}).get("scalarFunction"))
-        and names.get(call["functionReference"]) in ("add", "subtract", "multiply", "negate")
-    ]
-    assert len(checks) == 1
-    [(check, call)] = checks
-    del check["cast"]  # the 32-bit check, which the option replaces
-    check["scalarFunction"] = call | {"options": [{"name": "overflow", "preference": [option]}]}
+    arithmetic = ("add", "subtract", "multiply", "negate")
+    calls = [c for c in objects(plan) if names.get(c.get("functionReference", -1)) in arithmetic]
+    assert len(calls) == 1 and "i32" in calls[0]["outputType"]
+    calls[0]["options"] = [{"name": "overflow", "preference": [option]}]
     con = sv.connect("duckdb")
     con.put("u", pa.table({"a": [2 * 10**9], "b": [2 * 10**9], "m": [-(2**31)]}, schema=schema))
     wrapped = (exact + 2**31) % 2**32 - 2**31
@@ -548,10 +547,33 @@ def test_an_export_shifts_left_at_64_bits():
 def test_an_export_read_back_gives_the_same_rows(name):
     con = sv.connect()
     con.put("t", T)
-    report = sv.verify(QUERIES[name], tables={"t": T.schema})
+    report = _proved(QUERIES[name])
     back = sv.Report.from_substrait(report.to_substrait())
     assert back.verdict == report.verdict
     assert rows(back.run(con)) == rows(report.run(con))
+
+
+@pytest.mark.parametrize(
+    ("source", "quotient", "call"),
+    [
+        ("t", "a::BIGINT // b", "divide:i64_i64"),
+        ("t", "greatest(a, b)::BIGINT // b", "divide:i64_i64"),
+        ("t", "(CASE WHEN g > 1 THEN least(a, b) ELSE a END)::BIGINT // b", "divide:i64_i64"),
+        ("(SELECT least(a, b) AS x, b FROM t) u", "x::BIGINT // b", "divide:i64_i64"),
+        ("t", "a // b", "divide:i32_i32"),
+        ("t", "least(a, b) // b", "divide:i32_i32"),
+    ],
+)
+def test_an_exported_division_has_the_width_of_the_query(source, quotient, call):
+    """The written plan casts no operand that the checker takes for 64 bits (#5552)."""
+    report = sv.verify(
+        f"SELECT max({quotient}) AS q FROM {source}",
+        tables={"t": T.schema},
+        requires={"t": [ibis._.b > 0]},
+    )
+    assert report.verdict == "proved", report
+    assert call in exported_calls(report)
+    assert sv.Report.from_substrait(report.to_substrait()).verdict == "proved"
 
 
 @pytest.mark.parametrize("condition", WIDE_CONDITIONS)
