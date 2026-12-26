@@ -3,6 +3,7 @@ route to the engine lists the check (#6141, ruling 578). `sverify._stops` has ea
 these tests walk it."""
 
 import importlib
+import json
 
 import pyarrow as pa
 import pytest
@@ -10,7 +11,10 @@ from ibis import _
 
 import sverify as sv
 from sverify import _stops, routes
+from sverify._lean_eval import inline_tables, lean_values
 from sverify._stops import INFINITE, NAN, STOPS, route_line
+from sverify.contracts import decode_double
+from sverify.engine import substrait_json
 from sverify.io import DeltaSink, StaticSource
 
 ENGINES = ["duckdb", "polars", "spark"]
@@ -176,14 +180,21 @@ def test_an_assumed_overflow_is_not_listed_twice():
 
 @pytest.mark.parametrize("window", ["", " OVER ()"], ids=["group", "window"])
 def test_under_an_engines_own_rules_the_route_has_the_check(window):
-    """The run writes the same check, and no issue of the report names it."""
-    report = verified(f"SELECT avg(d){window} AS x FROM t", WIDE, semantics="duckdb")
+    """The run writes the same check, and no issue of the report names it: the average has a
+    value under DuckDB's rules as sverify states them, which the running sum can't reach."""
+    sql = f"SELECT avg(d){window} AS x FROM t"
+    report = verified(sql, WIDE, semantics="duckdb")
     assert report.verdict is sv.Verdict.PROVED
+    assert not report.assumed
     route = routes.choose(report, "duckdb")
     assert route.taken == "native"
     assert route.kept_checks == (route_line(INFINITE, "avg"),)
     con = sv.connect("duckdb")
     con.put("t", table({"d": [BIG, BIG]}))
+    plan = json.loads(substrait_json(con, sql, "duckdb"))
+    rows = [(BIG, *[None] * (len(SCHEMA) - 1))] * 2
+    codes = lean_values(json.dumps(inline_tables(plan, {"t": rows})), codes=True)
+    assert {decode_double(v) for (v,) in codes} == {BIG}
     with pytest.raises(Exception, match=STOPS[INFINITE, "avg"].condition):
         report.run(con, "duckdb")
 
