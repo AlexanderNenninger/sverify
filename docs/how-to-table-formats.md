@@ -223,8 +223,14 @@ from the new table.
 
 When two processes refresh the same `DeltaSink`, the second to commit an
 epoch writes nothing. If the first wrote the same state, the second's
-refresh reports "already committed". Otherwise the second raises
-`ConcurrentWriteError`, and its next refresh recovers.
+refresh reports "already committed". Otherwise the second reads the sink and
+its sources again and tries once more. It raises `ConcurrentWriteError` if
+that fails too, or if the first runs another plan.
+
+Among processes that run one plan, none takes a Delta or Iceberg source back.
+If the sink's rows are from a later version of one than the process has read,
+it writes nothing and reads again. A `StaticSource` has no table id: a job that
+gives it other rows under a lower version replaces the sink's rows.
 
 The proved guarantees become NOT NULL columns and CHECK constraints (Delta)
 or table properties (Iceberg). The NOT NULL columns are those `ensures`
