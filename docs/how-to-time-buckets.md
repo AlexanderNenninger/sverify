@@ -63,7 +63,8 @@ print(rollup.refresh())  # samples until 4:50, so the hours before 2:00 are fina
   and the report counts the expired rows. The final buckets in the sink and
   the open ones in the state are then a full recompute over every row the
   source received, less the deletes at or after the watermark. A Lean
-  theorem proves it (see [the proved theorems](proved-theorems.md)).
+  theorem proves it for one batch (see [the proofs](proofs.md)). Repeating
+  that step over a stream of batches is [trusted and tested](trusted-base.md#tested).
   A delete before the watermark in a bucket that is still open rejects the
   batch. With no view that drops buckets of `ts`, every delete is applied as
   it is.
@@ -135,8 +136,10 @@ print(rollup.refresh())  # samples until 4:50, so the hours before 2:00 are fina
   a final bucket an earlier contract allowed, stops the job before it writes,
   with the row and the guarantee in the error.
 
-The refresh still recomputes the aggregate from the source, and keeps the
-buckets after the last one retired. Windows over time with bounded frames,
+A refresh maintains the open buckets as it maintains any group: from a state
+per group where the aggregate has one, or by recomputing the groups that the
+batch touches ([what refresh maintains](how-to-nodes.md#maintaining-a-node-incrementally)).
+Windows over time with bounded frames,
 and interval joins, keep every bucket. Bounded state for them is tracked in
 [issue #294](https://github.com/AlexanderNenninger/sverify/issues/294).
 

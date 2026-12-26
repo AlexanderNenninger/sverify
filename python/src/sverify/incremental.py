@@ -3017,7 +3017,8 @@ class IncrementalView:
             decimal sum is tested against its state's type by the store
             (`_linear.fitted`), on every path that makes a state; the refresh
             holds on either check (`_sums_checked`, `CheckFired`);
-          - a changed row's value times its weight is computed at the
+          - a changed row's value times its weight is computed at 38 digits
+            for an integer, where it always fits, and for a decimal at the
             state's type, as before, and ends the statement where it leaves
             the type the engine gives it, never wrapping or rounding (a
             product Spark would round, the writer refuses);
@@ -3523,8 +3524,9 @@ class IncrementalView:
         contribution is added to the old state of its group, and the view's
         rows of those groups are finished from the new state
         (`LinearAgg.aggregate_maintained`, `LinearAgg.distinct_maintained`).
-        The input is not read, except with a `MIN` or `MAX`: the groups the
-        change deletes from are recomputed on the new input
+        Beyond what those delta plans join, the input is not read, except with
+        a `MIN` or `MAX`: the groups the change deletes from are recomputed on
+        the new input
         (`ExtremeAgg.extreme_maintained`)."""
         spec, full = self.linear, self.groups
         assert spec is not None and full is not None
@@ -3604,7 +3606,8 @@ class IncrementalView:
         where the new counts keep it, and the old left rows whose key's
         count leaves or returns to 0 are emitted or retracted
         (`SemiDelta.semi_maintained`). The left input is read for those
-        keys only; the right input is not read."""
+        keys only, and the right input not at all, beyond what the inputs' own
+        delta plans join."""
         spec, counts = self.semi, self.groups
         assert spec is not None and counts is not None
         con = self.con
