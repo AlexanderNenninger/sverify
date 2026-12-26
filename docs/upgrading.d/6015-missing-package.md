@@ -1,7 +1,8 @@
-Install the package of each engine your calls name
+Install the package of each engine your calls name, even where nothing runs
 ([#6015](https://github.com/AlexanderNenninger/sverify/issues/6015)). Where it
-is missing, `semantics="duckdb"` and an Ibis table bound to a DuckDB, Polars or
-Snowflake backend now raise `sverify.errors.EngineMissingError`:
+is missing, a check under `semantics="duckdb"` and an Ibis table bound to a
+DuckDB, Polars or Snowflake backend now raise
+`sverify.errors.EngineMissingError`:
 
 ```bash
 pip install sverify-duckdb
