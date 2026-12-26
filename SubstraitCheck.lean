@@ -45,8 +45,9 @@ option a plan reads is refused it (`option_unstated`, #5011, #5012). 17: a doubl
 decimal ends below `10ᵖ` as a number and as a double, and is printed with its precision (#5502).
 18: an issue's `rests_on`, the kind of the assumed issue it happens only with (#5642).
 19: a manifest of schema 1 is read, one of schema 0 refused, and `--options` gives each engine's
-functions, settings and clock (#5649). -/
-def protocol : Nat := 19
+functions, settings and clock (#5649). 20: a bound's `lambdas`, how many lists' elements an issue's
+expression reads (#5664). -/
+def protocol : Nat := 20
 
 open Lean Elab in
 /-- The git blob id of each source a checker is built from, one `<blob> <path>`
