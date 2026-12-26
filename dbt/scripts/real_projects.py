@@ -24,7 +24,6 @@ markdown. The `dbt-real` workflow runs it on GitHub, started by hand.
 (`as_written`): sverify-dbt reads the SQL that dbt's own adapter compiles, without an
 account. The build on DuckDB still runs first, for the types of the columns.
 
-
     uv run python scripts/real_projects.py run cagov --out out/
     uv run python scripts/real_projects.py run cagov --as-written --out out/
     uv run python scripts/real_projects.py summary out/cagov.json
@@ -678,6 +677,40 @@ def own_types(
     return out
 
 
+#: A node that dbt couldn't compile, and why, as dbt prints it.
+_NOT_COMPILED = re.compile(r"Error in \w+ (\S+) \([^)\n]*\)(?:\n[\d:]*[ \t]*([^\n]+))?")
+
+
+def compile_alone(dbt: list[str], project: Path, vars_: list[str], record: dict[str, Any]) -> None:
+    """Compile `project` without a connection. dbt stops at the first node that asks for one
+    (a Python model, a look at a table that exists), so each node it names is left out and
+    the rest compiled again. `record`: those nodes with dbt's reason (`left_out`), and the
+    error that is left, empty where the rest compiled (`compile`)."""
+
+    def call(*args: str) -> tuple[bool, str]:
+        done = subprocess.run(
+            [*dbt, "--no-use-colors", *args, "--profiles-dir", str(project)],
+            cwd=project,
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        return done.returncode == 0, done.stdout + done.stderr
+
+    left_out: dict[str, str] = {}
+    record["left_out"] = left_out
+    ok, output = call("deps")
+    while ok:
+        exclude = ["--exclude", *left_out] if left_out else []
+        ok, output = call("compile", "--no-introspect", "--no-populate-cache", *vars_, *exclude)
+        named = {n: why.strip() for n, why in _NOT_COMPILED.findall(output) if n not in left_out}
+        if ok or not named:
+            break
+        left_out |= named
+        ok = True
+    record["compile"] = "" if ok else output[-1500:]
+
+
 def as_written(
     p: Project,
     built: Path,
@@ -686,8 +719,9 @@ def as_written(
     record: dict[str, Any],
     started: list[float],
 ) -> Path:
-    """The project once more, in a directory of its own, with its SQL untouched and compiled
-    by its own adapter. `built` is the project as DuckDB built it."""
+    """The project once more, in a directory of its own, with its SQL in its own dialect
+    (only `Project.patch` applied) and compiled by its own adapter. `built` is the project
+    as DuckDB built it."""
     assert p.dialect
     _step(f"dbt compile, {p.dialect}", started)
     project = prepare(p, workdir.with_name(f"{workdir.name}-as-written"))
@@ -698,15 +732,7 @@ def as_written(
     profile.write_text(yaml.safe_dump({name: output}), encoding="utf-8")
     # The adapter in an environment of uv's own, beside the dbt this one has.
     dbt = ["uvx", "--from", f"dbt-core=={version('dbt-core')}", "--with", f"dbt-{p.dialect}", "dbt"]
-    for args in (["deps"], ["compile", "--no-introspect", "--no-populate-cache", *vars_]):
-        done = subprocess.run(
-            [*dbt, "--no-use-colors", *args, "--profiles-dir", str(project)],
-            cwd=project,
-            check=False,
-            capture_output=True,
-            text=True,
-        )
-        record["compile"] = "" if done.returncode == 0 else (done.stdout + done.stderr)[-1500:]
+    compile_alone(dbt, project, vars_, record)
     target = project / "target"
     catalog = built / "target" / "catalog.json"
     if (target / "manifest.json").exists() and catalog.exists():
@@ -985,6 +1011,11 @@ def counts(result: dict[str, Any]) -> dict[str, int]:
     }
 
 
+def _last_error(output: str) -> str:
+    """The last error in dbt's output, on one line."""
+    return " ".join(output[max(output.rfind("Error"), 0) :].split())[:300]
+
+
 def summary(result: dict[str, Any]) -> str:
     rec = result.get("real_project", {})
     n = counts(result)
@@ -1006,6 +1037,12 @@ def summary(result: dict[str, Any]) -> str:
             if "compiled" in rec
             else []
         ),
+        *(
+            [f"- not compiled without a connection: {', '.join(rec['left_out'])}"]
+            if rec.get("left_out")
+            else []
+        ),
+        *([f"- dbt compile failed: {_last_error(rec['compile'])}"] if rec.get("compile") else []),
         f"- rewrite: {rec.get('rewrite', 'none')}; files dropped: {rec.get('dropped', 0)}",
         f"- synthetic sources: {rec.get('synthetic', 'none')}",
         f"- stubbed macros: {', '.join(rec.get('stubbed', [])) or 'none'}",

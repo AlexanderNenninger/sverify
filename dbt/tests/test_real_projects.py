@@ -9,6 +9,7 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -198,3 +199,63 @@ def test_a_project_as_written_gets_the_types_of_its_build(monkeypatch) -> None:
 def test_every_profile_compiles_a_project_of_the_list(monkeypatch) -> None:
     rp = _script(monkeypatch)
     assert set(rp.PROFILES) <= {p.dialect for p in rp.PROJECTS.values()}
+
+
+_FAKE_DBT = """
+import json, pathlib, sys
+args = sys.argv[1:]
+with open("calls.jsonl", "a") as f:
+    f.write(json.dumps(args) + "\\n")
+if "deps" in args:
+    sys.exit(BROKEN_DEPS)
+left_out = args[args.index("--exclude") + 1 :] if "--exclude" in args else []
+for name in ASKS:
+    if name not in left_out:
+        print("17:20:01  Encountered an error:")
+        print(f"Runtime Error in model {name} (models/{name}.sql)")
+        print("  connection never acquired for thread (1, 2)")
+        sys.exit(2)
+if BROKEN:
+    print("17:20:01  Encountered an error:\\nCompilation Error\\n  the project is broken")
+    sys.exit(2)
+"""
+
+
+def _compile_alone(rp, tmp_path, *, asks=(), broken=False, deps=0):
+    """`compile_alone`'s record of a dbt that fails so, and the calls it got."""
+    fake = tmp_path / "dbt.py"
+    head = f"ASKS, BROKEN, BROKEN_DEPS = {list(asks)!r}, {broken!r}, {deps!r}\n"
+    fake.write_text(head + _FAKE_DBT, encoding="utf-8")
+    record: dict = {}
+    rp.compile_alone([sys.executable, str(fake)], tmp_path, [], record)
+    calls = (tmp_path / "calls.jsonl").read_text(encoding="utf-8").splitlines()
+    return record, len(calls)
+
+
+def test_the_models_that_ask_for_a_connection_are_left_out(monkeypatch, tmp_path) -> None:
+    """dbt stops at the first one, so the rest is compiled again without it."""
+    record, calls = _compile_alone(_script(monkeypatch), tmp_path, asks=("a", "b"))
+    why = "connection never acquired for thread (1, 2)"
+    assert record == {"left_out": {"a": why, "b": why}, "compile": ""}
+    assert calls == 4  # deps, and three times compile
+
+
+@pytest.mark.parametrize("fails", [{"broken": True}, {"deps": 2}])
+def test_a_compile_that_fails_otherwise_ends(monkeypatch, tmp_path, fails) -> None:
+    rp = _script(monkeypatch)
+    record, calls = _compile_alone(rp, tmp_path, asks=("a",) if "broken" in fails else (), **fails)
+    assert calls == (3 if "broken" in fails else 1)
+    if "broken" in fails:
+        assert list(record["left_out"]) == ["a"]
+        assert "the project is broken" in record["compile"]
+    else:
+        assert record["compile"]
+
+
+def test_the_summary_shows_what_was_not_compiled(monkeypatch) -> None:
+    rp = _script(monkeypatch)
+    record = {"dialect": "snowflake", "compiled": 3, "left_out": {"a": "x", "b": "x"}}
+    record["compile"] = "Runtime Error\n  Compilation Error\n    the project is broken"
+    text = rp.summary({"items": [], "real_project": record})
+    assert "- not compiled without a connection: a, b\n" in text
+    assert "- dbt compile failed: Error the project is broken\n" in text
