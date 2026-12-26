@@ -547,12 +547,10 @@ def test_a_view_computed_above_a_decimal_sum_equals_a_full_recompute(engine, p, 
 
 @pytest.mark.parametrize("engine", PROFILED)
 @pytest.mark.parametrize("s", [0, 1])
-def test_a_sum_past_36_digits_at_a_scale_below_2_stops_in_finish(engine, s):
-    """Today's ending, kept until `finish` types the query above a decimal
-    aggregate as the model does: `finish` casts a decimal SUM to Ibis's
-    DECIMAL(38, max(s, 2)), so at a scale below 2 a group's sum of 10^36 or
-    more stops the refresh there, and nothing is committed (ruling 489 C;
-    #4759)."""
+def test_a_sum_past_36_digits_at_a_scale_below_2_is_kept(engine, s):
+    """`finish` cast a decimal SUM to Ibis's DECIMAL(38, max(s, 2)), so at a scale below 2 a
+    group's sum of 10^36 or more stopped the refresh (ruling 489 C). It has the state's type
+    now (#5678)."""
     from ibis import _
 
     big = 6 * Decimal(10) ** 35
@@ -569,19 +567,10 @@ def test_a_sum_past_36_digits_at_a_scale_below_2_stops_in_finish(engine, s):
     node = src.pipe(sums)
     node.refresh(engine=engine)
     v = view(node)
-    before, versions = v.rows(), dict(v.versions)
-    assert before == [("a", big)]
+    assert v.rows() == [("a", big)]
     src.apply(Changes(inserts=of([big])))
-    if engine == "polars":
-        # Polars's checked cast fails where the others raise: the refresh holds.
-        r = node.refresh(engine=engine)
-        assert r.outcome == "held", str(r)
-        held = r.nodes[0].held
-        assert held is not None and held.startswith("a run-time check fired"), held
-    else:
-        with pytest.raises(Exception, match=r"(?i)range"):
-            node.refresh(engine=engine)
-    assert v.rows() == before and v.versions == versions
+    assert node.refresh(engine=engine).outcome == "ok"
+    assert v.rows() == [("a", 2 * big)]
 
 
 @pytest.mark.parametrize("engine", DUCKDB_POLARS)

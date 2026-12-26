@@ -23,6 +23,19 @@ engine computed them right:
   `a / nullif(sum(d) OVER (…), 0)`, is. On DuckDB and Spark such a node could store the text
   `'007'` as the number 7, and on DuckDB `TRUE` as 1; the column has its own type after the
   refresh.
+- A query that groups, uses `DISTINCT` or a semi or anti join, and multiplies two decimals
+  that both have decimal places, as in `sum(price * rate)`, or takes a remainder of such a
+  product or of a constant
+  ([#5678](https://github.com/AlexanderNenninger/sverify/issues/5678)). It doesn't count in a
+  filter, in an Ibis `count`, in an Ibis `mean` without a remainder, above the group, or under a
+  cast to more decimal places than either factor has, and neither does a query with one
+  aggregate over another. SQL nodes are touched too, though their rows were right. A node that
+  reads such a table resumes, and gets the corrected rows once the table has them.
+
+To see whether a refresh rounded a table (#5678), look at the decimal places of the column:
+`sum(price * rate)` of two columns with two places has four, and a rounded sum ends in `00`,
+as 0.3900 does for 0.3885. One such value can be right; a column where most groups
+that a refresh changed end so isn't. To be sure, run the query on the source and compare.
 
 One cast of a `float32` is still wrong on DuckDB: where the cast stands on
 `greatest`, `least`, `any_value` or `arg_max` of `float32` columns, as in

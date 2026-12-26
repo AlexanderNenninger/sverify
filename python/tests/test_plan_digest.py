@@ -2,6 +2,8 @@
 
 import json
 import re
+from collections.abc import Callable
+from decimal import Decimal
 from typing import Any
 
 import ibis
@@ -170,7 +172,7 @@ def test_the_changes_of_meaning_keep_their_order() -> None:
     on a release branch (ruling 544 R3)."""
     assert (
         *("D71", "D74", "#3072", "#3920", "D57", "#4491", "#4441", "#4863"),
-        *("#5538", "#5543", "#5504"),
+        *("#5538", "#5543", "#5504", "#5678"),
     ) == incremental.MEANING_CHANGES
     assert incremental.BEFORE_NARROW == 8
 
@@ -223,8 +225,31 @@ NARROW = {
     "SELECT a::BIGINT + b::BIGINT AS v FROM n": set(),
     "SELECT max(a) AS v FROM n": set(),
     "SELECT max(i + i) AS v FROM u": set(),
+    # A product of two decimals in or below what a refresh keeps a state of.
+    "SELECT k, sum(p * r) AS v FROM m GROUP BY k": {"#5678"},
+    "SELECT k, max(v) + 1 AS v FROM (SELECT k, p * r AS v FROM m) q GROUP BY k": {"#5678"},
+    "SELECT p * r AS v, count(*) AS c FROM m GROUP BY 1": {"#5678"},
+    "SELECT DISTINCT p * r AS v FROM m": {"#5678"},
+    "SELECT k, avg(v) AS v FROM (SELECT k, p * r AS v FROM m) q GROUP BY k": {"#5678"},
+    # An average is a sum here; Ibis's own isn't (below).
+    "SELECT k, avg(p * r) AS v FROM m GROUP BY k": {"#5678"},
+    # The factors' types aren't followed through a sum of decimals.
+    "SELECT k, sum(p * (1 - r)) AS v FROM m GROUP BY k": {"#5678"},
+    # The cast states the type, and a filter's product is in no table.
+    "SELECT k, sum((p * r)::DECIMAL(18, 4)) AS v FROM m GROUP BY k": set(),
+    "SELECT k, sum(p) AS v FROM m WHERE p * r > 1 GROUP BY k": set(),
+    # No decimal places to lose, or no state per group.
+    "SELECT k, sum(p * n) AS v, sum(p + r) AS w FROM m GROUP BY k": set(),
+    "SELECT k, sum(p * k) AS v FROM m GROUP BY k": set(),
+    "SELECT k, v * v AS w FROM (SELECT k, max(p) AS v FROM m GROUP BY k) q": set(),
+    "SELECT max(v) AS w FROM (SELECT k, sum(p * r) AS v FROM m GROUP BY k) q": set(),
+    "SELECT sum(p * r) AS v FROM m": set(),
+    "SELECT k, p * r AS v FROM m": set(),
 }
+DECIMALS = {"k": "int64", "p": "decimal(9,2)", "r": "decimal(4,2)", "n": "decimal(6,0)"}
 INTS = {"a": "int32", "b": "int32", "j": "int64", "x": "float64", "d": "date"}
+WIDE = {name: ty for name, ty in FLOATS.items() if ty != "float32"}
+TABLES = {"t": FLOATS, "u": WIDE, "n": INTS, "m": DECIMALS}
 
 
 _T = ibis.table(FLOATS, name="t")
@@ -306,8 +331,7 @@ def test_a_long_chain_has_a_digest(chain: str, touched: bool) -> None:
 @pytest.mark.parametrize("query", NARROW)
 def test_a_narrow_change_is_in_the_digest_of_the_plans_it_can_move(query: str) -> None:
     """Ruling 544: no other plan's digest holds it, so those sinks resume."""
-    wide = {name: ty for name, ty in FLOATS.items() if ty != "float32"}
-    report = sv.verify(query, tables={"t": FLOATS, "u": wide, "n": INTS}, counterexamples=0)
+    report = sv.verify(query, tables=TABLES, counterexamples=0)
     assert report.internal_plan is not None
     plan = incremental.written_plan(report.internal_plan)
     before = incremental.MEANING_CHANGES[: incremental.BEFORE_NARROW]
@@ -315,6 +339,135 @@ def test_a_narrow_change_is_in_the_digest_of_the_plans_it_can_move(query: str) -
     stored = plan_digest(plan, before)  # by a release that had no narrow entry
     assert (plan_digest(plan) == stored) == (not NARROW[query])
     assert unseen_changes(stored, plan, "portable") == tuple(sorted(NARROW[query]))
+
+
+def _touched_by_5678(query: Any) -> bool:
+    plan = sv.verify(query, counterexamples=0).internal_plan
+    assert plan is not None
+    return "#5678" in incremental.changes_of(incremental.written_plan(plan))
+
+
+#: Averages over a product `p`: the ones that 0.12.1 stored right, one for each function of
+#: `_AVERAGED_RIGHT`, and ones it stored wrong.
+AVERAGES: dict[str, tuple[Callable[[Any, Any], Any], bool]] = {
+    "the product": (lambda t, p: p, False),
+    "times a column": (lambda t, p: p * t.r, False),
+    "plus": (lambda t, p: p + t.p, False),
+    "minus": (lambda t, p: t.p - p, False),
+    "negated": (lambda t, p: -p, False),
+    "abs": (lambda t, p: p.abs(), False),
+    "divided": (lambda t, p: p / 2, False),
+    "coalesce": (lambda t, p: ibis.coalesce(p, t.p), False),
+    "nullif": (lambda t, p: p.nullif(0), False),
+    "greatest": (lambda t, p: ibis.greatest(p, t.p), False),
+    "least": (lambda t, p: ibis.least(p, t.p), False),
+    "clip": (lambda t, p: p.clip(0, 3), False),
+    "case": (lambda t, p: ibis.ifelse((p > 1) & (t.n != 2), p, 0), False),
+    "a remainder under a cast": (lambda t, p: (p % 5).cast("decimal(13,4)"), False),
+    "a remainder": (lambda t, p: p % 5, True),
+    "a negated remainder": (lambda t, p: -(p % 5), True),
+    "abs of a remainder": (lambda t, p: (p % 5).abs(), True),
+    "a remainder times a column": (lambda t, p: (p % 5) * t.r, True),
+    "a remainder plus a column": (lambda t, p: p % 5 + t.p, True),
+    "a case with a remainder": (lambda t, p: ibis.ifelse(t.n > 1, p % 5, 0), True),
+    "a remainder under a dropped cast": (lambda t, p: (p % 5).cast("decimal(9,2)"), True),
+}
+
+
+@pytest.mark.parametrize("name", AVERAGES)
+def test_the_averages_that_5678_touches(name: str) -> None:
+    value, touched = AVERAGES[name]
+    t = ibis.table(DECIMALS, name="t")
+    q = t.group_by("k").agg(v=value(t, t.p * t.r).mean(), n=(t.p * t.r).count())
+    assert _touched_by_5678(q) == touched
+
+
+def test_an_average_under_an_unlisted_function_is_touched_by_5678(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A function counts until a run shows its averages right."""
+    t = ibis.table(DECIMALS, name="t")
+    q = t.group_by("k").agg(v=(t.p * t.r).abs().mean())
+    plan = sv.verify(q, counterexamples=0).internal_plan
+    assert plan is not None
+    written = incremental.written_plan(plan)
+    assert not incremental.can_move("#5678", written)
+    known = incremental._AVERAGED_RIGHT - {"abs"}
+    monkeypatch.setattr(incremental, "_AVERAGED_RIGHT", known)
+    assert incremental.can_move("#5678", written)
+
+
+def test_a_product_in_a_measures_filter_is_not_touched_by_5678() -> None:
+    t = ibis.table(DECIMALS, name="t")
+    assert not _touched_by_5678(t.group_by("k").agg(v=t.p.sum(where=(t.p * t.r) % 5 > 1)))
+
+
+@pytest.mark.parametrize(("to", "touched"), [("decimal(9,2)", True), ("decimal(13,4)", False)])
+def test_a_cast_that_ibis_drops_leaves_a_product_touched_by_5678(to: str, touched: bool) -> None:
+    """Ibis drops a cast to the type it gives the product, so the plan has none (#5686)."""
+    t = ibis.table(DECIMALS, name="t")
+    for value in (t.p * t.r, (t.p * t.r) % 5):
+        assert _touched_by_5678(t.group_by("k").agg(v=value.cast(to).sum())) == touched
+
+
+REMAINDERS: dict[str, tuple[Callable[[Any], Any], bool]] = {
+    "of a product": (lambda t: (t.p * t.r) % 5, True),
+    "by a product": (lambda t: t.n % (t.p * t.r + 1), True),
+    # Ibis gives it the column's type.
+    "of a constant": (lambda t: Decimal("1.2555") % (t.p + 1), True),
+    "beside a remainder": (lambda t: (Decimal("1.2555") % t.p) * t.n, True),
+    # Ibis gives a remainder the larger scale of two columns, which is enough.
+    "of a column": (lambda t: t.p % t.r.cast("decimal(9,4)"), False),
+    "of whole numbers": (lambda t: 5 % t.k, False),
+}
+
+
+@pytest.mark.parametrize("how", ["sum", "mean"])
+@pytest.mark.parametrize("name", REMAINDERS)
+def test_the_remainders_that_5678_touches(name: str, how: str) -> None:
+    """An average kept the places of a product, but not those of a remainder."""
+    value, touched = REMAINDERS[name]
+    t = ibis.table(DECIMALS, name="t")
+    assert _touched_by_5678(t.group_by("k").agg(v=getattr(value(t), how)())) == touched
+
+
+def test_only_a_refresh_gives_a_remainder_the_models_type() -> None:
+    """In a query's own plan the type would change the text, and with it the digest."""
+    from sverify import _linear
+    from sverify.engine import plan_json_over
+    from sverify.ibis_substrait import _base
+
+    t = ibis.table(DECIMALS, name="t")
+    value = (t.p * t.r) % 5
+    either: Any = ibis.ifelse(t.n > 1, value, None)
+    query = t.group_by("k").agg(v=either.sum())
+    ours, model = ibis.dtype("decimal(9,2)"), ibis.dtype("decimal(5,4)")
+    before = plan_json_over({}, query)
+    memo = _base._EXACT.set({})  # as while a query's plan is written
+    try:
+        assert _base.exact(value.op()) == ours
+        with _base.remainders_kept():
+            assert _base.exact(value.op()) == model
+            # The larger of two plain scales holds the values, so the type stays.
+            assert _base.exact((t.p % t.r).op()) == ours
+            assert isinstance(_linear.plan("v", query), _linear.Linear)
+        assert _base.exact(value.op()) == ours
+        with pytest.raises(RuntimeError), _base.remainders_kept():
+            raise RuntimeError
+        assert _base.exact(value.op()) == ours
+    finally:
+        _base._EXACT.reset(memo)
+    assert plan_json_over({}, query) == before
+
+
+@pytest.mark.parametrize("how", ["semi_join", "anti_join", "inner_join"])
+def test_the_change_of_5678_is_seen_below_a_semi_join(how: str) -> None:
+    t = ibis.table(DECIMALS, name="t")
+    rows = t.select("k", v=t.p * t.r)
+    report = sv.verify(getattr(rows, how)(t.view().filter(ibis._.n > 1).select("k"), "k"))
+    assert report.internal_plan is not None
+    changes = incremental.changes_of(incremental.written_plan(report.internal_plan))
+    assert ("#5678" in changes) == (how != "inner_join")
 
 
 def test_the_change_of_5543_is_seen_without_a_cast() -> None:
@@ -329,8 +482,7 @@ def test_the_change_of_5543_is_seen_without_a_cast() -> None:
 def test_the_change_of_5538_is_seen_wherever_the_fix_writes_a_cast(query: str) -> None:
     """Ruling 544 R2: the fix changes the SQL where the writer reads a `fwiden`, and its result
     where a float32 is widened. Each such plan has the entry."""
-    wide = {name: ty for name, ty in FLOATS.items() if ty != "float32"}
-    report = sv.verify(query, tables={"t": FLOATS, "u": wide, "n": INTS}, counterexamples=0)
+    report = sv.verify(query, tables=TABLES, counterexamples=0)
     assert report.internal_plan is not None
     plan = incremental.written_plan(report.internal_plan)
     written = "fwiden" in repr(parse_plan(json.loads(plan)).root)

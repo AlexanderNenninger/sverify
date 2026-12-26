@@ -10,13 +10,15 @@ from __future__ import annotations
 
 import json
 import math
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
+from contextlib import contextmanager
 from contextvars import ContextVar
 from decimal import Decimal, localcontext
 from typing import Any
 
 import ibis.expr.datatypes as dt
 import ibis.expr.operations as ops
+import ibis.expr.rules as rlz
 import ibis.expr.types as ir
 
 from sverify import _decimals, _functions
@@ -229,6 +231,14 @@ def _digits(t: Any, op: Any) -> tuple[int, int]:
     return 19, 0
 
 
+def holds(t: Any, values: Any) -> bool:
+    """Whether type `t` holds each value of the type `values` as it is, for two decimals;
+    True for other types, which Ibis gives as the model does."""
+    if not (t.is_decimal() and values.is_decimal()) or None in (t.precision, t.scale):
+        return True
+    return t.scale >= values.scale and t.precision - t.scale >= values.precision - values.scale
+
+
 def _decimal_args(*args: Any) -> bool:
     """Whether `args` compute as decimals: one of them is a decimal, and the
     others are decimals, integers, float constants or NULL."""
@@ -250,6 +260,22 @@ def _compared_as_decimals(*args: Any) -> bool:
     )
 
 
+def _rounds_first(args: list[Any]) -> bool:
+    """Whether the plan of a query gives `args`, the values of one `CASE`, the type of a first one
+    with fewer decimal places than a later one has (#5715): a remainder has more than `exact`
+    says outside `remainders_kept`, which gives the type that the plan casts the others to. A
+    refresh that kept every place would differ from the plan."""
+    has = [_digits(exact(a), a)[1] for a in args]
+    ours, memo = _REMAINDERS.set(False), _EXACT.set({})
+    try:
+        to = _decimal(*_decimals.common(_digits(exact(a), a) for a in args))
+        cast = isinstance(args[0], ops.Literal) or not same_type(exact(args[0]), to)
+    finally:
+        _EXACT.reset(memo)
+        _REMAINDERS.reset(ours)
+    return (to.scale if cast else has[0]) < max(has)
+
+
 def _common_exact(args: Iterable[Any], t: Any, compared: bool = False) -> Any:
     """The type `args` are brought to as one value (`CASE`, `COALESCE`, or
     with `compared`, `IN`): the largest scale and the most integer digits,
@@ -257,6 +283,12 @@ def _common_exact(args: Iterable[Any], t: Any, compared: bool = False) -> Any:
     args = [a for a in args if not a.dtype.is_null()]
     if not (_compared_as_decimals if compared else _decimal_args)(*args):
         return dt.float64 if any(exact(a).is_floating() for a in args) else t
+    if _REMAINDERS.get() and not compared and _rounds_first(args):
+        raise Unsupported(
+            "a value with fewer decimal places before a remainder in one CASE or UNION is "
+            "computed again, as its plan rounds (#5715)",
+            construct="CASE",
+        )
     return _decimal(*_decimals.common(_digits(exact(a), a) for a in args))
 
 
@@ -293,6 +325,26 @@ def exact(op: Any) -> Any:
     return memo[op]
 
 
+#: Whether `exact` gives a decimal remainder the places it has (`remainders_kept`).
+_REMAINDERS: ContextVar[bool] = ContextVar("_REMAINDERS", default=False)
+
+
+@contextmanager
+def remainders_kept() -> Iterator[None]:
+    """Inside, `exact` gives a remainder of decimals the model's type where Ibis's has too few
+    places: a refresh that kept `(a * b) % 5` at Ibis's type rounded it (#5678). A query's own
+    plan is written outside: the type would change its text (the type of a `NULL` or a
+    constant beside a remainder), and with it a stored node's digest. No type memoised outside
+    is read inside, or the other way round: `exact` starts without a memo here, and gets the
+    old one back after, also where a planner raises. Another thread sees neither."""
+    ours, memo = _REMAINDERS.set(True), _EXACT.set({})
+    try:
+        yield
+    finally:
+        _EXACT.reset(memo)
+        _REMAINDERS.reset(ours)
+
+
 def _branches(op: Any) -> list[Any]:
     """The operands of `op` that its result takes the type of: a `CASE`'s results, the
     arguments of `COALESCE`, `GREATEST`, `LEAST` and `NULLIF`."""
@@ -308,7 +360,24 @@ def _branches(op: Any) -> list[Any]:
     return []
 
 
+class AsIbis(ops.Value):
+    """`arg`, which Ibis sees at its own type `to`, and the plan at its exact type. Ibis then
+    types and accepts what the user wrote above `arg` as it did for them: it gives a product
+    of decimals too few decimal places, and refuses some arithmetic at the exact types."""
+
+    arg: ops.Value
+    to: dt.DataType
+
+    shape = rlz.shape_like("arg")
+
+    @property
+    def dtype(self) -> Any:
+        return self.to
+
+
 def _exact(op: Any) -> Any:
+    if isinstance(op, AsIbis):
+        return exact(op.arg)
     t = op.dtype
     branches = _branches(op)
     _common(*(b.dtype for b in branches))  # refuses an instant mixed with a timestamp
@@ -342,6 +411,13 @@ def _exact(op: Any) -> Any:
             a, b = _digits(exact(op.left), op.left), _digits(exact(op.right), op.right)
             rule = _decimals.mul if isinstance(op, ops.Multiply) else _decimals.add
             return _decimal(*rule(a, b))
+        case ops.Modulus() if _REMAINDERS.get() and _decimal_args(op.left, op.right):
+            a, b = _digits(exact(op.left), op.left), _digits(exact(op.right), op.right)
+            digits = _decimals.mod_digits(a, b)
+            if digits is None:
+                return t
+            of = _decimal(*digits)
+            return t if t.scale is not None and holds(t, of) else of
         case ops.Negate() | ops.Abs() | ops.Min() | ops.Max():
             return exact(op.arg)
         case ops.Clip():
