@@ -18,7 +18,8 @@ import sverify as sv
 from sverify import incremental
 from sverify._weighted import ChangeLog
 from sverify.errors import PostconditionError, PreconditionError
-from sverify.io import Changes, DeltaSink, DeltaSource, StaticSource, from_query
+from sverify.io import Changes, DeltaSink, DeltaSource, Sink, StaticSource, from_query
+from sverify.nodes import SinkKept
 
 pytest.importorskip("deltalake")
 from deltalake import DeltaTable, write_deltalake  # noqa: E402
@@ -192,7 +193,7 @@ def test_the_report_says_that_a_torn_node_started_over(tmp_path):
     node.refresh()
     src.apply(Changes(inserts=kv([(1, 5)])))
     assert lines_of({"back"}, 2, node.refresh, fails=True)
-    with pytest.raises(RuntimeError, match="no state yet"):
+    with pytest.raises(RuntimeError, match="stopped part-way"):
         node.to_arrow()
     started = node.refresh()["out"].started
     assert started is not None and "started over, as the last refresh stopped part-way" in started
@@ -299,6 +300,46 @@ def test_a_retirement_that_stops_is_made_again(tmp_path, monkeypatch, engine):
     node.refresh(engine=engine)
     assert shown(node) == [(T0 + timedelta(hours=9), 1)]
     assert [n for _t, n in stored(out)] == [1, 1, 1]
+
+
+class Unread(Sink):
+    """A sink of one's own that keeps retired rows and can't be read back."""
+
+    keeps_retired = True
+
+    def __init__(self) -> None:
+        super().__init__("unread")
+        self.rows: dict[datetime, int] = {}
+        self.record: Any = None
+
+    def write(self, change: Any) -> None:
+        rows = {} if change.replace else dict(self.rows)
+        for r in change.deletes.to_pylist():
+            rows.pop(r["bucket"])
+        rows.update({r["bucket"]: r["n"] for r in change.inserts.to_pylist()})
+        self.rows, self.record = rows, change.contract
+
+    def contract(self, version: int | None = None) -> Any:
+        return self.record
+
+
+def test_a_torn_node_does_not_replace_rows_that_only_its_sink_has():
+    """The new state would lack the buckets whose rows the source has expired."""
+    src, sink = StaticSource(samples([(0, 1), (1, 1)]), name="samples"), Unread()
+    node = hourly(src).write(sink)
+    node.refresh()
+    src.apply(Changes(inserts=samples([(9, 1)])))
+    node.refresh()
+    src.apply(Changes(deletes=samples([(0, 1)])))
+    node.refresh()
+    before = {T0 + timedelta(hours=h): 1 for h in (0, 1, 9)}
+    assert sink.rows == before
+    src.apply(Changes(inserts=samples([(10, 1)])))
+    assert lines_of({"back"}, 2, node.refresh, fails=True)
+    for _again in range(2):
+        with pytest.raises(SinkKept, match="stopped part-way"):
+            node.refresh()
+    assert sink.rows == before
 
 
 def _queried(db: list[tuple[int, int]]) -> Any:

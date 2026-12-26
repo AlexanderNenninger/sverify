@@ -552,6 +552,8 @@ class Node:
     def _view(self) -> IncrementalView:
         if self._stage is None:
             raise RuntimeError(f"{self.name} has no state yet: call refresh() first")
+        if self._stage.pipe.torn:
+            raise RuntimeError(f"{self.name}: the last refresh stopped part-way: call it again")
         return self._stage.view
 
     @property
@@ -2435,7 +2437,6 @@ class Group:
                     _log.info("%s", entry.summary())
             return Refresh(done)
         except BaseException as e:
-            _drop_torn(order)
             if runs is not None:
                 runs.fail(e)
             if (oom := _store.memory_limit_error(e, "refresh", engine)) is not None:
@@ -2457,6 +2458,8 @@ class Group:
         out = Status()
         for n in self.nodes:
             stage = n._stage
+            if stage is not None and stage.pipe.torn:
+                stage = None  # it holds the state of no version
             stored = None
             if isinstance(n, _Stored):
                 stored = getattr(n.sink, "location", n.name)
@@ -2642,6 +2645,14 @@ def _upstream_may_hold_more(leaves: Sequence[Node]) -> bool:
     return False
 
 
+def _only_copy(node: _Stored) -> bool:
+    """Whether the sink of `node` may hold rows that nothing can give back:
+    it keeps retired rows, can't be read back, and the sources may have lost
+    them (`_may_hold_more`). Computed again, the node would replace them."""
+    sink = node.sink
+    return sink.keeps_retired and not sink._reads_back() and _may_hold_more(node)
+
+
 def _start_over(order: Sequence[Node]) -> bool:
     """Drop the state of every node of `order` that must start over, as a new
     process would, and say whether there is one (#4315, ruling 526).
@@ -2672,7 +2683,7 @@ def _start_over(order: Sequence[Node]) -> bool:
         ]
         if not sources or not sink._other_job(view):
             continue
-        if sink.keeps_retired and not sink._reads_back() and _may_hold_more(n):
+        if _only_copy(n):
             raise ConcurrentWriteError(
                 f"{n.name}: another job wrote the sink {sink.location}, from another read of "
                 f"{', '.join(sorted(s.name for s in sources))}. Nothing was written: the sink "
@@ -2693,17 +2704,31 @@ def _start_over(order: Sequence[Node]) -> bool:
 
 def _drop(node: Node, why: str) -> None:
     """Drop the state of `node`, which starts over as in a new process."""
-    node._stage, node._again = None, why
     if isinstance(node, _Stored) and node.sink._kept is not None:
         node.sink._kept.epoch = None  # the next state is another one
+    node._again = why
+    node._stage = None  # last: stopped before it, the node is dropped again
 
 
 def _drop_torn(order: Sequence[Node]) -> None:
     """Drop the state of every node of `order` that a step left part-way done
-    (`Pipeline.torn`, #6089): it resumes from its sink, or is computed again."""
+    (`Pipeline.torn`, #6089): it resumes from its sink, or is computed again.
+
+    Raises:
+        SinkKept: The sink may have the only copy of some rows (`_only_copy`).
+    """
     for n in order:
-        if n._stage is not None and n._stage.pipe.torn:
-            _drop(n, "the last refresh stopped part-way")
+        if n._stage is None or not n._stage.pipe.torn:
+            continue
+        if isinstance(n, _Stored) and _only_copy(n):
+            raise SinkKept(
+                f"{n.name}: an earlier refresh stopped part-way, so the job no longer knows what "
+                f"the sink {n.sink.location} holds. Nothing was written: the sink keeps retired "
+                "rows that the sources may no longer have, and can't be read back, so the node "
+                "would replace them. Write the node to a new sink and keep this one as the "
+                "record, or implement source() and set writes_atomically = True on its class"
+            )
+        _drop(n, "the last refresh stopped part-way")
 
 
 def _continue_versions(node: _Stored) -> None:
