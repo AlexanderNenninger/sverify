@@ -131,19 +131,19 @@ BIG = [_.x.between(1, 1e300)]
 
 def test_a_route_lists_the_check_it_keeps_where_the_engine_is_not_shown_finite():
     """`1.0 / avg(x)` with no row cap has no finite range for the engine's mean, and DuckDB's run
-    keeps the quotient's check against an infinity (#5230); the route says so, in its line and
-    its JSON, and the other engines, which always write it, have nothing to add."""
+    keeps the quotient's check against an infinity (#5230); every route says so, in its line and
+    its JSON, and the other engines always write it (#6141). The mean has a check of its own."""
     report = sv.verify(RECIPROCAL, requires={"t": BIG})
     assert report.verdict == sv.Verdict.PROVED
     route = routes.choose(report, "duckdb")
     assert not route.refused
-    assert route.kept_checks == (DIVIDE,)
-    assert f"checks at run time: {DIVIDE}" in str(route)
+    assert route.kept_checks == (DIVIDE, AVG)
+    assert f"checks at run time: {DIVIDE}, {AVG}" in str(route)
     assert marked(report) - marked(report, "duckdb")
     assert marked(report, "duckdb") <= marked(report)
-    assert route_json(route)["kept_checks"] == [DIVIDE]
+    assert route_json(route)["kept_checks"] == [DIVIDE, AVG]
     for engine in ("polars", "spark"):
-        assert routes.choose(report, engine).kept_checks == ()
+        assert set(routes.choose(report, engine).kept_checks) >= {DIVIDE, AVG}
 
 
 def test_a_quotient_by_a_count_keeps_nothing():
@@ -167,7 +167,7 @@ HUGE = [_.x.between(0, 1e290)]
 
 @pytest.mark.parametrize(
     ("factor", "kept"),
-    [(1e17, ()), (1e18, (MULTIPLY,)), (1.797e18, None)],
+    [(1e17, (AVG,)), (1e18, (MULTIPLY, AVG)), (1.797e18, None)],
     ids=["finite at three times the bound", "between", "at the largest double"],
 )
 def test_an_uncapped_mean_is_at_most_three_times_its_values(factor, kept):
@@ -180,20 +180,20 @@ def test_an_uncapped_mean_is_at_most_three_times_its_values(factor, kept):
     assert route.refused == (kept is None)
     if kept is not None:
         assert route.kept_checks == kept
-        assert (marked(report, "duckdb") == marked(report)) == (kept == ())
+        assert (marked(report, "duckdb") == marked(report)) == (MULTIPLY not in kept)
 
 
 def test_a_windowed_mean_has_the_same_size():
     """No engine sums a window's frame by adding and taking away (`windowSumsBounded`)."""
     mean = T.mutate(a=_.x.mean().over(group_by="g"))
-    for factor, kept in ((1e17, ()), (1e18, (MULTIPLY,))):
+    for factor, kept in ((1e17, (AVG,)), (1e18, (MULTIPLY, AVG))):
         report = sv.verify(mean.select("g", v=mean.a * factor), requires={"t": HUGE})
         assert routes.choose(report, "duckdb").kept_checks == kept
 
 
 def test_exp_of_a_mean_has_its_three_zones_too():
     """`exp` is the one function of one argument that can overflow: finite up to 709."""
-    for top, kept in ((200, ()), (400, (EXP,))):
+    for top, kept in ((200, (AVG,)), (400, (EXP, AVG))):
         report = sv.verify(MEAN.select("g", v=MEAN.a.exp()), requires={"t": [_.x.between(0, top)]})
         assert report.verdict == sv.Verdict.PROVED
         route = routes.choose(report, "duckdb")
@@ -204,8 +204,8 @@ def test_exp_of_a_mean_has_its_three_zones_too():
 @pytest.mark.parametrize("over", ["group", "window"])
 def test_a_mean_whose_sum_overflows_raises_under_an_operation_without_a_check(over, engine):
     """The size of a mean holds where its sum does not overflow. Four values of 5.9e307 add up past
-    the largest double, and the aggregate's own check stops the run, although the product keeps
-    none."""
+    the largest double, and the aggregate's own check, which the route lists, stops the run. The
+    product keeps none."""
     pytest.importorskip(f"sverify_{engine}")
     con = sv.connect()
     schema = pa.schema(
@@ -214,7 +214,7 @@ def test_a_mean_whose_sum_overflows_raises_under_an_operation_without_a_check(ov
     con.put("t", pa.table({"g": [1] * 4, "x": [5.9e307] * 4, "y": [1.0] * 4}, schema=schema))
     mean = MEAN if over == "group" else T.mutate(a=_.x.mean().over(group_by="g"))
     report = sv.verify(mean.select("g", v=mean.a * 0.5), requires={"t": [_.x.between(0, 5.9e307)]})
-    assert routes.choose(report, "duckdb").kept_checks == ()
+    assert routes.choose(report, engine).kept_checks == (AVG,)
     with pytest.raises(Exception, match=r"(?i)overflow|infinit"):
         report.run(con, engine)
 

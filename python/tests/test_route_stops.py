@@ -11,7 +11,7 @@ from ibis import _
 import sverify as sv
 from sverify import _stops, routes
 from sverify._stops import INFINITE, STOPS, route_line
-from sverify.io import StaticSource
+from sverify.io import DeltaSink, StaticSource
 
 ENGINES = ["duckdb", "polars", "spark"]
 BIG = 1.7e308
@@ -34,11 +34,12 @@ CASES: dict[tuple[str, str], tuple[str, list[str], dict | None]] = {
     # Finite for the 2^63 rows of the model, which no theorem on the order of a sum reaches.
     (INFINITE, "sum"): ("SELECT sum(d) AS x FROM t", ["d BETWEEN 0 AND 10"], None),
     (INFINITE, "corr"): ("SELECT corr(d, e) AS x FROM t", UNIT, TINY),
-    (INFINITE, "add"): (mean("a + 1.79e308"), ["d BETWEEN 0 AND 1e305"], None),
-    (INFINITE, "subtract"): (mean("a - 1.79e308"), ["d BETWEEN -1e305 AND 0"], None),
+    (INFINITE, "add"): (mean("a + 1.6e308"), ["d BETWEEN 0 AND 1e307"], None),
+    (INFINITE, "subtract"): (mean("a - 1.6e308"), ["d BETWEEN -1e307 AND 0"], None),
     (INFINITE, "multiply"): (mean("a * 1e18"), ["d BETWEEN 0 AND 1e290"], None),
     (INFINITE, "divide"): (mean("1.0 / a"), ["d BETWEEN 1 AND 1e300"], None),
-    (INFINITE, "power"): (mean("power(a, 2.0)"), ["d BETWEEN 0 AND 1e154"], None),
+    # No range shows a power finite, so the report names each one, and no route does.
+    (INFINITE, "power"): (mean("power(a, 2.0)"), ["d BETWEEN 0 AND 10"], None),
     (INFINITE, "exp"): (mean("exp(a)"), ["d BETWEEN 0 AND 400"], None),
     ("subnormal divisor", "divide"): (
         "SELECT d / e AS x FROM t",
@@ -93,9 +94,11 @@ def test_a_route_lists_the_check_and_a_run_stops_on_it(stop, engine, monkeypatch
     assert report.verdict is not sv.Verdict.UNPROVED
     route = routes.choose(report, engine)
     assert not route.refused, route.why
-    applies = _stops.applies(stop[0], stop[1], engine) and (
-        stop != ("subnormal divisor", "divide") or engine == "polars"
-    )
+    if stop[1] == "power":
+        assert [i.kind for i in report.assumed] == [INFINITE]
+        assert route_line(*stop) not in route.kept_checks
+        return
+    applies = _stops.applies(stop[0], stop[1], engine)
     assert (route_line(*stop) in route.kept_checks) == applies
     if not applies or data is None:
         return
@@ -152,10 +155,18 @@ def test_an_assumed_overflow_is_not_listed_twice():
     assert routes.choose(report, "duckdb").kept_checks == ()
 
 
-def test_under_an_engines_own_rules_the_verdict_has_the_check():
-    report = verified("SELECT avg(d) AS x FROM t", WIDE, semantics="duckdb")
-    assert report.verdict is sv.Verdict.PROVED_WITH_CHECKS
-    assert routes.choose(report, "duckdb").kept_checks == ()
+@pytest.mark.parametrize("window", ["", " OVER ()"], ids=["group", "window"])
+def test_under_an_engines_own_rules_the_route_has_the_check(window):
+    """The run writes the same check, and no issue of the report names it."""
+    report = verified(f"SELECT avg(d){window} AS x FROM t", WIDE, semantics="duckdb")
+    assert report.verdict is sv.Verdict.PROVED
+    route = routes.choose(report, "duckdb")
+    assert route.taken == "native"
+    assert route.kept_checks == (route_line(INFINITE, "avg"),)
+    con = sv.connect("duckdb")
+    con.put("t", table({"d": [BIG, BIG]}))
+    with pytest.raises(Exception, match=STOPS[INFINITE, "avg"].condition):
+        report.run(con, "duckdb")
 
 
 def test_a_correlation_says_what_its_run_needs():
@@ -164,11 +175,13 @@ def test_a_correlation_says_what_its_run_needs():
     assert STOPS[INFINITE, "corr"].condition in str(report)
 
 
-def test_a_stored_node_lists_the_check_of_its_query():
+def test_a_stored_node_lists_the_check_of_its_query(tmp_path):
     source = StaticSource(pa.table({"d": [1.0, 3.0]}), name="t")
     means = sv.transform(requires={"t": [_.d.between(-BIG, BIG)]})(means_of)
-    route = means(source).route("duckdb")
-    assert route_line(INFINITE, "avg") in route.kept_checks
+    done = means(source).write(DeltaSink(tmp_path / "means")).refresh(engine="duckdb")
+    route = done.nodes[-1].route
+    assert route is not None
+    assert route.kept_checks == (route_line(INFINITE, "avg"),)
 
 
 def means_of(t):

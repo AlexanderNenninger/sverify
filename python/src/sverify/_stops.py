@@ -39,7 +39,7 @@ STOPS: Mapping[tuple[str, str], Stop] = {
     (INFINITE, "avg"): _SUM,
     (INFINITE, "sum"): _SUM,
     (INFINITE, "corr"): _CORR,
-    ("subnormal divisor", "divide"): Stop("the divisor is not subnormal"),
+    ("subnormal divisor", "divide"): Stop("the divisor is not subnormal", frozenset({"polars"})),
     ("quantile count beyond 10^14", "quantile_cont"): Stop(
         "a group has at most 10^14 values", frozenset({"duckdb"})
     ),

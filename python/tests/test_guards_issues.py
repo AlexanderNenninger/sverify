@@ -151,7 +151,11 @@ KNOWN: dict[str, dict[tuple[str, str, str], tuple[str, str]]] = {
             "dead",
             "the mean is over an int64 column: its values are finite, so no +inf with -inf",
         ),
-        ("sverify/sql/core/_base.py", "infinite", "overflow to infinity"): (
+        (
+            "sverify/sql/core/_base.py",
+            "infinite",
+            "overflow to infinity: the sum of a group stays within the largest double",
+        ): (
             "dead",
             "the sum of at most 2**63-magnitude values per row cannot reach infinity",
         ),

@@ -1867,6 +1867,7 @@ def choose(
                 rerun_evidence=rerun_evidence,
                 unprobed_version=unprobed,
                 settings=read,
+                kept_checks=report._kept_checks(e),
             )
         seen = seen_by(report)
         v = verdict(report, e)
