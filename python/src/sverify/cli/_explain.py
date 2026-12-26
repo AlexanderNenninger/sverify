@@ -232,7 +232,8 @@ CODES: dict[str, str] = {
     ),
     "sink_kept": (
         "A refresh would replace rows that the sink may hold the only copy of "
-        "(`SinkKept`), and it wrote nothing; `rows` on the exception has some of them. "
+        "(`SinkKept`), and it wrote nothing; `rows` on the exception has some of them, "
+        "where sverify has read them. "
         "Have the source return every row of a group that can still change, or write the "
         "node to a new sink and keep this one as the record."
     ),

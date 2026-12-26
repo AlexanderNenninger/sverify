@@ -46,7 +46,8 @@ Running:
   a sink while this refresh wrote it; the write was not committed, and the
   next refresh recovers.
 * `SinkKept` (`sink_kept`): a refresh would replace rows the sink may hold
-  the only copy of, and writes nothing; `.rows` has some of them. A
+  the only copy of, and writes nothing; `.rows` has some of them,
+  where sverify has read them. A
   `ValueError`.
 * `UnsupportedError` (`unsupported`): sverify refuses the input; the SQL
   lift, the Ibis producer, the checker, the SQL writer and the Polars
