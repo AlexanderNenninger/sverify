@@ -91,8 +91,6 @@ PRIVATE = {
     "sverify._case_tables": {"raise_set"},
     "sverify._checker": {"decode_double"},
     "sverify._decimals": {"MAX_DIGITS", "add", "mul", "scaled"},
-    # slice 5 moves it to sverify_duckdb (ruling 403, H-D)
-    "sverify._duckdb": {"cursor", "shared_cursor"},
     "sverify._lean_tables": {"export", "issue_name"},
     "sverify._plan_read": {
         "DAY_MAX",
@@ -117,8 +115,6 @@ PRIVATE = {
         "union_inputs",
         "year_months",
     },  # fmt: skip
-    # slice 5 moves it to sverify_duckdb (ruling 403, H-D)
-    "sverify._scan": {"Resident"},
     "sverify._support": {"CORR_SPREAD_MAX", "CORR_SPREAD_MIN", "check"},
     "sverify._unsupported": {"unstated_sort"},
     "sverify.black_box": {"BlackBox", "NAMES"},
