@@ -824,7 +824,7 @@ partial def branchBits (j : Json) : Nat :=
     branchBits (case_ "fp64" 5) == 8 && branchBits (case_ "null" (Json.mkObj [])) == 8
 
 -- Unmarked arithmetic is wide, a remainder is as wide as its operands (#5543).
-#guard
+#guard letI := Boxes.Ambient.none
   let a : Expr := .field 0
   let int : Thunk (List Kind) := .pure [.int]
   (Expr.bin .add a a).bits int [32] == 64 &&
@@ -834,7 +834,7 @@ partial def branchBits (j : Json) : Nat :=
 
 -- Of a `FLOAT`, every function that returns an argument's value gives one; an integer's
 -- width doesn't pass (#5576).
-#guard
+#guard letI := Boxes.Ambient.none
   let a : Expr := .field 0
   let of (k : Kind) (f : AggFn) :=
     Measure.bits Expr.colBits true (.pure [k]) [32] ⟨f, a, false, none, []⟩
