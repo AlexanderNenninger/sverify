@@ -337,7 +337,8 @@ def test_the_author_is_told_where_no_rerun_is_stated(tmp_path: Path) -> None:
     assert done.returncode == 0 and json.loads(done.stdout)["engine"] == "mydb", done.stderr
     notes = done.stderr.splitlines()
     options = [n.split(" at ")[1].split(" ")[0] for n in notes]
-    assert options == ["zero_sign", "round_zero_sign"]  # no function reads `nan_kind`
+    # A row at `round_zero_sign` with facts is read as the same on every run (`withReruns`).
+    assert options == ["zero_sign"]
     assert all(n.startswith("note: profile.reruns: ") and "refused on mydb" in n for n in notes)
 
 
