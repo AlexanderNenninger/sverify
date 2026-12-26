@@ -2367,7 +2367,9 @@ class IncrementalView:
         for t in self.tables:
             digests.update(self.pipeline.digests(t))
         if stored.digests != digests:
-            return f"static tables changed ({', '.join(sorted(digests))})"
+            # "may": a record of 0.12 has no digest of a stored node's rows (#6086).
+            names = {t for t, _digest in stored.digests.items() ^ digests.items()}
+            return f"the rows of {', '.join(sorted(names))} may have changed"
         # The state holds the rows the conditions kept (#3688).
         if stored.conditions is None:
             return "the record predates the conditions that set rows aside"

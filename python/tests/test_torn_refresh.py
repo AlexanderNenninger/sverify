@@ -18,7 +18,7 @@ import sverify as sv
 from sverify import incremental
 from sverify._weighted import ChangeLog
 from sverify.errors import PostconditionError, PreconditionError
-from sverify.io import Changes, DeltaSink, DeltaSource, Sink, StaticSource, from_query
+from sverify.io import Changes, DeltaSink, DeltaSource, Sink, StaticSource, _sink, from_query
 from sverify.nodes import SinkKept
 
 pytest.importorskip("deltalake")
@@ -98,14 +98,20 @@ def interrupted_at(monkeypatch: pytest.MonkeyPatch, nth: int, refresh: Callable[
     return False
 
 
-def lines_of(names: set[str], nth: int, refresh: Callable[[], Any], fails: bool = False) -> bool:
-    """`refresh`, interrupted before the `nth` line that `incremental`'s
+def lines_of(
+    names: set[str],
+    nth: int,
+    refresh: Callable[[], Any],
+    fails: bool = False,
+    module: Any = incremental,
+) -> bool:
+    """`refresh`, interrupted before the `nth` line that `module`'s
     functions `names` run; False where they run fewer. With `fails`, the end
     of its commit raises an `OSError`, so that it goes back."""
     at = [0]
 
     def in_file(frame: Any, event: str, arg: object) -> Any:
-        ours = frame.f_code.co_filename == incremental.__file__
+        ours = frame.f_code.co_filename == module.__file__
         return on_line if ours and frame.f_code.co_name in names else None
 
     def on_line(frame: Any, event: str, arg: object) -> Any:
@@ -370,6 +376,44 @@ def test_a_fired_check_does_not_replace_rows_that_only_the_sink_has():
     src.apply(Changes(deletes=given((10, 1e200)), inserts=given((10, 2.0))))
     assert node.refresh().outcome == "ok"
     assert sink.rows == before | {T0 + timedelta(hours=10): 2e300}
+
+
+@sv.transform()
+def nonempty(t):
+    return t.filter(_.n > 0)
+
+
+@pytest.mark.parametrize("late", [False, True], ids=["retried", "new rows first"])
+@pytest.mark.parametrize("engine", ENGINES)
+def test_a_sink_stopped_in_its_commit_hands_on_every_row(monkeypatch, engine, late):
+    """The next node reads such a sink's rows from memory. An interrupt after
+    the write left it the rows of the refresh before, for good."""
+    monkeypatch.setenv("SVERIFY_ENGINE", engine)
+    src, sink = StaticSource(samples([(0, 1), (1, 1)]), name="samples"), Unread()
+    node = nonempty(hourly(src).write(sink))
+    node.refresh()
+    want = {T0 + timedelta(hours=h): 1 for h in (0, 1)}
+
+    def arrive(hour: int) -> None:
+        src.apply(Changes(inserts=samples([(hour - 1, 1), (hour, 1)])))
+        for h in (hour - 1, hour):
+            bucket = T0 + timedelta(hours=h)
+            want[bucket] = want.get(bucket, 0) + 1
+
+    commit, nth, hour = {"_commit", "_wrote", "_keep", "put"}, 0, 9
+    while True:
+        nth, hour = nth + 1, hour + 1
+        arrive(hour)
+        stopped = lines_of(commit, nth, node.refresh, module=_sink)
+        if late:
+            hour += 1
+            arrive(hour)
+        node.refresh()
+        assert sink.rows == want, nth
+        assert {r["bucket"]: r["n"] for r in node.to_arrow().to_pylist()} == want, nth
+        if not stopped:
+            break
+    assert nth > 30
 
 
 def _queried(db: list[tuple[int, int]]) -> Any:

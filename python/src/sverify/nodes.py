@@ -2751,8 +2751,6 @@ def _start_over(order: Sequence[Node]) -> bool:
 
 def _drop(node: Node, why: str) -> None:
     """Drop the state of `node`, which starts over as in a new process."""
-    if isinstance(node, _Stored) and node.sink._kept is not None:
-        node.sink._kept.epoch = None  # the next state is another one
     node._again = why
     node._stage = None  # last: stopped before it, the node is dropped again
 
