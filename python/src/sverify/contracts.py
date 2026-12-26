@@ -4177,7 +4177,8 @@ class ContractedTransform:
         error = CompositionError(
             report, self.name, param, prov.transform.name, [_label(c) for c in known]
         )
-        if cols := [c for c, cond in calendar.items() if cond in unproved]:
+        failed = {condition_key(c) for c in unproved}  # `==` of two Ibis conditions is no bool
+        if cols := [c for c, cond in calendar.items() if condition_key(cond) in failed]:
             error.args = (
                 f"{error}. For {', '.join(cols)}: that is {CALENDAR}, "
                 "which a computed one may leave",
