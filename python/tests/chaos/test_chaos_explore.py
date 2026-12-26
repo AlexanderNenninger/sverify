@@ -1,32 +1,43 @@
-"""Hypothesis picks where and when refreshes fail.
+"""Hypothesis picks where and when refreshes fail, and what happens between them.
 
-A run is a few rounds: the sources change some number of times, then a
+In the first test, a run is a few rounds: the sources change some number of times, then a
 refresh runs with at most one fault armed, at any point the world reaches,
 before or after its `nth` call (so the second or third sink, or a later
 plan). Failed refreshes are left as they are. At the end, a refresh with no
 fault must bring every sink up to date, in this process and in a restarted
 one (`_world.check`).
 
-Faults that hit a bug already filed are left out (`known`), so that a run
-finds new ones. `SVERIFY_CHAOS_EXAMPLES` sets the budget (default 200;
-`poe test-chaos` runs 2000).
+In the others, a run is any order of events (`_events`): failed and repeated
+refreshes, restarts, a second job, a source that changes, expires rows or is
+created again, another writer. The stored tables are checked after each refresh.
+Runs with the events of an open issue (`_events.OPEN`) may fail, so that a run
+finds new ones.
+
+`SVERIFY_CHAOS_EXAMPLES` sets the budget (default 200; `poe test-chaos` runs
+2000): that many runs of the first test, and a quarter for each setting of the
+other. `SVERIFY_CHAOS_SEED` repeats a run. `--hypothesis-show-statistics` prints
+how many scripts stopped after each kind of event. CI runs the tests marked
+`in_ci`: a few fixed orders, and those of the issues that `_events` lists.
 """
 
 from __future__ import annotations
 
 import os
+import secrets
 import shutil
 import tempfile
 from pathlib import Path
 
-from hypothesis import HealthCheck, assume, given, note, settings
+import pytest
+from hypothesis import HealthCheck, event, given, note, seed, settings
 from hypothesis import strategies as st
 
-import sverify._state
-import sverify.incremental
-import sverify_duckdb
+from _events import FIXED, OPEN, SAVED, SETTINGS, Timeline, events, known, play
 from _faults import POINTS_BY_KIND, Faults
 from _world import SETUPS, World, check, quiet
+
+EXAMPLES = int(os.environ.get("SVERIFY_CHAOS_EXAMPLES", "200"))
+SEED = int(os.environ.get("SVERIFY_CHAOS_SEED") or secrets.randbelow(2**32))
 
 fault = st.one_of(
     st.none(),
@@ -40,7 +51,7 @@ rounds = st.lists(st.tuples(st.integers(0, 2), fault), min_size=1, max_size=4)
 
 
 @settings(
-    max_examples=int(os.environ.get("SVERIFY_CHAOS_EXAMPLES", "200")),
+    max_examples=EXAMPLES,
     deadline=None,
     suppress_health_check=[HealthCheck.function_scoped_fixture, HealthCheck.too_slow],
 )
@@ -50,43 +61,13 @@ def test_any_fault_is_recovered(monkeypatch, scenario, kind, rounds):
     root = Path(tempfile.mkdtemp(prefix="chaos-"))
     with monkeypatch.context() as m:
         SETUPS[kind].use(m)
-        commit = Commit(m)
         try:
-            run(SETUPS[kind].world(root / "w"), rounds, commit)
+            run(SETUPS[kind].world(root / "w"), rounds)
         finally:
             shutil.rmtree(root, ignore_errors=True)
 
 
-class Commit:
-    """Whether a fault fired inside `Pipeline._commit`, after the in-place
-    update of DuckDB-held state: it leaves the view ahead of its versions
-    (#515). The explorer leaves these runs out so that it finds other bugs."""
-
-    def __init__(self, m):
-        self.inside = self.applied = self.partial = False
-        commit = sverify.incremental.Pipeline._commit
-        apply = sverify_duckdb.DuckDBStore.apply
-
-        def _commit(pipe, pending):
-            self.inside, self.applied = True, False
-            try:
-                return commit(pipe, pending)
-            except BaseException:
-                self.partial |= self.applied
-                raise
-            finally:
-                self.inside = False
-
-        def _apply(store, updates):
-            out = apply(store, updates)
-            self.applied = self.inside
-            return out
-
-        m.setattr(sverify.incremental.Pipeline, "_commit", _commit)
-        m.setattr(sverify_duckdb.DuckDBStore, "apply", _apply)
-
-
-def run(world: World, rounds, commit: Commit) -> None:
+def run(world: World, rounds) -> None:
     world.create()
     job = world.job()
     step = 0
@@ -102,10 +83,88 @@ def run(world: World, rounds, commit: Commit) -> None:
                 note(f"refresh with {f}: ok")
             except Exception as e:  # noqa: BLE001
                 note(f"refresh with {f}: {e!r}")
-            assume(not commit.partial)
     job.refresh()
     check(world, job)
     quiet(job)
     fresh = world.job()
     fresh.refresh()
     check(world, fresh)
+
+
+# -- events in any order (`_events`) --------------------------------------------
+
+
+def play_in(name: str, script) -> Timeline:
+    """Play `script` in the setting `name`."""
+    root = Path(tempfile.mkdtemp(prefix="chaos-"))
+    world = SETTINGS[name].world(root / "w").create()
+    try:
+        play(world, list(script))
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+        SAVED.clear()
+    return world
+
+
+def explore(scenario, name: str, max_examples: int, number: int) -> None:
+    """Play random scripts, the same ones for the same `number`. One with the
+    events of an open issue may fail."""
+
+    @seed(number)
+    @settings(
+        max_examples=max_examples, deadline=None, suppress_health_check=[HealthCheck.too_slow]
+    )
+    @given(script=events(SETTINGS[name]))
+    def scripts(script):
+        scenario["setup"] = {"name": name, "script": script}
+        try:
+            world = play_in(name, script)
+        except Exception as e:
+            if (issue := known(script, e)) is None:
+                e.add_note(
+                    f"SVERIFY_CHAOS_SEED={number} finds it again. This plays it alone:\n\n"
+                    f"from _events import *\nfrom test_chaos_explore import play_in\n\n\n"
+                    f"def test_it():\n    play_in({name!r}, {script!r})\n"
+                )
+                raise
+            event(f"known: #{issue}")
+        else:
+            for last, end in world.ends:
+                event(f"after {last}: {end}")
+
+    scripts()
+
+
+ANY_SETTING = pytest.mark.parametrize(
+    "name",
+    [pytest.param(n, marks=pytest.mark.backend(s.engine)) for n, s in sorted(SETTINGS.items())],
+)
+
+
+@ANY_SETTING
+def test_stored_tables_are_right_after_any_order_of_events(scenario, name):
+    explore(scenario, name, EXAMPLES // 4, SEED)
+
+
+@pytest.mark.in_ci
+@pytest.mark.slow
+@ANY_SETTING
+def test_stored_tables_are_right_after_a_few_orders_of_events(scenario, name):
+    """The same scripts in every run, so a pull request fails for its own change only."""
+    explore(scenario, name, 8, 0)
+
+
+@pytest.mark.in_ci
+@pytest.mark.parametrize("issue", sorted(FIXED))
+def test_the_events_of_a_fixed_issue_leave_the_tables_right(issue):
+    play_in(FIXED[issue].setting, FIXED[issue].script)
+
+
+@pytest.mark.in_ci
+@pytest.mark.parametrize("issue", sorted(OPEN))
+def test_the_events_of_an_open_issue_still_fail(issue):
+    """If this passes no more, #`issue` is fixed: move its entry to `FIXED`."""
+    script = list(OPEN[issue].script)
+    with pytest.raises(Exception) as failed:  # noqa: B017, PT011
+        play_in(OPEN[issue].setting, script)
+    assert OPEN[issue].also(script, failed.value)

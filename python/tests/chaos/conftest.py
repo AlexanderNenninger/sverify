@@ -1,7 +1,7 @@
 """The chaos suite: crash injection into pipeline execution (`poe
 test-chaos`). Every test here is marked `chaos`, which a run selects only
-when its `-m` names it (`tests/conftest.py`), so `poe test`, `poe test-all`
-and CI leave the suite out.
+when its `-m` names it (`tests/_suite.py`), so `poe test`, `poe test-all`
+and CI leave the suite out, except for the few short tests marked `in_ci`.
 
 A test that fails appends one record to the run's ledger as soon as it
 finishes (`sverify_dev.chaos`): the fault, the setup (from the `scenario`
@@ -39,7 +39,7 @@ def pytest_report_header(config: pytest.Config) -> str | None:
 @pytest.hookimpl(tryfirst=True)
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
     for item in items:
-        if "chaos" in item.path.parts:
+        if "chaos" in item.path.parts and not item.get_closest_marker("in_ci"):
             item.add_marker("chaos")
 
 

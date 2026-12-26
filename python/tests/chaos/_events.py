@@ -1,0 +1,782 @@
+"""Events in any order, for the explorer: what can happen to a stored table
+between two refreshes, and what must hold after each.
+
+A `Timeline` is one source of samples (a growing `k`, a host, a time, a
+value), three nodes over it, each stored in a table of its own, and up to two
+jobs that refresh them. `play` runs a list of events:
+
+- the source: rows arrive, the last row is taken back, old rows expire, a row
+  breaks a precondition or is corrected, a column is added, the table is
+  created again, its old files are vacuumed;
+- a job: it refreshes all nodes or one, with at most one fault (a call that
+  fails before or after it takes effect, or the other job refreshing just
+  before a call), restarts, or compacts and vacuums its tables;
+- another writer deletes a row of a stored table.
+
+After every refresh, each table it was asked for is right; if the refresh
+raised, each is right or as it was. Right is what the rows give in plain
+Python (`Timeline.want`), not in sverify. That is a fresh build, except where
+the source no longer has a row that a table was built from: a query source
+that drops old rows, or final time buckets (`sv.arrives_within`) in a
+`DeltaSink`, which keeps them. There the table keeps what it had.
+"""
+
+from __future__ import annotations
+
+import shutil
+from collections import Counter, defaultdict
+from collections.abc import Callable
+from contextlib import suppress
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Any, Literal
+
+import pyarrow as pa
+from deltalake import DeltaTable, write_deltalake
+from deltalake.exceptions import CommitFailedError, DeltaError
+from deltalake.schema import Field, PrimitiveType
+from hypothesis import strategies as st
+from ibis import _
+
+import sverify as sv
+from _faults import COMMON, DELTA_SINK, Faults, Interrupt, caused_by_crash
+from _ledger import Violation, bag_outcome
+from sverify.errors import ConcurrentWriteError, PreconditionError, UnsupportedError
+from sverify.io import DeltaSink, DeltaSource, IcebergSink, IcebergSource, from_query, sink_from
+from sverify.nodes import SinkKept
+
+SourceKind = Literal["query", "delta", "iceberg"]
+SinkKind = Literal["delta", "iceberg", "callback"]
+
+T0 = datetime(2026, 11, 3)
+SAMPLES = pa.schema(
+    [
+        pa.field("k", pa.int64(), nullable=False),
+        pa.field("host", pa.string()),
+        pa.field("ts", pa.timestamp("us")),
+        pa.field("cpu", pa.int64()),
+    ]
+)
+CDF = {"delta.enableChangeDataFeed": "true"}
+LATENESS = timedelta(hours=1)
+VALID = [_.cpu.notnull(), _.cpu >= 0, _.cpu < 1000]
+
+
+@sv.transform(requires={"samples": VALID})
+def kept(samples: Any) -> Any:
+    return samples.select("k", "host", "cpu")
+
+
+@sv.transform(requires={"samples": VALID})
+def totals(samples: Any) -> Any:
+    return samples.group_by("host").aggregate(n=samples.count(), cpu=samples.cpu.sum())
+
+
+@sv.transform(
+    requires={
+        "samples": [
+            sv.arrives_within("ts", LATENESS),
+            _.ts >= datetime(2000, 1, 1),
+            _.ts < datetime(2100, 1, 1),
+            *VALID,
+        ]
+    }
+)
+def hourly(samples: Any) -> Any:
+    return samples.group_by(bucket=samples.ts.truncate("h")).aggregate(
+        n=samples.count(), cpu=samples.cpu.sum()
+    )
+
+
+NODES = {"kept": kept, "totals": totals, "hourly": hourly}
+
+
+@dataclass(frozen=True)
+class Sample:
+    """One row of the source: two a hour, the hosts in turn."""
+
+    k: int
+    cpu: int
+
+    @property
+    def host(self) -> str:
+        return "ab"[self.k % 2]
+
+    @property
+    def ts(self) -> datetime:
+        return T0 + timedelta(minutes=30 * self.k)
+
+    @property
+    def hour(self) -> datetime:
+        return self.ts.replace(minute=0)
+
+
+def table(samples: Any) -> pa.Table:
+    return pa.Table.from_pylist(
+        [{"k": s.k, "host": s.host, "ts": s.ts, "cpu": s.cpu} for s in samples], schema=SAMPLES
+    )
+
+
+def result(node: str, samples: Any) -> Counter:
+    """What `node` gives over `samples`."""
+    if node == "kept":
+        return Counter((s.k, s.host, s.cpu) for s in samples)
+    groups: dict[Any, list[int]] = defaultdict(list)
+    for s in samples:
+        groups[s.host if node == "totals" else s.hour].append(s.cpu)
+    return Counter((g, len(cpu), sum(cpu)) for g, cpu in groups.items())
+
+
+COUNTED = "the record counts the expired rows"
+
+#: What the callback sinks stored, by table: outside the job, as a file is.
+SAVED: dict[str, pa.Table] = {}
+
+
+def save(where: str, rows: pa.Table) -> None:
+    """A callback sink's function: a fault point (`callback.save`)."""
+    SAVED[where] = rows
+
+
+@dataclass
+class Timeline:
+    root: Path
+    source_kind: SourceKind = "delta"
+    sink_kind: SinkKind = "delta"
+    engine: str = "duckdb"
+    rows: list[Sample] = field(default_factory=list)
+    """The source's rows now."""
+    next_k: int = 0
+    tables: int = 0
+    """How often the source was created."""
+    columns: int = 0
+    expired: list[Sample] = field(default_factory=list)
+    """The rows that the source dropped once they were final."""
+    built_from: dict[str, dict[int, Sample]] = field(default_factory=dict)
+    """The rows each stored table reflects, by `k`."""
+    touched: set[str] = field(default_factory=set)
+    """The tables another writer changed since a job last wrote them."""
+    jobs: dict[int, dict[str, Any]] = field(default_factory=dict)
+    last: str = "the start"
+    """The last event before a refresh."""
+    ends: Counter = field(default_factory=Counter)
+    """How often a refresh went on or stopped, by `last`."""
+
+    # -- where things are ------------------------------------------------------
+
+    @property
+    def uri(self) -> str:
+        return str(self.root / "samples")
+
+    def out(self, node: str) -> str:
+        return str(self.root / "sinks" / node)
+
+    def catalog(self) -> Any:
+        from pyiceberg.catalog.sql import SqlCatalog
+
+        return SqlCatalog(
+            "chaos",
+            uri=f"sqlite:///{self.root}/catalog.db",
+            warehouse=f"file://{self.root}/warehouse",
+        )
+
+    # -- the source --------------------------------------------------------------
+
+    def create(self) -> Timeline:
+        self.root.mkdir(parents=True, exist_ok=True)
+        if "iceberg" in (self.source_kind, self.sink_kind):
+            (self.root / "warehouse").mkdir()
+            self.catalog().create_namespace("db")
+        self._create([self._sample() for _i in range(2)])
+        return self
+
+    def _sample(self) -> Sample:
+        self.next_k += 1
+        return Sample(self.next_k - 1, self.next_k * 7 % 50)
+
+    def _create(self, rows: list[Sample]) -> None:
+        self.rows, self.tables = rows, self.tables + 1
+        if self.source_kind == "delta":
+            DeltaTable.create(self.uri, SAMPLES, configuration=CDF)
+            write_deltalake(self.uri, table(rows), mode="append")
+        elif self.source_kind == "iceberg":
+            self.catalog().create_table("db.samples", schema=SAMPLES).append(table(rows))
+
+    def _append(self, rows: list[Sample]) -> None:
+        self.rows = [*self.rows, *rows]
+        if self.source_kind == "delta":
+            write_deltalake(self.uri, table(rows), mode="append", schema_mode="merge")
+        elif self.source_kind == "iceberg":
+            self.catalog().load_table("db.samples").append(table(rows))
+
+    def _delete(self, gone: list[Sample]) -> None:
+        if not gone:
+            return
+        self.rows = [r for r in self.rows if r not in gone]
+        where = f"k IN ({', '.join(str(r.k) for r in gone)})"
+        if self.source_kind == "delta":
+            DeltaTable(self.uri).delete(where)
+        elif self.source_kind == "iceberg":
+            self.catalog().load_table("db.samples").delete(where)
+
+    def arrive(self, n: int) -> None:
+        self._append([self._sample() for _i in range(n)])
+
+    def take_back(self) -> None:
+        """The last row is deleted."""
+        if len(self.rows) > 1:
+            self._delete(self.rows[-1:])
+
+    def expire(self) -> None:
+        """The rows of the hours that are final for `hourly`'s table go."""
+        read = self.built_from.get("hourly", {}).values()
+        if not read:
+            return
+        final = max(s.ts for s in read) - LATENESS
+        gone = [r for r in self.rows if r.hour + timedelta(hours=1) <= final and r in read]
+        self.expired += gone
+        self._delete(gone)
+
+    def spoil(self) -> None:
+        """A row whose value breaks a precondition."""
+        self._append([Sample(self.next_k, -1)])
+        self.next_k += 1
+
+    def correct(self) -> None:
+        """The bad row is deleted. A query source has read it for good, so its
+        jobs start again."""
+        if self.source_kind == "query" and any(r.cpu < 0 for r in self.rows):
+            self.jobs.clear()
+        self._delete([r for r in self.rows if r.cpu < 0])
+
+    def add_column(self) -> None:
+        self.columns += 1
+        self._widen(f"note{self.columns}")
+
+    def _widen(self, name: str) -> None:
+        if self.source_kind == "delta":
+            DeltaTable(self.uri).alter.add_columns(Field(name, PrimitiveType("string")))
+        elif self.source_kind == "iceberg":
+            from pyiceberg.types import StringType
+
+            with self.catalog().load_table("db.samples").update_schema() as u:
+                u.add_column(name, StringType())
+
+    def create_again(self) -> None:
+        """Dropped and created again with the same rows and other values, so
+        its first versions carry the numbers the old table's had."""
+        if self.source_kind == "delta":
+            shutil.rmtree(self.uri)
+        else:
+            self.catalog().drop_table("db.samples")
+        self._create([Sample(r.k, (r.cpu + 1) if r.cpu >= 0 else r.cpu) for r in self.rows])
+        for i in range(self.columns):
+            self._widen(f"note{i + 1}")
+
+    def vacuum(self) -> None:
+        """The source keeps only the files its latest version needs."""
+        DeltaTable(self.uri).optimize.compact()
+        DeltaTable(self.uri).vacuum(
+            retention_hours=0, dry_run=False, enforce_retention_duration=False
+        )
+
+    # -- the jobs ------------------------------------------------------------------
+
+    def source(self) -> Any:
+        if self.source_kind == "delta":
+            return DeltaSource(self.uri, name="samples")
+        if self.source_kind == "iceberg":
+            return IcebergSource(self.catalog(), "db.samples", name="samples")
+        return from_query(
+            lambda since: table(r for r in self.rows if since is None or r.k > since),
+            cursor_on="k",
+            name="samples",
+            schema=SAMPLES,
+        )
+
+    def sink(self, node: str) -> Any:
+        if self.sink_kind == "delta":
+            return DeltaSink(self.out(node))
+        if self.sink_kind == "iceberg":
+            return IcebergSink(self.catalog(), f"db.{node}")
+        return sink_from(lambda t: save(self.out(node), t), name=node)
+
+    def job(self, i: int) -> dict[str, Any]:
+        """Job `i`'s nodes, over one source; built when it first runs, and again
+        after a restart."""
+        if i not in self.jobs:
+            source = self.source()
+            self.jobs[i] = {n: f(source).write(self.sink(n)) for n, f in NODES.items()}
+        return self.jobs[i]
+
+    # -- the stored tables -----------------------------------------------------------
+
+    def stored(self, node: str) -> Counter | None:
+        """The rows of the stored table, None before it exists."""
+        if self.sink_kind == "callback":
+            t = SAVED.get(self.out(node))
+        elif self.sink_kind == "iceberg":
+            cat = self.catalog()
+            t = (
+                cat.load_table(f"db.{node}").scan().to_arrow()
+                if cat.table_exists(f"db.{node}")
+                else None
+            )
+        elif DeltaTable.is_deltatable(self.out(node)):
+            t = DeltaTable(self.out(node)).to_pyarrow_table()
+        else:
+            t = None
+        return None if t is None else Counter(tuple(r.values()) for r in t.to_pylist())
+
+    def keeps(self, node: str) -> bool:
+        """Whether `node`'s table keeps rows that the source no longer has."""
+        return self.source_kind == "query" or (node == "hourly" and self.sink_kind == "delta")
+
+    def due(self, node: str) -> list[Sample]:
+        """The rows `node`'s table is right over: the source's now, and those
+        it was built from that the source no longer returns."""
+        gone = {r.k: r for r in self.expired}
+        have = self.built_from.get(node, {})
+        return [*self.rows, *(r for k, r in gone.items() if self.keeps(node) and k in have)]
+
+    def want(self, node: str) -> Counter:
+        return result(node, self.due(node))
+
+    def reflects(self, node: str) -> None:
+        """A job has written `node`'s table, and it is right."""
+        self.built_from[node] = {r.k: r for r in self.due(node)}
+        self.touched.discard(node)
+
+    def meddle(self, node: str) -> None:
+        """Another writer deletes the first row of a stored table."""
+        rows = self.stored(node)
+        if not rows:
+            return
+        key, first = {"kept": "k", "totals": "host", "hourly": "bucket"}[node], min(rows)[0]
+        value = first.isoformat() if isinstance(first, datetime) else first
+        where = f"{key} = {value!r}"
+        if self.sink_kind == "delta":
+            DeltaTable(self.out(node)).delete(where)
+        else:
+            self.catalog().load_table(f"db.{node}").delete(where)
+        self.touched.add(node)
+
+
+# -- the events ----------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Fault:
+    point: str
+    when: Literal["before", "after"] = "before"
+    nth: int = 1
+    does: Literal["raise", "interrupt", "other_job"] = "raise"
+    """The call raises, or Ctrl-C arrives in it, or the other job refreshes at
+    the point and the call goes on."""
+
+
+@dataclass(frozen=True)
+class Refresh:
+    job: int = 0
+    node: str | None = None
+    """None: all of them, as one group."""
+    fault: Fault | None = None
+
+
+@dataclass(frozen=True)
+class Restart:
+    job: int = 0
+
+
+@dataclass(frozen=True)
+class Maintain:
+    """The job compacts and vacuums its tables; with `between`, the other job
+    refreshes right after the compaction, or right before the vacuum."""
+
+    job: int = 0
+    between: Literal["compact", "vacuum"] | None = None
+
+
+@dataclass(frozen=True)
+class Meddle:
+    node: str = "hourly"
+
+
+@dataclass(frozen=True)
+class Change:
+    """What happens to the source: a method of `Timeline`."""
+
+    how: str
+    n: int | None = None
+
+
+Event = Refresh | Restart | Maintain | Meddle | Change
+
+
+@dataclass(frozen=True)
+class Setting:
+    source: SourceKind
+    sink: SinkKind
+    points: tuple[str, ...]
+    engine: str = "duckdb"
+
+    def world(self, root: Path) -> Timeline:
+        return Timeline(root, self.source, self.sink, self.engine)
+
+
+_DELTA = ("delta.source.changes", "delta.source.latest")
+_ICEBERG = ("iceberg.write", "iceberg.create", "iceberg.commit")
+SETTINGS = {
+    "delta": Setting("delta", "delta", (*_DELTA, *COMMON, *DELTA_SINK)),
+    "delta-polars": Setting("delta", "delta", (*_DELTA, *COMMON, *DELTA_SINK), "polars"),
+    "query": Setting("query", "delta", (*COMMON, *DELTA_SINK)),
+    "iceberg": Setting("iceberg", "iceberg", ("iceberg.source.changes", *COMMON, *_ICEBERG)),
+    "callback": Setting("delta", "callback", (*_DELTA, *COMMON, "callback.save")),
+}
+
+
+def events(setting: Setting) -> st.SearchStrategy[list[Event]]:
+    """Any order of the events. Rows arrive and refreshes run most often: the
+    others matter only between them."""
+    # A callback sink has no record, so a job can't see that another one wrote it.
+    alone = setting.sink == "callback"
+    jobs = st.just(0) if alone else st.sampled_from([0, 0, 1])
+    faults = st.builds(
+        Fault,
+        st.sampled_from(setting.points),
+        st.sampled_from(["before", "after"]),
+        st.sampled_from([1, 1, 2, 3]),
+        st.sampled_from(["raise", "interrupt"] if alone else ["raise", "interrupt", "other_job"]),
+    )
+    one = st.sampled_from(sorted(NODES))
+    arrive = st.builds(Change, st.just("arrive"), st.integers(1, 6))
+    refresh = st.builds(Refresh, jobs, st.none() | one, st.none() | faults)
+    failing = st.builds(Refresh, jobs, st.none() | one, faults)
+    changes = ["expire", "spoil", "correct"]
+    if setting.source != "query":  # it sees new rows only
+        changes += ["take_back", "add_column", "create_again"]
+    if setting.source == "delta":
+        changes += ["vacuum"]
+    other = [st.builds(Restart, jobs)]
+    if setting.sink == "delta":
+        between = st.sampled_from([None, "compact", "vacuum"])
+        other += [st.builds(Maintain, jobs, between)]
+    if setting.sink != "callback":
+        other += [st.builds(Meddle, one)]
+    return st.lists(
+        st.one_of(
+            arrive,
+            refresh,
+            failing,
+            st.builds(Change, st.sampled_from(changes)),
+            *other,
+        ),
+        min_size=5,
+        max_size=14,
+    )
+
+
+# -- playing them ------------------------------------------------------------------
+
+
+def play(world: Timeline, script: list[Event]) -> None:
+    """Run the events, then refresh both jobs without a fault, as they are and
+    restarted. Raises `Violation` at the first table that is wrong."""
+    refresh(world, Refresh())
+    for event in script:
+        if not isinstance(event, Refresh):
+            world.last = event.how if isinstance(event, Change) else type(event).__name__.lower()
+        match event:
+            case Refresh():
+                refresh(world, event)
+            case Restart(job):
+                world.jobs.pop(job, None)
+            case Maintain():
+                maintain(world, event)
+            case Meddle(node):
+                world.meddle(node)
+            case Change(how, n):
+                getattr(world, how)(*([] if n is None else [n]))
+    world.correct()
+    for _again in range(2):
+        for job in (0, 1):
+            # One node that stops ends its group: the others run alone.
+            if not refresh(world, Refresh(job)):
+                for node in NODES:
+                    refresh(world, Refresh(job, node))
+        world.jobs.clear()
+
+
+def refresh(world: Timeline, event: Refresh) -> bool:
+    """Refresh as `event` says and compare the stored tables; whether the
+    refresh succeeded."""
+    nodes = world.job(event.job)
+    asked = [event.node] if event.node else list(NODES)
+    before = {n: world.stored(n) for n in NODES}
+    modes: dict[str, str] = {}
+    failed: BaseException | None = None
+    fired = None
+    with Faults() as faults:
+        if (f := event.fault) is not None:
+            fired = faults.arm(
+                f.point,
+                when=f.when,
+                nth=f.nth,
+                action="call" if f.does == "other_job" else f.does,
+                callback=lambda: _other(world, event.job, asked),
+            )
+        try:
+            todo = nodes[event.node] if event.node else sv.group(*nodes.values())
+            modes = {w.contract.node: w.mode for w in todo.refresh(engine=world.engine).writes}
+        except (Exception, Interrupt) as e:  # noqa: BLE001
+            failed = e
+    crashed = failed is not None and caused_by_crash(failed) is not None
+    if failed is not None and not crashed:
+        raced = fired is not None and fired.fired and fired.action == "call"
+        if not may_stop(world, failed, asked, raced):
+            raise failed
+    if not crashed:
+        world.ends[world.last, "went on" if failed is None else type(failed).__name__] += 1
+    for n in asked:
+        if n in world.touched and modes.get(n, "skipped") == "skipped":
+            continue  # nobody has written it since the other writer did
+        now, want = world.stored(n), world.want(n)
+        if now == want:
+            world.reflects(n)
+            if n == "hourly" and failed is None:
+                count(world)
+        elif failed is None or (now or Counter()) != (before[n] or Counter()):
+            now = now or Counter()
+            raise Violation(
+                bag_outcome(now, want),
+                "stored table = fresh build",
+                f"{n} after {event}, which "
+                f"{'succeeded' if failed is None else f'raised {failed!r}'}\n"
+                f"  missing: {dict(want - now)}\n  extra:   {dict(now - want)}",
+            )
+    return failed is None
+
+
+def count(world: Timeline) -> None:
+    """The record of `hourly`'s table counts the rows that the source dropped
+    once they were final: a later refresh that can't resume stops on it."""
+    if world.sink_kind == "callback":
+        return
+    record = world.sink("hourly").contract()
+    said = record.retention and record.retention["expired"]
+    # A query source never says that a row is gone.
+    due = 0 if world.source_kind == "query" else len(world.expired)
+    if said is not None and said != due:
+        raise Violation("wrong-result", COUNTED, f"{said}, not {due}")
+
+
+def _other(world: Timeline, job: int, asked: list[str]) -> None:
+    """The other job refreshes the same nodes, within a step of `job`."""
+    for n in asked:
+        with suppress(SinkKept, PreconditionError, ConcurrentWriteError):
+            world.job(1 - job)[n].refresh(engine=world.engine)
+
+
+def may_stop(world: Timeline, e: BaseException, asked: list[str], raced: bool) -> bool:
+    """Whether a rule asks for the stop `e`: a row breaks a precondition; another
+    job wrote the table during the refresh; or a table holds a row that can't be
+    computed again (ruling 573, Q1): its source or its sink keeps rows that are
+    gone, and a stored row isn't in the view of the source as it is now. sverify
+    also stops where another writer changed a table of final buckets (F464)."""
+    if isinstance(e, PreconditionError):
+        return any(r.cpu < 0 for r in world.rows)
+    if isinstance(e, ConcurrentWriteError):
+        return raced
+    return isinstance(e, SinkKept) and any(
+        world.keeps(n)
+        and (
+            (n == "hourly" and n in world.touched)
+            or (world.stored(n) or Counter()) - result(n, world.rows)
+        )
+        for n in asked
+    )
+
+
+def maintain(world: Timeline, event: Maintain) -> None:
+    for n, node in world.job(event.job).items():
+        before = world.stored(n)
+        with Faults() as faults:
+            if event.between:
+                faults.arm(
+                    f"delta.{event.between}",
+                    when="after" if event.between == "compact" else "before",
+                    action="call",
+                    callback=lambda n=n: _other(world, event.job, [n]),
+                )
+            try:
+                node.sink.maintain(vacuum_retention=timedelta(0))
+            except CommitFailedError:
+                if event.between is None:
+                    raise
+        now = world.stored(n)
+        if now == world.want(n):
+            world.reflects(n)
+        elif now != before:
+            raise Violation("wrong-result", "maintenance keeps the rows", f"{n}: {before} → {now}")
+
+
+# -- what is known ------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Known:
+    """The events of an issue, the setting it shows in, and whether a random
+    script that failed had them too."""
+
+    setting: str
+    script: tuple[Event, ...]
+    also: Callable[[list[Event], Exception], bool] = lambda script, e: False
+
+
+def _two_jobs(script: list[Event]) -> bool:
+    refreshes = [x for x in script if isinstance(x, Refresh)]
+    return any(x.job == 1 or (x.fault and x.fault.does == "other_job") for x in refreshes)
+
+
+#: Issues still open: their scripts fail, and the explorer looks past them.
+#: A fix moves its entry to `FIXED`.
+OPEN = {
+    5731: Known(
+        "delta",
+        (Change("create_again"), Refresh(1, "kept"), Change("arrive", 3), Refresh(0, "kept")),
+        lambda script, e: (
+            isinstance(e, DeltaError | Violation)
+            and Change("create_again") in script
+            and _two_jobs(script)
+        ),
+    ),
+    5759: Known(
+        "delta",
+        (Change("arrive", 9), Refresh(), Meddle("hourly"), Change("arrive", 1), Refresh()),
+        lambda script, e: isinstance(e, Violation) and Meddle("hourly") in script,
+    ),
+    5761: Known(
+        "callback",
+        (
+            Change("arrive", 1),
+            Refresh(fault=Fault("callback.save", "after")),
+            Change("take_back"),
+            Refresh(),
+        ),
+        lambda script, e: (
+            isinstance(e, Violation)
+            and any(
+                isinstance(x, Refresh) and x.fault is not None and x.fault.point == "callback.save"
+                for x in script
+            )
+        ),
+    ),
+    5766: Known(
+        "delta",
+        (Change("arrive", 1), Refresh(1), Change("arrive", 1), Maintain(0, "compact"), Restart()),
+        # Or the job stops, since the table isn't what its state says.
+        lambda script, e: (
+            (
+                isinstance(e, Violation | SinkKept | DeltaError)
+                or "rows that are not in the inputs" in str(e)
+            )
+            and any(isinstance(x, Maintain) and x.between for x in script)
+        ),
+    ),
+    5811: Known(
+        "delta",
+        (
+            Change("arrive", 9),
+            Refresh(),
+            Change("expire"),
+            Refresh(node="hourly", fault=Fault("engine.run")),
+            Refresh(node="hourly"),
+        ),
+        lambda script, e: isinstance(e, Violation) and e.invariant == COUNTED,
+    ),
+    5812: Known(
+        "delta",
+        (Change("arrive", 2), Refresh(), Change("vacuum"), Refresh()),
+        # The same for a table created again, and for a query source that
+        # dropped rows.
+        lambda script, e: (
+            isinstance(e, PreconditionError)
+            and "arrives_within" in str(e)
+            and any(Change(how) in script for how in ("vacuum", "create_again", "expire"))
+        ),
+    ),
+    5864: Known(
+        "delta",
+        (Change("arrive", 6), Refresh(1), Change("expire"), Refresh()),
+        lambda script, e: (
+            isinstance(e, Violation) and Change("expire") in script and _two_jobs(script)
+        ),
+    ),
+    6026: Known(
+        "delta",
+        (Change("create_again"), Refresh(fault=Fault("delta.txn", "after"))),
+        lambda script, e: isinstance(e, FileNotFoundError),
+    ),
+    6041: Known(
+        "delta-polars",
+        (Change("spoil"), Change("add_column"), Restart(), Refresh()),
+        lambda script, e: isinstance(e, UnsupportedError) and Change("add_column") in script,
+    ),
+    6050: Known(
+        "iceberg",
+        (Change("create_again"), Change("add_column"), Refresh()),
+        lambda script, e: (
+            isinstance(e, ValueError)
+            and "field names are not matching" in str(e)
+            and Change("create_again") in script
+        ),
+    ),
+    6089: Known(
+        "delta",
+        (
+            Change("create_again"),
+            Refresh(node="kept", fault=Fault("state.put", nth=2)),
+            Refresh(node="kept"),
+        ),
+        lambda script, e: (
+            isinstance(e, Violation)
+            and Change("create_again") in script
+            and any(
+                isinstance(x, Refresh) and x.fault is not None and x.fault.point == "state.put"
+                for x in script
+            )
+        ),
+    ),
+}
+
+#: Issues that are fixed: their scripts pass.
+FIXED = {
+    5729: Known(
+        "delta",
+        (Refresh(), Change("create_again"), Refresh(node="kept"), Refresh(node="totals")),
+    ),
+    5793: Known(
+        "delta",
+        (Change("arrive", 1), Change("vacuum"), Change("add_column"), Refresh(), Restart()),
+    ),
+    5412: Known(
+        "query",
+        (
+            Change("arrive", 9),
+            Refresh(),
+            Change("arrive", 1),
+            Refresh(node="totals"),
+            Change("expire"),
+            Restart(),
+            Change("arrive", 1),
+            Refresh(node="kept"),
+            Refresh(node="totals"),
+        ),
+    ),
+}
+
+
+def known(script: list[Event], e: Exception) -> int | None:
+    """The open issue whose events a failed script had."""
+    return next((issue for issue, k in OPEN.items() if k.also(script, e)), None)
