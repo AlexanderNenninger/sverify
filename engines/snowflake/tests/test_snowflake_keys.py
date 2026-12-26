@@ -47,21 +47,31 @@ def test_a_sort_by_a_double_has_one_zero(expr: ibis.Table) -> None:
 
 
 @pytest.mark.parametrize(
-    ("expr", "distinct"),
+    "expr",
     [
-        (T.mutate(r=ibis.row_number().over(W(group_by="x", order_by="id"))), False),
-        (T.mutate(r=T.id.sum().over(W(group_by="x"))), False),
+        T.mutate(r=ibis.row_number().over(W(group_by="x", order_by="id"))),
+        T.mutate(r=T.id.sum().over(W(group_by="x"))),
         # The shift by the group's mean, one per group.
-        (T.group_by("x").aggregate(r=T.v.var(how="pop")), False),
-        # The first row of each value of a DISTINCT argument, per group.
-        (T.group_by("x").aggregate(r=T.id.sum()), True),
+        T.group_by("x").aggregate(r=T.v.var(how="pop")),
     ],
-    ids=["row-number", "sum", "variance", "sum-distinct"],
+    ids=["row-number", "sum", "variance"],
 )
-def test_a_partition_by_a_double_has_one_zero(expr: ibis.Table, distinct: bool) -> None:
-    sql = _sql(expr, distinct)
-    parts = re.findall(r"PARTITION BY (\S+(?: WHEN .*? END\))?)", sql)
+def test_a_partition_by_a_double_has_one_zero(expr: ibis.Table) -> None:
+    parts = re.findall(r"PARTITION BY (\S+(?: WHEN .*? END\))?)", sql := _sql(expr))
     assert parts and all(re.match(KEY, p) for p in parts), sql
+
+
+@pytest.mark.parametrize("by", [["x"], ["s", "x"]], ids=["x", "s, x"])
+@pytest.mark.parametrize("fn", ["sum", "mean", "count"])
+def test_a_distinct_aggregate_grouped_by_a_double_counts_a_value_once(fn: str, by: list) -> None:
+    """The query has no window, but the writer numbers the rows of each group and value to
+    keep the first: with two partitions for one group, a value would count twice."""
+    arg = T.v if fn == "count" else T.id
+    sql = _sql(T.group_by(by).aggregate(r=getattr(arg, fn)()), distinct=True)
+    partition = re.search(r"PARTITION BY (.*?) ORDER BY", sql)
+    assert partition, sql
+    # The group's double, and the argument where it is one.
+    assert len(re.findall(KEY, partition[1])) == (2 if fn == "count" else 1), sql
 
 
 def test_other_keys_and_the_columns_stay_as_they_are() -> None:
