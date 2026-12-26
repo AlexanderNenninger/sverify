@@ -781,6 +781,20 @@ def test_needs_become_suggested_source_tests(make_project, capsys) -> None:
     assert capsys.readouterr().out == text
 
 
+@pytest.mark.parametrize(
+    ("option", "file"), [(["--output", "tests.yml"], "tests.yml"), (["-o"], "FILE")]
+)
+def test_suggest_output_is_removed_and_says_what_to_write(option, file, tmp_path, capsys):
+    """#6063: the shell writes the file. The error comes before the project is read."""
+    with pytest.raises(SystemExit) as stop:
+        main(["suggest", str(tmp_path), *option])
+    assert stop.value.code == 2
+    assert f"--output is removed: end the command with `> {file}`" in capsys.readouterr().err
+    with pytest.raises(SystemExit):
+        main(["suggest", "--help"])
+    assert "--output" not in capsys.readouterr().out
+
+
 def test_a_seed_takes_its_types_from_the_catalog_of_the_loaded_table(make_project):
     """The dbt default: a seed states no types. Once `dbt seed` has loaded it,
     `dbt docs generate` records the table's real types; before, the refusal
