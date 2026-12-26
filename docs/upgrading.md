@@ -109,6 +109,13 @@ on every engine, once a later refresh has changed the table. Its record looks li
 that 0.12.0 began, so it is treated the same in each case: its node is computed again once, or
 stops in the two cases above and needs a new sink.
 
+### An Ibis query over a `float32` constant's column is refused
+
+An Ibis query with `+`, `-`, `*` or `round` over a `float32` constant's column ([#6122](https://github.com/AlexanderNenninger/sverify/issues/6122)) is refused, also
+where Polars computed it right. A refresh of its node stops before it writes, and the table stays as it was. Cast the
+column to `float64` before the arithmetic. A table that Polars wrote with 0.12.1 can hold wrong values in the columns
+computed this way: compute it again after the change, since sverify doesn't detect such tables.
+
 ### A query with a `CASE` of nothing but `NULL`s can stop
 
 A query that ran on 0.12.1 can stop with a `BinderException` on DuckDB in 0.12.2: an `if` whose two branches are always

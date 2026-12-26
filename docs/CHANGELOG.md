@@ -35,6 +35,20 @@ A query that ran on 0.12.1 can stop now: `if(2 IN (SELECT a FROM u), CASE WHEN T
 where both branches are always `NULL` and one is a `CASE` on a constant condition, stops with a `BinderException`
 ("Cannot mix values of type VARCHAR and BIGINT in CASE expression"). Write `NULL` in place of the `CASE`.
 
+### Arithmetic on a `float32` constant's column is refused
+
+In Ibis, a product or `round` over a column whose `float32` comes from a constant was computed in double, under a
+proved verdict ([#6122](https://github.com/AlexanderNenninger/sverify/issues/6122)). Over `u = t.select(v=ibis.literal(0.1, "float32"))`, `u.v.round(2)` gave 0.1 for
+0.10000000149011612, and `(u.v * u.v).cast("float64")` gave 0.010000000298023226 for 0.010000000707805157. The same
+happened where the column is an `ifelse` or `cases` of such constants, a union whose first input is one, a difference
+or an intersection, `max` of the constant's column, a group key or a window. Polars returned and stored these values in
+0.12.1; DuckDB stopped.
+
+0.12.2 refuses `+`, `-`, `*` and `round` over such a column with
+`… of FLOAT (fp32) values is not modelled; cast them to DOUBLE first`, as it does over a `float32` column of a table.
+That includes `u.v * u.v` kept as `float32`, which Polars computed right. Cast the column before the arithmetic:
+`w = u.v.cast("float64")`, then `w * w`. SQL isn't affected.
+
 ### A sum over a column that holds a `DOUBLE` constant is no longer rounded
 
 `SELECT sum(z) AS s FROM (SELECT CAST(3.5 AS DOUBLE) AS z FROM t)` over three rows gave 10 on DuckDB
@@ -392,6 +406,13 @@ proved plan, or stop with "Cannot compare values of type VARCHAR and type BIGINT
 ([#5398](https://github.com/AlexanderNenninger/sverify/issues/5398)). The result's column types don't show it. Filter inside the join's input, or add `count(*) AS n`
 to the grouped query. 0.11.0 to 0.12.1 do the same. The `max`, `ORDER BY` and `LIMIT` form of the same issue is in
 the 0.12.0 section, whose notes advise comparing the column types: that doesn't show this case.
+
+#### Ibis: `fill_null(0.1)` on a `float32` column gives 0.1, not the `float32` value
+
+`t.f.fill_null(0.1)` over a `float32` column gives 0.1 for a `NULL`, where Ibis on DuckDB gives 0.10000000149011612,
+under a proved verdict, on every engine compared (DuckDB and Polars) ([#5507](https://github.com/AlexanderNenninger/sverify/issues/5507)). Write the constant with its
+type: `t.f.fill_null(ibis.literal(0.1, "float32"))`. For the same reason a division of a `float32` column, such as
+`t.f / 3`, and a comparison with a constant, such as `t.f > 0.1`, are computed in double. 0.12.1 does the same.
 
 ### Other known issues
 
