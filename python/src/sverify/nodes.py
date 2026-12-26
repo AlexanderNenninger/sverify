@@ -1723,6 +1723,7 @@ def _kept(
             "the plan leaves a value open, such as a sum of doubles or a tie, and the result has "
             "another of its values"
         )
+    files = files or put_back(view.pipeline.sources.values())
     rounded = "" if apart is None else view.rounded_apart(apart)
     said = f"either {'; or '.join(ways)}" if len(ways) > 1 else ways[0]
     return SinkKept(
