@@ -963,7 +963,13 @@ def kindsOver (schemas : Schemas) (cat : Catalog) (r : Rel) (ka kb : List WKind)
   match r with
   | .read t => (Parse.schemaKinds (schemas t (cat t).arity)).map .ofKind
   | .values n rows => (Parse.schemaKinds (schemas (Parse.valuesKey n rows) n)).map .ofKind
-  | .filter .. | .fetch .. | .orderBy .. | .distinct _ | .semi .. | .unionAll .. => ka
+  | .filter .. | .fetch .. | .orderBy .. | .distinct _ | .semi .. => ka
+  -- A column of NULLs in the first input says nothing of the second's kind.
+  | .unionAll a _ =>
+    if ka == kb || kb.isEmpty then ka else
+    let ns := a.nullCols cat
+    (ka.zip kb).zipIdx.map fun ((k, k'), i) =>
+      if nullIn ns i && (k == .int || k == .other) && k' != .other then k' else k
   | .project r es => ka ++ projKinds schemas cat r ka es
   | .emit _ m => m.map (ka.getD · .other)
   | .cross .. | .join .. => ka ++ kb
@@ -991,10 +997,85 @@ where
 def relKinds (schemas : Schemas) (cat : Catalog) : Rel → List WKind
   | r@(.read _) | r@(.values _ _) => kindsOver schemas cat r [] []
   | r@(.filter a _) | r@(.fetch a _ _) | r@(.orderBy a _) | r@(.distinct a) | r@(.semi a _ _ _)
-  | r@(.unionAll a _) | r@(.project a _) | r@(.emit a _) | r@(.window a _ _ _)
+  | r@(.project a _) | r@(.emit a _) | r@(.window a _ _ _)
   | r@(.aggregate a _ _) | r@(.unnest a _) => kindsOver schemas cat r (relKinds schemas cat a) []
-  | r@(.cross a b) | r@(.join a b _ _) =>
+  | r@(.cross a b) | r@(.join a b _ _) | r@(.unionAll a b) =>
       kindsOver schemas cat r (relKinds schemas cat a) (relKinds schemas cat b)
+
+/-- The expressions among which `e` chooses its value: a `CASE`'s branches, and the operands
+of `greatest` and `least`. -/
+def _root_.Substrait.Expr.choices : Expr → List Expr
+  | .ifThen _ t e => t.choices ++ e.choices
+  | .bin .greatest a b | .bin .least a b => a.choices ++ b.choices
+  | e => [e]
+
+/-- The column of `cols` in `e` that is written as an integer beside a value of another type,
+and that type's name. An engine converts one to the other there, which the model doesn't
+(ruling 556): a column of `NULL`s that nothing shows to be one, beside the text `'007'`. -/
+def mixedColumn? (cols : List WKind) : Expr → Option (Nat × String)
+  | .lit _ | .field _ => none
+  | .un _ a => mixedColumn? cols a
+  | .bin f a b =>
+    here (.bin f a b) <|> mixedColumn? cols a <|> mixedColumn? cols b
+  | .ifThen c t e =>
+    here (.ifThen c t e) <|> mixedColumn? cols c <|> mixedColumn? cols t <|> mixedColumn? cols e
+  | .hof _ l b =>
+    mixedColumn? cols l <|> mixedColumn? ((match wkind cols l with | .list k => k | _ => .int) :: cols) b
+where
+  here (e : Expr) : Option (Nat × String) :=
+    match e.choices with
+    | [_] => none
+    | cs =>
+      match cs.findSome? fun
+          | .field i => if [WKind.int, .other].contains (cols.getD i .other) then some i else none
+          | _ => none with
+      | none => none
+      | some i => (cs.findSome? fun c => typeName? (wkind cols c)).map (i, ·)
+  typeName? : WKind → Option String
+    | .str => some "text" | .bool => some "a boolean" | .date => some "a date"
+    | .float => some "a double" | .time | .instant | .timeNs | .instantNs => some "a timestamp"
+    | .tod => some "a time" | .dec .. => some "a decimal"
+    | _ => none
+
+/-- `mixedColumn?` of every expression of a plan, with the column kinds of each node. -/
+def mixedColumnIn (schemas : Schemas) (cat : Catalog) :
+    Rel → List WKind × Option (Nat × String)
+  | r@(.read _) | r@(.values _ _) => (kindsOver schemas cat r [] [], none)
+  | r@(.fetch a _ _) | r@(.orderBy a _) | r@(.distinct a) | r@(.emit a _) | r@(.unnest a _) =>
+    let (ka, m) := mixedColumnIn schemas cat a
+    (kindsOver schemas cat r ka [], m)
+  | r@(.filter a c) =>
+    let (ka, m) := mixedColumnIn schemas cat a
+    (kindsOver schemas cat r ka [], m <|> mixedColumn? ka c)
+  | r@(.project a es) =>
+    let (ka, m) := mixedColumnIn schemas cat a
+    (kindsOver schemas cat r ka [], m <|> es.findSome? (mixedColumn? ka))
+  | r@(.aggregate a gs ms) =>
+    let (ka, m) := mixedColumnIn schemas cat a
+    (kindsOver schemas cat r ka [],
+      m <|> (gs ++ ms.flatMap Measure.exprs).findSome? (mixedColumn? ka))
+  | r@(.window a _ _ fns) =>
+    let (ka, m) := mixedColumnIn schemas cat a
+    (kindsOver schemas cat r ka [], m <|> fns.findSome? fun
+      | .agg f _ _ => f.exprs.findSome? (mixedColumn? ka)
+      -- The column and the default meet, as the branches of a `CASE` do.
+      | .lag c _ d | .lead c _ d => mixedColumn? ka (.ifThen (.lit .null) (.field c) (.lit d))
+      | _ => none)
+  | r@(.cross a b) | r@(.unionAll a b) =>
+    let (ka, m) := mixedColumnIn schemas cat a
+    let (kb, n) := mixedColumnIn schemas cat b
+    (kindsOver schemas cat r ka kb, m <|> n)
+  | r@(.join a b _ on) | r@(.semi a b _ on) =>
+    let (ka, m) := mixedColumnIn schemas cat a
+    let (kb, n) := mixedColumnIn schemas cat b
+    (kindsOver schemas cat r ka kb, m <|> n <|> mixedColumn? (ka ++ kb) on)
+
+/-- Why `root` can't be written, if a column of it mixes types (`mixedColumn?`). -/
+def mixedRefusal? (schemas : Schemas) (cat : Catalog) (root : Rel) : Option String :=
+  (mixedColumnIn schemas cat root).2.map fun (i, ty) =>
+    s!"column {i + 1} of a step is an integer or a NULL without a type, and a CASE, COALESCE, \
+      GREATEST, LEAST, LAG or LEAD has it beside {ty}: give it that type where it is made, for example \
+      CAST(NULL AS VARCHAR) for text"
 
 def writeSortKey (cols : List WKind) (k : SortKey) : Json :=
   let dir : Json := if k.clustered then "SORT_DIRECTION_CLUSTERED"
@@ -1330,10 +1411,12 @@ def planSchemas (p : Parse.Plan) : Schemas where
 (#4260). The writer guesses the kinds of what the parser never saw, such as a
 bare `NULL` a rewrite left, and the parser types each
 function by its arguments' kinds, so a wrong guess would change what the plan
-computes: a double `SUM` read back as an integer one. A plan the checker built
+computes: a double `SUM` read back as an integer one. Nor is one written that
+`mixedRefusal?` refuses. A plan the checker built
 rather than parsed (a rewrite, a plan to run) is written through this. -/
 def writeReadBack (schemas : Schemas) (cat : Catalog) (root : Rel) (names : List String) :
     Option Json :=
+  if (mixedRefusal? schemas cat root).isSome then none else
   let j := writePlan schemas cat root names
   match Parse.parsePlan j.compress with
   | .ok p => if p.root == root then some j else none

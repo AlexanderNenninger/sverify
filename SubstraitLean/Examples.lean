@@ -37,6 +37,7 @@ import Sverify.DuckDB.LiftRefines
 import Sverify.Analysis.Semantic
 import SubstraitLean.Obligations
 import Sverify.Core.Robust
+import Sverify.Frontend.NullColumns
 import Sverify.Core.AllowedNear
 import Sverify.Analysis.AllowedAnalysis
 import Sverify.Analysis.Refines
@@ -579,3 +580,7 @@ elab "#print_axioms_of_module " m:ident : command => do
 #print axioms Substrait.Rel.tolerateSites_refines
 #print axioms Substrait.asofInner_refines
 #print axioms Substrait.asofLeft_refines
+-- A column of NULLs is written as the NULL (ruling 556).
+#print axioms Substrait.Rel.nullCols_sound
+#print axioms Substrait.Rel.evalI_fillNulls
+#print axioms Substrait.Rel.raises_fillNulls

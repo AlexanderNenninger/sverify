@@ -159,6 +159,28 @@ def _ordered_first_last(x: Exprs, op: Any) -> Json:
     }
 
 
+def _default_fits(name: str, column: Any, default: Any) -> None:
+    """Refuse a default of `lag` or `lead` that its conversion to the column's type changes."""
+    ty = default.dtype
+    if column.is_null():
+        # The plan holds a column of NULLs as integers, and the default with it.
+        if ty.is_integer() or ty.is_null():
+            return
+        what = "of a column of NULLs without a type"
+        hint = f'give the column that type where it is made: ibis.null("{ty}")'
+    else:
+        fraction = (ty.is_floating() or ty.is_decimal()) and (
+            not isinstance(default, ops.Literal) or (default.value or 0) % 1 != 0
+        )
+        if not (column.is_integer() and fraction or column.is_temporal() and ty.is_integer()):
+            return
+        what = f"of a column of type {column}"
+        hint = "write a default of the column's type, or cast the column in an earlier step"
+    raise ProducerUnsupported(
+        f"{name} {what}, with a default of type {ty}", hint, construct=f"function {name}"
+    )
+
+
 def window(x: Exprs, op: Any) -> Json:
     func = op.func
     args: list[Json] = []
@@ -190,6 +212,7 @@ def window(x: Exprs, op: Any) -> Json:
             )
         args = [x(func.arg), literal(offset, dt.int64)]
         if func.default is not None:
+            _default_fits(name, func.arg.dtype, func.default)
             args.append(x(func.default, exact(func)))
     elif isinstance(func, ops.First | ops.Last | ops.NthValue):
         if getattr(func, "where", None) is not None:

@@ -1,0 +1,13 @@
+{
+  "id": "F564",
+  "date": "2026-12-26",
+  "decided_by": "fable",
+  "scope": "reference-semantics",
+  "status": "in-force",
+  "summary": "Values that meet in one column or one list have one type, decimals of one scale, or the checker refuses the plan as it reads it and names the cast: the branches of a CASE, COALESCE, GREATEST and LEAST, the inputs of a set operation, and a list and its element. Decimals that differ only before the point, integers of two widths, and a FLOAT beside a DOUBLE are accepted. A NULL meets nothing.",
+  "issues": [
+    5715
+  ],
+  "source": "fable-ruling-564-5715-values-that-meet-have-one-type-or-the-plan-is-refused.md",
+  "note": "Replaces F555's point C5 and widens its C1 to set operations. Applies F556 (R3), F558 and F563; related issues #5630, #5625, #5690, #5637."
+}

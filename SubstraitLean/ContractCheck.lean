@@ -10,6 +10,7 @@ import Sverify.Analysis.Semantic
 import Sverify.Frontend.Write
 import Sverify.Core.WriteSorts
 import Sverify.Frontend.Bind
+import Sverify.Frontend.NullColumns
 import Sverify.Analysis.Infer
 import Sverify.Analysis.Rows
 import Sverify.Analysis.Bytes
@@ -499,36 +500,86 @@ def _root_.Substrait.Parse.Plan.boundRoot [Boxes.Ambient] (plan : Parse.Plan) (c
   plan.root.bindArgs cat (fun r => (Write.relKinds ps cat r).map Write.WKind.toKind)
     fun kinds e => !(e.kind kinds).isStrictTime
 
-/-- **The root the checker writes for a plan** (`--write`): the plan with the
-arguments of nested calls bound as columns (`Rel.bindArgs`, #821), so the
-writers' guards read a column where they would copy a call, where that parses
-back as itself; decimal arithmetic stays as the parser read it (#27). -/
-def _root_.Substrait.Parse.Plan.writtenRoot [Boxes.Ambient] (plan : Parse.Plan) : Rel :=
-  let bound := plan.boundRoot plan.catalog
-  if plan.root.decimalOps || !Write.roundtrips { plan with root := bound } then plan.root
+/-- Is a `NULL` one of the values that `e` may give? -/
+def _root_.Substrait.Expr.mayBeNullLit : Expr → Bool
+  | .lit v => v == .null
+  | .ifThen _ t e => t.mayBeNullLit || e.mayBeNullLit
+  | _ => false
+
+/-- The projections of a plan, each with its input, the lowest first. -/
+def _root_.Substrait.Rel.projections : Rel → List (Rel × List Expr)
+  | .read _ | .values _ _ => []
+  | .project r es => r.projections ++ [(r, es)]
+  | .filter r _ | .emit r _ | .fetch r _ _ | .window r _ _ _ | .orderBy r _ | .distinct r
+  | .unnest r _ | .aggregate r _ _ => r.projections
+  | .cross a b | .join a b _ _ | .unionAll a b | .semi a b _ _ => a.projections ++ b.projections
+
+/-- `plan` with the root `r`, each reference to a column of `NULL`s that has no type of its
+own replaced by the `NULL` (`Rel.fillNulls`, #5630, ruling 556). A projection keeps the kinds
+the source plan declares for it (`Write.declaredKinds`): they hang on the text of its
+expressions, which the rewrite changes. -/
+def _root_.Substrait.Parse.Plan.filled [Boxes.Ambient] (plan : Parse.Plan) (r : Rel) : Parse.Plan :=
+  let ps := Write.planSchemas plan
+  let cat := plan.catalog
+  let kinds := fun r => (Write.relKinds ps cat r).map Write.WKind.toKind
+  let filled := r.fillNulls cat kinds
+  if !r.anyExpr (·.mayBeNullLit) || filled == r then { plan with root := r } else
+  { plan with
+    root := filled
+    tables := r.projections.foldl (init := plan.tables) fun tables (below, es) =>
+      let ks := Write.declaredKinds ps cat 64 below es
+      let es' := es.map (below.fill cat kinds)
+      let now := Write.declaredKinds (Write.planSchemas { plan with tables }) cat 64
+        (below.fillNulls cat kinds) es'
+      if ks.isEmpty || now == ks then tables
+      else match (Parse.recordKinds es' ks).run tables with
+        | .ok (_, t) => t
+        | .error _ => tables }
+
+/-- **The plan the checker writes** (`--write`): columns of `NULL`s filled in
+(`Plan.filled`) and the arguments of nested calls bound as columns (`Rel.bindArgs`, #821), so
+the writers' guards read a column where they would copy a call, where that parses back as
+itself; decimal arithmetic stays as the parser read it (#27). -/
+def _root_.Substrait.Parse.Plan.writtenPlan [Boxes.Ambient] (plan : Parse.Plan) : Parse.Plan :=
+  let bound := plan.filled (plan.boundRoot plan.catalog)
+  if plan.root.decimalOps || !Write.roundtrips bound then
+    let own := plan.filled plan.root
+    -- The filled plan has the same rows (`Rel.eval_fillNulls`), so it goes where `plan` itself
+    -- doesn't parse back either (`max` of a `NULL`).
+    if own.root == plan.root || Write.roundtrips own || !Write.roundtrips plan then own else plan
   else bound
 
-/-- **The written form of a plan**, as `--write` gives it: `writtenRoot` with every sort
+/-- The root of `writtenPlan`. -/
+def _root_.Substrait.Parse.Plan.writtenRoot [Boxes.Ambient] (plan : Parse.Plan) : Rel :=
+  plan.writtenPlan.root
+
+/-- **The written form of a plan**, as `--write` gives it: `writtenPlan` with every sort
 key's placement stated (`Rel.writeSorts`, ruling 289 O1). The error says what the writer
 can't state: decimal arithmetic that doesn't parse back as itself (#27), or the filter of a
-window measure (ruling 353). -/
-def _root_.Substrait.Parse.Plan.written [Boxes.Ambient] (plan : Parse.Plan) : Except String Rel :=
+window measure (ruling 353), or a column that stands beside a value of another type
+(`Write.mixedRefusal?`). -/
+def _root_.Substrait.Parse.Plan.written [Boxes.Ambient] (plan : Parse.Plan) :
+    Except String Parse.Plan :=
   if plan.root.decimalOps && !Write.roundtrips plan then
     .error "this decimal arithmetic cannot be written for the engines yet (#27)"
   else
-    let r := plan.writtenRoot.writeSorts
-    if r.windowFiltersWritable then .ok r
-    else .error "a window measure's filter cannot be written (ruling 353)"
+    let w := plan.writtenPlan
+    let r := w.root.writeSorts
+    if !r.windowFiltersWritable then
+      .error "a window measure's filter cannot be written (ruling 353)"
+    else match Write.mixedRefusal? (Write.planSchemas w) w.catalog r with
+      | some why => .error why
+      | none => .ok { w with root := r }
 
 /-- A plan the checker made, for an engine to run as it is: `"plan"` in the written form
 (`Plan.written`), and where it has none `"refused"` with the reason beside the plan as the
 checker holds it, which a run then refuses. -/
 def _root_.Substrait.Parse.Plan.writtenJson [Boxes.Ambient] (plan : Parse.Plan) :
     List (String × Json) :=
-  let write (r : Rel) := Write.writePlan (Write.planSchemas plan) plan.catalog r plan.names
+  let write (p : Parse.Plan) := Write.writePlan (Write.planSchemas p) p.catalog p.root p.names
   match plan.written with
-  | .ok r => [("plan", write r)]
-  | .error e => [("plan", write plan.root), ("refused", Lean.toJson e)]
+  | .ok p => [("plan", write p)]
+  | .error e => [("plan", write plan), ("refused", Lean.toJson e)]
 
 /-- Does `e` occur in `t`? -/
 partial def _root_.Substrait.Expr.hasSub (e : Expr) (t : Expr) : Bool :=
@@ -1732,8 +1783,8 @@ its columns' issue indices, `standalone` (`assumedStandaloneIn`) and `covered`
 where the report has no assumed issue. -/
 def assumedCheckJson (K : KnowledgeEnv) : Json :=
   match R.transform, R.assumedCheckIn K with
-  | some p, some (q, cols) => Json.mkObj [
-      ("plan", Write.writePlan (Write.planSchemas p) R.cat q.writeSorts
+  | some p, some (q, cols) => let w := p.filled q; Json.mkObj [
+      ("plan", Write.writePlan (Write.planSchemas w) R.cat w.root.writeSorts
         ((List.range cols.length).map (s!"c{·}"))),
       ("issues", Lean.toJson cols),
       ("standalone", Lean.toJson (R.assumedStandaloneIn K)),

@@ -4,7 +4,9 @@ with that release and deltalake writes `tables-0.12.0/` beside this file, and th
 with 0.12.1, which has #5538's fix without its entry; tests/test_narrow_changes.py
 goes on from them. On DuckDB, 0.12.0 added two float32 columns that a query casts to
 float64 in single precision (#5538): 0.1 + 0.7 came out above 0.8. On DuckDB and
-Spark, both releases stored the text '007' beside a NULL as the number 7 (#5504)."""
+Spark, both releases stored the text '007' beside a NULL as the number 7 (#5504), also
+beside a column of NULLs (#5630). `python -I nodes.py
+0.12.1 filled width` writes only these nodes, over the tables that are there."""
 
 import shutil
 import sys
@@ -13,6 +15,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import ibis
 import pyarrow as pa
 from deltalake import DeltaTable, write_deltalake
 from ibis import _
@@ -52,6 +55,14 @@ def text(t: Any) -> Any:
     return sv.sql(f"SELECT i, {form} AS c, (SELECT max(i) FROM t) AS m FROM t", tables={"t": t})
 
 
+def filled(t: Any) -> Any:
+    return t.mutate(n=ibis.null()).select("i", c=_.n.fill_null("007"))
+
+
+def width(t: Any) -> Any:
+    return sv.sql("SELECT i, NULL::BIGINT AS b FROM t", tables={"t": t})
+
+
 BOUNDS = [_.f.between(0, 1), _.g.between(0, 1)]
 
 
@@ -84,6 +95,8 @@ def node(name: str, root: Path, held: Any = range(10), source: Any = None) -> An
         "plain": sv.transform()(plain),
         "where": sv.transform()(plain),
         "text": sv.transform()(text),
+        "filled": sv.transform()(filled),
+        "width": sv.transform()(width),
         "sums": sv.transform(requires={"t": BOUNDS})(sums),
         "query": sv.transform(requires={"t": BOUNDS})(sums),
         "hourly": hourly,
@@ -93,6 +106,7 @@ def node(name: str, root: Path, held: Any = range(10), source: Any = None) -> An
 
 
 NAMES = ("plain", "where", "text", "sums", "query", "hourly", "aside")
+NULLS = ("filled", "width")
 
 if __name__ == "__main__":
     from importlib.metadata import version
@@ -102,12 +116,18 @@ if __name__ == "__main__":
     warnings.filterwarnings("ignore")
     tables = Path(__file__).parent / f"tables-{release}"
     root = Path(f"/tmp/narrow-{release}")  # Delta records where a table was made
-    for old in (root, tables):
-        shutil.rmtree(old, ignore_errors=True)
+    shutil.rmtree(root, ignore_errors=True)
+    if only := sys.argv[2:]:
+        shutil.copytree(tables, root)
+        for name in only:
+            node(name, root).refresh(engine="duckdb")
+            shutil.copytree(root / name, tables / name)
+        sys.exit()
+    shutil.rmtree(tables, ignore_errors=True)
     feed = {"delta.enableChangeDataFeed": "true"}
     for name in ("in", "expired"):
         write_deltalake(root / name, rows(range(10)), configuration=feed)
-    for name in NAMES:
+    for name in (*NAMES, *NULLS):
         node(name, root).refresh(engine="duckdb")
     DeltaTable(root / "expired").delete("i < 2")  # hour 0, which is final
     node("hourly", root).refresh(engine="duckdb")
