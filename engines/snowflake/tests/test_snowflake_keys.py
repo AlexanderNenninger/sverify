@@ -61,9 +61,9 @@ def test_a_partition_by_a_double_has_one_zero(expr: ibis.Table) -> None:
     assert parts and all(re.match(KEY, p) for p in parts), sql
 
 
-@pytest.mark.parametrize("by", [["x"], ["s", "x"]], ids=["x", "s, x"])
+@pytest.mark.parametrize("by", [["x"], ["s", "x"], ["s"]], ids=["x", "s, x", "s"])
 @pytest.mark.parametrize("fn", ["sum", "mean", "count"])
-def test_a_distinct_aggregate_grouped_by_a_double_counts_a_value_once(fn: str, by: list) -> None:
+def test_a_distinct_aggregate_by_or_over_a_double_counts_a_value_once(fn: str, by: list) -> None:
     """The query has no window, but the writer numbers the rows of each group and value to
     keep the first: with two partitions for one group, a value would count twice."""
     arg = T.v if fn == "count" else T.id
@@ -71,7 +71,7 @@ def test_a_distinct_aggregate_grouped_by_a_double_counts_a_value_once(fn: str, b
     partition = re.search(r"PARTITION BY (.*?) ORDER BY", sql)
     assert partition, sql
     # The group's double, and the argument where it is one: a mean averages doubles.
-    assert len(re.findall(KEY, partition[1])) == (1 if fn == "sum" else 2), sql
+    assert len(re.findall(KEY, partition[1])) == ("x" in by) + (fn != "sum"), sql
 
 
 def test_other_keys_and_the_columns_stay_as_they_are() -> None:
