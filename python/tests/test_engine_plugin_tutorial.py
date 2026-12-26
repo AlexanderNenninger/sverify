@@ -50,10 +50,7 @@ def shown_files(text: str) -> list[tuple[Path, str]]:
 def _install(site: Path) -> dict[str, str]:
     """The environment of a process with the package installed: its
     `.dist-info` in `site`, made from its `pyproject.toml`, and its sources
-    on the path. The checker is sverify's own, whatever the package's
-    profile names."""
-    from sverify import _checker
-
+    on the path."""
     project = tomllib.loads((PACKAGE / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     info = site / f"{project['name'].replace('-', '_')}-{project['version']}.dist-info"
     info.mkdir(parents=True)
@@ -72,7 +69,6 @@ def _install(site: Path) -> dict[str, str]:
     return {
         **os.environ,
         "PYTHONPATH": os.pathsep.join(p for p in path if p),
-        "SVERIFY_CHECKER": str(_checker.checker_path()),
     }
 
 

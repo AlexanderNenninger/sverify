@@ -1190,3 +1190,16 @@ def test_a_success_that_is_not_true_is_no_pass(tmp_path):
     path.write_text(text, encoding="utf-8")
     got = {a.assertion: a.success for a in ol.read(path).dataset("s3://b", "paid").assertions}
     assert got == {"a\u2028b": False, "c": True}
+
+
+@pytest.mark.parametrize("fmt", [ol.FACET_FORMAT + 1, "3", None])
+def test_a_contract_facet_of_a_newer_format_is_refused(fmt):
+    """A reader refuses a facet format newer than it knows, and says to upgrade
+    (docs/stability.md, #6008)."""
+    event = _event()
+    event["outputs"][0]["facets"]["sverify_contract"] = {"format": fmt}
+    with pytest.raises(ValueError, match="upgrade sverify"):
+        ol.read([event]).dataset("file", "/lake/t")
+    older = _event()
+    older["outputs"][0]["facets"]["sverify_contract"] = {"format": ol.FACET_FORMAT}
+    assert ol.read([older]).dataset("file", "/lake/t").contract is not None

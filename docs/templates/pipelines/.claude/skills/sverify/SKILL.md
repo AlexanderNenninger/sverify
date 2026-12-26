@@ -71,8 +71,10 @@ report.facts["doubled"].lower  # the same as data: nullable, lower, upper
 
 * Conditions are Ibis expressions over the output (`_.doubled >= 22`) or SQL
   snippets (`"doubled >= 22"`). `sv.unique(...)` states a key;
-  `sv.references("cust", to=customers.id)` a foreign key (only in
-  `requires`; several columns: `sv.references("street", "zip",
+  `sv.references("cust", to=customers.id)` a foreign key (in
+  `requires`, a node that `refresh`es raises `ValueError` for it; in `ensures`
+  with `on_unproved="check"` it is checked on the data at each refresh, with
+  `to=("customers", "id")`; several columns: `sv.references("street", "zip",
   to=[addresses.street, addresses.zip])`); `sv.max_rows(n)` caps an input's rows. A transformation with
   one input also takes a plain list, `requires=[_.amount >= 0]`.
 * `requires` is checked on the source's data when the node is refreshed
@@ -159,7 +161,8 @@ def test_big_orders():  # with the plugin: def test_big_orders(sv_source, sv_eng
     data = {"orders": [(1, "ada", 30), (2, "bob", 5)]}
     out = assert_contract(node, data=data, expected=[{"id": 1, "doubled": 60}])
     assert out.num_rows == 1
-    assert_engines_agree(node, data)  # every installed engine gives the same rows
+    # every installed local engine; needs two (`sverify[duckdb,polars]`)
+    assert_engines_agree(node, data)
 
 
 test_big_orders()
