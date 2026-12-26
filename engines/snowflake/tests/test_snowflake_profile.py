@@ -159,12 +159,28 @@ def test_a_double_in_the_input_leaves_zero_sign_open() -> None:
     assert m.verdict == sv.Verdict.UNPROVED and m.open == ("zero_sign",), m
 
 
-def test_every_grouping_is_open_at_its_keys() -> None:
-    """`zero_sign` at the keys is unmodelled (`rel.keys`, ruling 289 N2), so
-    even a string key leaves it open."""
+KEYED = {
+    "group": lambda t: t.group_by("k").aggregate(n=t.i.count()),
+    "distinct": lambda t: t.select("k").distinct(),
+    "join": lambda t: t.join(t.view(), "k").select("k"),
+    "window": lambda t: t.select("k", r=ibis.row_number().over(group_by="k", order_by="i")),
+}
+
+
+@pytest.mark.parametrize("plan", KEYED.values(), ids=KEYED)
+def test_keys_without_a_double_leave_nothing_open(plan) -> None:
+    """`zero_sign` at the keys is unmodelled (`rel.keys`), but only doubles are in its
+    scope (ruling 579 R4). The same plan over a table with a double stays open there."""
+    m = _meaning(plan(_ints()))
+    assert "zero_sign" not in m.open and m.bases.get("zero_sign") == "no double", m
+    m = _meaning(plan(_table()))
+    assert "zero_sign" in m.open and "zero_sign" not in m.bases, m
+
+
+def test_a_grouping_without_a_double_is_proved() -> None:
     t = _ints()
     m = _meaning(t.group_by("k").aggregate(n=t.i.count()))
-    assert m.verdict == sv.Verdict.UNPROVED and m.open == ("zero_sign",), m
+    assert m.verdict != sv.Verdict.UNPROVED and not m.open, m
 
 
 def test_a_snowflake_verdict_runs_through_the_portable_route() -> None:

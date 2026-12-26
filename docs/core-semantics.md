@@ -1190,6 +1190,10 @@ in `Rel.AllowedP`. These options are a key's `zero_sign` and
 within the reference for them. `ProfileTable.unmodelled` lists where an
 engine's table is not, and each engine's registry entry states that list
 (`--options`' `unmodelled`). The list is empty on DuckDB, Polars and Spark.
+Where a plan reads an option on the list, the report leaves it open. The
+exception is an option only doubles are in the scope of (`zero_sign`,
+`nan_order`, `nan_equality`) in a plan in which no double occurs: the report
+then gives it the basis `no double` (`Absorbers.unmodelledBasis`).
 Polars's `zero_sign` at keys left the list once probed
 (`polars-join-float-keys`,
 [#2539](https://github.com/AlexanderNenninger/sverify/issues/2539)).

@@ -469,8 +469,9 @@ option says its basis: `unreached: issue` (the issue analysis reports none),
 `no double`, `non-empty`, `no list`, or `null` where none applies. An option
 without a basis unproves the conditions that read a column it can move
 (`Rel.taint`, ruling 384), which name it (`tainted_by`); the others keep their
-proof (`contract_sound_profile_reset`). An option `AllowedP` does not model is never absorbed
-(`ProfileTable.unmodelled`). A sort leaves them unproved
+proof (`contract_sound_profile_reset`). An option `AllowedP` does not model
+(`ProfileTable.unmodelled`) has a basis only where doubles alone are in its scope and none
+occurs (`Absorbers.unmodelledBasis`). A sort leaves them unproved
 too, where the table leaves the reference's order of what its keys may hold
 (`sortKeysOpen`). For a semantics a native run realizes, `raises` adds what the engine's own
 values may raise, given the options that move them (`Epsilon.ownIssuesJson`, ruling 527). -/
@@ -482,8 +483,8 @@ def profileMeaning (R : ContractCheck.Request) (K : KnowledgeEnv) (ref : Contrac
   let os := T.untransferred u
   let a := T.absorbers R.cat K.cols K.facts (K.windows R.cat) R.tableKinds u os
   let reads := T.reads.eraseDups.filter fun q => !u.withinB Profile.reference.table q
-  -- An option `AllowedI` does not read the table at says nothing of the engine, so it
-  -- is never absorbed (ruling 289 N2): it fails closed.
+  -- An option `AllowedI` does not read the table at says nothing of the engine, so it fails
+  -- closed (ruling 289 N2), but where no value of the plan is in its scope (ruling 579 R4).
   let ok0 := reads.all fun (g, o, _) => (a.readBasis u g o).isSome
   -- Ruling 341: where the reference's verdict rests on assumed issues alone, which
   -- the job checks on the data (PROVED_WITH_CHECKS), the assumed absorber may leave
@@ -506,11 +507,13 @@ def profileMeaning (R : ContractCheck.Request) (K : KnowledgeEnv) (ref : Contrac
     ("reference", toJson (Profile.reference.table.allows g o ps)), ("basis", Json.null)]
   -- Ruling 384: the options without a basis are reset to the reference's choices, and a
   -- condition reading only the columns they leave clean keeps its proof
-  -- (`contract_sound_profile_reset`, `keys_sound_profile_reset`). An unmodelled read and
-  -- a sort's order stay plan-wide (C1), as does a reset that is not total (C3).
+  -- (`contract_sound_profile_reset`, `keys_sound_profile_reset`). An unmodelled read
+  -- without a basis and a sort's order stay plan-wide (C1), as does a reset that is not
+  -- total (C3).
   let X₀ := (os.filter fun o => (a.basis o).isNone)
   let X := T.resetOptions R.cat u X₀
-  let reset := !ok && sorts.isEmpty && !reads.any (fun (g, o, _) => u.unmodelled.contains (g, o)) &&
+  let reset := !ok && sorts.isEmpty &&
+    !reads.any (fun (g, o, _) => u.unmodelled.contains (g, o) && (basis g o).isNone) &&
     T.resetTotal R.cat u X
   let taint := T.taint (.ofReset u X) R.cat
   -- The taint of `X` is the union of its options' taints: each condition names those
