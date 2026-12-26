@@ -33,6 +33,7 @@ DEFAULTS = {
     "TIME_INPUT_FORMAT": "AUTO",
     "QUOTED_IDENTIFIERS_IGNORE_CASE": "false",
     "DEFAULT_NULL_ORDERING": "LAST",
+    "BEHAVIOR_CHANGE_BUNDLES": "2026_07",
 }
 
 
@@ -100,11 +101,9 @@ def test_the_profile_is_the_checkers(tables: dict) -> None:
         "sort on the keys",
     }
     for name in ("int_sum_exact", "int_div_mod", "int_avg_mod", "null_order"):
-        assert shims[name]["evidence"] == "proved"
-        assert shims[name]["theorem"] == f"Snowflake.{name}"
-    # The float rows are tested, not proved.
-    for option in ("sum_order", "window_sum_algo", "stat_algo"):
-        assert rows[(None, option)]["evidence"] == "tested"
+        assert f"`Snowflake.{name}` proves the value" in shims[name]["note"]
+    # No theorem covers the SQL the package's writer writes (ruling 554).
+    assert not [k for k, r in rows.items() if r.get("evidence") == "proved"]
 
 
 def test_every_row_has_evidence(tables: dict) -> None:
@@ -226,11 +225,33 @@ def test_the_null_ordering_only_warns(report: sv.Report) -> None:
         routes.check_settings("snowflake", values, report._depends)
 
 
-def test_another_snowflake_version() -> None:
-    """A version the profile is not stated for is refused."""
-    first = sverify_snowflake.VERSIONS[0]
-    with pytest.raises(EngineVersionError, match=first):
-        routes.check_version("snowflake", "11.0.0")
+@pytest.mark.parametrize("enabled", ["2026_07, 2026_08", "unreadable"])
+def test_an_unknown_behaviour_change_bundle_warns(report: sv.Report, enabled: str) -> None:
+    values = {**DEFAULTS, "BEHAVIOR_CHANGE_BUNDLES": enabled}
+    with pytest.warns(routes.EngineSettingsWarning, match=f"BUNDLES is '{enabled}'"):
+        routes.check_settings("snowflake", values, report._depends)
+
+
+def test_no_bundle_or_a_known_one_is_silent() -> None:
+    for enabled in ("none", *sverify_snowflake.BUNDLES):
+        values = {**DEFAULTS, "BEHAVIOR_CHANGE_BUNDLES": enabled}
+        assert _engine_settings.differences("snowflake", values) == []
+
+
+@pytest.mark.parametrize("version", ["10.40.200", "10.43.1", "10.99.0"])
+def test_a_later_snowflake_version_warns(version: str) -> None:
+    """Nobody chooses the version of a service (ruling 552): inside the range a run
+    goes ahead, and the warning names the last version the profile is stated for."""
+    last = sverify_snowflake.VERSIONS[-1]
+    with pytest.warns(routes.EngineVersionWarning, match=f"computes what {last} does"):
+        assert routes.check_version("snowflake", version)
+
+
+@pytest.mark.parametrize("version", ["10.40.101", "9.40.102", "11.0.0"])
+def test_a_snowflake_version_outside_the_range_is_refused(version: str) -> None:
+    lo, hi = sverify_snowflake.VERSION_RANGE
+    with pytest.raises(EngineVersionError, match=f">={lo},<{hi}"):
+        routes.check_version("snowflake", version)
 
 
 def test_semantics_is_checked() -> None:
