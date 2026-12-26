@@ -332,7 +332,12 @@ def EngineProfile.problem? (e : EngineProfile) : Option String :=
     fun _ => unless' e.refusalsRaise
       "table.choices: lacks a behaviour a call asks for, and doesn't say it raises",
     fun _ => unless' e.elemBounded
-      "profile.elemUlps: an elementary function with no bound: state sameLibm or its elemUlps"]
+      "profile.elemUlps: an elementary function with no bound: state sameLibm or its elemUlps",
+    fun _ => rangeProblem? e.versionRange (e.table.version :: e.alsoProbed),
+    fun _ => unless' (e.exactKeys.isNone || e.exactRuns.isSome)
+      "profile.exactKeys: a theorem for the keys of an exact run, and profile.exactRuns names none",
+    fun _ => e.functions.problem?,
+    fun _ => settingsProblem? e.settings]
   checks.findSome? (· ())
 
 /-- This repository's tables refine the core (`Profile.duckdb_le_core`, …): each
@@ -503,7 +508,7 @@ def EngineEntry.claimName? (e : EngineEntry) : Option Lean.Name :=
 
 /-- The theorems `e` names beside its soundness, each with its field. -/
 def EngineEntry.cited (e : EngineEntry) : List (String × Lean.Name) :=
-  [("exactRuns", e.exactRuns), ("lowered.guardFree", e.lowered.bind (·.guardFree)),
+  [("exactRuns", e.exactRuns), ("exactKeys", e.exactKeys), ("lowered.guardFree", e.lowered.bind (·.guardFree)),
     ("lowered.marks", e.lowered.bind (·.marks)), ("lowered.decision", e.claimName?)].filterMap
       fun (field, n?) => n?.map (field, ·)
 
