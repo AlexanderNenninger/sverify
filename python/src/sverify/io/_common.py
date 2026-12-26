@@ -8,6 +8,7 @@ change in any release.
 from __future__ import annotations
 
 import copy
+import functools
 import json
 import math
 import re
@@ -426,6 +427,164 @@ def prune(
         if not facts or not all(_prove_from(table, facts, [not_true(where)])):
             keep.add(path)
     return keep
+
+
+# A source's `where` is read by DuckDB (`filter_rows`) and by sverify's own
+# model (`prune`). It may call a function only where DuckDB's catalogue says
+# its value is a function of its arguments: a name in no catalogue (a
+# function or macro of the user's own), a VOLATILE one, a window or an
+# aggregate is refused, as is a subquery (#5740, ruling 565). DuckDB also
+# counts as stable within a query the functions that read the clock or the
+# connection, which are named here, and the calendar functions of a zoned
+# timestamp (`_ZONE`), which read the `TimeZone` setting: `filter_rows` pins
+# none, so they read the host's zone until #5677 pins it, and are accepted as
+# they are read today. A test holds both lists against DuckDB's catalogue.
+_CLOCK = frozenset(
+    [
+        "current_database",
+        "current_date",
+        "current_localtime",
+        "current_localtimestamp",
+        "current_schema",
+        "current_schemas",
+        "current_setting",
+        "get_current_time",
+        "get_current_timestamp",
+        "getvariable",
+        "in_search_path",
+        "now",
+        "today",
+        "transaction_timestamp",
+        "txid_current",
+    ]
+)
+_ZONE = frozenset(
+    [
+        "+",
+        "-",
+        "age",
+        "century",
+        "date_diff",
+        "date_part",
+        "date_sub",
+        "date_trunc",
+        "datediff",
+        "datepart",
+        "datesub",
+        "datetrunc",
+        "day",
+        "dayname",
+        "dayofmonth",
+        "dayofweek",
+        "dayofyear",
+        "decade",
+        "era",
+        "generate_series",
+        "hour",
+        "isodow",
+        "isoyear",
+        "julian",
+        "last_day",
+        "make_timestamptz",
+        "microsecond",
+        "millennium",
+        "millisecond",
+        "minute",
+        "month",
+        "monthname",
+        "quarter",
+        "range",
+        "second",
+        "strftime",
+        "time_bucket",
+        "timezone",
+        "timezone_hour",
+        "timezone_minute",
+        "week",
+        "weekday",
+        "weekofyear",
+        "year",
+        "yearweek",
+    ]
+)
+_CLOCK_WORDS = frozenset(
+    ["current_date", "current_time", "current_timestamp", "localtime", "localtimestamp"]
+)
+"""The spellings DuckDB reads as a keyword, which its parser gives as a column."""
+
+
+@functools.cache
+def _catalogue() -> dict[str, tuple[set[str], set[str]]]:
+    """DuckDB's functions by name: the stabilities and the kinds of their overloads."""
+    rows = duckdb.connect().sql(
+        "SELECT function_name, stability, function_type FROM duckdb_functions()"
+    )
+    out: dict[str, tuple[set[str], set[str]]] = {}
+    for name, stability, kind in rows.fetchall():
+        stabilities, kinds = out.setdefault(name.lower(), (set(), set()))
+        stabilities.add(stability)
+        kinds.add(kind)
+    return out
+
+
+def _walk(x: Any, found: list[tuple[str, str]]) -> None:
+    if isinstance(x, dict):
+        match x.get("class"):
+            case "FUNCTION":
+                found.append(("function", str(x["function_name"]).lower()))
+            case "WINDOW":
+                found.append(("window", "a window function"))
+            case "SUBQUERY":
+                found.append(("query", "a query"))
+            case "COLUMN_REF":
+                name = str(x["column_names"][-1]).lower()
+                if name in _CLOCK_WORDS:
+                    found.append(("function", name))
+        for v in x.values():
+            _walk(v, found)
+    elif isinstance(x, list):
+        for v in x:
+            _walk(v, found)
+
+
+def refuse_row_dependent(where: str, source: str) -> None:
+    """Raise `ValueError` unless `where` is a fact about the row alone. A
+    source tests each change by itself, once, when it arrives: a condition
+    that reads the clock, a random value, a window, an aggregate or another
+    query gives another answer later, and a row filtered then is never
+    tested again, though the node is proved. Fails closed: a function DuckDB
+    does not list is refused too."""
+    why = f"the where of source {source!r} "
+    advice = (
+        "a source tests each row once, as it arrives. Put the condition in the node's query, "
+        "which is computed on every refresh; a table built under this where lacks the rows it "
+        "held back, and is rebuilt when the condition moves there"
+    )
+    con = duckdb.connect()
+    try:
+        raw = con.sql("SELECT json_serialize_sql(?)", params=[f"SELECT * FROM t WHERE {where}"])
+        tree = json.loads(raw.fetchall()[0][0])
+    except Exception as e:  # noqa: BLE001 - DuckDB's parser error, whatever its class
+        raise ValueError(f"{why}cannot be read: {e}") from None
+    if tree.get("error"):
+        raise ValueError(f"{why}cannot be read: {tree['error_message']}")
+    found: list[tuple[str, str]] = []
+    _walk(tree["statements"][0]["node"]["where_clause"], found)
+    catalogue = _catalogue()
+    for kind, name in found:
+        if kind != "function":
+            raise ValueError(f"{why}reads {name}, which is not a fact about the row: {advice}")
+        stabilities, kinds = catalogue.get(name, (set(), set()))
+        if name in _CLOCK or name in _CLOCK_WORDS:
+            raise ValueError(f"{why}reads {name}, the clock or the connection: {advice}")
+        if not stabilities:
+            raise ValueError(
+                f"{why}calls {name}, which DuckDB does not list as a function: {advice}"
+            )
+        if "VOLATILE" in stabilities:
+            raise ValueError(f"{why}calls {name}, which is not a function of the row: {advice}")
+        if kinds & {"aggregate", "window"} and not kinds & {"scalar", "macro"}:
+            raise ValueError(f"{why}calls {name}, which reads other rows: {advice}")
 
 
 def filter_rows(table: pa.Table, where: str) -> pa.Table:
@@ -1091,6 +1250,8 @@ class _TableSource(Pipeable, ABC):
     _forgets: ClassVar[bool] = False  # its snapshots and its deletes say what left
 
     def __init__(self, name: str, where: str | None, schema: pa.Schema | None = None):
+        if where is not None:
+            refuse_row_dependent(where, name)
         self.name, self.where = name, where
         self._given = where
         """The caller's `where`, without a view's implied predicate
