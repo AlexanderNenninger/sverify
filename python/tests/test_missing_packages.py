@@ -17,6 +17,7 @@ import pytest
 import sverify as sv
 from _repo import ROOT, needs_repo
 from sverify import _engine_settings, _plugins, _store
+from sverify.contracts import semantics_names
 from sverify.errors import EngineMissingError
 from sverify.ibis_substrait import to_substrait_json
 from sverify_dev.coverage_cases import CASES
@@ -24,6 +25,9 @@ from sverify_dev.coverage_cases import CASES
 ENGINES = ("duckdb", "polars", "spark")
 #: What is taken away: each engine's package, and all of them.
 MISSING = [*((e,) for e in ENGINES), ENGINES]
+#: Every engine whose semantics `verify` takes, but sverify's own `substrait`:
+#: a new one is tested without its package too.
+NAMED = tuple(e for e in semantics_names() if e not in ("portable", "substrait"))
 t = ibis.table({"a": "int64", "b": "int64", "x": "float64"}, name="t")
 
 
@@ -67,7 +71,7 @@ def raises_for(engine: str) -> Any:
     return pytest.raises(EngineMissingError, match=rf"sverify\[{engine}\]")
 
 
-@pytest.mark.parametrize("missing", MISSING, ids="+".join)
+@pytest.mark.parametrize("missing", [*((e,) for e in NAMED), NAMED], ids="+".join)
 def test_a_call_that_names_a_missing_engine_raises(missing: tuple[str, ...]) -> None:
     """Under every way to name it, before a plan is written. `//` is the one the
     producer writes as the engine rounds it, `round` one that DuckDB's profile
