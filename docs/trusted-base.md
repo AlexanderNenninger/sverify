@@ -577,7 +577,12 @@ Sverify's words claim no more than these theorems give
     strings hold fewer than 2³² bytes.
   - Every relation a window reads has fewer than 2⁶² rows (`Rel.Small`).
   - Every relation an aggregate reads has fewer than 2⁶³ rows, as `COUNT(*)`
-    is a 64-bit integer (`Rel.sumRows`).
+    is a 64-bit integer (`Rel.sumRows`). The bound holds for every aggregate of
+    the relation (`aggCap`), so a `COUNT` is below 2⁶³, and a double `SUM` or
+    `AVG` of values with a known range is at most 2⁶³ times the largest of
+    them. Where that rules out an overflow to infinity, the report lists no
+    check for it. An engine leaves its own check out only where its own range
+    shows the result finite ([float bounds](float-bounds.md)).
 
   No machine's memory holds more. Spark's ranking functions are tighter: they
   keep 32-bit counters (Spark v4.3.0, read from its source) and raise
