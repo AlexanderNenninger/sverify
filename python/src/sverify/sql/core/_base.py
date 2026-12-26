@@ -1849,7 +1849,11 @@ def lean_kinds(r: Rel) -> list[LeanKind]:
         case Cross(left=a, right=b) | Join(left=a, right=b):
             return lean_kinds(a) + lean_kinds(b)
         case UnionAll(inputs=xs):
-            return lean_kinds(xs[0])
+            # The first input that knows the column's kind: a `NULL` has none (#6190).
+            return [
+                next((k for k in ks if k != "other"), "other")
+                for ks in zip(*map(lean_kinds, xs), strict=True)
+            ]
         case Unnest(input=i, col=c):
             ks = lean_kinds(i)
             k = ks[c]

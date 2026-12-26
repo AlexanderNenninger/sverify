@@ -23,6 +23,7 @@ TABLE = pa.table(
         "s": ["007", "8"],
         "i": pa.array([BIG, BIG + 2], pa.int64()),
         "m": pa.array([Decimal("1.25"), Decimal("3.10")], pa.decimal128(9, 2)),
+        "f": [0.123, 2.718],
     }
 )
 T = ibis.table(TABLE.schema, name="t")
@@ -106,6 +107,44 @@ def test_a_typed_null_converts_as_the_dialect_does(form: str, engine: str) -> No
     report = sv.verify(SQL[form], tables={"t": TABLE.schema})
     assert report.verdict is sv.Verdict.PROVED
     assert rows(run(report, engine)) == sorted(map(repr, own.sql(SQL[form]).fetchall()))
+
+
+# A column of a union whose one input is a typed `NULL` (#6190): the type is the other input's.
+# With the `NULL` first, each was proved and then stopped on DuckDB or was read as 8 bits wide.
+UNIONS = [
+    (null, column, call)
+    for null, column, calls in [
+        ("DOUBLE", "f", ("round(v, 2)", "max(v)", "sum(v)", "v * v")),
+        ("BIGINT", "a * 1000", ("max(v)", "sum(v)")),
+        ("VARCHAR", "s", ("max(v)", "v || 'x'")),
+        ("DECIMAL(9, 2)", "m", ("max(v)", "sum(v)", "v + v")),
+    ]
+    for call in calls
+]
+
+
+@pytest.mark.parametrize(("null", "column", "call"), UNIONS)
+@pytest.mark.parametrize("null_first", [True, False])
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_typed_null_in_a_union(
+    null: str, column: str, call: str, null_first: bool, engine: str
+) -> None:
+    inputs = [f"SELECT NULL::{null} AS v FROM t", f"SELECT {column} AS v FROM t"]
+    union = " UNION ALL ".join(inputs if null_first else reversed(inputs))
+    sql = f"SELECT {call} AS c FROM ({union}) u"
+    own = duckdb.connect()
+    own.register("t", TABLE)
+    bounded = [T.f.between(-9, 9)]
+    report = sv.verify(sql, tables={"t": TABLE.schema}, requires=bounded, on_inferred="ignore")
+    assert rows(run(report, engine)) == sorted(map(repr, own.sql(sql).fetchall()))
+
+
+def test_the_product_of_a_union_has_the_columns_width() -> None:
+    """It was refused for the overflow of 8 bits."""
+    t = T.select("a", w=T.a * 1000)
+    v = t.select(v=ibis.null("int64")).union(t.select(v="w"))
+    report = sv.verify(v.select(c=v.v * v.v), requires=[T.a.between(0, 9)])
+    assert rows(run(report, "duckdb")) == ["(1000000,)", "(4000000,)", "(None,)", "(None,)"]
 
 
 WIDTHS = {

@@ -13,3 +13,8 @@ the column.
 
 A typed `NULL` alone in a result column keeps its width: `NULL::BIGINT AS c` is a `BIGINT`
 column, where it was a `TINYINT`.
+
+A `UNION ALL` whose first input has a typed `NULL` column takes the column's type from the other
+input. Before, `round`, `max` or `sum` over it was proved and then stopped on DuckDB, and a
+`BIGINT` column was read as 8 bits wide
+([#6190](https://github.com/AlexanderNenninger/sverify/issues/6190)).
