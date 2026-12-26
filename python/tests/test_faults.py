@@ -230,3 +230,24 @@ def test_a_job_that_takes_rows_an_older_job_wrote_keeps_their_mark(
     a.refresh()
     assert _mark(out) == ["#5711"]
     assert sorted(DeltaTable(out).to_pyarrow_table()["x"].to_pylist()) == [1, 2, 3]
+
+
+def test_a_node_computed_again_whole_leaves_no_mark(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    src, out = str(tmp_path / "t"), str(tmp_path / "out")
+    write_deltalake(src, pa.table({"x": [1, 2]}))
+    real = _plugins.runtime
+    with monkeypatch.context() as m:
+        m.setattr(_plugins, "runtime", lambda *a, **k: {**real(*a, **k), "sverify": "0.12.1"})
+        copy_(DeltaSource(src, name="t")).write(DeltaSink(out)).refresh()
+    copy_(DeltaSource(src, name="t")).write(DeltaSink(out)).refresh()
+    assert _mark(out) == ["#5711"]
+
+    @sv.transform()
+    def other(t: Any) -> Any:
+        return t.select(x=t.x)  # another plan: the rows are computed again whole
+
+    other(DeltaSource(src, name="t")).write(DeltaSink(out)).refresh()
+    assert _mark(out) == []
+    assert sorted(DeltaTable(out).to_pyarrow_table()["x"].to_pylist()) == [1, 2]

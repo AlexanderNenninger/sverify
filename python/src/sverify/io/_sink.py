@@ -539,18 +539,26 @@ class Sink:
         resumes across it."""
         return False
 
-    def _sync_mark(self, view: IncrementalView, epoch: int) -> None:
+    def _sync_mark(self, view: IncrementalView, out: SinkWrite) -> None:
         """Keep the sink's mark as the view has it: written when the view
         marks the table (first, or newly), and an empty one when an audit
-        cleared it. Beside the record, which stays as it is (`Contract`)."""
+        cleared it or the rows were computed again whole (an overwrite by a
+        node that did not resume from the sink's rows). Beside the record,
+        which stays as it is (`Contract`)."""
         want = view.unchecked_faults
-        if not want and not view.faults_cleared:
+        whole = out.mode in ("overwrite", "created") and not (view.resumed or "").startswith(
+            "resumed"
+        )
+        if not (want or view.faults_cleared or whole):
             return
         if self._marked is None:
             self._marked = _faults.faults_of(self._read_property(_faults.MARK))
         if want == self._marked:
             view.faults_cleared = False
             return
+        # The epoch of the record the sink holds now, which a restart compares it with.
+        record = self.contract()
+        epoch = record.epoch if record is not None else sum(view.versions.values())
         if self._write_property(_faults.MARK, _faults.mark_text(want, epoch)):
             self._marked, view.faults_cleared = list(want), False
 
@@ -560,7 +568,7 @@ class Sink:
         out = self._commit_state()
         view = self._view
         assert view is not None
-        self._sync_mark(view, sum(view.pipeline.versions.values()))
+        self._sync_mark(view, out)
         return out
 
     def _commit_state(self) -> SinkWrite:

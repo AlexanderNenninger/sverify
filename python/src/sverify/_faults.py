@@ -48,8 +48,9 @@ class Fault:
 FAULTS: tuple[Fault, ...] = (
     Fault(
         issue=5711,
-        what="a source table was dropped and created again while a node kept running over "
-        "the same source object, so the sink holds rows of the old table",
+        what="a new node was built over the same source object as an earlier one after its table "
+        "was dropped and created again (or the second of two nodes sharing one kept running), so "
+        "the sink holds rows of the old table",
         kinds=("delta", "iceberg"),
         fixed=("0.13.0",),
     ),
