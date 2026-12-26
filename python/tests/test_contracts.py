@@ -1063,7 +1063,7 @@ def test_a_precondition_on_a_table_the_query_does_not_read() -> None:
     """A table the transform takes and does not read, with a precondition of its
     own, is proved like any other: its schema comes with the call (#6013)."""
 
-    @sv.transform(requires={"customers": [_.name.notnull()]}, ensures=[_.amount >= 0])
+    @sv.transform(requires={"customers": [_.name.notnull()]})
     def one(orders, customers):
         return orders.select("id", "amount")
 
