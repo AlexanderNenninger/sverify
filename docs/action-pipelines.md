@@ -35,7 +35,7 @@ The login steps read their settings from the job's environment, which the templa
 | `s3` | `aws-actions/configure-aws-credentials` | `SVERIFY_AWS_ROLE`, `AWS_REGION` |
 | `gcs` | `google-github-actions/auth` | `SVERIFY_GCP_PROVIDER`, `SVERIFY_GCP_SERVICE_ACCOUNT` |
 | `azure` | `azure/login`, then `AZURE_USE_AZURE_CLI=true` for delta-rs | `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` |
-| `minio` | Tailscale, then short-lived keys from OpenBao | `TS_OAUTH_CLIENT_ID`, `TS_OAUTH_SECRET`, `TS_TAGS`, `OPENBAO_ADDR`, `OPENBAO_ROLE`, `OPENBAO_SECRETS`, `AWS_ENDPOINT_URL` |
+| `minio` | Tailscale, then keys from OpenBao, short-lived where its secrets engine mints them | `TS_OAUTH_CLIENT_ID`, `TS_OAUTH_SECRET`, `TS_TAGS`, `OPENBAO_ADDR`, `OPENBAO_ROLE`, `OPENBAO_SECRETS`, `AWS_ENDPOINT_URL` |
 | `r2` | none: R2 has no OIDC federation, so the job holds a stored key | `AWS_ENDPOINT_URL` |
 
 For `minio` and `r2`, `AWS_ENDPOINT_URL` is required, `AWS_REGION` defaults to `auto`, and an `http://` endpoint sets `AWS_ALLOW_HTTP`. Outside `repository`, `bucket` is required and the lake is `<bucket>/<stage>`.
