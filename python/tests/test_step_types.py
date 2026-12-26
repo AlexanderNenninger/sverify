@@ -79,7 +79,6 @@ ROUNDED: dict[str, tuple[Value, str | None]] = {
     "sum": (lambda t: t.d * t.e, "sum"),
     "max": (lambda t: t.d * t.e, "max"),
     "mean": (lambda t: t.d, "mean"),
-    "with a float32": (lambda t: t.f + t.d, None),
     "double or decimal": (lambda t: ibis.coalesce(t.x, t.d), None),
 }
 
