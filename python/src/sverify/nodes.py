@@ -1287,7 +1287,7 @@ def _recreated(sink: Sink, leaves: Sequence[Node], stored: Stored | Contract) ->
         if (
             leaf.name in ids
             and isinstance(src, _TableSource)
-            and src._table_id(stored.sources[leaf.name]) != ids[leaf.name]
+            and src._table_id(stored.sources[leaf.name], live=True) != ids[leaf.name]
         ):
             return True
     return False
