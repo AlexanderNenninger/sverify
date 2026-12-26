@@ -571,6 +571,12 @@ class Contract:
     """The sink's writes since its last compaction, this one included, where
     it compacts (`compact_every`): the next process counts on from it. None
     where the sink does not compact or the record does not say."""
+    unchecked: list[str] | None = None
+    """The faults of earlier releases (`sverify._faults`, by issue, `"#5711"`)
+    that can leave the stored rows wrong although nothing in the record shows
+    it: an affected release wrote the record this one carries on from, and no
+    audited refresh on a release that fixes them has compared the whole table
+    since. None where there are none."""
     format: int = CONTRACT_FORMAT
     """The version of the record's format (`CONTRACT_FORMAT`,
     `sverify/schemas/sink-contract.schema.json`). It changes only with a
@@ -852,6 +858,7 @@ def view_contract_record(view: IncrementalView) -> Contract:
         sverify=rt["sverify"],
         package=rt["package"],
         retention=_retention(view),
+        unchecked=view.unchecked_faults or None,
     )
 
 

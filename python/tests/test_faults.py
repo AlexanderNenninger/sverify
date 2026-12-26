@@ -1,0 +1,125 @@
+"""The faults of earlier releases that a stored table may have (ruling 563
+amendment B): which records they mark, and what clears the mark."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pyarrow as pa
+import pytest
+
+import sverify as sv
+from sverify import _faults, _plugins
+from sverify.io import Contract, DeltaSink, DeltaSource, StaticSource
+
+pytest.importorskip("deltalake")
+from deltalake import DeltaTable, write_deltalake  # noqa: E402
+
+
+def test_a_record_is_affected_below_the_first_fixed_release_of_its_line() -> None:
+    fault = _faults.Fault(issue=1, what="x", kinds=("delta",), fixed=("0.12.3", "0.13.0"))
+    cases = {
+        None: True,  # no writer's release: every fault of its kinds
+        "0.11.0": True,  # older than the first line that fixes it
+        "0.12.1": True,
+        "0.12.3": False,
+        "0.13.0": False,
+        "0.13.0.dev0": False,
+        "0.14.0": False,  # newer than every line
+    }
+    for writer, want in cases.items():
+        assert _faults._has(fault, _faults.release_of(writer)) is want, writer
+
+
+def test_a_fault_has_a_first_release() -> None:
+    fault = _faults.Fault(issue=1, what="x", kinds=("delta",), fixed=("0.13.0",), since="0.12.0")
+    assert not _faults._has(fault, (0, 11, 0))
+    assert _faults._has(fault, (0, 12, 1))
+
+
+def test_only_the_kinds_of_a_fault_are_marked() -> None:
+    assert [f.label for f in _faults.affected("0.12.1", {"delta"})] == ["#5711"]
+    assert [f.label for f in _faults.affected("0.12.1", {"own"})] == ["#5712"]
+    assert _faults.affected("0.12.1", {"static", "files", "query"}) == []
+    assert _faults.affected("0.13.0", {"delta", "own"}) == []
+
+
+def test_a_release_that_has_the_fault_marks_nothing() -> None:
+    """Only a release that fixes the fault can tell: the next refresh on it will."""
+    assert _faults.marks("0.12.1", [], {"delta"}, "0.12.2") == []
+    assert _faults.marks("0.12.1", [], {"delta"}, "0.13.0") == ["#5711"]
+    assert _faults.marks("0.12.1", ["#9"], {"static"}, "0.13.0") == ["#9"]
+
+
+def test_the_kinds_come_from_the_class() -> None:
+    assert _faults.kinds_of(StaticSource(pa.table({"x": [1]}), name="t")) == {"static"}
+    assert _faults.kinds_of(object()) == {"own"}
+
+
+def test_every_fault_names_known_kinds_and_a_release() -> None:
+    for fault in _faults.FAULTS:
+        assert set(fault.kinds) <= set(_faults.KINDS)
+        assert all(_faults.release_of(r) for r in fault.fixed)
+        assert (fault.action == "compute") == (fault.entry is not None)
+
+
+def test_the_mark_is_in_the_record_and_older_readers_drop_it() -> None:
+    c = Contract.from_json(
+        json.dumps(
+            {
+                "node": "n",
+                "plan": "p",
+                "sources": {},
+                "epoch": 0,
+                "not_null": [],
+                "checks": {},
+                "unique": [],
+                "unchecked": ["#5711"],
+            }  # fmt: skip
+        )
+    )
+    assert c.unchecked == ["#5711"]
+    assert json.loads(c.to_json())["unchecked"] == ["#5711"]
+    c.unchecked = None
+    assert "unchecked" not in json.loads(c.to_json())
+
+
+@sv.transform()
+def copy_(src: Any) -> Any:
+    return src.select("x")
+
+
+def test_a_resume_of_a_record_an_affected_release_wrote_is_marked_until_an_audit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    src, out = str(tmp_path / "t"), str(tmp_path / "out")
+    write_deltalake(src, pa.table({"x": [1, 2]}))
+
+    def refresh(**kw: Any) -> str:
+        return str(copy_(DeltaSource(src, name="t")).write(DeltaSink(out)).refresh(**kw))
+
+    real = _plugins.runtime
+
+    def written_by_0_12_1(*a: Any, **k: Any) -> dict[str, Any]:
+        return {**real(*a, **k), "sverify": "0.12.1"}
+
+    monkeypatch.setattr(_plugins, "runtime", written_by_0_12_1)
+    refresh()
+    monkeypatch.setattr(_plugins, "runtime", real)
+    write_deltalake(src, pa.table({"x": [3]}), mode="append")
+
+    first = refresh()
+    assert "#5711" in first and "Nothing was recomputed" in first
+    assert DeltaSink(out).contract().unchecked == ["#5711"]
+
+    write_deltalake(src, pa.table({"x": [4]}), mode="append")
+    assert "Nothing was recomputed" not in refresh()  # told once
+    assert DeltaSink(out).contract().unchecked == ["#5711"]  # the mark stands
+
+    assert "cleared" in refresh(audit=True)
+    write_deltalake(src, pa.table({"x": [5]}), mode="append")
+    refresh()
+    assert not DeltaSink(out).contract().unchecked
+    assert sorted(DeltaTable(out).to_pyarrow_table()["x"].to_pylist()) == [1, 2, 3, 4, 5]

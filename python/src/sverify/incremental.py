@@ -85,6 +85,7 @@ import sqlglot as sg
 from sverify import (
     _context,
     _exact_sum,
+    _faults,
     _joins,
     _linear,
     _plugins,
@@ -96,6 +97,7 @@ from sverify import (
 )
 from sverify._fired import fired_check
 from sverify._lineage import doubles_of
+from sverify._meta import VERSION
 from sverify._pipe import Pipeable
 from sverify._plan_read import function_names, objects
 from sverify._quarantine import Held, Policy, Quarantined, QuarantineReport
@@ -1608,6 +1610,9 @@ class IncrementalView:
         """The engine gives a column of the view another type than its query
         states (`_stated`)."""
         self._uncompared: str | None = None
+        self.unchecked_faults: list[str] = []
+        """The faults of earlier releases the table may still have
+        (`Contract.unchecked`): cleared by an audit that compared it whole."""
         """Where the view's state was resumed from, until an audit compares it
         with its recomputation (`_compare_resumed`); None for a state computed
         here, or compared already."""
@@ -1671,6 +1676,7 @@ class IncrementalView:
             elif self._resumes_unchecked(resume, resume.keeps_retired):
                 self.unchecked_since = resume.sverify or "0.11 or earlier"
             self._uncompared = resume.location
+            self._mark_faults(resume)
             self._open_engine = note is not None and not self.deterministic
             self._lost_from = self._lost_at(resume.location)
         else:
@@ -2172,7 +2178,26 @@ class IncrementalView:
         if (rows := self._difference(self._finished_on({}), self.state)).num_rows:
             raise AuditError(self._unmatched(at) + self.rounded_apart(rows))
         self._uncompared = None
-        return "audit: matches recomputation" + self._audit_leaves_out()
+        left = self._audit_leaves_out()
+        if self.unchecked_faults and not left:
+            self.unchecked_faults = []
+            return "audit: matches recomputation; the faults of earlier releases are cleared"
+        if self.unchecked_faults:
+            return (
+                "audit: matches recomputation" + left + "; the faults of earlier releases "
+                f"({', '.join(self.unchecked_faults)}) stay marked, as that was not compared"
+            )
+        return "audit: matches recomputation" + left
+
+    def _mark_faults(self, resume: Stored) -> None:
+        """Mark the table with the faults of earlier releases it may have
+        (`_faults`), and tell once, in the line that says it resumed: only
+        where the record is not marked yet."""
+        kinds = {k for src in self.pipeline.sources.values() for k in _faults.kinds_of(src)}
+        earlier = [] if resume.contract is None else resume.contract.unchecked or []
+        self.unchecked_faults = _faults.marks(resume.sverify, earlier, kinds, VERSION)
+        if self.unchecked_faults != sorted(earlier):
+            self.resumed += "; " + _faults.told(self.unchecked_faults, resume.sverify)
 
     def _audit_leaves_out(self) -> str:
         """What an audit of the stored rows says it didn't compare: the final
