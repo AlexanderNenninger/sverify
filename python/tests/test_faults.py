@@ -13,7 +13,8 @@ import pytest
 import sverify as sv
 from _repo import ROOT, needs_repo
 from sverify import _faults, _plugins
-from sverify.io import Contract, DeltaSink, DeltaSource, StaticSource
+from sverify._pipe import Pipeable
+from sverify.io import Contract, DeltaSink, DeltaSource, Snapshot, SourceBatch, StaticSource
 
 pytest.importorskip("deltalake")
 from deltalake import DeltaTable, write_deltalake  # noqa: E402
@@ -251,3 +252,56 @@ def test_a_node_computed_again_whole_leaves_no_mark(
     other(DeltaSource(src, name="t")).write(DeltaSink(out)).refresh()
     assert _mark(out) == []
     assert sorted(DeltaTable(out).to_pyarrow_table()["x"].to_pylist()) == [1, 2]
+
+
+class _Reordered(Pipeable):
+    """A table of the user's own whose v1 lists its columns the other way round."""
+
+    AB = pa.schema([("a", pa.int64()), ("b", pa.int64())])
+    BA = pa.schema([("b", pa.int64()), ("a", pa.int64())])
+
+    def __init__(self, version: int) -> None:
+        self.name, self.version = "src", version
+        self.tables = {
+            0: pa.table({"a": [1], "b": [10]}, self.AB),
+            1: pa.table({"b": [10, 20], "a": [1, 2]}, self.BA),
+        }
+
+    def schema(self) -> pa.Schema:
+        return self.tables[self.version].schema
+
+    def latest(self) -> int:
+        return self.version
+
+    def snapshot(self, version: int | None = None) -> Snapshot:
+        v = self.version if version is None else version
+        return Snapshot(version=v, table=self.tables[v], facts=[])
+
+    def changes(self, since: int, until: int | None = None) -> SourceBatch:
+        end = self.version if until is None else until
+        if since == end:
+            return SourceBatch.unchanged(since)
+        return SourceBatch.from_changes(
+            since, end, assumes="own", schema=self.tables[end].schema, inserts=[(20, 2)]
+        )
+
+
+@sv.transform()
+def _keep_ab(src: Any) -> Any:
+    return src.select("a", "b")
+
+
+def test_a_restart_after_the_columns_were_reordered_computes_the_node_again(
+    tmp_path: Path,
+) -> None:
+    """Why #5712 is no row of `FAULTS`: a node that read a source's columns in
+    one order never resumes the rows of a plan read in another, since the
+    plan's digest lists them. A change of what moves the digest must keep this
+    (ruling 563, 566)."""
+    out = str(tmp_path / "out")
+    before = _Reordered(0)
+    _keep_ab(before).write(DeltaSink(out)).refresh()
+    report = _keep_ab(_Reordered(1)).write(DeltaSink(out)).refresh()
+    assert "computed: the plan changed" in str(report)
+    rows = DeltaTable(out).to_pyarrow_table().to_pylist()
+    assert sorted((r["a"], r["b"]) for r in rows) == [(1, 10), (2, 20)]
