@@ -14,12 +14,14 @@ from __future__ import annotations
 import functools
 import json
 import string
+import uuid
 from collections.abc import Callable, Mapping, Sequence
 from typing import TYPE_CHECKING, Any, Literal, overload
 
 import pyarrow as pa
 
 from sverify import _plan_read
+from sverify._run_schema import Declared, declared_columns, widened_schema
 from sverify.engines import Finite, Native
 from sverify.engines.plan import widen_tables
 from sverify.errors import UnsupportedError
@@ -27,7 +29,7 @@ from sverify.sql.core import to_sql
 from sverify_duckdb import database
 from sverify_duckdb.database import Resident
 from sverify_duckdb.dialect import DUCKDB
-from sverify_duckdb.scan import _q, attach
+from sverify_duckdb.scan import _q, attach, duckdb_types
 
 if TYPE_CHECKING:
     import duckdb
@@ -131,7 +133,10 @@ def run(
         rows=rows,
     )
     _check_names(plan, tables)
+    plan = json.loads(plan) if isinstance(plan, str) else plan
     tables = widen_tables(plan, tables)
+    native = any(isinstance(t, Native) for t in tables.values())
+    declared = declared_columns(plan) if native else {}
     # `to_sql` numbers a table's rows with `rowid` where the plan needs their order.
     # The ordinal is selected as `rowid AS "o"` at one site of the writer
     # (`Read`); a column named `rowid` is quoted. The check reads the table's
@@ -163,7 +168,8 @@ def run(
                 if isinstance(table, Native):
                     # A view reads the table where it is; a table holds its
                     # rows in order when the plan needs `rowid`.
-                    drops.append(attach(table, db, name, table=ordered))
+                    columns = declared.get(name, [[]])[0]
+                    drops.append(_attach_widened(table, db, name, columns, table=ordered))
                     continue
                 if not ordered:
                     # A view of the Arrow data, without copying it.
@@ -187,6 +193,43 @@ def run(
         finally:
             for drop in drops:
                 drop()
+
+
+def _attach_widened(
+    native: Native,
+    db: duckdb.DuckDBPyConnection,
+    name: str,
+    declared: list[Declared],
+    *,
+    table: bool,
+) -> Callable[[], None]:
+    """`attach`, with each column that is narrower than the plan declares it cast
+    to the declared type, as `widen_tables` casts an Arrow table's: a FLOAT column
+    of a file is read as DOUBLE where the plan was verified for one (#4877)."""
+    schema = widened_schema(native.schema, declared)
+    if schema is native.schema:
+        return attach(native, db, name, table=table)
+    casts = ", ".join(
+        f"CAST({_q(f.name)} AS {t}) AS {_q(f.name)}"
+        for f, was, t in zip(schema, native.schema, duckdb_types(db, schema), strict=True)
+        if f.type != was.type
+    )
+    source, kind = f"__sverify_narrow_{uuid.uuid4().hex}", "TABLE" if table else "VIEW"
+    drop_source = attach(native, db, source)
+    try:
+        db.execute(
+            f"CREATE OR REPLACE TEMP {kind} {_q(name)} AS "
+            f"SELECT * REPLACE ({casts}) FROM {_q(source)}"
+        )
+    except BaseException:
+        drop_source()
+        raise
+
+    def drop() -> None:
+        db.execute(f"DROP {kind} IF EXISTS {_q(name)}")
+        drop_source()
+
+    return drop
 
 
 def _keeps_insertion_order(db: Any) -> bool:
