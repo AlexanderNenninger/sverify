@@ -223,6 +223,20 @@ already has the name of the sink with `_quarantine` after it, without a message,
 ([#5779](https://github.com/AlexanderNenninger/sverify/issues/5779)). Before you turn either on, check that no table
 has that name. The replaced rows stay in the Delta table's history until a vacuum.
 
+#### On Polars, a refresh can stop after a small update when the query divides by a constant
+
+If a node on Polars stores a quotient by a constant, such as `price / 100.0`, a refresh after an update or delete of a
+few old rows can stop with `ValueError: changes delete rows that are not in the inputs of <sink>`
+([#5996](https://github.com/AlexanderNenninger/sverify/issues/5996)). We saw it when a change had no more rows than
+Polars has threads, where an updated row counts as two. Polars rounds the last digit of such a quotient differently for
+few rows than for many, so the old row isn't found in the sink. The refresh stops before it writes, and in our runs no
+wrong row was stored. 0.12.1 does the same.
+
+To go on, write the node to a new sink and refresh it on DuckDB. Continuing the old sink on DuckDB can stop too. To stay
+on Polars, multiply by the reciprocal instead, `price * (1 / 100.0)`, and write to a new sink; the last digit can then
+differ from the division's. The new sink holds only the rows that the sources still have. Aggregates over a group, and
+division by a column, refreshed in our tests.
+
 ### Other known issues
 
 #### A false condition on a computed decimal column can be proved
