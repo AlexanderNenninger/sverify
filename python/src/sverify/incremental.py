@@ -3401,19 +3401,20 @@ class IncrementalView:
         if now is None or now < floor:
             self.pipeline.latest[key] = floor
 
-    def _refuse_other_buckets(self, stored: Stored) -> None:
-        """Refuse to go on from `stored` where its final buckets are of another column
-        than the one this view drops buckets by (#5866). The watermark of the one says
+    def _refuse_other_buckets(self, record: Mapping[str, Any] | None, location: str) -> None:
+        """Refuse to go on from the sink at `location` where the final buckets of its
+        `record` (`Contract.retention`) are of another column than the one this view
+        drops buckets by (#5866). The watermark of the one says
         nothing of the other, so a late row would replace a final row of the sink with
         what the sources still hold, and the next record would name only the new column."""
-        spec, record = self.retention, stored.retention
+        spec = self.retention
         if spec is None or record is None or record["column"] == spec.column:
             return
         through = record["final_through"]
         if through is None and record["expired"] == 0:
             return  # no bucket was final
         raise _retention.SinkKept(
-            f"{self.name}: the sink {stored.location} holds final buckets of {record['column']}"
+            f"{self.name}: the sink {location} holds final buckets of {record['column']}"
             + ("" if through is None else f", through {through}")
             + f", and the node now drops its final buckets by {spec.column}: its arrives_within "
             "is on another time column than before. A late row could replace a final bucket "
@@ -3422,6 +3423,15 @@ class IncrementalView:
             "the record."
         )
 
+    def _take_retention(self, record: Mapping[str, Any] | None, location: str) -> None:
+        """Go on from the final buckets and the count of expired rows that
+        `record`, of the sink at `location`, names."""
+        self._refuse_other_buckets(record, location)
+        if record is not None:
+            self.past_retention = dict(record)
+            self.expired_rows = record.get("expired")
+            self._floor_watermark(record)
+
     def _take(self, change: pa.Table, stored: Stored) -> None:
         """Take the rows of `stored`, which another job computed for this very
         state, as the view's own (#5217); `change` is the change from them to
@@ -3429,11 +3439,7 @@ class IncrementalView:
         where a row breaks it the view keeps its own rows, so the next refresh
         checks again. The record's final buckets and its count of expired rows
         hold for this view too: the sink may have their only copy."""
-        self._refuse_other_buckets(stored)
-        if (record := stored.retention) is not None:
-            self.past_retention = dict(record)
-            self.expired_rows = record.get("expired")
-            self._floor_watermark(record)
+        self._take_retention(stored.retention, stored.location)
         if not change.num_rows:
             return
         back = negated(change)

@@ -1376,6 +1376,43 @@ def _refuse_over_final(
     )
 
 
+def _refuse_unread_final(view: IncrementalView, sink: Sink, record: Contract) -> None:
+    """Refuse to replace the rows of `sink`, which keeps retired rows and can't
+    be read back, where its `record` says that rows of its final buckets had
+    left the sources at the last commit, or can't say: the sink has the only
+    copy of those buckets (ruling 573, amendment A). Where none had, `view` had
+    them all then, and a warning says what may be missing since."""
+    kept = record.retention
+    if kept is None and not _dropped(view, sink):
+        return
+    if kept is not None and kept["expired"] == 0:
+        if kept["final_through"] is not None and _UNCOMPARED not in (view.resumed or ""):
+            warnings.warn(
+                f"{view.name}: a write replaces all rows of the sink {sink.location}, its final "
+                f"buckets of {kept['column']} too, as {_UNCOMPARED}. Rows of those buckets that "
+                "the sources expired since the last commit are lost from it. To let a restarted "
+                f"job go on from the sink, {_READ_BACK}",
+                SverifyWarning,
+                stacklevel=2,
+            )
+        return
+    holds = "may hold final buckets"
+    if kept is not None and kept["final_through"] is not None:
+        holds = f"holds final buckets of {kept['column']} through {kept['final_through']}"
+    expired = None if kept is None else kept["expired"]
+    count = "doesn't say how many" if expired is None else f"counts {expired}"
+    raise SinkKept(
+        f"{view.name}: the sink {sink.location} {holds}, and its record {count} of their rows "
+        "that the sources had expired. The job would replace those buckets with what is left, as "
+        f"{_UNCOMPARED}. Nothing was written. Write the node to a new sink and keep this one as "
+        f"the record. To let a restarted job go on from its sink, {_READ_BACK}"
+    )
+
+
+_UNCOMPARED = "its rows can't be read back, so they weren't compared"
+_READ_BACK = "implement source() and set writes_atomically = True on the sink's class"
+
+
 def _last_record(sink: Sink) -> Stored | None:
     """The last record of a Delta or Iceberg table that gives no state to
     resume from: another writer changed its rows since (#4595). The rows are
@@ -1402,7 +1439,7 @@ def _expired_on_load(view: IncrementalView, sink: Sink, stored: Stored) -> None:
     recompute is complete and goes ahead."""
     record = stored.retention
     if view.resumed is None or not view.resumed.startswith("computed: "):
-        view._refuse_other_buckets(stored)
+        view._refuse_other_buckets(record, stored.location)
         view.expired_rows = None if record is None else record.get("expired")
         view.past_retention = record
         spec = view.retention
@@ -1551,11 +1588,10 @@ def _unread(view: IncrementalView, sink: Sink, why: str) -> None:
     back to compare them (ruling 525, R3)."""
     if _named_anew(sink.contract()):
         return
-    says = "its rows can't be read back, so they weren't compared"
-    view.resumed = f"computed: {why}; {says}"
+    view.resumed = f"computed: {why}; {_UNCOMPARED}"
     warnings.warn(
         f"{view.name}: the sink {sink.location} is rebuilt from what its sources hold now, as "
-        f"{why}; {says}. To keep the old rows, write the node to a new sink",
+        f"{why}; {_UNCOMPARED}. To keep the old rows, write the node to a new sink",
         SverifyWarning,
         stacklevel=2,
     )
