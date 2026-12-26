@@ -19,7 +19,7 @@
     "import polars as pl\ndf = pl.DataFrame({\"x\": [49.0, 0.0, 1e-300]})\ndf.select(div=pl.col(\"x\") / 49.0, floordiv=pl.col(\"x\") // 49.0, mod=pl.col(\"x\") % 49.0, div_subnormal=pl.col(\"x\") / 1e-310).to_dicts()\n# [{'div': 0.9999999999999999, 'floordiv': 0.0, 'mod': 49.0, 'div_subnormal': inf},\n#  {'div': 0.0, 'floordiv': 0.0, 'mod': 0.0, 'div_subnormal': nan},\n#  {'div': 2.0408163265306122e-302, 'floordiv': 0.0, 'mod': 1e-300, 'div_subnormal': inf}]\ndf.head(1).select(div=pl.col(\"x\") / 49.0, floordiv=pl.col(\"x\") // 49.0, mod=pl.col(\"x\") % 49.0).to_dicts()\n# [{'div': 1.0, 'floordiv': 1.0, 'mod': 0.0}]",
     "`pl.LazyFrame({\"x\": [49.0, 0.0, 1e-300] * 2000})` with the same select and `collect(engine=\"streaming\")` gives the same rows as the 3-row frame. The full script is `repros/PL-3.py` in the reports folder."
   ],
-  "handling": "sverify does not work around it yet. The Polars profile must widen `fp.div` (`rounding`, `nan_creation`) and `fp.mod` (`division_type`) for a literal divisor, or shim them, for example by dividing two columns.",
+  "handling": "sverify gives the divisor of `/` the dividend's length, so that Polars takes the kernel that divides (polars-exact-division, #5996). `%` and `//` of doubles by a constant are refused.",
   "found_by": "characterizing Polars against the formalization (engines/polars/facts, round 2 source reading of the arithmetic kernels, then a manual repro)",
   "files": [
     "engines/polars/facts/polars-double-scalar-divisor.json",
@@ -29,6 +29,7 @@
   ],
   "facts": [
     "polars-double-scalar-divisor",
+    "polars-exact-division",
     "polars-double-divide",
     "polars-double-modulus",
     "polars-fp-ieee"
