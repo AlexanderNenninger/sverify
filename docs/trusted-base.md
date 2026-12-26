@@ -449,9 +449,11 @@ Sverify's words claim no more than these theorems give
     [#5615](https://github.com/AlexanderNenninger/sverify/issues/5615)). That
     flag is an analysis over `Rel.taint`, which has a theorem
     (`Rel.taint_sim`); that a scalar function gives one value in both
-    statements is assumed. A `SUM` or `AVG` of doubles over such values, checked
-    for an overflow to infinity, isn't covered: an overflow in a value the run
-    reads still raises, and one in a value nothing reads goes unseen. The
+    statements is assumed. An aggregate of doubles (`SUM`, `AVG` or a
+    statistic) over such values, checked for an overflow to infinity, isn't
+    covered: an overflow in a value the run reads still raises, which is tested
+    for `SUM` and `AVG` on DuckDB, and one in a value nothing reads goes
+    unseen. The
     checker judges the check's plan by its structure, so a check above an open
     measure or a double group key that no site reads still holds a choice.
     Where none of the choices above names it, the run on an engine whose rows

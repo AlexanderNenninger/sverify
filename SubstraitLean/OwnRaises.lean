@@ -283,9 +283,9 @@ where
 /-- The assumed issues `ps` of `r` whose site reads rows, or adds up values, that an open option of
 `X` may have chosen, each with those options: the ones that move it alone, or all of them where only
 together. The values count for a `SUM` that leaves its type (`sumWraps`): it adds up integers or
-decimals, which a rounded double reaches only through a decision or a cast. A sum of doubles near
-infinity reads any rounded double it adds up, so there the operand is a stated limit
-(`docs/trusted-base.md`). -/
+decimals, which a rounded double reaches only through a decision or a cast. A sum, mean or
+statistic of doubles near infinity reads any rounded double it takes, so there the operand is a
+stated limit (`docs/trusted-base.md`). -/
 def assumedMoved (u : ProfileTable) (cat : Catalog) (r : Rel) (ps : List (Issue × Expr))
     (X : List String) : List (Issue × Expr × List String) :=
   ps.filterMap fun p =>
