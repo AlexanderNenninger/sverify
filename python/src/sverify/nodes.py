@@ -1697,6 +1697,7 @@ class _Stage:
             why = None if why is None else why + behind
             failed = None if failed is None else failed + behind
         stage = _Stage._load(node, leaves, versions, engine, None, target=target)
+        last = None
         if found is None and sink is not None and (last := _last_record(sink)) is not None:
             _refuse_over_final(stage.view, sink, last, foreign=True)
             _refuse_foreign(node, leaves, engine, sink, last, target, stage.view)
@@ -1718,7 +1719,7 @@ class _Stage:
             if sink is not None and not (same and _ours(stage.view, found)):
                 _check_forgotten(stage.view, sink, found)
         if sink is not None:
-            sink._attach(stage.view)
+            sink._attach(stage.view, base=found or last or unread)
         return stage
 
     @staticmethod
@@ -2629,6 +2630,9 @@ def _start_over(order: Sequence[Node]) -> bool:
     resumes from its own sink, whose record has the cursor to read on from, so
     no row that either job read is lost.
 
+    A node also starts over where another job's commit is in its sink and final
+    buckets keep it from replacing the rows (`Sink._final_elsewhere`, #5864).
+
     Raises:
         ConcurrentWriteError: The sink keeps retired rows and can't be read
             back, so nothing can start from it, and a replacement would drop
@@ -2637,31 +2641,39 @@ def _start_over(order: Sequence[Node]) -> bool:
     from sverify.io._common import ConcurrentWriteError
     from sverify.io._source import Source
 
+    again: set[int] = set()
     for n in order:
         if not isinstance(n, _Stored) or n._stage is None:
             continue
         view, sink = n._stage.view, n.sink
+        final = sink.keeps_retired and sink._final_elsewhere(view, sink._newest(view))
         sources = [
             leaf.source
             for leaf in n._leaves()
             if isinstance(leaf, _Source) and isinstance(leaf.source, Source)
         ]
-        if not sources or not sink._other_job(view):
+        if not final and not (sources and sink._other_job(view)):
             continue
         if sink.keeps_retired and not sink._reads_back() and _may_hold_more(n):
+            names = ", ".join(sorted(s.name for s in sources))
             raise ConcurrentWriteError(
-                f"{n.name}: another job wrote the sink {sink.location}, from another read of "
-                f"{', '.join(sorted(s.name for s in sources))}. Nothing was written: the sink "
+                f"{n.name}: another job wrote the sink {sink.location}"
+                + ("" if final else f", from another read of {names}")
+                + ". Nothing was written: the sink "
                 "keeps retired rows that the sources may no longer have, and can't be read back, "
                 "so this job can't go on from it. Let one job alone write such a sink, or "
                 "implement source() and set writes_atomically = True on its class"
             )
+        if final:
+            again.add(id(n))
         for src in sources:
             src._start_over()
     dropped = False
     for n in order:
         # A run of other nodes may have started a source over, too.
-        if n._stage is not None and n._stage.restarts != _restarts(n._leaves()):
+        if n._stage is None:
+            continue
+        if id(n) in again or n._stage.restarts != _restarts(n._leaves()):
             n._stage, dropped = None, True
             n._again = True
             if isinstance(n, _Stored) and n.sink._kept is not None:
