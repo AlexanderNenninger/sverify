@@ -19,6 +19,7 @@ from typing import Any
 
 import ibis.expr.datatypes as dt
 import ibis.expr.operations as ops
+import ibis.expr.rules as rlz
 import ibis.expr.types as ir
 
 from sverify import _decimals, _functions
@@ -233,12 +234,16 @@ _TYPES: ContextVar[dict[Any, Any] | None] = ContextVar("_TYPES", default=None)
 def _remembered(typed: Callable[[Any], Any]) -> Callable[[Any], Any]:
     """`typed`, computed once for each operation of a plan: it follows columns to
     their definitions, and a pipeline that uses each column twice would double
-    the work at every step."""
+    the work at every step. Outside a plan, each call remembers for itself."""
 
     def look(op: Any) -> Any:
         memo = _TYPES.get()
         if memo is None:
-            return typed(op)
+            ours = _TYPES.set({})
+            try:
+                return look(op)
+            finally:
+                _TYPES.reset(ours)
         if (typed, op) not in memo:
             memo[typed, op] = typed(op)
         return memo[typed, op]
@@ -391,6 +396,14 @@ def _digits(t: Any, op: Any) -> tuple[int, int]:
     return 19, 0
 
 
+def holds(t: Any, values: Any) -> bool:
+    """Whether type `t` holds each value of the type `values` as it is, for two decimals;
+    True for other types, which Ibis gives as the model does."""
+    if not (t.is_decimal() and values.is_decimal()) or None in (t.precision, t.scale):
+        return True
+    return t.scale >= values.scale and t.precision - t.scale >= values.precision - values.scale
+
+
 def _decimal_args(*args: Any) -> bool:
     """Whether `args` compute as decimals: one of them is a decimal, and the
     others are decimals, integers, float constants or NULL."""
@@ -482,10 +495,27 @@ def _branches(op: Any) -> list[Any]:
     return []
 
 
+class AsIbis(ops.Value):
+    """`arg`, which Ibis sees at its own type `to`, and the plan at its exact type. Ibis then
+    types and accepts what the user wrote above `arg` as it did for them: it gives a product
+    of decimals too few decimal places, and refuses some arithmetic at the exact types."""
+
+    arg: ops.Value
+    to: dt.DataType
+
+    shape = rlz.shape_like("arg")
+
+    @property
+    def dtype(self) -> Any:
+        return self.to
+
+
 @_remembered
 def exact(op: Any) -> Any:
     """The type of `op`'s value in the plan: Ibis's, except for decimals, and
     for a float32 that Ibis types a float64 (`_exact_float`)."""
+    if isinstance(op, AsIbis):
+        return exact(op.arg)
     t = op.dtype
     branches = _branches(op)
     _common(*(b.dtype for b in branches))  # refuses an instant mixed with a timestamp
@@ -546,6 +576,28 @@ def exact(op: Any) -> Any:
         case ops.NullIf():
             return exact(op.arg)
     return t
+
+
+#: The operations whose decimals `exact` types as the model does.
+_TYPED = (
+    ops.Literal, ops.Field, ops.ScalarSubquery, ops.WindowFunction, ops.Alias, ops.Cast, AsIbis,
+    ops.Add, ops.Subtract, ops.Multiply, ops.Negate, ops.Abs, ops.Clip, ops.Min, ops.Max, ops.Sum,
+    ops.Mean, ops.IfElse, ops.SearchedCase, ops.SimpleCase, ops.Coalesce, ops.Greatest, ops.Least,
+    ops.NullIf,
+)  # fmt: skip
+
+
+def types_values(op: Any) -> bool:
+    """Whether `exact(op)` holds every value of a decimal `op`. It is Ibis's type for an
+    operation outside `_TYPED`, which has too few places for `(a * b) % 5`, and for the first
+    or any value of a product (#5678)."""
+    if not op.dtype.is_decimal() or isinstance(op, _TYPED):
+        return True
+    if isinstance(op, ops.Modulus) and _decimal_args(op.left, op.right):
+        a, b = _digits(exact(op.left), op.left), _digits(exact(op.right), op.right)
+        digits = _decimals.mod_digits(a, b)
+        return digits is not None and holds(exact(op), _decimal(*digits))
+    return isinstance(op, _KEEPS_TYPE) and holds(exact(op), exact(op.arg))
 
 
 #: The operations that give one of their argument's values, or its negative.
