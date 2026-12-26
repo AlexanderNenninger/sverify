@@ -45,6 +45,9 @@ Running:
 * `ConcurrentWriteError` (`concurrent_write`): another process committed to
   a sink while this refresh wrote it; the write was not committed, and the
   next refresh recovers.
+* `SinkKept` (`sink_kept`): a refresh would replace rows the sink may hold
+  the only copy of, and writes nothing; `.rows` has some of them. A
+  `ValueError`.
 * `UnsupportedError` (`unsupported`): sverify refuses the input; the SQL
   lift, the Ibis producer, the checker, the SQL writer and the Polars
   translator all raise it (or a subclass), saying which construct. A
@@ -129,6 +132,7 @@ from sverify._unsupported import (
 if _TYPE_CHECKING:
     from sverify._checker import CheckerVersionError
     from sverify._plugins import EnginePluginWarning
+    from sverify._retention import SinkKept
     from sverify.conditions import AuditError, PreconditionError
     from sverify.contracts import CompositionError, UnprovedWarning
     from sverify.engine import NotIncrementalError, SQLError
@@ -174,6 +178,7 @@ _HOME = {
     "RouteError": "sverify.routes",
     "SchemaError": "sverify.incremental",
     "SecretError": "sverify.io._secrets",
+    "SinkKept": "sverify._retention",
     "SQLError": "sverify.engine",
     "UnprovedWarning": "sverify.contracts",
     "UnverifiedRunError": "sverify.report",
@@ -215,6 +220,7 @@ __all__ = [
     "RouteError",
     "SchemaError",
     "SecretError",
+    "SinkKept",
     "SQLError",
     "SverifyDeprecationWarning",
     "SverifyError",
