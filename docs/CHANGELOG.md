@@ -6,7 +6,7 @@
 
 It also fixes other queries that could return or store wrong rows, most of them proved: integers that a cast widens ([#5543](https://github.com/AlexanderNenninger/sverify/issues/5543)), a constant beside a `NULL` ([#5504](https://github.com/AlexanderNenninger/sverify/issues/5504)), computed `float32` values cast to `DOUBLE` ([#5572](https://github.com/AlexanderNenninger/sverify/issues/5572)), lists cast to `DECIMAL(p)[]` ([#5650](https://github.com/AlexanderNenninger/sverify/issues/5650)), products of decimals in a refresh ([#5678](https://github.com/AlexanderNenninger/sverify/issues/5678)), and a `HAVING` on a sum of doubles run on a Spark session. A stop on Polars is fixed too ([#5672](https://github.com/AlexanderNenninger/sverify/issues/5672)), and sverify warns about a source's `where` that depends on the host's time zone ([#5677](https://github.com/AlexanderNenninger/sverify/issues/5677)). Its plugin interface and its checker protocol are those of 0.12.1. Upgrade the packages of sverify together, since each pins the exact version. The first refresh computes the tables that a fix can have touched again, right ones too, and stops where that could lose rows: read the upgrading page first.
 
-Two groups of known issues close this section. The first holds those that ordinary use can meet, most of which store wrong rows or leave some out. In the second, one matters most: a false condition on a computed decimal column can be proved ([#5685](https://github.com/AlexanderNenninger/sverify/issues/5685)), and the entry says how to avoid it. The known issues of 0.12.1 stay open too, except the three that name #5543, #5572 and #5504; the division named with the first (#5552) stays.
+Two groups of known issues close this section. The first holds those that ordinary use can meet, most of which store wrong rows or leave some out. In the second, one matters most: a false condition on a computed decimal column can be proved ([#5685](https://github.com/AlexanderNenninger/sverify/issues/5685)), and the entry says how to avoid it. The known issues of 0.12.1 stay open too, except the three that name #5543, #5572 and #5504; the division named with the first (#5552) stays. So do the known issues of 0.12.0 that 0.12.1 lists as unchanged. #5369 is one of them: its issue is closed because the fix is on main, and 0.12.2 doesn't have it (entry in the first group).
 
 ### Arithmetic widened by a cast to BIGINT runs at 64 bits
 
@@ -477,6 +477,15 @@ rows come out
 ([#5789](https://github.com/AlexanderNenninger/sverify/issues/5789)). Put the subquery with the cast first, and the plan is refused at the check. In SQL, `sum(x::DOUBLE)` and
 `avg(x::DOUBLE)` give the right rows in either order. We ran it with DuckDB, not with Polars or Spark.
 
+#### A restarted job stores wrong totals if a `from_query` source no longer returns its old rows
+
+After a restart, a node that aggregates, joins or computes a window over a `from_query` source, or over one of your own
+with `restore`, computes each group, partition or join key that gets new rows from what the source still returns. If
+its old rows are gone, the stored result is wrong, for example a total that is too small, without a message
+([#5369](https://github.com/AlexanderNenninger/sverify/issues/5369)). Keep the old rows in the source, or run the first
+refresh after a restart with `audit=True`, which stops where the stored rows differ from what the sources give now. If a
+Delta source was also vacuumed or created again, `audit=True` isn't enough: see the next entry. The fix is on main, not in 0.12.2. 0.12.1 behaves the same.
+
 #### A refresh over a vacuumed Delta table can delete rows that a `from_query` source no longer returns
 
 A refresh can delete stored rows, or store totals that are too small, when all three of these hold
@@ -487,8 +496,7 @@ A refresh can delete stored rows, or store totals that are too small, when all t
 - the refresh is the first one after a restart.
 
 The table then holds only what the sources return now. The report may say only "resumed". Keep the old rows in the
-source. `audit=True` doesn't stop such a refresh, and 0.12.1's advice for [#5369](https://github.com/AlexanderNenninger/sverify/issues/5369),
-`audit=True` at the first refresh after a restart, doesn't protect this node. We ran it with Delta on DuckDB and
+source. `audit=True` doesn't stop such a refresh, so the advice of the entry before this one doesn't protect this node. We ran it with Delta on DuckDB and
 Polars, not with Iceberg or Spark. 0.12.1 does the same.
 
 ### Other known issues
