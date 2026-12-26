@@ -640,25 +640,27 @@ def _root_.Substrait.Expr.colBits (cols : List Nat) : Expr → Nat
   | .lit _ => 64
   | e => e.bits cols
 
-def _root_.Substrait.Rel.bitsBy (eb : List Nat → Expr → Nat) (tables : Tables)
+/-- The width of each column, with `eb` for a computed one. `schema` gives a table's schema by
+its name, and that of `VALUES` by its key and column count (0 for a table). -/
+def _root_.Substrait.Rel.bitsBy (eb : List Nat → Expr → Nat) (schema : String → Nat → Option Json)
     (proj : List Nat → List Expr → List Nat := fun bs es => es.map (eb bs)) : Rel → List Nat
-  | .read t => match tables.lookup t with
-    | some (_, s) => schemaBits s
+  | .read t => match schema t 0 with
+    | some s => schemaBits s
     | none => []
-  | .values n rows => match tables.lookup (valuesKey n rows) with
-    | some (_, s) => schemaBits s
+  | .values n rows => match schema (valuesKey n rows) n with
+    | some s => schemaBits s
     | none => List.replicate n 64
-  | .filter r _ | .fetch r _ _ => r.bitsBy eb tables proj
+  | .filter r _ | .fetch r _ _ => r.bitsBy eb schema proj
   | .project r es =>
-      let bs := r.bitsBy eb tables proj
+      let bs := r.bitsBy eb schema proj
       bs ++ proj bs es
   | .emit r m =>
-      let bs := r.bitsBy eb tables proj
+      let bs := r.bitsBy eb schema proj
       m.map (bs.getD · 64)
-  | .cross a b | .join a b _ _ => a.bitsBy eb tables proj ++ b.bitsBy eb tables proj
-  | .unionAll a _ => a.bitsBy eb tables proj
+  | .cross a b | .join a b _ _ => a.bitsBy eb schema proj ++ b.bitsBy eb schema proj
+  | .unionAll a _ => a.bitsBy eb schema proj
   | .window r _ _ fns =>
-      let bs := r.bitsBy eb tables proj
+      let bs := r.bitsBy eb schema proj
       bs ++ fns.map fun
         | .lag c _ _ | .lead c _ _ | .firstValue c _ _ | .lastValue c _ _ | .nthValue c _ _ _ =>
           bs.getD c 64
@@ -666,12 +668,12 @@ def _root_.Substrait.Rel.bitsBy (eb : List Nat → Expr → Nat) (tables : Table
           | .min | .max => eb bs m.arg
           | _ => 64
         | _ => 64
-  | .semi a _ _ _ => a.bitsBy eb tables proj
-  | .orderBy r _ | .distinct r => r.bitsBy eb tables proj
+  | .semi a _ _ _ => a.bitsBy eb schema proj
+  | .orderBy r _ | .distinct r => r.bitsBy eb schema proj
   -- A list element's width is not tracked.
-  | .unnest r c => (r.bitsBy eb tables proj).set c 64
+  | .unnest r c => (r.bitsBy eb schema proj).set c 64
   | .aggregate r gs ms =>
-      let bs := r.bitsBy eb tables proj
+      let bs := r.bitsBy eb schema proj
       gs.map (eb bs) ++ ms.map fun m => match m.fn with
         | .min | .max => eb bs m.arg
         | _ => 64
@@ -698,9 +700,13 @@ def declaredProjectBits (tables : Tables) (eb : List Nat → Expr → Nat) (bs :
     else []
   es.zipIdx.map fun (e, i) => ((declared[i]?).bind intTagBits?).getD (eb bs e)
 
+/-- A table's schema, for `Rel.bitsBy`. -/
+def Tables.schema? (tables : Tables) (t : String) (_ : Nat) : Option Json :=
+  (tables.lookup t).map (·.2)
+
 /-- The width of each column of a relation's rows as the parser tracks it. -/
 def _root_.Substrait.Rel.bits (tables : Tables) (r : Rel) : List Nat :=
-  r.bitsBy Expr.colBits tables (declaredProjectBits tables Expr.colBits)
+  r.bitsBy Expr.colBits tables.schema? (declaredProjectBits tables Expr.colBits)
 
 /-- An expression's width in the plan the writer writes: a column keeps its declared width,
 a cast to an integer type has the width it names (ruling 114, #1772: the model checks its range,
@@ -715,7 +721,7 @@ def _root_.Substrait.Expr.outBits (cols : List Nat) : Expr → Nat
 (`Report.output`'s integers, #1484): a projected cast or literal keeps the width the source
 plan declares for it, `CAST(b AS BIGINT)` of a `SMALLINT` included (ruling 114, #1772). -/
 def _root_.Substrait.Rel.outBits (tables : Tables) (r : Rel) : List Nat :=
-  r.bitsBy Expr.outBits tables (declaredProjectBits tables Expr.outBits)
+  r.bitsBy Expr.outBits tables.schema? (declaredProjectBits tables Expr.outBits)
 
 /-- Does the expression read a column of the row, past `k` lambda
 parameters? -/

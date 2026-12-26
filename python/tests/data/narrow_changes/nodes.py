@@ -4,7 +4,8 @@ with that release and deltalake writes `tables-0.12.0/` beside this file, and th
 with 0.12.1, which has #5538's fix without its entry; tests/test_narrow_changes.py
 goes on from them. On DuckDB, 0.12.0 added two float32 columns that a query casts to
 float64 in single precision (#5538): 0.1 + 0.7 came out above 0.8. On DuckDB and
-Spark, both releases stored the text '007' beside a NULL as the number 7 (#5504)."""
+Spark, both releases stored the text '007' beside a NULL as the number 7 (#5504).
+`ratio` has a division that a cast widens, whose written plan reads otherwise since #5552."""
 
 import shutil
 import sys
@@ -47,6 +48,11 @@ def sums(t: Any) -> Any:
     return t.select("i", s=total(t))
 
 
+def ratio(t: Any) -> Any:
+    n = t.i.cast("int32")
+    return t.select("i", q=(t.i * 3).cast("int32").cast("int64") // n)
+
+
 def text(t: Any) -> Any:
     form = "CASE WHEN i = 1 THEN NULL ELSE '007' END"
     return sv.sql(f"SELECT i, {form} AS c, (SELECT max(i) FROM t) AS m FROM t", tables={"t": t})
@@ -65,6 +71,9 @@ def aside(t: Any) -> Any:
     return t.select("i")
 
 
+RATIOS = range(1, 10)  # no division by zero
+
+
 def query(held: Any) -> Any:
     return from_query(
         lambda since: rows(i for i in held if since is None or i > since), cursor_on="i", name="t"
@@ -72,8 +81,8 @@ def query(held: Any) -> Any:
 
 
 def node(name: str, root: Path, held: Any = range(10), source: Any = None) -> Any:
-    """`held` are the rows that the source of `query` returns, unless it is given."""
-    if name == "query":
+    """`held` are the rows that the source of `query` and `ratio` returns, unless it is given."""
+    if name in ("query", "ratio"):
         source = source or query(held)
     else:
         where = "f::DOUBLE + g::DOUBLE > 0.8" if name == "where" else None
@@ -86,13 +95,14 @@ def node(name: str, root: Path, held: Any = range(10), source: Any = None) -> An
         "text": sv.transform()(text),
         "sums": sv.transform(requires={"t": BOUNDS})(sums),
         "query": sv.transform(requires={"t": BOUNDS})(sums),
+        "ratio": sv.transform(requires={"t": [_.i.between(1, 100)]})(ratio),
         "hourly": hourly,
         "aside": aside,
     }[name]
     return source.pipe(made).write(DeltaSink(str(root / name)))
 
 
-NAMES = ("plain", "where", "text", "sums", "query", "hourly", "aside")
+NAMES = ("plain", "where", "text", "sums", "query", "ratio", "hourly", "aside")
 
 if __name__ == "__main__":
     from importlib.metadata import version
@@ -108,7 +118,7 @@ if __name__ == "__main__":
     for name in ("in", "expired"):
         write_deltalake(root / name, rows(range(10)), configuration=feed)
     for name in NAMES:
-        node(name, root).refresh(engine="duckdb")
+        node(name, root, RATIOS if name == "ratio" else range(10)).refresh(engine="duckdb")
     DeltaTable(root / "expired").delete("i < 2")  # hour 0, which is final
     node("hourly", root).refresh(engine="duckdb")
     shutil.move(root, tables)

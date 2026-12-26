@@ -156,6 +156,28 @@ def test_a_touched_node_after_another_of_its_job(
 
 
 @pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("written", ["0.12.0", "0.12.1"])
+def test_a_node_whose_written_plan_reads_otherwise(
+    nodes: Any, tmp_path: Path, engine: str, written: str
+) -> None:
+    """#5552 moved the text, so the record has another plan's digest: the node is computed
+    again where the source has every row, and stops where it lost some."""
+    root = tmp_path / "t"
+    shutil.copytree(DATA / f"tables-{written}", root)
+    before = stored(root, "ratio")
+    assert [r["q"] for r in before] == [3] * 9
+    with pytest.raises(SinkKept, match="new sink") as e:
+        refresh(nodes, root, "ratio", engine, held=range(4, 10))
+    assert e.value.rows is not None and e.value.rows.num_rows == 3
+    assert stored(root, "ratio") == before
+    started, _ = refresh(nodes, root, "ratio", engine, held=nodes.RATIOS)
+    assert started.startswith("computed")
+    assert stored(root, "ratio") == before
+    started, write = refresh(nodes, root, "ratio", engine, held=nodes.RATIOS)
+    assert started.startswith("resumed") and write.mode == "skipped"
+
+
+@pytest.mark.parametrize("engine", PROFILED)
 def test_a_touched_node_with_final_buckets_stops(nodes: Any, root: Path, engine: str) -> None:
     before = stored(root, "hourly")
     with pytest.raises(SinkKept, match="holds final buckets of h") as e:

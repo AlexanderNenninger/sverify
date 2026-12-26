@@ -2496,7 +2496,8 @@ where
 
 -- A sort on an `array_agg` is refused, one on the integer column it collects is not.
 #guard letI := Boxes.Ambient.none
-  let schemas : Write.Schemas := ⟨fun _ n => Write.placeholderSchema n, false⟩
+  let schemas : Write.Schemas :=
+    { lookup := fun _ n => Write.placeholderSchema n, declaresProjects := false }
   let cat : Catalog := fun _ => ⟨1, []⟩
   let t : Rel := .orderBy (.read "t") [{ col := 0 }]
   let lists : Rel := .orderBy (.aggregate (.read "t") [] [{ fn := .collect, arg := .field 0 }])
