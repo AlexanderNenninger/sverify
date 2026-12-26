@@ -85,7 +85,8 @@ def Rendering.onNative (rs : List Rendering) (coverage : List (String × String 
 no template, not who writes the call, so each construct the coverage calls native is one of three:
 a rendering, the engine's own call (`own`), or one the writer refuses (`unwritten`). A construct
 rendered at some operands or numbers only is the engine's own call at the others, so it is in `own`
-too. That an `own` construct is written as one call is a test's
+too. An own call is one function or operator, with no branch, no check that raises and no cast that
+can change a value or raise. That an `own` construct is written so is a test's
 (`test_an_own_call_is_one_call`), since Lean doesn't see the writer. -/
 def Rendering.partition (rs : List Rendering) (own unwritten : List String)
     (coverage : List (String × String × Nat)) : Bool :=
@@ -105,6 +106,11 @@ def Rendering.json (rs : List Rendering) : Lean.Json :=
       | none => Lean.Json.null),
     ("operands", Lean.toJson (r.operands.map fun o => (reprStr o).splitOn "." |>.getLast!)),
     ("exception", Lean.toJson r.exception)]).toArray
+
+/-- The native constructs that are the engine's own call, and those the writer refuses, as JSON
+(`--lowering-table`'s `"<engine>_own"`): the test of the writers reads them there. -/
+def Rendering.ownJson (own unwritten : List String) : Lean.Json :=
+  Lean.Json.mkObj [("calls", Lean.toJson own), ("unwritten", Lean.toJson unwritten)]
 
 namespace LoweringExport
 

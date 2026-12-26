@@ -18,7 +18,7 @@ import ibis
 import pyarrow as pa
 import pytest
 
-from _pipelines import integer_powers, match_counts
+from _pipelines import CHECKS, assert_reference_raises, check_plan, integer_powers, match_counts
 from sverify._lean_eval import inline_tables, lean_values
 from sverify.engine import connect, plan_json, put_table, run_plan, substrait_json, written_plan
 from sverify.ibis_substrait import to_substrait_json
@@ -355,3 +355,43 @@ def test_an_instant_and_its_timestamp_at_utc() -> None:
     r = ibis.table({"i": "int64", "ts": "timestamp('UTC')"}, name="r")
     zoned = {"i": pa.int64(), "ts": pa.timestamp("us", "UTC")}
     _agree_ibis(r.select("i", o=r.ts.cast("timestamp")), zoned, list(enumerate(TIMES)))
+
+
+@pytest.mark.parametrize("check", CHECKS)
+def test_a_check_raises_where_the_reference_does(check: str, monkeypatch: Any) -> None:
+    """Each check the writer holds beside a call (`CHECKS`) raises one step past its bound, where
+    the reference raises (ruling 576, amendment C). Sverify refuses such dates and timestamps
+    when it reads a table, so they are put past that check here."""
+    monkeypatch.setattr("sverify.engine._check_calendar", lambda _table: None)
+    plan, arrow, values = check_plan(check)
+    for value in values:
+        assert_reference_raises(plan, value)
+        con = connect()
+        put_table(con, "r", pa.table({"i": [0], "x": pa.array([value], arrow)}))
+        with pytest.raises(Exception, match="sverify: "):
+            run_plan(con, written_plan(plan), "duckdb")
+
+
+UNITS = ["Y", "Q", "M", "W", "D", "h", "m", "s"]
+
+
+@pytest.mark.parametrize("unit", UNITS)
+def test_a_timestamps_truncations_inside_the_range(unit: Any) -> None:
+    _times(lambda ts: ts.truncate(unit))
+
+
+def test_the_calendar_functions_inside_the_range() -> None:
+    """At the reference's first and last instant and day, each checked function gives its value."""
+    for part in ("year", "month", "week_of_year", "day_of_year", "hour", "microsecond"):
+        _times(lambda ts, p=part: getattr(ts, p)())
+    _times(lambda ts: ts.time().hour())
+    r = ibis.table({"i": "int64", "d": "date"}, name="r")
+    columns, rows = _typed(d=pa.date32()), list(enumerate(DAYS))
+    for part in ("year", "month", "week_of_year", "day_of_year"):
+        _agree_ibis(r.select("i", o=getattr(r.d, part)()), columns, rows)
+    for of in (lambda d: d.truncate("M").year(), lambda d: d.cast("timestamp")):
+        _agree_ibis(r.select("i", o=of(r.d)), columns, rows)
+    inside = [(i, d) for i, d in rows if d is None or d.year < 9999]
+    month, day = ibis.interval(months=1), ibis.interval(days=1)
+    for of in (lambda d: (d + month).day_of_year(), lambda d: (d + day).day_of_year()):
+        _agree_ibis(r.select("i", o=of(r.d)), columns, inside)

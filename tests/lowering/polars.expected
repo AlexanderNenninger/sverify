@@ -8,24 +8,24 @@ UnFn.fceil	native
 UnFn.fround	native
 UnFn.froundEven	native
 UnFn.froundTo	hand-built entry: Substrait.Polars.froundToEntry
-UnFn.ftoi	native
-UnFn.narrow	native
+UnFn.ftoi	rendered: ftoi (polars-composed-functions)
+UnFn.narrow	rendered: narrow_int (polars-composed-functions)
 UnFn.ftoiOrNull	rendered: try_cast (polars-cast-double-to-int)
 UnFn.narrowOrNull	rendered: try_cast (polars-cast-int)
-UnFn.wrap	native
+UnFn.wrap	rendered: narrow_int (polars-composed-functions)
 UnFn.itos	native
 UnFn.dtext	native
 UnFn.dtextFull	native
 UnFn.dwiden	rendered: fit_decimal (polars-composed-functions)
 UnFn.widen	native
 UnFn.atUtc	native
-UnFn.upper	native
-UnFn.lower	native
+UnFn.upper	rendered: case_only (polars-composed-functions)
+UnFn.lower	rendered: case_only (polars-composed-functions)
 UnFn.length	native
 UnFn.reverse	rendered: reverse_chars (polars-reverse)
 UnFn.ascii	rendered: first_code_point (polars-string-functions-missing)
 UnFn.replace	rendered: replace (polars-string-natives)
-UnFn.regexMatch	rendered: regex_match (polars-composed-functions)
+UnFn.regexMatch	rendered: regex_match, ascii_only (polars-composed-functions)
 UnFn.regexExtract	rendered: regex_rewrite (polars-regex)
 UnFn.regexReplace	rendered: regex_rewrite, rust_replacement (polars-regex)
 UnFn.md5	native
@@ -37,16 +37,16 @@ UnFn.dayPart	rendered: day_part (polars-composed-functions)
 UnFn.dayTrunc	rendered: trunc_days (polars-composed-functions)
 UnFn.addMonths	rendered: add_months (polars-composed-functions)
 UnFn.timeOfDay	rendered: time_of_day, time_add (polars-int-to-time)
-UnFn.asTime	native
-UnFn.dateTime	native
+UnFn.asTime	rendered: as_time (polars-composed-functions)
+UnFn.dateTime	rendered: date_time (polars-composed-functions)
 UnFn.epochUs	native
-UnFn.strftime	native
+UnFn.strftime	rendered: ts_only (polars-composed-functions)
 UnFn.bucket	rendered: date_bin (polars-date-parts)
 UnFn.fmath	native
 UnFn.decimal	rendered: fit_decimal (polars-composed-functions)
 UnFn.dkind	native
 UnFn.dround	hand-built entry: Substrait.Polars.droundEntry
-UnFn.dtrunc	native
+UnFn.dtrunc	rendered: narrow_int (polars-composed-functions)
 UnFn.ftod	rendered: double_to_decimal (polars-decimal-casts)
 UnFn.dtof	native
 UnFn.structField	native
@@ -83,7 +83,7 @@ BinFn.like	rendered: like_regex (polars-regex)
 BinFn.substr	hand-built entry: Substrait.Polars.substrEntry
 BinFn.trim	rendered: string (polars-trim)
 BinFn.strRepeat	rendered: string (polars-string-functions-missing)
-BinFn.ilike	rendered: like_regex (polars-composed-functions)
+BinFn.ilike	rendered: like_regex, ascii_only (polars-composed-functions)
 BinFn.levenshtein	native
 BinFn.dateAdd	rendered: date_add (polars-composed-functions)
 BinFn.dateDiff	rendered: date_diff (polars-date-days)

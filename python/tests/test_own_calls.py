@@ -4,16 +4,16 @@ A plan is proved on an engine where what runs is generated from Lean or is the e
 (ruling 576). `Lowering.<engine>Own` lists the native constructs that are the second, and Lean
 checks that every native construct is in it, a rendering, or refused by the writer
 (`Rendering.partition`). Lean doesn't see the writers, so this module writes each listed construct
-and fails where the text holds a second function or operator of the engine, or a branch."""
+with its checks on, and fails where the text is more than one function or operator of the engine: a
+second one, a branch, a check that raises, or a cast that can change a value or raise (amendment
+C)."""
 
 from __future__ import annotations
 
 import json
 import re
 from collections.abc import Callable
-from dataclasses import replace
-from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import ibis
 import pytest
@@ -25,28 +25,20 @@ from sverify.ibis_substrait import to_substrait_json
 from sverify.sql.core import Dec, Lst
 from sverify.sql.core import _base as B
 
-ROOT = Path(__file__).resolve().parents[2]
-pytestmark = pytest.mark.needs_repo
-
-LEAN = {
-    "duckdb": "engines/duckdb/Sverify/DuckDB/Lowering.lean",
-    "polars": "engines/polars/Sverify/Polars/Lowering.lean",
-    "spark": "engines/spark/Sverify/Spark/Lowering.lean",
-}
-
 #: Constructs no writer writes a function for: a mark is its operand or a test for NULL, a raise
 #: the check itself, and a black box the SQL its row holds (`BlackBox.DuckDB`).
 UNCALLED = {
-    "UnFn.raise", "UnFn.isNum", "UnFn.dkind", "UnFn.approx", "UnFn.wrap", "UnFn.bbox",
-    "BinFn.bbox2",
+    "UnFn.raise", "UnFn.isNum", "UnFn.dkind", "UnFn.approx", "UnFn.bbox", "BinFn.bbox2",
 }  # fmt: skip
 
 
-def _list(engine: str, name: str) -> set[str]:
-    text = (ROOT / LEAN[engine]).read_text()
-    found = re.search(rf"def Lowering\.{engine}{name} : List String :=\s*\[(.*?)\]", text, re.S)
-    assert found, (engine, name)
-    return set(re.findall(r'"([^"]+)"', found[1]))
+def _list(engine: str, name: Literal["calls", "unwritten"]) -> set[str]:
+    """The engine's own calls, or what its writer refuses (`--lowering-table`)."""
+    from sverify.engine import run_checker
+
+    code, out, err = run_checker(("--lowering-table",), "")
+    assert code == 0, err
+    return set(json.loads(out)[f"{engine}_own"][name])
 
 
 # -- the SQL writers -------------------------------------------------------------
@@ -95,7 +87,9 @@ SQL: dict[str, list[tuple[B.Expr, list[B.Kind]]]] = {
     "UnFn.reverse": [_un("reverse", "str")],
     "UnFn.ascii": [_un("ascii", "str")],
     "UnFn.replace": [_un("replace", "str", param="a", replacement="b")],
-    "UnFn.regexExtract": [_un("regex_extract", "str", param="a(b)", digits=1)],
+    "UnFn.regexExtract": [
+        _un("regex_extract", "str", param=p, digits=1) for p in ("a(b)", r"(\w)")
+    ],
     "UnFn.regexReplace": [
         _un("regex_replace", "str", param="a", replacement="b", flags=g) for g in ("", "g")
     ],
@@ -168,37 +162,42 @@ def _dialect(engine: str) -> Any:
 
 
 def _write(engine: str, expr: B.Expr, kinds: list[B.Kind]) -> str:
-    """The SQL of an expression without its raising checks, which are no part of the value."""
-    writer = B._Writer(replace(_dialect(engine), guards=False, finite=False))
-    return writer.expr(expr, lambda i: "xy"[i], list(kinds), None)
+    """The SQL of an expression, with its raising checks."""
+    return B._Writer(_dialect(engine)).expr(expr, lambda i: "xy"[i], list(kinds), None)
 
 
-@pytest.fixture
-def unchecked(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The checks that stay with the guards off, since a report lists each as an issue."""
-    monkeypatch.setattr(B._Writer, "ascii_only", lambda _s, _x, value, *_a, **_k: value)
-    monkeypatch.setattr(B._Writer, "case_only", lambda _s, _x, value, _which: value)
-    monkeypatch.setattr(B._Writer, "narrowed", lambda _s, x, _bits: x)
+def _casts(text: str, *planned: str) -> list[str]:
+    """The casts that may change a value or raise: all but a BIGINT, which holds every integer
+    and is written of integers alone here, and the types the plan itself states (`planned`)."""
+    bare = re.sub(r"'(?:[^']|'')*'", "''", text)
+    types = re.findall(r" AS ([A-Z_]+(?:\([0-9, ]+\))?)\)", bare)
+    return [t for t in types if t != "BIGINT" and t not in planned]
 
 
-@pytest.mark.usefixtures("unchecked")
+def _composed(text: str, expr: B.Expr) -> bool:
+    """Is the text more than one call, operator or cast that is not exact?"""
+    planned = [f"DECIMAL({expr.p}, {expr.s})"] if isinstance(expr, B.DecOp) else []
+    return len(_sql_calls(text)) + len(_casts(text, *planned)) > 1 or "CASE" in text
+
+
 @pytest.mark.parametrize("engine", ["duckdb", "spark"])
 def test_an_own_call_is_one_call(engine: str) -> None:
-    own = _list(engine, "Own") - UNCALLED
+    """With its checks on: one that raises is a `CASE`, so it makes a composition too."""
+    own = _list(engine, "calls") - UNCALLED
     assert not own - SQL.keys(), "no example"
+    timed = {"BinFn.add", "BinFn.sub"}  # with a timestamp, a rendering
     composed = {}
     for construct in sorted(own):
         for expr, kinds in SQL[construct]:
             text = _write(engine, expr, kinds)
-            if len(_sql_calls(text)) > 1 or "CASE" in _sql_calls(text):
+            if _composed(text, expr) and not (construct in timed and "time" in kinds):
                 composed[construct, str(kinds)] = text
     assert not composed
 
 
-@pytest.mark.usefixtures("unchecked")
 @pytest.mark.parametrize("engine", ["duckdb", "spark"])
 def test_an_unwritten_construct_is_refused(engine: str) -> None:
-    for construct in sorted(_list(engine, "Unwritten") & SQL.keys()):
+    for construct in sorted(_list(engine, "unwritten") & SQL.keys()):
         for expr, kinds in SQL[construct]:
             with pytest.raises(UnsupportedError):
                 _write(engine, expr, kinds)
@@ -274,7 +273,8 @@ POLARS_WORDS = {"cast", "strict_cast", "col", "Decimal", "Datetime"}
 
 
 def _translated(build: Callable[[Any], Any], call: str = "", options: Any = ()) -> Any:
-    """What Polars's translation gives `build`'s expression over a table of `COLUMNS`."""
+    """What Polars's translation gives `build`'s expression over a table of `COLUMNS`. Ibis casts a
+    rounded double to an integer; the cast is a construct of its own, so it is left out."""
     pl = pytest.importorskip("polars")
     from sverify_polars.expr import Exprs
 
@@ -289,7 +289,12 @@ def _translated(build: Callable[[Any], Any], call: str = "", options: Any = ()) 
             f["options"] = [{"name": k, "preference": [v]} for k, v in options.items()]
     dtypes = list(pl.from_arrow(ibis.schema(COLUMNS).to_pyarrow().empty_table()).schema.values())
     (project,) = values_under(plan, "project")
-    return Exprs(names, dtypes)(project["expressions"][-1])
+    expr = project["expressions"][-1]
+    inner = expr.get("cast", {}).get("input", {}).get("scalarFunction")
+    rounds = inner and names[inner.get("functionReference", 0)].split(":")[0]
+    if rounds in ("floor", "ceil", "round"):
+        expr = expr["cast"]["input"]
+    return Exprs(names, dtypes)(expr)
 
 
 def _group(text: str, start: int) -> int:
@@ -323,18 +328,29 @@ def _unchecked(text: str, flags: set[str]) -> str:
     return out + text[i:]
 
 
+#: The checks a row of `Profile.polars` states, by their issue: overflow, and the domains of
+#: division and the elementary functions. The report reads the row where the check can fire, and
+#: says tested for it; a plan where it can't is proved by the call alone.
+ROWED = {"IntegerOverflow", "InfiniteResult", "DomainError", "DivisionByZero", "SubnormalDivisor"}
+#: The casts no value of the operand changes under: a column's own type, and the wider integers.
+EXACT_CASTS = {"Int64", "Int128", "Float64", "Boolean"}
+
+
 def _polars_calls(build: Callable[[Any], Any], call: str = "", options: Any = ()) -> list[str]:
+    """The functions, operators, branches and casts that are not exact in Polars's text of a
+    value, and the checks beside it that no row states."""
     value = _translated(build, call, options)
-    text = " ".join(str(value.expr).split())
-    flags = {" ".join(str(i.flag).split()) for i in value.issues}
-    bare = re.sub(r'"[^"]*"', '""', _unchecked(text, flags))
-    calls = re.findall(r"([A-Za-z_0-9]+)\(", bare)
+    rowed = [i for i in value.issues if i.kind.__name__ in ROWED]
+    flags = {" ".join(str(i.flag).split()) for i in rowed}
+    bare = re.sub(r'"[^"]*"', '""', _unchecked(" ".join(str(value.expr).split()), flags))
+    calls = [w for w in re.findall(r"([A-Za-z_0-9]+)\(", bare) if w not in POLARS_WORDS]
     calls += re.findall(r"\) (\+|-|\*|//?|%|==|<|&|\|) \(", bare)
-    return [w for w in calls if w not in POLARS_WORDS]
+    calls += [t for t in re.findall(r"cast\(([A-Za-z0-9]+)", bare) if t not in EXACT_CASTS]
+    return calls + [i.kind.__name__ for i in value.issues if i.kind.__name__ not in ROWED]
 
 
 def test_an_own_call_is_one_call_on_polars() -> None:
-    own = _list("polars", "Own") - UNCALLED
+    own = _list("polars", "calls") - UNCALLED
     assert not own - POLARS.keys() - OPTIONED.keys(), "no example"
     forms: list[tuple[str, tuple[Any, ...]]] = [
         (c, (build,)) for c in sorted(own & POLARS.keys()) for build in POLARS[c]
@@ -348,12 +364,18 @@ def test_an_own_call_is_one_call_on_polars() -> None:
     assert not composed
 
 
-@pytest.mark.usefixtures("unchecked")
 def test_a_composition_is_not_one_call() -> None:
-    """What the two tests above count: a second function, an operator beside a function, and a
-    branch each make a composition."""
-    for expr, kinds in (_bin("flogb", "float"), _bin("imod", "int"), _bin("date_diff", "date")):
+    """What the tests above count: a second function, an operator beside a function, a branch, a
+    raising check, and a cast that can raise each make a composition."""
+    for expr, kinds in (
+        _bin("flogb", "float"), _bin("ipow", "int"), _bin("date_diff", "date"),
+        _un("narrow", "int", digits=32), _un("reverse", "str"), _un("date_time", "date"),
+        _un("regex_replace", "str", param=r"\w", replacement="b"),
+    ):  # fmt: skip
         for engine in ("duckdb", "spark"):
-            assert len(_sql_calls(_write(engine, expr, kinds))) > 1
+            assert _composed(_write(engine, expr, kinds), expr), (engine, expr)
+    days = B.Bin("add", A, B.Un("narrow", F, digits=32))
+    assert _composed("(x + CAST(CAST(y AS BIGINT) AS INTEGER))", days)
     for build in (lambda r: r.p + r.p, lambda r: r.x.try_cast("int32"), lambda r: r.ts.hour()):
         assert len(_polars_calls(build)) > 1
+    assert "BadCast" in _polars_calls(lambda r: r.x.cast("int32"))

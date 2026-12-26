@@ -110,7 +110,7 @@ def Loaded.maxBytes : Nat := 4 * 1024 * 1024
 
 /-- What the served tables put behind an engine's name for a key of its own, beside `-portable`
 (`liftTableJson`), which no name can end with. -/
-def Loaded.suffixes : List String := ["_families", "_renderings", "_asks"]
+def Loaded.suffixes : List String := ["_families", "_renderings", "_own", "_asks"]
 
 /-- Why no manifest may be for the engine `name`, or none: `builtin` are sverify's own engines, and
 `keys` the keys that `--lowering-table` has for them and that `--dependencies` has beside them. A

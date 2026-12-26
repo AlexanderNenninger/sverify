@@ -29,7 +29,7 @@ import ibis
 import pyarrow as pa
 import pytest
 
-from _pipelines import integer_powers, match_counts
+from _pipelines import CHECKS, assert_reference_raises, check_plan, integer_powers, match_counts
 from sverify._lean_eval import LeanRaised, inline_tables, lean_values
 from sverify._lean_tables import issue_name
 from sverify.engine import connect, plan_json, put_table, run_plan, substrait_json, written_plan
@@ -398,3 +398,18 @@ def test_a_pair_with_a_null_part_is_left_out(fn):
     for rows in groups:
         lean, got = _sql(f"SELECT {fn} AS o FROM r", {"x": pa.float64(), "y": pa.float64()}, rows)
         assert got == pytest.approx(lean, abs=1e-6), rows
+
+
+@pytest.mark.parametrize("check", [c for c in CHECKS if c != "levenshtein"])
+def test_a_check_raises_where_the_reference_does(check: str, monkeypatch: Any) -> None:
+    """Each check the writer holds beside a call (`CHECKS`) raises one step past its bound, where
+    the reference raises (ruling 576, amendment C). Sverify refuses such dates and timestamps
+    when it reads a table, so they are put past that check here."""
+    monkeypatch.setattr("sverify.engine._check_calendar", lambda _table: None)
+    plan, arrow, values = check_plan(check)
+    for value in values:
+        assert_reference_raises(plan, value)
+        con = connect()
+        put_table(con, "r", pa.table({"i": [0], "x": pa.array([value], arrow)}))
+        with pytest.raises(Exception, match="flagged row"):
+            run_plan(con, written_plan(plan), "polars")

@@ -14,7 +14,10 @@
     "list_position",
     "date_part",
     "date_trunc",
-    "CASE"
+    "CASE",
+    "to_months",
+    "date_trunc",
+    "error"
   ],
   "settings": {},
   "description": [
@@ -23,9 +26,10 @@
     "`s ILIKE p` escapes with a backslash, and a pattern that ends in a lone one gets a second. `repeat(s, n)` takes a negative count as 0 and one past 2³¹ - 1 as that.",
     "`logb(x, b)` is `ln(x) / ln(b)`, behind a check that both are positive, `b` is not 1 and not both are infinite. An integer power multiplies the base by itself, and an exponent from a column does so with `list_reduce`; DuckDB's `power` gives a double (duckdb-int-pow).",
     "The difference of two DATEs is the difference of their days since 1970-01-01. A part of a TIME, and its truncation, is that of the time on 1970-01-01 (duckdb-time-plus-interval).",
-    "`<` of two lists looks for the first position where they differ, NULL equal to NULL, and compares there: NULL where either element is, and the shorter list first where none differs."
+    "`<` of two lists looks for the first position where they differ, NULL equal to NULL, and compares there: NULL where either element is, and the shorter list first where none differs.",
+    "The rest are DuckDB's own calls beside a check the writer holds, a `CASE` that raises where the reference does. A part or a truncation of a DATE or a timestamp, its TIME, its months or days added, and a DATE or an integer as a timestamp raise outside 0001-01-01 to 9999-12-31. A timestamp plus or minus an interval raises past ±(2⁶³ - 2) microseconds. An integer cast to a narrower one, or arithmetic at its width, raises outside the width. `upper` and `lower` raise on a scalar the engines map differently; `reverse`, `ascii`, `levenshtein`, `ILIKE` and a pattern with a class such as `\\w` raise on text outside ASCII."
   ],
-  "reference": "`UnFn.narrowOrNull`, `UnFn.regexMatch`, `BinFn.ilike`, `BinFn.strRepeat`, `BinFn.flogb`, `BinFn.ipow`, `BinFn.dateDiff`, `UnFn.datePart` and `UnFn.dateTrunc` of a time of day, and `BinFn.lt` of lists (`Value.listLt3`).",
+  "reference": "`UnFn.narrowOrNull`, `UnFn.regexMatch`, `BinFn.ilike`, `BinFn.strRepeat`, `BinFn.flogb`, `BinFn.ipow`, `BinFn.dateDiff`, `UnFn.datePart` and `UnFn.dateTrunc` of a time of day, and `BinFn.lt` of lists (`Value.listLt3`); and the raises of `UnFn.issue` and `BinFn.issue` for the checks.",
   "status": "no-finding",
   "evidence": "probe",
   "provenance": [
@@ -36,7 +40,7 @@
       "evidence": [
         {
           "file": "engines/duckdb/tests/test_duckdb_renderings.py",
-          "note": "The tests from test_a_narrowing_try_cast on: the widths' bounds and one past them, NULL and empty text, patterns with and without a group, patterns ending in a backslash, counts either side of 0, powers at the ends of 64 bits, the ends of the reference's dates, a day's first and last microsecond, and lists with NULL elements and of different lengths."
+          "note": "The tests from test_a_narrowing_try_cast on: the widths' bounds and one past them, NULL and empty text, patterns with and without a group, patterns ending in a backslash, counts either side of 0, powers at the ends of 64 bits, the ends of the reference's dates, a day's first and last microsecond, and lists with NULL elements and of different lengths. test_a_check_raises_where_the_reference_does: each check one step past its bound, where engine and reference both raise."
         }
       ]
     }

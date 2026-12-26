@@ -12,16 +12,18 @@
     "ILIKE",
     "repeat",
     "ln",
-    "CASE"
+    "CASE",
+    "raise_error"
   ],
   "settings": {},
   "description": [
     "Each is what `SparkDialect` writes where Spark's own function is missing or differs. A pattern is rewritten in Java's syntax (`java_regex`, spark-regex), and a replacement's `\\1` as `$1`. `array_length(regexp_match(s, p))` is the pattern's number of groups (1 without one) where `RLIKE` finds it, else NULL.",
     "`regexp_extract` of a group the pattern does not have is `''`, where Spark raises. `regexp_replace` without the `'g'` flag matches the whole text as prefix, match and rest, since Spark replaces every match.",
     "`TRY_CAST` of an integer to a narrower one is a `CASE` that keeps a value in the width's range and is NULL outside it. `s ILIKE p` escapes with a backslash, and a pattern that ends in a lone one gets a second. `repeat(s, n)` takes a negative count as 0 and one past 2³¹ - 1 as that.",
-    "`logb(x, b)` is `ln(x) / ln(b)`, behind a check that both are positive, `b` is not 1 and not both are infinite."
+    "`logb(x, b)` is `ln(x) / ln(b)`, behind a check that both are positive, `b` is not 1 and not both are infinite.",
+    "The rest are Spark's own calls beside a check the writer holds, a `CASE` that raises where the reference does. A DATE or an integer as a timestamp raises outside 0001-01-01 to 9999-12-31. A timestamp plus or minus an interval raises past ±(2⁶³ - 2) microseconds. An integer cast to a narrower one, or arithmetic at its width, raises outside the width, and an integer division by zero raises. `upper` and `lower` raise on a scalar the engines map differently; `reverse`, `ascii`, `levenshtein`, `ILIKE` and a pattern with a class such as `\\w` raise on text outside ASCII."
   ],
-  "reference": "`UnFn.regexMatch`, `UnFn.regexExtract`, `UnFn.regexReplace`, `UnFn.narrowOrNull`, `BinFn.ilike`, `BinFn.strRepeat` and `BinFn.flogb`.",
+  "reference": "`UnFn.regexMatch`, `UnFn.regexExtract`, `UnFn.regexReplace`, `UnFn.narrowOrNull`, `BinFn.ilike`, `BinFn.strRepeat` and `BinFn.flogb`; and the raises of `UnFn.issue` and `BinFn.issue` for the checks.",
   "status": "no-finding",
   "evidence": "probe",
   "provenance": [
@@ -32,7 +34,7 @@
       "evidence": [
         {
           "file": "engines/spark/tests/test_spark_renderings.py",
-          "note": "The tests from test_a_narrowing_try_cast on: the widths' bounds and one past them, NULL and empty text, a final line break, patterns with and without a group and a group the pattern lacks, replacing one match and every match, patterns ending in a backslash, and counts either side of 0."
+          "note": "The tests from test_a_narrowing_try_cast on: the widths' bounds and one past them, NULL and empty text, a final line break, patterns with and without a group and a group the pattern lacks, replacing one match and every match, patterns ending in a backslash, and counts either side of 0. test_a_check_raises_where_the_reference_does: each check one step past its bound, where engine and reference both raise."
         }
       ]
     }

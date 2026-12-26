@@ -986,6 +986,9 @@ def loweringTableJson (loaded : List Manifest := []) : Lean.Json :=
     |>.setObjVal! "duckdb_renderings" (Rendering.json Lowering.duckdbRenderings)
     |>.setObjVal! "polars_renderings" (Rendering.json Lowering.polarsRenderings)
     |>.setObjVal! "spark_renderings" (Rendering.json Lowering.sparkRenderings)
+    |>.setObjVal! "duckdb_own" (Rendering.ownJson Lowering.duckdbOwn Lowering.duckdbUnwritten)
+    |>.setObjVal! "polars_own" (Rendering.ownJson Lowering.polarsOwn Lowering.polarsUnwritten)
+    |>.setObjVal! "spark_own" (Rendering.ownJson Lowering.sparkOwn Lowering.sparkUnwritten)
   loaded.foldl (fun j m => match m.lowering with
     | none => j
     | some l =>

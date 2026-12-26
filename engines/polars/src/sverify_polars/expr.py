@@ -1063,6 +1063,24 @@ def time_trunc(unit: str, v: Val) -> Val:
     return Val(((us - us % k) * 1000).cast(pl.Int64).cast(pl.Time), pl.Time, v.issues)
 
 
+def as_time(v: Val) -> Val:
+    """`UnFn.asTime`: microseconds since 1970-01-01, in the reference's timestamps only
+    (D32, #1947)."""
+    us = v.expr.cast(pl.Int64)
+    bad = (us < TS_MIN) | (us > TS_MAX)
+    safe = pl.when(bad).then(None).otherwise(us).cast(US)
+    return Val(safe, US, (*v.issues, issue(bad, Overflow, f"CAST to TIMESTAMP {OUTSIDE_TS}")))
+
+
+def date_time(v: Val) -> Val:
+    """`UnFn.dateTime`: the date's midnight, within the reference's dates."""
+    x = _days(v)
+    bad = (x < DAY_MIN) | (x > DAY_MAX)
+    value = pl.when(bad).then(None).otherwise(v.expr).cast(US)
+    message = f"CAST to TIMESTAMP {OUTSIDE_DATES}"
+    return Val(value, US, (*v.issues, issue(bad, Overflow, message)))
+
+
 def time_of_day(v: Val) -> Val:
     """`UnFn.timeOfDay`; Polars's times are nanoseconds."""
     tod = (wide(v) % US_PER_DAY * 1000).cast(pl.Int64).cast(pl.Time)
@@ -1618,21 +1636,9 @@ class Exprs:
             # `UnFn.atUtc false`: the naive timestamp of the instant's UTC wall clock.
             return Val(v.expr.dt.replace_time_zone(None), US, v.issues)
         if "precisionTimestamp" in target and v.dtype in (pl.Int64, pl.Null):
-            # `UnFn.asTime`: microseconds since 1970-01-01.
-            # In the reference's timestamps only (D32, #1947).
-            us = v.expr.cast(pl.Int64)
-            bad = (us < TS_MIN) | (us > TS_MAX)
-            safe = pl.when(bad).then(None).otherwise(us).cast(US)
-            return Val(
-                safe, US, (*v.issues, issue(bad, Overflow, f"CAST to TIMESTAMP {OUTSIDE_TS}"))
-            )
+            return as_time(v)
         if "precisionTimestamp" in target and v.dtype == pl.Date:
-            # `UnFn.dateTime`: the date's midnight, within the reference's dates.
-            x = _days(v)
-            bad = (x < DAY_MIN) | (x > DAY_MAX)
-            value = pl.when(bad).then(None).otherwise(v.expr).cast(US)
-            message = f"CAST to TIMESTAMP {OUTSIDE_DATES}"
-            return Val(value, US, (*v.issues, issue(bad, Overflow, message)))
+            return date_time(v)
         if "date" in target and v.dtype == US:
             return to_date(v)
         raise Unsupported(f"unsupported cast from {v.dtype} to {json.dumps(target)}")

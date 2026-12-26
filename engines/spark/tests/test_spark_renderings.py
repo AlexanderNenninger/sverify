@@ -18,7 +18,13 @@ import ibis
 import pyarrow as pa
 import pytest
 
-from _pipelines import match_counts, values_under
+from _pipelines import (
+    CHECKS,
+    assert_reference_raises,
+    check_plan,
+    match_counts,
+    values_under,
+)
 from sverify._lean_eval import LeanRaised, inline_tables, lean_values
 from sverify.engine import written_plan
 from sverify.ibis_substrait import to_substrait, to_substrait_json
@@ -627,3 +633,38 @@ def test_a_remainder_by_minus_one_is_zero() -> None:
         [(a, b) for a in values for b in values if b != 0],
         lambda r: r.select("i", o=r.a % r.b),
     )
+
+
+@pytest.mark.parametrize("check", CHECKS)
+def test_a_check_raises_where_the_reference_does(check: str) -> None:
+    """Each check the writer holds beside a call (`CHECKS`) raises one step past its bound, where
+    the reference raises (ruling 576, amendment C). The values are Spark's
+    own SQL, since Python has no such date."""
+    plan, arrow, values = check_plan(check)
+    spark = spark_engine.session()
+    for value in values:
+        assert_reference_raises(plan, value)
+        if pa.types.is_timestamp(arrow):
+            x = f"CAST(timestamp_micros({value}) AS TIMESTAMP_NTZ)"
+        elif pa.types.is_date(arrow):
+            x = f"date_from_unix_date({value})"
+        else:
+            x = f"'{value}'" if arrow == pa.string() else f"CAST({value} AS BIGINT)"
+        spark.sql(f"SELECT CAST(0 AS BIGINT) AS i, {x} AS x").createOrReplaceTempView("r")
+        with pytest.raises(Exception, match="sverify: "):
+            spark.sql(to_sql(written_plan(plan), SPARK)).collect()
+
+
+def test_the_calendar_functions_of_a_date_inside_the_range() -> None:
+    """At the reference's first and last day, each checked function gives its value."""
+    days = [
+        None,
+        dt.date(1, 1, 1),
+        dt.date(1969, 12, 31),
+        dt.date(2024, 2, 29),
+        dt.date(9999, 12, 31),
+    ]
+    for build in (lambda d: d.cast("timestamp"), lambda d: d.day_of_year()):
+        _agree_by_row(
+            {"d": pa.date32()}, [(d,) for d in days], lambda r, f=build: r.select("i", o=f(r.d))
+        )

@@ -9,10 +9,10 @@ UnFn.fround	native
 UnFn.froundEven	native
 UnFn.froundTo	rendered: float_round_to (spark-round)
 UnFn.ftoi	hand-built entry: Substrait.Spark.ftoiEntry
-UnFn.narrow	native
+UnFn.narrow	rendered: narrowed (spark-composed-functions)
 UnFn.ftoiOrNull	hand-built entry: Substrait.Spark.ftoiOrNullEntry
 UnFn.narrowOrNull	rendered: narrow_or_null (spark-composed-functions)
-UnFn.wrap	native
+UnFn.wrap	rendered: narrowed (spark-composed-functions)
 UnFn.itos	native
 UnFn.dtext	native
 UnFn.dtextFull	native
@@ -22,12 +22,12 @@ UnFn.atUtc	native
 UnFn.upper	rendered: collated (spark-case-collated)
 UnFn.lower	rendered: collated (spark-case-collated)
 UnFn.length	native
-UnFn.reverse	native
-UnFn.ascii	native
+UnFn.reverse	rendered: ascii_only (spark-composed-functions)
+UnFn.ascii	rendered: ascii_only (spark-composed-functions)
 UnFn.replace	native
-UnFn.regexMatch	rendered: regex_match (spark-composed-functions)
-UnFn.regexExtract	rendered: regex_extract (spark-composed-functions)
-UnFn.regexReplace	rendered: regex_replace (spark-composed-functions)
+UnFn.regexMatch	rendered: regex_match, ascii_only (spark-composed-functions)
+UnFn.regexExtract	rendered: regex_extract, ascii_only (spark-composed-functions)
+UnFn.regexReplace	rendered: regex_replace, ascii_only (spark-composed-functions)
 UnFn.md5	native
 UnFn.sha256	native
 UnFn.datePart	rendered: date_part, time_part (spark-temporal-renderings)
@@ -37,8 +37,8 @@ UnFn.dayPart	rendered: date_part (spark-temporal-renderings)
 UnFn.dayTrunc	rendered: date_trunc (spark-temporal-renderings)
 UnFn.addMonths	rendered: add_months (spark-temporal-renderings)
 UnFn.timeOfDay	rendered: time_add (spark-time-type)
-UnFn.asTime	native
-UnFn.dateTime	native
+UnFn.asTime	rendered: as_time (spark-composed-functions)
+UnFn.dateTime	rendered: date_time (spark-composed-functions)
 UnFn.epochUs	native
 UnFn.strftime	rendered: strftime (spark-temporal-renderings)
 UnFn.bucket	rendered: date_bin (spark-temporal-renderings)
@@ -68,8 +68,8 @@ UnFn.isNum	native
 UnFn.bbox	native
 UnFn.flatten	native
 UnFn.approx	native
-BinFn.add	native
-BinFn.sub	native
+BinFn.add	rendered: ts_sum (spark-composed-functions)
+BinFn.sub	rendered: ts_sum (spark-composed-functions)
 BinFn.mul	native
 BinFn.eq	native
 BinFn.lt	native
@@ -81,7 +81,7 @@ BinFn.fmul	hand-written schema: CASE WHEN ((#0 = 0 AND (#1 = 'inf' OR #1 = '-inf
 BinFn.fdiv	hand-written schema: CASE WHEN ((#0 = 'inf' OR #0 = '-inf') AND (#1 = 'inf' OR #1 = '-inf')) THEN error('domain error', #1) ELSE fdiv(#0, #1) END
 BinFn.fdivIeee	derived from fdiv: Substrait.Spark.ref_fdiv_fdivIeee
 BinFn.fmod	hand-written schema: CASE WHEN ((#0 = 'inf' OR #0 = '-inf') AND NOT (#1 = 'nan')) THEN error('domain error', #1) ELSE fmod(#0, #1) END
-BinFn.idiv	native
+BinFn.idiv	rendered: int_div (spark-composed-functions)
 BinFn.imod	rendered: int_mod (spark-int-modulus)
 BinFn.ipow	rendered: int_pow, int_pow_var, int_product (spark-int-pow)
 BinFn.fpow	refused
@@ -93,8 +93,8 @@ BinFn.like	rendered: like_pattern (spark-match-functions)
 BinFn.substr	rendered: substring (spark-substring)
 BinFn.trim	native
 BinFn.strRepeat	rendered: repeat (spark-composed-functions)
-BinFn.ilike	rendered: ilike (spark-composed-functions)
-BinFn.levenshtein	native
+BinFn.ilike	rendered: ilike, ascii_only (spark-composed-functions)
+BinFn.levenshtein	rendered: ascii_only (spark-composed-functions)
 BinFn.dateAdd	hand-written schema: date_add: error past the reference's dates
 BinFn.dateDiff	rendered: date_diff_days (spark-temporal-micros)
 BinFn.fatan2	refused

@@ -10,6 +10,7 @@ import json
 from collections.abc import Callable
 from typing import Any
 
+import ibis
 import pyarrow as pa
 from deltalake import DeltaTable, write_deltalake
 from hypothesis import strategies as st
@@ -252,3 +253,66 @@ def match_counts(plan: str) -> str:
     (project,) = values_under(doc, "project")
     project["expressions"][-1] = {"scalarFunction": count}
     return json.dumps(doc)
+
+
+#: One step past the reference's timestamps and dates, in microseconds and days since 1970.
+PAST_TS, PAST_DAYS = [-62135596800000001, 253402300800000000], [-719163, 2932897]
+_HOUR, _DAY, _MONTH = ibis.interval(hours=1), ibis.interval(days=1), ibis.interval(months=1)
+#: The checks an engine's writer holds beside a call (ruling 576, amendment C): the function, its
+#: column's types, and values the reference raises at, each on its own. `INT + INT` is SQL,
+#: since Ibis types it as a BIGINT.
+CHECKS: dict[str, tuple[Callable[[Any], Any] | str, str, pa.DataType, list[Any]]] = {
+    "date_part": (lambda x: x.year(), "timestamp", pa.timestamp("us"), PAST_TS),
+    "date_trunc": (lambda x: x.truncate("M"), "timestamp", pa.timestamp("us"), PAST_TS),
+    "strftime": (lambda x: x.strftime("%Y"), "timestamp", pa.timestamp("us"), PAST_TS),
+    "time_of_day": (lambda x: x.time().hour(), "timestamp", pa.timestamp("us"), PAST_TS),
+    "add_months": (lambda x: x + _MONTH, "timestamp", pa.timestamp("us"), [253402300799999999]),
+    "day_part": (lambda x: x.year(), "date", pa.date32(), PAST_DAYS),
+    "day_trunc": (lambda x: x.truncate("M"), "date", pa.date32(), PAST_DAYS),
+    "date_time": (lambda x: x.cast("timestamp"), "date", pa.date32(), PAST_DAYS),
+    "date_add": (lambda x: x + _DAY, "date", pa.date32(), [2932896]),
+    "add_months of a date": (lambda x: x + _MONTH, "date", pa.date32(), [2932896]),
+    "as_time": (lambda x: x.as_timestamp("us"), "int64", pa.int64(), PAST_TS),
+    "narrow": (lambda x: x.cast("int32"), "int64", pa.int64(), [2**31, -(2**31) - 1]),
+    "wrap": ("SELECT i, x + x AS o FROM r", "int32", pa.int32(), [2**30, -(2**30) - 1]),
+    "ts_sum": (lambda x: x + _HOUR, "timestamp", pa.timestamp("us"), [2**63 - 10**9]),
+    "ts_sum, minus": (lambda x: x - _HOUR, "timestamp", pa.timestamp("us"), [10**9 - 2**63]),
+    "reverse": (lambda x: x.reverse(), "string", pa.string(), ["é"]),
+    "ascii": (lambda x: x.ascii_str(), "string", pa.string(), ["é"]),
+    "levenshtein": (lambda x: x.levenshtein("a"), "string", pa.string(), ["é"]),
+    "ilike": (lambda x: x.ilike("a%"), "string", pa.string(), ["é"]),
+    "a class in a pattern": (lambda x: x.re_replace(r"\w", "-"), "string", pa.string(), ["é"]),
+    "upper": (lambda x: x.upper(), "string", pa.string(), ["ß"]),
+    "lower": (lambda x: x.lower(), "string", pa.string(), ["İ"]),
+}
+
+
+def check_plan(name: str) -> tuple[str, pa.DataType, list[Any]]:
+    """The plan of a case of `CHECKS` over `r(i, x)`, the type of `x` and its values."""
+    from sverify.engine import connect, put_table, substrait_json
+    from sverify.ibis_substrait import to_substrait_json
+
+    build, ibis_type, arrow, values = CHECKS[name]
+    if isinstance(build, str):
+        con = connect()
+        put_table(con, "r", pa.table({"i": pa.array([], pa.int64()), "x": pa.array([], arrow)}))
+        return substrait_json(con, build, "portable"), arrow, values
+    r = ibis.table({"i": "int64", "x": ibis_type}, name="r")
+    return to_substrait_json(r.select("i", o=build(r.x))), arrow, values
+
+
+def assert_reference_raises(plan: str, value: Any) -> None:
+    """`Rel.eval` gives the plan no rows over `r` with the one value: it raises, or Lean has no
+    evaluator for the text, which its issue says too."""
+    import subprocess
+
+    from sverify._lean_eval import LeanRaised, inline_tables, lean_values
+
+    try:
+        rows = lean_values(json.dumps(inline_tables(json.loads(plan), {"r": [(0, value)]})))
+    except LeanRaised:
+        return
+    except subprocess.CalledProcessError as e:
+        assert "is not evaluated in Lean" in e.stderr, e.stderr
+        return
+    raise AssertionError(f"the reference gives {rows} for {value!r}")
