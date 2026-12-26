@@ -143,9 +143,12 @@ def _(mo):
 
 
 @app.cell
-def _(sverify):
-    assert sverify("check", "payments.py", "--fix") == 0
-    fixed = True
+def _(project, sverify):
+    # The fix goes into a copy: payments.py stays as the author wrote it, so
+    # the diff above holds however often it runs.
+    fixed = project / "payments_fixed.py"
+    fixed.write_text((project / "payments.py").read_text())
+    assert sverify("check", fixed.name, "--fix") == 0
     return (fixed,)
 
 
@@ -175,14 +178,13 @@ def _(mo):
 
 @app.cell
 def _(fixed, project, sys):
-    assert fixed  # the test loads payments.py after `--fix` wrote it
     import importlib.util
 
     from sverify.testing import assert_contract
 
-    _spec = importlib.util.spec_from_file_location("payments", project / "payments.py")
+    _spec = importlib.util.spec_from_file_location("payments_fixed", fixed)
     pipeline = importlib.util.module_from_spec(_spec)
-    sys.modules["payments"] = pipeline
+    sys.modules["payments_fixed"] = pipeline
     _spec.loader.exec_module(pipeline)
 
     def test_unit_prices():

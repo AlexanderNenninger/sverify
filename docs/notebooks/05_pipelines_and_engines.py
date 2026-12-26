@@ -930,7 +930,12 @@ def _(base, cities, lake, pa):
 
         def write(self, change):
             pq.write_table(change.table, self.path)
-            self.record.write_text(change.contract.to_json())
+            # The contract goes last and whole: a partial file would fail every
+            # `contract()`. A crash between the two writes leaves new rows under
+            # the old contract, so this sink is not exactly-once.
+            tmp = self.record.with_suffix(".tmp")
+            tmp.write_text(change.contract.to_json())
+            tmp.replace(self.record)
 
     crm = from_query(signed_up_after, cursor_on="signed_up", name="crm")
     report = base.pipe(cities, customers=crm).write(ParquetFile(lake / "city_report.parquet"))

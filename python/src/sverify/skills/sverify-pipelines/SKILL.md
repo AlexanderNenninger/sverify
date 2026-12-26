@@ -152,8 +152,9 @@ minutely = DeltaSink(
 ```
 
 `compact_every=60` compacts after every 60 writes, and `vacuum_retention`
-then removes the files no version from the last day needs; `sink.maintain()`
-does both by hand. The maintenance commits carry the contract. A restarted
+then removes the files no version from the last day needs;
+`sink.maintain(vacuum_retention=...)` does both by hand, and without the
+argument it only compacts. The maintenance commits carry the contract. A restarted
 job resumes past them, and past another writer's `OPTIMIZE`, `VACUUM` or
 property change (an Iceberg sink past `replace` snapshots).
 

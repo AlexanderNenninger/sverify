@@ -330,7 +330,9 @@ floor, and names a new log when it numbers batches from 1 again.
 `sverify.testing.FlightLog()` is a small in-memory server that keeps such a log
 (`keep=` batches per table, or `drop(table, below=n)`).
 [The tests](../python/tests/test_io_flight.py) run against it. With
-`schema=`, a `FlightSource` proves contracts without asking the server.
+`schema=`, a `FlightSource` proves contracts without asking the server. Without
+it, building the node reads the stream once for its schema, so a restarted job
+whose server holds no batch yet raises `ValueError`: give `schema=` to such a job.
 `credentials=` names a bearer token ([Credentials](how-to-credentials.md#credentials)):
 
 ```python
@@ -355,7 +357,8 @@ def busy(samples):
 
 
 send({"host": ["pi3"], "cpu": [0.75]})
-node = busy(FlightSource(location, "samples"))
+schema = pa.schema([("host", pa.string()), ("cpu", pa.float64())])
+node = busy(FlightSource(location, "samples", schema=schema))
 node.refresh()
 send({"host": ["nas"], "cpu": [0.9]})
 print(node.refresh())
