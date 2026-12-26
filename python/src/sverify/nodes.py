@@ -1458,11 +1458,16 @@ def _may_hold_final(sink: Sink, stored: Stored) -> bool:
     return sink.keeps_retired and _before_retention(stored)
 
 
-def _named_anew(record: Contract | None) -> bool:
+def _named_anew(view: IncrementalView, record: Contract | None) -> bool:
     """Whether every source `record` names starts over with each process, such
     as a table in memory: its digest is in the record. Each restart may find
-    other rows there, so a node over those alone is replaced without a word."""
-    return record is not None and set(record.sources) <= set(record.digests)
+    other rows there, so a node over those alone is replaced without a word.
+    Not so where `view` reads a stored node: its sources may last."""
+    from sverify.io._sink import _Kept
+
+    if record is None or any(isinstance(s, _Kept) for s in view.pipeline.sources.values()):
+        return False
+    return set(record.sources) <= set(record.digests)
 
 
 def _compared(view: IncrementalView, stored: Stored, missing: pa.Table | None) -> str:
@@ -1494,7 +1499,7 @@ def _check_set_aside(
     The result is of the sources as they are now, so a row that new data
     changed since stops it too."""
     record = sink.contract()
-    if _named_anew(record):
+    if _named_anew(view, record):
         return
     missing = view._missing(stored.table)
     reads = sorted(view.versions)
@@ -1527,7 +1532,7 @@ def _check_set_aside(
 def _unread(view: IncrementalView, sink: Sink, why: str) -> None:
     """The record of `sink` was set aside (`why`), and its rows can't be read
     back to compare them (ruling 525, R3)."""
-    if _named_anew(sink.contract()):
+    if _named_anew(view, sink.contract()):
         return
     says = "its rows can't be read back, so they weren't compared"
     view.resumed = f"computed: {why}; {says}"
@@ -2642,12 +2647,14 @@ def _pins(order: Sequence[Node]) -> dict[int, int]:
 def _repin(pins: dict[int, int], order: Sequence[Node]) -> None:
     """Follow a source that a node's commit numbered anew (`_align`: another
     job recorded the same contents at a higher version, or others at this one).
-    The rows are the same, and it serves its latest number alone."""
+    The rows are the same, and it serves its latest number alone. A stored node
+    may be one that others read from memory (`_Kept`)."""
     for n in order:
         for leaf in n._leaves():
-            if isinstance(leaf, _Source) and id(leaf) in pins:
-                state = getattr(leaf.source, "_state", None)
-                pins[id(leaf)] = getattr(state, "version", pins[id(leaf)])
+            src = leaf.source if isinstance(leaf, _Source) else leaf._reader  # type: ignore[attr-defined]
+            number = getattr(src, "_number", None)
+            if id(leaf) in pins and number is not None:
+                pins[id(leaf)] = number() or pins[id(leaf)]
 
 
 def _restarts(leaves: Sequence[Node]) -> dict[str, int]:
