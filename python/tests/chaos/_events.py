@@ -155,6 +155,8 @@ class Timeline:
     """The rows each stored table reflects, by `k`."""
     touched: set[str] = field(default_factory=set)
     """The tables another writer changed since a job last wrote them."""
+    unread: set[str] = field(default_factory=set)
+    """The tables whose record names a source version that was vacuumed."""
     jobs: dict[int, dict[str, Any]] = field(default_factory=dict)
     last: str = "the start"
     """The last event before a refresh."""
@@ -278,6 +280,7 @@ class Timeline:
         DeltaTable(self.uri).vacuum(
             retention_hours=0, dry_run=False, enforce_retention_duration=False
         )
+        self.unread = set(NODES)
 
     # -- the jobs ------------------------------------------------------------------
 
@@ -340,6 +343,11 @@ class Timeline:
 
     def want(self, node: str) -> Counter:
         return result(node, self.due(node))
+
+    def has_final(self) -> bool:
+        """Whether a bucket of `hourly`'s table is final."""
+        read = self.built_from.get("hourly", {}).values()
+        return any(r.hour + timedelta(hours=1) <= max(s.ts for s in read) - LATENESS for r in read)
 
     def reflects(self, node: str) -> None:
         """A job has written `node`'s table, and it is right."""
@@ -542,6 +550,8 @@ def refresh(world: Timeline, event: Refresh) -> bool:
         now, want = world.stored(n), world.want(n)
         if now == want:
             world.reflects(n)
+            if modes.get(n, "skipped") != "skipped":
+                world.unread.discard(n)
             if n == "hourly" and failed is None:
                 count(world)
         elif failed is None or (now or Counter()) != (before[n] or Counter()):
@@ -581,7 +591,9 @@ def may_stop(world: Timeline, e: BaseException, asked: list[str], raced: bool) -
     job wrote the table during the refresh; or a table holds a row that can't be
     computed again (ruling 573, Q1): its source or its sink keeps rows that are
     gone, and a stored row isn't in the view of the source as it is now. sverify
-    also stops where another writer changed a table of final buckets (F464)."""
+    also stops, whatever the source still holds, where another writer changed a
+    table of final buckets, or a new job can't read the source version that the
+    table's record names (F464)."""
     if isinstance(e, PreconditionError):
         return any(r.cpu < 0 for r in world.rows)
     if isinstance(e, ConcurrentWriteError):
@@ -590,6 +602,7 @@ def may_stop(world: Timeline, e: BaseException, asked: list[str], raced: bool) -
         world.keeps(n)
         and (
             (n == "hourly" and n in world.touched)
+            or (n == "hourly" and n in world.unread and world.has_final())
             or (world.stored(n) or Counter()) - result(n, world.rows)
         )
         for n in asked
