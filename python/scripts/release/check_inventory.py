@@ -7,7 +7,8 @@ A publisher downloads artifacts by pattern, so an artifact missing between the
 tests and the upload would otherwise publish the rest. Each package needs its
 sdist and wheels; `core` and `snowflake` carry a binary, so they need one wheel
 per platform the Wheels workflow builds for (Linux x86 and Arm, macOS Arm),
-and Snowflake has no sdist.
+and Snowflake has no sdist. A wheel or sdist that no package of the release
+names fails it too, since a publisher uploads every file of its directory.
 """
 
 from __future__ import annotations
@@ -28,28 +29,49 @@ PACKAGES = {
 }
 
 
-def missing(version: str, directory: Path, packages: list[str]) -> list[str]:
-    """The patterns of `packages`' files that `directory` lacks at `version`."""
-    lacking = []
+def expected(version: str, packages: list[str]) -> list[str]:
+    """The file patterns that `packages` have at `version`."""
+    patterns = []
     for package in packages:
         name, binary, sdist = PACKAGES[package]
-        patterns = (
+        patterns += (
             [f"{name}-{version}-*{p}*.whl" for p in PLATFORMS]
             if binary
             else [f"{name}-{version}-*.whl"]
         )
         if sdist:
             patterns.append(f"{name}-{version}.tar.gz")
-        lacking += [p for p in patterns if not any(directory.glob(p))]
-    return lacking
+    return patterns
+
+
+def missing(version: str, directory: Path, packages: list[str]) -> list[str]:
+    """The patterns of `packages`' files that `directory` lacks at `version`."""
+    return [p for p in expected(version, packages) if not any(directory.glob(p))]
+
+
+def unexpected(version: str, directory: Path, packages: list[str]) -> list[str]:
+    """The wheels and source distributions in `directory` that no pattern of
+    `packages` at `version` names: a publisher uploads every one of them
+    (#6098)."""
+    patterns = expected(version, packages)
+    return sorted(
+        f.name
+        for f in directory.iterdir()
+        if f.name.endswith((".whl", ".tar.gz")) and not any(f.match(p) for p in patterns)
+    )
 
 
 def main(argv: list[str]) -> None:
     if len(argv) < 3 or not set(argv[2:]) <= PACKAGES.keys():
         sys.exit(__doc__)
-    lacking = missing(argv[0], Path(argv[1]), argv[2:])
-    if lacking:
-        sys.exit(f"{argv[1]} lacks: {', '.join(lacking)}")
+    directory = Path(argv[1])
+    problems = []
+    if lacking := missing(argv[0], directory, argv[2:]):
+        problems.append(f"lacks: {', '.join(lacking)}")
+    if extra := unexpected(argv[0], directory, argv[2:]):
+        problems.append(f"holds files that no package of this release has: {', '.join(extra)}")
+    if problems:
+        sys.exit(f"{argv[1]} {'; '.join(problems)}")
 
 
 if __name__ == "__main__":
