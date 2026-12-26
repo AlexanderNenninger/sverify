@@ -672,18 +672,6 @@ OPEN = {
             )
         ),
     ),
-    5766: Known(
-        "delta",
-        (Change("arrive", 1), Refresh(1), Change("arrive", 1), Maintain(0, "compact"), Restart()),
-        # Or the job stops, since the table isn't what its state says.
-        lambda script, e: (
-            (
-                isinstance(e, Violation | SinkKept | DeltaError)
-                or "rows that are not in the inputs" in str(e)
-            )
-            and any(isinstance(x, Maintain) and x.between for x in script)
-        ),
-    ),
     5811: Known(
         "delta",
         (
@@ -712,11 +700,6 @@ OPEN = {
         lambda script, e: (
             isinstance(e, Violation) and Change("expire") in script and _two_jobs(script)
         ),
-    ),
-    6026: Known(
-        "delta",
-        (Change("create_again"), Refresh(fault=Fault("delta.txn", "after"))),
-        lambda script, e: isinstance(e, FileNotFoundError),
     ),
     6041: Known(
         "delta-polars",
@@ -752,6 +735,14 @@ OPEN = {
 
 #: Issues that are fixed: their scripts pass.
 FIXED = {
+    6026: Known(
+        "delta",
+        (Change("create_again"), Refresh(fault=Fault("delta.txn", "after"))),
+    ),
+    5766: Known(
+        "delta",
+        (Change("arrive", 1), Refresh(1), Change("arrive", 1), Maintain(0, "compact"), Restart()),
+    ),
     5729: Known(
         "delta",
         (Refresh(), Change("create_again"), Refresh(node="kept"), Refresh(node="totals")),
