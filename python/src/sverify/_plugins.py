@@ -52,7 +52,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Literal, NoReturn
 
-from sverify._meta import PLUGIN_API, PLUGIN_API_OLDEST, WEIGHT
+from sverify._meta import PLUGIN_API, PLUGIN_API_OLDEST, WEIGHT, release
 from sverify._unsupported import (
     GUARDS,
     EngineMissingError,
@@ -227,6 +227,15 @@ class Profile:
     versions: tuple[str, ...] = ()
     """The engine versions its facts were probed at. Empty for a profile the
     checker carries the versions of (sverify's own)."""
+    version_range: tuple[str, str] | None = None
+    """The versions the profile covers: the lowest one and the first one above
+    them, `("1.2.0", "2.0")`. For a service, whose users don't choose the
+    version they run. A verified run on a version inside the range that is not
+    one of `versions` warns (`EngineVersionWarning`) and marks its route
+    (`Route.unprobed_version`); one outside it is refused. None: the minor
+    releases that hold a probed version, each from its lowest probed patch up.
+    Only a profile that states `versions` states a range, and every one of them
+    lies in it."""
     settings: tuple[Setting, ...] = ()
     """The engine settings the profile assumes, checked before a routed run."""
     translation: str = ""
@@ -260,6 +269,26 @@ class Profile:
     the profile, whatever its frontend (ruling 403, amendment A2): DuckDB's
     refuses `round(x, d)` of a double where its version decides a midpoint
     otherwise. None: the profile refuses no plan."""
+
+    def __post_init__(self) -> None:
+        if self.version_range is None:
+            return
+        stated = f"Profile.version_range {self.version_range!r}"
+        bounds = tuple(self.version_range)
+        if len(bounds) != 2 or not all(isinstance(b, str) for b in bounds):
+            raise ValueError(f"{stated}: give two versions as text, as in ('1.2.0', '2.0')")
+        lo, hi = map(release, bounds)
+        if self.manifest is not None:
+            raise ValueError(f"{stated}: a profile with a manifest states its versions there")
+        if not self.versions:
+            raise ValueError(f"{stated} without versions: state the versions the facts hold at")
+        if lo is None or hi is None:
+            raise ValueError(f"{stated}: each bound needs a major and a minor, as in '2.0'")
+        if lo >= hi:
+            raise ValueError(f"{stated}: the first version must be below the second")
+        out = [v for v in self.versions if (r := release(v)) is None or not lo <= r < hi]
+        if out:
+            raise ValueError(f"{stated} leaves out the probed versions {', '.join(out)}")
 
 
 def probed_footer_type(t: pa.DataType) -> bool:

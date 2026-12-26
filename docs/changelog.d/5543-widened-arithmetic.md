@@ -24,5 +24,9 @@ It stopped past the column's width, and now returns the wider value, as it did a
 without an aggregate. Use `Report.run`, or a node's `internal_plan`, which keep the check
 ([#5566](https://github.com/AlexanderNenninger/sverify/issues/5566)).
 
-Stored tables keep their digests, so nothing is computed again: the upgrading page says
-which tables that Polars wrote to check.
+A plan exported with `to_substrait()` isn't covered: the export still states this
+arithmetic in the narrower type, so the plan stops past that type when it's read back
+([#5557](https://github.com/AlexanderNenninger/sverify/issues/5557)).
+
+A stored table of such a query is computed again at its first refresh: see
+[Upgrading](upgrading.md).
