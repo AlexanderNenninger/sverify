@@ -42,10 +42,9 @@ from ibis import _
 import sverify as sv
 from _faults import COMMON, DELTA_SINK, Faults, caused_by_crash
 from _ledger import Violation, bag_outcome
-from sverify.errors import ConcurrentWriteError, PreconditionError
+from sverify.errors import ConcurrentWriteError, PreconditionError, UnsupportedError
 from sverify.io import DeltaSink, DeltaSource, IcebergSink, IcebergSource, from_query, sink_from
 from sverify.nodes import SinkKept
-from sverify.plan_json import Unsupported
 
 SourceKind = Literal["query", "delta", "iceberg"]
 SinkKind = Literal["delta", "iceberg", "callback"]
@@ -702,7 +701,7 @@ OPEN = {
     6041: Known(
         "delta-polars",
         (Change("spoil"), Change("add_column"), Restart(), Refresh()),
-        lambda script, e: isinstance(e, Unsupported) and Change("add_column") in script,
+        lambda script, e: isinstance(e, UnsupportedError) and Change("add_column") in script,
     ),
 }
 
