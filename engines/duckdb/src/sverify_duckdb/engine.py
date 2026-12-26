@@ -325,13 +325,17 @@ class IbisTables:
 
     @property
     def backend(self) -> Any:
-        """The Ibis DuckDB backend, made with the tables put so far."""
+        """The Ibis DuckDB backend, made with the tables put so far. It is
+        held once all of them are attached: stopped before, the next use makes
+        another."""
         if self._backend is None:
             import ibis
 
-            self._backend = ibis.duckdb.from_connection(database.cursor())
+            backend: Any = ibis.duckdb.from_connection(database.cursor())
+            self._views.clear()
             for name, table in self._tables.items():
-                self._attach(name, table)
+                self._attach(backend.con, name, table)
+            self._backend = backend
         return self._backend
 
     def put(
@@ -345,7 +349,7 @@ class IbisTables:
         self._tables[name] = table
         self._calendar[name] = calendar
         if self._backend is not None:
-            self._attach(name, table)
+            self._attach(self._backend.con, name, table)
         elif isinstance(table, Native):
             self.backend  # noqa: B018 - made with this table, its rows checked over the view
 
@@ -359,8 +363,7 @@ class IbisTables:
         for held in (self._views, self._calendar, self._tables):
             held.pop(name, None)
 
-    def _attach(self, name: str, table: pa.Table | Native) -> None:
-        db = self._backend.con
+    def _attach(self, db: Any, name: str, table: pa.Table | Native) -> None:
         if isinstance(table, Native):
             # A scan whose files were removed is held, but cannot be read.
             if table.readable():

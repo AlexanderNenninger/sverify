@@ -593,3 +593,38 @@ def test_an_interrupted_text_condition_leaves_the_connection_free(check):
         backend.con.unregister("next")
         assert run(), nth
     assert nth > 30
+
+
+def test_a_failed_text_condition_shows_the_error_of_a_backend_without_a_con():
+    """Ibis's BigQuery and PySpark backends have none."""
+
+    class Backend:
+        def raw_sql(self, sql: str) -> Any:
+            raise ValueError(f"no such column: {sql}")
+
+    with pytest.raises(ValueError, match="no such column: v > 0"):
+        engine.read_raw(Backend(), "v > 0", list)
+
+
+def test_an_interrupted_first_ibis_query_leaves_no_table_out(tmp_path):
+    """A connection for another engine makes its Ibis backend on first need.
+    Stopped among the tables, it left the others out until each was put again."""
+    pytest.importorskip("duckdb")
+    from sverify_duckdb.engine import IbisTables
+
+    path = str(tmp_path / "t.parquet")
+    rows = kv([(1, 1), (2, -1)])
+    pq.write_table(rows, path)
+    nth, stopped = 0, True
+    while stopped:
+        nth += 1
+        tables = IbisTables()
+        # As a table of files put before the backend was needed.
+        tables._tables = {"a": rows, "files": Scan((path,), rows.schema), "b": rows}
+        stopped = steps_of({"backend", "_attach"}, nth, partial(getattr, tables, "backend"))
+        for name in ("a", "files", "b"):
+            assert tables.backend.raw_sql(f"SELECT count(*) FROM {name}").fetchall() == [(2,)], nth
+            tables.drop(name)
+            tables.put(name, rows)
+        assert tables.backend.table("files").count().to_pyarrow().as_py() == 2
+    assert nth > 50

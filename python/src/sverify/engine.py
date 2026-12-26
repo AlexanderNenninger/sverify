@@ -1156,7 +1156,8 @@ def read_raw[T](backend: Any, sql: str, read: Callable[[Any], T]) -> T:
     try:
         return read(backend.raw_sql(sql))
     except BaseException:
-        if (abort := getattr(backend.con, "abort", None)) is not None:
+        # Some of Ibis's backends have no `con`, and only DuckDB's has an `abort`.
+        if (abort := getattr(getattr(backend, "con", None), "abort", None)) is not None:
             abort()
         raise
 
