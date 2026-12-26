@@ -132,7 +132,6 @@ def test_the_plan_layer_is_its_own_module():
         "read_tables",
         "rename_tables",
         "widen_tables",
-        "widened_schemas",
         # what an engine that reads the plan itself uses (ruling 403, J-W)
         "function_names",
         "quantile_fraction",

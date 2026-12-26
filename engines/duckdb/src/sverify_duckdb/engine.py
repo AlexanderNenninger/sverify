@@ -22,7 +22,7 @@ import pyarrow as pa
 
 from sverify import _plan_read
 from sverify.engines import Finite, Native
-from sverify.engines.plan import widen_tables, widened_schemas
+from sverify.engines.plan import widen_tables
 from sverify.errors import UnsupportedError
 from sverify.sql.core import to_sql
 from sverify_duckdb import database
@@ -134,8 +134,9 @@ def run(
     _check_names(plan, tables)
     plan = json.loads(plan) if isinstance(plan, str) else plan
     tables = widen_tables(plan, tables)
-    natives = {name: t for name, t in tables.items() if isinstance(t, Native)}
-    schemas = widened_schemas(plan, natives) if natives else {}
+    # A table DuckDB reads itself has no rows here: an empty one gives the widths.
+    empty = {n: t.schema.empty_table() for n, t in tables.items() if isinstance(t, Native)}
+    widths = widen_tables(plan, empty) if empty else {}
     # `to_sql` numbers a table's rows with `rowid` where the plan needs their order.
     # The ordinal is selected as `rowid AS "o"` at one site of the writer
     # (`Read`); a column named `rowid` is quoted. The check reads the table's
@@ -167,7 +168,7 @@ def run(
                 if isinstance(table, Native):
                     # A view reads the table where it is; a table holds its
                     # rows in order when the plan needs `rowid`.
-                    drops.append(_attach_widened(table, db, name, schemas[name], table=ordered))
+                    drops.append(_attach_widened(table, db, name, widths[name].schema, table=ordered))
                     continue
                 if not ordered:
                     # A view of the Arrow data, without copying it.
@@ -201,9 +202,9 @@ def _attach_widened(
     *,
     table: bool,
 ) -> Callable[[], None]:
-    """`attach`, with each column cast to its type in `schema` (`widened_schemas`):
-    a FLOAT column of a file is read as DOUBLE where the plan was verified for one
-    (#4877)."""
+    """`attach`, with each column cast to its type in `schema`, the plan's
+    widths (`widen_tables`): a FLOAT column of a file is read as DOUBLE where the
+    plan was verified for one (#4877)."""
     if schema == native.schema:
         return attach(native, db, name, table=table)
     casts = ", ".join(
