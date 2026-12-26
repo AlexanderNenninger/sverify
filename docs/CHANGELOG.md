@@ -175,6 +175,33 @@ other numbers. 0.12.0 and 0.12.1 do the same: there, don't sort by a list whose 
 
 ### Known issues that ordinary use can meet
 
+#### After a refresh that failed or was interrupted, the retry can report success with rows missing
+
+If one read of a source fails during a refresh, such as a lost connection to S3, or the refresh is interrupted, a retry
+in the same process can report success while the sink keeps the old rows
+([#6089](https://github.com/AlexanderNenninger/sverify/issues/6089)). 0.12.1 does the same. We saw it with:
+
+- a Delta source without the change data feed, after any change of its rows, if the failure comes while sverify puts the
+  source's old contents back
+- a Delta source, with or without the feed, or an Iceberg source that was dropped and created again while the job kept
+  running, whichever read failed
+
+One source is enough. Delta sources with the change data feed and Iceberg sources gave the right rows after appends,
+deletes and overwrites.
+
+After a refresh that raised or was interrupted, restart the job instead of retrying: that gave the right rows every time.
+If you drop and create a source table again, stop the job first and start it after.
+
+If a retry has already reported success, restart the job with `refresh(audit=True)`. It raises `AuditError` if the sink
+has the wrong rows, and repairs nothing. Then write the node to a new sink, and keep the old table until you have compared
+the two. A restart without the audit keeps the wrong rows and reports success. Don't rely on an audit in the job that is
+still running: with a recreated Iceberg table it can report success over wrong rows, and with a recreated Delta table it
+stops with an `IOException`.
+
+We made single reads fail on 0.12.1 with DuckDB and Polars, over local files and into a Delta sink. We didn't try a real
+outage, S3, Spark, Snowflake, or other sources. Interruptions we tried on recreated tables only, with Delta and Iceberg
+sinks.
+
 #### On Spark, a relative `SVERIFY_STATE_LOCATION` can lose rows
 
 If `SVERIFY_STATE_LOCATION` is a relative path and a job changes its working directory after Spark has started, a
@@ -340,21 +367,6 @@ A running job stops with `ValueError: no view reads …`, and so does every late
 transform takes but its query doesn't read, also where only a rule such as `references` names it
 ([#6105](https://github.com/AlexanderNenninger/sverify/issues/6105)). No wrong row is stored. Starting the job again
 helps until the next change of that table. 0.12.1 does the same.
-
-#### A refresh interrupted while it computes the view can leave the old rows of a recreated source table
-
-If a source table is dropped and created again while a job keeps running, and the next refresh is interrupted or raises
-while it computes the view, the retry in the same process reports success and the sink keeps the old table's rows;
-later refreshes skip it ([#6089](https://github.com/AlexanderNenninger/sverify/issues/6089)). We caused it with Ctrl-C
-at four calls inside the computation and with an ordinary exception, on Delta and Iceberg sinks, with DuckDB and
-Polars, on 0.12.1; the new table had the same columns and other values. We didn't try Spark, Snowflake, other sources
-or sinks, or an error of the engine itself.
-
-Stop the job before you drop the table and start it after. After an interruption, restart the job instead of
-retrying. If the sink already has the old rows, a restart alone keeps them: write the node to a new sink, and keep the
-old table until you have compared the two. `refresh(audit=True)` after a restart finds them with an `AuditError` and
-repairs nothing. In the job that is still running, an audit reports success on Iceberg and stops with an `IOException`
-on Delta.
 
 #### In Ibis, arithmetic on the elements of an unnested decimal list is computed in doubles
 
