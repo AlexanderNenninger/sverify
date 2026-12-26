@@ -147,8 +147,8 @@ def test_a_lost_acknowledgement(tmp_path):
 
 def test_a_record_of_other_versions_with_the_same_sum_is_not_skipped_to():
     """#4321 (I13, J14, K9): a record at `a@2, b@1` is not the state at
-    `a@1, b@2`, nor ahead of it, though their versions add up alike. The
-    writer is behind it in `a`, so it writes nothing (ruling 567)."""
+    `a@1, b@2`, nor ahead of it, though their versions add up alike. The rows
+    of `a` are the same in both, so the writer isn't behind it (ruling 567)."""
 
     @sv.transform()
     def both(a, b):
@@ -164,11 +164,8 @@ def test_a_record_of_other_versions_with_the_same_sum_is_not_skipped_to():
     node.refresh()
     first = sink._last
     assert first is not None
-    written = list(sink.modes)
     sink.record = replace(first, sources={"a": 2, "b": 1})
-    with pytest.raises(ConcurrentWriteError, match="a later state of a than"):
-        node.refresh()
-    assert sink.modes == written
+    assert decide(node, sink) == "replace"
     sink.record = replace(first, sources={"a": 2, "b": 2}, epoch=4)
     assert decide(node, sink) == "skip"
 

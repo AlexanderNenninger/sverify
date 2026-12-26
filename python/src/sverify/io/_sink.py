@@ -1135,11 +1135,15 @@ def _at_or_after(done: Contract, contract: Contract, same: Collection[str] = ())
 def _behind(done: Contract, contract: Contract, same: Collection[str] = ()) -> list[str]:
     """The sources that the record `done` read at a later version than
     `contract`, but for those whose versions each job counts for itself: `same`
-    (`_snapshot_sources`, `_at_cursor`), and those at another cursor."""
+    (`_snapshot_sources`, `_at_cursor`), and those at another cursor. The same
+    contents under a higher version aren't later."""
     return sorted(
         t
         for t, n in contract.sources.items()
-        if t not in same and t not in contract.cursors and done.sources.get(t, n) > n
+        if t not in same
+        and t not in contract.cursors
+        and done.sources.get(t, n) > n
+        and (contract.digests.get(t) is None or contract.digests[t] != done.digests.get(t))
     )
 
 

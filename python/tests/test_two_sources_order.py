@@ -17,9 +17,10 @@ pytest.importorskip("deltalake")
 
 from deltalake import DeltaTable, write_deltalake
 
-from sverify.io import DeltaSink, DeltaSource, from_query
+from sverify.io import DeltaSink, DeltaSource, StaticSource, from_query
 
 SCHEMA = pa.schema([("id", pa.int64())])
+ROWS = pa.table({"id": [100]}, schema=SCHEMA)
 
 
 @sv.transform()
@@ -215,3 +216,20 @@ def test_another_read_at_the_same_version_is_another_state(out, monkeypatch, eng
         held.append(new)
         late.refresh(engine=engine)
         assert right()
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+def test_the_same_rows_at_an_older_version_are_not_behind(tmp_path, out, engine):
+    """A caller numbers a `StaticSource`: one job may give the same rows a lower number."""
+    _put(tmp_path / "a", 1)
+
+    def job(version):
+        a = DeltaSource(str(tmp_path / "a"), name="a")
+        return both(a, StaticSource(ROWS, name="b", version=version)).write(out[0]())
+
+    newer, older = job(version=2), job(version=1)
+    newer.refresh(engine=engine)
+    for n, node in enumerate([older, older, newer, older], 2):
+        _put(tmp_path / "a", n)
+        node.refresh(engine=engine)
+        assert out[1]() == [*range(1, n + 1), 100]
