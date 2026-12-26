@@ -688,6 +688,11 @@ CONSTANT_COLUMNS = {
     "union, NULL first": lambda t: t.select(v=ibis.null("float32")).union(t.select(v="f")),
     "difference": lambda t: t.select(v=C32).difference(t.select(v="f")),
     "max": lambda t: t.mutate(w=C32).aggregate(v=ibis._.w.max()),
+    "after a DOUBLE of its value": lambda t: (
+        t.select(v=ibis.literal(0.5), i="i")
+        .join(t.select(v=ibis.literal(0.5, "float32"), i="i"), "i")
+        .select(v="v_right")
+    ),
 }
 
 
@@ -717,4 +722,4 @@ def test_a_float64_beside_a_constant_or_null_stays_accepted():
     for first in (ibis.literal(0.5), ibis.null("float64")):
         u = T.select(v=first, f="f").union(d)
         u = u.filter(u.v.between(-1e4, 1e4))
-        assert sv.verify(u.select("f", x=u.v.round(2))).ok
+        assert sv.verify(u.select("f", x=u.v.round(2))).verdict.startswith("proved")

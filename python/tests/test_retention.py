@@ -830,7 +830,9 @@ def _arrivals_at(
 
     cond = sv.arrives_within("ts", timedelta(hours=1))
     spec = Retention("t", "ts", cond.lateness, "b", width, origin)
-    retiring = [SimpleNamespace(retention=spec, _retires=lambda: True) for _ in range(views)]
+    retiring = [
+        SimpleNamespace(name=f"v{i}", retention=spec, _retires=lambda: True) for i in range(views)
+    ]
     pipe = SimpleNamespace(
         requires={"t": [cond]},
         latest={("t", "ts"): latest},
