@@ -124,10 +124,10 @@ def sql(
             its inputs); or the query cannot be parsed.
         TypeError: A table is a node or a source (pipe a step instead), or
             `name` is given with tables or is not a table the query reads.
-        ValueError: `dialect` or `semantics` is not one sverify knows.
             In `pipe`: a table of the query has no input, the chained node
             is left unused, a keyword is not a table the query reads, or
             `name` is not the table left over.
+        ValueError: `dialect` or `semantics` is not one sverify knows.
 
     Examples:
         With `orders`, `paid` and `customers` from the `Node.pipe` example:
@@ -208,14 +208,14 @@ class SQLStep(ContractedTransform):
     contract whose inputs are the tables the query reads (`tables`).
 
     In `node.pipe(step, **inputs)`, the keyword inputs bind their own table
-    names and the chained node binds to the one table left over; `as_`, if
-    given, must be that table. Called directly, it takes every table by
+    names and the chained node binds to the one table left over; `name=`
+    (stored as `as_`), if given, must be that table. Called directly, it takes every table by
     keyword: `step(orders=orders, customers=customers)`.
 
     Attributes:
         query: The SQL query.
         tables: The tables the query reads, in the order it names them.
-        as_: The table the chained node is (`sql(name=)`), or None.
+        as_: The `name=` of `sql`, the table the chained node must be, or None.
         dialect: The query's dialect (`"duckdb"`), as `sql`'s.
         semantics: `"duckdb"` or `"portable"`, as `sql`'s.
     """
