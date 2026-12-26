@@ -81,7 +81,6 @@ from sverify.sql.core import (
     Kind,
     Lst,
     Unsupported,
-    _timestamp_text,
 )
 
 #: Where #1725 is: a UTC-zoned timestamp (an instant), which the writer has no map for yet.
@@ -195,8 +194,11 @@ class SnowflakeDialect(Dialect):
             raise self.to_duckdb(
                 f"timestamp {micros} µs is outside years 1-9999", "see #852"
             ) from e
-        # `_timestamp_text` pads the year itself (glibc writes year 1 as `1`).
-        return f"CAST('{_timestamp_text(micros)}' AS TIMESTAMP_NTZ(6))"
+        literal = super().timestamp_lit(micros)
+        # Written as `TIMESTAMP '…'`, it would be the session's type, which may have a zone.
+        if not literal.startswith("TIMESTAMP '"):
+            raise AssertionError(f"the base's timestamp literal has another form: {literal}")
+        return f"CAST({literal.removeprefix('TIMESTAMP ')} AS TIMESTAMP_NTZ(6))"
 
     def date_lit(self, days: int) -> str:
         try:
