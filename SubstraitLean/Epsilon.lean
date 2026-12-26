@@ -1836,7 +1836,7 @@ def subnormalDivisors (own : List AVal → List AVal → Expr → AVal) (calls :
 correlation's spreads, a continuous quantile's position past `10¹⁴` values and a decimal sum's
 partial sums, past 128 bits. `desc` describes the argument, `rows` bounds the input's rows, and a
 double `SUM` whose overflow the report lists already (`listed`) isn't said twice. -/
-def Measure.engineStops (m : Measure) (desc : Expr → AVal) (rows : Option Nat) (sumRows : Nat)
+def measureStops (m : Measure) (desc : Expr → AVal) (rows : Option Nat) (sumRows : Nat)
     (listed : Issue × Expr → Bool) : List Stop :=
   match m.fn with
   | .avg => if m.finiteAnyOrder desc rows then [] else [("overflow to infinity", "avg")]
@@ -1860,25 +1860,25 @@ def Measure.engineStops (m : Measure) (desc : Expr → AVal) (rows : Option Nat)
 the report lists no issue (`listed`), that is at a limit of the engine (ruling 578): each operation
 that keeps its check against `±∞` (`engineKept`), whether the marks leave it out or not (#5425),
 each divisor that may be subnormal where the engine divides by its reciprocal, and each measure's
-own (`Measure.engineStops`). -/
-def Rel.engineStops (es : List EngineProfile) (engine : String) (cat : Catalog)
+own (`measureStops`). -/
+def engineStops (es : List EngineProfile) (engine : String) (cat : Catalog)
     (A : String → List AVal) (F : String → List Fact) (T : WindowKeys)
     (caps : String → Option Nat) (listed : Issue × Expr → Bool) : Rel → List Stop
   | .read _ | .values _ _ => []
-  | .filter r c => at' r [c] ++ r.engineStops es engine cat A F T caps listed
-  | .project r xs => at' r xs ++ r.engineStops es engine cat A F T caps listed
+  | .filter r c => at' r [c] ++ engineStops es engine cat A F T caps listed r
+  | .project r xs => at' r xs ++ engineStops es engine cat A F T caps listed r
   | .emit r _ | .fetch r _ _ | .orderBy r _ | .distinct r | .unnest r _ =>
-    r.engineStops es engine cat A F T caps listed
+    engineStops es engine cat A F T caps listed r
   | .window r _ _ fns =>
-    measures r (WinFn.aggs fns) ++ r.engineStops es engine cat A F T caps listed
+    measures r (WinFn.aggs fns) ++ engineStops es engine cat A F T caps listed r
   | .cross a b | .unionAll a b =>
-    a.engineStops es engine cat A F T caps listed ++ b.engineStops es engine cat A F T caps listed
+    engineStops es engine cat A F T caps listed a ++ engineStops es engine cat A F T caps listed b
   | .join a b _ c | .semi a b _ c =>
-    at' (Rel.cross a b) [c] ++ a.engineStops es engine cat A F T caps listed ++
-      b.engineStops es engine cat A F T caps listed
+    at' (Rel.cross a b) [c] ++ engineStops es engine cat A F T caps listed a ++
+      engineStops es engine cat A F T caps listed b
   | .aggregate r gs ms =>
     at' r (gs ++ ms.flatMap Measure.exprs) ++ measures r ms ++
-      r.engineStops es engine cat A F T caps listed
+      engineStops es engine cat A F T caps listed r
 where
   /-- The stops of the expressions `xs` over the rows of `r`. -/
   at' (r : Rel) (xs : List Expr) : List Stop :=
@@ -1907,7 +1907,7 @@ where
     let env := r.aeval cat A F T true
     let fs := r.facts cat F T
     let capped := r.capReads caps
-    ms.flatMap fun m => m.engineStops (·.absD env fs) capped.maxRows capped.sumRows listed
+    ms.flatMap fun m => measureStops m (·.absD env fs) capped.maxRows capped.sumRows listed
 
 /-- Does an operation whose check the marks `m` of `r` leave out keep it on `engine`
 (`engineKept`)? Then its run reads marks of its own (`uncheckedOnJson`). -/
@@ -1936,7 +1936,7 @@ where
       marked.any fun (_, x) => !(engineKeptOver es engine input x).isEmpty
 
 /-- `"unchecked_on"` of the root `r`: for each of `engines`, the checks its run may stop on at a
-limit of the engine (`"kept"`, `Rel.engineStops`), each by its kind and operation, and, where it
+limit of the engine (`"kept"`, `engineStops`), each by its kind and operation, and, where it
 keeps one the reference leaves out (`Rel.marks`, with `ok` taking it out), its `"marks"` as
 `Rel.marksJson` (#5230, rulings 521 T1 and 578). An engine without either is left out. Only an
 engine with a marks theorem runs with marks (`LoweredEntry.marks`), and the others write every
@@ -1948,7 +1948,7 @@ def uncheckedOnJson (es : List EngineProfile) (engines : List String) (cat : Cat
   let issues : Thunk (List (Issue × Expr)) :=
     Thunk.mk fun _ => (r.capReads caps).mayIssues cat A F T false
   Json.mkObj <| engines.filterMap fun engine =>
-    let stops := (r.engineStops es engine cat A F T caps fun q => issues.get.contains q).eraseDups
+    let stops := (engineStops es engine cat A F T caps (fun q => issues.get.contains q) r).eraseDups
     let own : Rel → Expr → Bool := fun i =>
       let input := keptInput es engine cat A F T i
       fun x => (engineKeptOver es engine input x).isEmpty
@@ -1964,8 +1964,9 @@ def uncheckedOnJson (es : List EngineProfile) (engines : List String) (cat : Cat
   let v (lo hi : Float) : AVal :=
     { int := some ⟨some (FloatCode.ofFloat lo), some (FloatCode.ofFloat hi)⟩, nk := some .float }
   let stops (cols : List AVal) (caps : Option Nat) (r : Rel) : List (String × List Stop) :=
-    builtinEngines.map fun ep => (ep.name, r.engineStops builtinEngines ep.name
-      (fun _ => ⟨2, []⟩) (fun _ => cols) (fun _ => []) WindowKeys.none (fun _ => caps) fun _ => false)
+    builtinEngines.map fun ep => (ep.name, engineStops builtinEngines ep.name
+      (fun _ => ⟨2, []⟩) (fun _ => cols) (fun _ => []) WindowKeys.none (fun _ => caps)
+      (fun _ => false) r)
   let every (ss : List Stop) := builtinEngines.map fun ep => (ep.name, ss)
   let mean : Rel := .aggregate (.read "t") [] [{ fn := .avg, arg := .field 0 }]
   let quotient : Rel := .project (.read "t") [.bin .fdiv (.field 0) (.field 1)]

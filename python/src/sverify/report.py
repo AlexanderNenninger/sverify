@@ -961,7 +961,7 @@ class Report:
     _unchecked_on: dict | None = field(default=None, repr=False)
     """For each of `_unchecked` (`"plan"`) and `_run_unchecked` (`"run"`),
     the engines whose run may stop at a limit of the engine, each with those
-    checks (`"kept"`), by kind and operation (`Rel.engineStops`, #6141). An
+    checks (`"kept"`), by kind and operation (`Epsilon.engineStops`, #6141). An
     engine that reads marks and keeps a check the reference leaves out has
     `"marks"` of its own: where an operation on a double the engine rounds is
     not shown finite there, its check stays written (`Rel.marks` with `ok`,

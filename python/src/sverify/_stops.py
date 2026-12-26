@@ -1,7 +1,7 @@
 """The checks a run may stop on at a limit of its engine, where the portable semantics has a value
 (ruling 578, #6141): one table that the writers' errors and the routes' lines both read.
 
-The checker lists which of them a plan's run writes and may meet (`Rel.engineStops`, its
+The checker lists which of them a plan's run writes and may meet (`Epsilon.engineStops`, its
 `unchecked_on`). This table says what each checks. An issue of the portable semantics (a division
 by zero, a `SUM` that leaves its type) is not here: a report names it (`Report.issues`,
 `Report.assumed`).
