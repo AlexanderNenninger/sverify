@@ -150,7 +150,7 @@
           "note": "the divisions that the writer adds and those inside the functions it calls, in memory and streaming: 298 partition sizes, 31 functions of one row on 4,000 rows against 400 of them alone, and 8 aggregates over 300 group sizes"
         }
       ],
-      "notes": "Polars 2.2.0, macOS arm64, 2 threads. The list is from reading every module of `sverify_polars` for `/`, `//` and the functions that divide."
+      "notes": "Polars 2.2.0, macOS arm64 and Linux x86-64, 2 threads each, with the same counts. The list is from reading every module of `sverify_polars` for `/`, `//` and the functions that divide."
     }
   ],
   "issues": [

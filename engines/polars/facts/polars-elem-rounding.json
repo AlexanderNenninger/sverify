@@ -151,7 +151,7 @@
           "note": "11 functions over 4,000 rows against 800 of them alone, each argument held constant as a column and as a literal, in memory and streaming; `power`'s distance from the exact value for whole exponents up to 1,000"
         }
       ],
-      "notes": "Polars 2.2.0, macOS arm64. With a column exponent 202 of 800 rows differ alone for 3.0, 277 for 4.0, 464 for 9.0 and 1 each for 2.0 and 0.5; none for 10, 100, 1.7, -1 and -2."
+      "notes": "Polars 2.2.0, macOS arm64. With a column exponent 202 of 800 rows differ alone for 3.0, 277 for 4.0, 464 for 9.0 and 1 each for 2.0 and 0.5; none for 10, 100, 1.7, -1 and -2. Linux x86-64 with 2 threads: the same functions differ and no other, by the same script before it was tidied up; with a column exponent 202 of 800 for 3.0, 278 for 4.0, 464 for 9.0, 1 for 2.0 and none for 0.5, where the literal differs from the column for 5 of 4,000 rows. The largest error is 3.348 ulp on both."
     }
   ]
 }
