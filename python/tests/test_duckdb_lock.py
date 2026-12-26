@@ -3,6 +3,8 @@ finalizer queues it to be dropped (`forget`), and the garbage collector may
 run it while this thread holds the module's lock, inside `cursor` or
 `collect`. That deadlocked the process (tests hung in `cursor`)."""
 
+import contextlib
+import sys
 import threading
 
 from sverify_duckdb import database
@@ -72,3 +74,74 @@ def test_another_owner_keeps_its_cursor_when_one_block_fails():
         assert again is keep
     with database.shared_cursor("test.failing") as fresh:
         fresh.execute("SELECT 1")
+
+
+def test_an_interrupted_block_leaves_nobody_waiting():
+    """#6184: Ctrl-C inside contextlib left the block's generator suspended
+    with the owner's lock, for as long as the exception was held. A clean-up
+    that used the same cursor then waited for itself. Interrupted here at each
+    step of contextlib and of `shared_cursor`."""
+
+    def block() -> None:
+        with database.shared_cursor("test.stopped") as db:
+            db.execute("CREATE TEMP VIEW left_over AS SELECT 1 AS a")
+            db.execute("DROP VIEW left_over")
+
+    codes = (contextlib.__file__, database.__file__)
+    names = ("__enter__", "__exit__", "shared_cursor")
+    nth, stopped, free = 0, True, []
+
+    def clean_up() -> None:
+        with database.shared_cursor("test.stopped") as db:
+            db.execute("CREATE TEMP VIEW left_over AS SELECT 2 AS a")
+            free.append(db.execute("SELECT a FROM left_over").fetchall())
+            db.execute("DROP VIEW left_over")
+
+    while stopped:
+        nth += 1
+        steps, stopped = 0, False
+
+        def trace(frame, event, arg):
+            nonlocal steps
+            if frame.f_code.co_filename not in codes or frame.f_code.co_name not in names:
+                return None
+            frame.f_trace_opcodes = True
+            if event == "opcode":
+                steps += 1
+                if steps == nth:  # noqa: B023 - called within this turn of the loop
+                    raise KeyboardInterrupt
+            return trace
+
+        before = sys.gettrace()
+        sys._getframe().f_trace_opcodes = True  # Python 3.12 steps only where asked before
+        sys.settrace(trace)
+        try:
+            block()
+        except KeyboardInterrupt:
+            stopped = True
+            sys.settrace(before)
+            # The exception is held here, as in a refresh's own clean-up.
+            assert run(clean_up), nth
+        finally:
+            sys.settrace(before)
+    assert nth > 50 and free == [[(2,)]] * (nth - 1)
+    assert not database._USED
+
+
+def test_a_cursor_in_use_is_nobody_elses():
+    """Two threads, or a block within a block, each have a cursor of their own,
+    and both are kept for the next calls."""
+    with database.shared_cursor("test.two") as a, database.shared_cursor("test.two") as b:
+        assert b is not a
+        a.execute("CREATE TEMP TABLE t AS SELECT 1 AS a")
+        b.execute("CREATE TEMP TABLE t AS SELECT 2 AS a")
+        assert a.execute("SELECT a FROM t").fetchall() == [(1,)]
+    with database.shared_cursor("test.two") as c, database.shared_cursor("test.two") as d:
+        assert {c, d} == {a, b}
+
+
+def test_reset_during_a_block_drops_its_cursor_too():
+    with database.shared_cursor("test.reset") as a:
+        database.reset()
+    with database.shared_cursor("test.reset") as b:
+        assert b is not a and b.execute("SELECT 1").fetchall() == [(1,)]
