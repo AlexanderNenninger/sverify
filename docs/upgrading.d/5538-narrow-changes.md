@@ -4,7 +4,7 @@ This release corrects the result of some queries that 0.12.0 or 0.12.1 may have 
 wrongly. The first refresh with it computes such a node again, and `started` in the refresh's
 report says `sverify changed what this plan computes`, with the issue. Every other
 node resumes as before. These queries are touched, on every engine, also where the
-engine computed them right:
+engine computed them right. Only a query that divides is touched on Polars alone:
 
 - A query that casts a column or an expression to `float64` and reads a table with a
   `float32` column, also one that the query doesn't use
@@ -19,7 +19,7 @@ engine computed them right:
   if sverify can't tell from the plan that both have one type
   ([#5504](https://github.com/AlexanderNenninger/sverify/issues/5504)). It can for most queries:
   `sum(a) / nullif(sum(b), 0)`, `nullif(trim(s), '')`, `CASE WHEN c THEN a / b END` and
-  `WHERE x IN (SELECT …)` aren't touched. Division by a sum of decimals over a window,
+  `WHERE x IN (SELECT …)` aren't touched by this. Division by a sum of decimals over a window,
   `a / nullif(sum(d) OVER (…), 0)`, is. On DuckDB and Spark such a node could store the text
   `'007'` as the number 7, and on DuckDB `TRUE` as 1; the column has its own type after the
   refresh. For a constant beside an untyped `NULL`, and for Ibis's `nullif` with a `NULL` of
@@ -28,6 +28,16 @@ engine computed them right:
 - A query with `x NOT IN (SELECT …)`, with `x IN (SELECT …)` as a column, or with a number beside
   an untyped `NULL` next to a subquery. Its rows were right and stay the same. This release gives
   the `NULL` in its plan a type, so `started` says `the plan changed`.
+- A query that divides, if its node runs on Polars and a `DOUBLE` occurs in the query: in a column
+  of a table it reads, used or not, in a cast or in a constant. Dividing integers with `/` counts,
+  since it casts them to `DOUBLE`. Polars rounded a quotient by a constant differently from DuckDB
+  and Spark, in its last digit
+  ([#5996](https://github.com/AlexanderNenninger/sverify/issues/5996)). A query on Polars with
+  `percent_rank` or `cume_dist` is touched too: over a single partition their last digit could be
+  off, so that a filter such as `p <= 0.7` lost or kept a row wrongly
+  ([#6039](https://github.com/AlexanderNenninger/sverify/issues/6039)). On DuckDB and Spark such a
+  node resumes. If Polars stored the table and you now refresh it on another engine, write to a new
+  sink: a refresh of the old one can stop with `changes delete rows that are not in the inputs`.
 - A query that groups, uses `DISTINCT` or a semi or anti join, and multiplies two decimals
   that both have decimal places, as in `sum(price * rate)`, or takes a remainder of such a
   product or of a constant
@@ -51,7 +61,9 @@ table holds, and the refresh stops with a `SinkKept` error before it writes:
 - a node whose time buckets are final (`arrives_within`);
 - a node over a source that may forget rows, such as `from_query`, if a stored row
   isn't in the new result. A corrected row looks the same as a lost one, so this
-  stops also where the source still has every row.
+  stops also where the source still has every row. A query on Polars that divides
+  doubles or calls `percent_rank` or `cume_dist` (#5996) stops here once, also if its
+  source only ever adds rows and the node would have gone on without a stop.
 
 Write such a node to a new sink, and keep the old table until you have compared the
 two.
@@ -62,8 +74,9 @@ Polars wrote it, and for those with a `NULL` (#5504) if DuckDB or Spark did. Its
 like that of a table that 0.12.0 began, so it is treated the same in each case: its node is
 computed again once, or stops in the two cases above and needs a new sink.
 
-If 0.12.2 has already refreshed a node, this release resumes it, except where `started` says
-`the plan changed`: a constant beside an untyped `NULL`, as in
-`CASE WHEN a = 1 THEN NULL ELSE '007' END` next to a subquery, a `nullif` such as
+If 0.12.2 has already refreshed a node, this release resumes it, except for the queries on Polars
+that divide or use `percent_rank` or `cume_dist` (#5996), and where `started` says `the plan
+changed`: a constant beside an untyped `NULL`, as in `CASE WHEN a = 1 THEN NULL ELSE '007' END` next to a subquery, a `nullif` such as
 `t.a.nullif(ibis.null("float64"))` over an integer column, and the `NOT IN` and `IN` queries above.
-Such a node is computed again with the same rows, or stops in the two cases above.
+Such a node is computed again, or stops in the two cases above. Its rows stay the same, but for
+the digits and rows that #5996 corrects.

@@ -745,6 +745,7 @@ MEANING_CHANGES: tuple[str, ...] = (
     "#5543",
     "#5504",
     "#5678",
+    "#5996",
 )
 """The changes that make an unchanged plan compute another result than before,
 one entry per change, in the order they landed: `"D53"` for a decision that
@@ -1139,6 +1140,15 @@ MEANING_TESTS: dict[str, Callable[[Any], bool]] = {
     "#5504": _null_types_its_value,
     # See `_keeps_a_product`: a product of decimals that a refresh rounded.
     "#5678": _keeps_a_product,
+    # Polars divided a double by one value through its reciprocal, in the last digits another
+    # quotient. A plan doesn't show which divisors are held as one value, so any division counts,
+    # and a sink that another engine wrote last may still hold Polars's quotients. A division of
+    # integers casts them to DOUBLE, and one of decimals alone names no such type. These two
+    # window functions divide by the size of a partition, one value where there is one (#6039).
+    "#5996": lambda plan: (
+        (_calls("divide")(plan) and _reads_type(plan, "fp64"))
+        or _calls("percent_rank", "cume_dist")(plan)
+    ),
 }
 """For an entry of `MEANING_CHANGES`, whether it can move the result of a plan,
 given in its canonical form (`_canonical`): False only where it cannot. It

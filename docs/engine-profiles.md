@@ -1058,9 +1058,12 @@ semantics and takes no Polars defaults:
 - Doubles divide by a reciprocal: Polars divides a column by a one-row
   divisor by multiplying with its reciprocal, which rounds differently
   ([polars-double-scalar-divisor](../engines/polars/facts/polars-double-scalar-divisor.json),
-  [PL-3](upstream/bugs/PL-3.json)). A divisor Polars holds at the frame's
-  height (a grouping key, arithmetic over one, any divisor over at most one
-  row: `Rel.polarsHeld`) divides exactly; every other division takes the
+  [PL-3](upstream/bugs/PL-3.json)). sverify writes every divisor at the
+  dividend's length, so that Polars divides exactly
+  ([polars-exact-division](../engines/polars/facts/polars-exact-division.json)).
+  The bound counts only a divisor Polars holds at the frame's
+  height by itself (a grouping key, arithmetic over one, any divisor over at
+  most one row: `Rel.polarsHeld`) as exact; every other division takes the
   reciprocal's bound. A table's column is not one: a caller's frame or a
   partition can hold it as one value.
 

@@ -2014,6 +2014,38 @@
    "streaming": "{4: {'col': 0.0, 'lit': 0.0, 'with_lit': 0.0, 'case_col': 0.0, 'case_lit': 0.0, 'coalesce_lit': 0.0, 'over': 0.0, 'agg': 0.0, 'cross_one': 0.0}, 3000: {'col': 0.0, 'lit': 49.0, 'with_lit': 49.0, 'case_col': 0.0, 'case_lit': 49.0, 'coalesce_lit': 49.0, 'over': 0.0, 'agg': 0.0, 'cross_one': 0.0}}"
   },
   {
+   "construct": "s-exact-division",
+   "area": "doubles",
+   "code": "(lambda x: {k: [f(sum(g != w for g, w in zip(t.select(q).to_series(), [None if v is None else v / 49.0 for v in x], strict=True))) for f, q in ((int, pl.col('x') / (d * (1.0 - pl.col('x').is_null().cast(pl.Float64)))), (bool, pl.col('x') / d))] for t in (df(x=x),) for k, d, t in (('lit', pl.lit(49.0), t), ('with_lit', pl.col('w'), t.with_columns(w=pl.lit(49.0))),('max_lit', pl.col('w').max(), t.with_columns(w=pl.lit(49.0))))})([None if i % 11 == 3 else 49.0 * i for i in range(3000)])",
+   "differ": 0,
+   "in-memory": "{'lit': [0, True], 'with_lit': [0, True], 'max_lit': [0, True]}",
+   "streaming": "{'lit': [0, True], 'with_lit': [0, True], 'max_lit': [0, True]}"
+  },
+  {
+   "construct": "s-exact-division-1t",
+   "area": "doubles",
+   "code": "(lambda x: {k: [f(sum(g != w for g, w in zip(t.select(q).to_series(), [None if v is None else v / 49.0 for v in x], strict=True))) for f, q in ((int, pl.col('x') / (d * (1.0 - pl.col('x').is_null().cast(pl.Float64)))), (bool, pl.col('x') / d))] for t in (df(x=x),) for k, d, t in (('lit', pl.lit(49.0), t), ('with_lit', pl.col('w'), t.with_columns(w=pl.lit(49.0))),('max_lit', pl.col('w').max(), t.with_columns(w=pl.lit(49.0))))})([None if i % 11 == 3 else 49.0 * i for i in range(3000)])",
+   "differ": 0,
+   "in-memory": "{'lit': [0, True], 'with_lit': [0, True], 'max_lit': [0, True]}",
+   "streaming": "{'lit': [0, True], 'with_lit': [0, True], 'max_lit': [0, True]}"
+  },
+  {
+   "construct": "s-exact-division-no-null",
+   "area": "doubles",
+   "code": "(lambda x: {k: [f(sum(g != w for g, w in zip(t.select(q).to_series(), [None if v is None else v / 49.0 for v in x], strict=True))) for f, q in ((int, pl.col('x') / (d * (1.0 - pl.col('x').is_null().cast(pl.Float64)))), (bool, pl.col('x') / d))] for t in (df(x=x),) for k, d, t in (('lit', pl.lit(49.0), t), ('with_lit', pl.col('w'), t.with_columns(w=pl.lit(49.0))),('max_lit', pl.col('w').max(), t.with_columns(w=pl.lit(49.0))))})([None if i % 11 == 3 else 49.0 * i for i in range(3)])",
+   "differ": 0,
+   "in-memory": "{'lit': [0, True], 'with_lit': [0, True], 'max_lit': [0, True]}",
+   "streaming": "{'lit': [0, True], 'with_lit': [0, True], 'max_lit': [0, True]}"
+  },
+  {
+   "construct": "s-exact-division-small",
+   "area": "doubles",
+   "code": "(lambda x: {k: [f(sum(g != w for g, w in zip(t.select(q).to_series(), [None if v is None else v / 49.0 for v in x], strict=True))) for f, q in ((int, pl.col('x') / (d * (1.0 - pl.col('x').is_null().cast(pl.Float64)))), (bool, pl.col('x') / d))] for t in (df(x=x),) for k, d, t in (('lit', pl.lit(49.0), t), ('with_lit', pl.col('w'), t.with_columns(w=pl.lit(49.0))),('max_lit', pl.col('w').max(), t.with_columns(w=pl.lit(49.0))))})([None if i % 11 == 3 else 49.0 * i for i in range(3000)])",
+   "differ": 0,
+   "in-memory": "{'lit': [0, True], 'with_lit': [0, True], 'max_lit': [0, True]}",
+   "streaming": "{'lit': [0, True], 'with_lit': [0, True], 'max_lit': [0, True]}"
+  },
+  {
    "construct": "s-cov-decimal",
    "area": "aggregates",
    "code": "df(x=([Decimal('1.00'), Decimal('2.50'), Decimal('4.00')], pl.Decimal(10, 2)), y=([Decimal('1.00'), Decimal('2.00'), Decimal('4.50')], pl.Decimal(10, 2))).select(pl.cov('x', 'y'), pl.corr('x', 'y').alias('c')).rows()",

@@ -122,6 +122,7 @@ from sverify_polars.expr import (  # the errors are re-exported: a run raises th
     _float_key,
     and3,
     col,
+    fdiv,
     i128,
     is_decimal,
     is_true,
@@ -475,7 +476,7 @@ class Measure:
             # (the difference overflowed) is `lo`; equal neighbours are the value, and
             # the sum is kept between the neighbours, which rounding may leave.
             lo, hi, rest = self.neighbours(values)
-            raw = lo + (hi - lo) * (rest.cast(pl.Float64) / float(self.q[1]))
+            raw = lo + (hi - lo) * fdiv(rest.cast(pl.Float64), pl.lit(float(self.q[1])))
             inf = float("inf")
             return (
                 pl.when(values.list.len() == 0)
@@ -1051,8 +1052,8 @@ class Windows:
             if f.fn == "dense_rank":
                 return self.per_part((g == first).cast(pl.Int64).cum_sum())
             if f.fn == "percent_rank":
-                return pl.when(m <= 1).then(0.0).otherwise((first - ps) / (m - 1))
-            return (last - ps + 1) / m
+                return pl.when(m <= 1).then(0.0).otherwise(fdiv(first - ps, m - 1))
+            return fdiv(last - ps + 1, m)
         if f.fn == "ntile":
             # The SQL standard's buckets (`ntileOf`): the first `m % n` hold
             # one row more.
@@ -1112,7 +1113,7 @@ class Windows:
             self.issues.append(
                 issue(some & bad, InfiniteAggregate, f"{f.agg} overflows to infinity")
             )
-            return pl.when(some).then(s if f.agg == "fsum" else s / n)
+            return pl.when(some).then(s if f.agg == "fsum" else fdiv(s, n))
         if f.agg in _WINDOW_VARS or f.agg == "concat":
             # A frame that grows with its partition holds quadratically many
             # values: for a variance, against one value per row; for

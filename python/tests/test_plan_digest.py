@@ -172,7 +172,7 @@ def test_the_changes_of_meaning_keep_their_order() -> None:
     on a release branch (ruling 544 R3)."""
     assert (
         *("D71", "D74", "#3072", "#3920", "D57", "#4491", "#4441", "#4863"),
-        *("#5538", "#5543", "#5504", "#5678"),
+        *("#5538", "#5543", "#5504", "#5678", "#5996"),
     ) == incremental.MEANING_CHANGES
     assert incremental.BEFORE_NARROW == 8
 
@@ -202,11 +202,14 @@ NARROW = {
     "FROM t": set(),
     "SELECT i IN (SELECT i FROM u) AS k FROM t": set(),
     # The types of sums and of computed columns are worked out.
-    "SELECT sum(x) / nullif(sum(i), 0) AS v FROM u": set(),
-    "SELECT sum(i) / nullif(sum(i::DECIMAL(9, 2)), 0) AS v FROM u": set(),
-    "SELECT v / nullif(v, 0) AS w FROM (SELECT s, max(i * 2) AS v FROM u GROUP BY s) q": set(),
+    "SELECT sum(x) / nullif(sum(i), 0) AS v FROM u": {"#5996"},
+    "SELECT sum(i) / nullif(sum(i::DECIMAL(9, 2)), 0) AS v FROM u": {"#5996"},
+    "SELECT v / nullif(v, 0) AS w FROM (SELECT s, max(i * 2) AS v FROM u GROUP BY s) q": {"#5996"},
     # Right, but the fix changed its text: the writer gives this sum the type of what it adds.
-    "SELECT x / nullif(sum(i::DECIMAL(9, 2)) OVER (PARTITION BY s), 0) AS v FROM u": {"#5504"},
+    "SELECT x / nullif(sum(i::DECIMAL(9, 2)) OVER (PARTITION BY s), 0) AS v FROM u": {
+        "#5504",
+        "#5996",
+    },
     "SELECT s FROM t WHERE i IN (SELECT i FROM u)": set(),
     "SELECT nullif(trim(s), '') AS v FROM t": set(),
     "SELECT nullif(i, 0) AS v FROM t": set(),
@@ -232,9 +235,12 @@ NARROW = {
     "SELECT k, max(v) + 1 AS v FROM (SELECT k, p * r AS v FROM m) q GROUP BY k": {"#5678"},
     "SELECT p * r AS v, count(*) AS c FROM m GROUP BY 1": {"#5678"},
     "SELECT DISTINCT p * r AS v FROM m": {"#5678"},
-    "SELECT k, avg(v) AS v FROM (SELECT k, p * r AS v FROM m) q GROUP BY k": {"#5678"},
-    # An average is a sum here; Ibis's own isn't (below).
-    "SELECT k, avg(p * r) AS v FROM m GROUP BY k": {"#5678"},
+    "SELECT k, avg(v) AS v FROM (SELECT k, p * r AS v FROM m) q GROUP BY k": {
+        "#5678",
+        "#5996",
+    },
+    # An average is a sum divided by a count here; Ibis's own isn't (below).
+    "SELECT k, avg(p * r) AS v FROM m GROUP BY k": {"#5678", "#5996"},
     # The factors' types aren't followed through a sum of decimals.
     "SELECT k, sum(p * (1 - r)) AS v FROM m GROUP BY k": {"#5678"},
     # The cast states the type, and a filter's product is in no table.
@@ -247,6 +253,17 @@ NARROW = {
     "SELECT max(v) AS w FROM (SELECT k, sum(p * r) AS v FROM m GROUP BY k) q": set(),
     "SELECT sum(p * r) AS v FROM m": set(),
     "SELECT k, p * r AS v FROM m": set(),
+    # Broad: Polars divided exactly by most columns, but the plan doesn't show by which.
+    "SELECT x / 49.0 AS v FROM u": {"#5996"},
+    "SELECT x / nullif(x, 0) AS v FROM u": {"#5996"},
+    "SELECT i / 49 AS v FROM u": {"#5996"},
+    "SELECT i // 49 AS v FROM (SELECT i FROM u) q": {"#5996"},
+    "SELECT cume_dist() OVER (PARTITION BY s ORDER BY i) AS v FROM u": {"#5996"},
+    "SELECT percent_rank() OVER (ORDER BY i) AS v FROM u": {"#5996"},
+    "SELECT rank() OVER (PARTITION BY s ORDER BY i) AS v FROM u": set(),
+    "SELECT avg(x) OVER (PARTITION BY s) AS v FROM u": set(),
+    "SELECT x * 0.5::DOUBLE AS v FROM u": set(),
+    "SELECT avg(x) AS v FROM u": set(),
 }
 DECIMALS = {"k": "int64", "p": "decimal(9,2)", "r": "decimal(4,2)", "n": "decimal(6,0)"}
 INTS = {"a": "int32", "b": "int32", "j": "int64", "x": "float64", "d": "date"}
