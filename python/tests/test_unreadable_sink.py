@@ -274,3 +274,30 @@ def test_a_node_that_reads_the_sink_later_misses_no_bucket(tmp_path):
     reads = copy(node).write(DeltaSink(job.out))
     reads.refresh()
     assert job.copied() == job.stored() == [(0, 1), (1, 1), (5, 1), (6, 1)]
+
+
+@pytest.mark.parametrize("moved", [False, True], ids=["same state", "another job wrote"])
+def test_a_node_computed_again_in_one_process_keeps_the_final_buckets(tmp_path, moved):
+    """A check that fires drops the node's state. Computed again, it lacks the rows
+    that the source expired, and the reading node deleted their buckets."""
+    job = Job(tmp_path)
+    job.put(0, 1, 5)
+    node, reads, _sink = job.start()
+    other, _reads, _other_sink = job.start()
+    reads.refresh()
+    other.refresh()
+    job.expire(1)
+    reads.refresh()
+    other.refresh()
+    node._stage = None
+    if moved:
+        job.put(5)
+        other.refresh()
+        with pytest.raises(RuntimeError, match="final buckets that this process doesn't have"):
+            reads.refresh()
+        assert job.copied() == [(0, 1), (1, 1), (5, 1)]
+        return
+    reads.refresh()
+    job.put(5)
+    reads.refresh()
+    assert job.copied() == job.stored() == [(0, 1), (1, 1), (5, 2)]

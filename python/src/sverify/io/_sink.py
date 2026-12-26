@@ -807,17 +807,19 @@ class Sink:
         ):
             # The same state; a rewrite at the same epoch (a view that reads
             # the context, D80) can hold other rows (#4301).
+            kept.serial = view.serial
             return
         table, before = view.con._arrow[view.name], kept.table
         retired = view.retired_through is not None
         if (
             self.keeps_retired
-            and before is None
+            and kept.serial is None
             and not rewritten
             and (retired or view.expired_rows != 0)
         ):
-            # The sink alone has some final buckets, and the readers would
-            # drop them from their own sinks.
+            # The sink alone has some final buckets at this state, also where
+            # the readers have an earlier one of another view (a node computed
+            # again): they would drop them from their own sinks.
             kept.without(self.location)
             return
         # The change from the rows the readers have. It isn't always the one
@@ -1288,7 +1290,7 @@ class _Kept:
 
     def without(self, location: str) -> None:
         """This process has no row of some final buckets that `location` holds:
-        an earlier one wrote them."""
+        an earlier one or another job wrote them."""
         from sverify.nodes import _READ_BACK
 
         self.other = (
