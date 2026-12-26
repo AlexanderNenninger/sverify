@@ -30,6 +30,7 @@ jobs:
         n=${{ github.event.pull_request.number }}
         status=0
         python scripts/lake.py refresh --check check.json --out refresh.json || status=$?
+        rm -rf "_data/$STAGE/site"  # a site of an earlier template has no ownership mark
         python scripts/lake.py catalog --out "_data/$STAGE/site" --stage "$STAGE" \
           --check check.json --refresh refresh.json --title "Preview of #$n" \
           --banner "Preview of pull request #$n: staging data, deleted when it closes."

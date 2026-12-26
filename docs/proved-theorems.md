@@ -228,10 +228,12 @@ narrower integers is checked at their declared width.
 Table updates are Z-sets: rows with signed weights, where a deletion has weight `-1` and an
 update is a delete plus an insert. This follows DBSP (Budiu et al., VLDB 2023).
 The linear fragment, `Rel.Incremental`, covers every operator except left,
-semi and anti joins, `DISTINCT`, aggregates, fetch and windows. The rest have
-delta rules of their own: semi and anti joins, `DISTINCT`, and `COUNT`, `SUM`,
-`AVG`, `MIN` and `MAX` per group
-([section 6 of the optimizations note](optimizations.md#6-incremental-maintenance)).
+semi and anti joins, `DISTINCT`, aggregates, fetch, windows and unnest. Of
+these, semi and anti joins, `DISTINCT`, and most `COUNT`, `SUM`, `AVG`, `MIN`,
+`MAX` and statistical aggregates per group are maintained from a state of their
+own ([section 6 of the optimizations note](optimizations.md#6-incremental-maintenance)).
+For the rest, refresh recomputes the touched groups, partitions or frames, or
+the whole view.
 [The guide](how-to-nodes.md#nodes-composing-storing-refreshing) says what
 refresh maintains.
 
