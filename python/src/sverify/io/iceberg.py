@@ -1622,13 +1622,25 @@ class IcebergSink(_TableSink[Table]):
             self.catalog, self.identifier + "_quarantine", name=self.name + "_quarantine"
         )
 
+    def _found_quarantine(self) -> _quarantine.Found | None:
+        t = self._open()
+        if t is None:
+            return None
+        run = _ancestry(t)
+        records = (s.summary.get(_quarantine.RECORD_KEY) for s in run if s.summary is not None)
+        whole = not run or _version(run[-1]) == 1
+        return _quarantine.Found(
+            [f.name for f in t.schema().fields],
+            next(iter(t.scan().plan_files()), None) is None,
+            next((r for r in records if r is not None), None),
+            whole,
+        )
+
     def _write_quarantine(self, rows: pa.Table, record: dict[str, Any]) -> None:
         table = self._open()
         if table is None:
             table = self.catalog.create_table(self.identifier, schema=rows.schema)
         props = {_quarantine.RECORD_KEY: json.dumps(record)}
-        if len(table.schema().fields) != rows.num_columns:
-            raise ValueError(f"{self.identifier} is not a quarantine table")
         table.overwrite(rows, snapshot_properties=props)
 
     def _read_quarantine(self) -> tuple[pa.Table, dict[str, Any]] | None:

@@ -745,3 +745,33 @@ def read_record(data: Mapping[str, Any]) -> dict[str, Any]:
 RECORD_KEY = "sverify.quarantine"
 """Where a quarantine table's write records `record`: a Delta commit's
 `commitInfo` key, an Iceberg snapshot's summary key."""
+
+
+@dataclass(frozen=True)
+class Found:
+    """The table where a quarantine table goes, as it is before a write."""
+
+    columns: list[str]
+    empty: bool
+    """Whether it holds no rows."""
+    record: str | None
+    """The last `RECORD_KEY` in its history, as text."""
+    whole: bool
+    """Whether that history goes back to the table's first commit."""
+
+
+def not_ours(found: Found, node: str, beside: bool) -> str | None:
+    """Why `node` must not replace the rows of `found`, or None if it is a
+    quarantine table of its own (#5779). Its record says so, as sverify writes
+    one with every commit. A table `beside` the node's sink is this node's
+    under any name the node had; one that the user named may be another node's.
+    A history that was cut may have lost the record: then the columns decide."""
+    if found.record is None:
+        ours = found.columns == TABLE_SCHEMA.names and (found.empty or not found.whole)
+        return None if ours else "sverify did not write it"
+    if not set(TABLE_SCHEMA.names) <= set(found.columns):
+        return "another writer has replaced its columns"
+    other = read_record(json.loads(found.record)).get("node")
+    if not beside and other != node:
+        return f"it holds the rows that the node {other} set aside"
+    return None
