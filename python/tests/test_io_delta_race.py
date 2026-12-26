@@ -45,14 +45,28 @@ def jobs(tmp_path):
     return src, sink, job(), job()
 
 
+def committing(monkeypatch, sink) -> threading.Event:
+    """Set from when `sink` starts to commit: a refresh reads the record before
+    it computes too, and a race there is another one."""
+    original, begun = DeltaSink._commit, threading.Event()
+
+    def commit(self, *args, **kwargs):
+        if self is sink:
+            begun.set()
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(DeltaSink, "_commit", commit)
+    return begun
+
+
 def hold(monkeypatch, a, method: str, then) -> None:
-    """Run `then` once, when `a`'s sink is past `DeltaSink.<method>`: the
-    hook stands in for the scheduler pausing process A there."""
-    original = getattr(DeltaSink, method)
+    """Run `then` once, when `a`'s sink is past `DeltaSink.<method>` in its
+    commit: the hook stands in for the scheduler pausing process A there."""
+    original, begun = getattr(DeltaSink, method), committing(monkeypatch, a.sink)
 
     def held(self, *args):
         out = original(self, *args)
-        if self is a.sink:
+        if self is a.sink and begun.is_set():
             monkeypatch.setattr(DeltaSink, method, original)
             then()
         return out
@@ -172,9 +186,10 @@ def test_a_restart_does_not_write_on_a_late_commit(tmp_path, monkeypatch, engine
     new = job()
     computed, land = threading.Event(), threading.Event()
     contract, stored = DeltaSink.contract, DeltaSink._stored
+    begun = committing(monkeypatch, old.sink)
 
     def held_contract(self, *args):
-        if self is old.sink:
+        if self is old.sink and begun.is_set():
             computed.set()  # the old process is about to write v2
             assert land.wait(60)
         return contract(self, *args)
@@ -242,10 +257,10 @@ def test_a_writer_behind_the_record_does_not_write_over_it(jobs, monkeypatch, en
     a.refresh(engine=engine)
     b.refresh(engine=engine)
     append(src, [3])
-    original = DeltaSink.contract
+    original, begun = DeltaSink.contract, committing(monkeypatch, a.sink)
 
     def b_first(self, *args):
-        if self is a.sink:
+        if self is a.sink and begun.is_set():
             monkeypatch.setattr(DeltaSink, "contract", original)
             append(src, [4])
             b.refresh(engine=engine)
@@ -268,10 +283,11 @@ def test_a_conflict_skips_only_for_a_state_of_the_same_conditions(jobs, monkeypa
     b.refresh()
     append(src, [3])
     original, reads = DeltaSink.contract, []
+    begun = committing(monkeypatch, a.sink)
 
     def contract(self, *args):
         found = original(self, *args)
-        if self is not a.sink:
+        if self is not a.sink or not begun.is_set():
             return found
         reads.append(found)
         if len(reads) == 1:
