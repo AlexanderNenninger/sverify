@@ -102,6 +102,7 @@ def test_reordered_columns_are_another_plan(landed: int, more: dict[str, str]) -
         lambda t: t,
         lambda t: t.filter(t.note.notnull()).select("x"),
         lambda t: t.distinct().select("x"),
+        lambda t: t.union(t, distinct=True).select("x"),
         lambda t: t.order_by("note").limit(1).select("x"),
         lambda t: t.group_by("note").aggregate(n=t.count()).select("n"),
         lambda t: t.join(ibis.table({"n": "string"}, name="u"), [("note", "n")]).select("x"),
@@ -109,8 +110,10 @@ def test_reordered_columns_are_another_plan(landed: int, more: dict[str, str]) -
 )
 def test_a_column_that_is_read_stays(query) -> None:
     t = ibis.table({"x": "int64", "note": "string"}, name="t")
-    plan = json.loads(written_plan(to_substrait_json(query(t))))
-    assert without_last(plan, {"t": 1}, bare=True) is None
+    given = to_substrait_json(query(t))
+    # The written plan has a distinct union as a grouping, the given one as a set.
+    for plan in (given, written_plan(given)):
+        assert without_last(json.loads(plan), {"t": 1}, bare=True) is None
 
 
 def _relation(node: dict, kind: str) -> dict:
