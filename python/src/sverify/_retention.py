@@ -3,9 +3,12 @@
 Internal: not part of sverify's public API.
 
 A source with `sv.arrives_within("ts", "PT2H")` promises that every row a
-batch inserts or deletes has `ts` at or after the watermark: the largest `ts`
-seen before the batch, minus the lateness. The pipeline checks it on every
-batch (`_check_batch`) and rejects a batch with a late row.
+batch inserts has `ts` at or after the watermark: the largest `ts` seen
+before the batch, minus the lateness. A row it deletes before the watermark
+is an expiry, the source's own retention, where it lies in a final bucket of
+every view that retires buckets of `ts` (with no such view, always). The
+pipeline checks both on every batch (`check_batch`), and rejects a batch that
+inserts a late row or deletes an early one of a bucket that is still open.
 
 A view that aggregates such a source by a time bucket of `ts` (`plan`
 recognises it) then has final buckets: one that ends at or before the
