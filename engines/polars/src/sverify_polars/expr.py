@@ -664,13 +664,16 @@ MIN_NORMAL = 2.0**-1022
 
 
 def fdiv(x: pl.Expr, y: pl.Expr) -> pl.Expr:
-    """Division of doubles, Polars's own. Where the divisor is a constant
-    (a literal, or a column made from one), Polars multiplies by its
-    reciprocal (PL-3, polars-double-scalar-divisor): `49.0 / 49.0` is
-    `0.9999999999999999`. The portable profile's division is `approx` there, within
-    2 ulps per division, given a divisor that is not subnormal
-    (`subnormal_divisor`, checked on the data)."""
-    return x / y
+    """`x / y` of doubles, as IEEE divides. By a divisor held as one value (a
+    literal, or a column made from one) Polars multiplies by its reciprocal
+    (PL-3, polars-double-scalar-divisor): `49.0 / 49.0` is
+    `0.9999999999999999`, and a quotient past the largest double can stay
+    finite, which hides the overflow (#5996). A plan doesn't show how a column
+    is held, so the divisor always gets a factor of the dividend's length,
+    1.0 wherever `x` has a value: Polars then divides row by row
+    (polars-exact-division). Read a check of the divisor from `y` itself: the
+    product is `0.0 * y` where `x` is NULL."""
+    return x / (y * (1.0 - x.is_null().cast(pl.Float64)))
 
 
 def subnormal_divisor(y: pl.Expr) -> pl.Expr:
