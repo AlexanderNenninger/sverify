@@ -81,7 +81,8 @@ values that are `float32` before the cast: the engine computed it in single prec
 7 digits. The value alone, a comparison, and arithmetic with a constant, an integer or a
 `float64` column were right. On DuckDB, `x::DOUBLE * x::DOUBLE` could also be wrong where the `float32` column `x` came
 from the first of two joined subqueries, the second had an integer cast to `BIGINT` at the same position, and both had
-an otherwise equal computed column.
+an otherwise equal computed column. Such a table is computed again at the first refresh, and `started` says
+`the plan changed`.
 
 A condition that sets rows aside (`on_violation="quarantine"`) is touched in the
 same cases, and its node is computed again too.
