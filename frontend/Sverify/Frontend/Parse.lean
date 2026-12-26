@@ -2849,8 +2849,6 @@ def parseMeasure (fns : List (Nat × String)) (cols : List Kind) (bits : List Na
   let minMax (k : Kind) :=
     k == .int || k == .float || k == .str || k == .bool || k == .time || k == .date ||
       k matches .dec _ _
-  -- Of nothing but NULLs, `MIN` and `MAX` are NULL, whatever its type.
-  let onlyNulls := k == .other && arg.nullForm []
   let (fn, arg) ← match name, k with
     | "count", _ => pure (AggFn.count, arg)
     | "sum", .int => pure (.sum, arg)
@@ -2860,8 +2858,8 @@ def parseMeasure (fns : List (Nat × String)) (cols : List Kind) (bits : List Na
     | "avg", .int => pure (if intOut then (.iavg, arg) else (.avg, .un .itof arg))
     | "avg", .float => pure (.avg, arg)
     | "avg", .dec p s => pure (.sum, .un (.decimal p s) arg)
-    | "min", _ => if minMax k || k.isStrictTime || onlyNulls then pure (.min, arg) else throw "min of this type is not supported"
-    | "max", _ => if minMax k || k.isStrictTime || onlyNulls then pure (.max, arg) else throw "max of this type is not supported"
+    | "min", _ => if minMax k || k.isStrictTime then pure (.min, arg) else throw "min of this type is not supported"
+    | "max", _ => if minMax k || k.isStrictTime then pure (.max, arg) else throw "max of this type is not supported"
     | "sum", _ | "avg", _ => throw s!"{name} of this type is not supported"
     -- NULLs are skipped (`Measure.inputs`), as with Ibis's
     -- `ARRAY_AGG(x) FILTER (WHERE x IS NOT NULL)`, so the filter must say so.

@@ -73,8 +73,6 @@ def test_a_column_of_nulls_does_not_type_a_value(form: str, engine: str) -> None
 
 SQL = {
     "in a subquery": "SELECT a, coalesce(n, '007') AS c FROM (SELECT a, NULL AS n FROM t) q",
-    "of a grouped max": """SELECT a, coalesce(x, 2.5::DOUBLE) AS c
-        FROM (SELECT a, max(NULL::DOUBLE) AS x FROM t GROUP BY a) q""",
     "written twice": """SELECT a, coalesce(CASE WHEN a = 9 THEN NULL::VARCHAR WHEN a = 8 THEN NULL
         END, CASE WHEN a = 9 THEN NULL::VARCHAR WHEN a = 8 THEN NULL END, '007') AS c,
         (SELECT max(a) FROM t) AS k FROM t""",
@@ -138,13 +136,22 @@ def test_a_column_of_another_type_is_refused() -> None:
         written_plan(json.dumps(plan))
 
 
-def test_a_null_whose_type_is_lost_is_refused() -> None:
-    """`first` of a typed `NULL` is an element of a list of them, and the list's type is not kept:
-    DuckDB and Spark read the text beside it as the number 7. The writer refuses the plan."""
+@pytest.mark.parametrize(
+    ("value", "other", "why"),
+    [
+        # An element of a list of NULLs, whose type is not kept: DuckDB and Spark read the text
+        # beside it as the number 7.
+        ("first(NULL::VARCHAR ORDER BY i)", "'007'", r"column 2 .*beside text: .*AS VARCHAR\)"),
+        ("max(NULL::DOUBLE)", "2.5::DOUBLE", "max of this type is not supported"),
+    ],
+)
+def test_a_null_of_a_group_is_refused(value: str, other: str, why: str) -> None:
     step = sv.sql(
-        """SELECT a, coalesce(x, '007') AS c
-        FROM (SELECT a, first(NULL::VARCHAR ORDER BY i) AS x FROM t GROUP BY a) q""",
+        f"""SELECT a, coalesce(x, {other}) AS c
+        FROM (SELECT a, {value} AS x FROM t GROUP BY a) q""",
         tables={"t": T},
     )
-    with pytest.raises(SverifyError, match=r"column 2 .*beside text: .*CAST\(NULL AS VARCHAR\)"):
-        written_plan(sv.verify(step).internal_plan or "")
+    con = sv.connect()
+    con.put("t", TABLE)
+    with pytest.raises(SverifyError, match=why):
+        sv.verify(step).run(con, "duckdb")
