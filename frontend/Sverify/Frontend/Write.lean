@@ -1518,7 +1518,7 @@ open Lean (Json)
 private def windowBack (f : WinFn) : Parse.J (List WinFn) := do
   let some w := (writeWindow [.int] [] [] f).getObjVal? "windowFunction" |>.toOption
     | throw "no windowFunction"
-  let (_, _, fs, _) ← Parse.parseWindow functions [.int] [] w
+  let (_, _, fs, _) ← Parse.parseWindow functions [.int] [.int] [] w
   return fs
 
 private def skipped (fn : AggFn) : Measure :=
