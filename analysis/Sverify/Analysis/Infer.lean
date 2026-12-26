@@ -76,6 +76,9 @@ structure Bounds where
   /-- Base-table text columns that must hold the `TextNeed` for a `nonAscii` or
   `caseDiffers` issue not to arise (D43, D51). -/
   text : List (String × Nat × TextNeed) := []
+  /-- How many lambdas enclose the expression: its first columns are their elements
+  (`Expr.renderAt`), and the row's follow. -/
+  lambdas : Nat := 0
 
 def Found.append (a b : Found) : Found := ⟨a.cols ++ b.cols, a.split || b.split, a.nes ++ b.nes⟩
 
@@ -642,14 +645,65 @@ def pullAll (cat : Catalog) (A : String → List AVal) (F : String → List Fact
     { needs := needs ++ p.needs, split, nes := p.nes, notNull := p.notNull }
   | .error why, _ | _, .error why => { why := some why }
 
+/-- The reason no bound on a base column reaches a list's element. -/
+def readsElement : String := "it reads an element of a list, and the inference bounds columns only"
+
+/-- Does `e` hold a lambda? -/
+def hasLambda : Expr → Bool
+  | .lit _ | .field _ => false
+  | .un _ a => hasLambda a
+  | .bin _ a b => hasLambda a || hasLambda b
+  | .ifThen c t e => hasLambda c || hasLambda t || hasLambda e
+  | .hof _ _ _ => true
+
+/-- `e` with each lambda's body left out: its element unchanged. -/
+def withoutBodies : Expr → Expr
+  | .un f a => .un f (withoutBodies a)
+  | .bin f a b => .bin f (withoutBodies a) (withoutBodies b)
+  | .ifThen c t e => .ifThen (withoutBodies c) (withoutBodies t) (withoutBodies e)
+  | .hof k l _ => .hof k (withoutBodies l) (.field 0)
+  | e => e
+
+/-- How many lambdas enclose the call `x`, for each place it stands in, below `d` lambdas. -/
+def lambdasAround (x : Expr) : Nat → Expr → List Nat
+  | _, .lit _ | _, .field _ => []
+  | d, .un f a => if Expr.un f a == x then [d] else lambdasAround x d a
+  | d, .bin f a b =>
+    if Expr.bin f a b == x then [d] else lambdasAround x d a ++ lambdasAround x d b
+  | d, .ifThen c t e => lambdasAround x d c ++ lambdasAround x d t ++ lambdasAround x d e
+  | d, .hof _ l b => lambdasAround x d l ++ lambdasAround x (d + 1) b
+
+#guard
+  let cast (i : Nat) := Expr.un (.decimal 10 0) (.field i)
+  let list := Expr.hof .transform (.field 1) (cast 0)
+  lambdasAround (cast 0) 0 (.bin .eq list (cast 0)) == [1, 0] &&
+    lambdasAround (cast 1) 0 list == [] && hasLambda list &&
+    lambdasAround (cast 0) 0 (withoutBodies list) == []
+
+/-- Why no bound rules out an issue under `d` lambdas, whose first columns are elements and
+no table's (#5664): the inference's own reason where it names no column, such as a divisor
+that is 0. -/
+def underLambdas (env : List AVal) (d : Nat) (ie : Issue × Expr) : Bounds :=
+  let why := match atIssue (List.replicate d AVal.top ++ env) [] ie with
+    | .ok _ => readsElement
+    | .error why => if why.toList.any (· == '$') then readsElement else why
+  { why := some why, lambdas := d }
+
 /-- The bounds that rule out each overflow `e.mayIssues` reports on the rows
 of `r`. -/
 def onRows (cat : Catalog) (A : String → List AVal) (F : String → List Fact) (T : WindowKeys)
     (r : Rel) (e : Expr) : List (Issue × Expr × Bounds) :=
   let env := r.aeval cat A F T true
   let fs := r.facts cat F T
+  -- An issue is a list's element's only where it doesn't arise outside the list too: that one
+  -- has a column to bound, and once the bound is stated the element's is left.
+  let lists := hasLambda e
+  let outside := if lists then (withoutBodies e).mayIssues env fs else []
   (e.mayIssues env fs).map fun ie =>
-    (ie.1, ie.2, if ie.1 == .nonAscii || ie.1 == .caseDiffers then textNeeds cat env r ie.2 else
+    let d := if !lists || outside.contains (ie.1, withoutBodies ie.2) then 0 else
+      ((lambdasAround ie.2 0 e).filter (· ≠ 0)).min?.getD 0
+    (ie.1, ie.2, if d ≠ 0 then underLambdas env d ie else
+      if ie.1 == .nonAscii || ie.1 == .caseDiffers then textNeeds cat env r ie.2 else
       match atIssue env fs ie with
       | .ok f => pullAll cat A F T r f
       | .error why => { why := some why })

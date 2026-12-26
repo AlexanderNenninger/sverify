@@ -434,3 +434,63 @@ def test_a_tinyint_cast_to_smallint_multiplies_at_16_bits():
     assert ok.verdict == sv.Verdict.PROVED and inferred(ok) == [], ok
     big = verify("SELECT CAST(v AS SMALLINT) * CAST(1000 AS SMALLINT) AS y FROM t", tables=tables)
     assert big.verdict == sv.Verdict.UNPROVED and any("WRAP16" in str(i) for i in big.errors), big
+
+
+@pytest.mark.parametrize(
+    ("ty", "to", "shown"),
+    [
+        ("BIGINT[]", "DECIMAL(10)", "CAST(element AS DECIMAL(10, 0))"),
+        ("DECIMAL(10,2)[]", "DECIMAL(5)", "DECIMAL_5_0(DROUND_2(element))"),
+        ("BIGINT[]", "INTEGER", "INT32(element)"),
+    ],
+)
+@pytest.mark.parametrize("first", ["i", "y"])
+def test_a_cast_inside_a_list_asks_for_no_bound_on_a_column(ty, to, shown, first):
+    """#5664: under a lambda, the checker's first column is the list's element,
+    not the table's first column."""
+    types = {"i": "BIGINT", "y": ty}
+    tables = {"t": types if first == "i" else dict(reversed(types.items()))}
+    report = sv.verify(f"SELECT i, CAST(y AS {to}[]) AS r FROM t", tables=tables)
+    assert report.verdict == "unproved" and not report.needs
+    (issue,) = report.errors
+    assert shown in str(report)
+    why = "not the elements of a list" if to == "INTEGER" else "it reads an element of a list"
+    assert why in str(issue.hint)
+
+
+def test_a_column_beside_a_list_keeps_its_bound():
+    """The same cast outside the list still infers its column's bound."""
+    sql = "SELECT CAST(i AS DECIMAL(10)) AS c, CAST(y AS DECIMAL(5)[]) AS r FROM t"
+    report = sv.verify(sql, tables={"t": {"i": "BIGINT", "y": "BIGINT[]"}})
+    assert report.needs and all("i" in str(n) for n in report.needs)
+    assert "CAST(element AS DECIMAL(5, 0))" in str(report)
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT CAST(i AS DECIMAL(10)) AS c, CAST(y AS DECIMAL(10)[]) AS r FROM t",
+        "SELECT CAST(y AS DECIMAL(10)[]) AS r, CAST(i AS DECIMAL(10)) AS c FROM t",
+        "SELECT CASE WHEN CAST(i AS DECIMAL(10)) > 5 THEN CAST(y AS DECIMAL(10)[]) END AS r FROM t",
+    ],
+)
+def test_a_cast_inside_and_outside_a_list_names_the_column_then_the_element(sql):
+    """The checker numbers `i` and the element alike. The column's bound comes first, and
+    once it is stated the report names the element."""
+    tables = {"t": {"i": "BIGINT", "y": "BIGINT[]"}}
+    first = sv.verify(sql, tables=tables)
+    assert first.verdict == "unproved" and first.needs
+    assert all("i" in str(n) for n in first.needs)
+    bounded = sv.verify(sql, tables=tables, requires={"t": [_.i >= 0, _.i < 1000]})
+    assert bounded.verdict == "unproved" and not bounded.needs
+    (issue,) = bounded.errors
+    assert "CAST(element AS DECIMAL(10, 0))" in str(bounded)
+    assert "it reads an element of a list" in str(issue.hint)
+
+
+def test_names_past_lambdas():
+    from sverify._user_text import past_lambdas
+
+    assert past_lambdas("($0 + $1)", 0) == "($0 + $1)"
+    assert past_lambdas("($0 + $2)", 1) == "(element + $1)"
+    assert past_lambdas("(($0 + $1) * $2)", 2) == "((x1 + x0) * $0)"
