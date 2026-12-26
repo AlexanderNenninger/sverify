@@ -2,10 +2,12 @@
 vacuum), and a restarted job resuming past maintenance commits, its own or
 another writer's, on local tables."""
 
+import time
 from datetime import timedelta
 
 import pytest
 from deltalake import DeltaTable, write_deltalake
+from deltalake.table import TableOptimizer
 
 import sverify as sv
 from _pipelines import doubled, make_orders, orders_table, paid, recomputed, rows
@@ -130,7 +132,7 @@ def test_checkpoints_follow_the_interval(tmp_path):
 
 
 @pytest.mark.parametrize("engine", ["duckdb", "polars"])
-def test_compact_every_compacts_with_the_contract(tmp_path, engine):
+def test_compact_every_compacts_and_a_restart_resumes(tmp_path, engine):
     src, stored = job(tmp_path, compact_every=2, vacuum_retention=timedelta(0))
     uri = str(tmp_path / "big")
     stored.refresh(engine=engine)
@@ -138,10 +140,10 @@ def test_compact_every_compacts_with_the_contract(tmp_path, engine):
     stored.refresh(engine=engine)
     history = list(DeltaTable(uri).history())
     assert [c["operation"] for c in history[:3]] == ["VACUUM END", "VACUUM START", "OPTIMIZE"]
-    # The maintenance commits carry the contract, and add no transaction.
+    # The maintenance commits carry no contract (#5766) and add no transaction.
     contract = DeltaSource(uri).contract()
     assert contract is not None and contract.sources == {"orders": 2}
-    assert all(METADATA_KEY in c for c in history[:3])
+    assert not any(METADATA_KEY in c for c in history[:3])
     assert DeltaTable(uri).transaction_version("sverify:big") == 2
     assert len(list((tmp_path / "big").glob("*.parquet"))) == 1
     # Writes go on, and a restarted job resumes from the compacted table.
@@ -199,6 +201,63 @@ def test_maintain_without_the_contract_after_another_writer(tmp_path):
     assert "optimize" in out and "vacuumed" not in out
     assert METADATA_KEY not in list(DeltaTable(uri).history(1))[0]
     assert DeltaSource(uri).stored() is None
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+@pytest.mark.parametrize("step", ["compaction", "vacuum", "record"])
+def test_a_job_that_commits_during_maintain_keeps_its_own_record(
+    tmp_path, monkeypatch, engine, step
+):
+    """#5766: a scheduled `maintain` beside the refreshing job. The job commits
+    between the maintenance's read of the table and one of its commits; a record
+    from before would have the next restart apply that change again."""
+    src, first = job(tmp_path)
+    first.refresh(engine=engine)
+    grow(src, 1)
+    first.refresh(engine=engine)
+    owner, name = {
+        "compaction": (TableOptimizer, "compact"),
+        "vacuum": (DeltaTable, "vacuum"),
+        "record": (DeltaTable, "create_write_transaction"),
+    }[step]
+    original, late = getattr(owner, name), []
+
+    def beside(self, *args, **options):
+        if not late:
+            late.append(step)
+            grow(src, 1)
+            job(tmp_path, src)[1].refresh(engine=engine)
+        return original(self, *args, **options)
+
+    monkeypatch.setattr(owner, name, beside)
+    DeltaSink(str(tmp_path / "big")).maintain(vacuum_retention=timedelta(0))
+    monkeypatch.undo()
+    assert late
+    want = recomputed(doubled(paid(src)), src)
+    _, again = job(tmp_path, src)
+    entry = again.refresh(engine=engine, audit=True)["big"]
+    assert entry.started is not None and entry.started.startswith("resumed from")
+    assert rows(again) == want
+
+
+def test_maintain_keeps_the_record_in_the_log(tmp_path):
+    """Maintenance adds commits to a table that nobody writes, and the log drops
+    the older ones, the sink's own among them."""
+    src, stored = job(tmp_path, checkpoint_interval=2, log_retention=timedelta(seconds=1))
+    stored.refresh()
+    grow(src, 1)
+    stored.refresh()
+    uri = str(tmp_path / "big")
+    own = DeltaTable(uri).version()
+    while (tmp_path / "big" / "_delta_log" / f"{own:020d}.json").exists():
+        time.sleep(1.1)
+        DeltaSink(uri).maintain(vacuum_retention=timedelta(0))
+        assert DeltaTable(uri).version() < own + 60
+    assert DeltaSource(uri).stored() is not None
+    _, again = job(tmp_path, src)
+    entry = again.refresh()["big"]
+    assert entry.started is not None and entry.started.startswith("resumed from")
+    assert rows(again) == recomputed(doubled(paid(src)), src)
 
 
 def test_maintain_on_no_table_does_nothing(tmp_path):

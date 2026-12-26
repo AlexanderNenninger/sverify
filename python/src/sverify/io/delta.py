@@ -21,6 +21,7 @@ Feed.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import math
 import os
@@ -1121,9 +1122,9 @@ class DeltaSink(_TableSink[DeltaTable]):
     open. `checkpoint_interval` and `log_retention` set the table's
     checkpoint interval and how long its log is kept; `compact_every`
     compacts the table (`maintain`) after every so many writes, and
-    `vacuum_retention` then removes the files it replaced. Maintenance
-    commits carry the contract, and a restarted job resumes past them, as it
-    does past another writer's `OPTIMIZE` or `VACUUM`.
+    `vacuum_retention` then removes the files it replaced. A restarted
+    job resumes past these commits, as it does past another writer's
+    `OPTIMIZE` or `VACUUM`.
 
     Args:
         uri: The sink table's location: a path, or a URI such as `s3://...`
@@ -1360,9 +1361,10 @@ class DeltaSink(_TableSink[DeltaTable]):
         vacuum_retention: Duration | None = None,
     ) -> dict[str, object]:
         """Compact the table's small files, and with `vacuum_retention`,
-        remove the files no version newer than that needs. The commits record the
-        contract of the sink's last commit, if no other writer changed rows
-        since, so a restarted job resumes past them.
+        remove the files no version newer than that needs. A restarted job
+        resumes past these commits, as they change no rows. A last commit records
+        the contract of the sink's last commit again, if no other writer changed
+        rows since, so that the log keeps it (`log_retention`).
 
         Args:
             vacuum_retention: How old a version may be and still be read, a
@@ -1376,27 +1378,53 @@ class DeltaSink(_TableSink[DeltaTable]):
             files the vacuum removed (`"vacuumed"`); empty if the table does
             not exist.
         """
+        out = self._compacted(vacuum_retention)
+        self._record_again()
+        return out
+
+    def _compacted(self, vacuum_retention: Duration | None) -> dict[str, object]:
+        """`maintain` without the record. Its commits carry none: delta-rs puts a
+        compaction on top of what another job committed meanwhile, whatever its
+        `max_commit_retries`, and the older record would then name the newer rows
+        (#5766)."""
         retention = None if vacuum_retention is None else duration(vacuum_retention)
         dt = self._table()
         if dt is None:
             return {}
-        record, changed = _last_state(dt, self.source().table)
-        commit = None
-        if record is not None and changed is None:
-            commit = CommitProperties(custom_metadata={METADATA_KEY: record.to_json()})
-        out: dict[str, object] = {"optimize": dt.optimize.compact(commit_properties=commit)}
+        out: dict[str, object] = {"optimize": dt.optimize.compact()}
         if retention is not None:
             dt = DeltaTable(self.uri, storage_options=resolve(self.storage_options))
             out["vacuumed"] = dt.vacuum(
                 retention_hours=math.ceil(retention.total_seconds() / 3600),
                 dry_run=False,
                 enforce_retention_duration=False,
-                commit_properties=commit,
             )
         return out
 
+    def _record_again(self) -> None:
+        """Commit the sink's last record again, on the very version it was read
+        with: maintenance adds commits to a table that nobody writes, and so has
+        the log drop the older ones, the record's among them."""
+        if (dt := self._table()) is None:
+            return
+        last = last_record(_history(dt), _recorded, lambda c: True)
+        if last.record is None:
+            return
+        *later, own = last.walked
+        if not later or _changed_since(dt, own["version"], later, self.source().table):
+            return
+        with contextlib.suppress(CommitFailedError):  # another writer committed: its commit counts
+            dt.create_write_transaction(
+                [],
+                mode="append",
+                schema=dt.schema(),
+                commit_properties=CommitProperties(
+                    custom_metadata={METADATA_KEY: last.record.to_json()}, max_commit_retries=0
+                ),
+            )
+
     def _maintain(self) -> None:
-        self.maintain(vacuum_retention=self.vacuum_retention)
+        self._compacted(self.vacuum_retention)  # the write before it has the record
 
     def _set_properties(self, dt: DeltaTable) -> DeltaTable:
         """Give the table the sink's table properties, where it lacks them;
