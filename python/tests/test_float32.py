@@ -259,6 +259,9 @@ def test_arithmetic_on_a_float32_constants_column_is_refused(column):
     for use in (u.v * u.v, (u.v * u.v).cast("float64"), u.v - u.v, u.v + u.v, u.v.round(2)):
         with pytest.raises(Unsupported, match=r"FLOAT \(fp32\)"):
             sv.verify(u.select(x=use))
+    for use in (u.v.median(), u.v.quantile(0.25)):
+        with pytest.raises(Unsupported, match=r"FLOAT \(fp32\)"):
+            sv.verify(u.aggregate(x=use))
 
 
 @pytest.mark.parametrize("engine", PROFILED)
