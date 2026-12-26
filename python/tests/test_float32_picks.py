@@ -14,9 +14,11 @@ import pyarrow as pa
 import pytest
 
 import sverify as sv
+from _engines import DUCKDB_POLARS, PROFILED
 from sverify._plan_read import objects
 from sverify.engine import written_plan
 from sverify.errors import UnsupportedError
+from sverify.io import StaticSource
 
 COLUMNS = {
     "k": pa.int64(),
@@ -249,6 +251,34 @@ def test_a_double_of_unknown_width_beside_a_float_goes_through_once_stored(name)
     sv.verify(stored, on_inferred="ignore")
     after = ibis.table(ibis.schema({"f": "float32", "v": stored.schema()["v"]}), name="stored")
     sv.verify(after.select(r=after.v.round(2)), on_inferred="ignore")
+
+
+@pytest.mark.parametrize(
+    ("name", "engine"),
+    [
+        *(("a nested list's", e) for e in PROFILED),
+        *(("one beside a constant", e) for e in DUCKDB_POLARS),
+        # The other engines don't run these list functions.
+        ("a filtered list's", "polars"),
+        ("a concatenated list's", "duckdb"),
+        ("a flattened list's", "duckdb"),
+    ],
+)
+def test_the_way_on_that_the_refusal_names_gives_the_rows(name: str, engine: str) -> None:
+    """One node stores the value, the next computes on it."""
+    table = pa.table(
+        {
+            "f": pa.array([0.1, 0.2], pa.float32()),
+            "d": pa.array([0.123, 2.671], pa.float64()),
+            "m": pa.array([[0.123], [2.671]], LISTS["m"]),
+            "mm": pa.array([[[0.123]], [[2.671]]], LISTS["mm"]),
+        }
+    )
+    source = StaticSource(table, name="t")
+    stored = source.pipe(lambda t: t.select(t.f, v=UNKNOWN[name](t)))
+    after = stored.pipe(lambda t: t.select(t.f, r=t.v.round(2)))
+    after.refresh(engine=engine)
+    assert sorted(after.to_arrow().column("r").to_pylist()) == [0.12, 2.67]
 
 
 #: A literal in first position, which has no type of its own in the parser.
