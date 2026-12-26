@@ -125,7 +125,8 @@ def choosesMember (o : String) : Bool :=
     Profile.substrait.obs.any fun (g, o', r) => g.isNone && o' == o && r.q == { zeros := .canon }
 
 /-- The relational options a plan reads, by group: those of a statement (`relationalReads`) and
-those the checker adds by the kinds of a plan's sort keys (`sortKeyOptions`). -/
+those the checker adds by the kinds of a plan's sort keys (`sortKeyOptions`). `listOrderOptions`
+are in a function's group. -/
 def planOptions : List (String × String) :=
   relationalReads ++ sortKeyOptions.map fun (g, o, _) => (g, o)
 
