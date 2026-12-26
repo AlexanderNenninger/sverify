@@ -1715,7 +1715,7 @@ def _kept(
             ways.append("the node leaves them out, or computes them differently, since that change")
         elif moved:
             ways.append("data that arrived since changed them")
-        elif unread is not None and stored is not None:
+        elif stored is not None and unread is not None and unread not in view._forgetful():
             because = (
                 f"the changes of {unread} since version {stored.sources[unread]} can't be read: "
                 "the files of that version, which the job had read, are gone, as after a vacuum"
