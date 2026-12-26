@@ -157,16 +157,16 @@ def _stored_constraints(dt: DeltaTable) -> dict[str, str]:
     return {k.removeprefix(prefix): v for k, v in sorted(config.items()) if k.startswith(prefix)}
 
 
-def _added_constraints(dt: DeltaTable, have: Mapping[str, str]) -> set[str]:
+def _added_constraints(dt: DeltaTable, have: Mapping[str, str], epoch: int | None) -> set[str]:
     """Which of the constraints `have` a `DeltaSink` added: those the table's
     last contract records, by name and condition (#5769). A log that was cleaned
-    up may have lost the record: then the names it gives, `sverify_1` and so on,
-    decide."""
-    last = last_record(_history(dt), _recorded, lambda c: True)
+    up may have lost the record, or have only an `_outdated` one left (`epoch`):
+    then the names it gives, `sverify_1` and so on, decide."""
+    last = _last_commit(dt)
     c = last.record
-    if c is not None:
+    if c is not None and not _outdated(last, epoch):
         return {k for k, v in have.items() if _same_sql(c.checks.get(k), v, c.not_null)}
-    if last.walked and last.walked[-1]["version"] == 0:
+    if c is None and last.walked and last.walked[-1]["version"] == 0:
         return set()  # the whole log, and no sink wrote the table
     return {k for k in have if re.fullmatch(r"sverify_\d+", k)}
 
@@ -1827,7 +1827,7 @@ class DeltaSink(_TableSink[DeltaTable]):
             for k, v in have.items()
             if not _same_sql(contract.checks.get(k), v, contract.not_null)
         }
-        ours = _added_constraints(dt, stale) if replace and stale else set()
+        ours = _added_constraints(dt, stale, self._epoch_of(dt)) if replace and stale else set()
         foreign = {k: v for k, v in stale.items() if k not in ours}
         if foreign:
             raise ValueError(
