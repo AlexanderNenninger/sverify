@@ -170,11 +170,8 @@ def test_two_first_writes_of_different_reads(tmp_path):
     qs.sees = {"a", "b"}
     commit = q.sink._commit
     q.sink._commit = lambda: (p.refresh(), commit())[1]
-    with pytest.raises(ConcurrentWriteError, match="the next refresh starts over"):
-        q.refresh()
-    assert held(tmp_path / "out") == [(1,)]
-    q.sink._commit = commit
-    q.refresh()
+    entry = q.refresh().nodes[0]
+    assert "started over" in str(entry.started)
     assert held(tmp_path / "out") == [(1,), (2,)]
 
 
@@ -185,11 +182,8 @@ def test_a_commit_during_the_refresh_is_not_written_over(tmp_path):
     ps.sees, qs.sees = {"a", "b"}, {"a", "c"}
     commit = q.sink._commit
     q.sink._commit = lambda: (p.refresh(), commit())[1]
-    with pytest.raises(ConcurrentWriteError, match="from another read of events"):
-        q.refresh()
-    assert held(tmp_path / "out") == [(1,), (2,)]
-    q.sink._commit = commit
-    q.refresh()
+    entry = q.refresh().nodes[0]
+    assert "started over" in str(entry.started)
     assert held(tmp_path / "out") == [(1,), (2,), (4,)]
 
 
