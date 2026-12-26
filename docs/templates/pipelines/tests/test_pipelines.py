@@ -477,7 +477,7 @@ def test_the_status_page_reads_stepped_and_unquoted_schedules():
     assert ["".join(g) for g in found] == ["17 5 * * *", "1 2 * * *"]
 
 
-def test_a_catalog_refuses_two_tables_for_one_page(env, tmp_path):
+def test_a_catalog_never_clears_the_templates_own_folder(env, tmp_path):
     """A folder that isn't a catalog, such as the template's own `catalog/`, is
     never cleared (#5919)."""
     done = lake("catalog", "--out", str(ROOT / "catalog"), env=env)
