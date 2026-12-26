@@ -8,6 +8,7 @@ import importlib.util
 import json
 import shutil
 import warnings
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -107,6 +108,26 @@ def test_a_text_stored_as_a_number_is_text_again(
     started, write = refresh(nodes, root, "text", engine)
     assert started.startswith("resumed") and write.mode == "merge"
     assert [r["c"] for r in stored(root, "text")][-3:] == ["007"] * 3
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("release", ["0.12.0", "0.12.1"])
+def test_a_rounded_sum_and_the_node_it_feeds_are_corrected(
+    nodes: Any, tmp_path: Path, engine: str, release: str
+) -> None:
+    """The second node's plan has no product, so it resumes, and gets the corrected rows."""
+    root, right = tmp_path / "t", 3 * Decimal("0.0555")
+    shutil.copytree(DATA / f"tables-{release}", root)
+    wrong = stored(root, "fees")
+    assert len(wrong) == 2 and all(r["fee"] != right for r in wrong)
+    started, _ = refresh(nodes, root, "fees", engine)
+    assert "sverify changed what this plan computes (#5678)" in started
+    assert stored(root, "fees") == [{"i": 0, "fee": right}, {"i": 1, "fee": right}]
+    assert refresh(nodes, root, "large", engine)[0].startswith("resumed")
+    assert stored(root, "large") == stored(root, "fees")
+    for name in nodes.OF_SALES:
+        started, write = refresh(nodes, root, name, engine)
+        assert started.startswith("resumed") and write.mode == "skipped"
 
 
 @pytest.mark.parametrize("engine", PROFILED)
