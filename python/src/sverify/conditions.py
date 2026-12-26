@@ -62,7 +62,8 @@ class TableCondition:
     _entry: ClassVar[str | None] = None
     """The checker contract's entry for it in `requires` (None: none)."""
     _on_state: ClassVar[bool] = False
-    """A view checks it on its whole new state, not on the rows it inserts."""
+    """Stored rows can break it together with the rows a batch inserts, so a view checks it on
+    its new state: on the rows near the batch (`_near`), or on every row."""
     _batched: ClassVar[bool] = False
     """A source's batch checks it by `_check_batch` (or against the
     watermark), not as a row condition on the inserted rows."""
@@ -78,6 +79,19 @@ class TableCondition:
         engine that runs the plan counts it, with the portable profile's meaning
         (`sverify.report.violations`)."""
         raise NotImplementedError
+
+    @property
+    def _reads(self) -> tuple[str, ...]:
+        """The columns of its own table that `_count_query` reads. Of the rows of a table that
+        meets the condition, only those that equal a new row in them can break it together with
+        that row, unless there is a `_near`: the others change neither whether the two break it
+        nor how many rows do. Without any, every row counts."""
+        raise NotImplementedError
+
+    def _near(self, table: ir.Table, rows: ir.Table) -> ir.Table | None:
+        """The rows of `table`, which meets the condition, that can break it together with
+        `rows`, both with the columns `_reads`; None: those that equal one of them."""
+        return None
 
     def _settle(self, v: int | None) -> int:
         """The number of violations from the `v` its `_count_query` gives (NULL
@@ -150,6 +164,10 @@ class Unique(TableCondition):
     @property
     def _label(self) -> str:
         return f"unique({', '.join(self.cols)})"
+
+    @property
+    def _reads(self) -> tuple[str, ...]:
+        return self.cols
 
     def _count_query(self, table: ir.Table, tables: Callable[[str], ir.Table]) -> ir.Table:
         # Rows beyond the first of each key (NULLs are one key).
@@ -467,6 +485,7 @@ class References(TableCondition):
     others: tuple[str, ...]
 
     _entry: ClassVar[str | None] = "references"
+    _on_state: ClassVar[bool] = True
 
     @property
     def _label(self) -> str:
@@ -474,6 +493,10 @@ class References(TableCondition):
             return f"references({self.cols[0]}, {self.table}.{self.others[0]})"
         cols, others = ", ".join(self.cols), ", ".join(self.others)
         return f"references(({cols}), {self.table}.({others}))"
+
+    @property
+    def _reads(self) -> tuple[str, ...]:
+        return self.cols
 
     def _count_query(self, table: ir.Table, tables: Callable[[str], ir.Table]) -> ir.Table:
         other = tables(self.table)
@@ -531,11 +554,13 @@ def references(
     referenced table whose columns `to` equal them, part by part (SQL's MATCH
     SIMPLE: a row with a NULL part is exempt).
 
-    Only for `requires`, where it is checked on the data like `unique` (the
-    referenced table must be bound to the same backend). With a key on the
-    referenced column it lets `Rel.optimize` turn a left join on it into an
-    inner join (one column only; the report keeps it internally). Not
-    supported by incremental views.
+    In `requires` it is checked on the data like `unique` (the referenced
+    table must be bound to the same backend). With a key on the referenced
+    column it lets `Rel.optimize` turn a left join on it into an inner join
+    (one column only; the report keeps it internally). Incremental views do
+    not check it on batches there yet, and refuse it. In `ensures` with
+    `on_unproved="check"` they check it on each batch once every table has its
+    change: the rows it inserts, and those that refer to a row it deletes.
 
     Args:
         *cols: The referencing columns of the input the condition is on.
@@ -545,7 +570,7 @@ def references(
             and the backend know them, with a list of columns for several.
 
     Returns:
-        A `References` condition, for `requires`.
+        A `References` condition, for `requires` and `ensures`.
 
     Raises:
         TypeError: `to` is missing, or is not columns of one named table.
@@ -769,10 +794,15 @@ class RowsPer(TableCondition):
     n: int
 
     _entry: ClassVar[str | None] = "rows_per"
+    _on_state: ClassVar[bool] = True
 
     @property
     def _label(self) -> str:
         return f"rows_per({''.join(c + ', ' for c in self.cols)}at_most={self.n})"
+
+    @property
+    def _reads(self) -> tuple[str, ...]:
+        return self.cols
 
     def _count_query(self, table: ir.Table, tables: Callable[[str], ir.Table]) -> ir.Table:
         if not self.cols:
@@ -828,7 +858,9 @@ def rows_per(*cols: str, at_most: int | None = None) -> RowsPer:
     (`max_rows`) would have to bound every group at once. The report keeps
     the bounds per relation internally (`RelationRows`).
 
-    Incremental views do not check it on batches yet, and refuse it.
+    In `requires`, incremental views do not check it on batches yet, and
+    refuse it. In `ensures` with `on_unproved="check"` they check it on each
+    batch together with the stored rows of its keys.
 
     Args:
         cols: The names of the key's columns.
@@ -850,6 +882,12 @@ def rows_per(*cols: str, at_most: int | None = None) -> RowsPer:
     return RowsPer(cols, int(at_most))
 
 
+def _apart(lo: Any, hi: Any, other_lo: Any, other_hi: Any) -> Any:
+    """Whether the range `[lo, hi)` ends before the other starts, or the other way round; a
+    NULL end is open."""
+    return (hi.notnull() & (hi <= other_lo)) | (other_hi.notnull() & (other_hi <= lo))
+
+
 @dataclass(frozen=True)
 class NonOverlapping(TableCondition):
     """The ranges `[lo, hi)` do not overlap per combination of `by` (see
@@ -866,14 +904,29 @@ class NonOverlapping(TableCondition):
     by: tuple[str, ...] = ()
 
     _entry: ClassVar[str | None] = "ranges"
+    _on_state: ClassVar[bool] = True
 
     @property
     def _label(self) -> str:
         by = f", by=[{', '.join(self.by)}]" if self.by else ""
         return f"non_overlapping({self.lo}, {self.hi}{by})"
 
+    @property
+    def _reads(self) -> tuple[str, ...]:
+        return *self.by, self.lo, self.hi
+
+    def _near(self, table: ir.Table, rows: ir.Table) -> ir.Table | None:
+        """The ranges of `table` that overlap one of `rows` in its group."""
+        lo, hi = rows[self.lo], rows[self.hi]
+        valid = rows.filter(lo.notnull() & (hi.isnull() | (hi >= lo)))
+        names = {f"__sverify_b{i}": valid[c] for i, c in enumerate(self._reads)}
+        b = valid.select(**names).distinct()
+        on = [table[c].identical_to(b[f"__sverify_b{i}"]) for i, c in enumerate(self.by)]
+        b_lo, b_hi = (b[f"__sverify_b{len(self.by) + i}"] for i in range(2))
+        return table.semi_join(b, [*on, ~_apart(table[self.lo], table[self.hi], b_lo, b_hi)])
+
     def _count_query(self, table: ir.Table, tables: Callable[[str], ir.Table]) -> ir.Table:
-        """The rows that break it, with no window (the producer writes none,
+        """How many rows break it, with no window (the producer writes none,
         #60): a row whose start is NULL or whose end is before its start, and
         a row whose range overlaps another row's in its group (`by`, NULLs
         equal). The ranges are joined as distinct values, each with its
@@ -888,10 +941,8 @@ class NonOverlapping(TableCondition):
         other = {f"__sverify_b{i}": c for i, c in enumerate([*cols, "__sverify_m"])}
         b = a.rename(other)
         b_lo, b_hi, b_m = (b[f"__sverify_b{len(self.by) + i}"] for i in range(3))
-        apart = (a[self.hi].notnull() & (a[self.hi] <= b_lo)) | (
-            b_hi.notnull() & (b_hi <= a[self.lo])
-        )
-        on = [a[c].identical_to(b[f"__sverify_b{i}"]) for i, c in enumerate(self.by)] + [~apart]
+        on = [a[c].identical_to(b[f"__sverify_b{i}"]) for i, c in enumerate(self.by)]
+        on.append(~_apart(a[self.lo], a[self.hi], b_lo, b_hi))
         partners = a.join(b, on).group_by([*cols, "__sverify_m"]).aggregate(__sverify_p=b_m.sum())
         itself = (partners[self.hi].isnull() | (partners[self.hi] > partners[self.lo])).cast(
             "int64"

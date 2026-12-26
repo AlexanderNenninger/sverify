@@ -33,7 +33,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
-from pathlib import PurePosixPath, PureWindowsPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import TYPE_CHECKING, Any, Literal
 from urllib.parse import unquote, urlparse
 
@@ -249,6 +249,20 @@ def _history(dt: DeltaTable, upto: int | None = None) -> Iterator[dict[str, Any]
                 info = next((a["commitInfo"] for a in actions if "commitInfo" in a), {})
                 yield {**info, "version": v, "actions": actions}
             version, n = version - n, min(2 * n, 16)
+
+
+def _may_name(root: str, read: int, directory: str) -> bool:
+    """Whether a commit after version `read` of the table at `root` names files of
+    `directory`. A commit's call can raise though it landed, as with a Ctrl-C that
+    arrives while delta-rs commits (#6026). True also where the log can't be read:
+    files that no commit names do no harm, and a commit without its files does."""
+    log, name = os.path.join(root, "_delta_log"), os.path.basename(directory)
+    try:
+        commits = [n for n in os.listdir(log) if re.fullmatch(r"\d{20}\.json", n)]
+        later = [os.path.join(log, n) for n in commits if int(n[:20]) > read]
+        return any(name.encode() in Path(c).read_bytes() for c in later)
+    except OSError:
+        return True
 
 
 def _recorded(commit: Mapping[str, Any]) -> Contract | None:
@@ -1609,12 +1623,14 @@ class DeltaSink(_TableSink[DeltaTable]):
         files = change._write_files(directory)
         if files is None:
             return None
+        read = table.version()
         try:
             out = self._commit_replace(table, created, change, root, files)
         except BaseException:
-            import shutil
+            if not _may_name(root, read, directory):
+                import shutil
 
-            shutil.rmtree(directory, ignore_errors=True)
+                shutil.rmtree(directory, ignore_errors=True)
             raise
         # The files are the table's from here: a CHECK whose commit fails
         # leaves them, and the next refresh adds it (#4320).
