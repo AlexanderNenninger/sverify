@@ -272,7 +272,7 @@ tables below use. The other columns are:
 | `date_range` (sverify's: date arithmetic past 0001-01-01 … 9999-12-31) | raise, compute | no limit | raise | wider dates, to 5881580 AD; the written plan guards ([date-range](../engines/duckdb/facts/duckdb-date-range.json)) |
 | `time_interval_months` (sverify's: `TIME ± INTERVAL` with months) | drop the months, raise | not specified | refused | drops them ([time-plus-interval](../engines/duckdb/facts/duckdb-time-plus-interval.json)) |
 | `string_positions` (sverify's: what a string position counts) | characters from 1, characters from 0 | characters from 1 | characters from 1 | characters from 1 (no fact); Polars's `substring` and `strpos` count characters from 0 ([polars-substring](../engines/polars/facts/polars-substring.json), [polars-strpos-2](../engines/polars/facts/polars-strpos-2.json)) |
-| `list_null_order` (sverify's: a NULL element deciding `<` of lists) | `NULL`, `GREATEST`, `LEAST` | `lt` of lists not defined | `NULL` in `<`, `GREATEST` in `ORDER BY` | `GREATEST` in both; shimmed ([R11](../engines/duckdb/facts/duckdb-R11.json)) |
+| `list_null_order` (sverify's: a NULL element deciding `<` of lists) | `NULL`, `GREATEST`, `LEAST` | `lt` of lists not defined | `NULL` in `<`, `GREATEST` in `ORDER BY` | `GREATEST` in both; `<` shimmed under the portable semantics, unproved under DuckDB's ([R11](../engines/duckdb/facts/duckdb-R11.json)) |
 
 ### Aggregates, windows and relations
 
@@ -774,7 +774,12 @@ refuses the construct or lists it:
   against a value makes it NULL here; DuckDB orders the NULL last.
   `[1,2] < [1,NULL,3]` is NULL here and TRUE on DuckDB (R11, #2163). The
   report lists each such comparison, under every semantics, unless every
-  operand is a constant list without a NULL element.
+  operand is a constant list without a NULL element. Under the portable
+  semantics the comparison is proved, and a run on DuckDB gives the NULL.
+  Under `semantics="duckdb"` a plan with one isn't proved, since the plan's
+  NULL isn't DuckDB's value: the report names `list_null_order` as open. The
+  same holds under `"polars"`, `"spark"` and `"substrait"`
+  ([#5628](https://github.com/AlexanderNenninger/sverify/issues/5628)).
 - `decimal_compare_cast`: a comparison (`=`, `<`, `BETWEEN`, `IS DISTINCT FROM`,
   `NULLIF`, a `CASE` value) of two decimals, or of a decimal and an integer,
   compares the exact values here. DuckDB casts both sides to one
@@ -785,7 +790,7 @@ refuses the construct or lists it:
   sverify compares the exact values and doesn't raise; the query as written,
   run in DuckDB, can.
 
-`Report.dialect_differences` leaves the verdict unchanged. It is empty for
+An entry of `Report.dialect_differences` doesn't change the verdict by itself. It is empty for
 an Ibis transformation. Under `semantics="duckdb"` it holds only `list_contains`,
 `list_null_order` and `decimal_compare_cast`.
 

@@ -397,7 +397,7 @@ constructor, so `add` has a row in `int.arith`, `fp.arith`, `dec.arith` and
 | strings | `str.opaque` | `md5`, `sha256` | none |
 | temporal | `time.arith` | date and timestamp `±` intervals, `date_diff`, `date_bin` | `date_range`, `time_interval_months` |
 | temporal | `time.part` | `date_part`, `date_trunc`, `strftime` | none (their range is the reference's timestamps, D32) |
-| nested | `list.order` | `list_lt`, `ORDER BY`/`MIN`/`MAX` of lists | `list_null_order`, and the element's options |
+| nested | `list.order` | `list_lt`: `<`, `GREATEST` and `LEAST` of lists, by the arguments' types | `list_null_order` |
 | nested | `list.plain` | `array_length`, `cardinality`, `any_match`, `all_match`, `transform`, `filter`, `list_prepend`, `list_concat`, `list_contains`, `list_position`, `flatten` | none |
 | aggregates | `agg.isum` | `sum`, `avg` of integers and decimals | `overflow`, `avg_int_result`, `empty_group_aggregates` |
 | aggregates | `agg.fsum` | `sum`, `avg` of doubles | `sum_order`, `rounding`, `nan_creation`, `empty_group_aggregates` (`sum` only, ruling 414), `float_overflow` |

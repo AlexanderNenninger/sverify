@@ -170,3 +170,46 @@ def test_a_double_key_names_how_it_sorts(query: Any) -> None:
     assert sorts(D.d, "substrait") >= {"nan_order", "zero_sign"}
     for semantics in ("portable", "substrait"):
         assert not sorts(D.i, semantics) & {"nan_order", "zero_sign", "list_null_order"}
+
+
+C = ibis.table({"a": "array<int64>", "b": "array<int64>", "i": "int64", "j": "int64"}, name="t")
+
+
+@pytest.mark.parametrize(
+    "compare",
+    [
+        lambda a, b: a < b,
+        lambda a, b: a <= b,
+        lambda a, b: a > b,
+        lambda a, b: a >= b,
+        lambda a, b: a.between(b, b),
+        ibis.greatest,
+        ibis.least,
+    ],
+    ids=["lt", "le", "gt", "ge", "between", "greatest", "least"],
+)
+def test_a_comparison_of_lists_names_where_its_null_elements_go(compare: Any) -> None:
+    """`[1, NULL] < [1, 3]` is NULL here, and no engine's own answer: of two lists the report names
+    the option, of two integers it doesn't, and no other semantics proves it (#5628)."""
+
+    def reads(a: Any, b: Any, semantics: str) -> tuple[bool, sv.Verdict]:
+        report = sv.verify(C.select(v=compare(a, b)), semantics=semantics, counterexamples=0)
+        own = report.meaning
+        found = report._transfer if semantics == "substrait" else report._depends
+        named = any(d["option"] == "list_null_order" for d in found or ())
+        return named, report.verdict if own is None else own.verdict
+
+    assert reads(C.a, C.b, "portable") == (True, sv.Verdict.PROVED)
+    assert reads(C.a, C.b, "substrait") == (True, sv.Verdict.UNPROVED)
+    assert reads(C.a, C.b, "duckdb") == (True, sv.Verdict.UNPROVED)
+    for semantics in ("portable", "substrait", "duckdb"):
+        assert reads(C.i, C.j, semantics) == (False, sv.Verdict.PROVED)
+
+
+def test_the_refusal_names_the_portable_semantics() -> None:
+    """Ruling 575: under DuckDB's own semantics the report says what to do instead."""
+    report = sv.verify(C.select(v=C.a < C.b), semantics="duckdb", counterexamples=0)
+    assert report.meaning is not None
+    line = report.meaning.line(portable=True)
+    assert "list_null_order" in line and 'semantics="portable"' in line
+    assert "under the portable semantics: proved" in line

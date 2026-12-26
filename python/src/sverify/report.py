@@ -234,10 +234,7 @@ class Meaning:
         if self._portable is not None:
             return self._own_line()
         if self.verdict == Verdict.UNPROVED:
-            why = f": {', '.join(self.open)} allow more" if self.open else ""
-            if self._any_value:
-                why += f"; at {', '.join(self._any_value)}, {self._any_value_label}"
-            return f"under {self.semantics}'s own profile: not proved{why}"
+            return f"under {self.semantics}'s own profile: not proved{self._why}"
         checks = self._checks
         if portable:
             return f"under {self.semantics}'s own profile: proved{checks}"
@@ -246,16 +243,26 @@ class Meaning:
             "route, which runs rest on"
         )
 
+    @property
+    def _why(self) -> str:
+        """What leaves the verdict unproved, from the options left open."""
+        why = f": {', '.join(self.open)} allow more" if self.open else ""
+        if self._any_value:
+            why += f"; at {', '.join(self._any_value)}, {self._any_value_label}"
+        if "list_null_order" in self.open:
+            why += (
+                f"; {self.semantics} orders a NULL inside a list or a struct in its own way: "
+                'verify with semantics="portable", which has one rule for it'
+            )
+        return why
+
     def _own_line(self) -> str:
         """The verdict in one line where it is the report's own, with the
         portable profile's beside it."""
         if self.verdict != Verdict.UNPROVED:
             head = f"verdict under {self.semantics}'s own profile: proved{self._checks}"
         else:
-            why = f": {', '.join(self.open)} allow more" if self.open else ""
-            if self._any_value:
-                why += f"; at {', '.join(self._any_value)}, {self._any_value_label}"
-            head = f"verdict under {self.semantics}'s own profile: not proved{why}"
+            head = f"verdict under {self.semantics}'s own profile: not proved{self._why}"
         tail = "proved" if self._portable else "not proved"
         return f"{head}; under the portable semantics: {tail}"
 

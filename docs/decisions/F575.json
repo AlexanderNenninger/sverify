@@ -1,0 +1,16 @@
+{
+  "id": "F575",
+  "date": "2026-12-26",
+  "decided_by": "fable",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "An ordering comparison of lists (`<`, `<=`, `>`, `>=`, `BETWEEN`, `GREATEST`, `LEAST`) is unproved under an engine's own semantics where the engine's table differs from the model at `list_null_order` in `list.order`; under the portable semantics it stays proved, with the route's shim named.",
+  "issues": [
+    5628
+  ],
+  "amends": [
+    "F232"
+  ],
+  "source": "fable-ruling-575-5628-a-list-comparison-is-unproved-under-an-engines-own-semantics-where-its-table-differs.md",
+  "note": "Amends F232's unchanged verdict for `semantics=\"duckdb\"`; the listed difference stays. Applies F550 and F561: the checker adds the option by the arguments' kinds, through the function that gives a sort key's. DuckDB's native order of lists in its own profile stays after 1.0."
+}

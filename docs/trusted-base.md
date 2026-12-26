@@ -589,6 +589,17 @@ Sverify's words claim no more than these theorems give
   `semantics="polars"` and `"spark"`, and for doubles and lists under
   `"substrait"`.
 
+- How an engine orders two lists. `<`, `GREATEST` and `LEAST` give the core's one
+  answer under every table, NULL where a NULL element decides the order, and no
+  theorem has a hypothesis on it. The checker adds the condition by the kinds of
+  the arguments (`Epsilon.kindReads`): `list_null_order`, in the group
+  `list.order`, where both may be lists or structs
+  ([#5628](https://github.com/AlexanderNenninger/sverify/issues/5628)). It
+  withholds verdicts as a sort key's does. No engine's own `<` is the portable
+  one, so under `"duckdb"`, `"polars"`, `"spark"` and `"substrait"` the checker
+  proves nothing of a plan that compares lists. Under the portable semantics
+  DuckDB's writer spells the comparison out (`list_lt`).
+
 - The size hypothesis. It bounds three sizes:
   - Every string has fewer than 2³² characters (`Text.sizeCap`), as DuckDB's
     strings hold fewer than 2³² bytes.

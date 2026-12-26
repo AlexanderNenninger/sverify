@@ -13,5 +13,8 @@
     2173
   ],
   "source": "fable-ruling-232-2163-list-order-null-elements.md",
-  "note": "Conditions C1-C3, U1, S1. No D-number."
+  "note": "Conditions C1-C3, U1, S1. No D-number. F575: under `semantics=\"duckdb\"` such a comparison is also unproved.",
+  "amended_by": [
+    "F575"
+  ]
 }
