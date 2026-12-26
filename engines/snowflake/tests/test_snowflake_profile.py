@@ -9,13 +9,15 @@ checker: the wheel's, or a lake build of `engines/snowflake`.
 
 from __future__ import annotations
 
+import json
+
 import ibis
 import pytest
 from ibis import _
 
 import sverify as sv
 import sverify_snowflake
-from sverify import _engine_settings, routes
+from sverify import _engine_settings, contracts, routes
 from sverify.report import Meaning
 from sverify.routes import EngineSettingsError, EngineVersionError
 
@@ -159,6 +161,27 @@ def test_a_double_in_the_input_leaves_zero_sign_open() -> None:
     assert m.verdict == sv.Verdict.UNPROVED and m.open == ("zero_sign",), m
 
 
+def test_a_sort_by_a_double_is_open() -> None:
+    """Snowflake sorts `-0.0` before `0.0`, which the reference ties (#6160)."""
+    t = _table()
+    for key in ("x", ibis.desc("x")):
+        m = _meaning(t.order_by([key, "i"]).limit(1))
+        assert m.verdict == sv.Verdict.UNPROVED and "zero_sign" in m.open, m
+    m = _meaning(_ints().order_by(["k", "i"]).limit(1))
+    assert "zero_sign" not in m.open, m
+
+
+@pytest.mark.parametrize("keys", [["x", "i"], ["i"]])
+def test_a_portable_sort_by_a_double_goes_through_the_written_key(keys: list[str]) -> None:
+    """The key has one zero (`canon_key`), so the route is taken even where the
+    postcondition tells `-0.0` from `0.0`, and it names the shim."""
+    expr = _table().select("i", "x").order_by(keys).limit(1)
+    for ensures in ([], [sv.equivalent()]):
+        route = routes.choose(sv.verify(expr, ensures=ensures), "snowflake")
+        assert not route.refused, route
+        assert any("canon_key" in x for x in route.shims) == ("x" in keys), route
+
+
 KEYED = {
     "group": lambda t: t.group_by("k").aggregate(n=t.i.count()),
     "distinct": lambda t: t.select("k").distinct(),
@@ -181,6 +204,46 @@ def test_a_grouping_without_a_double_is_proved() -> None:
     t = _ints()
     m = _meaning(t.group_by("k").aggregate(n=t.i.count()))
     assert m.verdict != sv.Verdict.UNPROVED and not m.open, m
+
+
+def _conditions(
+    monkeypatch: pytest.MonkeyPatch, expr: ibis.Table, ensures: list
+) -> list[tuple[bool, list[str] | None]]:
+    """Each postcondition under Snowflake's own profile, as the checker gives it: proved,
+    and the options that reach it."""
+    seen: list[dict] = []
+    real = contracts.run_checker
+
+    def spy(args: tuple[str, ...], text: str) -> tuple[int, str, str]:
+        code, out, err = real(args, text)
+        if args == ("--contract",):
+            seen.append(json.loads(out))
+        return code, out, err
+
+    monkeypatch.setattr(contracts, "run_checker", spy)
+    sv.verify(expr, ensures=ensures, semantics="snowflake", on_inferred="ignore")
+    # The first answer: before `verify` adds an inferred precondition.
+    assert all(e["proved"] for e in seen[0]["ensures"]), seen[0]["ensures"]
+    return [(e["proved"], e.get("tainted_by")) for e in seen[0]["meaning"]["ensures"]]
+
+
+def test_an_open_option_leaves_conditions_it_cannot_reach(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A key without a double doesn't stop the verdict per condition (ruling 384). The
+    product may overflow, which no check on the data covers, so `overflow` stays open."""
+    t = _ints()
+    sums = t.group_by("k").aggregate(n=t.i.count(), s=(t.i * t.i).sum())
+    sign = (_.s > 0).ifelse(1, 0) >= 0
+    assert _conditions(monkeypatch, sums, [_.n >= 0, sign]) == [
+        (True, None),
+        (False, ["overflow"]),
+    ]
+    # As a key, the sum decides the groups: every condition on them is lost.
+    by_sum = sums.group_by("s").aggregate(m=sums.n.count())
+    assert _conditions(monkeypatch, by_sum, [_.m >= 0]) == [(False, ["overflow"])]
+    # A double in the table leaves the key open, and with it the whole plan.
+    t = _table()
+    sums = t.group_by("k").aggregate(n=t.i.count(), s=(t.i * t.i).sum())
+    assert _conditions(monkeypatch, sums, [_.n >= 0]) == [(False, None)]
 
 
 def test_a_snowflake_verdict_runs_through_the_portable_route() -> None:

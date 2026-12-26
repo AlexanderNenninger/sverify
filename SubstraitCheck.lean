@@ -510,6 +510,12 @@ def profileMeaning (R : ContractCheck.Request) (K : KnowledgeEnv) (ref : Contrac
   -- (`contract_sound_profile_reset`, `keys_sound_profile_reset`). An unmodelled read
   -- without a basis and a sort's order stay plan-wide (C1), as does a reset that is not
   -- total (C3).
+  -- An unmodelled read's basis, "no double" (`Absorbers.unmodelledBasis`), is about the
+  -- results the reference allows. An option of `X` may give the engine another value, a double
+  -- for an integer average say, and where that value is a key the engine compares doubles
+  -- after all. `Rel.taint` covers it: a tainted key of a group, a `DISTINCT` or a join taints
+  -- the rows, so no condition is clean, and a tainted column under a window taints each of the
+  -- window's values. A condition that stays clean reads nothing such a key decides.
   let X₀ := (os.filter fun o => (a.basis o).isNone)
   let X := T.resetOptions R.cat u X₀
   let reset := !ok && sorts.isEmpty &&
