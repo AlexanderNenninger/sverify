@@ -42,7 +42,7 @@ def test_a_fault_has_a_first_release() -> None:
 
 def test_only_the_kinds_of_a_fault_are_marked() -> None:
     assert [f.label for f in _faults.affected("0.12.1", {"delta"})] == ["#5711"]
-    assert [f.label for f in _faults.affected("0.12.1", {"own"})] == ["#5712"]
+    assert _faults.affected("0.12.1", {"own"}) == []  # no fault needs one yet
     assert _faults.affected("0.12.1", {"static", "files", "query"}) == []
     assert _faults.affected("0.13.0", {"delta", "own"}) == []
 

@@ -54,13 +54,6 @@ FAULTS: tuple[Fault, ...] = (
         kinds=("delta", "iceberg"),
         fixed=("0.13.0",),
     ),
-    Fault(
-        issue=5712,
-        what="a source of your own returned tuples after changing the order of its columns, "
-        "so two columns of the sink are swapped",
-        kinds=("own",),
-        fixed=("0.13.0",),
-    ),
 )
 """Every fault, both actions: the index that the upgrading notes' list of faults
 in stored tables is written from. Add one row for a new fault."""
