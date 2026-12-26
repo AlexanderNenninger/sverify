@@ -463,9 +463,10 @@ a sum or a mean of doubles beside a `min` or a `max`
 ([#5564](https://github.com/AlexanderNenninger/sverify/issues/5564)). The message says that the table was changed
 outside sverify, or that sverify is wrong. No row is changed, and a refresh without `audit=True` goes on. A sum, a
 mean or a `min` alone passed. It happened in each of four audits on DuckDB and on Polars. The fix is on main and not in
-0.12.2; we haven't run 0.12.2 itself, so it probably raises too. Wherever this section advises `refresh(audit=True)`
-after a restart, the false alarm is possible if the node has such columns: count the sink's rows per group key
-instead, since a group that is in the sink twice is wrong.
+0.12.2; we haven't run 0.12.2 itself, so it probably raises too. Wherever this section says that
+`refresh(audit=True)` raises after a restart, the false alarm is possible if the node has such columns. Counting the
+sink's rows per group key finds a group that is in the sink twice. It doesn't find missing rows or wrong values: for
+those, write the node to a new sink, and keep the old table until you have compared the two.
 
 #### Two threads that change one `StaticSource` can lose a change
 
