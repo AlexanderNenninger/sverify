@@ -359,7 +359,9 @@ jobs:
       # tests/_suite.py) so that no job runs much longer than the others.
       matrix: ${{ fromJSON(needs.changes.outputs.matrix) }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # The Spark shards ran 9 to 15 minutes on 2026-12-26 (the golden files add
+    # to shard 3), so 15 cancelled whole merge batches with every test green.
+    timeout-minutes: ${{ matrix.backends == 'spark' && 25 || 15 }}
     steps:
       - *checkout
       - *merge
