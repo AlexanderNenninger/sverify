@@ -6,4 +6,5 @@ batches, under a proved verdict, or stop with a `DeltaError` where the columns a
 commit the same source versions first, with sums of doubles that it had added in another order.
 The first job then deleted the rows that it remembered, which weren't the stored ones. Now it
 goes on from the rows in the sink. 0.12.1 does this on DuckDB and Polars, with `DeltaSink`.
-`refresh(audit=True)` after a restart finds such a table with an `AuditError`.
+`refresh(audit=True)` after a restart finds such a table with an `AuditError`. If it does, write
+the node to a new sink, and keep the old table until you have compared the two.
