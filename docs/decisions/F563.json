@@ -1,0 +1,19 @@
+{
+  "id": "F563",
+  "date": "2026-12-25",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "superseded",
+  "summary": "A table that an earlier release may have stored wrongly falls under one of three cases, by what can select the tables: a fault that shows in the plan or record is computed again; one that needs an unrecorded event the docs allow is computed again by the kinds of source, later told and marked; one that needs an event outside the docs is told.",
+  "superseded_by": [
+    "F573"
+  ],
+  "issues": [
+    5732,
+    5746,
+    5747,
+    5754
+  ],
+  "source": "fable-ruling-563-a-table-an-earlier-release-may-have-stored-wrongly-three-cases-and-what-each-gets.md",
+  "note": "Recorded only once it was replaced. With its amendments A to F it had a table of faults, a mark beside the record and an upgrade pass; the user ruled out looking for older releases' faults, so none of them is built. F573 (P3) keeps two of its rules: nothing is added to a record of a format that a released version writes, and a change to what a sink stores is shown with the released older versions, in both orders."
+}
