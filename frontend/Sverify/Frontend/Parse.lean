@@ -602,9 +602,21 @@ def unsignedType (ty : Json) : Bool :=
   intTags.any fun (k, _) =>
     ((field? ty k).bind (field? · "typeVariationReference")).any (·.getNat?.toOption != some 0)
 
-def schemaBits (schema : Json) : List Nat :=
+/-- The width of a list whose elements are doubles of the known width `w`: a column whose table
+declares them, or one the plan builds, as `FIRST(x ORDER BY y)` in SQL is `first([x])[1]`. Any
+other list has 64. -/
+def listOf (w : Nat) : Nat := if w == 32 || w == 64 then 100 + w else 64
+
+/-- The width of a column of type `ty`: with `floats`, a list of doubles has theirs (#5859). -/
+def columnBits (floats : Bool) (ty : Json) : Nat :=
+  match (field? ty "list").bind (field? · "type") with
+  | some e => if floats && typeKind e == .float then listOf (intBits e) else 64
+  | none => intBits ty
+
+/-- The declared widths of a schema's columns. -/
+def schemaBits (floats : Bool) (schema : Json) : List Nat :=
   match (schema.getObjVal? "struct").toOption.bind (·.getObjValAs? (Array Json) "types" |>.toOption) with
-  | some tys => tys.toList.map intBits
+  | some tys => tys.toList.map (columnBits floats)
   | none => []
 
 /-- Is this a floor remainder of two expressions (`Expr.floorModOf`)? -/
@@ -635,10 +647,6 @@ def untracked : Nat := 65
 /-- The width of a double that comes out of a list or a struct whose elements' widths the parser
 doesn't know. In a plan that names `FLOAT` what depends on the width is refused (`floatArg`). -/
 def element : Nat := 66
-
-/-- The width of a list whose elements are doubles of the known width `w`: one the plan builds,
-as `FIRST(x ORDER BY y)` in SQL is `first([x])[1]`. Any other list has 64. -/
-def listOf (w : Nat) : Nat := if w == 32 || w == 64 then 100 + w else 64
 
 /-- The width of a double out of a list of width `w`. -/
 def elementOf (w : Nat) : Nat := if w > 100 then w - 100 else element
@@ -737,10 +745,10 @@ only where a function that returns an argument's value asks for them. -/
 def _root_.Substrait.Rel.bitsBy (eb : ColBits) (floats : Bool) (tables : Tables)
     (proj : Thunk (List Kind) → List Nat → List Expr → List Nat) : Rel → List Nat
   | .read t => match tables.lookup t with
-    | some (_, s) => schemaBits s
+    | some (_, s) => schemaBits floats s
     | none => []
   | .values n rows => match tables.lookup (valuesKey n rows) with
-    | some (_, s) => schemaBits s
+    | some (_, s) => schemaBits floats s
     | none => List.replicate n 64
   | .filter r _ | .fetch r _ _ => r.bitsBy eb floats tables proj
   | .project r es =>
@@ -896,6 +904,15 @@ partial def branchBits (j : Json) : Nat :=
     bits (at0 (.field 0)) (.list .int) 64 == 64 &&
     (at0 (.field 0)).isDouble [listOf 64] && !(at0 (.field 0)).isDouble [64] &&
     bits (at0 (.hof .transform (.field 0) (.un .widen (.field 0)))) (.list .float) 64 == 64
+
+-- A list column has its elements' declared width, a nested one none (#5859).
+#guard
+  let o (k : String) (v : Json) := Json.mkObj [(k, v)]
+  let list (e : Json) := o "list" (o "type" e)
+  let ty (k : String) := o k (Json.mkObj [])
+  [ty "fp32", ty "fp64", ty "i32", list (ty "fp32"), list (ty "fp64"), list (ty "i32"),
+      list (list (ty "fp64"))].map (columnBits true) == [32, 64, 32, 132, 164, 64, 64] &&
+    columnBits false (list (ty "fp32")) == 64
 
 -- A `DOUBLE` for certain: a column, and what returns one; no literal, no list's element.
 #guard
@@ -3517,7 +3534,7 @@ def parseRead (fns : List (Nat × String)) (r : Json) : P Rel := do
   let filtered ← match field? r "filter" with
     | some c =>
       let schema ← field r "baseSchema"
-      pure (Rel.filter base (← parseExpr fns (schemaKinds schema) (schemaBits schema) c))
+      pure (Rel.filter base (← parseExpr fns (schemaKinds schema) (schemaBits true schema) c))
     | none => pure base
   match field? r "projection" with
   | some m => return .emit filtered (← parseMask m)
