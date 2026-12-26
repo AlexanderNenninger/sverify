@@ -366,8 +366,12 @@ b0d0b1db5: `EngineProfile`, `EngineEntry`, `Digest.sha256`. Nothing run.
   refused, and the built-in engine stays. A text over 4 MB is refused before it is parsed.
 - A refused engine is missing from every answer, and a request that names it is refused with
   the same reason.
-- A loaded engine has tables and no Lean model. `exact_lowering` and `exact_route` are false for
-  it, and `d77_branch` is (ii).
+- A loaded engine has tables and no Lean model. `exact_lowering`, `exact_route` and `d77_branch` are read
+  from its manifest's `lowering` and rows (#5020): a yes is the yes of the entry the manifest was printed
+  from (`Request.exactRoute_of_printed`, `LoweringTable.exactOnV_of`). A function that the manifest refuses or
+  doesn't state is a no, and so is a plan that only a kind in `decisions` accepts, since a loaded engine
+  selects none (#5482). Without a `lowering` section every answer is no. The `reasons` and `native_lost` beside the
+  branch explain it and aren't among the answers: a loaded engine may get fewer reasons than its compiled entry.
 - Its proved rows count as tested, and its theorems grant nothing, where its build did not check
   the generated proofs, or they rest on an axiom outside sverify's trusted base
   (`trustedAxioms`). While the schema is 0 that holds of every manifest from outside, since the
@@ -437,3 +441,12 @@ b0d0b1db5: `EngineProfile`, `EngineEntry`, `Digest.sha256`. Nothing run.
 - Left out too: the pairs of a window function and a kind of frame that a plugin refuses in
   `EnginePlugin.refuses` ([#5669](https://github.com/AlexanderNenninger/sverify/issues/5669)). `functions.refused`
   holds plain names, so the pairs stay in Python's record.
+
+## Amendment, 2026-12-25: a cited theorem is about its engine (#5020)
+
+- `theorems.guardFree` and `theorems.marks` name theorems whose claim of the engine the entry holds a proof of
+  (`Engine.GuardFree`, `Profile.MarksUnchecked`). For `profile.exactRuns`, `profile.exactKeys` and a
+  decision's theorem, the build compares the theorem's statement with the claim (`EngineEntry.checkClaims`).
+- A build can't print a manifest without that check: `with_axioms%` takes the entries and makes their manifests.
+- Two things are taken as written: that the functions `marks` speaks of are those the writer writes, and that the
+  file came from such a build (#5025).

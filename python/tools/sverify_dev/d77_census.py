@@ -22,7 +22,7 @@ from collections.abc import Iterable
 import sverify
 from sverify_dev.catalogue import build, contract, load_queries, load_schemas, tables
 
-#: The reason `Engine.branchReasons` gives where only the table-free any-value check
+#: The reason `Rel.branchReasons` gives where only the table-free any-value check
 #: (`Rel.anyValueFree`) leaves a list option without a basis (ruling 364).
 TABLE_FREE = "table-free any-value check:"
 

@@ -27,36 +27,31 @@ are engines-common (`engines/Sverify/Engines/Engine.lean`,
 
 namespace Substrait
 
-/-- How Polars's plans are lowered. It runs all of a plan's guards or none (`guardFree`). Its decimal
+/-- How Polars's plans are lowered. Its decimal
 `AVG`s are divided first, and exact where the inputs' descriptions bound their operands (rulings 296
 and 355). -/
 def polarsLowered : LoweredEntry where
   profile := Profile.polars
   lowering := Lowering.polars
-  flags := Lowering.polarsFlags
   families := Lowering.polarsFamilies
   familiesOf := Lowering.polars_families
   renderings := Lowering.polarsRenderings
   asks := Polars.asks
   refusals := Lowering.polarsRefusals
   decision := some Lowering.polarsChoice
-  guardFree := some ``Rel.polars_sound_divided
 
 /-- How DuckDB's plans are lowered. -/
 def duckdbLowered : LoweredEntry where
   profile := Profile.duckdb {}
   lowering := Lowering.duckdb
-  flags := Lowering.duckdbFlags
   families := Lowering.duckdbFamilies
   familiesOf := Lowering.duckdb_families
   renderings := Lowering.duckdbRenderings
-  marks := some ``Rel.duckdb_marks_written
 
 /-- How Spark's plans are lowered. -/
 def sparkLowered : LoweredEntry where
   profile := Profile.spark
   lowering := Lowering.spark
-  flags := Lowering.sparkFlags
   families := Lowering.sparkFamilies
   familiesOf := Lowering.spark_families
   renderings := Lowering.sparkRenderings
@@ -74,17 +69,23 @@ theorem Engine.spark_lowers [Boxes.Ambient] : Engine.spark.LowersAs (some sparkL
 /-- DuckDB's entry, under its default settings. -/
 def duckdbEntry : EngineEntry :=
   { (engine_entry% Engine.duckdb_sound).withRows duckdbRows with
-    lowered := some duckdbLowered, lowers := Engine.duckdb_lowers }
+    lowered := some duckdbLowered, lowers := Engine.duckdb_lowers, guardFree := none
+    marks := some { writes := Profile.duckdbWritten {}
+                    cited := cited% fun hcat hA hF hT hr hsmall hs =>
+                      Rel.duckdb_marks_written {} rfl hcat hA hF hT hr hsmall hs } }
 
-/-- Polars's entry. -/
+/-- Polars's entry. It runs all of a plan's guards or none (`guardFree`). -/
 def polarsEntry : EngineEntry :=
   { (engine_entry% Engine.polars_sound).withRows polarsRows with
-    lowered := some polarsLowered, lowers := Engine.polars_lowers }
+    lowered := some polarsLowered, lowers := Engine.polars_lowers
+    guardFree := some (cited% fun hcat hA hF hT hl hwf hsmall hs hm hx =>
+      Rel.polars_sound_divided hcat hA hF hT (Engine.polars_lower hl) hwf hsmall hs hm
+        (Bool.or_eq_true_iff.mp hx)) }
 
 /-- Spark's entry. -/
 def sparkEntry : EngineEntry :=
   { (engine_entry% Engine.spark_sound).withRows sparkRows with
-    lowered := some sparkLowered, lowers := Engine.spark_lowers }
+    lowered := some sparkLowered, lowers := Engine.spark_lowers, guardFree := none }
 
 /-- **The registry**: the engines of this repository, each with the proof
 that its run is sound (`Engine.duckdb_sound`, `Engine.polars_sound`,
@@ -187,14 +188,12 @@ theorem builtinEntries_honoursNulls :
 -- `#check_engine_profiles builtinEntries` is in `SubstraitCheck.lean`, after every theorem an entry
 -- names is built.
 
--- What each engine's entry says of its lowering: whether an entry is right on part of its arguments
--- only, so that `exact_lowering` asks, and the theorems its translation may cite.
-#guard letI := Boxes.Ambient.none
-  builtinEntries.map (fun e => (e.name, e.lowered.map fun l => (l.oneSided,
-    l.guardFree.map reportedName, l.marks.map reportedName))) ==
-  [("duckdb", some (false, none, some "Rel.duckdb_marks_written")),
-   ("polars", some (true, some "Rel.polars_sound_divided", none)),
-   ("spark", some (true, none, none))]
+-- The theorems each engine's translation may cite.
+#guard builtinEntries.map (fun e => (e.name, e.guardFreeName?.map reportedName,
+    e.marksName?.map reportedName)) ==
+  [("duckdb", none, some "Rel.duckdb_marks_written"),
+   ("polars", some "Rel.polars_sound_divided", none),
+   ("spark", none, none)]
 
 -- No engine's certificate is empty: each but the reference has rows that
 -- are not theorems (so `Refines` is a real hypothesis, which `#print axioms`
