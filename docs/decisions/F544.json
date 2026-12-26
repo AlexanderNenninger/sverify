@@ -5,6 +5,9 @@
   "scope": "architecture",
   "status": "in-force",
   "summary": "A change of meaning may be narrow: an entry of `MEANING_CHANGES` with a test in `MEANING_TESTS` goes into the digest of the plans it can move, and every other stored node resumes. A released test is never changed, and the entries keep one order on every branch.",
+  "amended_by": [
+    "F573"
+  ],
   "issues": [
     5538,
     5504,

@@ -1,0 +1,21 @@
+{
+  "id": "F573",
+  "date": "2026-12-26",
+  "decided_by": "user",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "One stop rule for every recomputation, whoever caused it: where a sink may hold rows that can't be computed again, they are replaced only if every stored row is in the result, and otherwise the refresh stops with `SinkKept`. Nothing looks for what an older release may have stored wrongly.",
+  "supersedes": [
+    "F563"
+  ],
+  "amends": [
+    "F544",
+    "F566"
+  ],
+  "issues": [
+    5793,
+    5908
+  ],
+  "source": "fable-ruling-573-no-detection-of-older-faults-and-one-stop-rule-for-every-recomputation.md",
+  "note": "The user ruled out looking for older faults, chose to stop also after a change of the query, and chose this simple form over a row count beside the record; the coordinator relayed all three. The rest is Fable's (P2 to P4, Q2 to Q6). Its limit (Q4): the record holds the old plan's hash alone, so over a source that forgets rows a changed measure or a new column always stops, also where no row was lost. A view with a context and a sink that can't be read back stay apart. For F544's table: a fix that changes what a plan computes moves the plan's digest or has an entry, and the entry's test reads the plan alone; no entry is added only to repair stored rows. It also ends the parts of rulings 518 (D), 525 (P1) and 562 (R3), which have no entry here, that warned or computed again."
+}

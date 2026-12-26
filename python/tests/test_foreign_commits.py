@@ -215,8 +215,10 @@ class Mapped:
         columns = {"a": a, "b": [x * 10 for x in a], "c": [x * 100 for x in a]}
         return pa.table({n: pa.array(v, pa.int64()) for n, v in columns.items()})
 
-    def refresh(self, *columns: str) -> None:
-        source = from_query(lambda since: self.rows(since or 0), cursor_on="a", name="t")
+    def refresh(self, *columns: str, keeps: bool = False) -> None:
+        """With `keeps`, the source vouches for its rows, so a changed query goes on."""
+        source: Any = from_query(lambda since: self.rows(since or 0), cursor_on="a", name="t")
+        source._forgets = not keeps
         node = source.pipe(sv.transform()(lambda t: t.select(*columns)))
         node.write(DeltaSink(str(self.path))).refresh(engine=self.engine)
 
@@ -296,7 +298,7 @@ def test_a_changed_query_leaves_a_mapped_table_whole(tmp_path: Path, engine: str
     job.metadata()
     before = job.state()
     with pytest.raises(DeltaError, match="column-mapped"):
-        job.refresh("a", "b")
+        job.refresh("a", "b", keeps=True)
     assert job.state() == before
     job.held.append(4)
     job.refresh("a", "b", "c")  # the old query goes on

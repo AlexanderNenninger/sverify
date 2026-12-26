@@ -232,7 +232,10 @@ condition becomes a fact about every row for the contracts.
 store a node in one commit per state, exactly once (keyed by the source
 versions). A Delta source dropped and created again at the same path has a
 new table id, which the contract records. Its sinks are then rewritten
-from the new table.
+from the new table. If a sink holds final time buckets, the refresh stops
+with `SinkKept` instead, in a running job and after a restart, since only
+the sink may still have their rows
+([Time buckets](how-to-time-buckets.md)).
 
 When two processes refresh the same `DeltaSink`, the second to commit an
 epoch writes nothing. If the first wrote the same state, the second's

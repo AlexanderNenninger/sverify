@@ -2124,6 +2124,9 @@ class IncrementalView:
         sink's whole history (`Contract.retention`): a recompute can't bring
         them back. None where it is not known: the view resumed from a record
         that doesn't say, or a source's files went without a delete it saw."""
+        self.computed_for: str | None = None
+        """Why it was computed again over the state a sink stored; None where
+        it resumed or a sink stored none."""
         self.resumed: str | None = None
         """How the view got its first state from `resume`, or why it could
         not and was computed instead."""
@@ -2200,6 +2203,7 @@ class IncrementalView:
             result, first = self._first_run()
             result = self._retyped(result)
         if resume is not None and reason is not None:
+            self.computed_for = reason
             self.resumed = f"computed: {reason} (stored at {resume.location})"
         self._set_schema(result.schema)
         self.state: State = self._merge(self.store.weighted(result), keep=self.store.keep)

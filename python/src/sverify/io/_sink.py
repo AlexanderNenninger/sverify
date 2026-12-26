@@ -21,10 +21,11 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from sverify._cursor import cursor_json, same_cursor
+from sverify._retention import SinkKept
 from sverify._scan import Native, Scan, widens
 from sverify._state import arrow_of
 from sverify._unsupported import SverifyWarning
-from sverify._weighted import ChangeLog, after, expanded, split, weighted
+from sverify._weighted import ChangeLog, after, expanded, split, through, weighted
 from sverify.incremental import (
     Snapshot,
     SourceBatch,
@@ -262,7 +263,9 @@ class Sink:
     kept in memory; override `contract` to read it back from the sink, so
     a restarted job does not write a state again. The nodes reading the stored node read what this
     process wrote, with its exact changes, unless `source` returns a source
-    that reads the sink. A restarted job writes its first state in full.
+    that reads the sink. A restarted job writes its first state in full, from
+    what its sources return then: rows that a source has purged since go from
+    the sink with it, and a warning says so.
 
     When two processes refresh the same sink, `write` must fail for the one
     that commits second: raise `sverify.errors.ConcurrentWriteError` if the
@@ -651,8 +654,32 @@ class Sink:
                 "can't write the final buckets there again. Nothing was written; call refresh() "
                 "again: the next refresh starts over from the sink"
             )
+        if (
+            since is None
+            and done is not None
+            and cause is None
+            and not self._on_base(done)
+            and not _at_or_after(contract, done, at_cursor)
+            and (names := view._forgetful())
+        ):
+            # Its rows may come from what the source has purged since (#5867,
+            # ruling 567, R6). This state has all that it read itself, so it
+            # may replace them once it is behind in no source.
+            raise ConcurrentWriteError(
+                f"{self.location}: another job wrote the sink during this refresh, from later "
+                f"versions of some sources than {view.name} has read, and {', '.join(names)} may "
+                "no longer return the rows it stored. Nothing was written; call refresh() again: "
+                "the next refresh reads the later versions"
+            )
         if since is None and view.retired_through is not None:
-            since = self._onto_retired(view)
+            if other and done is not None:
+                # The final buckets are of the table that the source was (#5917).
+                # A restarted job asks the same.
+                from sverify.nodes import _refuse_over_final
+
+                record = Stored.of(self.location, self.location, done, pa.table({}))
+                _refuse_over_final(view, self, record, cause or "")
+            since = self._onto_retired(view, foreign)
         change = SinkChange(
             view=view,
             contract=contract,
@@ -831,10 +858,12 @@ class Sink:
         state = expanded(arrow_of(view.state)).cast(view.schema)
         return arrow_of(view._merge(weighted(state, 1), weighted(rows, -1)))
 
-    def _onto_retired(self, view: IncrementalView) -> pa.Table:
+    def _onto_retired(self, view: IncrementalView, foreign: bool = False) -> pa.Table:
         """The change from the sink's rows in the open buckets to the state,
         where the sink's rows must be replaced but the view retired buckets:
-        the state no longer holds them, and the sink keeps them (#4302)."""
+        the state no longer holds them, and the sink keeps them (#4302). Where
+        another writer changed them (`foreign`), nobody can: the refresh stops,
+        rather than record that writer's rows as the node's (#5759)."""
         source = self.source()
         if source is None:
             raise ValueError(
@@ -842,7 +871,35 @@ class Sink:
                 f"buckets through {view.retired_through}, which only the sink holds and it "
                 "cannot be read"
             )
-        return self._change_onto(view, source.snapshot(source.latest()).table)
+        rows = source.snapshot(source.latest()).table
+        if foreign:
+            self._check_retired(view, source, rows)
+        return self._change_onto(view, rows)
+
+    def _check_retired(self, view: IncrementalView, source: Any, rows: pa.Table) -> None:
+        """Raise `SinkKept` unless the retired buckets in `rows`, the table's as
+        another writer left it, are those of sverify's last commit."""
+        assert view.retention is not None
+        column, last = view.retention.column, view.retired_through
+        why = "changed"
+        try:
+            own = source._recorded_rows()
+            old, new = (
+                through(t.select(view.schema.names).cast(view.schema), column, last)
+                for t in (own, rows)
+            )
+        except Exception:  # noqa: BLE001 - its files were vacuumed, or a column is gone
+            why = "may have changed"
+        else:
+            if not arrow_of(view._merge(weighted(old, 1), weighted(new, -1))).num_rows:
+                return
+        raise SinkKept(
+            f"{view.name}: another writer {why} final buckets of {column} in the sink "
+            f"{self.location} after sverify's last commit (the newest: {source._last_change()}). "
+            "Nothing was written: the node no longer holds those buckets, and the source may no "
+            "longer have their rows. Restore the table to sverify's last commit and refresh again, "
+            "or write the node to a new sink and keep this one as the record"
+        )
 
     def _keep(self, view: IncrementalView) -> None:
         """Hand the written state to the nodes reading the stored node, when
