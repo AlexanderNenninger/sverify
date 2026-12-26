@@ -250,5 +250,16 @@ def test_a_step_may_name_a_column_like_the_weight(query: Any, name: str, engine:
     )
 
 
+@pytest.mark.parametrize("name, known", [("__weight", True), ("__WEIGHT", True), ("seven", False)])
+def test_a_middle_step_named_like_the_weight_selects_the_node(name: str, known: bool) -> None:
+    """The plan is the same under every name, so the query decides."""
+    made = sv.transform()(lambda t, keys: _above(t, keys, name))
+    node = made(StaticSource(pa.table({"k": [1], "v": [5]}), name="t"), _keys())
+    node.refresh(engine="duckdb")
+    view = node._stage.view
+    assert name not in view.plan
+    assert view.known == (("#5870",) if known else ())
+
+
 def _keys() -> StaticSource:
     return StaticSource(pa.table({"k": [1, 2, 3]}), name="keys")

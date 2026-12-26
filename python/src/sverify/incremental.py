@@ -1073,7 +1073,7 @@ def known_changes(query: ir.Table | str, sources: Iterable[Any]) -> tuple[str, .
     per key for a step's column `__weight`, which stood for the change's weight (#5870)."""
     columns = (c for s in sources for c in getattr(s, "_partitioned_by", tuple)())
     file = any(c.lower() == "file" for c in columns)
-    weight = WEIGHT in _step_names(query)
+    weight = any(c.lower() == WEIGHT for c in _step_names(query))
     found = {"#5801": file, "#5807": _touched.names_a_bound(query), "#5870": weight}
     return tuple(c for c in KNOWABLE if found[c])
 
