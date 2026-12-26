@@ -3,6 +3,8 @@ brings a stored node they share to in the meantime (#5927)."""
 
 from __future__ import annotations
 
+import random
+
 import pyarrow as pa
 import pytest
 
@@ -111,7 +113,9 @@ def test_a_job_that_always_comes_between_stops_the_refresh(lake, meanwhile):
     node.refresh()
     meanwhile("after", times=2)
     lake.add(2)
-    with pytest.raises(ConcurrentWriteError, match="shared.*from other versions of its sources"):
+    with pytest.raises(
+        ConcurrentWriteError, match="stored node shared.*No node that reads shared was written"
+    ):
         node.refresh()
     assert lake.rows("missing") == []
     node.refresh()
@@ -127,3 +131,36 @@ def test_a_chain_goes_on_with_the_other_jobs_rows(lake, meanwhile):
     lake.add(2)
     node.refresh()
     assert lake.rows("through") == [{"n": 3}]
+
+
+def test_no_mixed_result_whenever_another_job_comes(lake, monkeypatch):
+    """Two jobs in a random order, at a fixed seed."""
+    at, commit, ids = random.Random(5927), DeltaSink._commit, iter(range(2, 1000))
+
+    def around(self):
+        ours = self is lake.shared.sink
+        if ours and at.random() < 0.3:
+            lake.other_job(next(ids))
+        out = commit(self)
+        if ours and at.random() < 0.3:
+            lake.other_job(next(ids))
+        return out
+
+    monkeypatch.setattr(DeltaSink, "_commit", around)
+    group = sv.group(
+        count(lake.shared).write(lake.sink("through")),
+        count(lake.source).write(lake.sink("straight")),
+        missing(lake.source, lake.shared).write(lake.sink("missing")),
+    )
+    ended = {"ran": 0, "stopped": 0}
+    for _ in range(12):
+        lake.add(next(ids))
+        try:
+            group.refresh()
+        except ConcurrentWriteError:
+            ended["stopped"] += 1
+            continue
+        ended["ran"] += 1
+        assert lake.rows("through") == lake.rows("straight")
+        assert lake.rows("missing") == []
+    assert min(ended.values()) > 0

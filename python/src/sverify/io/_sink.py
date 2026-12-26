@@ -529,9 +529,9 @@ class Sink:
         if now.plan == contract.plan and _same_contents(self._view, now, contract, at_cursor):
             return version
         stop = ConcurrentWriteError(
-            f"{self.location}: another job wrote the sink during this refresh, from other versions "
-            "of its sources. The nodes that read it here would not agree with those that read the "
-            "sources, and were not refreshed; call refresh() again"
+            f"{self.location}: another job wrote the stored node {self.name} during this refresh, "
+            "from other versions of its sources than the refresh reads. No node that reads "
+            f"{self.name} was written; call refresh() again"
         )
         stop._another_plan = now.plan != contract.plan
         raise stop

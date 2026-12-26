@@ -532,6 +532,9 @@ class Node:
                 the sink kept the other writer's rows. The next refresh
                 replaces them with the node's state, or skips if the sink
                 holds it already.
+                Also where another job, at both tries, brought a stored node
+                to other versions of a source than another node here reads:
+                no node that reads it was written.
             sverify.errors.PostconditionError: Rows the node would write
                 break a constraint the sink's table promises; nothing was
                 committed.
@@ -2488,6 +2491,9 @@ class Group:
                 the sink kept the other writer's rows. The next refresh
                 replaces them with the node's state, or skips if the sink
                 holds it already.
+                Also where another job, at both tries, brought a stored node
+                to other versions of a source than another node here reads:
+                no node that reads it was written.
             sverify.errors.PostconditionError: Rows the node would write
                 break a constraint the sink's table promises; nothing was
                 committed.
@@ -3361,7 +3367,9 @@ def _display(n: Node) -> str:
 def group(*nodes: Node) -> Group:
     """Several nodes to refresh together, against the same source versions:
     `sv.group(a, b).refresh()`. A stored node they share is refreshed and
-    written once; `.status()` reports on each.
+    written once; `.status()` reports on each. If another job brings such a
+    node to other versions in the meantime, the refresh reads the sources
+    again and tries once more, then raises `ConcurrentWriteError`.
 
     Args:
         *nodes: The nodes to refresh together: results of transforms, stored

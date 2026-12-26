@@ -1,0 +1,13 @@
+{
+  "id": "F620",
+  "date": "2026-12-26",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "#5927: a refresh of several nodes that can't give them the same source versions, because another job moved a stored node they read, writes none of the nodes that would be mixed, tries once more from fresh versions, then raises ConcurrentWriteError. Two jobs over a plain chain go on with the newer rows.",
+  "issues": [
+    5927
+  ],
+  "source": "fable-ruling-620-5927-a-group-refresh-stops-where-another-job-moved-a-stored-node-it-reads.md",
+  "note": "Applies F567: a job that was given versions doesn't compute from versions nobody asked for, and in a group the versions are given. Declined: going on with the newer table after the second try, which stores a mixed result without a word. Not asked for: reading the stored node at the version this refresh wrote, where a sink keeps versions; it comes back only if the error proves common in real jobs."
+}
