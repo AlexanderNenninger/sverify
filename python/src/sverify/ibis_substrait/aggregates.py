@@ -242,6 +242,13 @@ def quantile(x: Exprs, op: Any) -> Json:
         )
     t = op.arg.dtype
     cont = t.is_integer() or t.is_floating()
+    if t.is_float32():
+        # The checker refuses it on a FLOAT column, and doesn't see a FLOAT constant's (#6122).
+        raise ProducerUnsupported(
+            f"{type(op).__name__.lower()} of FLOAT (fp32) values is not modelled; "
+            "cast the column to float64 first",
+            construct=op_construct(op),
+        )
     if t.is_decimal():
         # No engine computes one value for it: DuckDB truncates a double
         # interpolation, Spark and Polars return doubles (D68 is reserved).

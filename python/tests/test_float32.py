@@ -241,3 +241,35 @@ def test_a_float32_cast_to_an_integer_truncates_on_every_engine(engine):
     con = sv.connect()
     con.put("t", pa.table({"f": pa.array([0.55, 1.5, -1.5, 99.9], pa.float32())}))
     assert report.run(con, engine).column("x").to_pylist() == [0, 1, -1, 99]
+
+
+C32 = ibis.literal(0.1, "float32")
+#: Columns whose FLOAT comes from a constant, which the checker takes for a double (#6122).
+CONSTANT_COLUMNS = {
+    "constant": lambda t: t.select(v=C32),
+    "ifelse": lambda t: t.select(v=ibis.ifelse(t.i < 3, C32, ibis.literal(0.7, "float32"))),
+    "union": lambda t: t.select(v=C32).union(t.select(v="f")),
+    "max": lambda t: t.mutate(w=C32).aggregate(v=ibis._.w.max()),
+}
+
+
+@pytest.mark.parametrize("column", CONSTANT_COLUMNS)
+def test_arithmetic_on_a_float32_constants_column_is_refused(column):
+    u = CONSTANT_COLUMNS[column](T)
+    widened = (u.v * u.v).cast("float64")
+    for use in (u.v * u.v, widened, u.v - u.v, u.v + u.v, u.v**u.v, u.v.round(2)):
+        with pytest.raises(Unsupported, match=r"FLOAT \(fp32\)"):
+            sv.verify(u.select(x=use))
+    for use in (u.v.median(), u.v.quantile(0.25)):
+        with pytest.raises(Unsupported, match=r"FLOAT \(fp32\)"):
+            sv.verify(u.aggregate(x=use))
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("column", ["constant", "ifelse", "max"])
+def test_a_float32_constants_column_cast_to_double_is_computed(column, engine):
+    u = CONSTANT_COLUMNS[column](T).mutate(w=_.v.cast("float64"))
+    got = run(sv.verify(u.select(x=u.w * u.w)), engine).to_pylist()
+    wide = {"ifelse": [0.10000000149011612] * 2 + [0.699999988079071] * 3}
+    rows = wide.get(column, [0.10000000149011612] * (1 if column == "max" else 5))
+    assert sorted(got) == sorted(v * v for v in rows)
