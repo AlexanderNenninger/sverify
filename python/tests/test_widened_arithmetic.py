@@ -267,8 +267,7 @@ def test_a_narrow_division_keeps_its_check(engine):
 @pytest.mark.parametrize("option", ["SILENT", "SATURATE"])
 def test_wide_wrapping_arithmetic_wraps_at_64_bits(option):
     """`overflow: SILENT` or `SATURATE`, which only a Substrait plan can state and Polars doesn't
-    run (#5552). Narrow, it isn't checked here (#5893); the guard in `Write.lean` has its
-    text."""
+    run (#5552)."""
     plan = json.loads(sv.verify(QUERIES["one-cast"], tables={"t": T.schema}).internal_plan or "")
     names = function_names(plan)
     calls = [c for c in objects(plan) if names.get(c.get("functionReference", -1)) == "add"]
@@ -277,6 +276,38 @@ def test_wide_wrapping_arithmetic_wraps_at_64_bits(option):
     con = sv.connect("duckdb")
     con.put("t", T)
     assert rows(run_plan(con, written_plan(json.dumps(plan)), "duckdb")) == [(4_000_000_000,)]
+
+
+@pytest.mark.parametrize("query", ["SELECT max({}) AS q FROM u", "SELECT DISTINCT {} AS q FROM u"])
+@pytest.mark.parametrize("option", ["SILENT", "SATURATE"])
+@pytest.mark.parametrize(
+    ("expression", "exact"),
+    [("a + b", 4 * 10**9), ("m - b", -(2**31) - 2 * 10**9), ("a * b", 4 * 10**18), ("-m", 2**31)],
+)
+def test_narrow_wrapping_arithmetic_stays_narrow(query, option, expression, exact):
+    """#5893: under an aggregate the written call lost its width, and DuckDB wrapped or
+    clamped at 64 bits."""
+    schema = pa.schema([(c, pa.int32()) for c in "abm"])
+    report = sv.verify(query.format(expression), tables={"u": schema}, on_inferred="ignore")
+    plan = json.loads(report.internal_plan or "")
+    names = function_names(plan)
+    checks = [
+        (c, call)
+        for c in objects(plan)
+        if (call := c.get("cast", {}).get("input", {}).get("scalarFunction"))
+        and names.get(call["functionReference"]) in ("add", "subtract", "multiply", "negate")
+    ]
+    assert len(checks) == 1
+    [(check, call)] = checks
+    del check["cast"]  # the 32-bit check, which the option replaces
+    check["scalarFunction"] = call | {"options": [{"name": "overflow", "preference": [option]}]}
+    con = sv.connect("duckdb")
+    con.put("u", pa.table({"a": [2 * 10**9], "b": [2 * 10**9], "m": [-(2**31)]}, schema=schema))
+    wrapped = (exact + 2**31) % 2**32 - 2**31
+    clamped = max(-(2**31), min(2**31 - 1, exact))
+    assert rows(run_plan(con, written_plan(json.dumps(plan)), "duckdb")) == [
+        (wrapped if option == "SILENT" else clamped,)
+    ]
 
 
 @pytest.mark.parametrize(

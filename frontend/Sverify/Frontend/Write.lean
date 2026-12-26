@@ -517,6 +517,17 @@ def wideArgs [w : Widths] (cols : List WKind) (args : List (Expr × Json)) : Lis
   | j :: js => (if bits < 64 then obj [("cast", obj [("type", i64Type), ("input", j)])] else j) :: js
   | [] => []
 
+/-- A call of integers at width `n` with `overflow` = `pref` over `args`. A narrow one declares its
+width as its output type, since a reader without the columns' types takes 64 bits (#5893); a wide
+one says it in its arguments (`wideArgs`). -/
+def fitCall [Widths] (cols : List WKind) (anchor : Nat) (n : IntWidth) (pref : String)
+    (args : List (Expr × Json)) : Json :=
+  let args := args.map fun (x, j) => (x, fitArg n x j)
+  if n.bits < 64 then
+    callTypedOpt anchor (args.map (·.2))
+      (obj [(Parse.intTagFor n.bits, obj [("nullability", "NULLABILITY_NULLABLE")])]) "overflow" pref
+  else callOpt anchor (wideArgs cols args) "overflow" pref
+
 /-- Write `e` over input columns of kinds `cols`; `ctx` is the kind a literal
 at the top should be written as. `narrow`: `e` is a division under `UnFn.wrap`, checked at its
 operands' width, which its text leaves out where a `CASE` stands around it. -/
@@ -668,12 +679,9 @@ def writeExpr [w : Widths] (cols : List WKind) (ctx : WKind) (e : Expr) (narrow 
   -- `overflow` = `SILENT` or `SATURATE` (#241): the arithmetic at the width,
   -- with the option; the parser reads it back as the same `fit`.
   | .un (.fit m n) (.bin .dsub (.lit (.int 0)) x) =>
-    let args := [(x, fitArg n x (writeExpr cols .int x))]
-    callOpt (fn "negate") (if n.bits < 64 then args.map (·.2) else wideArgs cols args) "overflow" m.name
+    fitCall cols (fn "negate") n m.name [(x, writeExpr cols .int x)]
   | .un (.fit m n) (.bin f x y) =>
-    let args := [(x, fitArg n x (writeExpr cols .int x)), (y, fitArg n y (writeExpr cols .int y))]
-    callOpt (BinFn.anchor f) (if n.bits < 64 then args.map (·.2) else wideArgs cols args)
-      "overflow" m.name
+    fitCall cols (BinFn.anchor f) n m.name [(x, writeExpr cols .int x), (y, writeExpr cols .int y)]
   | .un .widen a => obj [("cast", obj [("type", fp64Type), ("input", writeExpr cols .float a)])]
   | .un (.atUtc inst) a =>
     obj [("cast", obj [("type", kindType (if inst then .timeTz else .time)),
@@ -1417,7 +1425,8 @@ def writeReadBack (schemas : Schemas) (cat : Catalog) (root : Rel) (names : List
     nullOnZero (.bin .idiv) a c, nullOnZero (.bin .idiv) c a, nullOnZero (.bin .idiv) a (.lit (.int 2)),
     .bin .imod a b, Expr.floorModOf a b, nullOnZero Expr.floorModOf a b,
     .un (.fit .silent .i64) (.bin .dadd a a), .un (.fit .silent .i32) (.bin .dadd a a),
-    .un (.fit .saturate .i64) (.bin .dmul a b), .un (.fit .saturate .i64) (.bin .dsub (.lit (.int 0)) a)]
+    .un (.fit .saturate .i64) (.bin .dmul a b), .un (.fit .saturate .i32) (.bin .dmul a b),
+    .un (.fit .silent .i16) (.bin .dsub (.lit (.int 0)) b), .un (.fit .saturate .i64) (.bin .dsub (.lit (.int 0)) a)]
   let inside (n : Nat) (div : Expr → Expr → Expr) (x y : Expr) : Expr × Expr :=
     (.un (.wrap n) (nullOnZero div x y), nullOnZero (fun x y => .un (.wrap n) (div x y)) x y)
   let checked := inside 32 (.bin .idiv) a b
