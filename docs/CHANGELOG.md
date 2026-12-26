@@ -466,6 +466,12 @@ schema instead. A Delta source whose `schema=` says `float64` over a `float32` t
 with `a * a` and `b + c` on DuckDB 2.0.1, and Polars was right both ways. We haven't tried Spark, or the `float64`
 schema on a `Scan` with a list column, so don't read the advice that far.
 
+#### A `UNION` of a 32-bit integer and a grouped BIGINT can stop
+
+A `UNION` whose first branch is a 32-bit integer and whose second groups a BIGINT by `ROLLUP`, `CUBE` or
+`GROUPING SETS` can stop with "not in range" ([#5988](https://github.com/AlexanderNenninger/sverify/issues/5988)). No wrong row is returned. Cast the first branch to
+`BIGINT`. 0.12.1 does the same.
+
 #### Ibis drops a cast that rounds a decimal product to Ibis's own type
 
 Ibis gives a product of two decimals the larger number of decimal places of its factors, though the
