@@ -142,6 +142,18 @@ column compares with 0.10000000149011612, where Ibis on DuckDB compares with 0.1
 `t.d == 0.1`. 0.12.0 and 0.12.1 behave the same with `t.n * 0.1`; the `float32` constant was
 run on 0.12.1 only.
 
+#### Rounding a `float32` list element gives other values than Ibis on DuckDB
+
+Ibis on DuckDB rounds an element of an `array<float32>` in single precision: `t.l[0].round(2)` of 0.1 gives
+0.10000000149011612. Sverify rounds it in double and gives 0.1, under a proved verdict, so a comparison such as
+`t.l[0].round(2) == 0.1` keeps other rows
+([#5576](https://github.com/AlexanderNenninger/sverify/issues/5576)). The same holds for an element of a nested list,
+of a `collect()` and of `ibis.array([t.f, t.g])`, and for `ibis.greatest(t.f, t.g).round(2)` over `float32` columns.
+Rounding a `float32` column itself is refused.
+
+Cast before you round: `t.l[0].cast("float64").round(2)`, or the whole list to `array<float64>`. Ibis and sverify
+then give the same values.
+
 #### Ibis drops a cast that rounds a decimal product to Ibis's own type
 
 Ibis gives a product of two decimals the larger number of decimal places of its factors, though the
