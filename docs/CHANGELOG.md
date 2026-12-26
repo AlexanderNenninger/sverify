@@ -230,12 +230,13 @@ few old rows can stop with `ValueError: changes delete rows that are not in the 
 ([#5996](https://github.com/AlexanderNenninger/sverify/issues/5996)). We saw it when a change had no more rows than
 Polars has threads, where an updated row counts as two. Polars rounds the last digit of such a quotient differently for
 few rows than for many, so the old row isn't found in the sink. The refresh stops before it writes, and in our runs no
-wrong row was stored. 0.12.1 does the same.
+wrong row was stored. 0.12.1 does the same. The same rounding can store the largest double, about 1.8e308, where the division overflows,
+which should stop the refresh.
 
 To go on, write the node to a new sink and refresh it on DuckDB. Continuing the old sink on DuckDB can stop too. To stay
 on Polars, multiply by the reciprocal instead, `price * (1 / 100.0)`, and write to a new sink; the last digit can then
-differ from the division's. The new sink holds only the rows that the sources still have. Aggregates over a group, and
-division by a column, refreshed in our tests.
+differ from the division's. Keep the old table until you have compared the two: the new one holds only the rows that the
+sources still have. Aggregates over a group, and division by a column, refreshed in our tests.
 
 ### Other known issues
 
