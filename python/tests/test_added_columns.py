@@ -11,7 +11,7 @@ import sverify as sv
 from _engines import DUCKDB_POLARS
 from sverify._plan_read import without_last
 from sverify.engine import written_plan
-from sverify.errors import SverifyWarning
+from sverify.errors import SinkKept
 from sverify.ibis_substrait import to_substrait_json
 from sverify.incremental import MEANING_CHANGES, plan_digest, unseen_changes
 from sverify.io import DeltaSink, from_query
