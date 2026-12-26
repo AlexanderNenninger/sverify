@@ -505,6 +505,12 @@ class SnowflakeDialect(Dialect):
     def canon_key(self, expr: str, kind: Kind | None) -> str:
         # Snowflake sorts -0.0 before 0.0 and may partition them apart, where the
         # portable profile has one zero (#6160).
+        elem = kind
+        while isinstance(elem, Lst):
+            elem = elem.elem
+        # `None` and `"other"` are elements of a kind the model doesn't know.
+        if isinstance(kind, Lst) and elem in ("float", None, "other"):
+            raise self.not_written("sort and partition keys that are lists of doubles", "#6160")
         if kind != "float":
             return expr
         return self.case_when(f"{expr} = 0", self.float_lit(0.0), expr)

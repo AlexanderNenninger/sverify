@@ -143,7 +143,7 @@ def Profile.snowflake.obs : ObsTable := [
     "Snowflake.canon_key").tracking 3854),
   (some "rel.keys", "zero_sign", ({ ObsRow.shimmed "canon_key"
     "a double's partition key written with one zero" ["sf-ev-047"] with
-    note := "Groups and joins hold the two zeros as one natively. A window partitions by the written key, whose value `Snowflake.canon_key` proves. What runs on the engine is tested." } : ObsRow).tracking 3854),
+    note := "Groups and joins by a double hold the two zeros as one natively. A window partitions by the written key, whose value `Snowflake.canon_key` proves. What runs on the engine is tested." } : ObsRow).tracking 3854),
   (none, "nan_kind", (ObsRow.upTo { zeros := .canon } ["sf-ev-028"]).tracking 3854),
   (none, "nan_order", (ObsRow.native ["sf-ev-027"]).tracking 3854),
   (none, "nan_equality", (ObsRow.native ["sf-ev-026"]).tracking 3854),

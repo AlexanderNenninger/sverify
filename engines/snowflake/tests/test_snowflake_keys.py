@@ -8,6 +8,7 @@ import ibis
 import pytest
 from ibis import _
 
+from sverify._unsupported import Unsupported
 from sverify.engines.plan import to_sql
 from sverify.ibis_substrait import to_substrait_json
 from sverify_snowflake.dialect import SNOWFLAKE
@@ -59,6 +60,23 @@ def test_a_sort_by_a_double_has_one_zero(expr: ibis.Table) -> None:
 def test_a_partition_by_a_double_has_one_zero(expr: ibis.Table) -> None:
     parts = re.findall(r"PARTITION BY (\S+(?: WHEN .*? END\))?)", sql := _sql(expr))
     assert parts and all(re.match(KEY, p) for p in parts), sql
+
+
+@pytest.mark.parametrize("key", ["l", "ll"])
+def test_a_partition_by_a_list_of_doubles_is_refused(key: str) -> None:
+    """The written key reaches a double, not one inside a list."""
+    t = ibis.table({"id": "int64", "l": "array<float64>", "ll": "array<array<float64>>"}, name="t")
+    expr = t.mutate(r=ibis.row_number().over(W(group_by=key, order_by="id")))
+    with pytest.raises(Unsupported, match="lists of doubles"):
+        _sql(expr)
+    # A list that is only carried stays.
+    _sql(t.mutate(r=ibis.row_number().over(W(group_by="id", order_by="id"))))
+
+
+def test_a_partition_by_a_list_of_integers_is_written() -> None:
+    t = ibis.table({"id": "int64", "l": "array<int64>"}, name="t")
+    sql = _sql(t.mutate(r=ibis.row_number().over(W(group_by="l", order_by="id"))))
+    assert "PARTITION BY" in sql and " = 0 THEN" not in sql, sql
 
 
 @pytest.mark.parametrize("by", [["x"], ["s", "x"], ["s"]], ids=["x", "s, x", "s"])
