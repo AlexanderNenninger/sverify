@@ -21,6 +21,7 @@ from ibis import _
 import sverify as sv
 from sverify import _plugins
 from sverify.engine import run_plan, written_plan
+from sverify.engines import PLUGIN_API, EnginePlugin
 from sverify.errors import InferredWarning, PreconditionError
 
 ORDERS = ibis.table({"customer_id": "int64", "amount": "float64"}, name="orders")
@@ -94,9 +95,10 @@ def test_far_groups_pass_and_a_near_one_is_refused(having, engine):
         r.run(near, engine)
 
 
-def test_a_check_that_names_one_engine_runs_there_alone(having):
+def test_a_check_that_names_one_engine_runs_there_alone(having, install_plugins):
     """A check that a loaded engine alone needs names it alone (ruling 547): a run on DuckDB skips
     it, and one on that engine makes it. DuckDB computes for the engine here."""
+    install_plugins(("mydb", EnginePlugin(engine="mydb", built_for=PLUGIN_API)))
     [check] = having._margin_checks
     r = copy.copy(having)
     r._margin_checks = [check | {"engines": {"mydb": check["engines"]["duckdb"]}}]

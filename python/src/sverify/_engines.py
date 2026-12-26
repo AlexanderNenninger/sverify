@@ -121,7 +121,7 @@ def default() -> str:
         return local[0]
     if not local:
         raise EngineMissingError(
-            "no engine that runs plans is installed: install one, e.g. "
+            "no engine that runs plans is installed; install one, e.g. "
             "pip install 'sverify[duckdb]' or 'sverify[polars]'"
         )
     raise ValueError(
