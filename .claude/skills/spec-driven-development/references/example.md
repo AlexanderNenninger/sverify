@@ -271,4 +271,7 @@ def test_f2_fails_without_the_check():
   named promise to break. The partner is the reason to believe the first one:
   a schedule that never reached the fault would pass with the faulty code too.
 - `REACHED` fails the random run when no schedule met a fault the spec names,
-  so the machine can't pass by doing nothing interesting.
+  so the machine can't pass by doing nothing interesting. It counts no more
+  than that: `REACHED["F1"]` includes a stop after the only write, and the
+  correct consumer never stops between two writes. That a stop there would
+  be caught is shown by the partner test alone.

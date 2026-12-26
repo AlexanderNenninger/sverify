@@ -27,8 +27,26 @@ forms, with tests that run. Read it before the first spec.
 - The outcome doesn't depend on the order of events: write a plain `@given`
   test and say so.
 - Only one part has state: spec that part.
-- The repository has rules of its own for tests (where they live, how long
-  they may run, how a known failure is marked): they go first.
+
+## In this repository
+
+- Refreshes, sinks, sources and the store have their state machine already:
+  the chaos suite in `python/tests/chaos/`, with its fault points
+  (`_faults.py`) and its worlds and checks (`_world.py`). Work on those
+  extends that suite, and the `chaos-run` skill has the commands. A new
+  `RuleBasedStateMachine` is for other code.
+- The spec has no file of its own. The user reads it in the conversation, it
+  then opens the pull request's description, and its promises, fault rows
+  and assumptions go into the docstring of the test module that names their
+  ids.
+- `poe test` runs a tenth of each `@given` test's examples
+  (`python/tests/_suite.py`), but `run_state_machine_as_test` takes its count
+  from the call. Scale it there, with
+  `max_examples=max(3, round(200 * _suite.SCALE))`. A random run that still
+  takes more than a few seconds gets the `slow` marker.
+- A known failure is `@pytest.mark.xfail(strict=True, reason="…, #N")` with
+  the issue's number. The chaos suite keeps its own list, which `chaos-run`
+  describes.
 
 ## Step 1: the spec
 
