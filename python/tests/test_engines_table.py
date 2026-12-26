@@ -24,6 +24,7 @@ from _repo import needs_repo
 from sverify import _engines, _plugins, engines, routes
 from sverify.contracts import semantics_names
 from sverify.engines import PLUGIN_API, EnginePlugin, Runner
+from sverify.errors import EngineMissingError
 from sverify.routes import _options_json
 from sverify.sql import DIALECTS
 
@@ -307,7 +308,7 @@ def test_the_default_engine_is_the_variable_s_or_the_only_one(
     monkeypatch.delenv(_engines.ENGINE_VARIABLE)
     monkeypatch.setattr(_plugins, "plugins", lambda: {"substrait": found["substrait"]})
     no_engine = r"no engine that runs plans is installed.*sverify\[duckdb\]"
-    with pytest.raises(ValueError, match=no_engine):
+    with pytest.raises(EngineMissingError, match=no_engine):
         _engines.default()
 
 
@@ -322,7 +323,6 @@ def test_the_sql_dialect_agrees_with_the_default_engine(monkeypatch: pytest.Monk
     monkeypatch.setattr(_plugins, "plugins", lambda: two)
     with pytest.raises(ValueError, match=r"several engines run plans here \(duckdb, other\)"):
         _engines.sql_dialect()
-    assert _engines.condition_dialect() is duckdb.dialect  # `verify` needs no engine
     none = {"duckdb": replace(duckdb, runner=None, store=None), "substrait": found["substrait"]}
     monkeypatch.setattr(_plugins, "plugins", lambda: none)
     assert _engines.sql_dialect() is found["duckdb"].dialect

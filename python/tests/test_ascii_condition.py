@@ -58,6 +58,8 @@ def test_the_guard_and_the_precondition_are_one_predicate(fact):
         return {r[0] for r in con.sql(f"SELECT s FROM t WHERE {where}").fetchall()}
 
     cond = _text_condition("s", fact)
+    # `verify` writes it without an engine (#3396), as DuckDB's dialect writes the guard.
+    assert f"({cond.removeprefix('"s" IS NULL OR ')})".strip("()") == _guard(fact).strip("()")
     # The guard raises where the text is outside the fact (NULL passes its CASE); the
     # condition fails on the same rows.
     broken = rows(f"NOT ({cond})")

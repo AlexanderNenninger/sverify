@@ -106,7 +106,7 @@ def main() -> int:
     node = big(t)
     try:
         node.refresh()
-    except ValueError as e:
+    except sv.errors.EngineMissingError as e:
         assert "sverify[duckdb]" in str(e), e
     else:
         raise AssertionError("a refresh with no engine installed did not refuse")

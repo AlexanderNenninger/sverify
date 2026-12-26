@@ -55,7 +55,7 @@ from datetime import date, datetime, timedelta
 from importlib.metadata import entry_points
 from typing import Any, Literal, Protocol
 
-from sverify import _decimals, _engines, counterexample
+from sverify import _decimals, counterexample
 from sverify._checker import MAX_MAG, checker_build, checker_path, decode_double, run_checker
 from sverify._plugins import _dist
 from sverify._proposal import Code as Code  # documented here (`docs/stability.md`)
@@ -379,19 +379,21 @@ def _text_condition(col: str, fact: TextFact) -> Inferred:
     vertical tab either (`Text.classesDiffer`); `"upper_agreed"` and `"lower_agreed"`,
     in the agreed alphabet of `UPPER` or `LOWER`: no scalar the engines map differently
     (`Text.upperRaises`, `lowerRaises`, D51).
-    Its SQL is the writers' guard in the default engine's dialect, the one the data is
-    checked on; its Ibis form is one regular expression with the same characters."""
-    from sverify.sql.core import ascii_text, case_class
+    Its SQL is DuckDB's, as every SQL condition's, and the same predicate as the writers'
+    guard (`ascii_text`, `case_differs`), written here since `verify` needs no engine
+    (#3396). Its Ibis form is one regular expression with the same characters."""
+    from sverify.sql.core import case_class
 
-    dialect = _engines.condition_dialect()
     ref, sql = _names(col)
     if fact in ("upper_agreed", "lower_agreed"):
         which: Literal["upper", "lower"] = "upper" if fact == "upper_agreed" else "lower"
         bad = case_class(which)
-        cond = f"NOT {dialect().case_differs(sql, which)}"
+        cond = f"NOT regexp_matches({sql}, '{bad}')"
     else:
         bad = r"[^\x00-\x7f]|\x0b" if fact == "plain" else r"[^\x00-\x7f]"
-        cond = ascii_text(dialect(), sql, fact == "plain")
+        cond = f"(strlen({sql}) = length({sql}))"
+        if fact == "plain":
+            cond = f"({cond} AND NOT ({sql} LIKE '%\x0b%'))"
     out = _null_passes(col, Inferred(f"{sql} IS NULL OR {cond}", f"(~{ref}.re_search({bad!r}))"))
     out.fact = fact
     return out
