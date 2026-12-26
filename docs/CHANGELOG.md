@@ -479,12 +479,17 @@ rows come out
 
 #### A refresh over a vacuumed Delta table can delete rows that a `from_query` source no longer returns
 
-A refresh can delete stored rows, or store totals that are too small, if a node reads a `from_query` source that no
-longer returns its old rows, together with a Delta table
-([#6197](https://github.com/AlexanderNenninger/sverify/issues/6197)). It happens on the first refresh after a restart,
-if the Delta table was changed and then vacuumed, or deleted and created again, since the node's last refresh. The
-report may say only "resumed". Keep the old rows in the source: `audit=True` doesn't stop every such refresh. 0.12.1
-behaves the same.
+A refresh can delete stored rows, or store totals that are too small, when all three of these hold
+([#6197](https://github.com/AlexanderNenninger/sverify/issues/6197)):
+
+- the node reads a `from_query` source that no longer returns its old rows, together with a Delta table;
+- the Delta table was changed and then vacuumed, or deleted and created again, since the node's last refresh;
+- the refresh is the first one after a restart.
+
+The table then holds only what the sources return now. The report may say only "resumed". Keep the old rows in the
+source. `audit=True` doesn't stop such a refresh, and 0.12.1's advice for [#5369](https://github.com/AlexanderNenninger/sverify/issues/5369),
+`audit=True` at the first refresh after a restart, doesn't protect this node. We ran it with Delta on DuckDB and
+Polars, not with Iceberg or Spark. 0.12.1 does the same.
 
 ### Other known issues
 
