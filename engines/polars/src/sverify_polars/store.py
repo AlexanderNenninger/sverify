@@ -11,7 +11,6 @@ are `sverify._parts`; this module is what Polars supplies to it
 from __future__ import annotations
 
 import contextlib
-import glob
 import os
 import threading
 from collections.abc import Iterator, Sequence
@@ -30,7 +29,7 @@ from sverify.engines.parts import (
     PartsRows,
     PartsStore,
     fresh,
-    part_glob,
+    part_files,
     probed_footer_type,
 )
 from sverify_duckdb.scan import reaches, read_scan
@@ -75,10 +74,6 @@ def _key(e: pl.Expr, t: pa.DataType) -> pl.Expr:
     if not pa.types.is_floating(t):
         return e
     return pl.when(e == 0.0).then(pl.lit(0.0, pl.Float64)).otherwise(e)
-
-
-def _files(path: str) -> list[str]:
-    return sorted(glob.glob(part_glob(path)))
 
 
 class PolarsBackend(Backend):
@@ -158,7 +153,7 @@ class PolarsBackend(Backend):
     def read(self, parts: Sequence[Part], schema: pa.Schema) -> pl.LazyFrame:
         import polars as pl
 
-        files = [f for p in parts for f in _files(p.path)]
+        files = [f for p in parts for f in part_files(p.path)]
         return pl.scan_parquet(files, glob=False).select([_col(n) for n in schema.names])
 
     def run(self, plan: str, schema: pa.Schema, a: pl.LazyFrame, b: pl.LazyFrame) -> pl.LazyFrame:
@@ -183,7 +178,7 @@ class PolarsBackend(Backend):
     def measure(self, path: str, weighted: bool) -> tuple[int, int | None, int | None]:
         import polars as pl
 
-        lf = pl.scan_parquet(_files(path), glob=False)
+        lf = pl.scan_parquet(part_files(path), glob=False)
         if not weighted:
             return int(lf.select(pl.len()).collect().item()), None, None
         r = lf.select(pl.len(), pl.col(WEIGHT).min(), pl.col(WEIGHT).max()).collect().row(0)
