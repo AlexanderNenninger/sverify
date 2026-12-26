@@ -235,7 +235,6 @@ def contract_facet(node: Node, *, plan: bool = True) -> dict[str, Any] | None:
     the verified plan exported to Substrait, so a downstream job can prove
     the contract again."""
     from sverify.conditions import MaxRows, Unique
-    from sverify.incremental import plan_digest
     from sverify.io._common import condition_sql
     from sverify.report import Report, proved_not_null
 
@@ -266,7 +265,7 @@ def contract_facet(node: Node, *, plan: bool = True) -> dict[str, Any] | None:
         "format": FACET_FORMAT,
         "sverify": VERSION,
         "node": node.name,
-        "plan": plan_digest(node.internal_plan, semantics=report.semantics),
+        "plan": node._digest(report.semantics),
         "proved": report._proved,
         "verdict": report.verdict,
         "semantics": report.semantics,

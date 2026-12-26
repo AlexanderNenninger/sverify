@@ -238,6 +238,16 @@ class Scan(Native):
     partitions: pa.Table | None = None
     storage: Storage | None = None
 
+    def __post_init__(self) -> None:
+        if self.partitions is not None:
+            file, *columns = self.partitions.column_names
+            if file in self.schema.names or not {*columns} <= {*self.schema.names}:
+                raise ValueError(
+                    f"Scan.partitions has the columns {[file, *columns]}: its first column is the "
+                    "file, under a name that the table doesn't have, and the others are the "
+                    "table's partition columns"
+                )
+
     def readable(self) -> bool:
         """Whether every local file is still there (a vacuum removes the files
         of old versions); a file in an object store is not looked up."""

@@ -30,7 +30,6 @@ from sverify.incremental import (
     Stored,
     VersionedSource,
     first_line,
-    plan_digest,
     remarked,
 )
 from sverify.io._common import (
@@ -700,7 +699,7 @@ class Sink:
             for t, src in view.pipeline.sources.items()
             if t in done.cursors and isinstance(src, Source) and src._state is not None
         }
-        return self._read_apart(done, plan_digest(view.plan, semantics=view.semantics), now)
+        return self._read_apart(done, view.digest, now)
 
     def _reads_back(self) -> bool:
         """Whether a restarted job can read the sink's rows: `DeltaSink` and

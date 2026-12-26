@@ -143,6 +143,14 @@ def _bounds(
     return ibis.table(dict.fromkeys(names, dtype), name=f"{name}$range"), names
 
 
+def names_a_bound(query: ir.Table | str) -> bool:
+    """Whether a step of `query`, a table it reads and its output included, has a column
+    with the name of a bound of a range (#5807). SQL is never kept by touched groups."""
+    if isinstance(query, str):
+        return False
+    return any(c.lower() in _FRAME for r in query.op().find(ops.Relation) for c in r.schema.names)
+
+
 def plan(name: str, query: ir.Table | str) -> Touched | str:
     """How to maintain the view `name` of `query` by touched groups, or why
     it cannot be."""

@@ -20,5 +20,8 @@ These cases raised an error, and work now: on DuckDB a column named `filename`,
 `__sverify_pos` or `__sverify_hit`, and a Delta table partitioned by a column named `file`.
 
 For an engine package of your own: the first column of `Scan.partitions` is now the file, under a
-name that no partition column has. Read it by position, not as `file`. `Scan.partition_values()`
-and `Scan.partition_columns()` do so.
+name that no column of the table has. Read it by position, not as `file`. `Scan.partition_values()`
+and `Scan.partition_columns()` do so. A `Scan` with these columns in another order is refused.
+
+The next refresh computes the tables that may hold such wrong rows again (the upgrading notes say
+which).

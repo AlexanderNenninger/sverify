@@ -83,9 +83,11 @@ from sverify.incremental import (
     VersionedSource,
     _as_arrow,
     _checked_text,
+    changes_of,
     forgets,
     joined_report,
-    unseen_changes,
+    known_changes,
+    plan_digest,
 )
 from sverify.io._credentials import CredentialUse
 from sverify.io._credentials import uses as credential_uses
@@ -210,6 +212,14 @@ class Node:
             # The clock as a read of the context, as the verifier reads it (#4502 Z27).
             self._plan = written_plan(plan_json_over({}, self._query()._expr))
         return self._plan
+
+    def _digest(self, semantics: str) -> str:
+        """The digest of `internal_plan` that the node's sink records (`plan_digest`)."""
+        leaves = self._leaves()
+        read = [n.source if isinstance(n, _Source) else n._reader for n in leaves]  # type: ignore[attr-defined]
+        known = known_changes(self._query()._expr, read)
+        plan = self.internal_plan
+        return plan_digest(plan, changes_of(plan, known), semantics)
 
     @property
     def report(self) -> Report | None:
@@ -1414,7 +1424,7 @@ def _rewritten(view: IncrementalView, stored: Stored) -> bool:
     had, and `could_drop` doesn't see into it."""
     from sverify.ibis_substrait.relations import SQLModel
 
-    if unseen_changes(stored.plan, view.plan, view.semantics) is None:
+    if view._unseen(stored) is None:
         return True
     in_sql = isinstance(view.query, str) or bool(view.query.op().find(SQLModel))
     return in_sql and by_time_bucket(view.plan)

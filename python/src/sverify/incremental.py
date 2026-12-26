@@ -63,7 +63,7 @@ from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, S
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
-from itertools import chain
+from itertools import chain, combinations
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -97,6 +97,7 @@ from sverify import (
 )
 from sverify._fired import fired_check
 from sverify._lineage import doubles_of
+from sverify._meta import VERSION
 from sverify._pipe import Pipeable
 from sverify._plan_read import function_names, objects
 from sverify._quarantine import Held, Policy, Quarantined, QuarantineReport
@@ -1039,10 +1040,8 @@ MEANING_TESTS: dict[str, Callable[[Any], bool]] = {
     "#5801": lambda plan: any(
         _named(n["root"], "__sverify_file", "__sverify_pos") for n in objects(plan) if "root" in n
     ),
-    # The bounds of a time range stood beside the input's columns and, for a window, the view's.
-    # The plan has the names that a table and the view give, and not one that the query gives a
-    # column in between: the upgrading note says so.
-    "#5807": lambda plan: any(_named(n, "__lo", "__hi", "__olo", "__ohi") for n in objects(plan)),
+    # The query knows (`known_changes`): a name from a middle step isn't in the plan.
+    "#5807": lambda plan: False,
 }
 """For an entry of `MEANING_CHANGES`, whether it can move the result of a plan,
 given in its canonical form (`_canonical`): False only where it cannot. It
@@ -1056,26 +1055,63 @@ sink is no part of a test: a record names the last one, and a determined view
 resumes across engines (`IncrementalView._engine_change`)."""
 
 
-def unseen_changes(recorded: str, plan: str, semantics: str) -> tuple[str, ...] | None:
+KNOWABLE = ("#5801", "#5807")
+"""The entries of `MEANING_CHANGES` that can move a node whose plan doesn't show it: its
+query or its sources do (`known_changes`, ruling 544 A2). They are in the digest of such a
+node as if the plan's test had said yes."""
+
+
+def known_changes(query: ir.Table | str, sources: Iterable[Any]) -> tuple[str, ...]:
+    """The entries of `KNOWABLE` that can move `query` over `sources`: one of them is
+    partitioned by a column `file` in any case, which DuckDB read as NULL or as the file's
+    path (#5801; a record names only the last engine, so any engine's counts); or a step of
+    the query has a column with the name of a range's bound (#5807). The names that this
+    release gives the bounds wouldn't do: it may keep a view by another strategy, with no
+    bounds, than the release that stored the rows did."""
+    columns = (c for s in sources for c in getattr(s, "_partitioned_by", tuple)())
+    file = any(c.lower() == "file" for c in columns)
+    found = {"#5801": file, "#5807": _touched.names_a_bound(query)}
+    return tuple(c for c in KNOWABLE if found[c])
+
+
+def _knowable() -> Iterator[tuple[str, ...]]:
+    """What a node may know: each choice of `KNOWABLE`."""
+    sizes = range(1 + len(KNOWABLE))
+    return chain.from_iterable(combinations(KNOWABLE, n) for n in sizes)
+
+
+def same_plan(recorded: str, plan: str, semantics: str) -> bool:
+    """Whether `recorded` is today's digest of `plan`, whatever the view knew."""
+    return any(recorded == plan_digest(plan, changes_of(plan, k), semantics) for k in _knowable())
+
+
+def unseen_changes(
+    recorded: str, plan: str, semantics: str, known: tuple[str, ...] = ()
+) -> tuple[str, ...] | None:
     """The entries of `MEANING_CHANGES` that landed after a sink wrote the
     digest `recorded` of `plan`; None where it is another plan's digest, or
-    another semantics'. Only those that are in the plan's digest (`changes_of`)."""
-    changes = changes_of(plan)
-    for k in range(len(changes), -1, -1):
-        if recorded == plan_digest(plan, changes[:k], semantics):
-            return changes[k:]
+    another semantics'. Only those that are in the digest of the view, which
+    knows `known` (`changes_of`). The view that wrote the record may have
+    known others, such as a source's partition columns before a change of them."""
+    now = changes_of(plan, known)
+    for then in (known, *_knowable()):
+        changes = changes_of(plan, then)
+        for k in range(len(changes), -1, -1):
+            if recorded == plan_digest(plan, changes[:k], semantics):
+                return tuple(c for c in now if c not in changes[:k])
     return None
 
 
-def changes_of(plan: str) -> tuple[str, ...]:
-    """The entries of `MEANING_CHANGES` that `plan`'s digest holds, in their order: those
-    from before entries could be narrow, and of the later ones each that can move the plan."""
-    return _changes_of(plan, MEANING_CHANGES)
+def changes_of(plan: str, known: tuple[str, ...] = ()) -> tuple[str, ...]:
+    """The entries of `MEANING_CHANGES` that the digest of a view of `plan` holds, in their
+    order: those from before entries could be narrow, and of the later ones each that can move
+    the plan, or that the view knows (`known`)."""
+    return _changes_of(plan, MEANING_CHANGES, known)
 
 
 @functools.lru_cache(maxsize=64)
-def _changes_of(plan: str, changes: tuple[str, ...]) -> tuple[str, ...]:
-    later = (c for c in changes[BEFORE_NARROW:] if can_move(c, plan))
+def _changes_of(plan: str, changes: tuple[str, ...], known: tuple[str, ...]) -> tuple[str, ...]:
+    later = (c for c in changes[BEFORE_NARROW:] if c in known or can_move(c, plan))
     return (*changes[:BEFORE_NARROW], *later)
 
 
@@ -2181,8 +2217,8 @@ class IncrementalView:
             # expiry would reach the final ones, or 0.11 stored wrong ones
             # (#4465, #4475).
             return False
-        unseen = unseen_changes(record.plan, self.plan, self.semantics)
-        return bool(unseen) and not any(can_move(c, self.plan) for c in unseen)
+        unseen, known = self._unseen(record), self._known_at(record)
+        return bool(unseen) and not any(c in known or can_move(c, self.plan) for c in unseen)
 
     def _filtered_outside(self) -> bool:
         """Whether a source's `where` or a condition that sets rows aside
@@ -2201,10 +2237,48 @@ class IncrementalView:
     def _as_now[R: (Stored, Contract)](self, record: R, keeps_retired: bool) -> R:
         """`record` under today's digest where this view resumes on it across
         changes of meaning (`_resumes_unchecked`): a sink compares digests to
-        tell whether it holds this view's state."""
-        if not self._resumes_unchecked(record, keeps_retired):
+        tell whether it holds this view's state. So too where only what the
+        view knows differs, and nothing unseen is left (`unseen_changes`)."""
+        if record.plan == self.digest:
             return record
-        return replace(record, plan=plan_digest(self.plan, semantics=self.semantics))
+        if self._unseen(record) == () or self._resumes_unchecked(record, keeps_retired):
+            return replace(record, plan=self.digest)
+        return record
+
+    @functools.cached_property
+    def known(self) -> tuple[str, ...]:
+        """What this view and those that it reads know (`known_changes`)."""
+        read = (self.pipeline.sources[t] for t in self.tables if t in self.pipeline.sources)
+        found = set(known_changes(self.query, read))
+        views = (self.pipeline.views.get(t) for t in self.tables)
+        found.update(c for v in views if v is not None for c in v.known)
+        return tuple(c for c in KNOWABLE if c in found)
+
+    @functools.cached_property
+    def digest(self) -> str:
+        """The digest that this view's sinks record (`plan_digest`)."""
+        return plan_digest(self.plan, changes_of(self.plan, self.known), self.semantics)
+
+    def _known_at(self, record: Stored | Contract) -> tuple[str, ...]:
+        """`known`, with #5801 also where a source was partitioned by `file` at the version
+        `record` read, or that version's metadata can't be read any more. A record of this
+        release holds in its digest what its view knew."""
+        if "#5801" in self.known or record.sverify == VERSION:
+            return self.known
+        for t, version in record.sources.items():
+            columns = getattr(self.pipeline.sources.get(t), "_partitioned_by", None)
+            if columns is None:
+                continue
+            try:
+                was = any(c.lower() == "file" for c in columns(version))
+            except Exception:  # noqa: BLE001 - expired from the log, or any other reason
+                was = True
+            if was:
+                return tuple(c for c in KNOWABLE if c in ("#5801", *self.known))
+        return self.known
+
+    def _unseen(self, record: Stored | Contract) -> tuple[str, ...] | None:
+        return unseen_changes(record.plan, self.plan, self.semantics, self._known_at(record))
 
     def _mismatch(self, stored: Stored) -> str | None:
         """Why `stored` is not this view's state at the versions the pipeline
@@ -2212,7 +2286,7 @@ class IncrementalView:
         if self.context is not None:
             # Its rows hold the last run's binding; this run binds anew (D80, #4300).
             return "it reads the context, which every run binds anew"
-        unseen = unseen_changes(stored.plan, self.plan, self.semantics)
+        unseen = self._unseen(stored)
         if unseen is None or (unseen and not self._resumes_unchecked(stored, stored.keeps_retired)):
             if stored.semantics is not None and stored.semantics != self.semantics:
                 return (

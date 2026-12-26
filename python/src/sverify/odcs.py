@@ -218,7 +218,6 @@ def export(
     """
     from sverify.conditions import MaxRows, References, RowsPer, Unique, label
     from sverify.contracts import _lookup
-    from sverify.incremental import plan_digest
     from sverify.io._common import condition_sql, not_null_column
     from sverify.report import proved_not_null
 
@@ -420,7 +419,7 @@ def export(
     doc["customProperties"] = _sverify(
         {
             "node": node.name,
-            "plan": plan_digest(node.internal_plan, semantics=report.semantics),
+            "plan": node._digest(report.semantics),
             "proved": report._proved,
             "semantics": report.semantics,
             "sverify": VERSION,

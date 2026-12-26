@@ -1,21 +1,24 @@
 ### Tables with a column named like one of sverify's own are computed again
 
-The first refresh with this release computes a node again if its query
+An earlier release may have stored wrong rows for a node if
 
-- outputs a column named `__sverify_file` or `__sverify_pos`
-  ([#5801](https://github.com/AlexanderNenninger/sverify/issues/5801)), or
-- reads a table with a column named `__lo`, `__hi`, `__olo` or `__ohi`, or outputs one
-  ([#5807](https://github.com/AlexanderNenninger/sverify/issues/5807)),
+- its query outputs a column named `__sverify_file` or `__sverify_pos`
+  ([#5801](https://github.com/AlexanderNenninger/sverify/issues/5801));
+- it reads a Delta table that is partitioned by a column named `file`, which DuckDB read wrong
+  (#5801), or was when the node last read it;
+- a table it reads, a step of its query or its output has a column named `__lo`, `__hi`, `__olo`
+  or `__ohi` ([#5807](https://github.com/AlexanderNenninger/sverify/issues/5807)).
 
-in any case. An earlier release may have stored wrong rows for it. `started` in the refresh's
-report says `sverify changed what this plan computes`, with the issue.
+The names count in any case, so `FILE` is one of them. The first refresh with this release computes
+such a node again, also if its rows are right or another engine stored them. `started` in the
+refresh's report says `sverify changed what this plan computes`, with the issue. The next refresh
+resumes as usual.
 
-Sverify can't see two more cases in the plan. Run `refresh(audit=True)` once for a node if
+Upgrade and refresh first if you want to rename such a column in a step of your query. Afterwards
+nothing shows the old name. If you have renamed it already, run `refresh(audit=True)` once, which
+raises `AuditError` if the stored rows differ.
 
-- a step of its query gives a column one of those four names, and the query's output doesn't have
-  the name;
-- DuckDB ran it, and it reads a Delta table that is partitioned by a column named `file` and has
-  column mapping, or by one named `FILE`, or `File`, with column mapping or without.
-
-If the audit raises `AuditError`, the stored rows differ and nothing was written. Write the node to
-a new sink, and keep the old table until you've compared the two.
+The refresh stops with an error, and writes nothing, if a stored row isn't in the new result and
+the source may have forgotten rows since, as a query with a cursor can. Write the node to a new
+sink then, and keep the old table until you have compared the two
+([Move a node to a new sink](how-to-time-buckets.md#move-a-node-to-a-new-sink)).

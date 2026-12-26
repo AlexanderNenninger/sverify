@@ -1,0 +1,173 @@
+"""Sinks that sverify 0.12.1 filled with wrong rows for a column named like one of its
+own (#5801, #5807). Neither the plan nor the record shows the name, so the view tells
+that it was affected (`IncrementalView.known`, ruling 544, amendment A)."""
+
+from __future__ import annotations
+
+import importlib.util
+import shutil
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+import pyarrow as pa
+import pytest
+
+import sverify as sv
+from _engines import PROFILED
+from sverify import incremental
+from sverify._scan import Scan
+from sverify.incremental import plan_digest
+
+pytest.importorskip("deltalake")
+from deltalake import DeltaTable, write_deltalake  # noqa: E402
+
+from sverify.io import DeltaSource  # noqa: E402
+from sverify.io._common import drift  # noqa: E402
+
+DATA = Path(__file__).parent / "data" / "internal_names"
+CHANGED = "sverify changed what this plan computes"
+#: Each affected node, the issue, and the node with the same rows whose names are harmless.
+AFFECTED = {
+    "hour": ("#5807", "hour_right"),
+    "frame": ("#5807", "frame_right"),
+    "path": ("#5801", "parts_right"),
+    "mapped": ("#5801", "parts_right"),
+}
+
+
+@pytest.fixture
+def nodes() -> Any:
+    spec = importlib.util.spec_from_file_location("internal_name_nodes", DATA / "nodes.py")
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.fixture
+def root(tmp_path: Path) -> Path:
+    shutil.copytree(DATA / "tables-0.12.1", tmp_path / "t")
+    return tmp_path / "t"
+
+
+def stored(root: Path, name: str) -> list[tuple[Any, ...]]:
+    rows = DeltaTable(str(root / name)).to_pyarrow_table().to_pylist()
+    return sorted((tuple(r.values()) for r in rows), key=str)
+
+
+def refresh(nodes: Any, root: Path, name: str, engine: str) -> tuple[str, str]:
+    done = nodes.node(name, root).refresh(engine=engine)
+    return str(done.nodes[0].started), done.writes[0].mode
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("name", AFFECTED)
+def test_an_affected_node_is_computed_again_once(
+    nodes: Any, root: Path, name: str, engine: str
+) -> None:
+    issue, right = AFFECTED[name]
+    assert stored(root, name) != stored(root, right)
+    started, _ = refresh(nodes, root, name, engine)
+    assert CHANGED in started and issue in started
+    assert stored(root, name) == stored(root, right)
+    started, mode = refresh(nodes, root, name, engine)
+    assert started.startswith("resumed") and mode == "skipped"
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("name", sorted({right for _, right in AFFECTED.values()}))
+def test_a_node_without_such_a_name_resumes(nodes: Any, root: Path, name: str, engine: str) -> None:
+    before = stored(root, name)
+    started, mode = refresh(nodes, root, name, engine)
+    assert started.startswith("resumed") and mode == "skipped"
+    assert stored(root, name) == before
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_batch_after_the_recomputation_is_merged(nodes: Any, root: Path, engine: str) -> None:
+    """The record keeps that it was done, so new rows need no further recomputation."""
+    refresh(nodes, root, "hour", engine)
+    write_deltalake(root / "in", nodes.rows([5, 6]), mode="append")
+    started, _ = refresh(nodes, root, "hour", engine)
+    assert started.startswith("resumed")
+    refresh(nodes, root, "hour_right", engine)
+    assert stored(root, "hour") == stored(root, "hour_right")
+
+
+@pytest.mark.parametrize("name", [*AFFECTED, "hour_right"])
+def test_every_record_of_a_node_has_one_digest(nodes: Any, root: Path, name: str) -> None:
+    node = nodes.node(name, root)
+    node.refresh(engine="duckdb")
+    record = node.sink.contract()
+    assert record is not None
+    assert node._digest(record.semantics) == record.plan
+    assert not drift(record, node).plan_changed
+
+
+def test_a_source_that_is_partitioned_otherwise_later(
+    nodes: Any, root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The record holds #5801's entry, and the table has no such column any more."""
+    refresh(nodes, root, "path", "duckdb")
+    monkeypatch.setattr(DeltaSource, "_partitioned_by", lambda self, version=None: [])
+    started, mode = refresh(nodes, root, "path", "duckdb")
+    assert started.startswith("resumed") and mode == "skipped"
+
+
+def test_a_scan_whose_first_partition_column_is_not_the_file_is_refused() -> None:
+    schema = pa.schema({"i": pa.int64(), "p": pa.string()})
+    values = pa.table({"p": ["x"], "file": ["a.parquet"]})
+    with pytest.raises(ValueError, match="its first column is the file"):
+        Scan(("a.parquet",), schema, partitions=values)
+    Scan(("a.parquet",), schema, partitions=values.select(["file", "p"]))
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("expired", [False, True], ids=["readable", "expired"])
+def test_a_table_that_was_partitioned_by_file_when_it_was_read(
+    nodes: Any, root: Path, engine: str, expired: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Only the version that the record names shows the column. Where its metadata is gone,
+    the node is computed again too."""
+    path = str(root / "path_in")
+    rows = DeltaTable(path).to_pyarrow_table()
+    write_deltalake(path, rows, mode="overwrite", schema_mode="overwrite", partition_by=["i"])
+    read = DeltaSource._partitioned_by
+
+    def gone(self: DeltaSource, version: int | None = None) -> list[str]:
+        if version is not None:
+            raise FileNotFoundError(version)
+        return read(self)
+
+    if expired:
+        monkeypatch.setattr(DeltaSource, "_partitioned_by", gone)
+    assert DeltaSource(path)._partitioned_by() == ["i"]
+    started, _ = refresh(nodes, root, "path", engine)
+    assert CHANGED in started and "#5801" in started
+    assert stored(root, "path") == stored(root, "parts_right")
+    assert refresh(nodes, root, "path", engine)[0].startswith("resumed")
+
+
+@pytest.mark.parametrize("at, resumes", [("__hi", False), ("at", True)])
+def test_a_record_without_retention_is_not_resumed_unchecked(
+    tmp_path: Path, at: str, resumes: bool
+) -> None:
+    """0.11 recorded no `retention`: such a view resumes only where no fix can have moved
+    its rows, and a middle step's name isn't in the plan (#5807)."""
+    path = str(tmp_path / "t")
+    ts = pa.array([datetime(2026, 1, 1), datetime(2026, 1, 1, 1)], pa.timestamp("us"))
+    write_deltalake(path, pa.table({"s": ["x", "y"], "ts": ts}))
+
+    @sv.transform(requires={"t": [sv.arrives_within("ts", "PT2H")]})
+    def hourly(t: Any) -> Any:
+        named = t.select("s", **{at: t.ts})
+        return named.group_by(hour=named[at].truncate("h")).aggregate(n=named.s.nunique())
+
+    node = hourly(DeltaSource(path))
+    node.refresh(engine="duckdb")
+    view = node._stage.view
+    digest = plan_digest(view.plan, incremental.MEANING_CHANGES[:4])
+    old = incremental.Stored("x@v0", "x", digest, {}, {}, pa.table({}))
+    assert view.retention is not None and "__hi" not in view.plan
+    assert view._resumes_unchecked(old, True) == resumes

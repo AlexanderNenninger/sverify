@@ -227,9 +227,9 @@ NARROW = {
     "SELECT max(i + i) AS v FROM u": set(),
     # Names that sverify gave columns of its own, in any case.
     "SELECT i AS __SVERIFY_POS FROM u": {"#5801"},
-    "SELECT s AS __sverify_file, i AS __olo FROM u": {"#5801", "#5807"},
-    "SELECT count(__hi) AS v FROM b": {"#5807"},
-    "SELECT __sverify_pos AS v FROM b": {"#5807"},  # it reads a table with `__hi`, too
+    "SELECT s AS __sverify_file, i AS __olo FROM u": {"#5801"},
+    "SELECT count(__hi) AS v FROM b": set(),  # the view knows whether #5807 moves it
+    "SELECT __sverify_pos AS v FROM b": set(),
     "SELECT i AS hi, x AS pos FROM u": set(),
 }
 BOUNDS = {"__hi": "int64", "__sverify_pos": "int64"}
