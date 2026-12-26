@@ -188,3 +188,20 @@ def test_a_new_row_before_the_watermark_still_holds_the_node(tmp_path):
     done = job.make().refresh()
     assert "held: 1 inserted row(s) of t violate arrives_within" in str(done)
     assert job.counts() == {0: 1, 4: 1}
+
+
+@pytest.mark.parametrize("restart", [False, True])
+def test_a_late_copy_set_aside_on_arrival_does_not_reach_a_final_bucket(tmp_path, restart):
+    """Quarantine sets the late copy aside before its time is judged, so it doesn't hold
+    the node. Released, it is left out of its final bucket, and the report counts it."""
+    job = Job(tmp_path, restart=restart)
+    job.add((6, 0))
+    job.add((7, 4))
+    job.add((8, 5))
+    done = job.add((8, 0.5))
+    assert "held" not in str(done)
+    assert job.counts() == {0: 1, 4: 1}
+    done = job.delete(5)
+    assert "held" not in str(done)
+    assert job.counts() == {0: 1, 4: 1}
+    assert done.nodes[-1].quarantine[-1].released_final == 1

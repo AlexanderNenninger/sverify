@@ -4476,9 +4476,10 @@ class Pipeline:
     ) -> tuple[list[Discharged], dict]:
         """Check `arrives_within` on a batch: every row the source changed at or
         after the watermark. Rows that a quarantine set aside or released (`moved`)
-        came from the source before, so they are neither late nor expired; a final
-        bucket stays as it is (ruling 569). Returns how, and the largest times seen
-        after it."""
+        are neither late nor expired; a final bucket stays as it is (ruling 569).
+        So a late row with a repeated key, set aside as it arrives, is never judged:
+        released later, it is left out of a final bucket and counted in
+        `released_final`. Returns how, and the largest times seen after it."""
         found: list[Discharged] = []
         latest: dict[tuple[str, str], object] = {}
         for t, kept in changes.items():
