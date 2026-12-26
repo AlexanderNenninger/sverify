@@ -63,6 +63,7 @@ class JsonLinesSink(Sink):
 
     def write(self, change):
         rows = "".join(json.dumps(r) + "\n" for r in change.table.to_pylist())
+        self.record.unlink(missing_ok=True)  # after a crash, the next refresh writes it all
         self.path.write_text(rows, encoding="utf-8")
         self.record.write_text(change.contract.to_json(), encoding="utf-8")
 

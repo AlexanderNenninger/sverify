@@ -277,7 +277,6 @@ CODES: dict[str, str] = {
 
 #: Each code's level, as SARIF names them; "error" where it is not listed.
 LEVELS: dict[str, str] = {
-    "lenses": "note",
     "unchecked": "warning",
     "plan_changed": "note",
     "sum_overflow": "warning",

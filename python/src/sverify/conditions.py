@@ -30,6 +30,7 @@ from ibis.common.deferred import Deferred
 
 from sverify import observation as _observation
 from sverify._duration import Duration, duration
+from sverify._meta import fresh
 from sverify._unsupported import ROWS_ASIDE, ROWS_HELD, ConditionTypeError, SverifyError
 from sverify.counterexample import Counterexample
 from sverify.observation import Lenses
@@ -938,20 +939,21 @@ class NonOverlapping(TableCondition):
         bad = table.filter(lo.isnull() | (hi < lo))
         cols = [*self.by, self.lo, self.hi]
         ranges = table.filter(lo.notnull() & (hi.isnull() | (hi >= lo)))
-        a = ranges.group_by(cols).aggregate(__sverify_m=ibis._.count())
-        other = {f"__sverify_b{i}": c for i, c in enumerate([*cols, "__sverify_m"])}
-        b = a.rename(other)
-        b_lo, b_hi, b_m = (b[f"__sverify_b{len(self.by) + i}"] for i in range(3))
-        on = [a[c].identical_to(b[f"__sverify_b{i}"]) for i, c in enumerate(self.by)]
+        m, p = (fresh(f"__sverify_{c}", cols) for c in "mp")
+        a = ranges.group_by(cols).aggregate(**{m: ibis._.count()})
+        others = [fresh(f"__sverify_b{i}", cols) for i in range(len(cols) + 1)]
+        b = a.rename(dict(zip(others, [*cols, m], strict=True)))
+        b_lo, b_hi, b_m = (b[c] for c in others[len(self.by) :])
+        on = [a[c].identical_to(b[o]) for c, o in zip(self.by, others, strict=False)]
         on.append(~_apart(a[self.lo], a[self.hi], b_lo, b_hi))
-        partners = a.join(b, on).group_by([*cols, "__sverify_m"]).aggregate(__sverify_p=b_m.sum())
+        partners = a.join(b, on).group_by([*cols, m]).aggregate(**{p: b_m.sum()})
         itself = (partners[self.hi].isnull() | (partners[self.hi] > partners[self.lo])).cast(
             "int64"
         )
-        overlapping = partners.filter(partners["__sverify_p"] > itself)
+        overlapping = partners.filter(partners[p] > itself)
         counts = ibis.union(
             bad.aggregate(v=bad.count().cast("int64")),
-            overlapping.aggregate(v=overlapping["__sverify_m"].sum().cast("int64")),
+            overlapping.aggregate(v=overlapping[m].sum().cast("int64")),
             distinct=False,
         )
         return counts.aggregate(v=counts.v.sum())
