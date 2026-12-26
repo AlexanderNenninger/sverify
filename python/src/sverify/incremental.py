@@ -89,6 +89,7 @@ from sverify import (
     _exact_sum,
     _joins,
     _linear,
+    _needs,
     _plugins,
     _quarantine,
     _retention,
@@ -136,6 +137,7 @@ from sverify._weighted import (
     positive,
     rows_of,
     split,
+    total,
     weighted,
 )
 from sverify.conditions import (
@@ -2728,17 +2730,84 @@ class IncrementalView:
         stored = rows_of(positive(negated(rows)))
         n = max(stored.num_rows, rows_of(positive(rows)).num_rows)
         names = ", ".join(self._forgetful())
+        put = put_back(self.pipeline.sources.values())
         raise _retention.SinkKept(
             f"{self.name}: the new rows change {n} row(s) stored at {self._lost_from} that the "
             "view doesn't give on what its sources returned when this run started (`rows` of "
-            f"this error has some). Nothing was written. Either {names} no longer returns rows "
-            "that the stored ones came from, and the sink has the only copy; or rows below the "
-            "cursor, or the sink, were changed. Have the source return every row of a group, "
+            f"this error has some). Nothing was written.{put} Either {names} no longer returns "
+            "rows that the stored ones came from, and the sink has the only copy; or rows below "
+            "the cursor, or the sink, were changed. Have the source return every row of a group, "
             "partition or key that can still change, or declare `arrives_within` on it where "
             "only recent time buckets change. A total over all time needs all its rows. Write "
             "the node to a new sink to compute it from what is left, and keep this one as the "
             f"record.{self.rounded_apart(rows)}",
             stored.slice(0, ROWS_SHOWN),
+        )
+
+    @functools.cached_property
+    def _needed(self) -> _needs.Needs:
+        return _needs.needs_of(self.plan)
+
+    def _gone_files(self) -> dict[str, str]:
+        """The tables of which the source had lost files when this view resumed
+        from its sink, each with what is gone in words. Empty for a view that
+        this process computed: it is right for the files that were left."""
+        return {} if self.stored is None else self._lost_files()
+
+    def _lost_files(self) -> dict[str, str]:
+        """`_gone_files`, also for a view that was computed over a sink's record."""
+        sources = {t: self.pipeline.sources.get(t) for t in self.tables}
+        return {t: lost for t, s in sources.items() if (lost := getattr(s, "_lost", str)())}
+
+    def _refuse_gone(self, deltas: Mapping[str, pa.Table], stale: Collection[str]) -> None:
+        """Refuse a batch that may need rows of removed files where the stored
+        rows can't show it (ruling 548, amendment C)."""
+        if not (gone := self._gone_files()):
+            return
+        if again := [t for t in self.tables if t in stale and t in self.pipeline.sources]:
+            self._refuse_files(
+                f"the changes of {', '.join(again)} can't be read, so all rows are computed again"
+            )
+        batch = {t: d for t in self.tables if (d := deltas.get(t)) is not None and d.num_rows}
+        changed = {*batch, *(t for t in self.tables if t in stale)}
+        deleting = {t for t in changed if t not in batch or negative(batch[t]).num_rows}
+        if (why := self._needed.refused(gone, changed, deleting)) is not None:
+            self._refuse_files(why)
+        by_group = self.linear is not None or (
+            self.touched is not None and self.touched.recompute is not None
+        )
+        if not by_group and total(arrow_of(self.state)):
+            self._refuse_measures(changed)
+
+    def _refuse_measures(self, changed: Collection[str]) -> None:
+        """`_refuse_gone` for a batch that touches stored groups."""
+        if (gone := self._gone_files()) and self._needed.measured(gone, changed):
+            self._refuse_files(_MEASURE)
+
+    def _refuse_recompute(self, instead: str = "") -> None:
+        """Refuse to compute the view again, where nobody asked for it and a
+        later batch may need removed files. Its stored rows can agree with the
+        files that are left and still not show it: a row without a partner in a
+        join so far, or a group below the maximum. `instead` is another way out."""
+        if not (gone := self._lost_files()):
+            return
+        tables = set(self.tables)
+        deleting = {
+            t for t in tables if not getattr(self.pipeline.sources.get(t), "_adds_only", False)
+        }
+        why = self._needed.refused(gone, tables, deleting)
+        if why is None and self._needed.measured(gone, tables):
+            why = _MEASURE
+        if why is not None:
+            self._refuse_files(why, instead)
+
+    def _refuse_files(self, why: str, instead: str = "") -> None:
+        gone = "; ".join(self._lost_files().values())
+        raise _retention.SinkKept._of_gone_files(
+            f"{self.name}: when this run started, {gone}: put them back, and run the job again. "
+            f"Nothing was written. The new rows can't be added without those files: {why}. If they "
+            f"can't come back, {instead}write the node to a new sink to compute it from what is "
+            "left, and keep this one as the record"
         )
 
     def _refuse_lost_joined(self, deltas: Mapping[str, pa.Table]) -> None:
@@ -2751,6 +2820,11 @@ class IncrementalView:
         if isinstance(found, str) and self.by_row:
             self._refuse_lost()
         if isinstance(found, str):
+            if self._needed.outer and self._gone_files():
+                self._refuse_files(
+                    f"stored rows differ from what is left, and {found}, so they can't be matched "
+                    "with the new rows"
+                )
             self.differs = (
                 f"stored rows differ from what the sources return now, not refused: {found}"
             )
@@ -2787,7 +2861,7 @@ class IncrementalView:
             f"{self.name}: the rows stored at {at} differ from the view recomputed on the "
             f"tables as they are now; nothing was written. Either {'; or '.join(causes)}. "
             "To read the sources again, start the node on a new sink and keep this one "
-            "as the record."
+            f"as the record.{put_back(self.pipeline.sources[t] for t in self.tables)}"
         )
 
     def _check(self, table: ir.Table, conds: Sequence[Condition], what: str) -> list[Discharged]:
@@ -3352,6 +3426,8 @@ class IncrementalView:
             old = arrow_of(
                 self.store.with_keys(self.state, spec.columns, keys) if by_key else self.state
             )
+            if old.num_rows:
+                self._refuse_measures([t for t, d in deltas.items() if d.num_rows])
             read: _touched.Touched | _touched.Ranged | _touched.Framed = spec
             if fr is not None:
                 assert frame is not None
@@ -3556,6 +3632,8 @@ class IncrementalView:
             keys = contrib.select(spec.keys)
             old = arrow_of(self.store.with_keys(self.state, spec.columns, keys))
             before = self._groups_of(full, keys)
+            if old.num_rows:
+                self._refuse_measures([t for t, d in deltas.items() if d.num_rows])
             self._refuse_lost_groups(before, old, contrib)
             put_table(con, tables["old"], before)
             put_table(con, tables["contrib"], contrib)
@@ -4032,6 +4110,25 @@ class _RowCheck:
 def _label_at(request: dict, name: str, i: int) -> str:
     """The label of `request`'s `requires` plan `i`, on the table it reads as `name`."""
     return request["labels"]["requires"][i].removeprefix(f"{name}: ")
+
+
+_MEASURE = (
+    "an average, a median or another measure of a stored group can't go on from its stored value "
+    "alone"
+)
+
+
+def gone_now(sources: Iterable[object]) -> list[str]:
+    """What the sources no longer have of what they read, for those that can
+    tell (`Source._gone`)."""
+    asked = (getattr(src, "_gone_now", None) for src in sources)
+    return [text for ask in asked if ask is not None and (text := ask())]
+
+
+def put_back(sources: Iterable[object]) -> str:
+    """What a message adds where files that a source read were removed."""
+    gone = "; ".join(gone_now(sources))
+    return f" {gone[0].upper()}{gone[1:]}: put them back, and run the job again." if gone else ""
 
 
 def forgets(source: object) -> bool:
@@ -5367,6 +5464,7 @@ class Pipeline:
             ):
                 continue
             v._check_margins(new_tables)
+            v._refuse_gone(deltas, stale)
             rerun = v.recomputed or v.name in retied or any(t in stale for t in v.tables)
             if rerun:
                 stale.add(v.name)
@@ -5675,7 +5773,7 @@ def _audit_source(t: str, src: object, difference: pa.Table, start: int, end: in
         raise AuditError(
             f"{at}: the batches of source {t!r} do not match its table read again in "
             f"full{broke}; nothing was applied. Fix the source's batches, or the "
-            f"assumption it states."
+            f"assumption it states.{put_back([src])}"
         )
     if start == end:
         raise AuditError(

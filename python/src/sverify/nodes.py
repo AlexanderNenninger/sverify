@@ -85,6 +85,7 @@ from sverify.incremental import (
     _checked_text,
     forgets,
     joined_report,
+    put_back,
     unseen_changes,
 )
 from sverify.io._credentials import CredentialUse
@@ -747,6 +748,7 @@ class Node:
         out = StageRefresh(self.name, None, route=route, transform=_made_by(self))
         out.credentials = self._stage_credentials()
         first = self._stage is None
+        before = {} if self._stage is None else dict(self._stage.view.versions)
         try:
             if self._stage is None:
                 with audited(audit):
@@ -773,9 +775,14 @@ class Node:
                 self._stage.use(engine)
                 out.report = self._stage.refresh(versions, audit)
             view = self._stage.view
-            if view.differs is not None:
-                out.started = "; ".join(s for s in (out.started, view.differs) if s)
-                view.differs = None
+            lines = [out.started]
+            if not first or (out.started or "").startswith("resumed"):
+                for name, src in self._stage.pipe.sources.items():
+                    if (line := getattr(src, "_gone_line", None)) is not None:
+                        lines.append(line(before.get(name), versions[name]))
+            lines.append(view.differs)
+            out.started = "; ".join(s for s in lines if s) or None
+            view.differs = None
         except Held as h:
             out.held, out.held_error = _held_text(h, self._stage), h.error
             if self._stage is None:
@@ -1028,6 +1035,8 @@ class _AtRecord(NamedTuple):
     the change may add others."""
     changed: bool
     """Whether sverify changed what the node computes since."""
+    put_back: str
+    """What the message adds where files that a source read are gone."""
     lacks: str
     """The rows of the sources there that the job's read lacks. The view agrees
     with them, and computed from the job's read it would lose them (#5605)."""
@@ -1042,7 +1051,8 @@ def _differing_at_record(
     target: Sink | None,
 ) -> _AtRecord | None:
     """The state that `sink` recorded, compared with the view of `node` on the
-    record's state of each source. None where it can't be (`_at_record`)."""
+    record's state of each source. None where it can't be (`_at_record`). Raises
+    `SinkKept` where the two agree and later rows may need files that are gone."""
     from sverify.io._source import Source
 
     try:
@@ -1061,9 +1071,13 @@ def _differing_at_record(
                 at_record, read = (getattr(leaf, "source", None) for leaf in (a, b))
                 if isinstance(at_record, Source) and isinstance(read, Source):
                     lacks.append(at_record._lacked_by(read))
-            return _AtRecord(rows, changed, "; ".join(filter(None, lacks)))
+            put = put_back(stage.pipe.sources.values()) if rows.num_rows else ""
     except _VersionGone:
         return None
+    if not rows.num_rows:
+        own_source = "give this node a source object of its own, or "
+        stage.view._refuse_recompute("" if changed else own_source)
+    return _AtRecord(rows, changed, put, "; ".join(filter(None, lacks)))
 
 
 def _caught_up(
@@ -1103,6 +1117,14 @@ def _caught_up(
         stage.view._lost_from, stage.view.by_row = stored.location, True
         _expired_on_load(stage.view, sink, stored)
         sink._attach(stage.view, stored)
+        for name, src in shared.items():
+            if unread := stage.pipe.sources[name]._unread(src):  # type: ignore[attr-defined]
+                raise SinkKept._of_gone_files(
+                    f"{node.name}: {unread}, which is gone. This node hasn't read it, and "
+                    "would count it as read from now on. Nothing was written. Put it back, and run "
+                    "the job again. If it can't come back, give this node a source object of its "
+                    "own: it then goes on from its own record, without the file"
+                )
         with _reading_the_record(node, own, stored):
             if audit and (line := stage.view._compare_resumed()):
                 stage.view.resumed = f"{stage.view.resumed}; {line}"
@@ -1110,7 +1132,11 @@ def _caught_up(
                 if (why := stage.pipe.sources[name]._catch_up(src)) is not None:  # type: ignore[attr-defined]
                     return why
             stage.first = stage.refresh(versions, audit)
-    except (_VersionGone, SinkKept):
+    except SinkKept as e:
+        if e._final:
+            raise
+        return ""
+    except _VersionGone:
         return ""
     stage.pipe.sources.update(shared)
     return stage
@@ -1159,7 +1185,7 @@ def _refuse_forgotten(
         return False
     if (found := _differing_at_record(node, leaves, engine, sink, stored, target)) is None:
         return False
-    rows, changed, lacks = found
+    rows, changed, put, lacks = found
     if not rows.num_rows and lacks:
         raise SinkKept(
             f"{view.name}: the job can't resume from the sink {stored.location} "
@@ -1176,9 +1202,9 @@ def _refuse_forgotten(
     raise SinkKept(
         f"{view.name}: the sink {stored.location} holds {n} row(s) that the view doesn't give "
         "on its sources up to the recorded cursor (`rows` of this error has some), and the job "
-        f"can't resume from it ({why.removeprefix('computed: ')}). Nothing was written. Either "
-        f"{', '.join(names)} no longer returns rows that they came from, and the sink has the "
-        "only copy; or rows below the cursor, or the sink, were changed"
+        f"can't resume from it ({why.removeprefix('computed: ')}). Nothing was written.{put} "
+        f"Either {', '.join(names)} no longer returns rows that they came from, and the sink has "
+        "the only copy; or rows below the cursor, or the sink, were changed"
         + (
             f"; or a fix since sverify {stored.sverify} corrects them, which the upgrading page "
             "lists. "
@@ -1586,6 +1612,7 @@ def _check_forgotten(view: IncrementalView, sink: Sink, stored: Stored) -> None:
             )
         return
     if not missing.num_rows:
+        view._refuse_recompute()
         return
     gone = (
         f"{names} no longer returns the rows they came from"
@@ -1720,6 +1747,8 @@ class _Stage:
             same = (apart or failed is not None) and _refuse_forgotten(
                 node, leaves, engine, sink, found, target, stage.view, why or failed or ""
             )
+            if (apart or failed is not None) and not same:  # they couldn't be compared
+                stage.view._refuse_recompute()
             same = same and not _upstream_may_hold_more(leaves)
             if same and apart:
                 stage.view.resumed = f"computed: {why} (stored at {found.location})"

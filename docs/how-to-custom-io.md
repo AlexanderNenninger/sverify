@@ -254,6 +254,26 @@ The comparison doesn't see each purge:
 
 That last threshold can also be too narrow, so that a refresh stops though no row is missing: where positive and negative doubles nearly cancel in a large group, where the doubles added up are computed from larger ones, and where several rows of the node have the same values in all other columns. The message then shows the two values, or the rows. `refresh(audit=True)` compares in the same way.
 
+### Files that were read and removed
+
+Once every node that reads the directory has stored a file, you can delete it, or archive it outside the directory. Don't rename it, merge it with others or move it inside the directory: sverify takes the file for a new one and stores its rows a second time. Subfolders are read too, so a file that went to one, such as `archive/`, raises `SinkKept`.
+
+After a file is gone, the nodes keep what was computed from it, also after a restart, and the refresh report counts such files. A file that comes back under its name isn't read twice. If other files are new at the same time, the report also says that they may be the same files, moved.
+
+If you move the whole directory, a restart raises `SinkKept`: every file would count as new. Give the source the old directory, or write to a new sink.
+
+Sverify can go on without the file, but it can't build a node again:
+
+- New rows for a group that has rows of a removed file raise `SinkKept`.
+- New rows that may belong to a removed file's rows raise it too, where the stored rows can't show it: rows of one side of a join while a file of the other side is gone, rows that reach a filter over groups or over a window, and rows for a stored group whose columns don't carry it on, such as an average, a median, or a ratio without its two parts.
+- A restart that has to compare or compute a node at its own record raises `SinkKept` if stored rows came from a removed file.
+- If several nodes share the source and a file goes before each of them has read it, a restart raises `SinkKept` for a node that would miss it, or read it twice once it's back.
+- `refresh(audit=True)` reads the files again, so it raises `AuditError` once one of them is gone.
+
+So a node can run over archived files if its stored rows carry all it needs of them: a projection, a filter, a total, a count, a minimum or maximum, or an average of groups that are finished. A join with a side that still grows, a filter over groups, the latest row of each key ([#5372](https://github.com/AlexanderNenninger/sverify/issues/5372)), and an average of groups that still change need the files they read. This is stricter than for [purged queries](#sources-whose-old-rows-are-purged), because a source of files knows which files are gone and a query source doesn't know which rows are.
+
+Each stop writes nothing and names the files. Put them back and run the job again. To have the rows of a removed file leave the table, write the node to a new sink, or move the old table away.
+
 ## Passing credentials
 
 Name the secrets a source or sink uses, and read their values where you open the connection. Reports, contracts and logs then show the names only. The helpers, `Source` and `Sink` take `credentials=`. Read the value inside the function with `Secret(name).value()`:

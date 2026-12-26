@@ -21,7 +21,7 @@ import json
 import os
 import weakref
 from abc import ABC, abstractmethod
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, ClassVar, Literal
 
@@ -29,6 +29,7 @@ import pyarrow as pa
 import pyarrow.compute as pc
 
 from sverify._pipe import Pipeable
+from sverify._retention import SinkKept
 from sverify._weighted import ChangeLog, split, weighted, weightless
 from sverify.engine import plain_schema
 from sverify.incremental import (
@@ -141,6 +142,10 @@ class _State:
     the nodes of a job must record one cursor for one version."""
     fresh: bool = True
     """Nothing but the schema was handed out yet: no version was read."""
+    gone: str = ""
+    """What the source no longer had of the restored table (`_gone`)."""
+    absent: frozenset[str] = frozenset()
+    """The files that this was (`Source._absent`)."""
     digest: tuple[int, str] | None = None
     """The version and `content_digest` of its table, once computed."""
     committed: weakref.WeakKeyDictionary[object, tuple[int, int]] = field(
@@ -298,8 +303,12 @@ class Source(Pipeable, ABC):
 
     _caught_up = False
     """This is a node's own copy, which took over the state the others read."""
-    _at_cursors: dict[str, pa.Table] | None = None
-    """During a refresh, the table at each cursor asked for (`_restored`):
+    _absent: frozenset[str] = frozenset()
+    """The files of the cursor that the last `restore` found gone, for a source
+    that reads files: the cursor has them, and the table lacks their rows."""
+
+    _at_cursors: dict[str, tuple[pa.Table, frozenset[str]]] | None = None
+    """During a refresh, the table at each cursor asked for, and what it lacks (`_restored`):
     `restore` is called once for each, whatever the number of nodes."""
 
     _restarts = 0
@@ -676,6 +685,11 @@ class Source(Pipeable, ABC):
         self._caught_up = True
         return None
 
+    def _unread(self, shared: Source) -> str:
+        """What `shared` counts as read and can't give this copy, whose record
+        lacks it, in words; "" for a source that can't tell."""
+        return ""
+
     def _stands_at(self, version: int, cursor: Any, digest: str | None) -> bool:
         """Whether a sink's record is this source's state at `version`, for a
         source this process restored: whether it had the `cursor` recorded (its
@@ -823,18 +837,51 @@ class Source(Pipeable, ABC):
             return None
         value = cursor_value(cursor)
         held, key = self._at_cursors, json.dumps(cursor, sort_keys=True)
-        data = self.restore(value) if held is None or key not in held else held[key]
-        if data is None:
-            return None
-        if held is not None:
-            held[key] = data = as_arrow(data)
-        table = as_arrow(data)
+        if held is not None and key in held:
+            table, absent = held[key]
+        else:
+            data = self.restore(value)
+            if data is None:
+                return None
+            table, absent = as_arrow(data), self._absent
+            if held is not None:
+                held[key] = table, absent
         schema = self._declared if self._declared is not None else table.schema
         rows = self._fit(table, plain_schema(schema))
         log: ChangeLog[_Entry] = ChangeLog(KEEP, floor=version)
         return _State(
-            version, rows, value, log, oldest=version, restored=True, start=value, named=value
+            version,
+            rows,
+            value,
+            log,
+            oldest=version,
+            restored=True,
+            start=value,
+            named=value,
+            gone=self._gone(value, absent),
+            absent=absent,
         )
+
+    def _gone(self, cursor: Any, absent: frozenset[str] | None = None) -> str:
+        """What the source no longer has of its rows as of `cursor`, in words,
+        for a source that can tell; "" where nothing is known (ruling 548, R3).
+        Of `absent` files where given, else of those that are gone now."""
+        return ""
+
+    def _lost(self) -> str:
+        """What the table lacked of the restored cursor, in words: this process
+        never had those rows, also once they are back (`_gone`)."""
+        return "" if self._state is None else self._state.gone
+
+    def _gone_line(self, since: int | None, version: int) -> str:
+        """The report's line on rows that the source no longer has, for a node
+        that went from its version `since` to `version`: None for a node that
+        a restarted job resumed."""
+        gone = self._lost() if since is None else ""
+        return f"{gone}, {STAYS}" if gone else ""
+
+    def _gone_now(self) -> str:
+        return "" if self._state is None else self._gone(self._state.cursor)
 
     def _reread(self, version: int) -> pa.Table:
         """For an audit: the whole table at `version`, read again."""
@@ -1045,6 +1092,12 @@ def from_frame(
     return out
 
 
+FILES_SHOWN = 3
+"""How many removed files a message names."""
+
+STAYS = "and what was computed from them stays"
+
+
 class _Files(Source):
     _adds_only = True  # files are only added
 
@@ -1062,16 +1115,31 @@ class _Files(Source):
             path = os.path.abspath(path)
         self.path, self.format = path, format
         self.filesystem = filesystem
+        self._told: set[str] = set()
+        """The removed files that a report's line has named (`_moves`)."""
+        self._moves: tuple[int, str] | None = None
+        """The latest version whose read found files gone and new ones, with
+        the report's line: they may be the same files, moved."""
+
+    def _root(self) -> tuple[Any, str]:
+        """The filesystem, and the directory as the listed paths begin."""
+        import pyarrow.fs as pafs
+
+        if self.filesystem is not None:
+            return self.filesystem, self.path
+        return pafs.FileSystem.from_uri(self.path)
 
     def _files(self) -> tuple[Any, list[str]]:
         import pyarrow.fs as pafs
 
-        fs, root = (
-            (self.filesystem, self.path)
-            if self.filesystem is not None
-            else pafs.FileSystem.from_uri(self.path)
-        )
-        infos = fs.get_file_info(pafs.FileSelector(root, recursive=True))
+        fs, root = self._root()
+        try:
+            infos = fs.get_file_info(pafs.FileSelector(root, recursive=True))
+        except FileNotFoundError as e:
+            raise FileNotFoundError(
+                f"{self.name}: the directory {root}, which the source reads, isn't there. "
+                "A relative path is read from the working directory"
+            ) from e
         suffix = f".{self.format}"
         paths = [i.path for i in infos if i.type == pafs.FileType.File and i.path.endswith(suffix)]
         return fs, sorted(paths)
@@ -1080,6 +1148,8 @@ class _Files(Source):
         import pyarrow.dataset as ds
 
         schema = self._declared if self._state is None else self._state.table.schema
+        if not paths and schema is not None:
+            return schema.empty_table()
         return ds.dataset(paths, format=self.format, filesystem=fs, schema=schema).to_table()
 
     def read(self, since: Any) -> Batch | None:
@@ -1088,19 +1158,120 @@ class _Files(Source):
         new = [p for p in paths if p not in seen]
         if not new:
             return None
+        gone = seen - set(paths)
+        self._check_archived(gone, new)
+        if gone := gone - self._told:
+            self._told = self._told | gone  # a copy (`_at`) has the set too
+            self._found = f"{self._gone(since)}, {STAYS}; {_maybe_moved(sorted(gone), new)}"
         return Batch(table=self._scan(fs, new), cursor=sorted(seen | set(new)))
 
+    def latest(self) -> int:
+        self._found = ""
+        version = super().latest()
+        if self._found:
+            self._moves = version, self._found
+        return version
+
+    def _gone_line(self, since: int | None, version: int) -> str:
+        if self._moves is not None and (since is None or since < self._moves[0] <= version):
+            return self._moves[1]
+        return super()._gone_line(since, version)
+
     def reread(self, cursor: Any) -> Any:
-        fs, _ = self._files()
-        return self._scan(fs, list(cursor or []))
+        """The rows of the files in `cursor` that are left. A removed file isn't
+        told from one that `refresh(audit=True)` should find changed (`_gone`)."""
+        fs, paths = self._files()
+        return self._scan(fs, sorted(set(cursor or []) & set(paths)))
 
     def restore(self, cursor: Any) -> Any:
+        """As `reread`: a node goes on from its stored rows after files it was
+        computed from are gone, as over a purged query (ruling 548)."""
         if not cursor:
             return None
+        self._check_directory(cursor)
         fs, paths = self._files()
-        if not set(cursor) <= set(paths):
-            return None  # a file read before is gone
-        return self._scan(fs, list(cursor))
+        self._absent = frozenset(cursor).difference(paths)
+        left = sorted(set(cursor) & set(paths))
+        if left or self._declared is not None:
+            return self._scan(fs, left)
+        # None is left to take the schema from: a new one has it, if there is one.
+        return self._scan(fs, paths[:1]).slice(0, 0) if paths else None
+
+    def _catch_up(self, shared: Source) -> str | None:
+        """As a source's, unless this record has files that `shared` hasn't
+        read, being gone. With the cursor of `shared` the node would forget
+        them, and store their rows again when they come back."""
+        st, now = self._state, shared._state
+        there = () if now is None else now.cursor or ()
+        if st is not None and (apart := sorted(set(st.cursor or ()).difference(there))):
+            return f"{self.name}'s latest read hasn't {_named(apart)}, which the record has"
+        return super()._catch_up(shared)
+
+    def _unread(self, shared: Source) -> str:
+        st, now = self._state, shared._state
+        if st is None or now is None:
+            return ""
+        unread = sorted(now.absent.difference(st.cursor or ()))
+        return f"another node of the job had {self.name} read {_named(unread)}" if unread else ""
+
+    def _check_directory(self, cursor: Sequence[str]) -> None:
+        """Refuse to go on from files of another directory. Each file there
+        would count as removed, and each one here as new (ruling 548 A)."""
+        root = self._root()[1].rstrip("/")
+        outside = [p for p in cursor if root and not p.startswith(root + "/")]
+        if outside:
+            folders = [p.rpartition("/")[0] + "/" for p in outside]
+            other = os.path.commonprefix(folders).rpartition("/")[0]
+            raise SinkKept(
+                f"{self.name}: the source reads the directory {root}, and a sink was computed "
+                f"from the files in {other}. Nothing was written. Were the files moved, their rows "
+                f"would be stored a second time. Give the source the directory {other} again, or "
+                "write to a new sink. A relative path is read from the working directory"
+            )
+
+    def _check_archived(self, gone: set[str], new: Sequence[str]) -> None:
+        """Refuse a new file below the folder of a removed one of its name: most
+        likely that file, archived where the source reads it again (ruling 548 B)."""
+        for path in new:
+            above = path.split("/")[:-1]
+            for i in range(len(above)):
+                old = "/".join([*above[:i], os.path.basename(path)])
+                if old in gone:
+                    raise SinkKept(
+                        f"{self.name} has read {old}, which is gone, and {path} is new. Nothing "
+                        "was written. The source reads subfolders too, so if this is the same "
+                        "file, its rows would be stored a second time. Move it out of the "
+                        "directory, or put it back. If it is another file, give it another name"
+                    )
+
+    def _gone(self, cursor: Any, absent: frozenset[str] | None = None) -> str:
+        if absent is None:
+            absent = frozenset(cursor or []).difference(self._files()[1])
+        gone = sorted(absent)
+        if not gone:
+            return ""
+        read = f"{len(cursor)} files that {self.name} had read"
+        return f"{len(gone)} of the {read} are gone ({_named(gone)})"
+
+
+def _named(paths: Sequence[str]) -> str:
+    """The names of the first `FILES_SHOWN` files."""
+    names = ", ".join(os.path.basename(p) for p in paths[:FILES_SHOWN])
+    return names + (", …" if len(paths) > FILES_SHOWN else "")
+
+
+def _maybe_moved(gone: Sequence[str], new: Sequence[str]) -> str:
+    """What the report says where files are gone and others are new."""
+    names = {os.path.basename(p): p for p in gone}
+    pairs = [(names[n], p) for p in new if (n := os.path.basename(p)) in names]
+    text = (
+        f"{len(new)} other file(s) are new. A file that was renamed or moved inside the "
+        "directory counts as both, and its rows are stored a second time"
+    )
+    if pairs:
+        text += ": " + ", ".join(f"{b} has the name of {a}" for a, b in pairs[:FILES_SHOWN])
+        text += ", …" if len(pairs) > FILES_SHOWN else ""
+    return text
 
 
 def from_files(
@@ -1116,9 +1287,23 @@ def from_files(
     reads the files that are new since the last, and appends their rows.
     The cursor is the list of files read.
 
-    This assumes files are only added: a file changed or removed after it
-    was read is not noticed, except by `refresh(audit=True)`, which reads
+    This assumes files are only added, and never changed: a file changed after
+    it was read is not noticed, except by `refresh(audit=True)`, which reads
     the files read so far again and compares.
+
+    A file may be deleted, or archived outside the directory, once every node
+    that reads the source has stored it.
+    One that is renamed, merged or moved inside it counts as new, and its rows
+    are stored a second time. A read raises `SinkKept` where a file went to a
+    subfolder of its folder, as subfolders are read too. After a file is gone, the nodes keep what
+    was computed from it, also after a restart, whose report counts such files.
+    Without them a node can go on, but it can't be built again, so these raise
+    an error and write nothing: new rows for a group that has rows of a removed
+    file, a restart that has to compute the node again from its record's files,
+    a restart over a file that went before each node of the job had read it,
+    and `refresh(audit=True)`. Put the files back to go on. A file that comes
+    back isn't read twice. If the whole directory moved, a restart raises
+    `SinkKept`.
 
     Args:
         path: The directory, as a path or a URI such as `s3://bucket/drop`.
