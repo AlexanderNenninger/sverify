@@ -57,8 +57,9 @@ class Batch:
     Built by keyword: a source of your own returns one.
 
     Attributes:
-        table: The rows, as an Arrow table, a Polars or pandas DataFrame, a
-            Polars LazyFrame, or anything else `pyarrow.table` accepts. What
+        table: The rows, as an Arrow table, a record batch reader or an Arrow
+            stream (read once), a Polars or pandas DataFrame, a Polars
+            LazyFrame, or anything else `pyarrow.table` accepts. What
             they are depends on `kind`.
         cursor: Where the next read starts: `read(since=cursor)`. Any value,
             such as the greatest timestamp read or the files read so far.
