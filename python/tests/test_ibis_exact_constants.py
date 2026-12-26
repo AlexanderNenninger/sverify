@@ -13,6 +13,7 @@ import pytest
 
 import sverify as sv
 from sverify._unsupported import Unsupported
+from sverify.errors import RouteError
 from sverify.ibis_substrait import to_substrait_json
 
 L: Any = ibis.literal
@@ -270,10 +271,6 @@ MEET: dict[str, Any] = {
     "union of three": lambda few, many: few.union(few).union(many),
     "union of a union": lambda few, many: few.union(few.union(many)),
     "union of a distinct union": lambda few, many: few.union(many, distinct=True).union(few),
-    "intersect, few first": lambda few, many: few.intersect(many.union(few)),
-    "intersect, many first": lambda few, many: many.intersect(few.union(many), distinct=False),
-    "difference, few first": lambda few, many: few.difference(many),
-    "difference, many first": lambda few, many: many.difference(few, distinct=False),
 }
 
 
@@ -314,6 +311,17 @@ def test_in_a_subquery_of_another_scale(many):
     ):
         ours, ibis_rows = both(amounts(), build, exact=True)
         assert ours == ibis_rows and ours
+
+
+@pytest.mark.parametrize("operation", ["intersect", "difference"])
+def test_intersect_and_difference_of_a_product_are_refused(operation):
+    """Of any computed decimal, whatever its scale (#27). If one runs, move it to `MEET`."""
+    t = ibis.table({"a": "decimal(9, 2)", "r": "decimal(12, 3)"}, name="t")
+    con = sv.connect()
+    con.put("t", amounts())
+    query = getattr(t.select(x=t.r), operation)(MANY["product"](t))
+    with pytest.raises(RouteError, match="decimal arithmetic"):
+        sv.verify(query, on_inferred="ignore").run(con, "duckdb", unverified=True)
 
 
 def test_a_set_operation_of_one_scale_has_no_cast():

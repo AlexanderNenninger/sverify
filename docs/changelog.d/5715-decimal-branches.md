@@ -7,5 +7,4 @@ with the places of its first factor, and what read the result kept only those:
 `t.select(x=t.r).union(t.select(x=(t.a * t.r) % 5)).agg(s=_.x.sum())` gave 12.969 for
 12.96922, and a filter on `x` could lose rows. The union's rows alone were right, and so was
 the same query in SQL. Each input now has the most places among them. Polars refused these
-queries and now runs them, and so do `intersect`, `difference` and `isin` of such a column,
-which every engine refused.
+queries and now runs them. `isin` between such columns, which every engine refused, runs too.
