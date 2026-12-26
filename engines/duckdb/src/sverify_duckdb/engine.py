@@ -19,26 +19,27 @@ from typing import TYPE_CHECKING, Any, Literal, overload
 
 import pyarrow as pa
 
-from sverify import _duckdb, _plan_read  # slice 5 moves it here (ruling 403, H-D)
-from sverify._scan import Resident  # slice 5 moves it here (ruling 403, H-D)
+from sverify import _plan_read
 from sverify.engines import Finite, Native
 from sverify.engines.plan import widen_tables
 from sverify.errors import UnsupportedError
 from sverify.sql.core import to_sql
+from sverify_duckdb import database
+from sverify_duckdb.database import Resident
 from sverify_duckdb.dialect import DUCKDB
 from sverify_duckdb.scan import _q, attach
 
 if TYPE_CHECKING:
     import duckdb
 else:
-    from sverify._duckdb import lazy as duckdb
+    from sverify_duckdb.database import lazy as duckdb
 
 
 def setting(name: str) -> object:
     """The value of DuckDB setting `name` on the engine's cursor, which
     every `run` uses: a session's `SET GLOBAL` shows here, a `SET` on
     another cursor does not."""
-    with _duckdb.shared_cursor("sverify_duckdb.engine") as db:
+    with database.shared_cursor("sverify_duckdb.engine") as db:
         rows = db.execute("SELECT current_setting(?)", [name]).fetchall()
     return rows[0][0] if rows else None
 
@@ -48,7 +49,7 @@ def settings(names: Sequence[str]) -> dict[str, object]:
     `setting` reads each, in one query."""
     if not names:
         return {}
-    with _duckdb.shared_cursor("sverify_duckdb.engine") as db:
+    with database.shared_cursor("sverify_duckdb.engine") as db:
         sql = "SELECT " + ", ".join(["current_setting(?)"] * len(names))
         (row,) = db.execute(sql, list(names)).fetchall()
     return dict(zip(names, row, strict=True))
@@ -112,7 +113,7 @@ def run(
     files, or tables it holds). With `keep`, the result stays in DuckDB, as
     a `Resident` table.
 
-    The process's database serves every call (`sverify._duckdb`; opening
+    The process's database serves every call (`sverify_duckdb.database`; opening
     one costs ~10 ms), through a cursor of the engine's own; the tables are
     created for the call, as temporary tables, and dropped after it.
     `guards=False`, `finite=False`, `unchecked`, `rows` and
@@ -147,7 +148,7 @@ def run(
                     f"table {name} has a column named rowid, which DuckDB numbers its rows "
                     "by, so the plan cannot follow its row order: rename the column"
                 )
-    with _duckdb.shared_cursor("sverify_duckdb.engine", sweep=True) as db:
+    with database.shared_cursor("sverify_duckdb.engine", sweep=True) as db:
         if ordered and not _keeps_insertion_order(db):
             # The copies below number their rows with `rowid` in the order
             # they are inserted, which DuckDB keeps only with the setting on:
@@ -266,7 +267,7 @@ def _check_calendar(db: Any, name: str, columns: Sequence[tuple[str, str]]) -> N
 class IbisTables:
     """A connection's tables in an Ibis DuckDB backend (`Store.ibis`): the
     backend its own Ibis queries and the pipelines' state tables run on, on a
-    cursor of its own to the process's database (`sverify._duckdb`), where
+    cursor of its own to the process's database (`sverify_duckdb.database`), where
     the tables DuckDB holds live too. The backend is made on first need, with
     the tables put so far; a table DuckDB reads where it is (`Native`) makes
     it at once, since its rows are checked over a view."""
@@ -285,7 +286,7 @@ class IbisTables:
         if self._backend is None:
             import ibis
 
-            self._backend = ibis.duckdb.from_connection(_duckdb.cursor())
+            self._backend = ibis.duckdb.from_connection(database.cursor())
             for name, table in self._tables.items():
                 self._attach(name, table)
         return self._backend
