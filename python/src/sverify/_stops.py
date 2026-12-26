@@ -18,7 +18,9 @@ NAN = "variance computed as NaN"
 _RESULT = "the engine's own result stays within the largest double"
 _SUM = "every partial sum of a group stays within the largest double"
 _VARIANCE = "the sum of a group's squared deviations stays within the largest double"
-_COVARIANCE = "the sum of the products of a group's deviations stays within the largest double"
+_COVARIANCE = (
+    "every partial sum of the products of a group's deviations stays within the largest double"
+)
 _CORR = (
     "each spread and their product lie in the range the engine's arithmetic holds "
     "(about 3e-145 to 8e140)"

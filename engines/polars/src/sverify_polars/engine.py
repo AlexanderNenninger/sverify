@@ -721,6 +721,7 @@ class Measure:
                     InfiniteAggregate,
                     _overflow("corr" if self.fn == "corr" else "covariance"),
                 ),
+                # For `corr`, whose spreads passed `spreads`, it has no way to fire.
                 (
                     pl.col(fin) & result.is_nan(),
                     VarianceNaN,
