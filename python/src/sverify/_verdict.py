@@ -189,9 +189,11 @@ def split_assumed(report: Report) -> Report:
     """`report` with its assumed issues (`Issue.assumed`, the checker's: a
     `SUM` that may leave its type, an operation on finite doubles that may
     give `±∞`, #575) moved from `issues` to `assumed`: they are checked on the
-    data while the job runs."""
+    data while the job runs. An issue that happens only with one of them
+    (`Issue._rests_on`) is covered by its check, and leaves the report (#5642)."""
     report.assumed = [i for i in report.issues if i.assumed]
-    report.issues = [i for i in report.issues if not i.assumed]
+    checked = {i.kind for i in report.assumed}
+    report.issues = [i for i in report.issues if not i.assumed and i._rests_on not in checked]
     return report
 
 

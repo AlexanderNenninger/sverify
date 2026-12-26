@@ -160,7 +160,8 @@ def sourceIssues (es : List EngineProfile) (P : Epsilon.Parsed) (also : Option S
   let engines := (engines ++ also.toList).eraseDups
   let issue (what : String) : Json := Json.mkObj [("kind", toJson "source_threshold"),
     ("error", toJson true), ("assumed", toJson false), ("expr", toJson what),
-    ("constant", toJson false), ("under_and_or", toJson false), ("bound", .null)]
+    ("constant", toJson false), ("under_and_or", toJson false), ("bound", .null),
+    ("rests_on", .null)]
   -- C-rows: a decision that may differ over the band.
   let rows := (engines.flatMap fun e => (Epsilon.rowSites es e cat A F T root).filterMap
     fun (ok, dep, what) => if !ok && dep then some what else none).eraseDups

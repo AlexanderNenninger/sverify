@@ -445,17 +445,21 @@ PINNED_PARTS = {
     "Store methods": (
         "apply",
         "consolidated",
+        "content_digest",
         "copy",
         "duplicate_key_rows",
         "duplicate_keys",
         "expanded",
+        "filter_rows",
         "footer_bounds",
         "has_negative",
         "ibis",
+        "in_place",
         "kept",
         "key_counts",
         "key_indices",
         "matching",
+        "memory_limit_error",
         "merge",
         "missing",
         "negated",
@@ -1150,6 +1154,12 @@ def test_a_refused_writer_registration_adds_nothing() -> None:
         ({"functions": frozenset({"sum", "summ"})}, "lists functions 'summ'"),
         ({"window_functions": frozenset({"std_dv"})}, "lists window_functions 'std_dv'"),
         ({"refuses": {"md55": ("no md5", "hash it first")}}, "lists refuses 'md55'"),
+        ({"refuses": {("nth_valeu", "RANGE"): ("", "")}}, "lists refuses 'nth_valeu'"),
+        (
+            {"refuses": {("nth_value", "RANGE offsets"): ("", "")}},
+            r"lists refuses \('nth_value', 'RANGE offsets'\), whose frame is none of 'ROWS'",
+        ),
+        ({"refuses": {("lag", "ROWS"): ("", "")}}, r"lists refuses .*, but lag reads no frame"),
         (
             {"guards": ("Overflow in a RANGE frmae",)},
             "lists the guards 'Overflow in a RANGE frmae'",
@@ -1164,7 +1174,10 @@ def test_a_refused_writer_registration_adds_nothing() -> None:
             "has the setting 'm', whose options 'nul_order'",
         ),
     ],
-    ids=["functions", "window_functions", "refuses", "guards", "sql", "settings"],
+    ids=[
+        *("functions", "window_functions", "refuses", "refuses-pair", "frame", "frameless"),
+        *("guards", "sql", "settings"),
+    ],
 )
 def test_a_misspelt_name_is_refused_at_first_use(
     install_plugins: Callable[..., None], fields: dict[str, Any], message: str
@@ -1179,6 +1192,21 @@ def test_a_misspelt_name_is_refused_at_first_use(
         _plugins.find("typo")
     with pytest.raises(PluginConflictError, match=message):
         _plugins.plugins()["typo"]  # and at every use after
+
+
+def test_a_refused_engine_stops_no_run_on_another(install_plugins: Callable[..., None]) -> None:
+    """A margin check asks whether some engine's store holds its input: an
+    engine whose record is refused, though its name comes first, isn't used."""
+    from sverify.report import _pinned
+    from sverify_duckdb import DuckDBStore
+
+    held = DuckDBStore().keep_table(pa.table({"x": [1]}))
+    wrong = frozenset({"summ"})
+    install_plugins(("acme", EnginePlugin(engine="acme", functions=wrong, built_for=PLUGIN_API)))
+    with pytest.raises(PluginConflictError):
+        _plugins.find("acme")
+    assert _pinned(held)
+    assert not _pinned(object())
 
 
 def test_an_entry_point_named_for_another_engine_is_skipped(

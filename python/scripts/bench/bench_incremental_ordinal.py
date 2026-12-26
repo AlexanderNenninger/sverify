@@ -80,9 +80,9 @@ def main() -> None:
     import duckdb
     import polars as pl
 
-    from sverify import _duckdb
+    from sverify_duckdb import database
 
-    _duckdb.cursor().execute(f"SET threads = {THREADS}")
+    database.cursor().execute(f"SET threads = {THREADS}")
     t = table(ROWS)
     batch = table(ROWS // 100, start=ROWS)
     d = pa.table(

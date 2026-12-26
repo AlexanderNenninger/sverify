@@ -859,6 +859,14 @@ def _threshold(engine: str, report: Report) -> str:
     return _THRESHOLD.format(engine=engine)
 
 
+#: Why a sort key that may hold a list is refused on an engine that orders a NULL in one
+#: otherwise than the reference (`rel.sort`'s `list_null_order`).
+_LIST_KEY = (
+    "{engine} sorts a NULL inside a list or a struct below every value, where the portable "
+    "semantics sorts it above: sort keys with lists or structs are not supported on {engine} "
+    "(#3004, #3098)"
+)
+
 #: Why a `%` or `//` of doubles is refused on an engine that divides by a constant through
 #: its reciprocal (ruling 441): the floor of that quotient may land one below the
 #: reference's.
@@ -1008,8 +1016,10 @@ def _problem(engine: str, p: Mapping[str, Any], report: Report) -> str:
             "engine with a profile, such as engine='duckdb'"
         )
     if code == "option_refused":
-        where = _where(p.get("group"), p["option"])
-        return f"{where} is refused on {engine}{_cited(p.get('facts'))}"
+        where, cited = _where(p.get("group"), p["option"]), _cited(p.get("facts"))
+        if (p.get("group"), p["option"]) == ("rel.sort", "list_null_order"):
+            return _LIST_KEY.format(engine=engine) + cited
+        return f"{where} is refused on {engine}{cited}"
     if code == "option_unstated":
         where = _where(p.get("group"), p["option"])
         return f"{engine}'s profile doesn't state what {where} does, and the plan reads it"
@@ -1172,17 +1182,6 @@ def translated_evidence(v: Mapping[str, Any], got: Realized) -> Evidence | None:
     return "tested" if got.evidence == "proved" and v.get("tested_because") else got.evidence
 
 
-#: The theorems that cover a run on the exact route end to end, per engine whose
-#: entry states `exact_runs` (`EngineProfile.exactRuns`): the postconditions', and
-#: the reported keys' (ruling 478 amendment H, R2).
-EXACT_RUN_THEOREMS: dict[str, tuple[str, str]] = {
-    "polars": (
-        "ContractCheck.verified_polars_runs_exact",
-        "ContractCheck.keys_polars_runs_exact",
-    ),
-}
-
-
 def exact_run_text(engine: str, theorems: Sequence[str]) -> str:
     """What an exact run's theorems mean, in words (ruling 478 F1, amendment H R2)."""
     return (
@@ -1241,11 +1240,13 @@ def with_exact_run(report: Report, route: Route, plan: str, *, checked: bool) ->
     that runs (`plan`) is the transformation the decision was made for, the
     plan as written. Nothing else about the route changes: its kind, the plan
     it runs, its class and its evidence word."""
+    from sverify import _engine_settings
     from sverify._lean_tables import exact_runs
     from sverify.engine import written_plan
 
     e = route.engine
-    if route.taken != "translated" or e not in EXACT_RUN_THEOREMS or not exact_runs(e):
+    theorems = exact_runs(e)
+    if route.taken != "translated" or theorems is None:
         return route
     if report.verdict == "unproved" or not all(report._holds(c) for c in report.ensures):
         return route
@@ -1254,13 +1255,21 @@ def with_exact_run(report: Report, route: Route, plan: str, *, checked: bool) ->
     # nothing until the theory advisor rules (ruling 478 amendment G).
     if route.cls != "exact":
         return route
+    # A theorem is about the engine under its profile's settings: where the session differs
+    # from them, also in a setting the plan does not rely on, it names nothing (#5021).
+    if _engine_settings.differences(e, dict(route.settings)):
+        return route
     # Asked whenever the run is on such an engine, once per report (R5).
     if not exact_route(report, e) or not checked or report.internal_plan is None:
         return route
     if json.loads(plan) != json.loads(written_plan(report.internal_plan)):
         return route
-    post, keys = EXACT_RUN_THEOREMS[e]
-    names = (post, keys) if (report._contract or {}).get("ensures_keys") else (post,)
+    post, keys = theorems
+    names: tuple[str, ...] = (post,)
+    if (report._contract or {}).get("ensures_keys"):
+        if keys is None:
+            return route
+        names = (post, keys)
     return replace(route, theorems=(*route.theorems, *names), exact_run=names)
 
 
@@ -1631,9 +1640,7 @@ def refuse_unreproducible(
     if needed is None:
         return None
     problems, evidence = reproducibility(report, engine, needed)
-    if not checks_margins and any(
-        engine in (c.get("engines") or {}) for c in report._margin_checks
-    ):
+    if not checks_margins and report._margins_on(engine):
         problems.append(
             "a filter compares a double sum or mean with a threshold, and an unverified run "
             "does not check that every group is away from it, so a rerun may keep other groups"

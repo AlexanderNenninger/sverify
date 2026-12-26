@@ -110,7 +110,7 @@ plan. Each engine runs the join in one sorted pass: DuckDB as its `ASOF JOIN`, P
 a column type its as-of join is not probed on, such as a time of day or a list. Cast the
 column, or run on another engine. Without a key on `(by, on)` on the right side, two right rows may tie
 for "latest": the guarantees hold for either pick, and the result is not
-deterministic. With keys on both sides it is:
+deterministic. With a key on the right side it is:
 
 ```python
 from datetime import datetime
@@ -123,7 +123,7 @@ gyr = ibis.table({"device": "!int64", "ts": "!timestamp", "gx": "float64"}, name
 
 @sv.transform(
     requires={
-        "acc": [sv.unique("device", "ts"), _.ts >= datetime(2000, 1, 1)],
+        "acc": [_.ts >= datetime(2000, 1, 1)],
         "gyr": [sv.unique("device", "ts")],
     },
     ensures=[_.ts_right.isnull() | (_.ts_right <= _.ts)],

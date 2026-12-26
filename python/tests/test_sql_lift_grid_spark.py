@@ -75,14 +75,17 @@ def test_the_refusals_are_pinned(snapshot):
     for sem in SEMANTICS:
         for c, p in CELLS:
             q = query(c, p)
-            if isinstance(on_spark(q), str):
-                continue
             try:
                 lift(q, SCHEMAS, sem)
             except Unsupported as e:
-                lines.append(f"{sem} {c}/{p}: {one_line(e)}\n")
+                line = f"{sem} {c}/{p}: {one_line(e)}\n"
             except Exception as e:  # noqa: BLE001 - shown with its type: it is no refusal
-                lines.append(f"{sem} {c}/{p}: RAISED {type(e).__name__}: {one_line(e)[:200]}\n")
+                line = f"{sem} {c}/{p}: RAISED {type(e).__name__}: {one_line(e)[:200]}\n"
+            else:
+                continue
+            # Only a refused cell needs Spark: a query it refuses too is no line.
+            if not isinstance(on_spark(q), str):
+                lines.append(line)
     snapshot(REFUSALS, "".join(lines))
 
 

@@ -182,7 +182,10 @@ an error.
   are decided on the capped plan, and every other issue on the plan as it is
   (`Rel.issuesCapped_sound`). Elsewhere the fit is an inferred assumption
   (`Rel.SumsFit`, `Rel.noIssue_of_sumsFit`), which the SQL checks on the data
-  while the job runs.
+  while the job runs. On data where the `SUM`s fit, a plan whose `SUM`s are cut
+  to their types gives the same rows (`Rel.cutSums_eval`), so an issue only
+  such a `SUM`'s value could cause doesn't happen
+  (`Rel.mayIssuesFit_sound`, `check_unmarked_issues_sound`).
 - Bounds that rule out overflow are inferred
   ([`Infer.lean`](../analysis/Sverify/Analysis/Infer.lean)). The range analysis
   runs backwards from each overflow `Rel.mayIssues` reports, down to base-table
@@ -225,10 +228,12 @@ narrower integers is checked at their declared width.
 Table updates are Z-sets: rows with signed weights, where a deletion has weight `-1` and an
 update is a delete plus an insert. This follows DBSP (Budiu et al., VLDB 2023).
 The linear fragment, `Rel.Incremental`, covers every operator except left,
-semi and anti joins, `DISTINCT`, aggregates, fetch and windows. The rest have
-delta rules of their own: semi and anti joins, `DISTINCT`, and `COUNT`, `SUM`,
-`AVG`, `MIN` and `MAX` per group
-([section 6 of the optimizations note](optimizations.md#6-incremental-maintenance)).
+semi and anti joins, `DISTINCT`, aggregates, fetch, windows and unnest. Of
+these, semi and anti joins, `DISTINCT`, and most `COUNT`, `SUM`, `AVG`, `MIN`,
+`MAX` and statistical aggregates per group are maintained from a state of their
+own ([section 6 of the optimizations note](optimizations.md#6-incremental-maintenance)).
+For the rest, refresh recomputes the touched groups, partitions or frames, or
+the whole view.
 [The guide](how-to-nodes.md#nodes-composing-storing-refreshing) says what
 refresh maintains.
 

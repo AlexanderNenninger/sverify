@@ -2226,25 +2226,28 @@ theorem Measure.sumMax_nonneg (m : Measure) : 0 ≤ m.sumMax := by
     simp only; omega
   | none => simp only; decide
 
+/-- The least value a `SUM` of `m`'s argument may have. -/
+def Measure.sumMin (m : Measure) : Int :=
+  match m.sumDigits with
+  | some q => 1 - 10 ^ q
+  | none => minI64
+
+omit [Boxes.Ambient] in
+/-- A `SUM` fits its type exactly between `Measure.sumMin` and `Measure.sumMax`. -/
+theorem Measure.sumOk_iff {m : Measure} {i : Int} :
+    m.sumOk i = true ↔ m.sumMin ≤ i ∧ i ≤ m.sumMax := by
+  unfold Measure.sumOk Measure.sumMin Measure.sumMax
+  cases m.sumDigits <;>
+    simp only [sumFits, fitsDigits, inI64, between, Bool.and_eq_true, decide_eq_true_eq]
+
 omit [Boxes.Ambient] in
 theorem Measure.sumOk_of_le {m : Measure} {i : Int} (h1 : -m.sumMax ≤ i) (h2 : i ≤ m.sumMax) :
     m.sumOk i = true := by
-  unfold Measure.sumMax at h1 h2
-  unfold Measure.sumOk
-  cases hq : m.sumDigits with
-  | some q =>
-    simp only [hq, sumFits] at h1 h2 ⊢
-    unfold fitsDigits between
-    rw [Bool.and_eq_true, decide_eq_true_eq, decide_eq_true_eq]
-    omega
-  | none =>
-    simp only [hq, sumFits] at h1 h2 ⊢
-    have hmax : maxI64 = 2 ^ 63 - 1 := rfl
-    have hmin : minI64 = -(2 ^ 63) := rfl
-    unfold inI64 between
-    rw [Bool.and_eq_true, decide_eq_true_eq, decide_eq_true_eq, hmin, hmax]
-    rw [hmax] at h1 h2
-    omega
+  refine Measure.sumOk_iff.mpr ⟨Int.le_trans ?_ h1, h2⟩
+  unfold Measure.sumMin Measure.sumMax
+  cases m.sumDigits
+  · decide
+  · simp only; omega
 
 /-- The most rows a group or window frame of `r`'s rows has: `Rel.maxRows`,
 and fewer than `2⁶³` by the size hypothesis (`Rel.Small`, #437), as
@@ -2351,38 +2354,59 @@ def Measure.finiteAnyOrder (m : Measure) (abs : Expr → AVal) (n : Option Nat) 
   | _, _, _ => false
 
 /-- **May some order of the aggregate's finite double values overflow?**
-(ruling 417, amendment A): for a `SUM` or `AVG`, where its finite values fail
-`Measure.finiteAnyOrder`'s bound, `finiteSumBound` with the same margin, over
-the least and the greatest of their canonical codes and their count. Where it
-holds, no summation order of them overflows (`Measure.finiteAnyOrder_sound`).
-An infinity or a NaN among the values does not count: an engine may add the
-finite ones first, so it may raise `infinite` there (`Shim.sum_unexplained`)
-though the reference has a value. For the statistical aggregates it is
-`makesInf`, whose infinite inputs raise a domain error. The checker reports it
-apart from `--assumed` (`--may-raise`), for the replay's and the fuzz's
-oracle; no theorem reads it. -/
+(ruling 417, amendments A and B): for a `SUM` or `AVG`, whether the positive
+values alone, or the negative ones alone, add up to more than the largest
+double, with one unit in its last place (`2^971`) for each addition. An
+engine may add the values of one sign first, and no partial sum is larger; an
+addition rounds by at most half that unit. One value alone never overflows.
+The criterion is argued here and tested (`python/tests/test_may_raise.py` adds
+real doubles in every order and tree, and the `#guard` below compares it with
+`finiteSumBound`), not proved, and `--may-raise` alone reads it, for the
+replay's and the fuzz's oracle: what rests on a proof reads
+`Measure.finiteAnyOrder`. An infinity or a NaN among the values does not
+count: an engine may add the finite ones first, so it may raise `infinite`
+there (`Shim.sum_unexplained`) though the reference has a value. For the
+statistical aggregates it is `makesInf`, whose infinite inputs raise a domain
+error. -/
 def Measure.finiteMayOverflow (m : Measure) (grp : Relation) : Bool :=
-  let cs := (m.inputs grp).filterMap fun
-    | .float c => if isFiniteCode (FloatCode.canon c) then some (FloatCode.canon c) else none
+  let xs := (m.inputs grp).filterMap fun
+    | .float c =>
+      if isFiniteCode (FloatCode.canon c) then some (FloatCode.scaled (FloatCode.canon c)) else none
     | _ => none
-  let over (c : Nat) : Bool := match cs.min?, cs.max? with
-    | some lo, some hi => !finiteSumBound c lo hi cs.length
-    | _, _ => false
+  -- In units of `2^-1074`, as `FloatCode.scaled` counts.
+  let pos := (xs.map Int.toNat).sum
+  let neg := (xs.map fun x => (-x).toNat).sum
   match m.fn with
-  | .fsum => over 2
-  | .avg => over 4
+  | .fsum | .avg => decide (FloatCode.maxMag < max pos neg + (xs.length - 1) * 2 ^ (971 + 1074))
   | _ => m.makesInf grp
 
 -- The issue's group may overflow in an order that adds the finite values
--- first; one value well inside the margin beside an infinity may not, nor
--- may small values.
+-- first; one value beside an infinity may not, however large (#5995), nor may
+-- small values.
 #guard letI := Boxes.Ambient.none
   let big := Value.float (FloatCode.ofFloat 1.7e308)
   let grp (vs : List Value) : Relation := vs.map ([·])
   let m : Measure := { fn := .fsum, arg := .field 0 }
   m.finiteMayOverflow (grp [big, big, .float FloatCode.negInf]) &&
-    !m.finiteMayOverflow (grp [.float (FloatCode.ofFloat 1e307), .float FloatCode.negInf]) &&
+    !m.finiteMayOverflow (grp [big]) && !m.finiteMayOverflow (grp [big, .float FloatCode.negInf]) &&
     !m.finiteMayOverflow (grp [.float (FloatCode.ofFloat 1.0), .float FloatCode.posInf])
+
+-- On every group of up to three of these values: where the criterion says yes
+-- the proved bound fails, and where the reference's own result overflows
+-- (`--assumed`) the criterion says yes.
+#guard letI := Boxes.Ambient.none
+  let vals := [1.7976931348623157e308, -1.7976931348623157e308, 8.9e307, -8.9e307, 4.4e307,
+    -6.1e307, 2.0e292, -1.0, 0.0].map FloatCode.ofFloat
+  let groups := vals.flatMap fun a => [a] :: vals.flatMap fun b =>
+    [a, b] :: vals.map fun c => [a, b, c]
+  groups.all fun cs => [AggFn.fsum, .avg].all fun fn =>
+    let m : Measure := { fn, arg := .field 0 }
+    let grp : Relation := cs.map ([.float ·])
+    let may := m.finiteMayOverflow grp
+    let bound := match cs.min?, cs.max? with
+      | some lo, some hi => finiteSumBound 2 lo hi cs.length
+      | _, _ => true
+    (!may || !bound) && (!m.makesInf grp || may)
 
 /-! ## Conditions that read some of a join's inputs (#1484, R3)
 
@@ -3233,20 +3257,6 @@ type and no operation on finite doubles gives `±∞` (#575). The job checks
 both on the data. -/
 def Rel.AssumedHold (cat : Catalog) (r : Rel) : Prop :=
   ∀ p, r.HasIssue cat false p → p.1.assumed = false
-
-/-- **Runs without issues under the assumptions**: when every issue
-`Rel.mayIssues` reports is assumed (`Issue.assumed`), a catalog that meets
-the preconditions and the assumptions runs into no issue at all. -/
-theorem Rel.noIssue_of_assumedHold {cat : Catalog} (hcat : cat.WF) {A : String → List AVal}
-    {F : String → List Fact}
-    (hA : ∀ t, ∀ row ∈ (cat t).rows, EnvMem (A t) row)
-    (hF : ∀ t, ∀ row ∈ (cat t).rows, FactsHold (F t) row) {T : WindowKeys} (hT : T.SoundAll cat)
-    {r : Rel} (hwf : r.WF cat) (hsmall : r.Small cat)
-    (hm : (r.mayIssues cat A F T false).all (·.1.assumed) = true) (hok : r.AssumedHold cat) :
-    ∀ p, ¬r.HasIssue cat false p := fun p hp => by
-  have := hok p hp
-  rw [List.all_eq_true.mp hm p (mayIssues_sound hcat hA hF hT hwf hsmall p hp)] at this
-  cases this
 
 /-! ## Constant subexpressions that raise (#609)
 

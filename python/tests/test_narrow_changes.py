@@ -8,6 +8,7 @@ import importlib.util
 import json
 import shutil
 import warnings
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -124,6 +125,53 @@ def test_a_stored_column_of_nulls(nodes: Any, tmp_path: Path, engine: str, relea
     for name in ("filled", "width"):
         assert refresh(nodes, root, name, engine)[0].startswith("resumed")
     assert DeltaTable(str(root / "width")).to_pyarrow_table().schema.field("b").type == pa.int64()
+
+
+@pytest.mark.parametrize("release", ["0.12.0", "0.12.1"])
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize(
+    ("name", "why"),
+    [
+        ("constant_sql", "sverify changed what this plan computes (#6056)"),
+        # The Ibis node's constant is a decimal now (#5616), so its plan is another one.
+        ("constant", "how sverify reads it since"),
+    ],
+)
+def test_a_sum_stored_as_an_integer_is_a_double_again(
+    nodes: Any, tmp_path: Path, engine: str, release: str, name: str, why: str
+) -> None:
+    root = tmp_path / "t"
+    shutil.copytree(DATA / f"tables-{release}", root)
+    (root / "constant").rename(root / name)
+    wrong = stored(root, name)[0]["v"]
+    assert isinstance(wrong, int)
+    started, _ = refresh(nodes, root, name, engine)
+    assert why in started
+    assert stored(root, name) == [{"v": 2.5}]
+    write_deltalake(root / "in", nodes.rows(range(10, 13)), mode="append")
+    started, write = refresh(nodes, root, name, engine)
+    assert started.startswith("resumed") and write.mode == "merge"
+    assert stored(root, name) == [{"v": 3.25}]
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("release", ["0.12.0", "0.12.1"])
+def test_a_rounded_sum_and_the_node_it_feeds_are_corrected(
+    nodes: Any, tmp_path: Path, engine: str, release: str
+) -> None:
+    """The second node's plan has no product, so it resumes, and gets the corrected rows."""
+    root, right = tmp_path / "t", 3 * Decimal("0.0555")
+    shutil.copytree(DATA / f"tables-{release}", root)
+    wrong = stored(root, "fees")
+    assert len(wrong) == 2 and all(r["fee"] != right for r in wrong)
+    started, _ = refresh(nodes, root, "fees", engine)
+    assert "sverify changed what this plan computes (#5678)" in started
+    assert stored(root, "fees") == [{"i": 0, "fee": right}, {"i": 1, "fee": right}]
+    assert refresh(nodes, root, "large", engine)[0].startswith("resumed")
+    assert stored(root, "large") == stored(root, "fees")
+    for name in nodes.OF_SALES:
+        started, write = refresh(nodes, root, name, engine)
+        assert started.startswith("resumed") and write.mode == "skipped"
 
 
 @pytest.mark.parametrize("engine", PROFILED)

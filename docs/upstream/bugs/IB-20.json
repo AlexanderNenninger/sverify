@@ -3,8 +3,8 @@
   "project": "ibis",
   "kind": "bug",
   "version": "12.0.0",
-  "status": "unverified",
-  "status_note": "Reproduces on Ibis 12.0.0, the latest release, with DuckDB 2.0.1. Ibis main and its issues not checked yet: the maintainer does that before filing.",
+  "status": "duplicate",
+  "status_note": "Covered by [ibis-project/ibis#12209](https://github.com/ibis-project/ibis/issues/12209) (open), with a fix in [ibis-project/ibis#12211](https://github.com/ibis-project/ibis/pull/12211) (open) that types the mean `float64`. Reproduces on Ibis 12.0.0, the latest release, with DuckDB 2.0.1.",
   "title": "Ibis's DuckDB SQL for a decimal `mean` is a double, not the decimal Ibis declares",
   "summary": "Ibis declares `d.mean()` of a `decimal(10, 2)` as `decimal(10, 2)`. Its DuckDB SQL is `AVG(d)`, a double: inside an expression the comparison is of the double (`AVG(d) > 0.333333` is true for 0, 0, 1), and at the result `execute` rounds it to the declared scale (`0.33`).",
   "repro": "```python\nimport decimal, ibis, pyarrow as pa\nt = ibis.memtable(pa.table({'d': pa.array([decimal.Decimal(v) for v in '001'], pa.decimal128(10, 2))}))\nt.d.mean().type()  # Decimal(precision=10, scale=2)\nibis.duckdb.connect().execute(t.aggregate(x=t.d.mean() > 0.333333))  # True\nibis.duckdb.connect().execute(t.aggregate(m=t.d.mean()))  # 0.33\n```",
@@ -27,5 +27,9 @@
       },
       "note": "the repro above (test_row_13)"
     }
+  ],
+  "upstream": [
+    "https://github.com/ibis-project/ibis/issues/12209",
+    "https://github.com/ibis-project/ibis/pull/12211"
   ]
 }

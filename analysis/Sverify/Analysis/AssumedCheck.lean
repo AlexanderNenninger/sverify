@@ -138,10 +138,7 @@ def Measure.wide (m : Measure) : Measure :=
 (`Measure.sumOk`): 64 bits for integers, the result's digits for decimals. -/
 def Measure.sumOutE (m : Measure) (s : Expr) : Expr :=
   let sc := m.unscaledArg.1
-  let (lo, hi) : Int × Int := match m.sumDigits with
-    | some _ => (-m.sumMax, m.sumMax)
-    | none => (FloatCode.minI64, FloatCode.maxI64)
-  .bin .or (.bin .lt s (.lit (.dec sc lo))) (.bin .lt (.lit (.dec sc hi)) s)
+  .bin .or (.bin .lt s (.lit (.dec sc m.sumMin))) (.bin .lt (.lit (.dec sc m.sumMax)) s)
 
 /-- `1` where none of `m`'s inputs is anything but a finite double (or a pair
 of them), `0` where one is; NULL on a row the measure does not read. -/

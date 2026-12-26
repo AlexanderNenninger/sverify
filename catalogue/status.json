@@ -7820,7 +7820,7 @@
   },
   "contract": {
    "proved": true,
-   "guard_free": false
+   "guard_free": true
   },
   "verified_sql": {
    "duckdb": "yes"
@@ -7857,7 +7857,7 @@
    },
    "polars": {
     "class": "shim",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [
      "dec.arith's decimal_rescale: decimal_round_half_away",
      "agg.isum's empty_group_aggregates: sum_empty_null"
@@ -8032,7 +8032,7 @@
   },
   "contract": {
    "proved": true,
-   "guard_free": false
+   "guard_free": true
   },
   "verified_sql": {
    "duckdb": "yes"
@@ -8471,7 +8471,7 @@
   },
   "contract": {
    "proved": true,
-   "guard_free": false
+   "guard_free": true
   },
   "verified_sql": {
    "duckdb": "yes"
