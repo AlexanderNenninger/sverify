@@ -235,7 +235,6 @@ def contract_facet(node: Node, *, plan: bool = True) -> dict[str, Any] | None:
     the verified plan exported to Substrait, so a downstream job can prove
     the contract again."""
     from sverify.conditions import MaxRows, Unique
-    from sverify.incremental import plan_digest
     from sverify.io._common import condition_sql
     from sverify.report import Report, proved_not_null
 
@@ -266,7 +265,7 @@ def contract_facet(node: Node, *, plan: bool = True) -> dict[str, Any] | None:
         "format": FACET_FORMAT,
         "sverify": VERSION,
         "node": node.name,
-        "plan": plan_digest(node.internal_plan, semantics=report.semantics),
+        "plan": node._digest(report.semantics),
         "proved": report._proved,
         "verdict": report.verdict,
         "semantics": report.semantics,
@@ -565,12 +564,17 @@ class _Runs:
         return leaves, out
 
     def start(self, n: Node) -> None:
-        """Emit the START of `n`'s run; a failure to build it warns."""
+        """Emit the START of `n`'s run, once where the refresh tries twice; a
+        failure to build it warns."""
+        if id(n) in self.started:
+            return
         self.started.add(id(n))
         self._guard(self._start, n)
 
     def complete(self, n: Node, entry: StageRefresh) -> None:
-        """Emit the end of `n`'s run: COMPLETE, or FAIL if it was held."""
+        """Emit the end of `n`'s run, once: COMPLETE, or FAIL if it was held."""
+        if id(n) in self.ended:
+            return
         self.ended.add(id(n))
         self._guard(self._complete, n, entry)
 
@@ -1300,8 +1304,24 @@ def _upstream(events: Sequence[Mapping[str, Any]], ns: Any, nm: str) -> Upstream
                     "run": str((e.get("run") or {}).get("runId", "")),
                     "producer": producer,
                 }
-                up.contract = facets.get(_FACET)
+                up.contract = _contract_facet(facets)
     return up
+
+
+def _contract_facet(facets: Mapping[str, Any]) -> dict[str, Any] | None:
+    """The `sverify_contract` facet of a dataset's facets; refuses a format
+    newer than `FACET_FORMAT`, which this reader would take its fields for
+    (docs/stability.md)."""
+    facet = facets.get(_FACET)
+    if facet is None:
+        return None
+    fmt = facet.get("format", 1) if isinstance(facet, Mapping) else None
+    if not isinstance(fmt, int) or fmt > FACET_FORMAT:
+        raise ValueError(
+            f"the {_FACET} facet has format {fmt!r}, and this version of sverify reads "
+            f"format {FACET_FORMAT} or older: upgrade sverify"
+        )
+    return facet  # type: ignore[return-value]
 
 
 def read(
@@ -1401,7 +1421,7 @@ def marquez(
         {"name": f["name"], "type": f.get("type")} for f in data.get("fields") or []
     ] or list((facets.get("schema") or {}).get("fields") or [])
     up.version = (facets.get("version") or {}).get("datasetVersion")
-    up.contract = facets.get(_FACET)
+    up.contract = _contract_facet(facets)
     try:
         versions = get(base + "/versions?limit=1").get("versions") or []
     except Exception:  # noqa: BLE001 - the producer is a courtesy

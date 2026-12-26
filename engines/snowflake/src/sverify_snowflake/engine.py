@@ -91,6 +91,25 @@ def session_parameters(conn: Any, names: Any) -> dict[str, Any]:
     return out
 
 
+def enabled_bundles(conn: Any) -> str:
+    """The names of the behaviour change bundles enabled on the account, in order,
+    as `"2026_07, 2026_08"`; `"none"`, or `"unreadable"` where Snowflake refuses to
+    say or answers in a form this package doesn't know."""
+    from snowflake.connector.errors import ProgrammingError
+
+    try:
+        row = (
+            conn.cursor().execute("SELECT SYSTEM$SHOW_ACTIVE_BEHAVIOR_CHANGE_BUNDLES()").fetchone()
+        )
+        bundles = json.loads(row[0])
+        if not isinstance(bundles, list):
+            return "unreadable"
+        names = sorted(b["name"] for b in bundles if b["isEnabled"])
+        return ", ".join(names) or "none"
+    except (ProgrammingError, KeyError, TypeError, ValueError):  # a JSONDecodeError is a ValueError
+        return "unreadable"
+
+
 def _no_nanoseconds(t: pa.DataType) -> None:
     """Refuse a nanosecond timestamp: the column and its literals hold
     microseconds, so distinct values would collapse."""

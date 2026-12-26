@@ -37,6 +37,7 @@ import pyarrow.compute as pc
 
 from sverify.engines import Scan
 from sverify.engines import UnsupportedError as Unsupported
+from sverify.engines.parts import fresh
 from sverify_spark.dialect import SPARK, col
 from sverify_spark.engine import arrow_type, spark_type
 
@@ -46,7 +47,6 @@ if TYPE_CHECKING:
 
     from sverify.engines import EqualityDelete
 
-_FILE, _POS, _HIT = "__sverify_file", "__sverify_pos", "__sverify_hit"
 FIELD_IDS = "spark.sql.parquet.fieldId.read.enabled"
 """The session setting under which Spark's Parquet reader finds a column by
 field id. Spark reads it from the session's conf when the plan runs, so it
@@ -194,10 +194,6 @@ def _scan(spark: Any, scan: Scan) -> DataFrame:
 
     if scan.where is not None:
         raise Unsupported(f"{scan.origin}: a `where` is DuckDB SQL, which Spark does not read")
-    if clash := sorted({_FILE, _POS, _HIT} & set(scan.schema.names)):
-        raise Unsupported(
-            f"{scan.origin}: the column {clash[0]!r} is a name the scan reads rows by; rename it"
-        )
     if positions_off_driver(spark, scan) is not None:
         raise Unsupported(f"{scan.origin}: " + _POSITIONS_OFF_DRIVER)
     if _needs_ids(scan) and not by_id(spark):
@@ -215,6 +211,7 @@ def _scan(spark: Any, scan: Scan) -> DataFrame:
     constant = scan.partition_columns()
     values = scan.partition_values()
     schema, physical = _read_schema(scan, constant)
+    file, at = (fresh(f"__sverify_{c}", names) for c in ("file", "pos"))
     pieces = []
     for files in scan.runs():
         # The file is tagged with the descriptor's own string: no match between
@@ -226,26 +223,26 @@ def _scan(spark: Any, scan: Scan) -> DataFrame:
             spark.read.schema(schema)
             .parquet(*files)
             .select(
-                tag.alias(_FILE),
-                F.col("_metadata.row_index").alias(_POS),
+                tag.alias(file),
+                F.col("_metadata.row_index").alias(at),
                 *(col(p).alias(c) for c, p in physical.items()),
             )
         )
         if files[0] in deleted:
             gone = deleted[files[0]]
             if len(gone) <= POSITIONS_IN_PLAN:
-                df = df.filter(~F.col(_POS).isin(gone))
+                df = df.filter(~F.col(at).isin(gone))
             else:
                 pos = spark.createDataFrame(pa.table({"p": pa.array(gone, pa.int64())}))
-                df = df.join(pos, df[_POS] == pos["p"], "left_anti")
+                df = df.join(pos, df[at] == pos["p"], "left_anti")
         here = dict(zip(constant, values.get(files[0], ()), strict=False))
         pieces.append(
             df.select(
-                F.col(_FILE),
+                F.col(file),
                 *(
                     (
                         # nullable, as every column of the Arrow route is
-                        F.when(F.col(_POS).isNotNull(), F.lit(here[c])) if c in here else col(c)
+                        F.when(F.col(at).isNotNull(), F.lit(here[c])) if c in here else col(c)
                     )
                     .cast(types[c])
                     .alias(c)
@@ -257,8 +254,8 @@ def _scan(spark: Any, scan: Scan) -> DataFrame:
     for p in pieces[1:]:
         out = out.unionAll(p)
     for e in scan.equality:
-        out = _equality(spark, out, e, scan.schema, types)
-    out = out.drop(_FILE)
+        out = _equality(spark, out, e, scan.schema, types, file)
+    out = out.drop(file)
     # Doubles are read raw, as on the Arrow route: canon applies only where values
     # meet as keys (D31, ruling 411). `nanvl(x, x)` is `x`, through which Spark
     # pushes no filter to the Parquet statistics, which leave NaN out (the
@@ -322,30 +319,38 @@ def _read_type(t: pa.DataType) -> DataType:
 
 
 def _equality(
-    spark: SparkSession, df: DataFrame, e: EqualityDelete, table: pa.Schema, types: dict[str, str]
+    spark: SparkSession,
+    df: DataFrame,
+    e: EqualityDelete,
+    table: pa.Schema,
+    types: dict[str, str],
+    file: str,
 ) -> DataFrame:
-    """Rows of `e.applies_to` that match a row of the delete file on `e.columns`
-    (NULLs equal) leave. The delete file is read by field id."""
+    """Rows of `e.applies_to` (by their file, the column `file`) that match a row of
+    the delete file on `e.columns` (NULLs equal) leave. The delete file is read by
+    field id."""
     from pyspark.sql import functions as F
     from pyspark.sql.types import StructField, StructType
 
+    hit = fresh("__sverify_hit", table.names)
+    key = [fresh(f"__d_{n}", table.names) for n in range(len(e.columns))]
     schema = StructType(
         [
-            StructField(f"__d_{n}", _read_type(table.field(c).type), True, {"parquet.field.id": i})
+            StructField(key[n], _read_type(table.field(c).type), True, {"parquet.field.id": i})
             for n, (i, c) in enumerate(zip(e.ids, e.columns, strict=True))
         ]
     )
     keys = spark.read.schema(schema).parquet(e.file)
     keys = keys.select(
-        *(F.col(f"__d_{n}").cast(types[c]).alias(f"__d_{n}") for n, c in enumerate(e.columns))
+        *(F.col(k).cast(types[c]).alias(k) for k, c in zip(key, e.columns, strict=True))
     ).dropDuplicates()
-    keys = keys.withColumn(_HIT, F.lit(True))
+    keys = keys.withColumn(hit, F.lit(True))
     same: Any = None
-    for n, c in enumerate(e.columns):
-        eq = col(c).eqNullSafe(F.col(f"__d_{n}"))
+    for k, c in zip(key, e.columns, strict=True):
+        eq = col(c).eqNullSafe(F.col(k))
         same = eq if same is None else same & eq
     joined = df.join(keys, same, "left")
     # A run of several unaffected files has no file tag: NULL is not in the list.
-    applies = F.coalesce(F.col(_FILE).isin(list(e.applies_to)), F.lit(False))
-    gone = applies & F.col(_HIT).isNotNull()
-    return joined.filter(~gone).drop(_HIT, *(f"__d_{n}" for n in range(len(e.columns))))
+    applies = F.coalesce(F.col(file).isin(list(e.applies_to)), F.lit(False))
+    gone = applies & F.col(hit).isNotNull()
+    return joined.filter(~gone).drop(hit, *key)

@@ -1204,3 +1204,16 @@ def test_two_inputs_of_one_name_in_two_namespaces_are_refused():
         query = ol.Query("job", "run", sql, sql, "duckdb", inputs, None)
         with pytest.raises(UnsupportedError, match="duckdb://a.*duckdb://b|duckdb://b.*duckdb://a"):
             query._for_verify()
+
+
+@pytest.mark.parametrize("fmt", [ol.FACET_FORMAT + 1, "3", None])
+def test_a_contract_facet_of_a_newer_format_is_refused(fmt):
+    """A reader refuses a facet format newer than it knows, and says to upgrade
+    (docs/stability.md, #6008)."""
+    event = _event()
+    event["outputs"][0]["facets"]["sverify_contract"] = {"format": fmt}
+    with pytest.raises(ValueError, match="upgrade sverify"):
+        ol.read([event]).dataset("file", "/lake/t")
+    older = _event()
+    older["outputs"][0]["facets"]["sverify_contract"] = {"format": ol.FACET_FORMAT}
+    assert ol.read([older]).dataset("file", "/lake/t").contract is not None

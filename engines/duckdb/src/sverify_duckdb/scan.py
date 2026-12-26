@@ -14,13 +14,14 @@ from __future__ import annotations
 
 import functools
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
 import pyarrow as pa
 
 from sverify.engines import Native, Scan
+from sverify.engines.parts import fresh
 from sverify_duckdb.database import _q
 
 if TYPE_CHECKING:
@@ -41,8 +42,9 @@ S3_SECRET = {
     "AWS_REGION": "REGION",
 }
 
-FILE, POS = '"__sverify_file"', '"__sverify_pos"'
-"""The columns `attach_scan(..., positions=True)` adds (quoted)."""
+ROW_NUMBER = "file_row_number"
+"""The column in which `read_parquet` numbers a file's rows. It takes no other
+name, so a file that has such a column itself is read under names of ours."""
 
 
 def lit(s: str) -> str:
@@ -55,12 +57,12 @@ def attach_scan(
     name: str,
     *,
     table: bool = False,
-    positions: bool = False,
+    positions: tuple[str, str] | None = None,
 ) -> Callable[[], None]:
     """Make `name` a temporary view of the scan's rows in `db`, or with `table`
     a temporary table holding them (whose `rowid` numbers the rows in file
-    order). With `positions`, each row also has its file (`FILE`) and its
-    position in the file (`POS`). Returns the function that drops it again."""
+    order). `positions` names two more columns, none of the scan's: each row's
+    file and its position there. Returns the function that drops it again."""
     tag = uuid.uuid4().hex
     deleted, parts = f"__sverify_deleted_{tag}", f"__sverify_partitions_{tag}"
     registered = []
@@ -207,7 +209,7 @@ def scan_sql(
     db: duckdb.DuckDBPyConnection,
     deleted: str,
     partitions: str,
-    positions: bool = False,
+    positions: tuple[str, str] | None = None,
 ) -> str:
     """The SELECT over the scan's files: `deleted` names the registered table of
     deleted positions, `partitions` that of the partition values."""
@@ -216,26 +218,39 @@ def scan_sql(
     if not scan.files:
         cols = ", ".join(f"CAST(NULL AS {t}) AS {_q(c)}" for c, t in zip(names, types, strict=True))
         if positions:
-            cols += f", CAST(NULL AS VARCHAR) AS {FILE}, CAST(NULL AS BIGINT) AS {POS}"
+            file, pos = map(_q, positions)
+            cols += f", CAST(NULL AS VARCHAR) AS {file}, CAST(NULL AS BIGINT) AS {pos}"
         return f"SELECT {cols} WHERE FALSE"
     files = "[" + ", ".join(map(lit, scan.files)) + "]"
     constant = set(scan.partition_columns())
-    if scan.field_ids is None:
+    stored = scan.physical or tuple(names)
+    path = fresh("__sverify_filename", [*names, *stored])
+    numbered = scan.deleted is not None or positions is not None
+    # The names the reader gives the files' columns.
+    if numbered and any(n.lower() == ROW_NUMBER for n in (*names, *stored)):
+        read = tuple(f"c{i}" for i in range(len(names)))
+    else:
+        read = stored if scan.field_ids is None else tuple(names)
+    if scan.field_ids is None and read == stored:
         options = "union_by_name = true"
     else:
-        # By field id: a column a file lacks is NULL, and a type a file has
-        # that DuckDB cannot read as the schema's raises.
-        fields = ", ".join(
-            f"{i}: {{name: {lit(f.name)}, type: {lit(t)}, default_value: NULL}}"
-            for i, f, t in zip(scan.field_ids, scan.schema, types, strict=True)
-            if f.name not in constant
+        # By field id, or by the name in the files: a column a file lacks is
+        # NULL, and a type a file has that DuckDB cannot read as the schema's raises.
+        by = map(lit, stored) if scan.field_ids is None else scan.field_ids
+        options = parquet_schema(
+            [
+                (key, as_, t)
+                for key, as_, c, t in zip(by, read, names, types, strict=True)
+                if c not in constant
+            ]
         )
-        options = f"schema = map {{{fields}}}"
     # Parquet writers leave NaN out of a double's min/max, which DuckDB trusts by
     # default (docs/upstream/bugs/DD-4.json): `can_have_nan` makes it not.
     options += ", can_have_nan = true"
-    if scan.deleted is not None or scan.equality or positions or constant:
-        options += ", filename = true, file_row_number = true"
+    if numbered or scan.equality or constant:
+        options += f", filename = {lit(path)}"
+    if numbered:
+        options += f", {ROW_NUMBER} = true"
     source = f"read_parquet({files}, {options})"
     present = {r[0] for r in db.execute(f"DESCRIBE SELECT * FROM {source}").fetchall()}
     # Each column's value, as the scan's rows have it: the partition's, the
@@ -245,22 +260,23 @@ def scan_sql(
         if f.name in constant:
             values[f.name] = _column(t, f"c.{_q(f.name)}", True)
         else:
-            file_name = f.name if scan.physical is None else scan.physical[i]
-            values[f.name] = _column(t, f"s.{_q(file_name)}", file_name in present)
+            values[f.name] = _column(t, f"s.{_q(read[i])}", read[i] in present)
     select = ", ".join(f"{v} AS {_q(n)}" for n, v in values.items())
     if positions:
-        select += f", s.filename AS {FILE}, s.file_row_number AS {POS}"
+        file, pos = map(_q, positions)
+        select += f", s.{path} AS {file}, s.{ROW_NUMBER} AS {pos}"
     sql = f"SELECT {select} FROM {source} s"
     if constant:
-        sql += f" LEFT JOIN {partitions} c ON c.file = s.filename"
+        assert scan.partitions is not None
+        sql += f" LEFT JOIN {partitions} c ON c.{_q(scan.partitions.column_names[0])} = s.{path}"
     conds = []
     if scan.deleted is not None:
         conds.append(
             f"NOT EXISTS (SELECT 1 FROM {deleted} d"
-            " WHERE d.file = s.filename AND d.pos = s.file_row_number)"
+            f" WHERE d.file = s.{path} AND d.pos = s.{ROW_NUMBER})"
         )
     for e in scan.equality:
-        conds.append(_equality(e, scan.schema, types, values))
+        conds.append(_equality(e, scan.schema, types, values, path))
     if conds:
         sql += " WHERE " + " AND ".join(conds)
     if scan.where is not None:
@@ -268,21 +284,29 @@ def scan_sql(
     return sql
 
 
-def _equality(
-    e: EqualityDelete, schema: pa.Schema, types: list[str], values: dict[str, str]
-) -> str:
-    """The condition that a row of the data files `e` applies to matches none
-    of the delete file's rows on its columns (NULLs equal)."""
-    by_name = dict(zip(schema.names, types, strict=True))
+def parquet_schema(columns: Iterable[tuple[int | str, str, str]]) -> str:
+    """`read_parquet`'s `schema`: for each column its field id or its name in the
+    file (a SQL literal), the name to read it under, and its type."""
     fields = ", ".join(
-        f"{i}: {{name: {lit(c)}, type: {lit(by_name[c])}, default_value: NULL}}"
-        for i, c in zip(e.ids, e.columns, strict=True)
+        f"{key}: {{name: {lit(as_)}, type: {lit(t)}, default_value: NULL}}"
+        for key, as_, t in columns
     )
+    return f"schema = map {{{fields}}}"
+
+
+def _equality(
+    e: EqualityDelete, schema: pa.Schema, types: list[str], values: dict[str, str], path: str
+) -> str:
+    """The condition that a row of the data files `e` applies to (its file is the
+    column `path`) matches none of the delete file's rows on its columns (NULLs
+    equal)."""
+    by_name = dict(zip(schema.names, types, strict=True))
+    fields = parquet_schema([(i, c, by_name[c]) for i, c in zip(e.ids, e.columns, strict=True)])
     same = " AND ".join(f"d.{_q(c)} IS NOT DISTINCT FROM {values[c]}" for c in e.columns)
     files = ", ".join(map(lit, e.applies_to))
     return (
-        f"NOT (s.filename IN ({files}) AND EXISTS (SELECT 1 FROM read_parquet({lit(e.file)}, "
-        f"schema = map {{{fields}}}, can_have_nan = true) d WHERE {same}))"
+        f"NOT (s.{path} IN ({files}) AND EXISTS (SELECT 1 FROM read_parquet({lit(e.file)}, "
+        f"{fields}, can_have_nan = true) d WHERE {same}))"
     )
 
 
