@@ -1,6 +1,6 @@
 ### The documentation promises what sverify does
 
-Eleven sentences said more than the code does, from the re-review of the published docs:
+Twelve sentences said more than the code does, from the re-review of the published docs:
 
 - `Report.to_sql` writes the proved plan and leaves the checks `run` makes on the data to you ([#6066](https://github.com/AlexanderNenninger/sverify/issues/6066)).
 - An audited restart compares stored rows only for a sink that writes atomically and reads back ([#6067](https://github.com/AlexanderNenninger/sverify/issues/6067)).
