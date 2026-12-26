@@ -25,6 +25,11 @@ def snowflake : EngineEntry :=
 
 #check_engine_profiles [snowflake]
 
+-- No row is proved (ruling 554). A row is proved only where the lowering has an entry for
+-- what the row is about, covered by `Engine.snowflake_sound`, and the SQL that runs is taken
+-- from that entry. The package's writer takes none of its SQL from the lowering yet (#2979).
+#guard Profile.snowflake.obs.all fun (_, _, r) => r.evidence matches .tested .. | .probed .. | .none
+
 -- The near gate at Snowflake's own table (`Rel.nearAt`, ruling 494 R3), over the plans
 -- `SubstraitLean/RunPlan.lean` checks the built-in engines on. A `GROUP BY` on an integer key
 -- and an integer comparison transfer. An integer `MAX` does not, since the table leaves

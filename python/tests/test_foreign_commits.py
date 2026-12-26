@@ -9,6 +9,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+import ibis
 import pyarrow as pa
 import pytest
 
@@ -18,9 +19,17 @@ from sverify.io import Batch, DeltaSink, DeltaSource, Source, from_query
 from sverify.nodes import SinkKept
 
 pytest.importorskip("deltalake")
-from deltalake import DeltaTable, Field, TableFeatures, write_deltalake  # noqa: E402
+from deltalake import (  # noqa: E402
+    CommitProperties,
+    DeltaTable,
+    Field,
+    TableFeatures,
+    write_deltalake,
+)
 from deltalake.exceptions import DeltaError  # noqa: E402
 from deltalake.schema import PrimitiveType  # noqa: E402
+
+from sverify.io.delta import METADATA_KEY  # noqa: E402
 
 
 def ids(*a: int) -> pa.Table:
@@ -95,10 +104,15 @@ class Job:
     """A node over a source that forgets. Its table has two files."""
 
     def __init__(
-        self, tmp: Path, engine: str = "duckdb", source: Any = by_query, query: Any = same
+        self,
+        tmp: Path,
+        engine: str = "duckdb",
+        source: Any = by_query,
+        query: Any = same,
+        requires: Any = None,
     ) -> None:
         self.path, self.engine, self.held = tmp / "out", engine, list(range(1, 6))
-        self.source, self.query = source, query
+        self.source, self.query, self.requires = source, query, requires
         node = self.start()
         node.refresh(engine=engine)
         self.held += range(6, 11)
@@ -108,7 +122,7 @@ class Job:
         def read(since: int | None) -> pa.Table:
             return ids(*(a for a in self.held if a > (since or 0)))
 
-        node = self.source(read).pipe(sv.transform()(self.query))
+        node = self.source(read).pipe(sv.transform(requires=self.requires)(self.query))
         return node.write(DeltaSink(str(self.path)))
 
     def restart(self, purge: bool = True) -> Any:
@@ -426,3 +440,108 @@ def test_an_iceberg_sink_too(tmp_path: Path, purge: bool) -> None:
         refresh()
     rows = sorted(catalog.load_table("n.out").scan().to_arrow()["a"].to_pylist())
     assert rows == ([*range(1, 11), 99] if purge else list(range(1, 12)))
+
+
+def before_5721(monkeypatch: pytest.MonkeyPatch, tmp: Path) -> Job:
+    """A stored Ibis `range` frame as 0.12.1 wrote it: without the guard of its bounds."""
+    from sverify import _meta
+    from sverify.ibis_substrait import relations
+
+    def last(t: Any) -> Any:
+        w = ibis.range_window(order_by="a", preceding=1, following=0)
+        return t.select("a", n=t.count().over(w))
+
+    with monkeypatch.context() as m:
+        m.setattr(relations, "frame_guard", lambda *_: None)
+        m.setattr(_meta, "VERSION", "0.12.1")
+        return Job(tmp, query=last, requires={"t": [ibis._.a.between(0, 1000)]})
+
+
+def test_a_range_frame_of_an_earlier_release_is_computed_again_once(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The guard of #5721 changes the plan. The source still gives every row."""
+    job = before_5721(monkeypatch, tmp_path)
+    [entry] = job.restart(purge=False).nodes
+    assert entry.started.startswith("computed: the plan changed"), entry.started
+    assert job.rows() == list(range(1, 12))
+    [entry] = job.start().refresh(engine=job.engine).nodes
+    assert entry.started.startswith("resumed from"), entry.started
+
+
+def test_a_range_frame_of_an_earlier_release_stops_over_a_purged_source(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The change is sverify's own, so the only copy of rows 1 to 5 stays (ruling 566 B)."""
+    job = before_5721(monkeypatch, tmp_path)
+    before = job.table().version()
+    with pytest.raises(SinkKept):
+        job.restart()
+    assert (job.rows(), job.table().version()) == (list(range(1, 11)), before)
+
+
+def older_maintain(job: Job, cut: bool = False) -> None:
+    """The compaction and vacuum of a 0.12.1 `maintain` that read the first
+    refresh's record, on top of the second refresh (#5766). With `cut`, the log
+    has dropped the two refreshes' commits."""
+    record = DeltaSource(str(job.path)).contract(1)
+    assert record is not None and record.epoch == 1
+    commit = CommitProperties(custom_metadata={METADATA_KEY: record.to_json()})
+    wrote = job.table().version()
+    job.table().optimize.compact(commit_properties=commit)
+    job.table().vacuum(0, dry_run=False, enforce_retention_duration=False, commit_properties=commit)
+    assert job.rows() == list(range(1, 11))
+    if cut:
+        job.table().create_checkpoint()
+        for version in range(wrote + 1):
+            (job.path / "_delta_log" / f"{version:020d}.json").unlink()
+
+
+@SOURCES
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("again", [False, True], ids=["", "maintained again"])
+def test_an_outdated_record_gives_way_to_the_rows_own(
+    tmp_path: Path, engine: str, source: Any, again: bool
+) -> None:
+    """The node goes on from the second refresh, though its source dropped rows."""
+    job = Job(tmp_path, engine, source)
+    older_maintain(job)
+    if again:
+        DeltaSink(str(job.path)).maintain()
+    record = DeltaSource(str(job.path)).contract()
+    assert record is not None and record.epoch == 2
+    assert str(job.restart().nodes[0].started).startswith("resumed")
+    assert job.rows() == list(range(1, 12))
+
+
+@SOURCES
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("again", [False, True], ids=["", "maintained again"])
+def test_an_outdated_record_alone_is_no_state_to_resume_from(
+    tmp_path: Path, engine: str, source: Any, again: bool
+) -> None:
+    job = Job(tmp_path, engine, source)
+    older_maintain(job, cut=True)
+    if again:
+        DeltaSink(str(job.path)).maintain()
+    version = job.table().version()
+    with pytest.raises(SinkKept, match="outdated record"):
+        job.restart()  # the table has the only copy of rows 1 to 5
+    assert (job.rows(), job.table().version()) == (list(range(1, 11)), version)
+    job.restart(purge=False)
+    assert job.rows() == list(range(1, 12))
+
+
+def test_an_older_maintain_s_record_of_the_last_write_stands(tmp_path: Path) -> None:
+    """Nobody wrote beside it, and the log has dropped the write."""
+    job = Job(tmp_path)
+    record = DeltaSource(str(job.path)).contract()
+    assert record is not None
+    commit = CommitProperties(custom_metadata={METADATA_KEY: record.to_json()})
+    job.table().optimize.compact(commit_properties=commit)
+    job.table().create_checkpoint()
+    for version in range(3):
+        (job.path / "_delta_log" / f"{version:020d}.json").unlink()
+    DeltaSink(str(job.path)).maintain()
+    assert str(job.restart().nodes[0].started).startswith("resumed")
+    assert job.rows() == list(range(1, 12))

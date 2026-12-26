@@ -7,7 +7,6 @@
   "agree_eval_only": 0,
   "disagree_sides": {},
   "skipped_files": {},
-  "refreshed": {"merge/merge_into_bind_matching_columns.test": "2.0.1", "merge/merge_into_by_source.test": "2.0.1", "merge/merge_into_default.test": "2.0.1", "merge/merge_into_insert_star.test": "2.0.1", "merge/merge_into_subquery.test": "2.0.1", "merge/merge_into_subquery_condition_delete.test": "2.0.1", "merge/merge_into_update_star.test": "2.0.1", "merge/merge_not_matched_by_source_join_order.test": "2.0.1"},
   "results": [
     {"file": "merge/merge_into.test", "line": 18, "sql": "WITH initial_stocks(item_id, balance) AS (VALUES (10, 2200), (20, 1900)) MERGE INTO Stock USING initial_stocks ON FALSE…", "cls": "skipped", "reason": "modifies data (MERGE in a query), outside sverify's scope"},
     {"file": "merge/merge_into.test", "line": 27, "sql": "WITH initial_stocks(item_id, balance) AS (VALUES (10, 2200), (20, 1900)) MERGE INTO Stock USING initial_stocks USING (i…", "cls": "skipped", "reason": "modifies data (MERGE in a query), outside sverify's scope"},

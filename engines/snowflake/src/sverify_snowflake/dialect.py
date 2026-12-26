@@ -81,7 +81,6 @@ from sverify.sql.core import (
     Kind,
     Lst,
     Unsupported,
-    _timestamp_text,
 )
 
 #: Where #1725 is: a UTC-zoned timestamp (an instant), which the writer has no map for yet.
@@ -121,6 +120,9 @@ _TYPES: dict[str, str] = {
 @dataclass(frozen=True)
 class SnowflakeDialect(Dialect):
     # The functions Snowflake spells its own way (`sverify._functions`).
+    # The profile leaves open where a NULL in a list sorts (`list_null_order`), so
+    # a sort on a list isn't the reference's (#3004).
+    list_sort_keys: ClassVar[bool] = False
     spellings: ClassVar[Mapping[str, str]] = {
         "bitwise_and": "BITAND({0}, {1})",
         "bitwise_or": "BITOR({0}, {1})",
@@ -141,6 +143,13 @@ class SnowflakeDialect(Dialect):
                 "NTILE of more than 2147483647 buckets on Snowflake; use fewer buckets"
             )
         return super().ntile(n, over)
+
+    def read_kind(self, kind: Kind | None) -> None:
+        """A list column is read as an ARRAY, though `type_name` writes none."""
+        if isinstance(kind, Lst):
+            self.read_kind(kind.elem)
+        else:
+            super().read_kind(kind)
 
     def type_name(self, kind: Kind) -> str:
         if isinstance(kind, Dec):
@@ -195,8 +204,11 @@ class SnowflakeDialect(Dialect):
             raise self.to_duckdb(
                 f"timestamp {micros} µs is outside years 1-9999", "see #852"
             ) from e
-        # `_timestamp_text` pads the year itself (glibc writes year 1 as `1`).
-        return f"CAST('{_timestamp_text(micros)}' AS TIMESTAMP_NTZ(6))"
+        literal = super().timestamp_lit(micros)
+        # Written as `TIMESTAMP '…'`, it would be the session's type, which may have a zone.
+        if not literal.startswith("TIMESTAMP '"):
+            raise AssertionError(f"the base's timestamp literal has another form: {literal}")
+        return f"CAST({literal.removeprefix('TIMESTAMP ')} AS TIMESTAMP_NTZ(6))"
 
     def date_lit(self, days: int) -> str:
         try:

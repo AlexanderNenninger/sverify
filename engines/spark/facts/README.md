@@ -348,7 +348,7 @@ Of the 146 facts, 106 on probe, 37 on fuzz, 2 on source, 1 on engine_test; 61 li
 | [limb-split](spark-limb-split.json) | no-finding | probe | none | — |
 | [list-constructor](spark-list-constructor.json) | no-finding | probe | none | — |
 | [list-index](spark-list-index.json) | open | fuzz | 13 cases | 6326 of 6326 |
-| [list-order](spark-list-order.json) | open | fuzz | 1 cases | 8400 of 8400 |
+| [list-order](spark-list-order.json) | decided | fuzz | 1 cases | 8400 of 8400 |
 | [literal-sign](spark-literal-sign.json) | no-finding | probe | none | — |
 | [literal-types](spark-literal-types.json) | no-finding | probe | 10 cases | — |
 | [match-functions](spark-match-functions.json) | no-finding | probe | 6 cases | — |
