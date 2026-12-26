@@ -28,7 +28,7 @@ import ibis.expr.datatypes as dt
 
 from sverify import black_box
 from sverify._decimals import scaled
-from sverify._enums import holds_enum, plain
+from sverify._enums import ZonedTime, holds_enum, plain
 from sverify._lean_tables import own_verdicts
 from sverify._unsupported import MAKE_DATE_GUARD, MAKE_TIMESTAMP_GUARD
 from sverify._unsupported import Unsupported as _Unsupported
@@ -183,6 +183,11 @@ def _type_json(dtype: Any) -> Json:
         if dtype.timezone is not None:
             return {"precisionTimestampTz": {"precision": precision, **NULLABLE}}
         return {"precisionTimestamp": {"precision": precision, **NULLABLE}}
+    if isinstance(dtype, ZonedTime):
+        raise Unsupported(
+            "TIME WITH TIME ZONE is not supported, since its order needs the offset; read it as "
+            "text with CAST(column AS VARCHAR) in the source query to compare it for equality"
+        )
     if dtype.is_time():
         return {"precisionTime": {"precision": 6, **NULLABLE}}
     if dtype.is_null():
