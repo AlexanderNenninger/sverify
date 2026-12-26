@@ -14,7 +14,7 @@ import pytest
 import sverify as sv
 from sverify._plan_read import objects
 from sverify.engine import written_plan
-from sverify.errors import Unsupported
+from sverify.errors import UnsupportedError
 
 COLUMNS = {
     "k": pa.int64(),
@@ -71,7 +71,7 @@ def _queries(call, single):
 @pytest.mark.parametrize("call", [*SCALARS, *AGGREGATES, *WINDOWS])
 def test_a_float_is_refused_and_a_double_goes_through(call):
     for query in _queries(call, single=True):
-        with pytest.raises(Unsupported, match=r"FLOAT|float32"):
+        with pytest.raises(UnsupportedError, match=r"FLOAT|float32"):
             sv.verify(query, tables=TABLES, on_inferred="ignore")
             pytest.fail(query)
     for query in _queries(call, single=False):
@@ -105,7 +105,7 @@ def test_the_same_through_ibis(name):
         "mean": lambda q: q.agg(r=q.v.mean()),
     }
     for use in uses.values():
-        with pytest.raises(Unsupported, match=r"FLOAT|float32"):
+        with pytest.raises(UnsupportedError, match=r"FLOAT|float32"):
             sv.verify(use(IBIS[name](t, t.f, t.g)), on_inferred="ignore")
         sv.verify(use(IBIS[name](t, t.d, t.e)), on_inferred="ignore")
         cast = IBIS[name](t, t.f, t.g)
