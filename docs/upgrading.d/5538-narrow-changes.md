@@ -19,7 +19,7 @@ engine computed them right:
   if sverify can't tell from the plan that both have one type
   ([#5504](https://github.com/AlexanderNenninger/sverify/issues/5504)). It can for most queries:
   `sum(a) / nullif(sum(b), 0)`, `nullif(trim(s), '')`, `CASE WHEN c THEN a / b END` and
-  `WHERE x IN (SELECT …)` aren't touched. Division by a sum of decimals over a window,
+  `WHERE x IN (SELECT …)` aren't touched by this. Division by a sum of decimals over a window,
   `a / nullif(sum(d) OVER (…), 0)`, is. On DuckDB and Spark such a node could store the text
   `'007'` as the number 7, and on DuckDB `TRUE` as 1; the column has its own type after the
   refresh. For a constant beside an untyped `NULL`, and for Ibis's `nullif` with a `NULL` of
@@ -32,6 +32,19 @@ engine computed them right:
   in a cast or in a constant. Dividing integers with `/` counts, since it casts them to `DOUBLE`.
   Polars rounded a quotient by a constant differently from DuckDB and Spark, in its last digit
   ([#5996](https://github.com/AlexanderNenninger/sverify/issues/5996)).
+- A query that groups, uses `DISTINCT` or a semi or anti join, and multiplies two decimals
+  that both have decimal places, as in `sum(price * rate)`, or takes a remainder of such a
+  product or of a constant
+  ([#5678](https://github.com/AlexanderNenninger/sverify/issues/5678)). It doesn't count in a
+  filter, in an Ibis `count`, in an Ibis `mean` without a remainder, above the group, or under a
+  cast to more decimal places than either factor has, and neither does a query with one
+  aggregate over another. SQL nodes are touched too, though their rows were right. A node that
+  reads such a table resumes, and gets the corrected rows once the table has them.
+
+To see whether a refresh rounded a table (#5678), look at the decimal places of the column:
+`sum(price * rate)` of two columns with two places has four, and a rounded sum ends in `00`,
+as 0.3900 does for 0.3885. One such value can be right; a column where most groups
+that a refresh changed end so isn't. To be sure, run the query on the source and compare.
 
 A condition that sets rows aside (`on_violation="quarantine"`) is touched in the
 same cases, and its node is computed again too.
@@ -53,8 +66,8 @@ Polars wrote it, and for those with a `NULL` (#5504) if DuckDB or Spark did. Its
 like that of a table that 0.12.0 began, so it is treated the same in each case: its node is
 computed again once, or stops in the two cases above and needs a new sink.
 
-If 0.12.2 has already refreshed a node, this release resumes it, except for the queries that divide,
-and where `started` says `the plan changed`: a constant beside an untyped `NULL`, as in
+If 0.12.2 has already refreshed a node, this release resumes it, except for the queries that divide
+(#5996), and where `started` says `the plan changed`: a constant beside an untyped `NULL`, as in
 `CASE WHEN a = 1 THEN NULL ELSE '007' END` next to a subquery, a `nullif` such as
 `t.a.nullif(ibis.null("float64"))` over an integer column, and the `NOT IN` and `IN` queries above.
 Such a node is computed again with the same rows, or stops in the two cases above.

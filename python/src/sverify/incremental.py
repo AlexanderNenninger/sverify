@@ -722,6 +722,7 @@ MEANING_CHANGES: tuple[str, ...] = (
     "#5538",
     "#5543",
     "#5504",
+    "#5678",
     "#5996",
 )
 """The changes that make an unchanged plan compute another result than before,
@@ -1016,6 +1017,84 @@ def _some_types_differ(plan: Any) -> bool:
     return False
 
 
+# The test of #5678, frozen once released (`MEANING_TESTS`). A refresh that kept a state per
+# group, or a count per key of a semi join, held each decimal at Ibis's type. It has too few
+# places in two operations: a product has the sum of its factors' scales, where Ibis takes the
+# larger, and a remainder with a constant on the left has the constant's too, where Ibis takes
+# the column's. Every other operation's scale is right given its operands'. So the test looks
+# for a product of two decimals that both have decimal places, or a remainder (`_rounds`), in
+# or below the relation with that state (`_kept_per_key`). It leaves out what no table held at
+# Ibis's type: an operation under a cast, which states its type (one that Ibis drops is not in
+# the plan, #5686), in a filter or a measure's, and in a `count`. An `avg` had a product's own
+# type, under the functions that a run of 0.12.1 showed right (`_AVERAGED_RIGHT`).
+_AVERAGED_RIGHT = frozenset(
+    {"avg", "multiply", "add", "subtract", "negate", "abs", "divide", "least", "greatest"}
+    | {"equal", "lt", "is_null", "and", "or", "not"}
+)
+
+
+def _kept_per_key(plan: Any) -> Any:
+    """The relation of a plan that a refresh may keep a state per group or key of: a grouped
+    aggregate, a `DISTINCT` or a semi join under filters, sorts and projections, over rows
+    without an aggregate, since those have delta rules; None for another plan."""
+    rel = plan["relations"][0]["root"]["input"]
+    while of := next((rel[k] for k in ("project", "filter", "sort", "fetch") if k in rel), None):
+        rel = of["input"]
+    if "aggregate" in rel:
+        keyed, inputs = rel["aggregate"]["groupingExpressions"], rel["aggregate"]["input"]
+    else:
+        join = rel.get("join", {})
+        keyed = join.get("type") in ("JOIN_TYPE_LEFT_SEMI", "JOIN_TYPE_LEFT_ANTI")
+        inputs = join
+    return rel if keyed and not any("aggregate" in n for n in objects(inputs)) else None
+
+
+def _keeps_a_product(plan: Any) -> bool:
+    """Whether a refresh may have held a product or a remainder of decimals at a type with too
+    few decimal places."""
+    if not _reads_type(plan, "decimal") or (rel := _kept_per_key(plan)) is None:
+        return False
+    apart: set[int] = set()
+    for node in objects(rel):
+        measure = node.get("measure", {})
+        of = measure.get("functionReference")
+        right = of == "count" or (
+            of == "avg"
+            and all(n.get("functionReference", of) in _AVERAGED_RIGHT for n in objects(measure))
+        )
+        for e in (
+            node.get("cast"),
+            node.get("filter") if measure else node.get("filter", {}).get("condition"),
+            measure if right else None,
+        ):
+            if e and not any("subquery" in n for n in objects(e)):
+                apart.update(id(n) for n in objects(e))
+    known: dict[int, list[Any]] = {}
+    for node, columns in _with_columns(rel, lambda of: _columns_of(of, known)):
+        if id(node) in apart or not _rounds(call := node.get("scalarFunction", {})):
+            continue
+        places = [_may_have_places(_type_of(a["value"], columns)) for a in call["arguments"]]
+        if all(places) or (call["functionReference"] == "modulus" and any(places)):
+            return True
+    return False
+
+
+def _rounds(call: Any) -> bool:
+    """Whether Ibis may give a call too few places: a product, or a remainder with a constant
+    on the left or a product in it."""
+    if call.get("functionReference") != "modulus":
+        return call.get("functionReference") == "multiply"
+    left, right = (a["value"] for a in call["arguments"])
+    return any("literal" in n for n in objects(left)) or any(
+        n.get("functionReference") == "multiply" for side in (left, right) for n in objects(side)
+    )
+
+
+def _may_have_places(of: Any) -> bool:
+    """Whether a type as `_type_of` gives it may be a decimal with decimal places."""
+    return of[1] > 0 if isinstance(of, tuple) else of in (None, "null")
+
+
 MEANING_TESTS: dict[str, Callable[[Any], bool]] = {
     # `Expr.absOf`, the value at a zero, which only `abs` is read as (#3774).
     "D57": _calls("abs"),
@@ -1037,6 +1116,8 @@ MEANING_TESTS: dict[str, Callable[[Any], bool]] = {
     ),
     # See `_branches`: a value that had the type of a `NULL` beside it.
     "#5504": _null_types_its_value,
+    # See `_keeps_a_product`: a product of decimals that a refresh rounded.
+    "#5678": _keeps_a_product,
     # Polars divided a double by one value through its reciprocal, in the last digits another
     # quotient. A plan doesn't show which divisors are held as one value, so any division counts,
     # and a sink that another engine wrote last may still hold Polars's quotients. A division of
@@ -2075,7 +2156,10 @@ class IncrementalView:
             # for other views the checker's refusal does.
             plain = linear in (_linear.SQL, _linear.NOT_AGGREGATE)
             self.deltas, self.fallback = [], str(e) if plain else str(linear)
-            found = _touched.plan(self.name, query)
+            try:
+                found = _touched.plan(self.name, query)
+            except UnsupportedError as refused:  # the whole view
+                found = first_line(refused)
             if isinstance(found, _touched.Touched):
                 self.touched = found
             elif found not in (_touched.NOT_AGGREGATE, _touched.SQL):
