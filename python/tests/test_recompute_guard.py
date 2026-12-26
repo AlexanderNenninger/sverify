@@ -564,7 +564,8 @@ def test_a_recompute_inside_the_refresh_keeps_the_only_copy(
     DeltaTable(job.names).vacuum(0, dry_run=False, enforce_retention_duration=False)
     for _again in range(2):
         # The audit may stop first, at the file that is gone (#6149).
-        with pytest.raises(Exception if audit else SinkKept):  # noqa: B017, PT011
+        cause = None if audit else "changes of names since version 2 can't be read"
+        with pytest.raises(Exception if audit else SinkKept, match=cause):  # noqa: B017, PT011
             node.refresh(engine=engine, audit=audit)
         assert job.rows() == held
         node = job.node()

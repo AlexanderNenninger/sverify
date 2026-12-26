@@ -1038,7 +1038,7 @@ def _reading_the_record(node: Node, own: Sequence[Node], stored: Stored) -> Iter
     except (SinkKept, Held, AuditError, PreconditionError, PostconditionError):
         raise
     except Exception as e:
-        if _versions_gone(own, stored):
+        if _version_gone(own, stored):
             raise _VersionGone from e
         if fired_check(e) is not None:
             raise  # the data breaks a condition, whichever way it is read
@@ -1175,8 +1175,8 @@ _PASSING = re.compile(
 )
 
 
-def _versions_gone(leaves: Sequence[Node], stored: Stored) -> bool:
-    """Whether a table among `leaves` no longer gives the version `stored`
+def _version_gone(leaves: Sequence[Node], stored: Stored) -> str | None:
+    """The first table among `leaves` that no longer gives the version `stored`
     names, such as one that was vacuumed: each is read. A read that fails for
     want of memory or a connection says nothing of that, and raises."""
     for leaf in leaves:
@@ -1187,8 +1187,8 @@ def _versions_gone(leaves: Sequence[Node], stored: Stored) -> bool:
             lost = isinstance(e, OSError) and not isinstance(e, FileNotFoundError)
             if lost or isinstance(e, MemoryError) or _PASSING.search(str(e)):
                 raise
-            return True  # each table format and engine has errors of its own
-    return False
+            return leaf.name  # each table format and engine has errors of its own
+    return None
 
 
 def _read_apart(sink: Sink, leaves: Sequence[Node], stored: Stored | Contract) -> str | None:
@@ -1518,6 +1518,7 @@ def _may_replace(
     *,
     moved: bool = False,
     foreign: bool = False,
+    unread: str | None = None,
 ) -> None:
     """Whether `view`, computed again (`why`), may replace the rows of `sink`:
     raise `SinkKept` where it may not. Every recompute over a sink asks here,
@@ -1539,7 +1540,8 @@ def _may_replace(
     With `foreign`, another writer changed the sink's rows since the record, or
     the record is gone, and `stored` is None. It is None too for a sink that
     can't be read back, which is rebuilt at each restart, with a warning (ruling
-    566, amendment A3)."""
+    566, amendment A3). `unread` is a table that no longer gives the version the
+    record names, so that its changes since can't be read."""
     names = ", ".join(view._forgetful())
     if not sink._reads_back():
         _warn_unread(view, sink, why, names, moved)
@@ -1582,7 +1584,9 @@ def _may_replace(
     missing = view._missing(before)
     lost = before if missing is None else missing
     if ways and lost.num_rows:
-        raise _kept(view, sink, stored, why, lost, ways, apart, moved=moved, foreign=foreign)
+        raise _kept(
+            view, sink, stored, why, lost, ways, apart, moved=moved, foreign=foreign, unread=unread
+        )
     view._refuse_recompute()  # nothing is missing yet, but a later batch may need removed files
     if foreign or not (names or moved):
         return
@@ -1615,7 +1619,7 @@ def _lost_version(e: Exception, leaves: Sequence[Node], sink: Sink) -> bool:
         return False
     try:
         stored = sink._stored()
-        return stored is not None and _versions_gone(leaves, stored)
+        return stored is not None and _version_gone(leaves, stored) is not None
     except Exception:  # noqa: BLE001 - it tells nothing, and `e` is the error to show
         return False
 
@@ -1687,10 +1691,12 @@ def _kept(
     changed: bool = False,
     moved: bool = False,
     foreign: bool = False,
+    unread: str | None = None,
 ) -> SinkKept:
     """The refusal to replace a sink whose rows `missing` the recompute lacks:
     what may have happened to them, and the two ways on. `changed` says
-    that what the node computes did, where the job is at another read too."""
+    that what the node computes did, where the job is at another read too. `unread`
+    is as for `_may_replace`: no change of the user's, so it is said first (#6197)."""
     where = sink.location if stored is None else stored.location
     ways = list(gone)
     advice = ""
@@ -1709,6 +1715,16 @@ def _kept(
             ways.append("the node leaves them out, or computes them differently, since that change")
         elif moved:
             ways.append("data that arrived since changed them")
+        elif unread is not None and stored is not None:
+            because = (
+                f"the changes of {unread} since version {stored.sources[unread]} can't be read: "
+                "the files of that version, which the job had read, are gone, as after a vacuum"
+            )
+            ways.append(f"rows of {unread} changed since, and the result has only the new ones")
+            advice = (
+                f"To avoid this, keep the old versions of {unread} for longer than the job ever "
+                "goes without a refresh. "
+            )
         else:
             ways.append("rows below the cursor, or the sink, were changed")
             advice = (
@@ -1808,8 +1824,11 @@ class _Stage:
                 if audit and (line := stage.view._compare_resumed()):
                     stage.view.resumed = f"{stage.view.resumed}; {line}"
                 return stage
+        lost = None
         if stored is not None and why is None and gone is not None:
             # Computed again, and the report says why (#3750).
+            with contextlib.suppress(Exception):  # a read that failed names no table
+                lost = _version_gone(leaves, stored)
             why = f"could not resume from {stored.location}: {_first_line(gone)}"
         if found is not None and sink is not None and why is not None and not moved:
             caught = _caught_up(node, leaves, versions, engine, sink, found, target, audit)
@@ -1838,6 +1857,7 @@ class _Stage:
                 why,
                 moved=moved,
                 foreign=foreign,
+                unread=lost,
             )
         sink._attach(stage.view, base=found or unread)
         return stage

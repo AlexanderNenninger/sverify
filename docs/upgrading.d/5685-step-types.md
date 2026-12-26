@@ -32,7 +32,7 @@ condition on the table, count the rows that break it, for example
 `SELECT count(*) FROM low WHERE NOT (p <= 0)`.
 
 One kind of node is computed again once, at its first refresh, though its stored values are right:
-one with arithmetic over a `greatest`, `least` or `UNION ALL` of two decimal types, or of a
-decimal and an integer, such as `greatest(e, d) * greatest(e, d)`. Its plan now has the wider
-type ([#5908](https://github.com/AlexanderNenninger/sverify/issues/5908)). Where a source no longer
+one with arithmetic over a `greatest` or `least` of two decimal types, or of a decimal and an
+integer, such as `greatest(e, d) * greatest(e, d)`. Its plan now has the wider type
+([#5908](https://github.com/AlexanderNenninger/sverify/issues/5908)). Where a source no longer
 returns some of the rows, the refresh stops with `SinkKept` and leaves the table as it is.

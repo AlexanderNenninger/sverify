@@ -10,7 +10,7 @@ The refresh now stops in these cases, where it replaced the rows before:
 
 - you changed the node: its query, its conditions, its `semantics` or a table in memory that it reads. This used to replace the rows with a warning
 - a table that the node reads was dropped and created again, or restored to an earlier version
-- the recorded version of such a table was vacuumed. A union could lose rows here without a message ([#6197](https://github.com/AlexanderNenninger/sverify/issues/6197)), and now it also stops if a row of the table was updated
+- the recorded version of such a table was vacuumed. A union could lose rows here without a message ([#6197](https://github.com/AlexanderNenninger/sverify/issues/6197)), and now it also stops if a row of the table was updated, though no row was lost. Keep the table's old versions for longer than the job ever goes without a refresh to avoid that
 - the source's `restore` no longer has the recorded cursor, or a file that `from_files` had read was deleted
 - the Delta or Iceberg table of the sink has rows and no longer has sverify's record
 - a condition that sets rows aside is a Python function, which sverify can't recognise after a restart
