@@ -46,9 +46,9 @@ decimal ends below `10ᵖ` as a number and as a double, and is printed with its 
 18: an issue's `rests_on`, the kind of the assumed issue it happens only with (#5642).
 19: a manifest of schema 1 is read, one of schema 0 refused, and `--options` gives each engine's
 functions, settings and clock (#5649). 20: a bound's `lambdas`, how many lists' elements an issue's
-expression reads (#5664). 23: a transfer's row says that its option decides an order (`orders`),
+expression reads (#5664). 21: a transfer's row says that its option decides an order (`orders`),
 which unproves the whole report, a comparison of lists included (#5628, ruling 575). -/
-def protocol : Nat := 23
+def protocol : Nat := 21
 
 open Lean Elab in
 /-- The git blob id of each source a checker is built from, one `<blob> <path>`
