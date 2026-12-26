@@ -71,9 +71,10 @@ report.facts["doubled"].lower  # the same as data: nullable, lower, upper
 
 * Conditions are Ibis expressions over the output (`_.doubled >= 22`) or SQL
   snippets (`"doubled >= 22"`). `sv.unique(...)` states a key;
-  `sv.references("cust", to=customers.id)` a foreign key (only in
-  `requires`, and not in a node that `refresh`es: incremental views raise
-  `ValueError` for it; several columns: `sv.references("street", "zip",
+  `sv.references("cust", to=customers.id)` a foreign key (in
+  `requires`, a node that `refresh`es raises `ValueError` for it; in `ensures`
+  with `on_unproved="check"` it is checked on the data at each refresh, with
+  `to=("customers", "id")`; several columns: `sv.references("street", "zip",
   to=[addresses.street, addresses.zip])`); `sv.max_rows(n)` caps an input's rows. A transformation with
   one input also takes a plain list, `requires=[_.amount >= 0]`.
 * `requires` is checked on the source's data when the node is refreshed

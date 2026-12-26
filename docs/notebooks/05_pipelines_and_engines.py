@@ -929,10 +929,12 @@ def _(base, cities, lake, pa):
             return Contract.from_json(self.record.read_text())
 
         def write(self, change):
+            # The old contract goes first: after a crash between the two writes
+            # there is none, and the next refresh writes the whole file.
+            self.record.unlink(missing_ok=True)
             pq.write_table(change.table, self.path)
-            # The contract goes last and whole: a partial file would fail every
-            # `contract()`. A crash between the two writes leaves new rows under
-            # the old contract, so this sink is not exactly-once.
+            # The new contract goes last and whole: a partial file would fail
+            # every `contract()`.
             tmp = self.record.with_suffix(".tmp")
             tmp.write_text(change.contract.to_json())
             tmp.replace(self.record)

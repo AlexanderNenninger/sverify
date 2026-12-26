@@ -173,6 +173,9 @@ class JsonLines(Sink):
 
     def write(self, change):
         rows = change.table.to_pylist()
+        # The old contract goes first: after a crash between the two writes there is
+        # none, and the next refresh writes the whole file.
+        self.record.unlink(missing_ok=True)
         self.path.write_text("".join(json.dumps(r) + "\n" for r in rows))
         # The contract goes last and whole: a partial file would fail every `contract()`.
         tmp = self.record.with_suffix(".tmp")
