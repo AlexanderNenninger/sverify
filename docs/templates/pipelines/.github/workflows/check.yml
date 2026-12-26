@@ -31,12 +31,18 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/setup
+      # The release the setup installed, which the check action installs too: a
+      # newer release satisfying requirements.txt can't prove what an older
+      # one then runs (#5951).
+      - id: sverify
+        run: echo "version=$(python -c 'import importlib.metadata as m; print(m.version("sverify"))')" >> "$GITHUB_OUTPUT"
       # `sverify check` on every pipeline (not the `_` helpers), with the
       # sverify the setup installed: `python-version` and `extras` match
       # .github/actions/setup and requirements.txt, so change them together.
       - uses: AlexanderNenninger/sverify/distribution/github-action@v0.12.0
         with:
           targets: pipelines/[!_]*.py
+          version: ${{ steps.sverify.outputs.version }}
           require-proved: "true"
           python-version: "3.12"
           extras: delta,duckdb

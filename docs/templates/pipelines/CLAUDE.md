@@ -47,7 +47,8 @@ When asked for a pipeline or a change to one:
 6. Open a pull request. Its description is the contract in plain words:
    what the output guarantees, what each refresh checks on the data, and
    what is not proved. The `check` workflow comments the same, and
-   `preview` runs the pipeline on the real source into staging.
+   `preview` runs the pipeline on the real source into staging (for a pull
+   request from this repository, not a fork).
 
 ## Rules
 
