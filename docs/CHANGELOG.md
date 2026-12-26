@@ -499,6 +499,16 @@ The table then holds only what the sources return now. The report may say only "
 source. `audit=True` doesn't stop every such refresh, so don't rely on the advice of the entry before this one here. We ran it with Delta on DuckDB and
 Polars, not with Iceberg or Spark. 0.12.1 does the same.
 
+#### A node can miss rows after its Delta table is moved
+
+A stored node that reads `from_query` or `from_files` can miss rows after its Delta table is moved
+([#6207](https://github.com/AlexanderNenninger/sverify/issues/6207)). If the table goes to a directory with another
+last name, or the sink gets another `app_id`, the next refresh resumes without an error. Rows that arrived since the
+last refresh before the change are never stored. Keep the old name when you move a table, `DeltaSink(new_path,
+name="orders")` for a table that was in `.../orders`, and don't change its `app_id`. If you've already moved one, write
+the node to a new sink, and keep the old table until you've compared the two. We ran it with `DeltaSink` on DuckDB, not
+with `IcebergSink`, Polars or Spark. 0.12.1 does the same.
+
 ### Other known issues
 
 #### A false condition on a computed decimal column can be proved
