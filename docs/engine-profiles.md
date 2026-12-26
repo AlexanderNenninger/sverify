@@ -825,8 +825,10 @@ groups:
   unless your package runs the SQL as written), `sameLibm`, `exactRuns` and `elemUlps` (the facts
   that the engine's doubles call the reference's `libm`, the theorem that covers
   its run of a plan on its exact route end to end, and its elementary
-  functions' bounds in ulps) have no default on purpose: `engine_entry%` writes `false`, none and
-  empty lists, so an entry that states nothing claims no bound.
+  functions' bounds in ulps, none negative) have no default on purpose: `engine_entry%` writes `false`, none and
+  empty lists, so an entry that states nothing claims no bound. Without `sameLibm`, `elemUlps`
+  must bound every elementary function of one argument except `sqrt` and `exp`, which have rules of
+  their own. It may leave out `logb`, `pow` and `atan2`, and a plan that calls one then has no bound.
 
 An entry's `lowered` (`LoweredEntry`) holds how the engine's plans are lowered: the
 lowering, its entries flagged Lean-exact, the theorems by which the translation
@@ -883,9 +885,12 @@ theorem Engine.toy_sound : Engine.toy.Sound Engine.toy.NoRaiseSide :=
 
 end
 
-/-- toysql's registry entry, with DuckDB's rows (`duckdbRows`), and lowered as DuckDB is. -/
+/-- toysql's registry entry, with DuckDB's rows (`duckdbRows`), and lowered as DuckDB is. DuckDB's
+later versions are not Toy SQL's, and no run of Toy SQL's own SQL was compared with DuckDB's
+profile, so its own verdict stands for none. -/
 def toysql : EngineEntry :=
-  ((engine_entry% Engine.toy_sound).withRows duckdbRows).runsOn duckdbEntry fun _ => rfl
+  EngineEntry.runsOn { (engine_entry% Engine.toy_sound).withRows duckdbRows with
+    alsoProbed := [], ownVerdict := false } duckdbEntry fun _ => rfl
 
 #check_engine_profiles [toysql]
 ```
@@ -894,7 +899,7 @@ It has three layers:
 
 - `Engine.toy` is an `Engine`: the engine's name, its profile and table of options, its lowering `lower` from a plan to the plan it runs, and its functions `impl`, with the proof `within` that those functions stay within the table. Toy SQL's takes all of them from DuckDB's.
 - `Engine.toy_sound` states `Engine.Sound`: wherever the engine lowers a plan `r` to `r'` and the side condition holds of `r`, the rows `r'` computes with the engine's functions (`impl`) are a result the reference allows for `r`. The model evaluates `r'` with `impl`, built from the engine's facts, and does not run the engine. The side condition is part of the claim; Toy SQL's is `Engine.NoRaiseSide`, that the lowered plan does not raise.
-- `engine_entry% Engine.toy_sound` writes the checker's entry from that theorem, as above, with DuckDB's rows. `runsOn` takes over DuckDB's lowering, since Toy SQL's `lower` is DuckDB's. `#check_engine_profiles` checks the entry's rows.
+- `engine_entry% Engine.toy_sound` writes the checker's entry from that theorem, as above, with DuckDB's rows, but for the versions DuckDB was also probed at and the claim that a verdict under its own semantics stands for its own run. `runsOn` takes over DuckDB's lowering, since Toy SQL's `lower` is DuckDB's. `#check_engine_profiles` checks the entry's rows.
 
 The package's Lean side requires this repository and proves its engine
 sound. It writes its entry with `engine_entry%` from that theorem and checks

@@ -444,9 +444,10 @@ structure EngineProfile where
   ownVerdict : Bool
   /-- The engine's elementary functions that are not the reference's: for
   `ln`, `log10`, `log2`, `logb` (`log(b, x)`), `sin`, `cos`, `tan`, `asin`,
-  `acos` and `atan`, S + R in ulps, the engine's distance from the exact value
+  `acos`, `atan`, `pow` and `atan2`, S + R in ulps, at least 0, the engine's distance from the exact value
   (from its source) plus the reference's (ruling 132). The plan's bound adds
-  twice this per call, tested and never proved. -/
+  twice this per call, tested and never proved. Without `sameLibm`, `logb`, `pow` and `atan2` may
+  be left out, and a plan that calls one then has no bound (`elemBounded`). -/
   elemUlps : List (String × Rat) := []
   /-- What reruns give at options without an observation row (ruling 291). -/
   reruns : RerunTable := []

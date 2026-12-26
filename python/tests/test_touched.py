@@ -231,6 +231,40 @@ def test_a_time_bucket_key_reads_only_the_touched_range(engine, monkeypatch):
     assert ran.count(spec.ranged.plan) == 14
 
 
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("col", ["__lo", "__hi", "__olo", "__OHI"])
+def test_a_column_named_like_a_bound_of_the_range(col, engine):
+    """Of an hourly distinct count and of a RANGE frame over time (#5807)."""
+    named = pa.schema([("host", pa.string()), (col, pa.timestamp("us")), ("cpu", pa.int64())])
+    first = [("a", 5, 1), ("a", 3000, 2), ("a", 7300, 3), ("b", 10, 4)]
+
+    def hourly(samples):
+        return samples.group_by(hour=samples[col].truncate("h")).aggregate(
+            hosts=samples.host.nunique(), n=samples.cpu.nunique()
+        )
+
+    def recent(samples, by=None):
+        frame = ibis.window(
+            group_by=by, order_by=samples[col], range=(-ibis.interval(minutes=30), 0)
+        )
+        return samples.select("host", col, "cpu", high=samples.cpu.max().over(frame))
+
+    def recent_by_host(samples):
+        return recent(samples, samples.host)
+
+    for query in (hourly, recent, recent_by_host):
+        src = StaticSource(timed(first).rename_columns(named.names), name="samples")
+        node = src.pipe(query)
+        node.refresh(engine=engine)
+        spec = view(node).touched
+        assert spec is not None and (spec.ranged or spec.framed) is not None
+        for ins, dels in ([[("c", 20, 9)], []], [[("a", 3100, 5)], [("a", 5, 1)]]):
+            inserts, deletes = (timed(x).rename_columns(named.names) for x in (ins, dels))
+            src.apply(Changes(inserts=inserts, deletes=deletes))
+            node.refresh(engine=engine, audit=True)
+            assert rows(node) == recomputed(node, src)
+
+
 # -- windows: the partitions a batch touches ----------------------------------
 
 
