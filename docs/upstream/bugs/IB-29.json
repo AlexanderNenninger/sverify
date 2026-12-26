@@ -1,0 +1,31 @@
+{
+  "id": "IB-29",
+  "project": "ibis",
+  "kind": "bug",
+  "version": "12.0.0",
+  "status": "confirmed",
+  "status_note": "Reproduces on Ibis 12.0.0. Not checked against Ibis main, and upstream issues not searched yet.",
+  "title": "Ibis's DuckDB type parser reads `TIME WITH TIME ZONE` as `time`, without its offset",
+  "summary": "`DuckDBType.from_string(\"TIMETZ\")` gives `time`, and so does the schema of a DuckDB table with such a column. DuckDB compares and orders a `TIMETZ` with its offset, so the type hides that the values are not plain times.",
+  "repro": "```python\nimport ibis\nfrom ibis.backends.sql.datatypes import DuckDBType\nDuckDBType.from_string('TIMETZ')    # time\ncon = ibis.duckdb.connect()\ncon.raw_sql('CREATE TABLE t(z TIMETZ)')\ncon.table('t').schema()             # z: time\n```",
+  "handling": "`declared_types` (`_plugins.py`) reads the name as `_enums.ZonedTime`, which `type_json` refuses. A DuckDB table is refused by the type DuckDB declares (`sverify_duckdb.declared`).",
+  "found_by": "#5651",
+  "files": [
+    "python/src/sverify/_plugins.py",
+    "python/src/sverify/_enums.py",
+    "engines/duckdb/src/sverify_duckdb/declared.py"
+  ],
+  "facts": [
+    "duckdb-timetz-order"
+  ],
+  "checked": [
+    {
+      "checked_at": "2026-12-25",
+      "against": {
+        "ibis-framework": "12.0.0",
+        "duckdb": "2.0.1"
+      },
+      "note": "the repro above"
+    }
+  ]
+}

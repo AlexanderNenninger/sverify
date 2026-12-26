@@ -35,8 +35,7 @@ def prototypeSlice : List String :=
    "window_sum_algo", "list_null_order", "float_to_int", "null_handling", "agg_nulls"]
 
 /-- The theorems of the package `float-bounds` (Mathlib, kept out of the core)
-that rows name as evidence. The core cannot see them: the `run_cmd` at the
-ends of `float-bounds/FloatBounds/Epsilon.lean` and `ChanCorr.lean` check
+that rows name as evidence. The core cannot see them: `float-bounds/FloatBridge/Cited.lean` checks
 these names there, and `tests/test_float_bounds.py` that the two lists agree. -/
 def floatBoundsTheorems : List String :=
   ["FloatBounds.StdModel.epsilon_sum", "FloatBounds.StdModel.epsilon_avg",
@@ -53,6 +52,10 @@ def floatBoundsTheorems : List String :=
    "FloatBounds.StdModel.epsilon_cov_spark", "FloatBounds.StdModel.core_corr_spark",
    "FloatBounds.StdModel.TreeSum.sign",
    "FloatBounds.StdModel.TreeSum.avg_sign"]
+
+/-- The axioms the theorems of `floatBoundsTheorems` rest on, which a manifest that cites one lists
+(`with_axioms%`). `float-bounds/FloatBridge/Cited.lean` computes them and fails on any other. -/
+def floatBoundsAxioms : List String := ["Classical.choice", "Quot.sound", "propext"]
 
 /-- Evidence from the facts or tests `ids`, none where empty. -/
 def Evidence.ofIds (ids : List String) : Evidence := if ids.isEmpty then .none else .tested ids
@@ -200,6 +203,122 @@ inductive ShimCost
 def ShimCost.name : ShimCost → String
   | .argument => "argument" | .expression => "expression" | .sort => "sort"
 
+/-- A name as the checker reports it, without the `Substrait` namespace. -/
+def reportedName (n : Lean.Name) : String :=
+  (n.replacePrefix `Substrait .anonymous).toString
+
+/-- How often the engine reads its clock for `CURRENT_TIMESTAMP` and `CURRENT_DATE`, by the engine
+fact that says so. -/
+inductive ContextFact where
+  /-- Once for each statement, so a plan may read it as one row. -/
+  | perStatement : String → ContextFact
+  /-- Each call may give a value of its own, so a plan that reads it is refused. -/
+  | refused : String → ContextFact
+  deriving Repr, DecidableEq
+
+/-- A value of an engine setting, a text in lower case. -/
+inductive SettingValue where
+  | flag (b : Bool)
+  | text (s : String)
+  deriving Repr, DecidableEq
+
+/-- What sverify does with a session whose setting has another value than the facts hold under. -/
+inductive SettingAction where
+  | refuse
+  | warn
+  deriving Repr, DecidableEq
+
+/-- An engine setting that the engine's facts hold under. -/
+structure EngineSetting where
+  name : String
+  /-- The values the facts hold under. -/
+  expected : List SettingValue
+  action : SettingAction := .refuse
+  /-- What the setting changes, for the message. -/
+  affects : String
+  /-- The options it changes: a plan that relies on none of them only warns. Empty where every plan
+  relies on it. -/
+  options : List String := []
+  deriving Repr, DecidableEq
+
+/-- Which functions the engine runs that not every engine runs, and which it refuses beside those its
+lowering refuses. Python checks the names against sverify's functions. -/
+structure EngineFunctions where
+  /-- Scalar functions and aggregates, by their name in a plan. -/
+  extra : List String := []
+  /-- Functions it runs over a window's frame. -/
+  window : List String := []
+  /-- The raising checks it runs, by the start of their message. -/
+  guards : List String := []
+  /-- Functions it refuses, each with the reason. -/
+  refused : List (String × String) := []
+  deriving Repr, DecidableEq
+
+/-- A setting's value is a Boolean or a text of JSON. -/
+instance : Lean.ToJson SettingValue := ⟨fun | .flag b => .bool b | .text s => .str s⟩
+
+instance : Lean.FromJson SettingValue where
+  fromJson?
+    | .bool b => .ok (.flag b)
+    | .str s => .ok (.text s)
+    | j => .error s!"{j.compress} is no Boolean and no text"
+
+deriving instance Lean.ToJson, Lean.FromJson for ContextFact, SettingAction, EngineSetting, EngineFunctions
+
+/-- The first element of the list that comes again later. -/
+private def twice? [BEq α] : List α → Option α
+  | [] => none
+  | x :: xs => if xs.contains x then some x else twice? xs
+
+/-- Why the statement is wrong, by its key in a manifest, or none. -/
+def EngineFunctions.problem? (f : EngineFunctions) : Option String :=
+  let dup (key : String) (xs : List String) : Option String :=
+    (twice? xs).map fun x => s!"functions.{key}: {x}: stated twice"
+  dup "extra" f.extra <|> dup "window" f.window <|> dup "guards" f.guards <|>
+    dup "refused" (f.refused.map (·.1)) <|>
+    f.refused.findSome? fun (n, why) =>
+      if f.extra.contains n || f.window.contains n then
+        some s!"functions.refused: {n}: a function the engine runs"
+      else if why.isEmpty then some s!"functions.refused: {n}: no reason" else none
+
+/-- Why the settings are wrong, by their key in a manifest, or none. -/
+def settingsProblem? (ss : List EngineSetting) : Option String :=
+  (twice? (ss.map (·.name))).map (s!"settings: {·}: stated twice") <|>
+    ss.zipIdx.findSome? fun (s, i) =>
+      if s.expected.isEmpty then some s!"settings[{i}]: {s.name}: expects no value"
+      else (s.options.find? fun o => (OptionSpec.find? o).isNone).map fun o =>
+        s!"settings[{i}]: {o}: an option this sverify does not know"
+
+/-- The numbers of a release's version, as `2.0.1`; none for any other text. -/
+def releaseOf? (v : String) : Option (List Nat) := (v.splitOn ".").mapM (·.toNat?)
+
+/-- Is `a` a lower release than `b`? A number that is left out is 0. -/
+def releaseLt : List Nat → List Nat → Bool
+  | _, [] => false
+  | [], b => b.any (· != 0)
+  | a :: as, b :: bs => a < b || (a == b && releaseLt as bs)
+
+#guard releaseLt [2, 0] [2, 0, 1] && !releaseLt [2, 0] [2, 0, 0] && releaseLt [9, 40] [10] &&
+  !releaseLt [10] [9, 40] && !releaseLt [2, 0, 1] [2]
+#guard releaseOf? "10.41.102" == some [10, 41, 102] && (releaseOf? "2.0rc1").isNone
+
+/-- Why `range` isn't one that holds the versions `vs`, or none. -/
+def rangeProblem? (range : Option (String × String)) (vs : List String) : Option String := do
+  let (lo, hi) ← range
+  let key := "header.version_range"
+  match releaseOf? lo, releaseOf? hi with
+  | some l, some h =>
+    if !releaseLt l h then some s!"{key}: {lo} is not below {hi}"
+    else (vs.find? fun v => match releaseOf? v with
+      | some v => releaseLt v l || !releaseLt v h
+      | none => true).map fun v => s!"{key}: {v}, a version of header.versions, is not from {lo} to below {hi}"
+  | none, _ => some s!"{key}: {lo}: no release's version"
+  | _, none => some s!"{key}: {hi}: no release's version"
+
+#guard (rangeProblem? none ["2.0.0"]).isNone && (rangeProblem? (some ("10.41", "11")) ["10.41.102", "10.42"]).isNone
+#guard [("11", "10.41"), ("10.42", "11"), ("10", "10.42"), ("x", "11")].all fun r =>
+  (rangeProblem? (some r) ["10.41.102", "10.42"]).isSome
+
 /-- A profile's choice table and observation rows as the checker reports
 them, with its shims' costs and where it executes. An engine's are derived
 from its registry entry (`EngineEntry.rows`, `engines/Sverify/Engines/Entry.lean`),
@@ -220,20 +339,34 @@ structure EngineProfile where
   every fact that a lowering, a shim or a check reads matched there or is superseded on the error
   side. The first of `table.version :: alsoProbed` is the one the tables were written at. -/
   alsoProbed : List String := []
+  /-- The versions the profile holds at, for an engine whose version moves on its own, as a hosted
+  service's does: the lowest, and the first above it. None: Python derives a range from the probed
+  versions (D70). -/
+  versionRange : Option (String × String) := none
+  /-- What the engine's clock gives a plan that reads it. None: nothing says, and such a plan is
+  refused. -/
+  context : Option ContextFact := none
+  /-- The functions it runs or refuses beside its lowering. -/
+  functions : EngineFunctions := {}
+  /-- The settings its facts hold under. -/
+  settings : List EngineSetting := []
   /-- Functions the engine has no expression for, by Substrait name, with the
   facts that say so: a plan that calls one is refused there. -/
   missing : List (String × List String) := []
-  /-- Do the engine's doubles call the reference's `libm`? Then every
-  elementary function without an entry in `elemUlps` is the reference's value,
+  /-- The facts that the engine's doubles call the reference's `libm`, empty where they don't. With
+  one, every elementary function without an entry in `elemUlps` is the reference's value,
   bit for bit; otherwise it has no bound (`Epsilon.opExtra`). No default: every
   engine's rows state it, from a fact (ruling 409). -/
-  sameLibm : Bool
+  sameLibm : List String
   /-- The theorem that covers the engine's exact run, none where there is none. An exact run is a
   run, on any route, of a plan on the engine's exact route (`Request.exactRoute`) as written: it
   meets the contract (`ContractCheck.verified_polars_runs_exact` for Polars), and the route's line
   names the theorem (#3811, ruling 478 amendment H). No default: each engine states it (ruling 419,
   1c). -/
   exactRuns : Option Lean.Name
+  /-- The theorem that the keys reported of a plan hold of such a run too. None: a run with reported
+  keys names no theorem. -/
+  exactKeys : Option Lean.Name := none
   /-- Does a verdict under the engine's own semantics (`semantics=` its name) stand for the
   engine's own run? The SQL is read with the engine's meaning, checked under its profile, and run
   as written (ruling 375, S1 and S2). It says how sverify runs the engine, so no table decides it

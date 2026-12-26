@@ -1,3 +1,8 @@
+functions
+functions.extra
+functions.guards
+functions.refused
+functions.window
 header
 header.axioms
 header.engine
@@ -9,6 +14,7 @@ header.schema
 header.seal
 header.source
 header.toolchain
+header.version_range
 header.versions
 lift
 lift.own
@@ -50,6 +56,10 @@ lift.portable.scalars.proved
 lift.portable.scalars.result
 lift.refines
 lowering
+lowering.asks
+lowering.asks.behaviour
+lowering.asks.fn
+lowering.asks.option
 lowering.bin
 lowering.bin.native
 lowering.bin.native.exact
@@ -99,7 +109,11 @@ lowering.un.template.exact
 lowering.un.template.onDbl
 lowering.un.template.tmpl
 profile
+profile.context
+profile.context.perStatement
+profile.context.refused
 profile.elemUlps
+profile.exactKeys
 profile.exactRuns
 profile.executes
 profile.missing
@@ -175,6 +189,12 @@ rows.rerunEvidence.tested.ids
 rows.rerunEvidence.tested.issue
 rows.shim
 rows.shimText
+settings
+settings.action
+settings.affects
+settings.expected
+settings.name
+settings.options
 table
 table.choices
 table.choices.asked

@@ -18,9 +18,17 @@ from sverify.io import Batch, DeltaSink, DeltaSource, Source, from_query
 from sverify.nodes import SinkKept
 
 pytest.importorskip("deltalake")
-from deltalake import DeltaTable, Field, TableFeatures, write_deltalake  # noqa: E402
+from deltalake import (  # noqa: E402
+    CommitProperties,
+    DeltaTable,
+    Field,
+    TableFeatures,
+    write_deltalake,
+)
 from deltalake.exceptions import DeltaError  # noqa: E402
 from deltalake.schema import PrimitiveType  # noqa: E402
+
+from sverify.io.delta import METADATA_KEY  # noqa: E402
 
 
 def ids(*a: int) -> pa.Table:
@@ -426,3 +434,70 @@ def test_an_iceberg_sink_too(tmp_path: Path, purge: bool) -> None:
         refresh()
     rows = sorted(catalog.load_table("n.out").scan().to_arrow()["a"].to_pylist())
     assert rows == ([*range(1, 11), 99] if purge else list(range(1, 12)))
+
+
+def older_maintain(job: Job, cut: bool = False) -> None:
+    """The compaction and vacuum of a 0.12.1 `maintain` that read the first
+    refresh's record, on top of the second refresh (#5766). With `cut`, the log
+    has dropped the two refreshes' commits."""
+    record = DeltaSource(str(job.path)).contract(1)
+    assert record is not None and record.epoch == 1
+    commit = CommitProperties(custom_metadata={METADATA_KEY: record.to_json()})
+    wrote = job.table().version()
+    job.table().optimize.compact(commit_properties=commit)
+    job.table().vacuum(0, dry_run=False, enforce_retention_duration=False, commit_properties=commit)
+    assert job.rows() == list(range(1, 11))
+    if cut:
+        job.table().create_checkpoint()
+        for version in range(wrote + 1):
+            (job.path / "_delta_log" / f"{version:020d}.json").unlink()
+
+
+@SOURCES
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("again", [False, True], ids=["", "maintained again"])
+def test_an_outdated_record_gives_way_to_the_rows_own(
+    tmp_path: Path, engine: str, source: Any, again: bool
+) -> None:
+    """The node goes on from the second refresh, though its source dropped rows."""
+    job = Job(tmp_path, engine, source)
+    older_maintain(job)
+    if again:
+        DeltaSink(str(job.path)).maintain()
+    record = DeltaSource(str(job.path)).contract()
+    assert record is not None and record.epoch == 2
+    assert str(job.restart().nodes[0].started).startswith("resumed")
+    assert job.rows() == list(range(1, 12))
+
+
+@SOURCES
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("again", [False, True], ids=["", "maintained again"])
+def test_an_outdated_record_alone_is_no_state_to_resume_from(
+    tmp_path: Path, engine: str, source: Any, again: bool
+) -> None:
+    job = Job(tmp_path, engine, source)
+    older_maintain(job, cut=True)
+    if again:
+        DeltaSink(str(job.path)).maintain()
+    version = job.table().version()
+    with pytest.raises(SinkKept, match="outdated record"):
+        job.restart()  # the table has the only copy of rows 1 to 5
+    assert (job.rows(), job.table().version()) == (list(range(1, 11)), version)
+    job.restart(purge=False)
+    assert job.rows() == list(range(1, 12))
+
+
+def test_an_older_maintain_s_record_of_the_last_write_stands(tmp_path: Path) -> None:
+    """Nobody wrote beside it, and the log has dropped the write."""
+    job = Job(tmp_path)
+    record = DeltaSource(str(job.path)).contract()
+    assert record is not None
+    commit = CommitProperties(custom_metadata={METADATA_KEY: record.to_json()})
+    job.table().optimize.compact(commit_properties=commit)
+    job.table().create_checkpoint()
+    for version in range(3):
+        (job.path / "_delta_log" / f"{version:020d}.json").unlink()
+    DeltaSink(str(job.path)).maintain()
+    assert str(job.restart().nodes[0].started).startswith("resumed")
+    assert job.rows() == list(range(1, 12))
