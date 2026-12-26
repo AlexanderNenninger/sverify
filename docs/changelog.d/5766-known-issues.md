@@ -117,7 +117,9 @@ The same happens, whether or not the first step is stored, where the first step 
 
 - a product or a sum of two decimals (we haven't tried a difference; treat it the same);
 - a decimal combined with a constant, an integer or a double, such as `price * 0.05` or `price + 1`;
-- a sum or an average of decimals, or a maximum of products.
+- a sum or an average of decimals, or a maximum of products;
+- `greatest`, `least` or a choice of a decimal and an integer;
+- an Ibis union of a decimal column with a sum of decimals.
 
 Put the steps into one transform, where the false condition isn't proved. Or cast the column in the
 first step to a type that holds it: a sum with a double to `float64`, as in
@@ -283,9 +285,13 @@ on 0.12.1 and are still open in 0.12.2.
   breaks a condition in the same refresh: once the condition holds again, the node keeps the old table's rows.
   Starting the job again repairs the sink, and so does the next append to the new table
   ([#5798](https://github.com/AlexanderNenninger/sverify/issues/5798)).
-- A timestamp column named `__hi` in a distinct count per hour, where an insert deletes the hour's row, or on
+- A timestamp column named `__hi`, in the table or by a rename in the query, in a distinct count per hour, where an insert deletes the hour's row, or on
   DuckDB a column named `__sverify_pos` in a sink, where a delete removes another row. Avoid column names that
   start with two underscores ([#5807](https://github.com/AlexanderNenninger/sverify/issues/5807), [#5801](https://github.com/AlexanderNenninger/sverify/issues/5801)).
+- On DuckDB, a Delta source table partitioned by a column named `FILE` or `File`: the data file's path is stored in
+  its place, from the first refresh on. Run such a node on Polars, which is right. A column named `file` is right on
+  DuckDB, unless the table uses column mapping, and stops on Polars
+  ([#5801](https://github.com/AlexanderNenninger/sverify/issues/5801), [#5742](https://github.com/AlexanderNenninger/sverify/issues/5742)).
 
 #### Nodes that share a source which drops old rows
 
