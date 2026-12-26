@@ -2144,6 +2144,9 @@ class IncrementalView:
         self._lost_from: str | None = None
         """Where the stored rows are that a batch may only replace if the view
         still gives them (`_lost_at`)."""
+        self._by_row_from: str | None = None
+        """The same for a view that only a recompute can lose rows of: each row
+        comes from one input row, and a batch replaces none (`_refuse_recomputed`)."""
         self.by_row = False
         """Each row that a batch adds or removes is compared too, not only the
         groups, partitions and join keys it touches: the batch may bring back a
@@ -2774,7 +2777,8 @@ class IncrementalView:
             return None
         by_group = self.linear is not None or self.touched is not None or self.semi is not None
         if self.fallback is None and not by_group and not _joins.joined(self.query):
-            return None  # each row comes from one input row, and none is replaced
+            self._by_row_from = location
+            return None
         if (why := self._incomparable()) is not None:
             self.resumed = f"{self.resumed}; stored rows not compared, {why}"
             return None
@@ -2871,6 +2875,20 @@ class IncrementalView:
             assert columns is not None
             rows = by_keys(rows, columns, keys)
         self._refuse_rows(rows)
+
+    def _refuse_recomputed(self) -> None:
+        """`_refuse_lost` before a batch computes the whole view again, which
+        replaces every stored row, also where each comes from one input row (#6197)."""
+        if self._by_row_from is None:
+            self._refuse_lost()
+        elif (why := self._incomparable()) is not None:
+            self.differs = f"computed again; stored rows not compared, {why}"
+        else:
+            self._lost_from = self._by_row_from
+            try:
+                self._refuse_lost()
+            finally:
+                self._lost_from = None  # other batches replace no row
 
     def _refuse_rows(self, rows: pa.Table) -> None:
         """Refuse a change that touches the stored rows `rows`, which differ
@@ -5799,7 +5817,7 @@ class Pipeline:
             if rerun:
                 stale.add(v.name)
                 diffed[v.name] = v.cause or "it reads a view that is recomputed"
-                v._refuse_lost()
+                v._refuse_recomputed()
                 result, g = v._recomputed(new_tables)
                 if v._build_only:
                     # A recompute checked what only a build checks too

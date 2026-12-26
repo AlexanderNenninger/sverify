@@ -528,3 +528,61 @@ def test_a_recompute_over_final_buckets(
     refresh(str(tmp_path / "fresh"), **kw)
     assert rows() == rows(str(tmp_path / "fresh"))
     assert [n for _hour, n in rows()] == ([1, 5, 9] if change == "measure" else [1, 1, 1])
+
+
+def _union(events: Any, names: Any) -> Any:
+    return events.mutate(y=events.k).union(names.select(k="x", y="y"))
+
+
+BESIDE_A_VACUUM = {
+    "union": _union,
+    "grouped": lambda e, n: _union(e, n).group_by(p=ibis._.k % 2).agg(n=ibis._.count()),
+    "left": lambda e, n: e.left_join(n, e.k == n.x).select("k", "y"),
+    "inner": lambda e, n: e.join(n, e.k == n.x).select("k", "y"),
+}
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+@pytest.mark.parametrize("audit", [False, True])
+@pytest.mark.parametrize("query", BESIDE_A_VACUUM)
+def test_a_recompute_inside_the_refresh_keeps_the_only_copy(
+    tmp_path, query: str, audit: bool, engine: str
+) -> None:
+    """The job resumes, and the refresh then finds the other table's old files gone and
+    computes the node again. A union has nothing to compare before that (#6197)."""
+    job = Job(tmp_path, engine)
+    job.step = BESIDE_A_VACUUM[query]
+    write_deltalake(job.names, pa.table({"x": [104], "y": [1]}), mode="append")
+    job.refresh()
+    held = job.rows()
+    job.ks[:] = [3]
+    DeltaTable(job.names).update({"y": "y + 1"}, predicate="x = 104")
+    DeltaTable(job.names).vacuum(0, dry_run=False, enforce_retention_duration=False)
+    for _again in range(2):
+        # The audit may stop first, at the file that is gone (#6149).
+        with pytest.raises(Exception if audit else SinkKept):  # noqa: B017, PT011
+            job.node().refresh(engine=engine, audit=audit)
+        assert job.rows() == held
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+@pytest.mark.parametrize("forgot", [False, True])
+def test_a_table_without_a_change_feed_beside_a_source_that_forgets(
+    tmp_path, forgot: bool, engine: str
+) -> None:
+    """Its updates can't be read, so a union is computed again too. The recorded version is
+    there to compare with, so the changed row stops nothing while every other one is there."""
+    job = Job(tmp_path, engine)
+    job.step = _union
+    job.refresh()
+    held = job.rows()
+    if forgot:
+        job.ks[:] = [3]
+    DeltaTable(job.names).update({"y": "y + 1"}, predicate="x = 3")
+    if forgot:
+        with pytest.raises(SinkKept):
+            job.refresh()
+        assert job.rows() == held
+    else:
+        job.refresh()
+        assert job.rows() == sorted({*held, (3, 10)} - {(3, 9)})

@@ -774,7 +774,8 @@ class Node:
                 if self._stage.first is not None:
                     out.report, self._stage.first = self._stage.first, None
                 elif self._stage.view.versions != versions:
-                    compares = self._stage.view._lost_from is not None
+                    view = self._stage.view
+                    compares = bool(view._lost_from or view._by_row_from)
                     try:
                         out.report = self._stage.refresh(versions, audit)
                     except Exception as e:
