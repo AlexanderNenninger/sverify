@@ -254,9 +254,9 @@ def test_a_column_mapped_table_reads_its_values_and_its_renames(tmp_path, mode):
 
 @pytest.mark.parametrize("engine", PROFILED)
 @pytest.mark.parametrize("mode", ["none", "name"])
-@pytest.mark.parametrize("col", ["file", "FILENAME"])
+@pytest.mark.parametrize("col", ["file", "FILE", "FILENAME"])
 def test_a_partition_column_may_be_named_as_the_scans_path(tmp_path, col, mode, engine):
-    """With mapped columns, no folder names the partition (#5801)."""
+    """With mapped columns, no folder names the partition; `FILE` was read as the path (#5801)."""
     table = pa.table({"id": [1, 2], col: ["a", None]})
     mapped = {"delta.columnMapping.mode": mode} if mode != "none" else None
     write_deltalake(tmp_path / "p", table, partition_by=[col], configuration=mapped)

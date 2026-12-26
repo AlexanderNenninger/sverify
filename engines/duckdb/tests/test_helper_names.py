@@ -36,7 +36,7 @@ def test_sink_delete_with_a_column_named_like_a_helper(tmp_path, col: str) -> No
 
 TAKEN = [
     *("__sverify_file", "__sverify_pos", "__SVERIFY_POS"),
-    *("filename", "FILE_ROW_NUMBER", "file"),
+    *("filename", "FILE_ROW_NUMBER", "file", "FILE"),
 ]
 
 

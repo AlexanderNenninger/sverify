@@ -11,9 +11,14 @@ cases stored or returned wrong rows:
 - A Delta or Iceberg sink with a column named `__sverify_pos`: DuckDB could delete another row than
   the one that left, in most runs
   ([#5801](https://github.com/AlexanderNenninger/sverify/issues/5801)).
-- A Delta table with column mapping, partitioned by a column named `file`: DuckDB read the column
-  as `NULL` (#5801).
+- A Delta table partitioned by a column named `file`, on DuckDB (#5801). With column mapping, the
+  column was read as `NULL`. Spelled with a capital, as in `FILE`, it was read as the path of the
+  data file, with column mapping or without.
 
 These cases raised an error, and work now: on DuckDB a column named `filename`,
 `file_row_number` or `__sverify_file`; on Polars and Spark a column named `__sverify_file`,
 `__sverify_pos` or `__sverify_hit`, and a Delta table partitioned by a column named `file`.
+
+For an engine package of your own: the first column of `Scan.partitions` is now the file, under a
+name that no partition column has. Read it by position, not as `file`. `Scan.partition_values()`
+and `Scan.partition_columns()` do so.

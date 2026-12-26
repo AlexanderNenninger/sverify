@@ -14,5 +14,8 @@ Sverify can't see two more cases in the plan. Run `refresh(audit=True)` once for
 
 - a step of its query gives a column one of those four names, and the query's output doesn't have
   the name;
-- it reads a Delta table that has column mapping and is partitioned by a column named `file`, and
-  DuckDB ran it.
+- DuckDB ran it, and it reads a Delta table that is partitioned by a column named `file` and has
+  column mapping, or by one named `FILE`, or `File`, with column mapping or without.
+
+If the audit raises `AuditError`, the stored rows differ and nothing was written. Write the node to
+a new sink, and keep the old table until you've compared the two.
