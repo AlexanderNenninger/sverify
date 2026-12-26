@@ -1414,9 +1414,9 @@ class Report:
             verified with. It keeps the checks written into the query, such
             as integers at their declared width. It leaves to you the
             preconditions, for which it writes no comment, and the margin
-            checks, each with a comment at its start: a `HAVING` on a `SUM` or `AVG` of doubles keeps the
-            proved rows only where no group lies within its bound of the
-            threshold (`docs/float-bounds.md`).
+            checks, each with a comment at its start: a `HAVING` on a `SUM`
+            or `AVG` of doubles keeps the proved rows only where no group
+            lies within its bound of the threshold (`docs/float-bounds.md`).
 
         Raises:
             ValueError: The report has no plan (it was not made by
