@@ -69,6 +69,18 @@ MAKE_TIMESTAMP_GUARD = "make_timestamp of a time out of range"
 #: the start of a message (`EnginePlugin.guards`).
 GUARDS = (RANGE_GUARD, MIN_MOD_GUARD, MAKE_DATE_GUARD, MAKE_TIMESTAMP_GUARD)
 
+#: What a plugin calls a window frame it refuses a function over
+#: (`EnginePlugin.refuses`): its unit, and whether a bound is n `PRECEDING` or `FOLLOWING`.
+FrameKind = Literal["ROWS", "RANGE", "ROWS offset", "RANGE offset"]
+
+#: The window functions that read no frame.
+FRAMELESS = frozenset(
+    {
+        *("row_number", "rank", "dense_rank", "percent_rank", "cume_dist", "ntile"),
+        *("lag", "lead"),
+    }
+)
+
 
 #: The exit of a refusal of data that breaks a stated condition.
 ROWS_HELD = '; to hold the batch instead, use `on_violation="hold"`, or raise the cap'

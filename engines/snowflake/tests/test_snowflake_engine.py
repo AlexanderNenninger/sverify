@@ -412,3 +412,16 @@ def test_the_version_error_names_only_versions_it_accepts() -> None:
     assert [floor for floor, _ in ranges] == list(floors.values())
     assert all(routes._in_range(floor, VERSIONS) for floor, _ in ranges)
     assert not routes._in_range("10.41.1", VERSIONS)  # below its minor's floor
+
+
+def test_a_list_column_is_read_and_not_written() -> None:
+    """The engine gives an ARRAY's elements by their type (#4359), a list of lists too."""
+    from sverify.sql.core import Lst, Unsupported
+    from sverify_snowflake.dialect import SNOWFLAKE
+
+    for kind in (Lst("int"), Lst(Lst("date")), Lst(None)):
+        SNOWFLAKE.read_kind(kind)
+        with pytest.raises(Unsupported, match="lists are not yet supported"):
+            SNOWFLAKE.type_name(kind)
+    with pytest.raises(Unsupported, match="time zone"):
+        SNOWFLAKE.read_kind(Lst(Lst("instant")))
