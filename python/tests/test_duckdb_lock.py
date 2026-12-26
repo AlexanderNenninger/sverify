@@ -58,7 +58,7 @@ def test_an_interrupt_between_a_view_and_its_clean_up_leaves_no_name_behind():
     with database.shared_cursor("sverify_duckdb.weighted") as db:
         assert db.execute(
             "SELECT count(*) FROM duckdb_views() WHERE view_name = 'z'"
-        ).fetchone() == (0,)
+        ).fetchall() == [(0,)]
 
 
 def test_another_owner_keeps_its_cursor_when_one_block_fails():
