@@ -1,7 +1,7 @@
 ### Some stored tables are computed again
 
-This release corrects the result of some queries that 0.12.0 may have stored wrongly. The
-first refresh with it computes such a node again, and `started` in the refresh's
+This release corrects the result of some queries that 0.12.0 or 0.12.1 may have stored
+wrongly. The first refresh with it computes such a node again, and `started` in the refresh's
 report says `sverify changed what this plan computes`, with the issue. Every other
 node resumes as before. These queries are touched, on every engine, also where the
 engine computed them right:
@@ -9,12 +9,38 @@ engine computed them right:
 - A query that casts a column or an expression to `float64` and reads a table with a
   `float32` column, also one that the query doesn't use
   ([#5538](https://github.com/AlexanderNenninger/sverify/issues/5538)).
+- A query that has an aggregate or a window function and adds, subtracts, multiplies or
+  negates integers, if a type narrower than `BIGINT` occurs in it: a column of a table it
+  reads, used or not, or a cast, as in `max(j::INTEGER::BIGINT + j)`. Arithmetic on the
+  result of a subquery, a join or another calculation then counts whatever its type
+  ([#5543](https://github.com/AlexanderNenninger/sverify/issues/5543)). `DISTINCT`,
+  `UNION`, `INTERSECT`, `EXCEPT` and `NOT IN` count as aggregates.
+- A query with a `CASE`, `if`, `nullif`, `greatest` or `least` of a `NULL` and another value,
+  if sverify can't tell from the plan that both have one type
+  ([#5504](https://github.com/AlexanderNenninger/sverify/issues/5504)). It can for most queries:
+  `sum(a) / nullif(sum(b), 0)`, `nullif(trim(s), '')`, `CASE WHEN c THEN a / b END` and
+  `WHERE x IN (SELECT …)` aren't touched. Division by a sum of decimals over a window,
+  `a / nullif(sum(d) OVER (…), 0)`, is. On DuckDB and Spark such a node could store the text
+  `'007'` as the number 7, and on DuckDB `TRUE` as 1; the column has its own type after the
+  refresh. For a constant beside an untyped `NULL`, and for Ibis's `nullif` with a `NULL` of
+  another type than the column, `started` says `the plan changed` instead, since this release
+  also reads that `NULL` differently.
+- A query with `x NOT IN (SELECT …)`, with `x IN (SELECT …)` as a column, or with a number beside
+  an untyped `NULL` next to a subquery. Its rows were right and stay the same. This release gives
+  the `NULL` in its plan a type, so `started` says `the plan changed`.
+- A query that groups, uses `DISTINCT` or a semi or anti join, and multiplies two decimals
+  that both have decimal places, as in `sum(price * rate)`, or takes a remainder of such a
+  product or of a constant
+  ([#5678](https://github.com/AlexanderNenninger/sverify/issues/5678)). It doesn't count in a
+  filter, in an Ibis `count`, in an Ibis `mean` without a remainder, above the group, or under a
+  cast to more decimal places than either factor has, and neither does a query with one
+  aggregate over another. SQL nodes are touched too, though their rows were right. A node that
+  reads such a table resumes, and gets the corrected rows once the table has them.
 
-One such cast is still wrong on DuckDB: where the cast stands on
-`greatest`, `least`, `any_value` or `arg_max` of `float32` columns, as in
-`greatest(f, g)::DOUBLE * least(f, g)::DOUBLE`, the engine computes in single precision
-([#5572](https://github.com/AlexanderNenninger/sverify/issues/5572)). Cast the columns
-themselves instead, `greatest(f::DOUBLE, g::DOUBLE)`.
+To see whether a refresh rounded a table (#5678), look at the decimal places of the column:
+`sum(price * rate)` of two columns with two places has four, and a rounded sum ends in `00`,
+as 0.3900 does for 0.3885. One such value can be right; a column where most groups
+that a refresh changed end so isn't. To be sure, run the query on the source and compare.
 
 A condition that sets rows aside (`on_violation="quarantine"`) is touched in the
 same cases, and its node is computed again too.
@@ -30,9 +56,14 @@ table holds, and the refresh stops with a `SinkKept` error before it writes:
 Write such a node to a new sink, and keep the old table until you have compared the
 two.
 
-A table that 0.12.1 wrote from the start has the right rows for these queries, but its
-record looks like that of a table that 0.12.0 began. So it is treated the same: its node
-is computed again once, with the same rows, or stops in the two cases above and needs a
-new sink.
+A table that 0.12.1 wrote from the start has the right rows for the `float32` queries (#5538).
+It may hold wrong rows, as one that 0.12.0 wrote may, for the integer queries (#5543) if
+Polars wrote it, and for those with a `NULL` (#5504) if DuckDB or Spark did. Its record looks
+like that of a table that 0.12.0 began, so it is treated the same in each case: its node is
+computed again once, or stops in the two cases above and needs a new sink.
 
-If 0.12.2 has already refreshed a node, this release resumes it.
+If 0.12.2 has already refreshed a node, this release resumes it, except where `started` says
+`the plan changed`: a constant beside an untyped `NULL`, as in
+`CASE WHEN a = 1 THEN NULL ELSE '007' END` next to a subquery, a `nullif` such as
+`t.a.nullif(ibis.null("float64"))` over an integer column, and the `NOT IN` and `IN` queries above.
+Such a node is computed again with the same rows, or stops in the two cases above.

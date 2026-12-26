@@ -196,9 +196,14 @@ aggregate's groups are independent (see [the proved theorems](proved-theorems.md
 
 A projection whose window functions share one `PARTITION BY` recomputes the
 partitions a batch touches the same way. This needs the partition keys among
-the projection's columns, and inputs without ties on the partition and sort
-columns. With a time bucket among the keys, the recompute reads only the
-range the touched buckets cover.
+the projection's columns, and an order that leaves no tie. With a time bucket
+among the keys, the recompute reads only the range the touched buckets cover.
+
+A node whose result depends on [the order of tied rows](portable-semantics.md#tie-order-and-determinism)
+is computed as a whole when its input changes or may have a new order, as after
+an `OPTIMIZE` of a Delta table. It may then take another of the tied rows. To
+keep such a window maintained by its partitions, add a key to its `ORDER BY`
+that leaves no tie, and declare that key with `sv.unique`.
 
 `status()` says "touched groups recomputed". The refresh summary
 gives how many groups each batch touched ("12 touched group(s) recomputed")

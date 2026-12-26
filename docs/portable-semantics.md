@@ -254,7 +254,7 @@ tables below use. The other columns are:
 | `zero_sign` (sverify's) | `IEEE` (two zeros), `ONE_ZERO` | IEEE; grouping and order of `-0.0` unspecified | `ONE_ZERO` at the identity boundaries, IEEE's signed zeros elsewhere (an override) | `ONE_ZERO`: values are IEEE's (`1.0 / -0.0 = -∞` under `on_division_by_zero = IEEE`) and the zeros are peers at `=`, `<`, keys and sort keys; the written plan prints raw values, and `+ 0.0` where DuckDB's pick among equal zeros depends on row order (`MIN`, `MAX`, keys) ([R14](../engines/duckdb/facts/duckdb-R14.json)) |
 | `round_zero_sign` (sverify's: which zero `round` and `ceil` give a negative value that rounds to zero) | `ANY`, `IEEE` (`-0.0`), `POSITIVE` (`+0.0`) | unspecified | `ANY`, observed up to `canon`; `eval` gives IEEE's `-0.0` ([D75](decisions.md#d75-the-reference-keeps-ieees-zero-under-rounding)) | `IEEE` (`round(-0.4)` is `-0.0`, [R15-round](../engines/duckdb/facts/duckdb-R15-round.json)); the written plan prints the proved template (`0.0`). Polars too; Spark gives `+0.0` ([spark-round](../engines/spark/facts/spark-round.json)), and its `ceil` is a `BIGINT` ([spark-floor-ceil-bigint](../engines/spark/facts/spark-floor-ceil-bigint.json)) |
 | `pow_one_inf` (sverify's: `power(±1, ±∞)` and `power(1, NaN)`) | `ONE`, `NAN` | unspecified | `ONE`, C's `pow` ([D40](decisions.md#d40-power1--is-cs-pow)) | `ONE` ([pow-one-inf](../engines/duckdb/facts/duckdb-pow-one-inf.json)); Polars too ([pow-one-inf](../engines/polars/facts/polars-pow-one-inf.json)); Spark's `StrictMath.pow` gives `NAN` ([math-domain](../engines/spark/facts/spark-math-domain.json)), and its writer refuses double `power` |
-| `nan_equality` (sverify's for `=`, grouping, `DISTINCT`, joins; Substrait's for `index_in`) | `NAN_IS_NAN`, `NAN_IS_NOT_NAN` | IEEE `=` (NaN unequal); `index_in` takes the option | `NAN_IS_NAN` (an override) | `NAN_IS_NAN`, either sign ([nan-equality](../engines/duckdb/facts/duckdb-nan-equality.json)) |
+| `nan_equality` (sverify's for `=`, grouping, `DISTINCT` (a measure's too), `MODE`, joins; Substrait's for `index_in`) | `NAN_IS_NAN`, `NAN_IS_NOT_NAN` | IEEE `=` (NaN unequal); `index_in` takes the option | `NAN_IS_NAN` (an override) | `NAN_IS_NAN`, either sign ([nan-equality](../engines/duckdb/facts/duckdb-nan-equality.json)) |
 | `nan_order` (sverify's: sort, `MIN`, `MAX`, `<`) | `GREATEST`, `UNORDERED` | IEEE comparisons (`NaN < x` false) | `GREATEST`, above `+∞` | `GREATEST` ([arg-min-nulls](../engines/duckdb/facts/duckdb-arg-min-nulls.json), [quantile-disc](../engines/duckdb/facts/duckdb-quantile-disc.json)) |
 | `nan_kind` (sverify's: a NaN's sign and payload) | `IEEE`, `ONE_NAN` | IEEE | `ONE_NAN` | the sign survives (`signbit(-'nan')` is TRUE, [signbit](../engines/duckdb/facts/duckdb-signbit.json)) |
 
@@ -363,6 +363,14 @@ the data while the job runs, and raises if a sum does not fit. The proof
 holds under that assumption (`Rel.noIssue_of_sumsFit`). With
 `on_inferred="off"`, the overflow is an error that makes the report
 unproved.
+
+The check of a sum also covers what can fail only where that sum leaves its
+type (`Rel.mayIssuesFit_sound`,
+[#5642](https://github.com/AlexanderNenninger/sverify/issues/5642)).
+`SUM(i) * 0.1` casts the sum to a decimal that holds every 64-bit integer, so
+the report lists the sum alone, and the verdict is `proved_with_checks`.
+`SUM(i) + 1` can leave 64 bits after a sum that fits, so it stays an error. A
+`COUNT` is below 2⁶³ by the size hypothesis: `COUNT(*) * 0.1` is `proved`.
 
 A row cap on the inputs (`sv.max_rows(n)`) or a bound on the rows per
 grouping key (`sv.rows_per(cols, at_most=n)`) discharges the assumption
@@ -942,6 +950,7 @@ meaning.
 | `f.fill_null(0.1)`, `coalesce`, `ifelse`, `greatest` with a float32 `f` and a constant | the constant as a float32: 0.10000000149011612, typed `float64` | same ([IB-27](upstream/bugs/IB-27.json)) | the double 0.1 |
 | `f / 2`, `f + 0.1` with a float32 `f` | refused: cast `f` with `.cast("float64")` ([#417](https://github.com/AlexanderNenninger/sverify/issues/417)) | computed as a float32 | computed as a double |
 | `x.round(2)` of a double | the double product rounded half away from zero: `2.675` is `2.68` | the exact product decides: `2.67`; `semantics="duckdb"` refuses these digits | half to even: `2.68`, and `0.125` is `0.12` |
+| `(a * b).cast("decimal(9, 2)")`, a cast to the type Ibis states for a product of two decimals | the product, unrounded: Ibis itself drops the cast ([IB-28](upstream/bugs/IB-28.json)), and `Report.output` shows more decimal places than the cast asked for. Cast to a type with more whole digits than both factors have together, `(a * b).cast("decimal(12, 2)")` for a `decimal(9, 2)` and a `decimal(4, 2)`, and it is rounded: `1.15 * 1.15` is `1.32` | same inside an expression, `1.3225`; `1.32` at the result | the product itself has two places: `1.32` |
 | `d * f`, a decimal and a double | the double: `0.75 * 0.5` is `0.375`, typed `float64` | the double rounded to the decimal Ibis declares: `0.38` ([IB-21](upstream/bugs/IB-21.json)) | same as DuckDB |
 | `v.corr(w)` with the default `how="sample"` | the correlation | error: only `how="pop"` is implemented | the correlation |
 | `n.cast("interval('s')")` with `n` past 32 bits | the interval | error: the count is cast to a 32-bit integer ([IB-22](upstream/bugs/IB-22.json)) | the interval |

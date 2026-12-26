@@ -1,15 +1,17 @@
 """Nodes that a narrow change of meaning touches, and others, over sinks that
-sverify 0.12.0 from PyPI wrote (ruling 544 R7). `python -I nodes.py 0.12.0` with
-that release and deltalake writes `tables-0.12.0/` beside this file, and the
-same with 0.12.1, which has #5538's fix without its entry (written before its
-release, by the release branch at a81148848); tests/test_narrow_changes.py
-goes on from them. On DuckDB, 0.12.0 added two float32 columns that a query casts
-to float64 in single precision (#5538): 0.1 + 0.7 came out above 0.8."""
+sverify 0.12.0 and 0.12.1 from PyPI wrote (ruling 544 R7). `python -I nodes.py 0.12.0`
+with that release and deltalake writes `tables-0.12.0/` beside this file, and the same
+with 0.12.1, which has #5538's fix without its entry; tests/test_narrow_changes.py
+goes on from them. On DuckDB, 0.12.0 added two float32 columns that a query casts to
+float64 in single precision (#5538): 0.1 + 0.7 came out above 0.8. On DuckDB and
+Spark, both releases stored the text '007' beside a NULL as the number 7 (#5504). On
+every engine, a refresh by either rounded the sum of a decimal product (#5678)."""
 
 import shutil
 import sys
 import warnings
 from datetime import datetime, timedelta
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -35,6 +37,19 @@ def rows(ids: Any) -> pa.Table:
     )
 
 
+def sales(ids: Any) -> pa.Table:
+    """Products with more decimal places than their factors: 0.37 * 0.15 = 0.0555."""
+    ids = list(ids)
+    price, rate = pa.array(["0.37"] * len(ids)), pa.array(["0.15"] * len(ids))
+    return pa.table(
+        {
+            "i": pa.array([i % 2 for i in ids], pa.int64()),
+            "p": price.cast(pa.decimal128(9, 2)),
+            "r": rate.cast(pa.decimal128(4, 2)),
+        }
+    )
+
+
 def total(t: Any) -> Any:
     return t.f.cast("float64") + t.g.cast("float64")
 
@@ -45,6 +60,20 @@ def plain(t: Any) -> Any:
 
 def sums(t: Any) -> Any:
     return t.select("i", s=total(t))
+
+
+def text(t: Any) -> Any:
+    form = "CASE WHEN i = 1 THEN NULL ELSE '007' END"
+    return sv.sql(f"SELECT i, {form} AS c, (SELECT max(i) FROM t) AS m FROM t", tables={"t": t})
+
+
+def fees(t: Any) -> Any:
+    return t.group_by("i").agg(fee=(t.p * t.r).sum())
+
+
+def large(t: Any) -> Any:
+    """Over the stored `fees`."""
+    return t.filter(t.fee > Decimal("0.0825")).select("i", "fee")
 
 
 BOUNDS = [_.f.between(0, 1), _.g.between(0, 1)]
@@ -60,6 +89,10 @@ def aside(t: Any) -> Any:
     return t.select("i")
 
 
+#: The nodes of #5678, by the table that each reads.
+OF_SALES = {"fees": "sales", "large": "fees"}
+
+
 def query(held: Any) -> Any:
     return from_query(
         lambda since: rows(i for i in held if since is None or i > since), cursor_on="i", name="t"
@@ -70,6 +103,8 @@ def node(name: str, root: Path, held: Any = range(10), source: Any = None) -> An
     """`held` are the rows that the source of `query` returns, unless it is given."""
     if name == "query":
         source = source or query(held)
+    elif name in OF_SALES:
+        source = DeltaSource(str(root / OF_SALES[name]), name="t")
     else:
         where = "f::DOUBLE + g::DOUBLE > 0.8" if name == "where" else None
         source = DeltaSource(
@@ -78,15 +113,18 @@ def node(name: str, root: Path, held: Any = range(10), source: Any = None) -> An
     made = {
         "plain": sv.transform()(plain),
         "where": sv.transform()(plain),
+        "text": sv.transform()(text),
         "sums": sv.transform(requires={"t": BOUNDS})(sums),
         "query": sv.transform(requires={"t": BOUNDS})(sums),
+        "fees": sv.transform()(fees),
+        "large": sv.transform()(large),
         "hourly": hourly,
         "aside": aside,
     }[name]
     return source.pipe(made).write(DeltaSink(str(root / name)))
 
 
-NAMES = ("plain", "where", "sums", "query", "hourly", "aside")
+NAMES = ("plain", "where", "text", "sums", "query", "hourly", "aside")
 
 if __name__ == "__main__":
     from importlib.metadata import version
@@ -101,9 +139,13 @@ if __name__ == "__main__":
     feed = {"delta.enableChangeDataFeed": "true"}
     for name in ("in", "expired"):
         write_deltalake(root / name, rows(range(10)), configuration=feed)
-    for name in NAMES:
+    write_deltalake(root / "sales", sales(range(3)), configuration=feed)
+    for name in (*NAMES, *OF_SALES):
         node(name, root).refresh(engine="duckdb")
     DeltaTable(root / "expired").delete("i < 2")  # hour 0, which is final
     node("hourly", root).refresh(engine="duckdb")
+    write_deltalake(root / "sales", sales(range(3, 6)), mode="append")
+    for name in OF_SALES:  # the refresh that rounds
+        node(name, root).refresh(engine="duckdb")
     shutil.move(root, tables)
     sys.stdout.write(f"wrote {tables}\n")

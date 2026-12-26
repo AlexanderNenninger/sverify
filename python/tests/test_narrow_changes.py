@@ -8,6 +8,7 @@ import importlib.util
 import json
 import shutil
 import warnings
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -22,7 +23,7 @@ from sverify.incremental import marked, remarked
 from sverify.nodes import SinkKept
 
 pytest.importorskip("deltalake")
-from deltalake import DeltaTable  # noqa: E402
+from deltalake import DeltaTable, write_deltalake  # noqa: E402
 
 from sverify.io import DeltaSink  # noqa: E402
 
@@ -89,6 +90,44 @@ def test_a_touched_node_is_computed_again_once(nodes: Any, root: Path, engine: s
     assert [r["s"] for r in stored(root, "sums")] == [EVEN, ODD] * 5 != wrong
     started, write = refresh(nodes, root, "sums", engine)
     assert started.startswith("resumed") and write.mode == "skipped"
+
+
+@pytest.mark.parametrize("release", ["0.12.0", "0.12.1"])
+@pytest.mark.parametrize("engine", ["duckdb", "spark"])  # Polars refuses the query
+def test_a_text_stored_as_a_number_is_text_again(
+    nodes: Any, tmp_path: Path, engine: str, release: str
+) -> None:
+    pytest.importorskip({"spark": "pyspark"}.get(engine, engine))
+    root = tmp_path / "t"
+    shutil.copytree(DATA / f"tables-{release}", root)
+    assert [r["c"] for r in stored(root, "text")] == [7, None] + [7] * 8
+    started, _ = refresh(nodes, root, "text", engine)
+    assert f"how sverify reads it since {release}" in started  # its NULL has a type now (#5402)
+    assert [r["c"] for r in stored(root, "text")] == ["007", None] + ["007"] * 8
+    write_deltalake(root / "in", nodes.rows(range(10, 12)), mode="append")
+    started, write = refresh(nodes, root, "text", engine)
+    assert started.startswith("resumed") and write.mode == "merge"
+    assert [r["c"] for r in stored(root, "text")][-3:] == ["007"] * 3
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("release", ["0.12.0", "0.12.1"])
+def test_a_rounded_sum_and_the_node_it_feeds_are_corrected(
+    nodes: Any, tmp_path: Path, engine: str, release: str
+) -> None:
+    """The second node's plan has no product, so it resumes, and gets the corrected rows."""
+    root, right = tmp_path / "t", 3 * Decimal("0.0555")
+    shutil.copytree(DATA / f"tables-{release}", root)
+    wrong = stored(root, "fees")
+    assert len(wrong) == 2 and all(r["fee"] != right for r in wrong)
+    started, _ = refresh(nodes, root, "fees", engine)
+    assert "sverify changed what this plan computes (#5678)" in started
+    assert stored(root, "fees") == [{"i": 0, "fee": right}, {"i": 1, "fee": right}]
+    assert refresh(nodes, root, "large", engine)[0].startswith("resumed")
+    assert stored(root, "large") == stored(root, "fees")
+    for name in nodes.OF_SALES:
+        started, write = refresh(nodes, root, name, engine)
+        assert started.startswith("resumed") and write.mode == "skipped"
 
 
 @pytest.mark.parametrize("engine", PROFILED)
@@ -165,7 +204,8 @@ def test_a_sink_that_already_had_the_fix(nodes: Any, tmp_path: Path, engine: str
     to the same rows, and it stops where they can't all be had again."""
     root = tmp_path / "t"
     shutil.copytree(DATA / "tables-0.12.1", root)
-    before = {n: stored(root, n) for n in nodes.NAMES}
+    names = [n for n in nodes.NAMES if n != "text"]  # 0.12.1 stored that one wrong too
+    before = {n: stored(root, n) for n in names}
     assert [r["s"] for r in before["sums"]] == [EVEN, ODD] * 5
     for name in ("plain", "where"):
         assert refresh(nodes, root, name, engine)[0].startswith("resumed")
@@ -177,7 +217,7 @@ def test_a_sink_that_already_had_the_fix(nodes: Any, tmp_path: Path, engine: str
             shutil.copytree(DATA / "tables-0.12.1" / name, root / name)
         with pytest.raises(SinkKept):
             refresh(nodes, root, name, engine, held=held)
-    assert {n: stored(root, n) for n in nodes.NAMES} == before
+    assert {n: stored(root, n) for n in names} == before
 
 
 def test_only_a_marker_is_sverifys_change(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -16,7 +16,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, Any, ClassVar, Literal, Self
+from typing import Any, ClassVar, Literal, Self
 
 import ibis
 import pyarrow as pa
@@ -27,6 +27,7 @@ from sverify._cursor import UNRECORDED, cursor_json, cursor_value  # noqa: F401 
 from sverify._pipe import Pipeable
 from sverify._plugins import SQL_DIALECT
 from sverify._state import arrow_of
+from sverify._store import sql_store
 from sverify._unsupported import MemoryLimitError, SverifyError
 from sverify._weighted import through
 from sverify.conditions import TableCondition, Unique, resolve
@@ -35,11 +36,6 @@ from sverify.ibis_substrait.numbers import exact_text
 from sverify.incremental import IncrementalView, Snapshot, SourceBatch, plan_digest
 from sverify.plan_json import is_utc
 from sverify.report import Condition
-
-if TYPE_CHECKING:
-    import duckdb
-else:
-    from sverify._duckdb import lazy as duckdb
 
 
 @dataclass(frozen=True)
@@ -429,10 +425,18 @@ def prune(
 
 
 def filter_rows(table: pa.Table, where: str) -> pa.Table:
-    """The rows of `table` on which `where` is TRUE (DuckDB)."""
-    con = duckdb.connect()
-    con.register("t", table)
-    return con.sql(f"SELECT * FROM t WHERE {where}").fetch_arrow_table().cast(table.schema)
+    """The rows of `table` on which `where` is TRUE (`Store.filter_rows`, of the
+    engine whose SQL it is).
+
+    Raises:
+        EngineMissingError: That engine is not installed.
+    """
+    rows = sql_store().filter_rows(table, where)
+    if rows is None:
+        raise SverifyError(
+            f"no installed engine runs the SQL condition {where!r}; install 'sverify[duckdb]'"
+        )
+    return rows
 
 
 def condition_sql(cond: Condition, schema: ibis.Schema) -> str | None:
@@ -1116,9 +1120,9 @@ class _TableSource(Pipeable, ABC):
         reads only the rows that pass it (`_restricted`)."""
         self.skipped: list[str] = []
         """The files the last snapshot did not read."""
-        self._kept: dict[tuple[str, str], bool] = {}
-        # Whether `where` may hold in a file, by path and schema: files are
-        # immutable, so their statistics are proved about once.
+        self._kept: dict[tuple[str, str], tuple[Mapping[str, ColumnStats], bool]] = {}
+        # Whether `where` may hold in a file, by path and schema, with the
+        # statistics that decided it: they are proved about once.
         self._ids: dict[int, str] = {}
         # The table id at each version read: a table dropped and created
         # again at the same place has a new one (#516, #533).
@@ -1235,21 +1239,23 @@ class _TableSource(Pipeable, ABC):
         files: Mapping[str, Mapping[str, ColumnStats]],
         schema: pa.Schema,
         *,
-        fields: Mapping[str, int] | None = None,
         record: bool = True,
     ) -> set[str]:
         """The files (by path, with their statistics) that may hold rows
         passing `where` (`prune`); with `record`, records the others in
-        `skipped`. `fields` has the field each column name stands for, where
-        that can change: a file ruled out before is then asked about again (#5732)."""
+        `skipped`."""
         if self.where is None:
             return set(files)
-        key = f"{schema} {fields}"
-        new = {p: s for p, s in files.items() if (p, key) not in self._kept}
+        key = str(schema)
+        # A decision holds for the statistics it was made from: a table created
+        # again may give another file the same path (#5730), and a renamed Iceberg
+        # column another field the same name (#5732).
+        known = {p: k[0] for p in files if (k := self._kept.get((p, key))) is not None}
+        new = {p: s for p, s in files.items() if p not in known or known[p] != s}
         if new:
             kept = prune(new, schema, self.where, hi_slack=self._hi_slack)
-            self._kept.update({(p, key): p in kept for p in new})
-        keep = {p for p in files if self._kept[(p, key)]}
+            self._kept.update({(p, key): (s, p in kept) for p, s in new.items()})
+        keep = {p for p in files if self._kept[(p, key)][1]}
         if record:
             self.skipped = sorted(set(files) - keep)
         return keep

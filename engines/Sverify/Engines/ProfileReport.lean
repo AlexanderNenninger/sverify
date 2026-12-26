@@ -225,7 +225,7 @@ theorem Measure.allowedP_lean_target_of {u vt : ProfileTable} {os : List String}
   obtain ⟨s, hs, hsort, ha⟩ := h
   refine ⟨s, hs, fun hso => NullsSortedP.monoOn (fun p hp => hle p ?_ ?_) (hsort hso), ?_⟩
   · exact List.mem_append_right _ (List.mem_append_right _
-      (by simp only [Measure.sortReads, hso, ↓reduceIte]; exact hp))
+      (List.mem_append_left _ (by simp only [Measure.sortReads, hso, ↓reduceIte]; exact hp)))
   · exact sortReads_not_scoped hos.1 p hp
   · exact .inl (AggFn.allowedP_target_of hos
       (fun p hp => hle p (List.mem_append_right _ (List.mem_append_left _ hp)))

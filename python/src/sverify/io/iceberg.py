@@ -749,7 +749,7 @@ class IcebergSource(_TableSource):
             return files
         schema = _arrow_schema(t)
         stats = {e["data_file"]["file_path"]: _stats(e, schema.names) for e in files}
-        keep = self._keep(stats, schema, fields=_fields(t.schema()), record=record)
+        keep = self._keep(stats, schema, record=record)
         return [e for e in files if e["data_file"]["file_path"] in keep]
 
     def _filter(self, rows: pa.Table) -> pa.Table:
@@ -1173,9 +1173,12 @@ def _positions(
     """Positions in the current snapshot's data files of the rows of
     `removed` (each removes one copy), skipping deleted positions, with the
     data files they are in; None if the table does not hold them all, or
-    holds some in a data file of an older partition spec. Only files of the
+    holds some in a data file of an older partition spec, or if a column is a
+    list, struct or map, which Arrow can't group by (#5734). Only files of the
     partitions the removed rows fall in, whose bounds admit a removed row,
     are read. Rows match as `row_key` compares them, in Arrow compute."""
+    if any(pa.types.is_nested(f.type) for f in schema):
+        return None
     keys = [str(i) for i in range(len(schema))]
     need = _copies(_model_values(removed.cast(schema), keys), keys)
     out: dict[str, list[int]] = {}
@@ -1749,13 +1752,25 @@ class IcebergSink(_TableSink[Table]):
             self.catalog, self.identifier + "_quarantine", name=self.name + "_quarantine"
         )
 
+    def _found_quarantine(self) -> _quarantine.Found | None:
+        t = self._open()
+        if t is None:
+            return None
+        run = _ancestry(t)
+        records = (s.summary.get(_quarantine.RECORD_KEY) for s in run if s.summary is not None)
+        whole = not run or _version(run[-1]) == 1
+        return _quarantine.Found(
+            [f.name for f in t.schema().fields],
+            next(iter(t.scan().plan_files()), None) is None,
+            next((r for r in records if r is not None), None),
+            whole,
+        )
+
     def _write_quarantine(self, rows: pa.Table, record: dict[str, Any]) -> None:
         table = self._open()
         if table is None:
             table = self.catalog.create_table(self.identifier, schema=rows.schema)
         props = {_quarantine.RECORD_KEY: json.dumps(record)}
-        if len(table.schema().fields) != rows.num_columns:
-            raise ValueError(f"{self.identifier} is not a quarantine table")
         table.overwrite(rows, snapshot_properties=props)
 
     def _read_quarantine(self) -> tuple[pa.Table, dict[str, Any]] | None:
