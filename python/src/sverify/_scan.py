@@ -157,10 +157,11 @@ class Scan(Native):
             by name.
         physical: The name each column of `schema` has in the files (Delta's
             column mapping by name), in order. None: the column's own name.
-        partitions: The partition columns' values: a table with a `file`
-            column (one of `files`) and a column, named and typed as in
-            `schema`, for each partition column, one row per file. Those
-            columns are not read from the files. None: no partition columns.
+        partitions: The partition columns' values: a table whose first column
+            is the file (one of `files`), under any other name, and with a
+            column, named and typed as in `schema`, for each partition column,
+            one row per file. Those columns are not read from the files. None:
+            no partition columns.
         equality: Iceberg equality deletes, applied to their data files.
         storage: How to open the files when they are URIs of an object store
             (`s3://...`): its options and credentials, by name. Resolved where
@@ -177,6 +178,16 @@ class Scan(Native):
     physical: tuple[str, ...] | None = None
     partitions: pa.Table | None = None
     storage: Storage | None = None
+
+    def __post_init__(self) -> None:
+        if self.partitions is not None:
+            file, *columns = self.partitions.column_names
+            if file in self.schema.names or not {*columns} <= {*self.schema.names}:
+                raise ValueError(
+                    f"Scan.partitions has the columns {[file, *columns]}: its first column is the "
+                    "file, under a name that the table doesn't have, and the others are the "
+                    "table's partition columns"
+                )
 
     def readable(self) -> bool:
         """Whether every local file is still there (a vacuum removes the files
@@ -209,7 +220,7 @@ class Scan(Native):
         log's, one set per file, and are not read from the files."""
         if self.partitions is None:
             return []
-        return [c for c in self.partitions.column_names if c != "file"]
+        return self.partitions.column_names[1:]
 
     def partition_values(self) -> dict[str, tuple[Any, ...]]:
         """Each file's partition values, in the order of `partition_columns`,
@@ -222,7 +233,7 @@ class Scan(Native):
         if self.partitions is None:
             return {}
         cols = [self.partitions.column(c).to_pylist() for c in self.partition_columns()]
-        files = self.partitions.column("file").to_pylist()
+        files = self.partitions.column(0).to_pylist()
         out = dict(zip(files, zip(*cols, strict=True), strict=True))
         if missing := [f for f in self.files if f not in out]:
             raise ValueError(f"{self.origin}: no partition values for {missing[0]}")

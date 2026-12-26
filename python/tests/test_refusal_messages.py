@@ -89,7 +89,8 @@ REFUSERS = [
 
 def _without_a_fix(path: Path) -> list[tuple[int, str]]:
     """The plain `raise Unsupported(...)` of `path` whose text names no fix. A
-    message that ends in a shared exit (`DUCKDB_ONLY`) has one."""
+    message that ends in a shared exit (`DUCKDB_ONLY`) has one, and so has one that
+    passes on another refusal's (`hint=e.hint`)."""
     bad = []
     for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
         if not (isinstance(node, ast.Raise) and isinstance(node.exc, ast.Call)):
@@ -101,6 +102,8 @@ def _without_a_fix(path: Path) -> list[tuple[int, str]]:
         if any(isinstance(n, ast.BinOp) and isinstance(n.right, ast.Name) for n in parts) or any(
             isinstance(n, ast.Name) and n.id == "DUCKDB_ONLY" for n in parts
         ):
+            continue
+        if any(k.arg == "hint" == getattr(k.value, "attr", None) for k in call.keywords):
             continue
         text = "".join(
             n.value for n in parts if isinstance(n, ast.Constant) and isinstance(n.value, str)
