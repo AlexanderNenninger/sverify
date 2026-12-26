@@ -88,6 +88,17 @@ tracks their proof (#1131): `EngineProfile.tracked` requires one. -/
 def ObsRow.tracking (r : ObsRow) (n : Nat) : ObsRow :=
   { r with evidence := r.evidence.tracking n, rerunEvidence := r.rerunEvidence.tracking n }
 
+/-- The row, its note naming the theorem `thm`, which proves the row's value where no
+theorem covers the SQL or the engine calls that run. The row stays tested (ruling 554);
+`proved` is for a row whose theorem covers what runs. -/
+def ObsRow.valueBy (r : ObsRow) (thm : String) : ObsRow :=
+  { r with note := s!"`{thm}` proves the value. What runs on the engine is tested." }
+
+/-- The row, its note naming the theorem `thm`, which is about the row's guard and does
+not prove its value (`Shim.makes_infinite`, `Shim.sum_unexplained`). The row stays tested. -/
+def ObsRow.guardBy (r : ObsRow) (thm : String) : ObsRow :=
+  { r with note := s!"`{thm}` is about the guard. What runs on the engine is tested." }
+
 /-- Spark's and Polars's `quantile_interp` row, a named exception (ruling 319): the
 writer's neighbours are trusted, so the row is tested and not proved. A proof, if one
 is wanted, comes after 1.0 (ruling 319 Q4), with the two engines' other tested rows

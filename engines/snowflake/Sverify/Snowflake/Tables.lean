@@ -18,8 +18,8 @@ No observation row is proved (ruling 554). `Rel.snowflake_sound` is about the
 plan the lowering writes, and the package's SQL writer doesn't take its SQL from
 it yet (#2979): it also writes some functions the lowering refuses. A row is
 proved again once the lowering has an entry for what it is about and the SQL
-that runs is taken from that entry. A row whose value or guard a
-lemma is about names it in its note.
+that runs is taken from that entry. A row whose value or guard a lemma is about
+names it in its note (`ObsRow.valueBy`, `ObsRow.guardBy`).
 -/
 
 namespace Substrait
@@ -83,15 +83,6 @@ def Profile.snowflake.table : ProfileTable where
     (none, "decimal_rescale", .oneOf ["TIE_AWAY_FROM_ZERO"]),
     (some "str.concat", "null_handling", .oneOf ["ACCEPT_NULLS"])] ++
     uncharacterized Profile.snowflake.stated
-
-/-- The row, its note naming the theorem `thm` about its value. The row stays tested:
-no theorem covers the SQL that computes the value. -/
-def ObsRow.valueBy (r : ObsRow) (thm : String) : ObsRow :=
-  { r with note := s!"`{thm}` proves the value. The SQL that computes it is tested." }
-
-/-- The row, its note naming the theorem `thm` about its guard. The row stays tested. -/
-def ObsRow.guardBy (r : ObsRow) (thm : String) : ObsRow :=
-  { r with note := s!"`{thm}` is about the guard. The SQL that computes the value is tested." }
 
 def Profile.snowflake.obs : ObsTable := [
   -- Integer `+ - *` and negation (`abs` too, which the parser writes through it) are
