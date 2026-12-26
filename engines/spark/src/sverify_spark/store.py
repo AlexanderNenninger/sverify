@@ -16,7 +16,6 @@ driver (ruling 438). A view with a map column is refused on any session
 from __future__ import annotations
 
 import contextlib
-import glob
 import json
 import os
 import re
@@ -36,7 +35,7 @@ from sverify.engines.parts import (
     PartsRows,
     PartsStore,
     fresh,
-    part_glob,
+    part_files,
     probed_footer_type,
 )
 from sverify_duckdb.scan import read_scan
@@ -70,12 +69,6 @@ def _literal(path: str) -> str:
     """`path` as Hadoop's glob reads it literally: a state location named
     with `[`, `*`, `?` or `{` is not a pattern (#4321)."""
     return re.sub(r"([\\\[\]{}*?])", r"\\\1", path)
-
-
-def _files(directory: str) -> list[str]:
-    """The data files Spark wrote in `directory`, without its markers and
-    checksums."""
-    return sorted(glob.glob(part_glob(directory, "part-*.parquet")))
 
 
 class SparkBackend(Backend):
@@ -120,7 +113,10 @@ class SparkBackend(Backend):
         None where the driver cannot see the files."""
         if any("://" in p.path for p in parts):
             return None
-        size = sum(os.path.getsize(f) for p in parts for f in glob.glob(part_glob(p.path)))
+        try:
+            size = sum(os.path.getsize(f) for p in parts for f in part_files(p.path))
+        except OSError:
+            return None
         wanted = -(-size // PARTITION_BYTES)
         return int(min(MAX_PARTITIONS, max(self.parallelism(), wanted)))
 
@@ -183,7 +179,7 @@ class SparkBackend(Backend):
             # The default mode refuses a directory that exists: never
             # `overwrite`, which would clear it.
             out.write.parquet(directory)
-        return _files(directory)
+        return part_files(directory, "part-")
 
     def read(self, parts: Sequence[Part], schema: pa.Schema) -> Any:
         return self.spark.read.parquet(*[_literal(p.path) for p in parts]).select(

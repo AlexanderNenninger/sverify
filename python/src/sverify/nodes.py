@@ -393,7 +393,9 @@ class Node:
                 None (the default): a
                 table next to the sink's, its URI or identifier with
                 `_quarantine` appended. Written only when a precondition
-                sets rows aside.
+                sets rows aside. A table there that sverify didn't write
+                for this node is never replaced: the refresh raises
+                `ValueError`.
 
         Returns:
             The stored node, named by the sink's `name`. Refreshing it (or
@@ -795,7 +797,8 @@ class Node:
             out.quarantine_table = target.location
             for q in out.quarantine:
                 q.table = target.location
-            _write_quarantine(self.name, stage, target, first)
+            beside = isinstance(self, _Stored) and self._quarantine_beside
+            _write_quarantine(self.name, stage, target, first, beside)
         if sink is not None:
             out.write = sink._commit()
             _log.info("%s: committed %s", self.name, _write_text(out.write))
@@ -878,6 +881,7 @@ class _Stored(Node):
                 "quarantine= takes a sink, None (a table next to the sink's) or False "
                 "(no quarantine table)"
             )
+        self._quarantine_beside = quarantine is None
         if quarantine is None:
             default = getattr(sink, "_quarantine_default", None)
             quarantine = default() if default is not None else None
@@ -885,6 +889,13 @@ class _Stored(Node):
             quarantine if not isinstance(quarantine, bool) else None
         )
         """Where the rows the stage sets aside are written, if anywhere."""
+        aside = self.quarantine_table
+        if (
+            aside is not None
+            and aside.location == sink.location
+            and getattr(aside, "catalog", None) is getattr(sink, "catalog", None)
+        ):
+            raise ValueError(f"quarantine= and the sink are one table, {sink.location}")
 
     def _query(self) -> Node:
         return self.upstream
@@ -1276,7 +1287,7 @@ def _recreated(sink: Sink, leaves: Sequence[Node], stored: Stored | Contract) ->
         if (
             leaf.name in ids
             and isinstance(src, _TableSource)
-            and src._table_id(stored.sources[leaf.name]) != ids[leaf.name]
+            and src._table_id(stored.sources[leaf.name], live=True) != ids[leaf.name]
         ):
             return True
     return False
@@ -2499,7 +2510,7 @@ def _fired_text(check: str, stage: _Stage | None, broken: str = "") -> str:
     return f"a run-time check fired: {check}{why}; nothing was committed, {at}"
 
 
-def _write_quarantine(name: str, stage: _Stage, target: Sink, first: bool) -> None:
+def _write_quarantine(name: str, stage: _Stage, target: Sink, first: bool, beside: bool) -> None:
     """Write the rows the stage sets aside to `target`, when they changed:
     the quarantine table matches the node's state, by its epoch. The first write
     of a job compares the rows as well: other conditions, or another writer, may
@@ -2515,6 +2526,14 @@ def _write_quarantine(name: str, stage: _Stage, target: Sink, first: bool) -> No
         if read is not None and read[1] == record and _quarantine.same_rows(read[0], rows):
             stage._quarantine_written = record  # type: ignore[attr-defined]
             return
+    found = target._found_quarantine()
+    if found is not None and (why := _quarantine.not_ours(found, name, beside)) is not None:
+        raise ValueError(
+            f"{name}: the quarantine table can't go to {target.location}, which holds another "
+            f"table: {why}. Nothing was written, there or to the sink. Name a table of the "
+            "node's own with `.write(sink, quarantine=...)`, pass `quarantine=False` to keep the "
+            "rows in memory, or move that table away"
+        )
     target._write_quarantine(rows, record)
     stage._quarantine_written = record  # type: ignore[attr-defined]
 
