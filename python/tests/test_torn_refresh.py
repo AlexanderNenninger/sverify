@@ -9,6 +9,7 @@ import sys
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from functools import partial
+from pathlib import Path
 from typing import Any
 
 import ibis
@@ -548,7 +549,11 @@ def steps_of(names: set[str], nth: int, call: Callable[[], Any]) -> bool:
     at = [0]
 
     def trace(frame: Any, event: str, arg: object) -> Any:
-        if frame.f_code.co_name not in names or "sverify" not in frame.f_code.co_filename:
+        code = frame.f_code
+        # The package's folder: the checkout can lie in a folder named sverify too.
+        if code.co_name not in names or not Path(code.co_filename).parent.name.startswith(
+            "sverify"
+        ):
             return None
         frame.f_trace_opcodes = True
         if event == "opcode":
