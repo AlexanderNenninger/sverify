@@ -96,8 +96,7 @@ def test_every_check_of_polars_alone_has_an_entry():
     """The issues that Polars's runs name and the portable semantics doesn't have. A sum's or a
     statistic's in SQL names its entry where it is written (`agg_finite`)."""
     pytest.importorskip("sverify_polars")
-    from sverify._tables import export
-
+    from sverify._lean_tables import export
     from sverify_polars.expr import ALL_GUARDS, InfiniteAggregate
 
     own = ALL_GUARDS - {i["name"] for i in export("issues")}
