@@ -342,6 +342,36 @@ def test_a_torn_node_does_not_replace_rows_that_only_its_sink_has():
     assert sink.rows == before
 
 
+@sv.transform(requires={"samples": [sv.arrives_within("ts", timedelta(hours=2))]})
+def scaled(samples):
+    largest = (samples.v * 1e300).max()
+    return samples.group_by(samples.ts.truncate("h").name("bucket")).agg(n=largest)
+
+
+def test_a_fired_check_does_not_replace_rows_that_only_the_sink_has():
+    """The node goes on from its state, and takes the corrected batch."""
+
+    def given(*rows: tuple[int, float]) -> pa.Table:
+        ts = samples([(h, 1) for h, _v in rows]).select(["ts"])
+        return ts.append_column("v", pa.array([v for _h, v in rows]))
+
+    src, sink = StaticSource(given((0, 1.0), (1, 1.0)), name="samples"), Unread()
+    node = scaled(src).write(sink)
+    for change in (Changes(inserts=given((9, 1.0))), Changes(deletes=given((0, 1.0)))):
+        node.refresh()
+        src.apply(change)
+    node.refresh()
+    before = {T0 + timedelta(hours=h): 1e300 for h in (0, 1, 9)}
+    assert sink.rows == before
+    src.apply(Changes(inserts=given((10, 1e200))))  # past the largest double
+    for _again in range(2):
+        assert node.refresh().outcome == "held"
+    assert sink.rows == before
+    src.apply(Changes(deletes=given((10, 1e200)), inserts=given((10, 2.0))))
+    assert node.refresh().outcome == "ok"
+    assert sink.rows == before | {T0 + timedelta(hours=10): 2e300}
+
+
 def _queried(db: list[tuple[int, int]]) -> Any:
     def fetch(since: int | None) -> pa.Table:
         return kv([r for r in db if since is None or r[1] > since])

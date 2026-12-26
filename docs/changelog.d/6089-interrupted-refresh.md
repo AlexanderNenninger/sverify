@@ -16,8 +16,9 @@ A node now goes on from its state in memory only where every step before was fin
 Otherwise it starts over from its sink, as a restarted job does, and the report says so. A node
 without a sink is computed again from its sources, and rows that they have dropped are gone from
 it. The refresh stops with `SinkKept` where a sink of your own keeps retired rows and can't be read
-back, as those rows may exist nowhere else. A process that was restarted after the interruption,
-before another refresh, wasn't affected.
+back, as those rows may exist nowhere else. After a run-time check fires, such a node goes on from
+the state it had, where it used to replace those rows. A process that was restarted after the
+interruption, before another refresh, wasn't affected.
 
 Three cases that need no interruption are fixed as well (#5696): a refused batch no longer counts
 expired rows, rows of another job that a check refuses no longer move this job's watermark, and

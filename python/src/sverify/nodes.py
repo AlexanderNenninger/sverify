@@ -786,12 +786,14 @@ class Node:
             if (check := fired_check(e)) is None:
                 raise
             # A run-time check fired: the node holds, as for a failed condition
-            # (ruling 258). The run stopped part-way, so the stage is dropped; the
-            # next refresh resumes from the sink's state.
+            # (ruling 258). The next refresh starts over from the sink's state. A sink
+            # that alone may hold rows gives none, so there the stage goes on: it
+            # is at the versions before the run, or torn (`_drop_torn`).
             broken = next((c.broken for c in (e, e.__cause__) if isinstance(c, CheckFired)), "")
             out.held = _fired_text(check, self._stage, broken)
             out.held_error = e
-            self._stage = None
+            if not (isinstance(self, _Stored) and _only_copy(self)):
+                self._stage = None
             return out
         stage = self._stage
         if out.report is not None:
