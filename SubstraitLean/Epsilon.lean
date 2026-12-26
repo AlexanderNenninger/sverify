@@ -2532,9 +2532,11 @@ def sortKeyReads (schemas : Write.Schemas) (cat : Catalog) (r : Rel) : List Read
   let others : List Rel := [t, .distinct t, .window t [0] [] [.rowNumber],
     .aggregate t [.field 0] [{ fn := .count, arg := .field 0 }]]
   let below (r : Rel) : List Rel := [r, .cross r t, .cross t (.filter r (.lit (.bool true)))]
+  let schemas (k : Json) : Write.Schemas :=
+    { lookup := fun _ _ => .mkObj [("struct", .mkObj [("types", .arr #[k])])]
+      declaresProjects := false }
   let named (k : Json) (r : Rel) : List String :=
-    (sortKeyReads { lookup := fun _ _ => .mkObj [("struct", .mkObj [("types", .arr #[k])])],
-      declaresProjects := false } (fun _ => ⟨1, []⟩) r).map (·.2.1)
+    (sortKeyReads (schemas k) (fun _ => ⟨1, []⟩) r).map (·.2.1)
   kinds.all fun (k, os) => (sorts.flatMap below).all (named k · == os) &&
     (others.flatMap below).all (named k · == [])
 

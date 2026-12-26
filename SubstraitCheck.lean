@@ -47,9 +47,9 @@ decimal ends below `10ᵖ` as a number and as a double, and is printed with its 
 19: a manifest of schema 1 is read, one of schema 0 refused, and `--options` gives each engine's
 functions, settings and clock (#5649). 20: a bound's `lambdas`, how many lists' elements an issue's
 expression reads (#5664).
-24: a division that a cast widens is written with its dividend cast to 64 bits (#5552,
+22: a division that a cast widens is written with its dividend cast to 64 bits (#5552,
 ruling 543). -/
-def protocol : Nat := 24
+def protocol : Nat := 22
 
 open Lean Elab in
 /-- The git blob id of each source a checker is built from, one `<blob> <path>`
