@@ -565,11 +565,31 @@ class Sink:
     def _commit(self) -> SinkWrite:
         """Write the attached view's state, unless the sink has it, and its
         mark."""
-        out = self._commit_state()
         view = self._view
+        if view is not None:
+            self._mark_first(view)
+        out = self._commit_state()
         assert view is not None
         self._sync_mark(view, out)
         return out
+
+    def _mark_first(self, view: IncrementalView) -> None:
+        """Mark the table before this commit's rows and record, where the view
+        marks it newly: a job that dies in between leaves a record that names
+        this release, and nothing would tell the next one. The mark carries the
+        epoch of the record the sink holds, so it is the record written next
+        that a restart sees as newer. Clearing stays after the rows."""
+        want = view.unchecked_faults
+        if not want:
+            return
+        if self._marked is None:
+            self._marked = _faults.faults_of(self._read_property(_faults.MARK))
+        if set(want) <= set(self._marked):
+            return
+        record = self.contract()
+        epoch = record.epoch if record is not None else sum(view.versions.values())
+        if self._write_property(_faults.MARK, _faults.mark_text(want, epoch)):
+            self._marked = list(want)
 
     def _commit_state(self) -> SinkWrite:
         """Write the attached view's state, unless the sink has it."""

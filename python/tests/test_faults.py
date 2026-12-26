@@ -305,3 +305,50 @@ def test_a_restart_after_the_columns_were_reordered_computes_the_node_again(
     assert "computed: the plan changed" in str(report)
     rows = DeltaTable(out).to_pyarrow_table().to_pylist()
     assert sorted((r["a"], r["b"]) for r in rows) == [(1, 10), (2, 20)]
+
+
+def _a_marked_table(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[str, str]:
+    """A table that sverify 0.12.1 wrote, over a source that has grown since."""
+    src, out = str(tmp_path / "t"), str(tmp_path / "out")
+    write_deltalake(src, pa.table({"x": [1, 2]}))
+    real = _plugins.runtime
+    with monkeypatch.context() as m:
+        m.setattr(_plugins, "runtime", lambda *a, **k: {**real(*a, **k), "sverify": "0.12.1"})
+        copy_(DeltaSource(src, name="t")).write(DeltaSink(out)).refresh()
+    write_deltalake(src, pa.table({"x": [3]}), mode="append")
+    return src, out
+
+
+def _failing_mark(monkeypatch: pytest.MonkeyPatch, when: str) -> None:
+    write = DeltaSink._write_property
+
+    def fail(self: DeltaSink, key: str, text: str) -> bool:
+        if (when == "set") == ('"faults": []' not in text):
+            raise OSError("the mark could not be written")
+        return write(self, key, text)
+
+    monkeypatch.setattr(DeltaSink, "_write_property", fail)
+
+
+def test_a_new_mark_is_set_before_the_rows(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A job that dies between its rows and a mark would leave a record that
+    names this release, and nobody would be told: the mark goes first."""
+    src, out = _a_marked_table(tmp_path, monkeypatch)
+    _failing_mark(monkeypatch, "set")
+    with pytest.raises(OSError, match="could not be written"):
+        copy_(DeltaSource(src, name="t")).write(DeltaSink(out)).refresh()
+    assert sorted(DeltaTable(out).to_pyarrow_table()["x"].to_pylist()) == [1, 2]  # no rows yet
+    assert _mark(out) == []
+
+
+def test_a_cleared_mark_goes_after_the_rows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """If clearing fails, the rows stand and the table is still marked."""
+    src, out = _a_marked_table(tmp_path, monkeypatch)
+    copy_(DeltaSource(src, name="t")).write(DeltaSink(out)).refresh()
+    assert _mark(out) == ["#5711"]
+    _failing_mark(monkeypatch, "clear")
+    with pytest.raises(OSError, match="could not be written"):
+        copy_(DeltaSource(src, name="t")).write(DeltaSink(out)).refresh(audit=True)
+    assert _mark(out) == ["#5711"]

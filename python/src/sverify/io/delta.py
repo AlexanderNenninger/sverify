@@ -1409,7 +1409,9 @@ class DeltaSink(_TableSink[DeltaTable]):
         dt = self._table()
         if dt is None:
             return False
-        dt.alter.set_table_properties({key: text}, commit_properties=_ONCE)
+        dt.alter.set_table_properties(
+            {key: text}, raise_if_not_exists=False, commit_properties=_ONCE
+        )
         return True
 
     def _set_properties(self, dt: DeltaTable) -> DeltaTable:
