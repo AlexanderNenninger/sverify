@@ -88,6 +88,7 @@ from sverify.incremental import (
     joined_report,
     known_changes,
     plan_digest,
+    put_back,
 )
 from sverify.io._credentials import CredentialUse
 from sverify.io._credentials import uses as credential_uses
@@ -203,8 +204,11 @@ class Node:
         wrote it: what every engine runs. It uses sverify's own extension
         URNs, so only sverify reads it (`sverify.engines.plan.to_sql`, `run`,
         `delta_plans`); `Report.to_substrait()` is the portable plan.
+        Where every operator of it has a delta rule,
         `sverify.engines.plan.delta_plans(plan)` are the plans that maintain it
-        from changes.
+        from changes. For any other plan, such as one with an aggregate or a
+        semi join, it raises `NotIncrementalError`: sverify maintains the node
+        from a state per group or key, or recomputes it.
 
         The stage reads the sources and stored nodes upstream under their
         names, so a stored node's plan is that of the node it stores."""
@@ -753,6 +757,7 @@ class Node:
         out = StageRefresh(self.name, None, route=route, transform=_made_by(self))
         out.credentials = self._stage_credentials()
         first = self._stage is None
+        before = {} if self._stage is None else dict(self._stage.view.versions)
         try:
             if self._stage is None:
                 with audited(audit):
@@ -779,9 +784,14 @@ class Node:
                 self._stage.use(engine)
                 out.report = self._stage.refresh(versions, audit)
             view = self._stage.view
-            if view.differs is not None:
-                out.started = "; ".join(s for s in (out.started, view.differs) if s)
-                view.differs = None
+            lines = [out.started]
+            if not first or (out.started or "").startswith("resumed"):
+                for name, src in self._stage.pipe.sources.items():
+                    if (line := getattr(src, "_gone_line", None)) is not None:
+                        lines.append(line(before.get(name), versions[name]))
+            lines.append(view.differs)
+            out.started = "; ".join(s for s in lines if s) or None
+            view.differs = None
         except Held as h:
             out.held, out.held_error = _held_text(h, self._stage), h.error
             if self._stage is None:
@@ -1034,6 +1044,8 @@ class _AtRecord(NamedTuple):
     the change may add others."""
     changed: bool
     """Whether sverify changed what the node computes since."""
+    put_back: str
+    """What the message adds where files that a source read are gone."""
     lacks: str
     """The rows of the sources there that the job's read lacks. The view agrees
     with them, and computed from the job's read it would lose them (#5605)."""
@@ -1048,7 +1060,8 @@ def _differing_at_record(
     target: Sink | None,
 ) -> _AtRecord | None:
     """The state that `sink` recorded, compared with the view of `node` on the
-    record's state of each source. None where it can't be (`_at_record`)."""
+    record's state of each source. None where it can't be (`_at_record`). Raises
+    `SinkKept` where the two agree and later rows may need files that are gone."""
     from sverify.io._source import Source
 
     try:
@@ -1067,9 +1080,13 @@ def _differing_at_record(
                 at_record, read = (getattr(leaf, "source", None) for leaf in (a, b))
                 if isinstance(at_record, Source) and isinstance(read, Source):
                     lacks.append(at_record._lacked_by(read))
-            return _AtRecord(rows, changed, "; ".join(filter(None, lacks)))
+            put = put_back(stage.pipe.sources.values()) if rows.num_rows else ""
     except _VersionGone:
         return None
+    if not rows.num_rows:
+        own_source = "give this node a source object of its own, or "
+        stage.view._refuse_recompute("" if changed else own_source)
+    return _AtRecord(rows, changed, put, "; ".join(filter(None, lacks)))
 
 
 def _caught_up(
@@ -1109,6 +1126,14 @@ def _caught_up(
         stage.view._lost_from, stage.view.by_row = stored.location, True
         _expired_on_load(stage.view, sink, stored)
         sink._attach(stage.view, stored)
+        for name, src in shared.items():
+            if unread := stage.pipe.sources[name]._unread(src):  # type: ignore[attr-defined]
+                raise SinkKept._of_gone_files(
+                    f"{node.name}: {unread}, which is gone. This node hasn't read it, and "
+                    "would count it as read from now on. Nothing was written. Put it back, and run "
+                    "the job again. If it can't come back, give this node a source object of its "
+                    "own: it then goes on from its own record, without the file"
+                )
         with _reading_the_record(node, own, stored):
             if audit and (line := stage.view._compare_resumed()):
                 stage.view.resumed = f"{stage.view.resumed}; {line}"
@@ -1116,7 +1141,11 @@ def _caught_up(
                 if (why := stage.pipe.sources[name]._catch_up(src)) is not None:  # type: ignore[attr-defined]
                     return why
             stage.first = stage.refresh(versions, audit)
-    except (_VersionGone, SinkKept):
+    except SinkKept as e:
+        if e._final:
+            raise
+        return ""
+    except _VersionGone:
         return ""
     stage.pipe.sources.update(shared)
     return stage
@@ -1165,7 +1194,7 @@ def _refuse_forgotten(
         return False
     if (found := _differing_at_record(node, leaves, engine, sink, stored, target)) is None:
         return False
-    rows, changed, lacks = found
+    rows, changed, put, lacks = found
     if not rows.num_rows and lacks:
         raise SinkKept(
             f"{view.name}: the job can't resume from the sink {stored.location} "
@@ -1182,9 +1211,9 @@ def _refuse_forgotten(
     raise SinkKept(
         f"{view.name}: the sink {stored.location} holds {n} row(s) that the view doesn't give "
         "on its sources up to the recorded cursor (`rows` of this error has some), and the job "
-        f"can't resume from it ({why.removeprefix('computed: ')}). Nothing was written. Either "
-        f"{', '.join(names)} no longer returns rows that they came from, and the sink has the "
-        "only copy; or rows below the cursor, or the sink, were changed"
+        f"can't resume from it ({why.removeprefix('computed: ')}). Nothing was written.{put} "
+        f"Either {', '.join(names)} no longer returns rows that they came from, and the sink has "
+        "the only copy; or rows below the cursor, or the sink, were changed"
         + (
             f"; or a fix since sverify {stored.sverify} corrects them, which the upgrading page "
             "lists. "
@@ -1382,6 +1411,7 @@ def _expired_on_load(view: IncrementalView, sink: Sink, stored: Stored) -> None:
     recompute is complete and goes ahead."""
     record = stored.retention
     if view.resumed is None or not view.resumed.startswith("computed: "):
+        view._refuse_other_buckets(stored)
         view.expired_rows = None if record is None else record.get("expired")
         view.past_retention = record
         spec = view.retention
@@ -1592,6 +1622,7 @@ def _check_forgotten(view: IncrementalView, sink: Sink, stored: Stored) -> None:
             )
         return
     if not missing.num_rows:
+        view._refuse_recompute()
         return
     gone = (
         f"{names} no longer returns the rows they came from"
@@ -1726,6 +1757,8 @@ class _Stage:
             same = (apart or failed is not None) and _refuse_forgotten(
                 node, leaves, engine, sink, found, target, stage.view, why or failed or ""
             )
+            if (apart or failed is not None) and not same:  # they couldn't be compared
+                stage.view._refuse_recompute()
             same = same and not _upstream_may_hold_more(leaves)
             if same and apart:
                 stage.view.resumed = f"computed: {why} (stored at {found.location})"
@@ -1812,14 +1845,31 @@ _STABLE_FACTS = ("Delta constraint", "source filter")
 
 
 def _reads_whole(pipe: Pipeline, t: str) -> bool:
-    """Whether a precondition on `t` is decided on all its rows: a condition
-    on the table (`unique`, `max_rows`, `arrives_within`), or one that sets
-    rows aside. A predicate the view implies would hide rows from it (#4296)."""
+    """Whether `t` has a precondition that its rows must be read to decide: any that the facts
+    of every version (`_stable`) don't prove, or one that sets rows aside. A predicate the view
+    implies would hide rows from it (#4296), and rests on it: `Rel.need_eval` assumes that every
+    row meets every precondition, so two tables could hide each other's bad rows (#5898). A
+    NOT NULL of the schema proves none: it can be dropped, and the NULLs that follow it would
+    be hidden."""
     from sverify.conditions import TableCondition
+    from sverify.contracts import _prove_from
 
-    return pipe._quarantining(t) or any(
-        isinstance(c, TableCondition) for c in pipe.requires.get(t, [])
-    )
+    conds = pipe.requires.get(t, [])
+    if pipe._quarantining(t) or any(isinstance(c, TableCondition) for c in conds):
+        return True
+    if not conds:
+        return False
+    facts = _stable(pipe, t)
+    schema = {c: d.copy(nullable=True) for c, d in pipe.con.table(t).schema().items()}
+    return not facts or not all(_prove_from(ibis.table(schema, name=t), facts, conds))
+
+
+def _stable(pipe: Pipeline, t: str) -> list[str]:
+    """The conditions that every version of source `t` meets (`_STABLE_FACTS`)."""
+    from sverify.contracts import table_facts
+
+    facts = table_facts(pipe.con.table(t)) or []
+    return [f.condition for f in facts if f.source in _STABLE_FACTS]
 
 
 def _implied(pipe: Pipeline, query: ir.Table) -> dict[str, str]:
@@ -1827,16 +1877,14 @@ def _implied(pipe: Pipeline, query: ir.Table) -> dict[str, str]:
     `Rel.need_eval`): the view's result is the same on the rows that pass
     it. Derived from the preconditions, which every refresh establishes,
     and the facts that hold at every version (`_STABLE_FACTS`)."""
-    from sverify.contracts import table_facts, verify
+    from sverify.contracts import verify
 
     requires: dict[str, list[Any]] = {}
     for t in pipe.sources:
         conds: list[Any] = [
             c for c in pipe.requires.get(t, []) if not isinstance(c, TableCondition)
         ]
-        facts = table_facts(pipe.con.table(t)) or []
-        conds += [f.condition for f in facts if f.source in _STABLE_FACTS]
-        requires[t] = conds
+        requires[t] = [*conds, *_stable(pipe, t)]
     try:
         report = verify(query, requires=requires, ensures=[], counterexamples=0, on_inferred="off")
     except Exception:  # noqa: BLE001 - a plan the checker cannot read implies nothing

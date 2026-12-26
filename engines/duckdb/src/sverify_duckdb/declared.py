@@ -1,9 +1,11 @@
 """The DuckDB column types sverify models, by the type DuckDB declares.
 
 Arrow exports some DuckDB types as another kind (a UUID as `string`, an ENUM
-as `dictionary<string>`, a BIT as `binary`), and DuckDB compares and orders
-them by their own rules (duckdb-uuid-text-order, duckdb-uuid-string-cast,
-duckdb-enum-order). A table read through Arrow would then be checked as text.
+as `dictionary<string>`, a BIT as `binary`, a TIMETZ as a time without its
+offset), and DuckDB compares and orders them by their own rules
+(duckdb-uuid-text-order, duckdb-uuid-string-cast, duckdb-enum-order,
+duckdb-timetz-order). A table read through Arrow would then be checked as
+another type.
 `refuse_unmodelled` takes the declared types (`rel.types`, or DESCRIBE) and
 refuses every column whose type is not on the allow-list below, whatever Arrow
 exports it as, with the exit that works: a cast to a modelled type in the
@@ -38,7 +40,6 @@ MODELLED = frozenset(
         "blob",
         "date",
         "time",
-        "time with time zone",
         "timestamp",
         "timestamp_s",
         "timestamp_ms",
@@ -65,6 +66,11 @@ _EXIT = {
     "enum": (
         "read it as text with CAST({col} AS VARCHAR) in the source query; DuckDB orders "
         "an ENUM by declaration position, text by spelling"
+    ),
+    "time with time zone": (
+        "read it as text with CAST({col} AS VARCHAR) in the source query to compare it for "
+        "equality; to order it, compute epoch_us({col}::TIME) - "
+        "1000000 * extract('timezone' FROM {col}) there, ties by the larger offset first"
     ),
     "bit": "read it as text with CAST({col} AS VARCHAR) in the source query",
     "bignum": (
