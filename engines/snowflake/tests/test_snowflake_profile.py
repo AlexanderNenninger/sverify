@@ -206,44 +206,79 @@ def test_a_grouping_without_a_double_is_proved() -> None:
     assert m.verdict != sv.Verdict.UNPROVED and not m.open, m
 
 
-def _conditions(
-    monkeypatch: pytest.MonkeyPatch, expr: ibis.Table, ensures: list
-) -> list[tuple[bool, list[str] | None]]:
-    """Each postcondition under Snowflake's own profile, as the checker gives it: proved,
-    and the options that reach it."""
+def _int_averages(node: object, avg: frozenset[int] = frozenset()) -> int:
+    """Declare the output of every `AVG` in the plans of `node` an integer, which no
+    lift writes from SQL, and say how many there are."""
+    if isinstance(node, list):
+        return sum(_int_averages(x, avg) for x in node)
+    if not isinstance(node, dict):
+        return 0
+    if exts := node.get("extensions"):
+        fns = [e["extensionFunction"] for e in exts if "extensionFunction" in e]
+        avg = frozenset(f["functionAnchor"] for f in fns if f["name"].split(":")[0] == "avg")
+    found = [m["measure"] for m in node.get("measures", [])]
+    found = [m for m in found if m["functionReference"] in avg]
+    for m in found:
+        m["outputType"] = {"i64": {"nullability": "NULLABILITY_NULLABLE"}}
+    return len(found) + sum(_int_averages(x, avg) for x in node.values())
+
+
+def _own(monkeypatch: pytest.MonkeyPatch, expr: ibis.Table, ensures: list) -> dict:
+    """The checker's `meaning` of `expr` under Snowflake's own profile, with each `AVG`
+    declared an integer. The reference proves every postcondition."""
     seen: list[dict] = []
     real = contracts.run_checker
 
     def spy(args: tuple[str, ...], text: str) -> tuple[int, str, str]:
-        code, out, err = real(args, text)
-        if args == ("--contract",):
-            seen.append(json.loads(out))
+        # The first request alone: the others are about a part of the plan, or add an
+        # inferred precondition.
+        if seen or args != ("--contract",):
+            return real(args, text)
+        request = json.loads(text)
+        assert _int_averages([request["transform"], request["ensures"]])
+        code, out, err = real(args, json.dumps(request))
+        seen.append(json.loads(out))
         return code, out, err
 
-    monkeypatch.setattr(contracts, "run_checker", spy)
-    sv.verify(expr, ensures=ensures, semantics="snowflake", on_inferred="ignore")
-    # The first answer: before `verify` adds an inferred precondition.
+    with monkeypatch.context() as m:
+        m.setattr(contracts, "run_checker", spy)
+        sv.verify(expr, ensures=ensures, semantics="snowflake", on_inferred="ignore")
     assert all(e["proved"] for e in seen[0]["ensures"]), seen[0]["ensures"]
-    return [(e["proved"], e.get("tainted_by")) for e in seen[0]["meaning"]["ensures"]]
+    return seen[0]["meaning"]
 
 
 def test_an_open_option_leaves_conditions_it_cannot_reach(monkeypatch: pytest.MonkeyPatch) -> None:
     """A key without a double doesn't stop the verdict per condition (ruling 384). The
-    product may overflow, which no check on the data covers, so `overflow` stays open."""
-    t = _ints()
-    sums = t.group_by("k").aggregate(n=t.i.count(), s=(t.i * t.i).sum())
-    sign = (_.s > 0).ifelse(1, 0) >= 0
-    assert _conditions(monkeypatch, sums, [_.n >= 0, sign]) == [
+    product may overflow, which no check on the data covers, so `overflow` stays open, and
+    Snowflake's average of integers is no integer (`avg_int_result`)."""
+
+    def per_key(t: ibis.Table) -> ibis.Table:
+        return t.group_by("k").aggregate(n=t.i.count(), s=(t.i * t.i).sum(), a=t.i.mean())
+
+    def bases(m: dict) -> set[str | None]:
+        return {o["basis"] for o in m["options"] if o["option"] == "zero_sign"}
+
+    ensures = [_.n >= 0, (_.s > 0).ifelse(1, 0) >= 0]
+    m = _own(monkeypatch, per_key(_ints()), ensures)
+    assert bases(m) == {"no double"}, m
+    assert [(e["proved"], e.get("tainted_by")) for e in m["ensures"]] == [
         (True, None),
         (False, ["overflow"]),
-    ]
-    # As a key, the sum decides the groups: every condition on them is lost.
-    by_sum = sums.group_by("s").aggregate(m=sums.n.count())
-    assert _conditions(monkeypatch, by_sum, [_.m >= 0]) == [(False, ["overflow"])]
+    ], m
+
+    # As a key, the average is a double on Snowflake, whose zeros the engine may keep apart.
+    # The plan has no double, so `zero_sign` keeps its basis, and the taint takes the proof
+    # (ruling 579, amendment B).
+    keyed = per_key(_ints())
+    m = _own(monkeypatch, keyed.group_by("a").aggregate(m=keyed.n.count()), [_.m >= 0])
+    assert bases(m) == {"no double"}, m
+    assert [e["proved"] for e in m["ensures"]] == [False], m
+    assert "avg_int_result" in m["ensures"][0]["tainted_by"], m
+
     # A double in the table leaves the key open, and with it the whole plan.
-    t = _table()
-    sums = t.group_by("k").aggregate(n=t.i.count(), s=(t.i * t.i).sum())
-    assert _conditions(monkeypatch, sums, [_.n >= 0]) == [(False, None)]
+    m = _own(monkeypatch, per_key(_table()), ensures)
+    assert None in bases(m), m
+    assert [(e["proved"], e.get("tainted_by")) for e in m["ensures"]] == [(False, None)] * 2, m
 
 
 def test_a_snowflake_verdict_runs_through_the_portable_route() -> None:

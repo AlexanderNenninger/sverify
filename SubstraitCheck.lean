@@ -460,6 +460,31 @@ def sortKeysOpen (u : ProfileTable) (p : Parse.Plan) : List Read :=
       [("duckdb", []), ("polars", ["list_null_order"]), ("spark", ["list_null_order"])] &&
     open_ Profile.substrait.table == ["nan_order", "zero_sign", "list_null_order"]
 
+-- What the reset of `profileMeaning` rests on where an unmodelled read has the basis
+-- "no double" (ruling 579, amendment B): each place that compares keys taints what they decide,
+-- given one tainted column (`x`, column 1 of 3) and nothing else. No theorem says so, since the
+-- model has no behaviour at an unmodelled option. A finer `Rel.taint` that breaks one of these
+-- goes to the theory advisor before the guard changes.
+#guard
+  let S : TaintSources := ⟨fun _ => false, fun m => m.fn = .mode, fun _ => false, false⟩
+  let cat : Catalog := fun _ => ⟨0, []⟩
+  let count (i : Nat) (distinct : Bool) : Measure := { fn := .count, arg := .field i, distinct }
+  let r : Rel :=
+    .aggregate (.values 2 []) [.field 0] [{ fn := .mode, arg := .field 1 }, count 0 false]
+  r.taint S cat = ⟨[false, true, false], false, false⟩ &&
+  -- A group key taints the rows, and a clean one doesn't.
+  (Rel.aggregate r [.field 1] [count 0 false]).taint S cat = ⟨[true, false], true, false⟩ &&
+  (Rel.aggregate r [.field 0] [count 2 false]).taint S cat = ⟨[false, false], false, false⟩ &&
+  -- A join's condition, and a semi join's.
+  ((Rel.join r (.values 1 []) .inner (.bin .eq (.field 1) (.field 3))).taint S cat).rows &&
+  ((Rel.semi r (.values 1 []) false (.bin .eq (.field 1) (.field 3))).taint S cat).rows &&
+  -- A `DISTINCT`.
+  ((Rel.distinct r).taint S cat).rows &&
+  -- A `COUNT(DISTINCT)` of the column taints the measure.
+  (Rel.aggregate r [] [count 1 true]).taint S cat = ⟨[true], false, false⟩ &&
+  -- A window partitioned by it taints a function that reads only clean columns.
+  (Rel.window r [1] [] [.lag 0 1 .null]).taint S cat = ⟨[false, true, false, true], false, false⟩
+
 open Lean (Json toJson) in
 /-- The report's verdict under an engine's own profile (#2545, rulings 308 to
 310): the reference's postconditions and keys, proved under the engine's table
@@ -515,7 +540,9 @@ def profileMeaning (R : ContractCheck.Request) (K : KnowledgeEnv) (ref : Contrac
   -- for an integer average say, and where that value is a key the engine compares doubles
   -- after all. `Rel.taint` covers it: a tainted key of a group, a `DISTINCT` or a join taints
   -- the rows, so no condition is clean, and a tainted column under a window taints each of the
-  -- window's values. A condition that stays clean reads nothing such a key decides.
+  -- window's values. A condition that stays clean reads nothing such a key decides. The
+  -- `#guard`s on `Rel.taint` above pin those rules: a change that breaks one is a question for
+  -- the theory advisor (ruling 579, amendment B), not a guard to update.
   let X₀ := (os.filter fun o => (a.basis o).isNone)
   let X := T.resetOptions R.cat u X₀
   let reset := !ok && sorts.isEmpty &&
