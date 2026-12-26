@@ -21,6 +21,7 @@ import sverify as sv
 from sverify import routes
 from sverify._lean_eval import allows_rows, inline_tables, lean_choices
 from sverify.engine import connect, run_plan
+from sverify.engines import PLUGIN_API, EnginePlugin
 from sverify.ibis_substrait import to_substrait_json
 from sverify.observation import PLAN_BOUND
 from sverify.routes import RouteError
@@ -681,9 +682,10 @@ def test_a_limit_keeps_a_tied_down_pick_open() -> None:
     assert _route(_tied(_ADDED) + limit, "polars", _EXACT, tables={"t": _T}).cls == "exact"
 
 
-def test_an_engine_that_states_no_rerun_is_not_exact(monkeypatch) -> None:
+def test_an_engine_that_states_no_rerun_is_not_exact(monkeypatch, install_plugins) -> None:
     """Silence is no statement (ruling 517, L): an engine without a profile states nothing about
     the zero it returns, so no route carries a plan that reads the sign (#5558)."""
+    install_plugins(("outside", EnginePlugin(engine="outside", built_for=PLUGIN_API)))
     found = routes.translations()
     monkeypatch.setattr(routes, "translations", lambda: {**found, "outside": "its translation"})
     added = _T.select("k", m=_T.x + 0.0)

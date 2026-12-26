@@ -13,6 +13,7 @@ import json
 
 import pytest
 
+from sverify.engines import PLUGIN_API, EnginePlugin
 from sverify_dev import contract_census as cc
 
 if not cc.CASES.is_file():
@@ -68,13 +69,16 @@ NO_PROFILE = {
 
 
 @pytest.mark.parametrize("case", NO_PROFILE, ids=str)
-def test_an_engine_without_a_profile_has_no_bound_on_its_doubles(monkeypatch, case):
+def test_an_engine_without_a_profile_has_no_bound_on_its_doubles(
+    monkeypatch, install_plugins, case
+):
     """An engine with a translation and no profile in the checker has no
     bound on its doubles and no exactness of its rows (#4171, ruling 456): a
     postcondition that holds a double the plan computes, or rows that depend
     on one, refuse it; elsewhere its route stays tested."""
     from sverify import routes
 
+    install_plugins(("outside", EnginePlugin(engine="outside", built_for=PLUGIN_API)))
     found = routes.translations()
     monkeypatch.setattr(routes, "translations", lambda: {**found, "outside": "its translation"})
     report = cc.report_of(next(c for c in CASES if c.id == case), cc.cat.load_schemas())
