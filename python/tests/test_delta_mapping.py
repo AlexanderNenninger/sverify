@@ -42,9 +42,11 @@ class Job:
         columns = {"a": a, "b": [x * 10 for x in a], "c": [x * 100 for x in a]}
         return pa.table({n: pa.array(v, pa.int64()) for n, v in columns.items()})
 
-    def refresh(self, query: Any) -> None:
-        """In a new process, as every node here is a new one."""
-        source = from_query(lambda since: self.rows(since or 0), cursor_on="a", name="t")
+    def refresh(self, query: Any, keeps: bool = False) -> None:
+        """In a new process, as every node here is a new one. With `keeps`, the
+        source vouches for its rows, so a changed query goes on."""
+        source: Any = from_query(lambda since: self.rows(since or 0), cursor_on="a", name="t")
+        source._forgets = not keeps
         node = source.pipe(sv.transform()(query)).write(DeltaSink(str(self.path)))
         node.refresh(engine=self.engine)
 
@@ -84,7 +86,7 @@ def test_a_changed_query_is_refused(tmp_path: Path, engine: str, mode: str, quer
     before = job.state()
     for _ in range(2):
         with pytest.raises(DeltaError, match="column-mapped"):
-            job.refresh(QUERIES[query])
+            job.refresh(QUERIES[query], keeps=True)
         assert job.state() == before
     job.held.append(4)
     job.refresh(same)  # the old query goes on

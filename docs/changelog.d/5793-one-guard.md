@@ -1,7 +1,14 @@
-### A restart no longer replaces rows that only the sink still has
+### A recompute no longer replaces rows that only the sink still has
 
-A restarted job sometimes has to compute a node again. If the node also read a source that had purged old rows, such as a query over the last 30 days, their results could be lost from the sink, sometimes without a warning. The refresh now raises `SinkKept` and writes nothing if a stored row would be lost and you haven't changed the node ([#5793](https://github.com/AlexanderNenninger/sverify/issues/5793)). That is new in these cases:
+A restarted job sometimes has to compute a node again. If the node also read a source that had purged old rows, such as a query over the last 30 days, their results could be lost from the sink. The refresh now raises `SinkKept` and writes nothing if a stored row isn't in the new result ([#5793](https://github.com/AlexanderNenninger/sverify/issues/5793)). One rule holds for every cause.
 
+The rule applies to a node that reads a source whose old rows can go without sverify seeing a delete: a `from_query` query with a cursor, `from_files`, or a `Source` of your own with `restore`. It also applies to a sink that may hold final time buckets. Delta and Iceberg tables, a `FlightSource`, and tables in memory aren't such sources, and a node over those alone is computed again as before.
+
+If you change the query of a node over such a source, you usually need a new sink: a changed measure or a new column changes the stored rows, and sverify can't tell that from rows the source lost. The message names the two ways on: write the node to a new sink, or move the old table away and refresh again.
+
+The refresh now stops in these cases, where it replaced the rows before:
+
+- you changed the node: its query, its conditions, its `semantics` or a table in memory beside the source. This used to replace the rows with a warning
 - a table that the node reads was dropped and created again, or restored to an earlier version
 - the recorded version of such a table was vacuumed
 - the source's `restore` no longer has the recorded cursor, or a file that `from_files` had read was deleted
@@ -14,4 +21,4 @@ A running job stops in three more cases:
 - Another job wrote the sink from later versions of some sources, and a source may have purged rows. The refresh raises `ConcurrentWriteError`, and the next one reads the later versions ([#5867](https://github.com/AlexanderNenninger/sverify/issues/5867)).
 - A source table was dropped and created again, and the sink holds final time buckets. The refresh used to keep the old table's buckets beside rows of the new one ([#5917](https://github.com/AlexanderNenninger/sverify/issues/5917)). A restarted job already stopped here.
 
-If you change the node, its rows are replaced with a warning, as before. A changed `StaticSource` or `from_frame` table counts as such a change. A sink that can't be read back now warns at each restart.
+A sink that can't be read back now warns at each restart.

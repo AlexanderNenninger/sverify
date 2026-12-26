@@ -1,6 +1,7 @@
 """Every path on which a node is computed again over what its sink stores, beside
-a source that no longer returns some old rows (ruling 566). `nodes._may_replace`
-decides them all: the rows stay unless the user changed the node."""
+a source that no longer returns some old rows (rulings 566 and 573).
+`nodes._may_replace` decides them all by one rule: a stored row that the result
+lacks stops the refresh, whoever caused the recompute."""
 
 from __future__ import annotations
 
@@ -21,7 +22,7 @@ from _engines import DUCKDB_POLARS
 from sverify import incremental
 from sverify import nodes as stages
 from sverify.errors import ConcurrentWriteError, SverifyWarning
-from sverify.incremental import Cause, IncrementalView, Why
+from sverify.incremental import IncrementalView
 from sverify.io import (
     Batch,
     Contract,
@@ -87,7 +88,7 @@ class Job:
         self.names, self.out = str(root / "names"), str(root / "out")
         self.source: Callable[[], Any] = lambda: DeltaSource(self.names, name="names")
         self.sink: Callable[[], Sink] = lambda: DeltaSink(self.out)
-        self.events: Callable[[], Source] = lambda: Events(self.ks)
+        self.events: Callable[[], Any] = lambda: Events(self.ks)
         self.step: Any = lambda e, n: e.join(n, e.k == n.x).select("k", "y")
         self.kw: dict[str, Any] = {}
         self.create()
@@ -132,8 +133,7 @@ def frame_before(job: Job, _: Any) -> None:
 
 
 def frame_changed(job: Job, _: Any) -> None:
-    """Its rows come from a callable, and no version of them is kept. It is
-    treated as a static table: today's warning."""
+    """Its rows come from a callable, and no version of them is kept."""
     more = pa.table({"x": pa.array([1, 2, 3, 4], pa.int64()), "y": [7, 8, 9, 10]})
     job.source = lambda: from_frame(lambda: more, name="names")
 
@@ -158,7 +158,7 @@ def another_release(job: Job, monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def engine_changed(job: Job, monkeypatch: pytest.MonkeyPatch) -> None:
-    why = Why("the engine changed and the plan leaves a value open", Cause.ENGINE)
+    why = "the engine changed and the plan leaves a value open"
     monkeypatch.setattr(IncrementalView, "_engine_change", lambda *_: (why, None))
 
 
@@ -199,7 +199,6 @@ def record_gone(job: Job, _: Any) -> None:
 
 class Reason(NamedTuple):
     what: Callable[[Job, Any], None]
-    cause: Cause
     before: Callable[[Job, Any], None] | None = None
     """What the job was like at its first run."""
 
@@ -209,40 +208,35 @@ def static_before(job: Job, _: Any) -> None:
 
 
 PATHS = [
-    Reason(query_changed, Cause.USER),
-    Reason(semantics_changed, Cause.USER),
-    Reason(conditions_changed, Cause.USER),
-    Reason(static_changed, Cause.USER, static_before),
-    Reason(frame_changed, Cause.USER, frame_before),
-    Reason(other_sources, Cause.USER),
-    Reason(meaning_changed, Cause.SVERIFY),
-    Reason(another_release, Cause.SVERIFY),
-    Reason(engine_changed, Cause.ENGINE),
-    Reason(recreated, Cause.SOURCE),
-    Reason(behind, Cause.SOURCE),
-    Reason(cursor_lost, Cause.READ),
-    Reason(vacuumed, Cause.READ),
-    Reason(no_stable_text, Cause.READ, no_stable_text),
-    Reason(another_writer, Cause.SINK),
-    Reason(record_gone, Cause.SINK),
+    Reason(query_changed),
+    Reason(semantics_changed),
+    Reason(conditions_changed),
+    Reason(static_changed, static_before),
+    Reason(frame_changed, frame_before),
+    Reason(other_sources),
+    Reason(meaning_changed),
+    Reason(another_release),
+    Reason(engine_changed),
+    Reason(recreated),
+    Reason(behind),
+    Reason(cursor_lost),
+    Reason(vacuumed),
+    Reason(no_stable_text, no_stable_text),
+    Reason(another_writer),
+    Reason(record_gone),
 ]
-"""A reason to compute a node again belongs here, with the cause that decides
-whether rows may go."""
-
-
-def test_every_cause_has_a_path() -> None:
-    assert {p.cause for p in PATHS} == set(Cause)
+"""A reason to compute a node again belongs here."""
 
 
 @pytest.fixture
-def asked(monkeypatch: pytest.MonkeyPatch) -> list[Why]:
-    """The causes that `_may_replace` was asked about."""
-    seen: list[Why] = []
+def asked(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """The reasons that `_may_replace` was asked about."""
+    seen: list[str] = []
     guard = stages._may_replace
 
-    def ask(*args: Any) -> None:
+    def ask(*args: Any, **kw: Any) -> None:
         seen.append(args[-1])
-        guard(*args)
+        guard(*args, **kw)
 
     monkeypatch.setattr(stages, "_may_replace", ask)
     return seen
@@ -259,15 +253,10 @@ def test_the_only_copy_stays(tmp_path, monkeypatch, asked, path: Reason, engine:
     job.ks.remove(1)
     path.what(job, monkeypatch)
     before = job.rows()
-    if path.cause is Cause.USER:
-        with pytest.warns(SverifyWarning, match=r"1 of them not in the result .* are lost from it"):
-            report = job.refresh()
-        assert report.writes[0].mode == "overwrite" and job.rows() == ALL[1:]
-    else:
-        for _again in range(2):
-            with pytest.raises(SinkKept, match="Nothing was written.* no longer returns rows"):
-                job.refresh()
-            assert job.rows() == before
+    for _again in range(2):
+        with pytest.raises(SinkKept, match="Nothing was written.* no longer returns rows"):
+            job.refresh()
+        assert job.rows() == before
     assert asked
 
 
@@ -285,21 +274,37 @@ def test_with_every_row_still_there_it_goes_on(tmp_path, monkeypatch, asked, pat
     assert job.rows() == ALL and asked
 
 
-@pytest.mark.parametrize(
-    "path", [p for p in PATHS if p.cause is Cause.USER], ids=lambda p: p.what.__name__
-)
-def test_the_users_change_can_be_made_to_stop(tmp_path, monkeypatch, path: Reason) -> None:
-    """The one switch that the maintainer's answer sets (ruling 566, R5)."""
-    monkeypatch.setattr(stages, "USER_CHANGE_STOPS", True)
-    job = Job(tmp_path, "duckdb")
-    if path.before is not None:
-        path.before(job, monkeypatch)
+def other_measure(job: Job, _: Any) -> None:
+    job.step = lambda e, n: e.join(n, e.k == n.x).select("k", y=n.y.clip(lower=100))
+
+
+def new_column(job: Job, _: Any) -> None:
+    job.step = lambda e, n: e.join(n, e.k == n.x).select("k", "y", "x")
+
+
+@pytest.mark.parametrize("change", [other_measure, new_column])
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+def test_a_changed_query_that_changes_every_row(tmp_path, change, engine: str) -> None:
+    """sverify can't tell whether the change or the source has the rows gone
+    (ruling 573, Q4). Beside a source that vouches for its rows it goes on."""
+    job = Job(tmp_path, engine)
     job.refresh()
-    job.ks.remove(1)
-    path.what(job, monkeypatch)
-    with pytest.raises(SinkKept):
+    change(job, None)
+    with pytest.raises(SinkKept, match=r"Write the node to a new sink.* move the old table away"):
         job.refresh()
     assert job.rows() == ALL
+    vouches = str(tmp_path / "events")
+    write_deltalake(vouches, pa.table({"k": pa.array([1, 2, 3], pa.int64())}))
+    job.events = lambda: DeltaSource(vouches, name="events")
+    job.out += "2"
+    query_changed(job, None)
+    job.refresh()
+    change(job, None)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", SverifyWarning)
+        report = job.refresh()
+    assert report.writes[0].mode == "overwrite"
+    assert [row[1] for row in job.rows()] == ([100] * 3 if change is other_measure else [7, 8, 9])
 
 
 def test_a_sink_that_cannot_be_read_back_warns_at_each_restart(tmp_path, asked) -> None:
@@ -464,49 +469,3 @@ def test_final_buckets_of_a_table_without_its_record_are_kept(tmp_path) -> None:
     with pytest.raises(SinkKept, match="no record of sverify's.*final time buckets"):
         refresh()
     assert DeltaTable(out).to_pyarrow_table().num_rows == 2
-
-
-FIX = Why("sverify changed what the node computes", Cause.SVERIFY)
-
-
-def _only_copy(node: Any) -> list[str]:
-    """As the upgrade pass asks (ruling 563, F2): of a view that resumed, with no error."""
-    stage = node._stage
-    return stages._only_copy(stage.view, node.sink, node.sink._stored(), FIX, node._leaves())
-
-
-def test_the_reasons_for_an_only_copy_of_a_resumed_node(tmp_path) -> None:
-    def hourly(late: bool) -> Any:
-        times = [ibis._.ts >= datetime(1970, 1, 1), ibis._.ts < datetime(2100, 1, 1)]
-        within = [sv.arrives_within("ts", "PT1H")] if late else []
-        source, sink = tmp_path / f"events{late}", tmp_path / f"hourly{late}"
-        if not source.exists():
-            day = pa.table(
-                {"ts": pa.array([0, 10 * 3600 * 10**6], pa.timestamp("us")), "n": [1, 2]}
-            )
-            write_deltalake(str(source), day, configuration={"delta.enableChangeDataFeed": "true"})
-
-        @sv.transform(requires={"events": [*within, *times]})
-        def counted(events: Any) -> Any:
-            return events.group_by(hour=events.ts.truncate("h")).aggregate(rows=events.count())
-
-        return counted(DeltaSource(str(source), name="events")).write(DeltaSink(str(sink)))
-
-    for late in (False, True):
-        hourly(late).refresh()
-        complete = hourly(late)
-        complete.refresh()
-        assert _only_copy(complete) == []
-        DeltaTable(str(tmp_path / f"events{late}")).delete("n = 1")
-        complete.refresh()
-        after = hourly(late)
-        after.refresh()
-        reasons = _only_copy(after)
-        assert len(reasons) == late
-        assert all("holds final buckets of hour" in r and "expired 1" in r for r in reasons)
-
-    job = Job(tmp_path, "duckdb")
-    job.refresh()
-    again = job.node()
-    again.refresh()
-    assert ["events no longer returns" in r for r in _only_copy(again)] == [True]

@@ -219,7 +219,7 @@ Sverify records the cursor as JSON: a number that is finite, a text, a boolean, 
 
 If the other job writes while a refresh is running, the refresh raises `ConcurrentWriteError` and writes nothing. Refresh again. A sink of your own that keeps retired rows (`keeps_retired = True`) and can't be read back takes one job only, unless everything its node reads can be read again in full: a second job gets the same error at every refresh.
 
-A recompute reads only what the sources still return. After a change of the node's plan, the sink is written from those rows, so rows that a `from_query` query or a source of your own has dropped since are gone from the sink too. To keep them, write the changed node to a new sink. Where a new version of sverify asks for the recompute, it first compares: if the sink holds a row the result lacks, the refresh raises a `ValueError` and writes nothing ([#5137](https://github.com/AlexanderNenninger/sverify/issues/5137)).
+A recompute reads only what the sources still return. Where a `from_query` query or a source of your own may have dropped rows since, sverify first compares: if the sink holds a row that the result lacks, the refresh raises `SinkKept` and writes nothing, whether you changed the node, sverify did, or another tool changed the table ([#5793](https://github.com/AlexanderNenninger/sverify/issues/5793)).
 
 A source without `restore` has its sink record a digest of its contents instead. If the restarted job's first read has the recorded digest, it resumes there and writes nothing. Otherwise its nodes are recomputed and written once more in full.
 
@@ -241,7 +241,7 @@ The same comparison runs where another tool changed the rows of the sink's table
 
 Sometimes that comparison can't be made: `restore` no longer has the recorded cursor, the recorded version of a table beside the source was vacuumed, or that table was dropped and created again. The stored rows are then compared with the node's new result, and the refresh raises `SinkKept` if one is missing, whichever of these it was. New data can change a group too, so this can stop a refresh that would have lost nothing.
 
-If you change the node yourself, its rows are replaced, and a warning says how many stored rows the new result lacks. Its query, its conditions, its `semantics` and the rows of a `StaticSource` count as your change. So do the rows of a `from_frame` table, since sverify keeps no earlier version of it to compare with, even if they changed without you. Rows that a source has purged go from the sink with it, so write a changed node to a new sink if you need them.
+A change of the node itself follows the same rule, whether you change its query, its conditions, its `semantics` or the rows of a `StaticSource` or `from_frame` table beside the source. The node is computed again if every stored row is in the new result. If one is missing, sverify can't tell whether the source lost it or your change leaves it out, so the refresh raises `SinkKept`. A changed measure or a new column therefore always stops. Write the changed node to a new sink. To keep the same place, move the old table away and refresh again.
 
 A sink of your own that can't be read back is written again from what its sources return now, after each restart that brings new rows. Beside a source that purges rows it holds only what is left, and a warning says so at each restart.
 
