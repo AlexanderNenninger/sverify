@@ -17,10 +17,11 @@ import pytest
 from hypothesis import HealthCheck, given, settings
 
 from sverify import routes, verify
-from sverify.errors import UnsupportedError
+from sverify.errors import PreconditionError, UnsupportedError
 from sverify_dev import fuzz
 from sverify_dev.checked import tag_of
 from sverify_dev.fuzz import Finding, Query, Refused, check, check_contract, same_rows
+from sverify_polars import expr as polars_expr
 
 # The same examples on every run, so that CI is not flaky; `poe fuzz-queries` explores.
 CHEAP = settings(
@@ -137,16 +138,49 @@ def test_a_wrong_run_under_the_default_semantics_is_a_finding(monkeypatch):
     assert {f.oracle for f in findings} == {f"portable:{e}" for e in fuzz.ENGINES}
 
 
-@pytest.mark.parametrize(("top", "agree"), [(2**63 - 1, True), (2**40, False)])
-def test_a_portable_mean_is_rounded_only_beyond_the_doubles_integers(top, agree):
-    """It adds the integers as doubles, exactly while the sum stays below 2**53 (D35, #1608)."""
-    query = Query("SELECT AVG(i) AS c0 FROM t AS q", {"c0": fuzz.DOUBLE})
-    rows = {"t": [(x, None, None, None, None, None) for x in (top, top, -top, -top, 3)]}
+def test_a_raise_that_the_report_does_not_list_is_a_finding(monkeypatch):
+    """A check that fires for no reason, by DuckDB's tag, Polars's class or a precondition."""
+    s = fuzz.Session({"t": [(1, None, None, None, None, None)], "u": []})
+    typed = polars_expr.IntegerOverflow("sum")
+    tag = RuntimeError("sverify: overflow in integer arithmetic")
+    source = PreconditionError("1 row(s) of t violate it", source="t")
+    raises = [tag, typed, source, PreconditionError("breaks an assumed precondition")]
 
-    def same(portable):
-        return fuzz.rows_agree("duckdb", query, rows, [(0.6,)], [(0.2,)], portable=portable)
+    def explained(sql):
+        return [fuzz.report_explains(s, verify(sql, tables=fuzz.SCHEMAS), e) for e in raises]
 
-    assert (same(True), same(False)) == (agree, False)
+    assert explained("SELECT i AS c0 FROM t AS q") == [False] * 4
+    # The rows meet the bound that the second report infers on `t`.
+    assert explained("SELECT i + 1 AS c0 FROM t AS q") == [False] * 4
+
+    def run(*args, **kwargs):
+        raise tag
+
+    alarm = SimpleNamespace(run=run, issues=[], assumed=[], needs=[])
+    monkeypatch.setattr(fuzz, "portable_report", lambda sql: alarm)
+    q = Query("SELECT i AS c0 FROM t AS q", {"c0": fuzz.INT})
+    assert {f.oracle for f in check(q, s.tables)} == {f"portable:{e}" for e in fuzz.ENGINES}
+
+
+@pytest.mark.parametrize(
+    ("column", "source", "slack"),
+    [
+        ("i", "t AS q", {}),
+        ("z0", "(SELECT q.*, (q.i * q.j) AS z0 FROM t AS q) AS q", {0: 5 * 2.0**9}),
+        ("z0", "(SELECT 9223372036854775807 AS z0 FROM t AS q) AS q", {0: 5 * 2.0**10}),
+        ("z", "(SELECT i * j AS z FROM t UNION ALL SELECT 0 FROM t) AS q", {0: 9 * 2.0**9}),
+        ("z0", "(SELECT 1e300 AS z0 FROM t AS q) AS q", {}),
+    ],
+)
+def test_a_portable_mean_is_rounded_only_beyond_the_doubles_integers(column, source, slack):
+    """It adds the integers as doubles, exactly while the sum stays below 2**53 (D35, #1608).
+    A step computes larger ones than the tables hold."""
+    top, low = 2**31 - 1, -(2**31)
+    pairs = [(top, low), (top, low), (top, top), (low, low)]
+    rows = {"t": [(i, j, None, None, None, None) for i, j in pairs]}
+    query = Query(f"SELECT AVG({column}) AS c0 FROM {source}", {"c0": fuzz.DOUBLE})
+    assert fuzz.average_slack(fuzz.Session(rows).con, query.sql) == slack
+    assert check(query, rows) == []
 
 
 def test_a_listed_overflow_is_no_finding_where_the_writer_refuses_the_plan():
