@@ -1018,17 +1018,17 @@ def argBits (fns : List (Nat × String)) (ks : List Kind) (cols : List Nat) (j :
 
 -- A `FLOAT` constant is told from a `DOUBLE` one, alone or as what a call or a `CASE`
 -- returns, and gives way to a `DOUBLE` column (#6122).
-#guard
+#guard letI := Boxes.Ambient.none
   let o (k : String) (v : Json) := Json.mkObj [(k, v)]
   let lit (t : String) := o "literal" (o t (Json.num 1))
-  let null := o "literal" (o "null" (o "fp32" (Json.mkObj [])))
+  let typedNull := o "literal" (o "null" (o "fp32" (Json.mkObj [])))
   let greatest (as : List Json) := o "scalarFunction" (Json.mkObj [("functionReference", 7),
     ("arguments", Json.arr (as.map (o "value")).toArray)])
   let case_ (t e : Json) := o "ifThen" (Json.mkObj [("ifs", Json.arr #[o "then" t]), ("else", e)])
   let fns := [(7, "greatest:fp32_fp32")]
   let one : Expr := .lit (.float 0)
-  [lit "fp32", null, greatest [lit "fp64", lit "fp32"], case_ (lit "fp32") (lit "fp32"),
-      case_ (lit "fp64") null].all (statesFloat fns) &&
+  [lit "fp32", typedNull, greatest [lit "fp64", lit "fp32"], case_ (lit "fp32") (lit "fp32"),
+      case_ (lit "fp64") typedNull].all (statesFloat fns) &&
     ![lit "fp64", greatest [lit "fp64"], o "cast" (o "type" (o "fp64" (Json.mkObj [])))].any
       (statesFloat fns) && !statesFloat [(7, "add")] (greatest [lit "fp32"]) &&
     argBits fns [] [] (greatest [lit "fp32"]) one == 32 &&
@@ -3804,7 +3804,7 @@ def recordDeclaredBits (fns : List (Nat × String)) (bits : List Nat) (ejs : Lis
 #guard letI := Boxes.Ambient.none
   let o (k : String) (v : Json) := Json.mkObj [(k, v)]
   let lit (t : String) := o "literal" (o t (Json.num 1))
-  let null (t : String) := o "literal" (o "null" (o t (Json.mkObj [])))
+  let typedNull (t : String) := o "literal" (o "null" (o t (Json.mkObj [])))
   let greatest (a : Json) := o "scalarFunction" (Json.mkObj [("functionReference", 7),
     ("arguments", Json.arr #[o "value" (o "selection" (Json.mkObj [])), o "value" a])])
   let bits (e : Expr) (js : List Json) (ks : List Kind) (own : List Nat) : Option (List Nat) :=
@@ -3816,8 +3816,8 @@ def recordDeclaredBits (fns : List (Nat × String)) (bits : List Nat) (ejs : Lis
   [[lit "fp32"], [lit "fp32", lit "fp64"], [lit "fp64", lit "fp32"]].all
       (bits one · [] [] == some [32]) &&
     bits one [lit "fp64"] [] [] == some [64] &&
-    bits (.lit .null) [null "fp32"] [] [] == some [32] &&
-    [[null "fp32", null "i64"], [null "i64", null "fp32"]].all
+    bits (.lit .null) [typedNull "fp32"] [] [] == some [32] &&
+    [[typedNull "fp32", typedNull "i64"], [typedNull "i64", typedNull "fp32"]].all
       (bits (.lit .null) · [] [] == some [64]) &&
     bits most [greatest (lit "fp32")] [.float] [element] == some [32] &&
     bits most [greatest (lit "fp32")] [.float] [64] == some [64]
