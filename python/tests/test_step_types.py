@@ -39,7 +39,7 @@ NOT_NULL = {"t": [_[c].notnull() for c in TYPES]}
 type Value = Callable[[Any], Any]
 
 
-def first(value: Value, how: str | None = None, ensures: Any = ()) -> Any:
+def first(value: Value, how: str | None = None, ensures: Any = (), requires: Any = ()) -> Any:
     """A step that computes `v`, per row or as the aggregate `how` per key."""
 
     def step(t: Any) -> Any:
@@ -47,7 +47,8 @@ def first(value: Value, how: str | None = None, ensures: Any = ()) -> Any:
             return t.select("k", v=value(t))
         return t.group_by("k").agg(v=getattr(value(t), how)())
 
-    return sv.transform(requires=NOT_NULL, ensures=list(ensures))(step)(T)
+    needs = {"t": [*NOT_NULL["t"], *requires]}
+    return sv.transform(requires=needs, ensures=list(ensures))(step)(T)
 
 
 def then(table: Any, query: Value, ensures: Any = ()) -> Any:
@@ -201,15 +202,18 @@ def test_the_declared_type_holds_the_values(name: str) -> None:
             def step(t: Any, a: str = a, b: str | None = b) -> Any:
                 return OPERATIONS[name](t[a], literal if b is None else t[b])
 
+            # `w` has no room for the literal's places without a bound.
+            largest = D(10**36 - 1) if a == "w" and b is None else LARGEST[a]
+            bounds = [_.w <= largest, _.w >= largest.copy_negate()] if largest != LARGEST[a] else []
             try:
-                made_by = provenance(first(step))
+                made_by = provenance(first(step, requires=bounds))
             except (IbisTypeError, UnsupportedError):  # no type for the pair
                 continue
             assert made_by is not None
             held = made_by.report.output["v"]
             compared += 1
             assert held.is_decimal(), (a, b, held)
-            x, y = LARGEST[a], literal if b is None else LARGEST[b]
+            x, y = largest, literal if b is None else LARGEST[b]
             signed = [(i, j) for i in (x, x.copy_negate()) for j in (y, y.copy_negate())]
             for value in (v for i, j in signed for v in VALUES[name](i, j)):
                 _sign, digits, places = value.as_tuple()
