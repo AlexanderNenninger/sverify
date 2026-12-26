@@ -440,6 +440,9 @@ def _common_exact(args: Iterable[Any], t: Any = None) -> Any:
 def _definition(rel: Any, name: str) -> Any:
     """The expression that computes column `name` of `rel`, None where there
     is none (a table's own column)."""
+    if isinstance(rel, ops.TableUnnest) and name == rel.column_name:
+        # Its `values` hold the list under this name.
+        return ops.Unnest(rel.column)
     for attr in ("values", "groups", "metrics"):
         v = getattr(rel, attr, None)
         if v is not None and name in v:
@@ -448,10 +451,11 @@ def _definition(rel: Any, name: str) -> Any:
 
 
 def _is_stored(rel: Any, name: str) -> bool:
-    """Whether column `name` of `rel` is a table's own, renamed at most."""
+    """Whether column `name` of `rel` is a table's own, or the elements of its list, renamed
+    at most."""
     while True:
         value = _definition(rel, name)
-        while isinstance(value, ops.Alias):
+        while isinstance(value, ops.Alias | ops.Unnest):
             value = value.arg
         if isinstance(value, ops.Field):
             rel, name = value.rel, value.name
@@ -597,7 +601,8 @@ def _has_type(op: Any) -> bool:
         a, b = _digits(exact(op.left), op.left), _digits(exact(op.right), op.right)
         digits = _decimals.mod_digits(a, b)
         return digits is not None and holds(exact(op), _decimal(*digits))
-    if isinstance(op, ops.ArrayIndex | ops.StructField):  # of a table's own list or struct
+    if isinstance(op, ops.ArrayIndex | ops.StructField | ops.Unnest):
+        # Of a table's own list or struct.
         return isinstance(op.arg, ops.Field) and _is_stored(op.arg.rel, op.arg.name)
     return isinstance(op, _KEEPS_TYPE) and holds(exact(op), exact(op.arg))
 
