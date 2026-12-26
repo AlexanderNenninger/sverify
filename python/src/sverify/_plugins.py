@@ -50,12 +50,14 @@ from importlib.metadata import (
 )
 from pathlib import Path
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Literal, NoReturn
+from typing import TYPE_CHECKING, Any, Literal, NoReturn, get_args
 
 from sverify._meta import PLUGIN_API, PLUGIN_API_OLDEST, WEIGHT, release
 from sverify._unsupported import (
+    FRAMELESS,
     GUARDS,
     EngineMissingError,
+    FrameKind,
     PluginConflictError,
     SverifyWarning,
 )
@@ -762,10 +764,21 @@ class EnginePlugin:
     window_functions: frozenset[str] = frozenset()
     """The same over a window, where fewer engines run a function than as an
     aggregate."""
-    refuses: Mapping[str, tuple[str, str]] = field(default_factory=dict)
+    refuses: (
+        Mapping[str, tuple[str, str]] | Mapping[str | tuple[str, FrameKind], tuple[str, str]]
+    ) = field(default_factory=dict)
     """The functions it refuses with a reason of their own: by plan name, the
     reason and what tracks it (an issue or an upstream bug), `""` where the
-    engine refuses the function for good."""
+    engine refuses the function for good.
+
+    A pair of the name and a window frame, as `("nth_value", "RANGE offset")`,
+    refuses the function over that frame alone: `"ROWS"` or `"RANGE"` stands for
+    every frame of the unit, and with ` offset` for one with a bound of n
+    `PRECEDING` or `FOLLOWING`.
+
+    A window without a frame has one too, over the whole partition where there is
+    no `ORDER BY`: `"RANGE"` from SQL, `"ROWS"` from Ibis. The ranking functions,
+    `lag` and `lead` read no frame, so a pair with one is an error."""
     guards: tuple[str, ...] = ()
     """Unlike `Dialect.guards`, which says whether a writer writes the run-time
     checks at all: the guards that raise (`sverify_raise`) it runs or writes, by the start
@@ -842,8 +855,15 @@ def _unknown_name(plugin: EnginePlugin) -> str | None:
 
     known = black_box.standard_names() | black_box.NAMES
     for name in ("functions", "window_functions", "refuses"):
-        if unknown := sorted(set(getattr(plugin, name)) - known):
+        keys = getattr(plugin, name)
+        if unknown := sorted({k[0] if isinstance(k, tuple) else k for k in keys} - known):
             return f"lists {name} {', '.join(map(repr, unknown))}, which sverify has no function of"
+    for key in plugin.refuses:
+        if isinstance(key, tuple) and (len(key) != 2 or key[1] not in get_args(FrameKind)):
+            kinds = ", ".join(map(repr, get_args(FrameKind)))
+            return f"lists refuses {key!r}, whose frame is none of {kinds}"
+        if isinstance(key, tuple) and key[0] in FRAMELESS:
+            return f"lists refuses {key!r}, but {key[0]} reads no frame"
     if unknown := [g for g in plugin.guards if not any(m.startswith(g) for m in GUARDS)]:
         return (
             f"lists the guards {', '.join(map(repr, unknown))}, which start no message of a "

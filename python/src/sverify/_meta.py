@@ -42,6 +42,7 @@ PROTOCOL = 18
 #: `memory_limit_error` and `in_place`, asked of the engine a run or a view is
 #: on, and `content_digest` and `filter_rows`, asked only of DuckDB's store
 #: (`_store.sql_store`): the core did all four in DuckDB itself (#3396).
+#: A window frame in a key of `refuses` is additive: no plugin had one (#5669).
 #: `Profile.version_range` is additive: a profile without it covers the minor
 #: releases that hold a probed version, as before (#2051).
 PLUGIN_API = 20
