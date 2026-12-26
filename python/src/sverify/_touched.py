@@ -127,9 +127,25 @@ class Ranged:
     """The input rows `plan` reads."""
 
 
+def equal_or_both_null(a: Any, b: Any) -> Any:
+    """`a.identical_to(b)` in the form that is written back beside decimal
+    arithmetic, where `identical_to` is refused (#2508)."""
+    return (a == b) | (a.isnull() & b.isnull())
+
+
 def plan(name: str, query: ir.Table | str) -> Touched | str:
     """How to maintain the view `name` of `query` by touched groups, or why
     it cannot be."""
+    from sverify._unsupported import UnsupportedError
+
+    try:
+        return _planned(name, query, lambda a, b: a.identical_to(b))
+    except UnsupportedError:
+        return _planned(name, query, equal_or_both_null)
+
+
+def _planned(name: str, query: ir.Table | str, same: Callable[[Any, Any], Any]) -> Touched | str:
+    """`plan`, with `same` for the join of a row's keys with the touched ones."""
     from sverify.engine import NotIncrementalError, delta_plans, plan_json, written_plan
     from sverify.ibis_substrait.prune import narrowed
 
@@ -166,16 +182,16 @@ def plan(name: str, query: ir.Table | str) -> Touched | str:
         ).distinct()
         keys = written_plan(plan_json(None, k))  # type: ignore[arg-type]
         touched = ibis.table(held_schema(k), name=f"{name}$keys")
-        on = [g.to_expr().identical_to(touched[f"k{i}"]) for i, g in enumerate(groups)]  # type: ignore[union-attr]
+        on = [same(g.to_expr(), touched[f"k{i}"]) for i, g in enumerate(groups)]  # type: ignore[union-attr]
         near = parent.semi_join(touched, on)
         recompute = over(near)
-        ranged = _ranged(name, agg, groups, touched, over)
+        ranged = _ranged(name, agg, groups, touched, over, same)
     framed = None
     if what == "window" and (frame := _frame(agg)) is not None:
         f, start, end = frame
         col = next((names[n] for n, v in agg.values.items() if v == f and n in names), None)
         if col is not None:
-            framed = _framed(name, agg, groups, touched, view_over, f, col, start, end)
+            framed = _framed(name, agg, groups, touched, view_over, same, f, col, start, end)
     if recompute is None and framed is None:
         return "the windows have no PARTITION BY and no bounded RANGE frame over a time column"
     return Touched(
@@ -225,7 +241,7 @@ def _frame(proj: Any) -> tuple[ops.Field, timedelta, timedelta] | None:
     return fields.pop(), min(*starts, timedelta(0)), max(*ends, timedelta(0))
 
 
-def _framed(name, proj, groups, touched, view_over, f, col, start, end) -> Framed:
+def _framed(name, proj, groups, touched, view_over, same, f, col, start, end) -> Framed:
     """`Framed` for windows over the input's time column `f`."""
     from sverify.engine import plan_json, written_plan
 
@@ -238,7 +254,7 @@ def _framed(name, proj, groups, touched, view_over, f, col, start, end) -> Frame
     inside = j.filter(j[f.name] >= j["__lo"], j[f.name] <= j["__hi"]).select(*parent.columns)
     if groups:
         on = [
-            g.replace({proj.parent: inside.op()}).to_expr().identical_to(touched[f"k{i}"])
+            same(g.replace({proj.parent: inside.op()}).to_expr(), touched[f"k{i}"])
             for i, g in enumerate(groups)
         ]
         inside = inside.semi_join(touched, on)
@@ -298,7 +314,7 @@ def _windowed(op: ops.Relation) -> bool:
     )
 
 
-def _ranged(name, agg, groups, touched, over) -> Ranged | None:
+def _ranged(name, agg, groups, touched, over, same) -> Ranged | None:
     """`Ranged` for the first key that is a fixed-width time bucket of an
     input column, if one is."""
     for i, g in enumerate(groups):
@@ -318,7 +334,7 @@ def _ranged(name, agg, groups, touched, over) -> Ranged | None:
         col = joined[f.name]
         inside = joined.filter(col >= joined["__lo"], col < joined["__hi"]).select(*parent.columns)
         on = [
-            g.replace({agg.parent: inside.op()}).to_expr().identical_to(touched[f"k{j}"])  # type: ignore[union-attr]
+            same(g.replace({agg.parent: inside.op()}).to_expr(), touched[f"k{j}"])  # type: ignore[union-attr]
             for j, g in enumerate(groups)
         ]
         near = inside.semi_join(touched, on)

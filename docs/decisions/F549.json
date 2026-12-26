@@ -1,0 +1,15 @@
+{
+  "id": "F549",
+  "date": "2026-12-25",
+  "decided_by": "fable",
+  "scope": "reference-semantics",
+  "status": "in-force",
+  "summary": "#5616: an Ibis expression that computes `+`, `-`, `*` or `%` on integers, decimals and constants written in fixed-point form (`0.1`) is the DECIMAL that DuckDB computes for Ibis's SQL, through columns, branches and set operations, and becomes the nearest double at the plan's output or where DuckDB takes a double. Its type is capped at 38 digits with the overflow checked, as for decimals; a scale past 38, a `%` whose common type passes 38 by the model's count, and `median` and `quantile` of such a number are refused. `round`, `floor` and `ceil` are casts and comparisons. The way back to a double is `.cast(\"float64\")` on the integer column.",
+  "issues": [
+    5616,
+    5642,
+    27
+  ],
+  "source": "fable-ruling-549-5616-ibis-integers-with-a-fixed-point-constant-are-the-decimal-duckdb-computes.md",
+  "note": "Applies D74 and adds two rows under it, the last digit of the result and of a `mean`: the double at the output is the one nearest the exact number, where the cast that Ibis's `to_pyarrow` applies can differ in the last digit. Amendment A accepts the rounding functions for a value that Ibis types float64, keeps them refused for a decimal column (#27), and replaces the first text's refusal of every type past 38 digits by the cap. Amendments B and D have the analysis learn two bounds first, in a pull request of its own (#5642); without them `sum(i) * 0.01` and `count() * 0.1` are unproved. A COUNT is at most 2^63 - 1 under `Rel.Small`. For an integer SUM, amendment D withdraws amendment B's lemma that the value lies in its type's range: the model gives the true sum, and the raise is a separate fact. The analysis computes a second issue list under `Rel.SumsFit` instead, and what can fail only where the SUM leaves its type is covered by the SUM's check, so `sum(i) * 0.01` becomes `proved_with_checks`. Amendment C: the longer run time does not hold the fix; DuckDB's own cast of a decimal is a change of its own; a float32 constant is the bare `0.1` of Ibis's SQL too, compared at float32 beside a float32 column; the `mean` in the last digit is a D74 row of its own. Related: F294, F297, F466, F467, and rulings 539 and 540 on float32. For main only. The advisor ran nothing."
+}

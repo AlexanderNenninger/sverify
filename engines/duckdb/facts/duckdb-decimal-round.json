@@ -1,0 +1,37 @@
+{
+  "id": "duckdb-decimal-round",
+  "engine": "duckdb",
+  "engine_version": "2.0.1",
+  "title": "`floor`, `ceil` and `round` of a decimal: exact, ties away from zero, a `DECIMAL` result",
+  "verdict": "a DECIMAL at scale 0, or at the smaller of the places asked for and the value's scale; round(x, k) rounds ties away from zero",
+  "area": "decimals",
+  "constructs": [
+    "floor",
+    "ceil",
+    "round"
+  ],
+  "settings": {},
+  "description": [
+    "`floor(x)`, `ceil(x)` and `round(x)` of a `DECIMAL(p, s)` are exact, of type `DECIMAL(p, 0)`. `round(x, k)` is `DECIMAL(p, k)` for `0 <= k < s`, with ties away from zero (0.25 to one place is 0.3, -0.25 is -0.3), and `x` itself, a `DECIMAL(p, s)`, for `k >= s`. A negative `k` isn't covered."
+  ],
+  "reference": "The reference has no such functions of decimals (#27). The Ibis front end writes them for a decimal that Ibis types a float64 (`(i * 0.15).round(1)`, #5616): a cast to scale `k`, which the reference rounds half away from zero, and for `floor` and `ceil` the truncating cast to an integer, corrected by one where the value lies beyond it.",
+  "status": "open",
+  "evidence": "probe",
+  "provenance": [
+    {
+      "checked_at": "2026-12-25",
+      "method": "probe",
+      "checked_by": "#5616 session (duckdb 2.0.1, Python, 6 478 values over 9 types)",
+      "evidence": [
+        {
+          "file": "engines/duckdb/probes/decimal_round.py"
+        }
+      ],
+      "notes": "Nine types from DECIMAL(3, 1) to DECIMAL(38, 20): their ends, whole values and their neighbours, and ties of both signs at each place, against Python's exact rounding, with k of 0, 1, s - 1, s, s + 1 and s + 5: 0 differences."
+    }
+  ],
+  "issues": [
+    27,
+    5616
+  ]
+}

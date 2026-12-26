@@ -2149,8 +2149,8 @@ class IncrementalView:
             self.deltas, self.fallback = [], str(e) if plain else str(linear)
             try:
                 found = _touched.plan(self.name, query)
-            except UnsupportedError as refused:  # the whole view
-                found = first_line(refused)
+            except UnsupportedError as refused:  # recomputed and diffed
+                found = f"they could not be planned ({first_line(refused)})"
             if isinstance(found, _touched.Touched):
                 self.touched = found
             elif found not in (_touched.NOT_AGGREGATE, _touched.SQL):

@@ -31,7 +31,9 @@ CASES = {
     "sort, nulls stated": (T.order_by([ibis.asc("a", nulls_first=True), "k"]), BOUNDED),
     "sort, nulls unstated": (T.order_by(["a", "k"]), BOUNDED),
     "string length": (T.select(n=T.s.length()), BOUNDED),
-    "double division": (T.select(r=T.x / (T.b + 0.5)), BOUNDED),
+    "double division": (T.select(r=T.x / (T.b.cast("float64") + 0.5)), BOUNDED),
+    # `b + 0.5` is a decimal, divided by as a double (ruling 549).
+    "division by a decimal": (T.select(r=T.x / (T.b + 0.5)), BOUNDED),
 }
 
 #: Each case's class per engine: exact, observed, after a shim, or refused.
@@ -48,6 +50,7 @@ EXPECTED = {
     "sort, nulls unstated": {"duckdb": "exact", "polars": "exact", "spark": "exact"},
     "string length": {"duckdb": "exact", "polars": "exact", "spark": "exact"},
     "double division": {"duckdb": "exact", "polars": "observed", "spark": "exact"},
+    "division by a decimal": {"duckdb": "exact", "polars": "shim", "spark": "shim"},
 }
 
 
