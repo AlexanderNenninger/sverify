@@ -983,8 +983,10 @@ def report_explains(s: Session, report: Report, error: Exception) -> bool:
     message = tagged(error)
     if message is None:
         return False
-    kinds, _ = _kinds(message.split("sverify:", 1)[1].strip())
-    return bool(_named((*kinds, named_issue(error) or ""), listed))
+    text = message.split("sverify:", 1)[1].strip()
+    # A check says a tag (`TAGS`), or the kind itself: "domain error: -inf".
+    kinds = (*_kinds(text)[0], text.split(":", 1)[0], named_issue(error) or "")
+    return bool(_named(kinds, listed))
 
 
 def reports_runtime_error(s: Session, sql: str, kinds: frozenset[str]) -> bool:

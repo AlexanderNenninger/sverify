@@ -138,6 +138,23 @@ def test_a_wrong_run_under_the_default_semantics_is_a_finding(monkeypatch):
     assert {f.oracle for f in findings} == {f"portable:{e}" for e in fuzz.ENGINES}
 
 
+@pytest.mark.parametrize(
+    ("sql", "error"),
+    [
+        ("SUM(d)", RuntimeError("Invalid Input Error: sverify: domain error: -inf")),
+        ("0.0::DOUBLE % 0.0::DOUBLE", RuntimeError("sverify: division by zero: 0.0")),
+        ("SUM(i)", RuntimeError("sverify: integer overflow in SUM: 1")),
+        ("d + d", polars_expr.InfiniteResult("add")),
+        ("i + 1", PreconditionError("1 row(s) of t violate it", source="t")),
+        ("SUM(i)", PreconditionError("the batch breaks an assumed precondition")),
+    ],
+)
+def test_a_raise_that_the_report_lists_is_not_a_finding(sql, error):
+    s = fuzz.Session({"t": [(2**63 - 1, None, None, None, None, None)], "u": []})
+    report = verify(f"SELECT {sql} AS c0 FROM t AS q", tables=fuzz.SCHEMAS)
+    assert fuzz.report_explains(s, report, error)
+
+
 def test_a_raise_that_the_report_does_not_list_is_a_finding(monkeypatch):
     """A check that fires for no reason, by DuckDB's tag, Polars's class or a precondition."""
     s = fuzz.Session({"t": [(1, None, None, None, None, None)], "u": []})
