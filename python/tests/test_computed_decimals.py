@@ -3,6 +3,8 @@ larger scale of its factors, and a table that a refresh held at that type rounde
 
 from __future__ import annotations
 
+import importlib.util
+import shutil
 from collections.abc import Callable
 from decimal import Decimal
 from pathlib import Path
@@ -16,7 +18,7 @@ from ibis import _
 
 import sverify as sv
 from _engines import PROFILED
-from sverify.io import DeltaSink, DeltaSource, from_query
+from sverify.io import DeltaSink, DeltaSource, StaticSource, from_query
 
 pytest.importorskip("deltalake")
 from deltalake import DeltaTable, write_deltalake  # noqa: E402
@@ -189,3 +191,34 @@ def test_the_refreshed_sums_are_the_exact_ones(engine: str, tmp_path: Path) -> N
     for k, p, r in FIRST + LATER:
         want[k] = want.get(k, D(0)) + D(p) * D(r)
     assert stored(tmp_path / "out") == sorted(want.items())
+
+
+REMAINDERS = Path(__file__).parent / "data" / "remainders"
+
+
+@pytest.mark.polars_uninspectable  # "an expression too long"
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("name", ["measures", "key", "distinct", "unused"])
+def test_a_remainder_that_0_12_stored_goes_on(name: str, engine: str, tmp_path: Path) -> None:
+    """Its source has forgotten group 0, and returns new rows of a kept and a new group. A
+    node without a state would compute it again, and stop with `SinkKept`."""
+    spec = importlib.util.spec_from_file_location("remainder_nodes", REMAINDERS / "nodes.py")
+    assert spec is not None and spec.loader is not None
+    nodes = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(nodes)
+    root = tmp_path / "t"
+    shutil.copytree(REMAINDERS / "tables", root)
+    forgotten = [r for r in stored(root / name) if r not in fresh(nodes, name, range(2, 4))]
+    assert forgotten
+    for held in (range(2, 5), range(4, 7)):
+        done = nodes.node(name, root, held).refresh(engine=engine)
+        assert str(done.nodes[0].started).startswith("resumed")
+    assert stored(root / name) == fresh(nodes, name, range(7))
+
+
+def fresh(nodes: Any, name: str, ids: range) -> list[Any]:
+    """The rows of the node `name` in one run over all of `ids`, by the types it states."""
+    source = StaticSource(nodes.rows(ids), name="t")
+    made = source.pipe(nodes.NODES[name])
+    made.refresh(engine="duckdb")
+    return sorted(tuple(r.values()) for r in made.to_arrow().to_pylist())
