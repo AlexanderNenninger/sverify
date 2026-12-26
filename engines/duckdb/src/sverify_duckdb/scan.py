@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import functools
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
@@ -270,7 +270,7 @@ def scan_sql(
 
 
 def _equality(
-    e: EqualityDelete, schema: pa.Schema, types: list[str], values: dict[str, str]
+    e: EqualityDelete, schema: pa.Schema, types: Sequence[str], values: dict[str, str]
 ) -> str:
     """The condition that a row of the data files `e` applies to matches none
     of the delete file's rows on its columns (NULLs equal)."""
