@@ -1880,10 +1880,6 @@ class IncrementalView:
         sink's whole history (`Contract.retention`): a recompute can't bring
         them back. None where it is not known: the view resumed from a record
         that doesn't say, or a source's files went without a delete it saw."""
-        self.set_aside_rows = 0
-        """How many rows quarantine set aside after their bucket was final, over the
-        sink's whole history (`Contract.retention`): the bucket keeps them, and the
-        source still has them (ruling 569)."""
         self.resumed: str | None = None
         """How the view got its first state from `resume`, or why it could
         not and was computed instead."""
@@ -3070,7 +3066,6 @@ class IncrementalView:
         if (record := stored.retention) is not None:
             self.past_retention = dict(record)
             self.expired_rows = record.get("expired")
-            self.set_aside_rows = record.get("set_aside", 0)
             self._floor_watermark(record)
         if not change.num_rows:
             return
@@ -4474,18 +4469,18 @@ class Pipeline:
         self,
         changes: Mapping[str, pa.Table],
         moved: Mapping[str, _quarantine.Moves] | None = None,
-    ) -> tuple[list[Discharged], dict, Counter[str], Counter[str]]:
+    ) -> tuple[list[Discharged], dict, Counter[str]]:
         """Check `arrives_within` on a batch: every row the source changed at or
         after the watermark. Rows that a quarantine set aside or released (`moved`)
         are neither late nor expired; a final bucket stays as it is (ruling 569).
         So a late row with a repeated key, set aside as it arrives, is never judged:
         released later, it is left out of a final bucket and counted in
-        `released_final`. Returns how, the largest times seen after it, and for each
-        view the rows of its final buckets that expired and that were set aside: the
-        commit adds them up, since a held batch comes again."""
+        `released_final`. Returns how, the largest times seen after it, and how many
+        rows of each view's final buckets expired: the commit adds them up, since a
+        held batch comes again."""
         found: list[Discharged] = []
         latest: dict[tuple[str, str], object] = {}
-        gone, aside = Counter[str](), Counter[str]()
+        gone = Counter[str]()
         for t, kept in changes.items():
             moves = (moved or {}).get(t)
             ch = kept if moves is None else moves.own(self.store)
@@ -4537,7 +4532,7 @@ class Pipeline:
                     seen = _retention.latest_of(positive(kept).column(c.col))
                     if seen is not None and (before is None or seen > before):
                         latest[(t, c.col)] = seen
-                    expired += self._moved_final(moves, c.col, retiring, ends, aside)
+                    expired += self._moved_final(moves, c.col, ends)
                 mark = _retention._back(before, c.lateness)
                 wm = (
                     "no watermark yet"
@@ -4548,24 +4543,16 @@ class Pipeline:
                     wm += f", {expired} expired row(s) deleted from final buckets"
                     gone.update({v.name: expired for v in retiring})
                 found.append(Discharged(t, label(c), f"{ON_DATA}, {wm}"))
-        return found, latest, gone, aside
+        return found, latest, gone
 
-    def _moved_final(
-        self,
-        moves: _quarantine.Moves,
-        col: str,
-        retiring: Sequence[IncrementalView],
-        ends: Sequence[Any],
-        aside: Counter[str],
-    ) -> int:
-        """Count the rows of final buckets that a quarantine set aside or released, for
-        the report and, in `aside`, for each view of `retiring`, whose final buckets end at `ends`.
-        Returns how many rows set aside the source deleted from final buckets: they
-        are expired, as the bucket may hold them."""
-        for v, end in zip(retiring, ends, strict=False):
-            n = _retention.count_before(moves.out, col, end)
-            aside[v.name] += n
-            moves.out_final = max(moves.out_final, n)
+    def _moved_final(self, moves: _quarantine.Moves, col: str, ends: Sequence[Any]) -> int:
+        """Count, for the report, the rows of final buckets that a quarantine set aside
+        or released, where the views' final buckets end at `ends`. Returns how many rows
+        set aside the source deleted from final buckets: they are expired, as the bucket
+        may hold them."""
+        for end in ends:
+            out = _retention.count_before(moves.out, col, end)
+            moves.out_final = max(moves.out_final, out)
             back = _retention.count_before(moves.back, col, end)
             moves.back_final = max(moves.back_final, back)
         return _retention.count_before(moves.gone, col, min(ends) if ends else None)
@@ -5219,7 +5206,7 @@ class Pipeline:
             _refuse_missing(store, new, f"cannot delete rows from {t}")
             new_inputs[t] = (new, merge)
             new_tables[t] = self._expanded(t, new)
-        arrived, latest, expired, set_aside = self._arrivals(changes, moved)
+        arrived, latest, expired = self._arrivals(changes, moved)
         with audited(audit):
             found = arrived + self._check_batch(changes, new_tables, facts or {})
         assumed: dict[str, str] = {}
@@ -5326,7 +5313,6 @@ class Pipeline:
             assumed=assumed,
             groups=groups,
             expired=expired,
-            set_aside=set_aside,
         )
 
     def _commit(self, pending: _Commit) -> None:
@@ -5402,7 +5388,6 @@ class Pipeline:
             for v in self._views:
                 if v.expired_rows is not None:
                     v.expired_rows += pending.expired[v.name]
-                v.set_aside_rows += pending.set_aside[v.name]
         except BaseException:
             for t, table in tables.items():
                 put_table(self.con, t, table)
@@ -5494,8 +5479,6 @@ class _Commit:
     """The new state per group of each view kept from one (`sverify._linear`)."""
     expired: Counter[str] = field(default_factory=Counter)
     """The rows of each view's final buckets that the sources expired."""
-    set_aside: Counter[str] = field(default_factory=Counter)
-    """The rows of each view's final buckets that quarantine set aside."""
     inputs: dict[str, tuple[Any, Any]] = field(default_factory=dict)
     """The new rows of each sealed source, in the store (`Pipeline.seal`)."""
     input_updates: dict[str, tuple[Any, pa.Table, pa.Table, pa.Table]] = field(default_factory=dict)

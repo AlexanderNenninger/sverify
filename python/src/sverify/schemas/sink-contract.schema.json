@@ -99,7 +99,6 @@
         "column": {"type": "string"},
         "final_through": {"type": ["string", "null"]},
         "expired": {"type": ["integer", "null"], "minimum": 0},
-        "set_aside": {"description": "How many rows quarantine set aside after their bucket was final, over the sink's history. The bucket keeps them, and they are not counted in expired. Absent while there are none.", "type": "integer", "minimum": 1},
         "unchecked_since": {"description": "The sverify release that computed the final buckets, where a later one resumed on them without checking them against the fixes since. Never cleared. Absent otherwise.", "type": "string"}
       },
       "required": ["column", "final_through", "expired"]

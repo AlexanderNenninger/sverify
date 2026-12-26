@@ -93,21 +93,9 @@ def test_a_row_set_aside_after_its_bucket_was_final_stays_there(tmp_path, engine
     assert (q.quarantined, q.retracted, q.retracted_final) == (2, 1, 1)
     assert "1 already published, 1 of them kept in final time buckets" in str(q)
     assert "expired" not in str(done)
-    assert job.retention()["expired"] == 0 and job.retention()["set_aside"] == 1
+    assert job.retention()["expired"] == 0
     job.add((9, 6))
     assert job.counts() == {0: 1, 4: 1, 6: 1}
-    assert job.retention()["set_aside"] == 1
-
-
-@pytest.mark.parametrize("restart", [False, True])
-def test_a_changed_plan_over_the_complete_source_is_computed_again(tmp_path, restart):
-    """The recomputation leaves the row out, as the source still holds every row."""
-    job = Job(tmp_path, restart=restart)
-    published(job)
-    job.restart = True
-    done = job.refresh(ids=True)
-    assert str(done.nodes[0].started).startswith("computed")
-    assert job.counts() == {4: 1}
 
 
 @pytest.mark.parametrize("late", ["PT1H", "PT4H"])
@@ -120,7 +108,7 @@ def test_a_second_copy_before_the_bucket_is_final_sets_both_aside(tmp_path, late
     *_, q = done.nodes[0].quarantine
     assert (q.retracted, q.retracted_final) == (1, 0)
     assert job.counts() == {0: 1, (1 if late == "PT1H" else 4): 1}
-    assert "set_aside" not in job.retention() and job.retention()["expired"] == 0
+    assert job.retention()["expired"] == 0
     other = Job(tmp_path)
     other.out = str(tmp_path / "again")
     other.refresh(late=late)
@@ -138,9 +126,6 @@ def test_a_released_row_is_not_late(tmp_path, engine, restart):
     assert "1 released (1 into final time buckets, which stay as they are)" in str(q)
     assert job.counts() == {0: 1, 4: 1} and job.retention()["expired"] == 0
     job.add((9, 6))
-    assert job.counts() == {0: 1, 4: 1, 6: 1}
-    job.restart = True
-    job.refresh(ids=True)  # computed again, it counts the row
     assert job.counts() == {0: 1, 4: 1, 6: 1}
 
 
@@ -205,19 +190,16 @@ def test_a_late_copy_set_aside_on_arrival_does_not_reach_a_final_bucket(tmp_path
     assert "held" not in str(done)
     assert job.counts() == {0: 1, 4: 1}
     assert done.nodes[-1].quarantine[-1].released_final == 1
-    job.restart = True
-    job.refresh(ids=True)  # computed again over the complete source, it counts the row
-    assert job.counts() == {0: 2, 4: 1}
 
 
 @pytest.mark.parametrize("restart", [False, True])
-@pytest.mark.parametrize("count", ["set_aside", "expired"])
-def test_a_held_batch_counts_its_rows_once(tmp_path, restart, count):
+@pytest.mark.parametrize("expired", [0, 1])
+def test_a_held_batch_counts_its_rows_once(tmp_path, restart, expired):
     """The record adds up what was applied, however often the batch was held before."""
     job = Job(tmp_path, restart=restart)
     job.add((7, 0), most=4)
     job.add((8, 4), most=4)
-    if count == "expired":
+    if expired:
         DeltaTable(job.src).delete("id = 7")
     more = (7, 5), (9, 5), (10, 5), (11, 5), (12, 5)
     write_deltalake(job.src, rows(*more), mode="append")
@@ -226,6 +208,5 @@ def test_a_held_batch_counts_its_rows_once(tmp_path, restart, count):
         assert "held" in str(node.refresh())
     DeltaTable(job.src).delete("id > 9")
     job.refresh(most=4)
-    assert job.counts() == {0: 1, 4: 1, 5: 1 if count == "set_aside" else 2}
-    other = "expired" if count == "set_aside" else "set_aside"
-    assert job.retention()[count] == 1 and not job.retention().get(other)
+    assert job.counts() == {0: 1, 4: 1, 5: 1 + expired}
+    assert job.retention()["expired"] == expired

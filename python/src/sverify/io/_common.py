@@ -886,8 +886,6 @@ def _retention(view: IncrementalView) -> dict[str, Any] | None:
         cutoff = None
     last = None if cutoff is None else spec.start(cutoff).isoformat()
     out = {"column": spec.column, "final_through": last, "expired": view.expired_rows}
-    if view.set_aside_rows:
-        out["set_aside"] = view.set_aside_rows
     if view.unchecked_since is not None:
         out["unchecked_since"] = view.unchecked_since
     return out

@@ -116,10 +116,8 @@ bucket](how-to-time-buckets.md), also where quarantine moves one of its rows:
   (`released_final`). That includes a row that arrived late: quarantine set it
   aside before its time was checked, so it doesn't hold the node.
 
-In both cases a recompute over a complete source gives the other answer: it
-leaves out a row that is set aside, and counts one that was released. A
-recompute happens, for example, after a change of the node's plan. It is
-refused if the sources have deleted rows of a final bucket.
+In both cases a recomputation over a complete source gives the other answer:
+it leaves out a row that is set aside, and counts one that was released.
 
 ## Storing set-aside rows
 

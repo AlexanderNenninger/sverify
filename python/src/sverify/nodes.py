@@ -1363,7 +1363,6 @@ def _expired_on_load(view: IncrementalView, sink: Sink, stored: Stored) -> None:
     record = stored.retention
     if view.resumed is None or not view.resumed.startswith("computed: "):
         view.expired_rows = None if record is None else record.get("expired")
-        view.set_aside_rows = 0 if record is None else record.get("set_aside", 0)
         view.past_retention = record
         spec = view.retention
         if record is None and spec is not None and sink.keeps_retired:
