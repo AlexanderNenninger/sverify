@@ -71,6 +71,7 @@ def Profile.polars.table : ProfileTable where
     (none, "list_null_order", .loose ["NULL", "GREATEST", "LEAST"]),
     (some "list.order", "list_null_order", .oneOf ["LEAST"]),
     (some "agg.order", "list_null_order", .oneOf ["LEAST"]),
+    (some "rel.sort", "list_null_order", .oneOf ["LEAST"]),
     -- Streaming, the engine sverify runs (polars-sum-float-streaming): grouped,
     -- `+=` per value with pipelines merged by `+`; ungrouped, pairwise morsel
     -- sums added in scheduling order. No Kahan: that is the in-memory engine's
@@ -233,6 +234,12 @@ def Profile.polars.obs : ObsTable := [
   (some "agg.order", "list_null_order", ({ ObsRow.native ["polars-list-order-2"] with
     cls := .refused
     note := "`min` and `max` of lists and structs order a NULL element least on Polars 2.2 (polars-list-order-2), where the portable semantics orders it greatest (`GREATEST`). Refused where a NULL element can decide, until a shim is proved (ruling 332)." }).tracking 2544),
+  -- A sort key: NaN above every number, the zeros peers, a list's NULL element least.
+  (some "rel.sort", "nan_order", (ObsRow.native ["polars-nan-order"]).tracking 2544),
+  (some "rel.sort", "zero_sign", (ObsRow.native ["polars-zero-order"]).tracking 2544),
+  (some "rel.sort", "list_null_order", ({ ObsRow.native ["polars-list-order-2"] with
+    cls := .refused
+    note := "Polars sorts a NULL element of a list or a struct least (polars-list-order-2), where the portable semantics sorts it greatest: sort keys with lists or structs are not supported on Polars (#3004, #3098)." }).tracking 2544),
   -- `min`/`max` of `-0.0` and `0.0`: either zero, up to one zero (`Polars.min_ignore_nan`).
   (some "agg.order", "zero_sign", ({ ObsRow.native
     ["polars-zero-order", "polars-min-max-zero"] with
@@ -355,6 +362,7 @@ choices, as their facts pin. -/
 def Profile.polars.reruns : RerunTable := [
   rerunExactOn (some "cmp") "zero_sign" ["polars-zero-order"],
   rerunOneZeroOn (some "rel.keys") "zero_sign" ["polars-zero-order"],
+  rerunExactOn (some "rel.sort") "zero_sign" ["polars-zero-order"],
   -- Polars's own value there varies (polars-corr-2, polars-corr-degenerate-ungrouped); the
   -- run's is exact because the guard decides the case (`Polars.corr_degenerate_null`).
   (some "agg.stat", "stat_degenerate", .upTo Obs.exact,

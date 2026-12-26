@@ -74,7 +74,8 @@ node.quarantined()  # the rows set aside, with _conditions, _reason, _source_ver
 ## Which rows are set aside
 
 The rows set aside depend on the source's rows alone, so a refresh batch by
-batch and a recompute agree:
+batch and a recompute agree, except in a [final time
+bucket](#final-time-buckets):
 
 - A row on which a row condition is FALSE or NULL (ranges, NOT NULL, value
   sets, inferred bounds).
@@ -101,6 +102,22 @@ A fix upstream releases rows. A delete or an update of a row set aside takes
 the row out of the quarantine, and the updated row is judged again. A key that is
 on one row again lets that row through. The report counts what each refresh
 set aside, released and saw deleted upstream.
+
+### Final time buckets
+
+A node with `arrives_within` never changes a [final
+bucket](how-to-time-buckets.md), also where quarantine moves one of its rows:
+
+- If a second copy of an `id` arrives after the first one's bucket is final,
+  both rows are set aside, and the bucket still counts the first. The report
+  lists it as already published and kept (`retracted_final`).
+- If you then delete one copy upstream, the other is released. If its bucket is
+  final, the bucket stays as it is, whether or not it counts the row
+  (`released_final`). That includes a row that arrived late: quarantine set it
+  aside before its time was checked, so it doesn't hold the node.
+
+In both cases a recomputation over a complete source gives the other answer:
+it leaves out a row that is set aside, and counts one that was released.
 
 ## Storing set-aside rows
 

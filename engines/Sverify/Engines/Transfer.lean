@@ -88,6 +88,13 @@ def sortReads (keys : List SortKey) : List Read :=
   keys.map (fun k => ("rel.sort", "null_order", k.nullPrefs)) ++
     if keys.any (·.clustered) then [("rel.sort", "clustered", [])] else []
 
+/-- How an engine orders the values of a sort key: where NaN goes, whether the two zeros tie, and
+where a NULL element of a list goes. No statement reads them, since the core sorts by `Value.le`
+under every table and a read knows no kind: it would stand at an integer key too. The checker
+adds them by the kinds of a plan's keys (`Epsilon.sortKeyReads`, ruling 561). -/
+def sortKeyOptions : List Read :=
+  [("rel.sort", "nan_order", []), ("rel.sort", "zero_sign", []), ("rel.sort", "list_null_order", [])]
+
 /-- A measure's sort's options, where its function sorts its rows (`STRING_AGG`, `FIRST`, …). -/
 def Measure.sortReads (m : Measure) : List Read := if m.fn.sorts then _root_.Substrait.sortReads m.sort else []
 
@@ -177,8 +184,9 @@ def Compared.options : Compared → List String
 def unreadComparisons : List (Ctor × String × Nat) :=
   [(.bin .lt, "list_null_order", 5628), (.bin .greatest, "list_null_order", 5628),
     (.bin .least, "list_null_order", 5628),
-    (.bin (.listFn .contains), "nan_equality", 5626),
-    (.bin (.listFn .position), "nan_equality", 5626)]
+    -- The parser refuses a search that may compare doubles (ruling 561).
+    (.bin (.listFn .contains), "nan_equality", 348),
+    (.bin (.listFn .position), "nan_equality", 348)]
 
 -- **Every scalar or aggregate function that compares reads its options, or is named above with an
 -- issue**, and nothing is named that reads them. A measure's keys are `Measure.reads`' own.
@@ -190,8 +198,8 @@ def unreadComparisons : List (Ctor × String × Nat) :=
 -- (`CallExtra.false_of_valueBlind`) do.
 #guard ((Functions.all ++ Functions.casts).filterMap (·.ctor)).all fun c =>
   (rowOf c).any (·.group == "cmp") == false || c.valueBlind == (c.compared == .no)
--- Sorts, and the ranks over them, name no option for NaN yet (#5626).
-#guard (sortReads [{ col := 0, clustered := true }]).all (·.2.1 != "nan_order")
+-- **A sort's comparison meets its options** beside `sortReads`, by the key's kind.
+#guard Compared.options .order |>.all fun o => sortKeyOptions.any (·.2.1 == o)
 
 /-- A measure's options for the values it compares as keys. No proof uses them: the core's measure
 compares the same way under every table (`Measure.inputs`), and the read keeps the statements to
@@ -770,7 +778,8 @@ theorem ProfileTable.withinB_congr {t t' u : ProfileTable} {p : Read}
 /-! ## Where a table says more than `AllowedI` reads (ruling 289 N2) -/
 
 /-- The relational options a plan can read, by group: a sort's, a join's
-(its keys' among them) and a window sum's. -/
+(its keys' among them) and a window sum's. A sort key's order is not among them
+(`sortKeyOptions`): `AllowedI` has no read of it to be judged by. -/
 def relationalReads : List (String × String) :=
   (sortReads [{ col := 0, clustered := true }] ++ joinReads).map (fun p => (p.1, p.2.1)) ++
     [("win.agg", "window_sum_algo")]
