@@ -49,6 +49,12 @@ Two live processes of two plans, in a rolling deploy, replace each other's
 state on every refresh until the old one stops. The states are right and the
 log grows by one full copy per refresh meanwhile.
 
+Where a node drops final time buckets, a process starts over from the sink
+before it replaces another one's rows
+([#5864](https://github.com/AlexanderNenninger/sverify/issues/5864)). Under the same plan it goes
+on from the newest record. Under another plan it computes the node again, or
+raises `SinkKept` once a source has expired rows of a final bucket.
+
 ## What is proved
 
 Each property holds of every reachable state, for any number of writers,
