@@ -240,6 +240,13 @@ def test_a_variance_says_what_its_run_needs():
     assert STOPS[INFINITE, "variance"] in str(report)
 
 
+@pytest.mark.parametrize("value", ["(d + 1) * 2", "(d + 1) * 2 + 3"])
+def test_a_variance_of_an_expression_is_on_the_route(value):
+    """The report's issue names the expression alone."""
+    sql = f"SELECT var_pop({value}) AS x FROM t"
+    assert route_line(INFINITE, "variance") in listed(sql, SPREAD)
+
+
 def test_a_correlation_says_what_its_run_needs():
     """#5221: the report's sentence has the route's words."""
     report = verified("SELECT corr(d, e) AS x FROM t", UNIT)

@@ -437,7 +437,8 @@ def _finite_assumed(issue: Issue) -> str:
             f"{FINITE_ASSUMED}; a run of COVAR also needs that {_COVARIANCE}, and one of CORR that "
             f"{_CORR}, {_RAISES}"
         )
-    if re.fullmatch(r"(?:var|std)\((?:[^()]|\([^()]*\))*\)", of):  # the statistic alone
+    # Only of a column does an issue name the statistic. The route lists the check either way.
+    if of.startswith(("var(", "std(")):
         return f"{FINITE_ASSUMED}; its run also needs that {_VARIANCE}, {_RAISES}"
     return FINITE_ASSUMED
 

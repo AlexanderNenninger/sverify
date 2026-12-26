@@ -5,8 +5,8 @@ the data met every stated condition. A route now lists those checks, each with w
 data (`Route.kept_checks`, and the route's line):
 
 - a `SUM` or `AVG` of doubles, grouped or over a window, of which a partial sum passes the largest
-  double. A range for the
-  column together with a row cap (`sv.max_rows`) removes the check from the list;
+  double. A range for the column together with a row cap (`sv.max_rows`) removes the check from the
+  list;
 - a `VARIANCE` or `STDDEV` whose sum of squared deviations passes the largest double, or a `COVAR`
   of which a partial sum of the products of the deviations does, though the result would fit. The
   report's own sentence on it says so too;
@@ -21,5 +21,6 @@ data (`Route.kept_checks`, and the route's line):
 
 Verdicts don't change: `proved` speaks of the portable semantics, which has a value there. The
 errors now name the condition as well, after the same kind as before: "overflow to infinity: the run
-needs that every partial sum of a group stays within the largest double"
+needs that every partial sum of a group stays within the largest double". On Polars an aggregate's
+error starts with its kind now, as on the other engines, and no longer with the function's name
 ([#6141](https://github.com/AlexanderNenninger/sverify/issues/6141)).
