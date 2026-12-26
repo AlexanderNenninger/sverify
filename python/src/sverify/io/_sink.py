@@ -654,23 +654,6 @@ class Sink:
                 "can't write the final buckets there again. Nothing was written; call refresh() "
                 "again: the next refresh starts over from the sink"
             )
-        if (
-            since is None
-            and done is not None
-            and cause is None
-            and not self._on_base(done)
-            and not _at_or_after(contract, done, at_cursor)
-            and (names := view._forgetful())
-        ):
-            # Its rows may come from what the source has purged since (#5867,
-            # ruling 567, R6). This state has all that it read itself, so it
-            # may replace them once it is behind in no source.
-            raise ConcurrentWriteError(
-                f"{self.location}: another job wrote the sink during this refresh, from later "
-                f"versions of some sources than {view.name} has read, and {', '.join(names)} may "
-                "no longer return the rows it stored. Nothing was written; call refresh() again: "
-                "the next refresh reads the later versions"
-            )
         if since is None and view.retired_through is not None:
             if other and done is not None:
                 # The final buckets are of the table that the source was (#5917).
