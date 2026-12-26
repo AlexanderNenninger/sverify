@@ -555,6 +555,9 @@ class Sink:
             self._written, self._last = pending
             self._synced = _state_key(pending[1])
             self._seen = done.cursors
+        # An audit cleared the marks the record carries: the record is written
+        # again, though the state is the same.
+        cleared = done is not None and view.faults_cleared and bool(done.unchecked)
         rolled: list[str] = []
         at_cursor = _at_cursor(view, done, contract)
         local = _snapshot_sources(view).keys() | at_cursor
@@ -613,7 +616,8 @@ class Sink:
                 # Another writer's rows, which this process cannot read: its
                 # own would be older ones (#4322).
                 self._kept.ahead(self.location)
-            return SinkWrite(mode="skipped", version=self._version(), contract=contract)
+            if not (cleared and self._written is not None):
+                return SinkWrite(mode="skipped", version=self._version(), contract=contract)
         elif self._written is not None and (done is None or _state_key(done) != self._synced):
             # Another commit than the one this process wrote, skipped to or
             # resumed from, or none (the table was dropped and created
@@ -664,6 +668,7 @@ class Sink:
             out = SinkWrite(
                 mode=mode, version=self._version(), contract=contract, inserts=n_in, deletes=n_out
             )
+        view.faults_cleared = False
         self._written = view.serial
         self._last = contract
         self._synced = _state_key(contract)

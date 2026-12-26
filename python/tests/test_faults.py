@@ -154,3 +154,48 @@ def test_the_upgrading_notes_list_every_fault_of_the_table() -> None:
     )
     missing = [f.label for f in _faults.FAULTS if f"issues/{f.issue})" not in notes]
     assert not missing, f"the upgrading notes do not list {missing}: add them to a fragment"
+
+
+def test_a_record_the_audit_cleared_is_written_though_nothing_changed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The mark is in the record, so clearing it writes the record again: the
+    next process must not find it back (reviewer A, #5786)."""
+    src, out = str(tmp_path / "t"), str(tmp_path / "out")
+    write_deltalake(src, pa.table({"x": [1, 2]}))
+    real = _plugins.runtime
+    with monkeypatch.context() as m:
+        m.setattr(_plugins, "runtime", lambda *a, **k: {**real(*a, **k), "sverify": "0.12.1"})
+        copy_(DeltaSource(src, name="t")).write(DeltaSink(out)).refresh()
+    assert not DeltaSink(out).contract().unchecked  # 0.12.1 doesn't know the field
+
+    node = copy_(DeltaSource(src, name="t")).write(DeltaSink(out))
+    assert "#5711" in str(node.refresh())  # marked and told
+    assert DeltaSink(out).contract().unchecked == ["#5711"]
+    assert "cleared" in str(node.refresh(audit=True))  # nothing to write but the record
+    assert not DeltaSink(out).contract().unchecked
+
+    again = copy_(DeltaSource(src, name="t")).write(DeltaSink(out))
+    assert "Nothing was recomputed" not in str(again.refresh())  # not told again
+
+
+def test_a_job_that_takes_rows_an_older_job_wrote_keeps_their_mark(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A running job skips to the state another job wrote, then writes on top
+    of its rows: the record keeps the faults the other release can have."""
+    src, out = str(tmp_path / "t"), str(tmp_path / "out")
+    write_deltalake(src, pa.table({"x": [1]}))
+    a = copy_(DeltaSource(src, name="t")).write(DeltaSink(out))
+    a.refresh()
+
+    write_deltalake(src, pa.table({"x": [2]}), mode="append")
+    real = _plugins.runtime
+    with monkeypatch.context() as m:
+        m.setattr(_plugins, "runtime", lambda *a, **k: {**real(*a, **k), "sverify": "0.12.1"})
+        copy_(DeltaSource(src, name="t")).write(DeltaSink(out)).refresh()  # the older job
+    a.refresh()  # the same state: this job skips to the other's rows
+    write_deltalake(src, pa.table({"x": [3]}), mode="append")
+    a.refresh()
+    assert DeltaSink(out).contract().unchecked == ["#5711"]
+    assert sorted(DeltaTable(out).to_pyarrow_table()["x"].to_pylist()) == [1, 2, 3]

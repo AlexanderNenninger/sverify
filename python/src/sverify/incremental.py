@@ -1611,6 +1611,11 @@ class IncrementalView:
         states (`_stated`)."""
         self._uncompared: str | None = None
         self.unchecked_faults: list[str] = []
+        self.faults_cleared = False
+        """Whether an audit cleared marks the sink's record still carries: the
+        next commit writes the record again (`Sink._commit`)."""
+        self._marked_at: str | None = None
+        """The location of the record `unchecked_faults` came from."""
         """The faults of earlier releases the table may still have
         (`Contract.unchecked`): cleared by an audit that compared it whole."""
         """Where the view's state was resumed from, until an audit compares it
@@ -2185,6 +2190,7 @@ class IncrementalView:
         left = self._audit_leaves_out()
         if self.unchecked_faults and not left:
             self.unchecked_faults = []
+            self.faults_cleared = True
             return "audit: matches recomputation; the faults of earlier releases are cleared"
         if self.unchecked_faults:
             return (
@@ -2200,8 +2206,22 @@ class IncrementalView:
         kinds = {k for src in self.pipeline.sources.values() for k in _faults.kinds_of(src)}
         earlier = [] if resume.contract is None else resume.contract.unchecked or []
         self.unchecked_faults = _faults.marks(resume.sverify, earlier, kinds, VERSION)
+        self._marked_at = resume.location
         if self.unchecked_faults != sorted(earlier):
-            self.resumed += "; " + _faults.told(self.unchecked_faults, resume.sverify)
+            self.resumed = f"{self.resumed}; {_faults.told(self.unchecked_faults, resume.sverify)}"
+
+    def _adopt_faults(self, stored: Stored) -> None:
+        """The faults another job's record carries, for rows this view takes
+        as its own: a later commit on top of them must carry the marks. The
+        record this view resumed from is not another's: its marks are the
+        view's, cleared ones included."""
+        if stored.location == self._marked_at:
+            return
+        kinds = {k for src in self.pipeline.sources.values() for k in _faults.kinds_of(src)}
+        earlier = [] if stored.contract is None else stored.contract.unchecked or []
+        taken = _faults.marks(stored.sverify, earlier, kinds, VERSION)
+        self.unchecked_faults = sorted({*self.unchecked_faults, *taken})
+        self._marked_at, self.faults_cleared = stored.location, False
 
     def _audit_leaves_out(self) -> str:
         """What an audit of the stored rows says it didn't compare: the final
@@ -2806,6 +2826,7 @@ class IncrementalView:
             self.past_retention = dict(record)
             self.expired_rows = record.get("expired")
             self._floor_watermark(record)
+        self._adopt_faults(stored)
         if not change.num_rows:
             return
         back = negated(change)
