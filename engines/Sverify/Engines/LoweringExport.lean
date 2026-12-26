@@ -85,15 +85,17 @@ def Rendering.onNative (rs : List Rendering) (coverage : List (String × String 
 no template, not who writes the call, so each construct the coverage calls native is one of three:
 a rendering, the engine's own call (`own`), or one the writer refuses (`unwritten`). A construct
 rendered at some operands or numbers only is the engine's own call at the others, so it is in `own`
-too. An own call is one function or operator, with no branch, no check that raises and no cast that
+too, and so is one with a hand-built entry whose template is the call itself (`froundTo`). An own
+call is one function or operator, with no branch, no check that raises and no cast that
 can change a value or raise. That an `own` construct is written so is a test's
 (`test_an_own_call_is_one_call`), since Lean doesn't see the writer. -/
 def Rendering.partition (rs : List Rendering) (own unwritten : List String)
     (coverage : List (String × String × Nat)) : Bool :=
   let native := (coverage.filter (·.2.1 == "native")).map (·.1)
   let whole := (rs.filter (·.whole)).map (·.construct)
+  let byHand := (coverage.filter (·.2.1.startsWith "hand-built")).map (·.1)
   native.all (fun c => [whole, own, unwritten].countP (·.contains c) == 1) &&
-    (own ++ unwritten).all native.contains &&
+    own.all (native ++ byHand).contains && unwritten.all native.contains &&
     rs.all fun r => r.whole || r.exception || own.contains r.construct
 
 /-- The renderings, as JSON: the construct, the hook, the facts and the range

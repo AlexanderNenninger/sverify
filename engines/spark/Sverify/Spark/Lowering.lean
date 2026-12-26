@@ -231,8 +231,8 @@ does not call. -/
 def Lowering.sparkStated (c : String) : Bool :=
   c == "UnFn.ftod" && (sparkUn (.ftod 1 0) (.float 0)).isSome
 
-/-- The native constructs `sverify_spark.dialect` writes as Spark's own call or operator, with casts
-of the operands or the result at most: no logic of the writer's gives the value. -/
+/-- The constructs `sverify_spark.dialect` writes as Spark's own call or operator: one of them, with no
+branch, no check that raises and no cast that can change a value or raise. -/
 def Lowering.sparkOwn : List String :=
   ["UnFn.not", "UnFn.isNull", "UnFn.neg", "UnFn.itof", "UnFn.fneg", "UnFn.fround",
    "UnFn.froundEven", "UnFn.itos", "UnFn.dtext", "UnFn.dtextFull", "UnFn.dwiden", "UnFn.widen",

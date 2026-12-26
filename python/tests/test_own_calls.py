@@ -214,6 +214,7 @@ COLUMNS = {
 }  # fmt: skip
 
 POLARS: dict[str, list[Callable[[Any], Any]]] = {
+    "UnFn.froundTo": [lambda r: r.f.round(2)],
     "UnFn.not": [lambda r: ~r.b],
     "UnFn.isNull": [lambda r: r.x.isnull()],
     "UnFn.itof": [lambda r: r.x.cast("float64")],

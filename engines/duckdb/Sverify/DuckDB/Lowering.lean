@@ -142,9 +142,9 @@ def Lowering.duckdbRenderings : List Rendering :=
     { construct := "UnFn.froundTo", hook := "float_round_to", facts := ["duckdb-round-digits-3"],
       test := "python/tests/test_round_midpoints.py", params := some (1, 22) } ]
 
-/-- The native constructs `sverify_duckdb.dialect` writes as DuckDB's own call or operator, with casts
-of the operands or the result at most: no logic of the writer's gives the value. A black box (`bbox`) is the SQL its row holds
-(`BlackBox.DuckDB`). -/
+/-- The constructs `sverify_duckdb.dialect` writes as DuckDB's own call or operator: one of them, with no
+branch, no check that raises and no cast that can change a value or raise. A black box (`bbox`) is the
+SQL its row holds (`BlackBox.DuckDB`). -/
 def Lowering.duckdbOwn : List String :=
   ["UnFn.not", "UnFn.isNull", "UnFn.neg", "UnFn.itof", "UnFn.fneg", "UnFn.ffloor", "UnFn.fceil",
    "UnFn.fround", "UnFn.froundEven", "UnFn.froundTo", "UnFn.itos", "UnFn.dwiden", "UnFn.widen",

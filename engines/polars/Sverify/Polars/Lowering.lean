@@ -244,11 +244,11 @@ own function (`UnFn.polarsTmpl`), which the run path does not call. -/
 def Lowering.polarsStated (c : String) : Bool :=
   c == "UnFn.ftod" && (UnFn.polarsTmpl (.ftod 1 0)).isSome
 
-/-- The native constructs `sverify_polars.expr` writes as Polars's own call or operator, with casts
-of the operands or the result at most: no logic of the writer's gives the value. -/
+/-- The constructs `sverify_polars.expr` writes as Polars's own call or operator: one of them, with no
+branch, no check that raises and no cast that can change a value or raise. -/
 def Lowering.polarsOwn : List String :=
   ["UnFn.not", "UnFn.isNull", "UnFn.itof", "UnFn.fneg", "UnFn.ffloor", "UnFn.fceil",
-   "UnFn.fround", "UnFn.froundEven", "UnFn.itos", "UnFn.dtext", "UnFn.dtextFull", "UnFn.widen",
+   "UnFn.fround", "UnFn.froundEven", "UnFn.froundTo", "UnFn.itos", "UnFn.dtext", "UnFn.dtextFull", "UnFn.widen",
    "UnFn.atUtc", "UnFn.length", "UnFn.fmath", "UnFn.dkind", "UnFn.dtof", "UnFn.structField",
    "UnFn.listElement", "UnFn.cardinality", "UnFn.raise", "UnFn.isNum", "UnFn.approx",
    "BinFn.add", "BinFn.sub", "BinFn.mul", "BinFn.eq", "BinFn.lt", "BinFn.and", "BinFn.or",

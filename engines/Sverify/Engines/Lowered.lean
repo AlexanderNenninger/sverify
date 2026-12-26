@@ -117,22 +117,22 @@ def Call.param (c : Call) : Option Int := match c.fn with
 /-- May the expression be such an operand (`Operand.mayBe`)? One of a kind that is not known may. A
 `NULL` is none, and a `CASE` is one where a branch is: a lifted `AND` compares a `CASE` of `1`, `0`
 and `NULL` (`Expr.andG`). -/
-def Expr.mayBe (o : Operand) (env : List Kind) : Expr → Bool
+def Expr.mayHold (o : Operand) (env : List Kind) : Expr → Bool
   | .lit .null => false
-  | .ifThen _ t e => t.mayBe o env || e.mayBe o env
+  | .ifThen _ t e => t.mayHold o env || e.mayHold o env
   | e => (e.kindT env).all fun
     | .kind k => o.mayBe k
     | .num => false
 
-#guard !(Expr.ifThen (.field 0) (.lit (.int 1)) (.lit .null)).mayBe .decimal [.bool]
-#guard (Expr.ifThen (.field 0) (.field 1) (.lit .null)).mayBe .decimal [.bool, .dec 10 2]
-#guard [Kind.other, .dec 10 2, .str].map (fun k => (Expr.field 0).mayBe .decimal [k]) ==
+#guard !(Expr.ifThen (.field 0) (.lit (.int 1)) (.lit .null)).mayHold .decimal [.bool]
+#guard (Expr.ifThen (.field 0) (.field 1) (.lit .null)).mayHold .decimal [.bool, .dec 10 2]
+#guard [Kind.other, .dec 10 2, .str].map (fun k => (Expr.field 0).mayHold .decimal [k]) ==
   [true, true, false]
-#guard [Kind.time, .int, .date, .list .int].map (fun k => (Expr.field 0).mayBe .timestamp [k]) ==
+#guard [Kind.time, .int, .date, .list .int].map (fun k => (Expr.field 0).mayHold .timestamp [k]) ==
   [true, false, false, false]
 
 /-- May an operand of the call be of the kind? -/
-def Call.mayBe (c : Call) (o : Operand) : Bool := c.args.any (·.mayBe o c.env.get)
+def Call.mayHold (c : Call) (o : Operand) : Bool := c.args.any (·.mayHold o c.env.get)
 
 /-- The calls of an expression, before `acc`. -/
 def Expr.callsOver (env : Thunk (List Kind)) : Expr → List Call → List Call
@@ -169,6 +169,6 @@ def LoweredEntry.rendered (l : LoweredEntry) (cs : List Call) : List Rendering :
   let named := cs.map fun c => (c.construct, c.param, c)
   l.renderings.filter fun r => !r.exception && named.any fun (name, k?, c) => name == r.construct &&
     (r.params.all fun (lo, hi) => k?.all fun k => lo ≤ k && k ≤ hi) &&
-    (r.operands.isEmpty || r.operands.any c.mayBe)
+    (r.operands.isEmpty || r.operands.any c.mayHold)
 
 end Substrait
