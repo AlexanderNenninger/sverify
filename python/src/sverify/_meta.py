@@ -43,7 +43,9 @@ PROTOCOL = 18
 #: on, and `content_digest` and `filter_rows`, asked only of DuckDB's store
 #: (`_store.sql_store`): the core did all four in DuckDB itself (#3396).
 #: `Profile.version_range` is additive: a profile without it covers the minor
-#: releases that hold a probed version, as before (#2051).
+#: releases that hold a probed version, as before (#2051). `Store.refuse_plan`
+#: is additive: a store without it refuses no plan, as before, and a view it
+#: should have refused stops at a refresh and stores nothing wrong (#6045).
 PLUGIN_API = 20
 
 #: The oldest revision a plugin may be built for. It goes up only where
