@@ -102,3 +102,37 @@ def test_a_timestamp_difference_does_not_run():
     report = sv.verify(t.select(x=t.c - t.d), on_inferred="ignore")
     with pytest.raises(ValueError, match="Arrow interval type is not supported"):
         run_types(report, "duckdb")
+
+
+PRODUCT = "a::BIGINT * a::BIGINT"
+WIDE = f"SELECT {PRODUCT} AS o FROM t GROUP BY"
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize(
+    "query",
+    [
+        f"SELECT 1 AS o UNION ALL {WIDE} ROLLUP ({PRODUCT})",
+        f"SELECT 1 AS o UNION ALL {WIDE} CUBE ({PRODUCT})",
+        f"SELECT 1 AS o UNION ALL {WIDE} GROUPING SETS (({PRODUCT}), ())",
+        f"SELECT * FROM (VALUES (1)) v(o) UNION ALL {WIDE} ROLLUP ({PRODUCT})",
+        f"SELECT a AS o FROM t UNION ALL {WIDE} ROLLUP ({PRODUCT})",
+        "SELECT o * o AS o FROM (SELECT 1 AS o UNION ALL"
+        " SELECT a::BIGINT FROM t GROUP BY ROLLUP (a::BIGINT))",
+    ],
+)
+def test_a_union_with_grouping_sets_keeps_its_bigint(query, engine):
+    # The cast of the INTEGER branch and the column of a grouping set read the
+    # same in the model, `$0`, and the cast's width was dropped (#5988).
+    if engine == "spark":
+        from spark_session import session
+
+        session()  # skips without pyspark or a JVM
+    report = sv.verify(query, tables={"t": {"a": "int32"}})
+    assert report.verdict == "proved", report
+    assert report.output["o"] == dt.int64
+    con = sv.connect()
+    con.put("t", pa.table({"a": pa.array([2_000_000_000, 3], pa.int32())}))
+    out = report.run(con, engine)
+    assert out.schema.field("o").type == pa.int64()
+    assert 4_000_000_000_000_000_000 in out["o"].to_pylist()
