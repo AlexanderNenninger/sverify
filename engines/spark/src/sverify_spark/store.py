@@ -19,6 +19,7 @@ import contextlib
 import json
 import os
 import re
+import time
 from collections.abc import Iterator, Sequence
 from typing import Any
 
@@ -63,6 +64,33 @@ PARTITION_BYTES = 128 * 2**20
 MAX_PARTITIONS = 4096
 #: Spark's own default of `spark.sql.shuffle.partitions`.
 _SHUFFLE_PARTITIONS = 200
+
+
+#: How long `_rows_written` waits for the count of a write that has ended, in seconds.
+_COUNT_WAIT = 60.0
+
+
+def _rows_written(count: Any) -> int:
+    """What the observation `count` of a write that has ended says. Spark
+    delivers it on its listener bus, a moment after the write returns; on a
+    Spark Connect session it came with the write's answer.
+
+    Raises:
+        OSError: Spark delivered no count. An overloaded bus drops events, and
+            `Observation.get` alone would wait for this one without end.
+    """
+    if (delivered := getattr(count, "_jo", None)) is not None:
+        end = time.monotonic() + _COUNT_WAIT
+        while not delivered.future().isCompleted():
+            if time.monotonic() > end:
+                raise OSError(
+                    f"Spark did not say within {_COUNT_WAIT:.0f} s how many rows it wrote, so "
+                    "the state it wrote can't be checked: refresh again"
+                )
+            time.sleep(0.001)
+    if "rows" not in (said := count.get):
+        raise OSError("Spark did not say how many rows it wrote: refresh again")
+    return int(said["rows"])
 
 
 def _literal(path: str) -> str:
@@ -134,12 +162,19 @@ class SparkBackend(Backend):
         with setting(self.spark, "spark.sql.shuffle.partitions", str(n)):
             yield
 
-    def write(self, frame: Any, schema: pa.Schema, path: str, *, merged: bool = False) -> None:
+    def write(self, frame: Any, schema: pa.Schema, path: str, *, merged: bool = False) -> int:
+        from pyspark.sql import Observation
+        from pyspark.sql import functions as F
+
         # `coalesce` keeps the writer to a few files: a change from Arrow has a
         # task per 10,000 rows, and a file each costs more than the rows do.
         # The plan's own guard raises a weight sum that leaves 64 bits.
         out = frame.toDF(*schema.names).coalesce(self.parallelism())
-        out.write.mode("overwrite").parquet(path)
+        # Counted while it is written, in the tasks that write: no second pass (#5855).
+        count = Observation()
+        counted = out.observe(count, F.count(F.lit(1)).alias("rows"))
+        counted.write.mode("overwrite").parquet(path)
+        return _rows_written(count)
 
     def write_files(self, frame: Any, schema: pa.Schema, directory: str) -> list[str]:
         from pyspark.sql import DataFrame
@@ -212,15 +247,10 @@ class SparkBackend(Backend):
     def measure(self, path: str, weighted: bool) -> tuple[int, int | None, int | None]:
         from pyspark.sql import functions as F
 
+        weights = [F.min(WEIGHT), F.max(WEIGHT)] if weighted else [F.lit(None), F.lit(None)]
         df = self.spark.read.parquet(_literal(path))
-        if not weighted:
-            return df.count(), None, None
-        r = df.agg(F.count(F.lit(1)), F.min(WEIGHT), F.max(WEIGHT)).first()
-        return (
-            int(r[0]),
-            (None if r[1] is None else int(r[1])),
-            (None if r[2] is None else int(r[2])),
-        )
+        rows, low, high = df.agg(F.count(F.lit(1)), *weights).first()
+        return rows, low, high
 
     def with_weight(self, frame: Any, weight: int) -> Any:
         from pyspark.sql import functions as F
