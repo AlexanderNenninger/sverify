@@ -867,8 +867,8 @@ def test_month_arithmetic_is_native_and_the_calendars(months):
             assert got == want
 
 
-@pytest.mark.parametrize("engine", ["in-memory", "streaming"])
-def test_double_division_is_exact_by_one_value(engine):
+@pytest.mark.parametrize("mode", ["in-memory", "streaming"])
+def test_double_division_is_exact_by_one_value(mode):
     """polars-exact-division: Polars multiplies many rows by the reciprocal of a divisor that it
     holds as one value (PL-3), and divides by `fdiv`'s. Many rows, since a frame shorter than the
     thread count divides exactly either way."""
@@ -881,9 +881,9 @@ def test_double_division_is_exact_by_one_value(engine):
     divisors["window"] = w.max().over(pl.lit(1))
     exact = held.select(**{k: polars_expr.fdiv(x, y) for k, y in divisors.items()})
     want = [None if v is None else v / 49.0 for v in xs]
-    for name, got in exact.collect(engine=engine).to_dict(as_series=False).items():
+    for name, got in exact.collect(engine=mode).to_dict(as_series=False).items():
         assert list(map(repr, got)) == list(map(repr, want)), name
-    plain = held.select(q=x / pl.lit(49.0)).collect(engine=engine)["q"].to_list()
+    plain = held.select(q=x / pl.lit(49.0)).collect(engine=mode)["q"].to_list()
     assert plain != want
 
 
