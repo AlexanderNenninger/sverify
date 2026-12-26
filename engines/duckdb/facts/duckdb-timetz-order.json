@@ -1,0 +1,54 @@
+{
+  "id": "duckdb-timetz-order",
+  "engine": "duckdb",
+  "engine_version": "2.0.1",
+  "title": "A TIMETZ orders by time minus offset, then by offset",
+  "verdict": "`TIMETZ` compares by the clock time minus the offset, without wrapping at midnight, then by the larger offset first; Arrow export drops the offset",
+  "area": "temporal",
+  "description": [
+    "Two `TIMETZ` values are equal only if both the clock time and the offset are: `'10:00:00+00'` and `'12:00:00+02'` are not. The order is by the clock time minus the offset, in seconds and without wrapping at midnight, so `'00:30:00+02'` comes before `'10:00:00+00'`. Where these are equal, the larger offset comes first.",
+    "Arrow exports the column as `time64[us]`, the clock time without the offset. `CAST(z AS VARCHAR)` keeps equality but not the order."
+  ],
+  "reference": "sverify refuses the column by its declared type (`sverify_duckdb.declared`) and by its name in `tables=` or a cast (`_enums.ZonedTime`, #5651). The exits are in the source query: a cast to text for equality, and `epoch_us(z::TIME) - 1000000 * extract('timezone' FROM z)`, then the larger offset first, for the order. `extract('epoch' FROM z::TIME)` is a DOUBLE and misorders some times with fractions of a second.",
+  "status": "decided",
+  "evidence": "probe",
+  "issues": [
+    5651
+  ],
+  "provenance": [
+    {
+      "checked_at": "2026-12-25",
+      "method": "probe",
+      "checked_by": "#5651, duckdb 2.0.1 Python package, macOS arm64",
+      "evidence": [
+        {
+          "sql": "SELECT '10:00:00+00'::TIMETZ = '12:00:00+02'::TIMETZ",
+          "observed": "false"
+        },
+        {
+          "sql": "SELECT z::VARCHAR FROM (VALUES ('10:00:00+00'::TIMETZ), ('12:00:00+02'::TIMETZ), ('00:30:00+02'::TIMETZ), ('23:00:00+00'::TIMETZ)) t(z) ORDER BY z",
+          "observed": "00:30:00+02, 12:00:00+02, 10:00:00+00, 23:00:00+00"
+        },
+        {
+          "test": "engines/duckdb/tests/test_declared.py"
+        }
+      ],
+      "notes": "All 11,664 pairs of 108 values (9 hours, 2 minutes, 6 offsets) follow the rule for `=` and `<`."
+    },
+    {
+      "checked_at": "2026-12-26",
+      "method": "probe",
+      "checked_by": "review of #5985, duckdb 2.0.1 Python package, macOS arm64",
+      "evidence": [
+        {
+          "sql": "SELECT z::VARCHAR FROM (VALUES ('00:00:00.333333+02'::TIMETZ), ('12:00:00.333333+14'::TIMETZ)) t(z) ORDER BY z",
+          "observed": "12:00:00.333333+14, 00:00:00.333333+02"
+        },
+        {
+          "test": "engines/duckdb/tests/test_declared.py"
+        }
+      ],
+      "notes": "All 17,424 pairs of 132 values (12 times, 9 of them with fractions of a second and one `24:00:00`; 11 offsets up to ±15:59:59) follow the integer key for `<`. The key from `extract('epoch' ...)`, a DOUBLE, gets 2 of them wrong."
+    }
+  ]
+}

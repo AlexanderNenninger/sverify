@@ -46,6 +46,7 @@ jobs:
           cloud-job) scripts/cloud-job.sh refresh.json alert.md || status=$? ;;
           *) echo "::error::where must be actions or cloud-job, not $where"; exit 2 ;;
         esac
+        rm -rf _data/site  # a site of an earlier template has no ownership mark
         python scripts/lake.py catalog --out _data/site --stage production \
           --check check.json --refresh refresh.json --title "${GITHUB_REPOSITORY#*/}"
         scripts/publish-data.sh "Refresh $(date -u +%Y-%m-%dT%H:%MZ)" "${{ vars.SVERIFY_SQUASH_AFTER || '30' }}"
