@@ -123,6 +123,9 @@ _TYPES: dict[str, str] = {
 @dataclass(frozen=True)
 class SnowflakeDialect(Dialect):
     # The functions Snowflake spells its own way (`sverify._functions`).
+    # The profile leaves open where a NULL in a list sorts (`list_null_order`), so
+    # a sort on a list isn't the reference's (#3004).
+    list_sort_keys: ClassVar[bool] = False
     spellings: ClassVar[Mapping[str, str]] = {
         "bitwise_and": "BITAND({0}, {1})",
         "bitwise_or": "BITOR({0}, {1})",
