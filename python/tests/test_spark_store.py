@@ -142,3 +142,22 @@ def test_merging_changes_leaves_no_temporary_view_in_the_session():
         state = merge(state, weighted([(i, "a", 1.5, 1)]), keep=True)
     assert state.to_arrow().num_rows == 6
     assert temporary() == []
+
+
+def test_parts_read_together_whichever_frames_they_came_from(tmp_path):
+    """The frame of an Iceberg scan carries the table's field ids, one made
+    from Arrow has none, and Spark refuses to read their parts as one if the
+    ids are written along (#5732)."""
+    from pyspark.sql import functions as F
+
+    from sverify_spark.engine import session
+
+    backend = spark_store.SparkBackend(session())
+    table = pa.table({"x": pa.array([1], pa.int64())})
+    plain = backend.frame(table)
+    scanned = plain.select(F.col("x").alias("x", metadata={"parquet.field.id": 1}))
+    paths = [f"{tmp_path}/{n}" for n in ("scanned", "plain")]
+    for frame, path in zip((scanned, plain), paths, strict=True):
+        backend.write(frame, table.schema, path)
+        assert "parquet.field.id" not in str(backend.spark.read.parquet(path).schema.json())
+    assert [r.x for r in backend.spark.read.parquet(*paths).collect()] == [1, 1]

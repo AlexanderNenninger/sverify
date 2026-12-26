@@ -138,7 +138,10 @@ class SparkBackend(Backend):
         # `coalesce` keeps the writer to a few files: a change from Arrow has a
         # task per 10,000 rows, and a file each costs more than the rows do.
         # The plan's own guard raises a weight sum that leaves 64 bits.
-        out = frame.toDF(*schema.names).coalesce(self.parallelism())
+        # A frame of an Iceberg scan carries the table's field ids, which Spark
+        # writes with its schema: a part without them can't be read beside it.
+        names = (col(n).alias(n, metadata={}) for n in schema.names)
+        out = frame.toDF(*schema.names).select(*names).coalesce(self.parallelism())
         out.write.mode("overwrite").parquet(path)
 
     def write_files(self, frame: Any, schema: pa.Schema, directory: str) -> list[str]:
