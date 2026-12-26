@@ -36,8 +36,9 @@ import ibis
 import ibis.expr.operations as ops
 import ibis.expr.types as ir
 
-from sverify._linear import WEIGHT_IN, held_schema, held_table
-from sverify._retention import _own_tree, _row_local, _under
+from sverify._linear import held_schema, held_table
+from sverify._meta import WEIGHT, fresh
+from sverify._retention import _own_tree, _row_local, _step_names, _under
 
 COUNT = "__count"
 
@@ -53,25 +54,29 @@ class Semi:
     """The delta plans of the join's left input."""
     right_deltas: list[str]
     """The delta plans of the join's right input."""
+    weight: str
+    """The weight's column in the tables below: `__weight`, or a name with a number where
+    a step of the query has that column (#5870)."""
     left_names: list[str]
+    """The columns of the left input's change: the input's, then `weight`."""
     right_names: list[str]
     init: str
     """The count per key, from the whole right input."""
     contrib: str
-    """Each row of `<view>$rin` (the right input's columns, then `__weight`)
+    """Each row of `<view>$rin` (the right input's columns, then `weight`)
     as its key and weight; rows with a NULL key are left out."""
     merge: str
     """The rows of `<view>$old` (counts) and `<view>$contrib`, added up per
     key."""
     kept: str
-    """The rows of `<view>$lin` (the left input's columns, then `__weight`)
+    """The rows of `<view>$lin` (the left input's columns, then `weight`)
     the counts in `<view>$state` keep."""
     flipped: str
     """The left input's rows whose key is in `<view>$flip` (the keys, then
-    `__weight`), with that weight."""
+    `weight`), with that weight."""
     finish: str
     """The view's rows of `<view>$rows` (the left input's columns, then
-    `__weight`), then their weights."""
+    `weight`), then their weights."""
 
 
 def plan(name: str, query: ir.Table | str) -> Semi | str:
@@ -99,44 +104,46 @@ def plan(name: str, query: ir.Table | str) -> Semi | str:
         return written_plan(plan_json(None, expr))  # type: ignore[arg-type]
 
     keys = [f"__key{i}" for i in range(len(lkeys))]
+    weight = fresh(WEIGHT, _step_names(query))
 
     def on(rel: ops.Relation, exprs: list[ops.Value], rows: ir.Table) -> list[ir.Value]:
         return [e.replace({rel: rows.op()}).to_expr() for e in exprs]  # type: ignore[attr-defined]
 
-    def counted(rows: ir.Table, weight: Any) -> ir.Table:
+    def counted(rows: ir.Table, count: Any) -> ir.Table:
         ks = on(right, rkeys, rows)
         cols: dict[str, Any] = dict(zip(keys, ks, strict=True))
-        cols[COUNT] = weight
+        cols[COUNT] = count
         return rows.filter([k.notnull() for k in ks]).select(**cols)
 
     def added(rows: ir.Table) -> ir.Table:
         return rows.group_by(keys).aggregate(**{COUNT: rows[COUNT].sum()})
 
     init = added(counted(r, ibis.literal(1, "int64")))
-    rin = held_table(r, f"{name}$rin")
-    contrib = counted(rin, rin[WEIGHT_IN])
+    rin = held_table(r, f"{name}$rin", weight)
+    contrib = counted(rin, rin[weight])
     held = held_schema(init)
     old = ibis.table(held, name=f"{name}$old")
     new = ibis.table(held, name=f"{name}$contrib")
     merge = added(old.union(new, distinct=False))
     state = ibis.table(held, name=f"{name}$state")
     live = state.filter(state[COUNT] > 0)
-    lin = held_table(lt, f"{name}$lin")
+    lin = held_table(lt, f"{name}$lin", weight)
     match = [a == live[k] for a, k in zip(on(left, lkeys, lin), keys, strict=True)]
     kept = lin.anti_join(live, match) if anti else lin.semi_join(live, match)
-    flip = ibis.table({**{k: held[k] for k in keys}, WEIGHT_IN: "int64"}, name=f"{name}$flip")
+    flip = ibis.table({**{k: held[k] for k in keys}, weight: "int64"}, name=f"{name}$flip")
     pairs = [a == flip[k] for a, k in zip(on(left, lkeys, lt), keys, strict=True)]
     joined = lt.inner_join(flip, pairs)
-    flipped = joined.select(*lt.columns, **{WEIGHT_IN: joined[WEIGHT_IN]})
-    rows = held_table(lt, f"{name}$rows")
-    finish = _carry(query.op(), node, rows.op())  # type: ignore[arg-type]
+    flipped = joined.select(*lt.columns, **{weight: joined[weight]})
+    rows = held_table(lt, f"{name}$rows", weight)
+    finish = _carry(query.op(), node, rows.op(), weight)  # type: ignore[arg-type]
     return Semi(
         anti=anti,
         keys=keys,
         left_deltas=left_deltas,
         right_deltas=right_deltas,
-        left_names=list(lt.columns),
-        right_names=list(r.columns),
+        weight=weight,
+        left_names=list(lin.columns),
+        right_names=list(rin.columns),
         init=write(init),
         contrib=write(contrib),
         merge=write(merge),
@@ -146,8 +153,8 @@ def plan(name: str, query: ir.Table | str) -> Semi | str:
     )
 
 
-def _carry(op: ops.Relation, node: ops.Relation, rows: ops.Relation) -> ops.Relation:
-    """`op` with `node` replaced by `rows`, whose last column `__weight` the
+def _carry(op: ops.Relation, node: ops.Relation, rows: ops.Relation, weight: str) -> ops.Relation:
+    """`op` with `node` replaced by `rows`, whose last column `weight` the
     filters, sorts and projections between them pass on to the end. The
     join's own output (left columns, possibly reordered, renamed or fewer) is
     taken from `rows` by name, not by position (#4299)."""
@@ -156,10 +163,10 @@ def _carry(op: ops.Relation, node: ops.Relation, rows: ops.Relation) -> ops.Rela
             n: ops.Field(rows, v.name)  # type: ignore[attr-defined]
             for n, v in node.values.items()  # type: ignore[attr-defined]
         }
-        values[WEIGHT_IN] = ops.Field(rows, WEIGHT_IN)
+        values[weight] = ops.Field(rows, weight)
         return ops.Project(rows, values)
     parent: Any = op.parent  # type: ignore[attr-defined]
-    new = _carry(parent, node, rows)
+    new = _carry(parent, node, rows, weight)
     sub = {parent: new}
     match op:
         case ops.Filter():
@@ -168,7 +175,7 @@ def _carry(op: ops.Relation, node: ops.Relation, rows: ops.Relation) -> ops.Rela
             return op.copy(parent=new, keys=tuple(k.replace(sub) for k in op.keys))
         case ops.Project():
             values = {n: v.replace(sub) for n, v in op.values.items()}
-            values[WEIGHT_IN] = ops.Field(new, WEIGHT_IN)
+            values[weight] = ops.Field(new, weight)
             return ops.Project(new, values)
     raise AssertionError(f"not a filter, sort or projection: {type(op).__name__}")
 
@@ -190,8 +197,6 @@ def _split(
     if found is None:
         return "not a semi or anti join under filters and projections of its rows"
     node: Any = found[0]
-    if WEIGHT_IN in node.schema.names:
-        return f"a column is named {WEIGHT_IN}"
     first, link = node.first, node.rest[0]
     if any(not (isinstance(v, ops.Field) and v.rel == first) for v in node.values.values()):
         return "the join's output is not its left input's columns"

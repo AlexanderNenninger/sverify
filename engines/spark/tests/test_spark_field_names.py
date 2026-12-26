@@ -49,13 +49,21 @@ def test_the_stores_helpers_take_a_name_whole(name):
     assert backend.arrow(copies, pa.schema([(name, pa.int64())])).num_rows == 6
 
 
-@pytest.mark.parametrize("name", ["__sverify_file", "__sverify_pos", "__sverify_hit"])
-def test_a_scan_refuses_a_column_named_like_its_own_helper(tmp_path, name):
-    from sverify.engines import UnsupportedError
+@pytest.mark.parametrize("name", ["__sverify_file", "__SVERIFY_POS", "__sverify_hit", "file"])
+def test_a_scan_reads_a_column_named_like_its_own_helper(tmp_path, name):
+    """Beside deleted positions, partition values and an equality delete (#5801)."""
     from sverify_spark.scan import spark_scan
 
-    data = tmp_path / "data.parquet"
-    pq.write_table(pa.table({name: [1]}), data)
-    scan = Scan((str(data),), pa.schema([(name, pa.int64())]))
-    with pytest.raises(UnsupportedError, match="reads rows by"):
-        spark_scan(session(), scan)
+    data, gone = str(tmp_path / "data.parquet"), str(tmp_path / "gone.parquet")
+    schema = pa.schema([_field("id", 1), _field(name, 2)])
+    pq.write_table(pa.table({"id": [1, 2, 3], name: [2, 1, 0]}, schema=schema), data)
+    pq.write_table(pa.table({name: [0]}, schema=pa.schema([_field(name, 2)])), gone)
+    scan = Scan(
+        (data,),
+        pa.schema([("id", pa.int64()), (name, pa.int64()), ("p", pa.string())]),
+        field_ids=(1, 2, 3),
+        deleted=pa.table({"file": [data], "pos": [0]}),
+        partitions=pa.table({"path": [data], "p": ["x"]}),
+        equality=(EqualityDelete(gone, (2,), (name,), (data,)),),
+    )
+    assert [tuple(r) for r in spark_scan(session(), scan).collect()] == [(2, 1, "x")]

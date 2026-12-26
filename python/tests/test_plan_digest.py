@@ -172,7 +172,7 @@ def test_the_changes_of_meaning_keep_their_order() -> None:
     on a release branch (ruling 544 R3)."""
     assert (
         *("D71", "D74", "#3072", "#3920", "D57", "#4491", "#4441", "#4863"),
-        *("#5538", "#5543", "#5504", "#5678"),
+        *("#5538", "#5543", "#5504", "#5678", "#5801", "#5807", "#5870"),
     ) == incremental.MEANING_CHANGES
     assert incremental.BEFORE_NARROW == 8
 
@@ -227,6 +227,12 @@ NARROW = {
     "SELECT a::BIGINT + b::BIGINT AS v FROM n": set(),
     "SELECT max(a) AS v FROM n": set(),
     "SELECT max(i + i) AS v FROM u": set(),
+    # Names that sverify gave columns of its own, in any case.
+    "SELECT i AS __SVERIFY_POS FROM u": {"#5801"},
+    "SELECT s AS __sverify_file, i AS __olo FROM u": {"#5801"},
+    "SELECT count(__hi) AS v FROM b": set(),  # the view knows whether #5807 moves it
+    "SELECT __sverify_pos AS v FROM b": set(),
+    "SELECT i AS hi, x AS pos FROM u": set(),
     # A product of two decimals in or below what a refresh keeps a state of.
     "SELECT k, sum(p * r) AS v FROM m GROUP BY k": {"#5678"},
     "SELECT k, max(v) + 1 AS v FROM (SELECT k, p * r AS v FROM m) q GROUP BY k": {"#5678"},
@@ -248,10 +254,11 @@ NARROW = {
     "SELECT sum(p * r) AS v FROM m": set(),
     "SELECT k, p * r AS v FROM m": set(),
 }
+BOUNDS = {"__hi": "int64", "__sverify_pos": "int64"}
 DECIMALS = {"k": "int64", "p": "decimal(9,2)", "r": "decimal(4,2)", "n": "decimal(6,0)"}
 INTS = {"a": "int32", "b": "int32", "j": "int64", "x": "float64", "d": "date"}
 WIDE = {name: ty for name, ty in FLOATS.items() if ty != "float32"}
-TABLES = {"t": FLOATS, "u": WIDE, "n": INTS, "m": DECIMALS}
+TABLES = {"t": FLOATS, "u": WIDE, "n": INTS, "b": BOUNDS, "m": DECIMALS}
 
 
 _T = ibis.table(FLOATS, name="t")

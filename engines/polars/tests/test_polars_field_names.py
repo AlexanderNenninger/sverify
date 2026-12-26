@@ -11,7 +11,6 @@ import pytest
 
 from sverify._scan import EqualityDelete, Scan
 from sverify.engine import connect, plan_json, put_table, run_plan, written_plan
-from sverify.engines import UnsupportedError as Unsupported
 from sverify_polars.scan import lazy_scan
 
 NAMES = ["a.b", "a`b", "*", "^x.*$"]
@@ -48,13 +47,22 @@ def test_a_scan_reads_a_column_by_its_whole_name(tmp_path, name, deleted):
     assert got == ([(1, 10), (3, 30)] if deleted else [(1, 10), (2, 20), (3, 30)])
 
 
-@pytest.mark.parametrize("name", ["__sverify_file", "__sverify_pos", "__sverify_hit"])
-def test_a_scan_refuses_a_column_named_like_its_own_helper(tmp_path, name):
-    data = tmp_path / "data.parquet"
-    pq.write_table(pa.table({name: [1]}), data)
-    scan = Scan((str(data),), pa.schema([(name, pa.int64())]))
-    with pytest.raises(Unsupported, match="reads rows by"):
-        lazy_scan(scan)
+@pytest.mark.parametrize("name", ["__sverify_file", "__SVERIFY_POS", "__sverify_hit", "file"])
+def test_a_scan_reads_a_column_named_like_its_own_helper(tmp_path, name):
+    """Beside deleted positions, partition values and an equality delete (#5801)."""
+    data, gone = str(tmp_path / "data.parquet"), str(tmp_path / "gone.parquet")
+    schema = pa.schema([_field("id", 1), _field(name, 2)])
+    pq.write_table(pa.table({"id": [1, 2, 3], name: [2, 1, 0]}, schema=schema), data)
+    pq.write_table(pa.table({name: [0]}, schema=pa.schema([_field(name, 2)])), gone)
+    scan = Scan(
+        (data,),
+        pa.schema([("id", pa.int64()), (name, pa.int64()), ("p", pa.string())]),
+        field_ids=(1, 2, 3),
+        deleted=pa.table({"file": [data], "pos": [0]}),
+        partitions=pa.table({"path": [data], "p": ["x"]}),
+        equality=(EqualityDelete(gone, (2,), (name,), (data,)),),
+    )
+    assert lazy_scan(scan).collect().rows() == [(2, 1, "x")]
 
 
 @pytest.mark.parametrize("name", NAMES)

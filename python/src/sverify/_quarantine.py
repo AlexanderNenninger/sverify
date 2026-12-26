@@ -200,7 +200,7 @@ def row_failures(con: Any, rows: pa.Table, conds: Sequence[Any]) -> list[tuple[s
     name = "__sverify_quarantine"
     # A name no column of `rows` has, case aside: DuckDB reads names
     # case-insensitively (#4354, T13).
-    idx = fresh(_IDX, (c.lower() for c in rows.column_names))
+    idx = fresh(_IDX, rows.column_names)
     put_table(con, name, rows.append_column(idx, _indices(n)))
     try:
         table: Any = con.table(name)

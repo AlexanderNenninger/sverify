@@ -35,7 +35,7 @@ from sverify._weighted import through
 from sverify.conditions import TableCondition, Unique, resolve
 from sverify.contracts import Fact, _prove_from
 from sverify.ibis_substrait.numbers import exact_text
-from sverify.incremental import IncrementalView, Snapshot, SourceBatch, plan_digest
+from sverify.incremental import IncrementalView, Snapshot, SourceBatch, same_plan
 from sverify.plan_json import is_utc
 from sverify.report import Condition
 
@@ -822,8 +822,8 @@ def drift(committed: Contract, node: Any) -> Drift:
         "checks": [t for t in checks.values() if t not in committed.checks.values()],
         "unique": [u for u in unique if u not in committed.unique],
     }
-    plan = plan_digest(node.internal_plan, semantics=vc.semantics)
-    return Drift(weakened, added, plan != committed.plan, (committed.semantics, vc.semantics), why)
+    moved = not same_plan(committed.plan, node.internal_plan, vc.semantics)
+    return Drift(weakened, added, moved, (committed.semantics, vc.semantics), why)
 
 
 def view_contract_record(view: IncrementalView) -> Contract:
@@ -841,7 +841,7 @@ def view_contract_record(view: IncrementalView) -> Contract:
     )
     return Contract(
         node=view.name,
-        plan=plan_digest(view.plan, semantics=view.semantics),
+        plan=view.digest,
         sources=versions,
         epoch=sum(versions.values()),
         not_null=not_null,
