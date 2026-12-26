@@ -18,6 +18,11 @@ read, such as one with `t.s.hash()`, and that expression computes a decimal colu
 tell how many digits the column needs. Compute the decimal column in a `sv.transform` of its own
 first, and add the hash to its result.
 
+A decimal column that such an expression only reads doesn't stop the call: through filters, sorts,
+samples, joins, group keys, `min`, `max`, and unions of decimals with the same number of places.
+Any other operation on the column, such as `fill_null`, counts as computing it. Do it in the
+`sv.transform` too, or leave the column out with `drop`.
+
 A table that an earlier release stored may hold a row that breaks a condition this release
 no longer proves, or a value that a checked run would have refused. The stored values are the
 ones the query gives, so a node resumes as before and isn't computed again for this. To test a

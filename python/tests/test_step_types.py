@@ -256,11 +256,51 @@ def test_an_expression_that_sverify_cannot_read_has_ibis_s_types(name: str) -> N
     assert made.v.type().is_numeric()
 
 
+def at_most(column: str, bound: str) -> tuple[Value, list[Any]]:
+    """A step that keeps `column`, and the bound for it, or NULL."""
+    return lambda u: u.select("k", column), [_[column].isnull() | (_[column] <= D(bound))]
+
+
 def test_and_hands_on_the_decimals_of_the_step_before() -> None:
     made = first(lambda t: t.d * t.e)
     beside = made.mutate(r=ibis.random())
-    assert not proved(beside, lambda u: u.select("k", "v"), [_.v <= D("9999999.99")])
-    assert proved(beside, lambda u: u.select("k", "v"), [_.v <= D("9999999999.9999")])
+    assert not proved(beside, *at_most("v", "9999999.99"))
+    assert proved(beside, *at_most("v", "9999999999.9999"))
+
+
+def test_and_the_wider_decimal_of_a_union() -> None:
+    sums, plain = first(lambda t: t.d + t.d), first(lambda t: t.d)
+    for one, other in [(sums, plain), (plain, sums)]:
+        beside = one.union(other).mutate(r=ibis.random())
+        assert not proved(beside, *at_most("v", "9999999.99"))
+        assert proved(beside, *at_most("v", "99999999.99"))
+
+
+OTHER = ibis.table({"k": "int64", "d": "!decimal(12,2)"}, name="o")
+NARROW = ibis.table({"k": "int64", "d": "!decimal(9,2)"}, name="n")
+#: Tables that sverify can't read, with a decimal `d` of 12 digits at most.
+READS: dict[str, Callable[[Any], Any]] = {
+    "sample": lambda t: t,
+    "filter, sort, limit": lambda t: t.filter(t.k > 0).order_by("k").limit(5),
+    "inner join": lambda t: NARROW.select("k").join(t, "k"),
+    "left join": lambda t: NARROW.select("k").join(t, "k", how="left")[["k", "d"]],
+    "left side": lambda t: t.join(NARROW.select("k", x="d"), "k", how="left").select("k", "d"),
+    "view": lambda t: t.view(),
+    "group key": lambda t: t.group_by("d").agg(k=t.k.max()),
+    "largest": lambda t: t.group_by("k").agg(d=t.d.max()),
+    "distinct on": lambda t: t.distinct(on="k"),
+    "drop_null": lambda t: t.drop_null(),
+    "union": lambda t: t.union(OTHER),
+}
+
+
+@pytest.mark.parametrize("name", READS)
+def test_a_decimal_read_through_such_an_expression_keeps_its_type(name: str) -> None:
+    unread = READS[name](OTHER.sample(0.5))
+    assert not proved(unread, *at_most("d", "9999999.99"))
+    assert proved(unread, *at_most("d", "9999999999.99"))
+    # NOT NULL of the source isn't NOT NULL of a join's optional side.
+    assert not proved(unread, lambda u: u.select("k", "d"), [_.d.notnull()])
 
 
 def test_unless_it_computes_a_decimal() -> None:

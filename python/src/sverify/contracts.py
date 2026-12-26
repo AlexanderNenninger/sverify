@@ -3170,29 +3170,55 @@ def _nested_calendar(t: dt.DataType) -> bool:
     return any(_calendar_typed(k) or _nested_calendar(k) for k in kids)
 
 
-def _read_type(table: ir.Table, col: str) -> dt.DataType | None:
-    """The type of the table column that `col` of `table` reads as it is, through
-    projections and operations that only keep, drop or order rows; None where unsure."""
+def _read_type(op: Any, col: str) -> dt.DataType | None:
+    """The type that holds every value of the column `col` of the relation `op`, where each
+    is one of a table's column, as it is there; None for a computed column, or where unsure."""
     from sverify.ibis_substrait._base import AsIbis
 
-    op = table.op()
-    while True:
-        if isinstance(op, (ops.UnboundTable, ops.DatabaseTable, ops.InMemoryTable)):
-            return op.schema[col]
-        if isinstance(op, (ops.Filter, ops.Sort, ops.Limit, ops.Distinct, ops.DropColumns)):
-            op = op.parent
-            continue
-        value = op.values.get(col) if isinstance(op, ops.Project) else None
-        if isinstance(value, AsIbis):
-            value = value.arg
-        if not isinstance(value, ops.Field):
-            return None
-        col, op = value.name, value.rel
+    match op:
+        case ops.UnboundTable() | ops.DatabaseTable() | ops.InMemoryTable():
+            return op.schema[col].copy(nullable=True)
+        case (
+            ops.Filter()
+            | ops.Sort()
+            | ops.Limit()
+            | ops.Distinct()
+            | ops.DropColumns()
+            | ops.DropNull()
+            | ops.Sample()
+            | ops.Reference()
+        ):
+            return _read_type(op.parent, col)
+        case ops.Union():
+            left, right = _read_type(op.left, col), _read_type(op.right, col)
+            if isinstance(left, dt.Decimal) and isinstance(right, dt.Decimal):
+                if left.scale != right.scale or None in (left.precision, right.precision):
+                    return None
+                return max(left, right, key=lambda t: t.precision or 0)
+            return left if left == right else None
+        case ops.Intersection() | ops.Difference():
+            return _read_type(op.left, col)
+        case ops.Project() | ops.JoinChain() | ops.Aggregate():
+            value: Any = dict(op.values)[col]  # type: ignore[call-overload]
+            if isinstance(value, (ops.First, ops.Last, ops.Arbitrary, ops.Min, ops.Max, AsIbis)):
+                value = value.arg
+            return _read_type(value.rel, value.name) if isinstance(value, ops.Field) else None
+    return None
 
 
 def _passes_through(table: ir.Table, col: str) -> bool:
-    """Whether `col` of `table` is a table column of the same type (`_read_type`)."""
-    return _read_type(table, col) == table.schema()[col]
+    """Whether `col` of `table` is a column read as it is, through projections
+    and operations that only keep, drop or order rows; False where unsure."""
+    op = table.op()
+    while True:
+        if isinstance(op, (ops.UnboundTable, ops.DatabaseTable, ops.InMemoryTable)):
+            return True
+        if isinstance(op, (ops.Filter, ops.Sort, ops.Limit, ops.Distinct)):
+            op = op.parent
+        elif isinstance(op, ops.Project) and isinstance(v := op.values.get(col), ops.Field):
+            col, op = v.name, v.rel
+        else:
+            return False
 
 
 def _in_calendar(schema: ibis.Schema) -> dict[str, str]:
@@ -4116,7 +4142,7 @@ class ContractedTransform:
             # sverify can't read the expression, a call of `hash()` say. Its types are
             # then Ibis's, except a decimal's, which may be too small (#5685).
             decimals = {
-                c: _read_type(inner.body, c)
+                c: _read_type(inner.body.op(), c)
                 for c, t in value.schema().items()
                 if "decimal" in str(t)
             }
