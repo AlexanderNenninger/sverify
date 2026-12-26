@@ -44,10 +44,11 @@ happened where the column is an `ifelse` or `cases` of such constants, a union w
 or an intersection, `max` of the constant's column, a group key or a window. Polars returned and stored these values in
 0.12.1; DuckDB and Spark stopped.
 
-0.12.2 refuses `+`, `-`, `*` and `round` over such a column with
-`… of FLOAT (fp32) values is not modelled; cast them to DOUBLE first`, as it does over a `float32` column of a table.
-That includes `u.v * u.v` kept as `float32`, which was right where it ran. Cast the column before the arithmetic:
-`w = u.v.cast("float64")`, then `w * w`. SQL isn't affected.
+0.12.2 refuses `+`, `-`, `*`, `round`, `median` and `quantile` over such a column with
+`… of FLOAT (fp32) values is not modelled` and the advice to cast, as it does over a `float32` column of a table. It
+refuses them over a `greatest`, `least`, `clip` or `first` of ordinary `float32` columns too: `greatest(f, g).round(2)`
+was wrong in 0.12.1 on DuckDB and Polars. Some refused queries were right, such as `u.v * u.v` kept as `float32`,
+where they ran. Cast the column before the arithmetic: `w = u.v.cast("float64")`, then `w * w`. SQL isn't affected.
 
 ### A sum over a column that holds a `DOUBLE` constant is no longer rounded
 
@@ -411,8 +412,8 @@ the 0.12.0 section, whose notes advise comparing the column types: that doesn't 
 
 `t.f.fill_null(0.1)` over a `float32` column gives 0.1 for a `NULL`, where Ibis on DuckDB gives 0.10000000149011612,
 under a proved verdict, on DuckDB, Polars and Spark ([#5507](https://github.com/AlexanderNenninger/sverify/issues/5507)). Write the constant with its
-type: `t.f.fill_null(ibis.literal(0.1, "float32"))`. For the same reason a division of a `float32` column, such as
-`t.f / 3`, and a comparison with a constant, such as `t.f > 0.1`, are computed in double. 0.12.1 does the same.
+type: `t.f.fill_null(ibis.literal(0.1, "float32"))`. For the same reason a division or remainder of a `float32` column,
+such as `t.f / 3` or `t.f % 0.3`, and a comparison with a constant, such as `t.f > 0.1`, are computed in double. 0.12.1 does the same.
 
 ### Other known issues
 
