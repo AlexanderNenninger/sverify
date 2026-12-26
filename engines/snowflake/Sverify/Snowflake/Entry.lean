@@ -53,8 +53,9 @@ def snowflake : EngineEntry :=
 #guard letI := Boxes.Ambient.none
   let t := Profile.snowflake.table
   let within (g : String) := t.withinB Profile.reference.table (g, "zero_sign", [])
-  let basis (noDouble : Bool) := ({ issues := true, noDouble, nonEmpty := true, noList := true,
-    nonzeroDiv := true } : Absorbers).readBasis t "fp.atan2" "zero_sign"
+  let absorbers (noDouble : Bool) : Absorbers :=
+    { issues := true, noDouble, nonEmpty := true, noList := true, nonzeroDiv := true }
+  let basis (noDouble : Bool) := (absorbers noDouble).readBasis t "fp.atan2" "zero_sign"
   within "rel.keys" && !["cmp", "fp.arith", "fp.atan2", "fp.div"].any within &&
     basis true == some "no double" && (basis false).isNone
 
