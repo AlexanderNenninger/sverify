@@ -31,6 +31,10 @@ from sverify_polars import engine as polars_engine  # noqa: E402
 
 # --- The oracle: `WinFn.valueIn`, row by row ------------------------------
 
+#: The oracle's value for a row whose frame makes the engine raise: a double
+#: `SUM` or `AVG` over `+inf` and `-inf` is a domain error (D37, #4492 Y6).
+RAISES = object()
+
 
 def _key(v: Any) -> Any:
     """A value as `Value` equality sees it: one zero and one NaN."""
@@ -109,6 +113,8 @@ def _fold(agg: str, vs: list) -> Any:
         q = abs(sum(vs)) // len(vs)
         return q if sum(vs) >= 0 else -q
     if agg in ("fsum", "avg"):
+        if math.inf in vs and -math.inf in vs:
+            return RAISES
         acc = 0.0
         for v in vs:
             acc = acc + float(v)
@@ -169,7 +175,13 @@ def oracle(rows: list[tuple], part: list[int], sort: list, fn: dict) -> list[tup
                 else:
                     xs = [x for x in vals if x is not None]
                     v = _fold(fn["agg"], xs)
-                    if fn["agg"] in ("fsum", "avg") and xs and v is not None and math.isfinite(v):
+                    if (
+                        fn["agg"] in ("fsum", "avg")
+                        and xs
+                        and v is not RAISES
+                        and v is not None
+                        and math.isfinite(v)
+                    ):
                         n = len(xs)
                         gamma = n * 2.0**-53 / (1 - n * 2.0**-53)
                         bound = 2 * gamma * math.fsum(abs(float(x)) for x in xs)
@@ -277,6 +289,11 @@ def same(got: Any, want: Any, bound: float, zero_sign: bool = True) -> bool:
 
 def check(types: list[str], rows: list[tuple], part: list[int], sort: list, fn: dict) -> None:
     want = oracle(rows, part, sort, fn)
+    if any(v is RAISES for v, _ in want):
+        # One frame the engine refuses fails the whole query.
+        with pytest.raises(polars_engine.DomainError):
+            run(types, rows, part, sort, fn)
+        return
     got = run(types, rows, part, sort, fn)
     # A pick's zero, and a double `SUM`'s or `AVG`'s, is Polars's member
     # (ruling 301, ruling 411): compared up to its class.
@@ -359,6 +376,19 @@ def test_native_windows_match_the_row_by_row_oracle(case):
 
 
 # --- Cases the strategies reach rarely --------------------------------------
+
+
+@pytest.mark.parametrize("agg", ["fsum", "avg"])
+@pytest.mark.parametrize("order", [(math.inf, -math.inf), (-math.inf, math.inf)])
+def test_a_frame_of_both_infinities_raises_in_the_oracle_and_the_engine(agg, order):
+    """`+inf` and `-inf` in one frame: a domain error (D37), whatever the
+    order, and the oracle expects it (#6125)."""
+    rows = [(None, i, None, v) for i, v in enumerate([*order, 1.0])]
+    name = "sum" if agg == "fsum" else "avg"
+    fn = {"fn": "agg", "name": name, "agg": agg, "col": 3,
+          "frame": (False, ("unbounded", 0), ("following", 0))}  # fmt: skip
+    check(["int", "int", "int", "float"], rows, [], [(1, False, False)], fn)
+    assert oracle(rows, [], [(1, False, False)], fn)[1][0] is RAISES
 
 
 def test_a_moving_sum_of_doubles_sums_each_frames_own_values():
