@@ -194,7 +194,7 @@ def test_an_element_known_to_be_a_double_goes_through():
 
 def test_an_element_of_a_double_list_beside_a_float_is_refused_for_now():
     """A list column's elements have no width yet, so the refusal asks for a cast (ruling 551,
-    amendment B). If this fails since they have one, turn it into an acceptance."""
+    amendment B; #5859). When they have one, turn this into an acceptance."""
     t = lists("m")
     with pytest.raises(UnsupportedError, match="which may be a FLOAT"):
         sv.verify(t.select(t.f, r=t.m[0].round(2)), on_inferred="ignore")
