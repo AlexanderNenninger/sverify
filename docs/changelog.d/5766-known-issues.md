@@ -69,7 +69,8 @@ table.
 
 A table that has lost the batch stays wrong until you repair it. Declare `schema=` first:
 
-- If the source has no `restore`, start the job again on the same sink, which computes the table again.
+- If the source has no `restore`, start the job again on the same sink, which computes the table again. If the source
+  no longer returns its old rows, write the node to a new sink instead, and keep the old table.
 - If the source has `restore`, a job on the same sink resumes and stays wrong. Write the node to a new sink. In our
   run its first refresh brought the lost batch back. Rows that the source got after its first batch should come
   with the next refresh, which we haven't run.
@@ -111,7 +112,10 @@ returns its old rows, such as `from_query`, the rows that came from them are gon
 with a Delta source at a later one.
 
 The first refresh with 0.12.2 of a table that 0.12.1 wrote stops with `SinkKept` instead, if the change shows then.
-Later ones lose the rows as before. No way round has been tested.
+Later ones lose the rows as before.
+
+Before you start such a job again, check whether the query source still returns every row that the sink was computed
+from. If it doesn't, write the node to a new sink, and keep the old table: only it has the old rows.
 
 #### The quarantine table can replace a table of somebody else
 
