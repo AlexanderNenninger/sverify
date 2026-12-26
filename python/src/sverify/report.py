@@ -985,7 +985,7 @@ class Report:
     _assumed_moved: list[tuple[str, str, tuple[str, ...]]] = field(default_factory=list, repr=False)
     """Under an engine's own verdict, the assumed issues whose check reads rows that the
     engine may choose otherwise in each statement, by the checker's kind and expression,
-    with the options that decide it (`assumedMoved`; ruling 521, amendment Z)."""
+    with the options that decide it (`assumedMoved`; ruling 521, amendments Z and AB)."""
     _run_gates: dict[str, RewriteRunReason] = field(default_factory=dict, repr=False, compare=False)
     """Per engine (or `"to_sql"`), why its last run took the plan as written
     where the checker gave a rewrite (`_run_gate` is None): `"route"` (a route
@@ -2141,7 +2141,7 @@ class Report:
                 f"no check of the assumed precondition(s) {labels} for this report: "
                 "refused before the run"
             )
-        self._refuse_moved_rows(among)
+        self._refuse_moved_check(among)
         # The check speaks of the reference's choices (`assumedCheck_sound`):
         # where the rows below a site are open, it and the run choose their own.
         # A LIMIT, a pick or a window whose value a filter, join, group key or
@@ -2839,11 +2839,12 @@ class Report:
             stacklevel=4,
         )
 
-    def _refuse_moved_rows(self, among: Collection[tuple[str, str]] | None) -> None:
-        """Refuse a run whose check of the assumed preconditions reads rows that a rounded
-        value chose (`_assumed_moved`), on every runner alike: the check and the run each
-        round it, so the check may pass on rows the run doesn't take, and numbering the rows
-        doesn't help. `among` names the issues to look at, None for all.
+    def _refuse_moved_check(self, among: Collection[tuple[str, str]] | None) -> None:
+        """Refuse a run whose check of the assumed preconditions reads rows, or adds up
+        values, that a rounded value decided (`_assumed_moved`), on every runner alike: the
+        check and the run each round it, so the check may pass on rows or values the run
+        doesn't take, and numbering the rows doesn't help. `among` names the issues to look
+        at, None for all.
 
         Raises:
             PreconditionError: The report was not verified with `on_inferred="warn"`,
@@ -2856,9 +2857,9 @@ class Report:
             what = " or ".join(dict.fromkeys(_CHOSEN_BY.get(o, f"`{o}`") for o in options))
             why = (
                 f"the check of the assumed precondition {shown.get((kind, expr), expr)} reads "
-                f"rows that a filter, key, sort or join chose by {what} "
+                f"rows or values that depend on {what} "
                 f"({', '.join(options)}), and the check and the run each compute it, so the "
-                "check may pass on rows the run doesn't take"
+                "check may pass on rows or values the run doesn't take"
             )
             if self._on_inferred != "warn":
                 raise PreconditionError(
@@ -2884,7 +2885,7 @@ class Report:
         engine's own verdict too: the one exception to ruling 375 S5 (ruling
         521 W2). Where a filter, key or sort reads a double that the engine's
         profile leaves open, the check and the run may decide it differently;
-        such a run is refused before (`_refuse_moved_rows`, amendment Z).
+        such a run is refused before (`_refuse_moved_check`, amendment Z).
 
         Otherwise the walk (`open_choices`) words them, and tells a window whose
         value is only a value, which warns, from a choice that changes a site's

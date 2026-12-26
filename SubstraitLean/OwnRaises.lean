@@ -242,12 +242,13 @@ def ownIssuesJson (es : List EngineProfile) (E : EngineProfile) (P : Parsed) (X 
         ("at", toJson what)]
     [("raises", Json.arr rows.toArray), ("raises_tested", toJson found.byRule)]
 
-/-! ## The check of the assumed preconditions, over rows the engine chose (#5272)
+/-! ## The check of the assumed preconditions, over rows and values the engine chose (#5272, #5615)
 
 A run with assumed preconditions is two statements: the check (`assumedCheck`) and the plan. Each
 adds up doubles in an order of its own, so where a filter, key, top-n or join reads such a sum, the
 two may keep different rows. A site below that choice reads the same rows in both. One above it is
-checked on rows the run need not take (ruling 521, amendments W and Z). -/
+checked on rows the run need not take (ruling 521, amendments W and Z), and a `SUM` over it may
+add up other values, as `SUM(CASE WHEN a > 1 THEN n END)` over a mean `a` does (amendment AB). -/
 
 /-- The options whose choice may differ between two statements of one engine, of those (`X`) its
 profile leaves open. Left out:
@@ -262,29 +263,35 @@ def choiceSources (u : ProfileTable) (X : List String) : TaintSources :=
   let X := X.filter fun o => !raiseOptions.contains o && !["tie_order", "tie_pick"].contains o
   { TaintSources.ofReset u X with call := fun _ => false, sort := fun _ => false }
 
-/-- **May the sources move which rows a site of the check reads?** `Rel.assumedSites` gives its
-relation: the rows a condition or projection reads (the loose ones below a condition, as
-`raiseSites` has them for the run), or an aggregate or window over them, where the grouping keys,
-the measure's filter, the partition and the sort say which rows each sum covers. A value the site
-computes from a moved operand is another question (`ownIssues`). -/
-def siteMoved (S : TaintSources) (cat : Catalog) : Rel → Bool
+/-- **May the sources move which rows a site of the check reads, or with `values` what an aggregate
+there adds up?** `Rel.assumedSites` gives its relation: the rows a condition or projection reads
+(the loose ones below a condition, as `raiseSites` has them for the run), or an aggregate or window
+over them, where the grouping keys, the measure's filter, the partition and the sort say which rows
+each sum covers. -/
+def siteMoved (S : TaintSources) (cat : Catalog) (values : Bool) : Rel → Bool
   | .aggregate r gs ms =>
     let t := r.taint S cat
-    t.rows || gs.any (·.tainted S t) || ms.any (filtered t)
+    t.rows || gs.any (·.tainted S t) || ms.any (moved t)
   | .window r part sort fns =>
     let t := r.taint S cat
-    t.rows || part.any t.col || sortTainted S t sort || (WinFn.aggs fns).any (filtered t)
+    t.rows || part.any t.col || sortTainted S t sort || (WinFn.aggs fns).any (moved t)
   | r => (r.taint S cat).rows
 where
-  filtered (t : Taint) (m : Measure) : Bool := (m.filter.map (·.tainted S t)).getD false
+  moved (t : Taint) (m : Measure) : Bool :=
+    (m.filter.map (·.tainted S t)).getD false || (values && m.arg.tainted S t)
 
-/-- The assumed issues `ps` of `r` whose site reads rows that an open option of `X` may have chosen,
-each with those options: the ones that move it alone, or all of them where only together. -/
+/-- The assumed issues `ps` of `r` whose site reads rows, or adds up values, that an open option of
+`X` may have chosen, each with those options: the ones that move it alone, or all of them where only
+together. The values count for a `SUM` that leaves its type (`sumWraps`): it adds up integers or
+decimals, which a rounded double reaches only through a decision or a cast. A sum of doubles near
+infinity reads any rounded double it adds up, so there the operand is a stated limit
+(`docs/trusted-base.md`). -/
 def assumedMoved (u : ProfileTable) (cat : Catalog) (r : Rel) (ps : List (Issue × Expr))
     (X : List String) : List (Issue × Expr × List String) :=
   ps.filterMap fun p =>
     let sites := r.assumedSites cat p false
-    let moved (X : List String) : Bool := sites.any fun s => siteMoved (choiceSources u X) cat s.1
+    let moved (X : List String) : Bool := sites.any fun s =>
+      siteMoved (choiceSources u X) cat (p.1 matches .sumWraps) s.1
     if !p.1.assumed || !moved X then none else
       let alone := X.filter fun o => moved [o]
       some (p.1, p.2, if alone.isEmpty then X else alone)
@@ -300,12 +307,16 @@ section AssumedMoved
 -- `t(g, x, n)`: a `SUM(n)` beside a choice by `SUM(x)` of doubles.
 private def sums : Rel :=
   .aggregate (.read "t") [.field 0] [{ fn := .fsum, arg := .field 1 }, { fn := .sum, arg := .field 2 }]
-private def total (r : Rel) (i : Nat) : Rel := .aggregate r [] [{ fn := .sum, arg := .field i }]
+private def sumOf (r : Rel) (e : Expr) : Rel := .aggregate r [] [{ fn := .sum, arg := e }]
+private def total (r : Rel) (i : Nat) : Rel := sumOf r (.field i)
 private def small : Expr := .bin .lt (.field 1) (.lit (.float 0))
-private def movedAt (r : Rel) (i : Nat) (X : List String := ["sum_order"]) : List (List String) :=
+private def movedBy (r : Rel) (p : Issue × Expr) (X : List String := ["sum_order"]) :
+    List (List String) :=
   letI := Boxes.Ambient.none
   (builtinEngines.filter (·.name == "duckdb")).flatMap fun E =>
-    (assumedMoved E.table (fun _ => ⟨3, []⟩) r [(.sumWraps, .field i)] X).map (·.2.2)
+    (assumedMoved E.table (fun _ => ⟨3, []⟩) r [p] X).map (·.2.2)
+private def movedAt (r : Rel) (i : Nat) (X : List String := ["sum_order"]) : List (List String) :=
+  movedBy r (.sumWraps, .field i) X
 
 -- Below a `HAVING` on the rounded sum both statements read the same rows, above it not.
 #guard movedAt (.filter sums small) 2 == []
@@ -323,6 +334,28 @@ private def movedAt (r : Rel) (i : Nat) (X : List String := ["sum_order"]) : Lis
 -- A filter on a scalar function of the row, whose value is the engine's but the same in both.
 #guard movedAt (total (.filter (.read "t") (.bin .lt (.un (.fmath .ln) (.field 1))
   (.lit (.float 0)))) 2) 2 ["on_log_zero", "nan_creation", "float_overflow", "zero_sign"] == []
+
+-- #5615: the rows are the same, and a rounded sum decides which values are added up.
+private def picked (e : Expr) : Expr := .ifThen small e (.lit .null)
+#guard movedBy (sumOf sums (picked (.field 2))) (.sumWraps, picked (.field 2)) == [["sum_order"]]
+-- Its twin over decimals, and over a column that a step below decided.
+private def cents : Expr := .un (.decimal 10 2) (.field 2)
+#guard movedBy (sumOf sums (picked cents)) (.sumWraps, picked cents) == [["sum_order"]]
+#guard movedAt (total (.project sums [picked (.field 2)]) 3) 3 == [["sum_order"]]
+-- A cast of the rounded sum.
+private def whole : Expr := .un .ftoi (.un .froundEven (.field 1))
+#guard movedBy (sumOf sums whole) (.sumWraps, whole) == [["sum_order"]]
+-- Per window. The rounded sum beside the operand moves nothing.
+private def over (e : Expr) : Rel := .window sums [] [] [.agg { fn := .sum, arg := e } [] .all]
+#guard movedBy (over (picked (.field 2))) (.sumWraps, picked (.field 2)) == [["sum_order"]]
+#guard movedBy (over (.field 2)) (.sumWraps, .field 2) == []
+-- The table's own columns: `SUM(n)`, and `SUM(CASE WHEN x < 0 THEN n END)`.
+#guard movedAt (total (.read "t") 2) 2 == []
+#guard movedBy (sumOf (.read "t") (picked (.field 2))) (.sumWraps, picked (.field 2)) == []
+-- A sum of doubles near infinity: the rounded operand is the stated limit, its rows still count.
+private def doubles (r : Rel) : Rel := .aggregate r [] [{ fn := .fsum, arg := .field 1 }]
+#guard movedBy (doubles sums) (.infinite, .field 1) == []
+#guard movedBy (doubles (.filter sums small)) (.infinite, .field 1) == [["sum_order"]]
 end AssumedMoved
 
 /-! ## The plans of #5309
