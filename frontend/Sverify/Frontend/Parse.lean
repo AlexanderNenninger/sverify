@@ -3405,17 +3405,24 @@ def parseRead (fns : List (Nat × String)) (r : Json) : P Rel := do
           if !literalFits ty cell then
             throw s!"VALUES column {i} cannot hold {repr cell}: its type is {ty.compress}"
       -- Virtual tables with the same rows share an entry (`Rel.values` has no
-      -- schema): where their kinds differ, the column's kind is unknown.
+      -- schema): a column of decimals has the wider type, and one of NULLs no kind. Others
+      -- are refused: a value of an unknown kind would meet any other (ruling 564).
       let key := valuesKey arity rows
       let schema ← field r "baseSchema"
-      let schema := match (← get).lookup key with
+      let schema ← match (← get).lookup key with
         | some (_, prev) =>
-          let types := ((schema.getObjVal? "struct").bind (·.getObjValAs? (Array Json) "types")).toOption.getD #[]
-          let prevKinds := schemaKinds prev
-          let merged := types.toList.zipIdx.map fun (ty, i) =>
-            if prevKinds[i]? == some (typeKind ty) then ty else Json.mkObj []
-          Json.mkObj [("struct", Json.mkObj [("types", Json.arr merged.toArray)])]
-        | none => schema
+          let typesOf (s : Json) : List Json := ((s.getObjVal? "struct").bind
+            (·.getObjValAs? (Array Json) "types")).toOption.getD #[] |>.toList
+          let merged ← ((typesOf schema).zip (typesOf prev)).zipIdx.mapM fun ((ty, was), i) => do
+            let (k, k') := (typeKind ty, typeKind was)
+            if k == k' then return ty
+            if rows.all fun row => row.getD i .null == .null then return Json.mkObj []
+            if let (.dec p s, .dec p' s') := (k, k') then
+              if s == s' then return if p' ≤ p then ty else was
+            throw s!"VALUES column {i} is {k.label} here, and {k'.label} where the same rows \
+              stand a second time: cast one to the other's type"
+          pure (Json.mkObj [("struct", Json.mkObj [("types", Json.arr merged.toArray)])])
+        | none => pure schema
       modify ((key, arity, schema) :: ·)
       pure (Rel.values arity rows)
   -- `ReadRel.filter` must be applied exactly (`bestEffortFilter` may be

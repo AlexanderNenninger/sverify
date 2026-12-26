@@ -2,6 +2,7 @@
 (#5715, ruling 564). A front end states the cast; the checker accepted a `CASE` or a `UNION` whose
 decimals differ in scale, and what was computed from it lost decimal places, in a proved plan."""
 
+import base64
 import json
 from decimal import Decimal
 
@@ -25,6 +26,7 @@ TABLE = pa.table(
 T = ibis.table(TABLE.schema, name="t")
 TYPES = {
     "decimal(9, 2)": {"decimal": {"precision": 9, "scale": 2}},
+    "decimal(18, 2)": {"decimal": {"precision": 18, "scale": 2}},
     "decimal(12, 3)": {"decimal": {"precision": 12, "scale": 3}},
     "int64": {"i64": {}},
     "float64": {"fp64": {}},
@@ -101,6 +103,37 @@ def test_the_message_names_both_types_and_the_cast(form):
     assert "DECIMAL(9, 2)" in message
     assert "DECIMAL(12, 3)" in message
     assert "cast each to DECIMAL(12, 3)" in message
+
+
+def values(column, value):
+    """The JSON of a one-column VALUES list of `value`, whose type is `column`."""
+    kind = {k: v | {"nullability": "NULLABILITY_NULLABLE"} for k, v in column.items()}
+    row = {"fields": [{"literal": value | {"nullable": True}}]}
+    schema = {"names": ["x"], "struct": {"types": [kind], "nullability": "NULLABILITY_REQUIRED"}}
+    return {"read": {"baseSchema": schema, "virtualTable": {"expressions": [row]}}}
+
+
+def both(first, second):
+    rel = {"cross": {"left": first, "right": second}}
+    return json.dumps({"relations": [{"root": {"input": rel, "names": ["x", "y"]}}]})
+
+
+def test_one_list_of_values_at_two_types():
+    """The model holds the rows of a VALUES list once, so its column has one type."""
+    micros, zoned = [
+        values({kind: {"precision": 6}}, {kind: {"precision": 6, "value": "86400000000"}})
+        for kind in ("precisionTimestamp", "precisionTimestampTz")
+    ]
+    written_plan(both(micros, micros))
+    with pytest.raises(UnsupportedError, match="VALUES column 0 is a timestamp with a time zone"):
+        written_plan(both(micros, zoned))
+    raw = base64.b64encode((150).to_bytes(16, "little")).decode()
+    narrow, wide = [
+        values(TYPES[ty], {"decimal": {"value": raw, "scale": 2, "precision": p}})
+        for ty, p in [("decimal(9, 2)", 9), ("decimal(18, 2)", 18)]
+    ]
+    for plan in (both(narrow, wide), both(wide, narrow)):
+        assert '"precision":18' in written_plan(plan).replace(" ", "")
 
 
 # Ibis types the remainder of a product with three decimal places, where it has five.
