@@ -168,7 +168,8 @@ def test_a_commit_that_failed_leaves_no_files(tmp_path: Path, engine: str) -> No
     write_deltalake(src, rows(("a", 1)), configuration=FEED)
     node = counts(DeltaSource(str(src), name="t")).write(DeltaSink(str(out)))
     with pytest.MonkeyPatch.context() as m:
-        raising(m, CommitFailedError("lost the race"), lands=False)
+        for _try in range(2):  # a lost race is tried once more (#5867)
+            raising(m, CommitFailedError("lost the race"), lands=False)
         with pytest.raises(ConcurrentWriteError):
             node.refresh(engine=engine)
     assert not directories(out)
