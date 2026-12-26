@@ -482,13 +482,13 @@ def _at(*hours: int) -> pa.Table:
     return pa.table({"ts": ts, "n": pa.array(hours, pa.int64())})
 
 
-def _hourly(source: Any, out: str, above: int | None = None) -> Any:
+def _hourly(source: Any, out: str, above: int | None = None, measure: str = "count") -> Any:
     times = [ibis._.ts >= EPOCH, ibis._.ts < datetime(2100, 1, 1)]
 
     @sv.transform(requires={"events": [sv.arrives_within("ts", "PT1H"), *times]})
     def hourly(events: Any) -> Any:
         kept = events if above is None else events.filter(events.n > above)
-        return kept.group_by(hour=kept.ts.truncate("h")).aggregate(rows=kept.count())
+        return kept.group_by(hour=kept.ts.truncate("h")).aggregate(rows=getattr(kept.n, measure)())
 
     return hourly(source).write(DeltaSink(out))
 
@@ -558,3 +558,38 @@ def test_final_buckets_whose_rows_went_unseen_are_kept(
             refresh(above=None if why == "meaning" else -1)
         assert DeltaTable(out).version() == version
         assert DeltaTable(out).to_pyarrow_table().equals(held)
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+def test_a_changed_node_over_final_buckets(tmp_path, engine: str) -> None:
+    """Ruling 573, amendment B: the source still has every row, and the record
+    counts none as expired. sverify can't tell that from a delete it missed."""
+    src, out = str(tmp_path / "events"), str(tmp_path / "out")
+    write_deltalake(src, _at(5), configuration={"delta.enableChangeDataFeed": "true"})
+
+    def refresh(**kw: Any) -> str:
+        node = _hourly(DeltaSource(src, name="events"), out, **kw)
+        return str(node.refresh(engine=engine).writes[0].mode)
+
+    def final() -> Any:
+        record = DeltaSink(out).contract()
+        assert record is not None and record.retention is not None
+        assert record.retention["expired"] == 0
+        return record.retention["final_through"]
+
+    def rows() -> list[int]:
+        return sorted(r["rows"] for r in DeltaTable(out).to_pyarrow_table().to_pylist())
+
+    refresh()
+    assert final() is None
+    assert refresh(measure="sum") == "overwrite" and rows() == [5]  # it holds no final bucket
+    assert final() is None
+    write_deltalake(src, _at(9), mode="append")
+    refresh(measure="sum")
+    assert final() is not None
+    assert refresh(measure="sum", above=0) == "overwrite"  # by another plan, with the same rows
+    assert rows() == [5, 9]
+    for _again in range(2):
+        with pytest.raises(SinkKept, match=r"to a new sink.* move the old table away"):
+            refresh(measure="max", above=5)
+        assert rows() == [5, 9]

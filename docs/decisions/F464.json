@@ -4,6 +4,9 @@
   "decided_by": "fable",
   "scope": "architecture",
   "status": "in-force",
+  "amended_by": [
+    "F573"
+  ],
   "summary": "#4303: `_Stage.build` never replaces a sink that holds final buckets with a stage computed from the current source; where the stored record shows final buckets and the stage is not resumed from it, the build raises a `ValueError` naming the ways out and leaves the sink and the state as they were. The stored record carries `Contract.retention` (the bucket column, `final_through` and the count of rows expired from final buckets), a record without it under a view that drops buckets is refused, and a view computed again for a changed plan, meaning or engine is refused where that count is above zero or unknown. Recovery of a view from its sink is a feature for after 1.0 (#4376), and no switch to rebuild and drop the history is added.",
   "issues": [
     4303,
