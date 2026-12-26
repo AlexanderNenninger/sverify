@@ -169,14 +169,8 @@ def _hourly(src: str, out: str) -> Any:
     )
 
 
-def test_a_node_with_final_buckets_whose_rows_were_deleted_stops_and_keeps_its_table(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The riskiest case (ruling 581 A1): the sink holds hours whose rows the source has
-    deleted. The recompute can't give them back, so it raises `SinkKept` and writes nothing."""
-    from sverify.nodes import SinkKept
-
-    src, out = str(tmp_path / "s"), str(tmp_path / "o")
+def _old_hourly_sink(src: str, out: str, old: pytest.MonkeyPatch) -> None:
+    """A sink with final buckets that the release before the fix wrote (hours 0, 1, 5, 9, 10, 11)."""
 
     def hours(*hs: int) -> pa.Table:
         return _rows([(i + 1, _t(2026, 1, 1, h, 5)) for i, h in enumerate(hs)])
@@ -184,15 +178,44 @@ def test_a_node_with_final_buckets_whose_rows_were_deleted_stops_and_keeps_its_t
     deltalake.write_deltalake(
         src, hours(0, 1, 5, 9, 10), configuration={"delta.enableChangeDataFeed": "true"}
     )
-    with monkeypatch.context() as old:
-        _host_in_new_york(old)
-        _refresh(_hourly(src, out))
-        deltalake.write_deltalake(src, hours(11), mode="append")
-        _refresh(_hourly(src, out))
-    # The node has final buckets: without them the delete is an ordinary change.
+    _host_in_new_york(old)
+    _refresh(_hourly(src, out))
+    deltalake.write_deltalake(src, hours(11), mode="append")
+    _refresh(_hourly(src, out))
+    # The node has final buckets: without them a delete is an ordinary change.
     assert DeltaSource(out).contract().retention["final_through"] is not None
-    held, before = deltalake.DeltaTable(out).to_pyarrow_table(), _version(out)
+
+
+def test_a_node_with_final_buckets_keeps_them_when_the_job_has_not_seen_the_delete(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The source deleted hours 0 and 1 while the job was away. It computes the node again at
+    the version the sink recorded, where they still exist, and takes the delete as an expiry."""
+    src, out = str(tmp_path / "s"), str(tmp_path / "o")
+    with monkeypatch.context() as old:
+        _old_hourly_sink(src, out, old)
+    held = deltalake.DeltaTable(out).to_pyarrow_table()
     deltalake.DeltaTable(src).delete("ts < '2026-01-01T03:00:00Z'")
+    assert "#5677" in _refresh(_hourly(src, out))
+    kept = deltalake.DeltaTable(out).to_pyarrow_table()
+    assert sorted(kept["h"].to_pylist()) == sorted(held["h"].to_pylist())
+
+
+def test_a_node_with_final_buckets_whose_rows_the_source_expired_stops_and_keeps_its_table(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The riskiest case (ruling 581 A1): a refresh saw the source delete the rows of final
+    buckets, and the node must be computed again. That would write the sink without them, so it
+    raises `SinkKept` and writes nothing."""
+    from sverify.nodes import SinkKept
+
+    src, out = str(tmp_path / "s"), str(tmp_path / "o")
+    with monkeypatch.context() as old:
+        _old_hourly_sink(src, out, old)
+        deltalake.DeltaTable(src).delete("ts < '2026-01-01T03:00:00Z'")
+        _refresh(_hourly(src, out))
+    assert DeltaSource(out).contract().retention["expired"] > 0
+    held, before = deltalake.DeltaTable(out).to_pyarrow_table(), _version(out)
     with pytest.raises(SinkKept):
         _hourly(src, out).refresh()
     assert _version(out) == before
