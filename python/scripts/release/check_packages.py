@@ -120,7 +120,7 @@ def base() -> None:
     assert not [e for e, p in plugins().items() if p.runner and p.runner.local]
     try:
         sv.connect()
-    except ValueError as e:
+    except sv.errors.EngineMissingError as e:
         assert "sverify[duckdb]" in str(e), e
     else:
         raise AssertionError("a connection without an engine did not refuse")
