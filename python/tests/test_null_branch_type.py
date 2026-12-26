@@ -37,21 +37,25 @@ FORMS = {
 }
 
 
-@pytest.mark.parametrize("engine", ["duckdb", "spark"])
-@pytest.mark.parametrize("beside", BESIDE)
-@pytest.mark.parametrize("form", FORMS)
-def test_a_null_does_not_type_its_case(form, beside, engine):
+def agrees(query: str, engine: str) -> None:
+    """The query is proved, and `engine` gives DuckDB's own rows."""
     pytest.importorskip({"spark": "pyspark"}.get(engine, engine))
-    query = f"SELECT {FORMS[form]} AS c, {BESIDE[beside]} AS k FROM t"
     report = sv.verify(query, tables={name: table.schema for name, table in TABLES.items()})
     assert report.verdict is sv.Verdict.PROVED
     con, own = sv.connect(), duckdb.connect()
     for name, table in TABLES.items():
         con.put(name, table)
         own.register(name, table)
-    expected = own.execute(query).fetchall()
     got = [tuple(row.values()) for row in report.run(con, engine).to_pylist()]
-    assert sorted(map(str, got)) == sorted(map(str, expected))
+    assert sorted(map(repr, got)) == sorted(map(repr, own.execute(query).fetchall()))
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "spark"])
+@pytest.mark.parametrize("beside", BESIDE)
+@pytest.mark.parametrize("form", FORMS)
+def test_a_null_does_not_type_its_case(form, beside, engine):
+    query = f"SELECT {FORMS[form]} AS c, {BESIDE[beside]} AS k FROM t"
+    agrees(query, engine)
 
 
 ONLY_NULLS = {
@@ -79,19 +83,39 @@ VALUES = {
 def test_nothing_but_nulls_does_not_type_a_case(ty, branches, engine):
     """Each form that gives only `NULL`s, before and after a `NULL` (#5639); once in a query,
     since one written twice is a column of an inner query (#5630)."""
-    pytest.importorskip({"spark": "pyspark"}.get(engine, engine))
     nulls = [branches.format(x=form.format(t=ty)) for form in ONLY_NULLS.values()]
     cases = [f"CASE WHEN a = 1 THEN {x} ELSE {VALUES[ty]} END" for x in nulls]
     columns = ", ".join(f"{case} AS c{i}" for i, case in enumerate(cases))
     query = f"SELECT {columns}, (SELECT max(a) FROM u) AS k FROM t"
-    report = sv.verify(query, tables={name: table.schema for name, table in TABLES.items()})
-    assert report.verdict is sv.Verdict.PROVED
-    con, own = sv.connect(), duckdb.connect()
-    for name, table in TABLES.items():
-        con.put(name, table)
-        own.register(name, table)
-    got = [tuple(row.values()) for row in report.run(con, engine).to_pylist()]
-    assert sorted(map(repr, got)) == sorted(map(repr, own.execute(query).fetchall()))
+    agrees(query, engine)
+
+
+#: A typed `NULL` in one step and its reader in the next (#5630, 0.12.2's release checks).
+READERS = {
+    "coalesce": "coalesce(o, '007')",
+    "case": "CASE WHEN a = 1 THEN o ELSE '007' END",
+    "greatest": "greatest(o, '007')",
+    "a column": "coalesce(o, b)",
+}
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars", "spark"])
+@pytest.mark.parametrize("beside", BESIDE)
+@pytest.mark.parametrize("reader", READERS)
+def test_a_typed_null_beside_a_subquery_keeps_its_type(reader, beside, engine):
+    step = f"SELECT a, b, {BESIDE[beside]} AS k, NULL::VARCHAR AS o FROM t"
+    agrees(f"SELECT a, {READERS[reader]} AS c FROM ({step}) q", engine)
+
+
+ALWAYS_NULL = "CASE WHEN TRUE THEN NULL ELSE 'z' END"
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars", "spark"])
+@pytest.mark.parametrize("other", ["'007'", "NULL"])
+@pytest.mark.parametrize("cond", ["7 IN (SELECT a FROM u)", "a IN (SELECT a FROM u)"])
+def test_a_case_that_is_always_null_does_not_type_an_if(cond, other, engine):
+    """`'007'` became 7 up to 0.12.2, and 0.12.2 stops where both branches are NULL."""
+    agrees(f"SELECT a, if({cond}, {ALWAYS_NULL}, {other}) AS c FROM t", engine)
 
 
 T = ibis.table({"a": "int64", "b": "string"}, name="t")
