@@ -169,6 +169,18 @@ def test_a_sort_by_a_double_is_open() -> None:
     assert "zero_sign" not in m.open, m
 
 
+@pytest.mark.parametrize("key", ["x", "i"])
+def test_a_portable_sort_by_a_double_is_exact_only_up_to_the_zeros(key: str) -> None:
+    """A postcondition that tells `-0.0` from `0.0` refuses the route of a sort by a double;
+    the default one takes it. A sort by an integer goes under both."""
+    expr = _table().select("i", "x").order_by([key, "i"]).limit(1)
+    assert not routes.choose(sv.verify(expr), "snowflake").refused
+    route = routes.choose(sv.verify(expr, ensures=[sv.equivalent()]), "snowflake")
+    assert route.refused == (key == "x"), route
+    if route.refused:
+        assert "only up to" in route.why and "zeros" in route.why, route
+
+
 def test_every_grouping_is_open_at_its_keys() -> None:
     """`zero_sign` at the keys is unmodelled (`rel.keys`, ruling 289 N2), so
     even a string key leaves it open."""
