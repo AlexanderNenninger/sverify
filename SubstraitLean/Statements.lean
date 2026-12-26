@@ -434,6 +434,15 @@ theorem checked_issues {input : Json} {R : Request} {rep : Report} {T : Plan}
       p ∈ rep.issues ∨ (p.1 = .infinite ∧ R.underReference = false ∧ p.2 ∉ T.root.aggArgs) :=
   fun p hp => checked_issues_all h hD p (Rel.hasIssueAll_of_hasIssue hp)
 
+/-- **Where the check of the assumed issues passes, no other issue the report
+marks happens** (`check_unmarked_issues_sound`, #5642): an issue that rests on
+an assumed `SUM` needs no check of its own. -/
+theorem checked_unmarked_issues {input : Json} {R : Request} {rep : Report} {T : Plan}
+    (h : Checked input R rep T) {data : Catalog} (hD : DataAssumed R data T)
+    (hok : T.root.AssumedHold data) :
+    ∀ p, T.root.HasIssue data false p → p ∈ rep.issues ∧ p ∉ rep.restsOnSums :=
+  check_unmarked_issues_sound h.parsed h.checked hD.meets h.transform hD.rowsPer hD.small hok
+
 /-- **What `EngineProfile.exactRuns` claims of an engine `E` lowered by `L`**: a verified postcondition holds
 on `E`'s run, on the exact route. -/
 def _root_.Substrait.Engine.ExactRunsPosts (E : Engine) {q : Profile} (L : Lowering q) : Prop :=

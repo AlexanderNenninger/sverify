@@ -12,8 +12,8 @@ import pyarrow as pa
 import pytest
 
 import sverify as sv
-from sverify import _duckdb
 from sverify.ibis_substrait import to_substrait_json
+from sverify_duckdb import database
 
 U = lambda *a: dt.datetime(*a, tzinfo=dt.UTC)  # noqa: E731
 #: Rows within an hour of midnight UTC on both sides, where a zone east or west of UTC
@@ -76,7 +76,7 @@ def test_the_output_kind_is_the_expressions_type(name):
 
 @pytest.fixture
 def duckdb_zone() -> Iterator:
-    cursor = _duckdb.cursor()
+    cursor = database.cursor()
     cursor.execute("SET GLOBAL TimeZone = 'UTC'").fetchall()
 
     def set_zone(zone: str) -> None:

@@ -91,7 +91,6 @@ PRIVATE = frozenset(
     {
         ("sverify", "_case_tables"),
         ("sverify", "_decimals"),
-        ("sverify", "_duckdb"),  # slice 5 moves it to sverify_duckdb (ruling 403, H-D)
         ("sverify", "_plan_read"),
         ("sverify", "_support"),
         ("sverify", "black_box"),
@@ -102,7 +101,6 @@ PRIVATE = frozenset(
         ("sverify._plan_read", "US_PER_DAY"),
         ("sverify._plan_read", "capture_groups"),
         ("sverify._plan_read", "unicode_classes"),
-        ("sverify._scan", "Resident"),  # slice 5 moves it to sverify_duckdb (ruling 403, H-D)
         ("sverify._unsupported", "unstated_sort"),
         ("sverify.black_box", "BlackBox"),
         ("sverify.plan_json", "Unsupported"),

@@ -38,7 +38,10 @@ PROTOCOL = 21
 #: under `sverify.engines`, where its types are public (#5004).
 #: `Dialect.refusals` moved into `EnginePlugin.refuses`, and
 #: `Profile.refuse` is `refuse_plan` (#5005). `Runtime` is split into `Runner`
-#: and `Store`, and `fired_check` is the runner's (#5006).
+#: and `Store`, and `fired_check` is the runner's (#5006). `Store` also has
+#: `memory_limit_error` and `in_place`, asked of the engine a run or a view is
+#: on, and `content_digest` and `filter_rows`, asked only of DuckDB's store
+#: (`_store.sql_store`): the core did all four in DuckDB itself (#3396).
 #: `Profile.version_range` is additive: a profile without it covers the minor
 #: releases that hold a probed version, as before (#2051).
 PLUGIN_API = 20
