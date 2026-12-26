@@ -202,7 +202,8 @@ theorem Measure.allowedP_noDouble (hI : I.Within t) {m : Measure} (hm : m.mayDou
     (Measure.inputs_hasDouble (Measure.mayDouble_parts hm).2.1 hsr) ha
   refine ⟨⟨s, hs, fun hso => NullsSortedP.monoOn (fun p hp => ?_) (hsort hso), .inl h1⟩, h2⟩
   exact (hl p (List.mem_append_right _ (List.mem_append_right _
-    (by simp only [Measure.sortReads, hso, ↓reduceIte]; exact hp)))).of_refAt
+    (List.mem_append_left _
+      (by simp only [Measure.sortReads, hso, ↓reduceIte]; exact hp))))).of_refAt
     (sortReads_not_floatOnly p hp)
 
 omit [Boxes.Ambient] in

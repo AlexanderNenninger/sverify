@@ -293,7 +293,8 @@ theorem joinReads_written : AllWritten joinReads := keyReads_written
 
 omit [Boxes.Ambient] in
 theorem Measure.reads_writeSorts (m : Measure) : AllWritten m.writeSorts.reads := by
-  refine ((Expr.reads_written _).append ?_).append ((AggFn.reads_written _).append ?_)
+  refine ((Expr.reads_written _).append ?_).append ((AggFn.reads_written _).append
+    (AllWritten.append ?_ ?_))
   · show AllWritten ((m.filter.map Expr.reads).getD [])
     cases m.filter with
     | none => exact AllWritten.nil
@@ -301,6 +302,10 @@ theorem Measure.reads_writeSorts (m : Measure) : AllWritten m.writeSorts.reads :
   · unfold Measure.sortReads
     split
     · exact sortReads_written m.sort
+    · exact AllWritten.nil
+  · unfold Measure.valueReads
+    split
+    · exact keyReads_written
     · exact AllWritten.nil
 
 omit [Boxes.Ambient] in
