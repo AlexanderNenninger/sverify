@@ -679,6 +679,24 @@ def test_a_long_pipeline_beside_a_float32_is_written(name):
 
 
 C32 = ibis.literal(0.1, "float32")
+
+
+def _pick(type_):
+    return ibis.ifelse(T.i < 3, ibis.literal(0.1, type_), ibis.literal(0.3, type_))
+
+
+#: Columns that no projection of the query states: a grouping key, or the
+#: argument of an aggregate or a window function, of constants of one type.
+KEYS_AND_ARGUMENTS = {
+    "max of a case": lambda ty: T.group_by("i").aggregate(v=_pick(ty).max()),
+    "first of a case": lambda ty: T.group_by("i").aggregate(v=_pick(ty).first(order_by=T.d)),
+    "constant key": lambda ty: T.group_by(v=ibis.literal(0.1, ty)).aggregate(n=T.i.max()),
+    "case key": lambda ty: T.group_by(v=_pick(ty)).aggregate(n=T.i.max()),
+    "window of a case": lambda ty: T.select(v=_pick(ty).max().over(group_by=T.i)),
+    "constant beside a window": lambda ty: T.select(
+        v=ibis.literal(0.1, ty), n=ibis.row_number().over(order_by=[T.i, T.d])
+    ),
+}
 #: Columns whose FLOAT comes from a constant (#6122).
 CONSTANT_COLUMNS = {
     "constant": lambda t: t.select(v=C32),
@@ -693,6 +711,7 @@ CONSTANT_COLUMNS = {
         .join(t.select(v=ibis.literal(0.5, "float32"), i="i"), "i")
         .select(v="v_right")
     ),
+    **{name: lambda t, f=f: f("float32") for name, f in KEYS_AND_ARGUMENTS.items()},
 }
 
 
@@ -723,3 +742,20 @@ def test_a_float64_beside_a_constant_or_null_stays_accepted():
         u = T.select(v=first, f="f").union(d)
         u = u.filter(u.v.between(-1e4, 1e4))
         assert sv.verify(u.select("f", x=u.v.round(2))).verdict.startswith("proved")
+
+
+@pytest.mark.parametrize("name", KEYS_AND_ARGUMENTS)
+def test_a_float64_key_or_argument_stays_accepted(name):
+    """In a query that reads a FLOAT column too, a constant's DOUBLE passes."""
+    u = KEYS_AND_ARGUMENTS[name]("float64").join(T.select("f"), True)
+    assert sv.verify(u.select("f", x=u.v.round(2))).verdict.startswith("proved")
+
+
+@pytest.mark.parametrize("over", ["", " OVER (PARTITION BY i)"])
+def test_an_aggregate_of_a_constant_has_its_type(over):
+    """In SQL, since Ibis has no aggregate of a constant (#6122)."""
+    query = "SELECT f, round(v, 2) AS x FROM t CROSS JOIN (SELECT max(0.1::{}){} AS v FROM t) u"
+    with pytest.raises(Unsupported, match=r"FLOAT \(fp32\)"):
+        sv.verify(query.format("FLOAT", over), tables={"t": T.schema()})
+    report = sv.verify(query.format("DOUBLE", over), tables={"t": T.schema()})
+    assert report.verdict.startswith("proved")

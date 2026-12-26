@@ -662,8 +662,7 @@ list's element, a black box's result): no width a type has, and wide wherever in
 def untracked : Nat := 65
 
 /-- The width of a double that comes out of a list or a struct whose elements' widths the parser
-doesn't know, or out of an aggregate of a constant. In a plan that names `FLOAT` what depends on
-the width is refused (`floatArg`). -/
+doesn't know. In a plan that names `FLOAT` what depends on the width is refused (`floatArg`). -/
 def element : Nat := 66
 
 /-- The width of a double out of a list of width `w`. -/
@@ -742,12 +741,6 @@ def _root_.Substrait.Measure.bits (eb : ColBits) (floats : Bool) (ks : Thunk (Li
     (cols : List Nat) (m : Measure) : Nat :=
   match m.fn, m.arg with
   | .quantile true _ _, _ | .bbox _, _ => if floats then untracked else 64
-  | f, .lit v =>
-    -- A constant's type isn't read here: a double may be a `FLOAT` (#6122).
-    if floats && f.returnsArg && v.hasDouble then element
-    else match f with
-      | .min | .max => eb ks cols (.lit v)
-      | _ => 64
   | .min, e | .max, e => eb ks cols e
   | .collect, e => if floats && e.kind ks.get == .float then listOf (eb ks cols e) else 64
   | f, e =>
@@ -815,7 +808,11 @@ def _root_.Substrait.Rel.bitsBy (eb : ColBits) (floats : Bool) (tables : Tables)
   | .aggregate r gs ms =>
       let bs := r.bitsBy eb floats tables proj
       let ks : Thunk (List Kind) := .mk fun _ => r.kinds tables
-      gs.map (eb ks bs) ++ ms.map (Measure.bits eb floats ks bs)
+      -- A key or an argument that states a `FLOAT` has an entry of its own (`recordFloats`).
+      let own : ColBits := fun ks bs e =>
+        let w := eb ks bs e
+        if floats && w != 32 && proj ks bs [e] == [32] && holdsDouble ks.get e then 32 else w
+      gs.map (own ks bs) ++ ms.map (Measure.bits own floats ks bs)
 
 /-- The entry in `Tables` of the integer widths a projection's source plan
 declares where `Expr.colBits` cannot see them (a `CASE` of literals, #1968):
@@ -938,8 +935,6 @@ partial def branchBits (j : Json) : Nat :=
     (Expr.bin f a (.field 1)).bits (.pure [k, k]) [32, w]
   (AggFn.min :: .max :: picks).all (of .float · == 32) && picks.all (of .int · == 64) &&
     [AggFn.count, .fsum, .avg].all (of .float · == 64) &&
-    (AggFn.min :: .max :: picks).all (fun f =>
-      Measure.bits Expr.colBits true (.pure []) [] ⟨f, .lit (.float 0), false, none, []⟩ == element) &&
     [BinFn.greatest, .least].all fun f =>
       two .float f 32 == 32 && two .float f 64 == 64 && two .int f 32 == 64
 
@@ -1082,15 +1077,14 @@ def maybeFloat (fns : List (Nat × String)) (ks : List Kind) (bits : List Nat) (
     fns.contains floatMark && (field? j "literal").isNone && (field? j "cast").isNone &&
       !e.isDouble bits
 
-/-- What a refusal calls an argument that is a `FLOAT`, or a value that may be one (`element`), and
+/-- What a refusal calls an argument that is a `FLOAT`, or a list's element that may be one, and
 the way on. -/
 def floatArg (fns : List (Nat × String)) (ks : List Kind) (bits : List Nat) (j : Json)
     (e : Expr) : Option String :=
   let w := argBits fns ks bits j e
   if w == 32 then some "FLOAT (fp32) values is not modelled; cast them to DOUBLE first"
   else if w == element && fns.contains floatMark then
-    some ("a list's or a struct's element, or an aggregate of a constant, which may be a " ++
-      "FLOAT (fp32) here, is not modelled; " ++
+    some ("a list's or a struct's element, which may be a FLOAT (fp32) here, is not modelled; " ++
       "cast a FLOAT to DOUBLE first; a DOUBLE passes once it is stored as a column of another table")
   else none
 
@@ -3368,6 +3362,11 @@ def _root_.Substrait.Expr.replaceField (i : Nat) (x : Expr) : Expr → Expr
 /-- The window functions inside an expression. -/
 def windowsIn : Json → List Json := nodesIn "windowFunction"
 
+/-- The first value that the call `f` takes, `null` where it takes none. -/
+def firstArg (f : Json) : Json :=
+  let args := (((field? f "arguments").bind (·.getArr? |>.toOption)).getD #[]).toList
+  (args.findSome? (field? · "value")).getD .null
+
 def replaceWindows (col : Nat → Json) : Json → StateM Nat Json := replaceNodes "windowFunction" col
 
 /-- A reference to input column `i`. -/
@@ -3380,19 +3379,29 @@ nested (`ROW_NUMBER() OVER (…) - 1`). The windows are hoisted into
 `Rel.window`s: those with the same `PARTITION BY` and `ORDER BY` share one
 (stacked in order of first use), each use getting its own column. The
 expressions then read those columns; an emit restores Substrait's column
-order: input columns, then each expression. -/
+order: input columns, then each expression. With the plan come the projections it
+adds, for `recordFloats`: the widths each reads, its expressions, and their JSON. -/
 def parseWindowProject (fns : List (Nat × String)) (inp : Rel) (cols : List Kind) (bits : List Nat)
-    (es : List Json) : J Rel := do
+    (es : List Json) : J (Rel × List (List Nat × List (Json × Expr))) := do
   let n := cols.length
-  let uses ← (es.flatMap windowsIn).mapM (parseWindow fns cols bits)
+  let windows := es.flatMap windowsIn
+  let uses ← windows.mapM (parseWindow fns cols bits)
   -- Window aggregates take columns (`issueFree`): an argument that is an
   -- expression is computed by a projection under the windows (each distinct
   -- one once), so its issues are a projection's, and the aggregate reads
-  -- its column. An emit drops these columns again.
-  let hoisted := uses.foldl (init := ([] : List Expr)) fun hs (_, _, fs, _) =>
+  -- its column. An emit drops these columns again. A `FLOAT` constant is one of
+  -- them, since only a projection's entry says its type (#6122).
+  let made := (windows.zip uses).foldl (init := ([] : List (Json × Expr))) fun hs (w, _, _, fs, _) =>
+    let j := firstArg w
     fs.foldl (init := hs) fun hs f => match f with
-      | .agg m _ _ => if issueFree m.arg || hs.contains m.arg then hs else hs ++ [m.arg]
+      | .agg m _ _ =>
+        let single := statesFloat fns j
+        if hs.any (·.2 == m.arg) then
+          if single then hs.map fun (j', e) => (if e == m.arg then j else j', e) else hs
+        else if issueFree m.arg && !(single && m.arg matches .lit _) then hs
+        else hs ++ [(j, m.arg)]
       | _ => hs
+  let hoisted := made.map (·.2)
   -- Its `IGNORE NULLS` filter names the argument, so it follows it (#4441 W29).
   let notNull (e : Expr) : Expr := .un .not (.un .isNull e)
   let hoist (f : WinFn) : WinFn := match f with
@@ -3442,7 +3451,8 @@ def parseWindowProject (fns : List (Nat × String)) (inp : Rel) (cols : List Kin
   let wcols := avgs.foldl (init := wcols) fun ks (c, p, s, dbl) =>
     ks.set c (if dbl then .float else .dec (min 38 (p + 4)) (s + 4))
   -- The widths too, for doubles; an integer's stay as `windowed.bits` gives them.
-  let own := bits ++ hoisted.map (·.colBits (.pure cols) bits)
+  let own := bits ++ made.map fun (j, e) =>
+    if statesFloat fns j && !e.isDouble bits then 32 else e.colBits (.pure cols) bits
   let fbits := (groups.foldl (init := own) fun bs (_, _, fs) =>
     bs ++ fs.map (WinFn.bits Expr.colBits true (.pure wcols) bs)).drop n'
   let wbits := own ++ (((windowed.bits []).drop n').zip fbits).zipIdx.map fun ((w, f), i) =>
@@ -3465,9 +3475,13 @@ def parseWindowProject (fns : List (Nat × String)) (inp : Rel) (cols : List Kin
     | .inl i => (m ++ [i], j)
     | .inr _ => (m ++ [n' + width + j], j + 1)
   let full := List.range n ++ mapping
-  if scalars.isEmpty && full == List.range (n' + width) then return windowed
+  let states := (rewritten.zip parsed).filterMap fun (j, p) => match p with
+    | .inr e => some (j, e)
+    | .inl _ => none
+  let floats := [(bits, made), (wbits, states)]
+  if scalars.isEmpty && full == List.range (n' + width) then return (windowed, floats)
   let core := if scalars.isEmpty then windowed else Rel.project windowed scalars
-  return .emit core full
+  return (.emit core full, floats)
 
 def schemaArity (read : Json) : J Nat := do
   let schema ← field read "baseSchema"
@@ -3822,6 +3836,27 @@ def recordDeclaredBits (fns : List (Nat × String)) (bits : List Nat) (ejs : Lis
     bits most [greatest (lit "fp32")] [.float] [element] == some [32] &&
     bits most [greatest (lit "fp32")] [.float] [64] == some [64]
 
+/-- Record the expressions among `es` that state a `FLOAT` (`statesFloat`), and no integer's
+width: for a projection that the parser adds, and one by one for an aggregate's keys and
+arguments (#6122). -/
+def recordFloats (fns : List (Nat × String)) (bits : List Nat) (es : List (Json × Expr)) :
+    P Unit := do
+  if es.any fun (j, e) => statesFloat fns j && !e.isDouble bits then
+    recordDeclaredBits fns bits (es.map fun (j, _) => if statesFloat fns j then j else .null)
+      (es.map (·.2))
+
+-- A grouping key and an aggregate's argument are a `FLOAT` where the constant is one.
+#guard letI := Boxes.Ambient.none
+  let one : Expr := .lit (.float 0)
+  let r : Rel := .aggregate (.values 1 []) [one, .field 0]
+    [⟨.max, one, false, none, []⟩, ⟨.pick false, one, false, none, []⟩, ⟨.fsum, one, false, none, []⟩]
+  let bits (ty : String) : Option (List Nat) :=
+    let j := Json.mkObj [("literal", Json.mkObj [(ty, Json.num 1)])]
+    match (recordFloats [] [] [(j, one)] : P Unit).run [] with
+    | .ok (_, tables) => some (r.bits tables)
+    | .error _ => none
+  bits "fp32" == some [32, 64, 32, 32, 64] && bits "fp64" == some [64, 64, 64, 64, 64]
+
 /-- Record `kinds`, `.other` where nothing is declared, for a projection of `es`
 (`projectKey`). Projections with the same expressions share an entry; where
 their kinds differ, `Expr.kind` holds. One that declares nothing is recorded too
@@ -4031,7 +4066,9 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
       let k := (ejs.flatMap (nodesIn "subquery")).length
       if !(ejs.flatMap windowsIn).isEmpty then
         if k != 0 then throw "a projection with window functions and subqueries is not supported"
-        parseWindowProject fns inp cols bits ejs
+        let (rel, made) ← parseWindowProject fns inp cols bits ejs
+        for (bs, es) in made do recordFloats fns bs es
+        pure rel
       else if k != 0 then
         let (lifted, es) ← parseLifted fns (parseRel fns) inp ejs
         recordDeclaredKinds fns (lifted.kinds (← get)) ejs es
@@ -4040,7 +4077,10 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
         pure (.emit (.project lifted es) (List.range n ++ (List.range es.length).map (n + k + ·)))
       else if bindsProject fns ejs then
         -- Beyond the cap, the chains are bound below the projection (D50-d).
-        pure (Rel.guardedProject inp cols.length (← ejs.mapM fun e => do return (← toLExpr fns cols bits e)))
+        let rel := Rel.guardedProject inp cols.length
+          (← ejs.mapM fun e => do return (← toLExpr fns cols bits e))
+        if let .emit (.project _ es) _ := rel then recordFloats fns bits (ejs.zip es)
+        pure rel
       else
         let es ← ejs.mapM fun e => do return (← parseExpr fns cols bits e)
         -- A project that appends nothing is the identity (used to carry `emit`).
@@ -4124,7 +4164,9 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
                   | some e => pure e
                   | none => throw s!"grouping expression {k} does not exist"
               | none => arrD g "groupingExpressions"
-            pure (some (← exprs.mapM fun e => (parseExpr fns cols bits e : J Expr)))
+            let gs ← exprs.mapM fun e => (parseExpr fns cols bits e : J Expr)
+            for g in exprs.zip gs do recordFloats fns bits [g]
+            pure (some gs)
         | _ => throw "grouping sets are not supported"
       let columns (gs : List Expr) : Option (List Nat) :=
         gs.mapM fun | .field i => some i | _ => none
@@ -4139,6 +4181,8 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
       | some gs, ms =>
         let parsed ← ms.mapM fun m =>
           (parseMeasure fns cols bits m : J (Measure × Option (Nat × Nat × Bool)))
+        for (m, p) in ms.zip parsed do
+          recordFloats fns bits [(firstArg ((field? m "measure").getD .null), p.1.arg)]
         pure (decimalAvgs inp gs parsed)
     | "extensionSingle" =>
       -- `UNNEST`, our own extension (`docs/nested-values.md`).
