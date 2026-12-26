@@ -67,11 +67,12 @@ def test_a_run_reads_the_token(monkeypatch: pytest.MonkeyPatch) -> None:
     assert report.run(con).to_pylist() == [{"id": 1, "next": 6}]
 
 
-@needs_checker
-def test_the_checker_is_the_one_the_profile_names() -> None:
+def test_the_profile_names_its_checker_once_it_is_built() -> None:
+    """Until then sverify's own checker answers, so installing the package
+    leaves the portable semantics as they were."""
     from sverify._plugins import checker
 
-    assert checker() == (CHECKER, "toysql")
+    assert checker() == ((CHECKER, "toysql") if CHECKER.exists() else None)
 
 
 def test_toysql_keeps_duckdbs_settings_and_refusals() -> None:
