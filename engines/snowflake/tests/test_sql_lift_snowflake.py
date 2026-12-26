@@ -260,6 +260,19 @@ REFUSED: dict[str, tuple[str, str]] = {
         "a name of the query around it",
     ),
     "a quoted lower-case name": ('SELECT "id" FROM orders', "differ only in case"),
+    "a sort by a double": ("SELECT id FROM raw ORDER BY x, id", "orders float64 values"),
+    "a sort by a double in a comparison": (
+        "SELECT x < (SELECT r.x FROM raw AS r ORDER BY r.x LIMIT 1) AS a FROM raw",
+        "orders float64 values",
+    ),
+    "a window ordered by a double": (
+        "SELECT ROW_NUMBER() OVER (ORDER BY x, id) AS r FROM raw",
+        "a window ordered by",
+    ),
+    "a window partitioned by a double": (
+        "SELECT ROW_NUMBER() OVER (PARTITION BY id, x ORDER BY id) AS r FROM raw",
+        "a window partitioned by",
+    ),
     "QUALIFY without a window": ("SELECT id FROM orders QUALIFY id = 1", "window function"),
     "ROW_NUMBER without an ORDER BY": (
         "SELECT ROW_NUMBER() OVER (PARTITION BY id) AS r FROM orders",
@@ -435,6 +448,11 @@ def test_a_column_listed_without_a_scale_is_refused(name: str) -> None:
     The refusal says what to write."""
     with pytest.raises(Unsupported, match=r"the column c of T is .*`data_type: number\(12,2\)`"):
         sv.verify("SELECT c FROM t", tables={"t": {"c": name}}, dialect="snowflake")
+
+
+@pytest.mark.usefixtures("registered")
+def test_a_double_is_compared_and_grouped() -> None:
+    lift_snowflake("SELECT x, COUNT(*) AS n FROM raw WHERE x > x GROUP BY x", SCHEMAS, "portable")
 
 
 def test_a_column_without_a_scale_stops_only_queries_that_read_its_table() -> None:

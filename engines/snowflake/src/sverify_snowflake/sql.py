@@ -466,13 +466,18 @@ _WINDOW_KEY = "snowflake_window_key"
 
 
 def _mark_window_keys(tree: Any) -> Any:
-    """Put each sort key of a window in marked parentheses: the shared lift doesn't ask
-    `orders` for a window's key, so `_paren` does."""
+    """Put each partition key and sort key of a window in marked parentheses: the shared
+    lift doesn't ask for their types, so `_paren` does."""
+
+    def marked(key: Any, kind: str) -> Any:
+        paren = sge.Paren(this=key.copy())
+        paren.meta[_WINDOW_KEY] = kind
+        return paren
+
     for w in tree.find_all(sge.Window):
+        w.set("partition_by", [marked(k, "partitioned") for k in w.args.get("partition_by") or []])
         for key in w.args["order"].expressions:
-            marked = sge.Paren(this=key.this.copy())
-            marked.meta[_WINDOW_KEY] = True
-            key.set("this", marked)
+            key.set("this", marked(key.this, "ordered"))
     return tree
 
 
@@ -673,9 +678,10 @@ def coerces(source: Any, target: Any) -> bool:
 
 
 def orders(t: Any) -> bool:
-    """The types whose order the lift reads, for `<`, `MIN`, `MAX` and sort keys: numbers,
-    doubles, dates and timestamps without a zone. Text and booleans are not read yet."""
-    return _number(t) or t.is_float64() or t.is_date() or (t.is_timestamp() and t.timezone is None)
+    """The types whose order the lift reads, for `MIN`, `MAX` and sort keys: numbers, dates
+    and timestamps without a zone. Text and booleans are not read yet, and doubles
+    neither: Snowflake sorts -0.0 before 0.0, which the reference ties."""
+    return _number(t) or t.is_date() or (t.is_timestamp() and t.timezone is None)
 
 
 def _decimal_measure(name: str, d: tuple[int, int]) -> tuple[int, int]:
@@ -749,9 +755,18 @@ def _neg(lf: Any, node: Any, sub: Any, scope: Any) -> E:
 
 
 def _paren(lf: Any, node: Any, sub: Any, scope: Any) -> E:
-    """`(x)`, and a window's sort key (`_mark_window_keys`) of a type `orders` has."""
+    """`(x)`, and a window's key (`_mark_window_keys`): a sort key of a type `orders` has,
+    and a partition key that is no double, as -0.0 and 0.0 may be two partitions."""
     e = sub(node.this)
-    if node.meta.get(_WINDOW_KEY) and not (e.type.is_null() or orders(e.type)):
+    key = node.meta.get(_WINDOW_KEY)
+    if key == "partitioned" and e.type.is_floating():
+        raise _refuse(
+            f"a window partitioned by {_sql(node.this)} has a double as its key, which is not "
+            "read in Snowflake SQL yet",
+            "partition by a number, a date or a text",
+            "WINDOW",
+        )
+    if key == "ordered" and not (e.type.is_null() or orders(e.type)):
         raise _refuse(
             f"a window ordered by {_sql(node.this)} orders {e.type} values, which is not read "
             "in Snowflake SQL yet",
@@ -833,7 +848,14 @@ def _compared(lf: Any, node: Any, sub: Any, scope: Any) -> E:
         lf.shared = saved
     _check_date_text(node, es)
     _check_numbers(node, [e.type for e in es])
-    return SHARED[type(node)](lf, node, sub, scope)
+    # `orders` leaves doubles out for the sorts; a comparison of two is the reference's.
+    # Only this node reads the wider one: its operands are lifted above.
+    surface = lf.surface
+    lf.surface = dataclasses.replace(surface, orders=lambda t: orders(t) or t.is_float64())
+    try:
+        return SHARED[type(node)](lf, node, sub, scope)
+    finally:
+        lf.surface = surface
 
 
 def _cast(lf: Any, node: Any, sub: Any, scope: Any) -> E:
