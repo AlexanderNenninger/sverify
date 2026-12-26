@@ -63,8 +63,11 @@ print(rollup.refresh())  # samples until 4:50, so the hours before 2:00 are fina
   and the report counts the expired rows. The final buckets in the sink and
   the open ones in the state are then a full recompute over every row the
   source received, less the deletes at or after the watermark. A Lean
-  theorem proves it for one batch (see [the proofs](proofs.md)). Repeating
-  that step over a stream of batches is [trusted and tested](trusted-base.md#tested).
+   theorem proves it for one batch (see [the proofs](proofs.md)). Repeating
+   that step over a stream of batches is [trusted and tested](trusted-base.md#tested).
+   A final bucket also stays as it was if
+   [quarantine](how-to-quarantine.md#final-time-buckets) later sets one of its
+   rows aside or releases one. Such a row is neither expired nor late.
   A delete before the watermark in a bucket that is still open rejects the
   batch. With no view that drops buckets of `ts`, every delete is applied as
   it is.

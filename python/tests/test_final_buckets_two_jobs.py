@@ -114,26 +114,36 @@ class Behind(DeltaSource):
         return super().latest() - 1
 
 
-def test_a_commit_during_the_refresh_is_not_written_over(tmp_path, monkeypatch) -> None:
+@pytest.mark.parametrize("commits", [1, 2])
+def test_a_commit_during_the_refresh_is_not_written_over(tmp_path, monkeypatch, commits) -> None:
+    """The refresh starts over from the sink and tries once more (#5867). It
+    stops if the other job commits during that try too."""
     lake = Lake(tmp_path)
     slow, fast = lake.job(), lake.job(source=Behind)
     slow()
     commit, raced = DeltaSink._commit, []
 
     def race(self: Any) -> Any:
-        if not raced:  # `slow` has read the table, and looked at the sink
-            raced.append(True)
+        # Not in the commit of `fast` itself, which runs in here.
+        if len(raced) < commits and not (raced and raced[-1]):
+            raced.append(True)  # `slow` has read the table, and looked at the sink
             fast()
+            raced[-1] = False
+            lake.arrive(14 + len(raced))
         return commit(self)
 
     lake.arrive(13)
     lake.arrive(14)
     monkeypatch.setattr(DeltaSink, "_commit", race)
-    with pytest.raises(ConcurrentWriteError, match="another job wrote .* Nothing was written"):
+    if commits == 1:
+        assert "started over, as another job wrote its sink" in str(slow())
+    else:
+        with pytest.raises(ConcurrentWriteError, match="another job wrote .* Nothing was written"):
+            slow()
+        assert lake.rows() == {1: 1, 10: 2, 13: 1, 14: 1}
         slow()
-    assert lake.rows() == {1: 1, 10: 2, 13: 1}
-    slow()
-    assert lake.rows() == {1: 1, 10: 2, 13: 1, 14: 1}
+    assert len(raced) == commits
+    assert lake.rows() == {1: 1, 10: 2} | {13 + h: 1 for h in range(2 + commits)}
 
 
 @pytest.mark.parametrize("engine", DUCKDB_POLARS)

@@ -85,6 +85,7 @@ from sverify.incremental import (
     _checked_text,
     forgets,
     joined_report,
+    put_back,
     unseen_changes,
 )
 from sverify.io._credentials import CredentialUse
@@ -183,7 +184,7 @@ class Node:
         self._inputs = list(inputs)
         self._stage: _Stage | None = None
         self._again: str | None = None
-        """The stage was dropped for another job's write (`_start_over`)."""
+        """Why the stage was dropped, to start over (`_drop`)."""
         self._plan: str | None = None
 
     def __repr__(self) -> str:
@@ -510,7 +511,8 @@ class Node:
                 determined up to row order, or no route takes a node's proof
                 to `engine`; nothing was refreshed.
             sverify.errors.ConcurrentWriteError: Another writer committed
-                to a sink during this refresh; the node's state moved on and
+                to a sink during this refresh, at both of its tries, or
+                another plan's state; the node's state moved on and
                 the sink kept the other writer's rows. The next refresh
                 replaces them with the node's state, or skips if the sink
                 holds it already.
@@ -552,6 +554,8 @@ class Node:
     def _view(self) -> IncrementalView:
         if self._stage is None:
             raise RuntimeError(f"{self.name} has no state yet: call refresh() first")
+        if self._stage.pipe.torn:
+            raise RuntimeError(f"{self.name}: the last refresh stopped part-way: call it again")
         return self._stage.view
 
     @property
@@ -744,9 +748,12 @@ class Node:
         versions = {leaf.name: pins[id(leaf)] for leaf in leaves}
         sink = self.sink if isinstance(self, _Stored) else None
         target = self.quarantine_table if isinstance(self, _Stored) else None
-        out = StageRefresh(self.name, None, route=route, transform=_made_by(self))
+        out = StageRefresh(
+            self.name, None, route=route, status=_status(self, route), transform=_made_by(self)
+        )
         out.credentials = self._stage_credentials()
         first = self._stage is None
+        before = {} if self._stage is None else dict(self._stage.view.versions)
         try:
             if self._stage is None:
                 with audited(audit):
@@ -756,8 +763,8 @@ class Node:
                     if hasattr(src, "_resumed"):
                         src._resumed(self)
                 out.started = self._stage.view.resumed or "computed"
-                if self._again:
-                    out.started += f"; started over, as another job wrote {self._again}"
+                if self._again is not None:
+                    out.started += f"; started over, as {self._again}"
                     self._again = None
                 out.record_changes = {
                     f: list(v) for f, v in self._stage.view.record_changes.items()
@@ -773,9 +780,14 @@ class Node:
                 self._stage.use(engine)
                 out.report = self._stage.refresh(versions, audit)
             view = self._stage.view
-            if view.differs is not None:
-                out.started = "; ".join(s for s in (out.started, view.differs) if s)
-                view.differs = None
+            lines = [out.started]
+            if not first or (out.started or "").startswith("resumed"):
+                for name, src in self._stage.pipe.sources.items():
+                    if (line := getattr(src, "_gone_line", None)) is not None:
+                        lines.append(line(before.get(name), versions[name]))
+            lines.append(view.differs)
+            out.started = "; ".join(s for s in lines if s) or None
+            view.differs = None
         except Held as h:
             out.held, out.held_error = _held_text(h, self._stage), h.error
             if self._stage is None:
@@ -784,12 +796,14 @@ class Node:
             if (check := fired_check(e)) is None:
                 raise
             # A run-time check fired: the node holds, as for a failed condition
-            # (ruling 258). The run stopped part-way, so the stage is dropped; the
-            # next refresh resumes from the sink's state.
+            # (ruling 258). The next refresh starts over from the sink's state. A sink
+            # that alone may hold rows gives none, so there the stage goes on: it
+            # is at the versions before the run, or torn (`_drop_torn`).
             broken = next((c.broken for c in (e, e.__cause__) if isinstance(c, CheckFired)), "")
             out.held = _fired_text(check, self._stage, broken)
             out.held_error = e
-            self._stage = None
+            if not (isinstance(self, _Stored) and _only_copy(self)):
+                self._stage = None
             return out
         stage = self._stage
         if out.report is not None:
@@ -1028,6 +1042,8 @@ class _AtRecord(NamedTuple):
     the change may add others."""
     changed: bool
     """Whether sverify changed what the node computes since."""
+    put_back: str
+    """What the message adds where files that a source read are gone."""
     lacks: str
     """The rows of the sources there that the job's read lacks. The view agrees
     with them, and computed from the job's read it would lose them (#5605)."""
@@ -1042,7 +1058,8 @@ def _differing_at_record(
     target: Sink | None,
 ) -> _AtRecord | None:
     """The state that `sink` recorded, compared with the view of `node` on the
-    record's state of each source. None where it can't be (`_at_record`)."""
+    record's state of each source. None where it can't be (`_at_record`). Raises
+    `SinkKept` where the two agree and later rows may need files that are gone."""
     from sverify.io._source import Source
 
     try:
@@ -1061,9 +1078,13 @@ def _differing_at_record(
                 at_record, read = (getattr(leaf, "source", None) for leaf in (a, b))
                 if isinstance(at_record, Source) and isinstance(read, Source):
                     lacks.append(at_record._lacked_by(read))
-            return _AtRecord(rows, changed, "; ".join(filter(None, lacks)))
+            put = put_back(stage.pipe.sources.values()) if rows.num_rows else ""
     except _VersionGone:
         return None
+    if not rows.num_rows:
+        own_source = "give this node a source object of its own, or "
+        stage.view._refuse_recompute("" if changed else own_source)
+    return _AtRecord(rows, changed, put, "; ".join(filter(None, lacks)))
 
 
 def _caught_up(
@@ -1103,6 +1124,14 @@ def _caught_up(
         stage.view._lost_from, stage.view.by_row = stored.location, True
         _expired_on_load(stage.view, sink, stored)
         sink._attach(stage.view, stored)
+        for name, src in shared.items():
+            if unread := stage.pipe.sources[name]._unread(src):  # type: ignore[attr-defined]
+                raise SinkKept._of_gone_files(
+                    f"{node.name}: {unread}, which is gone. This node hasn't read it, and "
+                    "would count it as read from now on. Nothing was written. Put it back, and run "
+                    "the job again. If it can't come back, give this node a source object of its "
+                    "own: it then goes on from its own record, without the file"
+                )
         with _reading_the_record(node, own, stored):
             if audit and (line := stage.view._compare_resumed()):
                 stage.view.resumed = f"{stage.view.resumed}; {line}"
@@ -1110,7 +1139,11 @@ def _caught_up(
                 if (why := stage.pipe.sources[name]._catch_up(src)) is not None:  # type: ignore[attr-defined]
                     return why
             stage.first = stage.refresh(versions, audit)
-    except (_VersionGone, SinkKept):
+    except SinkKept as e:
+        if e._final:
+            raise
+        return ""
+    except _VersionGone:
         return ""
     stage.pipe.sources.update(shared)
     return stage
@@ -1159,7 +1192,7 @@ def _refuse_forgotten(
         return False
     if (found := _differing_at_record(node, leaves, engine, sink, stored, target)) is None:
         return False
-    rows, changed, lacks = found
+    rows, changed, put, lacks = found
     if not rows.num_rows and lacks:
         raise SinkKept(
             f"{view.name}: the job can't resume from the sink {stored.location} "
@@ -1176,9 +1209,9 @@ def _refuse_forgotten(
     raise SinkKept(
         f"{view.name}: the sink {stored.location} holds {n} row(s) that the view doesn't give "
         "on its sources up to the recorded cursor (`rows` of this error has some), and the job "
-        f"can't resume from it ({why.removeprefix('computed: ')}). Nothing was written. Either "
-        f"{', '.join(names)} no longer returns rows that they came from, and the sink has the "
-        "only copy; or rows below the cursor, or the sink, were changed"
+        f"can't resume from it ({why.removeprefix('computed: ')}). Nothing was written.{put} "
+        f"Either {', '.join(names)} no longer returns rows that they came from, and the sink has "
+        "the only copy; or rows below the cursor, or the sink, were changed"
         + (
             f"; or a fix since sverify {stored.sverify} corrects them, which the upgrading page "
             "lists. "
@@ -1587,6 +1620,7 @@ def _check_forgotten(view: IncrementalView, sink: Sink, stored: Stored) -> None:
             )
         return
     if not missing.num_rows:
+        view._refuse_recompute()
         return
     gone = (
         f"{names} no longer returns the rows they came from"
@@ -1722,6 +1756,8 @@ class _Stage:
             same = (apart or failed is not None) and _refuse_forgotten(
                 node, leaves, engine, sink, found, target, stage.view, why or failed or ""
             )
+            if (apart or failed is not None) and not same:  # they couldn't be compared
+                stage.view._refuse_recompute()
             same = same and not _upstream_may_hold_more(leaves)
             if same and apart:
                 stage.view.resumed = f"computed: {why} (stored at {found.location})"
@@ -1808,14 +1844,31 @@ _STABLE_FACTS = ("Delta constraint", "source filter")
 
 
 def _reads_whole(pipe: Pipeline, t: str) -> bool:
-    """Whether a precondition on `t` is decided on all its rows: a condition
-    on the table (`unique`, `max_rows`, `arrives_within`), or one that sets
-    rows aside. A predicate the view implies would hide rows from it (#4296)."""
+    """Whether `t` has a precondition that its rows must be read to decide: any that the facts
+    of every version (`_stable`) don't prove, or one that sets rows aside. A predicate the view
+    implies would hide rows from it (#4296), and rests on it: `Rel.need_eval` assumes that every
+    row meets every precondition, so two tables could hide each other's bad rows (#5898). A
+    NOT NULL of the schema proves none: it can be dropped, and the NULLs that follow it would
+    be hidden."""
     from sverify.conditions import TableCondition
+    from sverify.contracts import _prove_from
 
-    return pipe._quarantining(t) or any(
-        isinstance(c, TableCondition) for c in pipe.requires.get(t, [])
-    )
+    conds = pipe.requires.get(t, [])
+    if pipe._quarantining(t) or any(isinstance(c, TableCondition) for c in conds):
+        return True
+    if not conds:
+        return False
+    facts = _stable(pipe, t)
+    schema = {c: d.copy(nullable=True) for c, d in pipe.con.table(t).schema().items()}
+    return not facts or not all(_prove_from(ibis.table(schema, name=t), facts, conds))
+
+
+def _stable(pipe: Pipeline, t: str) -> list[str]:
+    """The conditions that every version of source `t` meets (`_STABLE_FACTS`)."""
+    from sverify.contracts import table_facts
+
+    facts = table_facts(pipe.con.table(t)) or []
+    return [f.condition for f in facts if f.source in _STABLE_FACTS]
 
 
 def _implied(pipe: Pipeline, query: ir.Table) -> dict[str, str]:
@@ -1823,21 +1876,23 @@ def _implied(pipe: Pipeline, query: ir.Table) -> dict[str, str]:
     `Rel.need_eval`): the view's result is the same on the rows that pass
     it. Derived from the preconditions, which every refresh establishes,
     and the facts that hold at every version (`_STABLE_FACTS`)."""
-    from sverify.contracts import table_facts, verify
+    from sverify.contracts import verify
 
     requires: dict[str, list[Any]] = {}
     for t in pipe.sources:
         conds: list[Any] = [
             c for c in pipe.requires.get(t, []) if not isinstance(c, TableCondition)
         ]
-        facts = table_facts(pipe.con.table(t)) or []
-        conds += [f.condition for f in facts if f.source in _STABLE_FACTS]
-        requires[t] = conds
+        requires[t] = [*conds, *_stable(pipe, t)]
     try:
         report = verify(query, requires=requires, ensures=[], counterexamples=0, on_inferred="off")
     except Exception:  # noqa: BLE001 - a plan the checker cannot read implies nothing
         return {}
     return report._implied
+
+
+#: What stands behind a refreshed node's rows, from the best to the worst.
+ProofStatus = Literal["proved", "checked", "unverified"]
 
 
 @dataclass
@@ -1879,6 +1934,13 @@ class StageRefresh:
     fused into the node's plan, the class is the worst over their proofs,
     each step against the values it reads: no bound on the result against
     the portable value of the whole pipeline."""
+    status: ProofStatus | None = None
+    """What stands behind the node's rows: `"proved"`, the contracts of its
+    stage; `"checked"`, what isn't proved is checked on the data
+    (`on_unproved="check"`); or `"unverified"`, the refresh ran anyway
+    (`on_unproved="warn"` or `refresh(unverified=True)`). None for a node
+    that waits for another. Where the node's state stands is
+    `Node.status()`."""
     transform: str | None = None
     """For a stored node, the transform that made it, where its name differs
     from the node's (the sink's): the entry is headed `daily_revenue →
@@ -1939,6 +2001,10 @@ class StageRefresh:
         one keeps as they are (`RetentionReport.unchecked_since`)."""
         return [r._unchecked for r in self.retention if r._unchecked is not None]
 
+    def _unverified(self) -> list[str]:
+        """What leads a summary where nothing stands behind the rows (#5971)."""
+        return ["unverified"] if self.status == "unverified" else []
+
     def summary(self) -> str:
         """One line, for the log of a job that refreshes often, in one format
         for every refresh (#1997): "paid: changes from orders v3→v4 (change
@@ -1976,7 +2042,7 @@ class StageRefresh:
         ]
         if (w := self.write) is not None:
             parts.append(_write_text(w))
-        return f"{self.heading}: " + ", ".join([*notes, *parts])
+        return f"{self.heading}: " + ", ".join([*self._unverified(), *notes, *parts])
 
     def _first_summary(self) -> str:
         """`summary` of a refresh that built the node's state: how it started,
@@ -1994,7 +2060,7 @@ class StageRefresh:
             parts.append(_write_text(w))
             if w.mode == "overwrite":
                 parts.append("the sink overwrote its table")
-        return f"{self.heading}: " + ", ".join(parts + self._unchecked())
+        return f"{self.heading}: " + ", ".join(self._unverified() + parts + self._unchecked())
 
     def to_dict(self, *, examples: bool = False) -> dict[str, Any]:
         """The entry as JSON values (`Refresh.to_json`)."""
@@ -2002,6 +2068,7 @@ class StageRefresh:
         return {
             "node": self.node,
             "outcome": self.outcome,
+            "status": self.status,
             "started": self.started,
             "record_changes": self.record_changes,
             "held": self.held,
@@ -2055,6 +2122,17 @@ def _refreshed(e: BaseException) -> Refresh | None:
     """The nodes a refresh that raised `e` refreshed before it, if any wrote
     or were held: they stay written (`Group.refresh`)."""
     return getattr(e, "_sverify_refreshed", None)
+
+
+def _both_tries(first: list[StageRefresh], again: list[StageRefresh]) -> list[StageRefresh]:
+    """The entries of a refresh that ran twice: the second try's, but the first's
+    where only that one wrote."""
+
+    def wrote(e: StageRefresh) -> bool:
+        return e.write is not None and e.write.mode != "skipped"
+
+    both = [a if wrote(a) and not wrote(b) else b for a, b in zip(first, again, strict=False)]
+    return both + first[len(again) :] + again[len(first) :]
 
 
 def _keep_refreshed(e: BaseException, done: list[StageRefresh]) -> None:
@@ -2349,7 +2427,8 @@ class Group:
                 row order, or no route takes a node's proof to `engine`;
                 nothing was refreshed.
             sverify.errors.ConcurrentWriteError: Another writer committed
-                to a sink during this refresh; the node's state moved on and
+                to a sink during this refresh, at both of its tries, or
+                another plan's state; the node's state moved on and
                 the sink kept the other writer's rows. The next refresh
                 replaces them with the node's state, or skips if the sink
                 holds it already.
@@ -2385,6 +2464,7 @@ class Group:
     ) -> Refresh:
         """`refresh` on `engine`, which the running call names (`running_on`)."""
         from sverify._hooks import PLANNED
+        from sverify.io._common import ConcurrentWriteError
 
         order = self._order()
         # OpenLineage run events (#792): off unless `lineage` is given.
@@ -2400,40 +2480,23 @@ class Group:
             asked = _own_sources(order)
             for src in asked:
                 src._at_cursors = {}  # one `restore` for each cursor, whoever asks
+            _drop_torn(order)
             for n in order:
                 if isinstance(n, _Stored) and n._stage is None:
                     _continue_versions(n)
-            pins = _pins(order)
-            if _start_over(order):
-                for n in order:
-                    if isinstance(n, _Stored) and n._stage is None:
-                        _continue_versions(n)
-                pins = _pins(order)
-            waiting: dict[int, str] = {}
-            for n in order:
-                blocked = [leaf.name for leaf in n._leaves() if id(leaf) in waiting]
-                if blocked:
-                    # A stored node it reads has no state yet: it was held.
-                    entry = StageRefresh(n.name, None, held=f"waiting for {', '.join(blocked)}")
-                    waiting[id(n)] = n.name
-                    done.append(entry)
-                    if _log.isEnabledFor(logging.INFO):
-                        _log.info("%s", entry.summary())
-                    if runs is not None:
-                        runs.start(n)
-                        runs.complete(n, entry)
-                    continue
-                if runs is not None:
-                    runs.start(n)
-                entry = n._refresh(pins, engine, audit, chosen.get(id(n)))
-                _repin(pins, order)
-                if runs is not None:
-                    runs.complete(n, entry)
-                if entry.held is not None and n._stage is None:
-                    waiting[id(n)] = n.name
-                done.append(entry)
-                if _log.isEnabledFor(logging.INFO):
-                    _log.info("%s", entry.summary())
+            try:
+                self._refresh_nodes(order, engine, audit, chosen, runs, done)
+            except ConcurrentWriteError as e:
+                # Another job committed after this one had read the sink: read the
+                # sink and then the sources again, once (ruling 567).
+                if e._another_plan:
+                    raise
+                _log.info("%s; trying once more", e)
+                first, done = done, []
+                try:
+                    self._refresh_nodes(order, engine, audit, chosen, runs, done)
+                finally:
+                    done = _both_tries(first, done)
             return Refresh(done)
         except BaseException as e:
             if runs is not None:
@@ -2447,6 +2510,48 @@ class Group:
             for src in asked:
                 src._at_cursors = None
 
+    def _refresh_nodes(
+        self,
+        order: Sequence[Node],
+        engine: Any,
+        audit: bool,
+        chosen: Mapping[int, Route],
+        runs: Any,
+        done: list[StageRefresh],
+    ) -> None:
+        """Read the sources, then refresh each node of `order`; its entry goes to `done`."""
+        pins = _pins(order)
+        if _start_over(order):
+            for n in order:
+                if isinstance(n, _Stored) and n._stage is None:
+                    _continue_versions(n)
+            pins = _pins(order)
+        waiting: dict[int, str] = {}
+        for n in order:
+            blocked = [leaf.name for leaf in n._leaves() if id(leaf) in waiting]
+            if blocked:
+                # A stored node it reads has no state yet: it was held.
+                entry = StageRefresh(n.name, None, held=f"waiting for {', '.join(blocked)}")
+                waiting[id(n)] = n.name
+                done.append(entry)
+                if _log.isEnabledFor(logging.INFO):
+                    _log.info("%s", entry.summary())
+                if runs is not None:
+                    runs.start(n)
+                    runs.complete(n, entry)
+                continue
+            if runs is not None:
+                runs.start(n)
+            entry = n._refresh(pins, engine, audit, chosen.get(id(n)))
+            _repin(pins, order)
+            if runs is not None:
+                runs.complete(n, entry)
+            if entry.held is not None and n._stage is None:
+                waiting[id(n)] = n.name
+            done.append(entry)
+            if _log.isEnabledFor(logging.INFO):
+                _log.info("%s", entry.summary())
+
     def status(self) -> Status:
         """Where each node stands (`Node.status`).
 
@@ -2457,6 +2562,8 @@ class Group:
         out = Status()
         for n in self.nodes:
             stage = n._stage
+            if stage is not None and stage.pipe.torn:
+                stage = None  # it holds the state of no version
             stored = None
             if isinstance(n, _Stored):
                 stored = getattr(n.sink, "location", n.name)
@@ -2642,6 +2749,14 @@ def _upstream_may_hold_more(leaves: Sequence[Node]) -> bool:
     return False
 
 
+def _only_copy(node: _Stored) -> bool:
+    """Whether the sink of `node` may hold rows that nothing can give back:
+    it keeps retired rows, can't be read back, and the sources may have lost
+    them (`_may_hold_more`). Computed again, the node would replace them."""
+    sink = node.sink
+    return sink.keeps_retired and not sink._reads_back() and _may_hold_more(node)
+
+
 def _start_over(order: Sequence[Node]) -> bool:
     """Drop the state of every node of `order` that must start over, as a new
     process would, and say whether there is one (#4315, ruling 526).
@@ -2677,7 +2792,7 @@ def _start_over(order: Sequence[Node]) -> bool:
         ]
         if not final and not (sources and sink._other_job(view)):
             continue
-        if sink.keeps_retired and not sink._reads_back() and _may_hold_more(n):
+        if _only_copy(n):
             names = ", ".join(sorted(s.name for s in sources))
             raise ConcurrentWriteError(
                 f"{n.name}: another job wrote the sink {sink.location}"
@@ -2697,11 +2812,37 @@ def _start_over(order: Sequence[Node]) -> bool:
         if n._stage is None:
             continue
         if id(n) in again or n._stage.restarts != _restarts(n._leaves()):
-            n._stage, dropped = None, True
-            n._again = "its sink" if id(n) in again else "a sink of its source"
-            if isinstance(n, _Stored) and n.sink._kept is not None:
-                n.sink._kept.epoch = None  # the next state is another one
+            written = "its sink" if id(n) in again else "a sink of its source"
+            _drop(n, f"another job wrote {written}")
+            dropped = True
     return dropped
+
+
+def _drop(node: Node, why: str) -> None:
+    """Drop the state of `node`, which starts over as in a new process."""
+    node._again = why
+    node._stage = None  # last: stopped before it, the node is dropped again
+
+
+def _drop_torn(order: Sequence[Node]) -> None:
+    """Drop the state of every node of `order` that a step left part-way done
+    (`Pipeline.torn`, #6089): it resumes from its sink, or is computed again.
+
+    Raises:
+        SinkKept: The sink may have the only copy of some rows (`_only_copy`).
+    """
+    for n in order:
+        if n._stage is None or not n._stage.pipe.torn:
+            continue
+        if isinstance(n, _Stored) and _only_copy(n):
+            raise SinkKept(
+                f"{n.name}: an earlier refresh stopped part-way, so the job no longer knows what "
+                f"the sink {n.sink.location} holds. Nothing was written: the sink keeps retired "
+                "rows that the sources may no longer have, and can't be read back, so the node "
+                "would replace them. Write the node to a new sink and keep this one as the "
+                "record, or implement source() and set writes_atomically = True on its class"
+            )
+        _drop(n, "the last refresh stopped part-way")
 
 
 def _continue_versions(node: _Stored) -> None:
@@ -2815,6 +2956,17 @@ def _route(
             raise UnverifiedRunError(report, replace(refused, why=reason))
         raise routes.RouteError(refused)
     return chosen
+
+
+def _status(n: Node, route: Route | None) -> ProofStatus:
+    """`StageRefresh.status`: the worst over the reports of `n`'s stage. The
+    reports are enough. Every node that refreshes has one, a plain function's
+    too, and a stage that reads a condition an earlier step didn't prove
+    (`Provenance.unproved_links`) is refused by `view_contract`."""
+    standing = {prov.report._standing for prov in _chain(n)}
+    if route is None or route.taken == "unverified" or "not_proved" in standing:
+        return "unverified"
+    return "checked" if "checked" in standing else "proved"
 
 
 @_stages.staged("plan")
