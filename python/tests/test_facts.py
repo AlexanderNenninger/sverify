@@ -217,6 +217,8 @@ def test_rows_follow_the_groups_of_functions_lean():
     assert ("fp.arith", "zero_sign", "fp32") in rows
     assert ("agg.order", "list_null_order", "list") in rows
     assert ("agg.order", "list_null_order", "fp64") not in rows
+    assert ("rel.sort", "nan_order", "fp32") in rows
+    assert ("rel.sort", "list_null_order", "list") in rows
 
 
 def test_evidence_is_the_strongest_method():
