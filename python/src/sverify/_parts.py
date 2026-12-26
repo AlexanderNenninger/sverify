@@ -38,7 +38,7 @@ The state location is where the parts live: a temporary directory for a local
 session, else `SVERIFY_STATE_LOCATION`, a directory or a URI (`s3://bucket/state`,
 `hdfs://...`) that every executor and the driver read and write. A part's
 row count and weight range come from its Parquet footers, which the driver
-reads where it can see the files; elsewhere the backend measures them.
+reads where it can see the files; elsewhere, as on a cluster, the backend measures them.
 Every write leaves a file, so a listing without one is no empty part (`part_files`).
 """
 
@@ -150,6 +150,9 @@ def state_dir() -> str:
             _DIR = f"{given}/run-{host}-{os.getpid()}-{uuid.uuid4().hex}"
             return _DIR
         parent, prefix = (given, "run-") if given else (tempfile.gettempdir(), "sverify-state-")
+        # Spark resolves a relative path in the directory it started in, Python in the one the
+        # process is in now (#5832).
+        parent = os.path.abspath(parent)
         os.makedirs(parent, exist_ok=True)
         # This host's run directories only: on a location several hosts mount,
         # a lock may be held only where it was taken (NFSv3, SMB, FUSE).
@@ -242,7 +245,8 @@ class Backend(ABC):
     def kept_off_driver(self) -> str | None:
         """Why a whole state must not be read into the driver, where the
         session keeps it elsewhere (a cluster), else None: the driver may
-        add a state up when no merge plan does (`sverify._state.Merger`)."""
+        add a state up when no merge plan does (`sverify._state.Merger`), and
+        list and read a part's files (`Part`)."""
         return None
 
     def remove(self, path: str) -> None:
@@ -337,7 +341,7 @@ class Part:
         self.checked = False
         weakref.finalize(self, in_process, os.getpid(), backend.remove, path)
         weighted = WEIGHT in schema.names
-        if "://" not in path:
+        if "://" not in path and backend.kept_off_driver() is None:
             try:
                 self.rows, self.low, self.high = footers(part_files(path), weighted)
                 return
