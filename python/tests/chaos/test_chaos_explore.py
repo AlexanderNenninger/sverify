@@ -32,7 +32,19 @@ import pytest
 from hypothesis import HealthCheck, event, given, note, seed, settings
 from hypothesis import strategies as st
 
-from _events import FIXED, OPEN, SAVED, SETTINGS, Timeline, events, known, play
+from _events import (
+    FIXED,
+    OPEN,
+    SAVED,
+    SETTINGS,
+    Change,
+    Refresh,
+    Restart,
+    Timeline,
+    events,
+    known,
+    play,
+)
 from _faults import POINTS_BY_KIND, Faults
 from _world import SETUPS, World, check, quiet
 
@@ -168,3 +180,13 @@ def test_the_events_of_an_open_issue_still_fail(issue):
     with pytest.raises(Exception) as failed:  # noqa: B017, PT011
         play_in(OPEN[issue].setting, script)
     assert OPEN[issue].also(script, failed.value)
+
+
+@pytest.mark.in_ci
+@pytest.mark.parametrize("final", [True, False])
+def test_a_new_job_stops_over_final_buckets_when_the_recorded_version_is_vacuumed(final):
+    """F464: it stops though the source has every row, and goes on without a final bucket."""
+    arrive = [Change("arrive", 3)] if final else []
+    world = play_in("delta", [*arrive, Refresh(), Restart(), Change("vacuum")])
+    assert (("vacuum", "SinkKept") in world.ends) == final
+    assert world.has_final() == final
