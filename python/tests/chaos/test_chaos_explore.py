@@ -141,6 +141,18 @@ def test_stored_tables_are_right_after_a_few_orders_of_events(scenario, name):
     explore(scenario, name, 8, derandomize=True)
 
 
+def fails_as_known(issue: int) -> bool:
+    """Whether the events of an open issue still fail, in the way it says."""
+    script = list(OPEN[issue].script)
+    try:
+        play_in(SETTINGS[OPEN[issue].setting], script)
+    except Exception as e:
+        if not OPEN[issue].also(script, e):
+            raise
+        return True
+    return False
+
+
 @pytest.mark.in_ci
 @pytest.mark.parametrize("issue", sorted(FIXED))
 def test_the_events_of_a_fixed_issue_leave_the_tables_right(issue):
@@ -149,9 +161,12 @@ def test_the_events_of_a_fixed_issue_leave_the_tables_right(issue):
 
 @pytest.mark.in_ci
 @pytest.mark.parametrize("issue", sorted(OPEN))
-def test_the_events_of_an_open_issue_still_fail(issue):
-    """If this fails, the issue is fixed: move its entry from `OPEN` to `FIXED`."""
-    script = list(OPEN[issue].script)
-    with pytest.raises(Exception) as failed:  # noqa: B017, PT011
-        play_in(SETTINGS[OPEN[issue].setting], script)
-    assert OPEN[issue].also(script, failed.value)
+def test_the_events_of_an_open_issue_fail_only_as_it_says(issue):
+    """Passes once the issue is fixed, so that its fix can merge."""
+    if fails_as_known(issue):
+        pytest.xfail(f"#{issue}")
+
+
+@pytest.mark.parametrize("issue", sorted(OPEN))
+def test_the_open_issues_are_still_open(issue):
+    assert fails_as_known(issue), f"#{issue} is fixed: move its entry from OPEN to FIXED"
