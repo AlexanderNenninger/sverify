@@ -1411,9 +1411,10 @@ class Report:
 
         Returns:
             One SQL query, reading the plan's tables by the names it was
-            verified with. It starts with a comment for each condition that
-            `run` checks on the data before the plan and that this SQL leaves
-            to you: a `HAVING` on a `SUM` or `AVG` of doubles keeps the
+            verified with. It keeps the checks written into the query, such
+            as integers at their declared width. It leaves to you the
+            preconditions, for which it writes no comment, and the margin
+            checks, each with a comment at its start: a `HAVING` on a `SUM` or `AVG` of doubles keeps the
             proved rows only where no group lies within its bound of the
             threshold (`docs/float-bounds.md`).
 
