@@ -47,9 +47,12 @@ theorem Engine.toy_sound : Engine.toy.Sound Engine.toy.NoRaiseSide :=
 
 end
 
-/-- toysql's registry entry, with DuckDB's rows (`duckdbRows`). -/
+/-- toysql's registry entry, with DuckDB's rows (`duckdbRows`). DuckDB's later versions are not
+Toy SQL's, and no run of Toy SQL's own SQL was compared with DuckDB's profile, so its own verdict
+stands for none. -/
 def toysql : EngineEntry :=
-  (engine_entry% Engine.toy_sound).withRows duckdbRows
+  { (engine_entry% Engine.toy_sound).withRows duckdbRows with
+    alsoProbed := [], ownVerdict := false }
 
 #check_engine_profiles [toysql]
 
@@ -60,6 +63,7 @@ def toysqlManifests (b : Manifest.Build) : List Manifest :=
     if m.header.engine == "duckdb" then m.alias b toysql (axioms_of% Engine.toy_sound) else none
 
 #guard toysql.name == "toysql"
+#guard toysql.table.version :: toysql.alsoProbed == ["0.1.0"] && !toysql.ownVerdict
 
 private def build : Manifest.Build := { model := none, toolchain := none, generatedProofs := false }
 

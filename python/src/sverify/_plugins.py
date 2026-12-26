@@ -738,7 +738,9 @@ class EnginePlugin:
     plan's rows depend on one, since nothing bounds the engine's doubles."""
     dialect: Callable[[], Any] | None = None
     """Makes the `sverify.engines.Dialect` that `Node.to_sql` and
-    `Report.to_sql` write for the engine, on first use. The dialect also
+    `Report.to_sql` write for the engine, on first use, with the engine's name:
+    an engine that writes another's SQL gives
+    `dataclasses.replace(dialect, name=...)`. The dialect also
     says whether the engine keeps a result's row order (`Dialect.rows`),
     which context functions it writes natively (`Dialect.context_native`),
     and which plans its writer refuses (`Dialect.refuse_plan`), where a
@@ -1474,6 +1476,26 @@ def find(engine: Any) -> EnginePlugin | None:
         return None
     plugins()._refuse(found[0].engine)  # type: ignore[attr-defined]
     return found[0]
+
+
+def writes(plugin: EnginePlugin) -> Any:
+    """The `Dialect` `plugin`'s SQL is written in (`EnginePlugin.dialect`), or
+    None where it writes none.
+
+    Raises:
+        PluginConflictError: The dialect is named as another engine. Its name
+            says whose settings, versions and lowering a plan written in it
+            takes, so they would be that engine's (#6025).
+    """
+    if plugin.dialect is None:
+        return None
+    dialect = plugin.dialect()
+    if dialect.name != plugin.engine:
+        raise PluginConflictError(
+            f"the engine {plugin.engine!r} writes SQL in a dialect named {dialect.name!r}: name "
+            f"it as the engine, with dataclasses.replace(dialect, name={plugin.engine!r})"
+        )
+    return dialect
 
 
 #: What a sink records about the engine and the release that wrote a state

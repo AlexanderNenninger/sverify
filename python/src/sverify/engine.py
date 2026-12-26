@@ -30,7 +30,7 @@ import pyarrow.compute as pc
 import sqlglot as sg
 import sqlglot.expressions as sge
 
-from sverify import _context, _engines, _plan_read, _stages
+from sverify import _context, _engines, _plan_read, _plugins, _stages, _support
 from sverify._checker import (  # noqa: F401  (re-exported: `sverify.engine.checker_path` and others)
     _CHECKER,
     _REBUILD,
@@ -58,12 +58,19 @@ Engine = str
 `"duckdb"`, `"polars"`, `"spark"`, and any installed one. A `Connection` runs
 plans on the local ones (`ENGINES`); `sverify.engines.run` and
 `Node.refresh` also run them on Spark."""
-ENGINES: tuple[Engine, ...] = _engines.LOCAL
+ENGINES: tuple[Engine, ...]
 """The engines a `Connection` runs plans on: every installed plugin whose
 runner is local, such as `"duckdb"` and `"polars"` with their extras; the
 default is the one whose plugin says it is. Loop over it to run a plan on
 each, as the tests do.
 `sverify.engines.run` also takes `"spark"` or a Spark session."""
+
+
+def __getattr__(name: str) -> Any:
+    # Read when it is used: importing this module loads no engine (#6018).
+    if name == "ENGINES":
+        return _engines.LOCAL
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 class _NoBackend:
@@ -179,12 +186,10 @@ class Connection:
     """
 
     def __init__(self, engine: Engine | None = None):
-        from sverify import _plugins
-
         plugin = _plugins.find(engine if engine is not None else _engines.default())
         if plugin is None or plugin.runner is None or not plugin.runner.local:
             raise _engines.not_installed(plugin.engine if plugin else engine) or ValueError(
-                f"unknown engine {engine!r}; expected one of {ENGINES}"
+                f"unknown engine {engine!r}; expected one of {_engines.LOCAL}"
             )
         self.engine: Engine = plugin.engine  # type: ignore[assignment] - an installed engine's name
         self._tables: dict[str, pa.Table | Native] = {}
@@ -729,7 +734,8 @@ def writer_plan(plan_json: str, dialect: Any, *, stated: bool = False) -> str:
     (DuckDB's, Spark's), so the shims its proofs cover reach the SQL (#2902),
     else the plan as stated (`stated_plan`); then the dialect's own refusals
     (`Dialect.refuse_plan`) run on that plan, the one it writes (#4606). An
-    engine without a `Dialect` refuses as its runner translates the plan,
+    engine without a `Dialect` is asked for the functions its plugin declares
+    (`_support.check`), and refuses the rest as its runner translates the plan,
     which is what its route asked (`writer_refusal`).
 
     `stated`: the plan already states every sort key (the checker wrote it), so
@@ -740,15 +746,15 @@ def writer_plan(plan_json: str, dialect: Any, *, stated: bool = False) -> str:
             refuses it.
         ValueError: `dialect` names no dialect.
     """
-    from sverify._plugins import EnginePlugin
     from sverify.sql.core._base import WriterUnsupported
 
-    if isinstance(dialect, EnginePlugin):
-        dialect = dialect.dialect() if dialect.dialect is not None else None
+    runner = None
+    if isinstance(dialect, _plugins.EnginePlugin):
+        runner, dialect = dialect.engine, _plugins.writes(dialect)
     out, dialect = _engine_form(plan_json, dialect, stated=stated)
-    if dialect is not None and (
-        reason := _ask(type(dialect).refuse_plan, dialect.name, out, dialect.refuse_plan)
-    ):
+    if dialect is None and runner is not None and _ask_functions(runner, out):
+        _support.check(json.loads(out), runner, UnsupportedError)  # raises it with its hint
+    if dialect is not None and (reason := _ask_dialect(dialect, out)):
         raise WriterUnsupported(
             reason, hint="verify the plan for another engine, or rewrite the step it refuses"
         )
@@ -773,34 +779,49 @@ def writer_refusal(plan_json: str, target: Any) -> str | None:
     dialect is asked as `writer_plan` asks it, so the run that follows asks
     nothing more; an engine without one through `Runner.refuse_plan`, over
     empty tables of the types the plan declares, where they are known."""
-    from sverify._plugins import EnginePlugin
     from sverify._run_schema import empty_inputs
 
     dialect = target
-    if isinstance(target, EnginePlugin):
+    if isinstance(target, _plugins.EnginePlugin):
         if target.dialect is None:
             refuse = target.runner.refuse_plan if target.runner is not None else None
             if refuse is None or (tables := empty_inputs(json.loads(plan_json))) is None:
                 return None
             return _ask(refuse, target.engine, plan_json, lambda plan: refuse(plan, tables))
-        dialect = target.dialect()
+        dialect = _plugins.writes(target)
     out, dialect = _engine_form(plan_json, dialect)
-    return _ask(type(dialect).refuse_plan, dialect.name, out, dialect.refuse_plan)
+    return _ask_dialect(dialect, out)
 
 
-#: Each engine's answer for a plan it was asked about, keyed by its
-#: `refuse_plan`, its name and the plan's bytes (ruling 482, F2): a run of the
+def _ask_dialect(dialect: Any, plan_json: str) -> str | None:
+    """`_ask` of `Dialect.refuse_plan`. The dialect is in the key: two of one
+    class and name may differ in a field that the hook reads (#6022)."""
+    asked = (type(dialect).refuse_plan, dialect)
+    return _ask(asked, dialect.name, plan_json, dialect.refuse_plan)
+
+
+def _ask_functions(engine: str, plan_json: str) -> str | None:
+    """`_ask` of the functions the plugin `engine` declares, for a runner
+    without a dialect; a SQL writer asks for its own (#6021)."""
+    record = _plugins.plugins()[engine]
+    asked = (_support.check, record.functions, record.window_functions, record.guards)
+    asked += (tuple(record.refuses),)
+    return _ask(asked, engine, plan_json, lambda plan: _support.check(plan, engine))
+
+
+#: Each engine's answer for a plan it was asked about, keyed by what was
+#: asked, its name and the plan's bytes (ruling 482, F2): a run of the
 #: plan the route checked, or of the same plan again, writes nothing more to
 #: ask. The reason, or None where it is written.
 _REFUSALS: dict[tuple[Any, str, str], str | None] = {}
 
 
-def _ask(key_fn: Any, name: str, plan_json: str, refuse: Callable[[dict], None]) -> str | None:
+def _ask(asked: Any, name: str, plan_json: str, refuse: Callable[[dict], None]) -> str | None:
     """The reason the engine refuses the plan it is to write or run (`refuse`,
     a `Dialect.refuse_plan` or a `Runner.refuse_plan`), or None: the one place
     sverify asks it, for the route choice and for every path that writes
     (#4359)."""
-    key = (key_fn, name, plan_json)
+    key = (asked, name, plan_json)
     # Read in one step: another thread may clear the answers (`run_sharded`).
     known = _REFUSALS.get(key, _UNASKED)
     if known is not _UNASKED:
@@ -1030,14 +1051,12 @@ def _run_plan(
     `"multiset"` where the result needs no ordinal (`Report._run_rows`), and
     an incremental view where its lens doesn't read the order
     (`IncrementalView.lens_rows`)."""
-    from sverify import _plugins
-
     engine = engine or con.engine
     plugin = _plugins.find(engine)
     runner = plugin.runner if plugin is not None else None
     if plugin is None or runner is None:
         raise _engines.not_installed(engine) or ValueError(
-            f"unknown engine {engine!r}; expected one of {ENGINES}"
+            f"unknown engine {engine!r}; expected one of {_engines.LOCAL}"
         )
     _refuse_unbound_context(con, plan_json)
     written = writer_plan(plan_json, plugin)
@@ -1102,8 +1121,6 @@ def run_guard_free(
         ValueError: No theorem covers the lowering on that engine without them, or
             `theorem` is not the one that does.
     """
-    from sverify import _plugins
-
     plugin = _plugins.find(engine)
     runner = plugin.runner if plugin is not None else None
     run = runner.run_tables if runner is not None else None
