@@ -144,8 +144,11 @@ AREAS: dict[str, str] = {
     # what the checker proves: the merge batch runs it on those.
     "dbt-inputs": r"^(docs/notebooks/08_dbt\.py|docs/how-to-dbt\.md)$",
     # Every module of the package and the engine packages, which `no-duckdb`
-    # imports, and its test.
-    "no-duckdb": rf"^({_SRC}/|engines/[^/]+/src/|{_TESTS}/test_no_duckdb\.py$)",
+    # imports, its test and its comparison of reports.
+    "no-duckdb": (
+        rf"^({_SRC}/|engines/[^/]+/src/|{_TESTS}/test_no_duckdb\.py$"
+        r"|python/scripts/ci/engine_free_reports\.py$)"
+    ),
     "evidence-inputs": (
         r"^(python/tools/sverify_dev/(ibis_replay|substrait_validator|spark_replay)\.py$"
         r"|python/tests/(ibis_replay/|substrait_validator\.json$)|engines/spark/replay/)"

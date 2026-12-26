@@ -1618,9 +1618,11 @@ class Inferred(str):
 
     def over(self, table: ir.Table) -> ir.BooleanValue | None:
         """The bound as an Ibis expression over `table`, so that `verify` reads
-        its own bounds without a SQL reader (#3396). It gives the plan the SQL
-        gives, but for the declared type of a decimal or `float32` column's
-        constant. None where it is not of `parts`' form."""
+        its own bounds without a SQL reader (#3396). It holds of the
+        rows the SQL holds of, and gives its plan but for a constant's declared
+        type (decimals, `float32`), the cast to microseconds that SQL adds to a
+        coarser timestamp, and `decimal(38, 38)`, which SQL compares as doubles
+        and Ibis exactly. None where it is not of `parts`' form."""
         op, value = self.parts()
         if op is None or self.column is None:
             return None
@@ -1645,6 +1647,8 @@ def _constant(text: str, dtype: dt.DataType) -> Any:
     (`Inferred.parts`) as Ibis takes it."""
     own = dtype.copy(nullable=False)
     if m := re.fullmatch(r"(TIMESTAMP|DATE) '(.+)'", text):
+        if isinstance(own, dt.Timestamp) and own.scale == 9:
+            own = own.copy(scale=6)  # no literal has nanoseconds (#2318)
         read = datetime if m[1] == "TIMESTAMP" else date
         return ibis.literal(read.fromisoformat(m[2]), type=own)
     if dtype.is_integer():

@@ -179,6 +179,7 @@ SINGLE = [
     ("python/tests/ibis_replay/LICENSE-ibis", "code evidence polars spark"),
     ("python/tests/spark_session.py", "code spark"),
     ("python/tests/test_no_duckdb.py", "code noduckdb polars spark"),
+    ("python/scripts/ci/engine_free_reports.py", "code noduckdb polars spark"),
     ("python/tests/test_sql_snowflake.py", "code polars"),
     ("python/tools/sverify_dev/__init__.py", "code polars spark"),
     ("python/tools/sverify_dev/bench.py", "bench code polars spark"),
