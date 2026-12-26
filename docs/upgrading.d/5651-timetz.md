@@ -7,7 +7,7 @@ SELECT
   id,
   opens::TIME AS opens_clock,                -- the clock time, as sverify read it before
   CAST(opens AS VARCHAR) AS opens_text,      -- to compare for equality, group or join
-  extract('epoch' FROM opens::TIME) - extract('timezone' FROM opens) AS opens_order,
+  epoch_us(opens::TIME) - 1000000 * extract('timezone' FROM opens) AS opens_order,
   extract('timezone' FROM opens) AS opens_offset
 FROM shops
 ```

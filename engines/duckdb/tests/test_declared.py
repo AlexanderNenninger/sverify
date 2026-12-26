@@ -44,7 +44,7 @@ def _refuse(db: duckdb.DuckDBPyConnection, ddl_type: str) -> None:
         ("mood", "CAST(c AS VARCHAR)"),
         ("BIT", "CAST(c AS VARCHAR)"),
         ("TIMETZ", "CAST(c AS VARCHAR)"),
-        ("TIMETZ[]", "extract('timezone' FROM c)"),
+        ("TIMETZ[]", "epoch_us(c::TIME) - 1000000 * extract('timezone' FROM c)"),
         ("BIGNUM", "CAST(c AS DECIMAL(p, 0))"),
         ("UUID[]", "CAST(c AS VARCHAR)"),
         ("STRUCT(a mood)", "CAST(c AS VARCHAR)"),
@@ -189,14 +189,15 @@ def _timetz() -> tuple[duckdb.DuckDBPyConnection, str]:
     """Pairs of `TIMETZ` values, and the key of a column that the refusal recommends."""
     db = duckdb.connect()
     values = [
-        f"('{h:02d}:{m}:00{o}'::TIMETZ)"
+        f"('{h:02d}:{m}{o}'::TIMETZ)"
         for h in (0, 1, 10, 12, 22, 23)
-        for m in ("00", "30")
+        # As a DOUBLE number of seconds, the fraction gave another order (#5985).
+        for m in ("00:00", "30:00", "00:00.333333")
         for o in ("+00", "+02", "-02", "+05:30", "-11", "+14")
     ]
     db.execute(f"CREATE TABLE v AS SELECT * FROM (VALUES {', '.join(values)}) t(z)")
     db.execute("CREATE TABLE p AS SELECT x.z AS a, y.z AS b FROM v x, v y")
-    return db, "(extract('epoch' FROM {c}::TIME) - extract('timezone' FROM {c}))"
+    return db, "(epoch_us({c}::TIME) - 1000000 * extract('timezone' FROM {c}))"
 
 
 def test_a_timetz_compares_as_its_exits_do() -> None:

@@ -69,8 +69,8 @@ _EXIT = {
     ),
     "time with time zone": (
         "read it as text with CAST({col} AS VARCHAR) in the source query to compare it for "
-        "equality; to order it, compute extract('epoch' FROM {col}::TIME) - "
-        "extract('timezone' FROM {col}) there"
+        "equality; to order it, compute epoch_us({col}::TIME) - "
+        "1000000 * extract('timezone' FROM {col}) there, ties by the larger offset first"
     ),
     "bit": "read it as text with CAST({col} AS VARCHAR) in the source query",
     "bignum": (
