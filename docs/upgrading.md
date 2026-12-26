@@ -96,7 +96,7 @@ table holds, and the refresh stops with a `SinkKept` error before it writes:
   stops also where the source still has every row.
 
 Such a node stops at every refresh, also where its table is right, and nothing is written.
-0.12.2 has no way to refresh the same table again; 0.13 is planned to add one. Until then you can:
+0.12.2 has no way to refresh the same table again. You can:
 
 - Stay on 0.12.1. The node refreshes as before, and what 0.12.1 computes wrongly stays wrong.
 - Write the node to a new sink. The new table holds only what the source still has. If the

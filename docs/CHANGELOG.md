@@ -267,7 +267,7 @@ UTC is right. 0.12.2 warns once for each source and `where` that this concerns, 
 Write the bound with its offset, `ts >= TIMESTAMPTZ '2026-01-01 00:00:00+00'`, which is right and doesn't warn.
 Changing the filter doesn't repair rows that are already stored: write the node to a new sink, and keep the old
 table if the source no longer has every row. A column without a time zone isn't affected. 0.9.0 to 0.12.1 do the
-same, without the warning. 0.13 will read the bound in UTC and check the sinks that were written before.
+same, without the warning. A later release will read the bound in UTC.
 
 #### A source of your own can lose its first batch
 
