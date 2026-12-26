@@ -1,0 +1,16 @@
+{
+  "id": "F582",
+  "date": "2026-12-26",
+  "decided_by": "fable",
+  "scope": "store",
+  "status": "in-force",
+  "summary": "#5728, a first read used up by its schema, is case R2 of ruling 563: the fix merges now, 0.12.3 gets an entry in the upgrading notes' list of faults in stored tables (who, how to check with `refresh(audit=True)`, how to repair), and the entry that computes a node again is for an own source with `restore` only, built in 0.13 with ruling 563's second action.",
+  "issues": [
+    5728
+  ],
+  "prs": [
+    5784
+  ],
+  "source": "fable-ruling-582-5728-a-first-read-used-up-by-its-schema-which-case-and-what-selects-the-tables.md",
+  "note": "Applies F563. Only `_st` read a first batch twice, since #156, so every release with own sources has it. Not affected: a source with `schema=`, `from_query`, the file source. `from_frame` reads again at each refresh and restart, so nothing wrong reaches a sink. An own source without `restore` has its digest recorded from the table that lacks the rows, so after the fix the existing rule computes its nodes again at the next restart and no entry is needed. A source with `restore` resumes from the sink's record, which nothing selects: its entry needs a test by the kind of a source (ruling 563's G6), built once in 0.13 and not waited for by 0.12.3. The audit finds the fault on an affected release: run on main without the fix, the first refresh of a source whose first read is a reader stores 0 rows and `refresh(audit=True)` stops with an AuditError (homelab run 1226-020710-a93ea7). Read by the theory advisor at origin/main fdd154763; the reproduction and the audit run are the engines lane's."
+}
