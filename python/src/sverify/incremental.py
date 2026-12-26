@@ -745,6 +745,7 @@ MEANING_CHANGES: tuple[str, ...] = (
     "#5543",
     "#5504",
     "#5678",
+    "#6056",  # in 0.12.2: an entry that no release has goes after it on every branch
 )
 """The changes that make an unchanged plan compute another result than before,
 one entry per change, in the order they landed: `"D53"` for a decision that
@@ -1116,6 +1117,49 @@ def _may_have_places(of: Any) -> bool:
     return of[1] > 0 if isinstance(of, tuple) else of in (None, "null")
 
 
+# The test of #6056, frozen once released (`MEANING_TESTS`). The SQL writer took a double constant
+# for an integer, and so a `SUM` over a column that holds one for an integer sum. The test says no
+# without a `sum`, and where no double constant can give a column its type. One can't in two
+# places: as an operand of a call that gives a double or a boolean whatever its operands
+# (`_OWN_TYPE`), and beside a value that the writer knew as a double and took the type from
+# (`_beside_a_double`), as in `coalesce(x, 0.0)`.
+_OWN_TYPE = frozenset(
+    ("add", "subtract", "multiply", "divide", "modulus", "power")
+    + ("equal", "not_equal", "lt", "lte", "gt", "gte", "is_not_distinct_from")
+)
+
+
+def _sums_a_constant(plan: Any) -> bool:
+    """Whether a plan has a `sum` and a double constant that may give a column its type."""
+    if not _calls("sum")(plan):
+        return False
+    apart: set[int] = set()
+    known: dict[int, list[Any]] = {}
+    for node, columns in _with_columns(plan, lambda rel: _columns_of(rel, known)):
+        if node.get("functionReference") in _OWN_TYPE:
+            apart.update(id(a["value"]) for a in node.get("arguments", ()))
+        elif (values := _branches(node)) is not None and _beside_a_double(node, values, columns):
+            apart.update(map(id, values))
+    return any(
+        ("fp64" in c or any("fp64" in v for v in objects(c.get("list", {})))) and id(n) not in apart
+        for n in objects(plan)
+        if (c := n.get("literal")) is not None
+    )
+
+
+def _beside_a_double(node: Any, values: Sequence[Any], columns: Sequence[Any]) -> bool:
+    """Whether the writer took the type of a `CASE`, `greatest` or `least` from a double among
+    its `values` that is no constant: a column or a call of `_OWN_TYPE`. Of two constants in a
+    `greatest`, it took the type first."""
+    if "ifThen" not in node and sum("literal" in v for v in values) > 1:
+        return False
+    return any(
+        ("selection" in v or v.get("scalarFunction", {}).get("functionReference") in _OWN_TYPE)
+        and _type_of(v, columns) == "fp64"
+        for v in values
+    )
+
+
 MEANING_TESTS: dict[str, Callable[[Any], bool]] = {
     # `Expr.absOf`, the value at a zero, which only `abs` is read as (#3774).
     "D57": _calls("abs"),
@@ -1139,6 +1183,8 @@ MEANING_TESTS: dict[str, Callable[[Any], bool]] = {
     "#5504": _null_types_its_value,
     # See `_keeps_a_product`: a product of decimals that a refresh rounded.
     "#5678": _keeps_a_product,
+    # See `_sums_a_constant`: a sum of a double constant's column, rounded to an integer.
+    "#6056": _sums_a_constant,
 }
 """For an entry of `MEANING_CHANGES`, whether it can move the result of a plan,
 given in its canonical form (`_canonical`): False only where it cannot. It
@@ -3188,13 +3234,32 @@ class IncrementalView:
         spec = self.retention
         if spec is None or record is None or record.get("final_through") is None:
             return
-        if record.get("column") != spec.column:
-            return
         key = (spec.table, spec.ts)
         floor = spec.floor(record["final_through"])
         now: Any = self.pipeline.latest.get(key)
         if now is None or now < floor:
             self.pipeline.latest[key] = floor
+
+    def _refuse_other_buckets(self, stored: Stored) -> None:
+        """Refuse to go on from `stored` where its final buckets are of another column
+        than the one this view drops buckets by (#5866). The watermark of the one says
+        nothing of the other, so a late row would replace a final row of the sink with
+        what the sources still hold, and the next record would name only the new column."""
+        spec, record = self.retention, stored.retention
+        if spec is None or record is None or record["column"] == spec.column:
+            return
+        through = record["final_through"]
+        if through is None and record["expired"] == 0:
+            return  # no bucket was final
+        raise _retention.SinkKept(
+            f"{self.name}: the sink {stored.location} holds final buckets of {record['column']}"
+            + ("" if through is None else f", through {through}")
+            + f", and the node now drops its final buckets by {spec.column}: its arrives_within "
+            "is on another time column than before. A late row could replace a final bucket "
+            "whose rows the source no longer has. Nothing was written. Put the arrives_within "
+            "back on the earlier column, or write the node to a new sink and keep this one as "
+            "the record."
+        )
 
     def _take(self, change: pa.Table, stored: Stored) -> None:
         """Take the rows of `stored`, which another job computed for this very
@@ -3203,6 +3268,7 @@ class IncrementalView:
         where a row breaks it the view keeps its own rows, so the next refresh
         checks again. The record's final buckets and its count of expired rows
         hold for this view too: the sink may have their only copy."""
+        self._refuse_other_buckets(stored)
         if (record := stored.retention) is not None:
             self.past_retention = dict(record)
             self.expired_rows = record.get("expired")
