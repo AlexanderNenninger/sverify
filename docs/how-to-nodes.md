@@ -185,8 +185,10 @@ A node that ends in a semi or anti join on equal keys that are not doubles keeps
 matches per key. Once the changes of both sides are known, it reads the left
 input only for the keys whose count leaves or returns to 0 (`SemiDelta.semi_maintained` in
 [`analysis/Sverify/Analysis/IncrementalSemi.lean`](../analysis/Sverify/Analysis/IncrementalSemi.lean)).
-A node without delta rules (left join, other aggregates, window, `LIMIT`) is
-recomputed and diffed, and `status()` says so.
+A left join, a `LIMIT` and `UNNEST` have no delta rule. A node with one of them
+at its end is recomputed and diffed, and `status()` says so. For the other
+aggregates and for windows, sverify recomputes only what a batch touches where
+it can, as follows.
 
 An aggregate whose input has delta rules recomputes only the groups a batch
 touches. Sverify takes the group keys of the input rows the batch inserts or
