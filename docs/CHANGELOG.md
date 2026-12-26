@@ -31,6 +31,10 @@ integer column gave doubles, which round integers past 2^53; it gives integers n
 0.12.0 and 0.12.1 behave as described. Polars refused the runs with a constant and still
 does.
 
+A query that ran on 0.12.1 can stop now: `if(2 IN (SELECT a FROM u), CASE WHEN TRUE THEN NULL ELSE 'z' END, NULL)`,
+where both branches are always `NULL` and one is a `CASE` on a constant condition, stops with a `BinderException`
+("Cannot mix values of type VARCHAR and BIGINT in CASE expression"). Write `NULL` in place of the `CASE`.
+
 ### A sum over a column that holds a `DOUBLE` constant is no longer rounded
 
 `SELECT sum(z) AS s FROM (SELECT CAST(3.5 AS DOUBLE) AS z FROM t)` over three rows gave 10 on DuckDB
@@ -378,6 +382,16 @@ Spark, in a proved plan ([#5630](https://github.com/AlexanderNenninger/sverify/i
   `SELECT a, (SELECT max(a) FROM u) AS n, NULL::VARCHAR AS o FROM t` gives 7, and a table stored from it holds 7.
   Write a plain `NULL AS o`, or move the subquery into a step of its own. A cast in the later step doesn't help.
   The later step isn't needed for the wrong column type: without it, the column of `NULL`s is stored as `BIGINT`.
+- In SQL, `if(7 IN (SELECT a FROM u), CASE WHEN TRUE THEN NULL ELSE 'z' END, '007')` gives 7 where 7 isn't in `u`.
+  Write `NULL` in place of the `CASE`.
+
+#### A `WHERE` on a `FULL JOIN` that is grouped with `ROLLUP`, `CUBE` or `GROUPING SETS`
+
+On DuckDB, a `WHERE` on a `FULL JOIN` grouped with `ROLLUP`, `CUBE` or `GROUPING SETS` can keep the wrong rows in a
+proved plan, or stop with "Cannot compare values of type VARCHAR and type BIGINT"
+([#5398](https://github.com/AlexanderNenninger/sverify/issues/5398)). The result's column types don't show it. Filter inside the join's input, or add `count(*) AS n`
+to the grouped query. 0.11.0 to 0.12.1 do the same. The `max`, `ORDER BY` and `LIMIT` form of the same issue is in
+the 0.12.0 section.
 
 ### Other known issues
 
@@ -859,7 +873,7 @@ Something is proved that doesn't hold, or a guarantee is wrong:
 - On DuckDB, arithmetic on a rounded average without a row cap (`max_rows`), or of values past about 2.6e120, can in rare cases overflow to `inf`, or become `nan`, under a proved verdict where the exact result is a number. Sverify refuses the plans that would overflow with an average 0.1 % larger than the exact one can be, which is a precaution and not a proof. It does not cover a division by such an average, which may come out far too small. State a row cap with `sv.max_rows(n)` for values below 2.6e120 to have the overflow checked against a proved bound ([#5230](https://github.com/AlexanderNenninger/sverify/issues/5230)). 0.11.0 has the same gap on DuckDB and Polars; Spark was not run.
 - A cast to an `ENUM` written in the query is read as text ([#5377](https://github.com/AlexanderNenninger/sverify/issues/5377)). `min`, `max`, `ORDER BY` and a comparison of two enums use the alphabetical order instead of the declared one, and a text outside the values doesn't raise. Rank the text instead: `ORDER BY CASE s WHEN 'low' THEN 1 WHEN 'mid' THEN 2 WHEN 'high' THEN 3 END`, and the same on both sides of such a comparison; for the largest value, compute the rank `n` in a CTE and take `arg_max(s, n)`. (DuckDB compares an enum with a text literal, `s >= 'mid'`, alphabetically itself.) A table's own `ENUM` column is refused in an Ibis expression and in `sv.sql`. `sv.verify` of a SQL query reads it as text too, whether `tables` gives an Ibis table or the type, `{"t": {"s": "ENUM('low', 'mid', 'high')"}}`: rank it there as well. 0.11.0 behaves the same.
 - A `PIVOT` or `UNPIVOT` directly on a `VALUES` is dropped, and the plan is proved ([#5376](https://github.com/AlexanderNenninger/sverify/issues/5376)): `SELECT count(*) AS n FROM (VALUES (1, 2), (1, 3)) v(a, b) UNPIVOT (x FOR k IN (a, b))` gives 2 instead of 4. For an `UNPIVOT`, put the `VALUES` in a CTE and label the columns: `UNPIVOT (x FOR k IN (a AS 'a', b AS 'b'))`. 0.11.0 behaves the same.
-- A `FULL JOIN` can return an integer column as text on DuckDB where the query also has a `ROLLUP`, `CUBE`, `GROUPING SETS` or a `SELECT` of only `NULL`s, and the plan is proved ([#5398](https://github.com/AlexanderNenninger/sverify/issues/5398)). `max`, `ORDER BY` and `LIMIT` then compare as text: over 9 and 10, `SELECT max(x.p) AS m FROM (SELECT a AS p, c AS q FROM t) x FULL JOIN (SELECT b, a FROM u GROUP BY ROLLUP (b, a)) y ON x.p = y.a` returned `'9'`. For grouping sets, add an aggregate to the grouped query, such as `count(*) AS n`; in every case, compare the result's column types with `report.output`. 0.11.0 behaves the same.
+- A `FULL JOIN` can return an integer column as text on DuckDB where the query also has a `ROLLUP`, `CUBE`, `GROUPING SETS` or a `SELECT` of only `NULL`s, and the plan is proved ([#5398](https://github.com/AlexanderNenninger/sverify/issues/5398)). `max`, `ORDER BY` and `LIMIT` then compare as text: over 9 and 10, `SELECT max(x.p) AS m FROM (SELECT a AS p, c AS q FROM t) x FULL JOIN (SELECT b, a FROM u GROUP BY ROLLUP (b, a)) y ON x.p = y.a` returned `'9'`. For grouping sets, add an aggregate to the grouped query, such as `count(*) AS n`; in every case, compare the result's column types with `report.output`, which doesn't show a `WHERE` on such a join ([#5398](https://github.com/AlexanderNenninger/sverify/issues/5398), a known issue of 0.12.2). 0.11.0 behaves the same.
 
 A proved plan can stop with an error:
 

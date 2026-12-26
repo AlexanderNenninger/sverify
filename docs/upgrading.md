@@ -109,6 +109,13 @@ on every engine, once a later refresh has changed the table. Its record looks li
 that 0.12.0 began, so it is treated the same in each case: its node is computed again once, or
 stops in the two cases above and needs a new sink.
 
+### A query with a `CASE` of nothing but `NULL`s can stop
+
+A query that ran on 0.12.1 can stop with a `BinderException` on DuckDB in 0.12.2: an `if` whose two branches are always
+`NULL`, one of them a `CASE` on a constant condition, in a query with a subquery, such as
+`if(2 IN (SELECT a FROM u), CASE WHEN TRUE THEN NULL ELSE 'z' END, NULL)`. The error says "Cannot mix values of type
+VARCHAR and BIGINT in CASE expression". Write `NULL` in place of the `CASE`. We tried this one form with DuckDB.
+
 ### A stored table with a cast to `DECIMAL(10)[]`
 
 A cast of a list to decimals without a scale, such as `CAST(y AS DECIMAL(10)[])`, gave the elements
