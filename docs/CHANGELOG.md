@@ -362,6 +362,23 @@ If a refresh on DuckDB is interrupted, for example with Ctrl-C in a notebook, ev
 fail with `View with name "z" already exists` ([#6114](https://github.com/AlexanderNenninger/sverify/issues/6114)). The stored rows are right. Restart the process.
 0.12.1 does the same.
 
+#### A column of NULLs beside a constant text
+
+A constant text beside a column that holds only `NULL`s can come back as a number on DuckDB and
+Spark, in a proved plan ([#5630](https://github.com/AlexanderNenninger/sverify/issues/5630)):
+
+- With Ibis, if one step sets a column to `ibis.null()` and a later one puts the text beside it:
+  `n.fill_null("007")` over `t.mutate(n=ibis.null())` gives 7. Give the `NULL` its type,
+  `t.mutate(n=ibis.null("string"))`.
+- In SQL, if a query with a subquery contains the same `CASE` of nothing but `NULL`s twice, as in
+  `coalesce(x, x, '007')` where `x` is
+  `CASE WHEN a = 9 THEN NULL::VARCHAR WHEN a = 8 THEN NULL END`. Write `NULL::VARCHAR` in its place.
+- In SQL, if one step has a subquery in its select list and a typed `NULL` as another column, and a later step
+  puts a constant beside that column: `coalesce(o, '007')` over
+  `SELECT a, (SELECT max(a) FROM u) AS n, NULL::VARCHAR AS o FROM t` gives 7, and a table stored from it holds 7.
+  Write a plain `NULL AS o`, or move the subquery into a step of its own. A cast in the later step doesn't help.
+  The later step isn't needed for the wrong column type: without it, the column of `NULL`s is stored as `BIGINT`.
+
 ### Other known issues
 
 #### A false condition on a computed decimal column can be proved
@@ -465,23 +482,6 @@ If one factor has no decimal places, as in `decimal(18,4)` times `decimal(9,0)`,
 `decimal(38, 4)`: Ibis drops the cast to `decimal(18, 4)` there too.
 Or run the second node as a job of its own that reads the stored table. DuckDB is right, and so are a maximum, a `DISTINCT`, a key and a
 selection of a stored product on Polars. 0.12.1 does the same.
-
-#### A column of NULLs beside a constant text
-
-A constant text beside a column that holds only `NULL`s can come back as a number on DuckDB and
-Spark, in a proved plan ([#5630](https://github.com/AlexanderNenninger/sverify/issues/5630)):
-
-- With Ibis, if one step sets a column to `ibis.null()` and a later one puts the text beside it:
-  `n.fill_null("007")` over `t.mutate(n=ibis.null())` gives 7. Give the `NULL` its type,
-  `t.mutate(n=ibis.null("string"))`.
-- In SQL, if a query with a subquery contains the same `CASE` of nothing but `NULL`s twice, as in
-  `coalesce(x, x, '007')` where `x` is
-  `CASE WHEN a = 9 THEN NULL::VARCHAR WHEN a = 8 THEN NULL END`. Write `NULL::VARCHAR` in its place.
-- In SQL, if one step has a subquery in its select list and a typed `NULL` as another column, and a later step
-  puts a constant beside that column: `coalesce(o, '007')` over
-  `SELECT a, (SELECT max(a) FROM u) AS n, NULL::VARCHAR AS o FROM t` gives 7, and a table stored from it holds 7.
-  Write a plain `NULL AS o`, or move the subquery into a step of its own. A cast in the later step doesn't help.
-  The later step isn't needed for the wrong column type: without it, the column of `NULL`s is stored as `BIGINT`.
 
 #### An `ENUM` column is read as text
 
