@@ -159,7 +159,6 @@ from sverify.proposers import (
     _text_condition,
 )
 from sverify.report import (
-    _LIFTED,
     CONSTANT_HINT,
     INFINITE,
     INFINITE_HINT,
@@ -412,9 +411,15 @@ def _expr_semantics(transform: Transform) -> Semantics:
 
 
 def semantics_names() -> tuple[str, ...]:
-    """The semantics `verify` takes: `"portable"`, DuckDB's (through its
-    lift) and each installed profile."""
-    return (*_LIFTED, *sorted(_profile_requests() - set(_LIFTED)))
+    """The semantics `verify` takes: `"portable"` and each installed engine
+    profile. DuckDB's is one of them, though the checker knows it without the
+    package, which holds what the profile refuses (#6015)."""
+    from sverify import _plugins
+
+    return (
+        "portable",
+        *sorted(e for e, p in _plugins.plugins().items() if p.profile is not None),
+    )
 
 
 def _checked_semantics(semantics: str) -> Semantics:

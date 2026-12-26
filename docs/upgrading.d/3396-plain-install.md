@@ -7,14 +7,15 @@ pip install -U 'sverify[duckdb]'
 ```
 
 Name the extra in your `requirements.txt` or `pyproject.toml` too. Without it,
-`sv.sql`, a SQL query given to `verify`, a condition such as `"amount > 0"` and
-`report.to_sql` raise `EngineMissingError`, an `ImportError` that says what to
+`sv.sql`, a SQL query given to `verify`, a condition such as `"amount > 0"`,
+`semantics="duckdb"` and `report.to_sql` raise `EngineMissingError`, an `ImportError` that says what to
 install. `pip install -U sverify` alone leaves the old `sverify-duckdb`
 installed, and `pip check` fails.
 
 Nothing changes for:
 
-- Ibis expressions with Ibis conditions, which verify in the plain install;
+- Ibis expressions with Ibis conditions under the portable semantics, which
+  verify in the plain install;
 - `sverify[polars]`, `sverify[spark]`, `sverify[snowflake]` and `sverify-dbt`,
   whose usual install commands still bring the reader for SQL.
 

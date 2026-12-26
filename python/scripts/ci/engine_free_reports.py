@@ -23,8 +23,9 @@ from importlib.metadata import entry_points
 from pathlib import Path
 from typing import Any
 
-#: The cases that need an engine: SQL text is read by an engine's package.
-NEEDS_ENGINE = {"sql text", "sql condition", "sql precondition"}
+#: The cases that need an engine: its package reads SQL text, and holds what the
+#: engine's own profile refuses (#6015).
+NEEDS_ENGINE = {"sql text", "sql condition", "sql precondition", "DuckDB's semantics"}
 MISSING = "EngineMissingError: engine 'duckdb' is not installed: pip install 'sverify[duckdb]'"
 
 
@@ -89,6 +90,7 @@ def cases() -> dict[str, Callable[[], Any]]:
         "sql precondition": lambda: sv.verify(
             t.select("k"), requires={"t": ["k >= 0"]}, ensures=[_.k >= 0]
         ),
+        "DuckDB's semantics": lambda: sv.verify(t.select("k"), semantics="duckdb"),
     }
 
 

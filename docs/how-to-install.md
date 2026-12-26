@@ -5,8 +5,9 @@
 ## Extras
 
 `pip install sverify` verifies Ibis expressions without an engine. An
-engine's extra adds SQL: queries and conditions written as SQL, and
-`report.to_sql`. Without one, they raise `EngineMissingError`, which names
+engine's extra adds SQL (queries and conditions written as SQL, and
+`report.to_sql`) and the engine's own semantics, such as
+`semantics="duckdb"`. Without one, they raise `EngineMissingError`, which names
 the extra to install. An ODCS contract's rules are SQL conditions, so
 `sverify.odcs.read` works in the plain install, and verifying with its
 conditions needs `sverify[duckdb]`.
