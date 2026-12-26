@@ -42,8 +42,11 @@ forms, with tests that run. Read it before the first spec.
 - `poe test` runs a tenth of each `@given` test's examples
   (`python/tests/_suite.py`), but `run_state_machine_as_test` takes its count
   from the call. Scale it there, with
-  `max_examples=max(3, round(200 * _suite.SCALE))`. A random run that still
-  takes more than a few seconds gets the `slow` marker.
+  `max_examples=max(3, round(200 * _suite.SCALE))`. A short run often misses
+  a fault row, so assert the counts only at the full count
+  (`if _suite.SCALE == 1:`), which CI runs; locally the targeted tests cover
+  each fault. A random run that still takes more than a few seconds gets the
+  `slow` marker.
 - A known failure is `@pytest.mark.xfail(strict=True, reason="…, #N")` with
   the issue's number. The chaos suite keeps its own list, which `chaos-run`
   describes.
