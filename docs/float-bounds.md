@@ -817,16 +817,19 @@ keeps one `PearsonState`. Its two sides and co-moment are, term for term,
 the variance's and the covariance's states over the same means
 (`PRRun.proj`). `dp_xy / √(dp_xx · dp_yy)` takes three roundings, fewer than
 DuckDB's formula. It stays within `1 + 3E/L + 8u` at Chan's `corrErr`
-(`corr_pl_le`, `core_corr_polars`). The `agg.stat` row cites
-`core_cov_polars` and is proved
-([#1808](https://github.com/AlexanderNenninger/sverify/issues/1808)).
+(`corr_pl_le`, `core_corr_polars`,
+[#1808](https://github.com/AlexanderNenninger/sverify/issues/1808)). The
+`agg.stat` row cites `core_cov_polars` and is tested: the translation writes
+the NULL and NaN cases and `CORR`'s range by hand.
 
 `Epsilon.statEps` reports these bounds per column. A `VAR_*`'s and a
 `COVAR_*`'s bounds are `epsilon_var_cr` and `epsilon_cov_cr`, for ranges
 `[-B, B]` and the row cap `n`. For a pair, each of its two sides has a range
 (`BinFn.pair`). The bounds are proved on the engines `statsProvedOn` names
 for the measure's group, and tested on the others. `"proved_on"` lists
-DuckDB, Polars and Spark for `VAR_*`, `STDDEV_*` and `COVAR_*`.
+Polars and Spark for `VAR_*` and `STDDEV_*`, whose theorems are about the
+value that runs. DuckDB's variance and every engine's `COVAR_*` go through a
+NULL or NaN case the writer holds by hand, so their bounds are tested there.
 
 A `STDDEV_*`'s bound is `epsilon_stddev_cr`. The variance's bound passes
 through the square root as `|√a − √b| ≤ √|a − b|`, so it needs no lower

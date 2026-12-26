@@ -454,8 +454,10 @@ def test_statistics_have_proved_bounds_but_corr() -> None:
 
     for col in ("v", "s", "c"):
         assert proved._epsilon[col]["bounds"]["abs"]["value"] > 0
-    for col in ("v", "s", "c"):
-        assert proved_on(engines, col) == ["duckdb", "polars", "spark"]
+    # DuckDB's NaN case and every engine's covariance of NULLs are the writers' own (#6093).
+    for col in ("v", "s"):
+        assert proved_on(engines, col) == ["polars", "spark"]
+    assert proved_on(engines, "c") == []
     corr = sv.verify(t.group_by("k").aggregate(c=t.x.corr(t.y)), requires=req)
     assert corr._epsilon is not None and corr._epsilon["c"]["unbounded"]
     assert "#918" in corr._epsilon["c"]["why"]

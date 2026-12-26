@@ -442,8 +442,12 @@ value the portable semantics chose.
 `engines/polars/Sverify/Polars/Shims.lean` proves each shim of
 `engines/polars/src/sverify_polars/shims.py` once, as `Polars.<name>`. The
 proofs are against a model of Polars's own functions, taken from its facts;
-that model is the trusted part, as `Profile.duckdb` is for DuckDB. The
-proofs cover:
+that model is the trusted part, as `Profile.duckdb` is for DuckDB. The Python
+is a copy no theorem covers, so the rows of the shims below are tested, but
+for `null_order`, which the checker writes into the plan, and
+`round_half_away`, a template of the lowering
+([what a proved run covers](trusted-base.md#what-a-proved-engine-run-covers)).
+The proofs cover:
 
 - the value shims:
   - `sum_empty_null`: NULL for no values;
@@ -654,7 +658,7 @@ value of Spark's own is in the scope of an option Spark's table allows
 | `float_overflow` | `INFINITY`, with no precondition | `INFINITY` ([double-arith](../engines/spark/facts/spark-double-arith.json)) | as under DuckDB's and Polars's profiles |
 | `overflow`, `on_division_by_zero` | `ERROR` | `ERROR` ([int-arith](../engines/spark/facts/spark-int-arith.json), [int-divide](../engines/spark/facts/spark-int-divide.json)) | native: ANSI raises where the portable semantics raises |
 | `nan_creation`, `on_domain_error` | `NAN`, NULL for a logarithm of `x ≤ 0` | the same ([math-domain](../engines/spark/facts/spark-math-domain.json)) | the portable semantics raises there, so a proved plan never reaches them |
-| `avg_int_result` | the portable profile's | `FP64` ([avg-int](../engines/spark/facts/spark-avg-int.json)) | shim `int_avg_decimal`, proved as `Shim.avg_trunc` |
+| `avg_int_result` | the portable profile's | `FP64` ([avg-int](../engines/spark/facts/spark-avg-int.json)) | shim `int_avg_decimal`, whose value is `Shim.avg_trunc`'s; what Spark runs is tested |
 | `null_order` | the portable profile's | first for an ascending key ([null-order](../engines/spark/facts/spark-null-order.json)) | shim `null_order`, a written argument |
 | `decimal_rescale` (a double to a decimal) | unstated (`Spark.doubleToDecimal`, ruling 414) | the double's shortest decimal text, half up ([double-to-decimal](../engines/spark/facts/spark-double-to-decimal.json)) | loose: no tie mode of the product. The generated lowering has no entry for the cast (ruling 278), so `Engine.spark_sound` doesn't cover a plan with it; the writer writes it as `round(x · 10ˢ)` (`decimal_cast`, below) |
 | every other option | the portable profile's | the table | native, or the writer's shims |

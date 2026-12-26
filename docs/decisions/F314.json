@@ -15,6 +15,7 @@
   "note": "Decimal division (S2/A2) and Spark's temporal hooks (S8) take R3. dquot comes back to the advisor only if a ddiv edge test fails or a third engine needs the same arithmetic.",
   "amended_by": [
     "F358",
-    "F369"
+    "F369",
+    "F576"
   ]
 }

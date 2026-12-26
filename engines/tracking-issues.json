@@ -10,5 +10,9 @@
  "3638": {
   "state": "open",
   "title": "Engines: prove what reruns give (D20), the rows' rerun claims (from #900)"
+ },
+ "6135": {
+  "state": "open",
+  "title": "Engine checks written by hand: generate the overflow, domain and zero-divisor guards from Lean"
  }
 }

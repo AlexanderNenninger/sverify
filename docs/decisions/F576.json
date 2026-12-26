@@ -1,0 +1,18 @@
+{
+  "id": "F576",
+  "date": "2026-12-26",
+  "decided_by": "fable",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "Applies F554 to DuckDB, Polars and Spark. An observation row is proved only where a theorem is about the form that runs: a lowering's template or a shim the checker writes into the plan, or the engine's own call printed by name. A value or a raising guard the writer holds by hand is tested, its note naming the lemma; a row of a refused function rests on its facts; a plan whose functions reach a rendering is tested on that engine. A guard checks the tables.",
+  "issues": [
+    6093,
+    6135
+  ],
+  "amends": [
+    "F314",
+    "F369"
+  ],
+  "source": "fable-ruling-576-6093-a-row-is-proved-only-where-what-runs-is-generated-from-lean-or-is-the-engines-own-call.md",
+  "note": "Amends F314's R3d and F369's K4 and item 4: the trust they describe is unchanged, the label is tested. The first row that returns to proved comes back to the theory advisor with its mechanism (#6135). Related: F312, F319, F329, D77."
+}

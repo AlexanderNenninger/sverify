@@ -56,9 +56,28 @@ A proved run covers the expression lowering. The engine theorems are
 `Rel.duckdb_sound`, `Rel.polars_sound` and `Rel.spark_sound`. Each
 expression of the lowered plan is a template. On the model of the engine's
 functions, the template's value is the portable profile's value. Lean's evaluator
-over the lowered plan gives the portable profile's rows. A route's `evidence` of
-`proved` means that every option the plan reads on that engine rests on
-such a theorem.
+over the lowered plan gives the portable profile's rows.
+
+A route's `evidence` of `proved` means that every option the plan reads on
+that engine rests on a theorem about the form that runs
+(ruling 576). Two forms count:
+
+- generated: a template of the lowering, or a shim the checker writes into
+  the plan (a measure's filter, a sort's NULL order), which the writer fills
+  in or prints by one general rule;
+- the engine's own call, printed by name, where the theorem is about the
+  value the engine's facts say it computes.
+
+A guard, a formula or a composition the writer holds by hand is a copy. A
+theorem about its Lean definition says nothing about the copy, so its row is
+tested, and the row's note names the theorem. Most checks that raise are of
+this kind: a double operation's or a double `SUM`'s overflow, and Polars's
+integer overflow and zero divisors
+([#6135](https://github.com/AlexanderNenninger/sverify/issues/6135) generates
+them). A plan that calls a function in one of the tables under
+[Renderings](#renderings) is tested on that engine too. A `#guard` checks
+that no proved row names a shim written by hand, a refused function or a
+theorem about another option (`ObsRow.provedAsRun`).
 
 The writer is trusted code. It turns the lowered plan into DuckDB or Spark
 SQL, or into Polars calls. Its joins, windows, row numbering and reuse of
@@ -69,13 +88,10 @@ translation numbered a left join's input and read it twice, and the two
 reads could number the rows differently
 ([#3072](https://github.com/AlexanderNenninger/sverify/issues/3072)).
 
-Snowflake's written SQL is tested, not proved. `Engine.snowflake_sound` is
+By the same rule every Snowflake row is tested. `Engine.snowflake_sound` is
 about the plan its lowering writes, and the `sverify-snowflake` package's
 writer doesn't take its SQL from that lowering yet
-([#2979](https://github.com/AlexanderNenninger/sverify/issues/2979)). A
-Snowflake row becomes `proved` again only where the lowering has an entry for
-it that the soundness theorem covers, and the SQL that runs is taken from that
-entry.
+([#2979](https://github.com/AlexanderNenninger/sverify/issues/2979)).
 
 ## Kernel-checked
 
@@ -153,6 +169,11 @@ Polars's translation) does the composing. Each rendering reads only the
 call's own arguments. A differential test runs it on the engine against the
 portable semantics over the function's edge classes.
 
+No theorem covers the composition, so a plan that reaches one is tested on
+the engine (`LoweredEntry.rendered`): the function is called, at a number the
+rendering covers where it takes one, and with a decimal operand for DuckDB's
+`=` and `<`. An operand of an unknown type counts as a decimal.
+
 The lowering coverage labels these entries `rendered`. The lists are
 `Lowering.duckdbRenderings`, `Lowering.polarsRenderings` and
 `Lowering.sparkRenderings`. Each entry's fact describes the rendering as
@@ -193,6 +214,8 @@ native `Float` arithmetic, which is tested and unproved. So `verify` under
 | Polars | `BinFn.strRepeat` | `string` | [polars-string-functions-missing](../engines/polars/facts/polars-string-functions-missing.json) | the same |
 | Polars | `UnFn.bucket` | `date_bin` | [polars-date-parts](../engines/polars/facts/polars-date-parts.json) | `engines/polars/tests/test_polars_renderings.py` |
 | Polars | `UnFn.ftod` | `double_to_decimal` | [polars-decimal-casts](../engines/polars/facts/polars-decimal-casts.json) | `engines/polars/tests/test_polars_decimal.py` |
+| Polars | `BinFn.like` | `like_regex` | [polars-regex](../engines/polars/facts/polars-regex.json) | `engines/polars/tests/test_polars_natives.py`, of literal patterns; others are refused |
+| Spark | `UnFn.dtrunc` | `decimal_to_wide` | [spark-decimal-trunc-wide](../engines/spark/facts/spark-decimal-trunc-wide.json) | `engines/spark/tests/test_spark_decimal_wide.py` |
 | Spark | `BinFn.ddiv` | `decimal_div` | [spark-decimal-div-rendering](../engines/spark/facts/spark-decimal-div-rendering.json) | `engines/spark/tests/test_spark_renderings.py` |
 | Spark | `UnFn.datePart` | `date_part`, `time_part` | [spark-temporal-renderings](../engines/spark/facts/spark-temporal-renderings.json) | the same |
 | Spark | `UnFn.dateTrunc` | `date_trunc` | [spark-temporal-renderings](../engines/spark/facts/spark-temporal-renderings.json) | the same |
@@ -214,8 +237,10 @@ native `Float` arithmetic, which is tested and unproved. So `verify` under
 
 Two of Polars's renderings compose its expressions for one model function
 the same way. The lowering table has no row for their function, so the
-coverage cannot label them. Each is tested like the ones above. Each becomes
-a rendered row once the table has a row for its function.
+coverage cannot label them. Each is tested like the ones above. A plan that
+calls the first is tested on Polars, as `Lowering.polarsRenderings` lists it.
+A plan that takes the second is tested by its comparison's rows
+(`nan_order`, `zero_sign`).
 
 | Engine | Model function | Translation hook | Fact | Test |
 |---|---|---|---|---|
@@ -229,7 +254,7 @@ over the same measure's values. They share the argument, `FILTER` and group,
 and read no rank or order (ruling 329). `AggFn.iavg` defines the integer
 `AVG` as the exact sum truncated toward zero by the count. So each engine
 writes that sum and count. Each rendering is tested like the ones above,
-with sums past 2⁶³.
+with sums past 2⁶³. Its option, `avg_int_result`, is tested on every engine.
 
 | Engine | Model function | Writer hook | Fact | Test |
 |---|---|---|---|---|

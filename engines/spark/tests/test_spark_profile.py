@@ -97,19 +97,15 @@ def test_the_profile_is_the_checkers(tables: dict) -> None:
         "integer power as checked products",
         "log(b, x) domain guard",
     }
-    # A shim Polars writes the same way cites the shared lemma (`Shims.lean`).
-    proofs = {
-        "int_sum_decimal": "Shim.sum_empty_null",
-        "int_avg_decimal": "Shim.avg_trunc",
+    # A shim the checker writes into the plan is proved, by the lemma of `Shims.lean`.
+    for name, thm in {
         "null_order": "Shim.null_order",
-        "decimal_negate_sub": "Spark.decimal_negate_sub",
         "collect_nulls_empty": "Rel.AllowedI.aggShims",
-    }
-    for name, thm in proofs.items():
-        assert shims[name]["evidence"] == "proved"
-        assert shims[name]["theorem"] == thm
-    # The continuous quantile's neighbours are the writer's own: tested (#2824).
-    assert shims["quantile_guard"]["evidence"] == "tested"
+    }.items():
+        assert (shims[name]["evidence"], shims[name]["theorem"]) == ("proved", thm)
+    # The others are the writer's own formulas: tested (#6093).
+    for name in ("int_sum_decimal", "int_avg_decimal", "decimal_negate_sub", "quantile_guard"):
+        assert shims[name]["evidence"] == "tested"
     assert rows[(None, "overflow")]["theorem"] == "Rel.spark_sound"
 
 
