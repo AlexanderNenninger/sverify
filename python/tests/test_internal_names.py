@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import importlib.util
 import shutil
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -171,3 +172,23 @@ def test_a_record_without_retention_is_not_resumed_unchecked(
     old = incremental.Stored("x@v0", "x", digest, {}, {}, pa.table({}))
     assert view.retention is not None and "__hi" not in view.plan
     assert view._resumes_unchecked(old, True) == resumes
+
+
+@pytest.mark.parametrize(
+    "wrote, known", [(None, True), ("0.12.1", True), ("0.13.0.dev0", False), ("0.13.0", False)]
+)
+def test_a_record_of_a_release_with_the_entry_needs_no_old_metadata(
+    nodes: Any, root: Path, monkeypatch: pytest.MonkeyPatch, wrote: str | None, known: bool
+) -> None:
+    """0.13.0 had the fix and recorded what it knew, so a later release resumes on its
+    record also where the old version's metadata is gone."""
+    node = nodes.node("parts_right", root)
+    node.refresh(engine="duckdb")
+    view, record = node._stage.view, node.sink.contract()
+    assert record is not None
+
+    def gone(self: DeltaSource, version: int | None = None) -> list[str]:
+        raise FileNotFoundError(version)
+
+    monkeypatch.setattr(DeltaSource, "_partitioned_by", gone)
+    assert view._unseen(replace(record, sverify=wrote)) == (("#5801",) if known else ())

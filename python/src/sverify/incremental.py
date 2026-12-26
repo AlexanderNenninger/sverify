@@ -97,7 +97,7 @@ from sverify import (
 )
 from sverify._fired import fired_check
 from sverify._lineage import doubles_of
-from sverify._meta import VERSION
+from sverify._meta import release
 from sverify._pipe import Pipeable
 from sverify._plan_read import function_names, objects
 from sverify._quarantine import Held, Policy, Quarantined, QuarantineReport
@@ -2261,9 +2261,10 @@ class IncrementalView:
 
     def _known_at(self, record: Stored | Contract) -> tuple[str, ...]:
         """`known`, with #5801 also where a source was partitioned by `file` at the version
-        `record` read, or that version's metadata can't be read any more. A record of this
-        release holds in its digest what its view knew."""
-        if "#5801" in self.known or record.sverify == VERSION:
+        `record` read, or that version's metadata can't be read any more. A record of 0.13
+        or later, which have the entry, holds in its digest what its view knew."""
+        wrote = release(record.sverify or "")
+        if "#5801" in self.known or (wrote is not None and wrote >= (0, 13, 0)):
             return self.known
         for t, version in record.sources.items():
             columns = getattr(self.pipeline.sources.get(t), "_partitioned_by", None)
