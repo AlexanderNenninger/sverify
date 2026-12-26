@@ -80,11 +80,6 @@
       "description": "The version of the engine's library.",
       "type": "string"
     },
-    "unchecked": {
-      "description": "The faults of earlier releases that can leave the stored rows wrong although nothing in the record shows it, by issue (`#5711`): an affected release wrote the record this one carries on from, and no audited refresh on a release that fixes them has compared the whole table since. Absent where there are none.",
-      "type": "array",
-      "items": { "type": "string" }
-    },
     "sverify": {
       "description": "The version of sverify that wrote the record: its facts and checker are those of the release.",
       "type": "string"

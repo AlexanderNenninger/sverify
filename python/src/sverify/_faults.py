@@ -137,3 +137,49 @@ def cause(labels: Sequence[str]) -> str:
     by_label = {f.label: f for f in FAULTS}
     what = "; ".join(f"{k}: {by_label[k].what}" for k in labels if k in by_label)
     return f" The table is marked with faults of earlier releases that can be the cause ({what})."
+
+
+MARK = "sverify.unchecked"
+"""The table property that carries the mark, beside the record: Delta's
+configuration and Iceberg's table properties. A sink with no place for a
+property has no mark."""
+
+
+def mark_text(labels: Sequence[str], at: int) -> str:
+    """The property's value: the marked faults, and the epoch of the record
+    they were set at (`Contract.epoch`)."""
+    import json
+
+    return json.dumps({"faults": sorted(labels), "at": at})
+
+
+def faults_of(text: str | None) -> list[str]:
+    """The faults a property value names."""
+    import json
+
+    try:
+        return [] if text is None else sorted(json.loads(text)["faults"])
+    except (ValueError, KeyError, TypeError):
+        return []
+
+
+def carried(
+    text: str | None, writer: str | None, epoch: int, kinds: Iterable[str], now: str
+) -> list[str]:
+    """The marks a node resumed from a record has: the property's `text` is
+    authoritative for the record it was set at (also an empty list, which an
+    audit wrote); for a record written since, an affected release may have
+    written it, so its faults are added (`marks`)."""
+    import json
+
+    earlier: list[str] = []
+    at = None
+    if text is not None:
+        try:
+            data = json.loads(text)
+            earlier, at = list(data["faults"]), data.get("at")
+        except (ValueError, KeyError, TypeError):
+            earlier = []
+    if text is not None and at == epoch:
+        return sorted(earlier)
+    return marks(writer, earlier, kinds, now)

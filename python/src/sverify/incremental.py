@@ -971,6 +971,9 @@ class Stored:
     keeps_retired: bool = False
     """Whether the sink keeps the final buckets a view drops
     (`Sink.keeps_retired`), so that it may hold the only copy."""
+    mark: str | None = None
+    """The value of the sink's mark property (`_faults.MARK`), or None where
+    it has none or no place for one."""
 
     @property
     def retention(self) -> dict[str, Any] | None:
@@ -979,7 +982,13 @@ class Stored:
         return None if self.contract is None else self.contract.retention
 
     @staticmethod
-    def of(location: str, location_key: str, contract: Contract, table: pa.Table) -> Stored:
+    def of(
+        location: str,
+        location_key: str,
+        contract: Contract,
+        table: pa.Table,
+        mark: str | None = None,
+    ) -> Stored:
         """The state `contract` records, with its rows `table`."""
         c = contract
         return Stored(
@@ -997,6 +1006,7 @@ class Stored:
             c.package,
             c.conditions,
             c,
+            mark=mark,
         )
 
 
@@ -1617,7 +1627,7 @@ class IncrementalView:
         self._marked_at: str | None = None
         """The location of the record `unchecked_faults` came from."""
         """The faults of earlier releases the table may still have
-        (`Contract.unchecked`): cleared by an audit that compared it whole."""
+        (`_faults.MARK`): cleared by an audit that compared it whole."""
         """Where the view's state was resumed from, until an audit compares it
         with its recomputation (`_compare_resumed`); None for a state computed
         here, or compared already."""
@@ -2204,11 +2214,18 @@ class IncrementalView:
         (`_faults`), and tell once, in the line that says it resumed: only
         where the record is not marked yet."""
         kinds = {k for src in self.pipeline.sources.values() for k in _faults.kinds_of(src)}
-        earlier = [] if resume.contract is None else resume.contract.unchecked or []
-        self.unchecked_faults = _faults.marks(resume.sverify, earlier, kinds, VERSION)
+        self.unchecked_faults = self._carried(resume, kinds)
+        earlier = _faults.carried(resume.mark, None, -1, [], VERSION)
         self._marked_at = resume.location
-        if self.unchecked_faults != sorted(earlier):
+        if self.unchecked_faults != earlier:
             self.resumed = f"{self.resumed}; {_faults.told(self.unchecked_faults, resume.sverify)}"
+
+    @staticmethod
+    def _carried(stored: Stored, kinds: Iterable[str]) -> list[str]:
+        """The faults a record may carry: its sink's mark, and what the
+        release that wrote it can have (`_faults.carried`)."""
+        epoch = stored.contract.epoch if stored.contract else sum(stored.sources.values())
+        return _faults.carried(stored.mark, stored.sverify, epoch, kinds, VERSION)
 
     def _adopt_faults(self, stored: Stored) -> None:
         """The faults another job's record carries, for rows this view takes
@@ -2218,8 +2235,7 @@ class IncrementalView:
         if stored.location == self._marked_at:
             return
         kinds = {k for src in self.pipeline.sources.values() for k in _faults.kinds_of(src)}
-        earlier = [] if stored.contract is None else stored.contract.unchecked or []
-        taken = _faults.marks(stored.sverify, earlier, kinds, VERSION)
+        taken = self._carried(stored, kinds)
         self.unchecked_faults = sorted({*self.unchecked_faults, *taken})
         self._marked_at, self.faults_cleared = stored.location, False
 

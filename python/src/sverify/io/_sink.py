@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Protocol
 import pyarrow as pa
 import pyarrow.parquet as pq
 
+from sverify import _faults
 from sverify._cursor import cursor_json
 from sverify._scan import Native, Scan, widens
 from sverify._state import arrow_of
@@ -346,6 +347,8 @@ class Sink:
     reproducible: Lenses = PLAN_BOUND
     _view: IncrementalView | None = None
     _written: int | None = None
+    _marked: list[str] | None = None
+    """The mark (`_faults.MARK`) the sink is known to hold: what it last wrote."""
     credentials: tuple[Secret | Storage, ...] = ()
     """The credentials the sink writes with, by name (#778)."""
     writes_atomically: ClassVar[bool] = False
@@ -524,7 +527,41 @@ class Sink:
         """The rows and the record of the last quarantine write, or None."""
         return None
 
+    def _read_mark(self) -> str | None:
+        """The value of the table property `_faults.MARK`, or None where the
+        table has none or the sink has no place for a property."""
+        return None
+
+    def _write_mark(self, text: str) -> bool:
+        """Set the table property `_faults.MARK`; False where the sink has no
+        place for one."""
+        return False
+
+    def _sync_mark(self, view: IncrementalView, epoch: int) -> None:
+        """Keep the sink's mark as the view has it: written when the view
+        marks the table (first, or newly), and an empty one when an audit
+        cleared it. Beside the record, which stays as it is (`Contract`)."""
+        want = view.unchecked_faults
+        if not want and not view.faults_cleared:
+            return
+        if self._marked is None:
+            self._marked = _faults.faults_of(self._read_mark())
+        if want == self._marked:
+            view.faults_cleared = False
+            return
+        if self._write_mark(_faults.mark_text(want, epoch)):
+            self._marked, view.faults_cleared = list(want), False
+
     def _commit(self) -> SinkWrite:
+        """Write the attached view's state, unless the sink has it, and its
+        mark."""
+        out = self._commit_state()
+        view = self._view
+        assert view is not None
+        self._sync_mark(view, sum(view.pipeline.versions.values()))
+        return out
+
+    def _commit_state(self) -> SinkWrite:
         """Write the attached view's state, unless the sink has it."""
         view = self._view
         if view is None:
@@ -555,9 +592,6 @@ class Sink:
             self._written, self._last = pending
             self._synced = _state_key(pending[1])
             self._seen = done.cursors
-        # An audit cleared the marks the record carries: the record is written
-        # again, though the state is the same.
-        cleared = done is not None and view.faults_cleared and bool(done.unchecked)
         rolled: list[str] = []
         at_cursor = _at_cursor(view, done, contract)
         local = _snapshot_sources(view).keys() | at_cursor
@@ -616,8 +650,7 @@ class Sink:
                 # Another writer's rows, which this process cannot read: its
                 # own would be older ones (#4322).
                 self._kept.ahead(self.location)
-            if not (cleared and self._written is not None):
-                return SinkWrite(mode="skipped", version=self._version(), contract=contract)
+            return SinkWrite(mode="skipped", version=self._version(), contract=contract)
         elif self._written is not None and (done is None or _state_key(done) != self._synced):
             # Another commit than the one this process wrote, skipped to or
             # resumed from, or none (the table was dropped and created
@@ -668,7 +701,6 @@ class Sink:
             out = SinkWrite(
                 mode=mode, version=self._version(), contract=contract, inserts=n_in, deletes=n_out
             )
-        view.faults_cleared = False
         self._written = view.serial
         self._last = contract
         self._synced = _state_key(contract)

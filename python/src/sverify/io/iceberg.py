@@ -84,7 +84,7 @@ try:
 except ImportError as e:
     raise ImportError("sverify.io.iceberg needs iceberg: pip install 'sverify[iceberg]'") from e
 
-from sverify import _quarantine
+from sverify import _faults, _quarantine
 from sverify._duration import Duration, duration
 from sverify._scan import EqualityDelete, Scan, ScanSnapshot, local_path
 from sverify._unsupported import SverifyWarning
@@ -784,7 +784,7 @@ class IcebergSource(_TableSource):
         if mine.record is None:
             return None
         where = f"{self.identifier}@v{_version(s)}"
-        return Stored.of(where, self.identifier, c, _read(t, s))
+        return Stored.of(where, self.identifier, c, _read(t, s), t.properties.get(_faults.MARK))
 
     def _record_version(self) -> int | None:
         last = _last_record(self.table(), lambda m: m.get(APP), lambda m: True)
@@ -1652,6 +1652,16 @@ class IcebergSink(_TableSink[Table]):
             if s.summary is not None and s.summary.get(APP) == self.app_id:
                 return int(s.summary.get(EPOCH, "-1"))
         return None
+
+    def _read_mark(self) -> str | None:
+        return self.source().table().properties.get(_faults.MARK)
+
+    def _write_mark(self, text: str) -> bool:
+        """The mark is a table property beside the record: it changes no
+        snapshot, so a refresh by any release resumes across it."""
+        with self._transaction(self.source().table()) as tx:
+            tx.set_properties({_faults.MARK: text})
+        return True
 
     def _contract_of(self, table: Table) -> Contract | None:
         """The table property `sverify.contract`."""

@@ -66,25 +66,56 @@ def test_every_fault_names_known_kinds_and_a_release() -> None:
         assert (fault.action == "compute") == (fault.entry is not None)
 
 
-def test_the_mark_is_in_the_record_and_older_readers_drop_it() -> None:
-    c = Contract.from_json(
-        json.dumps(
-            {
-                "node": "n",
-                "plan": "p",
-                "sources": {},
-                "epoch": 0,
-                "not_null": [],
-                "checks": {},
-                "unique": [],
-                "unchecked": ["#5711"],
-            }  # fmt: skip
-        )
-    )
-    assert c.unchecked == ["#5711"]
-    assert json.loads(c.to_json())["unchecked"] == ["#5711"]
-    c.unchecked = None
-    assert "unchecked" not in json.loads(c.to_json())
+FORMAT_3 = [
+    "node",
+    "plan",
+    "sources",
+    "epoch",
+    "not_null",
+    "checks",
+    "unique",
+    "digests",
+    "cursors",
+    "table_ids",
+    "fingerprints",
+    "conditions",
+    "engine",
+    "engine_version",
+    "sverify",
+    "semantics",
+    "package",
+    "retention",
+    "writes",
+    "format",
+]
+
+
+def test_the_record_of_format_3_gains_no_field() -> None:
+    """A release that doesn't know a field drops it, and 0.12.1 on Iceberg then
+    fails to find its own write by the record's digest (#5773): what a release
+    keeps beside the record goes into a table property (`_faults.MARK`)."""
+    import dataclasses
+
+    assert [f.name for f in dataclasses.fields(Contract)] == FORMAT_3
+
+
+def test_the_mark_text_round_trips_and_is_authoritative_for_its_record() -> None:
+    text = _faults.mark_text(["#5711"], 7)
+    assert _faults.faults_of(text) == ["#5711"]
+    kinds = {"delta"}
+    # the record the mark was set at: the mark alone, also after an audit cleared it
+    assert _faults.carried(text, "0.12.1", 7, kinds, "0.13.0") == ["#5711"]
+    assert _faults.carried(_faults.mark_text([], 7), "0.12.1", 7, kinds, "0.13.0") == []
+    # a record written since by an affected release: its faults are added again
+    assert _faults.carried(_faults.mark_text([], 7), "0.12.1", 8, kinds, "0.13.0") == ["#5711"]
+    assert _faults.carried(None, "0.12.1", 8, kinds, "0.13.0") == ["#5711"]
+    assert _faults.carried(text, "0.13.0", 8, kinds, "0.13.0") == ["#5711"]  # carried on
+    assert _faults.carried("not json", "0.13.0", 8, kinds, "0.13.0") == []
+
+
+def _mark(path: str) -> list[str]:
+    """The faults the table's mark property names."""
+    return _faults.faults_of(DeltaTable(path).metadata().configuration.get(_faults.MARK))
 
 
 @sv.transform()
@@ -113,21 +144,21 @@ def test_a_resume_of_a_record_an_affected_release_wrote_is_marked_until_an_audit
 
     first = refresh()
     assert "#5711" in first and "Nothing was recomputed" in first
-    assert DeltaSink(out).contract().unchecked == ["#5711"]
+    assert _mark(out) == ["#5711"]
 
     write_deltalake(src, pa.table({"x": [4]}), mode="append")
     assert "Nothing was recomputed" not in refresh()  # told once
-    assert DeltaSink(out).contract().unchecked == ["#5711"]  # the mark stands
+    assert _mark(out) == ["#5711"]  # the mark stands
 
     assert "cleared" in refresh(audit=True)
     write_deltalake(src, pa.table({"x": [5]}), mode="append")
     refresh()
-    assert not DeltaSink(out).contract().unchecked
+    assert _mark(out) == []
     assert sorted(DeltaTable(out).to_pyarrow_table()["x"].to_pylist()) == [1, 2, 3, 4, 5]
 
 
 def test_an_older_reader_of_a_newer_record_finds_the_write_by_the_texts_digest() -> None:
-    """A release that does not know `unchecked` drops it when it parses the
+    """A release that does not know a field drops it when it parses the
     record (0.12.1 does), and Iceberg names the write by the text's digest."""
     pytest.importorskip("pyiceberg")
     from sverify.io.iceberg import EPOCH, PLAN, WRITE, _digest, _write_of
@@ -167,13 +198,13 @@ def test_a_record_the_audit_cleared_is_written_though_nothing_changed(
     with monkeypatch.context() as m:
         m.setattr(_plugins, "runtime", lambda *a, **k: {**real(*a, **k), "sverify": "0.12.1"})
         copy_(DeltaSource(src, name="t")).write(DeltaSink(out)).refresh()
-    assert not DeltaSink(out).contract().unchecked  # 0.12.1 doesn't know the field
+    assert _mark(out) == []
 
     node = copy_(DeltaSource(src, name="t")).write(DeltaSink(out))
     assert "#5711" in str(node.refresh())  # marked and told
-    assert DeltaSink(out).contract().unchecked == ["#5711"]
+    assert _mark(out) == ["#5711"]
     assert "cleared" in str(node.refresh(audit=True))  # nothing to write but the record
-    assert not DeltaSink(out).contract().unchecked
+    assert _mark(out) == []
 
     again = copy_(DeltaSource(src, name="t")).write(DeltaSink(out))
     assert "Nothing was recomputed" not in str(again.refresh())  # not told again
@@ -197,5 +228,5 @@ def test_a_job_that_takes_rows_an_older_job_wrote_keeps_their_mark(
     a.refresh()  # the same state: this job skips to the other's rows
     write_deltalake(src, pa.table({"x": [3]}), mode="append")
     a.refresh()
-    assert DeltaSink(out).contract().unchecked == ["#5711"]
+    assert _mark(out) == ["#5711"]
     assert sorted(DeltaTable(out).to_pyarrow_table()["x"].to_pylist()) == [1, 2, 3]

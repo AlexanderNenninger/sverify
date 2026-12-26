@@ -57,7 +57,7 @@ try:
 except ImportError as e:
     raise ImportError("sverify.io.delta needs delta: pip install 'sverify[delta]'") from e
 
-from sverify import _quarantine
+from sverify import _faults, _quarantine
 from sverify._duration import Duration, duration
 from sverify._meta import fresh
 from sverify._plugins import SQL_DIALECT
@@ -767,7 +767,8 @@ class DeltaSource(_TableSource):
             return None
         where_key = public_uri(self.uri)
         where = f"{where_key}@v{dt.version()}"
-        return Stored.of(where, where_key, c, _read(dt))
+        mark = dt.metadata().configuration.get(_faults.MARK)
+        return Stored.of(where, where_key, c, _read(dt), mark)
 
     def _record_version(self) -> int | None:
         last = last_record(_history(self.table()), _recorded, lambda c: True)
@@ -1397,6 +1398,19 @@ class DeltaSink(_TableSink[DeltaTable]):
 
     def _maintain(self) -> None:
         self.maintain(vacuum_retention=self.vacuum_retention)
+
+    def _read_mark(self) -> str | None:
+        dt = self._table()
+        return None if dt is None else dt.metadata().configuration.get(_faults.MARK)
+
+    def _write_mark(self, text: str) -> bool:
+        """The mark is a table property, as the sink's own are: a commit that
+        changes no rows, which a refresh by any release resumes across."""
+        dt = self._table()
+        if dt is None:
+            return False
+        dt.alter.set_table_properties({_faults.MARK: text}, commit_properties=_ONCE)
+        return True
 
     def _set_properties(self, dt: DeltaTable) -> DeltaTable:
         """Give the table the sink's table properties, where it lacks them;
