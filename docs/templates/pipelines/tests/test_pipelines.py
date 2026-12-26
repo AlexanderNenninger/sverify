@@ -13,6 +13,7 @@ import importlib.util
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from datetime import UTC, datetime
@@ -187,9 +188,16 @@ def test_refresh_then_catalog(env, tmp_path):
         for f in files
     )
 
+    # `drop` deletes only a preview stage's tables (#5919).
     done = lake("drop", env=env)
-    assert done.returncode == 0
-    assert not Path(env["SVERIFY_LAKE"]).exists()
+    assert done.returncode != 0
+    assert Path(env["SVERIFY_LAKE"]).exists()
+    staged = tmp_path / "staging" / "pr-7" / "lake"
+    shutil.copytree(env["SVERIFY_LAKE"], staged)
+    env = env | {"SVERIFY_LAKE": str(staged), "STAGE": "staging/pr-7"}
+    done = lake("drop", env=env)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert not staged.exists()
 
 
 def test_a_catalog_regenerated_without_data_leaves_no_old_file(env, tmp_path):
@@ -458,3 +466,119 @@ def test_an_export_that_reads_back_otherwise_is_not_written(env, tmp_path, monke
     problems = lake_module().export_plans("pipelines/gdp.py", tmp_path / "plans")
     assert len(problems) == 2 and all("reads back as unproved" in p for p in problems)
     assert not list(tmp_path.glob("plans/*"))
+
+
+def test_the_status_page_reads_stepped_and_unquoted_schedules():
+    """A minute field `5/15` runs at 5, 20, 35 and 50, and a schedule needs no
+    quotes in YAML (#5960)."""
+    lake = lake_module()
+    assert lake.cron_values("5/15", 0, 59) == {5, 20, 35, 50}
+    found = lake.CRON.findall("    - cron: 17 5 * * *  # daily\n    - cron: '1 2 * * *'\n")
+    assert ["".join(g) for g in found] == ["17 5 * * *", "1 2 * * *"]
+
+
+def test_a_catalog_never_clears_the_templates_own_folder(env, tmp_path):
+    """A folder that isn't a catalog, such as the template's own `catalog/`, is
+    never cleared (#5919)."""
+    done = lake("catalog", "--out", str(ROOT / "catalog"), env=env)
+    assert done.returncode != 0
+    assert (ROOT / "catalog" / "style.css").exists()
+
+
+def _refresh_with(monkeypatch, check_code, pipelines):
+    """`cmd_refresh` with a stubbed check and CLI: the targets it ran."""
+    lake = lake_module()
+    ran: list[str] = []
+
+    def fake_sverify(*args):
+        ran.append(args[1])
+        return 0, {"exit": 0, "nodes": []}
+
+    monkeypatch.setattr(lake, "run_check", lambda a: (check_code, [{"file": "pipelines/gdp.py"}]))
+    monkeypatch.setattr(lake, "sverify", fake_sverify)
+    monkeypatch.setattr(lake, "config", lambda: {"pipeline": pipelines})
+    monkeypatch.setattr(lake, "pipeline_files", lambda: ["pipelines/gdp.py"])
+    args = argparse.Namespace(check="check.json", out=None, alert=None)
+    return lake.cmd_refresh(args), ran
+
+
+def test_a_failed_check_leaves_the_tables_unchanged(monkeypatch):
+    """No target is refreshed after a failed check, or for a file the check
+    doesn't read (#5962)."""
+    pipelines = [{"file": "pipelines/gdp.py", "refresh": ["gdp"]}]
+    code, ran = _refresh_with(monkeypatch, 1, pipelines)
+    assert code == 1 and ran == []
+    code, ran = _refresh_with(monkeypatch, 0, pipelines)
+    assert code == 0 and ran == ["pipelines/gdp.py:gdp"]
+    unchecked = [*pipelines, {"file": "tools/other.py", "refresh": ["x"]}]
+    code, ran = _refresh_with(monkeypatch, 0, unchecked)
+    assert code != 0 and ran == []
+
+
+def test_drop_refuses_a_path_that_leaves_the_stage(tmp_path):
+    """`staging/pr-7/../../production` is not inside the stage (#5919)."""
+    production = tmp_path / "production"
+    production.mkdir()
+    root = tmp_path / "staging" / "pr-7" / ".." / ".." / "production"
+    (tmp_path / "staging" / "pr-7").mkdir(parents=True)
+    env = os.environ | {"SVERIFY_LAKE": str(root), "STAGE": "staging/pr-7"}
+    done = lake("drop", env=env)
+    assert done.returncode != 0 and production.exists()
+
+
+def _publish(tmp_path, stage, change):
+    """`publish-data.sh` run in a clone of a bare `data` branch: its exit code and
+    the files the branch holds afterwards."""
+    git = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t"}
+    git |= {"GIT_COMMITTER_EMAIL": "t@t"}
+    env = {k: v for k, v in os.environ.items() if k != "GITHUB_REPOSITORY"} | git
+
+    def run(*cmd, cwd):
+        return subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True, check=False)
+
+    tmp_path.mkdir(parents=True)
+    remote, seed = tmp_path / "remote.git", tmp_path / "seed"
+    run("git", "init", "-q", "--bare", "-b", "data", str(remote), cwd=tmp_path)
+    seed.mkdir()
+    run("git", "init", "-q", "-b", "data", cwd=seed)
+    for f in ("production/gdp/a", "site/index.html", "staging/pr-7/gdp/a"):
+        (seed / f).parent.mkdir(parents=True, exist_ok=True)
+        (seed / f).write_text("1")
+    run("git", "add", "-A", cwd=seed)
+    run("git", "commit", "-qm", "1", cwd=seed)
+    run("git", "push", "-q", str(remote), "data", cwd=seed)
+    work = tmp_path / "work"
+    work.mkdir(parents=True)
+    run("git", "clone", "-q", "-b", "data", f"file://{remote}", "_data", cwd=work)
+    change(work / "_data")
+    done = subprocess.run(
+        ["bash", str(ROOT / "scripts" / "publish-data.sh"), "m"],
+        cwd=work,
+        env=env | {"STAGE": stage},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    held = run("git", "ls-tree", "-r", "-z", "--name-only", "data", cwd=remote).stdout.split("\0")
+    return done.returncode, held
+
+
+def test_publish_data_writes_only_its_stage(tmp_path):
+    """A refresh publishes `production/` and `site/`, a preview its own stage,
+    and a change anywhere else fails the push (#5920)."""
+
+    def production(d):
+        (d / "production/gdp/b").write_text("2")
+        (d / "production/größe").mkdir()
+        (d / "production/größe/a").write_text("2")  # a name outside plain ASCII
+        (d / "site/index.html").write_text("2")
+
+    code, held = _publish(tmp_path / "a", "production", production)
+    assert code == 0 and "production/gdp/b" in held and "production/größe/a" in held
+
+    def stray(d):
+        (d / "staging/pr-7/gdp/b").write_text("2")
+        (d / "production/gdp/a").write_text("x")
+
+    code, held = _publish(tmp_path / "b", "staging/pr-7", stray)
+    assert code != 0 and "staging/pr-7/gdp/b" not in held

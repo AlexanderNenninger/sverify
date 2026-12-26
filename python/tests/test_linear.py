@@ -14,7 +14,9 @@ import pytest
 import sverify as sv
 from _engines import DUCKDB_POLARS, PROFILED
 from _pipelines import recomputed, rows
+from sverify import _linear
 from sverify._state import arrow_of
+from sverify.errors import UnsupportedError
 from sverify.io import Changes, StaticSource
 
 SCHEMA = pa.schema([("host", pa.string()), ("minute", pa.int64()), ("cpu", pa.int64())])
@@ -287,9 +289,6 @@ def test_count_of_a_string_column():
 
 
 def test_a_state_the_checker_refuses_falls_back(monkeypatch):
-    from sverify import _linear
-    from sverify.errors import UnsupportedError
-
     def refuse(name, query):
         raise UnsupportedError("substrait-check rejects the plan")
 
@@ -545,14 +544,95 @@ def test_a_view_computed_above_a_decimal_sum_equals_a_full_recompute(engine, p, 
         assert rows(node) == recomputed(node, src)
 
 
+FEES = pa.schema(
+    {
+        "g": pa.int64(),
+        "n": pa.int64(),
+        "a": pa.decimal128(9, 3),
+        "r": pa.decimal128(4, 2),
+        "w": pa.decimal128(4, 0),
+    }.items()
+)
+
+
+def fees(*rows) -> pa.Table:
+    return table_of([(g, n, *map(Decimal, amounts)) for g, n, *amounts in rows], FEES)
+
+
+#: Remainders of a decimal product, which Ibis types as the product's first factor.
+REMAINDERS = {
+    "a branch's sum": lambda t: t.group_by("g").aggregate(
+        v=(t.n > 1).ifelse(t.a, (t.a * t.r) % 5).sum()
+    ),
+    "a union's sum": lambda t: (
+        t.select("g", v=t.a)
+        .union(t.select("g", v=(t.a * t.r) % 5))
+        .group_by("g")
+        .aggregate(v=ibis._.v.sum())
+    ),
+    "whole digits": lambda t: (
+        t.group_by("g").aggregate(v=((t.w * t.r) % 900).max()).mutate(next=ibis._.v + 1)
+    ),
+}
+
+
+@pytest.mark.parametrize(
+    ("name", "engine"),
+    # Polars refuses a CASE or UNION of two decimal scales until #5637.
+    [*((name, "duckdb") for name in REMAINDERS), ("whole digits", "polars")],
+)
+def test_a_kept_remainder_of_a_product_has_its_digits(name, engine):
+    """Its places and its whole digits, in a second refresh too (#5672). The view keeps a state
+    only where `exact` knows the remainder's type."""
+    src = StaticSource(
+        fees((1, 1, "2.345", "1.23", "100"), (1, 2, "1.001", "9.99", "80")), name="fees"
+    )
+    node = src.pipe(REMAINDERS[name])
+    node.refresh(engine=engine)
+    assert rows(node) == recomputed(node, src)
+    src.apply(Changes(inserts=fees((1, 1, "7.777", "2.51", "90"), (2, 1, "0.007", "0.03", "9"))))
+    node.refresh(engine=engine)
+    assert rows(node) == recomputed(node, src)
+
+
+@pytest.mark.parametrize(
+    ("value", "kept"),
+    [
+        (lambda t: (t.a * t.r).sum(), True),
+        (lambda t: (t.a % 5).sum(), True),
+        (lambda t: (t.a * t.r).abs().max(), True),
+        (lambda t: ((t.a * t.r) % 5).cast("decimal(13,5)").sum(), True),
+        (lambda t: ((t.a * t.r) % 5).sum(), False),
+        (lambda t: (t.a * t.r).sign().sum(), False),
+    ],
+    ids=["product", "remainder of a column", "abs", "cast", "remainder of a product", "sign"],
+)
+def test_a_decimal_of_unknown_type_has_no_state(value, kept):
+    """Ibis's type for it may have too few places, and the state would round it (#5678)."""
+    query = ibis.table(FEES, name="fees").group_by("g").aggregate(v=value(ibis._))
+    if kept:
+        assert isinstance(_linear.plan("v", query), _linear.Linear)
+    else:
+        with pytest.raises(UnsupportedError, match="doesn't know the decimal places of"):
+            _linear.plan("v", query)
+
+
+def test_the_type_of_a_column_used_twice_at_each_step_is_found_once():
+    """Outside a plan too, where `exact` followed the column again for each use."""
+    from sverify.ibis_substrait._base import exact
+
+    t = ibis.table({"k": "int64", "p": "decimal(9,2)", "r": "decimal(4,2)"}, name="t")
+    for i in range(30):  # 2**30 paths
+        t = t.mutate(p=ibis.ifelse(t.k > i, t.p, t.p + t.r))
+    assert exact(t.p.op()) == ibis.dtype("decimal(38,2)")
+
+
 @pytest.mark.parametrize("engine", PROFILED)
 @pytest.mark.parametrize("s", [0, 1])
-def test_a_sum_past_36_digits_at_a_scale_below_2_stops_in_finish(engine, s):
-    """Today's ending, kept until `finish` types the query above a decimal
-    aggregate as the model does: `finish` casts a decimal SUM to Ibis's
-    DECIMAL(38, max(s, 2)), so at a scale below 2 a group's sum of 10^36 or
-    more stops the refresh there, and nothing is committed (ruling 489 C;
-    #4759)."""
+def test_a_sum_past_36_digits_at_a_scale_below_2_is_kept(engine, s):
+    """`finish` cast a decimal SUM to Ibis's DECIMAL(38, max(s, 2)), so at a scale below 2 a
+    group's sum of 10^36 or more stopped the refresh (ruling 489 C). It has the state's type
+    now (#5678)."""
     from ibis import _
 
     big = 6 * Decimal(10) ** 35
@@ -569,19 +649,10 @@ def test_a_sum_past_36_digits_at_a_scale_below_2_stops_in_finish(engine, s):
     node = src.pipe(sums)
     node.refresh(engine=engine)
     v = view(node)
-    before, versions = v.rows(), dict(v.versions)
-    assert before == [("a", big)]
+    assert v.rows() == [("a", big)]
     src.apply(Changes(inserts=of([big])))
-    if engine == "polars":
-        # Polars's checked cast fails where the others raise: the refresh holds.
-        r = node.refresh(engine=engine)
-        assert r.outcome == "held", str(r)
-        held = r.nodes[0].held
-        assert held is not None and held.startswith("a run-time check fired"), held
-    else:
-        with pytest.raises(Exception, match=r"(?i)range"):
-            node.refresh(engine=engine)
-    assert v.rows() == before and v.versions == versions
+    assert node.refresh(engine=engine).outcome == "ok"
+    assert v.rows() == [("a", 2 * big)]
 
 
 @pytest.mark.parametrize("engine", DUCKDB_POLARS)

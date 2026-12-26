@@ -5,8 +5,10 @@ from its state (`sverify._retention`, `analysis/Sverify/Analysis/Retention.lean`
 import math
 import random
 import shutil
+import warnings
 from collections import Counter
 from datetime import datetime, timedelta
+from typing import Any
 
 import ibis
 import ibis.expr.datatypes as dt
@@ -229,6 +231,57 @@ def test_a_delete_in_a_final_bucket_is_an_expiry():
     with pytest.raises(PreconditionError, match=r"1 deleted row\(s\) of samples .* not final yet"):
         node.refresh()
     assert sink.sorted() == kept
+
+
+@sv.transform(
+    requires={
+        "samples": [*BOUNDS, _.cpu.between(0, 1000), sv.arrives_within("ts", timedelta(hours=2))]
+    }
+)
+def loads(samples):
+    """Two computations of the sum may differ, as doubles add up in any order."""
+    hour = samples.ts.truncate("h")
+    by = samples.group_by(host=samples.host, hour=hour)
+    return by.aggregate(load=(samples.cpu * 0.1).sum(), top=samples.cpu.max())
+
+
+@pytest.mark.parametrize("batch_first", [False, True], ids=["retried", "moved on"])
+def test_a_lost_acknowledgement_leaves_a_sink_that_alone_holds_retired_rows(batch_first):
+    """The sink can't be read back, and nothing else has its retired rows, so the job
+    goes on from its own write rather than stop at every refresh (#5896)."""
+
+    class Durable(Recorder):
+        record, lose = None, False
+
+        def contract(self, version=None):
+            return self.record
+
+        def write(self, change):
+            assert not (change.replace and self.rows), "the retired rows would be lost"
+            super().write(change)
+            self.record = change.contract
+            if self.lose:
+                self.lose = False
+                raise OSError("connection reset after the commit")
+
+    rows = [("a", m, m) for m in range(0, 300, 30)]
+    src, sink = StaticSource(samples(rows), name="samples"), Durable()
+    node = src.pipe(loads).write(sink)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", sv.errors.SverifyWarning)  # that rows may differ (#5222)
+        node.refresh()
+        assert view(node).reruns_vary and view(node).retired_through is not None
+        sink.lose = True
+        src.apply(Changes(inserts=samples([("a", 330, 7)])))
+        with pytest.raises(OSError, match="after the commit"):
+            node.refresh()
+        if not batch_first:
+            assert [w.mode for w in node.refresh().writes] == ["skipped"]
+        src.apply(Changes(inserts=samples([("a", 390, 9)])))
+        node.refresh()
+    rows_held: list[Any] = sink.sorted()
+    held = [(hour.hour, top) for _host, hour, _load, top in rows_held]
+    assert held == [(0, 30), (1, 90), (2, 150), (3, 210), (4, 270), (5, 7), (6, 9)]
 
 
 def test_without_a_view_that_retires_every_early_delete_is_an_expiry():
@@ -1255,6 +1308,66 @@ def test_a_restart_after_a_view_stops_dropping_keeps_the_final_buckets(tmp_path,
     assert _sink_state(out)[0] == kept[0]
 
 
+def _two_times(rows: list[tuple[int, int, int]]) -> pa.Table:
+    """Rows of (id, hour of a, hour of b)."""
+
+    def hours(i: int) -> pa.Array:
+        return pa.array([T0 + timedelta(hours=r[i]) for r in rows], pa.timestamp("us"))
+
+    ids = pa.array([r[0] for r in rows], pa.int64())
+    return pa.table({"id": ids, "a": hours(1), "b": hours(2)})
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("between", [False, True], ids=["moved", "dropped between"])
+def test_an_arrives_within_on_another_column_keeps_the_final_buckets(tmp_path, engine, between):
+    """#5866: hour 8 of `a` is final with 2 rows, which the source expired. Dropping by `b`,
+    a late row had the count 2 replaced by 1."""
+    path, out = str(tmp_path / "t"), str(tmp_path / "out")
+    write_deltalake(path, _two_times([(1, 8, 16), (2, 8, 16)]), configuration=CDF)
+
+    def start(on: str | None):
+        @sv.transform(requires={"t": [sv.arrives_within(on, "PT1H")] if on else []})
+        def hourly(t):
+            hours = {"at": t.a.truncate("h"), "seen": t.b.truncate("h")}
+            return t.group_by(**hours).aggregate(n=t.count())
+
+        node = DeltaSource(path, name="t").pipe(hourly).write(DeltaSink(out))
+        return node.refresh(engine=engine)
+
+    start("a")
+    write_deltalake(path, _two_times([(3, 13, 13)]), mode="append")
+    start("a")
+    DeltaTable(path).delete("id < 3")
+    start("a")
+    if between:
+        start(None)
+    kept = _sink_state(out)
+    assert sorted(r[2] for r in kept[0]) == [1, 2]
+    write_deltalake(path, _two_times([(4, 14, 16)]), mode="append")
+    for _again in range(2):
+        with pytest.raises(SinkKept, match="final buckets of at, through .* by seen") as e:
+            start("b")
+        assert "new sink" in str(e.value)
+        assert _sink_state(out) == kept
+    start("a")  # back on the earlier column, the node goes on
+    assert sorted(r[2] for r in _sink_state(out)[0]) == [1, 1, 2]
+
+
+def test_an_arrives_within_may_move_while_no_bucket_is_final(tmp_path):
+    path, out = str(tmp_path / "t"), str(tmp_path / "out")
+    write_deltalake(path, _two_times([(1, 8, 8)]), configuration=CDF)
+    for on in ("a", "b"):
+
+        @sv.transform(requires={"t": [sv.arrives_within(on, "PT1H")]})
+        def hourly(t):
+            hours = {"at": t.a.truncate("h"), "seen": t.b.truncate("h")}
+            return t.group_by(**hours).aggregate(n=t.count())
+
+        done = DeltaSource(path, name="t").pipe(hourly).write(DeltaSink(out)).refresh()
+    assert str(done.nodes[0].started).startswith("resumed")
+
+
 @pytest.mark.parametrize("beside", [True, False])
 @pytest.mark.parametrize("change", ["late row", "expiry", "a restart that can't resume"])
 def test_no_row_is_added_to_a_final_bucket_after_a_view_stops_dropping(tmp_path, change, beside):
@@ -1508,6 +1621,46 @@ def test_a_checked_condition_on_the_whole_state_keeps_every_bucket():
     src.apply(Changes(inserts=samples([("a", 360, 1)])))
     with pytest.raises(PostconditionError):
         node.refresh()
+
+
+def test_a_sink_that_dropped_buckets_before_rows_per_kept_them(tmp_path, monkeypatch):
+    """#5863: `rows_per` reads the stored rows since 0.13, so its view keeps every bucket. A
+    sink whose final buckets an earlier release dropped from the state resumes, and the check
+    counts them; the source's purge, or a build in place of a resume, doesn't remove them."""
+
+    @sv.transform(
+        requires={"samples": [LATE_2H, *BOUNDS]},
+        ensures=[sv.rows_per("host", at_most=3)],
+        on_unproved="check",
+    )
+    def hourly(samples):
+        n = samples.count()
+        return samples.group_by(["host", samples.ts.truncate("h").name("bucket")]).aggregate(n=n)
+
+    rows, out = [("a", 0, 1), ("a", 60, 1), ("a", 300, 1)], str(tmp_path / "hourly")
+
+    def job(rows, version=0):
+        src = StaticSource(samples(rows), name="samples", version=version)
+        return src, src.pipe(hourly).write(DeltaSink(out))
+
+    with monkeypatch.context() as m:
+        m.setattr(type(sv.rows_per("host", at_most=3)), "_on_state", False)
+        job(rows)[1].refresh()
+    before = _sink_state(out)
+    assert before[1] is not None and before[1].retention is not None
+    src, node = job(rows)
+    assert "resumed" in str(node.refresh())
+    src.apply(Changes(inserts=samples([("a", 360, 1)])))
+    with pytest.raises(PostconditionError, match=r"violate rows_per\(host, at_most=3\)"):
+        node.refresh()
+    src, node = job(rows)
+    node.refresh()
+    src.apply(Changes(deletes=samples(rows[:2])))
+    with pytest.raises(SinkKept, match=r"delete or replace 2 row\(s\) of final buckets"):
+        node.refresh()
+    with pytest.raises(SinkKept, match="holds final buckets of bucket"):
+        job(rows[2:], version=1)[1].refresh()
+    assert _sink_state(out) == before
 
 
 # -- a resume under a changed contract (#4421, ruling 474) ---------------------
