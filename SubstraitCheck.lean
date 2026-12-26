@@ -48,9 +48,9 @@ decimal ends below `10ᵖ` as a number and as a double, and is printed with its 
 functions, settings and clock (#5649). 20: a bound's `lambdas`, how many lists' elements an issue's
 expression reads (#5664). 21: a loaded engine's exact lowering, exact route and branch, and
 `exact_lowering` names DuckDB (#5020).
-22: `unchecked_on` has every engine, and lists each check its run may stop on at a limit of its own;
+23: `unchecked_on` has every engine, and lists each check its run may stop on at a limit of its own;
 `marks` is there only for an engine that reads them (#6141, ruling 578). -/
-def protocol : Nat := 22
+def protocol : Nat := 23
 
 open Lean Elab in
 /-- The git blob id of each source a checker is built from, one `<blob> <path>`
