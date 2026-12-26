@@ -599,8 +599,8 @@ def _(mo):
     `Rel.facts_sound`, in `analysis/Sverify/Analysis/Contracts.lean`. A fact
     `x − y ∈ [lo, hi]` or `x ≠ k` taken from a condition holds on every row
     that passes it. An operator above keeps it only where its own rule proves
-    it: a filter keeps it, and a union, an aggregation or an unnest keeps
-    what the rule for that operator gives.
+    it: a filter, a sort or a join keeps it, a union keeps it if both inputs
+    have it, and an aggregation or an unnest doesn't.
 
     ## Typed values
 
