@@ -9,10 +9,18 @@ from ibis import _
 
 import sverify as sv
 from _pipelines import bound_orders, spy_on
-from sverify.conditions import label
-from sverify.contracts import provenance
-from sverify.errors import CompositionError, PreconditionError, VerificationError
+from sverify.conditions import label, range_conditions
+from sverify.contracts import _NO_OVERFLOW, provenance
+from sverify.errors import (
+    CompositionError,
+    PreconditionError,
+    UnprovedWarning,
+    VerificationError,
+)
 from sverify_dev.examples import orders
+
+#: What a step hands on of `amount` beside its `ensures` (`Provenance.ranges`).
+FITS = [label(c) for c in range_conditions({"amount": _NO_OVERFLOW})]
 
 
 @sv.transform(
@@ -42,7 +50,12 @@ def test_composed_contracts_connect():
     assert report is not None and report.verdict == sv.Verdict.PROVED
     # `doubled` was proved against `paid`'s guarantees, not against `orders`.
     assert report.requires == {
-        "paid": ["(_.amount >= 0)", "(_.amount < 1000000000)", "_.amount.notnull()"]
+        "paid": [
+            "(_.amount >= 0)",
+            "(_.amount < 1000000000)",
+            "_.amount.notnull()",
+            *FITS,
+        ]
     }
     prov = provenance(result)
     assert prov is not None and prov.transform is doubled
@@ -140,7 +153,13 @@ def test_keys_propagate_through_links():
 
     tagged(big(orders))
     assert tagged.report is not None
-    assert tagged.report.requires == {"big": ["unique(id)", "(_.amount < 1000000000)"]}
+    assert tagged.report.requires == {
+        "big": [
+            "unique(id)",
+            "(_.amount < 1000000000)",
+            *FITS,
+        ]
+    }
     with pytest.raises(CompositionError, match=r"tagged needs unique\(id\)"):
         tagged(paid(orders))
 
@@ -287,6 +306,26 @@ def test_a_computed_timestamp_is_not_taken_to_lie_in_the_calendar():
     kept = sv.transform(requires=early)(lambda t: t.select(x=later))
     prov = provenance(year(kept(t)))
     assert prov is not None and prov.unproved_links == []
+
+
+@pytest.mark.parametrize("ts", ["timestamp", "date", "string"])
+@pytest.mark.parametrize("mode", ["error", "warn", "check"])
+def test_a_missing_guarantee_is_named_beside_a_timestamp(mode, ts):
+    """#5910: a calendar column of the producer's changes nothing about the error."""
+    events = ibis.table({"ts": ts, "v": "int64"}, name="events")
+    first = sv.transform()(lambda events: events.select("ts", "v"))
+    second = sv.transform(requires={"rows": [_.v >= 0]}, on_unproved=mode)(
+        lambda rows: rows.select("v")
+    )
+    if mode == "warn":
+        with pytest.warns(UnprovedWarning, match=r"needs \(_\.v >= 0\)") as w:
+            assert second(first(events)).columns == ("v",)
+        said = str(w[0].message)
+    else:
+        with pytest.raises(CompositionError, match=r"needs \(_\.v >= 0\)") as e:
+            second(first(events))
+        said = str(e.value)
+    assert "calendar" not in said
 
 
 def test_a_timestamp_with_a_time_zone_composes_as_a_plain_one():
