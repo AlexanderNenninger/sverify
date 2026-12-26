@@ -53,6 +53,7 @@ from __future__ import annotations
 
 import functools
 import hashlib
+import itertools
 import json
 import math
 import re
@@ -88,6 +89,7 @@ from sverify import (
     _exact_sum,
     _joins,
     _linear,
+    _needs,
     _plugins,
     _quarantine,
     _retention,
@@ -98,7 +100,13 @@ from sverify import (
 from sverify._fired import fired_check
 from sverify._lineage import doubles_of
 from sverify._pipe import Pipeable
-from sverify._plan_read import function_names, objects
+from sverify._plan_read import (
+    column_names,
+    function_names,
+    objects,
+    unread_last,
+    without_last,
+)
 from sverify._quarantine import Held, Policy, Quarantined, QuarantineReport
 from sverify._retention import RetentionReport
 from sverify._run_schema import table_problems
@@ -129,6 +137,7 @@ from sverify._weighted import (
     positive,
     rows_of,
     split,
+    total,
     weighted,
 )
 from sverify.conditions import (
@@ -137,6 +146,7 @@ from sverify.conditions import (
     ArrivesWithin,
     AuditError,
     Discharged,
+    MaxRows,
     PreconditionError,
     References,
     TableCondition,
@@ -214,8 +224,13 @@ def _rows(fetch: Callable[..., pa.Table], *args: Any) -> pa.Table | None:
 
 
 def _on_state(c: Condition) -> bool:
-    """A view checks `c` on its whole new state (`TableCondition._on_state`)."""
+    """Stored rows can break `c` together with a batch's (`TableCondition._on_state`)."""
     return isinstance(c, TableCondition) and c._on_state
+
+
+def _on_every_row(c: Condition) -> bool:
+    """A view checks `c` on its whole new state: a cap on the table's rows."""
+    return _on_state(c) and (isinstance(c, MaxRows) or not c._reads)  # type: ignore[union-attr]
 
 
 def _value_key(x: object) -> object:
@@ -257,10 +272,20 @@ def _as_table(
     """Rows in `schema`: an Arrow table's columns by name, or tuples in the
     order of `given`, the schema they were written in (default: `schema`)."""
     if isinstance(rows, pa.Table):
-        return rows.select(schema.names).cast(schema)
-    if given is None:
-        return to_arrow(rows, schema)
-    return to_arrow(rows, given).select(schema.names).cast(schema)
+        table = rows.select(schema.names)
+        built = table.cast(schema)
+        for col, back, f in zip(table.columns, built.columns, schema, strict=True):
+            if pa.types.is_floating(col.type):  # a string column is cast as before
+                try:
+                    _check_fits(col, back, f)
+                except ValueError as e:
+                    raise ValueError(
+                        f"{e}: cast the column to {f.type} first, if rounding is what you mean"
+                    ) from None
+        return built
+    if given is not None:
+        return _as_table(to_arrow(rows, given), schema)
+    return to_arrow(rows, schema)
 
 
 def change_table(ch: Changes, schema: pa.Schema, given: pa.Schema | None = None) -> pa.Table:
@@ -655,9 +680,7 @@ def _conform(table: pa.Table, schema: pa.Schema) -> pa.Table:
         if not f.nullable and col.null_count:
             raise ValueError(f"{col.null_count} NULL(s) in column {f.name}, NOT NULL before")
         back = col.cast(f.type, safe=True)
-        if col.type != f.type and pa.types.is_floating(f.type) and not _round_trips(col, back):
-            # Arrow's safe cast rounds a double to a float without a word.
-            raise ValueError(f"a value of column {f.name} does not fit {f.type}")
+        _check_fits(col, back, f)
         cols.append(back)
     return pa.Table.from_arrays(cols, schema=schema)
 
@@ -678,13 +701,20 @@ def _bucket_range(r: Any, keys: pa.Table) -> tuple[Any, Any, Any] | None:
     return r, _call("min", b).as_py(), end
 
 
+def _check_fits(col: pa.ChunkedArray, back: pa.ChunkedArray, f: pa.Field) -> None:
+    """Raise if `back`, `col` cast to field `f`, is not what `col` held:
+    Arrow's safe cast rounds a double to a float without a word (G38, #5698)."""
+    if col.type != f.type and pa.types.is_floating(f.type) and not _round_trips(col, back):
+        raise ValueError(f"a value of column {f.name} does not fit {f.type}")
+
+
 def _round_trips(col: pa.ChunkedArray, back: pa.ChunkedArray) -> bool:
     """Whether `back`, `col` cast to a narrower float, gives `col` again: NaN
     for NaN, NULL for NULL."""
     again = back.cast(col.type)
     nan = _call("and", _call("is_nan", again), _call("is_nan", col))
     same = _call("or", _call("equal", again, col), nan)
-    return bool(_call("all", same).as_py())  # NULLs skipped
+    return _call("all", same).as_py() is not False  # NULLs skipped; no value, no mismatch
 
 
 def _facts_within(facts: Sequence[Fact], names: Sequence[str]) -> list[Fact]:
@@ -722,6 +752,8 @@ MEANING_CHANGES: tuple[str, ...] = (
     "#5538",
     "#5543",
     "#5504",
+    "#5678",
+    "#6056",  # in 0.12.2: an entry that no release has goes after it on every branch
 )
 """The changes that make an unchanged plan compute another result than before,
 one entry per change, in the order they landed: `"D53"` for a decision that
@@ -1015,6 +1047,127 @@ def _some_types_differ(plan: Any) -> bool:
     return False
 
 
+# The test of #5678, frozen once released (`MEANING_TESTS`). A refresh that kept a state per
+# group, or a count per key of a semi join, held each decimal at Ibis's type. It has too few
+# places in two operations: a product has the sum of its factors' scales, where Ibis takes the
+# larger, and a remainder with a constant on the left has the constant's too, where Ibis takes
+# the column's. Every other operation's scale is right given its operands'. So the test looks
+# for a product of two decimals that both have decimal places, or a remainder (`_rounds`), in
+# or below the relation with that state (`_kept_per_key`). It leaves out what no table held at
+# Ibis's type: an operation under a cast, which states its type (one that Ibis drops is not in
+# the plan, #5686), in a filter or a measure's, and in a `count`. An `avg` had a product's own
+# type, under the functions that a run of 0.12.1 showed right (`_AVERAGED_RIGHT`).
+_AVERAGED_RIGHT = frozenset(
+    {"avg", "multiply", "add", "subtract", "negate", "abs", "divide", "least", "greatest"}
+    | {"equal", "lt", "is_null", "and", "or", "not"}
+)
+
+
+def _kept_per_key(plan: Any) -> Any:
+    """The relation of a plan that a refresh may keep a state per group or key of: a grouped
+    aggregate, a `DISTINCT` or a semi join under filters, sorts and projections, over rows
+    without an aggregate, since those have delta rules; None for another plan."""
+    rel = plan["relations"][0]["root"]["input"]
+    while of := next((rel[k] for k in ("project", "filter", "sort", "fetch") if k in rel), None):
+        rel = of["input"]
+    if "aggregate" in rel:
+        keyed, inputs = rel["aggregate"]["groupingExpressions"], rel["aggregate"]["input"]
+    else:
+        join = rel.get("join", {})
+        keyed = join.get("type") in ("JOIN_TYPE_LEFT_SEMI", "JOIN_TYPE_LEFT_ANTI")
+        inputs = join
+    return rel if keyed and not any("aggregate" in n for n in objects(inputs)) else None
+
+
+def _keeps_a_product(plan: Any) -> bool:
+    """Whether a refresh may have held a product or a remainder of decimals at a type with too
+    few decimal places."""
+    if not _reads_type(plan, "decimal") or (rel := _kept_per_key(plan)) is None:
+        return False
+    apart: set[int] = set()
+    for node in objects(rel):
+        measure = node.get("measure", {})
+        of = measure.get("functionReference")
+        right = of == "count" or (
+            of == "avg"
+            and all(n.get("functionReference", of) in _AVERAGED_RIGHT for n in objects(measure))
+        )
+        for e in (
+            node.get("cast"),
+            node.get("filter") if measure else node.get("filter", {}).get("condition"),
+            measure if right else None,
+        ):
+            if e and not any("subquery" in n for n in objects(e)):
+                apart.update(id(n) for n in objects(e))
+    known: dict[int, list[Any]] = {}
+    for node, columns in _with_columns(rel, lambda of: _columns_of(of, known)):
+        if id(node) in apart or not _rounds(call := node.get("scalarFunction", {})):
+            continue
+        places = [_may_have_places(_type_of(a["value"], columns)) for a in call["arguments"]]
+        if all(places) or (call["functionReference"] == "modulus" and any(places)):
+            return True
+    return False
+
+
+def _rounds(call: Any) -> bool:
+    """Whether Ibis may give a call too few places: a product, or a remainder with a constant
+    on the left or a product in it."""
+    if call.get("functionReference") != "modulus":
+        return call.get("functionReference") == "multiply"
+    left, right = (a["value"] for a in call["arguments"])
+    return any("literal" in n for n in objects(left)) or any(
+        n.get("functionReference") == "multiply" for side in (left, right) for n in objects(side)
+    )
+
+
+def _may_have_places(of: Any) -> bool:
+    """Whether a type as `_type_of` gives it may be a decimal with decimal places."""
+    return of[1] > 0 if isinstance(of, tuple) else of in (None, "null")
+
+
+# The test of #6056, frozen once released (`MEANING_TESTS`). The SQL writer took a double constant
+# for an integer, and so a `SUM` over a column that holds one for an integer sum. The test says no
+# without a `sum`, and where no double constant can give a column its type. One can't in two
+# places: as an operand of a call that gives a double or a boolean whatever its operands
+# (`_OWN_TYPE`), and beside a value that the writer knew as a double and took the type from
+# (`_beside_a_double`), as in `coalesce(x, 0.0)`.
+_OWN_TYPE = frozenset(
+    ("add", "subtract", "multiply", "divide", "modulus", "power")
+    + ("equal", "not_equal", "lt", "lte", "gt", "gte", "is_not_distinct_from")
+)
+
+
+def _sums_a_constant(plan: Any) -> bool:
+    """Whether a plan has a `sum` and a double constant that may give a column its type."""
+    if not _calls("sum")(plan):
+        return False
+    apart: set[int] = set()
+    known: dict[int, list[Any]] = {}
+    for node, columns in _with_columns(plan, lambda rel: _columns_of(rel, known)):
+        if node.get("functionReference") in _OWN_TYPE:
+            apart.update(id(a["value"]) for a in node.get("arguments", ()))
+        elif (values := _branches(node)) is not None and _beside_a_double(node, values, columns):
+            apart.update(map(id, values))
+    return any(
+        ("fp64" in c or any("fp64" in v for v in objects(c.get("list", {})))) and id(n) not in apart
+        for n in objects(plan)
+        if (c := n.get("literal")) is not None
+    )
+
+
+def _beside_a_double(node: Any, values: Sequence[Any], columns: Sequence[Any]) -> bool:
+    """Whether the writer took the type of a `CASE`, `greatest` or `least` from a double among
+    its `values` that is no constant: a column or a call of `_OWN_TYPE`. Of two constants in a
+    `greatest`, it took the type first."""
+    if "ifThen" not in node and sum("literal" in v for v in values) > 1:
+        return False
+    return any(
+        ("selection" in v or v.get("scalarFunction", {}).get("functionReference") in _OWN_TYPE)
+        and _type_of(v, columns) == "fp64"
+        for v in values
+    )
+
+
 MEANING_TESTS: dict[str, Callable[[Any], bool]] = {
     # `Expr.absOf`, the value at a zero, which only `abs` is read as (#3774).
     "D57": _calls("abs"),
@@ -1036,6 +1189,10 @@ MEANING_TESTS: dict[str, Callable[[Any], bool]] = {
     ),
     # See `_branches`: a value that had the type of a `NULL` beside it.
     "#5504": _null_types_its_value,
+    # See `_keeps_a_product`: a product of decimals that a refresh rounded.
+    "#5678": _keeps_a_product,
+    # See `_sums_a_constant`: a sum of a double constant's column, rounded to an integer.
+    "#6056": _sums_a_constant,
 }
 """For an entry of `MEANING_CHANGES`, whether it can move the result of a plan,
 given in its canonical form (`_canonical`): False only where it cannot. It
@@ -1052,12 +1209,44 @@ resumes across engines (`IncrementalView._engine_change`)."""
 def unseen_changes(recorded: str, plan: str, semantics: str) -> tuple[str, ...] | None:
     """The entries of `MEANING_CHANGES` that landed after a sink wrote the
     digest `recorded` of `plan`; None where it is another plan's digest, or
-    another semantics'. Only those that are in the plan's digest (`changes_of`)."""
-    changes = changes_of(plan)
-    for k in range(len(changes), -1, -1):
-        if recorded == plan_digest(plan, changes[:k], semantics):
-            return changes[k:]
+    another semantics'. Only those that are in the plan's digest (`changes_of`).
+    The plan is the recorded one also where its tables have gained columns
+    since that it doesn't read (`_before_added`)."""
+    return _unseen_changes(recorded, plan, semantics, MEANING_CHANGES)
+
+
+@functools.lru_cache(maxsize=64)
+def _unseen_changes(
+    recorded: str, plan: str, semantics: str, changes: tuple[str, ...]
+) -> tuple[str, ...] | None:
+    for form in itertools.chain([plan], _before_added(plan)):
+        can = _changes_of(form, changes)
+        for k in range(len(can), -1, -1):
+            if recorded == plan_digest(form, can[:k], semantics):
+                return can[k:]
     return None
+
+
+ADDED = 256
+"""About how many ways to leave out unread columns `_before_added` tries."""
+
+
+def _before_added(plan: str) -> Iterator[str]:
+    """The forms `plan` had before its tables gained last columns that it
+    doesn't read, those with the fewest left out first (#5793, ruling 566 R2).
+    A plan's digest holds every column of the tables it reads."""
+    p = json.loads(plan)
+    unread = unread_last(p)
+    most = int(ADDED ** (1 / max(1, len(unread))))
+    ways = itertools.product(*(range(min(n, most) + 1) for n in unread.values()))
+    for way in sorted(ways, key=sum):
+        if not any(way):
+            continue
+        for bare in (True, False):
+            if (
+                form := without_last(p, dict(zip(unread, way, strict=True)), bare=bare)
+            ) is not None:
+                yield json.dumps(form)
 
 
 def changes_of(plan: str) -> tuple[str, ...]:
@@ -1847,7 +2036,7 @@ class IncrementalView:
             self.retention = None
             self.retention_off = "it reads the context, so every run replaces its sink"
         if self.retention is not None and (whole := [c for c in self.checked if _on_state(c)]):
-            # Checked on the whole state, it must see the rows a retired
+            # Checked against the stored rows, it must see the ones a retired
             # bucket keeps only in the sink (#4304).
             self.retention = None
             self.retention_off = f"{label(whole[0])} is checked on every row it has written"
@@ -2069,7 +2258,10 @@ class IncrementalView:
             # for other views the checker's refusal does.
             plain = linear in (_linear.SQL, _linear.NOT_AGGREGATE)
             self.deltas, self.fallback = [], str(e) if plain else str(linear)
-            found = _touched.plan(self.name, query)
+            try:
+                found = _touched.plan(self.name, query)
+            except UnsupportedError as refused:  # the whole view
+                found = first_line(refused)
             if isinstance(found, _touched.Touched):
                 self.touched = found
             elif found not in (_touched.NOT_AGGREGATE, _touched.SQL):
@@ -2186,10 +2378,12 @@ class IncrementalView:
         )
 
     def _as_now[R: (Stored, Contract)](self, record: R, keeps_retired: bool) -> R:
-        """`record` under today's digest where this view resumes on it across
-        changes of meaning (`_resumes_unchecked`): a sink compares digests to
-        tell whether it holds this view's state."""
-        if not self._resumes_unchecked(record, keeps_retired):
+        """`record` under today's digest where this view resumes on it: across
+        changes of meaning (`_resumes_unchecked`), or with columns added to its
+        tables that it doesn't read. A sink compares digests to tell whether it
+        holds this view's state."""
+        same = unseen_changes(record.plan, self.plan, self.semantics) == ()
+        if not same and not self._resumes_unchecked(record, keeps_retired):
             return record
         return replace(record, plan=plan_digest(self.plan, semantics=self.semantics))
 
@@ -2210,10 +2404,10 @@ class IncrementalView:
                 return f"sverify changed what this plan computes ({', '.join(unseen)})"
             now = _plugins.runtime(self.engine)["sverify"]
             if stored.sverify is None or stored.sverify == now:
-                return "the plan changed"
+                return "the plan changed: the query, or the columns of a table it reads"
             return (
-                "the plan changed: the query, or how sverify reads it since "
-                f"{stored.sverify}, which the upgrading page lists"
+                "the plan changed: the query, the columns of a table it reads, or how sverify "
+                f"reads it since {stored.sverify}, which the upgrading page lists"
             )
         lineage: dict[str, int] = {}
         for t in self.tables:
@@ -2588,17 +2782,84 @@ class IncrementalView:
         stored = rows_of(positive(negated(rows)))
         n = max(stored.num_rows, rows_of(positive(rows)).num_rows)
         names = ", ".join(self._forgetful())
+        put = put_back(self.pipeline.sources.values())
         raise _retention.SinkKept(
             f"{self.name}: the new rows change {n} row(s) stored at {self._lost_from} that the "
             "view doesn't give on what its sources returned when this run started (`rows` of "
-            f"this error has some). Nothing was written. Either {names} no longer returns rows "
-            "that the stored ones came from, and the sink has the only copy; or rows below the "
-            "cursor, or the sink, were changed. Have the source return every row of a group, "
+            f"this error has some). Nothing was written.{put} Either {names} no longer returns "
+            "rows that the stored ones came from, and the sink has the only copy; or rows below "
+            "the cursor, or the sink, were changed. Have the source return every row of a group, "
             "partition or key that can still change, or declare `arrives_within` on it where "
             "only recent time buckets change. A total over all time needs all its rows. Write "
             "the node to a new sink to compute it from what is left, and keep this one as the "
             f"record.{self.rounded_apart(rows)}",
             stored.slice(0, ROWS_SHOWN),
+        )
+
+    @functools.cached_property
+    def _needed(self) -> _needs.Needs:
+        return _needs.needs_of(self.plan)
+
+    def _gone_files(self) -> dict[str, str]:
+        """The tables of which the source had lost files when this view resumed
+        from its sink, each with what is gone in words. Empty for a view that
+        this process computed: it is right for the files that were left."""
+        return {} if self.stored is None else self._lost_files()
+
+    def _lost_files(self) -> dict[str, str]:
+        """`_gone_files`, also for a view that was computed over a sink's record."""
+        sources = {t: self.pipeline.sources.get(t) for t in self.tables}
+        return {t: lost for t, s in sources.items() if (lost := getattr(s, "_lost", str)())}
+
+    def _refuse_gone(self, deltas: Mapping[str, pa.Table], stale: Collection[str]) -> None:
+        """Refuse a batch that may need rows of removed files where the stored
+        rows can't show it (ruling 548, amendment C)."""
+        if not (gone := self._gone_files()):
+            return
+        if again := [t for t in self.tables if t in stale and t in self.pipeline.sources]:
+            self._refuse_files(
+                f"the changes of {', '.join(again)} can't be read, so all rows are computed again"
+            )
+        batch = {t: d for t in self.tables if (d := deltas.get(t)) is not None and d.num_rows}
+        changed = {*batch, *(t for t in self.tables if t in stale)}
+        deleting = {t for t in changed if t not in batch or negative(batch[t]).num_rows}
+        if (why := self._needed.refused(gone, changed, deleting)) is not None:
+            self._refuse_files(why)
+        by_group = self.linear is not None or (
+            self.touched is not None and self.touched.recompute is not None
+        )
+        if not by_group and total(arrow_of(self.state)):
+            self._refuse_measures(changed)
+
+    def _refuse_measures(self, changed: Collection[str]) -> None:
+        """`_refuse_gone` for a batch that touches stored groups."""
+        if (gone := self._gone_files()) and self._needed.measured(gone, changed):
+            self._refuse_files(_MEASURE)
+
+    def _refuse_recompute(self, instead: str = "") -> None:
+        """Refuse to compute the view again, where nobody asked for it and a
+        later batch may need removed files. Its stored rows can agree with the
+        files that are left and still not show it: a row without a partner in a
+        join so far, or a group below the maximum. `instead` is another way out."""
+        if not (gone := self._lost_files()):
+            return
+        tables = set(self.tables)
+        deleting = {
+            t for t in tables if not getattr(self.pipeline.sources.get(t), "_adds_only", False)
+        }
+        why = self._needed.refused(gone, tables, deleting)
+        if why is None and self._needed.measured(gone, tables):
+            why = _MEASURE
+        if why is not None:
+            self._refuse_files(why, instead)
+
+    def _refuse_files(self, why: str, instead: str = "") -> None:
+        gone = "; ".join(self._lost_files().values())
+        raise _retention.SinkKept._of_gone_files(
+            f"{self.name}: when this run started, {gone}: put them back, and run the job again. "
+            f"Nothing was written. The new rows can't be added without those files: {why}. If they "
+            f"can't come back, {instead}write the node to a new sink to compute it from what is "
+            "left, and keep this one as the record"
         )
 
     def _refuse_lost_joined(self, deltas: Mapping[str, pa.Table]) -> None:
@@ -2611,6 +2872,11 @@ class IncrementalView:
         if isinstance(found, str) and self.by_row:
             self._refuse_lost()
         if isinstance(found, str):
+            if self._needed.outer and self._gone_files():
+                self._refuse_files(
+                    f"stored rows differ from what is left, and {found}, so they can't be matched "
+                    "with the new rows"
+                )
             self.differs = (
                 f"stored rows differ from what the sources return now, not refused: {found}"
             )
@@ -2647,42 +2913,123 @@ class IncrementalView:
             f"{self.name}: the rows stored at {at} differ from the view recomputed on the "
             f"tables as they are now; nothing was written. Either {'; or '.join(causes)}. "
             "To read the sources again, start the node on a new sink and keep this one "
-            "as the record."
+            f"as the record.{put_back(self.pipeline.sources[t] for t in self.tables)}"
         )
 
-    def _check(self, table: ir.Table, conds: Sequence[Condition], what: str) -> list[Discharged]:
+    def _check(
+        self,
+        table: ir.Table,
+        conds: Sequence[Condition],
+        what: str,
+        named: Condition | None = None,
+    ) -> list[Discharged]:
         """Check runtime-checked postconditions on `table` (rows of the view),
-        raising `PostconditionError` with "<n> <what> of <view> violate ...".
+        raising `PostconditionError` with "<n> <what> of <view> violate ...",
+        which names `named` instead where it is given.
         """
         out = []
         for c in conds:
             if n := violations(table, c, self.check_engine or self.pipeline.engine):
                 raise PostconditionError(
-                    f"{n} {what} of {self.name} violate {label(c)}; nothing was applied"
+                    f"{n} {what} of {self.name} violate {label(named or c)}; nothing was applied"
                 )
-            out.append(Discharged(self.name, label(c), ON_DATA))
+            out.append(Discharged(self.name, label(named or c), ON_DATA))
         return out
 
     def _check_change(self, delta: pa.Table, new: pa.Table | Native | None) -> list[Discharged]:
         """Check `checked` on a batch: row conditions on the rows `delta`
-        inserts, keys on the `new` state (None if no key is checked)."""
-        keys = [c for c in self.checked if _on_state(c)]
+        inserts, a cap on the `new` state (None if there is none). `_check_near`
+        checks the others."""
+        caps = [c for c in self.checked if _on_every_row(c)]
         rowwise = [c for c in self.checked if not _on_state(c)]
         out: list[Discharged] = []
         for conds, rows, what in [
             (rowwise, rows_of(positive(delta)), "inserted row(s)"),
-            (keys, new, "row(s)"),
+            (caps, new, "row(s)"),
         ]:
-            if not conds:
-                continue
-            assert rows is not None
-            name = self.name + "$checked"
-            put_table(self.con, name, rows)
-            try:
-                out += self._check(self.con.table(name), conds, what)
-            finally:
-                self.con.drop(name)
+            if conds:
+                assert rows is not None
+                with self._put(rows) as table:
+                    out += self._check(table, conds, what)
         return out
+
+    @contextmanager
+    def _put(self, rows: pa.Table | Native, name: str = "checked") -> Iterator[ir.Table]:
+        """`rows` as a table of the connection, for a check."""
+        name = f"{self.name}${name}"
+        put_table(self.con, name, rows)
+        try:
+            yield self.con.table(name)
+        finally:
+            self.con.drop(name)
+
+    def _check_near(self, deltas: Mapping[str, pa.Table]) -> list[Discharged]:
+        """Check the conditions that stored rows can break together with the rows a batch
+        inserts, a key for one, once every table has its change in `deltas`: on the new state's
+        rows near the change alone (`TableCondition._reads`), as the state before it met them
+        (`self.postconditions`). The connection's tables are the old ones."""
+        out: list[Discharged] = []
+        for c in self.checked:
+            if not _on_state(c) or _on_every_row(c):
+                continue
+            assert isinstance(c, TableCondition)
+            other = c.table if isinstance(c, References) else None
+            if self.name not in deltas and other not in deltas:
+                continue
+            change = self._projected(self.name, c._reads, deltas)
+            inserted = rows_of(positive(change))
+            if isinstance(c, References):
+                # A row that refers to one the other table loses is as open as an inserted one.
+                target = self._projected(c.table, c.others, deltas)
+                rows = self._after(self.name, c.cols, change, rows_of(negative(target)))
+                parents = self._after(c.table, c.others, target, rows)
+                with self._put(rows) as table, self._put(parents, "referenced") as to:
+                    found = replace(c, table=to.get_name())
+                    out += self._check(table, [found], "row(s)", named=c)
+            else:
+                rows = self._after(self.name, c._reads, change, inserted, c._near)
+                with self._put(rows) as table:
+                    out += self._check(table, [c], "row(s)")
+        return out
+
+    def _projected(
+        self, name: str, cols: Sequence[str], deltas: Mapping[str, pa.Table]
+    ) -> pa.Table:
+        """The change of the table `name` on `cols` alone, added up; empty without one."""
+        cols = list(dict.fromkeys(cols))
+        if (delta := deltas.get(name)) is None:
+            schema = self.con.schema(name)
+            fields = [schema.field(c) for c in cols]
+            return pa.schema([*fields, pa.field(WEIGHT, pa.int64())]).empty_table()
+        return self.store.consolidated(delta.select([*cols, WEIGHT]))
+
+    def _after(
+        self,
+        name: str,
+        cols: Sequence[str],
+        change: pa.Table,
+        rows: pa.Table,
+        near: Callable[[ir.Table, ir.Table], ir.Table | None] = lambda _table, _rows: None,
+    ) -> pa.Table:
+        """The `cols` of the table `name` after `change`: of its rows that equal one of `rows`
+        in them, or that are `near` to one, which the engine finds, and of those that `change`
+        inserts."""
+        cols = list(dict.fromkeys(cols))
+        if rows.num_rows:
+            with self._put(rows, "near") as given:
+                query = near(self.con.table(name).select(cols), given)
+                if query is not None:
+                    query = query.group_by(query.columns).aggregate(**{WEIGHT: ibis._.count()})
+                    plan = written_plan(plan_json(self.con, query))
+                    found = _run(self.con, plan, self.engine, rows="multiset")
+                else:
+                    keys = rows.rename_columns([f"__sverify_k{i}" for i in range(len(cols))])
+                    state = self.pipeline._state_of(name)
+                    found = arrow_of(self.store.with_keys(state, cols, keys))
+            held = fitted(found.select(change.column_names), change.schema)
+            change = self.store.consolidated(held, change)
+        # A row deleted that isn't near has a negative weight here, and matters to no check.
+        return expanded(positive(change))
 
     def _assumed(self, prov: Provenance | None, build: bool = False) -> list[_Assumed]:
         """The reports of the transforms in the view's expression (`prov` and
@@ -2877,7 +3224,8 @@ class IncrementalView:
             decimal sum is tested against its state's type by the store
             (`_linear.fitted`), on every path that makes a state; the refresh
             holds on either check (`_sums_checked`, `CheckFired`);
-          - a changed row's value times its weight is computed at the
+          - a changed row's value times its weight is computed at 38 digits
+            for an integer, where it always fits, and for a decimal at the
             state's type, as before, and ends the statement where it leaves
             the type the engine gives it, never wrapping or rounding (a
             product Spark would round, the writer refuses);
@@ -3047,13 +3395,32 @@ class IncrementalView:
         spec = self.retention
         if spec is None or record is None or record.get("final_through") is None:
             return
-        if record.get("column") != spec.column:
-            return
         key = (spec.table, spec.ts)
         floor = spec.floor(record["final_through"])
         now: Any = self.pipeline.latest.get(key)
         if now is None or now < floor:
             self.pipeline.latest[key] = floor
+
+    def _refuse_other_buckets(self, stored: Stored) -> None:
+        """Refuse to go on from `stored` where its final buckets are of another column
+        than the one this view drops buckets by (#5866). The watermark of the one says
+        nothing of the other, so a late row would replace a final row of the sink with
+        what the sources still hold, and the next record would name only the new column."""
+        spec, record = self.retention, stored.retention
+        if spec is None or record is None or record["column"] == spec.column:
+            return
+        through = record["final_through"]
+        if through is None and record["expired"] == 0:
+            return  # no bucket was final
+        raise _retention.SinkKept(
+            f"{self.name}: the sink {stored.location} holds final buckets of {record['column']}"
+            + ("" if through is None else f", through {through}")
+            + f", and the node now drops its final buckets by {spec.column}: its arrives_within "
+            "is on another time column than before. A late row could replace a final bucket "
+            "whose rows the source no longer has. Nothing was written. Put the arrives_within "
+            "back on the earlier column, or write the node to a new sink and keep this one as "
+            "the record."
+        )
 
     def _take(self, change: pa.Table, stored: Stored) -> None:
         """Take the rows of `stored`, which another job computed for this very
@@ -3062,6 +3429,7 @@ class IncrementalView:
         where a row breaks it the view keeps its own rows, so the next refresh
         checks again. The record's final buckets and its count of expired rows
         hold for this view too: the sink may have their only copy."""
+        self._refuse_other_buckets(stored)
         if (record := stored.retention) is not None:
             self.past_retention = dict(record)
             self.expired_rows = record.get("expired")
@@ -3211,6 +3579,8 @@ class IncrementalView:
             old = arrow_of(
                 self.store.with_keys(self.state, spec.columns, keys) if by_key else self.state
             )
+            if old.num_rows:
+                self._refuse_measures([t for t, d in deltas.items() if d.num_rows])
             read: _touched.Touched | _touched.Ranged | _touched.Framed = spec
             if fr is not None:
                 assert frame is not None
@@ -3383,8 +3753,9 @@ class IncrementalView:
         contribution is added to the old state of its group, and the view's
         rows of those groups are finished from the new state
         (`LinearAgg.aggregate_maintained`, `LinearAgg.distinct_maintained`).
-        The input is not read, except with a `MIN` or `MAX`: the groups the
-        change deletes from are recomputed on the new input
+        Beyond what those delta plans join, the input is not read, except with
+        a `MIN` or `MAX`: the groups the change deletes from are recomputed on
+        the new input
         (`ExtremeAgg.extreme_maintained`)."""
         spec, full = self.linear, self.groups
         assert spec is not None and full is not None
@@ -3414,6 +3785,8 @@ class IncrementalView:
             keys = contrib.select(spec.keys)
             old = arrow_of(self.store.with_keys(self.state, spec.columns, keys))
             before = self._groups_of(full, keys)
+            if old.num_rows:
+                self._refuse_measures([t for t, d in deltas.items() if d.num_rows])
             self._refuse_lost_groups(before, old, contrib)
             put_table(con, tables["old"], before)
             put_table(con, tables["contrib"], contrib)
@@ -3464,7 +3837,8 @@ class IncrementalView:
         where the new counts keep it, and the old left rows whose key's
         count leaves or returns to 0 are emitted or retracted
         (`SemiDelta.semi_maintained`). The left input is read for those
-        keys only; the right input is not read."""
+        keys only, and the right input not at all, beyond what the inputs' own
+        delta plans join."""
         spec, counts = self.semi, self.groups
         assert spec is not None and counts is not None
         con = self.con
@@ -3891,6 +4265,25 @@ def _label_at(request: dict, name: str, i: int) -> str:
     return request["labels"]["requires"][i].removeprefix(f"{name}: ")
 
 
+_MEASURE = (
+    "an average, a median or another measure of a stored group can't go on from its stored value "
+    "alone"
+)
+
+
+def gone_now(sources: Iterable[object]) -> list[str]:
+    """What the sources no longer have of what they read, for those that can
+    tell (`Source._gone`)."""
+    asked = (getattr(src, "_gone_now", None) for src in sources)
+    return [text for ask in asked if ask is not None and (text := ask())]
+
+
+def put_back(sources: Iterable[object]) -> str:
+    """What a message adds where files that a source read were removed."""
+    gone = "; ".join(gone_now(sources))
+    return f" {gone[0].upper()}{gone[1:]}: put them back, and run the job again." if gone else ""
+
+
 def forgets(source: object) -> bool:
     """Whether a stored node may hold rows that came from what `source` no
     longer returns: rows can leave it without a delete (`Source._forgets`), and
@@ -3967,6 +4360,12 @@ class Pipeline:
         self.sources: dict[str, VersionedSource] = {}
         self.versions: dict[str, int] = {}
         """The version of each source table the pipeline's state reflects."""
+        self._read_ids: dict[str, str] = {}
+        """The ids the last refresh read, until its commit takes them over."""
+        self.table_ids: dict[str, str] = {}
+        """The id of the table each source gave at that version, as this
+        pipeline read it: a source object that two nodes share remembers the
+        id of the last read only (#5729)."""
         self.digested: dict[str, str] = {}
         """The content digest of each source with one (`StaticSource`), at
         the version in `versions`: a held batch leaves both (#3755)."""
@@ -4014,6 +4413,7 @@ class Pipeline:
         register_facts(self.con, name, facts)
         self.sources[name] = source
         self.versions[name] = read
+        self._remember_ids({name: read})
         self._digest(name)
         _consumed(source, self, read)
         self.on_violation[name] = _quarantine.check_policy(getattr(source, "on_violation", None))
@@ -4093,6 +4493,10 @@ class Pipeline:
             return None
         keep: set[str] = set()
         for v in self._views:
+            others = [
+                o for c in v.checked if isinstance(c, References) and c.table == t for o in c.others
+            ]
+            keep.update(others)
             if t not in v.tables:
                 continue
             if (cols := _reads(v, t, names)) is None:
@@ -4112,6 +4516,14 @@ class Pipeline:
         not keep left out (`Store.prune`)."""
         keep = self.kept.get(t)
         return rows if keep is None else self.store.prune(rows, keep)
+
+    def _state_of(self, name: str) -> State:
+        """The rows of the view or source `name`, with their weights, before the next commit."""
+        if (view := next((v for v in self._views if v.name == name), None)) is not None:
+            return view.state
+        if name in self.inputs:
+            return self.inputs[name][0]
+        return self.store.weighted(self.con.get(name))
 
     def _expanded(self, t: str, state: State) -> pa.Table | Native:
         """Source `t`'s rows from its store, with every column of the table
@@ -4198,6 +4610,15 @@ class Pipeline:
             for t in v.tables:
                 out.update(self.lineage(t))
         return out
+
+    def _remember_ids(self, read: Mapping[str, int]) -> None:
+        """Remember the id of the table each source in `read` gave at its
+        version, as the source object holds it now (`table_ids`): for the
+        first load, which has no batch to tell it."""
+        for t, version in read.items():
+            ids = getattr(self.sources[t], "_ids", None)
+            if ids is not None and version in ids:
+                self.table_ids[t] = ids[version]
 
     def _digest(self, t: str) -> None:
         """Pin source `t`'s content digest to the version just taken."""
@@ -4683,10 +5104,22 @@ class Pipeline:
         report: list[SourceRefresh] = []
         moved: dict[str, _quarantine.Moves] = {}
         evolutions: dict[str, tuple[SchemaChange, int, int]] = {}
+        read_ids: dict[str, str] = {}
         for t, src in self.sources.items():
             start = self.versions[t]
             pin = (until or {}).get(t)
-            batch = src.changes(start) if pin is None else src.changes(start, pin)
+            if (reading := getattr(src, "_reading", None)) is None:
+                batch = src.changes(start) if pin is None else src.changes(start, pin)
+            else:
+                # Another node over this source object may have read the table
+                # created again since, at this very version: the id this
+                # pipeline read is the one to compare (#5729), and the id it
+                # reads now is the one to remember. Both go through the call's
+                # own context, which refreshes in other threads don't share.
+                with reading(self.table_ids.get(t)) as box:
+                    batch = src.changes(start) if pin is None else src.changes(start, pin)
+                if box["id"] is not None:
+                    read_ids[t] = box["id"]
             if batch.start != start:
                 # Ruling 325 V1: a change must start at the version the pipeline holds;
                 # a source's deletes are valid against that version only.
@@ -4840,6 +5273,7 @@ class Pipeline:
                 )
             )
         incremental = {t: n for t, n in versions.items() if t not in rebuild}
+        self._read_ids = read_ids
         try:
             pending = self._prepare(
                 changes,
@@ -4874,6 +5308,8 @@ class Pipeline:
                 for t in rebuild:
                     # A source's digest is its own code and may raise (#5696).
                     self.versions[t] = versions[t]
+                    if t in read_ids:
+                        self.table_ids[t] = read_ids[t]
                     self._digest(t)
             except BaseException:
                 self._restore(backup)
@@ -5009,13 +5445,14 @@ class Pipeline:
             dict(self.versions),
             dict(self.latest),
             inputs,
+            dict(self.table_ids),
             dict(self.kept),
             dict(self.quarantined),
             dict(self.digested),
         )
 
     def _restore(self, backup: tuple) -> None:
-        tables, views, versions, latest, inputs, kept, quarantined, digested = backup
+        tables, views, versions, latest, inputs, ids, kept, quarantined, digested = backup
         for t, table in tables.items():
             if self.con.get(t) is not table:
                 put_table(self.con, t, table)
@@ -5024,6 +5461,7 @@ class Pipeline:
             v.__dict__.clear()
             v.__dict__.update(state)
         self.versions, self.latest, self.inputs = versions, latest, inputs
+        self.table_ids = ids
         self.kept, self.quarantined, self.digested = kept, quarantined, digested
 
     def _audit(self, pending: _Commit) -> None:
@@ -5041,8 +5479,9 @@ class Pipeline:
                     )
                 raise AuditError(
                     f"view {v.name} differs from its recomputation; nothing was applied. "
-                    f"A view's delta rules are proved, so the change feed or sverify is wrong: "
-                    f"check the sources' feeds, and if they are right, {_REPORT}"
+                    f"{_kept_by(v, pending)} The changes read now match their sources, so an "
+                    "earlier refresh without an audit read a wrong change feed, or sverify is "
+                    f"wrong. Check the sources' feeds, and if they are right, {_REPORT}"
                 )
 
     def _check_changed(self, changes: Mapping[str, object]) -> None:
@@ -5191,6 +5630,7 @@ class Pipeline:
             ):
                 continue
             v._check_margins(new_tables)
+            v._refuse_gone(deltas, stale)
             rerun = v.recomputed or v.name in retied or any(t in stale for t in v.tables)
             if rerun:
                 stale.add(v.name)
@@ -5235,10 +5675,9 @@ class Pipeline:
                     v._refuse_rows(v.store.matching(unlike, delta))
             v._refuse_final(delta)
             deltas[v.name] = delta
-            # A checked key is checked on the whole new state.
-            keyed = any(map(_on_state, v.checked))
+            capped = any(map(_on_every_row, v.checked))
             updated = (
-                v.store.in_place(v.state) and not audit and v.name not in read_new and not keyed
+                v.store.in_place(v.state) and not audit and v.name not in read_new and not capped
             )
             if updated:
                 # Only the state rows the change touches, merged with it.
@@ -5259,6 +5698,8 @@ class Pipeline:
             new_tables[v.name] = v.store.expanded(merged)
             checked += v._check_change(delta, new_tables[v.name])
             states[v.name] = merged
+        for v in self._views:
+            checked += v._check_near(deltas)
         changed = {name: deltas[name] for name in [*states, *in_place]}
         return _Commit(
             changes,
@@ -5294,6 +5735,7 @@ class Pipeline:
         touched = [*pending.changes, *pending.in_place, *pending.states]
         tables = {t: self.con.get(t) for t in touched}
         versions, latest = dict(self.versions), dict(self.latest)
+        ids = dict(self.table_ids)
         inputs = dict(self.inputs)
         names = {*pending.in_place, *pending.states, *pending.deltas, *pending.groups}
         saved = {
@@ -5307,6 +5749,9 @@ class Pipeline:
                 put_table(self.con, t, pending.new_tables[t])
             self.inputs.update(pending.inputs)
             self.versions.update(pending.versions)
+            self.table_ids.update(
+                {t: i for t, i in self._read_ids.items() if t in pending.versions}
+            )
             self.latest.update(pending.latest)
             for name, state in pending.states.items():
                 views[name].state = state
@@ -5353,6 +5798,7 @@ class Pipeline:
             for t, table in tables.items():
                 put_table(self.con, t, table)
             self.versions, self.latest, self.inputs = versions, latest, inputs
+            self.table_ids = ids
             for n, (state, serial, log, groups) in saved.items():
                 v = views[n]
                 v.state, v.serial, v._log, v.groups = state, serial, log, groups
@@ -5378,23 +5824,11 @@ def _reads(view: IncrementalView, t: str, names: Sequence[str]) -> list[str] | N
 def _read_names(plan: str, t: str) -> list[list[str]]:
     """The top-level column names of each read of table `t` in `plan`. A
     read's `baseSchema.names` lists a struct's fields after it, depth first."""
-
-    def nested(ty: dict) -> int:
-        (body,) = ty.values()
-        inner = [*body.get("types", ()), *(body[k] for k in ("type", "key", "value") if k in body)]
-        return len(body.get("types", ())) * ("struct" in ty) + sum(nested(i) for i in inner)
-
-    found = []
-    for o in objects(json.loads(plan)):
-        if (o.get("namedTable") or {}).get("names") == [t]:
-            schema = o.get("baseSchema") or {}
-            flat, types = schema.get("names", []), (schema.get("struct") or {}).get("types", [])
-            top, i = [], 0
-            for ty in types:
-                top.append(flat[i])
-                i += 1 + nested(ty)
-            found.append(top)
-    return found
+    return [
+        column_names(o.get("baseSchema") or {})
+        for o in objects(json.loads(plan))
+        if (o.get("namedTable") or {}).get("names") == [t]
+    ]
 
 
 def _consumed(source: object, reader: object, version: int) -> None:
@@ -5493,6 +5927,24 @@ def _refuse_missing(store: _plugins.Store, merged: State, what: str) -> None:
     raise ValueError(f"{what}: no such row {missing[0] if missing else ''}")
 
 
+def _kept_by(view: IncrementalView, pending: _Commit) -> str:
+    """How the refresh maintained `view`, as an audit's error says it. The theorems are about
+    the delta rules, not about the plans and the Python that run them (F73)."""
+    name = view.name
+    if name not in pending.deltas:
+        return f"This refresh didn't change it; its batches go by {view.strategy}."
+    if (cause := pending.diffed.get(name)) is not None:
+        return f"This refresh computed it again in full and stored the difference ({cause})."
+    if name in pending.framed or name in pending.touched:
+        rows = (
+            "window rows near the change" if name in pending.framed else "groups the batch touches"
+        )
+        return f"This refresh computed the {rows} again."
+    if view.strategy == "state per group":
+        return "This refresh updated its state per group."
+    return "This refresh ran its delta rules: the rules are proved, the code that runs them isn't."
+
+
 def _audit_source(t: str, src: object, difference: pa.Table, start: int, end: int) -> None:
     """Raise unless `difference` (the change from the state after the change to
     the source's snapshot at `end`) is empty. A `Source` subclass is named with
@@ -5506,7 +5958,7 @@ def _audit_source(t: str, src: object, difference: pa.Table, start: int, end: in
         raise AuditError(
             f"{at}: the batches of source {t!r} do not match its table read again in "
             f"full{broke}; nothing was applied. Fix the source's batches, or the "
-            f"assumption it states."
+            f"assumption it states.{put_back([src])}"
         )
     if start == end:
         raise AuditError(

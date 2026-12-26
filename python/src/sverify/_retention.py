@@ -3,9 +3,12 @@
 Internal: not part of sverify's public API.
 
 A source with `sv.arrives_within("ts", "PT2H")` promises that every row a
-batch inserts or deletes has `ts` at or after the watermark: the largest `ts`
-seen before the batch, minus the lateness. The pipeline checks it on every
-batch (`_check_batch`) and rejects a batch with a late row.
+batch inserts has `ts` at or after the watermark: the largest `ts` seen
+before the batch, minus the lateness. A row it deletes before the watermark
+is an expiry, the source's own retention, where it lies in a final bucket of
+every view that retires buckets of `ts` (with no such view, always). The
+pipeline checks both on every batch (`check_batch`), and rejects a batch that
+inserts a late row or deletes an early one of a bucket that is still open.
 
 A view that aggregates such a source by a time bucket of `ts` (`plan`
 recognises it) then has final buckets: one that ends at or before the
@@ -350,6 +353,17 @@ class SinkKept(SverifyError, ValueError):
     def __init__(self, message: str, rows: pa.Table | None = None):
         super().__init__(message)
         self.rows = rows
+        self._final = False
+        """Computing the node again would hide what this says, so a node that
+        catches up doesn't fall back to that (`nodes._caught_up`)."""
+
+    @classmethod
+    def _of_gone_files(cls, message: str) -> SinkKept:
+        """What a source no longer has decides the result, and no stored row
+        shows it (ruling 548, amendment C)."""
+        out = cls(message)
+        out._final = True
+        return out
 
 
 def held_final(rows: pa.Table, record: Mapping[str, Any]) -> pa.Table:

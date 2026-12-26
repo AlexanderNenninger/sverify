@@ -5,15 +5,17 @@ The criterion is proved in `analysis/Sverify/Analysis/Pruning.lean`; `str_may_tr
 mirrors `StrStats.mayTrue`."""
 
 import math
+import shutil
 import warnings
 from datetime import datetime
 
 import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.dataset as ds
+import pyarrow.parquet as pq
 import pytest
 import sqlglot as sg
-from deltalake import write_deltalake
+from deltalake import DeltaTable, convert_to_deltalake, write_deltalake
 from hypothesis import given
 from hypothesis import strategies as st
 from ibis import _
@@ -23,9 +25,17 @@ import sverify as sv
 from _pipelines import rows
 from sverify import contracts
 from sverify.contracts import Fact, discharge
+from sverify.engines import ENGINES
+from sverify.errors import PreconditionError
 from sverify.incremental import arrow_rows
-from sverify.io import DeltaSource, IcebergSource
-from sverify.io._common import ColumnStats, contradiction, not_null_columns, str_may_true
+from sverify.io import DeltaSink, DeltaSource, IcebergSource, _common
+from sverify.io._common import (
+    ColumnStats,
+    contradiction,
+    not_null_columns,
+    prune,
+    str_may_true,
+)
 from sverify.io.iceberg import _live_files
 
 # -- The string criterion -------------------------------------------------------
@@ -96,6 +106,57 @@ def test_truncated_bounds_never_skip_a_match(values, k, n, increment, op, flip):
 
 
 # -- Delta ----------------------------------------------------------------------
+
+
+def _converted(path, *files):
+    """A folder of Parquet files with fixed names, converted to a new Delta table."""
+    shutil.rmtree(path, ignore_errors=True)
+    path.mkdir()
+    for i, xs in enumerate(files):
+        pq.write_table(pa.table({"x": pa.array(xs, pa.int64())}), path / f"part-{i}.parquet")
+    convert_to_deltalake(str(path))
+
+
+def test_a_file_of_a_recreated_table_is_judged_by_its_own_statistics(tmp_path):
+    """#5730: the new table's file has the path of one that was skipped."""
+    path = tmp_path / "t"
+    src = DeltaSource(str(path), where="x > 10")
+    _converted(path, [1, 2], [30])
+    assert sorted(arrow_rows(src.snapshot().table)) == [(30,)] and len(src.skipped) == 1
+    _converted(path, [20, 40], [3])
+    assert sorted(arrow_rows(src.snapshot().table)) == [(20,), (40,)] and len(src.skipped) == 1
+
+
+def test_the_same_statistics_are_proved_about_once(tmp_path, monkeypatch):
+    path = tmp_path / "t"
+    _converted(path, [1, 2], [30])
+    src = DeltaSource(str(path), where="x > 10")
+    seen = []
+    monkeypatch.setattr(
+        _common, "prune", lambda files, *a, **k: seen.append(set(files)) or prune(files, *a, **k)
+    )
+    src.snapshot()
+    src.snapshot()
+    assert seen == [{"part-0.parquet", "part-1.parquet"}]
+    write_deltalake(path, pa.table({"x": [50]}), mode="append")
+    src.snapshot()
+    assert len(seen) == 2 and len(seen[1]) == 1
+
+
+def test_a_filtered_node_reads_a_recreated_table(tmp_path):
+    """#5730, by the predicate the node's own filter implies."""
+
+    @sv.transform()
+    def big(t):
+        return t.filter(t.x > 10)
+
+    path, out = tmp_path / "t", tmp_path / "out"
+    _converted(path, [1, 2])
+    node = big(DeltaSource(str(path))).write(DeltaSink(str(out)))
+    node.refresh()
+    _converted(path, [20, 30])
+    node.refresh()
+    assert sorted(arrow_rows(DeltaTable(str(out)).to_pyarrow_table())) == [(20,), (30,)]
 
 
 def test_delta_string_bounds_skip_files(tmp_path):
@@ -264,6 +325,85 @@ def test_a_predicate_the_view_implies_prunes_files(tmp_path):
     )
     node.refresh(audit=True)
     assert rows(node) == [(3, 30), (6, 60)]
+
+
+Y2026 = datetime(2026, 1, 1)
+CDF = {"delta.enableChangeDataFeed": "true"}
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("bad", [(-9, T1, 1), (9, T0, 5)], ids=["amount", "time"])
+def test_a_batch_raises_on_a_row_the_query_drops(tmp_path, engine, bad):
+    """#5898: the running job took such a row, and the next restart raised."""
+    path, sink = str(tmp_path / "t"), str(tmp_path / "s")
+    schema = pa.schema([("id", pa.int64()), ("ts", pa.timestamp("us")), ("amount", pa.int64())])
+
+    def table(*rs):
+        return pa.table([pa.array(c, f.type) for c, f in zip(zip(*rs), schema)], schema)  # noqa: B905
+
+    write_deltalake(path, table((1, T1, 10)), configuration=CDF)
+
+    @sv.transform(requires={"t": [_.id >= 0, _.ts >= Y2026]})
+    def kept(t):
+        return t.filter((t.amount >= 3) & (t.ts >= Y2026)).select("id", "amount")
+
+    node = kept(DeltaSource(path, name="t")).write(DeltaSink(sink))
+    node.refresh(engine=engine)
+    write_deltalake(path, table(bad), mode="append")
+    for job in (node, node, kept(DeltaSource(path, name="t")).write(DeltaSink(sink))):
+        with pytest.raises(PreconditionError, match="violate"):
+            job.refresh(engine=engine)
+    assert rows(node) == [(1, 10)]
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_two_tables_do_not_hide_each_others_bad_rows(tmp_path, engine):
+    """#5898: each table's filter rested on the other's precondition, and the row that two bad
+    rows join to was missing without an error."""
+    o, c = str(tmp_path / "o"), str(tmp_path / "c")
+
+    def write(ts, **kw):
+        at = pa.array([ts], pa.timestamp("us"))
+        write_deltalake(o, pa.table({"id": [1], "ts": at}), **kw)
+        write_deltalake(c, pa.table({"cid": [1], "since": at}), **kw)
+
+    write(T1, configuration=CDF)
+
+    @sv.transform(requires={"o": [_.ts >= Y2026], "c": [_.since >= Y2026]})
+    def matched(o, c):
+        return o.join(c, o.ts == c.since).select("id", "cid")
+
+    def job():
+        sources = DeltaSource(o, name="o"), DeltaSource(c, name="c")
+        return matched(*sources).write(DeltaSink(str(tmp_path / "s")))
+
+    running = job()
+    running.refresh(engine=engine)
+    write(T0, mode="append")
+    for node in (running, job()):
+        with pytest.raises(PreconditionError, match="violate"):
+            node.refresh(engine=engine)
+
+
+def test_a_source_filter_that_proves_the_preconditions_keeps_the_view_filter(tmp_path):
+    """It holds on every row that is read, so no row is read to check them. A NOT NULL can be
+    dropped later, so it proves none, with another fact beside it or not."""
+    path = str(tmp_path / "t")
+    schema = pa.schema([pa.field("id", pa.int64()), pa.field("n", pa.int64(), nullable=False)])
+    write_deltalake(path, pa.table([[1, 2], [0, 0]], schema=schema))
+    write_deltalake(path, pa.table([[30, 40], [0, 0]], schema=schema), mode="append")
+
+    def filtered(cond, **kw):
+        body = sv.transform(requires={"t": [cond]})(lambda t: t.filter(t.id >= 10))
+        node = body(DeltaSource(path, name="t", **kw))
+        node.refresh(audit=True)
+        assert rows(node) == [(30, 0), (40, 0)]
+        return node._stage.pipe.sources["t"]
+
+    assert len(filtered(_.id >= 0, where="id >= 1").skipped) == 1
+    assert filtered(_.id < 100, where="id >= 1").implied is None
+    assert filtered(_.n.notnull(), where="id >= 1").implied is None
+    assert filtered(_.n.notnull()).implied is None
 
 
 def test_no_implied_predicate_through_a_left_join(tmp_path):
