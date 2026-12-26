@@ -98,7 +98,7 @@ def test_a_bucket_that_the_other_job_made_final_stays(tmp_path, engine, seen, ea
     if seen:
         fast()
     lake.arrive(14)
-    slow()
+    assert "started over, as another job wrote its sink" in str(slow())
     assert lake.rows() == before | {14: 1}
     # The record still says that the sink has the only copy of hour 10.
     with pytest.raises(SinkKept, match="expired"):

@@ -182,7 +182,7 @@ class Node:
         self._expr = expr
         self._inputs = list(inputs)
         self._stage: _Stage | None = None
-        self._again = False
+        self._again: str | None = None
         """The stage was dropped for another job's write (`_start_over`)."""
         self._plan: str | None = None
 
@@ -752,8 +752,8 @@ class Node:
                         src._resumed(self)
                 out.started = self._stage.view.resumed or "computed"
                 if self._again:
-                    out.started += "; started over, as another job wrote a sink of its source"
-                    self._again = False
+                    out.started += f"; started over, as another job wrote {self._again}"
+                    self._again = None
                 out.record_changes = {
                     f: list(v) for f, v in self._stage.view.record_changes.items()
                 }
@@ -2646,7 +2646,7 @@ def _start_over(order: Sequence[Node]) -> bool:
         if not isinstance(n, _Stored) or n._stage is None:
             continue
         view, sink = n._stage.view, n.sink
-        final = sink._final_elsewhere(view, sink._newest(view))
+        final = sink.keeps_retired and sink._final_elsewhere(view, sink._newest(view))
         sources = [
             leaf.source
             for leaf in n._leaves()
@@ -2675,7 +2675,7 @@ def _start_over(order: Sequence[Node]) -> bool:
             continue
         if id(n) in again or n._stage.restarts != _restarts(n._leaves()):
             n._stage, dropped = None, True
-            n._again = True
+            n._again = "its sink" if id(n) in again else "a sink of its source"
             if isinstance(n, _Stored) and n.sink._kept is not None:
                 n.sink._kept.epoch = None  # the next state is another one
     return dropped
