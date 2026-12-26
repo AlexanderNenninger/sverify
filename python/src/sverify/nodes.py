@@ -755,14 +755,12 @@ class Node:
                 if self._stage.first is not None:
                     out.report, self._stage.first = self._stage.first, None
                 elif self._stage.view.versions != versions:
+                    compares = self._stage.view._lost_from is not None
                     try:
                         out.report = self._stage.refresh(versions, audit)
-                    except (SinkKept, Held, AuditError):
-                        raise
                     except Exception as e:
-                        # It resumed without a look at a version that is gone.
-                        stored = None if sink is None else sink._stored()
-                        if stored is None or not _versions_gone(leaves, stored):
+                        # It resumed, and only now reads the recorded version.
+                        if not (compares and sink is not None and _lost_version(e, leaves, sink)):
                             raise
                         start(gone=e)
             else:
@@ -1546,6 +1544,21 @@ def _may_replace(
         )
 
 
+def _lost_version(e: Exception, leaves: Sequence[Node], sink: Sink) -> bool:
+    """Whether `e` came of a source that no longer has the version `sink`
+    recorded, and not of the data or of a read that may work the next time."""
+    from sverify.report import PostconditionError
+
+    data = (SinkKept, Held, AuditError, PreconditionError, PostconditionError)
+    if isinstance(e, data) or fired_check(e) is not None:
+        return False
+    try:
+        stored = sink._stored()
+        return stored is not None and _versions_gone(leaves, stored)
+    except Exception:  # noqa: BLE001 - it tells nothing, and `e` is the error to show
+        return False
+
+
 def _as_recorded(source: Any, last: Stored) -> Stored:
     """`last` with the rows the table had at that commit."""
     try:
@@ -1647,13 +1660,14 @@ def _kept(
             "the plan leaves a value open, such as a sum of doubles or a tie, and the result has "
             "another of its values"
         )
+    stay = ", or stay on the earlier version" if cause is Cause.SVERIFY else ""
     said = f"either {'; or '.join(ways)}" if len(ways) > 1 else ways[0]
     return SinkKept(
         f"{view.name}: the sink {where} holds {missing.num_rows} row(s) that the node's result "
         f"doesn't have (`rows` of this error has some), and {because}. Nothing was written. "
         f"{said[0].upper()}{said[1:]}. {advice}Write the node to a new sink to compute it from "
-        "what is left, and keep this one as the record. Or, to do that at the same place, move "
-        "the old table away and refresh again; delete it only once you have compared the two, as "
+        f"what is left, and keep this one as the record{stay}. Or, to do that at the same place, "
+        "move the old table away and refresh again; delete it only once you have compared the two, as "
         f"its history goes with it.{'' if apart is None else view.rounded_apart(apart)} {READERS}",
         missing.slice(0, ROWS_SHOWN),
     )
