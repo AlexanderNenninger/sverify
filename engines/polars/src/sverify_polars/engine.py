@@ -1195,7 +1195,6 @@ class Translator:
         guards: Guards = True,
         rows: Literal["sequence", "multiset"] = "sequence",
     ):
-        self.rows = rows
         self.sequence = rows == "sequence"
         """Give `Rel.eval`'s row order. Under `"multiset"` the joins, sorts,
         `DISTINCT`s and windows leave it open, as `Rel.Allowed` does (ruling 300
@@ -1449,7 +1448,7 @@ class Translator:
                     default = relabel(lit_expr(v, t if dt == pl.Null else dt), dt, t)
                 e = c.shift(offset if name == "lag" else -offset, fill_value=default)
             else:
-                spec = self.window_spec(ex, name, args, w, dtypes, sorts)
+                spec = self.window_spec(ex, name, args, w, dtypes)
                 framed.append((n + k, spec))
                 out.append(spec.dtype)
                 continue
@@ -1474,7 +1473,7 @@ class Translator:
         return out
 
     def window_spec(
-        self, ex: Exprs, name: str, args: list[dict], w: dict, dtypes: list[DType], sorts: list
+        self, ex: Exprs, name: str, args: list[dict], w: dict, dtypes: list[DType]
     ) -> WindowSpec:
         """A window function `Windows` computes (`WinFn.valueIn`)."""
 
@@ -2346,12 +2345,12 @@ def fallback_nodes(lf: pl.LazyFrame) -> list[str]:
 UNINSPECTABLE = "unknown: Polars cannot describe the streaming plan (an expression too long)"
 
 
-def plan_fallbacks(plan: str | dict, tables: Tables, *, guards: Guards = True) -> list[str]:
+def plan_fallbacks(plan: str | dict, tables: Tables) -> list[str]:
     """`fallback_nodes` of a plan in Lean's written form, as `run` would run
     it over `tables`. The plan is only looked at: an as-of join with a
     tolerance is written in its form here, and the run that follows refuses it
     where it carries a check of the tolerance (`Translator.asof_join`)."""
-    lf, _ = _translate(plan, tables, guards, inspects=True)
+    lf, _ = _translate(plan, tables, inspects=True)
     return fallback_nodes(lf)
 
 

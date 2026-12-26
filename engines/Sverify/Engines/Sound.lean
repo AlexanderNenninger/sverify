@@ -108,10 +108,6 @@ def Engine.ExactOrNoRaiseSide (E : Engine) {p : Profile} (L : Lowering p) (cat :
 def Engine.RefWithin (E : Engine) (r : Rel) : Prop :=
   ∀ p ∈ r.reads, Profile.reference.table.LeAt E.table p
 
-theorem Engine.refWithin_of_transferB {E : Engine} {r : Rel}
-    (h : transferB r E.table Profile.reference.table = true) : E.RefWithin r :=
-  leAt_of_transferB h
-
 /-- Where the reference's choices are within `E`'s, `E`'s table allows the
 run too. -/
 theorem Engine.Sound.allowedP {E : Engine} {side : Catalog → Rel → Prop} (hE : E.Sound side)

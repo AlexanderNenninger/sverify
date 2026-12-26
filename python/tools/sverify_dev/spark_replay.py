@@ -312,7 +312,7 @@ def _alias_names(node: Any) -> tuple[str, list[str]]:
     return alias.name, [c.name for c in alias.columns]
 
 
-def setup(session: Session, stmt: Any, query: str) -> str | None:
+def setup(session: Session, stmt: Any) -> str | None:
     """Apply one setup statement (`CREATE … VIEW`, `CREATE TABLE`, `INSERT`,
     `DROP`) to `session`; None where `stmt` is a query, else what it did."""
     import ibis
@@ -797,7 +797,7 @@ def replay_file(
             stmt = sg.parse_one(case.query, read="spark")
         except Exception:  # noqa: BLE001 - SQLGlot's parse errors
             stmt = None
-        if stmt is not None and not off and setup(session, stmt, case.query) is not None:
+        if stmt is not None and not off and setup(session, stmt) is not None:
             continue
         if stmt is None and not _QUERY.match(case.query):
             session.forget()  # a statement SQLGlot cannot parse may change a table

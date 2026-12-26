@@ -229,11 +229,6 @@ theorem ListL1.length_eq : ∀ {xs : List α} {ys : List β} {D : Nat}, ListL1 R
   | _ :: _, _ :: _, _, ⟨_, _, _, t, _⟩ => by simp [ListL1.length_eq t]
   | [], _ :: _, _, h | _ :: _, [], _, h => h.elim
 
-theorem ListL1.of_forall2 {e : Nat} : ∀ {xs : List α} {ys : List β}, Forall2 (R e) xs ys →
-    ListL1 R xs ys (xs.length * e)
-  | _, _, .nil => trivial
-  | _, _, .cons h t => ⟨e, _, h, ListL1.of_forall2 t, by simp [Nat.succ_mul]; omega⟩
-
 /-- Each pair's own distance is within the budget. -/
 theorem ListL1.imp (hS : ∀ d x y, d ≤ D₀ → x ∈ xs₀ → y ∈ ys₀ → R d x y → S d x y) :
     ∀ {xs : List α} {ys : List β} {D : Nat}, ListL1 R xs ys D → D ≤ D₀ → xs ⊆ xs₀ → ys ⊆ ys₀ →
